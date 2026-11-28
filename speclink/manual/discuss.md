@@ -2,9 +2,9 @@
 title: 討論：需求還模糊時
 section: SDD 工作流
 order: 100
-keywords: [討論, discuss, 決策樹, slug, 結論, 條列, 轉為變更, 分期轉出, hold, 最後一刀, 改進討論, 搜尋舊討論, search, locale, 記錄語言, restore, 搬回, 誤封存, 詞彙表, LANGUAGE, language replace]
+keywords: [討論, discuss, 決策樹, slug, 結論, 條列, 轉為變更, 分期轉出, hold, 最後一刀, 改進討論, 搜尋舊討論, search, locale, 記錄語言, restore, 搬回, 誤封存, 詞彙表, LANGUAGE, language replace, set-cut, 刀的名稱, 改名, 拆刀]
 sources: [discuss-skill, discussion-docs, improve-skill, "user-documentation#完整工作流指南說明用途與使用時機", "user-documentation#討論結論後的轉出與併入分流完整", "verb-contract#詞彙文件的寫入動詞"]
-generated: 2026-11-26T14:22:49+08:00
+generated: 2026-11-28T21:38:59+08:00
 ---
 
 # 討論：需求還模糊時
@@ -169,7 +169,7 @@ agent 跟你對話用的語言不受 locale 影響，它照你說話的語言跟
 | Deferred | 標頭後不接文字，直接一點一行，每行寫「問題 — 為何現在不解」；沒有擱置項時單寫 none |
 | Rationale、Capture to、Next | 維持單段 |
 
-Decision 保留全部定案細節，不為了縮短而刪減；各點（含縮排子項）不回指「第幾輪」。結論規劃分幾刀轉出時，Decision 每刀一個 bullet，開頭寫 ``**cut N `change-name`**：`` 加一句範圍，該刀的細節放在縮排子項、一子項一件事。
+Decision 保留全部定案細節，不為了縮短而刪減；各點（含縮排子項）不回指「第幾輪」。結論規劃分幾刀轉出時，Decision 每刀一個 bullet，開頭寫 ``**cut N `change-name`**：`` 加一句範圍，該刀的細節放在縮排子項、一子項一件事。一刀預計轉出成好幾個變更時，那一刀的粗體裡寫進每一個變更名稱，各自用反引號包住，例如 ``**cut N `change-a` `change-b`**``。`speclink plan` 與看板就是拿粗體裡的名稱對照轉出清單，判斷這一刀有沒有轉出。
 
 ```
 **Decision**: 新版 Server 與團隊管理分三刀轉出。
@@ -298,6 +298,7 @@ speclink discuss conclude <slug> --hold
 - 旗標只由三件事解除：不帶 `--hold` 的 conclude（會移除任何 `hold:` 行，手改的 `hold: false` 也一樣）、帶 `--last` 的轉出，或 `speclink discuss archive <slug>`。archive 無視旗標，照常封存。
 - 帶過 `--last` 之後，最後一個轉出變更封存時（不論封存順序），記錄自動隨行封存，並列在封存輸出裡。不用再手動執行 `speclink discuss archive`。
 - 忘了帶 `--last` 時，記錄留在途，看板的討論卡標「已轉出・保留中」。執行一次 `speclink discuss archive <slug>` 就收尾。
+- 轉出時用了和結論粗體不同的名稱（改了名，或把一刀拆成好幾個變更）時，那一刀會一直被列為尚未轉出。用 `speclink discuss set-cut` 把名稱改對，見下方「一刀的名稱對不上時」；不要為了改名稱重新下結論。
 - 沒帶 `--hold` 的記錄，會在最後一個轉出變更封存時隨行封存；之後還要再切的刀，走新討論。
 
 `speclink new change` 的 `--last` 必須與 `--from-discussion` 一起用。單獨帶 `--last` 時指令以錯誤結束，stderr 說明 `--last` 需要 `--from-discussion`，不建立任何檔案。
@@ -311,6 +312,55 @@ speclink discuss conclude <slug> --hold
 | 封存 cut-c | 記錄移入 `discussions/archive/`，封存輸出列它。全程不用執行 `speclink discuss archive` |
 
 沒有 frontmatter 的舊記錄不能帶 `--hold`：指令以錯誤結束、記錄不動；不帶 `--hold` 照常結論。remote 模式的 `--hold`、`--last` 與旗標的行為都與本機相同。
+
+### 一刀的名稱對不上時
+
+`speclink plan`、看板與討論詳情判斷一刀有沒有轉出，只看那一刀粗體裡的變更名稱在不在轉出清單裡。轉出時用了別的名稱（提案時改了名，或把一刀拆成好幾個變更），那一刀就會一直被列為尚未轉出，即使內容都已經轉出了。這時用 set-cut 把那一刀的名稱改成實際用的名稱：
+
+```
+speclink discuss set-cut <slug> "<刀編號>" <變更名> [<變更名> ...]
+```
+
+- 刀編號照結論裡的寫法，例如 `"cut 3"`、`"第 2 刀"` 或 `刀二`。比對時不分英文大小寫、忽略空白，所以 `cut3` 也指同一刀。
+- 變更名至少一個，每個都要是 kebab-case；重複的只留第一個。給的是這一刀完整的名單，拆開時寫進全部要建立的名稱。指令不讀標準輸入。
+- 名稱不必已經轉出：可以先寫好整刀的名單，再逐一建立變更。還沒建立的名稱，`speclink plan` 照常列為尚未轉出。
+
+指令只改那一刀列點首行的粗體：拿掉粗體裡原有的變更名稱，把你給的名稱依序接在粗體尾端。刀編號、範圍句與粗體之後的說明都不變；名稱原本寫在粗體之後的刀，執行後名稱進到粗體裡。兩個被拿掉的名稱之間只有標點時（例如 `、`）一併拿掉，但拿掉會改變刀的編號、範圍句或說明時留著。
+
+| 執行前的列點首行 | 給的名稱 | 執行後的列點首行 |
+| --- | --- | --- |
+| ``**cut 3 `name-a`**: 第三刀`` | b c d | ``**cut 3 `b` `c` `d`**: 第三刀`` |
+| ``**cut 2 外殼**（拆兩個 change：`x` 外殼、`y` 選單）`` | x y | ``**cut 2 外殼 `x` `y`**（拆兩個 change：`x` 外殼、`y` 選單）`` |
+| ``**cut 2 `a`、`b`**: 說明`` | x y | ``**cut 2 `x` `y`**: 說明`` |
+| ``**cut 2 `a` 與 `b`**`` | x y | ``**cut 2 與 `x` `y`**`` |
+
+記錄的其他部分一個字都不動，轉出清單與保留在途旗標也一樣。它不寫任何變更的狀態檔，所以不會把變更標成待重新反映。
+
+成功時輸出兩行：
+
+```
+✓ Set cut 3 of discussion talk-a: b, c, d
+  Was: name-a
+```
+
+第二行是原本粗體裡的名稱；原本沒有時是 `  Was: (none)`。粗體裡已經是同樣的名稱、同樣的順序時不寫入，只輸出一行 `✓ cut 3 of discussion talk-a already lists: b, c, d`，仍算成功。輸出不隨 locale 變動。
+
+| 情況 | 結果 |
+| --- | --- |
+| 沒有給任何變更名 | 用法錯誤 |
+| slug 不是單一名稱，或有變更名不是 kebab-case | 拒絕，不讀寫任何東西 |
+| 討論不存在 | 拒絕：找不到討論 |
+| 討論已封存 | 拒絕，訊息指向 `speclink discuss restore <slug>` |
+| 結論裡沒有這個編號的刀 | 拒絕，訊息列出結論裡有的刀；結論裡沒有刀時指出這一點 |
+| 兩把刀是同一個編號 | 拒絕，訊息指出編號重複 |
+| 那一刀的列點在結論裡出現不只一次（例如另抄在 HTML 註解或圍欄裡），或不是能原地改寫的頂層列點 | 拒絕，訊息指出那一行無法原地改寫 |
+
+每一種拒絕都不寫任何東西，訊息走 stderr，指令以錯誤結束。
+
+> [!WARNING]
+> 不要為了改名稱重新下結論。重新下結論會把這份討論轉出、還在進行中的每一個變更都標成待重新反映，之後要逐一重新 ingest、再 seal。先前已經用別的名稱轉出的刀，也用 set-cut 補救。
+
+用 `/speclink-propose --from-discussion` 建立變更時，agent 會先對照名稱，需要時自己執行 set-cut，見[提案：建立變更與產物](propose.md)。
 
 ### 把封存的討論搬回來
 
@@ -371,7 +421,7 @@ speclink discuss restore <slug>
 
 ### 重新下結論
 
-已轉出的討論再次 conclude 時，引擎把它轉出的每個進行中變更標為「待重新反映」，stdout 列出被標記的變更；已封存的變更跳過。這些變更要重新 ingest，再 seal 清掉標記。
+已轉出的討論再次 conclude 時，引擎把它轉出的每個進行中變更標為「待重新反映」，stdout 列出被標記的變更；已封存的變更跳過。這些變更要重新 ingest，再 seal 清掉標記。只是要改一刀的變更名稱時，不要重新下結論，改用上方「一刀的名稱對不上時」的 `speclink discuss set-cut`。
 
 ### conclude 順手封存
 
@@ -390,7 +440,7 @@ conclude 時，如果這份討論轉出的變更全部已經封存、沒有任�
 5. 建記錄：用 `--kind improve` 與 `--slug improve-<範圍>` 建討論，候選寫在 Round 1。記錄的主題、Context、各輪與結論依 locale 撰寫，規則與上方「記錄用哪種語言寫」相同；主題由 agent 撰寫，所以也跟著 locale。slug 與 mode 標籤 scan 維持英文。每個候選有 Files、Problem、Solution、Wins、建議強度五欄；建議強度分三級：強烈建議、值得探索、尚屬臆測。結尾給首選建議，並問你想深入哪一個。
 6. 收斂：沿用一次一題、提案帶證據的紀律，對每個被挑中的候選做介面深度檢查。第六種訊號的候選，四問改成：分組邊界的客觀來源是什麼、既有路徑靠什麼維持不變、搬移前盤點過哪些路徑風險（內嵌路徑的公開網址、依 tag 觸發或依路徑篩選的 CI workflow、以相對路徑寫的建置期檔案引入、跨套件的路徑相依）、回到平鋪目錄讀者會失去什麼。並附兩條做法：測試跟著原始碼的分組一起搬（內嵌測試超過行數門檻時搬到同名子檔）；切刀依路徑相依排序，先動目錄本身的刀、再動目錄內分組的刀，不用 worktree 平行做。
 
-收斂走 conclude，再經 promote 或 link 轉成變更。結論的寫法與一般討論相同（見上方「結論怎麼寫」）：收斂轉出時，Decision 一句定論起頭、其後條列，分幾刀就每刀一個 bullet；Rejected alternatives 每個候選一行「方案 — 落敗理由」。結論規劃分期立案（先立一刀、封存後再回同一份記錄轉出下一刀）時，conclude 帶一次 `--hold`；最後一刀由 propose 轉出時帶 `--last`，之後最後一個轉出變更封存時記錄自動隨行封存；忘了帶 `--last` 就執行一次 `speclink discuss archive <slug>` 收尾；沒帶旗標的記錄在最後一個轉出變更封存時隨行封存，之後的刀走新討論（見上方「分期轉出」）。你全數否決時，仍然要 conclude 並封存，不能 discard：Decision 寫一句「不做」的定論即可、不強制條列，Rejected alternatives 每個候選一行寫方案與落敗理由。
+收斂走 conclude，再經 promote 或 link 轉成變更。結論的寫法與一般討論相同（見上方「結論怎麼寫」）：收斂轉出時，Decision 一句定論起頭、其後條列，分幾刀就每刀一個 bullet，一刀預計轉成好幾個變更時粗體裡寫進每一個名稱；Rejected alternatives 每個候選一行「方案 — 落敗理由」。結論規劃分期立案（先立一刀、封存後再回同一份記錄轉出下一刀）時，conclude 帶一次 `--hold`；最後一刀由 propose 轉出時帶 `--last`，之後最後一個轉出變更封存時記錄自動隨行封存；忘了帶 `--last` 就執行一次 `speclink discuss archive <slug>` 收尾；沒帶旗標的記錄在最後一個轉出變更封存時隨行封存，之後的刀走新討論（見上方「分期轉出」）。你全數否決時，仍然要 conclude 並封存，不能 discard：Decision 寫一句「不做」的定論即可、不強制條列，Rejected alternatives 每個候選一行寫方案與落敗理由。
 
 ## Remote 模式
 
@@ -399,6 +449,8 @@ conclude 時，如果這份討論轉出的變更全部已經封存、沒有任�
 `speclink discuss search` 在 remote 模式也可用，結果的順序與每筆命中和本地相同。斷線、登入失效時的錯誤訊息，與其他 remote 讀取指令一致。
 
 `speclink discuss restore` 在遠端專案也可用，輸出與本機專案逐字相同。碰上版本衝突、離線或登入失效時，它和其他討論寫入指令一樣失敗。
+
+`speclink discuss set-cut` 在遠端專案也可用，輸出與本機專案逐字相同。碰上版本衝突、離線或登入失效時，它和其他討論寫入指令一樣失敗；連到還沒有這個指令的舊版 Server 時以錯誤結束，訊息指出這台 Server 不支援這個指令。
 
 `speclink language replace --stdin` 在遠端專案也可用，輸出與本機專案逐字相同。它只需要一般的寫入權限；只有讀取權限的身分會被拒絕，詞彙表不變。碰上版本衝突時指令失敗並請你重跑，詞彙表維持衝突前的內容。離線或登入失效時直接失敗，不排隊。
 

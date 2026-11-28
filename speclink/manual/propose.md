@@ -2,9 +2,9 @@
 title: 提案：建立變更與產物
 section: SDD 工作流
 order: 110
-keywords: [提案, propose, 變更, capability, 命名守門, Purpose, 手動任務, validate, 最後一刀, 分期, 依賴, 插隊, schema, no-spec-change, 不改規格]
+keywords: [提案, propose, 變更, capability, 命名守門, Purpose, 手動任務, validate, 最後一刀, 分期, 依賴, 插隊, schema, no-spec-change, 不改規格, set-cut, 刀的名稱]
 sources: [propose-skill, capability-naming-guard, spec-validation, manual-task-marker]
-generated: 2026-11-24T22:34:03+08:00
+generated: 2026-11-28T21:38:59+08:00
 ---
 
 # 提案：建立變更與產物
@@ -30,6 +30,30 @@ agent 依這個優先序決定需求來源：
 - 討論 Ruled out 的內容，不會出現在提案裡。即使原始文件主張作法 X，討論否決了 X 並決定作法 Y，提案就採 Y，X 不會以任何形式復活。
 
 記錄沒有 Source doc 行時，流程與一般相同。
+
+#### 先對照結論各刀的名稱
+
+結論把工作分成幾刀時，agent 在判定最後一刀之前，先拿這次要建立的變更名稱對照結論 Decision 段每一刀粗體裡的名稱。`speclink plan` 與看板只看粗體裡的名稱在不在轉出清單，名稱對不上的那一刀會一直被列為尚未轉出，所以 agent 依情況處理：
+
+- 名稱在某一刀的粗體裡：直接建立變更。
+- 名稱取代某一刀原訂的名稱，或這一刀要拆成好幾個變更：先執行 `speclink discuss set-cut`，把那一刀的完整名單（拆開時是全部要建立的名稱）寫進結論的粗體，再建立變更。拆開時只有最後一個帶 `--last`（見下一段）。
+- 名稱不屬於結論的任何一刀：照常建立，收尾摘要寫明這是結論以外的變更，不算任何一刀。
+- 結論沒有分刀：不比對。
+
+| 結論的刀 | 本次要建立的變更 | 做法 |
+| --- | --- | --- |
+| cut 3 粗體裡是 name-a | name-a | 直接建立 |
+| cut 3 粗體裡是 name-a，是最後一刀 | b、c、d（拆開 cut 3） | 先執行 set-cut 把 cut 3 改成 b、c、d，再依序建立，只有 d 帶 `--last` |
+| cut 1、cut 2 | fix-typo（不屬於任何一刀） | 直接建立，收尾摘要寫明這是結論以外的變更 |
+| 沒有分刀 | 任何名稱 | 不比對 |
+
+第二列的 set-cut 就是：
+
+```
+speclink discuss set-cut <slug> "cut 3" b c d
+```
+
+agent 不會用重新下結論來改名稱：重新下結論會把這份討論轉出、還在進行中的每一個變更都標成待重新反映。先前已經用別的名稱轉出的刀，也用同一個指令把名單改成實際的名稱。指令的細節見[討論：需求還模糊時](discuss.md)。
 
 #### 最後一刀帶 --last
 

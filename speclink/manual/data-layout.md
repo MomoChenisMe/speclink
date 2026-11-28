@@ -2,9 +2,9 @@
 title: 認識資料：變更、討論與規格
 section: 開始使用
 order: 40
-keywords: [speclink, 變更, 討論, 規格, 生命週期, 封存, 廢棄, 認領, 釋放認領, claim, release, schema, 產出流程]
+keywords: [speclink, 變更, 討論, 規格, 生命週期, 封存, 廢棄, 認領, 釋放認領, claim, release, schema, 產出流程, 刀, set-cut]
 sources: [change-lifecycle, discussion-docs, "user-documentation#使用者文件載明本地產物的純文字可攜性", "spec-dir-migration#規格資料夾的預設位置與舊佈局相容"]
-generated: 2026-11-26T14:22:49+08:00
+generated: 2026-11-28T21:38:59+08:00
 ---
 
 # 認識資料：變更、討論與規格
@@ -206,6 +206,8 @@ promote、seal 與 `speclink new change --from-discussion` 都可以帶 `--last`
 任一條不成立的討論留在原地，不出現在封存輸出的隨行封存清單裡，之後照常可以加輪、下結論與轉出。判定第 2 條時，只要有任何一個進行中變更的狀態檔存在但解析失敗，就當成那個變更仍在引用這份討論：討論留在原地，變更本身照常封存。修好那個狀態檔之後，再封存任一引用這份討論的變更，討論就會照常隨行封存。
 
 變更被 discard 時，討論側的連結會移除；連結清空後，討論狀態退回 concluded（有結論）或 open（無結論）。
+
+結論把工作分成幾刀時，每一刀的粗體裡寫著它預計轉出的變更名稱。`speclink plan` 與討論詳情拿這些名稱對照討論側的轉出清單，判斷每一刀有沒有轉出。實際轉出的名稱和粗體裡的不同時，用 `speclink discuss set-cut` 改寫那一刀的名稱：它只改結論裡那一行，不動這條鏈，也不會把變更標成待重新反映。
 
 操作細節見[討論：需求還模糊時](discuss.md)。
 
