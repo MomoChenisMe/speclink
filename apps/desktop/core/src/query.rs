@@ -354,7 +354,7 @@ pub fn list_specs_at(root: &Path) -> Value {
     // 桌面 payload 在 CLI 同形項上疊加呈現層輔助欄位（design D2、spec-archive-drawer
     // design D4；parity 紅線：CLI 的 specs_json_items 本身不動）。mtime 不可得時不插
     // key；規格卡欄位恆存在（不可讀／缺席檔案為 0／null，清單照常回傳）。
-    let mut specs = speclink_core::listing::specs_json_items(store);
+    let mut specs = speclink_core::listing::specs_json_items(store, false);
     if let Value::Array(items) = &mut specs {
         for item in items {
             let Some(id) = item["id"].as_str().map(str::to_string) else { continue };
@@ -362,39 +362,23 @@ pub fn list_specs_at(root: &Path) -> Value {
                 item["modifiedAt"] = json!(date);
             }
             let doc = store.read_canonical_spec(&id);
-            let purpose = doc.as_deref().and_then(purpose_excerpt);
-            item["requirementCount"] = json!(doc.as_deref().map_or(0, requirement_count));
-            // 佔位前綴的單一定義在 speclink-core（design D5）：產生器與偵測共用
-            // 同一常數，兩處字串再也不會各自漂移。
-            item["purposeTbd"] = json!(purpose
-                .as_deref()
-                .is_some_and(|p| p.starts_with(speclink_core::model::PURPOSE_TBD_PREFIX)));
-            item["purposeExcerpt"] = json!(purpose);
+            // 需求數與 Purpose 摘要的規則只有一份，在 speclink-core
+            // （spec-list-detail-fields D6）；不可讀的規格與空文字同值（0／null）。
+            let detail = speclink_core::listing::spec_detail(doc.as_deref().unwrap_or_default());
+            item["requirementCount"] = json!(detail.requirement_count);
+            item["purposeTbd"] = json!(purpose_is_placeholder(detail.purpose_excerpt.as_deref()));
+            item["purposeExcerpt"] = json!(detail.purpose_excerpt);
             item["traceCount"] = json!(doc.as_deref().map_or(0, trace_count));
         }
     }
     json!({ "specs": specs })
 }
 
-/// 正式規格的 `### Requirement:` 標題數。
-fn requirement_count(doc: &str) -> usize {
-    doc.lines().filter(|l| l.trim().starts_with("### Requirement:")).count()
-}
-
-/// 正式規格 `## Purpose` 區段首個非空行原文；區段缺席或無內容時 `None`。
-fn purpose_excerpt(doc: &str) -> Option<String> {
-    let mut in_purpose = false;
-    for line in doc.lines() {
-        let trimmed = line.trim();
-        if let Some(heading) = trimmed.strip_prefix("## ") {
-            in_purpose = heading.trim() == "Purpose";
-            continue;
-        }
-        if in_purpose && !trimmed.is_empty() {
-            return Some(trimmed.to_string());
-        }
-    }
-    None
+/// Purpose 摘要是封存流程留下的佔位文字（前端改顯「Purpose 待補」）。佔位前綴的
+/// 單一定義在 speclink-core：產生器與偵測共用同一常數。本機與遠端的規格清單項
+/// 共用這一個判斷；沒有摘要時為 false。
+pub fn purpose_is_placeholder(purpose_excerpt: Option<&str>) -> bool {
+    purpose_excerpt.is_some_and(|p| p.starts_with(speclink_core::model::PURPOSE_TBD_PREFIX))
 }
 
 /// 全文 `@trace` 註解區塊內 `source:` 值的去重數（同一變更多次溯源計一次）。
@@ -1738,6 +1722,46 @@ mod tests {
         for key in ["requirement_count", "purpose_excerpt", "purpose_tbd", "trace_count"] {
             assert!(item.get(key).is_none(), "camelCase only: {key}");
         }
+    }
+
+    #[test]
+    fn list_specs_values_are_the_ones_the_engine_gives_for_the_same_project() {
+        // spec client-protocol Scenario「桌面本機的值與引擎相同」：同一個專案，桌面清單與
+        // `list --specs --json --detail` 的 requirementCount 相同；purposeExcerpt 在引擎
+        // 有輸出時相同，引擎不輸出時桌面是 null。
+        let fx = FixtureRoot::new("q-spec-engine-parity");
+        fx.write(
+            "speclink/specs/auth/spec.md",
+            "# auth\n\n## Purpose\n\n登入與工作階段的行為契約。\n\n## Requirements\n\n### Requirement: 登入\n\n<!-- @trace\nsource: add-login\nupdated: 2026-08-22\n-->\n\n### Requirement: 單一登入\n",
+        );
+        fx.write("speclink/specs/bare/spec.md", "# bare\n\n## Requirements\n\n### Requirement: a\n");
+        let desktop = list_specs_at(fx.root());
+        let ctx = init_core_context(fx.root()).expect("a project");
+        let engine = speclink_core::listing::specs_json_items(&ctx.store, true);
+        let (desktop, engine) = (desktop["specs"].as_array().expect("specs"), engine.as_array().expect("specs"));
+        assert_eq!(desktop.len(), 2);
+        assert_eq!(engine.len(), 2);
+        for (ours, theirs) in desktop.iter().zip(engine) {
+            assert_eq!(ours["id"], theirs["id"]);
+            assert_eq!(ours["requirementCount"], theirs["requirementCount"], "{}", ours["id"]);
+            match theirs.get("purposeExcerpt") {
+                Some(excerpt) => assert_eq!(&ours["purposeExcerpt"], excerpt, "{}", ours["id"]),
+                None => assert!(ours["purposeExcerpt"].is_null(), "{}", ours["id"]),
+            }
+        }
+        // Both branches are in the fixture.
+        assert_eq!((&engine[0]["requirementCount"], &engine[0]["purposeExcerpt"]), (&json!(2), &json!("登入與工作階段的行為契約。")));
+        assert_eq!(engine[1]["requirementCount"], 1);
+        assert!(engine[1].get("purposeExcerpt").is_none());
+    }
+
+    #[test]
+    fn purpose_is_placeholder_only_for_an_excerpt_that_starts_with_the_archive_prefix() {
+        // spec-list-detail-fields D6：本機與遠端的清單項共用這一個判斷。
+        let placeholder = format!("{} change 'demo'. Update Purpose after archive.", speclink_core::model::PURPOSE_TBD_PREFIX);
+        assert!(purpose_is_placeholder(Some(&placeholder)), "the archive placeholder");
+        assert!(!purpose_is_placeholder(Some("登入與工作階段的行為契約。")), "ordinary text");
+        assert!(!purpose_is_placeholder(None), "no excerpt");
     }
 
     #[test]

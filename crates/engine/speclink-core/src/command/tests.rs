@@ -59,6 +59,145 @@ fn list_carries_the_detail_keys_only_when_the_command_asks_for_them() {
     assert_eq!(branch_of(false), None);
 }
 
+// --- list --specs --json --detail（spec-list-detail-fields）---
+
+const AUTH_SPEC: &str = "# auth\n\n## Purpose\n\n登入與工作階段的行為契約。\n\n## Requirements\n\n### Requirement: 登入\n\nx\n\n<!-- @trace\nsource: add-login\nupdated: 2026-08-22\n-->\n\n---\n### Requirement: 單一登入\n\ny\n\n<!-- @trace\nsource: add-sso\nupdated: 2026-11-20T10:00:00+08:00\n-->\n";
+const SEARCH_SPEC: &str = "# search\n\n## Requirements\n\n### Requirement: a\n\n### Requirement: b\n\n### Requirement: c\n";
+
+fn specs_store() -> TestStore {
+    let store = TestStore::default();
+    store.canonical.borrow_mut().insert("auth".to_string(), AUTH_SPEC.to_string());
+    store.canonical.borrow_mut().insert("search".to_string(), SEARCH_SPEC.to_string());
+    store
+}
+
+fn list_specs(store: &TestStore, detail: bool) -> serde_json::Value {
+    let cmd = Command::List {
+        sort: "name".to_string(),
+        specs: true,
+        changes: false,
+        worktrees: Default::default(),
+        detail,
+        archived: false,
+    };
+    let (outcome, events) = execute(store, &ExecutionContext::default(), cmd).expect("list executes");
+    assert!(events.is_empty(), "queries never produce events");
+    let CommandOutcome::List(ListOutcome::Sections { changes, specs }) = outcome else {
+        panic!("expected a list outcome, got {outcome:?}");
+    };
+    assert!(changes.is_none(), "--specs alone has no changes section");
+    specs.expect("specs section present")
+}
+
+#[test]
+fn list_specs_detail_gives_every_item_the_summary_keys() {
+    // spec verb-contract「正式規格清單的詳細輸出」：`requirementCount` 一定出現，
+    // 其餘三個鍵有值才出現，鍵名 camelCase。
+    assert_eq!(
+        list_specs(&specs_store(), true),
+        serde_json::json!([
+            {
+                "id": "auth",
+                "lastChange": "add-sso",
+                "lastChangeDate": "2026-11-20",
+                "path": "specs/auth",
+                "purposeExcerpt": "登入與工作階段的行為契約。",
+                "requirementCount": 2,
+            },
+            { "id": "search", "path": "specs/search", "requirementCount": 3 },
+        ])
+    );
+}
+
+#[test]
+fn list_specs_detail_off_gives_only_the_id_and_the_path() {
+    assert_eq!(
+        list_specs(&specs_store(), false),
+        serde_json::json!([{ "id": "auth", "path": "specs/auth" }, { "id": "search", "path": "specs/search" }])
+    );
+}
+
+#[test]
+fn list_specs_detail_of_a_store_with_no_canonical_spec_is_an_empty_array() {
+    assert_eq!(list_specs(&TestStore::default(), true), serde_json::json!([]));
+}
+
+#[test]
+fn list_specs_detail_with_changes_gives_both_sections_their_detail() {
+    // spec verb-contract Scenario「與 --changes 並用時兩個區段都有詳細輸出」；
+    // audit 5.2：`--sort` 的值只排 changes，`specs` 一律依名稱。
+    let store = specs_store();
+    store.metas.borrow_mut().insert("demo".to_string(), "schema: spec-driven\nbranch: speclink/demo\n".to_string());
+    let sections = |sort: &str, changes: bool| {
+        let cmd = Command::List {
+            sort: sort.to_string(),
+            specs: true,
+            changes,
+            worktrees: Default::default(),
+            detail: true,
+            archived: false,
+        };
+        match execute(&store, &ExecutionContext::default(), cmd).expect("list executes").0 {
+            CommandOutcome::List(ListOutcome::Sections { changes, specs }) => (changes, specs.expect("specs section")),
+            other => panic!("expected a list outcome, got {other:?}"),
+        }
+    };
+    let (changes, specs) = sections("name", true);
+    let changes = changes.expect("changes section");
+    assert_eq!(changes[0].branch.as_deref(), Some("speclink/demo"));
+    // The changes section is the one of `list --json --detail`, whole.
+    let alone = Command::List {
+        sort: "name".to_string(),
+        specs: false,
+        changes: false,
+        worktrees: Default::default(),
+        detail: true,
+        archived: false,
+    };
+    let CommandOutcome::List(ListOutcome::Sections { changes: Some(without_specs), specs: None }) =
+        execute(&store, &ExecutionContext::default(), alone).expect("list executes").0
+    else {
+        panic!("expected a list outcome with the changes section only");
+    };
+    assert_eq!(serde_json::to_value(&changes).unwrap(), serde_json::to_value(&without_specs).unwrap());
+    assert_eq!(specs, list_specs(&specs_store(), true), "the specs of --specs alone");
+    for sort in ["modified", "created", "no-such-sort"] {
+        assert_eq!(sections(sort, false).1, specs, "{sort}");
+    }
+}
+
+#[test]
+fn list_specs_detail_of_a_spec_that_does_not_read_has_a_zero_count_and_no_other_key() {
+    // spec verb-contract：規格文件讀不到時 `requirementCount` 是 0，其他三個鍵不出現，清單照常輸出。
+    let store = specs_store();
+    *store.unreadable_canonical.borrow_mut() = Some("auth".to_string());
+    assert_eq!(
+        list_specs(&store, true),
+        serde_json::json!([
+            { "id": "auth", "path": "specs/auth", "requirementCount": 0 },
+            { "id": "search", "path": "specs/search", "requirementCount": 3 },
+        ])
+    );
+}
+
+#[test]
+fn list_specs_detail_hints_every_spec_in_one_prefetch() {
+    // design D4：一次批次讀取的提示，每個能力一個 `DocRef::CanonicalSpec`。
+    let store = specs_store();
+    list_specs(&store, true);
+    assert_eq!(
+        *store.prefetches.borrow(),
+        [vec![
+            format!("{:?}", crate::store::DocRef::CanonicalSpec { capability: "auth" }),
+            format!("{:?}", crate::store::DocRef::CanonicalSpec { capability: "search" }),
+        ]]
+    );
+    // Without `detail` no text is read, so there is no hint.
+    let store = specs_store();
+    list_specs(&store, false);
+    assert!(store.prefetches.borrow().is_empty());
+}
+
 // --- list --archived（archived-list-and-detail-reads）---
 
 const STAMPS: &str = "reviewed_at: 2026-11-20\nreviewed_tasks_total: 3\nreviewed_scope:\n  - path: src/a.rs\n    hash: 0f9c\nverified_at: 2026-11-21\nverified_tasks_total: 3\nverified_scope:\n  - path: src/a.rs\n    hash: 0f9c\n";

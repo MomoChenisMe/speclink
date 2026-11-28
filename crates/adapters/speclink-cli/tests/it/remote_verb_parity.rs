@@ -864,8 +864,8 @@ fn remote_list_detail_gives_no_key_for_a_change_with_corrupt_metadata() {
 }
 
 #[test]
-fn list_detail_without_json_or_with_specs_is_a_usage_error_in_both_modes() {
-    // Scenario「--detail 不帶 --json 被拒絕」「--detail 與 --specs 並用被拒絕」。
+fn list_detail_without_json_is_a_usage_error_in_both_modes() {
+    // Scenario「--detail 不帶 --json 被拒絕」。
     let fs = detail_fs_project("list-detail-usage-fs");
     let mock = mock_server(list_routes());
     let remote = TempProject::remote("list-detail-usage-remote", &mock.base, "backend");
@@ -874,17 +874,147 @@ fn list_detail_without_json_or_with_specs_is_a_usage_error_in_both_modes() {
         assert!(!alone.status.success());
         assert_eq!(stdout_of(&alone), "", "no list on stdout");
         assert!(stderr_of(&alone).contains("--json"), "{}", stderr_of(&alone));
-
-        let with_specs = p.run(&["list", "--specs", "--json", "--detail"]);
-        assert!(!with_specs.status.success());
-        assert_eq!(stdout_of(&with_specs), "");
-        let stderr = stderr_of(&with_specs);
-        assert!(stderr.contains("--specs") && stderr.contains("--detail"), "{stderr}");
     }
     assert!(
         mock.captured.lock().unwrap().iter().all(|c| !c.path.ends_with("/changes")),
         "a refused argv asks the server for nothing"
     );
+}
+
+// --- list --specs --json --detail：正式規格的摘要鍵兩模式同鍵同值（spec-list-detail-fields D5）---
+
+const SPEC_DETAIL_KEYS: [&str; 4] = ["purposeExcerpt", "requirementCount", "lastChange", "lastChangeDate"];
+const SPEC_LIST_AUTH: &str = "# auth\n\n## Purpose\n\n登入與工作階段的行為契約。\n\n## Requirements\n\n### Requirement: 登入\n\nIt SHALL work.\n\n<!-- @trace\nsource: add-login\nupdated: 2026-08-22\n-->\n\n---\n### Requirement: 單一登入\n\nIt SHALL work.\n\n<!-- @trace\nsource: add-sso\nupdated: 2026-11-20T10:00:00+08:00\n-->\n";
+const SPEC_LIST_SEARCH: &str = "# search\n\n## Requirements\n\n### Requirement: a\n\n### Requirement: b\n\n### Requirement: c\n";
+
+fn spec_list_fs_project(tag: &str) -> TempProject {
+    let p = TempProject::fs(tag);
+    p.write("speclink/specs/auth/spec.md", SPEC_LIST_AUTH);
+    p.write("speclink/specs/search/spec.md", SPEC_LIST_SEARCH);
+    p
+}
+
+/// What a server answers `GET /specs` with for `spec_list_fs_project`: the
+/// summary fields of the engine's detailed list, and its own `path`.
+const SPEC_LIST_WIRE: &str = r#"{"specs":[{"id":"auth","path":"specs/auth","purposeExcerpt":"登入與工作階段的行為契約。","requirementCount":2,"lastChange":"add-sso","lastChangeDate":"2026-11-20"},{"id":"search","path":"specs/search","requirementCount":3}]}"#;
+/// The same list from a server that does not have the summary fields.
+const SPEC_LIST_OLD_WIRE: &str = r#"{"specs":[{"id":"auth","path":"specs/auth"},{"id":"search","path":"specs/search"}]}"#;
+
+fn specs_of(out: &Output) -> Vec<serde_json::Value> {
+    let listed: serde_json::Value = serde_json::from_str(&stdout_of(out)).expect("list json");
+    assert!(listed.get("changes").is_none(), "--specs alone has no changes section");
+    listed["specs"].as_array().expect("specs").clone()
+}
+
+/// An item with no `path`: the one key that differs between a local project
+/// (its folder) and a server (the store's key).
+fn without_path(mut item: serde_json::Value) -> serde_json::Value {
+    item.as_object_mut().expect("an item").remove("path").expect("a path");
+    item
+}
+
+fn spec_list_requests(mock: &MockServer) -> usize {
+    mock.captured.lock().unwrap().iter().filter(|c| c.path.contains("/specs")).count()
+}
+
+#[test]
+fn remote_spec_list_detail_matches_fs_mode_key_for_key() {
+    // Scenario「三種執行方式輸出相同」：本機與連到 Server 的 `specs` 深度相等（`path` 除外）。
+    let fs = spec_list_fs_project("spec-list-detail-fs");
+    let mock = mock_server(vec![("GET", "/specs", 200, SPEC_LIST_WIRE.to_string())]);
+    let p = TempProject::remote("spec-list-detail-remote", &mock.base, "backend");
+    let args = ["list", "--specs", "--json", "--detail"];
+    let (fs_out, remote_out) = (fs.run(&args), p.run(&args));
+    assert!(fs_out.status.success(), "fs stderr: {}", stderr_of(&fs_out));
+    assert!(remote_out.status.success(), "remote stderr: {}", stderr_of(&remote_out));
+
+    let fs_specs: Vec<_> = specs_of(&fs_out).into_iter().map(without_path).collect();
+    let remote_specs: Vec<_> = specs_of(&remote_out).into_iter().map(without_path).collect();
+    assert_eq!(remote_specs, fs_specs);
+    assert_eq!(
+        fs_specs,
+        [
+            serde_json::json!({
+                "id": "auth",
+                "lastChange": "add-sso",
+                "lastChangeDate": "2026-11-20",
+                "purposeExcerpt": "登入與工作階段的行為契約。",
+                "requirementCount": 2,
+            }),
+            serde_json::json!({ "id": "search", "requirementCount": 3 }),
+        ]
+    );
+    // The keys print in one order in both modes: alphabetical.
+    let keys_in_order = |out: &Output| -> Vec<usize> {
+        let text = stdout_of(out);
+        ["\"id\"", "\"lastChange\"", "\"lastChangeDate\"", "\"path\"", "\"purposeExcerpt\"", "\"requirementCount\""]
+            .map(|key| text.find(key).unwrap_or_else(|| panic!("{key} in {text}")))
+            .to_vec()
+    };
+    for out in [&fs_out, &remote_out] {
+        let at = keys_in_order(out);
+        assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "{}", stdout_of(out));
+    }
+    assert_eq!(spec_list_requests(&mock), 1, "one request for the spec list, none per spec");
+}
+
+#[test]
+fn remote_spec_list_without_detail_has_only_the_id_and_the_path() {
+    // 「連到遠端的 CLI 不帶 --detail 時 SHALL NOT 輸出這四個鍵」：Server 的回應帶著它們。
+    let mock = mock_server(vec![("GET", "/specs", 200, SPEC_LIST_WIRE.to_string())]);
+    let p = TempProject::remote("spec-list-plain-remote", &mock.base, "backend");
+    let plain = p.run(&["list", "--specs", "--json"]);
+    assert!(plain.status.success(), "stderr: {}", stderr_of(&plain));
+    assert_eq!(
+        specs_of(&plain),
+        [
+            serde_json::json!({ "id": "auth", "path": "specs/auth" }),
+            serde_json::json!({ "id": "search", "path": "specs/search" }),
+        ]
+    );
+    assert_eq!(spec_list_requests(&mock), 1);
+
+    // The output is the one an older server's answer gives, byte for byte.
+    let old = mock_server(vec![("GET", "/specs", 200, SPEC_LIST_OLD_WIRE.to_string())]);
+    let before = TempProject::remote("spec-list-plain-old-remote", &old.base, "backend");
+    for args in [&["list", "--specs", "--json"][..], &["list", "--specs", "--no-color"]] {
+        let (new, old) = (p.run(args), before.run(args));
+        assert!(new.status.success() && old.status.success(), "{args:?}: {}{}", stderr_of(&new), stderr_of(&old));
+        assert_eq!(stdout_of(&new), stdout_of(&old), "{args:?}");
+        assert!(stdout_of(&new).contains("auth"), "{args:?}: the list is there: {}", stdout_of(&new));
+    }
+}
+
+#[test]
+fn remote_spec_list_detail_against_an_old_server_succeeds_with_no_new_key() {
+    // Scenario「連到舊版 Server 時不失敗」：回應的每一項只有 `id` 與 `path`。
+    let mock = mock_server(vec![("GET", "/specs", 200, SPEC_LIST_OLD_WIRE.to_string())]);
+    let p = TempProject::remote("spec-list-detail-old-server", &mock.base, "backend");
+    let detailed = p.run(&["list", "--specs", "--json", "--detail"]);
+    assert!(detailed.status.success(), "stderr: {}", stderr_of(&detailed));
+    for item in specs_of(&detailed) {
+        for key in SPEC_DETAIL_KEYS {
+            assert!(item.get(key).is_none(), "{key}: {item}");
+        }
+    }
+    assert_eq!(stdout_of(&detailed), stdout_of(&p.run(&["list", "--specs", "--json"])));
+}
+
+#[test]
+fn remote_spec_list_detail_offline_fails_as_the_plain_spec_list_does() {
+    // Scenario「離線時與不帶 --detail 相同地失敗」。
+    let port = {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("probe port");
+        listener.local_addr().expect("addr").port()
+    }; // the listener is dropped: the port now refuses connections
+    let url = format!("http://127.0.0.1:{port}/api/speclink/v1/projects/demo");
+    let p = TempProject::remote("spec-list-detail-offline", &url, "backend");
+    let detailed = p.run(&["list", "--specs", "--json", "--detail"]);
+    let plain = p.run(&["list", "--specs", "--json"]);
+    assert!(!detailed.status.success());
+    assert_eq!(detailed.status.code(), plain.status.code());
+    assert_eq!(stderr_of(&detailed), stderr_of(&plain));
+    assert_eq!(stdout_of(&detailed), stdout_of(&plain));
 }
 
 // --- discuss：全家的成功訊息兩模式同形（conclude 的重收清單曾只在 fs 側可見）---

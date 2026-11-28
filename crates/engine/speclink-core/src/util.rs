@@ -241,17 +241,23 @@ pub(crate) fn offset_stamp_line<'a>(meta: &'a str, key: &str) -> &'a str {
 /// 鏈組裝。
 pub(crate) fn strip_date_prefix(name: &str) -> &str {
     let b = name.as_bytes();
-    let dated = b.len() > 11
-        && b[10] == b'-'
-        && b[..10]
-            .iter()
-            .enumerate()
-            .all(|(i, c)| if i == 4 || i == 7 { *c == b'-' } else { c.is_ascii_digit() });
-    if dated {
+    if b.len() > 11 && b[10] == b'-' && starts_with_date(name) {
         &name[11..]
     } else {
         name
     }
+}
+
+/// `YYYY-MM-DD` in the first 10 bytes: digits and two dashes — the shape, not
+/// the calendar. All ASCII, so byte 10 is a character boundary whenever this
+/// holds.
+pub(crate) fn starts_with_date(value: &str) -> bool {
+    let b = value.as_bytes();
+    b.len() >= 10
+        && b[..10]
+            .iter()
+            .enumerate()
+            .all(|(i, c)| if i == 4 || i == 7 { *c == b'-' } else { c.is_ascii_digit() })
 }
 
 /// Render a string as a YAML scalar safe to append to a metadata document.

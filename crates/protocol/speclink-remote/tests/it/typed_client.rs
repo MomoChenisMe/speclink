@@ -200,6 +200,19 @@ fn list_specs_language_config_and_whoami_are_typed() {
     assert_eq!(specs.specs[0].id, "user-auth");
     assert_call(&mock.last(), "GET", "/specs");
 
+    // spec client-protocol「正式規格清單回應的摘要欄位」：四個欄位經 typed client 取回。
+    let detailed = serve(
+        200,
+        r#"{"specs":[{"id":"auth","lastChange":"add-sso","lastChangeDate":"2026-11-20","path":"specs/auth","purposeExcerpt":"登入與工作階段的行為契約。","requirementCount":2}]}"#,
+    );
+    let specs = client(&detailed).list_specs().expect("specs ok");
+    let auth = &specs.specs[0];
+    assert_eq!(auth.purpose_excerpt.as_deref(), Some("登入與工作階段的行為契約。"));
+    assert_eq!(auth.requirement_count, Some(2));
+    let last = auth.last_change.as_ref().expect("the last change");
+    assert_eq!((last.change.as_str(), last.date.as_str()), ("add-sso", "2026-11-20"));
+    assert_call(&detailed.last(), "GET", "/specs");
+
     let mock2 = serve(200, r###"{"content":"# Language\n"}"###);
     let language = client(&mock2).language().expect("language ok");
     assert_eq!(language.content, "# Language\n");

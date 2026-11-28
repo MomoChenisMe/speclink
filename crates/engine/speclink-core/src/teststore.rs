@@ -30,6 +30,13 @@ pub(crate) struct TestStore {
     pub updated_at: RefCell<HashMap<String, u64>>,
     /// Capability → canonical spec content.
     pub canonical: RefCell<HashMap<String, String>>,
+    /// When set to a capability name, `read_canonical_spec` reads it as
+    /// absent while the capability still lists — a spec document that does
+    /// not read.
+    pub unreadable_canonical: RefCell<Option<String>>,
+    /// Every `prefetch` call, in order: the hints of one call in their `Debug`
+    /// form (batch-read assertions).
+    pub prefetches: RefCell<Vec<Vec<String>>>,
     /// When set to a change name, `read_change_meta` reads it as absent while
     /// the change still lists — the fs shape of a change folder with no
     /// `.openspec.yaml`.
@@ -253,6 +260,9 @@ impl Store for TestStore {
     fn has_capability_dirs(&self, change: &str) -> bool {
         !self.delta_capabilities(change).is_empty()
     }
+    fn prefetch(&self, docs: &[crate::store::DocRef<'_>]) {
+        self.prefetches.borrow_mut().push(docs.iter().map(|doc| format!("{doc:?}")).collect());
+    }
     fn list_canonical_capabilities(&self) -> Vec<String> {
         self.canonical.borrow().keys().cloned().collect()
     }
@@ -260,6 +270,9 @@ impl Store for TestStore {
         self.canonical.borrow().contains_key(cap)
     }
     fn read_canonical_spec(&self, cap: &str) -> Option<String> {
+        if self.unreadable_canonical.borrow().as_deref() == Some(cap) {
+            return None;
+        }
         self.canonical.borrow().get(cap).cloned()
     }
     fn write_canonical_spec(&self, cap: &str, content: &str) -> Result<()> {

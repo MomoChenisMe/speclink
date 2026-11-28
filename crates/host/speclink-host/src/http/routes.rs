@@ -600,9 +600,10 @@ pub(crate) fn get_artifact(req: &Request<'_>) -> Result<HttpResponse, HttpError>
     Ok(ok(&ArtifactContent { artifact, content, version }, etag))
 }
 
-/// `GET /specs`.
+/// `GET /specs`: the detailed spec list, so every item has its summary
+/// fields — one batch read of every spec document.
 pub(crate) fn list_specs(req: &Request<'_>) -> Result<HttpResponse, HttpError> {
-    let cmd = Command::List { sort: "name".to_string(), specs: true, changes: false, worktrees: Default::default(), detail: false, archived: false };
+    let cmd = Command::List { sort: "name".to_string(), specs: true, changes: false, worktrees: Default::default(), detail: true, archived: false };
     let (execution, etag) = req.run(cmd)?;
     let specs = match execution.outcome {
         CommandOutcome::List(ListOutcome::Sections { specs, .. }) => specs.unwrap_or_else(|| serde_json::json!([])),

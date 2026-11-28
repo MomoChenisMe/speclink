@@ -164,7 +164,19 @@ pub(crate) fn remote_list(ctx: &RemoteCtx, a: &ListArgs) -> Result<()> {
         }
         Some(items)
     };
-    let specs = if a.specs { Some(ctx.client.list_specs()?.specs) } else { None };
+    // One request for the spec list in both cases. The response carries the
+    // detail keys; without `--detail` they go, so the output is the one fs
+    // mode prints.
+    let specs = if a.specs {
+        let specs = ctx.client.list_specs()?.specs;
+        Some(if a.detail {
+            specs
+        } else {
+            specs.into_iter().map(protocol_query::SpecSummary::without_detail).collect()
+        })
+    } else {
+        None
+    };
     emit(render::list(&remote_list_outcome(changes, specs)?, render_options(a.json)));
     Ok(())
 }

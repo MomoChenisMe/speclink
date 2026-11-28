@@ -947,6 +947,7 @@ impl Store for PortView<'_> {
                     DocRef::ArchivedArtifact { dated_name, artifact } => {
                         archived_doc_key(dated_name, artifact).into_iter().collect()
                     }
+                    DocRef::CanonicalSpec { capability } => keys::spec(capability).ok().into_iter().collect(),
                 }
             })
             .collect();
@@ -1493,6 +1494,8 @@ mod tests {
             DocRef::ArchivedArtifact { dated_name: "../escape", artifact: "proposal.md" },
             DocRef::Artifact { change: "add-x", artifact: "tasks.md" },
             DocRef::Artifact { change: "no/such", artifact: "tasks.md" },
+            DocRef::CanonicalSpec { capability: "auth" },
+            DocRef::CanonicalSpec { capability: "../escape" },
         ]);
         assert_eq!(
             probe.reads(),
@@ -1500,8 +1503,10 @@ mod tests {
                 "archive/changes/2026-10-01-add-v/.openspec.yaml".to_string(),
                 "archive/changes/2026-11-10-add-w/proposal.md".to_string(),
                 "changes/add-x/tasks.md".to_string(),
+                "specs/auth/spec.md".to_string(),
             ]]
         );
+        assert_eq!(view.read_canonical_spec("auth").as_deref(), Some("# auth\n"));
         assert_eq!(view.read_archived_meta("2026-10-01-add-v").as_deref(), Some("created: 2026-09-30\n"));
         assert_eq!(view.read_archived_artifact("2026-11-10-add-w", "proposal.md").as_deref(), Some("# W\n"));
         assert_eq!(view.read_archived_artifact("2026-11-10-add-w", "review.md"), None);

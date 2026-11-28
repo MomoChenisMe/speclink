@@ -1514,7 +1514,7 @@ describe('host output for a store with no local folder', () => {
     expect(changes(viaHost)[0]).toMatchObject({ branch: 'speclink/demo', landed: { commit: COMMIT } })
   })
 
-  it('refuses --detail without --json or with --specs as invalid_argv, with no store call', async () => {
+  it('refuses --detail without --json as invalid_argv, with no store call', async () => {
     const port = portWithDemo()
     const run = dispatcher(createHost({ store: port.store }))
     const before = totalCalls(port)
@@ -1522,11 +1522,74 @@ describe('host output for a store with no local folder', () => {
     const alone = await rejection(run(['list', '--detail']))
     expect(alone.code).toBe('invalid_argv')
     expect(alone.message).toContain('--json')
-    const withSpecs = await rejection(run(['list', '--specs', '--json', '--detail']))
-    expect(withSpecs.code).toBe('invalid_argv')
-    expect(withSpecs.message).toContain('--specs')
-    expect(withSpecs.message).toContain('--detail')
     expect(totalCalls(port)).toBe(before)
+  })
+
+  // verb-contract「正式規格清單的詳細輸出」(spec-list-detail-fields): --detail goes
+  // with --specs, and the keys are the ones the CLI prints for the same documents.
+  it('lists the summary of every spec with --specs --json --detail, as the CLI does', async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'speclink-host-spec-detail-')))
+    cleanup.push(() => rmSync(root, { recursive: true, force: true }))
+    const docs: Record<string, string> = {
+      'specs/auth/spec.md': [
+        '# auth',
+        '',
+        '## Purpose',
+        '',
+        '登入與工作階段的行為契約。',
+        '',
+        '## Requirements',
+        '',
+        '### Requirement: 登入',
+        '',
+        '<!-- @trace',
+        'source: add-login',
+        'updated: 2026-08-22',
+        '-->',
+        '',
+        '### Requirement: 單一登入',
+        '',
+        '<!-- @trace',
+        'source: add-sso',
+        'updated: 2026-11-20T10:00:00+08:00',
+        '-->',
+        '',
+      ].join('\n'),
+      'specs/search/spec.md': '# search\n\n### Requirement: a\n\n### Requirement: b\n\n### Requirement: c\n',
+    }
+    for (const [key, content] of Object.entries(docs)) {
+      mkdirSync(join(root, 'speclink', key, '..'), { recursive: true })
+      writeFileSync(join(root, 'speclink', key), content)
+    }
+    writeFileSync(join(root, 'speclink', 'config.yaml'), CONFIG)
+    const port = memoryPort()
+    port.seed('s1', { ...docs, 'config.yaml': CONFIG })
+    type Listed = { specs: Record<string, unknown>[] }
+    // The path is the store's own: a folder on one side, a key on the other.
+    const specs = (listed: unknown) => (listed as Listed).specs.map(({ path: _, ...rest }) => rest)
+    const argv = ['list', '--specs', '--json', '--detail']
+
+    const reads = port.calls.read
+    const viaHost = await dispatcher(createHost({ store: port.store }))(argv)
+
+    expect(viaHost).not.toHaveProperty('changes')
+    expect(specs(viaHost)).toEqual([
+      {
+        id: 'auth',
+        lastChange: 'add-sso',
+        lastChangeDate: '2026-11-20',
+        purposeExcerpt: '登入與工作階段的行為契約。',
+        requirementCount: 2,
+      },
+      { id: 'search', requirementCount: 3 },
+    ])
+    for (const spec of (viaHost as Listed).specs) expect(Number.isInteger(spec.requirementCount)).toBe(true)
+    expect(specs(viaHost)).toEqual(specs(cliJson(root, argv)))
+    // Every spec document comes in one read of the store.
+    expect(port.calls.read - reads).toBe(1)
+
+    const plain = (await dispatcher(createHost({ store: port.store }))(['list', '--specs', '--json'])) as Listed
+    for (const spec of plain.specs) expect(Object.keys(spec).sort()).toEqual(['id', 'path'])
   })
 })
 

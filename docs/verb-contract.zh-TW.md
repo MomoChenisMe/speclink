@@ -219,9 +219,9 @@ speclink discuss new "看板搜尋列" --field owner=alice
 
 `--detail` 讓每個變更多帶出它記下的狀態：兩個品質關卡、認領、分支、落地、建立的人與來源討論，以及階段、提案 Why 的第一行、開工日、建立者的識別與就緒日。這樣一次呼叫就能回答「哪些變更已經通過審查」「我認領了哪些」。
 
-- `--detail` 只能和 `--json` 一起用，也不能和 `--specs` 一起用。`speclink list --detail` 與 `speclink list --specs --json --detail` 會以用法錯誤結束：exit code 不是 0、訊息在 stderr、stdout 沒有輸出。經呼叫入口（`host.dispatch`）執行時，錯誤代碼是 `invalid_argv`。
+- `--detail` 只能和 `--json` 一起用，也不能和 `--archived` 一起用。`speclink list --detail` 會以用法錯誤結束：exit code 不是 0、訊息在 stderr、stdout 沒有輸出。經呼叫入口（`host.dispatch`）執行時，錯誤代碼是 `invalid_argv`。
 - 不帶 `--detail` 時，`list --json` 的輸出和以前逐位元相同。
-- `--detail` 不改變原有的欄位、項目的順序與 `specs` 區段。
+- `--detail` 不改變原有的欄位與項目的順序。和 `--specs` 一起用時，它替 `specs` 區段的每一項多加幾個鍵，見 [`speclink list --specs --json --detail`](#list-specs-detail)。
 
 除了 `stage`，下面每個鍵都只在變更有那一筆記錄時出現：
 
@@ -275,6 +275,49 @@ speclink discuss new "看板搜尋列" --field owner=alice
 - 舊版 Server 不送 `stage`、`whyExcerpt`、`createdById` 與 `readyAt`，這時這些鍵不出現，指令不失敗。
 - 工單解析不了的關卡沒有 `rounds`，清單照常成功。不送 `rounds` 的舊版 Server 給的是 `{ "state": "inProgress" }`。
 - 經 `host.dispatch` 執行時，`--detail` 會讀未結的工單來數輪數：全部合成一次儲存讀取，沒有未結工單時不多讀。
+
+#### <a id="list-specs-detail"></a>`speclink list --specs --json --detail`
+
+和 `--specs` 一起用時，`--detail` 讓每一份正式規格多帶出一小段摘要：
+
+- 這份規格是做什麼的
+- 它有幾條需求
+- 上次是哪一個變更改的
+
+列出正式規格的宿主畫面因此不用把每一份規格全文讀回來。
+
+| 欄位 | 型別 | 什麼時候出現 | 內容 |
+| --- | --- | --- | --- |
+| `requirementCount` | 整數 | 每一份規格都有 | 這份規格裡以 `### Requirement:` 開頭的行數。規格文件讀不到時是 0 |
+| `purposeExcerpt` | 字串 | `## Purpose` 段落有一行有內容 | `## Purpose` 段落第一個非空行的原文（去掉前後空白），不截斷。段落到下一個以 `## ` 開頭的行為止。封存流程寫進新規格的佔位文字會原樣出現，沒有另外的鍵標示它 |
+| `lastChange` | 字串 | 規格有一段 `@trace`，同時有 `source` 與以日期開頭的 `updated` | 最後一個新增或修改這份規格的需求的變更名稱 |
+| `lastChangeDate` | 字串 | `lastChange` 出現時 | 那一次更新的日期，格式 `YYYY-MM-DD` |
+
+```json
+{
+  "specs": [
+    {
+      "id": "auth",
+      "lastChange": "add-sso",
+      "lastChangeDate": "2026-11-20",
+      "path": "specs/auth",
+      "purposeExcerpt": "登入與工作階段的行為契約。",
+      "requirementCount": 2
+    }
+  ]
+}
+```
+
+- `lastChange` 與 `lastChangeDate` 取自規格內文的 `@trace` 註解：封存時，每一條新增或修改的需求後面都會寫下一段 `@trace`。指令取 `updated` 最新的那一段。兩個鍵同時出現，或同時不出現。
+- 這兩個鍵不是取自檔案或儲存的修改時間，所以匯入、複製或 clone 之後值不變。
+- 只刪除需求的變更不留 `@trace`，所以它不會成為 `lastChange`。
+- `updated` 可能只有日期，也可能是完整時間。指令先比日曆日（前 10 個字元），同一天再比整個值；兩段的值相同時，保留文件裡先出現的那一段。`lastChangeDate` 是字面上的前 10 個字元，不做時區換算。
+- 沒有值的鍵不出現，不會是 `null` 或空字串。
+- 不帶 `--detail` 時，每一項只有 `id` 與 `path`；`list --specs --json` 與 `list --specs` 的輸出和以前逐位元相同。
+- 可以同時給 `--changes`：`speclink list --specs --changes --json --detail` 有兩個區段，兩個都是詳細輸出。
+- `id`、`path` 與項目的順序，帶不帶 `--detail` 都相同。
+- 遠端專案裡，CLI 用 `GET /specs` 的那一份回應組出這些鍵，不會對每一份規格另外發請求。舊版 Server 不送這些欄位時，四個鍵（含 `requirementCount`）都不出現，指令不失敗。
+- 經 `host.dispatch` 執行時，全部規格文件合成一次儲存讀取。
 
 #### <a id="list-archived"></a>`speclink list --archived --json`
 
@@ -678,7 +721,7 @@ ETag 是 HTTP 回應標頭，用來判斷資料有沒有變。
 | GET | `/plan` | reader | 變更的執行順序（`speclink plan`） |
 | GET | `/plan?strictOverlap=true` | reader | 嚴格重疊的執行順序（`speclink plan --strict-overlap`）；回應多帶 `strictOverlap: true` |
 | GET | `/trace/{capability}` | reader | 一個 capability 的溯源鏈（`speclink trace`） |
-| GET | `/specs` | reader | 正式規格清單 |
+| GET | `/specs` | reader | 正式規格清單。每一項一律帶 [`list --specs --json --detail`](#list-specs-detail) 的摘要鍵，值也相同。內嵌引擎的宿主的執行前掛鉤收到的命令是 `list`，參數 `specs` 與 `detail` 都是 `true` |
 | GET | `/specs/{capability}/document` | reader | 一份正式規格的全文 |
 | GET | `/archived` | reader | 已封存變更清單 |
 | GET | `/archived/{datedName}/artifacts/{path}` | reader | 已封存變更裡的一份文件，`{path}` 例如 `proposal.md` |

@@ -219,9 +219,9 @@ Without `--detail`, `list --json` has no quality station fields, also in a remot
 
 `--detail` adds what each change has on record: the two quality stations, the claim, the branch, the landing, the creator, and the source discussions, and also the stage, the first line of the proposal's Why, the start date, the creator's identifier, and the ready date. One call then answers questions such as "which changes passed review" and "which changes do I hold".
 
-- `--detail` works only with `--json`, and it does not go with `--specs`. `speclink list --detail` and `speclink list --specs --json --detail` stop with a usage error: a non-zero exit code, a message on stderr, and nothing on stdout. Through the call entry point (`host.dispatch`), the error code is `invalid_argv`.
+- `--detail` works only with `--json`, and it does not go with `--archived`. `speclink list --detail` stops with a usage error: a non-zero exit code, a message on stderr, and nothing on stdout. Through the call entry point (`host.dispatch`), the error code is `invalid_argv`.
 - Without `--detail`, the output of `list --json` is the same as before, byte for byte.
-- `--detail` does not change the fields that were there before, the order of the items, or the `specs` section.
+- `--detail` does not change the fields that were there before or the order of the items. With `--specs`, it adds keys to each item of the `specs` section: see [`speclink list --specs --json --detail`](#list-specs-detail).
 
 Each key below except `stage` appears only when the change has that record:
 
@@ -275,6 +275,49 @@ Each key below except `stage` appears only when the change has that record:
 - An older Server does not send `stage`, `whyExcerpt`, `createdById`, or `readyAt`. The keys are then missing, and the command does not fail.
 - A station whose ticket does not parse has no `rounds`, and the list does not fail. An older Server that does not send `rounds` gives `{ "state": "inProgress" }`.
 - Through `host.dispatch`, `--detail` reads the open tickets to count their rounds: one more store read for all of them, and no read more when no ticket is open.
+
+#### <a id="list-specs-detail"></a>`speclink list --specs --json --detail`
+
+With `--specs`, `--detail` adds a summary to each canonical spec:
+
+- the purpose of the spec
+- the number of its requirements
+- the change that changed it last
+
+A host screen that lists the specs can then show these facts, and it does not read each spec document.
+
+| Field | Type | It appears when | Content |
+| --- | --- | --- | --- |
+| `requirementCount` | Integer | For each spec | The number of lines of the spec that start with `### Requirement:`. It is 0 when the spec document cannot be read. |
+| `purposeExcerpt` | String | The `## Purpose` section has a line with content | The first non-empty line of the `## Purpose` section as written (outer whitespace removed), not cut. The section ends at the next line that starts with `## `. The placeholder text that an archive writes into a new spec appears as it is, and no other key marks it. |
+| `lastChange` | String | The spec has a `@trace` block with a `source` and an `updated` that starts with a date | The name of the change that last added or modified a requirement of this spec |
+| `lastChangeDate` | String | `lastChange` appears | The date of that update, `YYYY-MM-DD` |
+
+```json
+{
+  "specs": [
+    {
+      "id": "auth",
+      "lastChange": "add-sso",
+      "lastChangeDate": "2026-11-20",
+      "path": "specs/auth",
+      "purposeExcerpt": "The contract for sign-in and sessions.",
+      "requirementCount": 2
+    }
+  ]
+}
+```
+
+- `lastChange` and `lastChangeDate` come from the `@trace` comments in the text of the spec. An archive writes one `@trace` block after each requirement that it adds or modifies. The command takes the block with the latest `updated` value. The two keys appear together, or the two do not appear.
+- These two keys do not come from the modification time of a file or of the store. An import, a copy, or a clone does not change them.
+- A change that only removes requirements leaves no `@trace` block. Such a change is never the `lastChange`.
+- An `updated` value is a date or a full time. The command compares the calendar day first (the first 10 characters), then the full value. When two blocks have the same value, the first one in the document stays. `lastChangeDate` is the first 10 characters as written, with no time zone conversion.
+- A key with no value does not appear. No key is `null` or an empty string.
+- Without `--detail`, each item has `id` and `path` only. The output of `list --specs --json` and of `list --specs` is the same as before, byte for byte.
+- `--changes` can go with it. `speclink list --specs --changes --json --detail` has the two sections, each with its detail.
+- `id`, `path`, and the order of the items are the same with and without `--detail`.
+- In a remote project, the CLI makes these keys from the one response of `GET /specs`. It sends no request for each spec. An older Server does not send these fields: the four keys are then missing, `requirementCount` too, and the command does not fail.
+- Through `host.dispatch`, the command gets all the spec documents in one store read.
 
 #### <a id="list-archived"></a>`speclink list --archived --json`
 
@@ -678,7 +721,7 @@ In a host that embeds the engine, each route that reads or writes the documents 
 | GET | `/plan` | reader | Execution order of the changes (`speclink plan`) |
 | GET | `/plan?strictOverlap=true` | reader | Execution order with strict overlap (`speclink plan --strict-overlap`). The response also has `strictOverlap: true`. |
 | GET | `/trace/{capability}` | reader | Provenance chain of one capability (`speclink trace`) |
-| GET | `/specs` | reader | List of canonical specs |
+| GET | `/specs` | reader | List of canonical specs. Each item always has the summary keys of [`list --specs --json --detail`](#list-specs-detail), with the same values. In a host that embeds the engine, the before-command hook gets the command `list` with the params `specs` and `detail` both `true`. |
 | GET | `/specs/{capability}/document` | reader | Full text of one canonical spec |
 | GET | `/archived` | reader | List of archived changes |
 | GET | `/archived/{datedName}/artifacts/{path}` | reader | One document of an archived change. `{path}` is, for example, `proposal.md`. |

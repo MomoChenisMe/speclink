@@ -406,8 +406,11 @@ pub enum Command {
         worktrees: std::collections::BTreeMap<String, crate::listing::ListWorktreeJson>,
         /// `--detail`: every change also carries what it has on record — the
         /// two quality stations, the claim, the branch, the landing, the
-        /// creator and the source discussions. False is the frozen output,
-        /// and asks the store for nothing more.
+        /// creator and the source discussions. With `specs`, every spec also
+        /// carries the summary of its text ([`crate::listing::spec_detail`]):
+        /// the requirement count, the first Purpose line, and the change and
+        /// the day of its latest `@trace`. False is the frozen output, and
+        /// asks the store for nothing more.
         detail: bool,
         /// `--archived`: the archived changes instead of the active ones and
         /// the specs ([`crate::listing::archived_json`]). The verb refuses it
@@ -1608,7 +1611,7 @@ fn run_list(
         crate::listing::sort_changes(store, &mut changes, sort);
         Some(crate::listing::changes_json_detail(store, &changes, worktrees, detail))
     };
-    let specs = specs.then(|| crate::listing::specs_json_items(store));
+    let specs = specs.then(|| crate::listing::specs_json_items(store, detail));
     Ok(CommandOutcome::List(ListOutcome::Sections { changes, specs }))
 }
 

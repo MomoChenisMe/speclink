@@ -645,12 +645,50 @@ pub struct ListSpecsResponse {
     pub specs: Vec<SpecSummary>,
 }
 
-/// One canonical capability in the spec listing.
+/// One canonical capability in the spec listing. What comes after `path` is
+/// the detail of `list --specs --json --detail`, with the same keys and rules;
+/// a key with no value is absent. An older server sends none of it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SpecSummary {
     pub id: String,
     pub path: String,
+    /// The first non-empty line of the spec's Purpose section, not cut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose_excerpt: Option<String>,
+    /// The number of requirement headings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requirement_count: Option<u64>,
+    /// The keys `lastChange` and `lastChangeDate`: both, or neither. A
+    /// response with one of the two reads as none.
+    #[serde(flatten)]
+    pub last_change: Option<SpecLastChange>,
+}
+
+impl SpecSummary {
+    /// The item with its detail taken out: what `list --specs --json` prints
+    /// without `--detail`. Every field is named, so a new one must be placed
+    /// on one side or the other here.
+    pub fn without_detail(self) -> SpecSummary {
+        SpecSummary {
+            id: self.id,
+            path: self.path,
+            purpose_excerpt: None,
+            requirement_count: None,
+            last_change: None,
+        }
+    }
+}
+
+/// The change of a spec's latest `@trace`, and its day.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SpecLastChange {
+    /// The name of the change.
+    #[serde(rename = "lastChange")]
+    pub change: String,
+    /// The day of that `@trace`: `YYYY-MM-DD`.
+    #[serde(rename = "lastChangeDate")]
+    pub date: String,
 }
 
 /// `GET /language` response.
@@ -1455,6 +1493,59 @@ mod tests {
         assert_eq!(got.version, 8);
         let bare: ArtifactContent = serde_json::from_str(r#"{"content":""}"#).unwrap();
         assert_eq!(bare.version, 0, "absent version defaults to zero");
+    }
+
+    #[test]
+    fn spec_summary_fields_are_optional_camel_case_and_absent_without_a_value() {
+        // spec client-protocol「正式規格清單回應的摘要欄位」。
+        let wire = r#"{"specs":[{"id":"auth","lastChange":"add-sso","lastChangeDate":"2026-11-20","path":"specs/auth","purposeExcerpt":"登入與工作階段的行為契約。","requirementCount":2},{"id":"search","path":"specs/search","requirementCount":3}]}"#;
+        let got: ListSpecsResponse = serde_json::from_str(wire).unwrap();
+        let auth = &got.specs[0];
+        assert_eq!(auth.purpose_excerpt.as_deref(), Some("登入與工作階段的行為契約。"));
+        assert_eq!(auth.requirement_count, Some(2));
+        let last = auth.last_change.as_ref().expect("the last change");
+        assert_eq!((last.change.as_str(), last.date.as_str()), ("add-sso", "2026-11-20"));
+        let search = &got.specs[1];
+        assert_eq!(search.requirement_count, Some(3));
+        assert_eq!((&search.purpose_excerpt, &search.last_change), (&None, &None));
+        // A field with no value is not on the wire: no null, no empty string.
+        let value = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
+        assert_eq!(serde_json::to_value(&got).unwrap(), value(wire));
+
+        // The response of an older server reads, and writes back as it came.
+        let old = r#"{"specs":[{"id":"user-auth","path":"specs/user-auth/spec.md"}]}"#;
+        let got: ListSpecsResponse = serde_json::from_str(old).unwrap();
+        assert_eq!(got.specs[0].requirement_count, None);
+        assert_eq!(got.specs[0].purpose_excerpt, None);
+        assert_eq!(got.specs[0].last_change, None);
+        assert_eq!(serde_json::to_value(&got).unwrap(), value(old));
+    }
+
+    #[test]
+    fn spec_summary_last_change_is_both_keys_or_none() {
+        // The change and its date are one value: a response with one of the two
+        // keys reads as no last change, and writes neither key.
+        for lone in [r#""lastChange":"add-sso""#, r#""lastChangeDate":"2026-11-20""#] {
+            let wire = format!(r#"{{"id":"auth","path":"specs/auth","requirementCount":2,{lone}}}"#);
+            let got: SpecSummary = serde_json::from_str(&wire).unwrap();
+            assert_eq!(got.last_change, None, "{lone}");
+            assert_eq!(got.requirement_count, Some(2), "{lone}");
+            assert_eq!(
+                serde_json::to_value(&got).unwrap(),
+                serde_json::json!({ "id": "auth", "path": "specs/auth", "requirementCount": 2 }),
+                "{lone}"
+            );
+        }
+    }
+
+    #[test]
+    fn spec_summary_without_detail_keeps_the_id_and_the_path_only() {
+        let wire = r#"{"id":"auth","lastChange":"add-sso","lastChangeDate":"2026-11-20","path":"specs/auth","purposeExcerpt":"x","requirementCount":2}"#;
+        let got: SpecSummary = serde_json::from_str(wire).unwrap();
+        assert_eq!(
+            serde_json::to_value(got.without_detail()).unwrap(),
+            serde_json::json!({ "id": "auth", "path": "specs/auth" })
+        );
     }
 
     #[test]

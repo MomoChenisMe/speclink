@@ -301,6 +301,61 @@ fn the_archived_list_is_one_list_and_one_read() {
     assert!(!archived.is_empty(), "this project has archived changes");
 }
 
+/// What `list --specs --json --detail` costs (spec-list-detail-fields D4): the
+/// calls of the list without it and one read more, which holds every spec
+/// document at once.
+#[test]
+fn a_detailed_spec_list_is_one_batch_read_of_every_spec() {
+    let run = |store: &Recorder, detail| {
+        let cmd = Command::List {
+            sort: "name".to_string(),
+            specs: true,
+            changes: false,
+            worktrees: Default::default(),
+            detail,
+            archived: false,
+        };
+        store.take();
+        let execution = port_exec::execute(store, &scope(), &host_ctx(), cmd).expect("list --specs");
+        let CommandOutcome::List(ListOutcome::Sections { specs: Some(specs), .. }) = execution.outcome else {
+            panic!("expected a list outcome with the specs section");
+        };
+        (specs, store.take())
+    };
+    let inner = MemoryStorePort::new();
+    seed(
+        &inner,
+        vec![
+            doc("specs/auth/spec.md", "## Purpose\n\nAuth.\n\n### Requirement: a\n\n<!-- @trace\nsource: add-a\nupdated: 2026-11-21\n-->\n"),
+            doc("specs/board/spec.md", "### Requirement: a\n\n### Requirement: b\n"),
+            doc("specs/search/spec.md", "## Purpose\n\nSearch.\n"),
+        ],
+    );
+    let store = Recorder::new(inner);
+    let (_, plain) = run(&store, false);
+    let (specs, detailed) = run(&store, true);
+
+    println!(
+        "list --specs --detail: {} list, {} read, {} keys (plain: {} list, {} read)",
+        detailed.lists.len(),
+        detailed.reads.len(),
+        detailed.reads.iter().map(Vec::len).sum::<usize>(),
+        plain.lists.len(),
+        plain.reads.len(),
+    );
+    assert_eq!(detailed.lists, plain.lists, "no list call more");
+    assert!(plain.reads.is_empty(), "the plain list reads no document: {:?}", plain.reads);
+    assert_eq!(
+        detailed.read_keys(),
+        [vec!["specs/auth/spec.md".to_string(), "specs/board/spec.md".to_string(), "specs/search/spec.md".to_string()]],
+        "one read call, with the three spec documents"
+    );
+    assert!(detailed.commits.is_empty());
+    assert_eq!(specs[0]["lastChangeDate"], "2026-11-21");
+    assert_eq!(specs[1]["requirementCount"], 2);
+    assert_eq!(specs[2]["purposeExcerpt"], "Search.");
+}
+
 /// What `list --json --detail` costs (archived-list-and-detail-reads,
 /// revising verb-output-for-embedded D3): with open tickets, the calls of a
 /// list without it and one read more, which holds every open ticket at once —

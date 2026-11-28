@@ -19,8 +19,8 @@ pub struct ListArgs {
     /// Output as JSON
     #[arg(long)]
     pub json: bool,
-    /// With --json, add what each change has on record: review, verify, claimed, branch, landed, createdBy, fromDiscussions
-    #[arg(long, requires = "json", conflicts_with = "specs")]
+    /// With --json, add what each change has on record: review, verify, claimed, branch, landed, createdBy, fromDiscussions. With --specs, add to each spec: purposeExcerpt, requirementCount, lastChange, lastChangeDate
+    #[arg(long, requires = "json")]
     pub detail: bool,
     /// With --json, list the archived changes instead, newest first
     #[arg(long, requires = "json", conflicts_with_all = ["specs", "changes", "detail"])]

@@ -48,6 +48,8 @@ pub enum DocRef<'a> {
     ArchivedMeta { dated_name: &'a str },
     /// A document of an archived change: [`Store::read_archived_artifact`].
     ArchivedArtifact { dated_name: &'a str, artifact: &'a str },
+    /// The canonical spec of a capability: [`Store::read_canonical_spec`].
+    CanonicalSpec { capability: &'a str },
 }
 
 /// `&self` as `&dyn Store`, for a default method that hands the store to an

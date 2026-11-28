@@ -461,27 +461,147 @@ pub fn split_dated_name(dated_name: &str) -> (&str, &str) {
     }
 }
 
-/// The `specs` items of `list --specs --json`.
-pub fn specs_json_items(store: &dyn Store) -> serde_json::Value {
+/// What one canonical spec's text says about itself: the keys that
+/// `list --specs --json --detail` adds to the item of that spec. It serializes
+/// as those keys, so their names and the "no value, no key" rule are here once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpecDetail {
+    /// The lines that start with `### Requirement:` once trimmed.
+    pub requirement_count: usize,
+    /// The first non-empty line of a `## Purpose` section, trimmed and not cut.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub purpose_excerpt: Option<String>,
+    /// The `@trace` block with the latest `updated`.
+    #[serde(flatten)]
+    pub last_change: Option<SpecLastChange>,
+}
+
+/// The change that last added or modified a requirement of a spec, and the
+/// day it did. One value, so that the two keys are there together or not at all.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SpecLastChange {
+    /// The `source` of the block.
+    #[serde(rename = "lastChange")]
+    pub change: String,
+    /// The first 10 characters of its `updated`: `YYYY-MM-DD`, no time zone applied.
+    #[serde(rename = "lastChangeDate")]
+    pub date: String,
+}
+
+/// One `@trace` block of a spec's text: its first `source:` line and its first
+/// `updated:` line that have a value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct TraceBlock<'a> {
+    source: Option<&'a str>,
+    updated: Option<&'a str>,
+}
+
+/// The `@trace` blocks of a text, in document order. A block runs from a line
+/// that starts with `<!-- @trace` to the first line after it that holds `-->`.
+/// A block that opens and closes on one line is not given, and neither is a
+/// block that is not closed. A field line with no value is no field, and a
+/// field on the closing line ends before the `-->`.
+fn trace_blocks(text: &str) -> impl Iterator<Item = TraceBlock<'_>> {
+    let mut lines = text.lines().map(str::trim);
+    std::iter::from_fn(move || {
+        lines.by_ref().find(|line| line.starts_with("<!-- @trace") && !line.contains("-->"))?;
+        let mut block = TraceBlock { source: None, updated: None };
+        for line in lines.by_ref() {
+            let (fields, closed) = match line.split_once("-->") {
+                Some((before, _)) => (before, true),
+                None => (line, false),
+            };
+            let field = |key| fields.strip_prefix(key).map(str::trim).filter(|value| !value.is_empty());
+            if let Some(value) = field("source:") {
+                block.source.get_or_insert(value);
+            } else if let Some(value) = field("updated:") {
+                block.updated.get_or_insert(value);
+            }
+            if closed {
+                return Some(block);
+            }
+        }
+        None
+    })
+}
+
+/// The summary of a canonical spec's full text. It reads lines only: no store,
+/// no path, and any text gives a value.
+///
+/// Of the [`trace_blocks`], only one with a `source`, and an `updated` that
+/// starts with `YYYY-MM-DD` (the shape, not the calendar), is a candidate. The
+/// latest wins: the first 10 characters are compared first, then the full
+/// string; an equal one does not replace the one before it.
+pub fn spec_detail(text: &str) -> SpecDetail {
+    let mut requirement_count = 0;
+    let mut purpose_excerpt = None;
+    let mut in_purpose = false;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("### Requirement:") {
+            requirement_count += 1;
+        }
+        if let Some(heading) = trimmed.strip_prefix("## ") {
+            in_purpose = heading.trim() == "Purpose";
+        } else if in_purpose && purpose_excerpt.is_none() && !trimmed.is_empty() {
+            purpose_excerpt = Some(trimmed.to_string());
+        }
+    }
+    // (source, updated) of the candidate that wins so far.
+    let mut latest: Option<(&str, &str)> = None;
+    for block in trace_blocks(text) {
+        let (Some(source), Some(updated)) = (block.source, block.updated) else { continue };
+        if crate::util::starts_with_date(updated)
+            && latest.is_none_or(|(_, best)| (&updated[..10], updated) > (&best[..10], best))
+        {
+            latest = Some((source, updated));
+        }
+    }
+    SpecDetail {
+        requirement_count,
+        purpose_excerpt,
+        last_change: latest
+            .map(|(source, updated)| SpecLastChange { change: source.to_string(), date: updated[..10].to_string() }),
+    }
+}
+
+/// One item of the `specs` section. Without `detail` it is the `id` and the
+/// `path` it always was.
+#[derive(Serialize)]
+struct SpecItemJson<'a> {
+    id: &'a str,
+    path: std::borrow::Cow<'a, str>,
+    #[serde(flatten)]
+    detail: Option<SpecDetail>,
+}
+
+/// The `specs` items of `list --specs --json`. With `detail` every item also
+/// has the keys of [`SpecDetail`]: `requirementCount` always (0 for a spec
+/// that does not read), the other three only when they have a value. Without
+/// `detail` no spec text is read, and the output is the one it always was.
+pub fn specs_json_items(store: &dyn Store, detail: bool) -> serde_json::Value {
     let mut specs = store.list_canonical_capabilities();
     specs.sort();
-    serde_json::Value::Array(
-        specs
-            .iter()
-            .map(|s| {
-                // The listed path is the capability's directory (its spec.md parent).
-                let dir = store
-                    .canonical_spec_path(s)
-                    .parent()
-                    .map(|p| p.to_path_buf())
-                    .unwrap_or_default();
-                serde_json::json!({
-                    "id": s,
-                    "path": dir.to_string_lossy(),
-                })
-            })
-            .collect(),
-    )
+    if detail {
+        // Every spec's text is read: one batch for a store that pays per call.
+        let texts: Vec<DocRef<'_>> = specs.iter().map(|s| DocRef::CanonicalSpec { capability: s }).collect();
+        store.prefetch(&texts);
+    }
+    let items: Vec<serde_json::Value> = specs
+        .iter()
+        .map(|s| {
+            // The listed path is the capability's directory (its spec.md parent).
+            let dir = store.canonical_spec_path(s).parent().map(|p| p.to_path_buf()).unwrap_or_default();
+            let item = SpecItemJson {
+                id: s,
+                path: dir.to_string_lossy(),
+                detail: detail.then(|| spec_detail(&store.read_canonical_spec(s).unwrap_or_default())),
+            };
+            serde_json::to_value(item).unwrap_or_default()
+        })
+        .collect();
+    serde_json::Value::Array(items)
 }
 
 #[cfg(test)]
@@ -540,6 +660,219 @@ mod tests {
         ] {
             assert_eq!(super::why_excerpt(proposal), None, "{case}");
         }
+    }
+
+    // --- the summary of a canonical spec (spec-list-detail-fields D1, D2) ---
+
+    fn trace(source: &str, updated: &str) -> String {
+        format!("<!-- @trace\nsource: {source}\nupdated: {updated}\n-->\n")
+    }
+
+    fn last_change(text: &str) -> Option<(String, String)> {
+        super::spec_detail(text).last_change.map(|c| (c.change, c.date))
+    }
+
+    fn pair(change: &str, date: &str) -> Option<(String, String)> {
+        Some((change.to_string(), date.to_string()))
+    }
+
+    #[test]
+    fn spec_detail_gives_the_purpose_the_requirement_count_and_the_last_change() {
+        // spec verb-contract Scenario「每一項帶出目的、需求數與最後一個改到它的變更」。
+        let text = format!(
+            "# auth\n\n## Purpose\n\n登入與工作階段的行為契約。\n\n## Requirements\n\n### Requirement: 登入\n\nx\n\n{}\n---\n### Requirement: 單一登入\n\ny\n\n{}",
+            trace("add-login", "2026-08-22"),
+            trace("add-sso", "2026-11-20T10:00:00+08:00"),
+        );
+        let detail = super::spec_detail(&text);
+        assert_eq!(detail.requirement_count, 2);
+        assert_eq!(detail.purpose_excerpt.as_deref(), Some("登入與工作階段的行為契約。"));
+        assert_eq!(detail.last_change.map(|c| (c.change, c.date)), pair("add-sso", "2026-11-20"));
+    }
+
+    #[test]
+    fn spec_detail_leaves_out_what_the_text_does_not_hold() {
+        // spec verb-contract Example「各種規格內文對應的鍵」：一列一個案例。
+        let placeholder = format!("{} a change. Update Purpose after archive.", crate::model::PURPOSE_TBD_PREFIX);
+        let requirement = |n: usize| (0..n).map(|i| format!("### Requirement: r{i}\n\nx\n\n")).collect::<String>();
+        for (case, text, count, purpose, change) in [
+            (
+                "a Purpose, three requirements, no @trace",
+                format!("## Purpose\n\n搜尋的行為。\n\n## Requirements\n\n{}", requirement(3)),
+                3,
+                Some("搜尋的行為。".to_string()),
+                None,
+            ),
+            (
+                "no Purpose section, one requirement, one @trace",
+                format!("## Requirements\n\n{}{}", requirement(1), trace("add-x", "2026-10-01")),
+                1,
+                None,
+                pair("add-x", "2026-10-01"),
+            ),
+            ("a Purpose section of empty lines, no requirement", "## Purpose\n\n   \n\n## Requirements\n".to_string(), 0, None, None),
+            (
+                "the first Purpose line is the archive placeholder",
+                format!("## Purpose\n\n{placeholder}\n\n## Requirements\n\n{}", requirement(1)),
+                1,
+                Some(placeholder.clone()),
+                None,
+            ),
+        ] {
+            let detail = super::spec_detail(&text);
+            assert_eq!(detail.requirement_count, count, "{case}");
+            assert_eq!(detail.purpose_excerpt, purpose, "{case}");
+            assert_eq!(detail.last_change.map(|c| (c.change, c.date)), change, "{case}");
+        }
+    }
+
+    #[test]
+    fn spec_detail_takes_the_block_with_the_latest_calendar_day() {
+        // spec verb-contract Example「取最新一段的規則」：一列一個案例。
+        for (case, blocks, expected) in [
+            (
+                "a full time against a later plain date",
+                trace("add-a", "2026-11-20T23:30:00+08:00") + &trace("add-b", "2026-11-21"),
+                pair("add-b", "2026-11-21"),
+            ),
+            (
+                "the same day: the longer string is later",
+                trace("add-a", "2026-11-21") + &trace("add-b", "2026-11-21T09:00:00+08:00"),
+                pair("add-b", "2026-11-21"),
+            ),
+            (
+                "the same string: the first one stays",
+                trace("add-a", "2026-11-21") + &trace("add-b", "2026-11-21"),
+                pair("add-a", "2026-11-21"),
+            ),
+            (
+                "a block with no updated line is not seen",
+                trace("add-a", "2026-11-21") + "<!-- @trace\nsource: add-b\n-->\n",
+                pair("add-a", "2026-11-21"),
+            ),
+            ("an updated value that is not a date", trace("add-a", "unknown"), None),
+        ] {
+            let text = format!("## Requirements\n\n### Requirement: r\n\n{blocks}");
+            assert_eq!(last_change(&text), expected, "{case}");
+        }
+    }
+
+    #[test]
+    fn spec_detail_reads_crlf_text_as_it_reads_lf_text() {
+        let lf = format!(
+            "## Purpose\n\n登入。\n\n## Requirements\n\n### Requirement: r\n\nx\n\n{}",
+            trace("add-a", "2026-11-21T09:00:00+08:00")
+        );
+        let detail = super::spec_detail(&lf.replace('\n', "\r\n"));
+        assert_eq!(detail.requirement_count, 1);
+        assert_eq!(detail.purpose_excerpt.as_deref(), Some("登入。"));
+        assert_eq!(detail.last_change.map(|c| (c.change, c.date)), pair("add-a", "2026-11-21"));
+    }
+
+    #[test]
+    fn spec_detail_does_not_count_a_trace_block_that_is_not_closed() {
+        // The block ends on the line that holds `-->`; a cut file has no such line.
+        assert_eq!(last_change("### Requirement: r\n\n<!-- @trace\nsource: add-a\nupdated: 2026-11-21\n"), None);
+        // A closed block before it is still read.
+        let text = trace("add-a", "2026-11-20") + "<!-- @trace\nsource: add-b\nupdated: 2026-11-21\n";
+        assert_eq!(last_change(&text), pair("add-a", "2026-11-20"));
+        // The real blocks hold a `code:` list; its lines are not fields.
+        let with_code = "<!-- @trace\nsource: add-a\nupdated: 2026-07-05\ncode:\n  - src/updated: x\n  - Cargo.toml\n-->\n";
+        assert_eq!(last_change(with_code), pair("add-a", "2026-07-05"));
+    }
+
+    #[test]
+    fn spec_detail_refuses_an_updated_value_whose_first_ten_characters_are_not_a_date() {
+        // The date is the first 10 bytes: a multi-byte character there must not be cut.
+        for updated in ["２０２６-11-21", "2026-11-2１", "2026年11月21日", "2026-1-21", "2026/11/21", "20261121", "二〇二六", ""] {
+            assert_eq!(last_change(&trace("add-a", updated)), None, "{updated:?}");
+        }
+        // The shape is all that is checked: a day that does not exist passes.
+        assert_eq!(last_change(&trace("add-a", "2026-02-30")), pair("add-a", "2026-02-30"));
+    }
+
+    #[test]
+    fn spec_detail_takes_the_first_field_line_with_a_value_in_a_block() {
+        // Audit (spec-list-detail-fields 5.2): a field written two times in one block.
+        let block = |lines: &str| format!("<!-- @trace\n{lines}-->\n");
+        assert_eq!(
+            last_change(&block("source: add-a\nsource: add-b\nupdated: 2026-11-21\nupdated: 2026-12-01\n")),
+            pair("add-a", "2026-11-21"),
+            "the first of each"
+        );
+        assert_eq!(
+            last_change(&block("source:\nsource: add-b\nupdated:   \nupdated: 2026-11-21\n")),
+            pair("add-b", "2026-11-21"),
+            "a line with no value is no field"
+        );
+        assert_eq!(last_change(&block("source:\nupdated: 2026-11-21\n")), None, "no source at all");
+        // A block that is not closed runs into the next one: its own fields stay.
+        let run_on = "<!-- @trace\nsource: add-a\nupdated: 2026-11-20\n<!-- @trace\nsource: add-b\nupdated: 2026-11-21\n-->\n";
+        assert_eq!(last_change(run_on), pair("add-a", "2026-11-20"));
+    }
+
+    #[test]
+    fn a_field_on_the_line_that_closes_the_block_has_no_comment_end_in_its_value() {
+        // Review round 1: `source: add-a -->` gave the change `add-a -->`.
+        assert_eq!(
+            last_change("<!-- @trace\nupdated: 2026-11-21\nsource: add-a -->\n"),
+            pair("add-a", "2026-11-21")
+        );
+        // The same day: the full strings are compared, so the tail must not count.
+        let text = "<!-- @trace\nsource: add-a\nupdated: 2026-11-21 -->\n".to_string() + &trace("add-b", "2026-11-21");
+        assert_eq!(last_change(&text), pair("add-a", "2026-11-21"), "an equal value keeps the first block");
+    }
+
+    #[test]
+    fn trace_blocks_gives_every_closed_block_with_its_first_fields() {
+        // The block walk under `spec_detail`.
+        let text = [
+            "### Requirement: a",
+            "<!-- @trace",
+            "source: add-a",
+            "updated: 2026-11-20",
+            "code:",
+            "  - src/a.rs",
+            "-->",
+            "<!-- @trace source: one-line updated: 2026-11-21 -->",
+            "<!-- @trace",
+            "source: add-b",
+            "-->",
+            "<!-- @trace",
+            "updated: 2026-11-22",
+            "-->",
+            "<!-- @trace",
+            "source: never-closed",
+        ]
+        .join("\n");
+        let blocks: Vec<(Option<&str>, Option<&str>)> =
+            super::trace_blocks(&text).map(|block| (block.source, block.updated)).collect();
+        assert_eq!(
+            blocks,
+            [(Some("add-a"), Some("2026-11-20")), (Some("add-b"), None), (None, Some("2026-11-22"))],
+            "a one-line block and a block that is not closed are not given"
+        );
+        assert_eq!(super::trace_blocks("").count(), 0);
+    }
+
+    #[test]
+    fn spec_detail_does_not_cut_a_very_long_line_and_reads_a_very_large_text() {
+        // Audit (spec-list-detail-fields 5.2): the excerpt is the whole line, by the spec.
+        let line = "長".repeat(200_000);
+        let text = format!("## Purpose\n\n{line}\n\n{}", "### Requirement: r\n\nx\n\n".repeat(50_000));
+        let detail = super::spec_detail(&text);
+        assert_eq!(detail.purpose_excerpt.as_deref(), Some(line.as_str()));
+        assert_eq!(detail.requirement_count, 50_000);
+    }
+
+    #[test]
+    fn spec_detail_of_any_text_gives_a_value() {
+        for text in ["", "\n\n", "## Purpose", "<!-- @trace", "<!-- @trace -->", "-->", "### Requirement:", "\u{feff}## Purpose\n\nx"] {
+            let _ = super::spec_detail(text);
+        }
+        assert_eq!(super::spec_detail("").requirement_count, 0);
+        // A block that opens and closes on one line holds no field line.
+        assert_eq!(last_change("<!-- @trace source: add-a updated: 2026-11-21 -->\n"), None);
     }
 
     #[test]

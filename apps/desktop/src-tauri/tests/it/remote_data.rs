@@ -355,6 +355,58 @@ fn remote_open_failure_serializes_machine_readable_fields_without_credentials() 
     }
 }
 
+// --- 遠端規格清單項帶摘要與佔位標記（spec client-protocol「正式規格清單回應的摘要欄位」）---
+
+#[test]
+fn remote_spec_items_carry_the_summary_and_the_placeholder_flag() {
+    let h = common::harness();
+    let placeholder =
+        format!("{} change 'demo'. Update Purpose after archive.", speclink_core::model::PURPOSE_TBD_PREFIX);
+    seed_docs(
+        h.store.as_ref(),
+        &[
+            (
+                spec("auth"),
+                "## Purpose\n\n登入與工作階段的行為契約。\n\n## Requirements\n\n### Requirement: 登入\n\n### Requirement: 單一登入\n",
+            ),
+            (spec("legacy"), &format!("## Purpose\n\n{placeholder}\n\n## Requirements\n\n### Requirement: a\n")),
+        ],
+    );
+    let (credentials, manager) = runtime(&h);
+    let ws = open(&h, &credentials, &manager);
+
+    let listed = serde_json::to_value(ws.list_specs(&credentials).expect("list specs")).expect("json");
+    let item = |id: &str| {
+        listed["specs"].as_array().expect("specs").iter().find(|s| s["id"] == id).cloned().expect("listed")
+    };
+
+    let auth = item("auth");
+    assert_eq!(auth["purposeExcerpt"], "登入與工作階段的行為契約。");
+    assert_eq!(auth["requirementCount"], 2);
+    assert_eq!(auth["purposeTbd"], false);
+    let legacy = item("legacy");
+    assert_eq!(legacy["purposeExcerpt"], placeholder.as_str());
+    assert_eq!(legacy["requirementCount"], 1);
+    assert_eq!(legacy["purposeTbd"], true);
+}
+
+#[test]
+fn remote_spec_items_of_an_old_server_have_the_name_only() {
+    // 舊版 Server 的回應只有 `id` 與 `path`：清單項不帶 `purposeTbd`，清單照常載入。
+    let old = serde_json::from_str(r#"{"specs":[{"id":"auth","path":"specs/auth"}]}"#).expect("an old response");
+    let listed = serde_json::to_value(remote::spec_list_items(old)).expect("json");
+    assert_eq!(listed, serde_json::json!({ "specs": [{ "id": "auth", "path": "specs/auth" }] }));
+
+    // A requirement count alone is a response with the summary: the flag is there.
+    let counted =
+        serde_json::from_str(r#"{"specs":[{"id":"bare","path":"specs/bare","requirementCount":0}]}"#).expect("a response");
+    let listed = serde_json::to_value(remote::spec_list_items(counted)).expect("json");
+    assert_eq!(
+        listed,
+        serde_json::json!({ "specs": [{ "id": "bare", "path": "specs/bare", "requirementCount": 0, "purposeTbd": false }] })
+    );
+}
+
 // --- 直達類：逐方法回 server 真值 ---
 
 #[test]
@@ -372,7 +424,7 @@ fn changes_specs_and_artifacts_read_server_truth() {
 
     let specs = ws.list_specs(&credentials).expect("list specs");
     assert!(
-        specs.specs.iter().any(|s| s.id == "auth"),
+        specs.specs.iter().any(|s| s.summary.id == "auth"),
         "正式規格清單：{:?}",
         specs.specs
     );

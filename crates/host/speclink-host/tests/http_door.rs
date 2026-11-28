@@ -2021,6 +2021,154 @@ fn audit_the_reads_ask_the_before_hook_and_a_refusal_reads_nothing() {
     assert!(door.store.calls().reads.is_empty(), "a refused read reads no document");
 }
 
+// --- GET /specs 帶摘要欄位（spec-list-detail-fields；spec server-verb-api
+// 「正式規格清單回應攜帶摘要欄位」）---
+
+const LISTED_AUTH: &str = "# auth\n\n## Purpose\n\n登入與工作階段的行為契約。\n\n## Requirements\n\n### Requirement: 登入\n\nIt SHALL work.\n\n<!-- @trace\nsource: add-login\nupdated: 2026-08-22\n-->\n\n---\n### Requirement: 單一登入\n\nIt SHALL work.\n\n<!-- @trace\nsource: add-sso\nupdated: 2026-11-20T10:00:00+08:00\n-->\n";
+const LISTED_SEARCH: &str = "# search\n\n## Requirements\n\n### Requirement: a\n\n### Requirement: b\n\n### Requirement: c\n";
+
+fn with_listed_specs(door: &Door) {
+    seed(door, "s1", &[("specs/auth/spec.md", LISTED_AUTH), ("specs/search/spec.md", LISTED_SEARCH)]);
+}
+
+fn detailed_spec_list() -> Command {
+    Command::List { sort: "name".to_string(), specs: true, changes: false, worktrees: Default::default(), detail: true, archived: false }
+}
+
+#[test]
+fn the_specs_route_carries_the_summary_fields_of_the_detailed_list() {
+    let seen = Arc::new(Seen::default());
+    let door = door_with(one_repo(), recording(&seen, allow));
+    with_listed_specs(&door);
+
+    let response = answer(&door, &get(&alpha("specs")), Some(&alice()));
+
+    assert_eq!(response.status, 200, "{:?}", String::from_utf8_lossy(&response.body));
+    assert!(header(&response, "etag").is_some());
+    let specs = json(&response)["specs"].clone();
+    assert_eq!(
+        specs,
+        json!([
+            {
+                "id": "auth",
+                "path": "specs/auth",
+                "purposeExcerpt": "登入與工作階段的行為契約。",
+                "requirementCount": 2,
+                "lastChange": "add-sso",
+                "lastChangeDate": "2026-11-20",
+            },
+            { "id": "search", "path": "specs/search", "requirementCount": 3 },
+        ])
+    );
+
+    // The hook is asked one time, about the detailed list (the deliberate
+    // change: `detail` was false).
+    let asked = seen.asked.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(asked[0].0, "list");
+    assert_eq!((&asked[0].1["specs"], &asked[0].1["detail"]), (&json!(true), &json!(true)), "{}", asked[0].1);
+
+    // The verb through the kit gives the same items.
+    let caller = Caller { identity: alice(), scope: scope_of("s1") };
+    let execution = door.kit.run(&caller, detailed_spec_list()).expect("the detailed list");
+    let speclink_core::command::CommandOutcome::List(speclink_core::command::ListOutcome::Sections { specs: Some(verb), .. }) =
+        execution.outcome
+    else {
+        panic!("expected a list outcome with the specs section");
+    };
+    assert_eq!(specs, verb);
+}
+
+#[test]
+fn the_specs_route_reads_every_spec_text_in_one_store_read() {
+    let door = door(one_repo());
+    with_listed_specs(&door);
+
+    let response = answer(&door, &get(&alpha("specs")), Some(&alice()));
+
+    assert_eq!(response.status, 200);
+    let spec_reads: Vec<Vec<String>> = door
+        .store
+        .calls()
+        .read_keys()
+        .into_iter()
+        .filter(|keys| keys.iter().any(|key| key.starts_with("specs/")))
+        .collect();
+    assert_eq!(spec_reads, [vec!["specs/auth/spec.md".to_string(), "specs/search/spec.md".to_string()]]);
+}
+
+#[test]
+fn polling_with_the_etag_of_the_specs_route_is_304_and_reads_no_document() {
+    // Scenario「用回應的 ETag 輪詢時照舊回 304」：the detailed list reads every spec
+    // document, and its ETag is still the scope's version.
+    let door = door(one_repo());
+    with_listed_specs(&door);
+    let listed = answer(&door, &get(&alpha("specs")), Some(&alice()));
+    let tag = header(&listed, "etag").expect("an ETag").to_string();
+    assert_eq!(etag_of(&listed), common::scope_version_in(&door.store.inner, &scope_of("s1")));
+    door.store.take();
+
+    let poll = answer(&door, &get(&alpha("sync-state")).header("if-none-match", &tag), Some(&alice()));
+
+    assert_eq!(poll.status, 304);
+    assert!(poll.body.is_empty());
+    assert!(door.store.calls().reads.is_empty(), "no document was read: {:?}", door.store.calls().reads);
+
+    // The route itself does not look at `If-None-Match`: that did not change.
+    let again = answer(&door, &get(&alpha("specs")).header("if-none-match", &tag), Some(&alice()));
+    assert_eq!((again.status, header(&again, "etag")), (200, Some(tag.as_str())));
+}
+
+#[test]
+fn the_last_change_of_imported_specs_is_the_one_of_the_source() {
+    // Scenario「匯入之後值不變」（verb-contract）：the store dates every imported
+    // document at the import, and the list still gives the day in the `@trace`.
+    let caller = Caller { identity: alice(), scope: scope_of("s1") };
+    let listed = |door: &Door| {
+        let execution = door.kit.run(&caller, detailed_spec_list()).expect("the detailed list");
+        let speclink_core::command::CommandOutcome::List(speclink_core::command::ListOutcome::Sections {
+            specs: Some(specs), ..
+        }) = execution.outcome
+        else {
+            panic!("expected a list outcome with the specs section");
+        };
+        specs
+    };
+    let source = door(one_repo());
+    with_listed_specs(&source);
+
+    let target = door(one_repo());
+    let imported = import(&target, keyed(&[("specs/auth/spec.md", LISTED_AUTH), ("specs/search/spec.md", LISTED_SEARCH)]));
+    assert_eq!(imported.status, 200, "{:?}", String::from_utf8_lossy(&imported.body));
+
+    let specs = listed(&target);
+    assert_eq!((&specs[0]["lastChange"], &specs[0]["lastChangeDate"]), (&json!("add-sso"), &json!("2026-11-20")));
+    assert_eq!(specs, listed(&source));
+}
+
+#[test]
+fn a_hook_refusal_of_the_specs_route_is_409_and_the_store_reads_nothing() {
+    let seen = Arc::new(Seen::default());
+    let door = door_with(one_repo(), recording(&seen, deny("list", "not today")));
+    with_listed_specs(&door);
+
+    let (status, reason, message) = error(&answer(&door, &get(&alpha("specs")), Some(&alice())));
+
+    assert_eq!((status, reason.as_str(), message.as_str()), (409, "refused", "not today"));
+    let calls = door.store.calls();
+    assert!(calls.reads.is_empty(), "a refused list reads no document: {:?}", calls.reads);
+    assert!(calls.lists.iter().all(|prefix| !prefix.starts_with("specs")), "and lists no spec: {:?}", calls.lists);
+}
+
+#[test]
+fn the_specs_route_without_an_identity_is_401() {
+    let door = door(one_repo());
+    with_listed_specs(&door);
+    let (status, reason, _) = error(&answer(&door, &get(&alpha("specs")), None));
+    assert_eq!((status, reason.as_str()), (401, "permission_denied"));
+    assert!(door.store.calls().is_empty());
+}
+
 
 // ======================================================================
 // 入口提供這個範圍的技能 (spec host-kit; design D2, D3)

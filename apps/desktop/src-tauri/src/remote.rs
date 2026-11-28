@@ -30,7 +30,7 @@ use speclink_protocol::query::{
     DiscussionCut, DiscussionInfo, ImportBundle,
     ImportReportResponse, ImportScope, ListSpecsResponse,
     PlanChangeEntry, PlanResponse, PlanUnpromotedCut, ScopeBundle, ScopesResponse, SearchResponse,
-    ShowDiscussionResponse, SpecDocumentResponse, StationOutcome, StationState,
+    ShowDiscussionResponse, SpecDocumentResponse, SpecSummary, StationOutcome, StationState,
 };
 use speclink_core::model::ReviewedScopeEntry;
 use speclink_core::station::{ArchivedOutcome, Station, StationId, REVIEW, VERIFY};
@@ -938,6 +938,40 @@ fn schedule_of(entry: &PlanChangeEntry) -> serde_json::Map<String, serde_json::V
         .collect()
 }
 
+/// 桌面 remote 規格清單的一項（spec-list-detail-fields D6）：server 的 SpecSummary
+/// 原樣攤平，再補本機清單項同名的 `purposeTbd`。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteSpecItem {
+    #[serde(flatten)]
+    pub summary: SpecSummary,
+    /// 回應帶詳細欄位時才有；舊版 Server 的回應只有名稱，這個鍵就缺席。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub purpose_tbd: Option<bool>,
+}
+
+/// `remote_list_specs` 的 payload。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RemoteSpecList {
+    pub specs: Vec<RemoteSpecItem>,
+}
+
+/// 規格清單回應轉成清單項：回應有 `purposeExcerpt` 或 `requirementCount` 的項目
+/// （Server 有送詳細欄位），以 desktop-core 的同一個判斷補上佔位標記。
+pub fn spec_list_items(response: ListSpecsResponse) -> RemoteSpecList {
+    let specs = response
+        .specs
+        .into_iter()
+        .map(|summary| {
+            let server_sent_detail = summary.purpose_excerpt.is_some() || summary.requirement_count.is_some();
+            let purpose_tbd = server_sent_detail
+                .then(|| speclink_desktop_core::query::purpose_is_placeholder(summary.purpose_excerpt.as_deref()));
+            RemoteSpecItem { summary, purpose_tbd }
+        })
+        .collect();
+    RemoteSpecList { specs }
+}
+
 /// `remote_list_changes` 的 payload：清單項＋頂層 planError（成環時為訊息，否則 null）、
 /// plan 的 next 與尚未轉出的刀（plan 不可得時為 null 與空陣列）。
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -1686,8 +1720,8 @@ impl RemoteWorkspace {
     pub fn list_specs(
         &self,
         credentials: &dyn CredentialStore,
-    ) -> Result<ListSpecsResponse, RemoteError> {
-        self.run(credentials, |client| client.list_specs())
+    ) -> Result<RemoteSpecList, RemoteError> {
+        self.run(credentials, |client| client.list_specs()).map(spec_list_items)
     }
 
     /// Server 提供給 `checkout` 的工具的技能（remote-skill-delivery D6），連同解析好的

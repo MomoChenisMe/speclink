@@ -177,7 +177,7 @@ pub fn no_active_changes() -> Rendered {
 ///
 /// Sharp-edges notes on `list --json --detail`, whose items this entry
 /// serializes as the engine filled them:
-/// - The flag's two checks (it needs `--json`; it does not go with `--specs`)
+/// - The flag's two checks (it needs `--json`; it does not go with `--archived`)
 ///   are in the verb definition every entry point parses with, so the CLI and
 ///   a host refuse the same argv with the same text, before any store call.
 /// - Without the flag no detail field is set, and none is serialized: the
