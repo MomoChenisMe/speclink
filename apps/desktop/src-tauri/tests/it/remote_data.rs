@@ -507,6 +507,15 @@ fn archived_spec_document_and_search_reads_reach_server_truth() {
     assert_eq!(item.from_discussions, ["source-talk"]);
     // 沒有章也沒有化石工單：兩個關卡的結局都是 none。
     assert_eq!((entry.review_status, entry.verify_status), (Some("none"), Some("none")));
+    // client-protocol「已封存清單回應的說明欄位」：回應的 `whyExcerpt`（提案 Why 的第一行）
+    // 原樣帶到清單項，前端的已封存卡片用它顯示描述列。
+    assert_eq!(item.why_excerpt.as_deref(), Some("Remote archived truth."));
+    let payload = serde_json::to_value(&archived).expect("serialize archived list");
+    let listed = payload["archived"]
+        .as_array()
+        .and_then(|items| items.iter().find(|item| item["datedName"] == dated_name))
+        .expect("archived item in the payload");
+    assert_eq!(listed["whyExcerpt"], "Remote archived truth.", "{listed}");
     assert_eq!(
         ws.archived_document(&credentials, dated_name, "proposal.md")
             .expect("archived document")
@@ -1392,6 +1401,28 @@ fn fake_checkout(origin: &str) -> (tempfile::TempDir, MemoryCredentialStore, Rem
     credentials.set(origin, CredentialKind::Pat, "spk_pat_test").expect("set pat");
     let workspace = RemoteWorkspace::at(origin, "demo", "backend", &Arc::new(TokenManager::new(origin)));
     (dir, credentials, workspace)
+}
+
+#[test]
+fn an_archived_item_of_a_server_that_sends_no_why_excerpt_has_no_key_and_the_list_loads() {
+    // client-protocol「已封存清單回應的說明欄位」Scenario「桌面連到舊版 Server 時清單照常載入」：
+    // 回應的項目沒有 `whyExcerpt`，清單項沒有這個鍵，名稱、日期與任務數照常。
+    const OLD: &str = r#"{"archived":[{"datedName":"2026-11-22-add-two","date":"2026-11-22","name":"add-two","tasksTotal":3,"tasksDone":3,"specCount":1,"fromDiscussions":[]}]}"#;
+    let (server, origin, _) = skills_fake(fake_binding("{}"), OLD);
+    let (_dir, credentials, ws) = fake_checkout(&origin);
+
+    let archived = ws.list_archived(&credentials).expect("the list loads");
+
+    assert_eq!(archived.archived.len(), 1);
+    assert_eq!(archived.archived[0].item.why_excerpt, None);
+    let payload = serde_json::to_value(&archived).expect("serialize archived list");
+    let item = &payload["archived"][0];
+    assert!(item.get("whyExcerpt").is_none(), "{item}");
+    assert_eq!(
+        (&item["name"], &item["date"], &item["tasksDone"], &item["tasksTotal"]),
+        (&serde_json::json!("add-two"), &serde_json::json!("2026-11-22"), &serde_json::json!(3), &serde_json::json!(3))
+    );
+    server.unblock();
 }
 
 #[test]

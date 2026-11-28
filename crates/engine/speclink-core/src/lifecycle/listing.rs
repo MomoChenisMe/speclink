@@ -373,6 +373,9 @@ pub struct ListArchivedJson {
     pub delta_capabilities: Vec<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: crate::fields::Fields,
+    /// The first line of the archived proposal's Why section ([`why_excerpt`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub why_excerpt: Option<String>,
 }
 
 /// A station's outcome on an archived change, as the archived list prints it:
@@ -393,8 +396,9 @@ pub enum ListArchivedOutcome {
 /// Each item is judged by the archived documents alone: the task counts from
 /// the task list, the two outcomes by [`station::ArchivedOutcome::of`] (the
 /// station's ticket archived with the change, else a stamp in the metadata,
-/// else nothing). Metadata that does not parse reads as having no stamp,
-/// creator, source discussion or field; the item is still listed.
+/// else nothing), the why line from the proposal. Metadata that does not parse
+/// reads as having no stamp, creator, source discussion or field; the item is
+/// still listed.
 pub fn archived_json(store: &dyn Store) -> Vec<ListArchivedJson> {
     let mut names = store.list_archived_changes();
     names.sort_by(|a, b| b.cmp(a));
@@ -407,6 +411,7 @@ pub fn archived_json(store: &dyn Store) -> Vec<ListArchivedJson> {
                 DocRef::ArchivedArtifact { dated_name, artifact: "tasks.md" },
                 DocRef::ArchivedArtifact { dated_name, artifact: station::REVIEW.doc },
                 DocRef::ArchivedArtifact { dated_name, artifact: station::VERIFY.doc },
+                DocRef::ArchivedArtifact { dated_name, artifact: "proposal.md" },
             ]
         })
         .collect();
@@ -438,6 +443,8 @@ fn archived_item(store: &dyn Store, dated_name: &str) -> ListArchivedJson {
         created_by_id: meta.created_by_id,
         delta_capabilities: store.archived_delta_capabilities(dated_name),
         fields: meta.fields,
+        // From the proposal alone: unreadable metadata does not take it away.
+        why_excerpt: store.read_archived_artifact(dated_name, "proposal.md").and_then(|text| why_excerpt(&text)),
     }
 }
 
@@ -1449,5 +1456,139 @@ mod tests {
         let items = serde_json::to_value(super::archived_json(&store)).unwrap();
         assert_eq!(items[1]["createdById"], "u_1", "{items}");
         assert!(items[0].get("createdById").is_none(), "{items}");
+    }
+
+    // --- the why line of an archived change (archived-list-why-excerpt) ---
+
+    const DATED_NAME: &str = "2026-11-22-add-two";
+
+    /// A store with one archived change, with the given proposal or with none.
+    fn archived_with_proposal(proposal: Option<&str>) -> TestStore {
+        let store = TestStore::default();
+        store.archived_metas.borrow_mut().insert(DATED_NAME.to_string(), "schema: spec-driven\n".to_string());
+        if let Some(text) = proposal {
+            store.put_archived_artifact(DATED_NAME, "proposal.md", text);
+        }
+        store
+    }
+
+    #[test]
+    fn an_archived_item_carries_the_why_line_of_its_proposal() {
+        // spec verb-contract「已封存變更清單的說明那一行」Example「提案內文與輸出」，一列一個案例。
+        let long = "長".repeat(200);
+        let long_proposal = format!("## Why\n\n{long}\n\n## What Changes\n");
+        let cases: [(&str, Option<&str>, Option<&str>); 8] = [
+            ("plain text", Some("## Why\n\n登入需要第二道規則。\n\n## What Changes\n"), Some("登入需要第二道規則。")),
+            ("a sub-heading first", Some("## Why\n\n### 背景\n\n舊的清單太慢。\n"), Some("舊的清單太慢。")),
+            ("an HTML comment first", Some("## Why\n\n<!--\n說明這個變更的動機。\n-->\n\n匯出會漏檔。\n"), Some("匯出會漏檔。")),
+            ("200 characters", Some(&long_proposal), Some(&long)),
+            ("white space around the line", Some("## Why\n\n  修正排序。  \n"), Some("修正排序。")),
+            ("no Why section", Some("## What Changes\n\n- 一件事。\n"), None),
+            ("an empty first Why and a later one", Some("## Why\n\n## What Changes\n\n- 一件事。\n\n## Why\n\n後面的理由。\n"), None),
+            ("no proposal", None, None),
+        ];
+        for (case, proposal, expected) in cases {
+            let items = serde_json::to_value(super::archived_json(&archived_with_proposal(proposal))).unwrap();
+            match expected {
+                Some(line) => assert_eq!(items[0]["whyExcerpt"], serde_json::json!(line), "{case}"),
+                None => assert!(items[0].get("whyExcerpt").is_none(), "{case}: {items}"),
+            }
+        }
+        assert_eq!(long.chars().count(), 200);
+    }
+
+    #[test]
+    fn the_why_line_of_an_archived_item_is_its_last_key() {
+        // design「說明那一行由 archived_item 呼叫既有的 why_excerpt 算出」：放在結構的最後。
+        let store = archived_with_proposal(Some("## Why\n\n登入需要第二道規則。\n"));
+        store
+            .archived_metas
+            .borrow_mut()
+            .insert(DATED_NAME.to_string(), "schema: spec-driven\nfields:\n  ticket: \"PROJ-1\"\n".to_string());
+        let text = serde_json::to_string(&super::archived_json(&store)).unwrap();
+        assert!(text.ends_with(r#""fields":{"ticket":"PROJ-1"},"whyExcerpt":"登入需要第二道規則。"}]"#), "{text}");
+    }
+
+    #[test]
+    fn the_archived_list_hints_five_documents_of_every_archived_change_in_one_prefetch() {
+        // design Implementation Contract「資料形狀」：metadata、tasks.md、兩張工單、proposal.md，一次提示。
+        use crate::store::DocRef;
+        let store = TestStore::default();
+        for dated in ["2026-11-20-old", "2026-11-21-new"] {
+            store.archived_metas.borrow_mut().insert(dated.to_string(), "schema: spec-driven\n".to_string());
+        }
+        super::archived_json(&store);
+        let hint = |dated_name: &str| {
+            [
+                DocRef::ArchivedMeta { dated_name },
+                DocRef::ArchivedArtifact { dated_name, artifact: "tasks.md" },
+                DocRef::ArchivedArtifact { dated_name, artifact: crate::station::REVIEW.doc },
+                DocRef::ArchivedArtifact { dated_name, artifact: crate::station::VERIFY.doc },
+                DocRef::ArchivedArtifact { dated_name, artifact: "proposal.md" },
+            ]
+            .map(|doc| format!("{doc:?}"))
+            .to_vec()
+        };
+        assert_eq!(*store.prefetches.borrow(), [[hint("2026-11-21-new"), hint("2026-11-20-old")].concat()]);
+    }
+
+    // --- sharp edges of the archived why line (archived-list-why-excerpt, design「Audit」) ---
+
+    #[test]
+    fn an_archived_why_line_of_two_megabytes_comes_back_whole() {
+        let line = "長".repeat(700_000);
+        assert!(line.len() > 2_000_000);
+        let items = super::archived_json(&archived_with_proposal(Some(&format!("## Why\n\n{line}\n"))));
+        assert_eq!(items[0].why_excerpt.as_deref(), Some(line.as_str()));
+    }
+
+    #[test]
+    fn the_archived_list_of_1500_changes_hints_one_time() {
+        let store = TestStore::default();
+        for n in 0..1500 {
+            let dated = format!("2026-01-01-c{n:04}");
+            store.archived_metas.borrow_mut().insert(dated.clone(), "schema: spec-driven\n".to_string());
+            store.put_archived_artifact(&dated, "proposal.md", &format!("## Why\n\n第 {n} 個。\n"));
+        }
+        let items = super::archived_json(&store);
+        assert_eq!(items.len(), 1500);
+        assert!(items.iter().all(|item| item.why_excerpt.is_some()));
+        let prefetches = store.prefetches.borrow();
+        assert_eq!((prefetches.len(), prefetches[0].len()), (1, 7500));
+    }
+
+    #[test]
+    fn an_archived_why_line_with_quotes_backslashes_and_control_characters_is_escaped_in_the_json() {
+        let line = "他說 \"好\"，路徑是 C:\\temp\\a，\u{1b}[31m紅字\u{1b}[0m 與\ttab\u{1}";
+        let store = archived_with_proposal(Some(&format!("## Why\n\n{line}\n")));
+        let text = serde_json::to_string(&super::archived_json(&store)).unwrap();
+        // No raw control character goes out: a terminal that prints the JSON gets no escape sequence.
+        assert!(!text.chars().any(char::is_control), "{text:?}");
+        let back: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(back[0]["whyExcerpt"], serde_json::json!(line));
+    }
+
+    #[test]
+    fn an_archived_proposal_with_crlf_line_ends_gives_a_why_line_with_no_carriage_return() {
+        let store = archived_with_proposal(Some("## Why\r\n\r\n修正排序。\r\n\r\n## What Changes\r\n"));
+        assert_eq!(super::archived_json(&store)[0].why_excerpt.as_deref(), Some("修正排序。"));
+    }
+
+    #[test]
+    fn an_archived_proposal_that_is_not_markdown_gives_no_why_line_and_no_panic() {
+        let hashes = "#".repeat(100_000);
+        for text in [
+            "",
+            "\0\0\0",
+            "## Why",
+            "## Why\n<!-- 沒有關閉的註解\n內容\n",
+            "{\"json\": true}",
+            "## Why\r\r只有 CR 的換行\r",
+            "##Why\n沒有空格\n",
+            hashes.as_str(),
+        ] {
+            let items = super::archived_json(&archived_with_proposal(Some(text)));
+            assert_eq!(items[0].why_excerpt, None, "{:?}", &text[..text.len().min(40)]);
+        }
     }
 }

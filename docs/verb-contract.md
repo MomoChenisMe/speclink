@@ -340,6 +340,7 @@ A host screen that lists the specs can then show these facts, and it does not re
 | `fromDiscussions` | The change came from a discussion | The slugs of the source discussions |
 | `deltaCapabilities` | The archived change has delta specs | The capability names, in ascending order |
 | `fields` | The change has free fields | The free fields |
+| `whyExcerpt` | The first `## Why` section of the archived proposal has a line with content | That line as written (outer whitespace removed), not cut. The rule is the same as for the key of [`list --json --detail`](#list-detail), so a change has the same value before and after its archive. |
 
 ```json
 {
@@ -354,17 +355,19 @@ A host screen that lists the specs can then show these facts, and it does not re
       "reviewOutcome": "stamped",
       "tasksDone": 3,
       "tasksTotal": 3,
-      "verifyOutcome": "stamped"
+      "verifyOutcome": "stamped",
+      "whyExcerpt": "The board has no search bar, and you must look in each column to find a card."
     },
     { "date": "2026-11-10", "datedName": "2026-11-10-old-one", "name": "old-one", "reviewOutcome": "none", "verifyOutcome": "none" }
   ]
 }
 ```
 
-- An archived change whose metadata does not parse is still listed. It has no `createdBy`, `createdById`, `fromDiscussions`, or `fields`, and its two outcomes are judged as if it had no stamp.
+- An archived change whose metadata does not parse is still listed. It has no `createdBy`, `createdById`, `fromDiscussions`, or `fields`, and its two outcomes are judged as if it had no stamp. It still has `whyExcerpt`, because this key comes from the proposal only. In `list --json --detail`, a change with corrupt metadata has no `whyExcerpt`.
+- `whyExcerpt` does not appear when the archived change has no proposal, when the proposal has no `## Why` section, or when the first Why section has no content. The value is the text of the proposal as written. It does not change with the `locale` setting.
 - To read a document of an archived change, use `speclink artifact cat <artifact> --change <datedName>`, for example `speclink artifact cat specs/auth --change 2026-11-22-add-two`.
-- The same data gives the same items in a local project, in a remote project, and through `host.dispatch`. In a remote project, the CLI makes the output from the one response of `GET /archived`. An older Server that does not send `deltaCapabilities` gives items without that key, and the command does not fail. When the Server cannot be reached or the login is not valid, the command fails as `list --json` does.
-- Through `host.dispatch`, `beforeCommand` gets the command name `list`, with `archived: true` in its parameters. The list costs the store one list of the archive and one read.
+- The same data gives the same items in a local project, in a remote project, and through `host.dispatch`. In a remote project, the CLI makes the output from the one response of `GET /archived`. An older Server that does not send `deltaCapabilities` or `whyExcerpt` gives items without that key, and the command does not fail. When the Server cannot be reached or the login is not valid, the command fails as `list --json` does.
+- Through `host.dispatch`, `beforeCommand` gets the command name `list`, with `archived: true` in its parameters. The list costs the store one list of the archive and one read. The proposals of all the archived changes come in that one read.
 
 `speclink show <change> --json`:
 
@@ -1140,7 +1143,7 @@ CLI `show` in remote mode and the detail page of the desktop app use these field
 
 Always present: `datedName`, `date`, `name`, `specCount`, `fromDiscussions`.
 
-Optional: `tasksTotal`, `tasksDone`, `createdBy`, `createdById`, `fields`, `deltaCapabilities` (the capabilities of the delta specs, in ascending order; as many as `specCount`), and the two station outcomes `reviewOutcome` and `verifyOutcome`. An outcome is `none` (the station did not run), `stamped`, or `notPassed` (the archive took an open ticket). If the archived documents hold a ticket, the outcome is `notPassed`, also when the metadata still has a stamp.
+Optional: `tasksTotal`, `tasksDone`, `createdBy`, `createdById`, `fields`, `deltaCapabilities` (the capabilities of the delta specs, in ascending order; as many as `specCount`), `whyExcerpt` (the first line with content in the first Why section of the archived proposal, not cut; the same value as the key of [`list --archived --json`](#list-archived)), and the two station outcomes `reviewOutcome` and `verifyOutcome`. An outcome is `none` (the station did not run), `stamped`, or `notPassed` (the archive took an open ticket). If the archived documents hold a ticket, the outcome is `notPassed`, also when the metadata still has a stamp.
 
 ### Each item of `GET /discussions`
 

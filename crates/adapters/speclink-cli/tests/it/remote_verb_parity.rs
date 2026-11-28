@@ -830,6 +830,88 @@ fn remote_list_archived_against_an_old_server_gives_no_delta_capabilities() {
         1,
         "one request for the whole list: {calls:?}"
     );
+    // verb-contract「已封存變更清單的說明那一行」Scenario「連到舊版 Server 時鍵不出現」。
+    for item in list["archived"].as_array().unwrap() {
+        assert!(item.get("whyExcerpt").is_none(), "{item}");
+    }
+}
+
+const ARCHIVED_WHY: &str = "看板搜尋列缺席，跨卡找東西只能逐欄翻。";
+
+#[test]
+fn list_archived_gives_the_same_why_excerpt_in_both_modes() {
+    // verb-contract「已封存變更清單的說明那一行」Scenario「三種執行方式輸出相同」的本機與遠端兩種：
+    // 一個提案有 Why 內容的已封存變更，一個沒有提案的。
+    use crate::remote_read_verbs::{json_of, pair};
+    let proposal = format!("## Why\n\n{ARCHIVED_WHY}\n\n## What Changes\n\n- 加搜尋列。\n");
+    let p = pair(
+        "list-archived-why",
+        &[
+            ("archive/changes/2026-11-22-add-two/.meta.yaml", "schema: spec-driven\ncreated: 2026-11-01\n"),
+            ("archive/changes/2026-11-22-add-two/proposal.md", &proposal),
+            ("archive/changes/2026-11-10-old-one/.meta.yaml", "schema: spec-driven\n"),
+        ],
+    );
+    let args = ["list", "--archived", "--json"];
+    let (fs, remote) = (p.fs.run(&args), p.remote.run(&args));
+    assert!(fs.status.success() && remote.status.success(), "{}{}", stderr_of(&fs), stderr_of(&remote));
+    let (fs, remote) = (json_of(&fs), json_of(&remote));
+    assert_eq!(remote["archived"], fs["archived"]);
+    assert_eq!(fs["archived"][0]["datedName"], "2026-11-22-add-two");
+    assert_eq!(fs["archived"][0]["whyExcerpt"].as_str(), Some(ARCHIVED_WHY), "{fs}");
+    assert!(fs["archived"][1].get("whyExcerpt").is_none(), "an item with no proposal has no key: {fs}");
+}
+
+#[test]
+fn remote_list_archived_prints_the_why_excerpt_of_the_one_response() {
+    // 連到遠端的 CLI 以既有的已封存清單回應取得 `whyExcerpt`，不對每個變更另外發請求。
+    let archived = format!(
+        r#"{{"archived":[{{"datedName":"2026-11-22-add-two","date":"2026-11-22","name":"add-two","specCount":0,"fromDiscussions":[],"reviewOutcome":"none","verifyOutcome":"none","whyExcerpt":"{ARCHIVED_WHY}"}},{{"datedName":"2026-11-10-old-one","date":"2026-11-10","name":"old-one","specCount":0,"fromDiscussions":[],"reviewOutcome":"none","verifyOutcome":"none"}}]}}"#
+    );
+    let mock = mock_server(vec![("GET", "/archived", 200, archived)]);
+    let p = TempProject::remote("list-archived-why-one-request", &mock.base, "backend");
+    let out = p.run(&["list", "--archived", "--json"]);
+    assert!(out.status.success(), "stderr: {}", stderr_of(&out));
+    let list: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        list,
+        serde_json::json!({ "archived": [
+            {
+                "datedName": "2026-11-22-add-two", "date": "2026-11-22", "name": "add-two",
+                "reviewOutcome": "none", "verifyOutcome": "none", "whyExcerpt": ARCHIVED_WHY,
+            },
+            {
+                "datedName": "2026-11-10-old-one", "date": "2026-11-10", "name": "old-one",
+                "reviewOutcome": "none", "verifyOutcome": "none",
+            },
+        ] })
+    );
+    let calls = mock.captured.lock().unwrap();
+    assert_eq!(
+        calls.iter().filter(|c| c.path.contains("/archived")).count(),
+        1,
+        "one request for the whole list, none for a proposal: {calls:?}"
+    );
+}
+
+#[test]
+fn remote_list_archived_offline_fails_as_the_plain_list_does() {
+    // verb-contract「已封存變更清單的說明那一行」Scenario「離線時與之前相同地失敗」。
+    // The same check as `remote_list_archived_offline_fails_as_list_does` in
+    // remote_read_verbs.rs, which is older than the `whyExcerpt` key: this one
+    // keeps the scenario beside the other archived-list parity tests.
+    let port = {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("probe port");
+        listener.local_addr().expect("addr").port()
+    }; // the listener is dropped: the port now refuses connections
+    let url = format!("http://127.0.0.1:{port}/api/speclink/v1/projects/demo");
+    let p = TempProject::remote("list-archived-offline", &url, "backend");
+    let archived = p.run(&["list", "--archived", "--json"]);
+    let plain = p.run(&["list", "--json"]);
+    assert!(!archived.status.success());
+    assert_eq!(archived.status.code(), plain.status.code());
+    assert_eq!(stderr_of(&archived), stderr_of(&plain));
+    assert!(archived.stdout.is_empty(), "no output: {}", stdout_of(&archived));
 }
 
 #[test]

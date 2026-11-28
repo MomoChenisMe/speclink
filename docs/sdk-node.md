@@ -150,6 +150,39 @@ const identity = { id: 'u_42', displayName: 'Alice' }
 
 `skills` selects which skills are supplied. The text of each skill always comes from the engine. The host cannot change it and cannot add its own skills.
 
+### <a id="creator-attribution"></a>Attribute changes and discussions to a person
+
+A filter such as "created by me" must know which of your users each change and each discussion belongs to. The list outputs have two keys for this: `createdById` (the identifier) and `createdBy` (the name). `list --json --detail`, `list --archived --json`, and `discuss list --json` all have these two keys.
+
+- **`createdById` is written only when the change or the discussion is created.** The value is the `id` of the identity of that call. The engine does not fill it in later, and no verb sets or changes it.
+- **Three kinds of items have no `createdById`**: items created before your host passed an identifier, items that the local CLI created, and items imported from a repo (also the imported archived changes and archived discussions).
+- **The order of attribution.** When the item has `createdById`, use it. When it does not, and `createdBy` has the form `Name <email>`, take the email and compare it with your own user list. When `createdBy` is a name only, do not compare the name. Show it as written, because names repeat and names change.
+- **Compare when you read, and do not rewrite the documents for this.** Your user list changes, so a person who gets an account later is also found. Imported content also stays the same as its source.
+- **Use this mapping only to show and to filter. Do not use it for a permission decision.** The email comes from the content of the document, and each person who can write the document can write the email. For permissions, use the identity of the call.
+- **To assign a user by hand to an active item that has only a name**, use a free field that is not reserved: `change field set` and `discuss field set`. Two limits apply: a key with a [reserved prefix](#reserved-fields) cannot be written after creation, and an archived change or discussion does not accept free fields. A field that is not reserved is only a label, and each person with write access can change it.
+
+| List item | Your user list | Attribution |
+| --- | --- | --- |
+| `"createdById": "u_1"`, `"createdBy": "Ann"` | `u_1` is Ann | `u_1` |
+| `"createdBy": "Ann <ann@example.com>"`, no `createdById` | `ann@example.com` is `u_1` | `u_1` |
+| `"createdBy": "Ann <ann@example.com>"`, no `createdById` | No user has this email | No user. Show `Ann <ann@example.com>`. |
+| `"createdBy": "Ann"`, no `createdById` | Two users have the name Ann | No user. Show `Ann`. |
+
+```js
+// roster: your own user list, from the email (lower case) to the user's identifier.
+const roster = new Map([['ann@example.com', 'u_1']])
+
+function creatorIdOf(item) {
+  if (item.createdById) return item.createdById
+  const email = /<([^<>\s]+@[^<>\s]+)>\s*$/.exec(item.createdBy ?? '')?.[1]
+  return email ? roster.get(email.toLowerCase()) : undefined // a name only: no comparison
+}
+
+const { archived } = await host.dispatch({ identity: session.user, scope: session.scope, argv: ['list', '--archived', '--json'] })
+const mine = archived.filter((item) => creatorIdOf(item) === session.user.id)
+// An item for which creatorIdOf returns undefined has no user: show item.createdBy as written.
+```
+
 ## <a id="store-port"></a>Implement the three store functions
 
 The store port is three functions. Each function works on one scope. A function can return its value or a Promise.
@@ -541,7 +574,7 @@ const reviewed = changes.filter((change) => change.review?.state === 'stamped')
 const mine = changes.filter((change) => change.claimed?.byId === session.user.id)
 ```
 
-A key appears only when the change has that record. For the keys and their rules, see [`speclink list --json --detail`](verb-contract.md#list-detail).
+A key appears only when the change has that record. For the keys and their rules, see [`speclink list --json --detail`](verb-contract.md#list-detail). To filter by the creator when some items have no `createdById`, see [Attribute changes and discussions to a person](#creator-attribution).
 
 **Other screens read through verbs too.** You do not call the HTTP entry point for any of these reads:
 

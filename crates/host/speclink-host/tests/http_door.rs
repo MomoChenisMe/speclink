@@ -3879,3 +3879,79 @@ fn the_archived_list_carries_the_creator_identifier() {
     assert_eq!(archived[1]["createdById"], "u_1", "{archived}");
     assert!(archived[0].get("createdById").is_none(), "{archived}");
 }
+
+// ======================================================================
+// Change archived-list-why-excerpt: GET /archived carries the why line
+// (spec server-verb-api「已封存清單回應攜帶說明欄位」).
+// ======================================================================
+
+const ARCHIVED_WHY: &str = "看板搜尋列缺席，跨卡找東西只能逐欄翻。";
+
+/// 2026-11-22-add-two with a proposal whose Why section has content, and
+/// 2026-11-10-old-one with no proposal.
+fn with_archived_why(door: &Door) {
+    let proposal = format!("## Why\n\n{ARCHIVED_WHY}\n\n## What Changes\n\n- 加搜尋列。\n");
+    seed(
+        door,
+        "s1",
+        &[
+            ("archive/changes/2026-11-22-add-two/.meta.yaml", META),
+            ("archive/changes/2026-11-22-add-two/proposal.md", &proposal),
+            ("archive/changes/2026-11-10-old-one/.meta.yaml", META),
+        ],
+    );
+}
+
+#[test]
+fn the_archived_list_carries_the_why_excerpt_the_verb_gives() {
+    let seen = Arc::new(Seen::default());
+    let door = door_with(one_repo(), recording(&seen, allow));
+    with_archived_why(&door);
+    door.store.take();
+
+    let response = answer(&door, &get(&alpha("archived")), Some(&alice()));
+
+    assert_eq!(response.status, 200);
+    let archived = json(&response)["archived"].clone();
+    assert_eq!(archived[0]["datedName"], "2026-11-22-add-two", "{archived}");
+    assert_eq!(archived[0]["whyExcerpt"], ARCHIVED_WHY, "{archived}");
+    assert!(archived[1].get("whyExcerpt").is_none(), "an item with no proposal has no key: {archived}");
+
+    // The proposal comes in the one read the list had: no call more.
+    let calls = door.store.take();
+    assert_eq!(calls.lists, ["archive/changes/"]);
+    assert_eq!(calls.reads.len(), 1, "{:?}", calls.reads);
+    assert!(calls.read_keys()[0].iter().any(|key| key == "archive/changes/2026-11-22-add-two/proposal.md"));
+    assert!(calls.commits.is_empty());
+
+    // The hook is asked one time, as before: `list` with `archived` true.
+    let asked = seen.asked.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!((asked[0].0.as_str(), &asked[0].1["archived"]), ("list", &json!(true)));
+
+    // The verb through the host kit gives the same value for the same item.
+    let caller = Caller { identity: alice(), scope: scope_of("s1") };
+    let outcome = door.kit.run(&caller, list_archived()).expect("the verb runs").outcome;
+    let speclink_core::command::CommandOutcome::List(speclink_core::command::ListOutcome::Archived(items)) = outcome else {
+        panic!("expected an archived list outcome");
+    };
+    let verb = serde_json::to_value(&items).unwrap();
+    assert_eq!(verb[0]["datedName"], archived[0]["datedName"]);
+    assert_eq!(verb[0]["whyExcerpt"], archived[0]["whyExcerpt"]);
+    assert!(verb[1].get("whyExcerpt").is_none(), "{verb}");
+}
+
+#[test]
+fn a_refused_archived_list_is_409_and_the_store_gets_no_list_or_read() {
+    let seen = Arc::new(Seen::default());
+    let door = door_with(one_repo(), recording(&seen, deny("list", "no lists")));
+    with_archived_why(&door);
+    door.store.take();
+
+    let (status, reason, _) = error(&answer(&door, &get(&alpha("archived")), Some(&alice())));
+
+    assert_eq!((status, reason.as_str()), (409, "refused"));
+    let calls = door.store.take();
+    assert!(calls.lists.is_empty() && calls.reads.is_empty(), "a refused list reads nothing: {calls:?}");
+    assert_eq!(seen.asked.lock().unwrap().len(), 1);
+}

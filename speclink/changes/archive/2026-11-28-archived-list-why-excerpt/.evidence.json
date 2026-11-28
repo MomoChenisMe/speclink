@@ -1,0 +1,202 @@
+{
+  "version": 2,
+  "change": "archived-list-why-excerpt",
+  "touched": [
+    {
+      "task_id": "2",
+      "task_desc": "1.2 說明那一行的失敗測試：在 crates/engine/speclink-core/src/lifecycle/listing.rs 的測試區塊與 crates/engine/speclink-core/src/command/tests.rs 寫測試，涵蓋「已封存變更清單的說明那一行」的表「提案內文與輸出」每一列（一般文字、先有子標題、先有 HTML 註解、200 個字元不截斷、前後空白、沒有 Why 段落、第一個 Why 段落是空的而後面另有一個、沒有提案）；另寫兩個測試：metadata 無法解析的項目照樣有 `whyExcerpt`（字串，camelCase）且沒有 `createdBy`；`archived_json` 只呼叫 `prefetch` 一次，內容是每個已封存的變更五份文件、第五份是 `proposal.md`。驗證：`cargo test -p speclink-core archived` 因為鍵不存在或提示只有四份而失敗",
+      "files": [
+        "crates/engine/speclink-core/src/command/tests.rs",
+        "crates/engine/speclink-core/src/lifecycle/listing.rs"
+      ]
+    },
+    {
+      "task_id": "3",
+      "task_desc": "1.3 已封存清單帶出說明：`ListArchivedJson` 多一個選填的 `whyExcerpt`（放在結構最後，沒有值時不序列化），`archived_item` 讀封存的提案並交給既有的 `listing::why_excerpt`，`archived_json` 的批次讀取提示每個變更多一份 `proposal.md`（design「說明那一行由 archived_item 呼叫既有的 why_excerpt 算出」、「metadata 無法解析的項目照樣帶出說明」、「提案併入既有的批次讀取，不加提示種類」）；crates/adapters/speclink-verbs/src/render/query.rs 裡已封存清單輸出測試的清單項補上新欄位，並多斷言一筆有值時 JSON 印出 `whyExcerpt`、沒有值時不印。驗證：`cargo test -p speclink-core` 與 `cargo test -p speclink-verbs` 通過；既有測試資料裡沒有提案的項目，斷言一條都沒有改；`git diff --stat` 沒有列出 crates/engine/speclink-core/tests/golden 底下的檔案",
+      "files": [
+        "crates/adapters/speclink-cli/src/verbs/query.rs",
+        "crates/adapters/speclink-verbs/src/render/query.rs"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "2.1 線上欄位的失敗測試：crates/protocol/speclink-protocol/src/query.rs 的測試斷言 `ArchivedItem` 的 `whyExcerpt` 有值時序列化成這個 camelCase 鍵、沒有值時不序列化、沒有這個鍵的舊回應解讀成功且值是沒有；crates/protocol/speclink-remote/tests/it/typed_client.rs 斷言 `archived_list` 取回 `whyExcerpt`（「已封存清單回應的說明欄位」）。驗證：`cargo test -p speclink-protocol` 與 `cargo test -p speclink-remote --test it typed_client` 失敗",
+      "files": [
+        "crates/protocol/speclink-protocol/src/query.rs",
+        "crates/protocol/speclink-remote/tests/it/typed_client.rs"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "2.2 線上的說明欄位：`ArchivedItem` 加選填的 `why_excerpt`，讀取時預設為沒有值、沒有值時不出現在 JSON（design「線上的 ArchivedItem 加選填欄位，GET /archived 一律帶上」的型別部分）；同一個 workspace 裡以結構字面值建立 `ArchivedItem` 的地方補上欄位讓編譯通過，值先給沒有。驗證：`cargo test -p speclink-protocol` 通過，`cargo check --workspace --tests` 沒有錯誤",
+      "files": [
+        "crates/host/speclink-host/src/documents.rs"
+      ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "2.3 入口與儲存呼叫的失敗測試：crates/host/speclink-host/tests/http_door.rs 斷言 `GET /archived` 有提案的項目帶 `whyExcerpt` 且與經宿主套件執行 `list --archived --json` 的同一項相同、沒有提案的項目沒有這個鍵、執行前掛鉤被問一次且命令是 `list`、參數 `archived` 是 true、掛鉤拒絕時回 409 而儲存沒有收到列出或讀取；crates/host/speclink-host/tests/documents.rs 的「一次列出與一次讀取」測試改成讀取的鍵含每個已封存變更的提案；crates/host/speclink-host/tests/port_cost.rs 的已封存清單成本測試保留「一次列出、一次讀取」的斷言（「已封存清單回應攜帶說明欄位」）。驗證：`cargo test -p speclink-host` 在新斷言上失敗",
+      "files": [
+        "crates/host/speclink-host/tests/documents.rs",
+        "crates/host/speclink-host/tests/http_door.rs",
+        "crates/host/speclink-host/tests/port_cost.rs"
+      ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "2.5 遠端對照的失敗測試：crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs 讓已封存的測試資料有一個帶 Why 內容的提案與一個沒有提案的變更，斷言本機與連到 Server 執行 `list --archived --json` 的 `archived` 深度相等、有提案的那一項有字串的 `whyExcerpt`、另一項沒有這個鍵；另斷言連到不送 `whyExcerpt` 的 Server 時指令成功且每一項都沒有這個鍵；Server 連不上時 exit code 與 stderr 和 `list --json` 相同。驗證：`cargo test -p speclink-cli --test it remote_verb_parity` 在新斷言上失敗",
+      "files": [
+        "crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs"
+      ]
+    },
+    {
+      "task_id": "10",
+      "task_desc": "2.7 Node SDK 的斷言更新：crates/adapters/speclink-node/__test__/host.spec.ts 裡 `dispatch(['list','--archived','--json'])` 的測試資料加一份帶 Why 內容的提案，斷言那一項有字串的 `whyExcerpt`、沒有提案的項目沒有這個鍵、執行前掛鉤仍然只收到命令 `list` 與 `archived: true`；`['list','--archived']` 與 `['list','--archived','--json','--detail']` 仍是 `invalid_argv`。驗證：先 `cargo build -p speclink-cli`，再 `npm --prefix crates/adapters/speclink-node run build` 與 `npm --prefix crates/adapters/speclink-node test` 通過",
+      "files": [
+        "crates/adapters/speclink-node/__test__/host.spec.ts"
+      ]
+    },
+    {
+      "task_id": "11",
+      "task_desc": "3.1 Desktop 遠端清單項的測試：apps/desktop/src-tauri/tests/it/remote_data.rs 讀遠端已封存清單的測試斷言清單項帶回應的 `whyExcerpt`（測試資料的提案 Why 第一行），並加一個案例：回應的項目沒有 `whyExcerpt` 時清單項沒有這個鍵、清單照常載入（design「Desktop 不改程式，只補測試」）。驗證：`cargo test -p speclink-desktop --test it remote_data` 通過，而且 `git diff --stat -- apps/desktop` 只列出這個測試檔",
+      "files": [
+        "apps/desktop/src-tauri/tests/it/remote_data.rs"
+      ]
+    },
+    {
+      "task_id": "12",
+      "task_desc": "4.1 動詞參考文件：docs/verb-contract.md 與 docs/verb-contract.zh-TW.md 的 `list --archived --json` 一節在欄位表加 `whyExcerpt` 一列、例子裡有一項帶它、底下的說明補上「metadata 解析不了的項目照樣帶這個鍵」與「不送這個欄位的舊版 Server 時鍵不出現」；`GET /archived` 每一項的選填欄位清單加 `whyExcerpt`；在兩份文件搜尋 `whyExcerpt`、`list --archived` 與 `GET /archived` 的每一處，逐一確認沒有和新行為矛盾的句子（「動詞參考文件說明已封存清單的說明那一行」、design「動詞參考文件與 SDK 文件各自的落點」）。驗證：`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過，兩份文件的 `list --archived --json` 欄位表各有 `whyExcerpt` 一列",
+      "files": [
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md"
+      ]
+    },
+    {
+      "task_id": "13",
+      "task_desc": "4.2 SDK 文件的歸人小節：docs/sdk-node.md 與 docs/sdk-node.zh-TW.md 在「把引擎內嵌進你的後端」一節新增小節（錨點 `creator-attribution`），寫明 `createdById` 只在建立時寫入且不回填、哪三種項目沒有它、歸人的順序（識別、信箱、只有名字時照原樣顯示）、在讀取時比對而不改寫文件的理由、這個對應不能當權限依據、手動指定要用不保留的自由欄位以及它的兩個限制，並附一段用 `createdById` 再用信箱決定歸屬的程式碼例子；「給 Agent 工具用」一節用 `claimed.byId` 篩選的例子之後加一句連到這個小節（「SDK 文件說明沒有識別的項目怎麼歸到人」）。驗證：`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過，兩份文件都有 `creator-attribution` 錨點，例子裡的信箱是 `example.com` 的虛構信箱",
+      "files": [
+        "docs/sdk-node.md",
+        "docs/sdk-node.zh-TW.md"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01M8GHYQE6CEET9WGCXNZF2ERX",
+      "taskDesc": "1.2 說明那一行的失敗測試：在 crates/engine/speclink-core/src/lifecycle/listing.rs 的測試區塊與 crates/engine/speclink-core/src/command/tests.rs 寫測試，涵蓋「已封存變更清單的說明那一行」的表「提案內文與輸出」每一列（一般文字、先有子標題、先有 HTML 註解、200 個字元不截斷、前後空白、沒有 Why 段落、第一個 Why 段落是空的而後面另有一個、沒有提案）；另寫兩個測試：metadata 無法解析的項目照樣有 `whyExcerpt`（字串，camelCase）且沒有 `createdBy`；`archived_json` 只呼叫 `prefetch` 一次，內容是每個已封存的變更五份文件、第五份是 `proposal.md`。驗證：`cargo test -p speclink-core archived` 因為鍵不存在或提示只有四份而失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "f48e3a79edacd688ada5f6a3499fb57452a78d6d",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/command/tests.rs",
+        "crates/engine/speclink-core/src/lifecycle/listing.rs"
+      ],
+      "recordedAt": "2026-11-28T07:58:19Z"
+    },
+    {
+      "taskId": "tsk_01M8GHYQE6Y5HH2MQFQ7TS5BHE",
+      "taskDesc": "1.3 已封存清單帶出說明：`ListArchivedJson` 多一個選填的 `whyExcerpt`（放在結構最後，沒有值時不序列化），`archived_item` 讀封存的提案並交給既有的 `listing::why_excerpt`，`archived_json` 的批次讀取提示每個變更多一份 `proposal.md`（design「說明那一行由 archived_item 呼叫既有的 why_excerpt 算出」、「metadata 無法解析的項目照樣帶出說明」、「提案併入既有的批次讀取，不加提示種類」）；crates/adapters/speclink-verbs/src/render/query.rs 裡已封存清單輸出測試的清單項補上新欄位，並多斷言一筆有值時 JSON 印出 `whyExcerpt`、沒有值時不印。驗證：`cargo test -p speclink-core` 與 `cargo test -p speclink-verbs` 通過；既有測試資料裡沒有提案的項目，斷言一條都沒有改；`git diff --stat` 沒有列出 crates/engine/speclink-core/tests/golden 底下的檔案",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "f48e3a79edacd688ada5f6a3499fb57452a78d6d",
+      "touchedFiles": [
+        "crates/adapters/speclink-cli/src/verbs/query.rs",
+        "crates/adapters/speclink-verbs/src/render/query.rs"
+      ],
+      "recordedAt": "2026-11-28T07:58:53Z"
+    },
+    {
+      "taskId": "tsk_01M8GHYQE6NETH27T74D6VCGEV",
+      "taskDesc": "2.1 線上欄位的失敗測試：crates/protocol/speclink-protocol/src/query.rs 的測試斷言 `ArchivedItem` 的 `whyExcerpt` 有值時序列化成這個 camelCase 鍵、沒有值時不序列化、沒有這個鍵的舊回應解讀成功且值是沒有；crates/protocol/speclink-remote/tests/it/typed_client.rs 斷言 `archived_list` 取回 `whyExcerpt`（「已封存清單回應的說明欄位」）。驗證：`cargo test -p speclink-protocol` 與 `cargo test -p speclink-remote --test it typed_client` 失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "f48e3a79edacd688ada5f6a3499fb57452a78d6d",
+      "touchedFiles": [
+        "crates/protocol/speclink-protocol/src/query.rs",
+        "crates/protocol/speclink-remote/tests/it/typed_client.rs"
+      ],
+      "recordedAt": "2026-11-28T07:59:28Z"
+    },
+    {
+      "taskId": "tsk_01M8GHYQE6CBJDBY18MM1JMFAG",
+      "taskDesc": "2.2 線上的說明欄位：`ArchivedItem` 加選填的 `why_excerpt`，讀取時預設為沒有值、沒有值時不出現在 JSON（design「線上的 ArchivedItem 加選填欄位，GET /archived 一律帶上」的型別部分）；同一個 workspace 裡以結構字面值建立 `ArchivedItem` 的地方補上欄位讓編譯通過，值先給沒有。驗證：`cargo test -p speclink-protocol` 通過，`cargo check --workspace --tests` 沒有錯誤",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "f48e3a79edacd688ada5f6a3499fb57452a78d6d",
+      "touchedFiles": [
+        "crates/host/speclink-host/src/documents.rs"
+      ],
+      "recordedAt": "2026-11-28T08:00:08Z"
+    },
+    {
+      "taskId": "tsk_01M8GHYQE687BSQSQKF2QA35CD",
+      "taskDesc": "2.3 入口與儲存呼叫的失敗測試：crates/host/speclink-host/tests/http_door.rs 斷言 `GET /archived` 有提案的項目帶 `whyExcerpt` 且與經宿主套件執行 `list --archived --json` 的同一項相同、沒有提案的項目沒有這個鍵、執行前掛鉤被問一次且命令是 `list`、參數 `archived` 是 true、掛鉤拒絕時回 409 而儲存沒有收到列出或讀取；crates/host/speclink-host/tests/documents.rs 的「一次列出與一次讀取」測試改成讀取的鍵含每個已封存變更的提案；crates/host/speclink-host/tests/port_cost.rs 的已封存清單成本測試保留「一次列出、一次讀取」的斷言（「已封存清單回應攜帶說明欄位」）。驗證：`cargo test -p speclink-host` 在新斷言上失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "f48e3a79edacd688ada5f6a3499fb57452a78d6d",
+      "touchedFiles": [
+        "crates/host/speclink-host/tests/documents.rs",
+        "crates/host/speclink-host/tests/http_door.rs",
+        "crates/host/speclink-host/tests/port_cost.rs"
+      ],
+      "recordedAt": "2026-11-28T08:01:34Z"
+    },
+    {
+      "taskId": "tsk_01M8GHYQE6G9ST4EJC5GB28VXD",
+      "taskDesc": "2.5 遠端對照的失敗測試：crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs 讓已封存的測試資料有一個帶 Why 內容的提案與一個沒有提案的變更，斷言本機與連到 Server 執行 `list --archived --json` 的 `archived` 深度相等、有提案的那一項有字串的 `whyExcerpt`、另一項沒有這個鍵；另斷言連到不送 `whyExcerpt` 的 Server 時指令成功且每一項都沒有這個鍵；Server 連不上時 exit code 與 stderr 和 `list --json` 相同。驗證：`cargo test -p speclink-cli --test it remote_verb_parity` 在新斷言上失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "f48e3a79edacd688ada5f6a3499fb57452a78d6d",
+      "touchedFiles": [
+        "crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs"
+      ],
+      "recordedAt": "2026-11-28T08:02:42Z"
+    },
+    {
+      "taskId": "tsk_01M8GHYQE698S0E14271ZGJ6DB",
+      "taskDesc": "2.7 Node SDK 的斷言更新：crates/adapters/speclink-node/__test__/host.spec.ts 裡 `dispatch(['list','--archived','--json'])` 的測試資料加一份帶 Why 內容的提案，斷言那一項有字串的 `whyExcerpt`、沒有提案的項目沒有這個鍵、執行前掛鉤仍然只收到命令 `list` 與 `archived: true`；`['list','--archived']` 與 `['list','--archived','--json','--detail']` 仍是 `invalid_argv`。驗證：先 `cargo build -p speclink-cli`，再 `npm --prefix crates/adapters/speclink-node run build` 與 `npm --prefix crates/adapters/speclink-node test` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "f48e3a79edacd688ada5f6a3499fb57452a78d6d",
+      "touchedFiles": [
+        "crates/adapters/speclink-node/__test__/host.spec.ts"
+      ],
+      "recordedAt": "2026-11-28T08:03:35Z"
+    },
+    {
+      "taskId": "tsk_01M8GHYQE6M1EVM681Q80QQ81P",
+      "taskDesc": "3.1 Desktop 遠端清單項的測試：apps/desktop/src-tauri/tests/it/remote_data.rs 讀遠端已封存清單的測試斷言清單項帶回應的 `whyExcerpt`（測試資料的提案 Why 第一行），並加一個案例：回應的項目沒有 `whyExcerpt` 時清單項沒有這個鍵、清單照常載入（design「Desktop 不改程式，只補測試」）。驗證：`cargo test -p speclink-desktop --test it remote_data` 通過，而且 `git diff --stat -- apps/desktop` 只列出這個測試檔",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "f48e3a79edacd688ada5f6a3499fb57452a78d6d",
+      "touchedFiles": [
+        "apps/desktop/src-tauri/tests/it/remote_data.rs"
+      ],
+      "recordedAt": "2026-11-28T08:05:11Z"
+    },
+    {
+      "taskId": "tsk_01M8GHYQE6HCHCEVFXQ7DFQR8H",
+      "taskDesc": "4.1 動詞參考文件：docs/verb-contract.md 與 docs/verb-contract.zh-TW.md 的 `list --archived --json` 一節在欄位表加 `whyExcerpt` 一列、例子裡有一項帶它、底下的說明補上「metadata 解析不了的項目照樣帶這個鍵」與「不送這個欄位的舊版 Server 時鍵不出現」；`GET /archived` 每一項的選填欄位清單加 `whyExcerpt`；在兩份文件搜尋 `whyExcerpt`、`list --archived` 與 `GET /archived` 的每一處，逐一確認沒有和新行為矛盾的句子（「動詞參考文件說明已封存清單的說明那一行」、design「動詞參考文件與 SDK 文件各自的落點」）。驗證：`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過，兩份文件的 `list --archived --json` 欄位表各有 `whyExcerpt` 一列",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "f48e3a79edacd688ada5f6a3499fb57452a78d6d",
+      "touchedFiles": [
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md"
+      ],
+      "recordedAt": "2026-11-28T08:06:00Z"
+    },
+    {
+      "taskId": "tsk_01M8GHYQE6PE05CH4HC63W2GC8",
+      "taskDesc": "4.2 SDK 文件的歸人小節：docs/sdk-node.md 與 docs/sdk-node.zh-TW.md 在「把引擎內嵌進你的後端」一節新增小節（錨點 `creator-attribution`），寫明 `createdById` 只在建立時寫入且不回填、哪三種項目沒有它、歸人的順序（識別、信箱、只有名字時照原樣顯示）、在讀取時比對而不改寫文件的理由、這個對應不能當權限依據、手動指定要用不保留的自由欄位以及它的兩個限制，並附一段用 `createdById` 再用信箱決定歸屬的程式碼例子；「給 Agent 工具用」一節用 `claimed.byId` 篩選的例子之後加一句連到這個小節（「SDK 文件說明沒有識別的項目怎麼歸到人」）。驗證：`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過，兩份文件都有 `creator-attribution` 錨點，例子裡的信箱是 `example.com` 的虛構信箱",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "f48e3a79edacd688ada5f6a3499fb57452a78d6d",
+      "touchedFiles": [
+        "docs/sdk-node.md",
+        "docs/sdk-node.zh-TW.md"
+      ],
+      "recordedAt": "2026-11-28T08:07:32Z"
+    }
+  ]
+}

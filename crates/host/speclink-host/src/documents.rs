@@ -314,7 +314,7 @@ pub fn spec_document(
 /// Every archived change, newest name first: the Engine's archived list
 /// ([`speclink_core::listing::archived_json`]) on a view of the store, in the
 /// wire shape — one list of the archive and one read of every change's data
-/// file, task list and tickets. The version is the archive listing's, taken
+/// file, task list, tickets and proposal. The version is the archive listing's, taken
 /// before any document was read.
 pub fn archived_list(
     port: &dyn StorePort,
@@ -343,6 +343,7 @@ pub fn archived_list(
             from_discussions: item.from_discussions,
             fields: item.fields,
             delta_capabilities: item.delta_capabilities,
+            why_excerpt: item.why_excerpt,
         })
         .collect();
     Ok((ArchivedListResponse { archived }, version))

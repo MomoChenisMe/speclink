@@ -386,8 +386,16 @@ fn archive() -> Recorder {
 
 #[test]
 fn the_archived_list_is_one_list_and_one_read() {
-    // 「已封存清單一次讀取」
+    // 「已封存清單一次讀取」；「已封存清單回應攜帶說明欄位」Scenario「對儲存的呼叫數不變」：
+    // 三個已封存的變更都有提案，那一次讀取含三份提案。
     let store = archive();
+    write(
+        &store.inner,
+        &[
+            ("archive/changes/2026-11-02-gamma/proposal.md", "## Why\n\n舊的清單太慢。\n"),
+            ("archive/changes/2026-11-03-beta/proposal.md", "## Why\n\n登入需要第二道規則。\n"),
+        ],
+    );
     let (list, version) = documents::archived_list(&store, &scope()).unwrap();
     assert_eq!(version.get(), scope_version(&store.inner));
     assert_eq!(store.calls().lists, ["archive/changes/"]);
@@ -399,11 +407,18 @@ fn the_archived_list_is_one_list_and_one_read() {
         read,
         [
             "archive/changes/2026-11-01-alpha/.meta.yaml",
+            "archive/changes/2026-11-01-alpha/proposal.md",
             "archive/changes/2026-11-01-alpha/tasks.md",
+            "archive/changes/2026-11-02-gamma/proposal.md",
             "archive/changes/2026-11-02-gamma/tasks.md",
             "archive/changes/2026-11-03-beta/.openspec.yaml",
+            "archive/changes/2026-11-03-beta/proposal.md",
         ]
     );
+    assert!(store.calls().commits.is_empty(), "a read writes nothing");
+    // Newest first; alpha's proposal has no Why section.
+    let why: Vec<Option<&str>> = list.archived.iter().map(|a| a.why_excerpt.as_deref()).collect();
+    assert_eq!(why, [Some("登入需要第二道規則。"), Some("舊的清單太慢。"), None]);
 
     let rows: Vec<(
         &str,
@@ -1008,6 +1023,32 @@ fn an_archived_documents_version_is_one_read_and_a_store_failure_is_an_error() {
     }
 }
 
+
+#[test]
+fn an_archived_proposal_that_went_away_after_the_list_gives_no_why_line_and_no_read_more() {
+    // archived-list-why-excerpt design「Audit」：列表有提案的鍵，讀取卻沒有回傳內容
+    // （另一個寫入者在列表與讀取之間刪了它）。那一項沒有 `whyExcerpt`，其餘照常，也不重讀。
+    const PROPOSAL: &str = "archive/changes/2026-11-03-beta/proposal.md";
+    let store = archive();
+    write(&store.inner, &[(PROPOSAL, "## Why\n\n登入需要第二道規則。\n")]);
+    let store = store.before_first_read(|inner| {
+        let version = inner.read(&scope(), &[key(PROPOSAL)]).unwrap()[0].as_ref().expect("the proposal").version;
+        let delete = Op::Delete { key: key(PROPOSAL), expected: version };
+        let commit =
+            speclink_store_port::Commit::new(Actor::new("u_7", "Bob").unwrap(), "other-writer", at(), vec![delete], Vec::new())
+                .unwrap();
+        inner.commit(&scope(), &commit).expect("the other writer's delete");
+    });
+
+    let (list, _) = documents::archived_list(&store, &scope()).unwrap();
+
+    let beta = list.archived.iter().find(|a| a.name == "beta").expect("beta is listed");
+    assert_eq!(beta.why_excerpt, None);
+    assert_eq!(beta.created_by.as_deref(), Some("Bob"), "the rest of the item is there");
+    let reads = store.calls().read_keys();
+    assert_eq!(reads.len(), 1, "the document that went away is not read again: {reads:?}");
+    assert!(reads[0].iter().any(|k| k == PROPOSAL), "the listing had the key, so the read asked for it");
+}
 
 #[test]
 fn the_archived_list_answers_as_before_and_adds_the_delta_capabilities() {

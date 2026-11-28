@@ -4,8 +4,7 @@ slug: embedded-host-needs-11
 status: promoted
 created: 2026-11-28
 created_by: MomoChen <momochenisme@gmail.com>
-hold: true
-promoted_to: spec-list-detail-fields
+promoted_to: spec-list-detail-fields, archived-list-why-excerpt
 ---
 
 # Discussion: 內嵌宿主第十一輪的四項需求（討論代號 embedded-host-needs-11）。來源文件：~/Documents/GitHub/speclink-embedded-host-needs-11.md，接在討論 embedded-host-needs-10 之後；請把文件裡的每一項當成待檢驗的主張，對照 0.20.0 的程式碼確認。

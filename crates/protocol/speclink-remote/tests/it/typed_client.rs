@@ -1090,6 +1090,21 @@ fn plan_strict_asks_for_the_strict_overlap_plan() {
 }
 
 #[test]
+fn archived_list_carries_the_why_excerpt_when_the_server_sends_one() {
+    // client-protocol「已封存清單回應的說明欄位」：有值帶回，舊版 Server 沒有這個鍵時是沒有值。
+    let mock = serve(
+        200,
+        r#"{"archived":[{"datedName":"2026-11-22-add-two","date":"2026-11-22","name":"add-two","specCount":0,"whyExcerpt":"看板搜尋列缺席，跨卡找東西只能逐欄翻。"},{"datedName":"2026-11-10-old-one","date":"2026-11-10","name":"old-one","specCount":0}]}"#,
+    );
+    let listed = client(&mock).archived_list().expect("archived list ok");
+    assert_call(&mock.last(), "GET", "/archived");
+    assert_eq!(listed.archived[0].why_excerpt.as_deref(), Some("看板搜尋列缺席，跨卡找東西只能逐欄翻。"));
+    assert_eq!(listed.archived[1].why_excerpt, None);
+    let back = serde_json::to_value(&listed).unwrap();
+    assert!(back["archived"][1].get("whyExcerpt").is_none(), "absent means not serialized: {back}");
+}
+
+#[test]
 fn change_evidence_carries_the_archived_name_when_the_server_sends_one() {
     let archived = serve(
         200,

@@ -260,8 +260,9 @@ fn commands_read_only_what_they_use() {
 
 /// What the archived list costs on this project's own archive
 /// (archived-list-and-detail-reads, the store's prefetch hint): one list of
-/// the archive and one read of every archived change's data file, task list
-/// and tickets, through the one implementation every entry point shares. The
+/// the archive and one read of every archived change's data file, task list,
+/// tickets and proposal (archived-list-why-excerpt), through the one
+/// implementation every entry point shares. The
 /// numbers are printed for the design.
 #[test]
 fn the_archived_list_is_one_list_and_one_read() {

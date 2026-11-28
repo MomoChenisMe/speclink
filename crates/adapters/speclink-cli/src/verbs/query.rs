@@ -112,7 +112,7 @@ fn to_list_change_json(c: &protocol_query::ChangeSummary, detail: bool) -> ListC
 /// The wire archived item reshaped into the engine's: the same output function
 /// then prints what fs mode prints. A server that does not report an outcome
 /// reads as one with nothing recorded; one that does not report the delta
-/// capabilities leaves the key out.
+/// capabilities or the why line leaves the key out.
 fn to_list_archived_json(item: protocol_query::ArchivedItem) -> ListArchivedJson {
     fn outcome(outcome: Option<protocol_query::StationOutcome>) -> ListArchivedOutcome {
         use core::station::ArchivedOutcome;
@@ -137,6 +137,7 @@ fn to_list_archived_json(item: protocol_query::ArchivedItem) -> ListArchivedJson
         from_discussions: item.from_discussions,
         delta_capabilities: item.delta_capabilities,
         fields: item.fields,
+        why_excerpt: item.why_excerpt,
     }
 }
 pub(crate) fn remote_list(ctx: &RemoteCtx, a: &ListArgs) -> Result<()> {

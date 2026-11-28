@@ -682,8 +682,9 @@ mod tests {
             from_discussions: vec!["two".into()],
             delta_capabilities: vec!["auth".into()],
             fields: Default::default(),
+            why_excerpt: None,
         };
-        let listed = ListOutcome::Archived(vec![item]);
+        let listed = ListOutcome::Archived(vec![item.clone()]);
         assert_eq!(
             list_json(&listed),
             json!({ "archived": [{
@@ -692,6 +693,11 @@ mod tests {
                 "fromDiscussions": ["two"], "deltaCapabilities": ["auth"],
             }] })
         );
+        // spec「已封存變更清單的說明那一行」：有值時印出 `whyExcerpt`，沒有值時不印。
+        assert!(list_json(&listed)["archived"][0].get("whyExcerpt").is_none());
+        let why = "看板搜尋列缺席，跨卡找東西只能逐欄翻。";
+        let with_why = ListOutcome::Archived(vec![ListArchivedJson { why_excerpt: Some(why.into()), ..item }]);
+        assert_eq!(list_json(&with_why)["archived"][0]["whyExcerpt"], json!(why));
         // An outcome only a newer server names prints as it came.
         assert_eq!(json!(ListArchivedOutcome::Other("waived".into())), json!("waived"));
         let empty = ListOutcome::Archived(Vec::new());

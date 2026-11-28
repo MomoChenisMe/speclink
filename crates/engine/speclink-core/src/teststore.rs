@@ -126,6 +126,13 @@ impl TestStore {
             .insert((change.to_string(), artifact.to_string()), content.to_string());
     }
 
+    /// [`TestStore::put_artifact`] for a document of an archived change.
+    pub fn put_archived_artifact(&self, dated_name: &str, artifact: &str, content: &str) {
+        self.archived_artifacts
+            .borrow_mut()
+            .insert((dated_name.to_string(), artifact.to_string()), content.to_string());
+    }
+
     fn discussion_secs(&self, slug: &str) -> u64 {
         self.discussion_updated_at.borrow().get(slug).copied().unwrap_or(0)
     }

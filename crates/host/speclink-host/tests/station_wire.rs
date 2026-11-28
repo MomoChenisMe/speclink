@@ -595,6 +595,8 @@ fn a_client_from_before_these_fields_reads_the_three_responses() {
             ("changes/demo/tasks.md", DONE_TASKS),
             ("archive/changes/2026-11-01-old/.meta.yaml", &full),
             ("archive/changes/2026-11-01-old/specs/auth/spec.md", "## Purpose\n"),
+            // archived-list-why-excerpt：舊的讀取端收到帶 `whyExcerpt` 的回應照常解析。
+            ("archive/changes/2026-11-01-old/proposal.md", "## Why\n\n看板搜尋列缺席，跨卡找東西只能逐欄翻。\n"),
         ],
     );
     let list = get(&door, "changes");
@@ -617,7 +619,7 @@ fn a_client_from_before_these_fields_reads_the_three_responses() {
     assert_eq!(parsed.started_at.as_deref(), Some("2026-11-01"));
 
     let archived = get(&door, "archived");
-    for key in ["reviewOutcome", "verifyOutcome"] {
+    for key in ["reviewOutcome", "verifyOutcome", "whyExcerpt"] {
         assert!(archived["archived"][0].get(key).is_some(), "the new response has {key}");
     }
     let parsed: before::ArchivedListResponse = serde_json::from_value(archived).expect("the archived list parses");

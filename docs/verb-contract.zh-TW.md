@@ -340,6 +340,7 @@ speclink discuss new "看板搜尋列" --field owner=alice
 | `fromDiscussions` | 這個變更由討論轉出 | 來源討論的 slug |
 | `deltaCapabilities` | 封存的文件裡有 delta spec | capability 名稱，依名稱遞增 |
 | `fields` | 這個變更有自由欄位 | 自由欄位 |
+| `whyExcerpt` | 封存的提案第一個 `## Why` 段落裡有一行有內容 | 那一行的原文（去掉前後空白），不截斷。規則和 [`list --json --detail`](#list-detail) 的同名鍵相同，所以同一個變更封存前後的值相同 |
 
 ```json
 {
@@ -354,17 +355,19 @@ speclink discuss new "看板搜尋列" --field owner=alice
       "reviewOutcome": "stamped",
       "tasksDone": 3,
       "tasksTotal": 3,
-      "verifyOutcome": "stamped"
+      "verifyOutcome": "stamped",
+      "whyExcerpt": "看板搜尋列缺席，跨卡找東西只能逐欄翻。"
     },
     { "date": "2026-11-10", "datedName": "2026-11-10-old-one", "name": "old-one", "reviewOutcome": "none", "verifyOutcome": "none" }
   ]
 }
 ```
 
-- metadata 解析不了的已封存變更照常列出：沒有 `createdBy`、`createdById`、`fromDiscussions`、`fields`，兩個結局以「沒有章」判定。
+- metadata 解析不了的已封存變更照常列出：沒有 `createdBy`、`createdById`、`fromDiscussions`、`fields`，兩個結局以「沒有章」判定。它照樣帶 `whyExcerpt`，因為這個鍵只取自提案。`list --json --detail` 不一樣：metadata 損壞的變更沒有 `whyExcerpt`。
+- 已封存的變更沒有提案、提案沒有 `## Why` 段落，或第一個 Why 段落沒有內容時，`whyExcerpt` 不出現。值是提案的原文，不隨 `locale` 設定改變。
 - 要讀已封存變更的文件，用 `speclink artifact cat <文件> --change <datedName>`，例如 `speclink artifact cat specs/auth --change 2026-11-22-add-two`。
-- 同樣的資料在本機專案、遠端專案與 `host.dispatch` 得到相同的項目。遠端專案的 CLI 用一次 `GET /archived` 的回應組出輸出。不送 `deltaCapabilities` 的舊版 Server，項目沒有這個鍵，指令不失敗。連不到 Server 或登入失效時，和 `list --json` 相同地失敗。
-- 經 `host.dispatch` 執行時，`beforeCommand` 收到的命令名稱是 `list`，參數裡 `archived` 是 true。這份清單對儲存的成本是一次列出封存區加一次讀取。
+- 同樣的資料在本機專案、遠端專案與 `host.dispatch` 得到相同的項目。遠端專案的 CLI 用一次 `GET /archived` 的回應組出輸出。不送 `deltaCapabilities` 或 `whyExcerpt` 的舊版 Server，項目沒有那個鍵，指令不失敗。連不到 Server 或登入失效時，和 `list --json` 相同地失敗。
+- 經 `host.dispatch` 執行時，`beforeCommand` 收到的命令名稱是 `list`，參數裡 `archived` 是 true。這份清單對儲存的成本是一次列出封存區加一次讀取，全部已封存變更的提案也在那一次讀取裡。
 
 `speclink show <變更> --json`：
 
@@ -1140,7 +1143,7 @@ CLI 遠端模式的 `show` 與桌面 app 的詳情頁都靠這些欄位。
 
 必定出現：`datedName`、`date`、`name`、`specCount`、`fromDiscussions`。
 
-選填：`tasksTotal`、`tasksDone`、`createdBy`、`createdById`、`fields`、`deltaCapabilities`（delta spec 的 capability，依名稱遞增，個數等於 `specCount`），以及兩個關卡的結局 `reviewOutcome` 與 `verifyOutcome`。結局的值是 `none`（沒跑這一站）、`stamped`（已蓋章）或 `notPassed`（帶著未結的工單封存）。封存的文件裡有工單就是 `notPassed`，章還留在 metadata 也一樣。
+選填：`tasksTotal`、`tasksDone`、`createdBy`、`createdById`、`fields`、`deltaCapabilities`（delta spec 的 capability，依名稱遞增，個數等於 `specCount`）、`whyExcerpt`（封存的提案第一個 Why 段落裡第一個有內容的行的原文，不截斷；值和 [`list --archived --json`](#list-archived) 的同名鍵相同），以及兩個關卡的結局 `reviewOutcome` 與 `verifyOutcome`。結局的值是 `none`（沒跑這一站）、`stamped`（已蓋章）或 `notPassed`（帶著未結的工單封存）。封存的文件裡有工單就是 `notPassed`，章還留在 metadata 也一樣。
 
 ### `GET /discussions` 的每一項
 

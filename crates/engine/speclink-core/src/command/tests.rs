@@ -353,6 +353,80 @@ fn a_project_with_nothing_archived_lists_an_empty_archive() {
     assert_eq!(archived_items(&TestStore::with_meta("demo", META)), Vec::<serde_json::Value>::new());
 }
 
+// --- list --archived 的說明那一行（archived-list-why-excerpt）---
+
+#[test]
+fn an_archived_item_with_why_content_carries_the_why_excerpt() {
+    // spec verb-contract Scenario「有 Why 內容的項目帶出說明」。
+    let store = archived_store();
+    store.put_archived_artifact(
+        "2026-11-22-add-two",
+        "proposal.md",
+        "## Why\n\n看板搜尋列缺席，跨卡找東西只能逐欄翻。\n\n## What Changes\n\n- 加搜尋列。\n",
+    );
+    let before = archived_items(&archived_store());
+    let mut items = archived_items(&store);
+    assert_eq!(items[0]["whyExcerpt"], serde_json::json!("看板搜尋列缺席，跨卡找東西只能逐欄翻。"));
+    // The keys the item had are the same, and an item with no proposal has no key.
+    items[0].as_object_mut().unwrap().remove("whyExcerpt");
+    assert_eq!(items, before);
+}
+
+#[test]
+fn an_archived_item_whose_metadata_does_not_parse_still_carries_the_why_excerpt() {
+    // spec verb-contract Scenario「metadata 無法解析時照樣帶出」。
+    let store = TestStore::default();
+    store.archived_metas.borrow_mut().insert("2026-11-01-broken".to_string(), "schema: [unclosed\n".to_string());
+    store.put_archived_artifact("2026-11-01-broken", "proposal.md", "## Why\n\n修正登入重複送出。\n");
+    let items = archived_items(&store);
+    assert_eq!(
+        items[0],
+        serde_json::json!({
+            "datedName": "2026-11-01-broken",
+            "date": "2026-11-01",
+            "name": "broken",
+            "reviewOutcome": "none",
+            "verifyOutcome": "none",
+            "whyExcerpt": "修正登入重複送出。",
+        })
+    );
+}
+
+#[test]
+fn an_archived_change_keeps_the_why_excerpt_it_had_before_the_archive() {
+    // spec verb-contract Scenario「封存前後的值相同」。
+    let store = TestStore::with_meta("demo", META);
+    store.put_artifact("demo", "proposal.md", "## Why\n\nDemo 需要一行說明。\n\n## What Changes\n");
+    store.put_artifact("demo", "tasks.md", "- [x] 1.1 done\n");
+    let detail = Command::List {
+        sort: "name".to_string(),
+        specs: false,
+        changes: false,
+        worktrees: Default::default(),
+        detail: true,
+        archived: false,
+    };
+    let CommandOutcome::List(ListOutcome::Sections { changes, .. }) = ok(&store, detail).0 else {
+        panic!("expected a list outcome");
+    };
+    let before = changes.expect("changes section present")[0].why_excerpt.clone();
+    assert_eq!(before.as_deref(), Some("Demo 需要一行說明。"));
+    ok(
+        &store,
+        Command::Archive {
+            change: Some("demo".to_string()),
+            skip_specs: false,
+            no_validate: false,
+            mark_tasks_complete: false,
+            carry_review: false,
+            carry_verify: false,
+        },
+    );
+    let items = archived_items(&store);
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["whyExcerpt"], serde_json::json!(before));
+}
+
 #[test]
 fn status_returns_typed_outcome_without_events() {
     let store = TestStore::with_meta("demo", META);

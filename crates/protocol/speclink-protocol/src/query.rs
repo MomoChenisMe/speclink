@@ -302,6 +302,10 @@ pub struct ArchivedItem {
     /// server that does not report them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub delta_capabilities: Vec<String>,
+    /// The first non-empty line of the archived proposal's Why section, not
+    /// cut. Absent when there is none, and from a server that does not report it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why_excerpt: Option<String>,
 }
 
 /// `GET /search` response.
@@ -1313,6 +1317,21 @@ mod tests {
         assert_eq!((legacy.why_excerpt, legacy.stage, legacy.created_by_id, legacy.ready_at), (None, None, None, None));
         let legacy: DiscussionInfo = serde_json::from_str(cases[2].0).unwrap();
         assert_eq!((legacy.modified_at, legacy.created_by_id), (None, None));
+    }
+
+    #[test]
+    fn an_archived_item_carries_an_optional_camel_case_why_excerpt() {
+        // client-protocol「已封存清單回應的說明欄位」：有值上鍵、沒有值不序列化、舊回應解讀成功。
+        let old = r#"{"datedName":"2026-11-10-old-one","name":"old-one","date":"2026-11-10","specCount":0}"#;
+        let legacy: ArchivedItem = serde_json::from_str(old).expect("a response with no whyExcerpt parses");
+        assert_eq!(legacy.why_excerpt, None);
+        assert!(serde_json::to_value(&legacy).unwrap().get("whyExcerpt").is_none(), "no value is not serialized");
+        let why = "看板搜尋列缺席，跨卡找東西只能逐欄翻。";
+        let item = ArchivedItem { why_excerpt: Some(why.to_string()), ..legacy };
+        let json = serde_json::to_value(&item).unwrap();
+        assert_eq!(json["whyExcerpt"], why);
+        assert!(json.get("why_excerpt").is_none(), "the key is camelCase: {json}");
+        assert_eq!(serde_json::from_value::<ArchivedItem>(json).unwrap(), item);
     }
 
     #[test]

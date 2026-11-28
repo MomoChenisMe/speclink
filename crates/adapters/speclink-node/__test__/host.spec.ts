@@ -1931,6 +1931,8 @@ describe('the reads a host screen needs, through host.dispatch', () => {
     'reviewed_at: 2026-11-20\nreviewed_tasks_total: 3\nreviewed_scope:\n  - path: src/a.rs\n    hash: 0f9c\n' +
     'verified_at: 2026-11-21\nverified_tasks_total: 3\nverified_scope:\n  - path: src/a.rs\n    hash: 0f9c\n'
   const TWO_ROUNDS = '# Review — demo\n\n## Round 1\n\n**Scope**: src/a.rs\n\n## Round 2\n\n**Scope**: src/a.rs\n'
+  // archived-list-why-excerpt：已封存變更的提案 Why 第一行。
+  const ARCHIVED_WHY = '看板搜尋列缺席，跨卡找東西只能逐欄翻。'
 
   function portWithRecords() {
     const port = memoryPort()
@@ -1941,6 +1943,7 @@ describe('the reads a host screen needs, through host.dispatch', () => {
       'changes/demo/review.md': TWO_ROUNDS,
       'archive/changes/2026-11-22-add-two/.meta.yaml': `schema: spec-driven\ncreated_by: Ann <ann@example.com>\nfrom_discussion: two\n${STAMPS}`,
       'archive/changes/2026-11-22-add-two/tasks.md': '- [x] 1.1 a\n- [x] 1.2 b\n- [x] 1.3 c\n',
+      'archive/changes/2026-11-22-add-two/proposal.md': `## Why\n\n${ARCHIVED_WHY}\n\n## What Changes\n\n- 加搜尋列。\n`,
       'archive/changes/2026-11-22-add-two/specs/auth/spec.md': '## ADDED Requirements\n',
       'archive/changes/2026-11-10-old-one/.meta.yaml': META,
       'discussions/two.md': '---\ntopic: Two\nslug: two\nstatus: promoted\npromoted_to: demo, add-two\ncreated: 2026-11-01\n---\n',
@@ -1962,9 +1965,17 @@ describe('the reads a host screen needs, through host.dispatch', () => {
         },
       },
     })
-    const listed = await host.dispatch({ identity: ALICE, scope: 's1', argv: ['list', '--archived', '--json'] })
+    const before = { ...port.calls }
+    const listed = (await host.dispatch({ identity: ALICE, scope: 's1', argv: ['list', '--archived', '--json'] })) as {
+      archived: Record<string, unknown>[]
+    }
     // The hook sees the `list` command with `archived` set.
     expect(asked).toEqual([{ command: 'list', archived: true }])
+    // The proposal comes in the one read the list had.
+    expect([port.calls.list - before.list, port.calls.read - before.read]).toEqual([1, 1])
+    // The item with a proposal has the why line as a string; the item with no proposal has no key.
+    expect(typeof listed.archived[0].whyExcerpt).toBe('string')
+    expect(listed.archived[1]).not.toHaveProperty('whyExcerpt')
     expect(listed).toEqual({
       archived: [
         {
@@ -1978,11 +1989,44 @@ describe('the reads a host screen needs, through host.dispatch', () => {
           createdBy: 'Ann <ann@example.com>',
           fromDiscussions: ['two'],
           deltaCapabilities: ['auth'],
+          whyExcerpt: ARCHIVED_WHY,
         },
         { datedName: '2026-11-10-old-one', date: '2026-11-10', name: 'old-one', reviewOutcome: 'none', verifyOutcome: 'none' },
       ],
     })
     expect(port.calls.commit).toBe(0)
+  })
+
+  it('reads the proposals of three archived changes in the one read of the list', async () => {
+    // verb-contract「已封存變更清單的說明那一行」Scenario「宿主套件對儲存的呼叫數不變」。
+    const port = memoryPort()
+    const names = ['2026-11-03-c', '2026-11-02-b', '2026-11-01-a']
+    port.seed(
+      's1',
+      Object.fromEntries(
+        names.flatMap((name) => [
+          [`archive/changes/${name}/.meta.yaml`, META],
+          [`archive/changes/${name}/proposal.md`, `## Why\n\n${name} 的理由。\n`],
+        ]),
+      ),
+    )
+    const asked: { command: string; archived: unknown }[] = []
+    const host = createHost({
+      store: port.store,
+      hooks: {
+        beforeCommand: (info) => {
+          asked.push({ command: info.command, archived: info.params.archived })
+          return { allow: true }
+        },
+      },
+    })
+    const before = { ...port.calls }
+    const listed = (await host.dispatch({ identity: ALICE, scope: 's1', argv: ['list', '--archived', '--json'] })) as {
+      archived: Record<string, unknown>[]
+    }
+    expect(listed.archived.map((item) => item.whyExcerpt)).toEqual(names.map((name) => `${name} 的理由。`))
+    expect([port.calls.list - before.list, port.calls.read - before.read, port.calls.commit - before.commit]).toEqual([1, 1, 0])
+    expect(asked).toEqual([{ command: 'list', archived: true }])
   })
 
   it('gives the creator, the source discussions and the rounds of an open station with --detail', async () => {

@@ -150,6 +150,39 @@ const identity = { id: 'u_42', displayName: 'Alice' }
 
 `skills` 只決定「提供哪幾支」。技能的文字一律來自引擎，宿主不能改，也不能加自己的技能。
 
+### <a id="creator-attribution"></a>把變更與討論歸到人
+
+「我建立的」這一類篩選要知道每個變更與討論屬於你的哪一個使用者。清單輸出有兩個鍵可以用：`createdById`（識別）與 `createdBy`（名字）。`list --json --detail`、`list --archived --json` 與 `discuss list --json` 都帶這兩個鍵。
+
+- **`createdById` 只在建立變更或討論的那一次寫入。** 值是那次呼叫的身分的 `id`。引擎不回填，也沒有任何動詞可以事後設定或修改它。
+- **三種項目沒有 `createdById`**：你的宿主開始傳入識別之前建立的、本機 CLI 建立的、從 repo 匯入的（匯入的已封存變更與已封存討論也一樣）。
+- **歸人的順序。** 有 `createdById` 就用它。沒有時，`createdBy` 是「名字 <信箱>」的形式就取出信箱，和你自己的使用者名冊比對。只有名字時不比對名字，照原樣顯示：名字會重複，也會改。
+- **在讀取時比對，不要為此改寫文件。** 名冊會變，之後才有帳號的人也對得上；匯入的內容也維持和來源相同。
+- **這個對應只用在顯示與篩選，不能當成權限判斷的依據。** 信箱來自文件的內容，寫得進文件的人就寫得了它。權限要用呼叫當時的身分判斷。
+- **要手動替只有名字的進行中項目指定使用者**，用不保留的自由欄位：`change field set` 與 `discuss field set`。有兩個限制：[保留前綴的鍵](#reserved-fields)在建立之後不能寫入；已封存的變更與討論不能寫自由欄位。不保留的欄位只是標籤，任何有寫入權限的人都改得了。
+
+| 清單項 | 你的名冊 | 歸屬 |
+| --- | --- | --- |
+| `"createdById": "u_1"`、`"createdBy": "Ann"` | `u_1` 是 Ann | `u_1` |
+| `"createdBy": "Ann <ann@example.com>"`，沒有 `createdById` | `ann@example.com` 是 `u_1` | `u_1` |
+| `"createdBy": "Ann <ann@example.com>"`，沒有 `createdById` | 名冊沒有這個信箱 | 沒有對應的使用者，顯示 `Ann <ann@example.com>` |
+| `"createdBy": "Ann"`，沒有 `createdById` | 有兩個使用者叫 Ann | 沒有對應的使用者，顯示 `Ann` |
+
+```js
+// roster：你自己的使用者名冊，信箱（小寫）對到使用者的識別。
+const roster = new Map([['ann@example.com', 'u_1']])
+
+function creatorIdOf(item) {
+  if (item.createdById) return item.createdById
+  const email = /<([^<>\s]+@[^<>\s]+)>\s*$/.exec(item.createdBy ?? '')?.[1]
+  return email ? roster.get(email.toLowerCase()) : undefined // 只有名字：不比對
+}
+
+const { archived } = await host.dispatch({ identity: session.user, scope: session.scope, argv: ['list', '--archived', '--json'] })
+const mine = archived.filter((item) => creatorIdOf(item) === session.user.id)
+// creatorIdOf 回傳 undefined 的項目沒有對應的使用者：畫面照原樣顯示 item.createdBy。
+```
+
 ## <a id="store-port"></a>實作三個儲存函式
 
 儲存接口是三個函式，每個函式都作用在一個範圍上。可以直接回傳值，也可以回傳 Promise。
@@ -541,7 +574,7 @@ const reviewed = changes.filter((change) => change.review?.state === 'stamped')
 const mine = changes.filter((change) => change.claimed?.byId === session.user.id)
 ```
 
-每個鍵都只在變更有那一筆記錄時出現。鍵的清單與規則見 [`speclink list --json --detail`](verb-contract.zh-TW.md#list-detail)。
+每個鍵都只在變更有那一筆記錄時出現。鍵的清單與規則見 [`speclink list --json --detail`](verb-contract.zh-TW.md#list-detail)。要依建立的人篩選、而有些項目沒有 `createdById` 時，見[把變更與討論歸到人](#creator-attribution)。
 
 **其他畫面也用動詞讀。** 下面這些讀取都不必呼叫 HTTP 入口：
 
