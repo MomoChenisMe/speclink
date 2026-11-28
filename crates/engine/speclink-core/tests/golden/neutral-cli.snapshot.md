@@ -6,7 +6,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.61.0"
+  version: "v1.62.0"
   generatedBy: "Speclink"
 ---
 
@@ -360,7 +360,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.61.0"
+  version: "v1.62.0"
   generatedBy: "Speclink"
 ---
 
@@ -720,7 +720,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.61.0"
+  version: "v1.62.0"
   generatedBy: "Speclink"
 ---
 
@@ -975,7 +975,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.61.0"
+  version: "v1.62.0"
   generatedBy: "Speclink"
 ---
 
@@ -1107,7 +1107,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.61.0"
+  version: "v1.62.0"
   generatedBy: "Speclink"
 ---
 
@@ -1455,7 +1455,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.61.0"
+  version: "v1.62.0"
   generatedBy: "Speclink"
 ---
 
@@ -1707,7 +1707,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.61.0"
+  version: "v1.62.0"
   generatedBy: "Speclink"
 ---
 
@@ -2118,7 +2118,7 @@ Present the summary and say something like "I'll capture this to design.md unles
 
 Write the conclusion into the record with `speclink discuss conclude`; it flips the record's `status` to `concluded`.
 
-**Conclusion bullets over prose.** When the Conclusion's Decision, Rejected alternatives or Deferred exceeds one sentence it SHALL be bulleted — `- ` points one per line: the Decision opens with a one-sentence verdict and bullets the rest, while Rejected alternatives and Deferred keep the `**Field**:` header bare and carry one `- ` line per item. Rationale / Capture to / Next stay a single paragraph. The Decision keeps every settled detail — never trim it to shorten the record — and none of its points refers back to a round ("see Round 3"); when the conclusion plans several cuts to spin out, the Decision carries one bullet per cut, headed ``**cut N `change-name`**: one-sentence scope``, with that cut's details as indented sub-points, one item each. A Rejected alternatives line reads `option — why it lost`; a Deferred line reads `question — why not now`, or the field holds the single word `none`. The rule binds new conclusions only; existing records are not rewritten.
+**Conclusion bullets over prose.** When the Conclusion's Decision, Rejected alternatives or Deferred exceeds one sentence it SHALL be bulleted — `- ` points one per line: the Decision opens with a one-sentence verdict and bullets the rest, while Rejected alternatives and Deferred keep the `**Field**:` header bare and carry one `- ` line per item. Rationale / Capture to / Next stay a single paragraph. The Decision keeps every settled detail — never trim it to shorten the record — and none of its points refers back to a round ("see Round 3"); when the conclusion plans several cuts to spin out, the Decision carries one bullet per cut, headed ``**cut N `change-name`**: one-sentence scope``, with that cut's details as indented sub-points, one item each. When one cut is to spin out as several changes, its bold carries every change name, each in its own backticks (``**cut N `change-a` `change-b`**``) — `speclink plan` and the board count a cut as spun out by whether the names inside its bold are in `promoted_to`. A Rejected alternatives line reads `option — why it lost`; a Deferred line reads `question — why not now`, or the field holds the single word `none`. The rule binds new conclusions only; existing records are not rewritten.
 
 ```bash
 speclink discuss conclude <slug> --stdin <<'CONCLUSION_EOF'
@@ -2175,7 +2175,7 @@ In a multi-requirement discussion, one item can be filed the moment it is settle
 
 Never require a conclusion before a mid-discussion promote, and never conclude the whole discussion early just to free one item.
 
-**Staged cuts — `--hold`.** When the conclusion plans further changes to spin out from this same record later (cut A now, cut B once A lands, cut C after that), run `conclude` with `--hold` **once** — an ordinary spin-out never clears the flag, so the single call covers the whole series. The record stays live past its conclusion and past every middle cut's archive. The **last cut is spun out with `--last`** (`speclink-propose --from-discussion <slug>` decides this from the conclusion's cut list and the record's `promoted_to`; on the raw verbs it is `speclink discuss promote <slug> --last`, `speclink new change <name> --from-discussion <slug> --last`, or `speclink discuss seal <slug> <change> --last`): that spin-out drops the flag in the same write, and when the last spun-out change is archived the record is co-archived automatically — there is nothing to close by hand. Besides `--last`, only a `conclude` without `--hold` or a manual `speclink discuss archive <slug>` releases the flag. Forgot `--last`? The record simply stays live (the board labels it "promoted · on hold"); run `speclink discuss archive <slug>` once to close the series. Without `--hold` the record is archived along with the last of its changes, and any later cut needs a new discussion.
+**Staged cuts — `--hold`.** When the conclusion plans further changes to spin out from this same record later (cut A now, cut B once A lands, cut C after that), run `conclude` with `--hold` **once** — an ordinary spin-out never clears the flag, so the single call covers the whole series. The record stays live past its conclusion and past every middle cut's archive. The **last cut is spun out with `--last`** (`speclink-propose --from-discussion <slug>` decides this from the conclusion's cut list and the record's `promoted_to`; on the raw verbs it is `speclink discuss promote <slug> --last`, `speclink new change <name> --from-discussion <slug> --last`, or `speclink discuss seal <slug> <change> --last`): that spin-out drops the flag in the same write, and when the last spun-out change is archived the record is co-archived automatically — there is nothing to close by hand. Besides `--last`, only a `conclude` without `--hold` or a manual `speclink discuss archive <slug>` releases the flag. Forgot `--last`? The record simply stays live (the board labels it "promoted · on hold"); run `speclink discuss archive <slug>` once to close the series. A cut spun out under names other than the ones in its bold (renamed at propose time, or split into several changes) stays listed as not spun out: run `speclink discuss set-cut <slug> "<cut>" <change>...` to write the names it was really spun out under — an older record is fixed the same way. Do not re-conclude to change a cut's names: a re-conclusion flags every in-flight change this record spun out for re-ingest. Without `--hold` the record is archived along with the last of its changes, and any later cut needs a new discussion.
 
 **Archived by mistake?** (For example, `--last` went on a cut that was not the last one, and the record was co-archived with it.) Run `speclink discuss restore <slug>`: the record is live again with its content unchanged, and every verb works on it. The engine's error for spinning out from an archived record names the same verb. Then do the step that was blocked — spin out the next cut, or continue the discussion.
 
@@ -2211,7 +2211,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.61.0"
+  version: "v1.62.0"
   generatedBy: "Speclink"
 ---
 
@@ -2351,7 +2351,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.61.0"
+  version: "v1.62.0"
   generatedBy: "Speclink"
 ---
 
@@ -2507,6 +2507,8 @@ speclink discuss conclude improve-<scope> --stdin <<'CONCLUSION_EOF'
 CONCLUSION_EOF
 ```
 
+When one cut is to spin out as several changes, its bold carries every change name, each in its own backticks (``**cut N `change-a` `change-b`**``) — `speclink plan` and the board count a cut as spun out by whether the names inside its bold are in `promoted_to`.
+
 Then fan out: `speclink discuss promote <slug>` (or `speclink-propose --from-discussion <slug>`) for a new change, or `speclink discuss link <slug> <existing-change>` when the improvement belongs to a change already in flight. One scan can fan out into several changes — the record accumulates each name and is archived automatically when the last of them is archived and its conclusion is written. **When the conclusion stages the work — cut A now, cut B once A lands** — run `conclude` with `--hold` once: the record stays live past every middle cut's archive. The last cut is spun out with `--last` (`speclink-propose --from-discussion <slug>` decides this from the conclusion's cut list and the record's `promoted_to`), which drops the flag so the last archive co-archives the record automatically — nothing to close by hand. Besides `--last`, only a `conclude` without `--hold` or a manual `speclink discuss archive <slug>` releases it; forgot `--last`, and the record just stays live until you run `speclink discuss archive <slug>` once. Without `--hold` the record is archived with the last of its changes, and any later cut needs a new discussion.
 
 **The user rejects every candidate** → the scan still concluded something. Write the conclusion — that nothing here is worth doing, and why each candidate lost — and archive the record:
@@ -2554,7 +2556,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.61.0"
+  version: "v1.62.0"
   generatedBy: "Speclink"
 ---
 
@@ -2901,7 +2903,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.61.0"
+  version: "v1.62.0"
   generatedBy: "Speclink"
 ---
 
@@ -3122,7 +3124,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.61.0"
+  version: "v1.62.0"
   generatedBy: "Speclink"
 ---
 
@@ -3267,6 +3269,20 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    ```bash
    speclink new change "<name>" --schema <chosen> --agent xyz-harness --from-discussion <slug>
    ```
+
+   **Match the change name against the conclusion's cuts first.** When the record's `## Conclusion` **Decision** plans cuts, read the change names inside each cut's bold (``**cut N `change-name`**``) — the `content` field of `speclink discuss show <slug> --json` has them — and compare them with the name you are about to create. `speclink plan` and the board count a cut as spun out only by whether the names inside its bold are in `promoted_to`, so a cut whose names do not match stays listed as not spun out. Then:
+
+   - The name is inside a cut's bold → create the change as below.
+   - The name replaces the name a cut planned, or you are splitting one cut into several changes → first write that cut's whole list into its bold (for a split, every name you will create), then create the change; for a split, only the last piece gets `--last`, as below:
+
+     ```bash
+     speclink discuss set-cut <slug> "cut 3" add-x-core add-x-ui
+     ```
+
+     The verb prints the names it replaced on its `Was:` line; name them in the closing summary.
+   - The name belongs to no cut of the conclusion → create the change as usual, and say in the closing summary that it is a change outside the conclusion that counts toward no cut.
+
+   Do not re-conclude the discussion to change a cut's names: a re-conclusion flags every in-flight change this record spun out for re-ingest. A cut that was spun out earlier under other names is fixed the same way — run `speclink discuss set-cut` with the names it was really spun out under. The conclusion plans no cuts → skip this match.
 
    **Is this the last cut the conclusion planned? Then add `--last`.** A discussion whose conclusion stages several cuts (cut A now, cut B once A lands, …) was concluded with `--hold`, and the engine has no way to tell the final cut from a middle one — you do. Before running the command, read the record's `## Conclusion` **Decision** for the list of planned cuts (刀一／刀二／…, cut A／cut B, or any similar enumeration) and the frontmatter's `promoted_to` for the cuts already spun out — both are in the `content` field of `speclink discuss show <slug> --json` — then decide:
 
@@ -3622,7 +3638,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.61.0"
+  version: "v1.62.0"
   generatedBy: "Speclink"
 ---
 
@@ -3766,7 +3782,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.61.0"
+  version: "v1.62.0"
   generatedBy: "Speclink"
 ---
 
@@ -4073,7 +4089,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.61.0"
+  version: "v1.62.0"
   generatedBy: "Speclink"
 ---
 
@@ -4167,7 +4183,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.61.0"
+  version: "v1.62.0"
   generatedBy: "Speclink"
 ---
 

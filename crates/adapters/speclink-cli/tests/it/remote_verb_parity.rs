@@ -3342,3 +3342,137 @@ fn remote_discuss_restore_of_a_dot_name_is_an_invalid_slug_and_sends_nothing() {
     let sent = mock.captured.lock().unwrap();
     assert!(sent.iter().all(|c| !c.path.contains("/discussions")), "no restore request went out: {sent:?}");
 }
+
+// --- discuss set-cut：兩模式輸出逐位元相同
+//     （spec discussion-docs「以 set-cut 動詞改寫結論一刀的變更名稱」、server-verb-api「改寫結論一刀變更名稱的端點」）---
+
+const CUT_RECORD: &str = "---\ntopic: Talk\nslug: talk-a\nstatus: promoted\npromoted_to: b\ncreated: 2026-11-10\n---\n\n## Context\n\nx\n\n## Rounds\n\n## Conclusion\n\n**Decision**: 分刀。\n\n- **cut 1 `a`**: 第一刀\n- **cut 3 `name-a`**: 第三刀\n";
+
+#[test]
+fn remote_discuss_set_cut_matches_fs_output_byte_for_byte() {
+    // Scenario「remote 模式與宿主套件同語意」的本機與 remote 兩邊：寫入與沒有寫入各一次。
+    let rows: [(&[&str], serde_json::Value, &str); 4] = [
+        (
+            &["discuss", "set-cut", "talk-a", "cut 3", "b", "c", "d"],
+            serde_json::json!({ "slug": "talk-a", "cut": "cut 3", "changes": ["b", "c", "d"], "previousChanges": ["name-a"], "unpromoted": ["c", "d"], "changed": true }),
+            "set-cut-human",
+        ),
+        (
+            &["discuss", "set-cut", "talk-a", "Cut 3", "b", "c", "d", "--json"],
+            serde_json::json!({ "slug": "talk-a", "cut": "cut 3", "changes": ["b", "c", "d"], "previousChanges": ["name-a"], "unpromoted": ["c", "d"], "changed": true }),
+            "set-cut-json",
+        ),
+        (
+            &["discuss", "set-cut", "talk-a", "cut 3", "name-a"],
+            serde_json::json!({ "slug": "talk-a", "cut": "cut 3", "changes": ["name-a"], "previousChanges": ["name-a"], "unpromoted": ["name-a"], "changed": false }),
+            "set-cut-same",
+        ),
+        (
+            &["discuss", "set-cut", "talk-a", "cut 1", "a", "--no-color"],
+            serde_json::json!({ "slug": "talk-a", "cut": "cut 1", "changes": ["a"], "previousChanges": ["a"], "unpromoted": ["a"], "changed": false }),
+            "set-cut-same-plain",
+        ),
+    ];
+    for (args, response, tag) in rows {
+        let fs = TempProject::fs(&format!("{tag}-fs"));
+        fs.write("speclink/discussions/talk-a.md", CUT_RECORD);
+        let mock = mock_server(vec![("POST", "/discussions/talk-a/set-cut", 200, response.to_string())]);
+        let remote = TempProject::remote(&format!("{tag}-remote"), &mock.base, "backend");
+
+        let fs_out = fs.run(args);
+        let remote_out = remote.run(args);
+
+        assert!(fs_out.status.success(), "fs stderr: {}", stderr_of(&fs_out));
+        assert!(remote_out.status.success(), "remote stderr: {}", stderr_of(&remote_out));
+        assert_eq!(stdout_of(&remote_out), stdout_of(&fs_out), "{args:?}");
+        assert_eq!(stderr_of(&remote_out), "");
+        if args.contains(&"--json") {
+            assert_eq!(json_of(&remote_out), json_of(&fs_out), "{args:?}");
+        }
+        // The request carries the cut as given and the names in order.
+        let sent: serde_json::Value = serde_json::from_str(&mock.find("POST", "/discussions/talk-a/set-cut").body).unwrap();
+        let names: Vec<&str> = args[4..].iter().copied().filter(|a| !a.starts_with("--")).collect();
+        assert_eq!(sent, serde_json::json!({ "cut": args[3], "changes": names }), "{args:?}");
+    }
+}
+
+#[test]
+fn remote_discuss_set_cut_refusals_end_non_zero_like_fs_mode() {
+    // 找不到那一刀（404）、已封存（409）、名稱不合格（400）：兩模式都非零結束，
+    // stdout 沒有輸出，stderr 是引擎的那一行。
+    let fs = TempProject::fs("set-cut-refused-fs");
+    fs.write("speclink/discussions/talk-a.md", CUT_RECORD);
+    fs.write("speclink/discussions/archive/2026-11-10-old-talk.md", &CUT_RECORD.replace("talk-a", "old-talk"));
+    let rows: [(&[&str], &'static str, u16, &str); 3] = [
+        (&["discuss", "set-cut", "talk-a", "cut 9", "add-x"], "/discussions/talk-a/set-cut", 404, "not_found"),
+        (&["discuss", "set-cut", "old-talk", "cut 1", "add-x"], "/discussions/old-talk/set-cut", 409, "refused"),
+        (&["discuss", "set-cut", "talk-a", "cut 1", "Add X"], "/discussions/talk-a/set-cut", 400, "invalid_argument"),
+    ];
+    for (args, path, status, reason) in rows {
+        let fs_out = fs.run(args);
+        assert!(!fs_out.status.success(), "{args:?}");
+        assert_eq!(stdout_of(&fs_out), "", "{args:?}");
+        let line = stderr_of(&fs_out);
+        let message = line.trim().trim_start_matches("Error: ").trim_start_matches("error: ").to_string();
+        let body = serde_json::json!({ "status": status, "reason": reason, "message": message }).to_string();
+        let mock = mock_server(vec![("POST", path, status, body)]);
+        let remote = TempProject::remote(&format!("set-cut-refused-{status}"), &mock.base, "backend");
+
+        let remote_out = remote.run(args);
+
+        assert!(!remote_out.status.success(), "{args:?}");
+        assert_eq!(stdout_of(&remote_out), "", "{args:?}");
+        assert!(stderr_of(&remote_out).contains(&message), "{args:?}: {} vs {message}", stderr_of(&remote_out));
+    }
+}
+
+#[test]
+fn remote_discuss_set_cut_against_an_older_server_says_to_update_the_server() {
+    // 舊版 Server 沒有這個端點：回沒有引擎 reason 的 404。
+    let mock = mock_server(vec![(
+        "POST",
+        "/discussions/talk-a/set-cut",
+        404,
+        r#"{"error":{"code":"not_found","message":"找不到該路徑"}}"#.into(),
+    )]);
+    let remote = TempProject::remote("set-cut-old", &mock.base, "backend");
+    let out = remote.run(&["discuss", "set-cut", "talk-a", "cut 3", "b", "--json"]);
+    assert!(!out.status.success());
+    assert_eq!(stdout_of(&out), "");
+    assert!(
+        stderr_of(&out).contains("this server does not support discuss set-cut — update the server"),
+        "{}",
+        stderr_of(&out)
+    );
+}
+
+#[test]
+fn remote_discuss_set_cut_of_a_dot_name_is_an_invalid_slug_and_sends_nothing() {
+    let mock = mock_server(vec![]);
+    let remote = TempProject::remote("set-cut-dot", &mock.base, "backend");
+    let fs = TempProject::fs("set-cut-dot-fs");
+    for slug in [".", ".."] {
+        let fs_out = fs.run(&["discuss", "set-cut", slug, "cut 1", "b"]);
+        let remote_out = remote.run(&["discuss", "set-cut", slug, "cut 1", "b"]);
+        assert!(!fs_out.status.success() && !remote_out.status.success(), "{slug}");
+        assert_eq!(stdout_of(&remote_out), "", "{slug}");
+        assert_eq!(stderr_of(&remote_out), stderr_of(&fs_out), "{slug}: the same line in both modes");
+        assert!(stderr_of(&remote_out).contains("invalid slug"), "{slug}: {}", stderr_of(&remote_out));
+    }
+    let caps = mock.captured.lock().unwrap();
+    assert!(!caps.iter().any(|c| c.path.contains("set-cut")), "nothing was sent: {caps:?}");
+}
+
+#[test]
+fn remote_discuss_set_cut_does_not_read_a_response_without_changed_as_nothing_written() {
+    // `changed` 是必填（design D5）：回應少了它時不能印成「already lists」。
+    let body = serde_json::json!({ "slug": "talk-a", "cut": "cut 3", "changes": ["b"], "previousChanges": ["name-a"], "unpromoted": [] });
+    let mock = mock_server(vec![("POST", "/discussions/talk-a/set-cut", 200, body.to_string())]);
+    let remote = TempProject::remote("set-cut-no-changed", &mock.base, "backend");
+
+    let out = remote.run(&["discuss", "set-cut", "talk-a", "cut 3", "b"]);
+
+    assert!(!out.status.success(), "stdout: {}", stdout_of(&out));
+    assert_eq!(stdout_of(&out), "");
+    assert!(!stderr_of(&out).contains("already lists"), "{}", stderr_of(&out));
+}

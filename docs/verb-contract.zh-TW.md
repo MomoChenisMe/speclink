@@ -142,6 +142,20 @@
 - 掛鉤收到的命令名稱是 `discuss-restore`，slug 在 `params.slug`。成功後的事件是 `discussion-restored`。
 - 連到還沒有這個端點的舊版 Server 時以非零結束，訊息說明這台 Server 不支援這個動詞。
 
+### `speclink discuss set-cut <slug> <刀編號> <變更>...`
+
+改寫結論裡某一刀的變更名稱。用在一刀轉出時用了別的名稱的時候：提案時變更改了名，或一刀拆成了好幾個變更。`speclink plan`、討論回應的 `cuts` 與 Speclink Desktop 的刀卡，只看那一刀列點粗體裡的名稱（``**cut 3 `name-a`**``）在不在 `promoted_to`，來判斷這一刀有沒有轉出。粗體裡寫的不是實際的名稱時，這一刀會一直被列為尚未轉出。
+
+- 參數：討論的 slug、結論裡寫的刀編號（例如 `"cut 3"`、`"第 2 刀"`、`刀二`；不分英文大小寫、忽略空白，所以 `cut3` 也指同一刀），以及一個以上的變更名稱。旗標：`--json`。不讀 stdin。沒有給任何變更名稱是用法錯誤。
+- 拿掉那一刀粗體裡原有的變更名稱，在粗體尾端依序寫入給定的名稱；重複的名稱只留第一個。刀編號、範圍句與粗體之後的文字都不變。名稱原本寫在粗體之後的刀，執行後名稱會進到粗體裡。兩個被拿掉的名稱之間只有標點與空白時，這段也一併拿掉：``**cut 2 `a`、`b`**`` 改成 x、y 之後是 ``**cut 2 `x` `y`**``。但拿掉會改變刀的編號、範圍句或說明時，這段會留著。
+- 記錄的其他部分不變：frontmatter（含 `status`、`hold`、`promoted_to`）、Context、各輪與結論的其他行。不寫任何變更的 metadata，所以不會把變更標成待重新反映。不要為了改名稱重新下結論：重新下結論會把這份討論轉出、還在進行中的每一個變更都標成待重新反映。
+- 名稱不必已在 `promoted_to`：可以先寫好名單，再逐一建立變更；`speclink plan` 會列出還沒轉出的名稱。
+- 有寫入時輸出兩行：`✓ Set cut 3 of discussion talk-a: b, c, d` 與 `  Was: name-a`。粗體裡原本沒有名稱時，第二行是 `  Was: (none)`。粗體裡已經是同樣的名稱、同樣的順序時，不寫入，只輸出一行 `✓ cut 3 of discussion talk-a already lists: b, c, d`。輸出不隨 `locale` 改變。
+- `--json` 輸出 `{"slug":"talk-a","cut":"cut 3","changes":["b","c","d"],"previousChanges":["name-a"],"unpromoted":["c","d"],"changed":true}`。`cut` 是結論裡刀編號的原文；`previousChanges` 是執行前粗體裡的名稱（沒有時是空陣列）；`unpromoted` 是 `changes` 中不在 `promoted_to` 的名稱；`changed` 表示有沒有寫入。
+- 以下情況拒絕、什麼都不寫，以非零結束：變更名稱不是 kebab-case；討論不存在；討論已封存（訊息指向 `speclink discuss restore <slug>`）；結論裡沒有這個編號的刀（訊息列出結論裡有的刀）；有兩把刀是這個編號；那一刀的列點在結論裡出現不只一次（抄在圍欄或 HTML 註解裡的也算）；那一刀的列點不是能原地改寫的頂層 `- ` 行（例如刀寫在 `**Decision**:` 那一行，或行內夾了 HTML 註解）。訊息走 stderr。
+- 掛鉤收到的命令名稱是 `discuss-set-cut`，`params` 有 `slug`、`cut` 與 `changes`。有寫入時的事件是 `discussion-cut-set`，內容有 `slug` 與 `cut`。
+- 連到還沒有這個端點的舊版 Server 時以非零結束，訊息說明這台 Server 不支援這個動詞。
+
 ### `speclink change landed <變更>`
 
 回報這個變更的程式碼落在哪個 commit。
@@ -713,6 +727,7 @@ ETag 是 HTTP 回應標頭，用來判斷資料有沒有變。
 | POST | `/discussions/{slug}/conclude` | editor | 寫結論（`speclink discuss conclude`） |
 | POST | `/discussions/{slug}/archive` | editor | 封存討論（`speclink discuss archive`） |
 | POST | `/discussions/{slug}/restore` | editor | 把已封存的討論搬回進行中（`speclink discuss restore`） |
+| POST | `/discussions/{slug}/set-cut` | editor | 改寫結論裡某一刀的變更名稱（`speclink discuss set-cut`） |
 | POST | `/discussions/{slug}/promote` | editor | 轉為變更（`speclink discuss promote`） |
 | POST | `/discussions/{slug}/link` | editor | 把既有變更連到這個討論（`speclink discuss link`） |
 | POST | `/discussions/{slug}/seal` | editor | 內容寫好後，把討論標為已轉出變更（`speclink discuss seal`） |
@@ -797,7 +812,7 @@ Speclink Desktop 使用第一個 `sse` transport。網址是別的 origin 時，
 | `change-created`、`artifact-created`、`task-completed`、`task-uncompleted`、`task-moved`、`change-claimed`、`change-claim-released`、`change-marked-in-progress`、`change-in-progress-removed`、`change-depends-changed`、`change-schema-changed`、`change-ranked`、`change-fields-changed`、`change-landed`、`change-discarded`、`change-provenance-changed` | `change` | 變更名稱 |
 | `review-round-added`、`review-stamped`、`review-discarded`、`verify-round-added`、`verify-stamped`、`verify-discarded` | `change` | 變更名稱 |
 | `change-archived` | `spec` | 變更名稱 |
-| `discussion-created`、`discussion-context-set`、`discussion-round-added`、`discussion-concluded`、`discussion-promoted`、`discussion-linked`、`discussion-sealed`、`discussion-unlinked`、`discussion-archived`、`discussion-restored`、`discussion-fields-changed`、`discussion-discarded` | `discussion` | 討論代號 |
+| `discussion-created`、`discussion-context-set`、`discussion-round-added`、`discussion-concluded`、`discussion-promoted`、`discussion-linked`、`discussion-sealed`、`discussion-unlinked`、`discussion-archived`、`discussion-restored`、`discussion-cut-set`、`discussion-fields-changed`、`discussion-discarded` | `discussion` | 討論代號 |
 | 其他（例如匯入的 `scope-imported`、寫入看板排序的 `board-order-updated`、寫入共用詞彙文件的 `language-replaced`、寫入工作流設定的 `workflow-config-changed`） | `unknown` | 空字串 |
 
 - 審查站與驗證站的六種事件都歸到變更：新增一輪、蓋章、丟棄工單，`resourceId` 是變更名稱。用戶端收到後重新讀取那個變更，就拿得到新的關卡狀態。
@@ -917,6 +932,7 @@ If-Match: 2
 | `POST /discussions/{slug}/seal` | `{"change":"add-auth"}` | `{"slug":"auth-scope","change":"add-auth"}` |
 | `POST /discussions/{slug}/archive` | 無 | `{"archivedTo":"discussions/archive/<檔名>"}` |
 | `POST /discussions/{slug}/restore` | 無 | `{"slug":"board-search-bar","restoredFrom":"2026-11-10-board-search-bar.md"}` |
+| `POST /discussions/{slug}/set-cut` | `{"cut":"cut 3","changes":["b","c"]}` | `{"slug":"talk-a","cut":"cut 3","changes":["b","c"],"previousChanges":["name-a"],"unpromoted":["c"],"changed":true}` |
 | `DELETE /discussions/{slug}?force=true` | 無 | `{"slug":"board-search-bar"}` |
 
 - `POST /discussions`：`slug` 選填，省略時由 `topic` 推導；必須是小寫英數字以單一連字號分隔，不合格回 400 `invalid_argument`。選填 `kind` 目前只接受 `improve`。選填 `fields` 是建立時就帶上的自由欄位。
@@ -924,6 +940,7 @@ If-Match: 2
 - `promote`：`name` 選填；選填的 `fields` 是新變更一開始就帶的自由欄位。`promote` 與 `seal` 都接受選填的 `last: true`，表示這是結論規劃的最後一個變更，會解除記錄的保留旗標。
 - `seal`：變更必須先用 `link` 連到這個討論，否則回 409 `refused`。
 - `POST /discussions/{slug}/restore`：搬回同一個 slug 最新的一份封存記錄，內容不變；`restoredFrom` 是它封存時的檔名。同一個 slug 已有進行中的記錄時回 409 `refused`；沒有封存的記錄時回 404 `not_found`。
+- `POST /discussions/{slug}/set-cut`：`cut` 是刀編號，`changes` 至少一個名稱。回應和 `speclink discuss set-cut --json` 一樣有六個鍵。`changes` 是空的、或有名稱不是 kebab-case 時回 400 `invalid_argument`；討論不存在、或結論裡沒有這個編號的刀時回 404 `not_found`；討論已封存、有兩把刀是這個編號、或那一刀的列點無法原地改寫時回 409 `refused`。名稱和粗體裡的相同時回 200、`changed` 為 `false`，不寫入也不發事件。寫入之後，`GET /discussions/{slug}` 的 `content` 與 `cuts` 就是新的名稱。
 - `DELETE /discussions/{slug}`：`force` 預設 `false`。已有輪的討論不帶 `force=true` 會回 409 `refused`；封存的討論不能刪，也回 409 `refused`。
 
 ### 專案層資料

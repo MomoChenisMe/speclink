@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.61.0"
+  version: "v1.62.0"
   generatedBy: "Speclink"
 ---
 
@@ -154,6 +154,8 @@ speclink discuss conclude improve-<scope> --stdin <<'CONCLUSION_EOF'
 **Next**: $speclink-propose --from-discussion improve-<scope>
 CONCLUSION_EOF
 ```
+
+When one cut is to spin out as several changes, its bold carries every change name, each in its own backticks (``**cut N `change-a` `change-b`**``) — `speclink plan` and the board count a cut as spun out by whether the names inside its bold are in `promoted_to`.
 
 Then fan out: `speclink discuss promote <slug>` (or `$speclink-propose --from-discussion <slug>`) for a new change, or `speclink discuss link <slug> <existing-change>` when the improvement belongs to a change already in flight. One scan can fan out into several changes — the record accumulates each name and is archived automatically when the last of them is archived and its conclusion is written. **When the conclusion stages the work — cut A now, cut B once A lands** — run `conclude` with `--hold` once: the record stays live past every middle cut's archive. The last cut is spun out with `--last` (`$speclink-propose --from-discussion <slug>` decides this from the conclusion's cut list and the record's `promoted_to`), which drops the flag so the last archive co-archives the record automatically — nothing to close by hand. Besides `--last`, only a `conclude` without `--hold` or a manual `speclink discuss archive <slug>` releases it; forgot `--last`, and the record just stays live until you run `speclink discuss archive <slug>` once. Without `--hold` the record is archived with the last of its changes, and any later cut needs a new discussion.
 

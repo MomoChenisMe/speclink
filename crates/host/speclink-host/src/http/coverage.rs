@@ -75,6 +75,7 @@ pub fn wire_coverage(command: &Command) -> WireCoverage {
         Command::DiscussSeal { .. } => route(Post, "/discussions/{slug}/seal"),
         Command::DiscussArchive { .. } => route(Post, "/discussions/{slug}/archive"),
         Command::DiscussRestore { .. } => route(Post, "/discussions/{slug}/restore"),
+        Command::DiscussSetCut { .. } => route(Post, "/discussions/{slug}/set-cut"),
         Command::DiscussDiscard { .. } => route(Delete, "/discussions/{slug}"),
         Command::DiscussFieldsEdit { .. } => route(Put, "/discussions/{slug}/fields"),
         Command::ReviewAddRound { .. } => route(Post, "/changes/{name}/review/rounds"),

@@ -33,9 +33,7 @@ pub fn new_change(
     creator: Creator<'_>,
     fields: &crate::fields::Fields,
 ) -> Result<PathBuf> {
-    if !is_kebab_case(name) {
-        bail!("Invalid change name '{name}'. Must be kebab-case (e.g., 'add-feature').");
-    }
+    check_change_name(name).map_err(anyhow::Error::msg)?;
     if store.change_exists(name) {
         bail!("Change '{name}' already exists.");
     }
@@ -210,6 +208,16 @@ keeps this exact name; re-run with --new to add this change's delta for it.\n"
 If this really is a new capability, re-run with --new.",
     );
     msg
+}
+
+/// The name check of `new change`, for every verb that takes a change name
+/// that may not exist yet: `Err` is the message for a name that is not kebab-case.
+pub(crate) fn check_change_name(name: &str) -> Result<(), String> {
+    if is_kebab_case(name) {
+        Ok(())
+    } else {
+        Err(format!("Invalid change name '{name}'. Must be kebab-case (e.g., 'add-feature')."))
+    }
 }
 
 /// Whether a change name is valid kebab-case (lowercase alphanumerics with single hyphens).

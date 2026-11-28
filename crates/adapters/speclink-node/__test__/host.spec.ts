@@ -2067,3 +2067,96 @@ describe('the reads a host screen needs, through host.dispatch', () => {
     expect(totalCalls(port)).toBe(before)
   })
 })
+
+// discussion-docs「以 set-cut 動詞改寫結論一刀的變更名稱」: the verb runs in a host
+// with no local spec files, and asks beforeCommand first.
+describe('discuss set-cut through host.dispatch', () => {
+  const RECORD =
+    '---\nslug: talk-a\nstatus: promoted\npromoted_to: b\ncreated: 2026-11-10\n---\n\n# Discussion: talk\n\n' +
+    '## Context\n\nx\n\n## Rounds\n\n## Conclusion\n\n**Decision**: 分刀。\n\n- **cut 1 `a`**: 第一刀\n- **cut 3 `name-a`**: 第三刀\n'
+
+  it('rewrites the cut line, returns the six keys, and asks beforeCommand under discuss-set-cut', async () => {
+    const port = memoryPort()
+    port.seed('s1', { 'discussions/talk-a.md': RECORD })
+    const asked: { command: string; params: unknown }[] = []
+    const events: { command: string; names: string[] }[] = []
+    const host = createHost({
+      store: port.store,
+      hooks: {
+        beforeCommand: ({ command, params }) => {
+          asked.push({ command, params })
+          return undefined
+        },
+        afterCommit: (info) => {
+          events.push({ command: info.command, names: info.events.map((e) => e.name) })
+        },
+      },
+    })
+    const commits = port.calls.commit
+
+    const set = await host.dispatch({
+      identity: ALICE,
+      scope: 's1',
+      argv: ['discuss', 'set-cut', 'talk-a', 'cut 3', 'b', 'c', '--json'],
+    })
+
+    expect(set).toEqual({
+      slug: 'talk-a',
+      cut: 'cut 3',
+      changes: ['b', 'c'],
+      previousChanges: ['name-a'],
+      unpromoted: ['c'],
+      changed: true,
+    })
+    expect(port.doc('s1', 'discussions/talk-a.md')?.content).toBe(
+      RECORD.replace('**cut 3 `name-a`**', '**cut 3 `b` `c`**'),
+    )
+    expect(port.calls.commit).toBe(commits + 1)
+    expect(asked).toEqual([
+      { command: 'discuss-set-cut', params: { slug: 'talk-a', cut: 'cut 3', changes: ['b', 'c'] } },
+    ])
+    await vi.waitFor(() => expect(events).toEqual([{ command: 'discuss-set-cut', names: ['discussion-cut-set'] }]))
+  })
+
+  // Scenario「remote 模式與宿主套件同語意」的宿主這一邊，用情境的名單 b、c、d。這個動詞有
+  // `--json` 形式，所以 dispatch 帶不帶 `--json` 都回同一個物件（宿主沒有人眼輸出）。
+  it('returns the same object without --json, for the scenario\u2019s list', async () => {
+    const port = memoryPort()
+    port.seed('s1', { 'discussions/talk-a.md': RECORD })
+    const host = createHost({ store: port.store })
+
+    const set = await host.dispatch({
+      identity: ALICE,
+      scope: 's1',
+      argv: ['discuss', 'set-cut', 'talk-a', 'cut 3', 'b', 'c', 'd'],
+    })
+
+    expect(set).toEqual({
+      slug: 'talk-a',
+      cut: 'cut 3',
+      changes: ['b', 'c', 'd'],
+      previousChanges: ['name-a'],
+      unpromoted: ['c', 'd'],
+      changed: true,
+    })
+    expect(port.doc('s1', 'discussions/talk-a.md')?.content).toBe(
+      RECORD.replace('**cut 3 `name-a`**', '**cut 3 `b` `c` `d`**'),
+    )
+  })
+
+  it('refuses a cut that is not there and writes nothing', async () => {
+    const port = memoryPort()
+    port.seed('s1', { 'discussions/talk-a.md': RECORD })
+    const host = createHost({ store: port.store })
+    const commits = port.calls.commit
+
+    const err = await rejection(
+      host.dispatch({ identity: ALICE, scope: 's1', argv: ['discuss', 'set-cut', 'talk-a', 'cut 9', 'b'] }),
+    )
+
+    expect(err.code).toBe('not_found')
+    expect(err.message).toContain('cut 1, cut 3')
+    expect(port.doc('s1', 'discussions/talk-a.md')?.content).toBe(RECORD)
+    expect(port.calls.commit).toBe(commits)
+  })
+})

@@ -383,6 +383,12 @@ mod tests {
                 "topic",
             ),
             (
+                "discussion-cut-set",
+                json!({ "slug": "topic", "cut": "cut 3" }),
+                InvalidationScope::Discussion,
+                "topic",
+            ),
+            (
                 "discussion-discarded",
                 json!({ "slug": "topic" }),
                 InvalidationScope::Discussion,

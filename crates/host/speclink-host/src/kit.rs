@@ -786,13 +786,13 @@ mod tests {
     }
 
     /// spec node-sdk「SDK 匯出事件名稱清單與資源對照」: the Engine's event
-    /// names and the kit's own two, each once — 39 in all.
+    /// names and the kit's own two, each once — 40 in all.
     #[test]
     fn event_names_are_the_engines_and_the_kits_two_each_once() {
         let engine = speclink_core::command::EVENT_NAMES;
         let kits = ["scope-imported", "board-order-updated"];
         let names = event_names();
-        assert_eq!(names.len(), 39, "{names:?}");
+        assert_eq!(names.len(), 40, "{names:?}");
         let unique: std::collections::BTreeSet<&str> = names.iter().copied().collect();
         assert_eq!(unique.len(), names.len(), "a name appears twice: {names:?}");
         for name in engine.iter().chain(&kits) {

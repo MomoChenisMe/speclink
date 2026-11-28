@@ -92,6 +92,7 @@ pub fn is_read(command: &Command) -> bool {
         | Command::DiscussSeal { .. }
         | Command::DiscussArchive { .. }
         | Command::DiscussRestore { .. }
+        | Command::DiscussSetCut { .. }
         | Command::DiscussDiscard { .. }
         | Command::DiscussFieldsEdit { .. }
         | Command::ReviewAddRound { .. }

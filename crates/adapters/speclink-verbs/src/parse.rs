@@ -210,6 +210,35 @@ mod tests {
     }
 
     #[test]
+    fn discuss_set_cut_parses_to_the_slug_the_cut_and_the_names() {
+        // spec discussion-docs「以 set-cut 動詞改寫結論一刀的變更名稱」：三組位置參數，名稱一個以上，不讀 stdin。
+        use speclink_core::command::Command;
+        let want = Command::DiscussSetCut {
+            slug: "talk-a".into(),
+            cut: "cut 3".into(),
+            changes: vec!["b".into(), "c".into(), "d".into()],
+        };
+        for argv in [
+            &["discuss", "set-cut", "talk-a", "cut 3", "b", "c", "d"][..],
+            &["discuss", "set-cut", "talk-a", "cut 3", "b", "c", "d", "--json"],
+            &["discuss", "set-cut", "--no-color", "talk-a", "cut 3", "b", "c", "d"],
+        ] {
+            let verb = parse(argv.iter().copied()).expect("parses");
+            assert_eq!(verb.name(), "discuss set-cut", "{argv:?}");
+            assert_eq!(verb.stdin_policy(), StdinPolicy::Never, "{argv:?}");
+            assert_eq!(
+                verb.to_command(VerbInputs::default()).expect("converts"),
+                CommandTarget::Command(want.clone()),
+                "{argv:?}"
+            );
+        }
+        for argv in [&["discuss", "set-cut", "talk-a", "cut 3"][..], &["discuss", "set-cut", "talk-a"], &["discuss", "set-cut"]] {
+            let err = parse(argv.iter().copied()).err().unwrap_or_else(|| panic!("{argv:?} must not parse"));
+            assert_eq!((err.kind, err.exit_code), (ParseErrorKind::Usage, 2), "{argv:?}");
+        }
+    }
+
+    #[test]
     fn list_detail_goes_with_json_and_also_with_specs() {
         // spec verb-contract「清單的詳細輸出」：`--detail` 要和 `--json` 一起用，與
         // `--specs` 並用被接受（spec-list-detail-fields 的刻意變更）。檢查在這個共用的

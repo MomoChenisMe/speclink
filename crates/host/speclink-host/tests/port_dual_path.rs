@@ -525,3 +525,51 @@ fn restoring_a_discussion_matches_and_is_one_commit_on_the_port() {
         "the archived record is untouched"
     );
 }
+
+// --- discuss set-cut（discuss-set-cut D1、D5） ---
+
+use common::CUT_TALK;
+
+#[test]
+fn setting_a_cut_matches_and_is_one_commit_of_the_record_on_the_port() {
+    let (_dir, fs) = seed_fs();
+    let port = seed_port();
+    fs.write_live_discussion("talk-a", CUT_TALK).expect("write discussion");
+    seed(&port, vec![(keys::discussion("talk-a").unwrap(), CUT_TALK.to_string())]);
+    let set_cut = |cut: &str, changes: &[&str]| Command::DiscussSetCut {
+        slug: "talk-a".to_string(),
+        cut: cut.to_string(),
+        changes: changes.iter().map(|c| c.to_string()).collect(),
+    };
+    let before = scope_version(&port);
+    let others_before: Vec<(String, Option<String>)> =
+        keys_under(&port, "").into_iter().filter(|k| k != "discussions/talk-a.md").map(|k| (k.clone(), port_content(&port, &k))).collect();
+
+    let (fs_out, fs_events) = on_fs(&fs, set_cut("cut 3", &["b", "c", "d"]));
+    let ported = on_port(&port, set_cut("cut 3", &["b", "c", "d"])).expect("ported discuss set-cut");
+
+    assert_eq!(format!("{fs_out:?}"), format!("{:?}", ported.outcome));
+    assert_eq!(event_kinds(&fs_events), event_kinds(&ported.events));
+    assert_eq!(event_kinds(&ported.events), ["discussion-cut-set"]);
+    let after = CUT_TALK.replace("**cut 3 `name-a`**", "**cut 3 `b` `c` `d`**");
+    assert_eq!(fs.read_live_discussion("talk-a").as_deref(), Some(after.as_str()));
+    assert_eq!(port_content(&port, "discussions/talk-a.md").as_deref(), Some(after.as_str()));
+    // 一次提交，只寫討論記錄這一筆。
+    assert_eq!(scope_version(&port), before + 1, "one commit");
+    let others_after: Vec<(String, Option<String>)> =
+        keys_under(&port, "").into_iter().filter(|k| k != "discussions/talk-a.md").map(|k| (k.clone(), port_content(&port, &k))).collect();
+    assert_eq!(others_after, others_before, "no other document changes");
+
+    // 名單相同：兩條路徑都不寫入、沒有事件；儲存接口上沒有提交。
+    let (fs_same, fs_events) = on_fs(&fs, set_cut("cut 3", &["b", "c", "d"]));
+    let same = on_port(&port, set_cut("cut 3", &["b", "c", "d"])).expect("ported discuss set-cut");
+    assert_eq!(format!("{fs_same:?}"), format!("{:?}", same.outcome));
+    assert!(fs_events.is_empty() && same.events.is_empty());
+    assert_eq!(scope_version(&port), before + 1, "nothing to change commits nothing");
+
+    // 拒絕：兩條路徑同一個錯誤碼，零寫入。
+    let codes = |cmd: Command| refusal_codes(&fs, &port, || cmd.clone());
+    assert_eq!(codes(set_cut("cut 9", &["b"])), (ErrorCode::NotFound, ErrorCode::NotFound));
+    assert_eq!(codes(set_cut("cut 3", &["Add X"])), (ErrorCode::InvalidArgv, ErrorCode::InvalidArgv));
+    assert_eq!(scope_version(&port), before + 1, "a refusal commits nothing");
+}

@@ -1083,6 +1083,38 @@ fn position(rel: &str, content: &str, needle: &str) -> usize {
         .unwrap_or_else(|| panic!("{rel}: missing {needle:?}"))
 }
 
+/// propose-skill「從討論建立變更前對照結論各刀的名稱」: the generated propose skill
+/// (claude and codex) matches the change name against the cuts before the last-cut
+/// judgment, gives the three cases, the `discuss set-cut` example, the rule against a
+/// re-conclusion, the fix for an earlier cut, and the skip when there are no cuts.
+#[test]
+fn propose_skill_matches_the_change_name_against_the_cuts() {
+    for (rel, content) in skill_for_both_tools("propose-cut-names", "propose") {
+        let from_discussion = position(&rel, &content, "--from-discussion <slug>\n   ```");
+        let matching = position(&rel, &content, "**Match the change name against the conclusion's cuts first.**");
+        let last_cut = position(&rel, &content, "**Is this the last cut the conclusion planned?");
+        assert!(from_discussion < matching && matching < last_cut, "{rel}: the match comes before the last-cut judgment");
+
+        let cases = [
+            "The name is inside a cut's bold → create the change as below.",
+            "The name replaces the name a cut planned, or you are splitting one cut into several changes → first write that cut's whole list into its bold",
+            "The name belongs to no cut of the conclusion → create the change as usual, and say in the closing summary that it is a change outside the conclusion",
+        ];
+        let at: Vec<usize> = cases.iter().map(|c| position(&rel, &content, c)).collect();
+        assert!(matching < at[0] && at.windows(2).all(|w| w[0] < w[1]) && at[2] < last_cut, "{rel}: the three cases in order");
+        for needle in [
+            "speclink discuss set-cut <slug> \"cut 3\" add-x-core add-x-ui",
+            "only the last piece gets `--last`",
+            "count a cut as spun out only by whether the names inside its bold are in `promoted_to`",
+            "Do not re-conclude the discussion to change a cut's names: a re-conclusion flags every in-flight change this record spun out for re-ingest.",
+            "A cut that was spun out earlier under other names is fixed the same way",
+            "The conclusion plans no cuts → skip this match.",
+        ] {
+            assert!(content.contains(needle), "{rel}: the name match lacks {needle:?}");
+        }
+    }
+}
+
 /// Spec propose-skill「依是否改到正式規格選擇 schema」: the choice comes after the
 /// spec scan and before the change exists, its four rules run in order, an
 /// undecidable case asks with two options, and the chosen schema reaches

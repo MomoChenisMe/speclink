@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.61.0"
+  version: "v1.62.0"
   generatedBy: "Speclink"
 ---
 
@@ -145,6 +145,20 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    ```bash
    speclink new change "<name>" --schema <chosen> --agent codex --from-discussion <slug>
    ```
+
+   **Match the change name against the conclusion's cuts first.** When the record's `## Conclusion` **Decision** plans cuts, read the change names inside each cut's bold (``**cut N `change-name`**``) — the `content` field of `speclink discuss show <slug> --json` has them — and compare them with the name you are about to create. `speclink plan` and the board count a cut as spun out only by whether the names inside its bold are in `promoted_to`, so a cut whose names do not match stays listed as not spun out. Then:
+
+   - The name is inside a cut's bold → create the change as below.
+   - The name replaces the name a cut planned, or you are splitting one cut into several changes → first write that cut's whole list into its bold (for a split, every name you will create), then create the change; for a split, only the last piece gets `--last`, as below:
+
+     ```bash
+     speclink discuss set-cut <slug> "cut 3" add-x-core add-x-ui
+     ```
+
+     The verb prints the names it replaced on its `Was:` line; name them in the closing summary.
+   - The name belongs to no cut of the conclusion → create the change as usual, and say in the closing summary that it is a change outside the conclusion that counts toward no cut.
+
+   Do not re-conclude the discussion to change a cut's names: a re-conclusion flags every in-flight change this record spun out for re-ingest. A cut that was spun out earlier under other names is fixed the same way — run `speclink discuss set-cut` with the names it was really spun out under. The conclusion plans no cuts → skip this match.
 
    **Is this the last cut the conclusion planned? Then add `--last`.** A discussion whose conclusion stages several cuts (cut A now, cut B once A lands, …) was concluded with `--hold`, and the engine has no way to tell the final cut from a middle one — you do. Before running the command, read the record's `## Conclusion` **Decision** for the list of planned cuts (刀一／刀二／…, cut A／cut B, or any similar enumeration) and the frontmatter's `promoted_to` for the cuts already spun out — both are in the `content` field of `speclink discuss show <slug> --json` — then decide:
 

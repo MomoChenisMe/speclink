@@ -4,7 +4,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use speclink_core::command::{
     DiscussArchiveOutcome, DiscussConcludeOutcome, DiscussPromoteOutcome, DiscussRestoreOutcome,
-    DiscussRoundOutcome, DiscussShowOutcome,
+    DiscussRoundOutcome, DiscussSetCutOutcome, DiscussShowOutcome,
 };
 use speclink_core::discuss::{DiscussionHit, DiscussionInfo};
 
@@ -300,6 +300,40 @@ pub fn restore_human(o: &DiscussRestoreOutcome, paint: &Paint) -> Text {
 /// `discuss restore`, from the engine's result.
 pub fn restored(o: &DiscussRestoreOutcome, options: RenderOptions) -> Rendered {
     Rendered::of(options, Some(JsonForm::pretty(&restore_json(o))), |paint| restore_human(o, paint))
+}
+
+/// `discuss set-cut --json`: the cut as the conclusion writes it, the new
+/// list, the list it replaced, the names of the new list not spun out yet,
+/// and whether the record was written.
+pub fn set_cut_json(o: &DiscussSetCutOutcome) -> Value {
+    json!({
+        "slug": o.slug,
+        "cut": o.cut,
+        "changes": o.changes,
+        "previousChanges": o.previous_changes,
+        "unpromoted": o.unpromoted,
+        "changed": o.changed,
+    })
+}
+
+/// `discuss set-cut`: the new list and the one it replaced, or one line when
+/// the cut lists these names already.
+pub fn set_cut_human(o: &DiscussSetCutOutcome, paint: &Paint) -> Text {
+    let mut t = Text::default();
+    let changes = o.changes.join(", ");
+    if !o.changed {
+        outln!(t, "{} {} of discussion {} already lists: {changes}", paint.green("✓"), o.cut, o.slug);
+        return t;
+    }
+    outln!(t, "{} Set {} of discussion {}: {changes}", paint.green("✓"), o.cut, o.slug);
+    let was = if o.previous_changes.is_empty() { "(none)".to_string() } else { o.previous_changes.join(", ") };
+    outln!(t, "  Was: {was}");
+    t
+}
+
+/// `discuss set-cut`, from the engine's result.
+pub fn cut_set(o: &DiscussSetCutOutcome, options: RenderOptions) -> Rendered {
+    Rendered::of(options, Some(JsonForm::pretty(&set_cut_json(o))), |paint| set_cut_human(o, paint))
 }
 
 /// `discuss discard --json`.
@@ -785,6 +819,51 @@ mod tests {
             as_json.stdout,
             "{\n  \"restoredFrom\": \"2026-11-10-demo-topic.md\",\n  \"slug\": \"demo-topic\"\n}\n"
         );
+    }
+
+    #[test]
+    fn set_cut_is_two_lines_when_written_and_one_when_not() {
+        // spec discussion-docs「以 set-cut 動詞改寫結論一刀的變更名稱」的輸出。
+        let names = |list: &[&str]| list.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        let outcome = |previous: &[&str], changed: bool| speclink_core::command::DiscussSetCutOutcome {
+            slug: "talk-a".to_string(),
+            cut: "cut 3".to_string(),
+            changes: names(&["b", "c", "d"]),
+            previous_changes: names(previous),
+            unpromoted: names(&["c", "d"]),
+            changed,
+        };
+        let o = outcome(&["name-a"], true);
+        let plain = cut_set(&o, RenderOptions::default());
+        assert_eq!(plain.stdout, "✓ Set cut 3 of discussion talk-a: b, c, d\n  Was: name-a\n");
+        assert_eq!(plain.stderr, "");
+        assert!(!plain.stdout.contains('\x1b'), "--no-color has no ANSI sequence");
+        assert_eq!(
+            cut_set(&o, RenderOptions { json: false, color: true }).stdout,
+            "\x1b[32m✓\x1b[0m Set cut 3 of discussion talk-a: b, c, d\n  Was: name-a\n"
+        );
+        assert_eq!(
+            cut_set(&outcome(&[], true), RenderOptions::default()).stdout,
+            "✓ Set cut 3 of discussion talk-a: b, c, d\n  Was: (none)\n"
+        );
+        assert_eq!(
+            cut_set(&outcome(&["b", "c", "d"], false), RenderOptions::default()).stdout,
+            "✓ cut 3 of discussion talk-a already lists: b, c, d\n"
+        );
+        let want = json!({
+            "slug": "talk-a", "cut": "cut 3", "changes": ["b", "c", "d"],
+            "previousChanges": ["name-a"], "unpromoted": ["c", "d"], "changed": true,
+        });
+        let as_json = cut_set(&o, JSON);
+        assert_eq!(as_json.json.as_ref(), Some(&want));
+        assert_eq!(plain.json.as_ref(), Some(&want), "the value is there without --json too");
+        let object = serde_json::from_str::<Value>(&as_json.stdout).unwrap();
+        let object = object.as_object().unwrap();
+        assert_eq!(object.len(), 6, "{object:?}");
+        assert!(object["slug"].is_string() && object["cut"].is_string() && object["changed"].is_boolean());
+        for key in ["changes", "previousChanges", "unpromoted"] {
+            assert!(object[key].as_array().unwrap().iter().all(Value::is_string), "{key}");
+        }
     }
 
     #[test]

@@ -21,7 +21,8 @@ use speclink_protocol::command::{
     ArchiveDiscussionResponse, ArchiveResponse, ArchivedDiscussion, ArchivedSpec, BindDiscussionRequest,
     BindDiscussionResponse, ClaimReleaseResponse, ClaimResponse, ConcludeDiscussionRequest, ConcludeDiscussionResponse,
     CreateChangeRequest, CreateChangeResponse, CreateDiscussionRequest, CreateDiscussionResponse,
-    DiscardDiscussionResponse, DiscardResponse, DiscardReviewResponse, DiscussRestoreResponse, InProgressRemoveResponse,
+    DiscardDiscussionResponse, DiscardResponse, DiscardReviewResponse, DiscussRestoreResponse, DiscussSetCutRequest,
+    DiscussSetCutResponse, InProgressRemoveResponse,
     LanguageReplaceRequest, LanguageReplaceResponse,
     MarkInProgressRequest, MoveTaskRequest, MoveTaskResponse, PromoteDiscussionRequest, PromoteDiscussionResponse, PutArtifactRequest, PutArtifactResponse,
     RankChangeRequest, RankChangeResponse, ReportLandedRequest, ReportLandedResponse, ReviewTicketResponse,
@@ -1343,6 +1344,29 @@ pub(crate) fn restore_discussion(req: &Request<'_>) -> Result<HttpResponse, Http
             Ok(ok(&DiscussRestoreResponse { slug: o.slug, restored_from: o.restored_from }, etag))
         }
         _ => Err(wrong_outcome("discuss-restore")),
+    }
+}
+
+/// `POST /discussions/{slug}/set-cut`: the change names of one cut of the
+/// conclusion. The refusals carry the Engine's own codes: a name that cannot
+/// be one 400, no such discussion or cut 404, an archived record or a cut
+/// number used twice 409.
+pub(crate) fn set_discussion_cut(req: &Request<'_>) -> Result<HttpResponse, HttpError> {
+    let body: DiscussSetCutRequest = req.body()?;
+    let (execution, etag) = req.run(Command::DiscussSetCut { slug: req.param(0), cut: body.cut, changes: body.changes })?;
+    match execution.outcome {
+        CommandOutcome::DiscussSetCut(o) => Ok(ok(
+            &DiscussSetCutResponse {
+                slug: o.slug,
+                cut: o.cut,
+                changes: o.changes,
+                previous_changes: o.previous_changes,
+                unpromoted: o.unpromoted,
+                changed: o.changed,
+            },
+            etag,
+        )),
+        _ => Err(wrong_outcome("discuss-set-cut")),
     }
 }
 

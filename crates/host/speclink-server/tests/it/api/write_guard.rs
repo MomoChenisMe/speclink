@@ -49,6 +49,7 @@ const WRITE_ROUTES: &[(&str, &str)] = &[
     ("POST", "discussions/talk/conclude"),
     ("POST", "discussions/talk/archive"),
     ("POST", "discussions/talk/restore"),
+    ("POST", "discussions/talk/set-cut"),
     ("POST", "discussions/talk/promote"),
     ("PUT", "language"),
     ("PUT", "config"),

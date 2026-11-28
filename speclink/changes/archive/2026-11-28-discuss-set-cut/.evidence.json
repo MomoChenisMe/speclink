@@ -1,0 +1,316 @@
+{
+  "version": 2,
+  "change": "discuss-set-cut",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 改寫函式的失敗測試：crates/engine/speclink-core/src/lifecycle/discuss/cuts.rs 的測試區塊斷言 D2 的改寫——規格 Example「粗體的改寫」五列各自得到表中的執行後首行；編號比對不分英文大小寫且忽略空白（`\"Cut 3\"`、`cut3` 都指到 `cut 3`）；沒有相符的刀回報找不到並帶出現有的刀編號，兩把相符回報編號重複；改寫後再解析時刀的數量與順序不變、其他刀每個欄位不變、被改的刀 id、title、note 不變而 names 等於新名單且 names_in_bold 為真；圍欄內、巢狀列點、Rationale 之後的同名行與 HTML 註解裡的重複行不被改寫（後者以編號重複拒絕）；CRLF 的記錄改寫後其他行仍是 CRLF。驗證：`cargo test -p speclink-core cuts::` 這時因函式不存在而編譯失敗",
+      "files": [
+        "crates/engine/speclink-core/src/lifecycle/discuss/cuts.rs"
+      ]
+    },
+    {
+      "task_id": "3",
+      "task_desc": "2.1 命令的失敗測試：crates/engine/speclink-core/src/command/tests.rs 與 crates/engine/speclink-core/src/lifecycle/discuss/tests.rs 涵蓋需求「以 set-cut 動詞改寫結論一刀的變更名稱」的引擎語意——寫入後記錄只有那一行改變、frontmatter 的 status、hold、promoted_to 逐位元不變；promoted_to 裡進行中的變更 metadata 逐位元不變、restale_from 沒有被寫入；結果的 cut 是結論裡的原文、previous_changes 是原本粗體內的名稱、unpromoted 是新名單中不在 promoted_to 的名稱；名單相同時 changed 為假、零寫入、沒有事件；有寫入時發出 discussion-cut-set 事件；名單重複的名稱只留第一個；D3 表列的每一種拒絕（名稱不合格、slug 不是單一名稱、討論不存在、已封存且訊息含 `speclink discuss restore <slug>`、沒有結論、沒有刀、沒有相符的刀且訊息列出現有編號、編號重複）都帶各自的代碼且零寫入。驗證：`cargo test -p speclink-core command::tests` 這時編譯失敗",
+      "files": [
+        "crates/engine/speclink-core/src/command/tests.rs",
+        "crates/engine/speclink-core/src/lifecycle/discuss/tests.rs",
+        "crates/engine/speclink-core/src/teststore.rs"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "2.2 命令實作：依 D1 新的引擎命令 DiscussSetCut 與 D3 拒絕的分類與代碼，在 crates/engine/speclink-core/src/lifecycle/discuss.rs 新增 `set_cut`（沿用 crates/engine/speclink-core/src/lifecycle/newcmd.rs 的名稱檢查，不呼叫 `stamp_restale`，只有一筆 `write_live_discussion`）；crates/engine/speclink-core/src/command/mod.rs 新增命令、結果型別、事件（只有 changed 為真時發布）與執行函式；crates/engine/speclink-core/src/command/describe.rs 新增穩定名稱 `discuss-set-cut` 與參數 slug、cut、changes；crates/engine/speclink-core/src/command/typed.rs 新增結果型別的轉換；crates/engine/speclink-core/tests/it/command_describe.rs 補上新命令；刻意更新 crates/engine/speclink-core/tests/golden/command-describe.json。驗證：2.1 的測試通過；`cargo test -p speclink-core` 中與技能渲染無關的測試全部通過",
+      "files": [
+        "crates/engine/speclink-core/src/command/describe.rs",
+        "crates/engine/speclink-core/src/command/mod.rs",
+        "crates/engine/speclink-core/src/command/typed.rs",
+        "crates/engine/speclink-core/src/lifecycle/discuss.rs",
+        "crates/engine/speclink-core/src/lifecycle/newcmd.rs",
+        "crates/engine/speclink-core/tests/golden/command-describe.json",
+        "crates/engine/speclink-core/tests/it/command_describe.rs"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "3.1 解析與輸出的失敗測試：crates/adapters/speclink-verbs/src/parse.rs 與 crates/adapters/speclink-verbs/src/render/discuss.rs 的測試區塊斷言——`discuss set-cut talk-a \"cut 3\" b c d` 解析成 DiscussSetCut（slug、cut、三個名稱），沒有任何名稱是用法錯誤，動詞不取用 stdin；有寫入時輸出 `✓ Set cut 3 of discussion talk-a: b, c, d` 與 `  Was: name-a` 兩行，原本沒有名稱時第二行是 `  Was: (none)`；沒有寫入時只有一行 `✓ cut 3 of discussion talk-a already lists: b, c, d`；`--no-color` 下沒有 ANSI 序列；`--json` 的物件有 slug、cut、changes、previousChanges、unpromoted、changed 六個鍵，型別是字串、字串、三個字串陣列與布林。驗證：`cargo test -p speclink-verbs` 這時失敗",
+      "files": [
+        "crates/adapters/speclink-verbs/src/parse.rs",
+        "crates/adapters/speclink-verbs/src/render/discuss.rs"
+      ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "3.2 解析與輸出實作：依 D4 動詞的解析與輸出落在共用的 speclink-verbs，在 crates/adapters/speclink-verbs/src/families/discuss.rs、parse.rs 與 inputs.rs 新增子動詞，render/discuss.rs 新增輸出函式並在 render/mod.rs 接上結果，crates/adapters/speclink-verbs/src/tool.rs 的動詞清單測試同批更新。驗證：3.1 的測試通過；`cargo test -p speclink-verbs` 全部通過",
+      "files": [
+        "crates/adapters/speclink-verbs/src/families/discuss.rs",
+        "crates/adapters/speclink-verbs/src/inputs.rs",
+        "crates/adapters/speclink-verbs/src/render/mod.rs",
+        "crates/adapters/speclink-verbs/src/tool.rs"
+      ]
+    },
+    {
+      "task_id": "7",
+      "task_desc": "4.1 端點的失敗測試：crates/host/speclink-host/tests/http_door.rs、port_dual_path.rs 與 event_coverage.rs 涵蓋需求「改寫結論一刀變更名稱的端點」——POST /discussions/{slug}/set-cut 寫入後 GET /discussions/{slug} 的 content 與 cuts 反映新名單（cuts 裡那一刀的 changes 與 unpromoted）；名單相同時回 200、changed 為 false、沒有事件；空的 changes 回 400 invalid_argument；討論不存在與刀不存在回 404；已封存回 409 refused；reader 回 403；掛鉤拒絕回 refused；discussion-cut-set 歸到 scope `discussion`、resourceId 是 slug；本機路徑與儲存接口路徑的結果相同，寫入在儲存接口上是一次提交、只含討論記錄這一筆。驗證：`cargo test -p speclink-host` 這時失敗",
+      "files": [
+        "crates/host/speclink-host/tests/common/mod.rs",
+        "crates/host/speclink-host/tests/event_coverage.rs",
+        "crates/host/speclink-host/tests/http_door.rs",
+        "crates/host/speclink-host/tests/port_dual_path.rs"
+      ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "4.2 端點實作：依 D5 線上的端點與遠端的 CLI 分支的 Server 部分，crates/protocol/speclink-protocol/src/command.rs 新增 `DiscussSetCutRequest` 與 `DiscussSetCutResponse`（camelCase，陣列缺席讀成空、changed 缺席讀成 false）；crates/host/speclink-host/src/http/coverage.rs、router.rs 與 routes.rs 新增路由；read_only.rs 把新命令歸為寫入類；commit.rs 把 discussion-cut-set 歸到討論並給出內容 slug 與 cut；crates/host/speclink-host/tests/common/mod.rs 補上新命令；crates/host/speclink-server/src/api/events.rs 的事件表與 crates/host/speclink-server/tests/it/api/write_guard.rs 的 `WRITE_ROUTES` 各加一列。驗證：4.1 的測試通過；`cargo test -p speclink-host` 全部通過（含每個引擎命令都有線上歸屬的對照）；`cargo test -p speclink-server --test it` 全部通過",
+      "files": [
+        "crates/adapters/speclink-cli/src/verbs/discuss.rs",
+        "crates/adapters/speclink-cli/tests/it/main.rs",
+        "crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs",
+        "crates/host/speclink-host/src/commit.rs",
+        "crates/host/speclink-host/src/http/coverage.rs",
+        "crates/host/speclink-host/src/http/router.rs",
+        "crates/host/speclink-host/src/http/routes.rs",
+        "crates/host/speclink-host/src/kit.rs",
+        "crates/host/speclink-host/src/read_only.rs",
+        "crates/host/speclink-server/src/api/events.rs",
+        "crates/host/speclink-server/tests/it/api/write_guard.rs",
+        "crates/protocol/speclink-protocol/src/command.rs",
+        "crates/protocol/speclink-remote/src/client.rs",
+        "crates/adapters/speclink-cli/tests/it/discuss_set_cut.rs"
+      ]
+    },
+    {
+      "task_id": "10",
+      "task_desc": "4.4 內嵌宿主可用：crates/adapters/speclink-node/__test__/host.spec.ts 新增測試——`host.dispatch` 以 `['discuss', 'set-cut', slug, 'cut 3', 'b', 'c', '--json']` 回傳含六個鍵的物件、記錄的那一行已改寫、先問 beforeCommand（命令名稱 `discuss-set-cut`）；crates/adapters/speclink-node/__test__/engine.spec.ts 的 `commandNames` 長度改為 62、`eventNames` 長度改為 40。驗證：`npm --prefix crates/adapters/speclink-node run build` 後 `npm --prefix crates/adapters/speclink-node test` 全部通過（本機另用 nvm 的 Node 20 再跑一次）",
+      "files": [
+        "crates/adapters/speclink-node/__test__/engine.spec.ts",
+        "crates/adapters/speclink-node/__test__/handle-request.spec.ts",
+        "crates/adapters/speclink-node/__test__/host.spec.ts"
+      ]
+    },
+    {
+      "task_id": "11",
+      "task_desc": "5.1 三支技能的原稿：依 D6 技能原稿改動並前進資產版本的原稿部分修改——crates/engine/speclink-core/assets/skills/propose.md 在 `--from-discussion` 建立變更那一步、最後一刀的判定之前加入名稱對照（需求「從討論建立變更前對照結論各刀的名稱」：三種情況的做法、`speclink discuss set-cut` 的指令範例、不以重新下結論修正、舊記錄用同一個動詞、沒有分刀時不比對）；crates/engine/speclink-core/assets/skills/discuss.md 的結論寫法說明與分期轉出說明各補一段（需求「結論的刀可寫多個變更名稱並以 set-cut 修正」）；crates/engine/speclink-core/assets/skills/improve.md 的結論範本說明補一句（improve-skill 的需求「結論的刀可寫多個變更名稱」）。新增的文字不放進「規格在不在這個 checkout」的條件區塊。驗證：`cargo test -p speclink-core` 的技能守門測試通過（技能不直接讀寫規格資料夾、強調字上限）；逐句對照三份 delta 規格的字面，每一條 SHALL 在原稿裡都有對應的句子",
+      "files": [
+        "crates/engine/speclink-core/assets/skills/discuss.md",
+        "crates/engine/speclink-core/assets/skills/improve.md",
+        "crates/engine/speclink-core/assets/skills/propose.md"
+      ]
+    },
+    {
+      "task_id": "12",
+      "task_desc": "5.2 資產版本與衍生物：crates/engine/speclink-core/src/workspace/init.rs 的 `ASSET_VERSION` 由 v1.61.0 前進到 v1.62.0；先 `cargo build -p speclink-cli`，再重新產生 crates/engine/speclink-core/tests/golden 底下十份渲染快照與 assets.lock；用新建的 binary 執行 `speclink update` 重新產生本 repo 已安裝的技能檔，並用 `git status` 盤點全部被重新產生的檔案。驗證：`cargo test -p speclink-core` 全部通過（含 render golden 與資產鎖定）；`target/debug/speclink --version` 顯示 engine v1.62.0；渲染出的 propose 與 discuss 技能在「規格在這個 checkout」與「不在」兩種渲染下，新增的段落文字相同",
+      "files": [
+        "crates/engine/speclink-core/src/workspace/init.rs",
+        "crates/engine/speclink-core/tests/golden/assets.lock",
+        "crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/codex.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/copilot.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/cursor.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/pi.snapshot.md"
+      ]
+    },
+    {
+      "task_id": "15",
+      "task_desc": "7.1 使用者文件：依 D7 使用者文件，中英兩版同步——docs/verb-contract.md 與 docs/verb-contract.zh-TW.md 新增 `speclink discuss set-cut` 一節（參數、兩種人眼輸出、`--json` 的 slug、cut、changes、previousChanges、unpromoted、changed 六個鍵、拒絕的情況），端點表新增 `POST /discussions/{slug}/set-cut` 與它的請求與回應欄位，事件對照表的討論那一列加入 `discussion-cut-set`，並搜尋文件裡每一處提到 `cuts` 或 `unpromotedCuts` 的地方、在說明判斷規則的那一處補一句指向這個動詞；docs/workflow.md 與 docs/workflow.zh-TW.md 新增一條「一刀拆成不同名稱的變更之後仍被列為尚未轉出」的處理方式（含舊記錄、不要為了改名稱重新下結論）。驗證：文件裡的輸出與回應範例和 3.1、4.1 的測試斷言一致；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 全部通過",
+      "files": [
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md",
+        "docs/workflow.md",
+        "docs/workflow.zh-TW.md"
+      ]
+    },
+    {
+      "task_id": "16",
+      "task_desc": "8.1 名稱之間的標點（失敗測試）：crates/engine/speclink-core/src/lifecycle/discuss/cuts.rs 的測試區塊依 D2「名稱之間的標點」加測試——規格 Example「粗體的改寫」新增的三列各自得到表中的執行後首行（``**cut 2 `a`、`b`**: 說明`` 配 x y 得到 ``**cut 2 `x` `y`**: 說明``；``**cut 2 `a`, `b`**: 說明`` 配 x y 得到 ``**cut 2 , `x` `y`**: 說明``；``**cut 2 `a` 與 `b`**`` 配 x y 得到 ``**cut 2 與 `x` `y`**``）；三列改寫前後那一刀的 id、title、note 都相同；原有的五列結果不變。驗證：`cargo test -p speclink-core --lib cuts::` 這時第一列的斷言失敗（實際得到 ``**cut 2 、 `x` `y`**: 說明``）",
+      "files": [
+        "crates/engine/speclink-core/tests/it/render_golden.rs"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01M8GNY1TYQV5P0BP4JY1K0Y44",
+      "taskDesc": "1.1 改寫函式的失敗測試：crates/engine/speclink-core/src/lifecycle/discuss/cuts.rs 的測試區塊斷言 D2 的改寫——規格 Example「粗體的改寫」五列各自得到表中的執行後首行；編號比對不分英文大小寫且忽略空白（`\"Cut 3\"`、`cut3` 都指到 `cut 3`）；沒有相符的刀回報找不到並帶出現有的刀編號，兩把相符回報編號重複；改寫後再解析時刀的數量與順序不變、其他刀每個欄位不變、被改的刀 id、title、note 不變而 names 等於新名單且 names_in_bold 為真；圍欄內、巢狀列點、Rationale 之後的同名行與 HTML 註解裡的重複行不被改寫（後者以編號重複拒絕）；CRLF 的記錄改寫後其他行仍是 CRLF。驗證：`cargo test -p speclink-core cuts::` 這時因函式不存在而編譯失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "eb18057cfd1b56d42fb5843a9b468ea83cbd3c40",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/lifecycle/discuss/cuts.rs"
+      ],
+      "recordedAt": "2026-11-28T09:04:32Z"
+    },
+    {
+      "taskId": "tsk_01M8GNY1TY0GXVY55J6WBBMDX1",
+      "taskDesc": "2.1 命令的失敗測試：crates/engine/speclink-core/src/command/tests.rs 與 crates/engine/speclink-core/src/lifecycle/discuss/tests.rs 涵蓋需求「以 set-cut 動詞改寫結論一刀的變更名稱」的引擎語意——寫入後記錄只有那一行改變、frontmatter 的 status、hold、promoted_to 逐位元不變；promoted_to 裡進行中的變更 metadata 逐位元不變、restale_from 沒有被寫入；結果的 cut 是結論裡的原文、previous_changes 是原本粗體內的名稱、unpromoted 是新名單中不在 promoted_to 的名稱；名單相同時 changed 為假、零寫入、沒有事件；有寫入時發出 discussion-cut-set 事件；名單重複的名稱只留第一個；D3 表列的每一種拒絕（名稱不合格、slug 不是單一名稱、討論不存在、已封存且訊息含 `speclink discuss restore <slug>`、沒有結論、沒有刀、沒有相符的刀且訊息列出現有編號、編號重複）都帶各自的代碼且零寫入。驗證：`cargo test -p speclink-core command::tests` 這時編譯失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "eb18057cfd1b56d42fb5843a9b468ea83cbd3c40",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/command/tests.rs",
+        "crates/engine/speclink-core/src/lifecycle/discuss/tests.rs",
+        "crates/engine/speclink-core/src/teststore.rs"
+      ],
+      "recordedAt": "2026-11-28T09:07:49Z"
+    },
+    {
+      "taskId": "tsk_01M8GNY1TYW4H8D2XZE2KF7TE6",
+      "taskDesc": "2.2 命令實作：依 D1 新的引擎命令 DiscussSetCut 與 D3 拒絕的分類與代碼，在 crates/engine/speclink-core/src/lifecycle/discuss.rs 新增 `set_cut`（沿用 crates/engine/speclink-core/src/lifecycle/newcmd.rs 的名稱檢查，不呼叫 `stamp_restale`，只有一筆 `write_live_discussion`）；crates/engine/speclink-core/src/command/mod.rs 新增命令、結果型別、事件（只有 changed 為真時發布）與執行函式；crates/engine/speclink-core/src/command/describe.rs 新增穩定名稱 `discuss-set-cut` 與參數 slug、cut、changes；crates/engine/speclink-core/src/command/typed.rs 新增結果型別的轉換；crates/engine/speclink-core/tests/it/command_describe.rs 補上新命令；刻意更新 crates/engine/speclink-core/tests/golden/command-describe.json。驗證：2.1 的測試通過；`cargo test -p speclink-core` 中與技能渲染無關的測試全部通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "eb18057cfd1b56d42fb5843a9b468ea83cbd3c40",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/command/describe.rs",
+        "crates/engine/speclink-core/src/command/mod.rs",
+        "crates/engine/speclink-core/src/command/typed.rs",
+        "crates/engine/speclink-core/src/lifecycle/discuss.rs",
+        "crates/engine/speclink-core/src/lifecycle/newcmd.rs",
+        "crates/engine/speclink-core/tests/golden/command-describe.json",
+        "crates/engine/speclink-core/tests/it/command_describe.rs"
+      ],
+      "recordedAt": "2026-11-28T09:09:19Z"
+    },
+    {
+      "taskId": "tsk_01M8GNY1TY97ZB54K62FF6FRYN",
+      "taskDesc": "3.1 解析與輸出的失敗測試：crates/adapters/speclink-verbs/src/parse.rs 與 crates/adapters/speclink-verbs/src/render/discuss.rs 的測試區塊斷言——`discuss set-cut talk-a \"cut 3\" b c d` 解析成 DiscussSetCut（slug、cut、三個名稱），沒有任何名稱是用法錯誤，動詞不取用 stdin；有寫入時輸出 `✓ Set cut 3 of discussion talk-a: b, c, d` 與 `  Was: name-a` 兩行，原本沒有名稱時第二行是 `  Was: (none)`；沒有寫入時只有一行 `✓ cut 3 of discussion talk-a already lists: b, c, d`；`--no-color` 下沒有 ANSI 序列；`--json` 的物件有 slug、cut、changes、previousChanges、unpromoted、changed 六個鍵，型別是字串、字串、三個字串陣列與布林。驗證：`cargo test -p speclink-verbs` 這時失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "eb18057cfd1b56d42fb5843a9b468ea83cbd3c40",
+      "touchedFiles": [
+        "crates/adapters/speclink-verbs/src/parse.rs",
+        "crates/adapters/speclink-verbs/src/render/discuss.rs"
+      ],
+      "recordedAt": "2026-11-28T09:10:31Z"
+    },
+    {
+      "taskId": "tsk_01M8GNY1TYM83FNA8V1HY6KP1Y",
+      "taskDesc": "3.2 解析與輸出實作：依 D4 動詞的解析與輸出落在共用的 speclink-verbs，在 crates/adapters/speclink-verbs/src/families/discuss.rs、parse.rs 與 inputs.rs 新增子動詞，render/discuss.rs 新增輸出函式並在 render/mod.rs 接上結果，crates/adapters/speclink-verbs/src/tool.rs 的動詞清單測試同批更新。驗證：3.1 的測試通過；`cargo test -p speclink-verbs` 全部通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "eb18057cfd1b56d42fb5843a9b468ea83cbd3c40",
+      "touchedFiles": [
+        "crates/adapters/speclink-verbs/src/families/discuss.rs",
+        "crates/adapters/speclink-verbs/src/inputs.rs",
+        "crates/adapters/speclink-verbs/src/render/mod.rs",
+        "crates/adapters/speclink-verbs/src/tool.rs"
+      ],
+      "recordedAt": "2026-11-28T09:11:12Z"
+    },
+    {
+      "taskId": "tsk_01M8GNY1TY0VPB9GN0DT0QG953",
+      "taskDesc": "4.1 端點的失敗測試：crates/host/speclink-host/tests/http_door.rs、port_dual_path.rs 與 event_coverage.rs 涵蓋需求「改寫結論一刀變更名稱的端點」——POST /discussions/{slug}/set-cut 寫入後 GET /discussions/{slug} 的 content 與 cuts 反映新名單（cuts 裡那一刀的 changes 與 unpromoted）；名單相同時回 200、changed 為 false、沒有事件；空的 changes 回 400 invalid_argument；討論不存在與刀不存在回 404；已封存回 409 refused；reader 回 403；掛鉤拒絕回 refused；discussion-cut-set 歸到 scope `discussion`、resourceId 是 slug；本機路徑與儲存接口路徑的結果相同，寫入在儲存接口上是一次提交、只含討論記錄這一筆。驗證：`cargo test -p speclink-host` 這時失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "eb18057cfd1b56d42fb5843a9b468ea83cbd3c40",
+      "touchedFiles": [
+        "crates/host/speclink-host/tests/common/mod.rs",
+        "crates/host/speclink-host/tests/event_coverage.rs",
+        "crates/host/speclink-host/tests/http_door.rs",
+        "crates/host/speclink-host/tests/port_dual_path.rs"
+      ],
+      "recordedAt": "2026-11-28T09:12:59Z"
+    },
+    {
+      "taskId": "tsk_01M8GNY1TYPTN7HC6PB6ZFKKHD",
+      "taskDesc": "4.2 端點實作：依 D5 線上的端點與遠端的 CLI 分支的 Server 部分，crates/protocol/speclink-protocol/src/command.rs 新增 `DiscussSetCutRequest` 與 `DiscussSetCutResponse`（camelCase，陣列缺席讀成空、changed 缺席讀成 false）；crates/host/speclink-host/src/http/coverage.rs、router.rs 與 routes.rs 新增路由；read_only.rs 把新命令歸為寫入類；commit.rs 把 discussion-cut-set 歸到討論並給出內容 slug 與 cut；crates/host/speclink-host/tests/common/mod.rs 補上新命令；crates/host/speclink-server/src/api/events.rs 的事件表與 crates/host/speclink-server/tests/it/api/write_guard.rs 的 `WRITE_ROUTES` 各加一列。驗證：4.1 的測試通過；`cargo test -p speclink-host` 全部通過（含每個引擎命令都有線上歸屬的對照）；`cargo test -p speclink-server --test it` 全部通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "eb18057cfd1b56d42fb5843a9b468ea83cbd3c40",
+      "touchedFiles": [
+        "crates/adapters/speclink-cli/src/verbs/discuss.rs",
+        "crates/adapters/speclink-cli/tests/it/main.rs",
+        "crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs",
+        "crates/host/speclink-host/src/commit.rs",
+        "crates/host/speclink-host/src/http/coverage.rs",
+        "crates/host/speclink-host/src/http/router.rs",
+        "crates/host/speclink-host/src/http/routes.rs",
+        "crates/host/speclink-host/src/kit.rs",
+        "crates/host/speclink-host/src/read_only.rs",
+        "crates/host/speclink-server/src/api/events.rs",
+        "crates/host/speclink-server/tests/it/api/write_guard.rs",
+        "crates/protocol/speclink-protocol/src/command.rs",
+        "crates/protocol/speclink-remote/src/client.rs",
+        "crates/adapters/speclink-cli/tests/it/discuss_set_cut.rs"
+      ],
+      "recordedAt": "2026-11-28T09:21:37Z"
+    },
+    {
+      "taskId": "tsk_01M8GNY1TY11DAPZZ4TTQ5PATW",
+      "taskDesc": "4.4 內嵌宿主可用：crates/adapters/speclink-node/__test__/host.spec.ts 新增測試——`host.dispatch` 以 `['discuss', 'set-cut', slug, 'cut 3', 'b', 'c', '--json']` 回傳含六個鍵的物件、記錄的那一行已改寫、先問 beforeCommand（命令名稱 `discuss-set-cut`）；crates/adapters/speclink-node/__test__/engine.spec.ts 的 `commandNames` 長度改為 62、`eventNames` 長度改為 40。驗證：`npm --prefix crates/adapters/speclink-node run build` 後 `npm --prefix crates/adapters/speclink-node test` 全部通過（本機另用 nvm 的 Node 20 再跑一次）",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "eb18057cfd1b56d42fb5843a9b468ea83cbd3c40",
+      "touchedFiles": [
+        "crates/adapters/speclink-node/__test__/engine.spec.ts",
+        "crates/adapters/speclink-node/__test__/handle-request.spec.ts",
+        "crates/adapters/speclink-node/__test__/host.spec.ts"
+      ],
+      "recordedAt": "2026-11-28T09:22:53Z"
+    },
+    {
+      "taskId": "tsk_01M8GNY1TY3FCCNDZSGHFXG66W",
+      "taskDesc": "5.1 三支技能的原稿：依 D6 技能原稿改動並前進資產版本的原稿部分修改——crates/engine/speclink-core/assets/skills/propose.md 在 `--from-discussion` 建立變更那一步、最後一刀的判定之前加入名稱對照（需求「從討論建立變更前對照結論各刀的名稱」：三種情況的做法、`speclink discuss set-cut` 的指令範例、不以重新下結論修正、舊記錄用同一個動詞、沒有分刀時不比對）；crates/engine/speclink-core/assets/skills/discuss.md 的結論寫法說明與分期轉出說明各補一段（需求「結論的刀可寫多個變更名稱並以 set-cut 修正」）；crates/engine/speclink-core/assets/skills/improve.md 的結論範本說明補一句（improve-skill 的需求「結論的刀可寫多個變更名稱」）。新增的文字不放進「規格在不在這個 checkout」的條件區塊。驗證：`cargo test -p speclink-core` 的技能守門測試通過（技能不直接讀寫規格資料夾、強調字上限）；逐句對照三份 delta 規格的字面，每一條 SHALL 在原稿裡都有對應的句子",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "eb18057cfd1b56d42fb5843a9b468ea83cbd3c40",
+      "touchedFiles": [
+        "crates/engine/speclink-core/assets/skills/discuss.md",
+        "crates/engine/speclink-core/assets/skills/improve.md",
+        "crates/engine/speclink-core/assets/skills/propose.md"
+      ],
+      "recordedAt": "2026-11-28T09:24:04Z"
+    },
+    {
+      "taskId": "tsk_01M8GNY1TYW3QPGBAFGAT5VF20",
+      "taskDesc": "5.2 資產版本與衍生物：crates/engine/speclink-core/src/workspace/init.rs 的 `ASSET_VERSION` 由 v1.61.0 前進到 v1.62.0；先 `cargo build -p speclink-cli`，再重新產生 crates/engine/speclink-core/tests/golden 底下十份渲染快照與 assets.lock；用新建的 binary 執行 `speclink update` 重新產生本 repo 已安裝的技能檔，並用 `git status` 盤點全部被重新產生的檔案。驗證：`cargo test -p speclink-core` 全部通過（含 render golden 與資產鎖定）；`target/debug/speclink --version` 顯示 engine v1.62.0；渲染出的 propose 與 discuss 技能在「規格在這個 checkout」與「不在」兩種渲染下，新增的段落文字相同",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "eb18057cfd1b56d42fb5843a9b468ea83cbd3c40",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/workspace/init.rs",
+        "crates/engine/speclink-core/tests/golden/assets.lock",
+        "crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/codex.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/copilot.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/cursor.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/pi.snapshot.md"
+      ],
+      "recordedAt": "2026-11-28T09:25:20Z"
+    },
+    {
+      "taskId": "tsk_01M8GNY1TYEQGJG1FKAQSQJGJ3",
+      "taskDesc": "7.1 使用者文件：依 D7 使用者文件，中英兩版同步——docs/verb-contract.md 與 docs/verb-contract.zh-TW.md 新增 `speclink discuss set-cut` 一節（參數、兩種人眼輸出、`--json` 的 slug、cut、changes、previousChanges、unpromoted、changed 六個鍵、拒絕的情況），端點表新增 `POST /discussions/{slug}/set-cut` 與它的請求與回應欄位，事件對照表的討論那一列加入 `discussion-cut-set`，並搜尋文件裡每一處提到 `cuts` 或 `unpromotedCuts` 的地方、在說明判斷規則的那一處補一句指向這個動詞；docs/workflow.md 與 docs/workflow.zh-TW.md 新增一條「一刀拆成不同名稱的變更之後仍被列為尚未轉出」的處理方式（含舊記錄、不要為了改名稱重新下結論）。驗證：文件裡的輸出與回應範例和 3.1、4.1 的測試斷言一致；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 全部通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "eb18057cfd1b56d42fb5843a9b468ea83cbd3c40",
+      "touchedFiles": [
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md",
+        "docs/workflow.md",
+        "docs/workflow.zh-TW.md"
+      ],
+      "recordedAt": "2026-11-28T09:29:51Z"
+    },
+    {
+      "taskId": "tsk_01M8H099BHQXYJ16N7W6TFT2VA",
+      "taskDesc": "8.1 名稱之間的標點（失敗測試）：crates/engine/speclink-core/src/lifecycle/discuss/cuts.rs 的測試區塊依 D2「名稱之間的標點」加測試——規格 Example「粗體的改寫」新增的三列各自得到表中的執行後首行（``**cut 2 `a`、`b`**: 說明`` 配 x y 得到 ``**cut 2 `x` `y`**: 說明``；``**cut 2 `a`, `b`**: 說明`` 配 x y 得到 ``**cut 2 , `x` `y`**: 說明``；``**cut 2 `a` 與 `b`**`` 配 x y 得到 ``**cut 2 與 `x` `y`**``）；三列改寫前後那一刀的 id、title、note 都相同；原有的五列結果不變。驗證：`cargo test -p speclink-core --lib cuts::` 這時第一列的斷言失敗（實際得到 ``**cut 2 、 `x` `y`**: 說明``）",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "eb18057cfd1b56d42fb5843a9b468ea83cbd3c40",
+      "touchedFiles": [
+        "crates/engine/speclink-core/tests/it/render_golden.rs"
+      ],
+      "recordedAt": "2026-11-28T11:59:17Z"
+    }
+  ]
+}

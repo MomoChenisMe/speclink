@@ -866,7 +866,7 @@ updated: 2026-11-19T16:02:55+08:00
 #### Scenario: 匯入得到全部名稱
 
 - **WHEN** 以 `const { commandNames } = require('@speclink/engine')` 取得清單
-- **THEN** 它是 61 個字串的陣列，沒有重複；含 `new-change`、`claim-release`、`workflow-config-edit`、`scope-export`、`scope-import`、`put-board-order`、`get-board-order`、`workspace-search`、`context-snapshot` 與 `spec-drift`
+- **THEN** 它是 62 個字串的陣列，沒有重複；含 `new-change`、`claim-release`、`workflow-config-edit`、`scope-export`、`scope-import`、`put-board-order`、`get-board-order`、`workspace-search`、`context-snapshot` 與 `spec-drift`
 
 #### Scenario: 清單不能被改動
 
@@ -900,8 +900,8 @@ updated: 2026-11-19T16:02:55+08:00
 
 
 <!-- @trace
-source: door-reads-ask-before-command
-updated: 2026-11-23T15:04:25+08:00
+source: discuss-set-cut
+updated: 2026-11-28T20:54:08+08:00
 -->
 
 ---
@@ -1237,7 +1237,7 @@ updated: 2026-11-23T16:56:02+08:00
 #### Scenario: 匯入得到全部事件名稱
 
 - **WHEN** 以 `const { eventNames } = require('@speclink/engine')` 取得清單
-- **THEN** 它是 39 個字串的陣列，沒有重複；含 `change-created`、`discussion-promoted`、`discussion-unlinked`、`change-provenance-changed`、`workflow-config-changed`、`scope-imported` 與 `board-order-updated`；`Object.isFrozen(eventNames)` 是 `true`
+- **THEN** 它是 40 個字串的陣列，沒有重複；含 `change-created`、`discussion-promoted`、`discussion-unlinked`、`change-provenance-changed`、`workflow-config-changed`、`scope-imported` 與 `board-order-updated`；`Object.isFrozen(eventNames)` 是 `true`
 
 #### Scenario: 掛鉤收到的事件名稱都在清單裡
 
@@ -1279,7 +1279,8 @@ updated: 2026-11-23T16:56:02+08:00
 - **WHEN** 一支 TypeScript 檔匯入 `eventNames` 與 `eventResource`，把 `eventNames` 指派給型別為 `readonly string[]` 的變數，並把 `eventResource('change-created', { change: 'x' }).scope` 指派給型別為 `'change' | 'discussion' | 'spec' | 'unknown'` 的變數，以 `strict`、不開 `skipLibCheck` 編譯
 - **THEN** 編譯沒有錯誤
 
+
 <!-- @trace
-source: cross-resource-events-and-event-names
-updated: 2026-11-23T21:04:06+08:00
+source: discuss-set-cut
+updated: 2026-11-28T20:54:08+08:00
 -->

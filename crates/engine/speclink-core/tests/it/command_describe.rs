@@ -70,10 +70,11 @@ fn variant_index(cmd: &Command) -> usize {
         Command::ClaimRelease { .. } => 51,
         Command::LanguageReplace { .. } => 52,
         Command::DiscussRestore { .. } => 53,
+        Command::DiscussSetCut { .. } => 54,
     }
 }
 
-const VARIANT_COUNT: usize = 54;
+const VARIANT_COUNT: usize = 55;
 
 fn s(v: &str) -> String {
     v.to_string()
@@ -208,6 +209,7 @@ fn samples() -> Vec<Command> {
         Command::ClaimRelease { name: s("demo") },
         Command::LanguageReplace { content: s("# Language\n") },
         Command::DiscussRestore { slug: s("topic") },
+        Command::DiscussSetCut { slug: s("topic"), cut: s("cut 3"), changes: vec![s("add-b"), s("add-c")] },
     ]
 }
 
@@ -442,10 +444,11 @@ fn event_index(event: &DomainEvent) -> usize {
         DomainEvent::LanguageReplaced { .. } => 34,
         DomainEvent::WorkflowConfigChanged { .. } => 35,
         DomainEvent::DiscussionDiscarded { .. } => 36,
+        DomainEvent::DiscussionCutSet { .. } => 37,
     }
 }
 
-const EVENT_KIND_COUNT: usize = 37;
+const EVENT_KIND_COUNT: usize = 38;
 
 /// One event of every kind.
 fn event_samples() -> Vec<DomainEvent> {
@@ -489,6 +492,7 @@ fn event_samples() -> Vec<DomainEvent> {
         DomainEvent::LanguageReplaced { occurred_at: at },
         DomainEvent::WorkflowConfigChanged { keys: vec![], occurred_at: at },
         DomainEvent::DiscussionDiscarded { slug: d(), occurred_at: at },
+        DomainEvent::DiscussionCutSet { slug: d(), cut: s("cut 3"), occurred_at: at },
     ]
 }
 
@@ -507,7 +511,7 @@ fn the_event_name_list_is_every_event_kind_once() {
     listed.sort_unstable();
     assert_eq!(listed, from_events, "EVENT_NAMES and the event kinds differ");
     listed.dedup();
-    assert_eq!(listed.len(), 37, "37 names, none twice");
+    assert_eq!(listed.len(), 38, "38 names, none twice");
     for name in [
         "change-created",
         "task-completed",

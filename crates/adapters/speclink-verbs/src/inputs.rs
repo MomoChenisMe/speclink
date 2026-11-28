@@ -100,11 +100,11 @@ mod tests {
     use crate::families::test_support::target_of;
     use crate::{CommandTarget, VerbInputs};
 
-    /// One argv per command the conversion returns: 50 distinct commands, so
+    /// One argv per command the conversion returns: 51 distinct commands, so
     /// the table above speaks for every one of them (TaskMove and
     /// WorkflowConfigReplace have no argv).
     #[test]
-    fn the_conversion_reaches_50_commands() {
+    fn the_conversion_reaches_51_commands() {
         let argvs: &[&[&str]] = &[
             &["list"], &["show", "x"], &["status"], &["validate"], &["analyze"],
             &["artifact", "cat", "tasks"], &["language", "show"], &["trace", "x"], &["instructions"],
@@ -126,6 +126,7 @@ mod tests {
             &["verify", "discard", "c"],
             &["workflow-config", "show"], &["workflow-config", "set", "tdd", "true"],
             &["language", "replace", "--stdin"], &["discuss", "restore", "t"],
+            &["discuss", "set-cut", "t", "cut 1", "c"],
         ];
         let kinds: std::collections::HashSet<_> = argvs
             .iter()
@@ -134,6 +135,6 @@ mod tests {
                 other => panic!("{argv:?} must convert to a command, got {other:?}"),
             })
             .collect();
-        assert_eq!(kinds.len(), 50);
+        assert_eq!(kinds.len(), 51);
     }
 }

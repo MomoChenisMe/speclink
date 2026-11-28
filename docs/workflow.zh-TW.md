@@ -394,6 +394,7 @@ worktree：apply-with-worktree ⇄ ingest → (quality? | review? ∥ verify?) �
 - 一份討論可以轉出好幾個變更。要分批轉出時，用 `speclink discuss conclude --hold` 保留討論；轉出最後一批時加 `--last`（`discuss promote`、`new change --from-discussion` 與 `discuss seal` 都接受）。
 - 討論已寫結論、沒有標 `hold`，而且最後一個關聯的變更封存時，討論會自動一起封存。
 - 討論封存錯了：執行 `speclink discuss restore <slug>`，把它搬回進行中。同一個 slug 有多份封存記錄時，搬回最新的一份；記錄的內容不變。
+- 一刀拆成不同名稱的變更（提案時改了名，或拆成好幾個變更）之後仍被列為尚未轉出：執行 `speclink discuss set-cut <slug> "<刀編號>" <變更>...`，寫入實際用的名稱；舊的討論也這樣補。不要為了改名稱重新下結論：重新下結論會把這份討論轉出、還在進行中的每一個變更都標成待重新反映。
 - `link` 之後不能先 `seal` 再補內容。seal 代表決定已經寫進文件了。
 - 想找以前的決定：`speclink discuss search <關鍵字>` 會搜尋進行中與已封存的討論。
 

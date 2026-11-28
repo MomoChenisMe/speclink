@@ -17,7 +17,8 @@ use speclink_protocol::command::{
     BindDiscussionResponse, ClaimReleaseResponse, ClaimResponse, ConcludeDiscussionRequest, ConcludeDiscussionResponse,
     CreateChangeRequest, CreateChangeResponse, CreateDiscussionRequest, CreateDiscussionResponse,
     FreeFields, SetFieldsRequest, SetFieldsResponse,
-    DiscardDiscussionResponse, DiscardResponse, DiscardReviewResponse, DiscussRestoreResponse, InProgressRemoveResponse,
+    DiscardDiscussionResponse, DiscardResponse, DiscardReviewResponse, DiscussRestoreResponse, DiscussSetCutRequest,
+    DiscussSetCutResponse, InProgressRemoveResponse,
     LanguageReplaceRequest, LanguageReplaceResponse,
     MarkInProgressRequest, MoveTaskRequest, MoveTaskResponse, PromoteDiscussionRequest, PromoteDiscussionResponse,
     PutArtifactRequest, PutArtifactResponse, RankChangeRequest, RankChangeResponse,
@@ -53,6 +54,23 @@ const LANGUAGE_REPLACE_UNSUPPORTED: &str = "this server does not support languag
 
 /// What `discuss restore` says to a server that has no restore endpoint.
 const DISCUSS_RESTORE_UNSUPPORTED: &str = "this server does not support discuss restore — update the server";
+const DISCUSS_SET_CUT_UNSUPPORTED: &str = "this server does not support discuss set-cut — update the server";
+
+/// The three slugs that cannot travel as a path segment ([`encode_segment`]),
+/// refused before any request with the engine's own line: the server's answer
+/// for the path they make is a 404 with no engine reason, which would read as
+/// a server without the endpoint.
+fn check_slug_segment(slug: &str) -> Result<(), RemoteError> {
+    if !matches!(slug, "" | "." | "..") {
+        return Ok(());
+    }
+    Err(RemoteError {
+        message: format!("invalid slug '{slug}' — a discussion slug is one name, not a path"),
+        reason: None,
+        status: None,
+        evidence: None,
+    })
+}
 
 /// A 404 with no engine reason is a server's answer for a path it does not
 /// have — a server from before the endpoint — so it becomes `unsupported`.
@@ -963,23 +981,28 @@ impl Client {
     }
 
     /// `POST /discussions/{slug}/restore` — the newest archived record of the
-    /// slug becomes the live one again.
-    ///
-    /// The three names that cannot travel as a path segment ([`encode_segment`])
-    /// are refused here: the server's answer for the path they make is a 404
-    /// with no engine reason, which would read as a server without the
-    /// endpoint.
+    /// slug becomes the live one again. The dot names are refused here
+    /// ([`check_slug_segment`]).
     pub fn restore_discussion(&self, slug: &str) -> Result<DiscussRestoreResponse, RemoteError> {
-        if matches!(slug, "" | "." | "..") {
-            return Err(RemoteError {
-                message: format!("invalid slug '{slug}' — a discussion slug is one name, not a path"),
-                reason: None,
-                status: None,
-                evidence: None,
-            });
-        }
+        check_slug_segment(slug)?;
         self.post(&format!("/discussions/{}/restore", encode_segment(slug)), &Empty {})
             .map_err(|e| or_unsupported(e, DISCUSS_RESTORE_UNSUPPORTED))
+    }
+
+    /// `POST /discussions/{slug}/set-cut` — the change names of one cut of the
+    /// conclusion. The dot names are refused here ([`check_slug_segment`]).
+    pub fn set_discussion_cut(
+        &self,
+        slug: &str,
+        cut: &str,
+        changes: &[String],
+    ) -> Result<DiscussSetCutResponse, RemoteError> {
+        check_slug_segment(slug)?;
+        self.post(
+            &format!("/discussions/{}/set-cut", encode_segment(slug)),
+            &DiscussSetCutRequest { cut: cut.to_string(), changes: changes.to_vec() },
+        )
+        .map_err(|e| or_unsupported(e, DISCUSS_SET_CUT_UNSUPPORTED))
     }
 
     /// `POST /discussions/{slug}/promote` — `last` marks the spun-out change as

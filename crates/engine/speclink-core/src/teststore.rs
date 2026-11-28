@@ -56,6 +56,8 @@ pub(crate) struct TestStore {
     pub artifact_reads: RefCell<Vec<(String, String)>>,
     /// Live discussion slug → document text.
     pub discussions: RefCell<HashMap<String, String>>,
+    /// Number of `write_live_discussion` calls (no-write assertions).
+    pub discussion_writes: RefCell<u32>,
     /// Archived discussion slug → document text (promote must refuse these).
     pub archived_discussions: RefCell<HashMap<String, String>>,
     /// Discussion slug → the seconds its documents report as `updated_at_secs`
@@ -364,6 +366,7 @@ impl Store for TestStore {
         self.discussions.borrow().get(slug).cloned()
     }
     fn write_live_discussion(&self, slug: &str, content: &str) -> Result<PathBuf> {
+        *self.discussion_writes.borrow_mut() += 1;
         self.discussions.borrow_mut().insert(slug.to_string(), content.to_string());
         Ok(self.live_discussion_path(slug))
     }

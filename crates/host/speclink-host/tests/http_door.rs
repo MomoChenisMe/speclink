@@ -1002,6 +1002,7 @@ fn sample_request(method: Method, pattern: &str) -> HttpRequest {
         (Method::Put, "/changes/{name}/fields" | "/discussions/{slug}/fields") => json!({ "set": { "ticket": "PROJ-1" } }),
         (Method::Post, "/discussions/{slug}/rounds") => json!({ "mode": "round", "content": "x" }),
         (Method::Post, "/discussions/{slug}/conclude") => json!({ "content": "x" }),
+        (Method::Post, "/discussions/{slug}/set-cut") => json!({ "cut": "cut 1", "changes": ["demo"] }),
         (Method::Post, "/discussions/{slug}/promote") => json!({}),
         (Method::Put, "/config") => json!({ "content": "schema: spec-driven\ntdd: true\n", "expectedRevision": 0 }),
         (Method::Put, "/board-order") => json!({ "content": "{}" }),
@@ -3954,4 +3955,156 @@ fn a_refused_archived_list_is_409_and_the_store_gets_no_list_or_read() {
     let calls = door.store.take();
     assert!(calls.lists.is_empty() && calls.reads.is_empty(), "a refused list reads nothing: {calls:?}");
     assert_eq!(seen.asked.lock().unwrap().len(), 1);
+}
+
+// ======================================================================
+// Change discuss-set-cut: POST /discussions/{slug}/set-cut
+// (spec server-verb-api「改寫結論一刀變更名稱的端點」).
+// ======================================================================
+
+use common::CUT_TALK;
+
+fn set_cut(door: &Door, slug: &str, body: Value, identity: &Identity) -> HttpResponse {
+    answer(door, &send(Method::Post, &alpha(&format!("discussions/{slug}/set-cut")), body), Some(identity))
+}
+
+#[test]
+fn a_set_cut_is_read_back() {
+    // Scenario「改寫後讀回」。
+    use speclink_protocol::events::InvalidationScope;
+    let door = door(one_repo());
+    seed(&door, "s1", &[("discussions/talk-a.md", CUT_TALK)]);
+
+    let written = set_cut(&door, "talk-a", json!({ "cut": "cut 3", "changes": ["b", "c"] }), &alice());
+
+    assert_eq!(written.status, 200, "{:?}", String::from_utf8_lossy(&written.body));
+    assert_eq!(
+        json(&written),
+        json!({
+            "slug": "talk-a", "cut": "cut 3", "changes": ["b", "c"],
+            "previousChanges": ["name-a"], "unpromoted": ["c"], "changed": true,
+        })
+    );
+    let after = CUT_TALK.replace("**cut 3 `name-a`**", "**cut 3 `b` `c`**");
+    assert_eq!(content(&door, "s1", "discussions/talk-a.md").as_deref(), Some(after.as_str()), "only the cut line changes");
+    // 一次提交、只有討論記錄這一筆，事件歸到這個討論。
+    let commits = door.store.take().commits;
+    assert_eq!(commits.len(), 1, "{commits:?}");
+    let keys: Vec<&str> = commits[0].ops().iter().map(|op| op.key().as_str()).collect();
+    assert_eq!(keys, ["discussions/talk-a.md"]);
+    assert_eq!(
+        resources_of(&commits[0]),
+        [("discussion-cut-set".to_string(), InvalidationScope::Discussion, "talk-a".to_string())]
+    );
+
+    let read_cut3 = |door: &Door| {
+        let read = json(&answer(door, &get(&alpha("discussions/talk-a")), Some(&alice())));
+        assert_eq!(read["content"], after.as_str());
+        read["cuts"].as_array().unwrap().iter().find(|c| c["cut"] == "cut 3").cloned().expect("cut 3 is in the cuts")
+    };
+    let cut3 = read_cut3(&door);
+    assert_eq!((&cut3["changes"], &cut3["unpromoted"]), (&json!(["b", "c"]), &json!(["c"])));
+    // 「server 重啟後讀取結果不變」。
+    let restarted = Door {
+        kit: HostKit::with_options(door.store.clone(), Hooks::default(), one_repo()).expect("the options name no unknown skill"),
+        store: door.store.clone(),
+    };
+    assert_eq!(read_cut3(&restarted), cut3);
+}
+
+#[test]
+fn a_set_cut_with_the_same_list_is_200_and_commits_nothing() {
+    let seen = Arc::new(Seen::default());
+    let door = door_with(one_repo(), recording(&seen, allow));
+    seed(&door, "s1", &[("discussions/talk-a.md", CUT_TALK)]);
+
+    let response = set_cut(&door, "talk-a", json!({ "cut": "Cut 3", "changes": ["name-a"] }), &alice());
+
+    assert_eq!(response.status, 200, "{:?}", String::from_utf8_lossy(&response.body));
+    assert_eq!(json(&response)["changed"], false);
+    assert_eq!(content(&door, "s1", "discussions/talk-a.md").as_deref(), Some(CUT_TALK));
+    assert!(door.store.calls().commits.is_empty(), "no commit");
+    let watched = seen.watched.lock().unwrap().clone();
+    assert!(
+        watched.iter().all(|(command, events)| command != "discuss-set-cut" || events.is_empty()),
+        "no event: {watched:?}"
+    );
+}
+
+#[test]
+fn a_set_cut_fails_with_the_engines_codes_and_writes_nothing() {
+    // Scenario「失敗的四種回應」，加上不合格的名稱與編號重複。
+    let door = door(one_repo());
+    let twin = CUT_TALK.replace("cut 1 `a`", "cut 3 `a`");
+    seed(
+        &door,
+        "s1",
+        &[
+            ("discussions/talk-a.md", CUT_TALK),
+            ("discussions/twin.md", twin.as_str()),
+            ("archive/discussions/2026-11-10-old-talk.md", CUT_TALK),
+        ],
+    );
+    let rows: [(&str, Value, u16, &str); 6] = [
+        ("talk-a", json!({ "cut": "cut 3", "changes": [] }), 400, "invalid_argument"),
+        ("talk-a", json!({ "cut": "cut 3", "changes": ["Add X"] }), 400, "invalid_argument"),
+        ("ghost", json!({ "cut": "cut 3", "changes": ["b"] }), 404, "not_found"),
+        ("talk-a", json!({ "cut": "cut 9", "changes": ["b"] }), 404, "not_found"),
+        ("old-talk", json!({ "cut": "cut 3", "changes": ["b"] }), 409, "refused"),
+        ("twin", json!({ "cut": "cut 3", "changes": ["b"] }), 409, "refused"),
+    ];
+    for (slug, body, want_status, want_reason) in rows {
+        let (status, reason, message) = error(&set_cut(&door, slug, body.clone(), &alice()));
+        assert_eq!((status, reason.as_str()), (want_status, want_reason), "{slug} {body}: {message}");
+    }
+    let (_, _, message) = error(&set_cut(&door, "old-talk", json!({ "cut": "cut 3", "changes": ["b"] }), &alice()));
+    assert!(message.contains("speclink discuss restore old-talk"), "{message}");
+    assert_eq!(content(&door, "s1", "discussions/talk-a.md").as_deref(), Some(CUT_TALK));
+    assert_eq!(content(&door, "s1", "discussions/twin.md").as_deref(), Some(twin.as_str()));
+    assert!(door.store.calls().commits.is_empty(), "no commit");
+}
+
+#[test]
+fn a_reader_sets_no_cut_and_a_hook_can_refuse_it() {
+    // Scenario「reader 被拒絕」。
+    let reader = door(switches(false, false));
+    seed(&reader, "s1", &[("discussions/talk-a.md", CUT_TALK)]);
+    let (status, reason, _) = error(&set_cut(&reader, "talk-a", json!({ "cut": "cut 3", "changes": ["b"] }), &alice()));
+    assert_eq!((status, reason.as_str()), (403, "permission_denied"));
+    assert_eq!(content(&reader, "s1", "discussions/talk-a.md").as_deref(), Some(CUT_TALK));
+    assert!(reader.store.calls().commits.is_empty(), "no commit");
+
+    let seen = Arc::new(Seen::default());
+    let door = door_with(one_repo(), recording(&seen, |info: &BeforeCommand| match info.command {
+        "discuss-set-cut" => Decision::Deny { reason: "結論的刀只由維護者改".to_string() },
+        _ => Decision::Allow,
+    }));
+    seed(&door, "s1", &[("discussions/talk-a.md", CUT_TALK)]);
+    let (status, reason, message) = error(&set_cut(&door, "talk-a", json!({ "cut": "cut 3", "changes": ["b", "c"] }), &alice()));
+    assert_eq!((status, reason.as_str(), message.as_str()), (409, "refused", "結論的刀只由維護者改"));
+    assert_eq!(
+        seen.asked.lock().unwrap().clone(),
+        vec![("discuss-set-cut".to_string(), json!({ "slug": "talk-a", "cut": "cut 3", "changes": ["b", "c"] }))]
+    );
+    assert_eq!(content(&door, "s1", "discussions/talk-a.md").as_deref(), Some(CUT_TALK));
+    assert!(door.store.calls().commits.is_empty(), "no commit");
+}
+
+#[test]
+fn a_set_cut_over_a_record_that_changed_meanwhile_is_409_revision_conflict() {
+    // 稽核（discuss-set-cut 6.1）：改寫和其他討論寫入走同一條樂觀並行規則。命令讀過記錄之後
+    // 別人改了它，提交不落地，記錄維持別人寫的內容。
+    let theirs = CUT_TALK.replace("第三刀", "別人改過的第三刀");
+    let other = theirs.clone();
+    let store = Arc::new(common::Recorder::new(MemoryStorePort::new()).before_first_commit(move |inner| {
+        common::write_in(inner, &scope_of("s1"), &[("discussions/talk-a.md", other.as_str())]);
+    }));
+    let kit = HostKit::with_options(store.clone(), Hooks::default(), one_repo()).expect("the options name no unknown skill");
+    let door = Door { kit, store };
+    seed(&door, "s1", &[("discussions/talk-a.md", CUT_TALK)]);
+
+    let (status, reason, _) = error(&set_cut(&door, "talk-a", json!({ "cut": "cut 3", "changes": ["b"] }), &alice()));
+
+    assert_eq!((status, reason.as_str()), (409, "revision_conflict"));
+    assert_eq!(content(&door, "s1", "discussions/talk-a.md").as_deref(), Some(theirs.as_str()));
 }

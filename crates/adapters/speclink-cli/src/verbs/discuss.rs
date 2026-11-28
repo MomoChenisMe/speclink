@@ -66,6 +66,10 @@ pub(crate) fn cmd_discuss(a: DiscussArgs) -> Result<()> {
             let o: core::command::DiscussRestoreOutcome = run(&store, Some(&ws), cmd)?;
             emit(render::restored(&o, render_options(json)));
         }
+        DiscussCommands::SetCut { json, .. } => {
+            let o: core::command::DiscussSetCutOutcome = run(&store, Some(&ws), cmd)?;
+            emit(render::cut_set(&o, render_options(json)));
+        }
         DiscussCommands::Discard { json, .. } => {
             let o: core::command::DiscussSubjectOutcome = run(&store, Some(&ws), cmd)?;
             emit(render::discard(&o.slug, render_options(json)));
@@ -184,6 +188,19 @@ pub(crate) fn remote_discuss(ctx: &RemoteCtx, a: DiscussArgs) -> Result<()> {
             let restored = ctx.client.restore_discussion(&slug)?;
             let o = core::command::DiscussRestoreOutcome { slug: restored.slug, restored_from: restored.restored_from };
             emit(render::restored(&o, render_options(json)));
+        }
+        DiscussCommands::SetCut { slug, cut, changes, json } => {
+            // 回應轉成引擎的結果，交給和本機同一支輸出函式。
+            let set = ctx.client.set_discussion_cut(&slug, &cut, &changes)?;
+            let o = core::command::DiscussSetCutOutcome {
+                slug: set.slug,
+                cut: set.cut,
+                changes: set.changes,
+                previous_changes: set.previous_changes,
+                unpromoted: set.unpromoted,
+                changed: set.changed,
+            };
+            emit(render::cut_set(&o, render_options(json)));
         }
         DiscussCommands::Promote { slug, name, last, json } => {
             let change = ctx.client.discussion_promote(&slug, name.as_deref(), last)?.change;

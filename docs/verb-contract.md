@@ -142,6 +142,20 @@ Brings an archived discussion back as a live record. Use it when a discussion wa
 - The hook gets the command name `discuss-restore`, with the slug in `params.slug`. The event after a restore is `discussion-restored`.
 - With an older Server that does not have this endpoint, the verb ends non-zero, and the message says that the Server does not support the verb.
 
+### `speclink discuss set-cut <slug> <cut> <change>...`
+
+Writes the change names of one cut of the conclusion. Use it when a cut was spun out under other names: a change got another name at propose time, or one cut became several changes. `speclink plan`, the `cuts` of a discussion response, and the cut cards of Speclink Desktop count a cut as spun out only when the names in the bold of its item (``**cut 3 `name-a`**``) are in `promoted_to`. Until the bold has the real names, the cut stays in the list of cuts that are not spun out.
+
+- Arguments: the discussion slug, the cut number as the conclusion writes it (for example `"cut 3"`, `"第 2 刀"`, or `刀二`; case and spaces do not matter, so `cut3` is the same cut), and one or more change names. Flags: `--json`. The verb does not read stdin. A call with no change name is a usage error.
+- The verb removes the change names from the bold of that cut, and writes the given names at the end of the bold, in the given order. When a name repeats, the verb keeps the first one. The cut number, the scope sentence, and the text after the bold do not change. When a cut had its names after the bold, the names go into the bold. When the text between two removed names has only punctuation and spaces, the verb removes that text too: ``**cut 2 `a`、`b`**`` with the names x and y becomes ``**cut 2 `x` `y`**``. The verb keeps that text when its removal would change the cut number, the scope sentence, or the note of the cut.
+- The rest of the record does not change: the frontmatter (`status`, `hold`, and `promoted_to` included), the Context, the rounds, and the other lines of the conclusion. The verb writes no change metadata, so no change gets the flag for a refresh. Do not conclude the discussion again to change a name: a new conclusion gives the flag to every change in progress that the discussion spun out.
+- The names do not have to be in `promoted_to` yet. You can set the list first and create the changes one by one: `speclink plan` lists the names that are not spun out yet.
+- A write prints two lines: `✓ Set cut 3 of discussion talk-a: b, c, d` and `  Was: name-a`. When the bold had no names, the second line is `  Was: (none)`. When the bold has the same names in the same order already, the verb writes nothing and prints one line: `✓ cut 3 of discussion talk-a already lists: b, c, d`. The output does not change with the `locale`.
+- `--json` prints `{"slug":"talk-a","cut":"cut 3","changes":["b","c","d"],"previousChanges":["name-a"],"unpromoted":["c","d"],"changed":true}`. `cut` is the cut number as the conclusion writes it. `previousChanges` has the names that were in the bold (empty when there were none). `unpromoted` has the names of `changes` that are not in `promoted_to`. `changed` tells if the verb wrote the record.
+- The verb refuses, writes nothing, and ends non-zero in these cases: a change name is not kebab-case; the discussion does not exist; the discussion is archived (the message points at `speclink discuss restore <slug>`); the conclusion has no cut with that number (the message lists the cuts that it has); two cuts have that number; the line of the cut occurs more than one time in the conclusion (a copy in a fenced block or in an HTML comment counts); the item of the cut is not a top-level `- ` line that the verb can change in place (for example, the cut is on the `**Decision**:` line, or the line has an HTML comment in it). The message goes to stderr.
+- The hook gets the command name `discuss-set-cut`, with `slug`, `cut`, and `changes` in `params`. The event after a write is `discussion-cut-set`, with `slug` and `cut` in its payload.
+- With an older Server that does not have this endpoint, the verb ends non-zero, and the message says that the Server does not support the verb.
+
 ### `speclink change landed <change>`
 
 It reports the commit that the code of the change landed on.
@@ -713,6 +727,7 @@ In a host that embeds the engine, each route that reads or writes the documents 
 | POST | `/discussions/{slug}/conclude` | editor | Write the conclusion (`speclink discuss conclude`) |
 | POST | `/discussions/{slug}/archive` | editor | Archive the discussion (`speclink discuss archive`) |
 | POST | `/discussions/{slug}/restore` | editor | Bring an archived discussion back as a live record (`speclink discuss restore`) |
+| POST | `/discussions/{slug}/set-cut` | editor | Write the change names of one cut of the conclusion (`speclink discuss set-cut`) |
 | POST | `/discussions/{slug}/promote` | editor | Turn the discussion into a change (`speclink discuss promote`) |
 | POST | `/discussions/{slug}/link` | editor | Link an existing change to the discussion (`speclink discuss link`) |
 | POST | `/discussions/{slug}/seal` | editor | Mark the discussion as promoted after its content lands (`speclink discuss seal`) |
@@ -797,7 +812,7 @@ The kind of the event decides `scope` and `resourceId`. A host that pushes event
 | `change-created`, `artifact-created`, `task-completed`, `task-uncompleted`, `task-moved`, `change-claimed`, `change-claim-released`, `change-marked-in-progress`, `change-in-progress-removed`, `change-depends-changed`, `change-schema-changed`, `change-ranked`, `change-fields-changed`, `change-landed`, `change-discarded`, `change-provenance-changed` | `change` | The change name |
 | `review-round-added`, `review-stamped`, `review-discarded`, `verify-round-added`, `verify-stamped`, `verify-discarded` | `change` | The change name |
 | `change-archived` | `spec` | The change name |
-| `discussion-created`, `discussion-context-set`, `discussion-round-added`, `discussion-concluded`, `discussion-promoted`, `discussion-linked`, `discussion-sealed`, `discussion-unlinked`, `discussion-archived`, `discussion-restored`, `discussion-fields-changed`, `discussion-discarded` | `discussion` | The discussion slug |
+| `discussion-created`, `discussion-context-set`, `discussion-round-added`, `discussion-concluded`, `discussion-promoted`, `discussion-linked`, `discussion-sealed`, `discussion-unlinked`, `discussion-archived`, `discussion-restored`, `discussion-cut-set`, `discussion-fields-changed`, `discussion-discarded` | `discussion` | The discussion slug |
 | All others (for example `scope-imported` of an import, `board-order-updated` of a board order write, `language-replaced` of a write of the shared vocabulary document, and `workflow-config-changed` of a workflow-config write) | `unknown` | An empty string |
 
 - The six events of the review station and the verify station belong to the change: a new round, a stamp, and a discarded ticket. `resourceId` is the change name. A client that reads the change again gets the new station state.
@@ -917,6 +932,7 @@ If-Match: 2
 | `POST /discussions/{slug}/seal` | `{"change":"add-auth"}` | `{"slug":"auth-scope","change":"add-auth"}` |
 | `POST /discussions/{slug}/archive` | None | `{"archivedTo":"discussions/archive/<file name>"}` |
 | `POST /discussions/{slug}/restore` | None | `{"slug":"board-search-bar","restoredFrom":"2026-11-10-board-search-bar.md"}` |
+| `POST /discussions/{slug}/set-cut` | `{"cut":"cut 3","changes":["b","c"]}` | `{"slug":"talk-a","cut":"cut 3","changes":["b","c"],"previousChanges":["name-a"],"unpromoted":["c"],"changed":true}` |
 | `DELETE /discussions/{slug}?force=true` | None | `{"slug":"board-search-bar"}` |
 
 - `POST /discussions`: `slug` is optional; without it, the Server makes one from `topic`. A slug uses lowercase letters and digits with single hyphens. A bad slug gives 400 `invalid_argument`. The optional `kind` accepts only `improve` today. The optional `fields` holds the free fields that the discussion starts with.
@@ -924,6 +940,7 @@ If-Match: 2
 - `promote`: `name` is optional. The optional `fields` holds the free fields that the new change starts with. `promote` and `seal` accept an optional `last: true`. It marks the final change that the conclusion plans, and it clears the hold flag of the record.
 - `seal`: first link the change to the discussion with `link`. Without the link, the Server answers 409 `refused`.
 - `POST /discussions/{slug}/restore`: brings back the newest archived record of the slug, with its content unchanged. `restoredFrom` is the file name that the record had in the archive. When the slug has a live record, the Server answers 409 `refused`. When the slug has no archived record, the Server answers 404 `not_found`.
+- `POST /discussions/{slug}/set-cut`: `cut` is the cut number, and `changes` has one or more names. The response has the same six keys as `speclink discuss set-cut --json`. An empty `changes` or a name that is not kebab-case gives 400 `invalid_argument`. When the discussion does not exist or the conclusion has no cut with that number, the Server answers 404 `not_found`. When the discussion is archived, two cuts have that number, or the line of the cut cannot be changed in place, the Server answers 409 `refused`. When the names are the same as in the bold, the Server answers 200 with `changed: false`, writes nothing, and sends no event. After a write, `GET /discussions/{slug}` gives the new names in `content` and `cuts`.
 - `DELETE /discussions/{slug}`: `force` is `false` by default. A discussion with rounds needs `force=true`; without it, the Server answers 409 `refused`. The Server does not delete an archived discussion; it also answers 409 `refused`.
 
 ### Project data

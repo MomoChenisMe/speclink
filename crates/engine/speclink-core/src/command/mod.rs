@@ -331,6 +331,9 @@ pub enum DomainEvent {
     DiscussionArchived { slug: String, occurred_at: chrono::DateTime<chrono::Utc> },
     /// An archived discussion is live again.
     DiscussionRestored { slug: String, occurred_at: chrono::DateTime<chrono::Utc> },
+    /// `discuss set-cut` rewrote the change names of the conclusion's `cut`
+    /// (the number as the conclusion writes it).
+    DiscussionCutSet { slug: String, cut: String, occurred_at: chrono::DateTime<chrono::Utc> },
     /// The LANGUAGE document was written. It carries no content and no subject:
     /// a project has one such document.
     LanguageReplaced { occurred_at: chrono::DateTime<chrono::Utc> },
@@ -380,6 +383,7 @@ impl DomainEvent {
             DomainEvent::DiscussionFieldsChanged { .. } => "discussion-fields-changed",
             DomainEvent::DiscussionArchived { .. } => "discussion-archived",
             DomainEvent::DiscussionRestored { .. } => "discussion-restored",
+            DomainEvent::DiscussionCutSet { .. } => "discussion-cut-set",
             DomainEvent::LanguageReplaced { .. } => "language-replaced",
             DomainEvent::WorkflowConfigChanged { .. } => "workflow-config-changed",
             DomainEvent::DiscussionDiscarded { .. } => "discussion-discarded",
@@ -604,6 +608,9 @@ pub enum Command {
     /// `discuss restore <slug>` — the newest archived record of the slug
     /// becomes the live one again.
     DiscussRestore { slug: String },
+    /// `discuss set-cut <slug> <cut> <change>...` — the change names in the
+    /// bold of one cut of the conclusion become `changes`.
+    DiscussSetCut { slug: String, cut: String, changes: Vec<String> },
     /// `discuss discard <slug> [--force]`
     DiscussDiscard { slug: String, force: bool },
     /// `discuss field set <slug> <key>=<value>...` and `discuss field unset
@@ -959,6 +966,22 @@ pub struct DiscussRestoreOutcome {
     pub restored_from: String,
 }
 
+/// `discuss set-cut` outcome.
+#[derive(Debug)]
+pub struct DiscussSetCutOutcome {
+    pub slug: String,
+    /// The cut's number as the conclusion writes it, not as the caller gave it.
+    pub cut: String,
+    /// The new list, first of each repeated name kept.
+    pub changes: Vec<String>,
+    /// The change names in the cut's bold before the call; empty when the bold had none.
+    pub previous_changes: Vec<String>,
+    /// The names of `changes` not in `promoted_to`, in `changes` order.
+    pub unpromoted: Vec<String>,
+    /// Whether the record was written: false when `changes` is the bold's list already.
+    pub changed: bool,
+}
+
 /// `language replace` outcome.
 #[derive(Debug)]
 pub struct LanguageReplaceOutcome {
@@ -1044,6 +1067,7 @@ pub enum CommandOutcome {
     DiscussSeal(DiscussBindOutcome),
     DiscussArchive(DiscussArchiveOutcome),
     DiscussRestore(DiscussRestoreOutcome),
+    DiscussSetCut(DiscussSetCutOutcome),
     DiscussDiscard(DiscussSubjectOutcome),
     DiscussFieldsEdit(FieldsOutcome),
     ReviewAddRound(ReviewRoundOutcome),
@@ -1252,6 +1276,7 @@ pub fn execute(
             }
         }
         Command::DiscussRestore { slug } => run_discuss_restore(store, slug),
+        Command::DiscussSetCut { slug, cut, changes } => run_discuss_set_cut(store, &slug, &cut, &changes),
         Command::DiscussDiscard { slug, force } => {
             crate::discuss::discard_discussion(store, &slug, force).map_err(classify)?;
             Ok(CommandOutcome::DiscussDiscard(DiscussSubjectOutcome { slug }))
@@ -1492,6 +1517,12 @@ fn events_of(outcome: &CommandOutcome) -> Vec<DomainEvent> {
         }],
         CommandOutcome::DiscussRestore(o) => vec![DomainEvent::DiscussionRestored {
             slug: o.slug.clone(),
+            occurred_at: at,
+        }],
+        CommandOutcome::DiscussSetCut(o) if !o.changed => Vec::new(),
+        CommandOutcome::DiscussSetCut(o) => vec![DomainEvent::DiscussionCutSet {
+            slug: o.slug.clone(),
+            cut: o.cut.clone(),
             occurred_at: at,
         }],
         CommandOutcome::LanguageReplace(_) => vec![DomainEvent::LanguageReplaced { occurred_at: at }],
@@ -1967,13 +1998,7 @@ fn run_language_replace(store: &dyn Store, content: &str) -> Result<CommandOutco
 ///   auto-archive rule again is archived again by the next closing step.
 /// - On the wire the route is editor-only, like every write.
 fn run_discuss_restore(store: &dyn Store, slug: String) -> Result<CommandOutcome, CommandError> {
-    let restored = crate::discuss::restore(store, &slug).map_err(|e| {
-        // The refusals of a restore are part of its contract, so they carry
-        // their own codes instead of the plain `error` other discussion writes
-        // file a `WriteRefusal` under.
-        let code = e.downcast_ref::<crate::discuss::WriteRefusal>().map_or(ErrorCode::Error, |r| r.kind.code());
-        CommandError { code, message: e.to_string(), source: Some(e) }
-    })?;
+    let restored = crate::discuss::restore(store, &slug).map_err(coded_refusal)?;
     match restored {
         Some(restored_from) => Ok(CommandOutcome::DiscussRestore(DiscussRestoreOutcome { slug, restored_from })),
         None => Err(CommandError::new(
@@ -1981,6 +2006,42 @@ fn run_discuss_restore(store: &dyn Store, slug: String) -> Result<CommandOutcome
             format!("discussion '{slug}' has no archived record to restore"),
         )),
     }
+}
+
+/// The error of a verb whose refusals are part of its contract (`discuss
+/// restore`, `discuss set-cut`): a [`crate::discuss::WriteRefusal`] carries the
+/// code of its kind, not the plain `error` the other discussion writes file it
+/// under.
+fn coded_refusal(e: anyhow::Error) -> CommandError {
+    let code = e.downcast_ref::<crate::discuss::WriteRefusal>().map_or(ErrorCode::Error, |r| r.kind.code());
+    CommandError { code, message: e.to_string(), source: Some(e) }
+}
+
+/// `discuss set-cut`: the change names of one cut of the conclusion.
+///
+/// Sharp-edges audit (discuss-set-cut 6.1):
+/// - A name is written only when it passes the change-name check (kebab-case),
+///   so it cannot carry a backtick, `**` or a line break: the rewritten line
+///   keeps its structure.
+/// - `<cut>` is only matched against the cut numbers; the record gets the
+///   number as the conclusion writes it, never the caller's text.
+/// - The slug is checked to be one name before any read, so it cannot point at
+///   another key.
+/// - The rewrite touches only the line the cut parser reports, and only when
+///   the record has that line once; a rewrite that would not parse back to the
+///   same cut with the new names is refused ([`crate::discuss::cuts::set_cut_names`]).
+/// - The length of the list and of each name is bounded by the request body
+///   limit on the wire, and by the argument list locally.
+/// - On the wire the route is editor-only and checks the revision precondition,
+///   like every discussion write.
+/// - No change's metadata is written, so no change is flagged for re-ingest.
+fn run_discuss_set_cut(
+    store: &dyn Store,
+    slug: &str,
+    cut: &str,
+    changes: &[String],
+) -> Result<CommandOutcome, CommandError> {
+    crate::discuss::set_cut(store, slug, cut, changes).map(CommandOutcome::DiscussSetCut).map_err(coded_refusal)
 }
 
 fn run_discuss_show(store: &dyn Store, slug: &str) -> Result<CommandOutcome, CommandError> {

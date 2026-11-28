@@ -5,7 +5,8 @@
 
 use super::{
     ChangeLandedOutcome, ChangeRankOutcome, CommandOutcome, DependsOutcome, DiscussArchiveOutcome, DiscussBindOutcome,
-    DiscussConcludeOutcome, DiscussPromoteOutcome, DiscussRestoreOutcome, DiscussRoundOutcome, DiscussShowOutcome,
+    DiscussConcludeOutcome, DiscussPromoteOutcome, DiscussRestoreOutcome, DiscussRoundOutcome, DiscussSetCutOutcome,
+    DiscussShowOutcome,
     DiscussSubjectOutcome, EvidenceShowOutcome, FieldsOutcome, InProgressOutcome, InProgressRemoveOutcome, InstructionsOutcome,
     LanguageReplaceOutcome, ListOutcome, NewArtifactOutcome, NewChangeOutcome, PlanReport, SchemaOutcome, ShowOutcome,
     TaskFlipOutcome, ValidateOutcome, WorkflowConfigShowOutcome, WorkflowConfigWriteOutcome,
@@ -81,6 +82,7 @@ fn variant_name(o: &CommandOutcome) -> &'static str {
         CommandOutcome::DiscussSeal(_) => "DiscussSeal",
         CommandOutcome::DiscussArchive(_) => "DiscussArchive",
         CommandOutcome::DiscussRestore(_) => "DiscussRestore",
+        CommandOutcome::DiscussSetCut(_) => "DiscussSetCut",
         CommandOutcome::DiscussDiscard(_) => "DiscussDiscard",
         CommandOutcome::DiscussFieldsEdit(_) => "DiscussFieldsEdit",
         CommandOutcome::ReviewAddRound(_) => "ReviewAddRound",
@@ -162,6 +164,7 @@ typed_outcomes! {
     DiscussBindOutcome => [DiscussLink, DiscussSeal],
     DiscussArchiveOutcome => [DiscussArchive],
     DiscussRestoreOutcome => [DiscussRestore],
+    DiscussSetCutOutcome => [DiscussSetCut],
     LanguageReplaceOutcome => [LanguageReplace],
     WorkflowConfigShowOutcome => [WorkflowConfigShow],
     WorkflowConfigWriteOutcome => [WorkflowConfigEdit, WorkflowConfigReplace],

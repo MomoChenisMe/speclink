@@ -386,6 +386,35 @@ pub struct DiscussRestoreResponse {
     pub restored_from: String,
 }
 
+/// `POST /discussions/{slug}/set-cut` request body: the cut's number as the
+/// conclusion writes it (case and spaces do not matter), and every change of
+/// the cut in order — at least one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscussSetCutRequest {
+    pub cut: String,
+    pub changes: Vec<String>,
+}
+
+/// `POST /discussions/{slug}/set-cut` response: the cut as the conclusion
+/// writes it, the new list, the list it replaced, the names of the new list
+/// not in `promoted_to`, and whether the record was written. A missing list
+/// reads as empty. `changed` is required: a client that read a missing one as
+/// false would report a write as "nothing to change".
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscussSetCutResponse {
+    pub slug: String,
+    pub cut: String,
+    #[serde(default)]
+    pub changes: Vec<String>,
+    #[serde(default)]
+    pub previous_changes: Vec<String>,
+    #[serde(default)]
+    pub unpromoted: Vec<String>,
+    pub changed: bool,
+}
+
 /// `PUT /language` request body: the whole LANGUAGE document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -672,6 +701,36 @@ mod tests {
             serde_json::json!({ "created": true })
         );
         serde_json::from_str::<LanguageReplaceResponse>("{}").expect_err("created is required");
+    }
+
+    #[test]
+    fn the_set_cut_shapes_are_camel_case_a_missing_list_reads_empty_and_changed_is_required() {
+        // server-verb-api「改寫結論一刀變更名稱的端點」的線上形狀。
+        let body: DiscussSetCutRequest = serde_json::from_str(r#"{"cut":"cut 3","changes":["b","c"]}"#).unwrap();
+        assert_eq!(body, DiscussSetCutRequest { cut: "cut 3".into(), changes: vec!["b".into(), "c".into()] });
+        serde_json::from_str::<DiscussSetCutRequest>(r#"{"changes":["b"]}"#).expect_err("cut is required");
+        let set = DiscussSetCutResponse {
+            slug: "talk-a".into(),
+            cut: "cut 3".into(),
+            changes: vec!["b".into()],
+            previous_changes: vec!["name-a".into()],
+            unpromoted: vec![],
+            changed: true,
+        };
+        assert_eq!(
+            serde_json::to_value(&set).unwrap(),
+            serde_json::json!({
+                "slug": "talk-a", "cut": "cut 3", "changes": ["b"],
+                "previousChanges": ["name-a"], "unpromoted": [], "changed": true,
+            })
+        );
+        let sparse: DiscussSetCutResponse =
+            serde_json::from_str(r#"{"slug":"talk-a","cut":"cut 3","changed":true}"#).unwrap();
+        assert!(sparse.changes.is_empty() && sparse.previous_changes.is_empty() && sparse.unpromoted.is_empty());
+        assert!(sparse.changed);
+        // 沒有 `changed` 的回應不能讀成「沒有寫入」：解析失敗。
+        serde_json::from_str::<DiscussSetCutResponse>(r#"{"slug":"talk-a","cut":"cut 3","changes":["b"]}"#)
+            .expect_err("changed is required");
     }
 
     // --- free fields (host-free-fields; client-protocol「自由欄位的線上欄位與請求」) ---

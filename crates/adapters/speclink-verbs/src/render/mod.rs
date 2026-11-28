@@ -329,6 +329,7 @@ fn render_with(
         O::DiscussSeal(o) => discuss::bind(discuss::DiscussBind::Seal, &o.slug, &o.change, options),
         O::DiscussArchive(o) => discuss::archived(o, options),
         O::DiscussRestore(o) => discuss::restored(o, options),
+        O::DiscussSetCut(o) => discuss::cut_set(o, options),
         O::DiscussDiscard(o) => discuss::discard(&o.slug, options),
         O::DiscussFieldsEdit(o) => fields::edited(fields::FieldKind::Discussion, o, options),
         O::ReviewAddRound(o) => {
@@ -455,9 +456,10 @@ mod tests {
             CommandOutcome::ClaimRelease(_) => 50,
             CommandOutcome::LanguageReplace(_) => 51,
             CommandOutcome::DiscussRestore(_) => 52,
+            CommandOutcome::DiscussSetCut(_) => 53,
         }
     }
-    const RESULT_TYPES: usize = 53;
+    const RESULT_TYPES: usize = 54;
 
     fn s(text: &str) -> String {
         text.to_string()
@@ -873,6 +875,19 @@ mod tests {
                 O::DiscussRestore(cmd::DiscussRestoreOutcome { slug: s("t"), restored_from: s("2026-01-01-t.md") }),
                 true,
                 "✓ Restored discussion: t\n  From: 2026-01-01-t.md\n",
+            ),
+            (
+                &["discuss", "set-cut", "t", "cut 1", "c"],
+                O::DiscussSetCut(cmd::DiscussSetCutOutcome {
+                    slug: s("t"),
+                    cut: s("cut 1"),
+                    changes: vec![s("c")],
+                    previous_changes: vec![],
+                    unpromoted: vec![s("c")],
+                    changed: true,
+                }),
+                true,
+                "✓ Set cut 1 of discussion t: c\n  Was: (none)\n",
             ),
         ]
     }

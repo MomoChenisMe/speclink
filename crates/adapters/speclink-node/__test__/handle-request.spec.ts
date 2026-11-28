@@ -179,7 +179,8 @@ describe('host.handleRequest', () => {
 
   // node-sdk「只放行舊名稱的掛鉤擋下新的讀取」
   it('lets a hook that allows only the 57 names from before refuse the search with its reason', async () => {
-    const added = ['get-board-order', 'workspace-search', 'context-snapshot', 'spec-drift']
+    // The four names that upgrade added, and the names added after it.
+    const added = ['get-board-order', 'workspace-search', 'context-snapshot', 'spec-drift', 'discuss-set-cut']
     const before = new Set(commandNames.filter((name) => !added.includes(name)))
     expect(before.size).toBe(57)
     const port = memoryPort()

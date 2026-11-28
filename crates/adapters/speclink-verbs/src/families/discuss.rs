@@ -66,6 +66,18 @@ pub enum DiscussCommands {
     Archive { slug: String, #[arg(long)] json: bool },
     /// Restore an archived discussion to the live set (the newest archived record of the slug)
     Restore { slug: String, #[arg(long)] json: bool },
+    /// Set the change names of one cut of the conclusion (they replace the names in the cut's bold)
+    #[command(name = "set-cut")]
+    SetCut {
+        slug: String,
+        /// The cut's number as the conclusion writes it ("cut 3"); case and spaces do not matter
+        cut: String,
+        /// Every change of the cut, in order
+        #[arg(required = true, value_name = "CHANGE")]
+        changes: Vec<String>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Discard a live discussion (delete the file; --force required once rounds exist)
     Discard {
         slug: String,
@@ -124,6 +136,7 @@ impl DiscussArgs {
             DiscussCommands::Conclude { .. } => "discuss conclude",
             DiscussCommands::Archive { .. } => "discuss archive",
             DiscussCommands::Restore { .. } => "discuss restore",
+            DiscussCommands::SetCut { .. } => "discuss set-cut",
             DiscussCommands::Discard { .. } => "discuss discard",
             DiscussCommands::Promote { .. } => "discuss promote",
             DiscussCommands::Link { .. } => "discuss link",
@@ -144,6 +157,7 @@ impl DiscussArgs {
             | DiscussCommands::Search { .. }
             | DiscussCommands::Archive { .. }
             | DiscussCommands::Restore { .. }
+            | DiscussCommands::SetCut { .. }
             | DiscussCommands::Discard { .. }
             | DiscussCommands::Promote { .. }
             | DiscussCommands::Link { .. }
@@ -182,6 +196,9 @@ impl ToCommand for DiscussArgs {
             },
             DiscussCommands::Archive { slug, .. } => Command::DiscussArchive { slug: slug.clone() },
             DiscussCommands::Restore { slug, .. } => Command::DiscussRestore { slug: slug.clone() },
+            DiscussCommands::SetCut { slug, cut, changes, .. } => {
+                Command::DiscussSetCut { slug: slug.clone(), cut: cut.clone(), changes: changes.clone() }
+            }
             DiscussCommands::Discard { slug, force, .. } => {
                 Command::DiscussDiscard { slug: slug.clone(), force: *force }
             }
@@ -274,6 +291,11 @@ mod tests {
                 &["discuss", "seal", "topic", "add-x", "--last"],
                 VerbInputs::default(),
                 Command::DiscussSeal { slug: "topic".into(), change: "add-x".into(), last: true },
+            ),
+            (
+                &["discuss", "set-cut", "topic", "cut 3", "add-x", "add-y"],
+                VerbInputs::default(),
+                Command::DiscussSetCut { slug: "topic".into(), cut: "cut 3".into(), changes: vec!["add-x".into(), "add-y".into()] },
             ),
         ];
         for (argv, inputs, want) in cases {

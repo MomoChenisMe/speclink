@@ -21,6 +21,9 @@ pub mod door;
 
 pub const ACTOR: &str = "Alice <alice@example.com>";
 
+/// Discussion talk-a, spun out to b; its conclusion's cut 3 names `name-a`.
+pub const CUT_TALK: &str = "---\nslug: talk-a\nstatus: promoted\npromoted_to: b\ncreated: 2026-11-10\n---\n\n# Discussion: talk\n\n## Context\n\nx\n\n## Rounds\n\n## Conclusion\n\n**Decision**: 分刀。\n\n- **cut 1 `a`**: 第一刀\n- **cut 3 `name-a`**: 第三刀\n";
+
 pub fn scope() -> ScopeId {
     ScopeId::new("default/main").unwrap()
 }
@@ -301,6 +304,7 @@ pub fn every_command() -> Vec<Command> {
             | Command::DiscussSeal { .. }
             | Command::DiscussArchive { .. }
             | Command::DiscussRestore { .. }
+            | Command::DiscussSetCut { .. }
             | Command::LanguageReplace { .. }
             | Command::DiscussDiscard { .. }
             | Command::ReviewAddRound { .. }
@@ -380,6 +384,7 @@ pub fn every_command() -> Vec<Command> {
         Command::DiscussSeal { slug: s("talk"), change: s("demo"), last: false },
         Command::DiscussArchive { slug: s("talk") },
         Command::DiscussRestore { slug: s("talk") },
+        Command::DiscussSetCut { slug: s("talk"), cut: s("cut 1"), changes: vec![s("demo")] },
         Command::LanguageReplace { content: s("# Language\n") },
         Command::DiscussDiscard { slug: s("talk"), force: false },
         Command::ReviewAddRound { change: s("demo"), content: s("round") },

@@ -178,8 +178,8 @@ describe('createEngine input checks', () => {
 describe('commandNames', () => {
   it('lists each command name once, the host kit’s seven included', () => {
     expect(Array.isArray(commandNames)).toBe(true)
-    expect(commandNames).toHaveLength(61)
-    expect(new Set(commandNames).size).toBe(61)
+    expect(commandNames).toHaveLength(62)
+    expect(new Set(commandNames).size).toBe(62)
     for (const name of commandNames) expect(typeof name).toBe('string')
     for (const name of [
       'new-change',
@@ -258,8 +258,8 @@ describe('commandNames', () => {
 describe('eventNames', () => {
   it('lists each event name once, the host kit’s two included, and cannot be changed', () => {
     expect(Array.isArray(eventNames)).toBe(true)
-    expect(eventNames).toHaveLength(39)
-    expect(new Set(eventNames).size).toBe(39)
+    expect(eventNames).toHaveLength(40)
+    expect(new Set(eventNames).size).toBe(40)
     for (const name of eventNames) expect(typeof name).toBe('string')
     for (const name of [
       'change-created',

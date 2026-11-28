@@ -97,6 +97,7 @@ pub(crate) static ROUTES: &[Route] = &[
     route(Post, "/discussions/{slug}/conclude", routes::conclude_discussion),
     route(Post, "/discussions/{slug}/archive", routes::archive_discussion),
     route(Post, "/discussions/{slug}/restore", routes::restore_discussion),
+    route(Post, "/discussions/{slug}/set-cut", routes::set_discussion_cut),
     route(Post, "/discussions/{slug}/promote", routes::promote_discussion),
     route(Get, "/plan", routes::plan),
     route(Get, "/trace/{capability}", routes::trace),

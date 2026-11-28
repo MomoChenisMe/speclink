@@ -2938,6 +2938,115 @@ fn the_archived_refusals_point_at_discuss_restore() {
     assert_eq!(store.archived_discussions.borrow().get("demo-topic").map(String::as_str), Some(ARCHIVED_DEMO));
 }
 
+// --- discuss set-cut（discuss-set-cut D1、D3）---
+
+/// 討論 talk-a：已轉出到 b，結論有 cut 1 與 cut 3。
+const SET_CUT_DEMO: &str = "---\nslug: talk-a\nstatus: promoted\npromoted_to: b\ncreated: 2026-11-10\n---\n\n# Discussion: talk\n\n## Context\n\n背景\n\n## Rounds\n\n## Conclusion\n\n**Decision**: 分刀。\n\n- **cut 1 `a`**: 一\n- **cut 3 `name-a`**: 第三刀\n";
+
+fn set_cut(
+    store: &TestStore,
+    slug: &str,
+    cut: &str,
+    changes: &[&str],
+) -> Result<(CommandOutcome, Vec<DomainEvent>), CommandError> {
+    let changes = changes.iter().map(|c| c.to_string()).collect();
+    execute(store, &ExecutionContext::default(), Command::DiscussSetCut { slug: slug.into(), cut: cut.into(), changes })
+}
+
+#[test]
+fn discuss_set_cut_reports_the_cut_and_emits_one_event() {
+    // discussion-docs「以 set-cut 動詞改寫結論一刀的變更名稱」：先宣告名單再逐一建立。
+    let store = TestStore::with_live_discussion("talk-a", SET_CUT_DEMO);
+
+    let (outcome, events) = set_cut(&store, "talk-a", "cut3", &["b", "c", "d"]).expect("the cut is set");
+
+    match outcome {
+        CommandOutcome::DiscussSetCut(o) => {
+            assert_eq!(o.slug, "talk-a");
+            assert_eq!(o.cut, "cut 3", "the number as the conclusion writes it");
+            assert_eq!(o.changes, ["b", "c", "d"]);
+            assert_eq!(o.previous_changes, ["name-a"]);
+            assert_eq!(o.unpromoted, ["c", "d"]);
+            assert!(o.changed);
+        }
+        other => panic!("unexpected outcome {other:?}"),
+    }
+    assert_eq!(kinds(&events), ["discussion-cut-set"]);
+    assert!(matches!(&events[0], DomainEvent::DiscussionCutSet { slug, cut, .. } if slug == "talk-a" && cut == "cut 3"));
+    assert_eq!(store.discussion("talk-a"), SET_CUT_DEMO.replace("**cut 3 `name-a`**", "**cut 3 `b` `c` `d`**"));
+    assert_eq!(*store.discussion_writes.borrow(), 1);
+    assert_eq!(*store.meta_writes.borrow(), 0, "no change metadata is written");
+}
+
+#[test]
+fn discuss_set_cut_with_the_same_list_writes_and_emits_nothing() {
+    let store = TestStore::with_live_discussion("talk-a", SET_CUT_DEMO);
+
+    let (outcome, events) = set_cut(&store, "talk-a", "cut 3", &["name-a"]).expect("nothing to change is a success");
+
+    match outcome {
+        CommandOutcome::DiscussSetCut(o) => {
+            assert!(!o.changed);
+            assert_eq!(o.changes, ["name-a"]);
+            assert_eq!(o.previous_changes, ["name-a"]);
+        }
+        other => panic!("unexpected outcome {other:?}"),
+    }
+    assert!(events.is_empty(), "no event when nothing was written");
+    assert_eq!(*store.discussion_writes.borrow(), 0, "zero writes");
+    assert_eq!(store.discussion("talk-a"), SET_CUT_DEMO);
+}
+
+#[test]
+fn discuss_set_cut_refusals_carry_their_own_codes() {
+    // D3：每一種拒絕各自的代碼，全部零寫入。
+    let store = TestStore::with_live_discussion("talk-a", SET_CUT_DEMO);
+    let mut live = store.discussions.borrow_mut();
+    live.insert("open-talk".into(), SET_CUT_DEMO.replace("**Decision**: 分刀。\n\n- **cut 1 `a`**: 一\n- **cut 3 `name-a`**: 第三刀\n", "<!-- Written by `speclink discuss conclude` -->\n"));
+    live.insert("no-cut".into(), SET_CUT_DEMO.replace("- **cut 1 `a`**: 一\n- **cut 3 `name-a`**: 第三刀\n", "- 一般細節\n"));
+    live.insert("twin".into(), SET_CUT_DEMO.replace("cut 1 `a`", "Cut 3 `a`"));
+    live.insert("copy".into(), format!("{SET_CUT_DEMO}\n**Rationale**: 理由。\n\n- **cut 3 `name-a`**: 第三刀\n"));
+    live.insert("label-cut".into(), SET_CUT_DEMO.replace("**Decision**: 分刀。\n\n- **cut 1 `a`**: 一\n", "**Decision**: - **cut 1 `a`**: 一\n"));
+    drop(live);
+    store.archived_discussions.borrow_mut().insert("old-talk".into(), SET_CUT_DEMO.replace("talk-a", "old-talk"));
+    let before = store.discussions.borrow().clone();
+    let rows: &[(&str, &str, &[&str], ErrorCode, &str)] = &[
+        ("a/b", "cut 3", &["b"], ErrorCode::InvalidArgv, "one name"),
+        ("..", "cut 3", &["b"], ErrorCode::InvalidArgv, "one name"),
+        ("talk-a", "cut 3", &["Add X"], ErrorCode::InvalidArgv, "Add X"),
+        ("talk-a", "cut 3", &[], ErrorCode::InvalidArgv, "no change name"),
+        ("ghost", "cut 3", &["b"], ErrorCode::NotFound, "discussion 'ghost' not found"),
+        (
+            "old-talk",
+            "cut 1",
+            &["b"],
+            ErrorCode::Refused,
+            "discussion 'old-talk' is archived — run `speclink discuss restore old-talk` to change its cuts",
+        ),
+        ("open-talk", "cut 1", &["b"], ErrorCode::NotFound, "no cuts"),
+        ("no-cut", "cut 1", &["b"], ErrorCode::NotFound, "no cuts"),
+        ("talk-a", "cut 9", &["b"], ErrorCode::NotFound, "its cuts: cut 1, cut 3"),
+        ("twin", "cut 3", &["b"], ErrorCode::Refused, "more than one cut numbered"),
+        // 同一行在結論裡出現兩次、刀不在 `- ` 起頭的一行：都是 refused，訊息各說各的原因。
+        ("copy", "cut 3", &["b"], ErrorCode::Refused, "appears more than once"),
+        ("label-cut", "cut 1", &["b"], ErrorCode::Refused, "cannot be rewritten in place"),
+    ];
+    for (slug, cut, changes, code, needle) in rows {
+        let err = set_cut(&store, slug, cut, changes).expect_err("refused");
+        assert_eq!(err.code, *code, "{slug} {cut} {changes:?}: {}", err.message);
+        assert!(err.message.contains(needle), "{slug} {cut} {changes:?}: {}", err.message);
+    }
+    assert_eq!(*store.discussion_writes.borrow(), 0, "zero writes");
+    assert_eq!(*store.discussions.borrow(), before);
+}
+
+#[test]
+fn discuss_set_cut_shows_a_hook_its_three_params() {
+    let cmd = Command::DiscussSetCut { slug: "talk-a".into(), cut: "cut 3".into(), changes: vec!["b".into(), "c".into()] };
+    assert_eq!(cmd.name(), "discuss-set-cut");
+    assert_eq!(cmd.params(), serde_json::json!({ "slug": "talk-a", "cut": "cut 3", "changes": ["b", "c"] }));
+}
+
 #[test]
 fn discuss_discard_reports_discussion_discarded() {
     let store = TestStore::with_live_discussion(
@@ -3341,6 +3450,7 @@ fn event_kind_table_matches_the_spec_coverage_table() {
         ),
         (DomainEvent::DiscussionArchived { slug: s("d"), occurred_at: at }, "discussion-archived"),
         (DomainEvent::DiscussionRestored { slug: s("d"), occurred_at: at }, "discussion-restored"),
+        (DomainEvent::DiscussionCutSet { slug: s("d"), cut: s("cut 1"), occurred_at: at }, "discussion-cut-set"),
         (DomainEvent::LanguageReplaced { occurred_at: at }, "language-replaced"),
         (DomainEvent::WorkflowConfigChanged { keys: vec![s("tdd")], occurred_at: at }, "workflow-config-changed"),
         (
@@ -3364,7 +3474,7 @@ fn event_kind_table_matches_the_spec_coverage_table() {
             "change-landed",
         ),
     ];
-    assert_eq!(table.len(), 37, "the coverage table has all 37 event kinds");
+    assert_eq!(table.len(), 38, "the coverage table has all 38 event kinds");
     for (event, kind) in &table {
         assert_eq!(event.kind(), *kind, "for {event:?}");
     }
@@ -3429,6 +3539,7 @@ fn command_inputs_carry_no_actor_or_policy_fields() {
         Command::DiscussSeal { slug: _, change: _, last: _ } => {}
         Command::DiscussArchive { slug: _ } => {}
         Command::DiscussRestore { slug: _ } => {}
+        Command::DiscussSetCut { slug: _, cut: _, changes: _ } => {}
         Command::DiscussDiscard { slug: _, force: _ } => {}
         Command::ReviewAddRound { change: _, content: _ } => {}
         Command::ReviewShow { change: _ } => {}

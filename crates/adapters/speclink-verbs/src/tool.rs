@@ -366,6 +366,20 @@ mod tests {
     }
 
     #[test]
+    fn discuss_set_cut_is_listed() {
+        // discuss-set-cut D4：清單由同一份定義產生，自動帶出新動詞。
+        assert!(leaves().contains("discuss set-cut"));
+        assert!(listed().contains("discuss set-cut"));
+        let description = tool_definition().description;
+        let line = description.lines().find(|l| l.starts_with("- discuss set-cut ")).expect("a line for discuss set-cut");
+        assert!(line.contains("<SLUG> <CUT> <CHANGE>..."), "{line}");
+        assert_eq!(
+            minimal_argv("discuss set-cut"),
+            Some(vec!["discuss".into(), "set-cut".into(), "demo".into(), "demo".into(), "demo".into()])
+        );
+    }
+
+    #[test]
     fn the_stamps_show_their_stdin_flag() {
         let description = tool_definition().description;
         let stamps: Vec<&str> = description.lines().filter(|l| l.contains(" stamp ")).collect();

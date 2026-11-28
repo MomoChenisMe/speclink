@@ -200,6 +200,15 @@ fn rows() -> Vec<Row> {
         row("discuss archive", Command::DiscussArchive { slug: s("talk") }),
         row("discuss restore", Command::DiscussRestore { slug: s("old") })
             .seed(&[("archive/discussions/2026-11-01-old.md", record("old", "concluded", None, true).as_str())]),
+        row(
+            "discuss set-cut",
+            Command::DiscussSetCut { slug: s("cuts"), cut: s("cut 1"), changes: vec![s("add-b"), s("add-c")] },
+        )
+        .seed(&[(
+            "discussions/cuts.md",
+            "---\nslug: cuts\nstatus: concluded\ncreated: 2026-11-01\n---\n\n## Context\n\nx\n\n## Rounds\n\n\
+             ## Conclusion\n\n**Decision**: 分刀。\n\n- **cut 1 `add-a`**: 一\n",
+        )]),
         row("discuss discard", Command::DiscussDiscard { slug: s("talk"), force: false }),
         row("language replace", Command::LanguageReplace { content: s("# Language\n") }),
         row("review add-round", Command::ReviewAddRound { change: s("demo"), content: s(SCOPE) }),

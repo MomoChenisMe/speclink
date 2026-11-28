@@ -434,5 +434,16 @@
     "params": {
       "slug": "topic"
     }
+  },
+  {
+    "name": "discuss-set-cut",
+    "params": {
+      "changes": [
+        "add-b",
+        "add-c"
+      ],
+      "cut": "cut 3",
+      "slug": "topic"
+    }
   }
 ]
