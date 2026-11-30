@@ -1,6 +1,21 @@
 # Changelog
 **English** · [繁體中文](CHANGELOG.zh-TW.md)
 
+## 0.21.0 (2026-11-30)
+
+### New features
+
+- `speclink list --specs --json --detail` now gives each spec its Purpose excerpt, its requirement count, and the change that last changed it, with the date. These values come from the spec text, so an import or a copy keeps them. Speclink Desktop remote projects show the Purpose excerpt on each spec row.
+- `speclink list --archived --json` now gives each archived change the first line of its proposal's Why, so you can recognize a change by more than its name. The value is the same before and after the archive. Speclink Desktop remote projects show this line on archived cards.
+- The new `speclink discuss set-cut <slug> <cut> <change>...` verb changes the change names of one cut in a discussion's conclusion. Use it when a cut becomes several changes or gets a new name: `speclink plan` and Speclink Desktop then stop listing the cut as not promoted, and you do not have to conclude again. It changes only that line, and the propose skill runs it when the names do not match before it creates a change from a discussion.
+- Review and verify stamps now record how many findings that are not SUGGESTION the last round leaves, and which files no longer exist at the stamp. `speclink show --json` and `speclink list --json --detail` show these facts and the stamp time to the second. A stamp now records a commit only when every file in its scope matches HEAD, so a host no longer takes an unmerged change as merged.
+- `speclink show <change> --json` now always gives the task counts, and it also reads an archived change, with the archived name, the archive time, who archived it, and the result of each quality station. The new `GET /archived/{name}` route gives the same data, and the CLI uses it for remote projects.
+- In the Node SDK, a `beforeCommand` hook that allows an archive can now return `fields`. Speclink writes them into the change in the same write as the archive time, so a host can record why it allowed the archive and read it back from the archived list. When the fields are wrong, or the change cannot take them, the archive stops and Speclink writes nothing.
+
+### Improvements
+
+- `speclink status --change <change> --json` now marks each artifact with `required`, and the archive skill asks only about required artifacts that are not done. When the archive is refused, the skill quotes the full message, does what it says, and asks you before it uses a flag. When the specs are not in the checkout, the skill leaves out the worktree and bulk archive sections.
+
 ## 0.20.0 (2026-11-26)
 
 ### New features

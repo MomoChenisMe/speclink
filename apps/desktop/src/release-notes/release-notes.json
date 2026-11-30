@@ -1,5 +1,49 @@
 [
   {
+    "version": "0.21.0",
+    "date": "2026-11-30",
+    "sections": [
+      {
+        "kind": "features",
+        "items": [
+          {
+            "en": "`speclink list --specs --json --detail` now gives each spec its Purpose excerpt, its requirement count, and the change that last changed it, with the date. These values come from the spec text, so an import or a copy keeps them. Speclink Desktop remote projects show the Purpose excerpt on each spec row.",
+            "zh-TW": "`speclink list --specs --json --detail` 的每一份正式規格多了目的摘要、需求數，以及最後一次改它的變更與日期，這些值取自規格內文，匯入或複製之後不變；Speclink Desktop 遠端專案的規格列也顯示目的摘要。"
+          },
+          {
+            "en": "`speclink list --archived --json` now gives each archived change the first line of its proposal's Why, so you can recognize a change by more than its name. The value is the same before and after the archive. Speclink Desktop remote projects show this line on archived cards.",
+            "zh-TW": "`speclink list --archived --json` 的每一個已封存變更多了提案 Why 的第一行，不必只靠名稱認變更，封存前後的值相同；Speclink Desktop 遠端專案的已封存卡片也顯示這一行。"
+          },
+          {
+            "en": "The new `speclink discuss set-cut <slug> <cut> <change>...` verb changes the change names of one cut in a discussion's conclusion. Use it when a cut becomes several changes or gets a new name: `speclink plan` and Speclink Desktop then stop listing the cut as not promoted, and you do not have to conclude again. It changes only that line, and the propose skill runs it when the names do not match before it creates a change from a discussion.",
+            "zh-TW": "新增 `speclink discuss set-cut <slug> <cut> <change>...`：一刀在提案時拆成幾個變更或改了名稱時，用它改寫結論裡那一刀的變更名稱，`speclink plan` 與 Speclink Desktop 就不再把它列為尚未轉出，也不必重新下結論；它只改那一行，propose 技能從討論建立變更前發現名稱對不上時也會先執行它。"
+          },
+          {
+            "en": "Review and verify stamps now record how many findings that are not SUGGESTION the last round leaves, and which files no longer exist at the stamp. `speclink show --json` and `speclink list --json --detail` show these facts and the stamp time to the second. A stamp now records a commit only when every file in its scope matches HEAD, so a host no longer takes an unmerged change as merged.",
+            "zh-TW": "審查與驗證的章會記下最後一輪留下幾條不是 SUGGESTION 的發現，以及蓋章時已不在的檔，`speclink show --json` 與 `speclink list --json --detail` 也帶出這些資料與精確到秒的蓋章時間；章只在範圍內每個檔都和 HEAD 的內容相同時才記下 commit，宿主不會再把還沒合併的變更當成已合併。"
+          },
+          {
+            "en": "`speclink show <change> --json` now always gives the task counts, and it also reads an archived change, with the archived name, the archive time, who archived it, and the result of each quality station. The new `GET /archived/{name}` route gives the same data, and the CLI uses it for remote projects.",
+            "zh-TW": "`speclink show <change> --json` 一律帶出任務數，也讀得到已封存的變更，輸出另有封存名稱、封存時間、封存者與各品質關卡的結局；新路由 `GET /archived/{name}` 提供同樣的資料，連到遠端專案的 CLI 也用它。"
+          },
+          {
+            "en": "In the Node SDK, a `beforeCommand` hook that allows an archive can now return `fields`. Speclink writes them into the change in the same write as the archive time, so a host can record why it allowed the archive and read it back from the archived list. When the fields are wrong, or the change cannot take them, the archive stops and Speclink writes nothing.",
+            "zh-TW": "Node SDK 的 `beforeCommand` 掛鉤放行封存時可以回傳 `fields`，Speclink 把它們和封存時間同一次寫進變更，宿主因此能記下放行的依據，之後從已封存清單讀回來；欄位本身寫錯，或變更容不下這些欄位時，封存會停下來，什麼都不寫入。"
+          }
+        ]
+      },
+      {
+        "kind": "improvements",
+        "items": [
+          {
+            "en": "`speclink status --change <change> --json` now marks each artifact with `required`, and the archive skill asks only about required artifacts that are not done. When the archive is refused, the skill quotes the full message, does what it says, and asks you before it uses a flag. When the specs are not in the checkout, the skill leaves out the worktree and bulk archive sections.",
+            "zh-TW": "`speclink status --change <change> --json` 的每份文件多了 `required`，archive 技能只對還沒完成的必要文件提醒；封存被拒絕時，技能會完整引用訊息、照訊息去做，要用旗標前先問你；規格不在 checkout 裡時，技能也不再寫 worktree 與一次封存多個變更的段落。"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.20.0",
     "date": "2026-11-26",
     "sections": [

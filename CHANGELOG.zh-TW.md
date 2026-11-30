@@ -1,6 +1,21 @@
 # 更新日誌
 [English](CHANGELOG.md) · **繁體中文**
 
+## 0.21.0（2026-11-30）
+
+### 新功能
+
+- `speclink list --specs --json --detail` 的每一份正式規格多了目的摘要、需求數，以及最後一次改它的變更與日期，這些值取自規格內文，匯入或複製之後不變；Speclink Desktop 遠端專案的規格列也顯示目的摘要。
+- `speclink list --archived --json` 的每一個已封存變更多了提案 Why 的第一行，不必只靠名稱認變更，封存前後的值相同；Speclink Desktop 遠端專案的已封存卡片也顯示這一行。
+- 新增 `speclink discuss set-cut <slug> <cut> <change>...`：一刀在提案時拆成幾個變更或改了名稱時，用它改寫結論裡那一刀的變更名稱，`speclink plan` 與 Speclink Desktop 就不再把它列為尚未轉出，也不必重新下結論；它只改那一行，propose 技能從討論建立變更前發現名稱對不上時也會先執行它。
+- 審查與驗證的章會記下最後一輪留下幾條不是 SUGGESTION 的發現，以及蓋章時已不在的檔，`speclink show --json` 與 `speclink list --json --detail` 也帶出這些資料與精確到秒的蓋章時間；章只在範圍內每個檔都和 HEAD 的內容相同時才記下 commit，宿主不會再把還沒合併的變更當成已合併。
+- `speclink show <change> --json` 一律帶出任務數，也讀得到已封存的變更，輸出另有封存名稱、封存時間、封存者與各品質關卡的結局；新路由 `GET /archived/{name}` 提供同樣的資料，連到遠端專案的 CLI 也用它。
+- Node SDK 的 `beforeCommand` 掛鉤放行封存時可以回傳 `fields`，Speclink 把它們和封存時間同一次寫進變更，宿主因此能記下放行的依據，之後從已封存清單讀回來；欄位本身寫錯，或變更容不下這些欄位時，封存會停下來，什麼都不寫入。
+
+### 改善
+
+- `speclink status --change <change> --json` 的每份文件多了 `required`，archive 技能只對還沒完成的必要文件提醒；封存被拒絕時，技能會完整引用訊息、照訊息去做，要用旗標前先問你；規格不在 checkout 裡時，技能也不再寫 worktree 與一次封存多個變更的段落。
+
 ## 0.20.0（2026-11-26）
 
 ### 新功能
