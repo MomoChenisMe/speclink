@@ -620,6 +620,11 @@ pub struct ArtifactStatus {
     pub id: String,
     pub output_path: String,
     pub status: String,
+    /// Whether the schema needs this artifact before apply (the engine's
+    /// `StatusReport`). Absent from a server that does not report it: a
+    /// client reads that as no data, never as `false`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required: Option<bool>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missing_deps: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1484,6 +1489,49 @@ mod tests {
         assert_eq!(json["artifacts"][0]["outputPath"], "proposal.md");
         let back: ChangeStatus = serde_json::from_value(json).unwrap();
         assert_eq!(back, status);
+    }
+
+    #[test]
+    fn artifact_required_is_an_optional_boolean_that_an_old_payload_leaves_out() {
+        // client-protocol「單筆變更回應的文件項目帶必要標示」：有值上鍵、缺席不序列化、
+        // 舊回應照常解析且讀作沒有資料（不是 false）。
+        let full: ChangeStatus = serde_json::from_str(
+            r#"{"changeName":"add-demo","schemaName":"spec-driven","isComplete":false,"applyRequires":["tasks"],"artifacts":[{"id":"proposal","outputPath":"proposal.md","status":"done","required":true},{"id":"design","outputPath":"design.md","status":"ready","required":false}]}"#,
+        )
+        .unwrap();
+        assert_eq!(full.artifacts[0].required, Some(true));
+        assert_eq!(full.artifacts[1].required, Some(false));
+        let json = serde_json::to_value(&full).unwrap();
+        assert_eq!(json["artifacts"][0]["required"], true);
+        assert_eq!(json["artifacts"][1]["required"], false);
+        let back: ChangeStatus = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(back, full);
+
+        // 不認得 required 的舊版用戶端照常解析新回應，既有欄位的值不變。
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct OldArtifact {
+            id: String,
+            output_path: String,
+            status: String,
+        }
+        #[derive(serde::Deserialize)]
+        struct OldClient {
+            artifacts: Vec<OldArtifact>,
+        }
+        let read: OldClient = serde_json::from_value(json).expect("an unknown field is no error");
+        let fields: Vec<_> =
+            read.artifacts.iter().map(|a| (a.id.as_str(), a.output_path.as_str(), a.status.as_str())).collect();
+        assert_eq!(fields, [("proposal", "proposal.md", "done"), ("design", "design.md", "ready")]);
+
+        let legacy: ChangeStatus = serde_json::from_str(
+            r#"{"changeName":"add-demo","schemaName":"spec-driven","isComplete":false,"applyRequires":["tasks"],"artifacts":[{"id":"design","outputPath":"design.md","status":"ready"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(legacy.artifacts[0].required, None, "舊回應沒有 required 時讀作沒有資料");
+        assert_eq!(legacy.artifacts[0].status, "ready", "既有欄位的值不變");
+        let legacy_json = serde_json::to_value(&legacy).unwrap();
+        assert!(legacy_json["artifacts"][0].get("required").is_none(), "{legacy_json}");
     }
 
     #[test]

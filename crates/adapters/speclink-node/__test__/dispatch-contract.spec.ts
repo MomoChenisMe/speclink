@@ -616,21 +616,25 @@ describe('the verbs dispatch served before keep their return values', () => {
           {
             "id": "proposal",
             "outputPath": "proposal.md",
+            "required": true,
             "status": "done",
           },
           {
             "id": "design",
             "outputPath": "design.md",
+            "required": false,
             "status": "ready",
           },
           {
             "id": "specs",
             "outputPath": "specs/**/*.md",
+            "required": true,
             "status": "done",
           },
           {
             "id": "tasks",
             "outputPath": "tasks.md",
+            "required": true,
             "status": "done",
           },
         ],

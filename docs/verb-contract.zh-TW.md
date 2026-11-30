@@ -212,6 +212,59 @@ speclink discuss new "看板搜尋列" --field owner=alice
 
 登入的完整步驟見 [Remote 入門](remote-getting-started.zh-TW.md#cli)。
 
+### <a id="status-json"></a>`speclink status --change <change> --json`
+
+報告有 `changeName`、`schemaName`、`isComplete`、`applyRequires` 與 `artifacts`。每份文件依序有 `id`、`outputPath`、`status`、`required`，被擋住時最後多 `missingDeps`。鍵照報告的順序輸出，不照字母排序。
+
+`required` 是布林值。文件在流程定義的 `applyRequires` 裡，或是其中某一份文件的前置（沿流程定義的 `requires` 一路往回推）時是 `true`，其餘是 `false`。它只由流程定義決定，寫了文件之後值也不變。內建的兩個流程裡 `design` 是 `false`：
+
+| 流程 | `true` | `false` |
+| --- | --- | --- |
+| `spec-driven` | `proposal`、`specs`、`tasks` | `design` |
+| `no-spec-change` | `proposal`、`tasks` | `design` |
+| 自訂流程 | `applyRequires` 與它們的全部前置 | 其餘文件 |
+
+自訂流程的 `applyRequires` 是空的時，每份文件都是 `false`。
+
+本機專案、連到遠端的 CLI 與宿主套件（`host.dispatch`、掛鉤的 `read`、Node 的 `engine.dispatch`）對相同的資料給出相同的 `required`。舊版 Server 不送 `required`，這時文件項目沒有這個鍵，指令照常成功。人眼輸出（不帶 `--json`）不顯示 `required`。
+
+```json
+{
+  "changeName": "add-demo",
+  "schemaName": "spec-driven",
+  "isComplete": false,
+  "applyRequires": [
+    "tasks"
+  ],
+  "artifacts": [
+    {
+      "id": "proposal",
+      "outputPath": "proposal.md",
+      "status": "done",
+      "required": true
+    },
+    {
+      "id": "design",
+      "outputPath": "design.md",
+      "status": "ready",
+      "required": false
+    },
+    {
+      "id": "specs",
+      "outputPath": "specs/**/*.md",
+      "status": "done",
+      "required": true
+    },
+    {
+      "id": "tasks",
+      "outputPath": "tasks.md",
+      "status": "done",
+      "required": true
+    }
+  ]
+}
+```
+
 ### `list --json` 與 `show --json` 新增的欄位
 
 下列欄位除了 `show --json` 的 `completedTasks` 與 `totalTasks` 以外都是選填的：變更一定有這兩個鍵；選填的欄位沒有值時整個鍵不出現，所以沒有用到這些功能的專案，除了這兩個鍵以外，輸出和以前逐位元相同。
@@ -1153,7 +1206,7 @@ POST /skills
 
 ### `GET /changes/{name}`
 
-必定出現：`changeName`、`schemaName`、`isComplete`、`applyRequires`、`artifacts`（每項 `id`、`outputPath`、`status`，被擋住時多 `missingDeps`）。
+必定出現：`changeName`、`schemaName`、`isComplete`、`applyRequires`、`artifacts`（每項 `id`、`outputPath`、`status`，被擋住時多 `missingDeps`）。每份文件另有 `required`，意義和 [`speclink status --change <change> --json`](#status-json) 相同。舊版 Server 不送它：缺少 `required` 時讀作沒有資料，不是 `false`。
 
 選填欄位：
 
@@ -1168,7 +1221,7 @@ POST /skills
 CLI 遠端模式的 `show` 與桌面 app 的詳情頁都靠這些欄位。
 
 ```json
-{ "changeName": "add-login", "schemaName": "spec-driven", "isComplete": false, "applyRequires": ["tasks"], "artifacts": [{ "id": "tasks", "outputPath": "tasks.md", "status": "done" }], "created": "2026-10-07", "createdBy": "Demo <demo@example.com>", "createdById": "u_42", "createdWith": "claude", "startedAt": "2026-10-07", "startedBy": "Demo <demo@example.com>", "branch": "speclink/add-login", "landedCommit": "0123456789ab", "landedAt": "2026-10-08T10:10:00+08:00", "landedBy": "Demo <demo@example.com>", "fields": { "ticket": "PROJ-1" } }
+{ "changeName": "add-login", "schemaName": "spec-driven", "isComplete": false, "applyRequires": ["tasks"], "artifacts": [{ "id": "tasks", "outputPath": "tasks.md", "status": "done", "required": true }], "created": "2026-10-07", "createdBy": "Demo <demo@example.com>", "createdById": "u_42", "createdWith": "claude", "startedAt": "2026-10-07", "startedBy": "Demo <demo@example.com>", "branch": "speclink/add-login", "landedCommit": "0123456789ab", "landedAt": "2026-10-08T10:10:00+08:00", "landedBy": "Demo <demo@example.com>", "fields": { "ticket": "PROJ-1" } }
 ```
 
 ### <a id="station-state"></a>品質關卡的狀態物件

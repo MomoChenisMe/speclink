@@ -197,6 +197,7 @@ fn to_status_report(status: protocol_query::ChangeStatus) -> core::status::Statu
                 id: a.id,
                 output_path: a.output_path,
                 status: a.status,
+                required: a.required,
                 blocked_by: a.missing_deps,
             })
             .collect(),

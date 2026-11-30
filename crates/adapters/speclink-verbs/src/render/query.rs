@@ -952,6 +952,7 @@ mod tests {
             id: id.to_string(),
             output_path: path.to_string(),
             status: status.to_string(),
+            required: None,
             blocked_by: blocked_by.iter().map(|s| s.to_string()).collect(),
         };
         StatusReport {
@@ -988,6 +989,28 @@ mod tests {
             status_human(&done, &PLAIN).stdout,
             "Change: empty\nSchema: spec-driven\n\n  ✓ proposal (proposal.md)\n\n  ✓ All artifacts complete\n"
         );
+    }
+
+    #[test]
+    fn status_json_puts_a_boolean_required_between_status_and_missing_deps() {
+        // spec verb-contract「status 標示必要的文件」：鍵依序是 id、outputPath、status、
+        // required，被擋的項目最後另有 missingDeps；沒有值（舊版 Server）時不輸出。
+        let mut marked = report();
+        marked.artifacts[0].required = Some(true);
+        marked.artifacts[1].required = Some(false);
+        let json = status(&marked, RenderOptions::default()).json.unwrap();
+        assert_eq!(json["artifacts"][0]["required"], json!(true));
+        assert_eq!(json["artifacts"][1]["required"], json!(false));
+        assert_eq!(
+            status(&marked, RenderOptions { json: true, color: false }).stdout,
+            "{\n  \"changeName\": \"empty\",\n  \"schemaName\": \"spec-driven\",\n  \"isComplete\": false,\n  \"applyRequires\": [\n    \"tasks\"\n  ],\n  \"artifacts\": [\n    {\n      \"id\": \"proposal\",\n      \"outputPath\": \"proposal.md\",\n      \"status\": \"ready\",\n      \"required\": true\n    },\n    {\n      \"id\": \"design\",\n      \"outputPath\": \"design.md\",\n      \"status\": \"blocked\",\n      \"required\": false,\n      \"missingDeps\": [\n        \"proposal\"\n      ]\n    }\n  ]\n}\n"
+        );
+        let unmarked = status(&report(), RenderOptions::default()).json.unwrap();
+        for art in unmarked["artifacts"].as_array().unwrap() {
+            assert!(art.get("required").is_none(), "{art}");
+        }
+        // 人眼輸出不看 required。
+        assert_eq!(status_human(&marked, &PLAIN).stdout, status_human(&report(), &PLAIN).stdout);
     }
 
     #[test]

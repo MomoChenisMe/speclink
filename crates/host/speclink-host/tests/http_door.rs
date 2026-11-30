@@ -4248,3 +4248,27 @@ fn a_set_cut_over_a_record_that_changed_meanwhile_is_409_revision_conflict() {
     assert_eq!((status, reason.as_str()), (409, "revision_conflict"));
     assert_eq!(content(&door, "s1", "discussions/talk-a.md").as_deref(), Some(theirs.as_str()));
 }
+
+// ======================================================================
+// 文件項目的必要標示（archive-skill-refusal-and-required-docs；client-protocol
+// 「單筆變更回應的文件項目帶必要標示」）
+// ======================================================================
+
+#[test]
+fn the_single_change_marks_each_artifact_as_required_or_not() {
+    // Scenario「回應帶必要標示」：design 是 false，proposal、specs、tasks 是 true。
+    let door = door(one_repo());
+    with_demo(&door);
+    let single = json(&answer(&door, &get(&alpha("changes/demo")), Some(&alice())));
+    let required: Vec<(String, Value)> = single["artifacts"]
+        .as_array()
+        .unwrap_or_else(|| panic!("artifacts: {single}"))
+        .iter()
+        .map(|a| (a["id"].as_str().unwrap().to_string(), a["required"].clone()))
+        .collect();
+    assert_eq!(
+        required,
+        [("proposal", true), ("design", false), ("specs", true), ("tasks", true)]
+            .map(|(id, r)| (id.to_string(), json!(r)))
+    );
+}

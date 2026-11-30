@@ -202,6 +202,7 @@ pub(crate) fn change_status(report: StatusReport) -> ChangeStatus {
                 id: a.id,
                 output_path: a.output_path,
                 status: a.status,
+                required: a.required,
                 missing_deps: a.blocked_by,
                 version: None,
             })

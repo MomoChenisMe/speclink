@@ -134,6 +134,16 @@ describe('skills.render — render matrix', () => {
     expect(s).toContain('speclink archive <name>')
   })
 
+  // spec archive-skill「worktree 環境的技能敘述」與「封存被拒絕時的技能敘述」。
+  it('specInCheckout false leaves out bulk archive and keeps the refusal handling', () => {
+    const s = skills.render('archive', { target: 'neutral', invocation: 'tool-call', specInCheckout: false })
+    expect(s).not.toContain('speclink archive --all')
+    expect(s).not.toContain('Bulk archive')
+    expect(s).toContain('**If the archive is refused for another reason**')
+    expect(s).toContain('word for word and in full in the body of your answer, as a block quote')
+    expect(s).toContain('Do not retry with a flag you added yourself')
+  })
+
   it('specInCheckout false matches the remote neutral tool-call snapshot', () => {
     const section = remoteSnapshot().get('.xyz/skills/speclink-archive/SKILL.md')
     expect(section).toBeDefined()

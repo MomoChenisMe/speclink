@@ -1,0 +1,190 @@
+{
+  "version": 2,
+  "change": "archive-skill-refusal-and-required-docs",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 必要標示的失敗測試：在 crates/engine/speclink-core/src/lifecycle/status.rs 為需求「status 標示必要的文件」寫單元測試（spec-driven 是 proposal、specs、tasks 為 true 而 design 為 false；no-spec-change 是 proposal、tasks 為 true 而 design 為 false；自訂流程的多層前置全部為 true；值不隨文件是否已寫而變）；在 crates/adapters/speclink-verbs/src/render/query.rs 寫輸出測試，斷言 `required` 是布林值、鍵的順序是 `id`、`outputPath`、`status`、`required`、`missingDeps`、沒有值時不輸出。驗證：`cargo test -p speclink-core status` 與 `cargo test -p speclink-verbs` 的新測試失敗",
+      "files": [
+        "crates/adapters/speclink-verbs/src/render/query.rs",
+        "crates/engine/speclink-core/src/lifecycle/status.rs"
+      ]
+    },
+    {
+      "task_id": "3",
+      "task_desc": "1.3 連線協定的文件項目多 required：單筆變更回應的文件項目加選填的布林值，HTTP 入口從引擎的文件進度回填，用戶端的轉換帶回引擎的型別並把缺席讀作沒有資料，滿足需求「單筆變更回應的文件項目帶必要標示」；先寫序列化測試（選填、缺席時不序列化、舊回應照常解析）再實作（crates/protocol/speclink-protocol/src/query.rs、crates/host/speclink-host/src/http/wire.rs、crates/adapters/speclink-cli/src/verbs/query.rs 的 `to_status_report`；用戶端的轉換在這裡，不在 crates/protocol/speclink-remote/src/convert.rs）。驗證：`cargo test -p speclink-protocol`、`cargo test -p speclink-remote`、`cargo test -p speclink-host` 通過；crates/host/speclink-host/tests/http_door.rs 新增單筆變更回應帶必要標示的斷言；crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs 新增「本機與連到遠端的 `status --json` 相同」的斷言，`cargo build -p speclink-cli` 之後 `cargo test -p speclink-cli --test it remote_verb_parity` 通過",
+      "files": [
+        "crates/adapters/speclink-cli/src/verbs/query.rs",
+        "crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs",
+        "crates/host/speclink-host/src/http/wire.rs",
+        "crates/host/speclink-host/tests/http_door.rs",
+        "crates/protocol/speclink-protocol/src/query.rs"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "2.1 技能渲染的失敗測試：在 crates/engine/speclink-core/tests/it/skill_authoring.rs（或同一個測試目標裡檢查 archive 技能的既有測試旁）新增測試：規格不位於 checkout 的 archive 渲染不含「main checkout」「Bulk archive」與 `speclink archive --all`，規格位於 checkout 的渲染含它們（需求「worktree 環境的技能敘述」）；claude、codex 與工具呼叫三種渲染都含被拒絕時處理段落的三個關鍵句（需求「封存被拒絕時的技能敘述」）；第 2 步含 `required`（需求「文件完成度的確認只看必要的文件」）。新測試放在 crates/engine/speclink-core/tests/it/skill_verbization.rs 既有的 archive 技能測試旁，沿用那裡的渲染與段落工具。驗證：`cargo test -p speclink-core --test it skill_verbization::archive_skill` 的新測試失敗",
+      "files": [
+        "crates/engine/speclink-core/tests/it/skill_verbization.rs"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "2.2 worktree 段與批次封存段包進 SPEC_IN_CHECKOUT 條件：原稿的「Where to run it」段與「Bulk archive」整段各包進只在規格位於 checkout 時留下的條件區塊，不新增條件名稱或渲染選項（crates/engine/speclink-core/assets/skills/archive.md）。驗證：2.1 裡兩種渲染的測試（`skill_verbization::archive_skill`）通過；規格位於 checkout 的 golden 快照在這兩段上沒有差異",
+      "files": [
+        "crates/engine/speclink-core/assets/skills/archive.md"
+      ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "2.5 資產版本與 golden 同步：升 crates/engine/speclink-core/src/workspace/init.rs 的資產版本常數，先 `cargo build -p speclink-cli` 再更新 crates/engine/speclink-core/tests/golden 底下的技能快照與 assets.lock；以建置出來的 CLI 對本 repo 執行 update 重新產生安裝的技能檔。驗證：`cargo test -p speclink-core --test it` 通過；檢視快照的差異只有三處預期的改動（兩段的條件、被拒絕時的段落、第 2 步與 Guardrails）；`cargo test -p speclink-host --test http_door` 裡比對資產版本的測試通過",
+      "files": [
+        "crates/engine/speclink-core/src/workspace/init.rs",
+        "crates/engine/speclink-core/tests/golden/assets.lock",
+        "crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/codex.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/copilot.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/cursor.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/pi.snapshot.md"
+      ]
+    },
+    {
+      "task_id": "9",
+      "task_desc": "3.1 內嵌的對照測試：crates/adapters/speclink-node/__test__ 底下既有的技能渲染與 host 測試各加一條：`skills.render('archive', { target: 'neutral', invocation: 'tool-call', specInCheckout: false })` 的輸出不含 `speclink archive --all`、含被拒絕時的處理段落；`host.dispatch(['status', '--change', <變更>, '--json'])` 的每份文件有布林值的 `required`。驗證：`npm --prefix crates/adapters/speclink-node run build` 之後 `npm --prefix crates/adapters/speclink-node test` 通過",
+      "files": [
+        "crates/adapters/speclink-node/__test__/dispatch-contract.spec.ts",
+        "crates/adapters/speclink-node/__test__/host.spec.ts",
+        "crates/adapters/speclink-node/__test__/render.spec.ts"
+      ]
+    },
+    {
+      "task_id": "10",
+      "task_desc": "3.2 動詞參考文件同步：docs/verb-contract.md 與 docs/verb-contract.zh-TW.md 搜尋 `applyRequires` 與 `outputPath` 的每一處（`status --json` 的說明與範例、單筆變更回應的欄位表），照需求「動詞參考文件說明 status 的必要標示」補上 `required` 的型別、算法、內建流程的值與舊版 Server 的情況，範例加上 `required` 並維持實際的鍵順序。驗證：兩版逐點對照需求內文都找得到對應的句子；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過",
+      "files": [
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md"
+      ]
+    },
+    {
+      "task_id": "11",
+      "task_desc": "3.3 收尾檢查：這個變更動到的每個套件各跑一次測試，確認沒有比對整個 `status --json` 輸出或整份 archive 技能的舊斷言遺漏。驗證：`cargo test -p speclink-core`、`cargo test -p speclink-verbs`、`cargo build -p speclink-cli` 之後 `cargo test -p speclink-cli --test it`、`cargo test -p speclink-host`、`cargo test -p speclink-protocol`、`cargo test -p speclink-remote` 全部通過；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過",
+      "files": [
+        "crates/adapters/speclink-cli/tests/it/remote_read_path.rs"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01M8N3P5FNPWWX6861EB78N2M5",
+      "taskDesc": "1.1 必要標示的失敗測試：在 crates/engine/speclink-core/src/lifecycle/status.rs 為需求「status 標示必要的文件」寫單元測試（spec-driven 是 proposal、specs、tasks 為 true 而 design 為 false；no-spec-change 是 proposal、tasks 為 true 而 design 為 false；自訂流程的多層前置全部為 true；值不隨文件是否已寫而變）；在 crates/adapters/speclink-verbs/src/render/query.rs 寫輸出測試，斷言 `required` 是布林值、鍵的順序是 `id`、`outputPath`、`status`、`required`、`missingDeps`、沒有值時不輸出。驗證：`cargo test -p speclink-core status` 與 `cargo test -p speclink-verbs` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "583b712a39664c1c518eba5ebdc232d4ce152b41",
+      "touchedFiles": [
+        "crates/adapters/speclink-verbs/src/render/query.rs",
+        "crates/engine/speclink-core/src/lifecycle/status.rs"
+      ],
+      "recordedAt": "2026-11-30T05:24:01Z"
+    },
+    {
+      "taskId": "tsk_01M8N3P5FNC79S0GKSDXRZCWBT",
+      "taskDesc": "1.3 連線協定的文件項目多 required：單筆變更回應的文件項目加選填的布林值，HTTP 入口從引擎的文件進度回填，用戶端的轉換帶回引擎的型別並把缺席讀作沒有資料，滿足需求「單筆變更回應的文件項目帶必要標示」；先寫序列化測試（選填、缺席時不序列化、舊回應照常解析）再實作（crates/protocol/speclink-protocol/src/query.rs、crates/host/speclink-host/src/http/wire.rs、crates/adapters/speclink-cli/src/verbs/query.rs 的 `to_status_report`；用戶端的轉換在這裡，不在 crates/protocol/speclink-remote/src/convert.rs）。驗證：`cargo test -p speclink-protocol`、`cargo test -p speclink-remote`、`cargo test -p speclink-host` 通過；crates/host/speclink-host/tests/http_door.rs 新增單筆變更回應帶必要標示的斷言；crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs 新增「本機與連到遠端的 `status --json` 相同」的斷言，`cargo build -p speclink-cli` 之後 `cargo test -p speclink-cli --test it remote_verb_parity` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "583b712a39664c1c518eba5ebdc232d4ce152b41",
+      "touchedFiles": [
+        "crates/adapters/speclink-cli/src/verbs/query.rs",
+        "crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs",
+        "crates/host/speclink-host/src/http/wire.rs",
+        "crates/host/speclink-host/tests/http_door.rs",
+        "crates/protocol/speclink-protocol/src/query.rs"
+      ],
+      "recordedAt": "2026-11-30T05:27:35Z"
+    },
+    {
+      "taskId": "tsk_01M8N3P5FNR6PN5FFBPXZ2TA42",
+      "taskDesc": "2.1 技能渲染的失敗測試：在 crates/engine/speclink-core/tests/it/skill_authoring.rs（或同一個測試目標裡檢查 archive 技能的既有測試旁）新增測試：規格不位於 checkout 的 archive 渲染不含「main checkout」「Bulk archive」與 `speclink archive --all`，規格位於 checkout 的渲染含它們（需求「worktree 環境的技能敘述」）；claude、codex 與工具呼叫三種渲染都含被拒絕時處理段落的三個關鍵句（需求「封存被拒絕時的技能敘述」）；第 2 步含 `required`（需求「文件完成度的確認只看必要的文件」）。新測試放在 crates/engine/speclink-core/tests/it/skill_verbization.rs 既有的 archive 技能測試旁，沿用那裡的渲染與段落工具。驗證：`cargo test -p speclink-core --test it skill_verbization::archive_skill` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "583b712a39664c1c518eba5ebdc232d4ce152b41",
+      "touchedFiles": [
+        "crates/engine/speclink-core/tests/it/skill_verbization.rs"
+      ],
+      "recordedAt": "2026-11-30T05:29:01Z"
+    },
+    {
+      "taskId": "tsk_01M8N3P5FNKA6G9PP0EB6G1VQC",
+      "taskDesc": "2.2 worktree 段與批次封存段包進 SPEC_IN_CHECKOUT 條件：原稿的「Where to run it」段與「Bulk archive」整段各包進只在規格位於 checkout 時留下的條件區塊，不新增條件名稱或渲染選項（crates/engine/speclink-core/assets/skills/archive.md）。驗證：2.1 裡兩種渲染的測試（`skill_verbization::archive_skill`）通過；規格位於 checkout 的 golden 快照在這兩段上沒有差異",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "583b712a39664c1c518eba5ebdc232d4ce152b41",
+      "touchedFiles": [
+        "crates/engine/speclink-core/assets/skills/archive.md"
+      ],
+      "recordedAt": "2026-11-30T05:29:20Z"
+    },
+    {
+      "taskId": "tsk_01M8N3P5FN97FMEVR3X2GQYZ62",
+      "taskDesc": "2.5 資產版本與 golden 同步：升 crates/engine/speclink-core/src/workspace/init.rs 的資產版本常數，先 `cargo build -p speclink-cli` 再更新 crates/engine/speclink-core/tests/golden 底下的技能快照與 assets.lock；以建置出來的 CLI 對本 repo 執行 update 重新產生安裝的技能檔。驗證：`cargo test -p speclink-core --test it` 通過；檢視快照的差異只有三處預期的改動（兩段的條件、被拒絕時的段落、第 2 步與 Guardrails）；`cargo test -p speclink-host --test http_door` 裡比對資產版本的測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "583b712a39664c1c518eba5ebdc232d4ce152b41",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/workspace/init.rs",
+        "crates/engine/speclink-core/tests/golden/assets.lock",
+        "crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/codex.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/copilot.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/cursor.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/pi.snapshot.md"
+      ],
+      "recordedAt": "2026-11-30T05:31:00Z"
+    },
+    {
+      "taskId": "tsk_01M8N3P5FN29QBWWM4VVYYZ19H",
+      "taskDesc": "3.1 內嵌的對照測試：crates/adapters/speclink-node/__test__ 底下既有的技能渲染與 host 測試各加一條：`skills.render('archive', { target: 'neutral', invocation: 'tool-call', specInCheckout: false })` 的輸出不含 `speclink archive --all`、含被拒絕時的處理段落；`host.dispatch(['status', '--change', <變更>, '--json'])` 的每份文件有布林值的 `required`。驗證：`npm --prefix crates/adapters/speclink-node run build` 之後 `npm --prefix crates/adapters/speclink-node test` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "583b712a39664c1c518eba5ebdc232d4ce152b41",
+      "touchedFiles": [
+        "crates/adapters/speclink-node/__test__/dispatch-contract.spec.ts",
+        "crates/adapters/speclink-node/__test__/host.spec.ts",
+        "crates/adapters/speclink-node/__test__/render.spec.ts"
+      ],
+      "recordedAt": "2026-11-30T05:32:12Z"
+    },
+    {
+      "taskId": "tsk_01M8N3P5FNK75C7QV8670KR1WB",
+      "taskDesc": "3.2 動詞參考文件同步：docs/verb-contract.md 與 docs/verb-contract.zh-TW.md 搜尋 `applyRequires` 與 `outputPath` 的每一處（`status --json` 的說明與範例、單筆變更回應的欄位表），照需求「動詞參考文件說明 status 的必要標示」補上 `required` 的型別、算法、內建流程的值與舊版 Server 的情況，範例加上 `required` 並維持實際的鍵順序。驗證：兩版逐點對照需求內文都找得到對應的句子；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "583b712a39664c1c518eba5ebdc232d4ce152b41",
+      "touchedFiles": [
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md"
+      ],
+      "recordedAt": "2026-11-30T05:33:31Z"
+    },
+    {
+      "taskId": "tsk_01M8N3P5FNYMKXR35H25FY85V9",
+      "taskDesc": "3.3 收尾檢查：這個變更動到的每個套件各跑一次測試，確認沒有比對整個 `status --json` 輸出或整份 archive 技能的舊斷言遺漏。驗證：`cargo test -p speclink-core`、`cargo test -p speclink-verbs`、`cargo build -p speclink-cli` 之後 `cargo test -p speclink-cli --test it`、`cargo test -p speclink-host`、`cargo test -p speclink-protocol`、`cargo test -p speclink-remote` 全部通過；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "583b712a39664c1c518eba5ebdc232d4ce152b41",
+      "touchedFiles": [
+        "crates/adapters/speclink-cli/tests/it/remote_read_path.rs"
+      ],
+      "recordedAt": "2026-11-30T05:35:27Z"
+    }
+  ]
+}

@@ -688,6 +688,85 @@ fn archive_skill_keeps_folder_steps_for_a_checkout_with_the_spec_folder() {
     }
 }
 
+/// The archive skill in the two forms of `rendered`, and as Codex renders it, for one side.
+fn archive_renderings(location: SpecLocation) -> Vec<Rendering> {
+    let mut out = rendered("archive", location);
+    let skill = skills::registry().into_iter().find(|s| s.name == "archive").expect("archive is registered");
+    let content = skills::render_skill_file_for(RenderTarget::Builtin(Tool::Codex), &skill, SPEC_DIR, location);
+    out.push(Rendering { form: "codex", skill: "archive", location, content });
+    out
+}
+
+/// archive-skill「worktree 環境的技能敘述」Scenario「技能檔含主 checkout 限定敘述」
+/// 「規格不位於 checkout 的渲染沒有這兩段」: the worktree passage and the bulk archive
+/// section exist only where the spec folder is in the checkout.
+#[test]
+fn archive_skill_keeps_the_worktree_and_bulk_passages_only_in_the_checkout() {
+    let checkout_only = ["main checkout", "Bulk archive", "speclink archive --all"];
+    for rendering in archive_renderings(SpecLocation::InCheckout) {
+        assert_has(&rendering, &rendering.content, &checkout_only);
+        let passage = section(&rendering, "**Where to run it**", "\n\n");
+        assert_has(&rendering, passage, &["worktree-merge"]);
+    }
+    for rendering in archive_renderings(SpecLocation::Elsewhere) {
+        assert_lacks(&rendering, &rendering.content, &checkout_only);
+    }
+}
+
+/// archive-skill「封存被拒絕時的技能敘述」Scenario「每一種渲染都有這一段」: step 5
+/// says to quote the message in the answer body, do what it says, and add no flag.
+#[test]
+fn archive_skill_says_how_to_handle_a_refusal_in_every_rendering() {
+    for location in SpecLocation::BOTH {
+        for rendering in archive_renderings(location) {
+            let step = section(&rendering, "**Perform the archive**", "**Display summary**");
+            assert_has(
+                &rendering,
+                step,
+                &[
+                    "word for word and in full in the body of your answer, as a block quote",
+                    "Putting it only inside a question to the user does not count",
+                    "Do what the message says",
+                    "When the message names a flag as one way to go on, show the user the ways it names and ask which one to take",
+                    "is not a choice of a flag",
+                    "Do not retry with a flag you added yourself (`--skip-specs`, `--no-validate`, `--mark-tasks-complete`, `--carry-review`, `--carry-verify`)",
+                ],
+            );
+            let guardrails = section(&rendering, "**Guardrails**", "## RENAMED is actually executed");
+            assert_has(&rendering, guardrails, &["was quoted word for word in the answer body"]);
+        }
+    }
+}
+
+/// archive-skill「文件完成度的確認只看必要的文件」: step 2 reads `required`, asks
+/// nothing about an optional artifact, and treats every artifact as required when no
+/// `required` is present (an older Server).
+#[test]
+fn archive_skill_checks_only_the_required_artifacts() {
+    for location in SpecLocation::BOTH {
+        for rendering in archive_renderings(location) {
+            let step = section(&rendering, "**Check artifact completion status**", "**Check task completion status**");
+            assert_has(
+                &rendering,
+                step,
+                &[
+                    "`required`",
+                    "**If any artifact with `required` true is not `done`:**",
+                    "give no warning and ask nothing about it",
+                    "treat every artifact as required",
+                ],
+            );
+            assert_lacks(&rendering, step, &["**If any artifacts are not `done`:**"]);
+            let guardrails = section(&rendering, "**Guardrails**", "## RENAMED is actually executed");
+            assert_has(&rendering, guardrails, &["only artifacts with `required` true"]);
+            // An optional artifact that is not written gives no warning, so the summary
+            // without warnings speaks for the required artifacts only.
+            assert_has(&rendering, &rendering.content, &["All required artifacts complete. All tasks complete."]);
+            assert_lacks(&rendering, &rendering.content, &["All artifacts complete."]);
+        }
+    }
+}
+
 /// commit-skill「commit 的檔案清單取自 evidence 動詞」Scenario「檔案清單以動詞取得」
 /// 「確認閘門與實際一致」: on both sides the touched files and the task progress come
 /// from verbs, and what the gate shows is what gets staged.

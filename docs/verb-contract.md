@@ -212,6 +212,59 @@ Without a flag, `speclink auth login` first asks the Server which login methods 
 
 For the full login steps, see [Remote Getting Started](remote-getting-started.md#cli).
 
+### <a id="status-json"></a>`speclink status --change <change> --json`
+
+The report has `changeName`, `schemaName`, `isComplete`, `applyRequires`, and `artifacts`. Each artifact has `id`, `outputPath`, `status`, and `required`, in this order, plus `missingDeps` at the end when it is blocked. The keys come in the order of the report, not in alphabetical order.
+
+`required` is a boolean. It is `true` when the artifact is in `applyRequires` of the schema, or when it is a prerequisite of one of those artifacts (follow the `requires` of the schema back, however deep). It is `false` in all other cases. Only the schema decides it: the value does not change when you write the artifact. In the two built-in schemas, `design` is `false`:
+
+| Schema | `true` | `false` |
+| --- | --- | --- |
+| `spec-driven` | `proposal`, `specs`, `tasks` | `design` |
+| `no-spec-change` | `proposal`, `tasks` | `design` |
+| A custom schema | `applyRequires` and all their prerequisites | All other artifacts |
+
+If `applyRequires` of a custom schema is empty, every artifact is `false`.
+
+A local project, the CLI in remote mode, and the host kit (`host.dispatch`, the `read` function of the hook, and `engine.dispatch` of Node) give the same `required` for the same data. An older Server does not send `required`. Then the artifacts have no `required` key, and the command does not fail. The human output (without `--json`) does not show `required`.
+
+```json
+{
+  "changeName": "add-demo",
+  "schemaName": "spec-driven",
+  "isComplete": false,
+  "applyRequires": [
+    "tasks"
+  ],
+  "artifacts": [
+    {
+      "id": "proposal",
+      "outputPath": "proposal.md",
+      "status": "done",
+      "required": true
+    },
+    {
+      "id": "design",
+      "outputPath": "design.md",
+      "status": "ready",
+      "required": false
+    },
+    {
+      "id": "specs",
+      "outputPath": "specs/**/*.md",
+      "status": "done",
+      "required": true
+    },
+    {
+      "id": "tasks",
+      "outputPath": "tasks.md",
+      "status": "done",
+      "required": true
+    }
+  ]
+}
+```
+
 ### New fields of `list --json` and `show --json`
 
 All fields below are optional, except `completedTasks` and `totalTasks` of `show --json`: a change always has those two. When an optional field has no value, its key does not appear. Thus a project that does not use these features gets the same output as before, byte for byte, apart from those two keys.
@@ -1153,7 +1206,7 @@ Of these fields, `speclink list --json` prints only `restaleFrom`, `metaError`, 
 
 ### `GET /changes/{name}`
 
-Always present: `changeName`, `schemaName`, `isComplete`, `applyRequires`, and `artifacts`. Each artifact has `id`, `outputPath`, and `status`, plus `missingDeps` when it is blocked.
+Always present: `changeName`, `schemaName`, `isComplete`, `applyRequires`, and `artifacts`. Each artifact has `id`, `outputPath`, and `status`, plus `missingDeps` when it is blocked. Each artifact also has `required`, with the same meaning as in [`speclink status --change <change> --json`](#status-json). An older Server does not send it: read a missing `required` as "no data", not as `false`.
 
 Optional fields:
 
@@ -1168,7 +1221,7 @@ Optional fields:
 CLI `show` in remote mode and the detail page of the desktop app use these fields.
 
 ```json
-{ "changeName": "add-login", "schemaName": "spec-driven", "isComplete": false, "applyRequires": ["tasks"], "artifacts": [{ "id": "tasks", "outputPath": "tasks.md", "status": "done" }], "created": "2026-10-07", "createdBy": "Demo <demo@example.com>", "createdById": "u_42", "createdWith": "claude", "startedAt": "2026-10-07", "startedBy": "Demo <demo@example.com>", "branch": "speclink/add-login", "landedCommit": "0123456789ab", "landedAt": "2026-10-08T10:10:00+08:00", "landedBy": "Demo <demo@example.com>", "fields": { "ticket": "PROJ-1" } }
+{ "changeName": "add-login", "schemaName": "spec-driven", "isComplete": false, "applyRequires": ["tasks"], "artifacts": [{ "id": "tasks", "outputPath": "tasks.md", "status": "done", "required": true }], "created": "2026-10-07", "createdBy": "Demo <demo@example.com>", "createdById": "u_42", "createdWith": "claude", "startedAt": "2026-10-07", "startedBy": "Demo <demo@example.com>", "branch": "speclink/add-login", "landedCommit": "0123456789ab", "landedAt": "2026-10-08T10:10:00+08:00", "landedBy": "Demo <demo@example.com>", "fields": { "ticket": "PROJ-1" } }
 ```
 
 ### <a id="station-state"></a>The station state object

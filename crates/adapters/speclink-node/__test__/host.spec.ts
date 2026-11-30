@@ -93,6 +93,23 @@ describe('createHost and host.dispatch', () => {
     expect(viaHost).toEqual(viaEngine)
   })
 
+  // spec verb-contract「status 標示必要的文件」：宿主套件的 status 帶布林值的 required。
+  it('marks each artifact of status --json as required or not', async () => {
+    const host = createHost({ store: portWithDemo().store })
+    const report = (await host.dispatch({
+      identity: ALICE,
+      scope: 's1',
+      argv: ['status', '--change', 'demo', '--json'],
+    })) as { artifacts: { id: string; required: unknown }[] }
+
+    expect(report.artifacts.map((a) => [a.id, a.required])).toEqual([
+      ['proposal', true],
+      ['design', false],
+      ['specs', true],
+      ['tasks', true],
+    ])
+  })
+
   // command-runtime「evidence show 經命令層且各入口一致」、verify-evidence「經 SDK 讀取」
   it('reads the evidence of a change the same way as engine.dispatch, and commits nothing', async () => {
     const evidence = JSON.stringify({

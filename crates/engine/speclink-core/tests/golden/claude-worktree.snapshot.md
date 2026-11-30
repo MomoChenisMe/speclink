@@ -9,7 +9,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.62.0"
+  version: "v1.63.0"
   generatedBy: "Speclink"
 ---
 
@@ -102,7 +102,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.62.0"
+  version: "v1.63.0"
   generatedBy: "Speclink"
 ---
 
@@ -450,7 +450,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.62.0"
+  version: "v1.63.0"
   generatedBy: "Speclink"
 ---
 
@@ -1080,7 +1080,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.62.0"
+  version: "v1.63.0"
   generatedBy: "Speclink"
 ---
 
@@ -1125,12 +1125,14 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
    Parse the JSON to understand:
    - `schemaName`: The workflow being used
-   - `artifacts`: List of artifacts with their status (`done` or other)
+   - `artifacts`: List of artifacts with their status (`done` or other) and `required` (`true` when the workflow needs the artifact before apply)
 
-   **If any artifacts are not `done`:**
-   - Display warning listing incomplete artifacts
+   **If any artifact with `required` true is not `done`:**
+   - Display warning listing those incomplete artifacts
    - Prompt user for confirmation to continue
    - Proceed if user confirms
+
+   An artifact with `required` false is optional in this workflow: when it is not `done`, give no warning and ask nothing about it. When no artifact in the output carries `required` (an older Server), treat every artifact as required.
 
 3. **Check task completion status**
 
@@ -1238,6 +1240,16 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    updates the delta — then re-run the archive. `--no-validate` does not unlock the gate;
    `--skip-specs` skips spec application entirely.
 
+   **If the archive is refused for another reason** — not one of the two above (the archived
+   name already exists, the merge gate refuses) — the refusal comes from a guard of the engine
+   or from a rule of the host that runs it. You do not need to tell which; handle both the same way:
+   - Put the refusal message word for word and in full in the body of your answer, as a block quote.
+     Putting it only inside a question to the user does not count.
+   - Do what the message says. When the message names a flag as one way to go on, show the user the ways it names and ask which one to take.
+   - Do not retry with a flag you added yourself (`--skip-specs`, `--no-validate`, `--mark-tasks-complete`, `--carry-review`, `--carry-verify`)
+     to get past the refusal. Use a flag only when the user chose it. An answer the user gave at an earlier step, such as the confirmation
+     to continue with incomplete tasks, is not a choice of a flag.
+
    **The zero-evidence note.** A change accumulates completion evidence as
    `speclink task done` records which code files each task touched
    (`speclink evidence show <name>` lists it). When a change carries none, the archive
@@ -1260,7 +1272,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    - Schema that was used
    - Archived name — the dated name `speclink archive` printed after `→`
    - Spec sync status (synced / sync skipped / no delta specs)
-   - Note about any warnings (incomplete artifacts/tasks)
+   - Note about any warnings (incomplete artifacts/tasks) — the incomplete artifacts are the required ones that are not `done`
 
 **Output On Success**
 
@@ -1273,7 +1285,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 **Archived to:** speclink/changes/archive/YYYY-MM-DD-<name>/
 **Specs:** ✓ Synced to main specs
 
-All artifacts complete. All tasks complete.
+All required artifacts complete. All tasks complete.
 ```
 
 **Output On Success (No Delta Specs)**
@@ -1287,7 +1299,7 @@ All artifacts complete. All tasks complete.
 **Archived to:** speclink/changes/archive/YYYY-MM-DD-<name>/
 **Specs:** No delta specs
 
-All artifacts complete. All tasks complete.
+All required artifacts complete. All tasks complete.
 ```
 
 **Output On Success With Warnings**
@@ -1302,7 +1314,7 @@ All artifacts complete. All tasks complete.
 **Specs:** Sync skipped (user chose to skip)
 
 **Warnings:**
-- Archived with 2 incomplete artifacts
+- Archived with 2 incomplete required artifacts
 - Archived with 3 incomplete tasks
 - Delta spec sync was skipped (user chose to skip)
 
@@ -1330,9 +1342,10 @@ Target archive directory already exists.
 Check these before you show the summary:
 
 - [ ] The user chose the change; nothing was auto-selected (step 1).
-- [ ] Completion was checked with the artifact graph (`speclink status --json`, step 2); warnings were reported and confirmed, not treated as blockers (steps 2–3).
+- [ ] Completion was checked with the artifact graph (`speclink status --json`, step 2); only artifacts with `required` true (every artifact when no `required` is present) raised a warning; warnings were reported and confirmed, not treated as blockers (steps 2–3).
 - [ ] When delta specs exist, the completeness assessment ran, and a prompt appeared only when a fix was needed (step 4).
 - [ ] Only deltas were changed — never the main specs; delta application is the archive CLI's job, and the merge gate was not worked around (steps 4–5).
+- [ ] Any other refusal was quoted word for word in the answer body, what it said was done, and no flag the user did not choose was added to retry (step 5).
 - [ ] `.meta.yaml` moved with the change directory, and the summary says clearly what happened (step 6).
 
 
@@ -1435,7 +1448,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.62.0"
+  version: "v1.63.0"
   generatedBy: "Speclink"
 ---
 
@@ -1684,7 +1697,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.62.0"
+  version: "v1.63.0"
   generatedBy: "Speclink"
 ---
 
@@ -1810,7 +1823,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.62.0"
+  version: "v1.63.0"
   generatedBy: "Speclink"
 ---
 
@@ -2153,7 +2166,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.62.0"
+  version: "v1.63.0"
   generatedBy: "Speclink"
 ---
 
@@ -2400,7 +2413,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.62.0"
+  version: "v1.63.0"
   generatedBy: "Speclink"
 ---
 
@@ -2901,7 +2914,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.62.0"
+  version: "v1.63.0"
   generatedBy: "Speclink"
 ---
 
@@ -3044,7 +3057,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.62.0"
+  version: "v1.63.0"
   generatedBy: "Speclink"
 ---
 
@@ -3243,7 +3256,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.62.0"
+  version: "v1.63.0"
   generatedBy: "Speclink"
 ---
 
@@ -3585,7 +3598,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.62.0"
+  version: "v1.63.0"
   generatedBy: "Speclink"
 ---
 
@@ -3800,7 +3813,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.62.0"
+  version: "v1.63.0"
   generatedBy: "Speclink"
 ---
 
@@ -4310,7 +4323,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.62.0"
+  version: "v1.63.0"
   generatedBy: "Speclink"
 ---
 
@@ -4448,7 +4461,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.62.0"
+  version: "v1.63.0"
   generatedBy: "Speclink"
 ---
 
@@ -4752,7 +4765,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.62.0"
+  version: "v1.63.0"
   generatedBy: "Speclink"
 ---
 
@@ -4840,7 +4853,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.62.0"
+  version: "v1.63.0"
   generatedBy: "Speclink"
 ---
 
@@ -5216,7 +5229,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.62.0"
+  version: "v1.63.0"
   generatedBy: "Speclink"
 ---
 

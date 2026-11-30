@@ -392,6 +392,57 @@ fn remote_show_change_matches_fs_output_byte_for_byte() {
     );
 }
 
+/// `show_change_routes` with the single change answering `body`.
+fn status_routes(body: String) -> Vec<(&'static str, &'static str, u16, String)> {
+    let mut routes = show_change_routes();
+    for (_, path, _, answer) in routes.iter_mut() {
+        if *path == "/changes/demo" {
+            *answer = body.clone();
+        }
+    }
+    routes
+}
+
+#[test]
+fn remote_status_json_matches_fs_output_with_required() {
+    // spec verb-contract「status 標示必要的文件」：本機與連到遠端的 `status --json`
+    // 對相同的資料輸出相同的 required；舊版 Server 不回報時鍵不出現。
+    let fs = show_fs_project("status-fs");
+    let fs_json = fs.run(&["status", "--change", "demo", "--json"]);
+    assert!(fs_json.status.success(), "fs stderr: {}", stderr_of(&fs_json));
+    let report: serde_json::Value = serde_json::from_str(stdout_of(&fs_json).trim()).expect("stdout is JSON");
+    let required: Vec<_> = report["artifacts"].as_array().unwrap().iter().map(|a| a["required"].clone()).collect();
+    assert_eq!(required, [true, false, true, true].map(serde_json::Value::from), "{report}");
+
+    let mock = mock_server(status_routes(report.to_string()));
+    let p = TempProject::remote("status-remote", &mock.base, "backend");
+    let remote_json = p.run(&["status", "--change", "demo", "--json"]);
+    assert!(remote_json.status.success(), "remote stderr: {}", stderr_of(&remote_json));
+    assert_eq!(stdout_of(&remote_json), stdout_of(&fs_json), "--json output is byte-identical to fs mode");
+
+    let mut old = report.clone();
+    for art in old["artifacts"].as_array_mut().unwrap() {
+        art.as_object_mut().unwrap().remove("required");
+    }
+    let mock = mock_server(status_routes(old.to_string()));
+    let p = TempProject::remote("status-remote-old", &mock.base, "backend");
+    let old_json = p.run(&["status", "--change", "demo", "--json"]);
+    assert!(old_json.status.success(), "remote stderr: {}", stderr_of(&old_json));
+    let parsed: serde_json::Value = serde_json::from_str(stdout_of(&old_json).trim()).expect("stdout is JSON");
+    assert_eq!(parsed, old, "an older server's artifacts carry no required key");
+}
+
+#[test]
+fn status_json_of_a_change_that_does_not_exist_fails_with_no_json() {
+    // spec verb-contract「status 標示必要的文件」Scenario「變更不存在」：exit code 非零、
+    // 訊息與變更前相同、stdout 沒有 JSON。
+    let fs = show_fs_project("status-ghost-fs");
+    let out = fs.run(&["status", "--change", "ghost", "--json"]);
+    assert!(!out.status.success(), "a change that does not exist fails");
+    assert_eq!(stdout_of(&out), "", "stdout carries no JSON");
+    assert!(stderr_of(&out).contains("Change 'ghost' not found."), "stderr: {}", stderr_of(&out));
+}
+
 #[test]
 fn remote_show_spec_matches_fs_output_byte_for_byte() {
     let fs = TempProject::fs("show-spec-fs");
