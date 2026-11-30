@@ -98,14 +98,16 @@ impl Request<'_> {
     /// Ask the before hook by `command` and `params`, for a route that asks
     /// by itself and not through a run: a refusal is 409. A route asks
     /// before it touches the store, so the store of a refused caller sees no
-    /// call (spec host-kit「入口的文件讀取先問執行前掛鉤」).
-    fn ask(&self, command: &'static str, params: serde_json::Value) -> Result<(), HttpError> {
+    /// call (spec host-kit「入口的文件讀取先問執行前掛鉤」). The fields of
+    /// the hook's allow come back: a route that runs the command afterwards
+    /// hands them to that run ([`RunOptions::asked`]).
+    fn ask(&self, command: &'static str, params: serde_json::Value) -> Result<speclink_core::fields::Fields, HttpError> {
         Ok(self.kit.ask(&self.caller, command, &params, None)?)
     }
 
     /// [`Request::ask`] by the name and params of `cmd`, so a host's rule for
     /// the command covers the route too. It does not run `cmd`.
-    fn ask_as(&self, cmd: &Command) -> Result<(), HttpError> {
+    fn ask_as(&self, cmd: &Command) -> Result<speclink_core::fields::Fields, HttpError> {
         self.ask(cmd.name(), cmd.params())
     }
 
@@ -740,12 +742,12 @@ pub(crate) fn put_artifact(req: &Request<'_>) -> Result<HttpResponse, HttpError>
 
     // Asked before the version is read: a refused caller learns nothing of
     // the document from how `If-Match` compares. The run does not ask again.
-    req.ask_as(&cmd)?;
+    let allowed = req.ask_as(&cmd)?;
     let version = || documents::document_version(req.port(), req.scope(), &name, &rel);
     let seen = version()?;
     check_if_match(if_match, seen.map(|v| v.get()))?;
     let write_at = documents::artifact_key(&name, &rel).map(|key| (key, seen.map_or(Expected::Absent, Expected::At)));
-    let (_, etag) = req.run_with(cmd, RunOptions { write_at, asked: true, ..req.options() })?;
+    let (_, etag) = req.run_with(cmd, RunOptions { write_at, asked: Some(allowed), ..req.options() })?;
     let written = version()?.map_or(0, |v| v.get());
     Ok(ok(&PutArtifactResponse { artifact, version: written }, etag))
 }

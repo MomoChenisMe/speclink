@@ -1,0 +1,10 @@
+schema: spec-driven
+created: 2026-11-30T10:14:57+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: embedded-host-needs-12
+depends_on: archive-skill-refusal-and-required-docs, show-task-counts-and-archived
+started_at: 2026-11-30T14:16:49+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: main
+ready_at: 2026-11-30T15:21:24+08:00

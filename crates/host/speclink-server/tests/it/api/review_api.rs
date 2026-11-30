@@ -233,7 +233,8 @@ fn stamp_accepts_a_declared_missing_partition_and_rejects_a_bad_one() {
         .expect("declared-missing partition stamps");
     let meta = meta_doc(&f);
     assert!(meta.contains("- path: src/lib.rs"), "surviving file anchored: {meta}");
-    assert!(!meta.contains("src/gone.rs"), "declared-missing path must not anchor: {meta}");
+    assert!(!meta.contains("- path: src/gone.rs"), "declared-missing path must not anchor: {meta}");
+    assert!(meta.contains("reviewed_missing:\n  - src/gone.rs\n"), "the stamp records the declared-missing path: {meta}");
     assert!(ticket_doc(&f).is_none(), "stamp deletes the ticket");
 }
 

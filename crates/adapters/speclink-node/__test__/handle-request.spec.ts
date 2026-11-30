@@ -224,6 +224,47 @@ describe('host.handleRequest', () => {
     expect(port.calls).toEqual(before)
   })
 
+  // node-sdk「beforeCommand 放行時回傳 fields」：經入口的封存，`fields` 的形狀不對時 Promise 以
+  // internal 拒絕（和掛鉤拋錯一樣）；形狀對但不合自由欄位的規則時是 500 的回應；欄位合規則但
+  // 變更容不下時是 409 的回應。都不封存。
+  it('ends an archive request on the fields of a beforeCommand allow, and archives nothing', async () => {
+    const DONE = '## 1. Work\n\n- [x] 1.1 First task\n'
+    const archiveWith = async (fields: unknown, meta = META) => {
+      const port = memoryPort()
+      port.seed('s1', { 'changes/demo/.meta.yaml': meta, 'changes/demo/tasks.md': DONE })
+      const host = createHost({
+        store: port.store,
+        scopes: () => ONE_REPO,
+        hooks: { beforeCommand: (info) => (info.command === 'archive' ? ({ allow: true, fields } as never) : undefined) },
+      })
+      const commits = port.calls.commit
+      const settled = await host.handleRequest(request('POST', alpha('changes/demo/archive')), ALICE).then(
+        (response) => ({ response }),
+        (error: Error & { code?: string }) => ({ error }),
+      )
+      expect(port.calls.commit, JSON.stringify(fields)).toBe(commits)
+      expect(port.doc('s1', 'changes/demo/.meta.yaml')?.content, JSON.stringify(fields)).toBe(meta)
+      return settled
+    }
+
+    for (const fields of [{ n: 1 }, null]) {
+      const { error } = (await archiveWith(fields)) as { error: Error & { code?: string } }
+      expect(error?.code, JSON.stringify(fields)).toBe('internal')
+      expect(error.message, JSON.stringify(fields)).toMatch(/^beforeCommand: fields/)
+    }
+
+    const { response } = (await archiveWith({ 'Bad Key': 'x' })) as { response: { status: number; body: Uint8Array } }
+    expect(response?.status).toBe(500)
+    expect(json(response).reason).toBe('internal')
+    expect(json(response).message).toMatch(/^beforeCommand: fields/)
+
+    const full = `${META}fields:\n${Array.from({ length: 32 }, (_, i) => `  k${String(i).padStart(2, '0')}: "v"\n`).join('')}`
+    const refused = (await archiveWith({ 'host.archive-basis': 'commit' }, full)) as { response: { status: number; body: Uint8Array } }
+    expect(refused.response?.status).toBe(409)
+    expect(json(refused.response).reason).toBe('refused')
+    expect(json(refused.response).message).toContain("'demo'")
+  })
+
   // host-kit「入口的文件讀取先問執行前掛鉤」：四個新名稱不是引擎命令，掛鉤的 read 不接受它們。
   it('does not let the read function of beforeCommand take the four names of the door’s own reads', async () => {
     const port = memoryPort()

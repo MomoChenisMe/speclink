@@ -270,17 +270,7 @@ fn word_on_key_line(entry_lines: &[&str], key: &str) -> Option<String> {
 /// would get a second block beside it, so such a document is refused. So is
 /// a block the lenient read does not give whole: the write would drop the rest.
 fn write(lines: &mut KeyLines, fields: &Fields, document: &str) -> Result<()> {
-    let cannot_rewrite = || {
-        Refusal(format!(
-            "cannot write the fields of {document}: it has a `{FIELDS_KEY}` entry this command cannot rewrite — \
-             make it a plain `{FIELDS_KEY}:` block first"
-        ))
-    };
-    // Before the block is replaced: nothing a hand edit put there is lost,
-    // and no second `fields` key is removed with the first.
-    if lines.has_unseen(FIELDS_KEY) || lines.count(FIELDS_KEY) > 1 || !parse(lines).intact {
-        bail!(cannot_rewrite());
-    }
+    check_rewritable(lines, document)?;
     if fields.is_empty() {
         lines.remove(FIELDS_KEY);
     } else {
@@ -291,7 +281,23 @@ fn write(lines: &mut KeyLines, fields: &Fields, document: &str) -> Result<()> {
             .map_err(|e| Refusal(format!("cannot write the fields of {document}: {e}")))?;
     }
     if read(lines) != *fields {
-        bail!(cannot_rewrite());
+        bail!(cannot_rewrite(document));
+    }
+    Ok(())
+}
+
+fn cannot_rewrite(document: &str) -> Refusal {
+    Refusal(format!(
+        "cannot write the fields of {document}: it has a `{FIELDS_KEY}` entry this command cannot rewrite — \
+         make it a plain `{FIELDS_KEY}:` block first"
+    ))
+}
+
+/// Whether a write can replace the block: nothing a hand edit put there is
+/// lost, and no second `fields` key is removed with the first.
+fn check_rewritable(lines: &KeyLines, document: &str) -> Result<()> {
+    if lines.has_unseen(FIELDS_KEY) || lines.count(FIELDS_KEY) > 1 || !parse(lines).intact {
+        bail!(cannot_rewrite(document));
     }
     Ok(())
 }
@@ -300,15 +306,38 @@ fn write(lines: &mut KeyLines, fields: &Fields, document: &str) -> Result<()> {
 /// or no write at all when a check fails or nothing changes. `Ok(None)`: the
 /// change has no metadata document.
 pub fn edit_change(store: &dyn Store, name: &str, set: &Fields, unset: &[String]) -> Result<Option<Edited>> {
-    crate::model::edit_meta(store, name, |lines| {
-        let edited = apply(&read(lines), set, unset)?;
-        if !edited.changed.is_empty() {
-            write(lines, &edited.fields, &store.change_meta_display(name))?;
-            // The whole document must still be a metadata document.
-            crate::model::check_meta_text(store, name, Some(&lines.text()))?;
-        }
-        Ok(edited)
-    })
+    crate::model::edit_meta(store, name, |lines| edit_change_lines(store, name, lines, set, unset))
+}
+
+/// `merge` laid over the fields on the metadata `lines` of the active change
+/// `name`, a merged key's value over the change's: the rules and the write of
+/// [`edit_change`], on the lines only. Nothing to merge leaves the lines as
+/// they are. A block a write cannot replace refuses the merge, also when the
+/// merge changes no key: an edit that changes nothing leaves such a block
+/// alone, a merge does not pass over it. An archive runs it on a copy before
+/// its first write, and again in the metadata write that stamps `archived_at`.
+pub fn merge_change(store: &dyn Store, name: &str, lines: &mut KeyLines, merge: &Fields) -> Result<()> {
+    if merge.is_empty() {
+        return Ok(());
+    }
+    check_rewritable(lines, &store.change_meta_display(name))?;
+    edit_change_lines(store, name, lines, merge, &[]).map(drop)
+}
+
+fn edit_change_lines(
+    store: &dyn Store,
+    name: &str,
+    lines: &mut KeyLines,
+    set: &Fields,
+    unset: &[String],
+) -> Result<Edited> {
+    let edited = apply(&read(lines), set, unset)?;
+    if !edited.changed.is_empty() {
+        write(lines, &edited.fields, &store.change_meta_display(name))?;
+        // The whole document must still be a metadata document.
+        crate::model::check_meta_text(store, name, Some(&lines.text()))?;
+    }
+    Ok(edited)
 }
 
 /// Edits the fields of the live discussion `slug`, inside its frontmatter;

@@ -159,7 +159,7 @@ const identity = { id: 'u_42', displayName: 'Alice' }
 - **歸人的順序。** 有 `createdById` 就用它。沒有時，`createdBy` 是「名字 <信箱>」的形式就取出信箱，和你自己的使用者名冊比對。只有名字時不比對名字，照原樣顯示：名字會重複，也會改。
 - **在讀取時比對，不要為此改寫文件。** 名冊會變，之後才有帳號的人也對得上；匯入的內容也維持和來源相同。
 - **這個對應只用在顯示與篩選，不能當成權限判斷的依據。** 信箱來自文件的內容，寫得進文件的人就寫得了它。權限要用呼叫當時的身分判斷。
-- **要手動替只有名字的進行中項目指定使用者**，用不保留的自由欄位：`change field set` 與 `discuss field set`。有兩個限制：[保留前綴的鍵](#reserved-fields)在建立之後不能寫入；已封存的變更與討論不能寫自由欄位。不保留的欄位只是標籤，任何有寫入權限的人都改得了。
+- **要手動替只有名字的進行中項目指定使用者**，用不保留的自由欄位：`change field set` 與 `discuss field set`。有兩個限制：[保留前綴的鍵](#reserved-fields)在建立之後不能寫入（只有[放行封存的回答](#archive-basis)寫得了）；已封存的變更與討論不能寫自由欄位。不保留的欄位只是標籤，任何有寫入權限的人都改得了。
 
 | 清單項 | 你的名冊 | 歸屬 |
 | --- | --- | --- |
@@ -384,9 +384,10 @@ const hooks = {
 
 **判斷封存要的資料，一次 `show` 就給齊。** `read(['show', change, '--json', '--detail'])` 一次給出任務數（`completedTasks` 與 `totalTasks`）、兩個關卡的章（各帶 `scope`）與自由欄位（`fields`）。上面的範例不檢查任務數；你的規則需要時，從同一次 `show` 讀，不需要另外讀 `list --json --detail`。封存之後，用封存名稱執行 `show` 讀回已封存變更的自由欄位、章與落地記錄，例如 `['show', '2026-11-30-add-login', '--json']`。封存名稱是 `list --archived --json` 的 `datedName`；給變更原本的名稱則取它最新的一筆封存。見[`show` 讀已封存的變更](verb-contract.zh-TW.md#show-archived)。
 
-- **`beforeCommand` 收到**誰、哪個範圍、命令的固定名稱（例如 `archive`、`new-change`、`workflow-config-edit`）與參數。參數只能讀，改了沒有作用：掛鉤可以拒絕或旁觀，不能改內容。工作流設定的寫入另外帶 `changedKeys`（這次會改的鍵，例如 `['tdd']`）。
+- **`beforeCommand` 收到**誰、哪個範圍、命令的固定名稱（例如 `archive`、`new-change`、`workflow-config-edit`）與參數。參數只能讀，改了沒有作用：掛鉤可以拒絕或旁觀，不能改命令或它的結果。唯一的例外是放行封存時附上的自由欄位（見下面）。工作流設定的寫入另外帶 `changedKeys`（這次會改的鍵，例如 `['tdd']`）。
 - **拒絕**時，這次呼叫以 `refused` 結束，訊息就是你給的原因；經 HTTP 入口進來的請求得到同一句話。除了工作流設定的寫入，拒絕都發生在儲存收到任何呼叫之前。
 - **掛鉤自己失敗**（拋錯、回傳其他形狀，`null` 也算）時不算允許：這次呼叫以 `internal` 結束。
+- **放行 `archive` 時可以記下通過的依據。** 回 `{ allow: true, fields: { … } }`：引擎把這些自由欄位寫進那個變更，和封存同一次提交。變更已經有的同名鍵以你給的值為準，其他鍵不變。其他命令會忽略放行回答的 `fields`。規則與範例見[記下封存通過的依據](#archive-basis)。
 - **事件**（`commit` 與 `afterCommit` 收到的 `events`）指出這次提交改了什麼，內容刻意精簡。蓋章記下了 commit 時帶 `commit`（`review-stamped`、`verify-stamped`）。真的寫入了文件的工作流設定寫入有一筆 `workflow-config-changed`，帶變動的 `keys`，沒有值。全部的事件名稱見[事件流](verb-contract.zh-TW.md#events)；要推給用戶端，見[把事件推給你的用戶端](#push-events)。
 - **`afterCommit` 不保證送達。** 程序在提交之後、通知之前中斷，這個事件就不會再來。需要「至少送達一次」時，在 `commit` 的同一次交易裡把 `events` 寫進你自己的事件表，再由你的程式從那張表送出。
 - **用 `read` 讀出判斷需要的資料。** 它是 `beforeCommand` 的第二個參數。它和 `dispatch` 一樣吃 argv，結果與錯誤也相同，用的是這次呼叫的身分與範圍。它只接受不寫入任何文件的動詞：`list`、`show`、`status`、`plan`、`trace`、`evidence show`、`review show`、`verify show`、`discuss list`、`discuss show`、`discuss search`、`artifact cat`、`language show`、`workflow-config show`、`validate`、`analyze`、`instructions`。其他動詞以 `invalid_argv` 拒絕，儲存不會收到任何呼叫。`read` 不會再問一次 `beforeCommand`。它只在掛鉤執行期間有效：掛鉤回答之後再呼叫，會以 `invalid_argv` 拒絕。沒有接住 `read` 的錯誤，就算掛鉤自己失敗。
@@ -522,6 +523,43 @@ async function beforeCommand({ command, params }, { read }) {
 - **宿主自己蓋章時，只在那個 commit 含有蓋章的內容時才給 `headCommit`。** 也就是 `scope` 的每個檔在那個 commit 上的內容相同，`missing` 的檔都不在它上面。不符合時不要給：章就沒有 `commit`，這才是事實。
 - **`change landed` 記下的 commit 是回報的人給的值。** 引擎不檢查那個 commit 含有哪些內容。要確定時，照上面的做法比對檔案的內容。
 
+### <a id="archive-basis"></a>記下封存通過的依據
+
+掛鉤放行封存的理由可能不只一種：蓋章時的檔案在正式分支上、回報的 commit 在正式分支上，或有人寫下這個變更為什麼可以封存。把理由放在放行回答的 `fields`，引擎就把它和封存一起寫進變更：
+
+```js
+async function beforeCommand({ command, params }, { read }) {
+  if (command !== 'archive') return
+  // 沒有給名稱時由引擎自己選變更，這條規則讀不到它的狀態。
+  if (typeof params.change !== 'string') return { allow: false, reason: '請指定要封存的變更名稱' }
+  const shown = await read(['show', params.change, '--json', '--detail']).catch((err) => {
+    // 變更不存在：放行，讓引擎回它自己的 `not_found`。
+    if (err.code === 'not_found') return null
+    throw err
+  })
+  if (shown === null) return
+  // 每條通過的規則都放行，並在欄位裡寫明是哪一條。
+  // stampedFilesOnMainBranch 與 isOnMainBranch 是你自己的函式：前者可以照上一節的做法比對指紋。
+  if (await stampedFilesOnMainBranch(shown)) return { allow: true, fields: { 'host.archive-basis': 'fingerprint' } }
+  if (shown.landed && (await isOnMainBranch(shown.landed.commit))) {
+    return { allow: true, fields: { 'host.archive-basis': 'commit' } }
+  }
+  // 有人寫下為什麼可以封存：`change field set <change> archive-reason=<文字>`。
+  if (shown.fields?.['archive-reason']) return { allow: true, fields: { 'host.archive-basis': 'reason' } }
+  return { allow: false, reason: '蓋章時的檔案與落地的 commit 都不在正式分支上，也沒有寫 archive-reason' }
+}
+```
+
+- **它是函式宣告**，可以原樣貼上，用 `createHost({ store, hooks: { beforeCommand } })` 接上。
+- **封存之後讀回理由。** 由第二條規則放行的封存，`list --archived --json` 裡這個變更的那一筆有 `fields: { 'host.archive-basis': 'commit' }`；用封存名稱執行 `show` 也讀得到同樣的 `fields`。
+- **只有 `archive` 會寫這些欄位。** 其他命令會忽略放行回答的 `fields`，所以同一個掛鉤可以對每個命令都回同一組。它們不在 `params` 裡。
+- **它們和封存在同一次提交寫入。** 變更已經有的同名鍵以你給的值為準，例如 `archive-reason`；變更的其他鍵原樣保留。
+- **保留前綴底下的鍵也寫得進去。** 這些欄位來自你的程式，不受[保留的鍵](#reserved-fields)的檢查。設了 `reservedFieldPrefixes: ['host.']` 之後，沒有任何請求能自己寫 `host.archive-basis`，只有你的掛鉤能在封存時寫。
+- **這些欄位照自由欄位的規則**（見[給 Agent 工具用](#agent-tool)）。值不是字串、鍵不合規則、值含換行或超過 1024 位元組，或你給的欄位自己就超過 32 個鍵時，錯在你的掛鉤，這次呼叫以 `internal` 結束：變更不會封存、什麼都不寫，也不會呼叫 `afterCommit`。訊息以 `beforeCommand: fields` 開頭。形狀對每個命令都會檢查，不只 `archive`：`fields` 不是由字串組成的一般物件（`null` 也算）時，那次呼叫以 `internal` 結束；沒有東西要給時，不要帶這個鍵。經 `handleRequest` 時，值不是字串會讓 Promise 以 `internal` 拒絕（和掛鉤拋錯一樣）；欄位不合規則則得到狀態碼 500、reason 為 `internal` 的回應。
+- **變更容不下這些欄位時會被拒絕。** 你給的欄位合規則、但變更容不下時，這次呼叫以 `refused` 結束，變更不會封存。原因有兩種：併入之後變更超過 32 個鍵，或有人把它的 `fields` 區塊手寫成引擎寫不回去的形式（例如巢狀的項目）。這是變更現在的狀態，不是你的掛鉤有錯。訊息會點名變更並說明要修什麼：使用者用 `change field unset` 移除用不到的鍵，或把區塊改回一行一個 `key: value`，再封存一次。經 `handleRequest` 時，回應是狀態碼 409、reason 為 `refused`。你的掛鉤拒絕時也是同一個 code，要分辨就看訊息。
+- **這些欄位和 `host.dispatch`、`host.handleRequest` 的 `fields` 不同。** 那兩個只在建立變更或討論時寫入，封存會忽略它們；它們也在掛鉤執行之前就定了，帶不出掛鉤查到的結果。要和封存一起寫欄位，用放行回答的 `fields`。
+- **不要把密鑰放進這些欄位。** 讀得到這個變更的人都看得到，封存之後也一樣。
+
 ### <a id="replace-hook"></a>只讓管理者取代範圍
 
 `host.importScope` 的每一次呼叫都先問 `beforeCommand`，試跑也問。命令名稱是 `scope-import`，參數是 `documents`（文件數）、`bytes`（位元組數）、`mode`（`'create'` 或 `'replace'`）與 `dryRun`（布林），沒有文件內容。建立模式與取代模式用同一個命令名稱，所以只依名稱放行 `scope-import` 的掛鉤，也會放行取代。要分開，就讀 `params.mode`：
@@ -597,7 +635,7 @@ const mine = changes.filter((change) => change.claimed?.byId === session.user.id
 | 審查或驗證工單的全文 | `['review', 'show', '<變更>', '--json', '--detail']` 或 `['verify', 'show', '<變更>', '--json', '--detail']` | [工單全文](verb-contract.zh-TW.md#ticket-detail) |
 | 討論轉出的變更 | `['discuss', 'list', '--json']` 或 `['discuss', 'show', '<slug>', '--json']` | [`promotedTo`](verb-contract.zh-TW.md#discussion-promoted-to) |
 
-**自由欄位**是宿主自訂的鍵值，引擎只存不解讀，例如這個變更是從哪張工單來的。`fields` 只在動詞建立變更或討論時寫入（`new change`、`discuss new`、`discuss promote`），和建立在同一次提交裡；其他動詞會忽略它，所以每次呼叫都帶同一組也沒關係。它優先於 `--field` 給的同名欄位，`beforeCommand` 可以在 `params.fields` 看到將要寫入的欄位並檢查。規則：鍵由 `a-z`、`0-9`、`_`、`.`、`-` 組成並以字母開頭，最長 64 個字元；值是單行、最多 1024 位元組；最多 32 個鍵。不合規則時以 `invalid_argv` 拒絕，什麼都不寫。不要把密鑰放進欄位：讀得到這個變更的人都看得到。
+**自由欄位**是宿主自訂的鍵值，引擎只存不解讀，例如這個變更是從哪張工單來的。`fields` 只在動詞建立變更或討論時寫入（`new change`、`discuss new`、`discuss promote`），和建立在同一次提交裡；其他動詞會忽略它，所以每次呼叫都帶同一組也沒關係。封存也會忽略它：要和封存一起寫欄位，在 `beforeCommand` 的放行回答裡給（見[記下封存通過的依據](#archive-basis)）。它優先於 `--field` 給的同名欄位，`beforeCommand` 可以在 `params.fields` 看到將要寫入的欄位並檢查。規則：鍵由 `a-z`、`0-9`、`_`、`.`、`-` 組成並以字母開頭，最長 64 個字元；值是單行、最多 1024 位元組；最多 32 個鍵。不合規則時以 `invalid_argv` 拒絕，什麼都不寫。不要把密鑰放進欄位：讀得到這個變更的人都看得到。
 
 <a id="reserved-fields"></a>**保留的鍵。** 某個欄位只能由你的程式寫入時用它，例如「這次呼叫是從哪個專案發起的」，你的程式附上之前會先檢查。把前綴交給 `createHost`：
 
@@ -615,7 +653,7 @@ const host = createHost({ store, hooks, reservedFieldPrefixes: ['host.'] })
 
 比對是單純的「開頭相同」：前綴 `host` 保留 `host.project`，也保留 `hostname` 與 `host`。前綴請以 `.`、`-` 或 `_` 結尾，才只保留你要的鍵。前綴要符合鍵的規則；其他的值（不是字串陣列、空字串、大寫字母、空白）會讓 `createHost` 立刻拋錯。不給這個選項、或給 `[]`，就不保留任何鍵。讀取照常輸出保留的鍵。
 
-有兩個限制。保留的鍵在變更或討論建立之後就不能改，連你的程式也不能，因為 `fields` 只在建立時寫入。匯入（`host.importScope`、`POST /import`）寫入的是整份文件，不檢查保留的鍵。
+有兩個限制。保留的鍵在變更或討論建立之後就不能經 `fields` 改，連你的程式也不能，因為 `fields` 只在建立時寫入。唯一的例外是封存：`beforeCommand` 放行回答的 `fields` 和封存一起寫入，保留的鍵也一樣。匯入（`host.importScope`、`POST /import`）寫入的是整份文件，不檢查保留的鍵。
 
 **宿主套件不讀 git，也不讀你的檔案。** 需要本機事實的動詞，由你的程式收集後當成輸入：
 

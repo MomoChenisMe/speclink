@@ -186,21 +186,28 @@ class StoreUnavailableError extends Error {
 const HOOK_NAMES = ['beforeCommand', 'afterCommit']
 
 /**
+ * Whether `fields` is a plain object whose values are all strings, the one
+ * shape of free fields from JS. The check is here because JSON would hide the
+ * mistake: it drops a key whose value is `undefined`, a function or a symbol
+ * key, and writes a Date as text.
+ */
+function isFieldObject(fields) {
+  const proto = fields !== null && typeof fields === 'object' ? Object.getPrototypeOf(fields) : undefined
+  return (
+    (proto === Object.prototype || proto === null) &&
+    Object.getOwnPropertySymbols(fields).length === 0 &&
+    Object.values(fields).every((value) => typeof value === 'string')
+  )
+}
+
+/**
  * The free fields a host attaches to one call, as JSON text for the native
  * side. Absent or null is no field. Anything but a plain object whose values
- * are all strings crosses as `null`, which the native side refuses. The check
- * is here because JSON would hide the mistake: it drops a key whose value is
- * `undefined`, a function or a symbol key, and writes a Date as text.
+ * are all strings crosses as `null`, which the native side refuses.
  */
 function fieldsText(fields) {
   if (fields === undefined || fields === null) return undefined
-  const proto = typeof fields === 'object' ? Object.getPrototypeOf(fields) : undefined
-  const plain = proto === Object.prototype || proto === null
-  const strings =
-    plain &&
-    Object.getOwnPropertySymbols(fields).length === 0 &&
-    Object.values(fields).every((value) => typeof value === 'string')
-  return strings ? JSON.stringify(fields) : 'null'
+  return isFieldObject(fields) ? JSON.stringify(fields) : 'null'
 }
 
 class Host {
@@ -374,13 +381,17 @@ function checkLimits(limits) {
 
 /**
  * The before-command answer as one of three plain shapes, so only these
- * cross to the native side: `{ allow: true }`, `{ allow: false, reason }`,
- * or `{ invalid }` naming what came back.
+ * cross to the native side: `{ allow: true, fields? }`, `{ allow: false,
+ * reason }`, or `{ invalid }` naming what came back. Fields of any other
+ * shape than free fields cross as `null`, which the native side refuses.
  */
 function decisionOf(answer) {
   if (answer === undefined) return { allow: true }
   if (answer !== null && typeof answer === 'object') {
-    if (answer.allow === true) return { allow: true }
+    if (answer.allow === true) {
+      if (answer.fields === undefined) return { allow: true }
+      return { allow: true, fields: isFieldObject(answer.fields) ? answer.fields : null }
+    }
     if (answer.allow === false && (answer.reason === undefined || typeof answer.reason === 'string')) {
       return { allow: false, reason: answer.reason ?? '' }
     }

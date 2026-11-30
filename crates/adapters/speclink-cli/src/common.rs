@@ -81,6 +81,8 @@ where
         env: speclink_host::policy::process_env_overrides(),
         workspace: ws.cloned(),
         user_config_dir: Some(speclink_host::context::global_config_dir()),
+        // Only a host kit's before-command hook gives fields to an archive.
+        archive_fields: Default::default(),
     };
     let (outcome, _events) = core::command::execute(store, &ctx, cmd).map_err(anyhow::Error::new)?;
     Ok(T::try_from(outcome)?)

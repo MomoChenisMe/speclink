@@ -1138,6 +1138,12 @@ pub struct ExecutionContext {
     /// Host boundary (speclink-host's `global_config_dir`). `None` skips the
     /// user schema location.
     pub user_config_dir: Option<std::path::PathBuf>,
+    /// Free fields an archive merges into the change it archives
+    /// ([`crate::archive::ArchiveOptions::fields`]); every other command
+    /// ignores them. Like the identity, they come from the Host boundary and
+    /// no command carries them: the host kit puts the fields of its
+    /// before-command hook's allow here. Empty everywhere else.
+    pub archive_fields: crate::fields::Fields,
 }
 
 impl ExecutionContext {
@@ -1244,7 +1250,14 @@ pub fn execute(
             ws,
             ctx.actor.as_deref(),
             change.as_deref(),
-            crate::archive::ArchiveOptions { skip_specs, no_validate, mark_tasks_complete, carry_review, carry_verify },
+            crate::archive::ArchiveOptions {
+                skip_specs,
+                no_validate,
+                mark_tasks_complete,
+                carry_review,
+                carry_verify,
+                fields: ctx.archive_fields.clone(),
+            },
         ),
         Command::Discard { change, force } => run_discard(store, ws, &change, force),
         Command::DiscussNew { topic, slug, kind, fields } => {

@@ -15,6 +15,7 @@ use crate::transfer::{self, ImportOptions, ImportReport, ScopeBundle, TransferEr
 use speclink_core::command::{
     Command, CommandError, CommandOutcome, ErrorCode, ExecutionContext, WorkflowConfigWriteOutcome,
 };
+use speclink_core::archive::InvalidArchiveFields;
 use speclink_core::config::ChangedKey;
 use speclink_core::fields::Fields;
 use speclink_protocol::auth::AuthMethodsResponse;
@@ -123,7 +124,22 @@ pub struct BeforeCommand {
 /// The before-command hook's answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Decision {
+    /// The call runs.
     Allow,
+    /// The call runs, and an archive writes `fields` into the free fields of
+    /// the change it archives, in the commit that archives it, a key given
+    /// here over the change's own. Every other command ignores them, and
+    /// empty fields are a plain [`Decision::Allow`]. They come from the
+    /// host's program, so a key the host reserves
+    /// ([`HostKitOptions::reserved_field_prefixes`]) is written too.
+    ///
+    /// Fields that break the rules of free fields by themselves are the
+    /// host's own defect: the archive ends as an `error` whose message starts
+    /// with [`HOOK_FIELDS_FAILURE`]. Fields within the rules that the change
+    /// cannot take (too many keys once merged, a `fields` block a write
+    /// cannot replace) end it as `refused`, for the user to clear. Both write
+    /// nothing.
+    AllowWith { fields: Fields },
     /// The call ends as `refused` with this reason.
     Deny { reason: String },
 }
@@ -445,7 +461,17 @@ impl HostKit {
             None => serde_json::Value::Null,
         };
         let cmd = without_local_facts(cmd);
-        let engine_ctx = engine_context(caller, options.repo.clone());
+        // Asked before the Engine runs: a refused caller cannot tell
+        // "not found" from "refused", and the store sees no call. A
+        // workflow-config write is asked at its commit, below.
+        let given = match (is_workflow_config_write(&cmd), &options.asked) {
+            (true, _) => Fields::new(),
+            (false, Some(fields)) => fields.clone(),
+            (false, None) => self.ask(caller, command, &params, None)?,
+        };
+        // The allow's fields go to the Engine as the identity does, beside
+        // the command and not in it; only an archive reads them.
+        let engine_ctx = ExecutionContext { archive_fields: given, ..engine_context(caller, options.repo.clone()) };
         let (scope, actor) = (&caller.scope, &caller.identity.actor);
         let write_guard = options.write_at.as_ref().map(|(key, expected)| WriteAt {
             port: self.store.as_ref(),
@@ -474,7 +500,8 @@ impl HostKit {
                 if options.policy_locked {
                     refuse_policy_change(keys)?;
                 }
-                self.ask(caller, command, &params, Some(keys.iter().map(ToString::to_string).collect()))
+                // The fields of the allow are an archive's: this write ignores them.
+                self.ask(caller, command, &params, Some(keys.iter().map(ToString::to_string).collect())).map(drop)
             };
             let result = run(cmd, Some(check));
             if !checked.get() {
@@ -485,16 +512,11 @@ impl HostKit {
             }
             (result?, None)
         } else {
-            // Asked before the Engine runs: a refused caller cannot tell
-            // "not found" from "refused", and the store sees no call.
-            if !options.asked {
-                self.ask(caller, command, &params, None)?;
-            }
             let before = match options.version_first {
                 true => Some(scope_version(store, scope).map_err(ExecError::Store)?),
                 false => None,
             };
-            (run(cmd, None)?, before)
+            (run(cmd, None).map_err(hook_fields_failure)?, before)
         };
 
         if let AtVersion::Done(execution) = &at {
@@ -585,21 +607,22 @@ impl HostKit {
         Ok(report)
     }
 
-    /// Ask the before hook about `command`; a refusal is the `refused`
-    /// error with the hook's reason.
+    /// Ask the before hook about `command`: the fields of its allow, or the
+    /// `refused` error with its reason.
     pub(crate) fn ask(
         &self,
         caller: &Caller,
         command: &'static str,
         params: &serde_json::Value,
         changed_keys: Option<Vec<String>>,
-    ) -> Result<(), ExecError> {
+    ) -> Result<Fields, ExecError> {
         let Some(hook) = &self.hooks.before_command else {
-            return Ok(());
+            return Ok(Fields::new());
         };
         let info = BeforeCommand { caller: caller.clone(), command, params: params.clone(), changed_keys };
         match hook(&info, &Reader { kit: self, caller }) {
-            Decision::Allow => Ok(()),
+            Decision::Allow => Ok(Fields::new()),
+            Decision::AllowWith { fields } => Ok(fields),
             Decision::Deny { reason } => {
                 let reason = if reason.trim().is_empty() { NO_REASON.to_string() } else { reason };
                 Err(ExecError::Command(CommandError::new(ErrorCode::Refused, reason)))
@@ -636,10 +659,11 @@ pub(crate) struct RunOptions {
     /// ([`HostKit::run_with_fields`]).
     pub fields: Fields,
     /// The caller asked the before hook about this command already, by its
-    /// name and params, and was allowed: the run does not ask again. For a
-    /// route that must ask before a read of its own. A workflow-config write
-    /// asks all the same: only its commit knows the keys it changes.
-    pub asked: bool,
+    /// name and params, and was allowed: these are the fields of that allow
+    /// ([`HostKit::ask`]), and the run does not ask again. For a route that
+    /// must ask before a read of its own. A workflow-config write asks all
+    /// the same: only its commit knows the keys it changes.
+    pub asked: Option<Fields>,
 }
 
 /// What [`HostKit::run_with`] did.
@@ -729,6 +753,30 @@ fn attach_fields(mut cmd: Command, attached: &Fields) -> Result<Command, ExecErr
     Ok(cmd)
 }
 
+/// How the message of a call that ended on the fields of a before hook's
+/// allow starts.
+pub const HOOK_FIELDS_FAILURE: &str = "beforeCommand: fields: ";
+
+/// Whether `e` is an archive the Engine ended on the fields of the before
+/// hook's allow ([`InvalidArchiveFields`]). A door with its own codes knows
+/// the host's defect by this, not by the message text.
+pub fn is_hook_fields_failure(e: &CommandError) -> bool {
+    e.source.as_ref().is_some_and(|source| source.is::<InvalidArchiveFields>())
+}
+
+/// An archive that ended on the fields of the before hook's allow is the
+/// host's own defect: the failure keeps its code (`error`) and its source,
+/// and its message names the hook. Any other failure as it is.
+fn hook_fields_failure(e: ExecError) -> ExecError {
+    match e {
+        ExecError::Command(mut e) if is_hook_fields_failure(&e) => {
+            e.message = format!("{HOOK_FIELDS_FAILURE}{}", e.message);
+            ExecError::Command(e)
+        }
+        other => other,
+    }
+}
+
 fn is_workflow_config_write(cmd: &Command) -> bool {
     matches!(cmd, Command::WorkflowConfigEdit { .. } | Command::WorkflowConfigReplace { .. })
 }
@@ -798,6 +846,50 @@ mod tests {
         for name in engine.iter().chain(&kits) {
             assert!(unique.contains(name), "{name} is missing");
         }
+    }
+
+    // --- a run that was asked already (design「先問過掛鉤的路由交出放行的欄位」) ---
+
+    #[test]
+    fn a_run_that_was_asked_already_uses_the_fields_of_that_allow_and_does_not_ask_again() {
+        use speclink_store_port::{Commit, KeyPrefix, MemoryStorePort, Op, Timestamp};
+        let caller = alice();
+        let store = Arc::new(MemoryStorePort::new());
+        let put = |key: &str, content: &str| Op::Put {
+            key: DocKey::new(key).unwrap(),
+            content: content.to_string(),
+            expected: Expected::Absent,
+        };
+        let docs = vec![put("changes/demo/.meta.yaml", "schema: spec-driven\n"), put("changes/demo/tasks.md", "- [x] 1.1 done\n")];
+        let at = Timestamp::new(1_700_000_000_000).unwrap();
+        let seed = Commit::new(Actor::new("seed", "seed").unwrap(), "seed", at, docs, Vec::new()).unwrap();
+        store.commit(&caller.scope, &seed).expect("seeded");
+
+        let asks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = asks.clone();
+        let hook: BeforeCommandHook = Box::new(move |_, _| {
+            counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Decision::Allow
+        });
+        let kit = HostKit::new(store.clone(), Hooks { before_command: Some(hook), after_commit: None });
+        let archive = Command::Archive {
+            change: Some("demo".to_string()),
+            skip_specs: true,
+            no_validate: true,
+            mark_tasks_complete: false,
+            carry_review: false,
+            carry_verify: false,
+        };
+        let given = Fields::from([("host.archive-basis".to_string(), "commit".to_string())]);
+
+        let ran = kit.run_with(&caller, archive, &RunOptions { asked: Some(given), ..RunOptions::default() });
+
+        assert!(ran.is_ok(), "archived");
+        assert_eq!(asks.load(std::sync::atomic::Ordering::SeqCst), 0, "the hook was asked before the run, not in it");
+        let listed = store.list(&caller.scope, &KeyPrefix::new("archive/changes/").unwrap()).expect("listed");
+        let key = listed.entries.into_iter().map(|entry| entry.key).find(|key| key.as_str().ends_with("-demo/.meta.yaml"));
+        let meta = store.read(&caller.scope, &[key.expect("demo is archived")]).unwrap().remove(0).expect("the metadata").content;
+        assert!(meta.contains("  host.archive-basis: \"commit\"\n"), "{meta}");
     }
 
     // --- the reason of an import failure (sdk-command-names-and-transfer-reasons) ---

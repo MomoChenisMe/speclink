@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex};
 
 mod common;
 use common::door::*;
+use common::fields as map;
 
 const META: &str = "schema: spec-driven\ncreated: 2026-11-01\n";
 const TASKS: &str = "## 1. Section\n\n- [ ] 1.1 first task\n";
@@ -54,10 +55,6 @@ fn recording_door(options: HostKitOptions) -> (Door, Arc<Seen>) {
 
 fn door_that_records() -> (Door, Arc<Seen>) {
     recording_door(HostKitOptions::default())
-}
-
-fn map(pairs: &[(&str, &str)]) -> Fields {
-    pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
 }
 
 fn answer_with(door: &Door, req: &HttpRequest, attached: &Fields) -> HttpResponse {
@@ -902,5 +899,120 @@ fn the_two_edit_commands_are_on_their_put_routes() {
     for (cmd, pattern) in rows {
         assert_eq!(wire_coverage(&cmd), WireCoverage::Route { method: Method::Put, pattern }, "{}", cmd.name());
         assert!(table.contains(&(Method::Put, pattern)), "{pattern} is a route");
+    }
+}
+
+// === host-kit「放行封存時附上宿主的欄位」 ===
+
+const ARCHIVE_DELTA: &str = "## Purpose\n\n本 capability 是測試用的示範能力，涵蓋一個可觀察行為與其成功路徑，專供 HTTP 入口的測試取用。\n\n\
+                             ## ADDED Requirements\n\n### Requirement: R1\n\nIt SHALL work.\n\n#### Scenario: ok\n\n- **WHEN** used\n- **THEN** works\n";
+
+/// A door whose before hook allows every command and gives `given` with each
+/// allow; the hooks keep what they saw, like a [`recording_door`].
+fn door_giving(given: Fields, options: HostKitOptions) -> (Door, Arc<Seen>) {
+    let seen = Arc::new(Seen::default());
+    let (before, after) = (seen.clone(), seen.clone());
+    let hooks = Hooks {
+        before_command: Some(Box::new(move |info: &BeforeCommand, _: &Reader<'_>| {
+            before.asked.lock().unwrap().push(info.clone());
+            Decision::AllowWith { fields: given.clone() }
+        })),
+        after_commit: Some(Box::new(move |info: &AfterCommit| after.told.lock().unwrap().push(info.command))),
+    };
+    (door_with_options(true, hooks, options), seen)
+}
+
+/// Change add-demo, every task checked and a delta to merge.
+fn seed_add_demo(door: &Door) {
+    seed(
+        door,
+        &[
+            ("config.yaml", "schema: spec-driven\n"),
+            ("changes/add-demo/.meta.yaml", META),
+            ("changes/add-demo/tasks.md", "- [x] 1.1 done\n"),
+            ("changes/add-demo/specs/user-auth/spec.md", ARCHIVE_DELTA),
+        ],
+    );
+}
+
+/// The archived item add-demo of `GET /archived`.
+fn archived_add_demo(door: &Door) -> Value {
+    let archived = get(door, "archived");
+    archived["archived"].as_array().unwrap().iter().find(|a| a["name"] == "add-demo").expect("add-demo is archived").clone()
+}
+
+fn archive_add_demo(door: &Door) -> HttpResponse {
+    answer(door, &request(Method::Post, "changes/add-demo/archive", None))
+}
+
+#[test]
+fn a_reserved_key_the_hook_gives_an_archive_is_written_and_read_back() {
+    // Scenario「放行封存並記下依據」：`host.` 是宿主保留的前綴，掛鉤給的鍵照樣寫入。
+    let reserved = ReservedFieldPrefixes::new(vec!["host.".to_string()]).expect("field keys");
+    let options = HostKitOptions { reserved_field_prefixes: reserved, ..Default::default() };
+    let (door, seen) = door_giving(map(&[("host.archive-basis", "fingerprint")]), options);
+    seed_add_demo(&door);
+    let archive = Command::Archive {
+        change: Some("add-demo".to_string()),
+        skip_specs: false,
+        no_validate: false,
+        mark_tasks_complete: false,
+        carry_review: false,
+        carry_verify: false,
+    };
+
+    door.kit.run(&caller(), archive).expect("archived");
+
+    assert_eq!(archived_add_demo(&door)["fields"], json!({ "host.archive-basis": "fingerprint" }));
+    assert_eq!(*seen.told.lock().unwrap(), ["archive"]);
+}
+
+#[test]
+fn an_archive_through_the_http_door_writes_the_fields_the_hook_gives() {
+    // Scenario「經 HTTP 入口的封存相同」：回應與沒有欄位時相同，已封存清單讀得到那個鍵。
+    let (giving, _) = door_giving(map(&[("host.archive-basis", "commit")]), HostKitOptions::default());
+    let (plain, _) = door_giving(Fields::new(), HostKitOptions::default());
+    seed_add_demo(&giving);
+    seed_add_demo(&plain);
+
+    let (with, without) = (archive_add_demo(&giving), archive_add_demo(&plain));
+
+    assert_eq!(ok(&with), ok(&without), "the same response");
+    assert_eq!(archived_add_demo(&giving)["fields"], json!({ "host.archive-basis": "commit" }));
+    assert!(archived_add_demo(&plain).get("fields").is_none());
+}
+
+#[test]
+fn an_archive_request_that_cannot_write_the_hooks_fields_writes_nothing() {
+    // Example「各種放行回答對封存的效果」的五列拒絕，經 HTTP 入口：欄位自己不合規則是
+    // 500 internal；欄位合規則但變更容不下是 409 refused（Scenario「變更容不下欄位時拒絕」）。
+    let thirty_two: String = (0..32).map(|i| format!("  k{i:02}: \"v\"\n")).collect();
+    let thirty_three: Fields = (0..33).map(|i| (format!("k{i:02}"), "v".to_string())).collect();
+    let basis = || map(&[("host.archive-basis", "commit")]);
+    let cases = [
+        ("a key outside the rule", String::new(), map(&[("Bad Key", "x")]), (500, "internal")),
+        ("a value with a newline", String::new(), map(&[("host.archive-basis", "a\nb")]), (500, "internal")),
+        ("33 keys of their own", String::new(), thirty_three, (500, "internal")),
+        ("32 keys in the change and one more", format!("fields:\n{thirty_two}"), basis(), (409, "refused")),
+        ("a block the read skips part of", "fields:\n  nested:\n    a: b\n".to_string(), basis(), (409, "refused")),
+    ];
+    for (case, block, given, (status, reason)) in cases {
+        let (door, seen) = door_giving(given, HostKitOptions::default());
+        seed_add_demo(&door);
+        let meta = format!("{META}{block}");
+        seed(&door, &[("changes/add-demo/.meta.yaml", &meta)]);
+
+        let response = archive_add_demo(&door);
+
+        assert_eq!(error(&response), (status, reason.to_string()), "{case}");
+        let message = body_of(&response)["message"].as_str().expect("a message").to_string();
+        match status {
+            500 => assert!(message.starts_with("beforeCommand: fields: "), "{case}: {message}"),
+            _ => assert!(message.contains("'add-demo'") && !message.starts_with("beforeCommand"), "{case}: {message}"),
+        }
+        assert!(door.store.take().commits.is_empty(), "{case}: no commit");
+        assert!(seen.told.lock().unwrap().is_empty(), "{case}: the after hook was not called");
+        assert_eq!(content(&door, "changes/add-demo/.meta.yaml"), Some(meta), "{case}: still active, unchanged");
+        assert!(content(&door, "specs/user-auth/spec.md").is_none(), "{case}: the delta did not land");
     }
 }

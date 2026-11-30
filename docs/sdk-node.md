@@ -159,7 +159,7 @@ A filter such as "created by me" must know which of your users each change and e
 - **The order of attribution.** When the item has `createdById`, use it. When it does not, and `createdBy` has the form `Name <email>`, take the email and compare it with your own user list. When `createdBy` is a name only, do not compare the name. Show it as written, because names repeat and names change.
 - **Compare when you read, and do not rewrite the documents for this.** Your user list changes, so a person who gets an account later is also found. Imported content also stays the same as its source.
 - **Use this mapping only to show and to filter. Do not use it for a permission decision.** The email comes from the content of the document, and each person who can write the document can write the email. For permissions, use the identity of the call.
-- **To assign a user by hand to an active item that has only a name**, use a free field that is not reserved: `change field set` and `discuss field set`. Two limits apply: a key with a [reserved prefix](#reserved-fields) cannot be written after creation, and an archived change or discussion does not accept free fields. A field that is not reserved is only a label, and each person with write access can change it.
+- **To assign a user by hand to an active item that has only a name**, use a free field that is not reserved: `change field set` and `discuss field set`. Two limits apply: a key with a [reserved prefix](#reserved-fields) cannot be written after creation (only the [allow of an archive](#archive-basis) writes one), and an archived change or discussion does not accept free fields. A field that is not reserved is only a label, and each person with write access can change it.
 
 | List item | Your user list | Attribution |
 | --- | --- | --- |
@@ -384,9 +384,10 @@ const hooks = {
 
 **One `show` gives the data for an archive decision.** `read(['show', change, '--json', '--detail'])` gives the task counts (`completedTasks` and `totalTasks`), the stamps of the two stations (each with its `scope`), and the free fields (`fields`) in one result. The example above does not check the task counts. When your rule needs them, read them from the same `show`: you do not need `list --json --detail`. After the archive, `show` with the archived name reads back the free fields, the stamps, and the landing record of the archived change, for example `['show', '2026-11-30-add-login', '--json']`. The archived name is `datedName` in `list --archived --json`, and the change's own name gives its newest archive. See [`show` of an archived change](verb-contract.md#show-archived).
 
-- **`beforeCommand` receives** the identity, the scope, the stable name of the command (for example `archive`, `new-change`, `workflow-config-edit`), and the params. You can only read the params. A change to them has no effect: a hook can refuse or watch, but it cannot change content. A workflow configuration write also has `changedKeys` (the keys that the write changes, for example `['tdd']`).
+- **`beforeCommand` receives** the identity, the scope, the stable name of the command (for example `archive`, `new-change`, `workflow-config-edit`), and the params. You can only read the params. A change to them has no effect: a hook can refuse or watch, but it cannot change the command or its result. The one exception is the free fields of an archive allow (below). A workflow configuration write also has `changedKeys` (the keys that the write changes, for example `['tdd']`).
 - **A refusal** ends the call with `refused`, and the message is your reason. A request through the HTTP entry point gets the same sentence. Except for workflow configuration writes, the refusal comes before the store gets a call.
 - **A hook that fails** (a throw, or an answer of another shape, `null` included) does not allow the call: the call ends with `internal`.
+- **An allow of `archive` can record why it passed.** Return `{ allow: true, fields: { … } }`: the engine writes these free fields into the change, in the commit that archives it. A key that the change already has gets your value, and the other keys stay. Every other command ignores the `fields` of an allow. For the rules and an example, see [Record why an archive passed](#archive-basis).
 - **The events** in `commit` and `afterCommit` name what the commit changed, with a small payload. A stamp has `commit` when it recorded one (`review-stamped`, `verify-stamped`). A workflow configuration write that writes the document has `workflow-config-changed` with the changed `keys` and no values. For all event names, see [Event stream](verb-contract.md#events). To push them to your clients, see [Push the events to your clients](#push-events).
 - **`afterCommit` does not guarantee delivery.** If the process stops after the commit and before the notification, that event does not come again. When you need at-least-once delivery, write `events` to your own event table in the same transaction as `commit`, and send them from that table with your own program.
 - **`read` gets the data for the decision.** It is the second argument of `beforeCommand`. It takes argv as `dispatch` does, and it gives the same result and the same errors, for the identity and the scope of this call. It accepts only the verbs that write nothing: `list`, `show`, `status`, `plan`, `trace`, `evidence show`, `review show`, `verify show`, `discuss list`, `discuss show`, `discuss search`, `artifact cat`, `language show`, `workflow-config show`, `validate`, `analyze`, `instructions`. All other verbs are refused with `invalid_argv`, and the store gets no call. A `read` does not ask `beforeCommand` again. It works only while the hook runs: after the hook answers, `read` is refused with `invalid_argv`. If you do not catch an error from `read`, the hook fails.
@@ -522,6 +523,44 @@ async function beforeCommand({ command, params }, { read }) {
 - **When your host stamps, give `headCommit` only when that commit has the stamped content.** That is: each file of `scope` has the same content on that commit, and no file of `missing` is on it. Otherwise leave `headCommit` out. The stamp then has no `commit`, and that is the truth.
 - **The commit of `change landed` is the value that the reporter gave.** The engine does not check what that commit holds. When you must be sure, compare the files, as above.
 
+### <a id="archive-basis"></a>Record why an archive passed
+
+A hook can allow an archive for more than one reason: the stamped files are on the main branch, the reported commit is on the main branch, or a person wrote why the change can go. Return the reason in the `fields` of the allow, and the engine writes it into the change with the archive:
+
+```js
+async function beforeCommand({ command, params }, { read }) {
+  if (command !== 'archive') return
+  // Without a name, the engine selects the change, and this rule cannot read its state.
+  if (typeof params.change !== 'string') return { allow: false, reason: 'Give the name of the change to archive' }
+  const shown = await read(['show', params.change, '--json', '--detail']).catch((err) => {
+    // An unknown change: allow the call, and the engine gives its own `not_found`.
+    if (err.code === 'not_found') return null
+    throw err
+  })
+  if (shown === null) return
+  // Each rule that passes allows the archive and names itself in the fields.
+  // stampedFilesOnMainBranch and isOnMainBranch are your own functions: the first can
+  // compare the fingerprints as in the section above.
+  if (await stampedFilesOnMainBranch(shown)) return { allow: true, fields: { 'host.archive-basis': 'fingerprint' } }
+  if (shown.landed && (await isOnMainBranch(shown.landed.commit))) {
+    return { allow: true, fields: { 'host.archive-basis': 'commit' } }
+  }
+  // A person wrote why the change can go: `change field set <change> archive-reason=<text>`.
+  if (shown.fields?.['archive-reason']) return { allow: true, fields: { 'host.archive-basis': 'reason' } }
+  return { allow: false, reason: 'The stamped files and the landed commit are not on the main branch, and no archive-reason is written' }
+}
+```
+
+- **It is a function declaration**, so you can paste it as it is. Connect it with `createHost({ store, hooks: { beforeCommand } })`.
+- **Read the reason back after the archive.** After an archive that the second rule allowed, the item of the change in `list --archived --json` has `fields: { 'host.archive-basis': 'commit' }`, and `show` with the archived name gives the same `fields`.
+- **Only `archive` writes these fields.** Every other command ignores the `fields` of an allow, so one hook can return the same fields for each command. They are not in `params`.
+- **They are written in the commit that archives the change.** A key that the change already has gets your value, for example `archive-reason`. The other keys of the change stay as they are.
+- **A key with a reserved prefix can be written.** The fields come from your program, so the check of [reserved keys](#reserved-fields) does not apply to them. With `reservedFieldPrefixes: ['host.']`, no request can write `host.archive-basis`: only your hook can, at the archive.
+- **The fields follow the rules of free fields** (see [For an Agent tool](#agent-tool)). A value that is not a string, a key that breaks the rules, a value with a line break or of more than 1024 bytes, or more than 32 keys in your fields, ends the call with `internal`: the defect is in your hook. Then the change is not archived, nothing is written, and `afterCommit` is not called. The message starts with `beforeCommand: fields`. The shape is checked for each command, not only for `archive`: a `fields` that is not a plain object of strings, `null` included, ends that call with `internal`. Leave the key out when you have nothing to give. Through `handleRequest`, a value that is not a string rejects the Promise with `internal`, as a hook that throws does, and fields that break the rules give a 500 response with the reason `internal`.
+- **A change that cannot take the fields is refused.** When your fields follow the rules but the change cannot take them, the call ends with `refused`, and the change is not archived. There are two causes: the change has more than 32 keys after the merge, or someone wrote its `fields` block by hand in a form that the engine cannot write back (for example a nested entry). This is the state of the change, not a defect in your hook. The message names the change and tells what to correct. The user removes keys with `change field unset`, or changes the block to one `key: value` line for each key, and then archives again. Through `handleRequest`, the response is 409 with the reason `refused`. A refusal from your hook has the same code, so read the message to tell the two apart.
+- **These fields are not the `fields` of `host.dispatch` and `host.handleRequest`.** Those are written only when a change or a discussion is created, and an archive ignores them. They are also fixed before the hook runs, so they cannot carry what the hook found. To write a field with an archive, use the `fields` of the allow.
+- **Do not put a secret in these fields.** Each reader of the change can see them, also after the archive.
+
 ### <a id="replace-hook"></a>Let only an admin replace a scope
 
 Each call of `host.importScope` asks `beforeCommand` first, and a dry run does too. The command name is `scope-import`. The params are `documents` (the number of documents), `bytes` (the number of bytes), `mode` (`'create'` or `'replace'`), and `dryRun` (a boolean), without document content. The create mode and the replace mode use the same command name. Thus a hook that allows `scope-import` by its name only also allows a replace. To tell them apart, read `params.mode`:
@@ -597,7 +636,7 @@ A key appears only when the change has that record. For the keys and their rules
 | The text of a review or verify ticket | `['review', 'show', '<change>', '--json', '--detail']` or `['verify', 'show', '<change>', '--json', '--detail']` | [The ticket text](verb-contract.md#ticket-detail) |
 | The changes a discussion was promoted to | `['discuss', 'list', '--json']` or `['discuss', 'show', '<slug>', '--json']` | [`promotedTo`](verb-contract.md#discussion-promoted-to) |
 
-**Free fields** are key-value pairs that the host defines. The engine stores them and does not interpret them. An example is the ticket that a change came from. `fields` is written only when the verb creates a change or a discussion (`new change`, `discuss new`, `discuss promote`), in the commit that creates it. All other verbs ignore it, so you can pass the same fields with each call. It has priority over a `--field` with the same key. `beforeCommand` sees the fields that will be written in `params.fields` and can check them. The rules: a key uses `a-z`, `0-9`, `_`, `.`, `-`, starts with a letter, and has 64 characters maximum; a value is one line of 1024 bytes maximum; the maximum is 32 keys. Fields that break the rules are refused with `invalid_argv`, and nothing is written. Do not put a secret in a field: each reader of the change can see it.
+**Free fields** are key-value pairs that the host defines. The engine stores them and does not interpret them. An example is the ticket that a change came from. `fields` is written only when the verb creates a change or a discussion (`new change`, `discuss new`, `discuss promote`), in the commit that creates it. All other verbs ignore it, so you can pass the same fields with each call. An archive ignores it too: to write a field with an archive, return it in the allow of `beforeCommand` (see [Record why an archive passed](#archive-basis)). It has priority over a `--field` with the same key. `beforeCommand` sees the fields that will be written in `params.fields` and can check them. The rules: a key uses `a-z`, `0-9`, `_`, `.`, `-`, starts with a letter, and has 64 characters maximum; a value is one line of 1024 bytes maximum; the maximum is 32 keys. Fields that break the rules are refused with `invalid_argv`, and nothing is written. Do not put a secret in a field: each reader of the change can see it.
 
 <a id="reserved-fields"></a>**Reserved keys.** Use them when a field must come only from your program. An example is the project that a call came from, which your program checks before it attaches it. Give the prefix to `createHost`:
 
@@ -615,7 +654,7 @@ The error has the code `refused` and the message `field '<key>' is reserved by t
 
 The comparison is a plain "starts with": the prefix `host` keeps `host.project`, and also `hostname` and `host`. End a prefix with `.`, `-`, or `_`, so that it keeps only the keys that you mean. A prefix follows the rules of a key. Anything else (not an array of strings, an empty string, a capital letter, a space) makes `createHost` throw immediately. Leave the option out, or give `[]`, to reserve no key. Reads give the reserved keys as usual.
 
-Two limits apply. A reserved key cannot change after the change or discussion is created, not even by your program, because `fields` is written only at creation. An import (`host.importScope`, `POST /import`) writes whole documents and does not check reserved keys.
+Two limits apply. A reserved key cannot change after the change or discussion is created, not even by your program through `fields`, because `fields` is written only at creation. The one exception is the archive: the `fields` of a `beforeCommand` allow are written with it, reserved keys included. An import (`host.importScope`, `POST /import`) writes whole documents and does not check reserved keys.
 
 **The host kit does not read git or your files.** For verbs that need local facts, your program collects the facts and passes them as input:
 

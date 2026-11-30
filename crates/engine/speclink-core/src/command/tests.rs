@@ -2610,6 +2610,38 @@ fn change_schema_guards_are_refused_and_unknown_change_is_not_found() {
 }
 
 #[test]
+fn an_archive_merges_the_fields_of_the_execution_context() {
+    // 設計「欄位經執行脈絡交給引擎」：欄位由宿主放進執行脈絡，封存把它寫進已封存的 metadata。
+    let store = TestStore::with_meta("demo", META);
+    store.put_artifact("demo", "tasks.md", "- [x] 1.1 done\n");
+    let archive_fields = crate::fields::Fields::from([("host.archive-basis".to_string(), "commit".to_string())]);
+    let ctx = ExecutionContext { workspace: Some(ghost_ws()), archive_fields: archive_fields.clone(), ..Default::default() };
+    execute(&store, &ctx, archive_cmd("demo")).expect("archived");
+    let archived = store.archived_metas.borrow();
+    let meta = archived.values().next().expect("one archived change");
+    assert_eq!(crate::fields::read(&crate::keylines::KeyLines::whole(meta)), archive_fields, "{meta}");
+}
+
+#[test]
+fn a_command_that_is_not_an_archive_ignores_the_archive_fields_of_the_context() {
+    let store = TestStore::default();
+    let archive_fields = crate::fields::Fields::from([("host.seen".to_string(), "1".to_string())]);
+    let ctx = ExecutionContext { workspace: Some(ghost_ws()), archive_fields, ..Default::default() };
+    let new_change = Command::NewChange {
+        name: "add-x".to_string(),
+        description: None,
+        schema: None,
+        agent: None,
+        from_discussion: None,
+        last: false,
+        fields: Default::default(),
+    };
+    execute(&store, &ctx, new_change).expect("created");
+    let meta = store.read_change_meta("add-x").expect("the new change's metadata");
+    assert!(!meta.contains("host.seen"), "{meta}");
+}
+
+#[test]
 fn archive_reports_change_archived() {
     let store = TestStore::with_meta("demo", META);
     store.put_artifact("demo", "tasks.md", "- [x] 1.1 done\n");

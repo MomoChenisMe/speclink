@@ -20,9 +20,9 @@ use speclink_core::command::Command;
 use speclink_core::fields::Fields;
 use speclink_host::http::{HttpError, HttpRequest, Method, API_ROOT};
 use speclink_host::kit::{
-    AfterCommit, AfterCommitHook, BeforeCommand, BeforeCommandHook, Caller, Decision, Hooks, HostKit,
-    HostKitOptions, Identity, InvalidSkills, NotARead, ProjectEntry, Reader, RepoEntry, ReservedFieldPrefixes,
-    ScopesFn,
+    is_hook_fields_failure, AfterCommit, AfterCommitHook, BeforeCommand, BeforeCommandHook, Caller, Decision, Hooks,
+    HostKit, HostKitOptions, Identity, InvalidSkills, NotARead, ProjectEntry, Reader, RepoEntry,
+    ReservedFieldPrefixes, ScopesFn, HOOK_FIELDS_FAILURE,
 };
 use speclink_host::port_exec::{ExecError, PortExecution};
 use speclink_host::transfer::{self, ImportMode, ImportOptions};
@@ -323,6 +323,11 @@ fn with_kit<T>(setup: &HostSetup, call: impl FnOnce(&HostKit) -> T) -> std::resu
 /// gives one.
 fn exec_error(e: ExecError) -> DispatchError {
     match e {
+        // The fields of a beforeCommand allow broke the rules: the host's own
+        // defect, like a broken hook.
+        ExecError::Command(e) if is_hook_fields_failure(&e) => {
+            DispatchError::new("internal", e.message)
+        }
         ExecError::Command(e) => {
             let reason = transfer::reason_of(&e);
             DispatchError::new(e.code.as_str(), e.message).with_reason(reason)
@@ -595,9 +600,10 @@ fn after_json(info: &AfterCommit) -> serde_json::Value {
 }
 
 /// The JS answer as a decision. index.js hands over one of three shapes —
-/// `{ allow: true }`, `{ allow: false, reason }`, `{ invalid }` — so a throw,
-/// a rejected Promise or any other answer does not allow: it is recorded as a
-/// broken hook.
+/// `{ allow: true, fields? }`, `{ allow: false, reason }`, `{ invalid }` — so
+/// a throw, a rejected Promise, fields that are not free fields (they cross
+/// as `null`) or any other answer does not allow: it is recorded as a broken
+/// hook.
 fn decide(bridge: &JsBridge, info: &BeforeCommand, broken_hook: &Mutex<Option<String>>) -> Decision {
     let broken = |message: String| {
         *broken_hook.lock().unwrap_or_else(|e| e.into_inner()) = Some(message);
@@ -608,7 +614,11 @@ fn decide(bridge: &JsBridge, info: &BeforeCommand, broken_hook: &Mutex<Option<St
         Err(failure) => return broken(failure.to_string()),
     };
     match (answer.get("allow"), answer.get("reason")) {
-        (Some(serde_json::Value::Bool(true)), _) => Decision::Allow,
+        (Some(serde_json::Value::Bool(true)), _) => match answer.get("fields").cloned().map(serde_json::from_value) {
+            None => Decision::Allow,
+            Some(Ok(fields)) => Decision::AllowWith { fields },
+            Some(Err(_)) => broken(format!("{HOOK_FIELDS_FAILURE}expected an object whose values are all strings")),
+        },
         (Some(serde_json::Value::Bool(false)), Some(serde_json::Value::String(reason))) => {
             Decision::Deny { reason: reason.clone() }
         }

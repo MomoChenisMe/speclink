@@ -43,6 +43,8 @@ impl From<&ArchiveArgs> for speclink_core::archive::ArchiveOptions {
             mark_tasks_complete: a.mark_tasks_complete,
             carry_review: a.carry_review,
             carry_verify: a.carry_verify,
+            // No argv form: only a host gives fields to merge at an archive.
+            fields: Default::default(),
         }
     }
 }
@@ -81,6 +83,7 @@ impl ArchiveArgs {
             mark_tasks_complete,
             carry_review,
             carry_verify,
+            fields: _,
         } = self.into();
         Command::Archive { change, skip_specs, no_validate, mark_tasks_complete, carry_review, carry_verify }
     }

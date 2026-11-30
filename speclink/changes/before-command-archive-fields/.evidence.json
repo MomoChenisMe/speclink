@@ -1,0 +1,220 @@
+{
+  "version": 2,
+  "change": "before-command-archive-fields",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 併入欄位的失敗測試：在 crates/engine/speclink-core/src/lifecycle/archive/tests.rs 寫測試：封存命令帶要併入的欄位時，已封存的 metadata 的 `fields` 區塊含它們、蓋過同名的鍵、保留其他鍵；輸入是空的時候 metadata 與現在逐位元相同；鍵不合規則、值含換行、併入後共 33 個鍵、既有區塊含讀取略過的內容時，封存失敗而且正式規格、metadata 與變更的位置都不變。驗證：`cargo test -p speclink-core archive` 的新測試失敗",
+      "files": [
+        "crates/engine/speclink-core/src/command/mod.rs",
+        "crates/engine/speclink-core/src/lifecycle/archive.rs",
+        "crates/engine/speclink-core/src/lifecycle/archive/tests.rs"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 封存命令在同一次寫入裡併入欄位：引擎的封存命令多一個要併入的自由欄位的輸入（argv 轉不出它，執行前掛鉤看到的參數不含它）；檢查階段用既有的自由欄位檢查驗合併後的結果，寫 `archived_at` 的那一次 metadata 編輯同時重寫 `fields` 區塊，值的寫出走既有的自由欄位寫入函式（crates/engine/speclink-core/src/command/mod.rs、crates/engine/speclink-core/src/lifecycle/archive.rs）。驗證：`cargo test -p speclink-core archive` 與 `cargo test -p speclink-core command` 通過；`cargo test -p speclink-core --test it command_describe` 通過，命令的參數描述沒有新欄位",
+      "files": [
+        "crates/adapters/speclink-verbs/src/families/lifecycle.rs",
+        "crates/engine/speclink-core/src/command/fields.rs",
+        "crates/engine/speclink-core/src/command/landing.rs",
+        "crates/engine/speclink-core/src/command/tests.rs",
+        "crates/engine/speclink-core/src/lifecycle/fields.rs",
+        "crates/engine/speclink-core/tests/it/command_describe.rs",
+        "crates/engine/speclink-fs/tests/hostless_guard.rs",
+        "crates/host/speclink-host/src/http/routes.rs",
+        "crates/host/speclink-host/src/port_exec.rs",
+        "crates/host/speclink-host/tests/common/mod.rs",
+        "crates/host/speclink-host/tests/documents.rs",
+        "crates/host/speclink-host/tests/event_coverage.rs",
+        "crates/host/speclink-host/tests/free_fields.rs",
+        "crates/host/speclink-host/tests/kit.rs",
+        "crates/host/speclink-host/tests/port_cost.rs",
+        "crates/host/speclink-host/tests/port_dual_path.rs"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "2.2 放行的決定帶選填的欄位：宿主套件的決定型別裡放行多帶一份自由欄位；repo 內直接建構放行決定的每一處（搜尋 `Decision::Allow`，含 crates/host/speclink-server 與 apps/desktop 底下的測試）同批修正（crates/host/speclink-host/src/kit.rs）。驗證：`cargo build -p speclink-host -p speclink-server -p speclink-node` 通過；完成說明列出搜尋命中的檔案",
+      "files": [
+        "crates/adapters/speclink-cli/tests/it/door.rs",
+        "crates/adapters/speclink-node/src/host.rs",
+        "crates/host/speclink-host/src/kit.rs",
+        "crates/host/speclink-host/tests/http_door.rs",
+        "crates/host/speclink-host/tests/station_wire.rs",
+        "crates/host/speclink-host/tests/transfer.rs"
+      ]
+    },
+    {
+      "task_id": "7",
+      "task_desc": "3.1 回答轉換的失敗測試：crates/adapters/speclink-node/__test__/host.spec.ts 為需求「beforeCommand 放行時回傳 fields」的四個情境各寫一條測試（放行封存並回傳欄位後 `list --archived --json` 的 `fields` 讀得到、值不是字串以 `internal` 結束且沒有封存、既有三種回答行為不變、其他命令忽略）。驗證：`npm --prefix crates/adapters/speclink-node run build` 之後 `npm --prefix crates/adapters/speclink-node test` 的新測試失敗",
+      "files": [
+        "crates/adapters/speclink-node/__test__/host.spec.ts"
+      ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "3.2 Node 的回答轉換與型別宣告：`{ allow: true, fields }` 轉成帶欄位的放行；`fields` 不是物件或有值不是字串時記成掛鉤失敗，呼叫以 `internal` 結束並指出是 beforeCommand 的 `fields`；型別宣告把放行回答寫成 `{ allow: true; fields?: Record<string, string> }`，並更新 `beforeCommand` 的說明註解（crates/adapters/speclink-node/src/host.rs、crates/adapters/speclink-node/index.d.ts）。驗證：`npm --prefix crates/adapters/speclink-node run build` 之後 `npm --prefix crates/adapters/speclink-node test` 通過",
+      "files": [
+        "crates/adapters/speclink-node/index.d.ts",
+        "crates/adapters/speclink-node/index.js"
+      ]
+    },
+    {
+      "task_id": "9",
+      "task_desc": "4.1 SDK 文件同步：docs/sdk-node.md 與 docs/sdk-node.zh-TW.md 的掛鉤段落照需求「SDK 文件說明掛鉤放行封存時回傳的欄位」寫入放行回答的 `fields`（何時寫入、蓋過同名鍵、保留前綴、規則與 `internal`、讀回方式、不放秘密、和 `dispatch` 的 `fields` 的差別），封存的掛鉤範例加上記下通過依據的寫法，範例維持可以單獨貼上的函式宣告；crates/adapters/speclink-node/README.md 列出掛鉤回答形狀的地方同步。這一項也涵蓋設計的「文件同步」。驗證：兩版逐點對照需求內文都找得到對應的句子；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過 完成說明：crates/adapters/speclink-node/README.md 只寫「兩個掛鉤」並連到 SDK 文件，沒有列出掛鉤回答的形狀，所以沒有改。",
+      "files": [
+        "docs/sdk-node.md",
+        "docs/sdk-node.zh-TW.md"
+      ]
+    },
+    {
+      "task_id": "10",
+      "task_desc": "4.2 收尾檢查：這個變更動到的每個套件各跑一次測試，確認既有的封存雙路徑對照與自由欄位測試沒有退步。驗證：`cargo test -p speclink-core`、`cargo test -p speclink-host`、`cargo test -p speclink-server`、`cargo build -p speclink-cli` 之後 `cargo test -p speclink-cli --test it remote_verb_parity` 全部通過；`npm --prefix crates/adapters/speclink-node test` 通過；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過 完成說明：speclink-server 的 `stamp_accepts_a_declared_missing_partition_and_rejects_a_bad_one` 從 42a170a7（stamp-recorded-facts）起就紅，不是這一刀造成的；使用者決定在這一刀順便修：斷言改成已不在的檔不進 `reviewed_scope`、記在 `reviewed_missing`（crates/host/speclink-server/tests/it/api/review_api.rs）。PostgreSQL 的 5 條測試因本機沒有設 SPECLINK_TEST_POSTGRES_URL 而略過。",
+      "files": [
+        "crates/host/speclink-server/tests/it/api/review_api.rs"
+      ]
+    },
+    {
+      "task_id": "11",
+      "task_desc": "5.1 引擎的失敗測試：crates/engine/speclink-core/src/lifecycle/archive/tests.rs 把「不合規則」的表分成兩類並補齊設計的失敗模式表——欄位自己不合規則（鍵不合規則、值含換行、自己給了 33 個鍵）回 `InvalidArchiveFields`；欄位合規則但變更容不下（變更已有 32 個鍵再加 1 個、既有區塊含讀取略過的內容、同一種區塊而併入的值和既有的相同、變更沒有 metadata 文件）回 `Refusal`，訊息含變更的名稱；兩類同時成立時回前一類；每一列都斷言正式規格、metadata 與變更位置不變。crates/engine/speclink-core/src/command/tests.rs 加兩條：執行脈絡帶「封存要併入的欄位」時，封存命令把它寫進已封存的 metadata；建立變更的命令忽略它。驗證：`cargo test -p speclink-core archive` 與 `cargo test -p speclink-core command` 的新測試失敗（或因執行脈絡還沒有這個欄位而編譯失敗）",
+      "files": [
+        "crates/adapters/speclink-node/__test__/handle-request.spec.ts"
+      ]
+    },
+    {
+      "task_id": "12",
+      "task_desc": "5.2 欄位經執行脈絡交給引擎、失敗分成宿主的錯與變更的狀態（引擎）：引擎的執行脈絡多一個封存要併入的自由欄位，執行封存時交給封存流程（crates/engine/speclink-core/src/command/mod.rs）；移除封存命令上的欄位，還原每一處為它補的那一行（搜尋 `Command::Archive {`，含 crates/engine/speclink-core/src/command 的 fields.rs、landing.rs、tests.rs，crates/engine/speclink-core/tests/it/command_describe.rs，crates/engine/speclink-fs/tests/hostless_guard.rs，crates/adapters/speclink-verbs/src/families/lifecycle.rs，crates/host/speclink-host/src 的 port_exec.rs 與 http/routes.rs，以及 crates/host/speclink-host/tests 底下的檔）；逐欄寫出執行脈絡的進入點補空值（crates/adapters/speclink-cli/src/common.rs、crates/adapters/speclink-node/src/lib.rs）；封存的檢查階段先驗欄位自己、再驗變更容不容得下，兩類失敗各回各的型別（crates/engine/speclink-core/src/lifecycle/archive.rs）。驗證：`cargo test -p speclink-core` 通過；`git diff --quiet HEAD -- crates/engine/speclink-core/tests/it/command_describe.rs crates/engine/speclink-fs/tests/hostless_guard.rs` 成立（兩個檔回到原樣）；完成說明列出搜尋命中並還原的檔案",
+      "files": [
+        "crates/adapters/speclink-cli/src/common.rs",
+        "crates/adapters/speclink-node/src/lib.rs"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01M8N3V134Q57WJMM9KFM1KYZ3",
+      "taskDesc": "1.1 併入欄位的失敗測試：在 crates/engine/speclink-core/src/lifecycle/archive/tests.rs 寫測試：封存命令帶要併入的欄位時，已封存的 metadata 的 `fields` 區塊含它們、蓋過同名的鍵、保留其他鍵；輸入是空的時候 metadata 與現在逐位元相同；鍵不合規則、值含換行、併入後共 33 個鍵、既有區塊含讀取略過的內容時，封存失敗而且正式規格、metadata 與變更的位置都不變。驗證：`cargo test -p speclink-core archive` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e2887d958a0b414eac0af3d4b10eef1e76445edd",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/command/mod.rs",
+        "crates/engine/speclink-core/src/lifecycle/archive.rs",
+        "crates/engine/speclink-core/src/lifecycle/archive/tests.rs"
+      ],
+      "recordedAt": "2026-11-30T06:21:48Z"
+    },
+    {
+      "taskId": "tsk_01M8N3V1341DS434JRP2XRGQEN",
+      "taskDesc": "1.2 封存命令在同一次寫入裡併入欄位：引擎的封存命令多一個要併入的自由欄位的輸入（argv 轉不出它，執行前掛鉤看到的參數不含它）；檢查階段用既有的自由欄位檢查驗合併後的結果，寫 `archived_at` 的那一次 metadata 編輯同時重寫 `fields` 區塊，值的寫出走既有的自由欄位寫入函式（crates/engine/speclink-core/src/command/mod.rs、crates/engine/speclink-core/src/lifecycle/archive.rs）。驗證：`cargo test -p speclink-core archive` 與 `cargo test -p speclink-core command` 通過；`cargo test -p speclink-core --test it command_describe` 通過，命令的參數描述沒有新欄位",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e2887d958a0b414eac0af3d4b10eef1e76445edd",
+      "touchedFiles": [
+        "crates/adapters/speclink-verbs/src/families/lifecycle.rs",
+        "crates/engine/speclink-core/src/command/fields.rs",
+        "crates/engine/speclink-core/src/command/landing.rs",
+        "crates/engine/speclink-core/src/command/tests.rs",
+        "crates/engine/speclink-core/src/lifecycle/fields.rs",
+        "crates/engine/speclink-core/tests/it/command_describe.rs",
+        "crates/engine/speclink-fs/tests/hostless_guard.rs",
+        "crates/host/speclink-host/src/http/routes.rs",
+        "crates/host/speclink-host/src/port_exec.rs",
+        "crates/host/speclink-host/tests/common/mod.rs",
+        "crates/host/speclink-host/tests/documents.rs",
+        "crates/host/speclink-host/tests/event_coverage.rs",
+        "crates/host/speclink-host/tests/free_fields.rs",
+        "crates/host/speclink-host/tests/kit.rs",
+        "crates/host/speclink-host/tests/port_cost.rs",
+        "crates/host/speclink-host/tests/port_dual_path.rs"
+      ],
+      "recordedAt": "2026-11-30T06:24:24Z"
+    },
+    {
+      "taskId": "tsk_01M8N3V134080GV1TRGJRC24JY",
+      "taskDesc": "2.2 放行的決定帶選填的欄位：宿主套件的決定型別裡放行多帶一份自由欄位；repo 內直接建構放行決定的每一處（搜尋 `Decision::Allow`，含 crates/host/speclink-server 與 apps/desktop 底下的測試）同批修正（crates/host/speclink-host/src/kit.rs）。驗證：`cargo build -p speclink-host -p speclink-server -p speclink-node` 通過；完成說明列出搜尋命中的檔案",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e2887d958a0b414eac0af3d4b10eef1e76445edd",
+      "touchedFiles": [
+        "crates/adapters/speclink-cli/tests/it/door.rs",
+        "crates/adapters/speclink-node/src/host.rs",
+        "crates/host/speclink-host/src/kit.rs",
+        "crates/host/speclink-host/tests/http_door.rs",
+        "crates/host/speclink-host/tests/station_wire.rs",
+        "crates/host/speclink-host/tests/transfer.rs"
+      ],
+      "recordedAt": "2026-11-30T06:29:51Z"
+    },
+    {
+      "taskId": "tsk_01M8N3V134R0QYQBAGP6CCA3CM",
+      "taskDesc": "3.1 回答轉換的失敗測試：crates/adapters/speclink-node/__test__/host.spec.ts 為需求「beforeCommand 放行時回傳 fields」的四個情境各寫一條測試（放行封存並回傳欄位後 `list --archived --json` 的 `fields` 讀得到、值不是字串以 `internal` 結束且沒有封存、既有三種回答行為不變、其他命令忽略）。驗證：`npm --prefix crates/adapters/speclink-node run build` 之後 `npm --prefix crates/adapters/speclink-node test` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e2887d958a0b414eac0af3d4b10eef1e76445edd",
+      "touchedFiles": [
+        "crates/adapters/speclink-node/__test__/host.spec.ts"
+      ],
+      "recordedAt": "2026-11-30T06:33:00Z"
+    },
+    {
+      "taskId": "tsk_01M8N3V134Y6XGCTK40QC0JXTH",
+      "taskDesc": "3.2 Node 的回答轉換與型別宣告：`{ allow: true, fields }` 轉成帶欄位的放行；`fields` 不是物件或有值不是字串時記成掛鉤失敗，呼叫以 `internal` 結束並指出是 beforeCommand 的 `fields`；型別宣告把放行回答寫成 `{ allow: true; fields?: Record<string, string> }`，並更新 `beforeCommand` 的說明註解（crates/adapters/speclink-node/src/host.rs、crates/adapters/speclink-node/index.d.ts）。驗證：`npm --prefix crates/adapters/speclink-node run build` 之後 `npm --prefix crates/adapters/speclink-node test` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e2887d958a0b414eac0af3d4b10eef1e76445edd",
+      "touchedFiles": [
+        "crates/adapters/speclink-node/index.d.ts",
+        "crates/adapters/speclink-node/index.js"
+      ],
+      "recordedAt": "2026-11-30T06:34:08Z"
+    },
+    {
+      "taskId": "tsk_01M8N3V134ZJPBH57W84BPE2DZ",
+      "taskDesc": "4.1 SDK 文件同步：docs/sdk-node.md 與 docs/sdk-node.zh-TW.md 的掛鉤段落照需求「SDK 文件說明掛鉤放行封存時回傳的欄位」寫入放行回答的 `fields`（何時寫入、蓋過同名鍵、保留前綴、規則與 `internal`、讀回方式、不放秘密、和 `dispatch` 的 `fields` 的差別），封存的掛鉤範例加上記下通過依據的寫法，範例維持可以單獨貼上的函式宣告；crates/adapters/speclink-node/README.md 列出掛鉤回答形狀的地方同步。這一項也涵蓋設計的「文件同步」。驗證：兩版逐點對照需求內文都找得到對應的句子；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過 完成說明：crates/adapters/speclink-node/README.md 只寫「兩個掛鉤」並連到 SDK 文件，沒有列出掛鉤回答的形狀，所以沒有改。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e2887d958a0b414eac0af3d4b10eef1e76445edd",
+      "touchedFiles": [
+        "docs/sdk-node.md",
+        "docs/sdk-node.zh-TW.md"
+      ],
+      "recordedAt": "2026-11-30T06:37:45Z"
+    },
+    {
+      "taskId": "tsk_01M8N3V13433Z7Y0X3FG1992PC",
+      "taskDesc": "4.2 收尾檢查：這個變更動到的每個套件各跑一次測試，確認既有的封存雙路徑對照與自由欄位測試沒有退步。驗證：`cargo test -p speclink-core`、`cargo test -p speclink-host`、`cargo test -p speclink-server`、`cargo build -p speclink-cli` 之後 `cargo test -p speclink-cli --test it remote_verb_parity` 全部通過；`npm --prefix crates/adapters/speclink-node test` 通過；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過 完成說明：speclink-server 的 `stamp_accepts_a_declared_missing_partition_and_rejects_a_bad_one` 從 42a170a7（stamp-recorded-facts）起就紅，不是這一刀造成的；使用者決定在這一刀順便修：斷言改成已不在的檔不進 `reviewed_scope`、記在 `reviewed_missing`（crates/host/speclink-server/tests/it/api/review_api.rs）。PostgreSQL 的 5 條測試因本機沒有設 SPECLINK_TEST_POSTGRES_URL 而略過。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e2887d958a0b414eac0af3d4b10eef1e76445edd",
+      "touchedFiles": [
+        "crates/host/speclink-server/tests/it/api/review_api.rs"
+      ],
+      "recordedAt": "2026-11-30T06:43:43Z"
+    },
+    {
+      "taskId": "tsk_01M8NMV4NFYNXGWRZS265B0ZG6",
+      "taskDesc": "5.1 引擎的失敗測試：crates/engine/speclink-core/src/lifecycle/archive/tests.rs 把「不合規則」的表分成兩類並補齊設計的失敗模式表——欄位自己不合規則（鍵不合規則、值含換行、自己給了 33 個鍵）回 `InvalidArchiveFields`；欄位合規則但變更容不下（變更已有 32 個鍵再加 1 個、既有區塊含讀取略過的內容、同一種區塊而併入的值和既有的相同、變更沒有 metadata 文件）回 `Refusal`，訊息含變更的名稱；兩類同時成立時回前一類；每一列都斷言正式規格、metadata 與變更位置不變。crates/engine/speclink-core/src/command/tests.rs 加兩條：執行脈絡帶「封存要併入的欄位」時，封存命令把它寫進已封存的 metadata；建立變更的命令忽略它。驗證：`cargo test -p speclink-core archive` 與 `cargo test -p speclink-core command` 的新測試失敗（或因執行脈絡還沒有這個欄位而編譯失敗）",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e2887d958a0b414eac0af3d4b10eef1e76445edd",
+      "touchedFiles": [
+        "crates/adapters/speclink-node/__test__/handle-request.spec.ts"
+      ],
+      "recordedAt": "2026-11-30T07:15:13Z"
+    },
+    {
+      "taskId": "tsk_01M8NMV4NF6N2EM9GB8QF3KXGX",
+      "taskDesc": "5.2 欄位經執行脈絡交給引擎、失敗分成宿主的錯與變更的狀態（引擎）：引擎的執行脈絡多一個封存要併入的自由欄位，執行封存時交給封存流程（crates/engine/speclink-core/src/command/mod.rs）；移除封存命令上的欄位，還原每一處為它補的那一行（搜尋 `Command::Archive {`，含 crates/engine/speclink-core/src/command 的 fields.rs、landing.rs、tests.rs，crates/engine/speclink-core/tests/it/command_describe.rs，crates/engine/speclink-fs/tests/hostless_guard.rs，crates/adapters/speclink-verbs/src/families/lifecycle.rs，crates/host/speclink-host/src 的 port_exec.rs 與 http/routes.rs，以及 crates/host/speclink-host/tests 底下的檔）；逐欄寫出執行脈絡的進入點補空值（crates/adapters/speclink-cli/src/common.rs、crates/adapters/speclink-node/src/lib.rs）；封存的檢查階段先驗欄位自己、再驗變更容不容得下，兩類失敗各回各的型別（crates/engine/speclink-core/src/lifecycle/archive.rs）。驗證：`cargo test -p speclink-core` 通過；`git diff --quiet HEAD -- crates/engine/speclink-core/tests/it/command_describe.rs crates/engine/speclink-fs/tests/hostless_guard.rs` 成立（兩個檔回到原樣）；完成說明列出搜尋命中並還原的檔案",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e2887d958a0b414eac0af3d4b10eef1e76445edd",
+      "touchedFiles": [
+        "crates/adapters/speclink-cli/src/common.rs",
+        "crates/adapters/speclink-node/src/lib.rs"
+      ],
+      "recordedAt": "2026-11-30T07:16:41Z"
+    }
+  ]
+}

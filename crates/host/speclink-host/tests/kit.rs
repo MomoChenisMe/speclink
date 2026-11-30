@@ -4,7 +4,7 @@
 //! requirements runs here on the in-memory store port, wrapped in the shared
 //! recorder that keeps the calls the store receives.
 
-use speclink_core::command::{Command, CommandOutcome, ErrorCode, ListOutcome};
+use speclink_core::command::{Command, CommandError, CommandOutcome, ErrorCode, ListOutcome};
 use speclink_core::config::WorkflowConfigEdit;
 use speclink_core::model::ChangeMeta;
 use speclink_core::station::{StationProgress, StationStatus};
@@ -13,13 +13,14 @@ use speclink_host::kit::{
 };
 use speclink_host::port_exec::{self, ExecError};
 use speclink_host::read_only;
-use speclink_store_port::{DocKey, MemoryStorePort, PortError, ScopeId, StorePort, Version};
+use speclink_core::fields::Fields;
+use speclink_store_port::{DocKey, KeyPrefix, MemoryStorePort, PortError, ScopeId, StorePort, Version};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 mod common;
-use common::{show, shown};
+use common::{fields, show, shown};
 
 const META: &str = "schema: spec-driven\n";
 const DONE_TASKS: &str = "## 1. Section\n\n- [x] 1.1 first task\n";
@@ -592,6 +593,181 @@ fn a_failing_hook_changes_nothing() {
     assert_eq!(format!("{:?}", done.outcome), format!("{:?}", same.outcome));
     assert_eq!(done.scope_version, same.scope_version);
     assert!(content_of(port.as_ref(), &scope_of("s1"), "changes/demo/.meta.yaml").is_some());
+}
+
+// --- 放行封存時附上宿主的欄位 ---
+
+/// A store with change `demo`, its tasks `tasks` and these lines of free fields.
+fn demo_with_fields(tasks: &str, block: &str) -> MemoryStorePort {
+    let port = demo_store(tasks);
+    common::write_in(&port, &scope_of("s1"), &[("changes/demo/.meta.yaml", &format!("{META}{block}"))]);
+    port
+}
+
+/// A hook that allows every command and gives `given` with each allow.
+fn allowing_with(log: &AskLog, given: Fields) -> Hooks {
+    before(log, move |_| Decision::AllowWith { fields: given.clone() })
+}
+
+fn list_archived() -> Command {
+    Command::List { sort: "name".to_string(), specs: false, changes: false, worktrees: Default::default(), detail: false, archived: true }
+}
+
+/// The free fields of the archived change `name`, as the archived list gives them.
+fn archived_fields(kit: &HostKit, name: &str) -> Fields {
+    match kit.run(&alice(), list_archived()).expect("the archived list").outcome {
+        CommandOutcome::List(ListOutcome::Archived(items)) => {
+            items.into_iter().find(|item| item.name == name).unwrap_or_else(|| panic!("'{name}' is archived")).fields
+        }
+        other => panic!("expected the archived list, got {other:?}"),
+    }
+}
+
+fn meta_fields(port: &dyn StorePort, change: &str) -> Fields {
+    let meta = content_of(port, &scope_of("s1"), &format!("changes/{change}/.meta.yaml")).expect("the change's meta");
+    ChangeMeta::from_text(Some(&meta)).expect("meta parses").fields
+}
+
+#[test]
+fn an_allowed_archive_writes_the_hooks_fields_over_the_same_keys() {
+    // Scenario「蓋過同名的鍵並保留其他鍵」，加上「放行封存並記下依據」的讀回。
+    let block = "fields:\n  archive-reason: \"舊的原因\"\n  ticket: \"PROJ-1\"\n";
+    let port = Arc::new(demo_with_fields(DONE_TASKS, block));
+    let log = AskLog::default();
+    let given = fields(&[("archive-reason", "程式碼在另一個 repo"), ("host.archive-basis", "fingerprint")]);
+    let kit = HostKit::new(port.clone(), allowing_with(&log, given));
+
+    kit.run(&alice(), archive(false)).expect("archived");
+
+    assert_eq!(
+        archived_fields(&kit, "demo"),
+        fields(&[("archive-reason", "程式碼在另一個 repo"), ("host.archive-basis", "fingerprint"), ("ticket", "PROJ-1")])
+    );
+    // 掛鉤收到的參數不含這組欄位：那是它自己的回答。
+    let asked = log.lock().unwrap().clone();
+    assert_eq!(asked[0].command, "archive");
+    assert!(asked[0].params.get("fields").is_none(), "{}", asked[0].params);
+}
+
+#[test]
+fn an_allow_without_fields_archives_what_an_archive_wrote_before() {
+    // Example 第一列：沒有欄位時，已封存的 metadata 與沒有掛鉤時相同（封存時戳除外）。
+    let archived_meta = |hooks: Hooks| {
+        let port = Arc::new(demo_store(DONE_TASKS));
+        HostKit::new(port.clone(), hooks).run(&alice(), archive(false)).expect("archived");
+        let listed = port.list(&scope_of("s1"), &KeyPrefix::new("archive/changes/").unwrap()).expect("listed");
+        let key = listed
+            .entries
+            .into_iter()
+            .map(|entry| entry.key.as_str().to_string())
+            .find(|key| key.ends_with("-demo/.meta.yaml"))
+            .expect("demo is in the archive");
+        let meta = content_of(port.as_ref(), &scope_of("s1"), &key).expect("the archived meta");
+        meta.lines().filter(|line| !line.starts_with("archived_at: ")).collect::<Vec<_>>().join("\n")
+    };
+    let log = AskLog::default();
+    assert_eq!(archived_meta(allowing_with(&log, Fields::new())), archived_meta(Hooks::default()));
+}
+
+#[test]
+fn every_other_command_ignores_the_fields_of_an_allow() {
+    // Scenario「其他命令忽略欄位」：建立一個變更、再列出變更。流程設定的寫入走另一條
+    // 詢問流程，帶著欄位的放行照樣讓它寫入。
+    let port = Arc::new(MemoryStorePort::new());
+    common::write_in(port.as_ref(), &scope_of("s1"), &[("config.yaml", CONFIG)]);
+    let log = AskLog::default();
+    let kit = HostKit::new(port.clone(), allowing_with(&log, fields(&[("host.seen", "1")])));
+
+    kit.run(&alice(), new_change("add-x")).expect("created");
+    kit.run(&alice(), list_changes()).expect("listed");
+    kit.run(&alice(), set_policy("audit", "true")).expect("written");
+
+    assert_eq!(meta_fields(port.as_ref(), "add-x"), Fields::new());
+}
+
+#[test]
+fn a_field_edit_and_a_list_ignore_the_fields_of_an_allow() {
+    // Example「各種放行回答對封存的效果」的最後兩列，用表格的值。
+    let recorder = recorded(demo_store(OPEN_TASKS));
+    let log = AskLog::default();
+    let kit = HostKit::new(recorder.clone(), allowing_with(&log, fields(&[("host.archive-basis", "commit")])));
+    let set = Command::ChangeFieldsEdit { name: "demo".to_string(), set: fields(&[("team", "web")]), unset: Vec::new() };
+    kit.run(&alice(), set).expect("change field set runs as usual");
+    assert_eq!(meta_fields(&recorder.inner, "demo"), fields(&[("team", "web")]), "the allow's fields were not written");
+
+    let recorder = recorded(demo_store(OPEN_TASKS));
+    let kit = HostKit::new(recorder.clone(), allowing_with(&log, fields(&[("x", "y")])));
+    assert_eq!(names(&kit.run(&alice(), list_changes()).expect("listed as usual").outcome), ["demo"]);
+    assert!(recorder.calls().commits.is_empty(), "nothing written");
+}
+
+/// Runs the archive of `demo` on a store whose change holds `block`, with a
+/// hook that allows and gives `given`; nothing may be committed and the after
+/// hook may not be called. The failure comes back for its code and message.
+fn refused_archive(case: &str, block: &str, given: Fields) -> CommandError {
+    let recorder = recorded(demo_with_fields(DONE_TASKS, block));
+    let watched = WatchLog::default();
+    let mut hooks = after(&watched);
+    let ask = AskLog::default();
+    hooks.before_command = allowing_with(&ask, given).before_command;
+    let kit = HostKit::new(recorder.clone(), hooks);
+
+    let failure = match kit.run(&alice(), archive(false)) {
+        Err(ExecError::Command(e)) => e,
+        other => panic!("{case}: expected a command failure, got {other:?}"),
+    };
+    assert!(recorder.calls().commits.is_empty(), "{case}: no commit");
+    assert!(watched.lock().unwrap().is_empty(), "{case}: the after hook was not called");
+    assert_eq!(names(&kit.run(&alice(), list_changes()).unwrap().outcome), ["demo"], "{case}: still active");
+    failure
+}
+
+#[test]
+fn fields_outside_the_rules_end_the_archive_as_the_hosts_defect() {
+    // Scenario「欄位不合規則時不封存」與 Example 裡欄位自己不合規則的三列。
+    let thirty_three: Fields = (0..33).map(|i| (format!("k{i:02}"), "v".to_string())).collect();
+    let cases = [
+        ("a key outside the rule", fields(&[("Bad Key", "x")])),
+        ("a value with a newline", fields(&[("host.archive-basis", "a\nb")])),
+        ("33 keys of their own", thirty_three),
+    ];
+    for (case, given) in cases {
+        let failure = refused_archive(case, "", given);
+        assert_eq!(failure.code, ErrorCode::Error, "{case}: {}", failure.message);
+        assert!(failure.message.starts_with("beforeCommand: fields: "), "{case}: {}", failure.message);
+    }
+}
+
+#[test]
+fn a_change_that_cannot_take_the_fields_refuses_the_archive() {
+    // Scenario「變更容不下欄位時拒絕」與 Example 的兩列：欄位合規則，錯在變更現在的狀態。
+    let thirty_two: String = (0..32).map(|i| format!("  k{i:02}: \"v\"\n")).collect();
+    let cases = [
+        ("32 keys in the change and one more", format!("fields:\n{thirty_two}"), "at most 32"),
+        ("a block the read skips part of", "fields:\n  nested:\n    a: b\n".to_string(), "cannot rewrite"),
+    ];
+    for (case, block, why) in cases {
+        let failure = refused_archive(case, &block, fields(&[("host.archive-basis", "commit")]));
+        assert_eq!(failure.code, ErrorCode::Refused, "{case}: {}", failure.message);
+        assert!(failure.message.contains("'demo'"), "{case}: names the change: {}", failure.message);
+        assert!(failure.message.contains("the host adds"), "{case}: says where the fields come from: {}", failure.message);
+        assert!(failure.message.contains(why), "{case}: says what to clear: {}", failure.message);
+        assert!(!failure.message.starts_with("beforeCommand"), "{case}: not the hook's defect: {}", failure.message);
+    }
+}
+
+#[test]
+fn an_engine_refusal_ends_the_archive_and_the_fields_are_not_written() {
+    // Scenario「引擎的守門拒絕時欄位沒有寫入」：還有未完成的任務。
+    let recorder = recorded(demo_store(OPEN_TASKS));
+    let log = AskLog::default();
+    let kit = HostKit::new(recorder.clone(), allowing_with(&log, fields(&[("host.archive-basis", "commit")])));
+
+    let message = refused(kit.run(&alice(), archive(false)).expect_err("tasks are open"));
+
+    assert!(message.contains("0/1 tasks complete"), "the engine's own refusal: {message}");
+    assert!(recorder.calls().commits.is_empty());
+    assert_eq!(meta_fields(&recorder.inner, "demo"), Fields::new());
 }
 
 // --- 宿主套件的失敗分成命令層與儲存層 ---

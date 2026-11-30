@@ -19,6 +19,11 @@ use std::sync::Mutex;
 
 pub mod door;
 
+/// Free fields from key and value text.
+pub fn fields(pairs: &[(&str, &str)]) -> speclink_core::fields::Fields {
+    pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+}
+
 pub const ACTOR: &str = "Alice <alice@example.com>";
 
 /// Discussion talk-a, spun out to b; its conclusion's cut 3 names `name-a`.

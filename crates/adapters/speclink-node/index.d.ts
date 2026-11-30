@@ -268,8 +268,12 @@ export interface BeforeCommandInfo {
   changedKeys?: string[]
 }
 
-/** `undefined` or `{ allow: true }` allows; `{ allow: false, reason }` refuses with that reason. Any other answer, `null` included, does not allow. */
-export type BeforeCommandAnswer = void | { allow: true } | { allow: false; reason: string }
+/**
+ * `undefined` or `{ allow: true }` allows; `{ allow: false, reason }` refuses with that reason. Any other answer, `null` included, does not allow.
+ *
+ * `fields` of an allow are free fields from your own code, for `archive` only: they are written into the change it archives, in the commit that archives it, over the change's keys of the same name, and `list --archived --json` reads them back. Every other command ignores them. A key under `reservedFieldPrefixes` can be written. The shape is checked for every command: `fields` that is not a plain object of strings, `null` included, ends the call with code `internal`, so leave the key out when you have nothing to give. Fields that break the rules of free fields by themselves end the archive with code `internal`. Fields within the rules that the change cannot take (more than 32 keys once merged, a `fields` block written by hand in a nested form) end it with code `refused` and a message that names the change. In both cases nothing is archived. Leave secrets out: everyone who reads the change reads them.
+ */
+export type BeforeCommandAnswer = void | { allow: true; fields?: Record<string, string> } | { allow: false; reason: string }
 
 /** What `beforeCommand` gets besides the call's info. */
 export interface BeforeCommandTools {
@@ -325,7 +329,9 @@ export interface HostHooks {
    * rejected Promise or an answer of another shape does not allow: the call
    * ends with code `internal`. `tools.read` reads what the decision needs,
    * for example `read(['show', info.params.change, '--json'])`; its rejection
-   * that you do not catch is such a throw.
+   * that you do not catch is such a throw. An allow of `archive` can give
+   * `fields` to write with the archive, for example why it was allowed (see
+   * {@link BeforeCommandAnswer}); `info.params` never holds them.
    *
    * `host.handleRequest` asks it for every route that reads or writes the
    * scope's documents. A read that answers what an engine command answers is

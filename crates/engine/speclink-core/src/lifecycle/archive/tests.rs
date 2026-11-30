@@ -34,6 +34,7 @@ fn archive_preserves_started_fields_and_stamps_the_archived_station() {
             carry_verify: false,
             no_validate: true,
             mark_tasks_complete: false,
+            fields: Default::default(),
         },
         None,
     )
@@ -314,6 +315,7 @@ fn skip_opts() -> ArchiveOptions {
         mark_tasks_complete: false,
         carry_review: false,
         carry_verify: false,
+        fields: Default::default(),
     }
 }
 
@@ -1661,4 +1663,156 @@ fn unterminated_before_note_refuses_archive() {
     let store = merge_store(&[("auth", delta)], &[("auth", CANON_R1)]);
     let msg = refuse_merge(&store);
     assert!(msg.contains("BEFORE"), "malformed BEFORE note named: {msg}");
+}
+
+// --- 封存併入宿主的欄位（before-command-archive-fields：封存命令在同一次寫入裡併入欄位）---
+
+fn fields_of(pairs: &[(&str, &str)]) -> crate::fields::Fields {
+    pairs.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect()
+}
+
+/// `demo` with `fields_block` in its metadata, a delta to merge and every task checked.
+fn fields_store(fields_block: &str) -> TestStore {
+    let store = trace_store();
+    store.metas.borrow_mut().insert(
+        "demo".to_string(),
+        format!("schema: spec-driven\ncreated: 2026-07-01\n{fields_block}"),
+    );
+    store
+}
+
+#[test]
+fn merged_fields_land_in_the_archived_metadata_over_the_same_keys() {
+    // Scenario「蓋過同名的鍵並保留其他鍵」＋「放行封存並記下依據」。
+    let t = TraceWs::new("merge-fields");
+    let store = fields_store("fields:\n  archive-reason: \"舊的原因\"\n  ticket: \"PROJ-1\"\n");
+    let change = crate::model::find_change(&store, "demo").unwrap();
+    let fields = fields_of(&[("archive-reason", "程式碼在另一個 repo"), ("host.archive-basis", "fingerprint")]);
+    let opts = ArchiveOptions { fields, ..apply_opts() };
+    let outcome = archive(&t.ws, &store, &change, &opts, None).unwrap();
+
+    let archived = store.read_archived_meta(&outcome.dated_name).unwrap();
+    let fields = crate::fields::read(&crate::keylines::KeyLines::whole(&archived));
+    assert_eq!(
+        fields,
+        fields_of(&[
+            ("archive-reason", "程式碼在另一個 repo"),
+            ("host.archive-basis", "fingerprint"),
+            ("ticket", "PROJ-1"),
+        ]),
+        "{archived}"
+    );
+    assert_eq!(archived_at_values(&archived).len(), 1, "{archived}");
+    assert_eq!(*store.meta_writes.borrow(), 1, "the fields ride the one archived_at write");
+}
+
+#[test]
+fn no_merged_fields_leave_the_metadata_as_archive_writes_it_today() {
+    // 回歸對照：沒有要併入的欄位時，手寫的區塊不被改寫（`PROJ-1` 沒有引號也留著），
+    // 封存的 metadata 就是原文加一行 archived_at。
+    let t = TraceWs::new("merge-fields-none");
+    let block = "fields:\n  ticket: PROJ-1 # hand edit\n";
+    let store = fields_store(block);
+    let before = store.read_change_meta("demo").unwrap();
+    let change = crate::model::find_change(&store, "demo").unwrap();
+    let outcome = archive(&t.ws, &store, &change, &apply_opts(), None).unwrap();
+
+    let archived = store.read_archived_meta(&outcome.dated_name).unwrap();
+    let stamp = archived_at_values(&archived)[0].to_string();
+    assert_eq!(archived, format!("{before}archived_at: {stamp}\n"));
+}
+
+/// Why an archive that merges fields ended before its first write.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum MergeEnd {
+    /// The fields break the rules of free fields by themselves.
+    FieldsBreakTheRules,
+    /// The fields are within the rules, and the change cannot take them.
+    ChangeCannotTakeThem,
+}
+
+/// How `err` ended the archive, by its type.
+fn merge_end(err: &anyhow::Error) -> Option<MergeEnd> {
+    if err.downcast_ref::<super::InvalidArchiveFields>().is_some() {
+        Some(MergeEnd::FieldsBreakTheRules)
+    } else if err.downcast_ref::<crate::command::Refusal>().is_some() {
+        Some(MergeEnd::ChangeCannotTakeThem)
+    } else {
+        None
+    }
+}
+
+#[test]
+fn merged_fields_that_cannot_land_end_the_archive_with_zero_writes() {
+    // 設計「失敗分成宿主的錯與變更的狀態」的失敗模式表，與 host-kit Example「各種放行回答對
+    // 封存的效果」的拒絕列：欄位自己不合規則是一類，欄位合規則但變更容不下是另一類。
+    let thirty_two: String = (0..32).map(|i| format!("  k{i:02}: \"v\"\n")).collect();
+    let thirty_three: crate::fields::Fields = (0..33).map(|i| (format!("k{i:02}"), "v".to_string())).collect();
+    let basis = || fields_of(&[("host.archive-basis", "commit")]);
+    let nested = "fields:\n  nested:\n    a: b\n";
+    use MergeEnd::{ChangeCannotTakeThem, FieldsBreakTheRules};
+    let cases: Vec<(&str, String, crate::fields::Fields, MergeEnd)> = vec![
+        ("a key outside the rule", String::new(), fields_of(&[("Bad Key", "x")]), FieldsBreakTheRules),
+        ("a value with a newline", String::new(), fields_of(&[("host.archive-basis", "a\nb")]), FieldsBreakTheRules),
+        ("33 keys of their own", String::new(), thirty_three, FieldsBreakTheRules),
+        ("both at once: the fields are named first", nested.to_string(), fields_of(&[("Bad Key", "x")]), FieldsBreakTheRules),
+        ("32 keys in the change and one more", format!("fields:\n{thirty_two}"), basis(), ChangeCannotTakeThem),
+        ("a block the read skips part of", nested.to_string(), basis(), ChangeCannotTakeThem),
+        (
+            "a block the read skips part of, and a merge that changes no key",
+            format!("{nested}  ticket: \"PROJ-1\"\n"),
+            fields_of(&[("ticket", "PROJ-1")]),
+            ChangeCannotTakeThem,
+        ),
+    ];
+    for (case, block, fields, end) in cases {
+        let t = TraceWs::new("merge-fields-refused");
+        let store = fields_store(&block);
+        let before = store.read_change_meta("demo").unwrap();
+        let change = crate::model::find_change(&store, "demo").unwrap();
+        let opts = ArchiveOptions { fields, ..apply_opts() };
+        let err = archive(&t.ws, &store, &change, &opts, None).expect_err(case);
+
+        assert_eq!(merge_end(&err), Some(end), "{case}: {err}");
+        if end == ChangeCannotTakeThem {
+            assert!(err.to_string().contains("'demo'"), "{case}: the refusal names the change: {err}");
+        }
+        assert!(store.change_exists("demo"), "{case}: the change stays in place");
+        assert!(store.archived_metas.borrow().is_empty(), "{case}: nothing archived");
+        assert!(store.canonical.borrow().is_empty(), "{case}: no canonical spec write");
+        assert_eq!(store.read_change_meta("demo").unwrap(), before, "{case}: metadata unchanged");
+        assert_eq!(*store.meta_writes.borrow(), 0, "{case}: zero meta writes");
+        assert_eq!(*store.artifact_writes.borrow(), 0, "{case}: zero artifact writes");
+    }
+}
+
+#[test]
+fn a_change_with_no_metadata_document_refuses_the_merged_fields() {
+    // 失敗模式表的最後一列：欄位合規則，變更沒有 metadata 文件可以放。
+    let t = TraceWs::new("merge-fields-no-meta");
+    let store = trace_store();
+    let change = crate::model::find_change(&store, "demo").unwrap();
+    *store.missing_meta.borrow_mut() = Some("demo".to_string());
+    let opts = ArchiveOptions { fields: fields_of(&[("host.archive-basis", "commit")]), ..apply_opts() };
+    let err = archive(&t.ws, &store, &change, &opts, None).expect_err("no metadata document");
+
+    assert_eq!(merge_end(&err), Some(MergeEnd::ChangeCannotTakeThem), "{err}");
+    assert!(err.to_string().contains("'demo'"), "{err}");
+    assert!(store.change_exists("demo") && store.canonical.borrow().is_empty(), "nothing moved or merged");
+}
+
+#[test]
+fn a_metadata_write_that_fails_on_the_merged_fields_keeps_its_type() {
+    // 寫入階段的失敗訊息不變；併入欄位的拒絕在這裡仍是拒絕，其他失敗不冒充它。
+    let merged = super::meta_write_failure(crate::command::Refusal("too many fields".to_string()).into(), "demo", None);
+    assert!(merged.downcast_ref::<crate::command::Refusal>().is_some(), "{merged}");
+    assert_eq!(merged.to_string(), "Failed to write archived_at for 'demo': too many fields — the change was not moved");
+
+    let backups = "pre-archive backups are under /snapshots".to_string();
+    let other = super::meta_write_failure(anyhow::anyhow!("disk full"), "demo", Some(&backups));
+    assert!(other.downcast_ref::<crate::command::Refusal>().is_none(), "{other}");
+    assert_eq!(
+        other.to_string(),
+        "Failed to write archived_at for 'demo': disk full — the change was not moved; pre-archive backups are under /snapshots"
+    );
 }

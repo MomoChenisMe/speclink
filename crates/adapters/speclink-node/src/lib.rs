@@ -128,6 +128,8 @@ fn run_engine(
         env: speclink_host::policy::process_env_overrides(),
         workspace: Some(workspace.clone()),
         user_config_dir: Some(speclink_host::context::global_config_dir()),
+        // Only a host kit's before-command hook gives fields to an archive.
+        archive_fields: Default::default(),
     };
     let (outcome, _events) = core::command::execute(&store, &ctx, cmd)?;
     Ok(outcome)

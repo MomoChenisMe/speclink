@@ -1,5 +1,6 @@
 //! Archive a completed change: apply deltas to canonical specs, inject @trace, snapshot, move.
 
+use crate::keylines::KeyLines;
 use crate::model::{self, Change};
 use crate::store::Store;
 use crate::util;
@@ -44,7 +45,31 @@ pub struct ArchiveOptions {
     /// 工單並存」）；工單隨目錄搬入封存區，成為「曾驗證未通過」標示的化石證據。
     /// 與 `carry_review` 各自獨立——帶走哪種工單是兩個決定，可同時帶。
     pub carry_verify: bool,
+    /// Free fields merged into the change's own in the metadata write that
+    /// stamps `archived_at`, a merged key's value over the change's. Only the
+    /// host kit gives them (the before-command hook's allow); every other
+    /// caller leaves them empty, and empty writes what an archive wrote
+    /// before them. Fields that break the rules by themselves end the archive
+    /// as [`InvalidArchiveFields`]; fields the change cannot take, as a
+    /// refusal that names the change. Both end it before its first write.
+    pub fields: crate::fields::Fields,
 }
+
+/// The fields an archive merges ([`ArchiveOptions::fields`]) break the rules
+/// of free fields by themselves: a key, a value, or more than a document
+/// holds. The one caller that gives them, the host kit, knows its own defect
+/// by this type. A change that cannot take fields within the rules is not
+/// this: that is a refusal, for the user to clear.
+#[derive(Debug)]
+pub struct InvalidArchiveFields(pub String);
+
+impl std::fmt::Display for InvalidArchiveFields {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for InvalidArchiveFields {}
 
 /// 未結工單守門（design D4／D5；spec review-station「封存的未結工單守門」與
 /// verify-station「封存的驗證工單守門與雙工單並存」）：任一站工單存在且未帶
@@ -746,6 +771,17 @@ at least one operation (ADDED, MODIFIED, REMOVED, or RENAMED)"
         return Err(merge_refusal(&change.name, &violations));
     }
 
+    // The fields to merge, checked with the other gates: by themselves first,
+    // then on a copy of the metadata — the metadata write below makes the
+    // same merge on the same text.
+    if !opts.fields.is_empty() {
+        crate::fields::check(&opts.fields).map_err(|e| InvalidArchiveFields(e.to_string()))?;
+        let Some(meta) = store.read_change_meta(&change.name) else {
+            return Err(cannot_take_fields(&change.name, "the change has no metadata document to hold them"));
+        };
+        merge_fields(store, &change.name, &mut KeyLines::whole(&meta), &opts.fields)?;
+    }
+
     // --- 提交階段的第一個效果：--mark-tasks-complete 的代勾。所有守門與純讀計畫已過，
     // 從這一行起才有檔案效果（spec change-lifecycle「單筆封存的任務完成度守門」、
     // 「封存的章失效守門」；archive-merge「兩階段合併計畫與零半套寫入」）。
@@ -813,14 +849,13 @@ at least one operation (ADDED, MODIFIED, REMOVED, or RENAMED)"
     // archived_at lands before the move (process-cost-metrics design D3), from the same
     // instant as the dated name. A failed move leaves it on the in-progress change; the
     // retry's `set` replaces it in place, so the document keeps one line. When canonical
-    // specs were already written, a failure names the snapshot location too.
-    crate::model::edit_meta(store, &change.name, |m| m.set("archived_at", &stamp)).map_err(|e| {
-        let backups = backups.as_ref().map_or(String::new(), |b| format!("; {b}"));
-        anyhow::anyhow!(
-            "Failed to write archived_at for '{}': {e} — the change was not moved{backups}",
-            change.name
-        )
-    })?;
+    // specs were already written, a failure names the snapshot location too. The merged
+    // fields ride the same write; a retry merges them in place again.
+    crate::model::edit_meta(store, &change.name, |m| {
+        m.set("archived_at", &stamp)?;
+        merge_fields(store, &change.name, m, &opts.fields)
+    })
+    .map_err(|e| meta_write_failure(e, &change.name, backups.as_ref()))?;
 
     // Move change into the archive under its dated name. The in-progress marker
     // stays untouched on archive (frozen behavior).
@@ -879,6 +914,33 @@ at least one operation (ADDED, MODIFIED, REMOVED, or RENAMED)"
         archived_discussions,
         evidence_recorded,
     })
+}
+
+/// [`crate::fields::merge_change`] for an archive, of fields that are within
+/// the rules by themselves: what fails here is the change's own state (too
+/// many keys once merged, a `fields` block a write cannot replace), in the
+/// check before the first write and in the metadata write alike.
+fn merge_fields(store: &dyn Store, name: &str, lines: &mut KeyLines, fields: &crate::fields::Fields) -> Result<()> {
+    crate::fields::merge_change(store, name, lines, fields).map_err(|e| cannot_take_fields(name, &e.to_string()))
+}
+
+/// The refusal of an archive whose change cannot take the fields to merge.
+/// It names the change and says where the fields come from: the user who
+/// archives did not write them.
+fn cannot_take_fields(name: &str, why: &str) -> anyhow::Error {
+    crate::command::Refusal(format!("cannot archive '{name}' with the fields the host adds at the archive: {why}")).into()
+}
+
+/// The failure of the metadata write that stamps `archived_at`, with where the
+/// backups are when there are any. A refusal of the merged fields stays a
+/// refusal under this message.
+fn meta_write_failure(e: anyhow::Error, change: &str, backups: Option<&String>) -> anyhow::Error {
+    let backups = backups.map_or(String::new(), |b| format!("; {b}"));
+    let message = format!("Failed to write archived_at for '{change}': {e} — the change was not moved{backups}");
+    match e.downcast::<crate::command::Refusal>() {
+        Ok(_) => crate::command::Refusal(message).into(),
+        Err(_) => anyhow::anyhow!(message),
+    }
 }
 
 /// Parse a canonical spec into (header, requirement blocks). `header` is everything up to the

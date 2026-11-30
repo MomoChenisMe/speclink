@@ -2243,3 +2243,105 @@ describe('discuss set-cut through host.dispatch', () => {
     expect(port.calls.commit).toBe(commits)
   })
 })
+
+// node-sdk「beforeCommand 放行時回傳 fields」.
+describe('the fields of a beforeCommand allow', () => {
+  type Archived = { name: string; datedName: string; fields?: Record<string, string> }
+
+  async function archivedDemo(host: ReturnType<typeof createHost>) {
+    const { archived } = (await host.dispatch({ identity: ALICE, scope: 's1', argv: ['list', '--archived', '--json'] })) as {
+      archived: Archived[]
+    }
+    return archived.find((entry) => entry.name === 'demo')
+  }
+
+  it('writes the fields an archive allow gives, and list --archived --json reads them back', async () => {
+    const host = createHost({
+      store: portWithDemo(DONE_TASKS).store,
+      reservedFieldPrefixes: ['host.'],
+      hooks: {
+        beforeCommand: (info) =>
+          info.command === 'archive' ? { allow: true, fields: { 'host.archive-basis': 'fingerprint' } } : undefined,
+      },
+    })
+    await host.dispatch({ identity: ALICE, scope: 's1', argv: ['archive', 'demo'] })
+    expect((await archivedDemo(host))?.fields).toEqual({ 'host.archive-basis': 'fingerprint' })
+  })
+
+  it('ends the call as internal and archives nothing when the fields are not strings or break the rules', async () => {
+    for (const fields of [{ n: 1 }, null, ['x'], { 'Bad Key': 'x' }]) {
+      const port = portWithDemo(DONE_TASKS)
+      const host = createHost({
+        store: port.store,
+        hooks: { beforeCommand: (info) => (info.command === 'archive' ? ({ allow: true, fields } as never) : undefined) },
+      })
+      const commits = port.calls.commit
+      const err = await rejection(host.dispatch({ identity: ALICE, scope: 's1', argv: ['archive', 'demo'] }))
+      expect(err.code, JSON.stringify(fields)).toBe('internal')
+      expect(err.message, JSON.stringify(fields)).toMatch(/^beforeCommand: fields/)
+      expect(port.calls.commit, JSON.stringify(fields)).toBe(commits)
+      expect(port.doc('s1', 'changes/demo/.meta.yaml')?.content, JSON.stringify(fields)).toBe(META)
+    }
+  })
+
+  it('refuses the archive of a change that cannot take the fields, and archives nothing', async () => {
+    // Scenario「變更容不下欄位」：欄位合規則，變更已經有 32 個鍵。
+    const full = `${META}fields:\n${Array.from({ length: 32 }, (_, i) => `  k${String(i).padStart(2, '0')}: "v"\n`).join('')}`
+    const port = portWithDemo(DONE_TASKS)
+    port.seed('s1', { 'changes/demo/.meta.yaml': full })
+    const host = createHost({
+      store: port.store,
+      hooks: {
+        beforeCommand: (info) =>
+          info.command === 'archive' ? { allow: true, fields: { 'host.archive-basis': 'commit' } } : undefined,
+      },
+    })
+    const commits = port.calls.commit
+    const err = await rejection(host.dispatch({ identity: ALICE, scope: 's1', argv: ['archive', 'demo'] }))
+    expect(err.code).toBe('refused')
+    expect(err.message).toContain("'demo'")
+    expect(err.message).toContain('at most 32')
+    expect(port.calls.commit).toBe(commits)
+    expect(port.doc('s1', 'changes/demo/.meta.yaml')?.content).toBe(full)
+  })
+
+  it('keeps the three answers it had', async () => {
+    for (const answer of [undefined, { allow: true as const }, { allow: true as const, fields: {} }]) {
+      const port = portWithDemo(DONE_TASKS)
+      const host = createHost({ store: port.store, hooks: { beforeCommand: () => answer } })
+      await host.dispatch({ identity: ALICE, scope: 's1', argv: ['archive', 'demo'] })
+      const datedName = (await archivedDemo(host))!.datedName
+      expect(port.doc('s1', `archive/changes/${datedName}/.meta.yaml`)?.content).toMatch(
+        /^schema: spec-driven\narchived_at: [^\n]+\narchived_by: Alice\n$/,
+      )
+    }
+    const host = createHost({
+      store: portWithDemo(DONE_TASKS).store,
+      hooks: { beforeCommand: () => ({ allow: false, reason: '還沒合併' }) },
+    })
+    const err = await rejection(host.dispatch({ identity: ALICE, scope: 's1', argv: ['archive', 'demo'] }))
+    expect([err.code, err.message]).toEqual(['refused', '還沒合併'])
+  })
+
+  it('ignores the fields of an allow for every other command', async () => {
+    const port = memoryPort()
+    const host = createHost({
+      store: port.store,
+      hooks: { beforeCommand: () => ({ allow: true, fields: { 'host.seen': '1' } }) },
+    })
+    await host.dispatch({ identity: ALICE, scope: 's1', argv: ['new', 'change', 'add-x'] })
+    const shown = (await host.dispatch({ identity: ALICE, scope: 's1', argv: ['show', 'add-x', '--json'] })) as {
+      fields?: Record<string, string>
+    }
+    expect(shown.fields).toBeUndefined()
+    expect(port.doc('s1', 'changes/add-x/.meta.yaml')?.content).not.toContain('host.seen')
+  })
+
+  it('checks the shape of the fields for every command, null included', async () => {
+    const port = portWithDemo()
+    const host = createHost({ store: port.store, hooks: { beforeCommand: () => ({ allow: true, fields: null }) as never } })
+    const err = await rejection(host.dispatch({ identity: ALICE, scope: 's1', argv: ['list', '--json'] }))
+    expect(err.code).toBe('internal')
+    expect(err.message).toMatch(/^beforeCommand: fields/)
+  })
+})
