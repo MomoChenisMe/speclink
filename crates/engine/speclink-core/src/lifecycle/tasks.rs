@@ -867,6 +867,52 @@ pub fn head_commit(root: &Path) -> Option<String> {
     util::git(root, &["rev-parse", "HEAD"]).filter(|s| !s.is_empty())
 }
 
+/// The commit a quality stamp may record (stamp-recorded-facts): [`head_commit`],
+/// but only when every path of the ticket's scope union has the same content in
+/// the work tree as on HEAD. `present` (still in the work tree) must be in HEAD's
+/// tree with no uncommitted change; `gone` (no longer in the work tree) must be
+/// absent from HEAD too. A modified, untracked or ignored file, a deletion HEAD
+/// still has, a file git was told not to watch, no HEAD to read, or a git command
+/// that fails gives None. Paths are compared literally, passed after `--`, at most
+/// 200 to a call (the Windows command line has a length limit).
+pub fn head_commit_for_scope(root: &Path, present: &[String], gone: &[String]) -> Option<String> {
+    const BATCH: usize = 200;
+    let head = head_commit(root)?;
+    // One git call over a batch of paths: its raw stdout, or None when git fails.
+    let git = |verb: &[&str], batch: &[&str]| {
+        util::git_raw(root, &[&["--literal-pathspecs"], verb, &["--"], batch].concat())
+    };
+    let tree = ["ls-tree", "-r", "--name-only", "-z", &head];
+    let present: Vec<&str> = present.iter().map(String::as_str).collect();
+    let gone: Vec<&str> = gone.iter().map(String::as_str).collect();
+    // Exit 0 is "no difference"; a difference (exit 1) and a failure both give None.
+    for batch in [&present[..], &gone[..]].concat().chunks(BATCH) {
+        git(&["diff", "--quiet", &head], batch)?;
+    }
+    for batch in present.chunks(BATCH) {
+        // An untracked or ignored file is not in HEAD's tree, so `diff` sees nothing.
+        let listed = git(&tree, batch)?;
+        let listed: std::collections::HashSet<&str> = listed.split('\0').collect();
+        if !batch.iter().all(|p| listed.contains(p)) {
+            return None;
+        }
+        // An index entry git was told not to watch (assume-unchanged, skip-worktree)
+        // hides a local change from `diff`: only the plain tag `H` counts.
+        let index = git(&["ls-files", "-v", "-z"], batch)?;
+        if index.split('\0').any(|entry| !entry.is_empty() && !entry.starts_with("H ")) {
+            return None;
+        }
+    }
+    // `diff` also sees nothing for a path git does not expect in the work tree (a
+    // sparse checkout) and for a directory: HEAD's tree must hold nothing there.
+    for batch in gone.chunks(BATCH) {
+        if !git(&tree, batch)?.is_empty() {
+            return None;
+        }
+    }
+    Some(head)
+}
+
 /// Decode porcelain's C-style quoting. Even with `core.quotepath=false` git
 /// still quotes a path containing `"`, `\`, or a control character, escaping
 /// the offending bytes as `\"`, `\\`, `\t` or three-digit octal. An unquoted

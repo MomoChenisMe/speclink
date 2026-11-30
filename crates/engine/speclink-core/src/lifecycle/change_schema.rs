@@ -205,12 +205,15 @@ verified_rounds: 2\n"
 
     #[test]
     fn switching_clears_the_verify_commit_and_keeps_the_review_commit() {
-        // Scenario「清章時一併清除」：驗證章被清掉時 `verified_commit` 同進退。
+        // Scenario「清章時一併清除」：驗證章被清掉時 `verified_commit` 同進退；Scenario
+        // 「清章與重蓋」：`verified_outstanding` 與 `verified_missing` 也一起清，審查章的不動。
         let meta = "schema: no-spec-change\ncreated: 2026-10-01\n\
 reviewed_at: 2026-10-02T10:00:00+08:00\nreviewed_commit: \"0123456\"\nreviewed_tasks_total: 3\n\
-reviewed_scope:\n  - path: src/a.rs\n    hash: aa\n\
+reviewed_outstanding: 1\nreviewed_scope:\n  - path: src/a.rs\n    hash: aa\n\
+reviewed_missing:\n  - src/gone.rs\n\
 verified_at: 2026-10-02T11:00:00+08:00\nverified_commit: \"89abcde\"\nverified_tasks_total: 3\n\
-verified_scope:\n  - path: src/a.rs\n    hash: bb\n";
+verified_outstanding: 2\nverified_scope:\n  - path: src/a.rs\n    hash: bb\n\
+verified_missing:\n  - src/old.rs\n";
         let store = TestStore::with_meta("c", meta);
         let write = switch(&store, "c", "spec-driven").unwrap();
         assert!(write.verify_stamp_cleared, "{write:?}");
@@ -218,7 +221,8 @@ verified_scope:\n  - path: src/a.rs\n    hash: bb\n";
             store.meta("c"),
             "schema: spec-driven\ncreated: 2026-10-01\n\
 reviewed_at: 2026-10-02T10:00:00+08:00\nreviewed_commit: \"0123456\"\nreviewed_tasks_total: 3\n\
-reviewed_scope:\n  - path: src/a.rs\n    hash: aa\n"
+reviewed_outstanding: 1\nreviewed_scope:\n  - path: src/a.rs\n    hash: aa\n\
+reviewed_missing:\n  - src/gone.rs\n"
         );
     }
 

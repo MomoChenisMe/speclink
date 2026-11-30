@@ -396,6 +396,8 @@ mod tests {
                 tasks_total: Some(12),
                 commit: Some("0123456789ab".to_string()),
                 scope: vec![speclink_core::model::ReviewedScopeEntry { path: "src/a.rs".into(), hash: "aa".into() }],
+                // 其餘沒有記錄：沒有殘留數、時間只有日期、沒有已不在的檔。
+                ..StationStatus::none()
             }),
             verify: Some(StationStatus { progress: StationProgress::InProgress, ..StationStatus::none() }),
             claimed: Some(ClaimRecord {
@@ -605,6 +607,7 @@ mod tests {
             tasks_total: Some(12),
             commit: Some("0123456789ab".to_string()),
             scope: vec![speclink_core::model::ReviewedScopeEntry { path: "src/a.rs".into(), hash: "aa".into() }],
+            ..StationStatus::none()
         });
         change.verify = Some(StationStatus { progress: StationProgress::InProgress, ..StationStatus::none() });
         change.branch = Some("feature/x".to_string());
@@ -819,6 +822,76 @@ mod tests {
         let listed = list_json(&ListOutcome::Sections { changes: Some(vec![item]), specs: None });
         assert_eq!(listed["changes"][0]["verify"], json!({ "state": "inProgress", "rounds": 2 }));
         assert!(listed["changes"][0]["review"].get("scope").is_none(), "{listed}");
+    }
+
+    #[test]
+    fn a_stamp_gives_its_outstanding_count_time_and_missing_files_by_the_example_table() {
+        // spec verb-contract Example「各種章在三個輸出裡的新鍵」：每一列是一種章的 metadata，
+        // 每一欄是一個輸出；`missing` 只在 show --json --detail。
+        use speclink_core::station::StationStatus;
+        const TIME: &str = "2026-11-30T10:15:00+08:00";
+        let stamp = |outstanding: Option<u64>, at_time: Option<&str>, missing: &[&str]| StationStatus {
+            outstanding,
+            // metadata 的蓋章時間讀成日期，帶時間時另留原樣：兩者是同一天。
+            stamped_at: Some(TIME[..10].to_string()),
+            stamped_at_time: at_time.map(str::to_string),
+            missing: missing.iter().map(|p| p.to_string()).collect(),
+            ..detailed_change().review.unwrap()
+        };
+        // (章, show --json 的新鍵, show --json --detail 的新鍵, list --json --detail 的新鍵)
+        let rows: [(StationStatus, &[&str], &[&str], &[&str]); 4] = [
+            (stamp(Some(0), Some(TIME), &[]), &["outstanding", "stampedAtTime"], &["outstanding", "stampedAtTime"], &["outstanding", "stampedAtTime"]),
+            (
+                stamp(Some(2), Some(TIME), &["src/old.rs"]),
+                &["outstanding", "stampedAtTime"],
+                &["missing", "outstanding", "stampedAtTime"],
+                &["outstanding", "stampedAtTime"],
+            ),
+            (stamp(None, Some(TIME), &[]), &["stampedAtTime"], &["stampedAtTime"], &["stampedAtTime"]),
+            (stamp(None, None, &[]), &[], &[], &[]),
+        ];
+        let new_keys = |station: &Value| -> Vec<String> {
+            let mut keys: Vec<String> = ["outstanding", "stampedAtTime", "missing"]
+                .into_iter()
+                .filter(|k| station.get(k).is_some())
+                .map(str::to_string)
+                .collect();
+            keys.sort();
+            keys
+        };
+        for (i, (status, show, detail, list)) in rows.into_iter().enumerate() {
+            let item = ListChangeJson { review: Some(status.clone()), ..detailed_change() };
+            let shown = shown_change_with_records_of(&item);
+            let listed = list_json(&ListOutcome::Sections { changes: Some(vec![item]), specs: None });
+            assert_eq!(new_keys(&show_json(&shown, false)["review"]), *show, "row {i}: show --json");
+            assert_eq!(new_keys(&show_json(&shown, true)["review"]), *detail, "row {i}: show --json --detail");
+            assert_eq!(new_keys(&listed["changes"][0]["review"]), *list, "row {i}: list --json --detail");
+            // 型別：整數、RFC 3339 原樣的字串、字串陣列；`stampedAt` 仍是日期。
+            let detailed = show_json(&shown, true);
+            let review = &detailed["review"];
+            if let Some(n) = status.outstanding {
+                assert_eq!(review["outstanding"], json!(n), "row {i}");
+                assert!(review["outstanding"].is_u64(), "row {i}");
+            }
+            if review.get("stampedAtTime").is_some() {
+                assert_eq!(review["stampedAtTime"], json!(TIME), "row {i}");
+            }
+            if review.get("missing").is_some() {
+                assert_eq!(review["missing"], json!(["src/old.rs"]), "row {i}");
+            }
+            assert_eq!(review["stampedAt"], json!("2026-11-30"), "row {i}");
+        }
+        // 進行中的關卡沒有新鍵，即使狀態帶著它們。
+        let open = StationStatus {
+            progress: StationProgress::InProgress,
+            rounds: Some(2),
+            outstanding: Some(1),
+            stamped_at_time: Some(TIME.to_string()),
+            missing: vec!["src/old.rs".to_string()],
+            ..StationStatus::none()
+        };
+        assert_eq!(open.to_detail_json(), json!({ "state": "inProgress", "rounds": 2 }));
+        assert_eq!(open.to_json(), json!({ "state": "inProgress" }));
     }
 
     #[test]

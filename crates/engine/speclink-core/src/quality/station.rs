@@ -81,11 +81,11 @@ pub const VERIFY: Station = Station {
 };
 
 impl Station {
-    /// 一枚章的六個欄位：`<prefix>_at`、`_by`、`_with`、`_tasks_total`、`_scope`、
-    /// `_commit`——清章就是清這一組。回合數（[`Station::rounds_key`]）不在內：它是
-    /// 流程成本，清章時保留。
-    pub fn stamp_keys(&self) -> [String; 6] {
-        ["at", "by", "with", "tasks_total", "scope", "commit"]
+    /// 一枚章的八個欄位：`<prefix>_at`、`_by`、`_with`、`_tasks_total`、`_scope`、
+    /// `_commit`、`_outstanding`、`_missing`——清章就是清這一組。回合數
+    /// （[`Station::rounds_key`]）不在內：它是流程成本，清章時保留。
+    pub fn stamp_keys(&self) -> [String; 8] {
+        ["at", "by", "with", "tasks_total", "scope", "commit", "outstanding", "missing"]
             .map(|suffix| format!("{}_{suffix}", self.meta_prefix))
     }
 
@@ -266,6 +266,12 @@ pub struct Stamp<'a> {
     /// 蓋章時呼叫端回報的 commit。引擎只存不查，判定不看它。
     pub commit: Option<&'a str>,
     pub scope: &'a [ReviewedScopeEntry],
+    /// `at` 收斂成日期之前的原樣：metadata 寫的是帶時間的時戳時才有。
+    pub at_time: Option<&'a str>,
+    /// 蓋章時最後一輪殘留的必修發現數；這個記錄之前蓋的章沒有。
+    pub outstanding: Option<u64>,
+    /// 蓋章時已不在的檔。判定不看它。
+    pub missing: &'a [String],
 }
 
 impl<'a> Stamp<'a> {
@@ -351,6 +357,12 @@ pub struct StationStatus {
     pub commit: Option<String>,
     /// 蓋章時每個檔案的路徑與內容指紋。清單與 `show --json` 不帶它，`show --json --detail` 才帶。
     pub scope: Vec<ReviewedScopeEntry>,
+    /// 蓋章時最後一輪殘留的必修發現數；大於 0 代表章是帶 `--accept` 蓋的。舊章沒有。
+    pub outstanding: Option<u64>,
+    /// metadata 記下的蓋章時間原樣（RFC 3339）；只記了日期時沒有。
+    pub stamped_at_time: Option<String>,
+    /// 蓋章時已不在的檔。和 `scope` 同一條規則：只有 `show --json --detail` 帶它。
+    pub missing: Vec<String>,
 }
 
 impl StationStatus {
@@ -365,6 +377,9 @@ impl StationStatus {
             tasks_total: None,
             commit: None,
             scope: Vec::new(),
+            outstanding: None,
+            stamped_at_time: None,
+            missing: Vec::new(),
         }
     }
 
@@ -395,7 +410,8 @@ impl StationStatus {
     }
 
     /// `show --json` 的形狀：`state`，蓋章後另有 `stampedAt`、`rounds`、`tasksTotal` 與
-    /// 有值才出現的 `stampedBy`、`stampedWith`、`commit`。不含 scope。
+    /// 有值才出現的 `stampedBy`、`stampedWith`、`commit`、`outstanding`、`stampedAtTime`。
+    /// 不含 scope 與 missing。
     pub fn to_json(&self) -> serde_json::Value {
         let mut json = serde_json::json!({ "state": self.progress.as_str() });
         if self.progress != StationProgress::Stamped {
@@ -404,12 +420,18 @@ impl StationStatus {
         json["stampedAt"] = serde_json::json!(self.stamped_at);
         json["rounds"] = serde_json::json!(self.rounds);
         json["tasksTotal"] = serde_json::json!(self.tasks_total);
-        for (key, value) in
-            [("stampedBy", &self.stamped_by), ("stampedWith", &self.stamped_with), ("commit", &self.commit)]
-        {
+        for (key, value) in [
+            ("stampedBy", &self.stamped_by),
+            ("stampedWith", &self.stamped_with),
+            ("commit", &self.commit),
+            ("stampedAtTime", &self.stamped_at_time),
+        ] {
             if let Some(value) = value {
                 json[key] = serde_json::json!(value);
             }
+        }
+        if let Some(outstanding) = self.outstanding {
+            json["outstanding"] = serde_json::json!(outstanding);
         }
         json
     }
@@ -425,11 +447,15 @@ impl StationStatus {
     }
 
     /// `show --json --detail` 的形狀：[`Self::to_list_json`] 在已蓋章時再加 `scope`——每項
-    /// `path` 與 `hash`，順序照 metadata，與線上格式的 `scope` 同名；沒有記下指紋時是空陣列。
+    /// `path` 與 `hash`，順序照 metadata，與線上格式的 `scope` 同名；沒有記下指紋時是空陣列——
+    /// 以及至少一條時才出現的 `missing`。
     pub fn to_detail_json(&self) -> serde_json::Value {
         let mut json = self.to_list_json();
         if self.progress == StationProgress::Stamped {
             json["scope"] = serde_json::json!(self.scope);
+            if !self.missing.is_empty() {
+                json["missing"] = serde_json::json!(self.missing);
+            }
         }
         json
     }
@@ -470,6 +496,9 @@ pub fn status(st: &Station, meta: &ChangeMeta, ticket: Option<OpenTicket>) -> St
         tasks_total: stamp.tasks_total,
         commit: stamp.commit.map(str::to_string),
         scope: stamp.scope.to_vec(),
+        outstanding: stamp.outstanding,
+        stamped_at_time: stamp.at_time.map(str::to_string),
+        missing: stamp.missing.to_vec(),
     }
 }
 
@@ -665,7 +694,7 @@ pub fn stamp_with_scope(
             extra.join(", ")
         )));
     }
-    write_stamp(st, store, change, &gate, actor, tool, &entries)?;
+    write_stamp(st, store, change, &gate, actor, tool, &entries, &declared_gone)?;
     Ok(gate.commit)
 }
 
@@ -676,7 +705,7 @@ pub fn stamp_with_scope(
 /// 就記進章裡，形狀不合即拒；它不參與凍結判定。`read_file` 供指紋計算讀取 repo-root 相對
 /// 路徑的檔案內容（remote 模式亦讀本地工作樹）；`file_exists` 判定聯集檔案是否
 /// 仍在工作樹——修正可能刪除／改名早輪檢查過的檔，死檔跳過不入錨（無從指紋也
-/// 無從再變動），存在但讀不到者仍 fail-closed。
+/// 無從再變動）、記進 `<prefix>_missing`，存在但讀不到者仍 fail-closed。
 pub fn stamp(
     st: &Station,
     store: &dyn Store,
@@ -693,7 +722,7 @@ pub fn stamp(
         gate.paths.iter().cloned().partition(|p| file_exists(p));
     ensure_scope_remainder(&present, &gone)?;
     let entries = fingerprint_scope(&present, read_file)?;
-    write_stamp(st, store, change, &gate, actor, tool, &entries)
+    write_stamp(st, store, change, &gate, actor, tool, &entries, &gone)
 }
 
 /// 跳過死檔跳到一個不剩就不是「檢查過」——工作樹與工單嚴重脫節，fail-closed
@@ -832,12 +861,14 @@ pub fn fingerprint_scope(
 }
 
 /// 兩個蓋章入口共用的守門結果：解析通過的 meta 原文、工單 Scope 聯集
-/// （`\`→`/` 正規化、去重、排序）、任務錨總數、累加後的回合數，以及形狀驗過的 commit。
+/// （`\`→`/` 正規化、去重、排序）、任務錨總數、累加後的回合數、末輪殘留的必修
+/// 發現數，以及形狀驗過的 commit。
 struct StampGate {
     raw_meta: String,
     paths: Vec<String>,
     tasks_total: usize,
     rounds: u64,
+    outstanding: usize,
     commit: Option<String>,
 }
 
@@ -894,7 +925,7 @@ fn stamp_gate(
     let rounds =
         meta.stamp_rounds(st).unwrap_or(0).saturating_add(ticket.rounds.len() as u64);
     // 錨記全任務總數（含 `[M]`）——欄位形狀不變，舊章資料相容。
-    Ok(StampGate { raw_meta, paths, tasks_total: counts.total, rounds, commit })
+    Ok(StampGate { raw_meta, paths, tasks_total: counts.total, rounds, outstanding, commit })
 }
 
 fn write_stamp(
@@ -905,14 +936,17 @@ fn write_stamp(
     actor: Option<&str>,
     tool: Option<&str>,
     entries: &[(String, String)],
+    gone: &[String],
 ) -> Result<()> {
     // 文字手術（直接用 `KeyLines`，不走 `edit_meta`：meta 原文已由 `stamp_gate`
     // 讀過並驗過，且「先刪工單再寫章」要求寫入前插一步刪除）：先移除既有站別
-    // 六鍵與回合數（重蓋不留重複鍵、章永遠落在檔尾），再寫新章；其餘欄位逐位元組保留。
-    let [at_key, by_key, with_key, tasks_total_key, scope_key, commit_key] = &st.stamp_keys();
+    // 鍵組與回合數（重蓋不留重複鍵、章永遠落在檔尾），再寫新章；其餘欄位逐位元組保留。
+    let stamp_keys = st.stamp_keys();
+    let [at_key, by_key, with_key, tasks_total_key, scope_key, commit_key, outstanding_key, missing_key] =
+        &stamp_keys;
     let rounds_key = &st.rounds_key();
     let mut m = KeyLines::whole(&gate.raw_meta);
-    for key in [at_key, by_key, with_key, tasks_total_key, rounds_key, commit_key, scope_key] {
+    for key in stamp_keys.iter().chain([rounds_key]) {
         m.remove(key);
     }
     // 身分／工具／指紋一律過 YAML 純量守門（沿 started_* 的同一道）：帶 `:`、
@@ -927,6 +961,7 @@ fn write_stamp(
     }
     m.set(tasks_total_key, &gate.tasks_total.to_string())?;
     m.set(rounds_key, &gate.rounds.to_string())?;
+    m.set(outstanding_key, &gate.outstanding.to_string())?;
     if let Some(commit) = &gate.commit {
         m.set(commit_key, &crate::util::yaml_roundtrip_scalar(commit))?;
     }
@@ -940,12 +975,28 @@ fn write_stamp(
         })
         .collect();
     m.set_block(scope_key, &body)?;
+    // 蓋章時已不在的檔：順序是聯集正規化之後的順序；沒有就不寫這個鍵。
+    if !gone.is_empty() {
+        let body: Vec<String> =
+            gone.iter().map(|path| format!("  - {}", crate::util::yaml_scalar(path))).collect();
+        m.set_block(missing_key, &body)?;
+    }
 
     // 同一原子寫入（design D3）：remote 走 bridge 的 staged commit 天然原子；
     // 本地順序為先刪工單再寫章——中斷時寧可退回「未檢查」，也不得出現
     // 「章已寫而工單仍在」的半套狀態（spec 明文禁止的唯一中間態）。
+    //
+    // 寫出的章要先讀得回來：YAML 帶不了的路徑（例如開頭是 `]`）會讓整份 meta 解析
+    // 失敗，而工單在下一步就刪除、無從回復——讀不回來就零寫入。
+    let text = m.text();
+    if let Err(reason) = ChangeMeta::from_text(Some(&text)) {
+        bail!(crate::command::Refusal(format!(
+            "the stamp cannot be recorded: a scope path does not read back from the metadata \
+             ({reason}) — rename that file or discard the ticket"
+        )));
+    }
     store.delete_artifact(change, st.doc)?;
-    store.write_change_meta(change, &m.text())?;
+    store.write_change_meta(change, &text)?;
     Ok(())
 }
 

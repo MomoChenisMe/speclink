@@ -21,12 +21,15 @@ use speclink_protocol::query::{
 use speclink_protocol::command::{ReviewFindingDto, ReviewRoundDto, ReviewRulesDto, ReviewScopeEntryDto};
 use crate::documents::ChangeExtras;
 
-/// A station's status as the wire's object. The scope goes out only with
-/// the single change: a list item never carries it.
-pub(crate) fn station_state(status: &StationStatus, with_scope: bool) -> StationState {
-    let scope = match with_scope {
-        true => status.scope.iter().map(|e| ReviewScopeEntryDto { path: e.path.clone(), hash: e.hash.clone() }).collect(),
-        false => Vec::new(),
+/// A station's status as the wire's object. The scope and the missing files
+/// go out only with the single change: a list item never carries them.
+pub(crate) fn station_state(status: &StationStatus, single_change: bool) -> StationState {
+    let (scope, missing) = match single_change {
+        true => (
+            status.scope.iter().map(|e| ReviewScopeEntryDto { path: e.path.clone(), hash: e.hash.clone() }).collect(),
+            status.missing.clone(),
+        ),
+        false => (Vec::new(), Vec::new()),
     };
     StationState {
         state: match status.progress {
@@ -41,6 +44,9 @@ pub(crate) fn station_state(status: &StationStatus, with_scope: bool) -> Station
         tasks_total: status.tasks_total,
         commit: status.commit.clone(),
         scope,
+        outstanding: status.outstanding,
+        stamped_at_time: status.stamped_at_time.clone(),
+        missing,
     }
 }
 

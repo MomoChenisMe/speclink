@@ -15,10 +15,16 @@ const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
 const TASKS_DONE: &str = "- [x] 1.1 first\n";
 const TICKET_ROUND: &str = "## Round 1\n\n**Scope**: src/lib.rs\n";
 
-fn git(dir: &Path, args: &[&str]) -> String {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git").args(args).current_dir(dir).output().expect("run git");
     assert!(out.status.success(), "git {args:?} failed: {}", String::from_utf8_lossy(&out.stderr));
     String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+/// The value of the top-level `key` in a change's metadata text, unquoted.
+pub(crate) fn meta_value_in(meta: &str, key: &str) -> Option<String> {
+    let prefix = format!("{key}: ");
+    meta.lines().find_map(|l| l.strip_prefix(&prefix)).map(|v| v.trim_matches('"').to_string())
 }
 
 /// Make `dir` a git checkout on branch `main` with one commit; returns HEAD.
@@ -30,6 +36,14 @@ fn git_checkout(dir: &Path) -> String {
     std::fs::write(dir.join("README.md"), "demo\n").unwrap();
     git(dir, &["add", "README.md"]);
     git(dir, &["commit", "-q", "-m", "init"]);
+    git(dir, &["rev-parse", "HEAD"])
+}
+
+/// Commit the stamp's scope file (`src/lib.rs`): a stamp records HEAD only when
+/// the scope's content is on it. Returns the new HEAD.
+fn commit_scope(dir: &Path) -> String {
+    git(dir, &["add", "src/lib.rs"]);
+    git(dir, &["commit", "-q", "-m", "scope"]);
     git(dir, &["rev-parse", "HEAD"])
 }
 
@@ -66,8 +80,7 @@ impl Project {
 
     /// The value of the top-level `key` in the change's metadata, unquoted.
     fn meta_value(&self, key: &str) -> Option<String> {
-        let prefix = format!("{key}: ");
-        self.meta().lines().find_map(|l| l.strip_prefix(&prefix)).map(|v| v.trim_matches('"').to_string())
+        meta_value_in(&self.meta(), key)
     }
 
     /// Everything a stamp of `station` needs: done tasks, the scope file and a
@@ -332,8 +345,9 @@ fn remote_in_progress_add_sends_the_checkouts_branch() {
 fn a_stamp_records_the_checkouts_head_and_prints_what_it_printed_before() {
     // Scenarios「蓋章記下 HEAD」「不是 git checkout 時照常蓋章」，兩個關卡。
     for (station, key) in [("review", "reviewed_commit"), ("verify", "verified_commit")] {
-        let (p, head) = Project::git(&format!("stamp-{station}"));
+        let (p, _) = Project::git(&format!("stamp-{station}"));
         p.ready_to_stamp(station);
+        let head = commit_scope(&p.dir);
         let stamped = p.ok(&[station, "stamp", "demo", "--no-color"]);
         assert_eq!(p.meta_value(key).as_deref(), Some(head.as_str()), "{station}");
         assert!(!p.change_file(&format!("{station}.md")).exists(), "{station}: the ticket is gone");
@@ -352,18 +366,33 @@ fn a_stamp_records_the_checkouts_head_and_prints_what_it_printed_before() {
 fn remote_stamp_sends_the_checkouts_head() {
     for station in ["review", "verify"] {
         let ticket = r#"{"change":"demo","rounds":[{"index":1,"phase":null,"patchHash":null,"scope":["src/lib.rs"],"findings":[]}],"lastRound":{"index":1,"phase":null,"patchHash":null,"scope":["src/lib.rs"],"findings":[]}}"#;
-        let mock = mock_server(vec![
-            ("GET", format!("/changes/demo/{station}"), 200, ticket.into()),
-            ("POST", format!("/changes/demo/{station}/stamp"), 200, r#"{"change":"demo"}"#.into()),
-        ]);
-        let remote = RemoteProject::remote(&format!("stamp-remote-{station}"), &mock.base);
-        let head = git_checkout(&remote.dir);
-        std::fs::create_dir_all(remote.dir.join("src")).unwrap();
-        std::fs::write(remote.dir.join("src").join("lib.rs"), "fn demo() {}\n").unwrap();
-        let out = remote.run(&[station, "stamp", "demo"]);
-        assert!(out.status.success(), "{station} stderr: {}", stderr_of(&out));
-        let body: Value = serde_json::from_str(&mock.body_of("POST", &format!("/changes/demo/{station}/stamp"))).unwrap();
+        // The stamp request of a checkout whose scope file is committed, and changed
+        // again after the commit when `dirty`: the checkout's HEAD and the request body.
+        let stamp_request = |tag: &str, dirty: bool| -> (String, Value) {
+            let mock = mock_server(vec![
+                ("GET", format!("/changes/demo/{station}"), 200, ticket.into()),
+                ("POST", format!("/changes/demo/{station}/stamp"), 200, r#"{"change":"demo"}"#.into()),
+            ]);
+            let remote = RemoteProject::remote(&format!("stamp-remote-{tag}-{station}"), &mock.base);
+            git_checkout(&remote.dir);
+            let scope_file = remote.dir.join("src").join("lib.rs");
+            std::fs::create_dir_all(scope_file.parent().unwrap()).unwrap();
+            std::fs::write(&scope_file, "fn demo() {}\n").unwrap();
+            let head = commit_scope(&remote.dir);
+            if dirty {
+                std::fs::write(&scope_file, "fn demo() { changed() }\n").unwrap();
+            }
+            let out = remote.run(&[station, "stamp", "demo"]);
+            assert!(out.status.success(), "{station} {tag} stderr: {}", stderr_of(&out));
+            let body = mock.body_of("POST", &format!("/changes/demo/{station}/stamp"));
+            (head, serde_json::from_str(&body).unwrap())
+        };
+        let (head, body) = stamp_request("clean", false);
         assert_eq!(body["headCommit"], json!(head), "{station}: {body}");
+        assert_eq!(body["scope"][0]["path"], "src/lib.rs", "{station}");
+        // An uncommitted change to the scope: the request goes without HEAD.
+        let (_, body) = stamp_request("dirty", true);
+        assert!(body.get("headCommit").is_none(), "{station}: {body}");
         assert_eq!(body["scope"][0]["path"], "src/lib.rs", "{station}");
     }
 }
@@ -373,7 +402,7 @@ fn remote_stamp_sends_the_checkouts_head() {
 #[test]
 fn show_json_carries_the_stations_the_branch_and_the_landing() {
     // Scenarios「show 帶出落地記錄」「show --json 帶出關卡狀態」「沒有記錄時不輸出」。
-    let (p, head) = Project::git("show");
+    let (p, _) = Project::git("show");
     git(&p.dir, &["checkout", "-q", "-b", "feature/x"]);
     let bare = p.json(&["show", "demo", "--json"]);
     for key in ["review", "verify", "branch", "landed"] {
@@ -383,6 +412,7 @@ fn show_json_carries_the_stations_the_branch_and_the_landing() {
 
     p.ok(&["in-progress", "add", "demo"]);
     p.ready_to_stamp("review");
+    let head = commit_scope(&p.dir);
     p.ok(&["review", "stamp", "demo", "--agent", "claude"]);
     p.ready_to_stamp("verify");
     p.ok(&["change", "landed", "demo"]);
@@ -408,8 +438,9 @@ fn show_json_carries_the_stations_the_branch_and_the_landing() {
 #[test]
 fn show_json_reports_a_verify_stamp_with_its_commit() {
     // verify-station Scenario「show --json 帶出關卡狀態」。
-    let (p, head) = Project::git("show-verify");
+    let (p, _) = Project::git("show-verify");
     p.ready_to_stamp("verify");
+    let head = commit_scope(&p.dir);
     p.ok(&["verify", "stamp", "demo"]);
     let verify = p.json(&["show", "demo", "--json"])["verify"].clone();
     assert_eq!(verify["state"], "stamped");

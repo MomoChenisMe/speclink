@@ -33,6 +33,9 @@ pub fn station_status(s: &speclink_protocol::query::StationState) -> Option<spec
             .iter()
             .map(|e| speclink_core::model::ReviewedScopeEntry { path: e.path.clone(), hash: e.hash.clone() })
             .collect(),
+        outstanding: s.outstanding,
+        stamped_at_time: s.stamped_at_time.clone(),
+        missing: s.missing.clone(),
     })
 }
 

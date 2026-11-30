@@ -504,12 +504,21 @@ async function beforeCommand({ command, params }, { read }) {
       const bytes = await readOnMainBranch(path)
       if (bytes === null || fingerprint(bytes) !== hash) return { allow: false, reason: `${path} changed after the stamp` }
     }
+    // The files that were gone at the stamp must be gone on the main branch too.
+    for (const path of station?.missing ?? []) {
+      if ((await readOnMainBranch(path)) !== null) return { allow: false, reason: `${path} came back after the stamp` }
+    }
   }
 }
 ```
 
-- **A file that was deleted before the stamp is not in `scope`.** To make sure that it is also deleted on the main branch, check it yourself.
+- **A file that was gone at the stamp is in `missing`, not in `scope`.** `review.missing` and `verify.missing` list those paths. They appear only with `--detail`, and only when there is at least one path. The hook above checks that each one is also gone on the main branch.
 - **`scope` is what the stamp recorded.** The output does not tell whether a file changed after the stamp. The comparison is yours.
+- **`commit` appears only when it has the stamped content.** When a stamp has `commit`, the files of its Scope union on that commit have the content that was stamped. When a stamp has no `commit`, the stamped content had no commit at the stamp. For example, the station ran before the files were committed, so their content was not the content on HEAD. Then compare the fingerprints of `scope`, as above, to find out whether the main branch has the files.
+- **A stamp from before this rule can have a `commit` without that content.** Its `commit` is the HEAD of the checkout at the stamp, whatever the working tree held. A stamp that has `outstanding` was made under the rule above. When you must be sure, compare the fingerprints of `scope`.
+- **Decide with `outstanding` whether a stamp with reservations passes.** `review.outstanding` and `verify.outstanding` are the must-fix findings (CRITICAL or WARNING) that the last round still had at the stamp. Above 0 means that the stamp was made with `--accept`. To refuse such a stamp, return `{ allow: false, reason }` when the value is above 0. To tell which of the two stamps is newer, compare `stampedAtTime` (RFC 3339, to the second): `stampedAt` has the date only.
+- **When your host stamps, give `headCommit` only when that commit has the stamped content.** That is: each file of `scope` has the same content on that commit, and no file of `missing` is on it. Otherwise leave `headCommit` out. The stamp then has no `commit`, and that is the truth.
+- **The commit of `change landed` is the value that the reporter gave.** The engine does not check what that commit holds. When you must be sure, compare the files, as above.
 
 ### <a id="replace-hook"></a>Let only an admin replace a scope
 
@@ -608,7 +617,7 @@ Two limits apply. A reserved key cannot change after the change or discussion is
 
 **The host kit does not read git or your files.** For verbs that need local facts, your program collects the facts and passes them as input:
 
-- Stamps (`review stamp`, `verify stamp`): put the file fingerprints and the commit in the `stdin` JSON, for example `{ "scope": [{ "path": "src/auth.ts", "hash": "<sha256>" }], "missing": [], "headCommit": "<commit>" }`. For how to compute a fingerprint, see [Compare the files at the stamp before an archive](#stamp-scope).
+- Stamps (`review stamp`, `verify stamp`): put the file fingerprints and the commit in the `stdin` JSON, for example `{ "scope": [{ "path": "src/auth.ts", "hash": "<sha256>" }], "missing": [], "headCommit": "<commit>" }`. Give `headCommit` only when that commit has the content that you stamp: each file of `scope` has the same content on it, and no file of `missing` is on it. For how to compute a fingerprint, see [Compare the files at the stamp before an archive](#stamp-scope).
 - `task done`: the task is checked as usual, but no changed files are recorded.
 - Landing: report it with `change landed <name> --commit <commit>`.
 

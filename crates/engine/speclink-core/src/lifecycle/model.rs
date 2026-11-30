@@ -99,6 +99,16 @@ pub struct ChangeMeta {
     /// meta 解析失敗——蓋章走 fail-closed 拒絕。
     #[serde(default)]
     pub reviewed_rounds: Option<u64>,
+    /// 蓋章時工單最後一輪殘留的必修發現數（stamp-recorded-facts）。和輪數同一條規則：
+    /// 不是非負整數時整份 meta 解析失敗。這個記錄之前蓋的章沒有它。
+    #[serde(default)]
+    pub reviewed_outstanding: Option<u64>,
+    /// 蓋章時已不在的檔（缺席讀作空）。章的凍結判定不看它。
+    #[serde(default)]
+    pub reviewed_missing: Vec<String>,
+    /// `reviewed_at` 收斂成日期之前的原樣：寫的是帶時間的時戳時才有。
+    #[serde(skip)]
+    pub reviewed_at_time: Option<String>,
     /// The "verified" quality station（`verify stamp` 蓋章；design D2）。與
     /// `reviewed_*` 同形、同錨、同失效規則，兩站互不遮蔽；全部
     /// `#[serde(default)]`——缺席讀作未驗證，pre-migration metadata 照常解析。
@@ -120,6 +130,15 @@ pub struct ChangeMeta {
     /// 歷次蓋章累加的驗證回合數；與 `reviewed_rounds` 同規則。
     #[serde(default)]
     pub verified_rounds: Option<u64>,
+    /// 驗證蓋章時殘留的必修發現數；與 `reviewed_outstanding` 同規則。
+    #[serde(default)]
+    pub verified_outstanding: Option<u64>,
+    /// 驗證蓋章時已不在的檔；與 `reviewed_missing` 同規則。
+    #[serde(default)]
+    pub verified_missing: Vec<String>,
+    /// `verified_at` 收斂成日期之前的原樣；與 `reviewed_at_time` 同規則。
+    #[serde(skip)]
+    pub verified_at_time: Option<String>,
     /// 這個變更所在的分支（station-status-and-landing D4）：開工時由呼叫端回報，
     /// `change landed --branch` 會覆寫。引擎不讀 git，也不檢查它是否存在。
     #[serde(default)]
@@ -189,8 +208,17 @@ impl ChangeMeta {
 
     /// Time fields written as RFC 3339 stamps collapse to their date part, so every
     /// output point keeps emitting `YYYY-MM-DD` (process-cost-metrics design D2);
-    /// plain dates and unrecognised values stay verbatim. Idempotent.
+    /// plain dates and unrecognised values stay verbatim. The two stamp times keep
+    /// their original first (`stampedAtTime`). Idempotent.
     fn collapse_time_fields(&mut self) {
+        for (at, at_time) in [
+            (&self.reviewed_at, &mut self.reviewed_at_time),
+            (&self.verified_at, &mut self.verified_at_time),
+        ] {
+            if let Some(value) = at.as_deref().filter(|v| chrono::DateTime::parse_from_rfc3339(v).is_ok()) {
+                *at_time = Some(value.to_string());
+            }
+        }
         let time_fields = [
             &mut self.created,
             &mut self.started_at,
@@ -223,6 +251,9 @@ impl ChangeMeta {
                 rounds: self.reviewed_rounds,
                 commit: self.reviewed_commit.as_deref(),
                 scope: &self.reviewed_scope,
+                at_time: self.reviewed_at_time.as_deref(),
+                outstanding: self.reviewed_outstanding,
+                missing: &self.reviewed_missing,
             },
             StationId::Verify => Stamp {
                 at: self.verified_at.as_deref(),
@@ -232,6 +263,9 @@ impl ChangeMeta {
                 rounds: self.verified_rounds,
                 commit: self.verified_commit.as_deref(),
                 scope: &self.verified_scope,
+                at_time: self.verified_at_time.as_deref(),
+                outstanding: self.verified_outstanding,
+                missing: &self.verified_missing,
             },
         }
     }
@@ -1304,6 +1338,51 @@ mod tests {
             "reviewed_rounds: 2.5\n",
             "reviewed_rounds: \"3\"\n",
             "verified_rounds: 18446744073709551616\n",
+        ] {
+            ChangeMeta::from_text(Some(bad)).expect_err(&format!("{bad:?} must fail closed"));
+        }
+    }
+
+    // --- 章記下的事實（stamp-recorded-facts）：帶時間的蓋章時間、殘留數、已不在的檔 ---
+
+    #[test]
+    fn a_timed_stamp_reads_as_its_date_and_keeps_the_original_time() {
+        let text = "reviewed_at: 2026-11-30T10:15:00+08:00\nverified_at: 2026-12-01\n";
+        let meta = ChangeMeta::from_text(Some(text)).expect("meta parses");
+        let review = meta.stamp(&crate::station::REVIEW);
+        assert_eq!(review.at, Some("2026-11-30"));
+        assert_eq!(review.at_time, Some("2026-11-30T10:15:00+08:00"));
+        // 只有日期時沒有原樣。
+        let verify = meta.stamp(&crate::station::VERIFY);
+        assert_eq!((verify.at, verify.at_time), (Some("2026-12-01"), None));
+        // from_fields 走同一道收斂。
+        let built = ChangeMeta::from_fields(|m| m.verified_at = Some("2026-12-01T08:00:00+00:00".into()));
+        let verify = built.stamp(&crate::station::VERIFY);
+        assert_eq!((verify.at, verify.at_time), (Some("2026-12-01"), Some("2026-12-01T08:00:00+00:00")));
+    }
+
+    #[test]
+    fn the_outstanding_count_and_the_missing_list_read_per_station() {
+        let text = "reviewed_outstanding: 2\nreviewed_missing:\n  - src/old.rs\n  - src/z.rs\nverified_outstanding: 0\n";
+        let meta = ChangeMeta::from_text(Some(text)).expect("meta parses");
+        let review = meta.stamp(&crate::station::REVIEW);
+        assert_eq!(review.outstanding, Some(2));
+        assert_eq!(review.missing, ["src/old.rs", "src/z.rs"]);
+        let verify = meta.stamp(&crate::station::VERIFY);
+        assert_eq!(verify.outstanding, Some(0));
+        assert!(verify.missing.is_empty(), "an absent list reads as empty");
+        let bare = ChangeMeta::from_text(Some("schema: spec-driven\n")).expect("meta parses");
+        assert_eq!(bare.stamp(&crate::station::REVIEW).outstanding, None);
+    }
+
+    #[test]
+    fn meta_with_a_non_integer_outstanding_count_fails_closed() {
+        // spec「原有的 reviewed_outstanding 不是非負整數時，metadata 視為無法解析」。
+        for bad in [
+            "reviewed_outstanding: many\n",
+            "verified_outstanding: -1\n",
+            "reviewed_outstanding: 2.5\n",
+            "reviewed_outstanding: \"3\"\n",
         ] {
             ChangeMeta::from_text(Some(bad)).expect_err(&format!("{bad:?} must fail closed"));
         }

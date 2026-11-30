@@ -551,27 +551,34 @@ impl TempWs {
     /// Workspace root as a git repo with a fixed identity, one commit
     /// (HEAD exists), and one unclaimed dirty file.
     fn with_commit_and_dirty(tag: &str, dirty_rel: &str) -> TempWs {
-        let t = TempWs::new(tag);
-        let git = |args: &[&str]| {
-            let ok = std::process::Command::new("git")
-                .arg("-C")
-                .arg(&t.ws.root)
-                .args(args)
-                .output()
-                .map(|o| o.status.success())
-                .unwrap_or(false);
-            assert!(ok, "git {args:?} failed");
-        };
-        git(&["init", "-q"]);
-        git(&["config", "user.name", "Evidence Tester"]);
-        git(&["config", "user.email", "ev@example.com"]);
+        let t = TempWs::new(tag).init_repo();
         std::fs::write(t.ws.root.join("seed.txt"), "seed\n").unwrap();
-        git(&["add", "seed.txt"]);
-        git(&["commit", "-q", "-m", "seed"]);
+        t.git(&["add", "seed.txt"]);
+        t.git(&["commit", "-q", "-m", "seed"]);
         let p = t.ws.root.join(dirty_rel);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(&p, "dirty\n").unwrap();
         t
+    }
+
+    /// Run git in the workspace root; a failing command fails the test.
+    fn git(&self, args: &[&str]) {
+        let ok = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&self.ws.root)
+            .args(args)
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        assert!(ok, "git {args:?} failed");
+    }
+
+    /// Make the workspace root a git repo with a fixed identity.
+    fn init_repo(self) -> TempWs {
+        self.git(&["init", "-q"]);
+        self.git(&["config", "user.name", "Evidence Tester"]);
+        self.git(&["config", "user.email", "ev@example.com"]);
+        self
     }
 }
 
@@ -1164,4 +1171,171 @@ fn a_ready_time_that_cannot_be_written_checks_nothing_and_a_retry_writes_it() {
     assert!(!out.already, "the task was still open");
     assert!(store.read_artifact("demo", "tasks.md").unwrap().contains("- [x] 1.3 c"));
     assert_eq!(ready_lines(&store).len(), 1, "{}", store.meta("demo"));
+}
+
+// --- 章的 commit 只在 Scope 的內容和 HEAD 一致時記（stamp-recorded-facts）---
+
+/// spec review-station Example「各種工作目錄狀態下 CLI 提供的 commit」：每一列一條測試，
+/// 另加字面比對與分批。
+mod scope_commit {
+    use super::*;
+
+    /// 一個 git repo：`files` 全部提交成第一個 commit；`.gitignore` 忽略 `src/gen.rs`。
+    fn committed(tag: &str, files: &[(&str, &str)]) -> TempWs {
+        let t = TempWs::new(&format!("scope-commit-{tag}")).init_repo();
+        write(&t, ".gitignore", "src/gen.rs\n");
+        for (rel, content) in files {
+            write(&t, rel, content);
+        }
+        git(&t, &["add", "-A"]);
+        git(&t, &["commit", "-q", "-m", "seed"]);
+        t
+    }
+
+    fn git(t: &TempWs, args: &[&str]) {
+        t.git(args);
+    }
+
+    fn write(t: &TempWs, rel: &str, content: &str) {
+        let p = t.ws.root.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, content).unwrap();
+    }
+
+    fn head(t: &TempWs) -> Option<String> {
+        util::git(&t.ws.root, &["rev-parse", "HEAD"])
+    }
+
+    fn paths(list: &[&str]) -> Vec<String> {
+        list.iter().map(|p| p.to_string()).collect()
+    }
+
+    fn judge(t: &TempWs, present: &[&str], gone: &[&str]) -> Option<String> {
+        head_commit_for_scope(&t.ws.root, &paths(present), &paths(gone))
+    }
+
+    #[test]
+    fn every_file_committed_and_unchanged_gives_head() {
+        let t = committed("clean", &[("src/a.rs", "a\n"), ("src/b.rs", "b\n")]);
+        assert_eq!(judge(&t, &["src/a.rs", "src/b.rs"], &[]), head(&t));
+        assert!(head(&t).is_some());
+    }
+
+    #[test]
+    fn an_uncommitted_change_gives_none_staged_or_not() {
+        for (tag, stage) in [("unstaged", "none"), ("staged", "add"), ("restaged", "add-then-edit")] {
+            let t = committed(tag, &[("src/a.rs", "a\n"), ("src/b.rs", "b\n")]);
+            write(&t, "src/a.rs", "a2\n");
+            if stage != "none" {
+                git(&t, &["add", "src/a.rs"]);
+            }
+            if stage == "add-then-edit" {
+                write(&t, "src/a.rs", "a3\n");
+            }
+            assert_eq!(judge(&t, &["src/a.rs", "src/b.rs"], &[]), None, "{tag}");
+        }
+    }
+
+    #[test]
+    fn an_untracked_file_gives_none() {
+        let t = committed("untracked", &[("src/a.rs", "a\n")]);
+        write(&t, "src/new.rs", "new\n");
+        assert_eq!(judge(&t, &["src/a.rs", "src/new.rs"], &[]), None);
+    }
+
+    #[test]
+    fn an_ignored_file_that_is_not_in_head_gives_none() {
+        let t = committed("ignored", &[("src/a.rs", "a\n")]);
+        write(&t, "src/gen.rs", "generated\n");
+        assert_eq!(judge(&t, &["src/a.rs", "src/gen.rs"], &[]), None);
+    }
+
+    #[test]
+    fn a_deletion_head_still_has_gives_none() {
+        let t = committed("deleted", &[("src/a.rs", "a\n"), ("src/old.rs", "old\n")]);
+        std::fs::remove_file(t.ws.root.join("src/old.rs")).unwrap();
+        assert_eq!(judge(&t, &["src/a.rs"], &["src/old.rs"]), None);
+    }
+
+    #[test]
+    fn a_committed_deletion_gives_head() {
+        let t = committed("deletion-committed", &[("src/a.rs", "a\n"), ("src/old.rs", "old\n")]);
+        git(&t, &["rm", "-q", "src/old.rs"]);
+        git(&t, &["commit", "-q", "-m", "drop old"]);
+        assert_eq!(judge(&t, &["src/a.rs"], &["src/old.rs"]), head(&t));
+    }
+
+    #[test]
+    fn a_folder_that_is_not_a_git_checkout_gives_none() {
+        let t = TempWs::new("scope-commit-no-git");
+        write(&t, "src/a.rs", "a\n");
+        assert_eq!(judge(&t, &["src/a.rs"], &[]), None);
+    }
+
+    #[test]
+    fn paths_with_wildcards_or_a_leading_dash_match_only_themselves() {
+        // `src/[ab].rs` as a glob would match the changed `src/a.rs`; `-n.rs` as an
+        // argument would read as a flag. Both are files, compared by their names.
+        let t = committed("literal", &[("src/a.rs", "a\n"), ("src/[ab].rs", "glob\n"), ("-n.rs", "dash\n")]);
+        write(&t, "src/a.rs", "a2\n");
+        assert_eq!(judge(&t, &["-n.rs", "src/[ab].rs"], &[]), head(&t));
+        write(&t, "-n.rs", "dash2\n");
+        assert_eq!(judge(&t, &["-n.rs", "src/[ab].rs"], &[]), None, "a changed dash file is still checked");
+    }
+
+    #[test]
+    fn a_change_past_the_first_batch_of_paths_is_still_found() {
+        let names: Vec<String> = (0..250).map(|i| format!("src/f{i:03}.rs")).collect();
+        let files: Vec<(&str, &str)> = names.iter().map(|n| (n.as_str(), "x\n")).collect();
+        let t = committed("batches", &files);
+        let all: Vec<&str> = names.iter().map(String::as_str).collect();
+        assert_eq!(judge(&t, &all, &[]), head(&t));
+        write(&t, "src/f249.rs", "changed\n");
+        assert_eq!(judge(&t, &all, &[]), None, "the last batch is checked");
+        std::fs::remove_file(t.ws.root.join("src/f240.rs")).unwrap();
+        write(&t, "src/f249.rs", "x\n");
+        assert_eq!(judge(&t, &all[..240], &["src/f240.rs"]), None, "a deletion in the last batch");
+    }
+
+    #[test]
+    fn a_gone_path_head_still_has_gives_none_even_when_git_sees_no_difference() {
+        // 檔被排除在工作目錄外（sparse checkout 的 skip-worktree）：`git diff` 沒有差異，
+        // 但 HEAD 上還有它。
+        let t = committed("gone-sparse", &[("src/a.rs", "a\n"), ("src/old.rs", "old\n")]);
+        git(&t, &["update-index", "--skip-worktree", "src/old.rs"]);
+        std::fs::remove_file(t.ws.root.join("src/old.rs")).unwrap();
+        assert_eq!(judge(&t, &["src/a.rs"], &["src/old.rs"]), None);
+    }
+
+    #[test]
+    fn a_directory_in_the_gone_group_gives_none() {
+        // Scope 寫的是目錄時它不是檔，被歸到「已不在」；HEAD 上那個目錄底下還有檔。
+        let t = committed("gone-dir", &[("src/a.rs", "a\n"), ("lib/b.rs", "b\n")]);
+        assert_eq!(judge(&t, &["src/a.rs"], &["lib"]), None);
+        assert_eq!(judge(&t, &["src/a.rs"], &["lib/"]), None);
+    }
+
+    #[test]
+    fn a_present_file_git_was_told_not_to_watch_gives_none() {
+        // assume-unchanged 與 skip-worktree 讓 `git diff` 看不到本機的修改。
+        for flag in ["--assume-unchanged", "--skip-worktree"] {
+            let t = committed(&format!("unwatched{flag}"), &[("src/a.rs", "a\n"), ("src/b.rs", "b\n")]);
+            git(&t, &["update-index", flag, "src/a.rs"]);
+            assert_eq!(judge(&t, &["src/a.rs", "src/b.rs"], &[]), None, "{flag}: content not changed");
+            write(&t, "src/a.rs", "changed\n");
+            assert_eq!(judge(&t, &["src/a.rs", "src/b.rs"], &[]), None, "{flag}: changed");
+        }
+    }
+
+    #[test]
+    fn an_untracked_file_past_the_first_batch_is_still_found() {
+        // 第 200 條之後的路徑也要過樹的檢查。
+        let names: Vec<String> = (0..250).map(|i| format!("src/f{i:03}.rs")).collect();
+        let files: Vec<(&str, &str)> = names.iter().map(|n| (n.as_str(), "x\n")).collect();
+        let t = committed("batches-tree", &files);
+        write(&t, "src/zzz.rs", "new\n");
+        let mut all: Vec<&str> = names.iter().map(String::as_str).collect();
+        all.push("src/zzz.rs");
+        assert_eq!(judge(&t, &all, &[]), None);
+    }
 }

@@ -22,7 +22,7 @@ use speclink_core::listing::ListWorktreeJson;
 /// | `DiscussContext`／`DiscussAddRound`／`DiscussConclude` `.content` | `stdin` (empty when unread) | `common::stdin_for` |
 /// | `ReviewAddRound`／`VerifyAddRound` `.content` | `stdin` (empty when unread) | — (the CLI's stations run `station_fs`) |
 /// | `ReviewStamp`／`VerifyStamp` `.scope`, `.missing` | `stdin` JSON (with `--stdin`) | — (the CLI computes the scope and refuses `--stdin`) |
-/// | `ReviewStamp`／`VerifyStamp` `.head_commit` | `stdin` JSON `headCommit`, else `head_commit` | — (the CLI's stations pass the checkout's HEAD themselves) |
+/// | `ReviewStamp`／`VerifyStamp` `.head_commit` | `stdin` JSON `headCommit`, else `head_commit` | — (the CLI's stations pass the checkout's HEAD themselves, only when the scope's content matches it: `head_commit_for_scope`) |
 /// | `InProgressAdd.branch` | `branch` | the checkout's branch (`common::git_branch`); none on a detached HEAD |
 /// | `ChangeLanded.commit` | `--commit`, else `head_commit` | the checkout's HEAD |
 /// | `WorkflowConfigEdit.edit` of `context`／`rules`／`review <list>`／`subagent-model choices` | `stdin` (with `--stdin`; empty when unread) | `common::stdin_for` |

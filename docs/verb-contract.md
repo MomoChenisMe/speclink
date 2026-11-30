@@ -246,7 +246,7 @@ Each key below except `stage` appears only when the change has that record:
 | `startedAt` | The metadata recorded the start | The start date, `YYYY-MM-DD` |
 | `createdById` | The metadata recorded the creator's identifier | As recorded. A change created through the host kit records the caller's identifier; a change created by the local CLI has none. Each person who can read the project can see it, so a host must not use a secret value as the identifier. |
 | `readyAt` | The metadata recorded a ready time, and the change now has at least one task and every task is checked | The date every task got checked, `YYYY-MM-DD`. `task done` records it when it checks the last task, and it records the time before it writes the task list back: when the time cannot be recorded, the task stays unchecked, and a retry records it again. Unchecking a task does not remove the record, but the key then does not appear. Checking every task by editing tasks.md records nothing. |
-| `review`, `verify` | The station has an open ticket or a stamp | The same object as in `show --json` below. An open station (`inProgress`) also has `rounds`: the number of rounds in its ticket. |
+| `review`, `verify` | The station has an open ticket or a stamp | The same object as in `show --json` below: a stamped station has `outstanding` and `stampedAtTime` when the stamp recorded them, and it has no `scope` and no `missing`. An open station (`inProgress`) also has `rounds`: the number of rounds in its ticket. |
 | `claimed` | A person holds the change | The same object as in `show --json` below: `by`, plus `byId` and `at` when the claim recorded them |
 | `branch` | The start marker or the landing report recorded a branch | The branch name |
 | `landed` | A landing report exists | `commit` only. For the report time and the reporter, use `show --json`. |
@@ -262,7 +262,7 @@ Each key below except `stage` appears only when the change has that record:
       "status": "done",
       "totalTasks": 5,
       "created": "2026-11-01",
-      "review": { "state": "stamped", "stampedAt": "2026-11-02T14:03:44+08:00", "rounds": 2, "tasksTotal": 5, "commit": "0123456789ab" },
+      "review": { "state": "stamped", "stampedAt": "2026-11-02", "stampedAtTime": "2026-11-02T14:03:44+08:00", "outstanding": 0, "rounds": 2, "tasksTotal": 5, "commit": "0123456789ab" },
       "verify": { "state": "inProgress", "rounds": 1 },
       "claimed": { "by": "Demo <demo@example.com>", "byId": "u_42", "at": "2026-11-18T10:00:00+08:00" },
       "branch": "speclink/add-login",
@@ -387,7 +387,7 @@ A host screen that lists the specs can then show these facts, and it does not re
 
 | Field | Content |
 | --- | --- |
-| `review`, `verify` | The state of the review station and of the verify station. `state` is `inProgress` (an open ticket) or `stamped`. A stamped station also has `stampedAt`, `rounds`, and `tasksTotal`. `stampedBy`, `stampedWith`, and `commit` (the HEAD of the checkout at the stamp) appear only when they have a value. A station with no ticket and no stamp has no key. |
+| `review`, `verify` | The state of the review station and of the verify station. `state` is `inProgress` (an open ticket) or `stamped`. A stamped station also has `stampedAt` (the date of the stamp, `YYYY-MM-DD`), `rounds`, and `tasksTotal`. `stampedBy`, `stampedWith`, `commit`, `outstanding`, and `stampedAtTime` appear only when the stamp recorded them. `outstanding` is the number of must-fix findings (CRITICAL or WARNING) that the last round still had at the stamp: above 0 means that the stamp was made with `--accept`. `stampedAtTime` is the time of the stamp, RFC 3339 with the time zone, to the second. `commit` is the HEAD of the checkout at the stamp. The CLI records it only when each file in the Scope union of the ticket has the same content on HEAD as in the working tree, so a stamp made before its files were committed has no `commit`. A stamp from before these records has no `outstanding`, and a stamp time recorded as a date only gives no `stampedAtTime`. `missing` (the files that were gone at the stamp) appears only with `--detail`: see [below](#show-detail). A station with no ticket and no stamp has no key. |
 | `branch` | The branch that the start marker recorded, or the branch from the landing report |
 | `landed` | The landing record: `commit` and `at` (the report time, RFC 3339). `by` appears only when the report has a reporter. |
 | `claimed` | The claim record: `by` (the holder). `byId` (the identifier of the holder) and `at` (the time of the claim, as the change data records it) appear only when the claim recorded them. A change with no claim has no key. An older Server that does not send the identifier and the time gives `by` only. |
@@ -399,7 +399,7 @@ A host screen that lists the specs can then show these facts, and it does not re
 ```json
 {
   "name": "add-login",
-  "review": { "state": "stamped", "stampedAt": "2026-11-02T14:03:44+08:00", "rounds": 2, "tasksTotal": 5, "commit": "0123456789ab" },
+  "review": { "state": "stamped", "stampedAt": "2026-11-02", "stampedAtTime": "2026-11-02T14:03:44+08:00", "outstanding": 0, "rounds": 2, "tasksTotal": 5, "commit": "0123456789ab" },
   "verify": { "state": "inProgress" },
   "branch": "speclink/add-login",
   "landed": { "commit": "0123456789ab", "at": "2026-11-03T10:10:00+08:00", "by": "Demo <demo@example.com>" },
@@ -424,24 +424,28 @@ The example leaves out the fields that existed before, such as `schema`, `propos
 
 - `--detail` works only with `--json`. `speclink show <change> --detail` stops with a usage error: a non-zero exit code, a message on stderr that names `--json`, and nothing on stdout. Through `host.dispatch`, the `read` of a hook, and `engine.dispatch`, the error code is `invalid_argv`.
 - A stamped station (`review` or `verify` with `state` `stamped`) also has `scope`: an array with one `{ "path", "hash" }` for each file, in the order of the record. `path` is the path from the repo root, with forward slashes. `hash` is the fingerprint at the stamp, in lowercase hexadecimal. A stamp that recorded no fingerprint has `"scope": []`.
+- A stamped station also has `missing` when the stamp recorded at least one file that was gone from the working tree at the stamp: an array of paths from the repo root, with forward slashes, in the order of the record. Without such a file, the key does not appear: the output never has an empty `missing`. `show --json` without `--detail` and `list --json --detail` have no `missing`, as for `scope`.
 - `scope` appears only in a stamped station. A station with an open ticket has `rounds` instead: the number of rounds in its ticket, as in `{ "state": "inProgress", "rounds": 2 }`. The key does not appear when the ticket does not parse, or when an older Server does not send it. A station with no record has no key, as without `--detail`.
 - Without `--detail`, the output of `show --json` is the same as before, byte for byte. `list --json --detail` has no `scope`. For a spec (`--item-type spec`, or a name that is a spec), the output is the same with and without `--detail`.
-- The same data gives the same `review` and `verify` in a local project, in a remote project, and through `host.dispatch`. In a remote project, the CLI takes `scope` and `rounds` from the one response of `GET /changes/{name}` and sends no other request. An older Server that does not send the stations gives no `review` and no `verify`, and the command does not fail.
-- `scope` is what the stamp recorded. The output does not tell whether a file changed after the stamp, and a file that was deleted before the stamp is not in it. For the fingerprint function and a hook that compares the files, see [the Node SDK](sdk-node.md#stamp-scope).
+- The same data gives the same `review` and `verify` in a local project, in a remote project, and through `host.dispatch`. In a remote project, the CLI takes `scope`, `missing`, and `rounds` from the one response of `GET /changes/{name}` and sends no other request. An older Server that does not send the stations gives no `review` and no `verify`, and the command does not fail. An older Server that does not send `outstanding`, `stampedAtTime`, or `missing` gives a station without that key, and the command does not fail.
+- `scope` is what the stamp recorded. The output does not tell whether a file changed after the stamp. A file that was gone at the stamp is not in `scope`: it is in `missing`. For the fingerprint function and a hook that compares the files, see [the Node SDK](sdk-node.md#stamp-scope).
 
 ```json
 {
   "name": "add-login",
   "review": {
     "state": "stamped",
-    "stampedAt": "2026-11-02T14:03:44+08:00",
+    "stampedAt": "2026-11-02",
+    "stampedAtTime": "2026-11-02T14:03:44+08:00",
+    "outstanding": 0,
     "rounds": 2,
     "tasksTotal": 5,
     "commit": "0123456789ab",
     "scope": [
       { "path": "src/auth.ts", "hash": "42c1e65b2c948bb754efb6ac171319d6e97ecb3d9afd4f20bd91b3ded25183c0" },
       { "path": "src/login.ts", "hash": "e9024f1a07d29d52ad3aa5e1a18e94db1f3a9fd32b89e39d47c472cd99071e13" }
-    ]
+    ],
+    "missing": ["src/session.ts"]
   },
   "verify": { "state": "inProgress", "rounds": 2 }
 }
@@ -917,7 +921,7 @@ If-Match: 2
 - The `scope` of a stamp holds content fingerprints from your working tree. It covers the files that the Scope lines of the ticket list. `hash` is the SHA-256 of the file content in lowercase hex. For UTF-8 text files, change CRLF to LF before you hash.
 - Put files that no longer exist in your working tree into `missing`. `scope` plus `missing` must be exactly the files that the ticket lists. The Server does not hash files again; it only compares the file sets.
 - All code tasks of the change must be done before a stamp. `accept: true` stamps even with must-fix findings (CRITICAL or WARNING) in the last round.
-- The stamp body can have the optional `headCommit`: the current commit of your checkout. The Server checks only its shape and records it on the stamp. It then appears as `review.commit` (or `verify.commit`) in the change responses.
+- The stamp body can have the optional `headCommit`: the current commit of your checkout. The Server checks only its shape and records it on the stamp. It then appears as `review.commit` (or `verify.commit`) in the change responses. Send it only when that commit has the content that you stamp: each file of `scope` has the same content on it, and no file of `missing` is on it. The `speclink` CLI sends it only in that case. The Server records `missing` on the stamp too, and its engine counts the must-fix findings that the last round still has (`outstanding`).
 
 ### Discussions
 
@@ -1101,7 +1105,7 @@ Optional:
 | `restaleFrom` | Source discussions with a new conclusion that this change must take in again |
 | `metaError` | The cause, when the metadata is corrupt |
 | `modifiedAt` | The time of the last modification of a document of the change, as an RFC 3339 UTC time. It does not appear when the store cannot tell. |
-| `review`, `verify` | The state of the review station and of the verify station. See [The station state object](#station-state) below. A list item has no `scope`. |
+| `review`, `verify` | The state of the review station and of the verify station. See [The station state object](#station-state) below. A list item has no `scope` and no `missing`. |
 | `branch` | The branch that the start marker recorded, or the branch from the landing report |
 | `landedCommit` | The commit of the landing report |
 | `fields` | The free fields. It does not appear when the change has none. |
@@ -1125,7 +1129,7 @@ Optional fields:
 - `created`, `fromDiscussions`, `deltaCapabilities`, `createdBy`, `createdWith`, `startedAt`, `startedBy`, and `claimedBy`. `created` appears only when the metadata holds both the schema and the creation date.
 - `claimedById` and `claimedAt`: the identifier of the claim holder and the time of the claim. They follow the same rules as in the change list above.
 - `createdById` and `readyAt`: the creator's identifier and the ready date. They follow the same rules as in the change list above.
-- `review` and `verify`: the station state objects. A stamped station also has `scope` here.
+- `review` and `verify`: the station state objects. A stamped station also has `scope` here, and `missing` when the stamp recorded it.
 - `branch`: the branch that the start marker recorded, or the branch from the landing report.
 - `landedCommit`, `landedAt`, and `landedBy`: the commit of the landing report, the report time (RFC 3339), and the reporter.
 - `fields`: the free fields.
@@ -1143,18 +1147,22 @@ CLI `show` in remote mode and the detail page of the desktop app use these field
 | Field | Content |
 | --- | --- |
 | `state` | `none` (no ticket and no stamp), `inProgress` (an open ticket), or `stamped`. Treat an unknown value as "no data". |
-| `stampedAt`, `stampedBy`, `stampedWith` | The time of the stamp, the person, and the agent. They appear only for a stamped station. |
+| `stampedAt`, `stampedBy`, `stampedWith` | The date of the stamp (`YYYY-MM-DD`), the person, and the agent. They appear only for a stamped station. |
+| `stampedAtTime` | The time of the stamp as the change data records it: RFC 3339 with the time zone, to the second. It does not appear when the data records a date only. |
 | `rounds` | For a stamped station, the number of ticket rounds before the stamp. For an open ticket, the number of rounds in the ticket; it does not appear when the ticket does not parse. |
 | `tasksTotal` | The total number of tasks at the stamp |
-| `commit` | The commit that the stamping client reported. The Server does not check it. |
+| `outstanding` | The number of must-fix findings (CRITICAL or WARNING) that the last round still had at the stamp. Above 0 means a stamp with `accept: true`. A stamp from before this record has none. |
+| `commit` | The commit that the stamping client reported. The Server does not check it. The `speclink` CLI reports HEAD only when the files of the stamp have the same content on HEAD as in its working tree. |
 | `scope` | The `path` and `hash` of each file that the stamp covers. It appears only in the response for one change. |
+| `missing` | The paths that were gone from the working tree at the stamp: the `missing` of the stamp request. It appears only in the response for one change, and only when it has at least one path. |
 
 ```json
-{ "state": "stamped", "stampedAt": "2026-11-02T14:03:44+08:00", "stampedBy": "Demo <demo@example.com>", "stampedWith": "claude-code", "rounds": 2, "tasksTotal": 5, "commit": "0123456789ab", "scope": [{ "path": "src/login.rs", "hash": "<64 characters>" }] }
+{ "state": "stamped", "stampedAt": "2026-11-02", "stampedAtTime": "2026-11-02T14:03:44+08:00", "stampedBy": "Demo <demo@example.com>", "stampedWith": "claude-code", "outstanding": 0, "rounds": 2, "tasksTotal": 5, "commit": "0123456789ab", "scope": [{ "path": "src/login.rs", "hash": "<64 characters>" }] }
 ```
 
 - The Server reports facts only. A client with a checkout decides whether files changed after the stamp: it compares the fingerprints in `scope` with the working tree, and `tasksTotal` with the current number of tasks.
 - When the metadata of the change is corrupt, or when the Server does not report station states yet, the `review` and `verify` keys do not appear. A client treats both cases as "no data".
+- An older Server does not send `outstanding`, `stampedAtTime`, and `missing`. A client reads an absent key as "no record".
 
 ### <a id="archived-items"></a>Each item of `GET /archived`
 

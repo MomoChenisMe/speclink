@@ -173,11 +173,16 @@ fn station_fs(cli: &StationCli, verb: StationVerb) -> Result<()> {
         }
         StationVerb::Stamp { change, accept, agent } => {
             let actor = speclink_host::context::git_identity(&ws.root);
-            // The commit the checkout is on goes into the stamp; outside a git
-            // checkout there is none and the stamp lands without it.
-            let head = core::tasks::head_commit(&ws.root);
             let read_file = |p: &str| core::util::read_bytes_opt(&ws.root.join(p));
             let file_exists = |p: &str| ws.root.join(p).is_file();
+            // The stamp records HEAD only when the ticket's scope union has the
+            // same content on HEAD as in the work tree. No ticket to read gives
+            // no commit; the engine's stamp reports the missing ticket.
+            let head = core::station::show(st, &store, &change).ok().and_then(|ticket| {
+                let scopes = ticket.rounds.iter().flat_map(|r| r.scope.iter().map(String::as_str));
+                let (present, gone) = split_scope(&ws.root, scopes);
+                core::tasks::head_commit_for_scope(&ws.root, &present, &gone)
+            });
             core::station::stamp(
                 st,
                 &store,
@@ -199,6 +204,14 @@ fn station_fs(cli: &StationCli, verb: StationVerb) -> Result<()> {
         }
     }
     Ok(())
+}
+/// 工單各輪 Scope 的聯集（引擎的正規化），照「還在工作目錄」分成兩組：仍存在的檔與
+/// 已消失的檔。本機與 remote 兩條蓋章路徑共用——章的 commit 與 remote 的指紋都從這裡出發。
+fn split_scope<'a>(
+    root: &std::path::Path,
+    scopes: impl IntoIterator<Item = &'a str>,
+) -> (Vec<String>, Vec<String>) {
+    core::station::scope_union(scopes).into_iter().partition(|p| root.join(p).is_file())
 }
 /// 三個「動作完成」動詞的成功行。CLI 的這三個動詞沒有 --json 形式。
 fn emit_action(st: &core::station::Station, action: StationAction, change: &str) {
@@ -624,19 +637,19 @@ fn remote_station(ctx: &RemoteCtx, cli: &StationCli, verb: StationVerb) -> Resul
             // 聯集（鏡射引擎的正規化：`\`→`/`、去重、排序），逐檔讀 checkout
             // 內容算雜湊，隨請求上 wire；server 驗集合相等、不重算。
             let ticket = ctx.client.station_ticket(noun, &change)?;
-            let paths = core::station::scope_union(
-                ticket.rounds.iter().flat_map(|r| r.scope.iter().map(String::as_str)),
-            );
             // 修正可能刪除／改名早輪檢查過的檔：仍存在者算雜湊，已消失者以
             // missing 明示宣告——server 無工作樹，分割由這裡的存在性判定。
-            let (present, missing): (Vec<String>, Vec<String>) =
-                paths.into_iter().partition(|p| ctx.ws.root.join(p).is_file());
+            let (present, missing) = split_scope(
+                &ctx.ws.root,
+                ticket.rounds.iter().flat_map(|r| r.scope.iter().map(String::as_str)),
+            );
             let read_file = |p: &str| core::util::read_bytes_opt(&ctx.ws.root.join(p));
             let scope: Vec<_> = core::station::fingerprint_scope(&present, &read_file)?
                 .into_iter()
                 .map(|(path, hash)| speclink_protocol::command::ReviewScopeEntryDto { path, hash })
                 .collect();
-            let head = core::tasks::head_commit(&ctx.ws.root);
+            // HEAD goes with the request only when the scope's content matches it.
+            let head = core::tasks::head_commit_for_scope(&ctx.ws.root, &present, &missing);
             ctx.client.station_stamp(noun, &change, accept, agent.as_deref(), head.as_deref(), &scope, &missing)?;
             emit_action(st, StationAction::Stamp, &change);
             Ok(())

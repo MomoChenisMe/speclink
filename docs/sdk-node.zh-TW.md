@@ -504,12 +504,21 @@ async function beforeCommand({ command, params }, { read }) {
       const bytes = await readOnMainBranch(path)
       if (bytes === null || fingerprint(bytes) !== hash) return { allow: false, reason: `${path} 在蓋章後改過` }
     }
+    // 蓋章時已不在的檔，正式分支上也不能有。
+    for (const path of station?.missing ?? []) {
+      if ((await readOnMainBranch(path)) !== null) return { allow: false, reason: `${path} 在蓋章後又出現了` }
+    }
   }
 }
 ```
 
-- **蓋章前已刪除的檔不在 `scope` 裡。** 要確認正式分支上也刪掉了，自己另外比對。
+- **蓋章時已不在的檔在 `missing` 裡，不在 `scope` 裡。** `review.missing` 與 `verify.missing` 列出這些路徑；只在帶 `--detail` 時出現，而且至少有一條時才有。上面的掛鉤確認它們在正式分支上也不存在。
 - **`scope` 是蓋章時記下的內容。** 這個輸出不判斷檔案在蓋章後有沒有改過，比對由你自己做。
+- **`commit` 只在含有蓋章的內容時出現。** 章有 `commit` 時，那個 commit 上 Scope 聯集的檔就是蓋章時的內容。章沒有 `commit`，代表蓋章的內容當時沒有對應的 commit：例如先跑品質關卡、之後才 commit，蓋章時的內容和 HEAD 不同。這時照上面的做法比對 `scope` 的指紋，判斷正式分支上有沒有這些檔。
+- **這條規則之前蓋的章，`commit` 可能不含蓋章的內容。** 它的 `commit` 是當時 checkout 的 HEAD，不看工作目錄。有 `outstanding` 的章一定是照上面的規則蓋的。要確定時，比對 `scope` 的指紋。
+- **用 `outstanding` 決定帶保留的章算不算通過。** `review.outstanding` 與 `verify.outstanding` 是蓋章時最後一輪還留著的必須修的發現數（CRITICAL／WARNING），大於 0 代表這個章是帶 `--accept` 蓋的。要拒絕這種章，值大於 0 時回 `{ allow: false, reason }`。兩個關卡的章哪一個比較新，比對 `stampedAtTime`（RFC 3339、到秒）；`stampedAt` 只有日期。
+- **宿主自己蓋章時，只在那個 commit 含有蓋章的內容時才給 `headCommit`。** 也就是 `scope` 的每個檔在那個 commit 上的內容相同，`missing` 的檔都不在它上面。不符合時不要給：章就沒有 `commit`，這才是事實。
+- **`change landed` 記下的 commit 是回報的人給的值。** 引擎不檢查那個 commit 含有哪些內容。要確定時，照上面的做法比對檔案的內容。
 
 ### <a id="replace-hook"></a>只讓管理者取代範圍
 
@@ -608,7 +617,7 @@ const host = createHost({ store, hooks, reservedFieldPrefixes: ['host.'] })
 
 **宿主套件不讀 git，也不讀你的檔案。** 需要本機事實的動詞，由你的程式收集後當成輸入：
 
-- 蓋章（`review stamp`、`verify stamp`）：檔案指紋與 commit 放進 `stdin` 的 JSON，例如 `{ "scope": [{ "path": "src/auth.ts", "hash": "<sha256>" }], "missing": [], "headCommit": "<commit>" }`。指紋怎麼算，見[封存前比對蓋章時的檔案](#stamp-scope)。
+- 蓋章（`review stamp`、`verify stamp`）：檔案指紋與 commit 放進 `stdin` 的 JSON，例如 `{ "scope": [{ "path": "src/auth.ts", "hash": "<sha256>" }], "missing": [], "headCommit": "<commit>" }`。只在那個 commit 含有你蓋章的內容時才給 `headCommit`：`scope` 的每個檔在它上面的內容相同，`missing` 的檔都不在它上面。指紋怎麼算，見[封存前比對蓋章時的檔案](#stamp-scope)。
 - `task done`：任務照常勾選，但不記錄改了哪些檔。
 - 落地：用 `change landed <名稱> --commit <commit>` 回報。
 

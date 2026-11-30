@@ -113,6 +113,8 @@ fn a_stamped_item_carries_the_stamp_without_its_scope() {
         json!({
             "state": "stamped",
             "stampedAt": "2026-11-02",
+            // The stamp time in the metadata carries a time: it goes out as it is.
+            "stampedAtTime": "2026-11-02T10:00:00+08:00",
             "stampedBy": "Rev <r@example.com>",
             "stampedWith": "claude",
             "rounds": 3,
@@ -137,6 +139,67 @@ fn the_single_change_response_adds_the_scope() {
         json!([{ "path": "src/a.rs", "hash": "aa" }, { "path": "src/b.rs", "hash": "bb" }])
     );
     assert_eq!(change["verify"], json!({ "state": "none" }));
+}
+
+// --- 殘留發現數、蓋章時間與已不在的檔（stamp-recorded-facts）---
+
+/// What the stamp recorded besides the anchors: two must-fix findings left and one
+/// file gone.
+const REVIEW_FACTS: &str = "reviewed_outstanding: 2\nreviewed_missing:\n  - src/old.rs\n";
+
+#[test]
+fn the_single_change_carries_the_three_recorded_facts() {
+    // Scenario「單筆回應帶三個欄位」。
+    let door = door();
+    seed(&door, &[("changes/demo/.meta.yaml", &meta_with(&[REVIEW_STAMP, REVIEW_FACTS]))]);
+    let review = get(&door, "changes/demo")["review"].clone();
+    assert_eq!(review["outstanding"], json!(2), "{review}");
+    assert_eq!(review["stampedAtTime"], "2026-11-02T10:00:00+08:00", "{review}");
+    assert_eq!(review["missing"], json!(["src/old.rs"]), "{review}");
+    assert_eq!(review["stampedAt"], "2026-11-02", "{review}");
+}
+
+#[test]
+fn a_list_item_carries_no_missing_files() {
+    // Scenario「清單項目不帶 missing」。
+    let door = door();
+    seed(&door, &[("changes/demo/.meta.yaml", &meta_with(&[REVIEW_STAMP, REVIEW_FACTS]))]);
+    let review = listed(&door, "demo")["review"].clone();
+    assert_eq!((&review["outstanding"], &review["stampedAtTime"]), (&json!(2), &json!("2026-11-02T10:00:00+08:00")));
+    assert!(!keys(&review).contains(&"missing"), "{review}");
+}
+
+#[test]
+fn a_stamp_without_the_records_sends_none_of_the_three() {
+    // Scenario「沒有記錄的章不送新欄位」：這些記錄之前蓋的章，時間只有日期。
+    let door = door();
+    let old = "reviewed_at: 2026-11-02\nreviewed_tasks_total: 1\nreviewed_scope:\n  - path: src/a.rs\n    hash: aa\n";
+    seed(&door, &[("changes/demo/.meta.yaml", &meta_with(&[old]))]);
+    for review in [get(&door, "changes/demo")["review"].clone(), listed(&door, "demo")["review"].clone()] {
+        assert_eq!(review["state"], "stamped", "{review}");
+        for key in ["outstanding", "stampedAtTime", "missing"] {
+            assert!(!keys(&review).contains(&key), "{key}: {review}");
+        }
+    }
+}
+
+#[test]
+fn a_stamp_request_records_the_declared_missing_paths_and_the_outstanding_count() {
+    // review-station Scenario「呼叫端宣告的 missing 記進章」經 HTTP 入口，兩個關卡；
+    // 殘留數由 Server 端的引擎計算。
+    for station in ["review", "verify"] {
+        let door = door();
+        seed(&door, &[("changes/demo/.meta.yaml", META), ("changes/demo/tasks.md", DONE_TASKS)]);
+        let round = json!({ "content": "**Scope**: src/a.rs, src/old.rs\n\n- [WARNING] src/a.rs — fragile\n" });
+        assert_eq!(post(&door, &format!("changes/demo/{station}/rounds"), round).status, 200, "{station}");
+        let stamp = json!({ "accept": true, "scope": [{ "path": "src/a.rs", "hash": "aa" }], "missing": ["src/old.rs"] });
+        let response = post(&door, &format!("changes/demo/{station}/stamp"), stamp);
+        assert_eq!(response.status, 200, "{station}: {:?}", String::from_utf8_lossy(&response.body));
+        let recorded = get(&door, "changes/demo")[station].clone();
+        assert_eq!(recorded["outstanding"], json!(1), "{station}: {recorded}");
+        assert_eq!(recorded["missing"], json!(["src/old.rs"]), "{station}: {recorded}");
+        assert!(recorded["stampedAtTime"].as_str().is_some_and(|t| t.contains('T')), "{station}: {recorded}");
+    }
 }
 
 #[test]
@@ -585,6 +648,7 @@ fn a_client_from_before_these_fields_reads_the_three_responses() {
     let full = meta_with(&[
         "started_at: 2026-11-01T09:00:00+08:00\nbranch: feature/x\n",
         REVIEW_STAMP,
+        REVIEW_FACTS,
         VERIFY_STAMP,
         "landed_commit: \"89abcdef0123\"\nlanded_at: 2026-11-04T09:00:00+08:00\nlanded_by: Ann\n",
     ]);
@@ -613,6 +677,9 @@ fn a_client_from_before_these_fields_reads_the_three_responses() {
         assert!(single.get(key).is_some(), "the new response has {key}");
     }
     assert!(single["review"].get("scope").is_some());
+    for key in ["outstanding", "stampedAtTime", "missing"] {
+        assert!(single["review"].get(key).is_some(), "the new response has review.{key}");
+    }
     let parsed: before::ChangeStatus = serde_json::from_value(single).expect("the single change parses");
     assert_eq!((parsed.change_name.as_str(), parsed.schema_name.as_str()), ("demo", "spec-driven"));
     assert!(!parsed.is_complete);

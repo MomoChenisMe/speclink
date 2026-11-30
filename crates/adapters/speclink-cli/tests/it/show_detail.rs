@@ -111,6 +111,31 @@ fn show_and_list_without_the_flag_print_no_scope() {
 }
 
 #[test]
+fn the_recorded_facts_of_a_stamp_print_alike_in_both_modes() {
+    // verb-contract Scenario「連到遠端的 CLI 輸出相同」：殘留數、帶時間的蓋章時間與已不在的檔。
+    let mut docs = stamped_docs();
+    docs[0].1.push_str("reviewed_outstanding: 2\nreviewed_missing:\n  - src/old.rs\n");
+    let refs: Vec<(&str, &str)> = docs.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let p = pair("show-detail-facts", &refs);
+    let detailed = json_of(&p.same_ok(&["show", "demo", "--json", "--detail"]));
+    let review = &detailed["review"];
+    assert_eq!(review["outstanding"], serde_json::json!(2), "{review}");
+    assert_eq!(review["stampedAtTime"], "2026-11-02T10:00:00+08:00", "{review}");
+    assert_eq!(review["missing"], serde_json::json!(["src/old.rs"]), "{review}");
+    let plain = json_of(&p.same_ok(&["show", "demo", "--json"]));
+    assert_eq!((&plain["review"]["outstanding"], &plain["review"]["stampedAtTime"]), (&review["outstanding"], &review["stampedAtTime"]));
+    assert!(plain["review"].get("missing").is_none(), "{plain}");
+    // The listed review is the same object in both modes, without `missing`.
+    let listed = |out: &std::process::Output| {
+        let list = json_of(out);
+        list["changes"].as_array().unwrap().iter().find(|c| c["name"] == "demo").expect("demo is listed")["review"].clone()
+    };
+    let local = listed(&p.fs.run(&["list", "--json", "--detail"]));
+    assert_eq!(local, listed(&p.remote.run(&["list", "--json", "--detail"])));
+    assert_eq!(local, plain["review"]);
+}
+
+#[test]
 fn show_detail_without_json_is_a_usage_error_in_both_modes() {
     let p = stamped_pair("show-detail-usage");
     let out = p.same(&["show", "demo", "--detail"]);
@@ -153,6 +178,35 @@ fn remote_show_detail_against_a_server_without_stations_succeeds_with_no_station
     // change-and-discussion-list-fields: a server that reports no record gives no key for it.
     for key in ["createdBy", "createdById", "startedAt", "readyAt"] {
         assert!(shown.get(key).is_none(), "{key}: {shown}");
+    }
+}
+
+#[test]
+fn remote_show_detail_against_a_server_without_the_recorded_facts_leaves_their_keys_out() {
+    // verb-contract Scenario「舊版 Server 不回報時鍵不出現」。
+    let fake = Fake::new();
+    let at = |suffix: &str| format!("/api/speclink/v1/projects/demo{suffix}");
+    fake.route(&at("/binding"), 200, BINDING)
+        .route(&at("/specs"), 200, r#"{"specs":[]}"#)
+        .route(
+            &at("/changes"),
+            200,
+            r#"{"changes":[{"name":"demo","status":"in-progress","completedTasks":1,"totalTasks":1}]}"#,
+        )
+        .route(
+            &at("/changes/demo"),
+            200,
+            r#"{"changeName":"demo","schemaName":"spec-driven","isComplete":false,"applyRequires":["tasks"],"artifacts":[],"created":"2026-11-01",
+                "review":{"state":"stamped","stampedAt":"2026-11-02","rounds":1,"tasksTotal":1,"scope":[{"path":"src/a.rs","hash":"aa"}]}}"#,
+        );
+    let p = TempProject::remote("show-detail-old-server-facts", &fake.project_url());
+    let out = p.run(&["show", "demo", "--json", "--detail"]);
+    assert!(out.status.success(), "stderr: {}", stderr_of(&out));
+    let review = json_of(&out)["review"].clone();
+    assert_eq!(review["state"], "stamped", "{review}");
+    assert_eq!(review["scope"], serde_json::json!([{ "path": "src/a.rs", "hash": "aa" }]), "{review}");
+    for key in ["outstanding", "stampedAtTime", "missing"] {
+        assert!(review.get(key).is_none(), "{key}: {review}");
     }
 }
 

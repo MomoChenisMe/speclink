@@ -1175,6 +1175,32 @@ describe('the landing report and the stamp commit through host.dispatch', () => 
     expect(meta).toContain('verified_at: ')
     expect(meta).not.toContain('verified_commit')
   })
+
+  // stamp-recorded-facts: a stamp with --accept and a declared `missing` records the
+  // must-fix findings left and the paths gone; without headCommit it has no commit.
+  it('records the outstanding count and the declared missing paths, and show --json --detail reports them', async () => {
+    const port = portWithDemo(DONE_TASKS)
+    const host = createHost({ store: port.store })
+    const call = (argv: string[], stdin?: string) => host.dispatch({ identity: ALICE, scope: 's1', argv, stdin })
+    const round = '**Scope**: src/lib.rs, src/old.rs\n\n- [WARNING] src/lib.rs — fragile\n'
+    const stamp = JSON.stringify({ scope: [{ path: 'src/lib.rs', hash: '0f9c' }], missing: ['src/old.rs'] })
+    for (const station of ['review', 'verify']) {
+      await call([station, 'add-round', 'demo', '--stdin'], round)
+      await call([station, 'stamp', 'demo', '--accept', '--stdin'], stamp)
+    }
+    const detailed = (await call(['show', 'demo', '--json', '--detail'])) as Record<string, any>
+    const plain = (await call(['show', 'demo', '--json'])) as Record<string, any>
+    for (const station of ['review', 'verify']) {
+      const recorded = detailed[station]
+      expect(recorded.outstanding).toBe(1)
+      expect(recorded.missing).toEqual(['src/old.rs'])
+      expect(typeof recorded.stampedAtTime).toBe('string')
+      expect(recorded.stampedAt).toBe(recorded.stampedAtTime.slice(0, 10))
+      expect(recorded.commit).toBeUndefined()
+      expect(plain[station].outstanding).toBe(1)
+      expect(plain[station].missing).toBeUndefined()
+    }
+  })
 })
 
 describe('the JS store port', () => {

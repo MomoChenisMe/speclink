@@ -333,9 +333,10 @@ pub struct ListChangesResponse {
 }
 
 /// One quality station (review or verify) of a change. `state` is always
-/// there; the stamp fields come with `stamped`. `scope` — the path and content
-/// fingerprint of every file the stamp covers — is in the single-change
-/// response only: a list item never carries it.
+/// there; the stamp fields come with `stamped`, each only when the stamp
+/// recorded it. `scope` — the path and content fingerprint of every file the
+/// stamp covers — and `missing` are in the single-change response only: a
+/// list item never carries them.
 ///
 /// The server reports facts only. Whether the content changed after the
 /// stamp is for a client with a work tree to judge, from `tasksTotal` and
@@ -359,6 +360,18 @@ pub struct StationState {
     pub commit: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scope: Vec<crate::command::ReviewScopeEntryDto>,
+    /// The must-fix findings the last round still had when the stamp landed;
+    /// above 0 means the stamp was made with `--accept`. A stamp from before
+    /// this record has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outstanding: Option<u64>,
+    /// The stamp time as the metadata recorded it (RFC 3339). Absent when the
+    /// metadata has a date only; `stampedAt` stays the date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stamped_at_time: Option<String>,
+    /// The scope paths that were gone when the stamp landed. Single change only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing: Vec<String>,
 }
 
 /// Where a quality station is: no ticket and no stamp, an open ticket, or a
@@ -2293,6 +2306,31 @@ mod tests {
         assert!(stamped.stamped_with.is_none());
         let back = serde_json::to_value(&stamped).unwrap();
         assert_eq!(back, serde_json::from_str::<serde_json::Value>(text).unwrap(), "round trip, no null keys");
+    }
+
+    #[test]
+    fn a_stamp_carries_its_outstanding_count_time_and_missing_files_only_when_it_has_them() {
+        // spec client-protocol「線上關卡欄位帶殘留發現數、蓋章時間與已不在的檔」。
+        let text = r#"{"state":"stamped","stampedAt":"2026-11-30","stampedAtTime":"2026-11-30T10:15:00+08:00",
+            "outstanding":2,"missing":["src/old.rs"],"rounds":1,"tasksTotal":1,"scope":[{"path":"src/a.rs","hash":"aa"}]}"#;
+        let stamped: StationState = serde_json::from_str(text).unwrap();
+        assert_eq!(stamped.outstanding, Some(2));
+        assert_eq!(stamped.stamped_at_time.as_deref(), Some("2026-11-30T10:15:00+08:00"));
+        assert_eq!(stamped.missing, ["src/old.rs"]);
+        let back = serde_json::to_value(&stamped).unwrap();
+        assert_eq!(back, serde_json::from_str::<serde_json::Value>(text).unwrap(), "round trip in camelCase");
+
+        // Scenario「新版用戶端解析舊回應」：三個欄位讀作沒有記錄，也不序列化回去。
+        let old_text = r#"{"state":"stamped","stampedAt":"2026-11-02","rounds":3,"tasksTotal":12}"#;
+        let old: StationState = serde_json::from_str(old_text).unwrap();
+        assert_eq!((old.outstanding, old.stamped_at_time.as_deref()), (None, None));
+        assert!(old.missing.is_empty());
+        assert_eq!(serde_json::to_value(&old).unwrap(), serde_json::from_str::<serde_json::Value>(old_text).unwrap());
+
+        // Scenario「舊版用戶端解析新回應」：這個型別不拒絕不認得的鍵，下一個新欄位也一樣。
+        let newer: StationState =
+            serde_json::from_str(r#"{"state":"stamped","stampedAt":"2026-11-02","laterField":true}"#).unwrap();
+        assert_eq!(newer.stamped_at.as_deref(), Some("2026-11-02"));
     }
 
     #[test]

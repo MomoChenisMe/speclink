@@ -418,6 +418,164 @@ mod stamp_commit {
     }
 }
 
+/// 章記下殘留的必修發現數與蓋章時已不在的檔（spec review-station「審查蓋章記錄殘留的
+/// 必修發現數與已不在的檔」、verify-station 的對應需求）：兩站同一條規則，每個測試都對
+/// 兩站各跑一次。
+mod stamp_facts {
+    use super::*;
+
+    const A: &str = "src/a.rs";
+    const OLD: &str = "src/old.rs";
+    /// 工作目錄裡只有 `src/a.rs`。
+    const TREE: &[(&str, &str)] = &[(A, "fn a() {}\n")];
+
+    /// 任務全勾、`st` 站有一輪 `round` 工單的 change。
+    fn ticketed(st: &Station, meta: &str, round: &str) -> TestStore {
+        let store = TestStore::with_meta("demo", meta);
+        store.put_artifact("demo", "tasks.md", "- [x] 1 a\n");
+        add_round(st, &store, "demo", round).expect("round");
+        store
+    }
+
+    /// 本機蓋章：工作目錄是 [`TREE`]。
+    fn stamp_local(st: &Station, store: &TestStore, accept: bool) -> Result<()> {
+        let files = |p: &str| TREE.iter().find(|(k, _)| *k == p).map(|(_, v)| v.as_bytes().to_vec());
+        let present = |p: &str| TREE.iter().any(|(k, _)| *k == p);
+        stamp(st, store, "demo", accept, None, None, None, &files, &present)
+    }
+
+    /// meta 原文裡 `<prefix>_outstanding: ` 開頭的每一行的值。
+    fn outstanding(st: &Station, raw: &str) -> Vec<String> {
+        let key = format!("{}_outstanding: ", st.meta_prefix);
+        raw.lines().filter_map(|l| l.strip_prefix(key.as_str())).map(str::to_string).collect()
+    }
+
+    /// meta 原文裡 `<prefix>_missing:` 區塊的項目；鍵缺席是 None。
+    fn missing(st: &Station, raw: &str) -> Option<Vec<String>> {
+        let key = format!("{}_missing:", st.meta_prefix);
+        let mut lines = raw.lines().skip_while(|l| *l != key);
+        lines.next()?;
+        Some(lines.map_while(|l| l.strip_prefix("  - ")).map(str::to_string).collect())
+    }
+
+    #[test]
+    fn a_clean_stamp_records_zero_and_no_missing_list() {
+        // Scenario「乾淨的章記 0」。
+        for st in [&REVIEW, &VERIFY] {
+            let store = ticketed(st, META, &format!("**Scope**: {A}\n\n- [SUGGESTION] {A} — nit\n"));
+            stamp_local(st, &store, false).expect("clean stamp");
+            let raw = store.meta("demo");
+            assert_eq!(outstanding(st, &raw), ["0"], "{}: {raw}", st.noun);
+            assert_eq!(missing(st, &raw), None, "{}: {raw}", st.noun);
+        }
+    }
+
+    #[test]
+    fn an_accepted_stamp_records_the_must_fix_count_including_accepted_lines() {
+        // Scenario「帶 --accept 的章記下殘留數」：1 CRITICAL＋1 帶 (accepted) 的 WARNING＋3 SUGGESTION → 2。
+        let round = format!(
+            "**Scope**: {A}\n\n- [CRITICAL] {A} — broken\n- [WARNING] {A} — fragile (accepted)\n\
+             - [SUGGESTION] {A} — n1\n- [SUGGESTION] {A} — n2\n- [SUGGESTION] {A} — n3\n"
+        );
+        for st in [&REVIEW, &VERIFY] {
+            let store = ticketed(st, META, &round);
+            stamp_local(st, &store, true).expect("--accept stamps");
+            assert_eq!(outstanding(st, &store.meta("demo")), ["2"], "{}", st.noun);
+        }
+    }
+
+    #[test]
+    fn a_local_stamp_records_the_scope_files_gone_from_the_tree() {
+        // Scenario「本機蓋章記下已不在的檔」。
+        for st in [&REVIEW, &VERIFY] {
+            let store = ticketed(st, META, &format!("**Scope**: {OLD}, {A}\n"));
+            stamp_local(st, &store, false).expect("stamp");
+            let raw = store.meta("demo");
+            let meta = ChangeMeta::from_text(Some(&raw)).expect("stamped meta parses");
+            let scope: Vec<&str> = meta.stamp(st).scope.iter().map(|e| e.path.as_str()).collect();
+            assert_eq!(scope, [A], "{}: {raw}", st.noun);
+            assert_eq!(missing(st, &raw), Some(vec![OLD.to_string()]), "{}: {raw}", st.noun);
+        }
+    }
+
+    #[test]
+    fn a_scope_injected_stamp_records_the_declared_missing_paths() {
+        // Scenario「呼叫端宣告的 missing 記進章」：宣告的路徑照聯集的規則正規化。
+        for st in [&REVIEW, &VERIFY] {
+            let store = ticketed(st, META, &format!("**Scope**: {A}, {OLD}\n"));
+            let scope = vec![ReviewedScopeEntry { path: A.into(), hash: content_fingerprint("fn a() {}\n") }];
+            stamp_with_scope(st, &store, "demo", false, None, None, None, scope, vec!["src\\old.rs".into()])
+                .expect("stamp");
+            let raw = store.meta("demo");
+            assert_eq!(missing(st, &raw), Some(vec![OLD.to_string()]), "{}: {raw}", st.noun);
+            assert_eq!(outstanding(st, &raw), ["0"], "{}: {raw}", st.noun);
+        }
+    }
+
+    #[test]
+    fn a_refused_stamp_writes_neither_key() {
+        // Scenario「守門失敗時不寫」。
+        for st in [&REVIEW, &VERIFY] {
+            let store = ticketed(st, META, &format!("**Scope**: {A}, {OLD}\n\n- [WARNING] {A} — fragile\n"));
+            stamp_local(st, &store, false).expect_err("an unresolved WARNING refuses");
+            assert_eq!(store.meta("demo"), META, "{}", st.noun);
+            assert_eq!(*store.meta_writes.borrow(), 0, "{}", st.noun);
+            assert!(store.artifact_exists("demo", st.doc), "{}: ticket survives", st.noun);
+        }
+    }
+
+    #[test]
+    fn a_recorded_outstanding_count_that_is_no_integer_refuses_the_stamp_with_zero_writes() {
+        // 「原有的 `<prefix>_outstanding` 不是非負整數時，蓋章以非零 exit code 拒絕且零寫入」。
+        for (st, bad) in [(&REVIEW, "many"), (&VERIFY, "-1")] {
+            let meta = format!("{META}{}_outstanding: {bad}\n", st.meta_prefix);
+            let store = ticketed(st, &meta, &format!("**Scope**: {A}\n"));
+            stamp_local(st, &store, false).expect_err("unparsable meta refuses");
+            assert_eq!(store.meta("demo"), meta, "{}", st.noun);
+            assert_eq!(*store.meta_writes.borrow(), 0, "{}", st.noun);
+            assert!(store.artifact_exists("demo", st.doc), "{}: ticket survives", st.noun);
+        }
+    }
+
+    #[test]
+    fn a_path_the_metadata_cannot_carry_refuses_the_stamp_before_the_ticket_is_deleted() {
+        // 開頭是 `]` 的路徑寫成 YAML 之後讀不回來：章不能寫，工單也不能先刪。
+        for st in [&REVIEW, &VERIFY] {
+            for (scope, tree) in [("]old.rs", &[(A, "a\n")][..]), ("]kept.rs", &[(A, "a\n"), ("]kept.rs", "k\n")])] {
+                let store = ticketed(st, META, &format!("**Scope**: {A}, {scope}\n"));
+                let files = |p: &str| tree.iter().find(|(k, _)| *k == p).map(|(_, v)| v.as_bytes().to_vec());
+                let present = |p: &str| tree.iter().any(|(k, _)| *k == p);
+                stamp(st, &store, "demo", false, None, None, None, &files, &present)
+                    .expect_err("a stamp that would not read back refuses");
+                assert_eq!(store.meta("demo"), META, "{}: {scope}", st.noun);
+                assert_eq!(*store.meta_writes.borrow(), 0, "{}: {scope}", st.noun);
+                assert!(store.artifact_exists("demo", st.doc), "{}: {scope}: ticket survives", st.noun);
+            }
+        }
+    }
+
+    #[test]
+    fn clearing_drops_both_keys_and_a_restamp_keeps_one_of_each() {
+        // Scenario「清章與重蓋」：清章用章的鍵組（`change schema` 清驗證章的同一份），
+        // 重蓋先移除舊值再寫。
+        for st in [&REVIEW, &VERIFY] {
+            let p = st.meta_prefix;
+            let old = format!("{META}{p}_outstanding: 2\n{p}_missing:\n  - {OLD}\n");
+            let mut cleared = crate::keylines::KeyLines::whole(&old);
+            for key in st.stamp_keys() {
+                cleared.remove(&key);
+            }
+            assert_eq!(cleared.text(), META, "{}: clearing drops both keys", st.noun);
+
+            let store = ticketed(st, &old, &format!("**Scope**: {A}\n"));
+            stamp_local(st, &store, false).expect("re-stamp");
+            let raw = store.meta("demo");
+            assert_eq!(outstanding(st, &raw), ["0"], "{}: {raw}", st.noun);
+            assert_eq!(missing(st, &raw), None, "{}: {raw}", st.noun);
+        }
+    }
+}
+
 /// 關卡狀態的判定（station-status-and-landing D1）：`show --json` 與線上回應共用這一份。
 mod station_status {
     use super::*;
@@ -511,6 +669,8 @@ reviewed_scope:\n  - path: src/a.rs\n    hash: aa\n  - path: src/b.rs\n    hash:
             serde_json::json!({
                 "state": "stamped",
                 "stampedAt": "2026-11-02",
+                // metadata 的蓋章時間帶時間：原樣另外輸出；沒有殘留數的記錄就沒有 outstanding。
+                "stampedAtTime": "2026-11-02T10:00:00+08:00",
                 "stampedBy": "Rev <r@example.com>",
                 "stampedWith": "claude",
                 "rounds": 3,
@@ -521,6 +681,17 @@ reviewed_scope:\n  - path: src/a.rs\n    hash: aa\n  - path: src/b.rs\n    hash:
         );
         let paths: Vec<&str> = status.scope.iter().map(|e| e.path.as_str()).collect();
         assert_eq!(paths, ["src/a.rs", "src/b.rs"]);
+    }
+
+    #[test]
+    fn a_stamp_carries_its_outstanding_count_time_and_missing_files() {
+        let text = format!("{STAMPED}reviewed_outstanding: 2\nreviewed_missing:\n  - src/old.rs\n");
+        let status = status(&REVIEW, &meta(&text), None);
+        assert_eq!(status.outstanding, Some(2));
+        assert_eq!(status.stamped_at_time.as_deref(), Some("2026-11-02T10:00:00+08:00"));
+        assert_eq!(status.missing, ["src/old.rs"]);
+        assert_eq!(status.to_detail_json()["missing"], serde_json::json!(["src/old.rs"]));
+        assert!(status.to_json().get("missing").is_none());
     }
 
     #[test]

@@ -246,7 +246,7 @@ speclink discuss new "看板搜尋列" --field owner=alice
 | `startedAt` | metadata 記下了開工 | 開工日期，格式 `YYYY-MM-DD` |
 | `createdById` | metadata 記下了建立者的識別 | 原樣。經宿主套件建立的變更記著呼叫者的識別；本機 CLI 建立的變更沒有。讀得到專案的人都看得到它，所以宿主不要拿機密的值當識別 |
 | `readyAt` | metadata 記下了就緒時間，而且這個變更目前至少有一個任務、全部勾完 | 任務全部完成的日期，格式 `YYYY-MM-DD`。`task done` 勾完最後一個任務時記下，而且先記下時間、再寫回任務清單：記不下來時任務不會被勾上，重試會再記一次。取消勾選不清掉記錄，但這時鍵不出現。直接編輯 tasks.md 勾完不會記下 |
-| `review`、`verify` | 這個關卡有未結的工單，或已經蓋章 | 和下面 `show --json` 的同名物件相同。進行中的關卡（`inProgress`）另有 `rounds`：工單目前的輪數 |
+| `review`、`verify` | 這個關卡有未結的工單，或已經蓋章 | 和下面 `show --json` 的同名物件相同：已蓋章的關卡在章有記錄時帶 `outstanding` 與 `stampedAtTime`，不帶 `scope` 與 `missing`。進行中的關卡（`inProgress`）另有 `rounds`：工單目前的輪數 |
 | `claimed` | 有人認領了這個變更 | 和下面 `show --json` 的同名物件相同：`by`，以及認領時有記下才出現的 `byId` 與 `at` |
 | `branch` | 開工或落地回報時記下了分支 | 分支名稱 |
 | `landed` | 有落地回報 | 只有 `commit`。要看回報時間與回報的人，請用 `show --json` |
@@ -262,7 +262,7 @@ speclink discuss new "看板搜尋列" --field owner=alice
       "status": "done",
       "totalTasks": 5,
       "created": "2026-11-01",
-      "review": { "state": "stamped", "stampedAt": "2026-11-02T14:03:44+08:00", "rounds": 2, "tasksTotal": 5, "commit": "0123456789ab" },
+      "review": { "state": "stamped", "stampedAt": "2026-11-02", "stampedAtTime": "2026-11-02T14:03:44+08:00", "outstanding": 0, "rounds": 2, "tasksTotal": 5, "commit": "0123456789ab" },
       "verify": { "state": "inProgress", "rounds": 1 },
       "claimed": { "by": "Demo <demo@example.com>", "byId": "u_42", "at": "2026-11-18T10:00:00+08:00" },
       "branch": "speclink/add-login",
@@ -387,7 +387,7 @@ speclink discuss new "看板搜尋列" --field owner=alice
 
 | 欄位 | 內容 |
 | --- | --- |
-| `review`、`verify` | 審查站與驗證站的狀態。`state` 是 `inProgress`（有未結的工單）或 `stamped`（已蓋章）。已蓋章時另有 `stampedAt`、`rounds`、`tasksTotal`，以及有值才出現的 `stampedBy`、`stampedWith`、`commit`（蓋章時 checkout 的 HEAD）。沒有工單也沒有章的站，整個鍵不出現 |
+| `review`、`verify` | 審查站與驗證站的狀態。`state` 是 `inProgress`（有未結的工單）或 `stamped`（已蓋章）。已蓋章時另有 `stampedAt`（蓋章的日期，`YYYY-MM-DD`）、`rounds`、`tasksTotal`，以及章有記錄才出現的 `stampedBy`、`stampedWith`、`commit`、`outstanding`、`stampedAtTime`。`outstanding` 是蓋章時最後一輪還留著的必須修的發現數（CRITICAL／WARNING），大於 0 代表這個章是帶 `--accept` 蓋的。`stampedAtTime` 是蓋章的時間，RFC 3339、帶時區、到秒。`commit` 是蓋章時 checkout 的 HEAD；CLI 只在工單 Scope 聯集的每個檔在 HEAD 上的內容都和工作目錄相同時才記下它，所以先蓋章、之後才 commit 的章沒有 `commit`。這些記錄之前蓋的章沒有 `outstanding`；蓋章時間只記了日期時沒有 `stampedAtTime`。`missing`（蓋章時已不在的檔）只在帶 `--detail` 時出現，見[下方](#show-detail)。沒有工單也沒有章的站，整個鍵不出現 |
 | `branch` | 開工時記下的分支，或落地回報給的分支 |
 | `landed` | 落地記錄：`commit`、`at`（回報時間，RFC 3339），以及有回報人時才出現的 `by` |
 | `claimed` | 認領記錄：`by`（認領的人），以及有記錄才出現的 `byId`（認領人的識別）與 `at`（認領的時間，照變更資料記的原樣）。沒有被認領的變更，整個鍵不出現。連到不提供識別與時間的舊版 Server 時，只有 `by` |
@@ -399,7 +399,7 @@ speclink discuss new "看板搜尋列" --field owner=alice
 ```json
 {
   "name": "add-login",
-  "review": { "state": "stamped", "stampedAt": "2026-11-02T14:03:44+08:00", "rounds": 2, "tasksTotal": 5, "commit": "0123456789ab" },
+  "review": { "state": "stamped", "stampedAt": "2026-11-02", "stampedAtTime": "2026-11-02T14:03:44+08:00", "outstanding": 0, "rounds": 2, "tasksTotal": 5, "commit": "0123456789ab" },
   "verify": { "state": "inProgress" },
   "branch": "speclink/add-login",
   "landed": { "commit": "0123456789ab", "at": "2026-11-03T10:10:00+08:00", "by": "Demo <demo@example.com>" },
@@ -424,24 +424,28 @@ speclink discuss new "看板搜尋列" --field owner=alice
 
 - `--detail` 只能和 `--json` 一起用。`speclink show <變更> --detail` 以用法錯誤結束：非零 exit code、stderr 的訊息指出 `--json`、stdout 沒有輸出。經 `host.dispatch`、掛鉤的 `read` 與 `engine.dispatch` 執行時，錯誤代碼是 `invalid_argv`。
 - 已蓋章的關卡（`state` 是 `stamped` 的 `review` 或 `verify`）另有 `scope`：陣列，每個檔一項 `{ "path", "hash" }`，順序照記錄的順序。`path` 是相對 repo 根目錄、以正斜線分隔的路徑；`hash` 是蓋章時的指紋（小寫十六進位）。沒有記下任何指紋的章是 `"scope": []`。
+- 已蓋章的關卡在章記下至少一個蓋章時已不在工作目錄的檔時，另有 `missing`：相對 repo 根目錄、以正斜線分隔的路徑陣列，順序照記錄的順序。沒有這種檔時不出現這個鍵，不會輸出空的 `missing`。不帶 `--detail` 的 `show --json` 與 `list --json --detail` 不帶 `missing`，和 `scope` 同一條規則。
 - `scope` 只在已蓋章的關卡出現。有未結工單的關卡改帶 `rounds`：工單目前的輪數，例如 `{ "state": "inProgress", "rounds": 2 }`；工單解析不了、或舊版 Server 沒有送時不出現這個鍵。沒有記錄的關卡不出現，和不帶 `--detail` 時相同。
 - 不帶 `--detail` 時，`show --json` 的輸出和以前逐位元相同。`list --json --detail` 不帶 `scope`。對象是正式規格時（`--item-type spec`，或名稱是正式規格），帶不帶 `--detail` 輸出都相同。
-- 相同的資料在本機專案、遠端專案與 `host.dispatch` 得到相同的 `review` 與 `verify`。遠端專案的 CLI 從 `GET /changes/{name}` 的那一次回應取得 `scope` 與 `rounds`，不另外發請求。不回報關卡的舊版 Server 不給 `review` 與 `verify`，指令不失敗。
-- `scope` 是蓋章時記下的內容。這個輸出不判斷檔案在蓋章後有沒有改過；蓋章前已刪除的檔也不在裡面。算指紋的函式與比對檔案的掛鉤，見 [Node SDK](sdk-node.zh-TW.md#stamp-scope)。
+- 相同的資料在本機專案、遠端專案與 `host.dispatch` 得到相同的 `review` 與 `verify`。遠端專案的 CLI 從 `GET /changes/{name}` 的那一次回應取得 `scope`、`missing` 與 `rounds`，不另外發請求。不回報關卡的舊版 Server 不給 `review` 與 `verify`，指令不失敗。不送 `outstanding`、`stampedAtTime` 或 `missing` 的舊版 Server，給出的關卡就沒有那個鍵，指令不失敗。
+- `scope` 是蓋章時記下的內容。這個輸出不判斷檔案在蓋章後有沒有改過。蓋章時已不在的檔不在 `scope` 裡，而在 `missing`。算指紋的函式與比對檔案的掛鉤，見 [Node SDK](sdk-node.zh-TW.md#stamp-scope)。
 
 ```json
 {
   "name": "add-login",
   "review": {
     "state": "stamped",
-    "stampedAt": "2026-11-02T14:03:44+08:00",
+    "stampedAt": "2026-11-02",
+    "stampedAtTime": "2026-11-02T14:03:44+08:00",
+    "outstanding": 0,
     "rounds": 2,
     "tasksTotal": 5,
     "commit": "0123456789ab",
     "scope": [
       { "path": "src/auth.ts", "hash": "42c1e65b2c948bb754efb6ac171319d6e97ecb3d9afd4f20bd91b3ded25183c0" },
       { "path": "src/login.ts", "hash": "e9024f1a07d29d52ad3aa5e1a18e94db1f3a9fd32b89e39d47c472cd99071e13" }
-    ]
+    ],
+    "missing": ["src/session.ts"]
   },
   "verify": { "state": "inProgress", "rounds": 2 }
 }
@@ -917,7 +921,7 @@ If-Match: 2
 - 蓋章的 `scope` 是工單各輪 Scope 列過的檔案，在你工作目錄裡的內容指紋。`hash` 是檔案內容的 SHA-256（小寫十六進位）；UTF-8 文字檔先把 CRLF 換成 LF 再算。
 - 工作目錄裡已經不存在的檔案放進 `missing`。`scope` 加 `missing` 必須剛好等於工單列過的檔案；Server 不重算指紋，只檢查檔案集合。
 - 蓋章前，變更的寫碼任務必須全部完成。`accept: true` 表示最後一輪還有必須修的發現（CRITICAL／WARNING）也照樣蓋章。
-- 蓋章的 body 可以帶選填的 `headCommit`：你的 checkout 目前的 commit。Server 只檢查形狀，把它記在章上；之後出現在變更回應的 `review.commit`（或 `verify.commit`）。
+- 蓋章的 body 可以帶選填的 `headCommit`：你的 checkout 目前的 commit。Server 只檢查形狀，把它記在章上；之後出現在變更回應的 `review.commit`（或 `verify.commit`）。只在那個 commit 含有你蓋章的內容時才送：`scope` 的每個檔在它上面的內容相同，`missing` 的檔都不在它上面；`speclink` CLI 只在這種情況送它。Server 也把 `missing` 記在章上，並由它的引擎數出最後一輪還留著的必須修的發現數（`outstanding`）。
 
 ### 討論
 
@@ -1101,7 +1105,7 @@ POST /skills
 | `restaleFrom` | 重寫了結論、需要這個變更重新吸收內容的來源討論代號 |
 | `metaError` | metadata 壞掉時的原因 |
 | `modifiedAt` | 這個變更底下的文件最後一次被修改的時間，RFC 3339 的 UTC 時間；儲存答不出來時不出現 |
-| `review`、`verify` | 審查站與驗證站的狀態，見下方[品質關卡的狀態物件](#station-state)。清單項不帶 `scope` |
+| `review`、`verify` | 審查站與驗證站的狀態，見下方[品質關卡的狀態物件](#station-state)。清單項不帶 `scope` 與 `missing` |
 | `branch` | 開工時記下的分支，或落地回報給的分支 |
 | `landedCommit` | 落地回報的 commit |
 | `fields` | 自由欄位；沒有欄位時不出現 |
@@ -1125,7 +1129,7 @@ POST /skills
 - `created`（只有 metadata 同時記了 schema 與建立日期時才出現）、`fromDiscussions`、`deltaCapabilities`、`createdBy`、`createdWith`、`startedAt`、`startedBy`、`claimedBy`。
 - `claimedById`、`claimedAt`：認領人的識別與認領的時間，規則和上面變更清單的相同。
 - `createdById`、`readyAt`：建立者的識別與就緒日，規則和上面變更清單的相同。
-- `review`、`verify`：品質關卡的狀態物件。已蓋章的站在這裡多帶 `scope`。
+- `review`、`verify`：品質關卡的狀態物件。已蓋章的站在這裡多帶 `scope`，章有記下時另有 `missing`。
 - `branch`：開工時記下的分支，或落地回報給的分支。
 - `landedCommit`、`landedAt`、`landedBy`：落地回報的 commit、回報時間（RFC 3339）與回報的人。
 - `fields`：自由欄位。
@@ -1143,18 +1147,22 @@ CLI 遠端模式的 `show` 與桌面 app 的詳情頁都靠這些欄位。
 | 欄位 | 內容 |
 | --- | --- |
 | `state` | `none`（沒有工單也沒有章）、`inProgress`（有未結的工單）或 `stamped`（已蓋章）。遇到不認得的值，當成沒有資料 |
-| `stampedAt`、`stampedBy`、`stampedWith` | 蓋章的時間、蓋章的人與使用的 agent；只在已蓋章時出現 |
+| `stampedAt`、`stampedBy`、`stampedWith` | 蓋章的日期（`YYYY-MM-DD`）、蓋章的人與使用的 agent；只在已蓋章時出現 |
+| `stampedAtTime` | 變更資料記下的蓋章時間：RFC 3339、帶時區、到秒。資料只記了日期時不出現 |
 | `rounds` | 已蓋章：蓋章前工單走了幾輪。有未結的工單：工單目前的輪數；工單解析不了時不出現 |
 | `tasksTotal` | 蓋章時的任務總數 |
-| `commit` | 蓋章的用戶端回報的 commit。Server 不檢查它 |
+| `outstanding` | 蓋章時最後一輪還留著的必須修的發現數（CRITICAL／WARNING）。大於 0 代表蓋章時帶了 `accept: true`。這個記錄之前蓋的章沒有 |
+| `commit` | 蓋章的用戶端回報的 commit。Server 不檢查它。`speclink` CLI 只在章涵蓋的檔在 HEAD 上的內容和工作目錄相同時才回報 HEAD |
 | `scope` | 蓋章涵蓋的每個檔案的 `path` 與 `hash`。只在單筆變更的回應出現 |
+| `missing` | 蓋章時已不在工作目錄的路徑，也就是蓋章請求的 `missing`。只在單筆變更的回應出現，而且至少有一條時才出現 |
 
 ```json
-{ "state": "stamped", "stampedAt": "2026-11-02T14:03:44+08:00", "stampedBy": "Demo <demo@example.com>", "stampedWith": "claude-code", "rounds": 2, "tasksTotal": 5, "commit": "0123456789ab", "scope": [{ "path": "src/login.rs", "hash": "<64 字元>" }] }
+{ "state": "stamped", "stampedAt": "2026-11-02", "stampedAtTime": "2026-11-02T14:03:44+08:00", "stampedBy": "Demo <demo@example.com>", "stampedWith": "claude-code", "outstanding": 0, "rounds": 2, "tasksTotal": 5, "commit": "0123456789ab", "scope": [{ "path": "src/login.rs", "hash": "<64 字元>" }] }
 ```
 
 - Server 只回報事實。「蓋章後檔案有沒有變」要由有 checkout 的用戶端自己判斷：拿 `scope` 的指紋比對工作目錄，再比對 `tasksTotal` 與目前的任務總數。
 - 變更的 metadata 壞掉時，或 Server 還不回報關卡狀態時，`review` 與 `verify` 兩個鍵都不出現。用戶端把這兩種情況都當成沒有資料。
+- 舊版 Server 不送 `outstanding`、`stampedAtTime` 與 `missing`；用戶端把沒有的鍵讀作沒有記錄。
 
 ### <a id="archived-items"></a>`GET /archived` 的每一項
 

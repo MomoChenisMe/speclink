@@ -1345,3 +1345,61 @@ fn review_scope_flag_sharp_edges_fail_closed() {
     assert!(!out.status.success(), "binary can never be hunk-selected");
     assert_eq!(b.snapshot_count(), 0);
 }
+
+// --- 章的 commit 只在 Scope 的內容和 HEAD 一致時記（stamp-recorded-facts）---
+
+/// The commit the stamp of `p` recorded, read with the helpers the landing tests share.
+fn stamp_commit(p: &TempProject) -> Option<String> {
+    crate::change_landing::meta_value_in(&p.meta(), "reviewed_commit")
+}
+
+#[test]
+fn stamp_records_head_when_the_scope_matches_it() {
+    // Scenario「蓋章記下 HEAD」：Scope 聯集的檔都已提交，工作目錄沒有對它們的修改；
+    // 工單與 metadata 不在 Scope 裡，它們沒提交不影響。
+    let p = TempProject::with_git_change("stamp-commit-clean", TASKS_DONE);
+    p.run_stdin(&["review", "add-round", "demo", "--stdin"], CLEAN_ROUND);
+    let out = p.run(&["review", "stamp", "demo"]);
+    assert!(out.status.success(), "stderr: {}", stderr_of(&out));
+    assert_eq!(stamp_commit(&p), Some(crate::change_landing::git(&p.dir, &["rev-parse", "HEAD"])), "{}", p.meta());
+}
+
+#[test]
+fn stamp_without_a_commit_when_the_scope_has_uncommitted_changes_prints_the_same() {
+    // Scenario「Scope 的檔有未提交的修改時不記 commit」：src/lib.rs 有未提交的修改、
+    // src/old.rs 已刪除但 HEAD 上還在；帶 --accept 蓋章，殘留一條 WARNING。
+    let reference = TempProject::with_git_change("stamp-commit-ref", TASKS_DONE);
+    reference.run_stdin(&["review", "add-round", "demo", "--stdin"], CLEAN_ROUND);
+    let recorded = reference.run(&["review", "stamp", "demo", "--accept"]);
+    assert!(stamp_commit(&reference).is_some(), "{}", reference.meta());
+
+    let p = TempProject::with_git_change("stamp-commit-dirty", TASKS_DONE);
+    p.write("src/old.rs", "fn old() {}\n");
+    p.git(&["add", "src/old.rs"]);
+    p.git(&["commit", "-q", "-m", "old"]);
+    p.write("src/lib.rs", "fn demo() { changed() }\n");
+    std::fs::remove_file(p.dir.join("src").join("old.rs")).unwrap();
+    p.run_stdin(
+        &["review", "add-round", "demo", "--stdin"],
+        "**Scope**: src/lib.rs, src/old.rs\n\n- [WARNING] src/lib.rs — fragile\n",
+    );
+    let out = p.run(&["review", "stamp", "demo", "--accept"]);
+    assert!(out.status.success(), "stderr: {}", stderr_of(&out));
+    assert_eq!(stdout_of(&out), stdout_of(&recorded), "the same stdout with or without a commit");
+    assert_eq!(stderr_of(&out), stderr_of(&recorded), "the same stderr with or without a commit");
+    let meta = p.meta();
+    assert!(meta.contains("reviewed_at: ") && meta.contains("reviewed_scope:"), "{meta}");
+    assert!(stamp_commit(&p).is_none(), "{meta}");
+
+    // show --json --detail 的三個新鍵（verb-contract「已蓋章關卡的殘留發現數、蓋章時間與已不在的檔」）。
+    let shown = p.run(&["show", "demo", "--json", "--detail"]);
+    assert!(shown.status.success(), "stderr: {}", stderr_of(&shown));
+    let json: serde_json::Value = serde_json::from_slice(&shown.stdout).unwrap();
+    let station = &json["review"];
+    assert_eq!(station["outstanding"], serde_json::json!(1), "{station}");
+    assert_eq!(station["missing"], serde_json::json!(["src/old.rs"]), "{station}");
+    let time = station["stampedAtTime"].as_str().expect("stampedAtTime is a string");
+    assert!(chrono::DateTime::parse_from_rfc3339(time).is_ok(), "{time}");
+    assert_eq!(station["stampedAt"].as_str(), Some(&time[..10]), "{station}");
+    assert!(station.get("commit").is_none(), "{station}");
+}
