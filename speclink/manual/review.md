@@ -2,9 +2,9 @@
 title: 審查站
 section: SDD 工作流
 order: 150
-keywords: [審查, review, 工藝品質, code smell, 工單, 蓋章, 審查規則, 驗證門, 子代理, 子代理模型, subagent_model, 首輪, 複驗, commit]
+keywords: [審查, review, 工藝品質, code smell, 工單, 蓋章, 審查規則, 驗證門, 子代理, 子代理模型, subagent_model, 首輪, 複驗, commit, 殘留, 已不在的檔]
 sources: [review-skill, review-station]
-generated: 2026-11-19T16:40:41+08:00
+generated: 2026-11-30T16:01:34+08:00
 ---
 
 # 審查站
@@ -213,7 +213,9 @@ stamp 會拒絕的情況：寫碼任務沒全完成（列出計數）；最後�
 
 蓋章時引擎同時記下審查輪數：原有的輪數加上這次工單的輪數。例如工單跑了 3 輪就蓋章，記 3；章失效後重開的工單又跑 2 輪，重新蓋章後記 5。帶 `--accept` 也記；守門失敗、或用 discard 放棄審查時不變。規則細節見[品質關卡總覽](quality-stations.md)。
 
-`speclink review stamp` 還會把蓋章當下 checkout 的 HEAD commit 一起記進章裡，本機專案與遠端專案都一樣。讀不到 HEAD（例如不在 git checkout 裡）就不記，蓋章照常進行；蓋章印出的訊息與 exit code 都不變。這筆 commit 只是記錄：引擎不檢查它存不存在，也不拿它判斷章有沒有效。章失效仍然只看任務數與內容指紋，所以蓋章後 checkout 前進到新的 commit、審查面的檔案內容與任務數都沒變時，章照樣有效。章被清掉時，這筆 commit 一併清掉。`speclink show <變更名> --json` 會帶出審查站的狀態與這筆 commit。
+`speclink review stamp` 還會把蓋章當下 checkout 的 HEAD commit 一起記進章裡，本機專案與遠端專案都一樣。只有在工單每一輪審查面的檔案，工作目錄裡的內容都和 HEAD 相同時才記：還在的檔都已提交、沒有未提交的修改；已經刪掉的檔，刪除也已提交。有未提交的修改、是未追蹤或被 git 忽略的檔、刪掉了但 HEAD 上還在、帶 assume-unchanged 或 skip-worktree 標記（就算內容沒變也算），或讀不到 HEAD（例如不在 git checkout 裡）時，就不記 commit，蓋章照常進行，也不多印任何訊息。所以章上有 commit，就代表那個 commit 上的審查面內容就是蓋章時的內容；想讓章記下 commit，先 commit 再蓋章。蓋章印出的訊息與 exit code 都不變。這筆 commit 只是記錄：引擎不檢查它存不存在，也不拿它判斷章有沒有效。章失效仍然只看任務數與內容指紋，所以蓋章後 checkout 前進到新的 commit、審查面的檔案內容與任務數都沒變時，章照樣有效。章被清掉時，這筆 commit 一併清掉。`speclink show <變更名> --json` 會帶出審查站的狀態與這筆 commit。
+
+同一次寫入也記下兩筆：蓋章時最後一輪還留著的必修發現數（行尾帶 `(accepted)` 的也算；乾淨的章是 0，帶 `--accept` 蓋的章大於 0），以及蓋章時已經不在工作目錄的審查面路徑。細節見[品質關卡總覽](quality-stations.md)。
 
 蓋章後工單刪除，fs 模式只剩 git 歷史，remote 模式不可回讀。
 

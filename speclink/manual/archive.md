@@ -2,9 +2,9 @@
 title: 封存
 section: SDD 工作流
 order: 170
-keywords: [封存, archive, 正式規格, 守門, Purpose, 證據, 手冊, 封存順序, 同名衝突, 封存名稱, evidence show, 遠端專案]
-sources: [archive-skill, archive-merge, "change-lifecycle#歸檔保留完整生命週期歸屬", "change-lifecycle#壞 metadata 使生命週期寫入 fail closed", "change-lifecycle#單筆封存的任務完成度守門", "change-lifecycle#封存的 linked worktree 環境守門", "change-lifecycle#封存的章失效守門", "change-lifecycle#封存寫入 archived_at", verify-evidence, spec-validation, "change-plan#archive 技能以 plan 建議封存順序", "verb-contract#artifact cat 讀取已封存變更的文件"]
-generated: 2026-11-19T17:04:25+08:00
+keywords: [封存, archive, 正式規格, 守門, Purpose, 證據, 手冊, 封存順序, 同名衝突, 封存名稱, evidence show, 遠端專案, 必要的文件, 封存被拒絕, show, 宿主]
+sources: [archive-skill, archive-merge, "change-lifecycle#歸檔保留完整生命週期歸屬", "change-lifecycle#壞 metadata 使生命週期寫入 fail closed", "change-lifecycle#單筆封存的任務完成度守門", "change-lifecycle#封存的 linked worktree 環境守門", "change-lifecycle#封存的章失效守門", "change-lifecycle#封存寫入 archived_at", verify-evidence, spec-validation, "change-plan#archive 技能以 plan 建議封存順序", "verb-contract#artifact cat 讀取已封存變更的文件", "verb-contract#show 讀取已封存的變更", "host-kit#放行封存時附上宿主的欄位"]
+generated: 2026-11-30T16:01:34+08:00
 ---
 
 # 封存
@@ -14,6 +14,22 @@ generated: 2026-11-19T17:04:25+08:00
 ## 在哪裡執行
 
 封存在主 checkout 執行。在 linked worktree（分支名以 `speclink/` 開頭）裡執行封存，引擎會拒絕，並指路先用 worktree-merge 技能合回主分支再封存。見 [平行實作與合回](worktree.md)。
+
+這一段只寫在本機專案的技能裡。連到遠端的專案沒有本機的規格資料夾，worktree 的守門不適用，技能也不提這一段。
+
+## 先確認文件寫完了沒
+
+技能先確認變更的文件有沒有寫完，但只看流程定義裡必要的文件。必要的文件還沒完成時，技能列出它們、顯示警告，請你確認仍要封存才繼續；可以省略的文件沒寫時，技能不警告，也不問你。以 spec-driven 流程為例，提案、規格與任務是必要的，設計可以省略：沒有設計的變更，技能不會問「design 還沒完成，仍要封存嗎？」。
+
+| 文件 | 狀態 | 技能的行為 |
+| --- | --- | --- |
+| 設計（可以省略） | 還沒寫 | 不警告、不問 |
+| 設計（可以省略） | 已完成 | 不警告、不問 |
+| 規格（必要） | 還沒寫 | 警告並請你確認 |
+| 任務（必要） | 被前面的文件擋住 | 警告並請你確認 |
+| 設計，連到沒有回報哪些文件必要的舊版 Server | 還沒寫 | 警告並請你確認 |
+
+連到舊版 Server 時，技能把每份文件都當成必要，和以前一樣逐一確認。封存完成的摘要裡，「未完成的文件」也只數必要的文件。
 
 ## 封存前先看 plan 的順序建議
 
@@ -113,6 +129,30 @@ specs/auth/spec.md: MODIFIED 'R9': target requirement no longer exists in the ca
 > [!TIP]
 > MODIFIED 整塊取代正式規格需求。正式規格需求原有的每個 scenario 名稱都要出現在 delta 裡；真的要刪掉某個 scenario，就在 MODIFIED 區塊內加一行 REMOVED-SCENARIO 註解明示放棄，一行一個。漏掉又沒聲明，封存會逐條點名遺失的 scenario 名稱。聲明註解寫進正式規格前會被剝除。
 
+## 封存被拒絕時
+
+封存名稱已經存在、合併守門擋下，這兩種拒絕技能各有寫好的處理（見上面的第 6 道守門與下面「寫入的順序」的附註）。其他的拒絕，不論來自引擎自己的守門，還是執行引擎的宿主自己的把關，技能都用同一種方式處理，不需要分辨是哪一種：
+
+1. 把拒絕的訊息一字不漏、完整地放在回答的本文，用引用區塊呈現。只把訊息放進問你的問題裡，不算完成這一步。
+2. 照訊息說的去做。
+3. 不自己加旗標重試來繞過拒絕。`--skip-specs`、`--no-validate`、`--mark-tasks-complete`、`--carry-review`、`--carry-verify` 只在你選了的時候才用。
+
+| 拒絕 | 技能怎麼做 |
+| --- | --- |
+| 宿主自己的把關拒絕封存，原因寫了檔案路徑、分支、commit，以及要先執行的指令 | 用引用區塊逐字列出那段原因，接著照原因裡的指示去做；不改用其他旗標再封存一次 |
+| 引擎因為還有未蓋章的工單而拒絕 | 同樣原文轉述訊息、照訊息處理；不自己加上 `--carry-review` 或 `--carry-verify` |
+
+### 宿主在封存時附上的欄位
+
+連到內嵌了引擎的 Server 時，宿主可以在放行封存的同時，替這個變更記下自由欄位，例如這次憑什麼可以封存。這些欄位和封存一起寫進變更；變更原本有同名的鍵時，以宿主給的值為準，其他鍵不變。宿主保留給自己的鍵也寫得進去。本機專案沒有宿主，不會有這件事。自由欄位怎麼讀回來，見[自由欄位](free-fields.md)。
+
+宿主給的欄位本身沒有寫錯、但這個變更容不下時，封存被拒絕，這也是上面說的「其他的拒絕」。訊息會點名變更，說明宿主在封存時會附上欄位，並說明要修什麼。容不下的情況有兩種：
+
+- 併入之後，變更的自由欄位超過 32 個鍵。移除用不到的鍵之後再封存。
+- 變更的自由欄位區塊被手改成寫不回去的形式，例如巢狀的項目；宿主給的值和現有的值相同時也一樣。把區塊改回一行一個「鍵：字串」之後再封存。
+
+宿主給的欄位本身寫錯時（例如鍵的寫法不對、值裡有換行，或一次給了超過 32 個鍵），錯在宿主的程式，不在你：封存以內部錯誤結束。不論哪一種，變更都不會封存，正式規格與變更都不會被寫入。
+
 ## 新 capability 的 Purpose
 
 delta 新開一個正式規格還沒有的 capability 時，delta 檔頂部要有一段 `## Purpose`，一兩句、50 個字元以上（以字元計，中文一個字算一個）。封存時這段內容會複製成新正式規格的 Purpose。既有 capability 的正式規格 Purpose 不會被 delta 改動；既有 capability 的 delta 帶 Purpose 也不會構成拒絕理由。
@@ -137,6 +177,17 @@ delta 新開一個正式規格還沒有的 capability 時，delta 檔頂部要�
 - **封存時間**：封存成功時，.meta.yaml 多一行封存時間，是帶時區偏移量的秒級時戳。它與封存目錄名的日期前綴、trace 區塊的時戳取自同一個當下。例如 2026-10-21 封存的變更，目錄名以 `2026-10-21-` 開頭，封存時間以 `2026-10-21T` 開頭。引擎在守門全數通過之後、搬目錄之前寫這一行；守門拒絕時不寫。搬目錄失敗時，變更留在進行中、帶著這一行，下次封存成功會換成新的時間，檔內只留一行。沒有 .meta.yaml 的舊式變更照常封存，不會為了這一行新建檔案。
 - **任務證據**：變更目錄的 .evidence.json 跟著搬進封存區。封存後仍然可以用 `speclink evidence show <變更名>` 讀出來，給原本的變更名或帶日期的封存名稱都行，見[實作：完成任務](apply.md)。
 - **變更的文件**：封存後仍然可以用 `speclink artifact cat <文件> --change <變更名>` 讀出提案（`proposal`）、設計（`design`）、任務清單（`tasks`）與 delta 規格（`specs/<capability>`）。給原本的變更名或帶日期的封存名稱都行；同一個名稱封存過好幾次時讀最新的一份。有同名的進行中變更時，讀到的是進行中的那一份。本機專案與遠端專案的結果相同。
+- **變更本身**：封存後仍然可以用 `speclink show <名稱>` 讀出已封存的變更，畫面和進行中的變更是同一種排版，內容取自封存的文件。給帶日期的封存名稱就讀那一筆；給原本的名稱時，依序找進行中的變更、同名的正式規格，都沒有才讀最新的一筆封存。只想讀變更、不讀正式規格時加 `--item-type change`；加 `--item-type spec` 只找正式規格。審查與驗證照封存時的結局顯示，不重新判斷章有沒有效。本機專案與連到遠端的專案結果相同；連到沒有這個讀取功能的舊版 Server 時，回報找不到，和以前一樣。
+
+| 進行中的變更 | 正式規格 | 已封存的變更 | 指令 | 讀到的對象 |
+| --- | --- | --- | --- | --- |
+| demo | 無 | 2026-11-01-demo | `speclink show demo` | 進行中的 demo |
+| 無 | demo | 2026-11-01-demo | `speclink show demo` | 正式規格 demo |
+| 無 | demo | 2026-11-01-demo | `speclink show demo --item-type change` | 已封存的 2026-11-01-demo |
+| 無 | 無 | 2026-11-01-demo | `speclink show demo` | 已封存的 2026-11-01-demo |
+| 無 | demo | 2026-11-01-demo | `speclink show demo --item-type spec` | 正式規格 demo |
+| 無 | 無 | 無 | `speclink show demo` | 找不到，訊息和以前相同 |
+
 - **蓋章的變更不含工單檔**：蓋章時工單已刪除。只有帶 `--carry-*` 搬走的未結工單會出現在封存目錄裡。
 
 ### 零證據提示
@@ -146,6 +197,8 @@ delta 新開一個正式規格還沒有的 capability 時，delta 檔頂部要�
 ## 批次封存
 
 `speclink archive --all` 或一次給多個變更名時，引擎先做就緒預檢，跳過未就緒的變更並回報原因；delta 過期的理由寫的是「archive 將拒絕」。新開 capability 缺 `## Purpose` 的變更，預檢會點名該 capability。linked worktree 守門同樣擋批次。章失效的變更會中止整批並點名，不會靜默跳過。
+
+批次封存只在本機專案可用。連到遠端的專案不支援，技能也不提這一段與 `speclink archive --all`。
 
 ## 封存之後
 
@@ -166,4 +219,4 @@ delta 新開一個正式規格還沒有的 capability 時，delta 檔頂部要�
 | 沒有可開工的變更 | 開或關 | 不提順序 |
 | plan 回報依賴成環 | 開或關 | 不提順序 |
 
-**出處**：`archive-skill`、`archive-merge`、`change-lifecycle`、`verify-evidence`、`spec-validation`、`change-plan`、`verb-contract`
+**出處**：`archive-skill`、`archive-merge`、`change-lifecycle`、`verify-evidence`、`spec-validation`、`change-plan`、`verb-contract`、`host-kit`

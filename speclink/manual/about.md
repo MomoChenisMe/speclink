@@ -4,7 +4,7 @@ section: 附錄
 order: 900
 keywords: [來源, 矛盾, 限制, 編纂日期, 規格]
 sources: []
-generated: 2026-11-28T21:38:59+08:00
+generated: 2026-11-30T16:01:34+08:00
 ---
 
 # 本手冊的來源
@@ -80,6 +80,7 @@ generated: 2026-11-28T21:38:59+08:00
 37. **baseline 在遠端專案走到哪一步**：`baseline-skill`「盤點前取得 workflow config 並套用 specs 產出規則」（2026-10-25T21:44:20+08:00，路徑重蓋）寫對兩種模式不做差別規定，並把「remote 模式離線或認證失效」列為讀設定失敗的情況；同規格「規格不在 checkout 時先拒絕」（2026-11-12T16:54:51+08:00）寫遠端專案在第一步之前就拒絕。內文採後者。
 38. **登入方式有幾種**：`remote-auth` 的 Purpose 寫「PAT 登入與裝置授權登入兩條路徑」；同規格「瀏覽器登入」與「登入方式的探索與選擇」（都是 2026-11-12T10:49:31+08:00）寫三種：瀏覽器登入、裝置登入與存取金鑰。內文採需求段。
 39. **遠端專案的品質關卡標示怎麼寫**：`desktop-app`「remote 專案的審查與驗證標示」（2026-11-13T09:30:51+08:00）的本文寫「已蓋章」「已蓋章·其後有變動」，同一段的情境寫「已審查」「已審查·其後有變動」。兩者時戳相同。[桌面連線 server 與 remote 專案](desktop-remote.md)照情境的字面寫，與[桌面上的品質關卡](desktop-quality.md)一致。
+40. **章記下的 commit 含不含蓋章的內容**：`desktop-app`「remote 專案的審查與驗證標示」（2026-11-13T09:30:51+08:00）在比對內容指紋時放寬一步，理由寫「章記下的是蓋章當下的 HEAD，被審的內容那時可能還沒有提交」；`review-station`「蓋章記錄程式碼的 commit」與 `verify-station`「驗證蓋章記錄程式碼的 commit」（都是 2026-11-30T11:37:36+08:00）改成只有審查面的內容都和 HEAD 相同時才記 commit。內文採較晚的說法，寫在[品質關卡總覽](quality-stations.md)、[審查站](review.md)與[驗證站](verify.md)。新蓋的章不會再有那種情況，那段放寬只對這項改變之前蓋的章還有作用；[桌面連線 server 與 remote 專案](desktop-remote.md)這次沒有過期、沒有改，它寫的放寬仍然成立。
 
 附註（規格自己宣告的例外，或只是寫法不對稱，不是矛盾）：
 
@@ -105,8 +106,8 @@ generated: 2026-11-28T21:38:59+08:00
 - `server-web-console` 的確認框清單列了「刪除專案」，但 `server-admin` 的管理功能只有專案的建立與改顯示名，沒有需求說刪除專案從哪裡進入。[瀏覽器後台](web-console.md)照規格把它列在確認框清單，沒有另外寫入口。
 - 過期判定逐項比較：頁的生成時戳與規格的更新時戳都帶時區時比到秒，同一秒不算；任一邊只有純日期時比到日，同一天也算。每一頁的 `generated` 都寫成帶時區的秒級時戳；較早封存的規格，其更新時戳仍是純日期，封存不會回改。只取材某規格幾段需求的頁，`sources` 用「capability#需求名」錨定到那幾段，別段的封存不會把它標成可能過期；錨定的需求標題改名或移除時，該頁會被標為可能過期並整頁重寫。2026-10-27 那次「品質站蓋章配色與主色分離」改名為「品質關卡蓋章配色與主色分離」，[認識桌面 app](desktop-overview.md)與[桌面上的品質關卡](desktop-quality.md)因此整頁重生、錨定到新名稱。
 - 只改路徑或用詞的封存也會把整份規格、或整段需求重新蓋章，讓取材自它的頁被標為可能過期。2026-10-25 那次（spec-dir-path-rewrite）就讓 37 頁同時過期；其中內容沒有受影響的頁重生後內文不變，只換生成時戳，「可能過期」標記就消掉。
-- 錨定寫法有一個盲點：某能力新增一段需求時，沒有任何頁錨定到它，過期判定不會亮。2026-10-27 那次 `desktop-app` 新增的「已封存頁的流程成本摘要」與「技能檔提示承載規格資料夾遷移」兩段就是這樣，已分別寫進[規格、討論、已封存與搜尋](desktop-browse.md)與[自動更新、CLI、技能檔過期與關於頁](desktop-update.md)。2026-11-04 這次新增的「以 speclink 網址開啟詳情頁」也一樣；其他頁沒有過期、不能動，所以單獨寫成[用 speclink 網址開啟畫面](desktop-deep-link.md)。2026-11-19 這次新增的「remote 專案的審查與驗證標示」寫進[桌面連線 server 與 remote 專案](desktop-remote.md)。`verb-contract` 新增的「artifact cat 讀取已封存變更的文件」寫進[封存](archive.md)。目前 `desktop-app` 沒有被任何頁錨定的需求，只有上面說的兩段內部結構需求。2026-11-21 這次，使用者面向能力新增的需求都在有頁以裸名取材的能力裡（`remote-connection`、`remote-auth`、`remote-resilience`、`tray-status-menu`、`workflow-config`），過期判定照常亮起；只以錨定取材的能力裡，只有 `verb-contract` 新增一段「--json 輸出裡既有的 snake_case 欄位是凍結契約」，它只規定給程式讀的輸出，不入冊。
-- `skill-authoring` 是技能檔寫法的內部規範，不入冊；只有其中「技能共用的對話語言段落」一段寫進[工作流政策與設定](policy-config.md)，因為它決定 agent 跟你對話用哪種語言。同樣的情況還有兩個：`host-kit` 只有三段被引用：「登入方式由宿主宣告」被[CLI 連接 remote](cli-remote.md)與[桌面連線 server 與 remote 專案](desktop-remote.md)引用（它決定不帶旗標時走哪一種登入）；「範圍與能力由宿主的函式決定」被[CLI 連接 remote](cli-remote.md)引用（專案有多個 repo 而沒有指名時，Server 拒絕的訊息怎麼寫）；「宿主保留的自由欄位鍵」被[自由欄位](free-fields.md)引用（連到內嵌了引擎的 Server 時，寫宿主保留的鍵會被拒絕）；`reference-server` 只有「啟動組態 fail closed」一段被[啟動 server](server-start.md)引用（升級時直接換版啟動會被拒）。
+- 錨定寫法有一個盲點：某能力新增一段需求時，沒有任何頁錨定到它，過期判定不會亮。2026-10-27 那次 `desktop-app` 新增的「已封存頁的流程成本摘要」與「技能檔提示承載規格資料夾遷移」兩段就是這樣，已分別寫進[規格、討論、已封存與搜尋](desktop-browse.md)與[自動更新、CLI、技能檔過期與關於頁](desktop-update.md)。2026-11-04 這次新增的「以 speclink 網址開啟詳情頁」也一樣；其他頁沒有過期、不能動，所以單獨寫成[用 speclink 網址開啟畫面](desktop-deep-link.md)。2026-11-19 這次新增的「remote 專案的審查與驗證標示」寫進[桌面連線 server 與 remote 專案](desktop-remote.md)。`verb-contract` 新增的「artifact cat 讀取已封存變更的文件」寫進[封存](archive.md)。目前 `desktop-app` 沒有被任何頁錨定的需求，只有上面說的兩段內部結構需求。2026-11-30 這次 `verb-contract` 新增的「show 讀取已封存的變更」與 `host-kit` 新增的「放行封存時附上宿主的欄位」也寫進[封存](archive.md)。2026-11-21 這次，使用者面向能力新增的需求都在有頁以裸名取材的能力裡（`remote-connection`、`remote-auth`、`remote-resilience`、`tray-status-menu`、`workflow-config`），過期判定照常亮起；只以錨定取材的能力裡，只有 `verb-contract` 新增一段「--json 輸出裡既有的 snake_case 欄位是凍結契約」，它只規定給程式讀的輸出，不入冊。
+- `skill-authoring` 是技能檔寫法的內部規範，不入冊；只有其中「技能共用的對話語言段落」一段寫進[工作流政策與設定](policy-config.md)，因為它決定 agent 跟你對話用哪種語言。同樣的情況還有兩個：`host-kit` 只有四段被引用：「登入方式由宿主宣告」被[CLI 連接 remote](cli-remote.md)與[桌面連線 server 與 remote 專案](desktop-remote.md)引用（它決定不帶旗標時走哪一種登入）；「範圍與能力由宿主的函式決定」被[CLI 連接 remote](cli-remote.md)引用（專案有多個 repo 而沒有指名時，Server 拒絕的訊息怎麼寫）；「宿主保留的自由欄位鍵」被[自由欄位](free-fields.md)引用（連到內嵌了引擎的 Server 時，寫宿主保留的鍵會被拒絕）；「放行封存時附上宿主的欄位」被[封存](archive.md)引用（宿主在封存時替變更記下欄位，變更容不下時封存被拒絕）；`reference-server` 只有「啟動組態 fail closed」一段被[啟動 server](server-start.md)引用（升級時直接換版啟動會被拒）。
 - 只給宿主的程式或 Agent 讀的輸出不入冊：清單與單筆變更的詳細輸出、已封存變更的清單、關卡工單的詳細輸出、討論輸出裡轉出的變更清單、內嵌宿主不印路徑行、領域事件，以及掛鉤收到的命令名稱。這些寫在 `verb-contract`、`host-kit` 等規格裡，整合者要看的是 SDK 文件，不是這份手冊。
 - `change-landing` 只規定 `speclink in-progress add` 會記下分支；完成第一個任務時自動蓋開工章的那條路會不會也記分支，規格未載，[實作：完成任務](apply.md)與[分支與落地記錄](landing.md)都只寫前者。
 - 2026-11-19 重生時找到四條沒有跟上後來變更的需求（遠端專案的 discard、遠端專案的 `plan --strict-overlap`、誤封存討論的救援路徑、已知缺口的清單），當天由變更 fix-stale-spec-claims 改正並封存。原本為它們記的三條矛盾與一條附註已經從上面拿掉，[實作：完成任務](apply.md)、[認識資料：變更、討論與規格](data-layout.md)與[執行順序：plan 與依賴](plan.md)也跟著改成遠端專案可用。
@@ -118,10 +119,11 @@ generated: 2026-11-28T21:38:59+08:00
 - 2026-11-24 第二次有 3 頁被標為可能過期，都以裸名取材。[工作流政策與設定](policy-config.md)補上需求與情境的名稱怎麼寫（`workflow-config`）：這段規定的也是 `speclink instructions` 給 agent 的指示，手冊同樣只寫你看得到的結果，也就是名稱跟著規格的語言、指向正式規格的名稱照原文。同一個能力新增的「instructions 找不到產出物代號時列出可用的代號」只規定 agent 打錯代號時收到的錯誤，手冊沒有寫 `speclink instructions` 這個指令怎麼用，不入冊。[續作與需求變更：drift 與 ingest](drift-ingest.md)補上 ingest 的摘要會列出改掉的名稱（`ingest-skill`）。[提案：建立變更與產物](propose.md)的來源 `propose-skill` 只改技能怎麼讀指示與 delta 規格，手冊沒有寫這一段，內文不變、只換生成時戳。
 - 2026-11-26 這次有 5 頁被標為可能過期。[看板與任務](desktop-board.md)補上卡片的最後更新、詳情頁出身行的就緒日、以人為單位的建立者選單，以及任務列認得日文與英文的驗證標記；`desktop-app` 新增的「看板卡片顯示最後更新」與「變更詳情頁的出身行顯示就緒日」兩段沒有任何頁錨定（上面的錨定盲點），這次逐條檢查新需求時找到，改錨定進這一頁。[認識資料：變更、討論與規格](data-layout.md)靠裸名的 `change-lifecycle` 與 `discussion-docs` 亮起，補上狀態檔的就緒時間與建立者的識別；`discussion-docs` 新增的「討論的清單與單項輸出最後修改時間」只改給程式讀的輸出，桌面卡片怎麼用它寫在看板頁。[平行實作與合回：worktree](worktree.md)補上 `speclink show` 也讀 worktree 副本。[產出流程 schema 管理](schemas.md)補上任務指引的短標題形狀。[討論：需求還模糊時](discuss.md)內容沒有受影響，只換生成時戳。同一批封存在只以錨定取材的能力新增的需求：`verb-contract` 的「清單的詳細輸出與 show 帶說明、階段與時間」「建立者識別的輸出」只規定給程式讀的輸出，`user-documentation` 的「動詞參考文件載明任務行的切分規則」規定的是文件怎麼寫，都不入冊。
 - 2026-11-28 這次有 3 頁被標為可能過期，都以裸名取材有新需求的能力，3 頁都有內容要改。[討論：需求還模糊時](discuss.md)補上 `speclink discuss set-cut`：一刀轉出時用了別的名稱，用它把那一刀的名稱改成實際的名稱（`discussion-docs`），以及一刀的粗體可以寫多個名稱、不要為了改名稱重新下結論（`discuss-skill`、`improve-skill`）。[提案：建立變更與產物](propose.md)補上 agent 從討論建立變更之前，先對照結論各刀的名稱（`propose-skill`）。[認識資料：變更、討論與規格](data-layout.md)補一段：每一刀粗體裡的名稱怎麼決定它有沒有轉出，以及 set-cut 不動討論與變更之間的鏈。同一天的封存在不入冊的能力新增的需求：`server-verb-api` 的端點、`node-sdk` 的命令與事件名稱數量，屬於引擎內部；`verb-contract` 的「正式規格清單的詳細輸出」「已封存變更清單的說明那一行」，以及 `client-protocol`、`user-documentation` 對應的段落，只規定給程式讀的輸出與它們的文件，照上面「只給宿主的程式或 Agent 讀的輸出不入冊」不入冊。
+- 2026-11-30 這次有 4 頁被標為可能過期，都以裸名取材有新需求的能力，4 頁都有內容要改。[封存](archive.md)補上技能只確認必要的文件、封存被拒絕時逐字引用訊息並照著做、worktree 與批次封存兩段只寫給本機專案（`archive-skill`），以及兩段沒有任何頁錨定的新需求：`speclink show` 讀得到已封存的變更（`verb-contract`），和連到內嵌了引擎的 Server 時宿主在封存時附上的欄位（`host-kit`）。[品質關卡總覽](quality-stations.md)、[審查站](review.md)與[驗證站](verify.md)補上章只在審查面的內容和 HEAD 相同時才記 commit，以及章記下殘留的必修發現數與蓋章時已不在的檔（`review-station`、`verify-station`）；這一點和 `desktop-app` 的較早說法不一致，記為第 40 條。同一天的封存在只以錨定取材、或不入冊的能力新增的需求：`verb-contract` 的「show 帶任務數」「status 標示必要的文件」「已蓋章關卡的殘留發現數、蓋章時間與已不在的檔」只改給程式讀的輸出，人眼輸出不變；`client-protocol`、`server-verb-api`、`node-sdk` 屬於引擎內部；`user-documentation` 的四段規定的是文件怎麼寫，都不入冊。[自由欄位](free-fields.md)這次沒有過期、沒有改，宿主在封存時附上的欄位寫在封存頁。
 - 規格裡的內部識別符（欄位名、型別名、旗標）不進手冊，改以白話描述效果。
 
 ## 編纂日期
 
-2026-11-28
+2026-11-30
 
 **出處**：本頁為說明頁，不直接取材自單一能力；各頁末行列出自己的出處。
