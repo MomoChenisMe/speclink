@@ -34,7 +34,7 @@ pub fn wire_coverage(command: &Command) -> WireCoverage {
         Command::List { specs: true, .. } => route(Get, "/specs"),
         Command::List { .. } => route(Get, "/changes"),
         Command::Show { .. } => off(
-            "the client builds `show` from the change, spec and document routes; the Engine's own text is not sent",
+            "the client builds `show` from the change, spec and document routes, and an archived change's from GET /archived/{name}, which reads straight from the store; the Engine's own text is not sent",
         ),
         Command::Status { .. } => route(Get, "/changes/{name}"),
         Command::Instructions { .. } => route(Get, "/changes/{name}/instructions/{*artifact}"),

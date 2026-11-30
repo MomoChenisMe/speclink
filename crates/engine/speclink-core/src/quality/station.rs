@@ -330,6 +330,8 @@ pub enum StationProgress {
     InProgress,
     /// 沒有工單，meta 有完整的章。
     Stamped,
+    /// 帶著未結的工單封存（[`ArchivedOutcome::NotPassed`]）。只有已封存的變更有這個值。
+    NotPassed,
 }
 
 impl StationProgress {
@@ -339,6 +341,7 @@ impl StationProgress {
             StationProgress::None => "none",
             StationProgress::InProgress => "inProgress",
             StationProgress::Stamped => "stamped",
+            StationProgress::NotPassed => ArchivedOutcome::NotPassed.as_str(),
         }
     }
 }
@@ -436,11 +439,11 @@ impl StationStatus {
         json
     }
 
-    /// `list --json --detail` 的形狀：[`Self::to_json`] 在進行中時再加 `rounds`（輪數
-    /// 已知時）。不含 scope。
+    /// `list --json --detail` 的形狀：[`Self::to_json`] 在工單未結（進行中，或帶著它封存）
+    /// 時再加 `rounds`（輪數已知時）。不含 scope。
     pub fn to_list_json(&self) -> serde_json::Value {
         let mut json = self.to_json();
-        if let (StationProgress::InProgress, Some(rounds)) = (self.progress, self.rounds) {
+        if let (StationProgress::InProgress | StationProgress::NotPassed, Some(rounds)) = (self.progress, self.rounds) {
             json["rounds"] = serde_json::json!(rounds);
         }
         json
@@ -514,6 +517,28 @@ pub fn recorded_status(st: &Station, store: &dyn Store, change: &crate::model::C
             .or_else(|| store.artifact_exists(&change.name, st.doc).then_some(OpenTicket { rounds: None }));
         status(st, &change.meta, ticket)
     })
+}
+
+/// 已封存變更一個關卡的結局，已封存清單與 `show` 共用這一份判定：封存的文件集有沒有
+/// 該關卡的工單（`ticket_archived`），以及 meta 有沒有完整的章。
+pub fn archived_outcome(st: &Station, meta: &ChangeMeta, ticket_archived: bool) -> ArchivedOutcome {
+    ArchivedOutcome::of(ticket_archived, is_stamped(meta.anchors(st)))
+}
+
+/// 已封存變更一個關卡的狀態，`show` 讀已封存的變更時用（封存即定格，不重算凍結度）。
+/// 判定是已封存清單的結局（[`archived_outcome`]）：帶著工單封存 → 未通過（工單解析
+/// 得成時帶輪數）；否則 meta 有章 → 已蓋章與章的全部欄位；否則未開始。
+pub fn archived_status(st: &Station, store: &dyn Store, dated_name: &str, meta: &ChangeMeta) -> StationStatus {
+    let ticket = store.read_archived_artifact(dated_name, st.doc);
+    match archived_outcome(st, meta, ticket.is_some()) {
+        ArchivedOutcome::NotPassed => StationStatus {
+            progress: StationProgress::NotPassed,
+            rounds: ticket.and_then(|text| OpenTicket::of(st, &text).rounds),
+            ..StationStatus::none()
+        },
+        ArchivedOutcome::Stamped => status(st, meta, None),
+        ArchivedOutcome::None => StationStatus::none(),
+    }
 }
 
 /// 追加一輪（工單不存在則建立，自 Round 1 起算）。回傳本輪編號。

@@ -85,6 +85,29 @@ fn show_json_carries_the_stage_and_the_why_line_alike_in_both_modes() {
 }
 
 #[test]
+fn show_json_gives_the_task_counts_of_list_json_alike_in_both_modes() {
+    // verb-contract「show 帶任務數」Scenario「進行中的變更帶出任務數」：5 個任務、3 個已勾，
+    // 與 `list --json` 裡這一項的值相同。
+    let p = pair(
+        "show-task-counts",
+        &[
+            ("changes/demo/.meta.yaml", "schema: spec-driven\ncreated: 2026-11-01\n"),
+            ("changes/demo/tasks.md", "- [x] 1.1 a\n- [x] 1.2 b\n- [ ] 1.3 c\n- [x] 1.4 d\n- [ ] 1.5 e\n"),
+        ],
+    );
+    let shown = json_of(&p.same_ok(&["show", "demo", "--json"]));
+    assert_eq!((&shown["completedTasks"], &shown["totalTasks"]), (&serde_json::json!(3), &serde_json::json!(5)));
+    for project in [&p.fs, &p.remote] {
+        let listed = project.run(&["list", "--json"]);
+        assert!(listed.status.success(), "stderr: {}", stderr_of(&listed));
+        let listed = json_of(&listed);
+        let demo = &listed["changes"][0];
+        assert_eq!(demo["name"], "demo", "{listed}");
+        assert_eq!((&demo["completedTasks"], &demo["totalTasks"]), (&shown["completedTasks"], &shown["totalTasks"]));
+    }
+}
+
+#[test]
 fn remote_show_detail_sends_the_requests_show_sends() {
     let p = stamped_pair("show-detail-requests");
     assert!(p.remote.run(&["show", "demo", "--json"]).status.success());

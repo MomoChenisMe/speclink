@@ -1158,6 +1158,19 @@ fn a_name_with_a_separator_stays_inside_its_path_segment() {
 }
 
 #[test]
+fn an_archived_name_with_a_separator_stays_inside_its_path_segment() {
+    // The archived name comes from the server (`archivedAs`): a `#` or a `?`
+    // in it must not cut the path short. The document path keeps its `/`.
+    let mock = serve(404, r#"{"status":404,"reason":"not_found","message":"no such document"}"#);
+    client(&mock).archived_artifact("2026-11-30-a#b?c", "specs/auth/spec.md").unwrap_err();
+    assert_call(&mock.last(), "GET", "/archived/2026-11-30-a%23b%3Fc/artifacts/specs/auth/spec.md");
+    client(&mock).archived_capabilities("2026-11-30-a#b?c").unwrap_err();
+    assert_call(&mock.last(), "GET", "/archived/2026-11-30-a%23b%3Fc/capabilities");
+    client(&mock).archived_change("2026-11-30-a#b?c").unwrap_err();
+    assert_call(&mock.last(), "GET", "/archived/2026-11-30-a%23b%3Fc");
+}
+
+#[test]
 fn plan_strict_refuses_a_plan_the_server_does_not_call_strict() {
     // A server from before the strict plan ignores the query and answers the
     // plain plan. Handing that back as the strict one would be a wrong answer.

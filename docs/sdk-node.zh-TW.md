@@ -382,6 +382,8 @@ const hooks = {
 }
 ```
 
+**判斷封存要的資料，一次 `show` 就給齊。** `read(['show', change, '--json', '--detail'])` 一次給出任務數（`completedTasks` 與 `totalTasks`）、兩個關卡的章（各帶 `scope`）與自由欄位（`fields`）。上面的範例不檢查任務數；你的規則需要時，從同一次 `show` 讀，不需要另外讀 `list --json --detail`。封存之後，用封存名稱執行 `show` 讀回已封存變更的自由欄位、章與落地記錄，例如 `['show', '2026-11-30-add-login', '--json']`。封存名稱是 `list --archived --json` 的 `datedName`；給變更原本的名稱則取它最新的一筆封存。見[`show` 讀已封存的變更](verb-contract.zh-TW.md#show-archived)。
+
 - **`beforeCommand` 收到**誰、哪個範圍、命令的固定名稱（例如 `archive`、`new-change`、`workflow-config-edit`）與參數。參數只能讀，改了沒有作用：掛鉤可以拒絕或旁觀，不能改內容。工作流設定的寫入另外帶 `changedKeys`（這次會改的鍵，例如 `['tdd']`）。
 - **拒絕**時，這次呼叫以 `refused` 結束，訊息就是你給的原因；經 HTTP 入口進來的請求得到同一句話。除了工作流設定的寫入，拒絕都發生在儲存收到任何呼叫之前。
 - **掛鉤自己失敗**（拋錯、回傳其他形狀，`null` 也算）時不算允許：這次呼叫以 `internal` 結束。
@@ -653,6 +655,7 @@ app.use('/api/speclink/v1', express.raw({ type: '*/*', limit: '4mb' }), async (r
 | --- | --- | --- |
 | `GET /config` | `workflow-config-show` | 沒有 |
 | `GET /specs/{capability}/document` | `show` | `item`（capability 名稱）、`itemType`（`'spec'`） |
+| `GET /archived/{name}` | `show` | `item`（路徑裡的名稱）、`itemType`（`'change'`） |
 | `GET /archived/{datedName}/artifacts/{path}` | `artifact-cat` | `artifact`（文件路徑，例如 `proposal.md`）、`change`（帶日期的名稱） |
 | `GET /archived` | `list` | `archived`（`true`） |
 | `GET /archived/{datedName}/capabilities` | `list` | `archived`（`true`） |
@@ -661,7 +664,7 @@ app.use('/api/speclink/v1', express.raw({ type: '*/*', limit: '4mb' }), async (r
 | `GET /board-order` | `get-board-order` | 沒有 |
 | `GET /changes/{name}/drift` | `spec-drift` | `change` |
 
-- **前五條用引擎命令的名稱。** 你對 `workflow-config-show`、`show`、`artifact-cat`、`list` 的規則也管這幾條讀取，參數的鍵相同。這裡的 `artifact` 是文件路徑（`proposal.md`），不是動詞用的識別（`proposal`）。
+- **前六條用引擎命令的名稱。** 你對 `workflow-config-show`、`show`、`artifact-cat`、`list` 的規則也管這幾條讀取，參數的鍵相同。這裡的 `artifact` 是文件路徑（`proposal.md`），不是動詞用的識別（`proposal`）。
 - **其餘四條有自己的名稱**，都在 `commandNames` 裡。掛鉤的 `read` 不接受它們：它們不是動詞。
 - **這些路由不問：** 握手、`GET /sync-state`、兩個身分查詢、範圍清單、登入方式與 `POST /skills`。它們不給範圍裡的文件。
 - **兩條路由在問之前先讀一次你的儲存：** 工作流設定的寫入（先讀設定才知道變動的鍵）與一般的 `GET /plan`（先讀看板順序才組出命令）。被拒絕時仍回 409，不帶內容。

@@ -214,7 +214,7 @@ For the full login steps, see [Remote Getting Started](remote-getting-started.md
 
 ### New fields of `list --json` and `show --json`
 
-All fields below are optional. When a field has no value, its key does not appear. Thus a project that does not use these features gets the same output as before, byte for byte.
+All fields below are optional, except `completedTasks` and `totalTasks` of `show --json`: a change always has those two. When an optional field has no value, its key does not appear. Thus a project that does not use these features gets the same output as before, byte for byte, apart from those two keys.
 
 Each change in `speclink list --json` always has `completedTasks`, `name`, `status`, and `totalTasks`. It has `summary` only when the summary is not an empty string. The new fields of each change:
 
@@ -395,6 +395,7 @@ A host screen that lists the specs can then show these facts, and it does not re
 | `stage`, `whyExcerpt`, `startedAt`, `readyAt` | The same rules and the same values as the keys of [`list --json --detail`](#list-detail). `stage`, `whyExcerpt`, and `readyAt` come from the full text of `proposal` and `tasks` in the output, so a change with no task list has the `stage` `proposed`. When the metadata is corrupt, these three keys do not appear. |
 | `createdBy` | The creator that the metadata recorded. It does not appear without a record. |
 | `createdById` | The creator's identifier, with the same rules as in `list --json --detail` |
+| `completedTasks`, `totalTasks` | The number of checked tasks and the number of all tasks, counted as `list --json` counts them for the same change. A change always has both keys, with or without `--detail`, and also when its metadata is corrupt. A change with no task list has 0 and 0. A spec has neither key. In a remote project, the CLI counts them from the task list that it already reads, and sends no other request. |
 
 ```json
 {
@@ -409,12 +410,14 @@ A host screen that lists the specs can then show these facts, and it does not re
   "whyExcerpt": "Sign-in needs a second rule to stop requests that are sent twice.",
   "startedAt": "2026-11-01",
   "readyAt": "2026-11-02",
+  "completedTasks": 5,
+  "totalTasks": 5,
   "createdBy": "Demo <demo@example.com>",
   "createdById": "u_42"
 }
 ```
 
-This is a deliberate change of the output: each `show --json` has `stage`, and the other keys when the change has the records. The human `show` does not change.
+This is a deliberate change of the output: each `show --json` has `stage`, and the other keys when the change has the records. Each `show --json` of a change also has `completedTasks` and `totalTasks`: this is a deliberate change too, and the keys and the values that were there before do not change. The human `show` does not change.
 
 The example leaves out the fields that existed before, such as `schema`, `proposal`, and `tasks`. `tasks` is the full text of tasks.md; for how to cut a task line into a title, a body, and a verification, see [The shape of a task line](#task-line-shape). The free fields also appear in the discussion data of `discuss list --json`, `discuss show --json`, and `discuss search --json`.
 
@@ -426,7 +429,7 @@ The example leaves out the fields that existed before, such as `schema`, `propos
 - A stamped station (`review` or `verify` with `state` `stamped`) also has `scope`: an array with one `{ "path", "hash" }` for each file, in the order of the record. `path` is the path from the repo root, with forward slashes. `hash` is the fingerprint at the stamp, in lowercase hexadecimal. A stamp that recorded no fingerprint has `"scope": []`.
 - A stamped station also has `missing` when the stamp recorded at least one file that was gone from the working tree at the stamp: an array of paths from the repo root, with forward slashes, in the order of the record. Without such a file, the key does not appear: the output never has an empty `missing`. `show --json` without `--detail` and `list --json --detail` have no `missing`, as for `scope`.
 - `scope` appears only in a stamped station. A station with an open ticket has `rounds` instead: the number of rounds in its ticket, as in `{ "state": "inProgress", "rounds": 2 }`. The key does not appear when the ticket does not parse, or when an older Server does not send it. A station with no record has no key, as without `--detail`.
-- Without `--detail`, the output of `show --json` is the same as before, byte for byte. `list --json --detail` has no `scope`. For a spec (`--item-type spec`, or a name that is a spec), the output is the same with and without `--detail`.
+- Without `--detail`, `show --json` has none of the keys above: `--detail` adds only `scope`, `missing`, and the `rounds` of an open ticket. `list --json --detail` has no `scope`. For a spec (`--item-type spec`, or a name that is a spec), the output is the same with and without `--detail`.
 - The same data gives the same `review` and `verify` in a local project, in a remote project, and through `host.dispatch`. In a remote project, the CLI takes `scope`, `missing`, and `rounds` from the one response of `GET /changes/{name}` and sends no other request. An older Server that does not send the stations gives no `review` and no `verify`, and the command does not fail. An older Server that does not send `outstanding`, `stampedAtTime`, or `missing` gives a station without that key, and the command does not fail.
 - `scope` is what the stamp recorded. The output does not tell whether a file changed after the stamp. A file that was gone at the stamp is not in `scope`: it is in `missing`. For the fingerprint function and a hook that compares the files, see [the Node SDK](sdk-node.md#stamp-scope).
 
@@ -448,6 +451,33 @@ The example leaves out the fields that existed before, such as `schema`, `propos
     "missing": ["src/session.ts"]
   },
   "verify": { "state": "inProgress", "rounds": 2 }
+}
+```
+
+#### <a id="show-archived"></a>`speclink show <archived change>`
+
+`show` also reads an archived change. A host can then check the result of an archive with the verb that it uses before the archive.
+
+- `show <name>` looks for the name in this order: an active change, then a spec (not with `--item-type change`), then an archived change. `--item-type spec` looks for a spec only. A name that an earlier step finds gives the same result as before.
+- An archived change is found by its archived name (`2026-11-30-add-login`), or by its own name (`add-login`): its own name gives the newest archive of that name. This is the rule of `artifact cat --change` and `evidence show`. A name that is not one path segment is not found.
+- When a change and a spec have the same name, `show <name>` reads the spec. Add `--item-type change` to read the archived change.
+- When no step finds the name, the error code, the message, and the exit code are the same as before: `Item '<name>' not found as a change or spec.`, or `Change '<name>' not found.` with `--item-type change`, or `Spec '<name>' not found.` with `--item-type spec`.
+- The `--json` output has the keys of an active change, with the same rules. `name` is the change's own name, without the date. The output also has `archivedAs` (the archived name), `archivedAt`, and `archivedBy` (who archived it; only when the metadata recorded it). `archivedAt` is the archive time as the metadata recorded it. An older archive without this record gives the date at the start of the archived name, and an empty string when the name has no date, as `date` in `list --archived --json`. The output has no `stage`: an archived change is in no stage. An active change has none of the three archive keys.
+- `review` and `verify` show how the station ended at the archive. The stamp is not judged again. When the archive took an open ticket of the station, the station is `{ "state": "notPassed" }`. With `--detail` it also has `rounds` when the ticket parses. Otherwise, when the metadata has a stamp, the station is `stamped` with all the keys of the stamp, and with `--detail` also its `scope`. A station with neither record has no key. `notPassed` has the spelling of `reviewOutcome` in `list --archived --json`. An active change never has it.
+- The human `show` has the layout of an active change, with the text of the archived documents.
+- The same data gives the same result in a local project, in a remote project, and through `host.dispatch`, the `read` of a hook, and `engine.dispatch`. In a remote project, the CLI asks [`GET /archived/{name}`](#archived-change) when `GET /changes/{name}` answers 404 and the name is not a spec. It reads the documents from `GET /archived/{datedName}/artifacts/{path}`. An older Server without that route gives the same not-found message as before.
+
+```json
+{
+  "name": "add-login",
+  "archivedAs": "2026-11-30-add-login",
+  "archivedAt": "2026-11-30T10:20:00+08:00",
+  "archivedBy": "Demo <demo@example.com>",
+  "completedTasks": 5,
+  "totalTasks": 5,
+  "fields": { "archive-reason": "the code is in another repo" },
+  "review": { "state": "stamped", "stampedAt": "2026-11-29", "outstanding": 0, "rounds": 2, "tasksTotal": 5 },
+  "verify": { "state": "notPassed" }
 }
 ```
 
@@ -746,6 +776,7 @@ In a host that embeds the engine, each route that reads or writes the documents 
 | GET | `/specs` | reader | List of canonical specs. Each item always has the summary keys of [`list --specs --json --detail`](#list-specs-detail), with the same values. In a host that embeds the engine, the before-command hook gets the command `list` with the params `specs` and `detail` both `true`. |
 | GET | `/specs/{capability}/document` | reader | Full text of one canonical spec |
 | GET | `/archived` | reader | List of archived changes |
+| GET | `/archived/{name}` | reader | The metadata of one archived change (`speclink show` of an archived change). `{name}` is the archived name, or the change's own name for its newest archive. See [the response](#archived-change). |
 | GET | `/archived/{datedName}/artifacts/{path}` | reader | One document of an archived change. `{path}` is, for example, `proposal.md`. |
 | GET | `/archived/{datedName}/capabilities` | reader | Capability names that the archive changed |
 | GET | `/search?q=<text>` | reader | Full-text search of the desktop app (live changes and discussions only) |
@@ -1169,6 +1200,18 @@ CLI `show` in remote mode and the detail page of the desktop app use these field
 Always present: `datedName`, `date`, `name`, `specCount`, `fromDiscussions`.
 
 Optional: `tasksTotal`, `tasksDone`, `createdBy`, `createdById`, `fields`, `deltaCapabilities` (the capabilities of the delta specs, in ascending order; as many as `specCount`), `whyExcerpt` (the first line with content in the first Why section of the archived proposal, not cut; the same value as the key of [`list --archived --json`](#list-archived)), and the two station outcomes `reviewOutcome` and `verifyOutcome`. An outcome is `none` (the station did not run), `stamped`, or `notPassed` (the archive took an open ticket). If the archived documents hold a ticket, the outcome is `notPassed`, also when the metadata still has a stamp.
+
+### <a id="archived-change"></a>The response of `GET /archived/{name}`
+
+`{name}` is found with the rule of `artifact cat --change`: the archived name gives that archive, and the change's own name gives its newest archive. An active change with the same name does not hide its archive: the route never answers with an active change. When no archived change has the name, the Server answers 404 `not_found`. `GET /changes/{name}` still answers 404 for an archived name. The route only reads. In a host that embeds the engine, the route asks the before-command hook as `show` first.
+
+Always present: `name` (the change's own name), `archivedAs`, and `archivedAt` (the same value as in `show --json`).
+
+Optional: `archivedBy`, `schemaName` and `created` (both or neither), `fromDiscussions`, `restaleFrom`, `deltaCapabilities`, `review`, `verify`, `branch`, `landedCommit`, `landedAt`, `landedBy`, `fields`, `createdBy`, `createdById`, `claimedBy`, `claimedById`, `claimedAt`, `startedAt`, `readyAt`, and `metaUnreadable`. These keys have the names and the meanings that they have in `GET /changes/{name}` and in the change list. The `state` of a station is `stamped` or `notPassed`, and a stamped station has its `scope`. `metaUnreadable` is `true` only when the archived metadata does not parse: the response then has no `review`, no `verify`, and no `readyAt`. The response has no document text: read the documents from `GET /archived/{datedName}/artifacts/{path}`. A client that does not know `notPassed` reads the station as unknown.
+
+```json
+{ "name": "add-login", "archivedAs": "2026-11-30-add-login", "archivedAt": "2026-11-30T10:20:00+08:00", "schemaName": "spec-driven", "created": "2026-11-01", "deltaCapabilities": ["auth"], "fields": { "archive-reason": "the code is in another repo" }, "review": { "state": "stamped", "stampedAt": "2026-11-29", "rounds": 2, "tasksTotal": 5, "scope": [{ "path": "src/login.rs", "hash": "<64 characters>" }] }, "verify": { "state": "notPassed" } }
+```
 
 ### Each item of `GET /discussions`
 

@@ -308,6 +308,72 @@ pub struct ArchivedItem {
     pub why_excerpt: Option<String>,
 }
 
+/// `GET /archived/{name}` response: one archived change's metadata, found by
+/// the name resolution `artifact cat --change` uses — the archived name, or
+/// the change's own name for its newest archive. The documents are not in it:
+/// a client reads them from `GET /archived/{datedName}/artifacts/{artifact}`.
+/// The stations are as the change was archived, `stamped` or `notPassed`; one
+/// with neither record is left out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchivedChangeResponse {
+    /// The change's own name, without the date.
+    pub name: String,
+    pub archived_as: String,
+    /// The archive time as the metadata recorded it; an older archive without
+    /// the record has the date of its archived name (empty when it has none).
+    pub archived_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_by: Option<String>,
+    /// The schema and the created time, as `show` pairs them: both or neither.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schema_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub from_discussions: Vec<String>,
+    /// As in [`ChangeSummary`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub restale_from: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub delta_capabilities: Vec<String>,
+    /// A stamped one carries its scope, as in [`ChangeStatus`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<StationState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verify: Option<StationState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub landed_commit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub landed_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub landed_by: Option<String>,
+    #[serde(default, skip_serializing_if = "FreeFields::is_empty")]
+    pub fields: FreeFields,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_by_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claimed_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claimed_by_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claimed_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<String>,
+    /// As in [`ChangeStatus`]: there only while every task is checked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ready_at: Option<String>,
+    /// The archived metadata does not parse: the stations and `readyAt` are
+    /// then left out, and a client leaves out what `show` derives from the
+    /// metadata. Left out when it parses.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub meta_unreadable: bool,
+}
+
 /// `GET /search` response.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -375,8 +441,10 @@ pub struct StationState {
 }
 
 /// Where a quality station is: no ticket and no stamp, an open ticket, or a
-/// stamp. A value this client does not know deserializes as
-/// [`StationPhase::Unknown`], so a newer server never breaks an older client.
+/// stamp; for an archived change ([`ArchivedChangeResponse`]) also archived
+/// with its ticket still open (`notPassed`). A value this client does not
+/// know deserializes as [`StationPhase::Unknown`], so a newer server never
+/// breaks an older client.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum StationPhase {
@@ -384,6 +452,7 @@ pub enum StationPhase {
     None,
     InProgress,
     Stamped,
+    NotPassed,
     #[serde(untagged)]
     Unknown(String),
 }
@@ -1228,6 +1297,7 @@ mod tests {
             serde_json::to_string(&schemars::schema_for!(ScopesResponse)).unwrap(),
             serde_json::to_string(&schemars::schema_for!(SpecDocumentResponse)).unwrap(),
             serde_json::to_string(&schemars::schema_for!(ArchivedListResponse)).unwrap(),
+            serde_json::to_string(&schemars::schema_for!(ArchivedChangeResponse)).unwrap(),
             serde_json::to_string(&schemars::schema_for!(SearchResponse)).unwrap(),
         ] {
             assert!(
@@ -2331,6 +2401,70 @@ mod tests {
         let newer: StationState =
             serde_json::from_str(r#"{"state":"stamped","stampedAt":"2026-11-02","laterField":true}"#).unwrap();
         assert_eq!(newer.stamped_at.as_deref(), Some("2026-11-02"));
+    }
+
+    #[test]
+    fn an_archived_change_response_is_camel_case_with_no_documents_and_no_absent_fields() {
+        // spec client-protocol「已封存變更的單筆讀取回應」與 Scenario「讀取已封存變更的回應」。
+        let text = r#"{"name":"add-demo","archivedAs":"2026-11-30-add-demo","archivedAt":"2026-11-30T10:20:00+08:00",
+            "fields":{"archive-reason":"elsewhere"},"verify":{"state":"notPassed"}}"#;
+        let archived: ArchivedChangeResponse = serde_json::from_str(text).unwrap();
+        assert_eq!((archived.name.as_str(), archived.archived_as.as_str()), ("add-demo", "2026-11-30-add-demo"));
+        assert_eq!(archived.archived_at, "2026-11-30T10:20:00+08:00");
+        assert_eq!(archived.archived_by, None);
+        assert!(!archived.meta_unreadable);
+        // Scenario「帶著工單封存的關卡」：state 是 notPassed，沒有 stampedAt。
+        let verify = archived.verify.clone().expect("a verify station");
+        assert_eq!(verify.state, StationPhase::NotPassed);
+        assert_eq!(verify.stamped_at, None);
+        let back = serde_json::to_value(&archived).unwrap();
+        assert_eq!(back, serde_json::from_str::<serde_json::Value>(text).unwrap(), "round trip, no absent keys");
+
+        // Every field there: camelCase names, and none of them a document.
+        let full = ArchivedChangeResponse {
+            archived_by: Some("Ann".into()),
+            schema_name: Some("spec-driven".into()),
+            created: Some("2026-11-01".into()),
+            from_discussions: vec!["two".into()],
+            restale_from: vec!["two".into()],
+            delta_capabilities: vec!["auth".into()],
+            review: Some(StationState { state: StationPhase::Stamped, ..Default::default() }),
+            branch: Some("feature/x".into()),
+            landed_commit: Some("89ab".into()),
+            landed_at: Some("2026-11-03".into()),
+            landed_by: Some("Ann".into()),
+            created_by: Some("Ann".into()),
+            created_by_id: Some("u_1".into()),
+            claimed_by: Some("Bob".into()),
+            claimed_by_id: Some("u_2".into()),
+            claimed_at: Some("2026-11-02".into()),
+            started_at: Some("2026-11-02".into()),
+            ready_at: Some("2026-11-03".into()),
+            meta_unreadable: true,
+            ..archived
+        };
+        let json = serde_json::to_value(&full).unwrap();
+        let mut keys: Vec<&str> = json.as_object().unwrap().keys().map(String::as_str).collect();
+        keys.sort();
+        assert_eq!(
+            keys,
+            [
+                "archivedAs", "archivedAt", "archivedBy", "branch", "claimedAt", "claimedBy", "claimedById", "created",
+                "createdBy", "createdById", "deltaCapabilities", "fields", "fromDiscussions", "landedAt", "landedBy",
+                "landedCommit", "metaUnreadable", "name", "readyAt", "restaleFrom", "review", "schemaName", "startedAt",
+                "verify",
+            ]
+        );
+        assert_eq!(json["metaUnreadable"], true);
+    }
+
+    #[test]
+    fn the_not_passed_state_is_a_station_phase_of_its_own() {
+        // 關卡 state 新增的值：拼法與已封存清單的結局相同。
+        let not_passed: StationState = serde_json::from_str(r#"{"state":"notPassed","rounds":2}"#).unwrap();
+        assert_eq!((not_passed.state.clone(), not_passed.rounds), (StationPhase::NotPassed, Some(2)));
+        assert_eq!(serde_json::to_value(&not_passed).unwrap(), serde_json::json!({ "state": "notPassed", "rounds": 2 }));
+        assert_eq!(serde_json::to_value(StationPhase::NotPassed).unwrap(), serde_json::to_value(StationOutcome::NotPassed).unwrap());
     }
 
     #[test]

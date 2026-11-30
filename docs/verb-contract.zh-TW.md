@@ -214,7 +214,7 @@ speclink discuss new "看板搜尋列" --field owner=alice
 
 ### `list --json` 與 `show --json` 新增的欄位
 
-下列欄位都是選填的：沒有值時整個鍵不出現，所以沒有用到這些功能的專案，輸出和以前逐位元相同。
+下列欄位除了 `show --json` 的 `completedTasks` 與 `totalTasks` 以外都是選填的：變更一定有這兩個鍵；選填的欄位沒有值時整個鍵不出現，所以沒有用到這些功能的專案，除了這兩個鍵以外，輸出和以前逐位元相同。
 
 `speclink list --json` 的每個變更一定有 `completedTasks`、`name`、`status` 與 `totalTasks`；摘要不是空字串時才有 `summary`。每個變更新增的欄位：
 
@@ -395,6 +395,7 @@ speclink discuss new "看板搜尋列" --field owner=alice
 | `stage`、`whyExcerpt`、`startedAt`、`readyAt` | 規則和 [`list --json --detail`](#list-detail) 的同名鍵相同，值也相同。`stage`、`whyExcerpt` 與 `readyAt` 由輸出裡的 `proposal` 與 `tasks` 全文算出，所以沒有任務清單的變更 `stage` 是 `proposed`。metadata 損壞時這三個鍵不出現 |
 | `createdBy` | metadata 記下的建立者；沒有記錄時不出現 |
 | `createdById` | 建立者的識別，規則和 `list --json --detail` 的相同 |
+| `completedTasks`、`totalTasks` | 已勾的任務數與任務總數，數法和 `list --json` 對同一個變更的數法相同。變更一定有這兩個鍵，帶不帶 `--detail` 都有，metadata 損壞時也有；沒有任務清單的變更是 0 與 0。正式規格沒有這兩個鍵。遠端專案的 CLI 用已經讀到的任務清單算出它們，不另外發請求 |
 
 ```json
 {
@@ -409,12 +410,14 @@ speclink discuss new "看板搜尋列" --field owner=alice
   "whyExcerpt": "登入需要第二道規則，才能擋下重複送出的請求。",
   "startedAt": "2026-11-01",
   "readyAt": "2026-11-02",
+  "completedTasks": 5,
+  "totalTasks": 5,
   "createdBy": "Demo <demo@example.com>",
   "createdById": "u_42"
 }
 ```
 
-這是刻意的輸出變更：每個 `show --json` 都多出 `stage`，有記錄時多出其他鍵。人眼的 `show` 不變。
+這是刻意的輸出變更：每個 `show --json` 都多出 `stage`，有記錄時多出其他鍵。變更的 `show --json` 也都多出 `completedTasks` 與 `totalTasks`，這同樣是刻意的變更，既有的鍵與值不變。人眼的 `show` 不變。
 
 上面的範例省略了 `schema`、`proposal`、`tasks` 等既有欄位。`tasks` 是 tasks.md 的全文，一個任務行怎麼切成標題、內文與驗證，見[任務行的切分](#task-line-shape)。自由欄位也出現在 `discuss list --json`、`discuss show --json` 與 `discuss search --json` 的討論資訊裡。
 
@@ -426,7 +429,7 @@ speclink discuss new "看板搜尋列" --field owner=alice
 - 已蓋章的關卡（`state` 是 `stamped` 的 `review` 或 `verify`）另有 `scope`：陣列，每個檔一項 `{ "path", "hash" }`，順序照記錄的順序。`path` 是相對 repo 根目錄、以正斜線分隔的路徑；`hash` 是蓋章時的指紋（小寫十六進位）。沒有記下任何指紋的章是 `"scope": []`。
 - 已蓋章的關卡在章記下至少一個蓋章時已不在工作目錄的檔時，另有 `missing`：相對 repo 根目錄、以正斜線分隔的路徑陣列，順序照記錄的順序。沒有這種檔時不出現這個鍵，不會輸出空的 `missing`。不帶 `--detail` 的 `show --json` 與 `list --json --detail` 不帶 `missing`，和 `scope` 同一條規則。
 - `scope` 只在已蓋章的關卡出現。有未結工單的關卡改帶 `rounds`：工單目前的輪數，例如 `{ "state": "inProgress", "rounds": 2 }`；工單解析不了、或舊版 Server 沒有送時不出現這個鍵。沒有記錄的關卡不出現，和不帶 `--detail` 時相同。
-- 不帶 `--detail` 時，`show --json` 的輸出和以前逐位元相同。`list --json --detail` 不帶 `scope`。對象是正式規格時（`--item-type spec`，或名稱是正式規格），帶不帶 `--detail` 輸出都相同。
+- 不帶 `--detail` 時，`show --json` 沒有上面這些鍵：`--detail` 只多出 `scope`、`missing` 與未結工單的 `rounds`。`list --json --detail` 不帶 `scope`。對象是正式規格時（`--item-type spec`，或名稱是正式規格），帶不帶 `--detail` 輸出都相同。
 - 相同的資料在本機專案、遠端專案與 `host.dispatch` 得到相同的 `review` 與 `verify`。遠端專案的 CLI 從 `GET /changes/{name}` 的那一次回應取得 `scope`、`missing` 與 `rounds`，不另外發請求。不回報關卡的舊版 Server 不給 `review` 與 `verify`，指令不失敗。不送 `outstanding`、`stampedAtTime` 或 `missing` 的舊版 Server，給出的關卡就沒有那個鍵，指令不失敗。
 - `scope` 是蓋章時記下的內容。這個輸出不判斷檔案在蓋章後有沒有改過。蓋章時已不在的檔不在 `scope` 裡，而在 `missing`。算指紋的函式與比對檔案的掛鉤，見 [Node SDK](sdk-node.zh-TW.md#stamp-scope)。
 
@@ -448,6 +451,33 @@ speclink discuss new "看板搜尋列" --field owner=alice
     "missing": ["src/session.ts"]
   },
   "verify": { "state": "inProgress", "rounds": 2 }
+}
+```
+
+#### <a id="show-archived"></a>`speclink show <已封存的變更>`
+
+`show` 也讀得到已封存的變更。宿主因此能用封存前用的同一個動詞確認封存的結果。
+
+- `show <名稱>` 找名稱的順序是：進行中的變更，再來是正式規格（帶 `--item-type change` 時跳過），最後是已封存的變更。`--item-type spec` 只找正式規格。前面的步驟找得到的名稱，結果和以前相同。
+- 已封存的變更可以用封存名稱（`2026-11-30-add-login`）找，也可以用變更原本的名稱（`add-login`）找：原本的名稱取那個名稱最新的一筆封存。這和 `artifact cat --change`、`evidence show` 是同一條規則。名稱不是單一路徑段時視為找不到。
+- 變更和正式規格同名時，`show <名稱>` 讀正式規格；加 `--item-type change` 才讀到已封存的變更。
+- 每一步都找不到時，錯誤代碼、訊息與 exit code 和以前相同：`Item '<name>' not found as a change or spec.`；帶 `--item-type change` 時是 `Change '<name>' not found.`；帶 `--item-type spec` 時是 `Spec '<name>' not found.`。
+- `--json` 輸出有進行中變更的同一組鍵，規則也相同。`name` 是變更原本的名稱，不帶日期。輸出另有 `archivedAs`（封存名稱）、`archivedAt`，以及 metadata 有記錄才出現的 `archivedBy`（封存的人）。`archivedAt` 是 metadata 記下的封存時間原樣；沒有這筆記錄的舊封存給封存名稱開頭的日期，名稱不帶日期時是空字串，和 `list --archived --json` 的 `date` 相同。輸出沒有 `stage`：已封存的變更不在任何階段。進行中的變更沒有這三個封存鍵。
+- `review` 與 `verify` 照封存時關卡的結局輸出，不重新判定章。封存時帶著這一站未結的工單，關卡是 `{ "state": "notPassed" }`，帶 `--detail` 而且工單解析得成時另有 `rounds`；否則 metadata 有章時是 `stamped` 與章的全部鍵，帶 `--detail` 時另有 `scope`。兩種記錄都沒有的關卡不出現。`notPassed` 的拼法和 `list --archived --json` 的 `reviewOutcome` 相同；進行中的變更不會有這個值。
+- 人眼的 `show` 用進行中變更的同一種排版，內容取自已封存的文件。
+- 相同的資料在本機專案、遠端專案，以及 `host.dispatch`、掛鉤的 `read` 與 `engine.dispatch` 得到相同的結果。遠端專案的 CLI 在 `GET /changes/{name}` 回 404、名稱也不是正式規格時改問 [`GET /archived/{name}`](#archived-change)，文件從 `GET /archived/{datedName}/artifacts/{path}` 讀。沒有這條路由的舊版 Server，照以前的訊息回報找不到。
+
+```json
+{
+  "name": "add-login",
+  "archivedAs": "2026-11-30-add-login",
+  "archivedAt": "2026-11-30T10:20:00+08:00",
+  "archivedBy": "Demo <demo@example.com>",
+  "completedTasks": 5,
+  "totalTasks": 5,
+  "fields": { "archive-reason": "程式碼在另一個 repo" },
+  "review": { "state": "stamped", "stampedAt": "2026-11-29", "outstanding": 0, "rounds": 2, "tasksTotal": 5 },
+  "verify": { "state": "notPassed" }
 }
 ```
 
@@ -746,6 +776,7 @@ ETag 是 HTTP 回應標頭，用來判斷資料有沒有變。
 | GET | `/specs` | reader | 正式規格清單。每一項一律帶 [`list --specs --json --detail`](#list-specs-detail) 的摘要鍵，值也相同。內嵌引擎的宿主的執行前掛鉤收到的命令是 `list`，參數 `specs` 與 `detail` 都是 `true` |
 | GET | `/specs/{capability}/document` | reader | 一份正式規格的全文 |
 | GET | `/archived` | reader | 已封存變更清單 |
+| GET | `/archived/{name}` | reader | 一個已封存變更的 metadata（`speclink show` 讀已封存的變更）。`{name}` 是封存名稱，或變更原本的名稱（取最新的一筆封存）。見[回應](#archived-change) |
 | GET | `/archived/{datedName}/artifacts/{path}` | reader | 已封存變更裡的一份文件，`{path}` 例如 `proposal.md` |
 | GET | `/archived/{datedName}/capabilities` | reader | 該次封存動到的 capability 名稱 |
 | GET | `/search?q=<文字>` | reader | 桌面 app 的全文搜尋（只搜在途的變更與討論） |
@@ -1169,6 +1200,18 @@ CLI 遠端模式的 `show` 與桌面 app 的詳情頁都靠這些欄位。
 必定出現：`datedName`、`date`、`name`、`specCount`、`fromDiscussions`。
 
 選填：`tasksTotal`、`tasksDone`、`createdBy`、`createdById`、`fields`、`deltaCapabilities`（delta spec 的 capability，依名稱遞增，個數等於 `specCount`）、`whyExcerpt`（封存的提案第一個 Why 段落裡第一個有內容的行的原文，不截斷；值和 [`list --archived --json`](#list-archived) 的同名鍵相同），以及兩個關卡的結局 `reviewOutcome` 與 `verifyOutcome`。結局的值是 `none`（沒跑這一站）、`stamped`（已蓋章）或 `notPassed`（帶著未結的工單封存）。封存的文件裡有工單就是 `notPassed`，章還留在 metadata 也一樣。
+
+### <a id="archived-change"></a>`GET /archived/{name}` 的回應
+
+`{name}` 照 `artifact cat --change` 的規則找：封存名稱就是那一筆封存，變更原本的名稱取它最新的一筆封存。同名的進行中變更不會擋住它的封存：這條路由不回進行中的變更。沒有已封存的變更叫這個名稱時，Server 回 404 `not_found`。`GET /changes/{name}` 對已封存的名稱照舊回 404。這條路由只讀取。內嵌引擎的宿主裡，這條路由先以 `show` 問執行前掛鉤。
+
+必定出現：`name`（變更原本的名稱）、`archivedAs`、`archivedAt`（值和 `show --json` 的相同）。
+
+選填：`archivedBy`、`schemaName` 與 `created`（成對出現）、`fromDiscussions`、`restaleFrom`、`deltaCapabilities`、`review`、`verify`、`branch`、`landedCommit`、`landedAt`、`landedBy`、`fields`、`createdBy`、`createdById`、`claimedBy`、`claimedById`、`claimedAt`、`startedAt`、`readyAt`、`metaUnreadable`。這些鍵的名稱與意思和 `GET /changes/{name}` 及變更清單裡的相同。關卡的 `state` 是 `stamped` 或 `notPassed`，已蓋章的關卡帶它的 `scope`。`metaUnreadable` 只在已封存的 metadata 無法解析時出現，值是 `true`，這時回應沒有 `review`、`verify` 與 `readyAt`。回應沒有文件內容：文件從 `GET /archived/{datedName}/artifacts/{path}` 讀。不認得 `notPassed` 的用戶端把該關卡讀作未知。
+
+```json
+{ "name": "add-login", "archivedAs": "2026-11-30-add-login", "archivedAt": "2026-11-30T10:20:00+08:00", "schemaName": "spec-driven", "created": "2026-11-01", "deltaCapabilities": ["auth"], "fields": { "archive-reason": "程式碼在另一個 repo" }, "review": { "state": "stamped", "stampedAt": "2026-11-29", "rounds": 2, "tasksTotal": 5, "scope": [{ "path": "src/login.rs", "hash": "<64 字元>" }] }, "verify": { "state": "notPassed" } }
+```
 
 ### `GET /discussions` 的每一項
 

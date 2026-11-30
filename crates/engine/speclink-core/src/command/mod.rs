@@ -742,6 +742,29 @@ pub struct ShowChange {
     /// (`stage`, `whyExcerpt`, `readyAt`) stay out, as in the detailed list.
     /// The server refuses such a change, so a remote `show` never has `false`.
     pub meta_readable: bool,
+    /// The archive record, when `show` read an archived change; `None` for an
+    /// active one.
+    pub archived: Option<ArchivedRecord>,
+}
+
+impl ShowChange {
+    /// The checked and the total tasks of its task document; both 0 without one.
+    pub fn task_counts(&self) -> crate::tasks::Counts {
+        crate::tasks::counts(&crate::tasks::parse(self.tasks.as_deref().unwrap_or_default()))
+    }
+}
+
+/// How an archived change was archived, as `show --json` reports it
+/// (`archivedAs`, `archivedAt`, `archivedBy`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArchivedRecord {
+    /// The archived name (`<date>-<name>`).
+    pub dated_name: String,
+    /// The archive time as the metadata recorded it, else the date of the
+    /// archived name (empty for a name without one).
+    pub at: String,
+    /// Who archived it, when that was recorded.
+    pub by: Option<String>,
 }
 
 /// `instructions` outcome: the apply view or one artifact's instructions.
@@ -1689,6 +1712,11 @@ fn run_show(
         }));
     }
     let Some(change) = change else {
+        // Last, an archived change, by the name resolution `artifact cat
+        // --change` uses: a name the steps above resolve never gets here.
+        if let Some(crate::model::Located::Archived(dated)) = crate::model::locate_change(store, item) {
+            return Ok(CommandOutcome::Show(ShowOutcome::Change(archived_show_change(store, dated))));
+        }
         if item_type == Some("change") {
             return Err(CommandError::new(
                 ErrorCode::NotFound,
@@ -1700,41 +1728,86 @@ fn run_show(
             format!("Item '{item}' not found as a change or spec."),
         ));
     };
+    let stations = [&REVIEW, &VERIFY].map(|st| station::recorded_status(st, store, &change));
+    let read = |doc: &str| store.read_artifact(&change.name, doc);
+    let shown = show_change(change.name.clone(), &change.meta, change.meta_error.is_none(), read, store.delta_capabilities(&change.name), stations);
+    Ok(CommandOutcome::Show(ShowOutcome::Change(shown)))
+}
+
+/// `show`'s payload of the archived change `name` stands for, by the archived
+/// name resolution alone ([`crate::model::archived_change_name`]): an active
+/// change of the name does not hide its archive, as it does for `show`. The
+/// HTTP door's archived read (`GET /archived/{name}`) answers with it.
+pub fn archived_show(store: &dyn Store, name: &str) -> Option<ShowChange> {
+    crate::model::archived_change_name(store, name).map(|dated| archived_show_change(store, dated))
+}
+
+/// The `show` payload of an archived change, judged by its archived documents
+/// alone. The archive time and who archived it are not [`crate::model::ChangeMeta`]
+/// fields: they are read key by key, as the process cost reads them.
+fn archived_show_change(store: &dyn Store, dated: String) -> ShowChange {
+    let raw = store.read_archived_meta(&dated);
+    let parsed = crate::model::ChangeMeta::from_text(raw.as_deref());
+    let meta_readable = parsed.is_ok();
+    let meta = parsed.unwrap_or_default();
+    let lines = crate::keylines::KeyLines::whole(raw.as_deref().unwrap_or_default());
+    let record = |key: &str| lines.get(key).map(crate::util::yaml_unscalar).filter(|v| !v.is_empty());
+    let (date, name) = crate::listing::split_dated_name(&dated);
+    let read = |doc: &str| store.read_archived_artifact(&dated, doc);
+    // A corrupt metadata document has no station: as for an active change, its
+    // default would read as "never run".
+    let stations = [&REVIEW, &VERIFY].map(|st| meta_readable.then(|| station::archived_status(st, store, &dated, &meta)));
+    let shown = show_change(name.to_string(), &meta, meta_readable, read, store.archived_delta_capabilities(&dated), stations);
+    let archived = ArchivedRecord {
+        // An older archive without the record has the date of its name, from
+        // the same instant; one with no date at all has the empty date
+        // `list --archived` gives it.
+        at: record("archived_at").unwrap_or_else(|| date.to_string()),
+        by: record("archived_by"),
+        dated_name: dated,
+    };
+    ShowChange { archived: Some(archived), ..shown }
+}
+
+/// The `show` payload of a change from its metadata, its documents (`read`
+/// takes a document's path) and its station states: an active and an archived
+/// change take every key by the same rules.
+fn show_change(
+    name: String,
+    meta: &crate::model::ChangeMeta,
+    meta_readable: bool,
+    read: impl Fn(&str) -> Option<String>,
+    delta_capabilities: Vec<String>,
+    [review, verify]: [Option<station::StationStatus>; 2],
+) -> ShowChange {
     // The metadata pair reports as one unit: both present or neither.
-    let (schema, created) = match (&change.meta.schema, &change.meta.created) {
+    let (schema, created) = match (&meta.schema, &meta.created) {
         (Some(s), Some(c)) => (Some(s.clone()), Some(c.clone())),
         _ => (None, None),
     };
-    Ok(CommandOutcome::Show(ShowOutcome::Change(ShowChange {
-        review: station::recorded_status(&REVIEW, store, &change),
-        verify: station::recorded_status(&VERIFY, store, &change),
-        branch: change.meta.branch.clone(),
-        landed: LandedRecord::new(
-            change.meta.landed_commit.clone(),
-            change.meta.landed_at.clone(),
-            change.meta.landed_by.clone(),
-        ),
-        claimed: ClaimRecord::new(
-            change.meta.claimed_by.clone(),
-            change.meta.claimed_by_id.clone(),
-            change.meta.claimed_at.clone(),
-        ),
-        fields: change.meta.fields.clone(),
-        created_by: change.meta.created_by.clone(),
-        created_by_id: change.meta.created_by_id.clone(),
-        started_at: change.meta.started_at.clone(),
-        ready_at: change.meta.ready_at.clone(),
-        meta_readable: change.meta_error.is_none(),
+    ShowChange {
+        name,
+        review,
+        verify,
+        branch: meta.branch.clone(),
+        landed: LandedRecord::new(meta.landed_commit.clone(), meta.landed_at.clone(), meta.landed_by.clone()),
+        claimed: ClaimRecord::new(meta.claimed_by.clone(), meta.claimed_by_id.clone(), meta.claimed_at.clone()),
+        fields: meta.fields.clone(),
+        created_by: meta.created_by.clone(),
+        created_by_id: meta.created_by_id.clone(),
+        started_at: meta.started_at.clone(),
+        ready_at: meta.ready_at.clone(),
+        meta_readable,
         schema,
         created,
-        proposal: store.read_artifact(&change.name, "proposal.md"),
-        design: store.read_artifact(&change.name, "design.md"),
-        tasks: store.read_artifact(&change.name, "tasks.md"),
-        delta_capabilities: store.delta_capabilities(&change.name),
-        from_discussions: change.meta.from_discussions(),
-        restale_from: change.meta.restale_from(),
-        name: change.name,
-    })))
+        proposal: read("proposal.md"),
+        design: read("design.md"),
+        tasks: read("tasks.md"),
+        delta_capabilities,
+        from_discussions: meta.from_discussions(),
+        restale_from: meta.restale_from(),
+        archived: None,
+    }
 }
 
 fn run_status(

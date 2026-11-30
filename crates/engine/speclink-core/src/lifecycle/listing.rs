@@ -394,7 +394,7 @@ pub enum ListArchivedOutcome {
 /// store view.
 ///
 /// Each item is judged by the archived documents alone: the task counts from
-/// the task list, the two outcomes by [`station::ArchivedOutcome::of`] (the
+/// the task list, the two outcomes by [`station::archived_outcome`] (the
 /// station's ticket archived with the change, else a stamp in the metadata,
 /// else nothing), the why line from the proposal. Metadata that does not parse
 /// reads as having no stamp, creator, source discussion or field; the item is
@@ -428,7 +428,7 @@ fn archived_item(store: &dyn Store, dated_name: &str) -> ListArchivedJson {
     let meta = crate::model::ChangeMeta::from_text(store.read_archived_meta(dated_name).as_deref()).unwrap_or_default();
     let outcome = |st: &station::Station| {
         let ticket_archived = store.read_archived_artifact(dated_name, st.doc).is_some();
-        ListArchivedOutcome::Known(station::ArchivedOutcome::of(ticket_archived, station::is_stamped(meta.anchors(st))))
+        ListArchivedOutcome::Known(station::archived_outcome(st, &meta, ticket_archived))
     };
     ListArchivedJson {
         dated_name: dated_name.to_string(),

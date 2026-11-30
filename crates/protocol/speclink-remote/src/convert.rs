@@ -18,6 +18,7 @@ pub fn station_status(s: &speclink_protocol::query::StationState) -> Option<spec
         StationPhase::None => StationProgress::None,
         StationPhase::InProgress => StationProgress::InProgress,
         StationPhase::Stamped => StationProgress::Stamped,
+        StationPhase::NotPassed => StationProgress::NotPassed,
         StationPhase::Unknown(_) => return None,
     };
     Some(speclink_core::station::StationStatus {

@@ -382,6 +382,8 @@ const hooks = {
 }
 ```
 
+**One `show` gives the data for an archive decision.** `read(['show', change, '--json', '--detail'])` gives the task counts (`completedTasks` and `totalTasks`), the stamps of the two stations (each with its `scope`), and the free fields (`fields`) in one result. The example above does not check the task counts. When your rule needs them, read them from the same `show`: you do not need `list --json --detail`. After the archive, `show` with the archived name reads back the free fields, the stamps, and the landing record of the archived change, for example `['show', '2026-11-30-add-login', '--json']`. The archived name is `datedName` in `list --archived --json`, and the change's own name gives its newest archive. See [`show` of an archived change](verb-contract.md#show-archived).
+
 - **`beforeCommand` receives** the identity, the scope, the stable name of the command (for example `archive`, `new-change`, `workflow-config-edit`), and the params. You can only read the params. A change to them has no effect: a hook can refuse or watch, but it cannot change content. A workflow configuration write also has `changedKeys` (the keys that the write changes, for example `['tdd']`).
 - **A refusal** ends the call with `refused`, and the message is your reason. A request through the HTTP entry point gets the same sentence. Except for workflow configuration writes, the refusal comes before the store gets a call.
 - **A hook that fails** (a throw, or an answer of another shape, `null` included) does not allow the call: the call ends with `internal`.
@@ -653,6 +655,7 @@ The reads of the entry point that run no engine command ask `beforeCommand` with
 | --- | --- | --- |
 | `GET /config` | `workflow-config-show` | none |
 | `GET /specs/{capability}/document` | `show` | `item` (the capability), `itemType` (`'spec'`) |
+| `GET /archived/{name}` | `show` | `item` (the name in the path), `itemType` (`'change'`) |
 | `GET /archived/{datedName}/artifacts/{path}` | `artifact-cat` | `artifact` (the document path, for example `proposal.md`), `change` (the dated name) |
 | `GET /archived` | `list` | `archived` (`true`) |
 | `GET /archived/{datedName}/capabilities` | `list` | `archived` (`true`) |
@@ -661,7 +664,7 @@ The reads of the entry point that run no engine command ask `beforeCommand` with
 | `GET /board-order` | `get-board-order` | none |
 | `GET /changes/{name}/drift` | `spec-drift` | `change` |
 
-- **The first five use the names of engine commands.** Your rule for `workflow-config-show`, `show`, `artifact-cat`, or `list` covers the read too, with the same param keys. Here `artifact` is a document path (`proposal.md`), not the artifact id of the verb (`proposal`).
+- **The first six use the names of engine commands.** Your rule for `workflow-config-show`, `show`, `artifact-cat`, or `list` covers the read too, with the same param keys. Here `artifact` is a document path (`proposal.md`), not the artifact id of the verb (`proposal`).
 - **The other four have names of their own**, which are in `commandNames`. `read` of the hook does not take them: they are no verb.
 - **These routes do not ask:** the handshake, `GET /sync-state`, the two identity queries, the scope list, the login methods, and `POST /skills`. They give no document of the scope.
 - **Two routes read your store one time before they ask:** the workflow configuration write (it reads the configuration to find the keys that change) and the plain `GET /plan` (it reads the board order to make its command). A refusal is still 409 with no content.

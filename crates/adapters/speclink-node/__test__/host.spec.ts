@@ -801,6 +801,46 @@ describe('the read function of beforeCommand', () => {
     expect(viaRead).toMatchObject({ name: 'demo' })
   })
 
+  // show-task-counts-and-archived: after the archive, `show` reads the change
+  // back by its archived name, with the free field written before and the task counts.
+  it('reads an archived change back by its archived name, the same through host.dispatch and read', async () => {
+    let argv: string[] = []
+    let viaRead: unknown
+    const host = createHost({
+      store: portWithDemo(DONE_TASKS).store,
+      hooks: {
+        beforeCommand: async (info, { read }) => {
+          if (info.command === 'list' && argv.length > 0) viaRead = await read(argv)
+        },
+      },
+    })
+    const run = (args: string[]) => host.dispatch({ identity: ALICE, scope: 's1', argv: args })
+    await run(['change', 'field', 'set', 'demo', 'archive-reason=elsewhere'])
+    await run(['archive', 'demo'])
+    const { archived } = (await run(['list', '--archived', '--json'])) as { archived: { datedName: string }[] }
+    const datedName = archived[0].datedName
+    expect(datedName).toMatch(/^\d{4}-\d{2}-\d{2}-demo$/)
+
+    argv = ['show', datedName, '--json']
+    const shown = (await run(argv)) as {
+      name: string
+      archivedAs: string
+      fields?: Record<string, string>
+      completedTasks: unknown
+      totalTasks: unknown
+      stage?: string
+    }
+    expect(shown.name).toBe('demo')
+    expect(shown.archivedAs).toBe(datedName)
+    expect(shown.fields).toEqual({ 'archive-reason': 'elsewhere' })
+    expect([typeof shown.completedTasks, typeof shown.totalTasks]).toEqual(['number', 'number'])
+    expect([shown.completedTasks, shown.totalTasks]).toEqual([1, 1])
+    expect(shown).not.toHaveProperty('stage')
+
+    await run(['list', '--json'])
+    expect(viaRead).toEqual(shown)
+  })
+
   it('refuses a verb that writes, before the store gets a call', async () => {
     const port = portWithDemo(DONE_TASKS)
     const refused: { verb: string; code?: string; message: string; storeCalls: number }[] = []

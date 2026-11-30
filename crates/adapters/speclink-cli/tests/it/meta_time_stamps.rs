@@ -84,6 +84,8 @@ fn plain_date_created_keeps_the_existing_outputs() {
     assert_eq!(
         serde_json::from_slice::<serde_json::Value>(&show.stdout).unwrap(),
         serde_json::json!({
+            // show-task-counts-and-archived adds the two task counts to every show --json of a change.
+            "completedTasks": 0,
             "created": "2026-07-29",
             "deltaSpecs": [],
             "design": null,
@@ -95,6 +97,7 @@ fn plain_date_created_keeps_the_existing_outputs() {
             // change-and-discussion-list-fields adds these two to every show --json.
             "stage": "proposed",
             "tasks": "- [ ] 1.1 Do the thing\n",
+            "totalTasks": 1,
             "whyExcerpt": "Demo."
         })
     );

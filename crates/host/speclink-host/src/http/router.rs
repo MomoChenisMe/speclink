@@ -104,6 +104,7 @@ pub(crate) static ROUTES: &[Route] = &[
     route(Get, "/specs", routes::list_specs),
     route(Get, "/specs/{capability}/document", routes::spec_document),
     route(Get, "/archived", routes::archived_list),
+    route(Get, "/archived/{name}", routes::archived_change),
     route(Get, "/archived/{dated_name}/artifacts/{*artifact}", routes::archived_artifact),
     route(Get, "/archived/{dated_name}/capabilities", routes::archived_capabilities),
     route(Get, "/search", routes::search),

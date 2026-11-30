@@ -2186,6 +2186,234 @@ fn show_on_a_corrupt_meta_carries_no_station_status() {
     assert!(change.branch.is_none() && change.landed.is_none());
 }
 
+// --- show 讀取已封存的變更（show-task-counts-and-archived） ---
+
+/// The metadata of the archived add-demo: a stamp, a free field, the archive time and who archived it.
+const ARCHIVED_META: &str = "schema: spec-driven\ncreated: 2026-11-01\ncreated_by: Ann <ann@example.com>\nfrom_discussion: two\n\
+fields:\n  archive-reason: \"程式碼在另一個 repo\"\narchived_at: 2026-11-30T10:20:00+08:00\narchived_by: Ann <ann@example.com>\n";
+
+/// `store` with one archived change under `dated` and its documents.
+fn put_archived(store: &TestStore, dated: &str, meta: &str, docs: &[(&str, &str)]) {
+    store.archived_metas.borrow_mut().insert(dated.to_string(), meta.to_string());
+    for (doc, text) in docs {
+        store.put_archived_artifact(dated, doc, text);
+    }
+}
+
+fn show_of(store: &TestStore, item: &str, item_type: Option<&str>) -> Result<ShowOutcome, CommandError> {
+    let cmd = Command::Show { item: Some(item.to_string()), item_type: item_type.map(str::to_string) };
+    execute(store, &ExecutionContext::default(), cmd).map(|(outcome, events)| {
+        assert!(events.is_empty(), "show is a query");
+        match outcome {
+            CommandOutcome::Show(shown) => shown,
+            other => panic!("expected a show outcome, got {other:?}"),
+        }
+    })
+}
+
+/// What `show` resolved the name to: the active change, the spec, or the
+/// archived name.
+#[derive(Debug, PartialEq)]
+enum Resolved {
+    Active(String),
+    Spec(String),
+    Archived(String),
+    NotFound(String),
+}
+
+fn resolved_by(store: &TestStore, item: &str, item_type: Option<&str>) -> Resolved {
+    match show_of(store, item, item_type) {
+        Ok(ShowOutcome::Spec { name, .. }) => Resolved::Spec(name),
+        Ok(ShowOutcome::Change(c)) => match c.archived {
+            Some(archived) => Resolved::Archived(archived.dated_name),
+            None => Resolved::Active(c.name),
+        },
+        Err(e) => {
+            assert_eq!(e.code, ErrorCode::NotFound, "{}", e.message);
+            Resolved::NotFound(e.message)
+        }
+    }
+}
+
+#[test]
+fn show_resolves_a_name_by_the_rows_of_the_example_table() {
+    // spec verb-contract Example「名稱解析的順序」，一列一個斷言。
+    let store_of = |active: bool, spec: bool, archived: bool| {
+        let store = TestStore::default();
+        if active {
+            store.metas.borrow_mut().insert("demo".to_string(), META.to_string());
+        }
+        if spec {
+            store.canonical.borrow_mut().insert("demo".to_string(), "# demo\n".to_string());
+        }
+        if archived {
+            put_archived(&store, "2026-11-01-demo", META, &[]);
+        }
+        store
+    };
+    let rows: [((bool, bool, bool), Option<&str>, Resolved); 6] = [
+        ((true, false, true), None, Resolved::Active("demo".into())),
+        ((false, true, true), None, Resolved::Spec("demo".into())),
+        ((false, true, true), Some("change"), Resolved::Archived("2026-11-01-demo".into())),
+        ((false, false, true), None, Resolved::Archived("2026-11-01-demo".into())),
+        ((false, true, true), Some("spec"), Resolved::Spec("demo".into())),
+        ((false, false, false), None, Resolved::NotFound("Item 'demo' not found as a change or spec.".into())),
+    ];
+    for (i, ((active, spec, archived), item_type, expected)) in rows.into_iter().enumerate() {
+        assert_eq!(resolved_by(&store_of(active, spec, archived), "demo", item_type), expected, "row {}", i + 1);
+    }
+}
+
+#[test]
+fn show_reads_an_archived_change_by_its_archived_name_and_by_its_own_name() {
+    let store = TestStore::default();
+    put_archived(&store, "2026-11-30-add-demo", ARCHIVED_META, &[]);
+    for item in ["2026-11-30-add-demo", "add-demo"] {
+        let Ok(ShowOutcome::Change(c)) = show_of(&store, item, None) else { panic!("{item}: expected a change") };
+        assert_eq!(c.archived.as_ref().map(|a| a.dated_name.as_str()), Some("2026-11-30-add-demo"), "{item}");
+        assert_eq!(c.name, "add-demo", "{item}: the change's own name, without the date");
+    }
+}
+
+#[test]
+fn archived_show_reads_the_archive_that_an_active_change_of_the_name_hides_from_show() {
+    // spec server-verb-api「已封存變更的單筆讀取端點」：只用已封存的名稱解析，同名的
+    // 進行中變更不擋住它；`show` 自己照舊先讀進行中的那一份。
+    let store = TestStore::with_meta("add-demo", META);
+    put_archived(&store, "2026-11-01-add-demo", META, &[]);
+    put_archived(&store, "2026-11-30-add-demo", ARCHIVED_META, &[]);
+    assert_eq!(resolved_by(&store, "add-demo", None), Resolved::Active("add-demo".into()));
+    for item in ["add-demo", "2026-11-30-add-demo"] {
+        let c = archived_show(&store, item).unwrap_or_else(|| panic!("{item}: expected an archived change"));
+        assert_eq!(c.archived.map(|a| a.dated_name).as_deref(), Some("2026-11-30-add-demo"), "{item}");
+        assert_eq!(c.name, "add-demo", "{item}");
+    }
+    // 沒有封存的名稱：進行中的變更也不算。
+    assert!(archived_show(&store, "ghost").is_none());
+    assert!(archived_show(&TestStore::with_meta("demo", META), "demo").is_none());
+}
+
+#[test]
+fn show_of_a_name_with_several_archives_reads_the_newest() {
+    // spec Scenario「以原本的名稱讀最新的一筆」。
+    let store = TestStore::default();
+    put_archived(&store, "2026-11-01-add-demo", META, &[]);
+    put_archived(&store, "2026-11-30-add-demo", META, &[]);
+    assert_eq!(resolved_by(&store, "add-demo", None), Resolved::Archived("2026-11-30-add-demo".into()));
+    assert_eq!(resolved_by(&store, "2026-11-01-add-demo", None), Resolved::Archived("2026-11-01-add-demo".into()));
+}
+
+#[test]
+fn show_of_a_name_that_is_not_one_path_segment_never_reads_the_archive() {
+    let store = TestStore::default();
+    put_archived(&store, "2026-11-01-demo", META, &[]);
+    for item in ["archive/2026-11-01-demo", "x/demo", "..", "archive"] {
+        assert_eq!(
+            resolved_by(&store, item, None),
+            Resolved::NotFound(format!("Item '{item}' not found as a change or spec.")),
+            "{item}"
+        );
+        assert_eq!(resolved_by(&store, item, Some("change")), Resolved::NotFound(format!("Change '{item}' not found.")), "{item}");
+    }
+}
+
+#[test]
+fn show_keeps_its_three_not_found_messages_word_for_word() {
+    // spec Scenario「找不到時訊息不變」，與 --item-type 的兩個值。
+    let store = TestStore::default();
+    put_archived(&store, "2026-11-01-other", META, &[]);
+    assert_eq!(resolved_by(&store, "ghost", None), Resolved::NotFound("Item 'ghost' not found as a change or spec.".into()));
+    assert_eq!(resolved_by(&store, "ghost", Some("change")), Resolved::NotFound("Change 'ghost' not found.".into()));
+    assert_eq!(resolved_by(&store, "ghost", Some("spec")), Resolved::NotFound("Spec 'ghost' not found.".into()));
+    // An archived change is never read as a spec.
+    assert_eq!(resolved_by(&store, "other", Some("spec")), Resolved::NotFound("Spec 'other' not found.".into()));
+}
+
+#[test]
+fn show_of_an_archived_change_carries_its_documents_and_records() {
+    // spec Scenario「以封存名稱讀已封存的變更」。
+    let store = TestStore::default();
+    put_archived(
+        &store,
+        "2026-11-30-add-demo",
+        ARCHIVED_META,
+        &[
+            ("proposal.md", "## Why\n\nA reason.\n"),
+            ("tasks.md", "- [x] 1.1 a\n- [x] 1.2 b\n- [ ] 1.3 c\n"),
+            ("specs/auth/spec.md", "## ADDED Requirements\n"),
+        ],
+    );
+    let Ok(ShowOutcome::Change(c)) = show_of(&store, "2026-11-30-add-demo", None) else { panic!("expected a change") };
+    let archived = ArchivedRecord {
+        dated_name: "2026-11-30-add-demo".to_string(),
+        at: "2026-11-30T10:20:00+08:00".to_string(),
+        by: Some("Ann <ann@example.com>".to_string()),
+    };
+    assert_eq!(c.archived, Some(archived));
+    assert_eq!((c.schema.as_deref(), c.created.as_deref()), (Some("spec-driven"), Some("2026-11-01")));
+    assert_eq!(c.proposal.as_deref(), Some("## Why\n\nA reason.\n"));
+    assert_eq!(c.tasks.as_deref(), Some("- [x] 1.1 a\n- [x] 1.2 b\n- [ ] 1.3 c\n"));
+    assert_eq!(c.design, None);
+    assert_eq!(c.delta_capabilities, ["auth"]);
+    assert_eq!(c.from_discussions, ["two"]);
+    assert_eq!(c.fields.get("archive-reason").map(String::as_str), Some("程式碼在另一個 repo"));
+    assert_eq!(c.created_by.as_deref(), Some("Ann <ann@example.com>"));
+    assert!(c.meta_readable);
+    // Without the two archive records: the date of the archived name, and nobody.
+    let store = TestStore::default();
+    put_archived(&store, "2026-11-30-add-demo", META, &[]);
+    let Ok(ShowOutcome::Change(c)) = show_of(&store, "add-demo", None) else { panic!("expected a change") };
+    let archived = c.archived.expect("an archive record");
+    assert_eq!((archived.at.as_str(), archived.by), ("2026-11-30", None));
+    // An older archive under its bare name has no date either: the empty date of the archived list.
+    let store = TestStore::default();
+    put_archived(&store, "add-demo", META, &[]);
+    let Ok(ShowOutcome::Change(c)) = show_of(&store, "add-demo", None) else { panic!("expected a change") };
+    let archived = c.archived.expect("an archive record");
+    assert_eq!((archived.dated_name.as_str(), archived.at.as_str()), ("add-demo", ""));
+    // An active change has no archive record.
+    let active = shown(&TestStore::with_meta("demo", META), "demo");
+    assert_eq!(active.archived, None);
+}
+
+#[test]
+fn show_of_an_archived_change_gives_each_station_its_archived_outcome() {
+    // spec Scenario「已封存變更的關卡照封存時的結局」：審查有章、驗證帶著工單；另一筆兩者皆無。
+    use crate::station::StationProgress;
+    let store = TestStore::default();
+    put_archived(
+        &store,
+        "2026-11-30-add-demo",
+        &format!("{ARCHIVED_META}{STAMPS}"),
+        &[(crate::station::VERIFY_DOC, "# Verify — add-demo\n\n## Round 1\n\n**Scope**: src/a.rs\n")],
+    );
+    put_archived(&store, "2026-11-01-plain", META, &[]);
+    let Ok(ShowOutcome::Change(c)) = show_of(&store, "add-demo", None) else { panic!("expected a change") };
+    let review = c.review.expect("a review status");
+    assert_eq!(review.progress, StationProgress::Stamped);
+    assert_eq!((review.stamped_at.as_deref(), review.tasks_total), (Some("2026-11-20"), Some(3)));
+    assert_eq!(review.scope.len(), 1);
+    let verify = c.verify.expect("a verify status");
+    assert_eq!(verify.progress, StationProgress::NotPassed);
+    assert_eq!((verify.stamped_at, verify.rounds), (None, Some(1)));
+    let Ok(ShowOutcome::Change(plain)) = show_of(&store, "plain", None) else { panic!("expected a change") };
+    for station in [plain.review, plain.verify] {
+        assert!(!station.expect("a status").is_recorded());
+    }
+}
+
+#[test]
+fn show_of_an_archived_change_whose_metadata_does_not_parse_still_reads() {
+    // design 失敗模式：照進行中變更的既有處理，指令不失敗。
+    let store = TestStore::default();
+    put_archived(&store, "2026-11-30-add-demo", BAD_META, &[("tasks.md", "- [x] 1.1 a\n")]);
+    let Ok(ShowOutcome::Change(c)) = show_of(&store, "add-demo", None) else { panic!("expected a change") };
+    assert!(!c.meta_readable);
+    assert!(c.review.is_none() && c.verify.is_none());
+    assert_eq!(c.tasks.as_deref(), Some("- [x] 1.1 a\n"));
+    assert_eq!(c.archived.map(|a| a.dated_name).as_deref(), Some("2026-11-30-add-demo"));
+}
+
 // --- in-progress remove:退回動詞的 outcome、事件與守門錯誤分類 ---
 
 /// 帶開工戳記、無任何工作痕跡的 meta。

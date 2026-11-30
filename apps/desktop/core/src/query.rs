@@ -200,7 +200,8 @@ pub fn station_view(
 ) -> StationView {
     match status.progress {
         StationProgress::None => StationView::None,
-        StationProgress::InProgress => StationView::InProgress,
+        // 帶著工單封存只出現在已封存的變更；看板與清單只放進行中的變更，這裡照工單未結看。
+        StationProgress::InProgress | StationProgress::NotPassed => StationView::InProgress,
         StationProgress::Stamped => match status.freshness(counts, read_file) {
             Freshness::Stale => StationView::StampedStale,
             Freshness::Fresh | Freshness::Unknown => StationView::Stamped,

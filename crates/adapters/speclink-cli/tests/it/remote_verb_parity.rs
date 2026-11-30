@@ -522,6 +522,115 @@ fn remote_show_missing_item_is_a_semantic_error_with_engine_wording() {
     );
 }
 
+// --- show 讀取已封存的變更（show-task-counts-and-archived）---
+
+const ARCHIVED_META: &str = "schema: spec-driven\ncreated: 2026-11-01\ncreated_by: Ann <ann@example.com>\nfrom_discussion: two\n\
+reviewed_at: 2026-11-20\nreviewed_tasks_total: 2\nreviewed_rounds: 2\nreviewed_scope:\n  - path: src/a.rs\n    hash: 0f9c\n\
+fields:\n  archive-reason: elsewhere\narchived_at: 2026-11-30T10:20:00+08:00\narchived_by: Ann <ann@example.com>\n";
+const ARCHIVED_PROPOSAL: &str = "## Why\n\nA reason.\n";
+const ARCHIVED_TASKS: &str = "- [x] 1.1 a\n- [x] 1.2 b\n";
+const ARCHIVED_VERIFY: &str = "# Verify — add-demo\n\n## Round 1\n\n**Scope**: src/a.rs\n";
+
+/// add-demo archived as 2026-11-30-add-demo: a stamped review, an open verify
+/// ticket, a free field and a delta spec.
+fn archived_fs_project(tag: &str) -> TempProject {
+    let p = TempProject::fs(tag);
+    let dir = "speclink/changes/archive/2026-11-30-add-demo";
+    p.write(&format!("{dir}/.meta.yaml"), ARCHIVED_META);
+    p.write(&format!("{dir}/proposal.md"), ARCHIVED_PROPOSAL);
+    p.write(&format!("{dir}/tasks.md"), ARCHIVED_TASKS);
+    p.write(&format!("{dir}/verify.md"), ARCHIVED_VERIFY);
+    p.write(&format!("{dir}/specs/auth/spec.md"), "## ADDED Requirements\n");
+    p
+}
+
+/// The same archived change on the wire: no active change and no spec of the
+/// name, the archived read, and its documents.
+fn archived_routes(name: &'static str) -> Vec<(&'static str, &'static str, u16, String)> {
+    let archived = serde_json::json!({
+        "name": "add-demo",
+        "archivedAs": "2026-11-30-add-demo",
+        "archivedAt": "2026-11-30T10:20:00+08:00",
+        "archivedBy": "Ann <ann@example.com>",
+        "schemaName": "spec-driven",
+        "created": "2026-11-01",
+        "fromDiscussions": ["two"],
+        "deltaCapabilities": ["auth"],
+        "review": { "state": "stamped", "stampedAt": "2026-11-20", "rounds": 2, "tasksTotal": 2,
+            "scope": [{ "path": "src/a.rs", "hash": "0f9c" }] },
+        "verify": { "state": "notPassed", "rounds": 1 },
+        "fields": { "archive-reason": "elsewhere" },
+        "createdBy": "Ann <ann@example.com>",
+    });
+    let not_found = r#"{"status":404,"reason":"not_found","message":"Change not found."}"#;
+    let (change, archived_path) = match name {
+        "add-demo" => ("/changes/add-demo", "/archived/add-demo"),
+        _ => ("/changes/2026-11-30-add-demo", "/archived/2026-11-30-add-demo"),
+    };
+    vec![
+        ("GET", "/specs", 200, r#"{"specs":[]}"#.into()),
+        ("GET", change, 404, not_found.into()),
+        ("GET", archived_path, 200, archived.to_string()),
+        (
+            "GET",
+            "/archived/2026-11-30-add-demo/artifacts/proposal.md",
+            200,
+            serde_json::json!({ "content": ARCHIVED_PROPOSAL }).to_string(),
+        ),
+        (
+            "GET",
+            "/archived/2026-11-30-add-demo/artifacts/tasks.md",
+            200,
+            serde_json::json!({ "content": ARCHIVED_TASKS }).to_string(),
+        ),
+    ]
+}
+
+#[test]
+fn remote_show_of_an_archived_change_matches_fs_output_byte_for_byte() {
+    let fs = archived_fs_project("show-archived-fs");
+    for name in ["add-demo", "2026-11-30-add-demo"] {
+        let mock = mock_server(archived_routes(name));
+        let p = TempProject::remote(&format!("show-archived-remote-{name}"), &mock.base, "backend");
+        for args in [vec!["show", name], vec!["show", name, "--json"], vec!["show", name, "--json", "--detail"]] {
+            let local = fs.run(&args);
+            assert!(local.status.success(), "fs {args:?}: {}", stderr_of(&local));
+            let remote = p.run(&args);
+            assert!(remote.status.success(), "remote {args:?}: {}", stderr_of(&remote));
+            assert_eq!(stdout_of(&remote), stdout_of(&local), "{args:?}");
+        }
+        let shown: serde_json::Value = serde_json::from_str(stdout_of(&p.run(&["show", name, "--json"])).trim()).unwrap();
+        assert_eq!(shown["archivedAs"], "2026-11-30-add-demo", "{name}");
+        assert_eq!((shown["completedTasks"].clone(), shown["totalTasks"].clone()), (serde_json::json!(2), serde_json::json!(2)));
+        assert_eq!(shown["verify"], serde_json::json!({ "state": "notPassed" }));
+        assert!(shown.get("stage").is_none(), "{shown}");
+        mock.find("GET", &format!("/archived/{name}"));
+    }
+}
+
+#[test]
+fn remote_show_of_an_archived_name_against_a_server_without_the_read_is_not_found() {
+    // spec Scenario「舊版 Server 沒有讀取端點」：訊息與變更前相同。
+    let not_found = r#"{"status":404,"reason":"not_found","message":"Change not found."}"#;
+    let mock = mock_server(vec![
+        ("GET", "/specs", 200, r#"{"specs":[]}"#.into()),
+        ("GET", "/changes/2026-11-30-add-demo", 404, not_found.into()),
+    ]);
+    let p = TempProject::remote("show-archived-old-server", &mock.base, "backend");
+    let out = p.run(&["show", "2026-11-30-add-demo", "--json"]);
+    assert!(!out.status.success());
+    assert!(stdout_of(&out).is_empty(), "{}", stdout_of(&out));
+    assert!(
+        stderr_of(&out).contains("Item '2026-11-30-add-demo' not found as a change or spec."),
+        "{}",
+        stderr_of(&out)
+    );
+    let out = p.run(&["show", "2026-11-30-add-demo", "--item-type", "change"]);
+    assert!(stderr_of(&out).contains("Change '2026-11-30-add-demo' not found."), "{}", stderr_of(&out));
+    // It asked the new path, and the server's 404 was the answer.
+    mock.find("GET", "/archived/2026-11-30-add-demo");
+}
+
 // --- list：人眼渲染兩模式同形（invalid 標記一度只在 fs 側渲染）---
 
 const LIST_GOOD_META: &str = "schema: spec-driven\ncreated: 2026-07-01\n";

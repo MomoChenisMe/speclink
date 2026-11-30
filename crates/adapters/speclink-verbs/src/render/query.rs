@@ -147,17 +147,24 @@ pub fn show_json(show: &ShowOutcome, detail: bool) -> Value {
             if !c.fields.is_empty() {
                 shown["fields"] = json!(c.fields);
             }
+            // The task counts `list --json` gives, by the same count, for every
+            // change: the local and the remote `show` both get here.
+            let tasks = c.task_counts();
+            shown["completedTasks"] = json!(tasks.complete);
+            shown["totalTasks"] = json!(tasks.total);
             // The keys the detailed list gives, by the same rules, from the
-            // documents above: the local and the remote `show` both get here.
+            // documents above.
             if c.meta_readable {
-                let tasks = speclink_core::tasks::counts(&speclink_core::tasks::parse(c.tasks.as_deref().unwrap_or_default()));
                 let progress = speclink_core::model::Progress::of(
                     c.started_at.as_deref(),
                     c.ready_at.as_deref(),
                     tasks.complete,
                     tasks.total,
                 );
-                shown["stage"] = json!(progress.stage);
+                // An archived change is in no stage.
+                if c.archived.is_none() {
+                    shown["stage"] = json!(progress.stage);
+                }
                 if let Some(why) = c.proposal.as_deref().and_then(speclink_core::listing::why_excerpt) {
                     shown["whyExcerpt"] = json!(why);
                 }
@@ -165,9 +172,20 @@ pub fn show_json(show: &ShowOutcome, detail: bool) -> Value {
                     shown["readyAt"] = json!(ready);
                 }
             }
-            for (key, value) in [("startedAt", &c.started_at), ("createdBy", &c.created_by), ("createdById", &c.created_by_id)] {
+            for (key, value) in [
+                ("startedAt", &c.started_at),
+                ("createdBy", &c.created_by),
+                ("createdById", &c.created_by_id),
+            ] {
                 if let Some(value) = value {
                     shown[key] = json!(value);
+                }
+            }
+            if let Some(archived) = &c.archived {
+                shown["archivedAs"] = json!(archived.dated_name);
+                shown["archivedAt"] = json!(archived.at);
+                if let Some(by) = &archived.by {
+                    shown["archivedBy"] = json!(by);
                 }
             }
             shown
@@ -518,6 +536,7 @@ mod tests {
             started_at: None,
             ready_at: None,
             meta_readable: true,
+            archived: None,
         })
     }
 
@@ -553,6 +572,7 @@ mod tests {
                 started_at: None,
                 ready_at: None,
                 meta_readable: true,
+                archived: None,
             })
         };
         assert_eq!(show_human(&bare(Vec::new()), &PLAIN).stdout, "Change: empty\n");
@@ -573,6 +593,7 @@ mod tests {
         assert_eq!(
             show_json(&shown_change(), false),
             json!({
+                "completedTasks": 0,
                 "created": "2026-07-01T10:00:00+08:00",
                 "deltaSpecs": ["auth/spec.md"],
                 "design": null,
@@ -583,6 +604,7 @@ mod tests {
                 "schema": "spec-driven",
                 "stage": "proposed",
                 "tasks": "- [ ] 1.1 x\n",
+                "totalTasks": 1,
                 "whyExcerpt": "Sign-in needs a second rule.",
             })
         );
@@ -897,8 +919,9 @@ mod tests {
     #[test]
     fn show_without_the_detail_prints_the_bytes_it_printed_before() {
         // 回歸對照：不帶詳細的 show --json 逐位元不變（這段文字取自加入 --detail 之前的輸出，
-        // 再加上 change-and-discussion-list-fields 刻意多出的 `stage` 與 `whyExcerpt`）。
-        let before = "{\n  \"branch\": \"feature/x\",\n  \"created\": \"2026-07-01T10:00:00+08:00\",\n  \"deltaSpecs\": [\n    \"auth/spec.md\"\n  ],\n  \"design\": null,\n  \"fromDiscussions\": [],\n  \"landed\": {\n    \"at\": \"2026-11-03T09:00:00+08:00\",\n    \"commit\": \"89abcdef0123\"\n  },\n  \"name\": \"alpha\",\n  \"proposal\": \"## Why\\n\\nSign-in needs a second rule.\\n\",\n  \"restaleFrom\": [],\n  \"review\": {\n    \"commit\": \"0123456789ab\",\n    \"rounds\": 3,\n    \"stampedAt\": \"2026-11-02\",\n    \"stampedBy\": \"Rev <r@example.com>\",\n    \"state\": \"stamped\",\n    \"tasksTotal\": 12\n  },\n  \"schema\": \"spec-driven\",\n  \"stage\": \"proposed\",\n  \"tasks\": \"- [ ] 1.1 x\\n\",\n  \"verify\": {\n    \"state\": \"inProgress\"\n  },\n  \"whyExcerpt\": \"Sign-in needs a second rule.\"\n}\n";
+        // 再加上 change-and-discussion-list-fields 刻意多出的 `stage` 與 `whyExcerpt`，
+        // 與 show-task-counts-and-archived 刻意多出的 `completedTasks` 與 `totalTasks`）。
+        let before = "{\n  \"branch\": \"feature/x\",\n  \"completedTasks\": 0,\n  \"created\": \"2026-07-01T10:00:00+08:00\",\n  \"deltaSpecs\": [\n    \"auth/spec.md\"\n  ],\n  \"design\": null,\n  \"fromDiscussions\": [],\n  \"landed\": {\n    \"at\": \"2026-11-03T09:00:00+08:00\",\n    \"commit\": \"89abcdef0123\"\n  },\n  \"name\": \"alpha\",\n  \"proposal\": \"## Why\\n\\nSign-in needs a second rule.\\n\",\n  \"restaleFrom\": [],\n  \"review\": {\n    \"commit\": \"0123456789ab\",\n    \"rounds\": 3,\n    \"stampedAt\": \"2026-11-02\",\n    \"stampedBy\": \"Rev <r@example.com>\",\n    \"state\": \"stamped\",\n    \"tasksTotal\": 12\n  },\n  \"schema\": \"spec-driven\",\n  \"stage\": \"proposed\",\n  \"tasks\": \"- [ ] 1.1 x\\n\",\n  \"totalTasks\": 1,\n  \"verify\": {\n    \"state\": \"inProgress\"\n  },\n  \"whyExcerpt\": \"Sign-in needs a second rule.\"\n}\n";
         let options = RenderOptions { json: true, color: false };
         assert_eq!(show(&shown_change_with_records(), false, options).stdout, before);
         assert!(show(&shown_change_with_records(), true, options).stdout.contains("\"scope\""));
@@ -1064,6 +1087,106 @@ mod tests {
         for key in ["whyExcerpt", "startedAt", "readyAt", "createdBy", "createdById"] {
             assert!(shown.get(key).is_none(), "{key}: {shown}");
         }
+    }
+
+    // --- the task counts (show-task-counts-and-archived) ---
+
+    #[test]
+    fn show_json_carries_the_task_counts_of_every_change_and_a_spec_has_none() {
+        // spec verb-contract「show 帶任務數」：5 個任務、3 個已勾。
+        let tasks = "- [x] 1.1 a\n- [x] 1.2 b\n- [ ] 1.3 c\n- [x] 1.4 d\n- [ ] 1.5 e\n".to_string();
+        let five = ShowOutcome::Change(ShowChange { tasks: Some(tasks), ..ready_change() });
+        for detail in [false, true] {
+            let shown = show_json(&five, detail);
+            assert_eq!(shown["completedTasks"], json!(3), "detail={detail}");
+            assert_eq!(shown["totalTasks"], json!(5), "detail={detail}");
+            assert!(shown["completedTasks"].is_u64() && shown["totalTasks"].is_u64(), "{shown}");
+        }
+        // 沒有任務文件時兩個都是 0。
+        let bare = show_json(&ShowOutcome::Change(ShowChange { tasks: None, ..ready_change() }), false);
+        assert_eq!((bare["completedTasks"].clone(), bare["totalTasks"].clone()), (json!(0), json!(0)));
+        // metadata 讀不成時照樣出現。
+        let broken = ShowOutcome::Change(ShowChange { meta_readable: false, ..ready_change() });
+        let shown = show_json(&broken, false);
+        assert_eq!((shown["completedTasks"].clone(), shown["totalTasks"].clone()), (json!(3), json!(3)));
+        // 正式規格沒有這兩個鍵。
+        let spec = ShowOutcome::Spec { name: "auth".to_string(), content: "# auth\n".to_string() };
+        for detail in [false, true] {
+            let shown = show_json(&spec, detail);
+            assert!(shown.get("completedTasks").is_none() && shown.get("totalTasks").is_none(), "{shown}");
+        }
+    }
+
+    // --- an archived change (show-task-counts-and-archived) ---
+
+    fn archived_record(by: Option<&str>) -> speclink_core::command::ArchivedRecord {
+        speclink_core::command::ArchivedRecord {
+            dated_name: "2026-11-30-add-demo".to_string(),
+            at: "2026-11-30T10:20:00+08:00".to_string(),
+            by: by.map(str::to_string),
+        }
+    }
+
+    fn archived_change() -> ShowChange {
+        use speclink_core::station::StationStatus;
+        let ShowOutcome::Change(records) = shown_change_with_records() else { unreachable!() };
+        ShowChange {
+            name: "add-demo".to_string(),
+            fields: fields_of(&[("archive-reason", "程式碼在另一個 repo")]),
+            verify: Some(StationStatus { progress: StationProgress::NotPassed, rounds: Some(2), ..StationStatus::none() }),
+            archived: Some(archived_record(Some("Ann <ann@example.com>"))),
+            ..ShowChange { tasks: Some("- [x] 1.1 a\n- [x] 1.2 b\n- [x] 1.3 c\n".to_string()), ..records }
+        }
+    }
+
+    #[test]
+    fn show_json_of_an_archived_change_adds_the_three_archive_keys_and_has_no_stage() {
+        // spec verb-contract「show 讀取已封存的變更」的輸出規則與 design 的資料形狀節錄。
+        let shown = show_json(&ShowOutcome::Change(archived_change()), false);
+        assert_eq!(shown["archivedAs"], json!("2026-11-30-add-demo"));
+        assert_eq!(shown["archivedAt"], json!("2026-11-30T10:20:00+08:00"));
+        assert_eq!(shown["archivedBy"], json!("Ann <ann@example.com>"));
+        for key in ["archivedAs", "archivedAt", "archivedBy"] {
+            assert!(shown[key].is_string(), "{key}: {shown}");
+        }
+        assert!(shown.get("stage").is_none(), "{shown}");
+        assert_eq!(shown["name"], json!("add-demo"));
+        assert_eq!((shown["completedTasks"].clone(), shown["totalTasks"].clone()), (json!(3), json!(3)));
+        assert_eq!(shown["fields"], json!({ "archive-reason": "程式碼在另一個 repo" }));
+        assert_eq!(shown["whyExcerpt"], json!("Sign-in needs a second rule."));
+        // 關卡照封存時的結局：審查有章（--detail 時含 scope），驗證未通過（--detail 時帶輪數）。
+        assert_eq!(shown["review"]["state"], json!("stamped"));
+        assert!(shown["review"].get("scope").is_none());
+        assert_eq!(shown["verify"], json!({ "state": "notPassed" }));
+        let detailed = show_json(&ShowOutcome::Change(archived_change()), true);
+        assert_eq!(detailed["review"]["scope"], json!([{ "path": "src/a.rs", "hash": "aa" }]));
+        assert_eq!(detailed["verify"], json!({ "state": "notPassed", "rounds": 2 }));
+        // 沒有記下封存的人：沒有 archivedBy。
+        let nobody = ShowChange { archived: Some(archived_record(None)), ..archived_change() };
+        assert!(show_json(&ShowOutcome::Change(nobody), false).get("archivedBy").is_none());
+    }
+
+    #[test]
+    fn show_json_of_an_active_change_has_none_of_the_archive_keys() {
+        let shown = show_json(&shown_change_with_records(), true);
+        for key in ["archivedAs", "archivedAt", "archivedBy"] {
+            assert!(shown.get(key).is_none(), "{key}: {shown}");
+        }
+        assert_eq!(shown["stage"], json!("proposed"));
+    }
+
+    #[test]
+    fn show_human_of_an_archived_change_has_the_layout_of_an_active_one() {
+        // 同一種排版，內容取自已封存的文件；封存鍵與關卡只在 --json。
+        let same_documents = || {
+            let ShowOutcome::Change(plain) = shown_change() else { unreachable!() };
+            let archived = archived_change();
+            ShowOutcome::Change(ShowChange { name: archived.name, tasks: archived.tasks, ..plain })
+        };
+        for paint in [&PLAIN, &COLOR] {
+            assert_eq!(show_human(&ShowOutcome::Change(archived_change()), paint), show_human(&same_documents(), paint));
+        }
+        assert!(show_human(&ShowOutcome::Change(archived_change()), &PLAIN).stdout.starts_with("Change: add-demo\n"));
     }
 
     #[test]

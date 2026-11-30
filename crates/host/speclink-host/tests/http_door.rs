@@ -1068,9 +1068,10 @@ fn coverage_routes_are_in_the_table_and_run_their_command() {
 /// hook by an Engine command's name and params, and do not run it (spec
 /// host-kit「入口的文件讀取先問執行前掛鉤」). The command's place on the
 /// wire is not one of them.
-const ASKED_AS_A_COMMAND: [&str; 5] = [
+const ASKED_AS_A_COMMAND: [&str; 6] = [
     "/config",
     "/specs/{capability}/document",
+    "/archived/{name}",
     "/archived/{dated_name}/artifacts/{*artifact}",
     "/archived",
     "/archived/{dated_name}/capabilities",
@@ -1578,6 +1579,145 @@ fn an_artifact_of_a_name_in_neither_place_keeps_its_message() {
         error(&design),
         (404, "not_found".to_string(), "artifact 'design' not found for change 'demo'".to_string())
     );
+}
+
+// --- 已封存變更的單筆讀取端點（show-task-counts-and-archived） ---
+
+const ARCHIVED_ADD_DEMO_META: &str = "schema: spec-driven\ncreated: 2026-11-01\n\
+reviewed_at: 2026-11-20\nreviewed_tasks_total: 1\nreviewed_scope:\n  - path: src/a.rs\n    hash: 0f9c\n\
+fields:\n  archive-reason: elsewhere\narchived_at: 2026-11-30T10:20:00+08:00\narchived_by: Ann <ann@example.com>\n";
+
+/// add-demo archived twice: an older 2026-11-01 one and the newest
+/// 2026-11-30 one, with a stamped review and an open verify ticket.
+fn with_archived_add_demo(door: &Door) {
+    seed(
+        door,
+        "s1",
+        &[
+            ("archive/changes/2026-11-01-add-demo/.meta.yaml", META),
+            ("archive/changes/2026-11-30-add-demo/.meta.yaml", ARCHIVED_ADD_DEMO_META),
+            ("archive/changes/2026-11-30-add-demo/tasks.md", "- [x] 1.1 a\n"),
+            ("archive/changes/2026-11-30-add-demo/verify.md", "# Verify — add-demo\n\n## Round 1\n\n**Scope**: src/a.rs\n"),
+            ("archive/changes/2026-11-30-add-demo/specs/auth/spec.md", "## ADDED Requirements\n"),
+            ("config.yaml", CONFIG),
+        ],
+    );
+}
+
+#[test]
+fn an_archived_change_reads_by_its_archived_name_with_its_fields_and_stations() {
+    // spec server-verb-api Scenario「以封存名稱讀取」。
+    let seen = Arc::new(Seen::default());
+    let door = door_with(one_repo(), recording(&seen, allow));
+    with_archived_add_demo(&door);
+    let response = answer(&door, &get(&alpha("archived/2026-11-30-add-demo")), Some(&alice()));
+    assert_eq!(response.status, 200, "{:?}", String::from_utf8_lossy(&response.body));
+    let body = json(&response);
+    assert_eq!(body["name"], "add-demo");
+    assert_eq!(body["archivedAs"], "2026-11-30-add-demo");
+    assert_eq!(body["archivedAt"], "2026-11-30T10:20:00+08:00");
+    assert_eq!(body["archivedBy"], "Ann <ann@example.com>");
+    assert_eq!(body["fields"], json!({ "archive-reason": "elsewhere" }));
+    assert_eq!(body["deltaCapabilities"], json!(["auth"]));
+    assert_eq!(body["review"]["state"], "stamped");
+    assert_eq!(body["review"]["scope"], json!([{ "path": "src/a.rs", "hash": "0f9c" }]));
+    assert_eq!(body["verify"], json!({ "state": "notPassed", "rounds": 1 }));
+    for document in ["proposal", "design", "tasks", "content"] {
+        assert!(body.get(document).is_none(), "no document content: {body}");
+    }
+    assert!(header(&response, "etag").is_some());
+    // The before hook is asked once, as `show`, and the read commits nothing.
+    let asked: Vec<String> = seen.asked.lock().unwrap().iter().map(|(command, _)| command.clone()).collect();
+    assert_eq!(asked, ["show"]);
+    assert!(door.store.calls().commits.is_empty(), "a read commits nothing");
+}
+
+#[test]
+fn an_archived_change_reads_by_its_own_name_as_the_newest_archive() {
+    // spec Scenario「以原本的名稱讀取最新的一筆」。
+    let door = door(one_repo());
+    with_archived_add_demo(&door);
+    let response = answer(&door, &get(&alpha("archived/add-demo")), Some(&alice()));
+    assert_eq!(response.status, 200, "{:?}", String::from_utf8_lossy(&response.body));
+    assert_eq!(json(&response)["archivedAs"], "2026-11-30-add-demo");
+}
+
+#[test]
+fn an_archived_read_is_not_hidden_by_an_active_change_of_the_name() {
+    // spec「`{name}` 用已封存名稱解析」：同名的進行中變更存在時，照樣回已封存的最新一筆。
+    let door = door(one_repo());
+    with_archived_add_demo(&door);
+    seed(&door, "s1", &[("changes/add-demo/.meta.yaml", META), ("changes/add-demo/tasks.md", OPEN_TASKS)]);
+    for name in ["add-demo", "2026-11-30-add-demo"] {
+        let response = answer(&door, &get(&alpha(&format!("archived/{name}"))), Some(&alice()));
+        assert_eq!(response.status, 200, "{name}: {:?}", String::from_utf8_lossy(&response.body));
+        assert_eq!(json(&response)["archivedAs"], "2026-11-30-add-demo", "{name}");
+    }
+    // The single-change route still answers the active one.
+    let active = answer(&door, &get(&alpha("changes/add-demo")), Some(&alice()));
+    assert_eq!(active.status, 200, "{:?}", String::from_utf8_lossy(&active.body));
+}
+
+#[test]
+fn an_archived_read_of_a_name_with_no_archive_is_404() {
+    // spec Scenario「找不到」與「進行中的變更不由這條端點回應」。
+    let door = door(one_repo());
+    with_archived_add_demo(&door);
+    with_demo(&door);
+    // A name that is not one path segment never reaches the archive, also
+    // when it is encoded: `archive`, `..`, and a slash inside the segment.
+    for name in ["ghost", "demo", "archive", "%2E%2E", "archive%2F2026-11-30-add-demo", "x%2Fadd-demo"] {
+        let response = answer(&door, &get(&alpha(&format!("archived/{name}"))), Some(&alice()));
+        let (status, reason, _) = error(&response);
+        assert_eq!((status, reason.as_str()), (404, "not_found"), "{name}");
+    }
+}
+
+#[test]
+fn a_hook_refusal_of_show_refuses_the_archived_read() {
+    // spec Scenario「掛鉤拒絕」：409、refused、掛鉤給的原因；儲存沒有被讀。
+    let seen = Arc::new(Seen::default());
+    let door = door_with(one_repo(), recording(&seen, deny("show", "封存的內容不公開")));
+    with_archived_add_demo(&door);
+    let response = answer(&door, &get(&alpha("archived/2026-11-30-add-demo")), Some(&alice()));
+    assert_eq!(error(&response), (409, "refused".to_string(), "封存的內容不公開".to_string()));
+    assert_eq!(seen.asked.lock().unwrap().len(), 1);
+    assert!(door.store.calls().is_empty(), "the store was not called: {:?}", door.store.calls());
+}
+
+#[test]
+fn an_archived_change_whose_metadata_does_not_parse_says_so_and_has_no_station() {
+    // client-protocol Scenario「metadata 無法解析的已封存變更」。
+    let door = door(one_repo());
+    seed(
+        &door,
+        "s1",
+        &[
+            ("archive/changes/2026-11-30-broken/.meta.yaml", "schema: [unclosed\n"),
+            ("archive/changes/2026-11-30-broken/verify.md", "# Verify — broken\n\n## Round 1\n"),
+            ("config.yaml", CONFIG),
+        ],
+    );
+    let response = answer(&door, &get(&alpha("archived/broken")), Some(&alice()));
+    assert_eq!(response.status, 200, "{:?}", String::from_utf8_lossy(&response.body));
+    let body = json(&response);
+    assert_eq!(body["metaUnreadable"], true);
+    for key in ["review", "verify", "readyAt"] {
+        assert!(body.get(key).is_none(), "{key}: {body}");
+    }
+    // A readable one does not send the key.
+    with_archived_add_demo(&door);
+    let readable = json(&answer(&door, &get(&alpha("archived/add-demo")), Some(&alice())));
+    assert!(readable.get("metaUnreadable").is_none(), "{readable}");
+}
+
+#[test]
+fn the_single_change_route_still_has_no_archived_change() {
+    // spec Scenario「單筆變更端點不變」。
+    let door = door(one_repo());
+    with_archived_add_demo(&door);
+    let response = answer(&door, &get(&alpha("changes/2026-11-30-add-demo")), Some(&alice()));
+    assert_eq!(error(&response).0, 404);
 }
 
 // --- 溯源與嚴格重疊的唯讀端點 ---

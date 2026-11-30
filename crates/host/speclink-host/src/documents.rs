@@ -349,6 +349,23 @@ pub fn archived_list(
     Ok((ArchivedListResponse { archived }, version))
 }
 
+/// `show`'s payload of the archived change `name` stands for (its archived
+/// name, or its own name for its newest archive), and the version of the
+/// archive listing, taken before any document was read. `None` when the
+/// archive has no such change; an active change of the name does not count.
+pub fn archived_show(
+    port: &dyn StorePort,
+    scope: &ScopeId,
+    name: &str,
+) -> Result<(Option<speclink_core::command::ShowChange>, Version), DocumentsError> {
+    let view = PortView::new(port, scope.clone());
+    let shown = speclink_core::command::archived_show(&view, name);
+    let version = view.listed_version();
+    // A store failure made the view answer "no document": see `archived_list`.
+    view.into_ops()?;
+    Ok((shown, version.expect("the archived name resolution lists the archive before it reads")))
+}
+
 /// The wire outcome of an archived list item's outcome.
 fn station_outcome(outcome: ListArchivedOutcome) -> StationOutcome {
     match outcome {

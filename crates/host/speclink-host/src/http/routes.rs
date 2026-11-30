@@ -405,6 +405,21 @@ pub(crate) fn archived_list(req: &Request<'_>) -> Result<HttpResponse, HttpError
     Ok(ok_at(&dto, version))
 }
 
+/// `GET /archived/{name}`: one archived change's metadata, by the archived
+/// name resolution of `artifact cat --change` (the archived name, or the
+/// change's own name for its newest archive). Asked as `show <name>
+/// --item-type change` before the store is read. An active change of the
+/// name does not hide its archive; a name with no archive is a 404.
+pub(crate) fn archived_change(req: &Request<'_>) -> Result<HttpResponse, HttpError> {
+    let name = req.param(0);
+    req.ask_as(&Command::Show { item: Some(name.clone()), item_type: Some("change".to_string()) })?;
+    let (shown, version) = documents::archived_show(req.port(), req.scope(), &name)?;
+    match shown.and_then(wire::archived_change) {
+        Some(dto) => Ok(ok_at(&dto, version)),
+        None => Err(HttpError::not_found(format!("Archived change '{name}' not found."))),
+    }
+}
+
 /// `GET /archived/{datedName}/artifacts/{*artifact}`: asked as `artifact cat`
 /// with the document path of the URL (`proposal.md`) and the dated name.
 pub(crate) fn archived_artifact(req: &Request<'_>) -> Result<HttpResponse, HttpError> {

@@ -650,6 +650,41 @@ reviewed_scope:\n  - path: src/a.rs\n    hash: aa\n  - path: src/b.rs\n    hash:
     }
 
     #[test]
+    fn an_archived_station_is_judged_by_the_records_it_was_archived_with() {
+        // show-task-counts-and-archived「已封存變更的關卡物件」的三列：判定是已封存清單的結局，
+        // 不重算凍結度。
+        const DATED: &str = "2026-11-30-demo";
+        let archived = |meta_text: &str, ticket: Option<&str>| {
+            let store = TestStore::default();
+            if let Some(text) = ticket {
+                store.put_archived_artifact(DATED, REVIEW.doc, text);
+            }
+            archived_status(&REVIEW, &store, DATED, &meta(meta_text))
+        };
+        // 沒有章、沒有工單：沒有記錄，不輸出。
+        let none = archived(META, None);
+        assert_eq!(none, StationStatus::none());
+        assert!(!none.is_recorded());
+        // 有章、沒有工單：已蓋章，章的欄位與 scope 都在（凍結度不重算：任務數照章）。
+        let stamped = archived(STAMPED, None);
+        assert_eq!(stamped, status(&REVIEW, &meta(STAMPED), None));
+        assert_eq!(stamped.to_json()["state"], "stamped");
+        assert_eq!(stamped.to_detail_json()["scope"][1]["path"], "src/b.rs");
+        // 帶著未結的工單（章還在 meta 裡也一樣）：未通過，只有 state；--detail 時工單解析得成才有輪數。
+        for text in [META, STAMPED] {
+            let open = archived(text, Some(TWO_ROUNDS));
+            assert_eq!(open.progress, StationProgress::NotPassed);
+            assert!(open.is_recorded());
+            assert_eq!(open.to_json(), serde_json::json!({ "state": "notPassed" }));
+            assert_eq!(open.to_detail_json(), serde_json::json!({ "state": "notPassed", "rounds": 2 }));
+            assert!(open.stamped_at.is_none() && open.scope.is_empty());
+        }
+        let unparsed = archived(META, Some("# Review — demo\n"));
+        assert_eq!(unparsed.to_detail_json(), serde_json::json!({ "state": "notPassed" }));
+        assert_eq!(StationProgress::NotPassed.as_str(), ArchivedOutcome::NotPassed.as_str());
+    }
+
+    #[test]
     fn an_open_ticket_is_in_progress_even_over_an_earlier_stamp() {
         // 判定第一條：工單存在 → 進行中。章還在 meta 裡時也一樣，章的欄位不帶出。
         for text in [META, STAMPED] {

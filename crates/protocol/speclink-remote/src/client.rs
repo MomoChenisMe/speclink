@@ -31,7 +31,7 @@ use speclink_protocol::skills::{SkillsRequest, SkillsResponse};
 use speclink_protocol::context::{ContextSnapshot, ContextSnapshotRequest};
 use speclink_protocol::drift::SpecDriftResponse;
 use speclink_protocol::query::{
-    AnalyzeReportResponse, ApplyInstructions, ArchivedListResponse, ArtifactContent,
+    AnalyzeReportResponse, ApplyInstructions, ArchivedChangeResponse, ArchivedListResponse, ArtifactContent,
     ArtifactInstructions, BoardOrderResponse, ChangeEvidenceResponse, ChangeStatus,
     ConfigResponse, ImportBundle,
     ImportReportResponse, ScopeBundle, ScopeImportResponse, LanguageResponse, ListChangesResponse, ListDiscussionsResponse,
@@ -313,18 +313,24 @@ impl Client {
         self.get("/archived")
     }
 
+    /// `GET /archived/{name}` — one archived change's metadata, by its
+    /// archived name or its own name (its newest archive).
+    pub fn archived_change(&self, name: &str) -> Result<ArchivedChangeResponse, RemoteError> {
+        self.get(&format!("/archived/{}", encode_segment(name)))
+    }
+
     /// `GET /archived/{datedName}/artifacts/{artifact}`
     pub fn archived_artifact(
         &self,
         dated_name: &str,
         artifact: &str,
     ) -> Result<SpecDocumentResponse, RemoteError> {
-        self.get(&format!("/archived/{dated_name}/artifacts/{artifact}"))
+        self.get(&format!("/archived/{}/artifacts/{artifact}", encode_segment(dated_name)))
     }
 
     /// `GET /archived/{datedName}/capabilities`
     pub fn archived_capabilities(&self, dated_name: &str) -> Result<Vec<String>, RemoteError> {
-        self.get(&format!("/archived/{dated_name}/capabilities"))
+        self.get(&format!("/archived/{}/capabilities", encode_segment(dated_name)))
     }
 
     /// `GET /search?q=...`; ureq owns query encoding so whitespace and

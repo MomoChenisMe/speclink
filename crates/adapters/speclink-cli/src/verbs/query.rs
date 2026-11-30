@@ -233,15 +233,7 @@ fn remote_show_outcome(
         }
     }
     let is_spec = ctx.client.list_specs()?.specs.iter().any(|s| s.id == item);
-    let status = if item_type == Some("spec") {
-        None
-    } else {
-        match ctx.client.get_change(item) {
-            Ok(status) => Some(status),
-            Err(e) if e.status == Some(404) => None,
-            Err(e) => return Err(e.into()),
-        }
-    };
+    let status = if item_type == Some("spec") { None } else { found(ctx.client.get_change(item))? };
     let show_spec =
         item_type == Some("spec") || (item_type != Some("change") && status.is_none() && is_spec);
     if show_spec {
@@ -252,6 +244,10 @@ fn remote_show_outcome(
         return Ok(core::command::ShowOutcome::Spec { name: item.to_string(), content });
     }
     let Some(status) = status else {
+        // Last, an archived change, as the Engine finds it.
+        if let Some(archived) = remote_archived_show(ctx, item)? {
+            return Ok(core::command::ShowOutcome::Change(archived));
+        }
         if item_type == Some("change") {
             bail!("Change '{item}' not found.");
         }
@@ -262,13 +258,8 @@ fn remote_show_outcome(
         Some(created) => (Some(status.schema_name.clone()), Some(created)),
         None => (None, None),
     };
-    let read_artifact = |artifact: &str| -> Result<Option<String>> {
-        match ctx.client.get_artifact(item, artifact) {
-            Ok(content) => Ok(Some(content.content)),
-            Err(e) if e.status == Some(404) => Ok(None),
-            Err(e) => Err(e.into()),
-        }
-    };
+    let read_artifact =
+        |artifact: &str| found(ctx.client.get_artifact(item, artifact)).map(|found| found.map(|a| a.content));
     // restaleFrom 走清單摘要（設計上 show 組合的「兩份清單」之一）。
     let restale_from = ctx
         .client
@@ -303,6 +294,59 @@ fn remote_show_outcome(
         ready_at: status.ready_at,
         // The server refuses a change whose metadata does not read.
         meta_readable: true,
+        archived: None,
+    }))
+}
+
+/// 讀取的結果，404 當成「沒有這一份」；其他錯誤照樣往上傳。
+fn found<T>(read: std::result::Result<T, speclink_remote::RemoteError>) -> Result<Option<T>> {
+    match read {
+        Ok(value) => Ok(Some(value)),
+        Err(e) if e.status == Some(404) => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// 已封存的變更：`GET /archived/{name}` 的 metadata，加上已封存文件端點讀到的文件，
+/// 組回本機 `show` 的同一個結果型別。端點回 404——沒有這個已封存的變更，或舊版
+/// Server 沒有這條路徑——是 None，呼叫端照變更前的訊息回報找不到。
+fn remote_archived_show(ctx: &RemoteCtx, item: &str) -> Result<Option<core::command::ShowChange>> {
+    let Some(archived) = found(ctx.client.archived_change(item))? else { return Ok(None) };
+    let read = |doc: &str| {
+        found(ctx.client.archived_artifact(&archived.archived_as, doc)).map(|found| found.map(|d| d.content))
+    };
+    let (proposal, design, tasks) = (read("proposal.md")?, read("design.md")?, read("tasks.md")?);
+    // The server pairs them as `show` does: both or neither.
+    let (schema, created) = match (archived.schema_name, archived.created) {
+        (Some(schema), Some(created)) => (Some(schema), Some(created)),
+        _ => (None, None),
+    };
+    Ok(Some(core::command::ShowChange {
+        name: archived.name,
+        schema,
+        created,
+        proposal,
+        design,
+        tasks,
+        delta_capabilities: archived.delta_capabilities,
+        from_discussions: archived.from_discussions,
+        restale_from: archived.restale_from,
+        review: archived.review.as_ref().and_then(speclink_remote::convert::station_status),
+        verify: archived.verify.as_ref().and_then(speclink_remote::convert::station_status),
+        branch: archived.branch,
+        landed: core::command::LandedRecord::new(archived.landed_commit, archived.landed_at, archived.landed_by),
+        claimed: core::command::ClaimRecord::new(archived.claimed_by, archived.claimed_by_id, archived.claimed_at),
+        fields: archived.fields,
+        created_by: archived.created_by,
+        created_by_id: archived.created_by_id,
+        started_at: archived.started_at,
+        ready_at: archived.ready_at,
+        meta_readable: !archived.meta_unreadable,
+        archived: Some(core::command::ArchivedRecord {
+            dated_name: archived.archived_as,
+            at: archived.archived_at,
+            by: archived.archived_by,
+        }),
     }))
 }
 
