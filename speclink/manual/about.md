@@ -4,7 +4,7 @@ section: 附錄
 order: 900
 keywords: [來源, 矛盾, 限制, 編纂日期, 規格]
 sources: []
-generated: 2026-11-30T16:01:34+08:00
+generated: 2026-12-01T14:06:34+08:00
 ---
 
 # 本手冊的來源
@@ -17,7 +17,7 @@ generated: 2026-11-30T16:01:34+08:00
 
 `client-protocol`、`command-runtime`、`delivery-baseline`、`desktop-release`、`dev-harness`、`host-kit`、`host-runtime`、`node-sdk`、`node-sdk-release`、`phase2-acceptance`、`phase3-acceptance`、`reference-server`、`release-notes`、`release-skill`、`remote-board-order`、`remote-workspace-data`、`server-context-api`、`server-drift-api`、`server-event-stream`、`server-read-api`、`server-verb-api`、`skill-authoring`、`store-abstraction`、`store-port-contract`、`store-port-examples`、`terminal-activity-report`、`ui-copy-vocabulary`、`workspace-session`。
 
-2026-11-28 這次與 2026-11-26 那次相比，能力沒有增減。2026-11-26 這次與 2026-11-24 第二次相比，新增一個能力 `terminal-activity-report`：speclink CLI 在 Herdr 終端機裡執行時，把正在做的變更或討論回報給那個終端機。回報的對象是 Herdr 這個程式，Herdr 的畫面怎麼用這些資料不在這個能力的範圍內；speclink 這一側的輸出、結束碼與速度都不變，所以照下面「只給宿主的程式或 Agent 讀的輸出不入冊」不入冊。要關掉回報，把環境變數 `SPECLINK_TERMINAL_REPORT` 設成 `false`。2026-11-24 第二次與同日第一次相比，能力沒有增減。2026-11-24 第一次與 2026-11-23 那次相比，能力沒有增減。2026-11-23 這次與 2026-11-22 那次相比，能力沒有增減。2026-11-22 這次與 2026-11-21 那次相比，能力也沒有增減。2026-11-19 那次與更早一次相比：舊的儲存層四個能力（`postgres-team-store`、`serverfs-team-store`、`sqlite-team-store`、`teamstore-contract`）已從正式規格移除。新增的五個能力裡，`change-landing` 與 `free-fields` 有使用者會打的指令，各寫成一頁：[分支與落地記錄](landing.md)與[自由欄位](free-fields.md)。`host-kit`、`store-port-contract`、`store-port-examples` 是給「把引擎內嵌進自己系統」的整合者看的契約（宿主套件、三個儲存函式與它們的範例），屬於宿主執行期與儲存契約，不入冊。
+2026-12-01 這次與 2026-11-30 那次、2026-11-30 那次與 2026-11-28 那次相比，能力都沒有增減。2026-11-28 那次與 2026-11-26 那次相比，能力也沒有增減。2026-11-26 這次與 2026-11-24 第二次相比，新增一個能力 `terminal-activity-report`：speclink CLI 在 Herdr 終端機裡執行時，把正在做的變更或討論回報給那個終端機。回報的對象是 Herdr 這個程式，Herdr 的畫面怎麼用這些資料不在這個能力的範圍內；speclink 這一側的輸出、結束碼與速度都不變，所以照下面「只給宿主的程式或 Agent 讀的輸出不入冊」不入冊。要關掉回報，把環境變數 `SPECLINK_TERMINAL_REPORT` 設成 `false`。2026-11-24 第二次與同日第一次相比，能力沒有增減。2026-11-24 第一次與 2026-11-23 那次相比，能力沒有增減。2026-11-23 這次與 2026-11-22 那次相比，能力沒有增減。2026-11-22 這次與 2026-11-21 那次相比，能力也沒有增減。2026-11-19 那次與更早一次相比：舊的儲存層四個能力（`postgres-team-store`、`serverfs-team-store`、`sqlite-team-store`、`teamstore-contract`）已從正式規格移除。新增的五個能力裡，`change-landing` 與 `free-fields` 有使用者會打的指令，各寫成一頁：[分支與落地記錄](landing.md)與[自由欄位](free-fields.md)。`host-kit`、`store-port-contract`、`store-port-examples` 是給「把引擎內嵌進自己系統」的整合者看的契約（宿主套件、三個儲存函式與它們的範例），屬於宿主執行期與儲存契約，不入冊。
 
 `release-notes` 定義的更新日誌，使用者看得到的那一面（桌面 app 的更新日誌）由 `desktop-app` 載明，寫在[自動更新、CLI、技能檔過期與關於頁](desktop-update.md)。`store-abstraction` 規定的變更資料檔讀取順序（先讀 `.meta.yaml`、沒有才讀 `.openspec.yaml`），使用者看得到的那一面由 `spec-dir-migration` 載明，寫在[規格資料夾與舊佈局遷移](spec-folder.md)。`desktop-app` 裡有兩段需求講前端元件怎麼共用（「前端元件庫與資料源解耦」「共用元件唯一來源」），屬於內部結構，沒有任何一頁取材。「看板欄位以清單帶的階段為準」只規定階段從哪裡來，並寫明各畫面的外觀不因它改變，也沒有頁取材。
 
@@ -120,10 +120,11 @@ generated: 2026-11-30T16:01:34+08:00
 - 2026-11-26 這次有 5 頁被標為可能過期。[看板與任務](desktop-board.md)補上卡片的最後更新、詳情頁出身行的就緒日、以人為單位的建立者選單，以及任務列認得日文與英文的驗證標記；`desktop-app` 新增的「看板卡片顯示最後更新」與「變更詳情頁的出身行顯示就緒日」兩段沒有任何頁錨定（上面的錨定盲點），這次逐條檢查新需求時找到，改錨定進這一頁。[認識資料：變更、討論與規格](data-layout.md)靠裸名的 `change-lifecycle` 與 `discussion-docs` 亮起，補上狀態檔的就緒時間與建立者的識別；`discussion-docs` 新增的「討論的清單與單項輸出最後修改時間」只改給程式讀的輸出，桌面卡片怎麼用它寫在看板頁。[平行實作與合回：worktree](worktree.md)補上 `speclink show` 也讀 worktree 副本。[產出流程 schema 管理](schemas.md)補上任務指引的短標題形狀。[討論：需求還模糊時](discuss.md)內容沒有受影響，只換生成時戳。同一批封存在只以錨定取材的能力新增的需求：`verb-contract` 的「清單的詳細輸出與 show 帶說明、階段與時間」「建立者識別的輸出」只規定給程式讀的輸出，`user-documentation` 的「動詞參考文件載明任務行的切分規則」規定的是文件怎麼寫，都不入冊。
 - 2026-11-28 這次有 3 頁被標為可能過期，都以裸名取材有新需求的能力，3 頁都有內容要改。[討論：需求還模糊時](discuss.md)補上 `speclink discuss set-cut`：一刀轉出時用了別的名稱，用它把那一刀的名稱改成實際的名稱（`discussion-docs`），以及一刀的粗體可以寫多個名稱、不要為了改名稱重新下結論（`discuss-skill`、`improve-skill`）。[提案：建立變更與產物](propose.md)補上 agent 從討論建立變更之前，先對照結論各刀的名稱（`propose-skill`）。[認識資料：變更、討論與規格](data-layout.md)補一段：每一刀粗體裡的名稱怎麼決定它有沒有轉出，以及 set-cut 不動討論與變更之間的鏈。同一天的封存在不入冊的能力新增的需求：`server-verb-api` 的端點、`node-sdk` 的命令與事件名稱數量，屬於引擎內部；`verb-contract` 的「正式規格清單的詳細輸出」「已封存變更清單的說明那一行」，以及 `client-protocol`、`user-documentation` 對應的段落，只規定給程式讀的輸出與它們的文件，照上面「只給宿主的程式或 Agent 讀的輸出不入冊」不入冊。
 - 2026-11-30 這次有 4 頁被標為可能過期，都以裸名取材有新需求的能力，4 頁都有內容要改。[封存](archive.md)補上技能只確認必要的文件、封存被拒絕時逐字引用訊息並照著做、worktree 與批次封存兩段只寫給本機專案（`archive-skill`），以及兩段沒有任何頁錨定的新需求：`speclink show` 讀得到已封存的變更（`verb-contract`），和連到內嵌了引擎的 Server 時宿主在封存時附上的欄位（`host-kit`）。[品質關卡總覽](quality-stations.md)、[審查站](review.md)與[驗證站](verify.md)補上章只在審查面的內容和 HEAD 相同時才記 commit，以及章記下殘留的必修發現數與蓋章時已不在的檔（`review-station`、`verify-station`）；這一點和 `desktop-app` 的較早說法不一致，記為第 40 條。同一天的封存在只以錨定取材、或不入冊的能力新增的需求：`verb-contract` 的「show 帶任務數」「status 標示必要的文件」「已蓋章關卡的殘留發現數、蓋章時間與已不在的檔」只改給程式讀的輸出，人眼輸出不變；`client-protocol`、`server-verb-api`、`node-sdk` 屬於引擎內部；`user-documentation` 的四段規定的是文件怎麼寫，都不入冊。[自由欄位](free-fields.md)這次沒有過期、沒有改，宿主在封存時附上的欄位寫在封存頁。
+- 2026-12-01 這次只有[產出流程 schema 管理](schemas.md)被標為可能過期。它以裸名取材 `workflow-schemas`，內容有要改：補上設計範本最後的 Open Questions 段落，以及提案與設計的二級標題照原樣用英文寫的提示。同一次封存在只以錨定取材、或不入冊的能力新增的需求：`verb-contract` 的「show 與清單的詳細輸出帶待決問題數」只改給程式讀的輸出，人眼輸出不變；`client-protocol` 屬於引擎內部；`user-documentation` 的「文件說明待決問題數，以及文件的歷史由宿主保存」只規定動詞參考文件與 SDK 文件。三段都照上面「只給宿主的程式或 Agent 讀的輸出不入冊」不入冊，沒有其他頁因此過期。
 - 規格裡的內部識別符（欄位名、型別名、旗標）不進手冊，改以白話描述效果。
 
 ## 編纂日期
 
-2026-11-30
+2026-12-01
 
 **出處**：本頁為說明頁，不直接取材自單一能力；各頁末行列出自己的出處。
