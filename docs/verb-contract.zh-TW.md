@@ -284,7 +284,7 @@ speclink discuss new "看板搜尋列" --field owner=alice
 
 #### <a id="list-detail"></a>`speclink list --json --detail`
 
-`--detail` 讓每個變更多帶出它記下的狀態：兩個品質關卡、認領、分支、落地、建立的人與來源討論，以及階段、提案 Why 的第一行、開工日、建立者的識別與就緒日。這樣一次呼叫就能回答「哪些變更已經通過審查」「我認領了哪些」。
+`--detail` 讓每個變更多帶出它記下的狀態：兩個品質關卡、認領、分支、落地、建立的人與來源討論，以及階段、提案 Why 的第一行、開工日、建立者的識別、就緒日與設計文件裡還沒決定的問題數。這樣一次呼叫就能回答「哪些變更已經通過審查」「我認領了哪些」。
 
 - `--detail` 只能和 `--json` 一起用，也不能和 `--archived` 一起用。`speclink list --detail` 會以用法錯誤結束：exit code 不是 0、訊息在 stderr、stdout 沒有輸出。經呼叫入口（`host.dispatch`）執行時，錯誤代碼是 `invalid_argv`。
 - 不帶 `--detail` 時，`list --json` 的輸出和以前逐位元相同。
@@ -305,6 +305,7 @@ speclink discuss new "看板搜尋列" --field owner=alice
 | `landed` | 有落地回報 | 只有 `commit`。要看回報時間與回報的人，請用 `show --json` |
 | `createdBy` | metadata 記下了建立的人 | 建立的人，照 metadata 記的原樣 |
 | `fromDiscussions` | 這個變更由討論轉出 | 來源討論的 slug，順序和 `show --json` 的 `fromDiscussions` 相同 |
+| `openQuestions` | 設計文件有 `## Open Questions` 段落 | 設計文件裡還沒決定的問題數：第一個 `## Open Questions` 段落裡最上層清單項目的數量。最上層的清單項目是行首沒有空白或 tab，並且以 `- `、`* `、`+ ` 開頭，或以一到九位數字接 `.` 或 `)` 再接一個空白開頭的行。巢狀的子項目、圍欄程式碼區塊裡的行與 HTML 註解裡的行不算。圍欄程式碼區塊與 HTML 註解裡的標題不開始段落。下一個以 `## ` 開頭的行結束這個段落。引擎不判讀項目的文字：清單項目 `- 無。` 算 1，一句話 `無。` 是 0。所以 0 表示這個段落沒有清單項目；鍵不出現表示沒有設計文件、設計文件沒有這個段落，或 metadata 損壞。標題要照原樣用英文寫，並且從行首開始：翻譯過的標題與縮排的標題都認不到。這個鍵只回數量，問題的文字從 `show --json` 的 `design` 鍵讀 |
 
 ```json
 {
@@ -326,9 +327,10 @@ speclink discuss new "看板搜尋列" --field owner=alice
       "stage": "ready",
       "startedAt": "2026-11-01",
       "createdById": "u_42",
-      "readyAt": "2026-11-02"
+      "readyAt": "2026-11-02",
+      "openQuestions": 0
     },
-    { "completedTasks": 0, "name": "add-search", "status": "in-progress", "totalTasks": 3, "created": "2026-11-10", "stage": "proposed" }
+    { "completedTasks": 0, "name": "add-search", "status": "in-progress", "totalTasks": 3, "created": "2026-11-10", "stage": "proposed", "openQuestions": 2 }
   ]
 }
 ```
@@ -339,9 +341,9 @@ speclink discuss new "看板搜尋列" --field owner=alice
 - metadata 損壞的變更帶 `metaError`，這些鍵一個都沒有。
 - 清單不判斷蓋章之後檔案有沒有再改過。`review` 與 `verify` 只反映記下的狀態，和 `show --json` 相同。
 - `claimed.byId` 與 `createdById` 是宿主給這個人的識別。讀得到這個專案的人都看得到它們。
-- 舊版 Server 不送 `stage`、`whyExcerpt`、`createdById` 與 `readyAt`，這時這些鍵不出現，指令不失敗。
+- 舊版 Server 不送 `stage`、`whyExcerpt`、`createdById`、`readyAt` 與 `openQuestions`，這時這些鍵不出現，指令不失敗。`show --json` 用已經讀到的設計文件算出 `openQuestions`，不必等 Server 升級。
 - 工單解析不了的關卡沒有 `rounds`，清單照常成功。不送 `rounds` 的舊版 Server 給的是 `{ "state": "inProgress" }`。
-- 經 `host.dispatch` 執行時，`--detail` 會讀未結的工單來數輪數：全部合成一次儲存讀取，沒有未結工單時不多讀。
+- 經 `host.dispatch` 執行時，`--detail` 會讀未結的工單來數輪數，也會讀設計文件來數待決問題：全部合成一次儲存讀取；沒有任何變更有未結的工單或設計文件時不多讀。
 
 #### <a id="list-specs-detail"></a>`speclink list --specs --json --detail`
 
@@ -448,6 +450,7 @@ speclink discuss new "看板搜尋列" --field owner=alice
 | `stage`、`whyExcerpt`、`startedAt`、`readyAt` | 規則和 [`list --json --detail`](#list-detail) 的同名鍵相同，值也相同。`stage`、`whyExcerpt` 與 `readyAt` 由輸出裡的 `proposal` 與 `tasks` 全文算出，所以沒有任務清單的變更 `stage` 是 `proposed`。metadata 損壞時這三個鍵不出現 |
 | `createdBy` | metadata 記下的建立者；沒有記錄時不出現 |
 | `createdById` | 建立者的識別，規則和 `list --json --detail` 的相同 |
+| `openQuestions` | 規則和 [`list --json --detail`](#list-detail) 的同名鍵相同，值也相同，由輸出裡的 `design` 全文算出，帶不帶 `--detail` 都有。`show` 以名稱讀到的已封存變更照同一規則。正式規格沒有這個鍵。metadata 損壞時不出現。遠端專案的 CLI 用已經讀到的設計文件算出它，不另外發請求，也不必等 Server 升級 |
 | `completedTasks`、`totalTasks` | 已勾的任務數與任務總數，數法和 `list --json` 對同一個變更的數法相同。變更一定有這兩個鍵，帶不帶 `--detail` 都有，metadata 損壞時也有；沒有任務清單的變更是 0 與 0。正式規格沒有這兩個鍵。遠端專案的 CLI 用已經讀到的任務清單算出它們，不另外發請求 |
 
 ```json
@@ -463,6 +466,7 @@ speclink discuss new "看板搜尋列" --field owner=alice
   "whyExcerpt": "登入需要第二道規則，才能擋下重複送出的請求。",
   "startedAt": "2026-11-01",
   "readyAt": "2026-11-02",
+  "openQuestions": 0,
   "completedTasks": 5,
   "totalTasks": 5,
   "createdBy": "Demo <demo@example.com>",
@@ -1197,12 +1201,13 @@ POST /skills
 | `stage` | `proposed`、`in-progress` 或 `ready`，用引擎的同一條階段規則算出。metadata 壞掉時不出現 |
 | `createdById` | 建立者的識別，照 metadata 記的原樣。和 `claimedById` 一樣，宿主不要拿機密的值當識別 |
 | `readyAt` | 任務全部完成的日期，格式 `YYYY-MM-DD`；只在這個變更目前至少有一個任務、而且全部勾完時出現 |
+| `openQuestions` | 設計文件裡還沒決定的問題數；規則和 [`list --json --detail`](#list-detail) 的同名鍵相同。沒有設計文件、設計文件沒有 `## Open Questions` 段落，或 metadata 損壞時不出現。舊版 Server 不送這個欄位 |
 
 ```json
 { "name": "add-login", "summary": "", "status": "in-progress", "completedTasks": 0, "totalTasks": 2, "startedAt": "2026-10-07", "createdBy": "Demo <demo@example.com>", "createdById": "u_42", "created": "2026-10-07", "modifiedAt": "2026-10-07T03:12:45Z", "review": { "state": "inProgress" }, "verify": { "state": "none" }, "branch": "speclink/add-login", "whyExcerpt": "登入需要第二道規則。", "stage": "in-progress" }
 ```
 
-`speclink list --json` 只輸出其中的 `restaleFrom`、`metaError`、`deltaCapabilities`、`created`、`modifiedAt` 與 `fields`，不輸出 `review`、`verify`、`branch` 與 `landedCommit`。帶上 `--detail` 時，它另外輸出 `review`、`verify`、`branch`、`createdBy`、`fromDiscussions`、`whyExcerpt`、`stage`、`startedAt`、`createdById` 與 `readyAt`，用 `landedCommit` 組出 `landed`，用 `claimedBy`、`claimedById`、`claimedAt` 組出 `claimed`。見 [`speclink list --json --detail`](#list-detail)。`GET /changes` 一定帶 `summary`，空字串也照送；`list --json` 遇到空字串就不輸出 `summary`。
+`speclink list --json` 只輸出其中的 `restaleFrom`、`metaError`、`deltaCapabilities`、`created`、`modifiedAt` 與 `fields`，不輸出 `review`、`verify`、`branch` 與 `landedCommit`。帶上 `--detail` 時，它另外輸出 `review`、`verify`、`branch`、`createdBy`、`fromDiscussions`、`whyExcerpt`、`stage`、`startedAt`、`createdById`、`readyAt` 與 `openQuestions`，用 `landedCommit` 組出 `landed`，用 `claimedBy`、`claimedById`、`claimedAt` 組出 `claimed`。見 [`speclink list --json --detail`](#list-detail)。`GET /changes` 一定帶 `summary`，空字串也照送；`list --json` 遇到空字串就不輸出 `summary`。
 
 ### `GET /changes/{name}`
 

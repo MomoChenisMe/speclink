@@ -431,52 +431,54 @@ fn capabilities_in<'k>(
 // --- what the change list and one change add ---
 
 /// What the change list and one change add to the Engine's answer: the
-/// change's parsed data file, its two quality stations, and the text of the
-/// one document the caller named.
-pub struct ChangeExtras {
+/// change's parsed data file, its two quality stations, and the texts of the
+/// documents the caller named.
+pub struct ChangeExtras<const N: usize> {
     pub meta: ChangeMeta,
     pub review: StationStatus,
     pub verify: StationStatus,
-    /// The text of the document [`change_extras`] was asked for (the change
-    /// list asks for the proposal, one change for the task list); empty when
-    /// the change does not have it.
-    pub doc: String,
+    /// The texts of the documents [`change_extras`] was asked for, in the
+    /// order asked (the change list asks for the proposal and the design, one
+    /// change for the task list); empty when the change does not have one.
+    pub docs: [String; N],
 }
 
 /// The [`ChangeExtras`] of each named change, in one read: each change's
-/// data file, its two tickets and its document `doc` (a name such as
+/// data file, its two tickets and its documents `doc_names` (names such as
 /// `proposal.md`) go into the same read, so they cost no store call. A name
 /// with no data file, or one that does not parse, has no entry: the Engine
 /// already reports a broken data file, and the list must not fail on it.
-pub fn change_extras(
+pub fn change_extras<const N: usize>(
     port: &dyn StorePort,
     scope: &ScopeId,
     names: &[String],
-    doc: &str,
-) -> Result<BTreeMap<String, ChangeExtras>, DocumentsError> {
-    let named: Vec<(&String, DocKey, [Option<DocKey>; 3])> = names
+    doc_names: [&str; N],
+) -> Result<BTreeMap<String, ChangeExtras<N>>, DocumentsError> {
+    let named: Vec<(&String, DocKey, [Option<DocKey>; 2], [Option<DocKey>; N])> = names
         .iter()
         .filter_map(|name| {
-            let [review, verify] = [&REVIEW, &VERIFY].map(|st| artifact_key(name, st.doc));
-            Some((name, keys::change_meta(name).ok()?, [review, verify, artifact_key(name, doc)]))
+            let tickets = [&REVIEW, &VERIFY].map(|st| artifact_key(name, st.doc));
+            Some((name, keys::change_meta(name).ok()?, tickets, doc_names.map(|doc| artifact_key(name, doc))))
         })
         .collect();
     let wanted = named
         .iter()
-        .flat_map(|(_, meta, docs)| std::iter::once(meta.clone()).chain(docs.iter().flatten().cloned()))
+        .flat_map(|(_, meta, tickets, doc_keys)| {
+            std::iter::once(meta.clone()).chain(tickets.iter().chain(doc_keys).flatten().cloned())
+        })
         .collect();
-    let docs = read_all(port, scope, wanted)?;
+    let read = read_all(port, scope, wanted)?;
     Ok(named
         .into_iter()
-        .filter_map(|(name, key, [review, verify, doc_key])| {
-            let meta = ChangeMeta::from_text(Some(&docs.get(&key)?.content)).ok()?;
+        .filter_map(|(name, key, [review, verify], doc_keys)| {
+            let meta = ChangeMeta::from_text(Some(&read.get(&key)?.content)).ok()?;
             let status = |st: &Station, ticket: Option<DocKey>| {
-                let ticket = ticket.and_then(|key| docs.get(&key)).map(|doc| station::OpenTicket::of(st, &doc.content));
+                let ticket = ticket.and_then(|key| read.get(&key)).map(|doc| station::OpenTicket::of(st, &doc.content));
                 station::status(st, &meta, ticket)
             };
             let (review, verify) = (status(&REVIEW, review), status(&VERIFY, verify));
-            let doc = doc_key.and_then(|key| docs.get(&key)).map(|doc| doc.content.clone()).unwrap_or_default();
-            Some((name.clone(), ChangeExtras { meta, review, verify, doc }))
+            let docs = doc_keys.map(|key| key.and_then(|key| read.get(&key)).map(|doc| doc.content.clone()).unwrap_or_default());
+            Some((name.clone(), ChangeExtras { meta, review, verify, docs }))
         })
         .collect())
 }

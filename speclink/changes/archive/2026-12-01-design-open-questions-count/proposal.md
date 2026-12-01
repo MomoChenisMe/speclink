@@ -72,9 +72,12 @@
     - crates/engine/speclink-core/src/workspace/instructions.rs
     - crates/engine/speclink-core/src/lifecycle/newcmd.rs
     - crates/engine/speclink-core/src/lifecycle/listing.rs
+    - crates/engine/speclink-core/src/lifecycle/discuss.rs
+    - crates/engine/speclink-core/src/util.rs
     - crates/adapters/speclink-verbs/src/render/query.rs
     - crates/adapters/speclink-cli/src/verbs/query.rs
     - crates/adapters/speclink-cli/tests/it/show_detail.rs
+    - crates/adapters/speclink-cli/tests/it/instructions_policy.rs
     - crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs
     - crates/protocol/speclink-protocol/src/query.rs
     - crates/host/speclink-host/src/documents.rs
@@ -82,6 +85,8 @@
     - crates/host/speclink-host/src/http/wire.rs
     - crates/host/speclink-host/tests/station_wire.rs
     - crates/host/speclink-host/tests/http_door.rs
+    - crates/host/speclink-host/tests/documents.rs
+    - crates/host/speclink-host/tests/port_cost.rs
     - crates/adapters/speclink-node/__test__/host.spec.ts
     - apps/desktop/src-tauri/src/remote.rs
     - apps/desktop/src-tauri/tests/it/remote_data.rs

@@ -25,6 +25,8 @@ artifacts:
     - **Non-Goals** (optional): Scope exclusions and rejected approaches. If design.md will be created, Non-Goals belong there (in Goals/Non-Goals section) — leave this section empty or omit it. If design.md will be skipped, write Non-Goals here so rejected approaches and scope exclusions are recorded in a persistent artifact.
     - **Impact**: Affected code, APIs, dependencies, or systems.
 
+    Keep each "##" section heading in English, exactly as given: do not translate it. Write the content under the heading in the artifact language.
+
     There is no Capabilities section: no requirement changes, so no spec file is created.
 
     Keep it concise (1-2 pages). Focus on the "why" not the "how" -
@@ -53,6 +55,8 @@ artifacts:
     - **Risks / Trade-offs**: Known limitations, things that could go wrong. Format: [Risk] → Mitigation
     - **Migration Plan**: Steps to deploy, rollback strategy (if applicable)
     - **Open Questions**: Outstanding decisions or unknowns to resolve
+
+    Keep each "##" section heading in English, exactly as given: do not translate it. Write the content under the heading in the artifact language.
 
     Focus on architecture and approach, not line-by-line implementation.
     Reference the proposal for motivation and specs for requirements.

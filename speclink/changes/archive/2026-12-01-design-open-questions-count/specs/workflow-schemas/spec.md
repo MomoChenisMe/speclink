@@ -8,7 +8,7 @@
 
 這是刻意的輸出變更：變更前 `speclink instructions design` 的範本沒有 `## Open Questions`，proposal 與 design 的 instruction 沒有這句指引；變更後多出它們，其餘文字不變。人眼輸出（不帶 `--json`）SHALL 印出同一份範本與同一份 instruction；`--no-color` SHALL NOT 改變範本與 instruction 的文字。`speclink schema fork` 對兩個內建 schema 的輸出 SHALL 帶著新的範本與新的 instruction（與正典逐位元組相同的既有規則不變）。已經 fork 出去的自訂 schema SHALL NOT 被改寫。
 
-這條需求是給寫文件的人與 agent 的指引，不是寫入時的檢查：`speclink new artifact design` 與 `speclink new artifact proposal` SHALL NOT 因為文件缺少 `## Open Questions`、或二級標題不是英文而拒絕寫入；`speclink validate` 與 `speclink analyze` SHALL NOT 為此回報任何訊息。這條需求 SHALL NOT 新增子指令或旗標；`speclink instructions` 不讀 stdin，成功時 exit code 為 0、內容印到 stdout，失敗時（例如找不到變更）SHALL 維持既有的非 0 exit code 與 stderr 訊息。它只讀取，SHALL NOT 建立或修改任何檔案。
+這條需求是給寫文件的人與 agent 的指引，不是寫入時的檢查：`speclink new artifact design` 與 `speclink new artifact proposal` SHALL NOT 因為文件缺少 `## Open Questions`、或二級標題不是英文而拒絕寫入；`speclink validate` 與 `speclink analyze` SHALL NOT 為此回報任何訊息。既有的寫入檢查（設計文件要有 `## Context`，提案要有 `## Why`、`## Problem` 或 `## Summary`）SHALL 維持不變，這條需求 SHALL NOT 新增其他檢查。這條需求 SHALL NOT 新增子指令或旗標；`speclink instructions` 不讀 stdin，成功時 exit code 為 0、內容印到 stdout，失敗時（例如找不到變更）SHALL 維持既有的非 0 exit code 與 stderr 訊息。它只讀取，SHALL NOT 建立或修改任何檔案。
 
 #### Scenario: spec-driven 的設計範本以 Open Questions 結尾
 
@@ -47,7 +47,7 @@
 
 #### Scenario: 寫入不檢查標題與段落
 
-- **WHEN** 以 `speclink new artifact design --change demo --stdin` 寫入一份沒有 `## Open Questions`、而且把 `## Context` 寫成「## 背景」的設計文件，再執行 `speclink validate demo`
+- **WHEN** 以 `speclink new artifact design --change demo --stdin` 寫入一份有 `## Context`、沒有 `## Open Questions`、而且把 `## Decisions` 寫成「## 決策」的設計文件，再執行 `speclink validate demo`
 - **THEN** 寫入的 exit code 為 0；`validate` 的輸出沒有任何一條訊息提到 Open Questions 或標題的語言
 
 #### Scenario: 找不到變更時照既有方式失敗

@@ -265,3 +265,31 @@ fn remote_show_detail_offline_fails_as_show_does() {
     assert_eq!(stderr_of(&detailed), stderr_of(&plain));
     assert!(detailed.stdout.is_empty(), "{}", stdout_of(&detailed));
 }
+
+/// verb-contract「show 與清單的詳細輸出帶待決問題數」Scenario「輸出不隨語言改變」.
+#[test]
+fn show_json_gives_the_same_open_questions_under_every_locale() {
+    let design = "## Context\n\n背景。\n\n## Open Questions\n\n- 匯出要不要分頁？\n- 權限跟誰走？\n";
+    let outputs: Vec<String> = [Some("tw"), Some("ja"), Some("en"), None]
+        .into_iter()
+        .map(|locale| {
+            let config = locale.map(|locale| format!("schema: spec-driven\nlocale: {locale}\n"));
+            let mut docs = vec![
+                ("changes/add-demo/.meta.yaml", "schema: spec-driven\ncreated: 2026-11-01\n"),
+                ("changes/add-demo/proposal.md", "## Why\n\nA reason.\n"),
+                ("changes/add-demo/design.md", design),
+            ];
+            if let Some(config) = &config {
+                docs.push(("config.yaml", config));
+            }
+            let p = TempProject::local(&format!("show-open-questions-{}", locale.unwrap_or("unset")), &docs);
+            let out = p.run(&["show", "add-demo", "--json"]);
+            assert!(out.status.success(), "locale {locale:?}: {}", stderr_of(&out));
+            stdout_of(&out)
+        })
+        .collect();
+    assert!(outputs[0].contains("\"openQuestions\": 2"), "{}", outputs[0]);
+    for output in &outputs[1..] {
+        assert_eq!(output, &outputs[0], "the output does not follow the locale");
+    }
+}

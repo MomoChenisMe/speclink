@@ -543,6 +543,13 @@ pub struct ChangeSummary {
     /// report them: a client leaves the keys out and makes up no value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ready_at: Option<String>,
+    /// How many questions the change's design leaves open, by the Engine's
+    /// rule (the `openQuestions` of `list --json --detail`). Absent when the
+    /// change has no design, its design has no Open Questions section, or
+    /// its data file does not parse; absent from a server that does not
+    /// report it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_questions: Option<usize>,
 }
 
 /// `GET /changes/{name}` response — the fs `StatusReport` shape plus the
@@ -1469,6 +1476,20 @@ mod tests {
             legacy_json.get("deltaCapabilities").is_none(),
             "empty list is omitted: {legacy_json}"
         );
+    }
+
+    #[test]
+    fn change_summary_open_questions_are_optional_and_camel_case() {
+        // spec client-protocol Scenario「新欄位序列化與舊回應相容」。
+        let legacy: ChangeSummary = serde_json::from_str(r#"{"name":"demo"}"#).unwrap();
+        assert_eq!(legacy.open_questions, None, "an old response without the key parses as absent");
+        let two = ChangeSummary { open_questions: Some(2), ..legacy.clone() };
+        let json = serde_json::to_value(&two).unwrap();
+        assert_eq!(json["openQuestions"], 2, "{json}");
+        assert!(json.get("open_questions").is_none(), "no snake_case key: {json}");
+        assert_eq!(serde_json::from_value::<ChangeSummary>(json).unwrap(), two);
+        let none = serde_json::to_value(&legacy).unwrap();
+        assert!(none.get("openQuestions").is_none(), "absent is not serialized: {none}");
     }
 
     #[test]

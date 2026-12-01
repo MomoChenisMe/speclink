@@ -401,3 +401,23 @@ fn both_builtin_schemas_hand_the_short_title_shape_to_the_tasks_payload() {
         assert!(template.contains(PLACEHOLDER), "{schema}: {template}");
     }
 }
+
+// workflow-schemas「設計範本含 Open Questions 段落，提案與設計的說明寫明二級標題不翻譯」
+// Scenario「人眼輸出帶同一份範本」與「找不到變更時照既有方式失敗」.
+#[test]
+fn human_design_instructions_carry_the_open_questions_template_and_the_heading_rule() {
+    const NOTE: &str = "<!-- One \"- \" list item per question that is still open. When no question is open, write one sentence, not a list item. -->";
+    const HEADING_RULE: &str = "Keep each \"##\" section heading in English, exactly as given: do not translate it. Write the content under the heading in the artifact language.";
+    let p = TempProject::new("design-human", "tools:\n  - claude\n", "locale: tw\n");
+    let out = p.run(&["instructions", "design", "--change", "demo-change", "--no-color"], &[]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let human = String::from_utf8_lossy(&out.stdout);
+    assert!(!human.contains('\u{1b}'), "--no-color prints no color codes");
+    assert!(human.contains(&format!("\n## Open Questions\n\n{NOTE}\n")), "{human}");
+    assert_eq!(human.matches(HEADING_RULE).count(), 1, "{human}");
+
+    let out = p.run(&["instructions", "design", "--change", "no-such-change", "--no-color"], &[]);
+    assert!(!out.status.success(), "a missing change fails");
+    assert!(out.stdout.is_empty(), "no payload: {}", String::from_utf8_lossy(&out.stdout));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Change 'no-such-change' not found"));
+}

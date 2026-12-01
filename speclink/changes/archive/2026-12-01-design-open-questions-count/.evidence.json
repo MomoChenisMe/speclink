@@ -1,0 +1,250 @@
+{
+  "version": 2,
+  "change": "design-open-questions-count",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 範本與說明的失敗測試：在 crates/engine/speclink-core/src/workspace/schema.rs 為需求「設計範本含 Open Questions 段落，提案與設計的說明寫明二級標題不翻譯」寫測試，斷言兩個內建 schema 的設計範本的二級標題依序是 Context、Goals / Non-Goals、Decisions、Implementation Contract、Risks / Trade-offs、Open Questions，最後一段底下只有設計文件決策「範本與說明的文字是內建 schema 資產的固定文字」寫的那一行 HTML 註解；兩個內建 schema 的 proposal 與 design 的 instruction 都含那一句指引；specs 與 tasks 的 instruction 不含它。驗證：`cargo test -p speclink-core schema` 的新測試失敗，失敗的原因是範本沒有這一段、instruction 沒有這一句",
+      "files": [
+        "crates/engine/speclink-core/src/workspace/schema.rs"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 範本與說明的文字：設計範本以 `## Open Questions` 與那一行註解結尾，兩個內建 schema 的 proposal 與 design 的 instruction 在段落清單之後各多那一句指引，design instruction 既有的 Open Questions 那一行保留；`speclink instructions design` 的人眼輸出與 `--json` 都帶新的範本，`speclink schema fork` 的輸出跟著變（crates/engine/speclink-core/assets/schema/spec-driven/design.template.md、crates/engine/speclink-core/assets/schema/spec-driven/fork.schema.yaml、crates/engine/speclink-core/assets/schema/no-spec-change/fork.schema.yaml）。驗證：`cargo test -p speclink-core` 通過，其中 `cargo test -p speclink-core --test it render_golden::` 通過或已同批刻意更新 golden，差異只有新的段落與新的那一句；`cargo test -p speclink-verbs` 通過；`cargo run -p speclink-cli -- instructions design --change design-open-questions-count --json` 的 `template` 以 `## Open Questions` 結尾",
+      "files": [
+        "crates/engine/speclink-core/assets/schema/no-spec-change/fork.schema.yaml",
+        "crates/engine/speclink-core/assets/schema/spec-driven/design.template.md",
+        "crates/engine/speclink-core/assets/schema/spec-driven/fork.schema.yaml"
+      ]
+    },
+    {
+      "task_id": "3",
+      "task_desc": "1.3 說明不隨語言與寫入不檢查：`locale` 是 `tw`、`ja`、`en` 與未設定時，design 的 `template` 與那一句指引逐字相同（crates/engine/speclink-core/src/workspace/instructions.rs 的測試區塊）；寫入一份有 `## Context`、沒有 `## Open Questions`、把 `## Decisions` 寫成「## 決策」的設計文件時寫入成功，validate 與 analyze 的結果沒有任何一條提到 Open Questions 或標題的語言（crates/engine/speclink-core/src/lifecycle/newcmd.rs 的測試區塊，寫入的內容檢查在這個檔）。驗證：新增的測試通過，`cargo test -p speclink-core instructions` 與 `cargo test -p speclink-core newcmd` 通過",
+      "files": [
+        "crates/engine/speclink-core/src/lifecycle/newcmd.rs",
+        "crates/engine/speclink-core/src/workspace/instructions.rs"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "2.1 計數規則的失敗測試：在 crates/engine/speclink-core/src/lifecycle/listing.rs 為 `open_question_count` 寫測試，涵蓋規格差異 verb-contract「依結構計數」那張表的九列，加上沒有段落回 None、只算第一個段落、標題寫成「## 待決問題」回 None、標題行尾有空白照樣認得、CRLF 換行的文件與 LF 的結果相同。驗證：`cargo test -p speclink-core listing` 的新測試失敗（函式還不存在時先以編譯錯誤確認，再補上回傳 None 的空殼讓測試以斷言失敗）",
+      "files": [
+        "crates/engine/speclink-core/src/lifecycle/listing.rs"
+      ]
+    },
+    {
+      "task_id": "7",
+      "task_desc": "3.1 清單與 show 的失敗測試：為需求「show 與清單的詳細輸出帶待決問題數」寫測試。清單（crates/engine/speclink-core/src/lifecycle/listing.rs）斷言帶 detail 時有整數的 `openQuestions`、不帶 detail 時鍵不出現而且輸出和加入之前逐位元相同、metadata 損壞時鍵不出現、沒有設計文件與沒有段落時鍵不出現、鍵是 camelCase。show（crates/adapters/speclink-verbs/src/render/query.rs）斷言進行中的變更與已封存的變更有這個鍵、不限 `--detail`、metadata 讀不成時不出現、正式規格的輸出逐位元不變、人眼輸出逐位元不變。驗證：`cargo test -p speclink-core listing` 與 `cargo test -p speclink-verbs` 的新測試失敗",
+      "files": [
+        "crates/adapters/speclink-verbs/src/render/query.rs"
+      ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "3.2 清單的詳細輸出帶問題數：照設計文件決策「清單的詳細輸出在 detail 時才讀設計文件」，清單項目多一個選填的 `openQuestions`，只在 detail 而且 metadata 讀得出來時讀設計文件，設計文件併進 detail 既有的那一次批次預讀（crates/engine/speclink-core/src/lifecycle/listing.rs，以及手寫清單項目字面值的 crates/adapters/speclink-verbs/src/render/query.rs 與 crates/adapters/speclink-cli/src/verbs/query.rs）。驗證：`cargo test -p speclink-core listing` 通過；`cargo test -p speclink-core` 裡計算預讀次數的既有測試仍通過",
+      "files": [
+        "crates/adapters/speclink-cli/src/verbs/query.rs"
+      ]
+    },
+    {
+      "task_id": "10",
+      "task_desc": "4.1 協定與 HTTP 入口的失敗測試：為需求「變更清單的回應帶待決問題數」寫測試。協定（crates/protocol/speclink-protocol/src/query.rs）斷言有值時 JSON 含 `openQuestions`、沒有 snake_case 的鍵、沒有值時鍵不出現、沒有這個鍵的舊回應解析成功。HTTP 入口（crates/host/speclink-host/tests/http_door.rs）斷言變更清單的回應裡有 2 個清單項目的變更是 2、只寫一句「無。」的是 0、沒有設計文件的沒有這個鍵，而且對儲存的讀取呼叫次數和加入之前相同。驗證：`cargo test -p speclink-protocol` 與 `cargo test -p speclink-host --test http_door` 的新測試失敗",
+      "files": [
+        "crates/host/speclink-host/tests/http_door.rs",
+        "crates/protocol/speclink-protocol/src/query.rs"
+      ]
+    },
+    {
+      "task_id": "11",
+      "task_desc": "4.2 變更清單的回應帶問題數：照設計文件決策「變更清單的回應在既有的批次讀取裡帶設計文件」，協定的變更清單項目多選填的 `openQuestions`；HTTP 入口的變更清單路由在既有的那一次批次讀取裡多帶各變更的設計文件，用引擎的同一個計數函式算出值；單一變更的路由不多讀設計文件；手寫這個型別字面值的地方補上新欄位，Desktop 的畫面資料不變（crates/protocol/speclink-protocol/src/query.rs、crates/host/speclink-host/src/documents.rs、crates/host/speclink-host/src/http/routes.rs、crates/host/speclink-host/src/http/wire.rs、crates/host/speclink-host/tests/station_wire.rs、apps/desktop/src-tauri/src/remote.rs、apps/desktop/src-tauri/tests/it/remote_data.rs）。驗證：`cargo test -p speclink-protocol`、`cargo test -p speclink-host` 通過；`cargo test -p speclink-desktop --test it remote_data` 通過",
+      "files": [
+        "apps/desktop/src-tauri/src/remote.rs",
+        "apps/desktop/src-tauri/tests/it/remote_data.rs",
+        "crates/host/speclink-host/src/documents.rs",
+        "crates/host/speclink-host/src/http/routes.rs",
+        "crates/host/speclink-host/src/http/wire.rs",
+        "crates/host/speclink-host/tests/documents.rs",
+        "crates/host/speclink-host/tests/port_cost.rs",
+        "crates/host/speclink-host/tests/station_wire.rs"
+      ]
+    },
+    {
+      "task_id": "12",
+      "task_desc": "4.3 連到遠端的清單帶回問題數：連到遠端的 CLI 把回應的 `openQuestions` 帶回清單項目，條件和其他詳細鍵相同（帶 `--detail` 而且 Server 沒有回報 metadata 損壞），連到不送這個欄位的 Server 時鍵不出現、指令不失敗（crates/adapters/speclink-cli/src/verbs/query.rs）。驗證：crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs 新增「本機與連到遠端對同一份資料的 `list --json --detail` 與 `show --json` 都帶相同的 `openQuestions`」與「回應沒有這個欄位時清單的鍵不出現、show 照樣算出值」兩條測試，`cargo build -p speclink-cli` 之後 `cargo test -p speclink-cli --test it remote_verb_parity` 通過",
+      "files": [
+        "crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs"
+      ]
+    },
+    {
+      "task_id": "13",
+      "task_desc": "4.4 內嵌的對照測試：crates/adapters/speclink-node/__test__/host.spec.ts 新增一條測試，寫入一份有 2 個待決問題的設計文件之後，`host.dispatch(['list', '--json', '--detail'])` 的那一筆與 `host.dispatch(['show', <變更>, '--json'])` 的 `openQuestions` 都是數字 2；沒有設計文件的變更沒有這個鍵。驗證：`npm --prefix crates/adapters/speclink-node run build` 之後 `npm --prefix crates/adapters/speclink-node test` 通過",
+      "files": [
+        "crates/adapters/speclink-node/__test__/host.spec.ts"
+      ]
+    },
+    {
+      "task_id": "14",
+      "task_desc": "5.1 動詞參考文件同步：照需求「文件說明待決問題數，以及文件的歷史由宿主保存」與設計文件決策「文件只補兩處」，docs/verb-contract.md 與 docs/verb-contract.zh-TW.md 在 `list --json --detail` 的欄位表加一列 `openQuestions`、範例 JSON 加這個鍵、`show` 一節加一句、舊版 Server 那一條列出這個鍵；搜尋 `whyExcerpt` 在兩份文件裡出現的每一處（含 `GET /changes` 的欄位表），逐一判斷要不要補 `openQuestions`，已封存清單的段落不補。驗證：兩版逐點對照需求內文都找得到對應的句子；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過",
+      "files": [
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md"
+      ]
+    },
+    {
+      "task_id": "15",
+      "task_desc": "5.2 SDK 文件同步：docs/sdk-node.md 與 docs/sdk-node.zh-TW.md 在「Record the last write in your `commit` function」那一項之後加一項，說明要回答「誰在什麼時候改了哪份文件、改了什麼」時在同一個提交函式、同一次交易裡存每一版的內容、`actor`、`command` 與時間，引擎不提供文件的歷史、也不回報規格差異被誰改過。驗證：兩版都有這一項而且結構對等；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過",
+      "files": [
+        "docs/sdk-node.md",
+        "docs/sdk-node.zh-TW.md"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01M8QTB1HSJPEXY3Y5HYTQTWVE",
+      "taskDesc": "1.1 範本與說明的失敗測試：在 crates/engine/speclink-core/src/workspace/schema.rs 為需求「設計範本含 Open Questions 段落，提案與設計的說明寫明二級標題不翻譯」寫測試，斷言兩個內建 schema 的設計範本的二級標題依序是 Context、Goals / Non-Goals、Decisions、Implementation Contract、Risks / Trade-offs、Open Questions，最後一段底下只有設計文件決策「範本與說明的文字是內建 schema 資產的固定文字」寫的那一行 HTML 註解；兩個內建 schema 的 proposal 與 design 的 instruction 都含那一句指引；specs 與 tasks 的 instruction 不含它。驗證：`cargo test -p speclink-core schema` 的新測試失敗，失敗的原因是範本沒有這一段、instruction 沒有這一句",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e0689bfc5a2c65800ed07d122c7903145a030da0",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/workspace/schema.rs"
+      ],
+      "recordedAt": "2026-12-01T04:00:43Z"
+    },
+    {
+      "taskId": "tsk_01M8QTB1HSAB9H109TAEJY3ZZK",
+      "taskDesc": "1.2 範本與說明的文字：設計範本以 `## Open Questions` 與那一行註解結尾，兩個內建 schema 的 proposal 與 design 的 instruction 在段落清單之後各多那一句指引，design instruction 既有的 Open Questions 那一行保留；`speclink instructions design` 的人眼輸出與 `--json` 都帶新的範本，`speclink schema fork` 的輸出跟著變（crates/engine/speclink-core/assets/schema/spec-driven/design.template.md、crates/engine/speclink-core/assets/schema/spec-driven/fork.schema.yaml、crates/engine/speclink-core/assets/schema/no-spec-change/fork.schema.yaml）。驗證：`cargo test -p speclink-core` 通過，其中 `cargo test -p speclink-core --test it render_golden::` 通過或已同批刻意更新 golden，差異只有新的段落與新的那一句；`cargo test -p speclink-verbs` 通過；`cargo run -p speclink-cli -- instructions design --change design-open-questions-count --json` 的 `template` 以 `## Open Questions` 結尾",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e0689bfc5a2c65800ed07d122c7903145a030da0",
+      "touchedFiles": [
+        "crates/engine/speclink-core/assets/schema/no-spec-change/fork.schema.yaml",
+        "crates/engine/speclink-core/assets/schema/spec-driven/design.template.md",
+        "crates/engine/speclink-core/assets/schema/spec-driven/fork.schema.yaml"
+      ],
+      "recordedAt": "2026-12-01T04:01:40Z"
+    },
+    {
+      "taskId": "tsk_01M8QTC3AWG2Z527RK1NEDTNJ1",
+      "taskDesc": "1.3 說明不隨語言與寫入不檢查：`locale` 是 `tw`、`ja`、`en` 與未設定時，design 的 `template` 與那一句指引逐字相同（crates/engine/speclink-core/src/workspace/instructions.rs 的測試區塊）；寫入一份有 `## Context`、沒有 `## Open Questions`、把 `## Decisions` 寫成「## 決策」的設計文件時寫入成功，validate 與 analyze 的結果沒有任何一條提到 Open Questions 或標題的語言（crates/engine/speclink-core/src/lifecycle/newcmd.rs 的測試區塊，寫入的內容檢查在這個檔）。驗證：新增的測試通過，`cargo test -p speclink-core instructions` 與 `cargo test -p speclink-core newcmd` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e0689bfc5a2c65800ed07d122c7903145a030da0",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/lifecycle/newcmd.rs",
+        "crates/engine/speclink-core/src/workspace/instructions.rs"
+      ],
+      "recordedAt": "2026-12-01T04:08:25Z"
+    },
+    {
+      "taskId": "tsk_01M8QTB1HSDYAHW5V1A1023QZB",
+      "taskDesc": "2.1 計數規則的失敗測試：在 crates/engine/speclink-core/src/lifecycle/listing.rs 為 `open_question_count` 寫測試，涵蓋規格差異 verb-contract「依結構計數」那張表的九列，加上沒有段落回 None、只算第一個段落、標題寫成「## 待決問題」回 None、標題行尾有空白照樣認得、CRLF 換行的文件與 LF 的結果相同。驗證：`cargo test -p speclink-core listing` 的新測試失敗（函式還不存在時先以編譯錯誤確認，再補上回傳 None 的空殼讓測試以斷言失敗）",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e0689bfc5a2c65800ed07d122c7903145a030da0",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/lifecycle/listing.rs"
+      ],
+      "recordedAt": "2026-12-01T04:09:19Z"
+    },
+    {
+      "taskId": "tsk_01M8QTB1HSWPM0V7TJ52HJ0XSB",
+      "taskDesc": "3.1 清單與 show 的失敗測試：為需求「show 與清單的詳細輸出帶待決問題數」寫測試。清單（crates/engine/speclink-core/src/lifecycle/listing.rs）斷言帶 detail 時有整數的 `openQuestions`、不帶 detail 時鍵不出現而且輸出和加入之前逐位元相同、metadata 損壞時鍵不出現、沒有設計文件與沒有段落時鍵不出現、鍵是 camelCase。show（crates/adapters/speclink-verbs/src/render/query.rs）斷言進行中的變更與已封存的變更有這個鍵、不限 `--detail`、metadata 讀不成時不出現、正式規格的輸出逐位元不變、人眼輸出逐位元不變。驗證：`cargo test -p speclink-core listing` 與 `cargo test -p speclink-verbs` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e0689bfc5a2c65800ed07d122c7903145a030da0",
+      "touchedFiles": [
+        "crates/adapters/speclink-verbs/src/render/query.rs"
+      ],
+      "recordedAt": "2026-12-01T04:13:45Z"
+    },
+    {
+      "taskId": "tsk_01M8QTB1HSETF3ZRZ9Z919Z2Y4",
+      "taskDesc": "3.2 清單的詳細輸出帶問題數：照設計文件決策「清單的詳細輸出在 detail 時才讀設計文件」，清單項目多一個選填的 `openQuestions`，只在 detail 而且 metadata 讀得出來時讀設計文件，設計文件併進 detail 既有的那一次批次預讀（crates/engine/speclink-core/src/lifecycle/listing.rs，以及手寫清單項目字面值的 crates/adapters/speclink-verbs/src/render/query.rs 與 crates/adapters/speclink-cli/src/verbs/query.rs）。驗證：`cargo test -p speclink-core listing` 通過；`cargo test -p speclink-core` 裡計算預讀次數的既有測試仍通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e0689bfc5a2c65800ed07d122c7903145a030da0",
+      "touchedFiles": [
+        "crates/adapters/speclink-cli/src/verbs/query.rs"
+      ],
+      "recordedAt": "2026-12-01T04:14:28Z"
+    },
+    {
+      "taskId": "tsk_01M8QTB1HS53BBNN0A70QDH881",
+      "taskDesc": "4.1 協定與 HTTP 入口的失敗測試：為需求「變更清單的回應帶待決問題數」寫測試。協定（crates/protocol/speclink-protocol/src/query.rs）斷言有值時 JSON 含 `openQuestions`、沒有 snake_case 的鍵、沒有值時鍵不出現、沒有這個鍵的舊回應解析成功。HTTP 入口（crates/host/speclink-host/tests/http_door.rs）斷言變更清單的回應裡有 2 個清單項目的變更是 2、只寫一句「無。」的是 0、沒有設計文件的沒有這個鍵，而且對儲存的讀取呼叫次數和加入之前相同。驗證：`cargo test -p speclink-protocol` 與 `cargo test -p speclink-host --test http_door` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e0689bfc5a2c65800ed07d122c7903145a030da0",
+      "touchedFiles": [
+        "crates/host/speclink-host/tests/http_door.rs",
+        "crates/protocol/speclink-protocol/src/query.rs"
+      ],
+      "recordedAt": "2026-12-01T04:15:45Z"
+    },
+    {
+      "taskId": "tsk_01M8QTB1HSMHVW7WKR0FFS03JX",
+      "taskDesc": "4.2 變更清單的回應帶問題數：照設計文件決策「變更清單的回應在既有的批次讀取裡帶設計文件」，協定的變更清單項目多選填的 `openQuestions`；HTTP 入口的變更清單路由在既有的那一次批次讀取裡多帶各變更的設計文件，用引擎的同一個計數函式算出值；單一變更的路由不多讀設計文件；手寫這個型別字面值的地方補上新欄位，Desktop 的畫面資料不變（crates/protocol/speclink-protocol/src/query.rs、crates/host/speclink-host/src/documents.rs、crates/host/speclink-host/src/http/routes.rs、crates/host/speclink-host/src/http/wire.rs、crates/host/speclink-host/tests/station_wire.rs、apps/desktop/src-tauri/src/remote.rs、apps/desktop/src-tauri/tests/it/remote_data.rs）。驗證：`cargo test -p speclink-protocol`、`cargo test -p speclink-host` 通過；`cargo test -p speclink-desktop --test it remote_data` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e0689bfc5a2c65800ed07d122c7903145a030da0",
+      "touchedFiles": [
+        "apps/desktop/src-tauri/src/remote.rs",
+        "apps/desktop/src-tauri/tests/it/remote_data.rs",
+        "crates/host/speclink-host/src/documents.rs",
+        "crates/host/speclink-host/src/http/routes.rs",
+        "crates/host/speclink-host/src/http/wire.rs",
+        "crates/host/speclink-host/tests/documents.rs",
+        "crates/host/speclink-host/tests/port_cost.rs",
+        "crates/host/speclink-host/tests/station_wire.rs"
+      ],
+      "recordedAt": "2026-12-01T04:19:33Z"
+    },
+    {
+      "taskId": "tsk_01M8QTB1HSXZFNMFGWWEZE6XCQ",
+      "taskDesc": "4.3 連到遠端的清單帶回問題數：連到遠端的 CLI 把回應的 `openQuestions` 帶回清單項目，條件和其他詳細鍵相同（帶 `--detail` 而且 Server 沒有回報 metadata 損壞），連到不送這個欄位的 Server 時鍵不出現、指令不失敗（crates/adapters/speclink-cli/src/verbs/query.rs）。驗證：crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs 新增「本機與連到遠端對同一份資料的 `list --json --detail` 與 `show --json` 都帶相同的 `openQuestions`」與「回應沒有這個欄位時清單的鍵不出現、show 照樣算出值」兩條測試，`cargo build -p speclink-cli` 之後 `cargo test -p speclink-cli --test it remote_verb_parity` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e0689bfc5a2c65800ed07d122c7903145a030da0",
+      "touchedFiles": [
+        "crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs"
+      ],
+      "recordedAt": "2026-12-01T04:20:39Z"
+    },
+    {
+      "taskId": "tsk_01M8QTB1HS4SS5C9BW51YNH9ED",
+      "taskDesc": "4.4 內嵌的對照測試：crates/adapters/speclink-node/__test__/host.spec.ts 新增一條測試，寫入一份有 2 個待決問題的設計文件之後，`host.dispatch(['list', '--json', '--detail'])` 的那一筆與 `host.dispatch(['show', <變更>, '--json'])` 的 `openQuestions` 都是數字 2；沒有設計文件的變更沒有這個鍵。驗證：`npm --prefix crates/adapters/speclink-node run build` 之後 `npm --prefix crates/adapters/speclink-node test` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e0689bfc5a2c65800ed07d122c7903145a030da0",
+      "touchedFiles": [
+        "crates/adapters/speclink-node/__test__/host.spec.ts"
+      ],
+      "recordedAt": "2026-12-01T04:21:12Z"
+    },
+    {
+      "taskId": "tsk_01M8QTB1HSNJTYJKCM2KTQYBDP",
+      "taskDesc": "5.1 動詞參考文件同步：照需求「文件說明待決問題數，以及文件的歷史由宿主保存」與設計文件決策「文件只補兩處」，docs/verb-contract.md 與 docs/verb-contract.zh-TW.md 在 `list --json --detail` 的欄位表加一列 `openQuestions`、範例 JSON 加這個鍵、`show` 一節加一句、舊版 Server 那一條列出這個鍵；搜尋 `whyExcerpt` 在兩份文件裡出現的每一處（含 `GET /changes` 的欄位表），逐一判斷要不要補 `openQuestions`，已封存清單的段落不補。驗證：兩版逐點對照需求內文都找得到對應的句子；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e0689bfc5a2c65800ed07d122c7903145a030da0",
+      "touchedFiles": [
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md"
+      ],
+      "recordedAt": "2026-12-01T04:22:31Z"
+    },
+    {
+      "taskId": "tsk_01M8QTB1HSKDTY1DSZTPGK25VN",
+      "taskDesc": "5.2 SDK 文件同步：docs/sdk-node.md 與 docs/sdk-node.zh-TW.md 在「Record the last write in your `commit` function」那一項之後加一項，說明要回答「誰在什麼時候改了哪份文件、改了什麼」時在同一個提交函式、同一次交易裡存每一版的內容、`actor`、`command` 與時間，引擎不提供文件的歷史、也不回報規格差異被誰改過。驗證：兩版都有這一項而且結構對等；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e0689bfc5a2c65800ed07d122c7903145a030da0",
+      "touchedFiles": [
+        "docs/sdk-node.md",
+        "docs/sdk-node.zh-TW.md"
+      ],
+      "recordedAt": "2026-12-01T04:22:59Z"
+    }
+  ]
+}

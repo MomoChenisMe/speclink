@@ -88,6 +88,7 @@ fn stage_summary(started_at: Option<&str>, completed: usize, total: usize, stage
         stage: stage.map(str::to_string),
         created_by_id: None,
         ready_at: None,
+        open_questions: None,
     }
 }
 

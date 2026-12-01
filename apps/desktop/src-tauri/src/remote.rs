@@ -2401,6 +2401,7 @@ mod board_order_tests {
             stage: None,
             created_by_id: None,
             ready_at: None,
+            open_questions: None,
         }
     }
 
@@ -2413,6 +2414,24 @@ mod board_order_tests {
         for key in ["reviewStatus", "verifyStatus", "review", "verify"] {
             assert!(payload["changes"][0].get(key).is_none(), "{key}: {payload}");
         }
+    }
+
+    #[test]
+    fn the_open_questions_of_a_server_change_nothing_the_board_reads() {
+        // spec client-protocol Scenario「桌面 app 的看板不變」：欄位、排程與關卡標示都不讀
+        // openQuestions。清單項和不提供這個欄位的 Server 只差這一個鍵，畫面沒有讀它。
+        let listed = |open_questions| {
+            let mut summary = change("demo", 1, 2);
+            summary.open_questions = open_questions;
+            let stage = super::change_stage(&summary);
+            let list = super::merge_plan(vec![summary], &BoardOrderDoc::default(), Err(super::unavailable("no plan".into())));
+            (stage, serde_json::to_value(&list).unwrap())
+        };
+        let (old_stage, old) = listed(None);
+        let (new_stage, mut new) = listed(Some(2));
+        assert_eq!(new_stage, old_stage);
+        assert_eq!(new["changes"][0].as_object_mut().unwrap().remove("openQuestions"), Some(serde_json::json!(2)));
+        assert_eq!(new, old);
     }
 
     #[test]

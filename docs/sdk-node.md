@@ -316,6 +316,7 @@ An admin page can show a summary of each scope: how many documents it holds, who
 
 - **Count by key prefix in your own store.** The key table above is the contract for the prefixes. One query of your database can count many scopes.
 - **Record the last write in your `commit` function.** Write the `actor` and the `at` of the commit to your own table, in the same transaction as the writes.
+- **Keep each version in your `commit` function to know who changed what.** To answer "who changed which document, when, and what changed", store the content of each version with the `actor`, the `command`, and the `at` of the commit, in the same `commit` function and the same transaction as the writes. The engine keeps no history of a document, and it does not report who changed a delta spec.
 - **`list --json` goes through `beforeCommand`**, as each verb does. It returns each active change with its `status`. With `--detail`, it also returns the records of each change: see [For an Agent tool](#agent-tool).
 
 ## <a id="conformance"></a>Check your implementation with the conformance tests

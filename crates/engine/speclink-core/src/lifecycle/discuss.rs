@@ -306,8 +306,7 @@ const PRE_SCAFFOLD_ROUND_PREFIX: &str = "## Round ";
 /// 結構——跳脫、計數與區段解析一致跳過。簡化：不比對圍欄長度與縮排細則，
 /// 討論記錄引用版面的用途以此為足。
 fn is_fence_line(line: &str) -> bool {
-    let t = line.trim_start();
-    t.starts_with("```") || t.starts_with("~~~")
+    crate::util::fence_marker(line.trim_start()).is_some()
 }
 
 /// 合法輪標題形狀（scaffold 版面）：`### Round <編號> — <mode> (<日期>)`，

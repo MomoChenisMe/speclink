@@ -104,6 +104,8 @@ fn to_list_change_json(c: &protocol_query::ChangeSummary, detail: bool) -> ListC
         // The ready date shows by the counts this response gives, as in fs mode.
         ready_at: recorded
             .and_then(|c| core::model::shown_ready_at(c.ready_at.as_deref(), c.completed_tasks, c.total_tasks)),
+        // An older server sends no count: the key stays out.
+        open_questions: recorded.and_then(|c| c.open_questions),
         // remote 恆缺席：worktree 是本機主 checkout 的觀察面，
         // server 端沒有這回事（spec scenario remote list 恆無 worktree 欄位）。
         worktree: None,

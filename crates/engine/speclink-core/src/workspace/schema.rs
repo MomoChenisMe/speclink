@@ -973,4 +973,44 @@ artifacts:
             "需求名那一句逐字不變"
         );
     }
+
+    /// 設計範本以 Open Questions 結尾，底下只有一行註解；proposal 與 design 的 instruction
+    /// 寫明二級標題不翻譯，specs 與 tasks 的不寫。兩個內建 schema 都一樣。
+    #[test]
+    fn design_template_ends_with_open_questions_and_headings_stay_english() {
+        const HEADING_RULE: &str = "Keep each \"##\" section heading in English, exactly as given: do not translate it. Write the content under the heading in the artifact language.";
+        const OPEN_QUESTIONS_NOTE: &str = "<!-- One \"- \" list item per question that is still open. When no question is open, write one sentence, not a list item. -->";
+        for name in builtin_names() {
+            let s = builtin(name).expect("登記表內的名稱可解析");
+            let template = s.artifact("design").and_then(|a| a.template.clone()).expect("design 帶 template");
+            let headings: Vec<&str> = template.lines().filter(|l| l.starts_with("## ")).collect();
+            assert_eq!(
+                headings,
+                [
+                    "## Context",
+                    "## Goals / Non-Goals",
+                    "## Decisions",
+                    "## Implementation Contract",
+                    "## Risks / Trade-offs",
+                    "## Open Questions",
+                ],
+                "{name}: 設計範本的二級標題順序"
+            );
+            let (_, last) = template.split_once("## Open Questions").expect("有 Open Questions 段落");
+            let body: Vec<&str> = last.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+            assert_eq!(body, [OPEN_QUESTIONS_NOTE], "{name}: Open Questions 底下只有那一行註解");
+
+            let instruction = |id: &str| s.artifact(id).and_then(|a| a.instruction.clone()).unwrap_or_default();
+            for id in ["proposal", "design"] {
+                assert!(instruction(id).contains(HEADING_RULE), "{name}: {id} instruction 須含標題不翻譯的指引");
+            }
+            for id in ["specs", "tasks"] {
+                assert!(!instruction(id).contains(HEADING_RULE), "{name}: {id} instruction 不得含這句指引");
+            }
+            assert!(
+                instruction("design").contains("- **Open Questions**: Outstanding decisions or unknowns to resolve"),
+                "{name}: design instruction 既有的 Open Questions 那一行保留"
+            );
+        }
+    }
 }

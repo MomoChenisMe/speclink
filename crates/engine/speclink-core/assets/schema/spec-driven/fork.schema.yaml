@@ -18,6 +18,8 @@ artifacts:
       - **Modified Capabilities**: List existing capabilities whose REQUIREMENTS are changing. Only include if spec-level behavior changes (not just implementation details). Each needs a delta spec file. Check `speclink/specs/` for existing spec names. Leave empty if no requirement changes.
     - **Impact**: Affected code, APIs, dependencies, or systems.
 
+    Keep each "##" section heading in English, exactly as given: do not translate it. Write the content under the heading in the artifact language.
+
     IMPORTANT: The Capabilities section is critical. It creates the contract between
     proposal and specs phases. Research existing specs before filling this in.
     Each capability listed here will need a corresponding spec file.
@@ -171,6 +173,8 @@ artifacts:
     - **Risks / Trade-offs**: Known limitations, things that could go wrong. Format: [Risk] → Mitigation
     - **Migration Plan**: Steps to deploy, rollback strategy (if applicable)
     - **Open Questions**: Outstanding decisions or unknowns to resolve
+
+    Keep each "##" section heading in English, exactly as given: do not translate it. Write the content under the heading in the artifact language.
 
     Focus on architecture and approach, not line-by-line implementation.
     Reference the proposal for motivation and specs for requirements.

@@ -168,6 +168,9 @@ pub fn show_json(show: &ShowOutcome, detail: bool) -> Value {
                 if let Some(why) = c.proposal.as_deref().and_then(speclink_core::listing::why_excerpt) {
                     shown["whyExcerpt"] = json!(why);
                 }
+                if let Some(open) = c.design.as_deref().and_then(speclink_core::listing::open_question_count) {
+                    shown["openQuestions"] = json!(open);
+                }
                 if let Some(ready) = progress.ready_at {
                     shown["readyAt"] = json!(ready);
                 }
@@ -316,6 +319,7 @@ mod tests {
             started_at: None,
             created_by_id: None,
             ready_at: None,
+            open_questions: None,
             worktree: None,
         }
     }
@@ -1220,5 +1224,72 @@ mod tests {
         for key in ["stage", "whyExcerpt", "readyAt"] {
             assert!(shown.get(key).is_none(), "{key}: {shown}");
         }
+    }
+
+    // --- the open questions of the design (design-open-questions-count) ---
+
+    const TWO_QUESTIONS: &str = "## Context\n\nx\n\n## Open Questions\n\n- 匯出要不要分頁？\n- 權限跟誰走？\n";
+
+    fn with_design(change: ShowChange, design: &str) -> ShowOutcome {
+        ShowOutcome::Change(ShowChange { design: Some(design.to_string()), ..change })
+    }
+
+    fn active() -> ShowChange {
+        let ShowOutcome::Change(change) = shown_change() else { unreachable!() };
+        change
+    }
+
+    #[test]
+    fn show_json_counts_the_open_questions_of_an_active_and_an_archived_change() {
+        // spec verb-contract Scenario「清單的詳細輸出與 show 回報相同的問題數」與「已封存的變更與正式規格」：不限 --detail。
+        for change in [active as fn() -> ShowChange, archived_change] {
+            for detail in [false, true] {
+                let shown = show_json(&with_design(change(), TWO_QUESTIONS), detail);
+                assert_eq!(shown["openQuestions"], json!(2), "{} detail={detail}", shown["name"]);
+                assert!(shown["openQuestions"].is_u64(), "{shown}");
+            }
+        }
+        // The one key more is `openQuestions`; every other key keeps its value.
+        let with = show_json(&with_design(ready_change(), TWO_QUESTIONS), false);
+        let without = show_json(&with_design(ready_change(), "## Context\n\nx\n"), false);
+        let mut added = with.as_object().unwrap().clone();
+        added.retain(|key, _| without.get(key).is_none());
+        assert_eq!(Value::Object(added), json!({ "openQuestions": 2 }));
+        for (key, value) in without.as_object().unwrap() {
+            if key != "design" {
+                assert_eq!(&with[key], value, "{key}");
+            }
+        }
+    }
+
+    #[test]
+    fn show_json_has_no_open_questions_without_a_section_or_readable_metadata() {
+        assert!(show_json(&ShowOutcome::Change(active()), false).get("openQuestions").is_none(), "no design");
+        let plain = with_design(active(), "## Context\n\nx\n\n## Decisions\n\n- a\n");
+        assert!(show_json(&plain, false).get("openQuestions").is_none(), "no section");
+        let translated = with_design(active(), "## Context\n\nx\n\n## 待決問題\n\n- 甲？\n- 乙？\n");
+        assert!(show_json(&translated, false).get("openQuestions").is_none(), "a translated heading");
+        let broken = with_design(ShowChange { meta_readable: false, ..active() }, TWO_QUESTIONS);
+        assert!(show_json(&broken, true).get("openQuestions").is_none(), "metadata that does not read");
+        assert_eq!(show_json(&with_design(active(), "## Open Questions\n\n無。\n"), false)["openQuestions"], json!(0));
+    }
+
+    #[test]
+    fn a_spec_and_the_human_form_do_not_change_with_the_open_questions() {
+        // spec verb-contract：正式規格的輸出逐位元不變；人眼輸出逐位元不變。
+        let spec = ShowOutcome::Spec { name: "auth".to_string(), content: "# auth\n".to_string() };
+        let options = RenderOptions { json: true, color: false };
+        assert_eq!(
+            show(&spec, false, options).stdout,
+            "{\n  \"files\": [\n    {\n      \"content\": \"# auth\\n\",\n      \"name\": \"spec.md\"\n    }\n  ],\n  \"name\": \"auth\"\n}\n"
+        );
+        for paint in [&PLAIN, &COLOR] {
+            assert_eq!(show_human(&with_design(active(), TWO_QUESTIONS), paint), show_human(&shown_change(), paint));
+        }
+        let human = RenderOptions { json: false, color: false };
+        assert_eq!(
+            show(&with_design(active(), TWO_QUESTIONS), false, human).stdout,
+            show(&shown_change(), false, human).stdout
+        );
     }
 }

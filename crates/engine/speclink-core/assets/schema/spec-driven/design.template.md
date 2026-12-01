@@ -41,3 +41,7 @@ the contract itself.
 ## Risks / Trade-offs
 
 <!-- Known risks and trade-offs -->
+
+## Open Questions
+
+<!-- One "- " list item per question that is still open. When no question is open, write one sentence, not a list item. -->

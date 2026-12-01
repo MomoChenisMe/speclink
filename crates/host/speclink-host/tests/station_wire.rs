@@ -657,6 +657,8 @@ fn a_client_from_before_these_fields_reads_the_three_responses() {
         &[
             ("changes/demo/.meta.yaml", &full),
             ("changes/demo/tasks.md", DONE_TASKS),
+            // design-open-questions-count：舊的讀取端收到帶 `openQuestions` 的清單照常解析。
+            ("changes/demo/design.md", "## Context\n\nx\n\n## Open Questions\n\n- 匯出要不要分頁？\n"),
             ("archive/changes/2026-11-01-old/.meta.yaml", &full),
             ("archive/changes/2026-11-01-old/specs/auth/spec.md", "## Purpose\n"),
             // archived-list-why-excerpt：舊的讀取端收到帶 `whyExcerpt` 的回應照常解析。
@@ -664,7 +666,7 @@ fn a_client_from_before_these_fields_reads_the_three_responses() {
         ],
     );
     let list = get(&door, "changes");
-    for key in ["review", "verify", "branch", "landedCommit"] {
+    for key in ["review", "verify", "branch", "landedCommit", "openQuestions"] {
         assert!(list["changes"][0].get(key).is_some(), "the new response has {key}");
     }
     let parsed: before::ListChangesResponse = serde_json::from_value(list).expect("the list parses");

@@ -591,6 +591,35 @@ mod tests {
         assert_eq!(store.read_artifact("demo", "tasks.md").as_deref(), Some(before), "nothing written");
     }
 
+    /// workflow-schemas「寫入不檢查標題與段落」：「二級標題不翻譯」只是指引。沒有 Open Questions、
+    /// 把 Decisions 寫成中文的設計文件照樣寫入，validate 與 analyze 都不為此回報；既有的 Context 檢查不變。
+    #[test]
+    fn writing_a_design_does_not_check_open_questions_or_heading_language() {
+        let store = store_with_change("demo");
+        let schema = crate::schema::spec_driven();
+        let change = model::find_change(&store, "demo").expect("change resolves");
+        store.put_artifact("demo", "proposal.md", "## Why\n\n示範。\n");
+        let design = "## Context\n\n背景。\n\n## 決策\n\n用既有的函式。\n";
+        new_artifact(&store, &change, Some(&schema), "design", None, Some(design), false, false)
+            .expect("沒有 Open Questions、標題有中文的設計文件照樣寫入");
+        assert_eq!(store.read_artifact("demo", "design.md").as_deref(), Some(design));
+
+        let validated = crate::validate::validate_change(&store, &change, &schema, false);
+        let analyzed = crate::analyzer::analyze(&store, &change, &schema);
+        let messages = validated.errors.iter().chain(&validated.warnings).cloned().chain(
+            analyzed.findings.iter().flat_map(|f| [f.summary.clone(), f.recommendation.clone()]),
+        );
+        for message in messages {
+            for banned in ["Open Questions", "English", "translat", "決策"] {
+                assert!(!message.contains(banned), "不得為 {banned} 回報: {message}");
+            }
+        }
+
+        let err = force_write(&store, "design", None, "## 背景\n\n沒有 Context。\n")
+            .expect_err("既有的 Context 檢查不變");
+        assert_eq!(err.to_string(), "Design must contain a ## Context section");
+    }
+
     #[test]
     fn force_write_back_replaces_a_delta_of_a_started_change() {
         let store = TestStore::with_meta("demo", STARTED_META);

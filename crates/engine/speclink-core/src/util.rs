@@ -13,6 +13,15 @@ pub fn read_bytes_opt(path: &Path) -> Option<Vec<u8>> {
     std::fs::read(path).ok()
 }
 
+/// The marker of a fenced code block (`` ` `` or `~`) when `line` starts with
+/// three of it, else `None`. The caller decides if leading whitespace counts.
+pub(crate) fn fence_marker(line: &str) -> Option<u8> {
+    match line.as_bytes() {
+        [m @ (b'`' | b'~'), b, c, ..] if m == b && m == c => Some(*m),
+        _ => None,
+    }
+}
+
 /// 看板排序鍵（board_rank）的合法值：非空、僅小寫 ASCII 英文字母。
 /// 邊界驗證擋掉會破壞 meta/frontmatter 解析的值（換行注入、YAML 指示字元）。
 pub(crate) fn is_valid_board_rank(s: &str) -> bool {

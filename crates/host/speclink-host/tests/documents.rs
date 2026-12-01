@@ -556,7 +556,7 @@ fn the_change_extras_are_one_read_of_the_metadata() {
         ],
     );
     let names = ["add-x", "broken", "missing"].map(String::from);
-    let extras = documents::change_extras(&store, &scope(), &names, "proposal.md").unwrap();
+    let extras = documents::change_extras(&store, &scope(), &names, ["proposal.md", "design.md"]).unwrap();
     assert_eq!(store.calls().read_keys().len(), 1, "one read for every name");
     assert_eq!(
         extras.len(),
@@ -564,15 +564,13 @@ fn the_change_extras_are_one_read_of_the_metadata() {
         "a broken or missing metadata file has no extras"
     );
     assert_eq!(extras["add-x"].meta.created_by.as_deref(), Some("Alice"));
-    // The named document is in the same read.
-    assert_eq!(extras["add-x"].doc, "## Why\n\nThe reason.\n");
+    // The named documents are in the same read, in the order asked; a change
+    // without one reads it as empty.
+    assert_eq!(extras["add-x"].docs, ["## Why\n\nThe reason.\n".to_string(), String::new()]);
     store.take();
-    let extras = documents::change_extras(&store, &scope(), &names, "tasks.md").unwrap();
+    let extras = documents::change_extras(&store, &scope(), &names, ["tasks.md"]).unwrap();
     assert_eq!(store.calls().read_keys().len(), 1, "one read for every name");
-    assert_eq!(extras["add-x"].doc, "- [x] 1.1 a\n- [ ] 1.2 b\n");
-    // A change without the document reads it as empty.
-    let extras = documents::change_extras(&store, &scope(), &names, "design.md").unwrap();
-    assert_eq!(extras["add-x"].doc, "");
+    assert_eq!(extras["add-x"].docs, ["- [x] 1.1 a\n- [ ] 1.2 b\n".to_string()]);
 }
 
 #[test]

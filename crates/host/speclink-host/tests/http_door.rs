@@ -3983,6 +3983,57 @@ fn the_change_list_reads_the_proposals_in_the_read_it_already_makes() {
     }
 }
 
+// ======================================================================
+// 變更清單的回應帶待決問題數（design-open-questions-count；client-protocol
+// 「變更清單的回應帶待決問題數」）
+// ======================================================================
+
+#[test]
+fn the_change_list_counts_the_open_questions_in_the_read_it_already_makes() {
+    // Scenario「變更清單的回應帶出問題數」與「不為每個變更多讀一次儲存」。
+    use speclink_core::command::Command;
+    let door = door(one_repo());
+    seed(
+        &door,
+        "s1",
+        &[
+            ("changes/add-demo/.meta.yaml", META),
+            ("changes/add-demo/design.md", "## Context\n\nx\n\n## Open Questions\n\n- 匯出要不要分頁？\n- 權限跟誰走？\n"),
+            ("changes/add-zero/.meta.yaml", META),
+            ("changes/add-zero/design.md", "## Context\n\nx\n\n## Open Questions\n\n無。\n"),
+            ("changes/add-other/.meta.yaml", META),
+            ("config.yaml", CONFIG),
+        ],
+    );
+    let list = Command::List { sort: "name".to_string(), specs: false, changes: false, worktrees: Default::default(), detail: false, archived: false };
+    speclink_host::port_exec::execute(&*door.store, &scope_of("s1"), &common::host_ctx(), list).expect("the engine list");
+    let engine = door.store.take();
+    let response = answer(&door, &get(&alpha("changes")), Some(&alice()));
+    assert_eq!(response.status, 200);
+    let route = door.store.take();
+    let listed = json(&response);
+    let item = |name: &str| {
+        listed["changes"].as_array().and_then(|c| c.iter().find(|c| c["name"] == name)).cloned().expect(name)
+    };
+    assert_eq!(item("add-demo")["openQuestions"], 2, "{listed}");
+    assert_eq!(item("add-zero")["openQuestions"], 0, "{listed}");
+    assert!(item("add-other").get("openQuestions").is_none(), "no design, no key: {listed}");
+    // The designs are in the one read the route already makes.
+    assert_eq!(route.reads.len(), engine.reads.len() + 1, "engine {:?}\nroute {:?}", engine.reads, route.reads);
+    let extras = route.reads.last().expect("the read of the data files");
+    for key in ["changes/add-demo/design.md", "changes/add-zero/design.md"] {
+        assert!(extras.iter().any(|(k, _)| k == key), "{key} in {extras:?}");
+    }
+    // One change: no design read more.
+    assert_eq!(answer(&door, &get(&alpha("changes/add-demo")), Some(&alice())).status, 200);
+    let single = door.store.take();
+    assert!(
+        !single.reads.iter().flatten().any(|(k, _)| k.ends_with("/design.md")),
+        "the one-change route reads no design: {:?}",
+        single.reads
+    );
+}
+
 #[test]
 fn the_discussion_responses_carry_the_modified_time_and_the_identifier() {
     // Scenario「討論清單的回應帶出修改時間與識別」，單項與搜尋同樣帶出。

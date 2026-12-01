@@ -284,7 +284,7 @@ Without `--detail`, `list --json` has no quality station fields, also in a remot
 
 #### <a id="list-detail"></a>`speclink list --json --detail`
 
-`--detail` adds what each change has on record: the two quality stations, the claim, the branch, the landing, the creator, and the source discussions, and also the stage, the first line of the proposal's Why, the start date, the creator's identifier, and the ready date. One call then answers questions such as "which changes passed review" and "which changes do I hold".
+`--detail` adds what each change has on record: the two quality stations, the claim, the branch, the landing, the creator, and the source discussions, and also the stage, the first line of the proposal's Why, the start date, the creator's identifier, the ready date, and the number of open questions in the design. One call then answers questions such as "which changes passed review" and "which changes do I hold".
 
 - `--detail` works only with `--json`, and it does not go with `--archived`. `speclink list --detail` stops with a usage error: a non-zero exit code, a message on stderr, and nothing on stdout. Through the call entry point (`host.dispatch`), the error code is `invalid_argv`.
 - Without `--detail`, the output of `list --json` is the same as before, byte for byte.
@@ -305,6 +305,7 @@ Each key below except `stage` appears only when the change has that record:
 | `landed` | A landing report exists | `commit` only. For the report time and the reporter, use `show --json`. |
 | `createdBy` | The metadata recorded a creator | The creator, as the metadata records it |
 | `fromDiscussions` | The change came from a discussion | The slugs of the source discussions, in the order of `fromDiscussions` in `show --json` |
+| `openQuestions` | The design has an `## Open Questions` section | The number of questions that the design leaves open: the top-level list items in the first `## Open Questions` section. A top-level item is a line with no space or tab at its start that starts with `- `, `* `, `+ `, or one to nine digits, then `.` or `)`, then a space. Nested items, lines in a fenced code block, and lines in an HTML comment do not count. A heading in a fenced code block or in an HTML comment does not start the section. The next line that starts with `## ` ends the section. The engine does not read the text of an item: the list item `- None.` counts as 1, and the sentence `None.` gives 0. So 0 means that the section has no list item, and a missing key means that the change has no design, the design has no such section, or the metadata is corrupt. The heading must be in English as written, and it must start at the start of its line: a translated heading or an indented heading is not found. The key gives the number only: read the questions from the `design` key of `show --json`. |
 
 ```json
 {
@@ -326,9 +327,10 @@ Each key below except `stage` appears only when the change has that record:
       "stage": "ready",
       "startedAt": "2026-11-01",
       "createdById": "u_42",
-      "readyAt": "2026-11-02"
+      "readyAt": "2026-11-02",
+      "openQuestions": 0
     },
-    { "completedTasks": 0, "name": "add-search", "status": "in-progress", "totalTasks": 3, "created": "2026-11-10", "stage": "proposed" }
+    { "completedTasks": 0, "name": "add-search", "status": "in-progress", "totalTasks": 3, "created": "2026-11-10", "stage": "proposed", "openQuestions": 2 }
   ]
 }
 ```
@@ -339,9 +341,9 @@ Each key below except `stage` appears only when the change has that record:
 - A change with corrupt metadata has `metaError` and none of these keys.
 - The list does not tell whether files changed after a stamp. `review` and `verify` show the recorded state only, as in `show --json`.
 - `claimed.byId` and `createdById` are the identifiers that the host gives for the person. Each person who can read the project can see them.
-- An older Server does not send `stage`, `whyExcerpt`, `createdById`, or `readyAt`. The keys are then missing, and the command does not fail.
+- An older Server does not send `stage`, `whyExcerpt`, `createdById`, `readyAt`, or `openQuestions`. The keys are then missing, and the command does not fail. `show --json` counts `openQuestions` from the design that it already reads, so it does not need a newer Server.
 - A station whose ticket does not parse has no `rounds`, and the list does not fail. An older Server that does not send `rounds` gives `{ "state": "inProgress" }`.
-- Through `host.dispatch`, `--detail` reads the open tickets to count their rounds: one more store read for all of them, and no read more when no ticket is open.
+- Through `host.dispatch`, `--detail` reads the open tickets to count their rounds and the designs to count their open questions: one more store read for all of them, and no read more when no change has an open ticket or a design.
 
 #### <a id="list-specs-detail"></a>`speclink list --specs --json --detail`
 
@@ -448,6 +450,7 @@ A host screen that lists the specs can then show these facts, and it does not re
 | `stage`, `whyExcerpt`, `startedAt`, `readyAt` | The same rules and the same values as the keys of [`list --json --detail`](#list-detail). `stage`, `whyExcerpt`, and `readyAt` come from the full text of `proposal` and `tasks` in the output, so a change with no task list has the `stage` `proposed`. When the metadata is corrupt, these three keys do not appear. |
 | `createdBy` | The creator that the metadata recorded. It does not appear without a record. |
 | `createdById` | The creator's identifier, with the same rules as in `list --json --detail` |
+| `openQuestions` | The same rule and the same value as the key of [`list --json --detail`](#list-detail), counted from the full text of `design` in the output, with or without `--detail`. An archived change that `show` reads by its name has it by the same rule. A spec has no such key. It does not appear when the metadata is corrupt. In a remote project, the CLI counts it from the design that it already reads: it sends no other request, and it does not need a newer Server. |
 | `completedTasks`, `totalTasks` | The number of checked tasks and the number of all tasks, counted as `list --json` counts them for the same change. A change always has both keys, with or without `--detail`, and also when its metadata is corrupt. A change with no task list has 0 and 0. A spec has neither key. In a remote project, the CLI counts them from the task list that it already reads, and sends no other request. |
 
 ```json
@@ -463,6 +466,7 @@ A host screen that lists the specs can then show these facts, and it does not re
   "whyExcerpt": "Sign-in needs a second rule to stop requests that are sent twice.",
   "startedAt": "2026-11-01",
   "readyAt": "2026-11-02",
+  "openQuestions": 0,
   "completedTasks": 5,
   "totalTasks": 5,
   "createdBy": "Demo <demo@example.com>",
@@ -1197,12 +1201,13 @@ Optional:
 | `stage` | `proposed`, `in-progress`, or `ready`, by the same stage rule as the engine. It does not appear when the metadata is corrupt. |
 | `createdById` | The creator's identifier, as the metadata records it. As with `claimedById`, a host must not use a secret value as the identifier. |
 | `readyAt` | The date every task got checked, `YYYY-MM-DD`. It appears only while the change has at least one task and every task is checked. |
+| `openQuestions` | The number of questions that the design leaves open. The rule is the same as for the key of [`list --json --detail`](#list-detail). It does not appear when the change has no design, the design has no `## Open Questions` section, or the metadata is corrupt. An older Server does not send it. |
 
 ```json
 { "name": "add-login", "summary": "", "status": "in-progress", "completedTasks": 0, "totalTasks": 2, "startedAt": "2026-10-07", "createdBy": "Demo <demo@example.com>", "createdById": "u_42", "created": "2026-10-07", "modifiedAt": "2026-10-07T03:12:45Z", "review": { "state": "inProgress" }, "verify": { "state": "none" }, "branch": "speclink/add-login", "whyExcerpt": "Sign-in needs a second rule.", "stage": "in-progress" }
 ```
 
-Of these fields, `speclink list --json` prints only `restaleFrom`, `metaError`, `deltaCapabilities`, `created`, `modifiedAt`, and `fields`. It does not print `review`, `verify`, `branch`, or `landedCommit`. With `--detail`, it also prints `review`, `verify`, `branch`, `createdBy`, `fromDiscussions`, `whyExcerpt`, `stage`, `startedAt`, `createdById`, and `readyAt`, makes `landed` from `landedCommit`, and makes `claimed` from `claimedBy`, `claimedById`, and `claimedAt`. See [`speclink list --json --detail`](#list-detail). `GET /changes` always has `summary`, also when it is an empty string. `list --json` leaves out `summary` when it is empty.
+Of these fields, `speclink list --json` prints only `restaleFrom`, `metaError`, `deltaCapabilities`, `created`, `modifiedAt`, and `fields`. It does not print `review`, `verify`, `branch`, or `landedCommit`. With `--detail`, it also prints `review`, `verify`, `branch`, `createdBy`, `fromDiscussions`, `whyExcerpt`, `stage`, `startedAt`, `createdById`, `readyAt`, and `openQuestions`, makes `landed` from `landedCommit`, and makes `claimed` from `claimedBy`, `claimedById`, and `claimedAt`. See [`speclink list --json --detail`](#list-detail). `GET /changes` always has `summary`, also when it is an empty string. `list --json` leaves out `summary` when it is empty.
 
 ### `GET /changes/{name}`
 

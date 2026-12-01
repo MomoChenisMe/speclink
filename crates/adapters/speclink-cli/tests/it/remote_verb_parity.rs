@@ -757,8 +757,9 @@ fn remote_list_matches_fs_output_byte_for_byte_including_the_invalid_marker() {
 // --- list --json --detail：關卡、認領、分支與落地兩模式同鍵同值（verb-output-for-embedded D2）---
 
 const DETAIL_KEYS: [&str; 7] = ["review", "verify", "claimed", "branch", "landed", "createdBy", "fromDiscussions"];
-/// The keys change-and-discussion-list-fields adds to the detailed list.
-const LIST_FIELD_KEYS: [&str; 5] = ["whyExcerpt", "stage", "startedAt", "createdById", "readyAt"];
+/// The keys change-and-discussion-list-fields and design-open-questions-count
+/// add to the detailed list.
+const LIST_FIELD_KEYS: [&str; 6] = ["whyExcerpt", "stage", "startedAt", "createdById", "readyAt", "openQuestions"];
 const DETAIL_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 const DETAIL_META: &str = "schema: spec-driven\ncreated: 2026-07-01\nreviewed_at: 2026-08-01\nreviewed_by: Rev <r@example.com>\nreviewed_with: claude\nreviewed_tasks_total: 1\nreviewed_scope:\n  - path: src/lib.rs\n    hash: 0f9c\nbranch: speclink/recorded\nlanded_commit: 0123456789abcdef0123456789abcdef01234567\nlanded_at: 2026-11-18T11:00:00+00:00\ncreated_by: Ann <ann@example.com>\nfrom_discussion: two\n";
 
@@ -960,6 +961,115 @@ fn remote_list_detail_against_an_old_server_succeeds_with_no_new_key() {
     assert_eq!(stdout_of(&detailed), stdout_of(&plain));
 }
 
+// --- the open questions of the design (design-open-questions-count) ---
+
+const OQ_DESIGN: &str = "## Context\n\n設計內容。\n\n## Open Questions\n\n- 匯出要不要分頁？\n- 權限跟誰走？\n";
+
+/// `show_fs_project` whose design leaves two questions open.
+fn open_questions_fs_project(tag: &str) -> TempProject {
+    let p = show_fs_project(tag);
+    p.write("speclink/changes/demo/design.md", OQ_DESIGN);
+    p
+}
+
+/// `show_change_routes` with the design of `open_questions_fs_project`, and a
+/// change list that is fs mode's detailed list (its keys are the wire's keys
+/// here): with `openQuestions`, or without it as an older server answers.
+fn open_questions_routes(fs: &TempProject, server_counts: bool) -> Vec<(&'static str, &'static str, u16, String)> {
+    let out = fs.run(&["list", "--json", "--detail"]);
+    assert!(out.status.success(), "fs stderr: {}", stderr_of(&out));
+    let mut listed: serde_json::Value = serde_json::from_str(&stdout_of(&out)).expect("fs list json");
+    if !server_counts {
+        for item in listed["changes"].as_array_mut().expect("changes") {
+            item.as_object_mut().unwrap().remove("openQuestions");
+        }
+    }
+    let mut routes = show_change_routes();
+    for (_, path, _, answer) in routes.iter_mut() {
+        match *path {
+            "/changes" => *answer = listed.to_string(),
+            "/changes/demo/artifacts/design" => {
+                *answer = serde_json::json!({ "artifact": "design", "content": OQ_DESIGN, "version": 1 }).to_string()
+            }
+            _ => {}
+        }
+    }
+    routes
+}
+
+#[test]
+fn local_and_remote_list_detail_and_show_give_the_same_open_questions() {
+    // spec verb-contract Scenario「三種執行方式輸出相同」的 CLI 兩模式。
+    let fs = open_questions_fs_project("oq-fs");
+    let mock = mock_server(open_questions_routes(&fs, true));
+    let p = TempProject::remote("oq-remote", &mock.base, "backend");
+    for args in [&["list", "--json", "--detail"][..], &["show", "demo", "--json"]] {
+        let (fs_out, remote_out) = (fs.run(args), p.run(args));
+        assert!(fs_out.status.success(), "fs stderr: {}", stderr_of(&fs_out));
+        assert!(remote_out.status.success(), "remote stderr: {}", stderr_of(&remote_out));
+        assert_eq!(stdout_of(&remote_out), stdout_of(&fs_out), "{args:?}: the same bytes in both modes");
+    }
+    assert_eq!(changes_of(&p.run(&["list", "--json", "--detail"]))[0]["openQuestions"], 2);
+    let shown: serde_json::Value = serde_json::from_str(&stdout_of(&p.run(&["show", "demo", "--json"]))).unwrap();
+    assert_eq!(shown["openQuestions"], 2);
+
+    // Without --detail the key stays out, also when the server sends it.
+    let (fs_plain, remote_plain) = (fs.run(&["list", "--json"]), p.run(&["list", "--json"]));
+    assert!(remote_plain.status.success(), "remote stderr: {}", stderr_of(&remote_plain));
+    assert_eq!(stdout_of(&remote_plain), stdout_of(&fs_plain), "the plain list: the same bytes in both modes");
+    for item in changes_of(&remote_plain) {
+        assert!(item.get("openQuestions").is_none(), "{item}");
+    }
+}
+
+#[test]
+fn remote_list_detail_offline_or_with_a_dead_key_fails_as_the_plain_list_does() {
+    // spec verb-contract Scenario「找不到變更、離線與認證失效」與 client-protocol
+    // Scenario「舊 Server、離線與認證失效」：`--detail` 的失敗和不帶它時相同。
+    let port = {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("probe port");
+        listener.local_addr().expect("addr").port()
+    }; // the listener is dropped: the port now refuses connections
+    let offline = TempProject::remote(
+        "oq-offline",
+        &format!("http://127.0.0.1:{port}/api/speclink/v1/projects/demo"),
+        "backend",
+    );
+    let mock = mock_server(vec![(
+        "GET",
+        "/changes",
+        401,
+        r#"{"status":401,"reason":"unauthenticated","message":"token expired"}"#.into(),
+    )]);
+    let dead_key = TempProject::remote("oq-dead-key", &mock.base, "backend");
+    for p in [&offline, &dead_key] {
+        let detailed = p.run(&["list", "--json", "--detail"]);
+        let plain = p.run(&["list", "--json"]);
+        assert!(!detailed.status.success());
+        assert_eq!(detailed.status.code(), plain.status.code());
+        assert_eq!(stderr_of(&detailed), stderr_of(&plain));
+        assert!(!stderr_of(&detailed).is_empty());
+        assert!(detailed.stdout.is_empty(), "no output: {}", stdout_of(&detailed));
+    }
+}
+
+#[test]
+fn remote_list_without_the_servers_open_questions_leaves_the_key_out_and_show_still_counts() {
+    // spec verb-contract Scenario「連到舊版 Server」。
+    let fs = open_questions_fs_project("oq-old-fs");
+    let mock = mock_server(open_questions_routes(&fs, false));
+    let p = TempProject::remote("oq-old-remote", &mock.base, "backend");
+    let listed = p.run(&["list", "--json", "--detail"]);
+    assert!(listed.status.success(), "stderr: {}", stderr_of(&listed));
+    let item = &changes_of(&listed)[0];
+    assert!(item.get("openQuestions").is_none(), "{item}");
+    assert_eq!(item["whyExcerpt"], "看板搜尋列需要入口。", "the other keys are there: {item}");
+    let shown = p.run(&["show", "demo", "--json"]);
+    assert!(shown.status.success(), "stderr: {}", stderr_of(&shown));
+    let shown: serde_json::Value = serde_json::from_str(&stdout_of(&shown)).unwrap();
+    assert_eq!(shown["openQuestions"], 2, "show counts from the design it reads");
+}
+
 #[test]
 fn remote_list_archived_against_an_old_server_gives_no_delta_capabilities() {
     // verb-contract「已封存變更的清單」Scenario「連到舊版 Server 時不失敗」：項目沒有
@@ -1077,7 +1187,7 @@ fn remote_list_archived_offline_fails_as_the_plain_list_does() {
 #[test]
 fn remote_list_detail_gives_no_key_for_a_change_with_corrupt_metadata() {
     // Scenario「metadata 損壞的變更不帶新鍵」在遠端：Server 是外部邊界，回應就算同時
-    // 帶著 metaError 與關卡、認領、分支、落地欄位，CLI 也不輸出任何一個新鍵。
+    // 帶著 metaError 與關卡、認領、分支、落地欄位與待決問題數，CLI 也不輸出任何一個新鍵。
     let body = serde_json::json!({
         "changes": [{
             "name": "broken-change",
@@ -1091,6 +1201,7 @@ fn remote_list_detail_gives_no_key_for_a_change_with_corrupt_metadata() {
             "claimedBy": "Alice",
             "branch": "speclink/broken-change",
             "landedCommit": DETAIL_COMMIT,
+            "openQuestions": 2,
         }]
     })
     .to_string();
@@ -1103,6 +1214,7 @@ fn remote_list_detail_gives_no_key_for_a_change_with_corrupt_metadata() {
     assert_eq!(changes.len(), 1);
     assert!(changes[0].get("metaError").is_some(), "{}", changes[0]);
     assert_eq!(detail_keys_of(&changes[0]), Vec::<&str>::new(), "{}", changes[0]);
+    assert!(changes[0].get("openQuestions").is_none(), "{}", changes[0]);
 }
 
 #[test]

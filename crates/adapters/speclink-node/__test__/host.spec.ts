@@ -1597,6 +1597,28 @@ describe('host output for a store with no local folder', () => {
     expect(changes(viaHost)[0]).toMatchObject({ branch: 'speclink/demo', landed: { commit: COMMIT } })
   })
 
+  // verb-contract「show 與清單的詳細輸出帶待決問題數」(design-open-questions-count).
+  it('counts the open questions of a written design in the detailed list and in show', async () => {
+    const port = memoryPort()
+    port.seed('s1', {
+      'changes/demo/.meta.yaml': PLAIN_META,
+      'changes/demo/proposal.md': PROPOSAL,
+      'changes/plain/.meta.yaml': PLAIN_META,
+      'config.yaml': CONFIG,
+    })
+    const run = dispatcher(createHost({ store: port.store }))
+    const design = '## Context\n\nx\n\n## Open Questions\n\n- 匯出要不要分頁？\n- 權限跟誰走？\n'
+    await run(['new', 'artifact', 'design', '--change', 'demo', '--stdin'], design)
+
+    const detailed = (await run(['list', '--json', '--detail', '--sort', 'name'])) as { changes: Record<string, unknown>[] }
+    const [demo, plain] = detailed.changes
+    expect(demo.openQuestions).toBe(2)
+    expect(plain).not.toHaveProperty('openQuestions')
+    const shown = (await run(['show', 'demo', '--json'])) as Record<string, unknown>
+    expect(shown.openQuestions).toBe(2)
+    expect((await run(['show', 'plain', '--json'])) as Record<string, unknown>).not.toHaveProperty('openQuestions')
+  })
+
   it('refuses --detail without --json as invalid_argv, with no store call', async () => {
     const port = portWithDemo()
     const run = dispatcher(createHost({ store: port.store }))

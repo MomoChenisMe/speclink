@@ -96,8 +96,13 @@ pub(crate) fn archived_change(c: ShowChange) -> Option<ArchivedChangeResponse> {
     })
 }
 
-pub(crate) fn change_summary(change: ListChangeJson, extras: Option<&ChangeExtras>) -> ChangeSummary {
+/// The documents [`change_summary`] reads, in the order it takes them apart.
+pub(crate) const SUMMARY_DOCS: [&str; 2] = ["proposal.md", "design.md"];
+
+/// `extras` carries the texts of [`SUMMARY_DOCS`].
+pub(crate) fn change_summary(change: ListChangeJson, extras: Option<&ChangeExtras<2>>) -> ChangeSummary {
     let meta = extras.map(|e| &e.meta);
+    let docs = extras.map(|e| &e.docs);
     let progress = meta.map(|m| {
         speclink_core::model::Progress::of(
             m.started_at.as_deref(),
@@ -107,7 +112,8 @@ pub(crate) fn change_summary(change: ListChangeJson, extras: Option<&ChangeExtra
         )
     });
     ChangeSummary {
-        why_excerpt: extras.and_then(|e| speclink_core::listing::why_excerpt(&e.doc)),
+        why_excerpt: docs.and_then(|[proposal, _]| speclink_core::listing::why_excerpt(proposal)),
+        open_questions: docs.and_then(|[_, design]| speclink_core::listing::open_question_count(design)),
         stage: progress.as_ref().map(|p| p.stage.as_str().to_string()),
         created_by_id: meta.and_then(|m| m.created_by_id.clone()),
         ready_at: progress.and_then(|p| p.ready_at),

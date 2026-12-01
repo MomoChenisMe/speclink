@@ -96,6 +96,10 @@ pub struct ListChangeJson {
     /// The date every task got checked ([`crate::model::shown_ready_at`]).
     #[serde(rename = "readyAt", skip_serializing_if = "Option::is_none")]
     pub ready_at: Option<String>,
+    /// How many questions the design leaves open ([`open_question_count`]).
+    /// Absent when there is no design or it has no Open Questions section.
+    #[serde(rename = "openQuestions", skip_serializing_if = "Option::is_none")]
+    pub open_questions: Option<usize>,
     /// The linked worktree this change is being implemented in (local main
     /// checkout only, worktree policy on). Last in the field order and omitted
     /// when absent, so every existing consumer's payload stays byte-identical.
@@ -230,6 +234,67 @@ pub fn why_excerpt(proposal: &str) -> Option<String> {
     None
 }
 
+/// How many questions a design leaves open: the top-level list items of its
+/// first `## Open Questions` section (the `openQuestions` of `show --json`,
+/// `list --json --detail` and the change-list response). `None` when the
+/// design has no such section — "not written" stays apart from "0 open".
+///
+/// The section starts at the first line that is `## Open Questions` with no
+/// leading whitespace (trailing whitespace is ignored), and the next `## `
+/// line ends it. A top-level item is a line with
+/// no leading space or tab that starts with `- `, `* `, `+ `, or one to nine
+/// digits then `.` or `)` then a space. Lines in a fenced block (a line that
+/// starts with three backticks or tildes opens one, and the next line that
+/// starts with the same three closes it) and in an HTML comment (from a line
+/// that starts with `<!--` once its leading whitespace is gone, to the first
+/// line that holds `-->`) do not count, start nothing and end nothing. The
+/// text of an item is not read: a "- None." item counts as 1.
+pub fn open_question_count(design: &str) -> Option<usize> {
+    let mut count = None;
+    let mut fence = None;
+    let mut in_comment = false;
+    for line in design.lines() {
+        if in_comment {
+            in_comment = !line.contains("-->");
+            continue;
+        }
+        if let Some(marker) = crate::util::fence_marker(line) {
+            match fence {
+                None => fence = Some(marker),
+                Some(open) if open == marker => fence = None,
+                Some(_) => {}
+            }
+            continue;
+        }
+        if fence.is_some() {
+            continue;
+        }
+        if line.trim_start().starts_with("<!--") {
+            in_comment = !line.contains("-->");
+            continue;
+        }
+        match &mut count {
+            None if line.trim_end() == "## Open Questions" => count = Some(0),
+            None => {}
+            Some(_) if line.starts_with("## ") => break,
+            Some(n) if is_top_level_item(line) => *n += 1,
+            Some(_) => {}
+        }
+    }
+    count
+}
+
+/// `- `, `* `, `+ `, or one to nine digits then `.` or `)` then a space, at
+/// the very start of the line. Byte checks only: no slicing, so any text is safe.
+fn is_top_level_item(line: &str) -> bool {
+    let b = line.as_bytes();
+    if matches!(b, [b'-' | b'*' | b'+', b' ', ..]) {
+        return true;
+    }
+    let digits = b.iter().take_while(|c| c.is_ascii_digit()).count();
+    (1..=9).contains(&digits) && matches!(b.get(digits..digits + 2), Some([b'.' | b')', b' ']))
+}
+
 /// (complete, total) checkbox counts of a change's tasks.md.
 pub fn task_counts(store: &dyn Store, change: &Change) -> (usize, usize) {
     let c = crate::tasks::counts_for(store, &change.name);
@@ -265,16 +330,18 @@ pub fn changes_json_detail(
     detail: bool,
 ) -> Vec<ListChangeJson> {
     if detail {
-        // Every open ticket is read for its rounds: one batch for a store that
-        // pays per call. A change whose metadata is broken reports no station.
-        let tickets: Vec<DocRef<'_>> = changes
+        // Every open ticket is read for its rounds, and every design for its
+        // open questions: one batch for a store that pays per call. A change
+        // whose metadata is broken reports neither.
+        let docs: Vec<DocRef<'_>> = changes
             .iter()
             .filter(|c| c.meta_error.is_none())
             .flat_map(|c| {
-                [&station::REVIEW, &station::VERIFY].map(|st| DocRef::Artifact { change: &c.name, artifact: st.doc })
+                [station::REVIEW.doc, station::VERIFY.doc, "design.md"]
+                    .map(|artifact| DocRef::Artifact { change: &c.name, artifact })
             })
             .collect();
-        store.prefetch(&tickets);
+        store.prefetch(&docs);
     }
     changes
         .iter()
@@ -323,6 +390,9 @@ pub fn changes_json_detail(
                 started_at: readable.and_then(|m| m.started_at.clone()),
                 created_by_id: readable.and_then(|m| m.created_by_id.clone()),
                 ready_at: progress.and_then(|p| p.ready_at),
+                open_questions: readable
+                    .and_then(|_| store.read_artifact(&c.name, "design.md"))
+                    .and_then(|design| open_question_count(&design)),
                 worktree: worktrees.get(&c.name).cloned(),
             }
         })
@@ -667,6 +737,161 @@ mod tests {
         ] {
             assert_eq!(super::why_excerpt(proposal), None, "{case}");
         }
+    }
+
+    // --- the open questions of a design (design-open-questions-count) ---
+
+    /// A design whose Open Questions section holds `body`.
+    fn design_with(body: &str) -> String {
+        format!("## Context\n\n背景。\n\n## Risks / Trade-offs\n\n- [風險] → 對策\n\n## Open Questions\n\n{body}\n")
+    }
+
+    #[test]
+    fn open_question_count_counts_the_top_level_list_items() {
+        // spec verb-contract Example「段落內容與問題數」：一列一個案例。
+        let note = "<!-- One \"- \" list item per question that is still open. When no question is open, write one sentence, not a list item. -->";
+        for (case, body, want) in [
+            ("一句話「無。」", "無。", 0),
+            ("一句話「(none)」", "(none)", 0),
+            ("只有範本的那一行 HTML 註解", note, 0),
+            ("「- 無。」一個清單項目", "- 無。", 1),
+            ("巢狀的子項目不算", "- 甲？\n  - 甲的補充\n- 乙？", 2),
+            ("編號清單算", "1. 甲？\n2. 乙？\n3) 丙？", 3),
+            ("三種項目符號都算", "* 甲？\n+ 乙？", 2),
+            ("區塊裡的行不算，也不結束段落", "- 甲？\n\n```\n- 不是問題\n## 不是標題\n```\n\n- 乙？", 2),
+            ("下一個二級標題結束段落", "- 甲？\n## Notes\n- 不屬於這一段", 1),
+            ("另一種符號不結束區塊", "- 甲？\n~~~\n```\n- 不是問題\n- 也不是\n~~~\n- 乙？", 2),
+            ("註解的起點不看行首空白", "- 甲？\n  <!-- 縮排的註解\n- 註解裡\n-->\n- 乙？", 2),
+        ] {
+            assert_eq!(super::open_question_count(&design_with(body)), Some(want), "{case}");
+        }
+        // spec verb-contract Scenario「清單的詳細輸出與 show 回報相同的問題數」。
+        assert_eq!(super::open_question_count(&design_with("- 匯出要不要分頁？\n- 權限跟誰走？")), Some(2));
+    }
+
+    #[test]
+    fn open_question_count_finds_only_the_first_english_section() {
+        // spec verb-contract Scenario「沒有設計文件或沒有這個段落時鍵不出現」與「只認英文的標題，只算第一個段落」。
+        assert_eq!(super::open_question_count(""), None, "no design text");
+        assert_eq!(super::open_question_count("## Context\n\nx\n\n## Decisions\n\n- a\n"), None, "no section");
+        assert_eq!(super::open_question_count("## Context\n\nx\n\n## 待決問題\n\n- 甲？\n- 乙？\n"), None, "a translated heading");
+        let twice = "## Open Questions\n\n- 甲？\n\n## Notes\n\nx\n\n## Open Questions\n\n- 乙？\n- 丙？\n- 丁？\n";
+        assert_eq!(super::open_question_count(twice), Some(1), "only the first section counts");
+    }
+
+    #[test]
+    fn open_question_count_reads_the_heading_line_loosely_and_crlf_the_same() {
+        let trailing = "## Context\n\nx\n\n## Open Questions   \n\n- 甲？\n- 乙？\n";
+        assert_eq!(super::open_question_count(trailing), Some(2), "trailing spaces on the heading line");
+        let body = "- 甲？\n  - 補充\n\n```\n- 不是問題\n```\n<!--\n- 註解\n-->\n1) 乙？\n## Notes\n- 不屬於這一段";
+        let lf = design_with(body);
+        let crlf = lf.replace('\n', "\r\n");
+        assert_eq!(super::open_question_count(&lf), Some(2));
+        assert_eq!(super::open_question_count(&crlf), super::open_question_count(&lf), "CRLF counts like LF");
+    }
+
+    #[test]
+    fn open_question_count_skips_a_heading_in_a_fence_or_a_comment() {
+        // spec verb-contract Scenario「圍欄與註解裡的標題不開始段落」。
+        // A design that shows the template in a fenced block: the heading in the block starts nothing.
+        let shown = "## Decisions\n\n```markdown\n## Open Questions\n\n- 範例\n```\n\n## Open Questions\n\n- 甲？\n- 乙？\n";
+        assert_eq!(super::open_question_count(shown), Some(2), "a heading in a fence, then the section");
+        let only_shown = "## Decisions\n\n```markdown\n## Open Questions\n\n- 範例\n```\n";
+        assert_eq!(super::open_question_count(only_shown), None, "a heading in a fence only");
+        let commented = "## Context\n\nx\n\n<!--\n## Open Questions\n\n- 範例\n-->\n";
+        assert_eq!(super::open_question_count(commented), None, "a heading in a comment only");
+        let then_real = format!("{commented}\n## Open Questions\n\n- 甲？\n");
+        assert_eq!(super::open_question_count(&then_real), Some(1), "a heading in a comment, then the section");
+    }
+
+    #[test]
+    fn open_question_count_needs_the_heading_at_the_line_start() {
+        // spec verb-contract Scenario「縮排的標題不開始段落」。
+        // An indented heading is the text of a list item or an indented code line: it starts nothing.
+        let in_item = "## Decisions\n\n- 範本長這樣：\n\n  ```markdown\n  ## Open Questions\n\n  - 範例\n  ```\n\n## Open Questions\n\n- 甲？\n";
+        assert_eq!(super::open_question_count(in_item), Some(1), "an indented heading in a list item, then the section");
+        let only_indented = "## Context\n\n  ## Open Questions\n\n- 甲？\n";
+        assert_eq!(super::open_question_count(only_indented), None, "an indented heading only");
+        let code_line = "## Decisions\n\n    ## Open Questions\n\n## Open Questions\n\n- 甲？\n- 乙？\n";
+        assert_eq!(super::open_question_count(code_line), Some(2), "an indented code line, then the section");
+        assert_eq!(super::open_question_count("\t## Open Questions\n- 甲？\n"), None, "a tab before the heading");
+    }
+
+    #[test]
+    fn open_question_count_closes_a_fence_with_its_own_marker() {
+        // A fence that shows the other kind of fence: the lines of the other kind are text in the
+        // block. The Example table has the tilde fence; this is the other way round.
+        let backticks = "- 甲？\n```\n~~~\n- 不是問題\n- 也不是\n```\n- 乙？";
+        assert_eq!(super::open_question_count(&design_with(backticks)), Some(2), "tilde lines in a backtick fence");
+    }
+
+    #[test]
+    fn open_question_count_reads_an_indented_one_line_comment_as_a_comment() {
+        let one_line = "  <!-- 一行的註解 -->\n- 甲？";
+        assert_eq!(super::open_question_count(&design_with(one_line)), Some(1), "an indented one-line comment");
+    }
+
+    // --- open_question_count reads outside text: sharp edges (design-open-questions-count 2.3) ---
+
+    #[test]
+    fn open_question_count_with_a_fence_that_never_closes() {
+        // The rest of the design is in the fence: nothing more counts and nothing ends the section.
+        let body = "- 甲？\n```\n- 乙？\n## Notes\n- 丙？";
+        assert_eq!(super::open_question_count(&design_with(body)), Some(1));
+    }
+
+    #[test]
+    fn open_question_count_with_a_comment_that_never_closes() {
+        let body = "- 甲？\n<!-- 沒有結尾\n- 乙？\n## Notes\n- 丙？";
+        assert_eq!(super::open_question_count(&design_with(body)), Some(1));
+    }
+
+    #[test]
+    fn open_question_count_with_a_heading_and_no_body() {
+        assert_eq!(super::open_question_count("## Open Questions"), Some(0), "heading at the end, no newline");
+        assert_eq!(super::open_question_count("## Context\n\nx\n\n## Open Questions\n"), Some(0));
+        assert_eq!(super::open_question_count("## Open Questions\n## Notes\n- a\n"), Some(0), "the next heading right after");
+    }
+
+    #[test]
+    fn open_question_count_with_long_or_cut_numbers() {
+        for (case, body, want) in [
+            ("nine digits count", "123456789. 甲？", 1),
+            ("ten digits do not", "1234567890. 甲？", 0),
+            ("no space after the dot", "1.甲？", 0),
+            ("a number at the line end", "12.", 0),
+            ("a bare number", "7", 0),
+            ("a bare bullet", "-", 0),
+            ("a bullet and a space only", "- ", 1),
+            ("a tab after the bullet", "-\t甲？", 0),
+        ] {
+            assert_eq!(super::open_question_count(&design_with(body)), Some(want), "{case}");
+        }
+    }
+
+    #[test]
+    fn open_question_count_with_a_one_mib_design() {
+        let item = "- 問題？\n";
+        let n = (1 << 20) / item.len();
+        let design = format!("## Open Questions\n\n{}", item.repeat(n));
+        assert_eq!(super::open_question_count(&design), Some(n), "every line counts once");
+        let one_line = format!("## Open Questions\n{}", "甲".repeat((1 << 20) / 3));
+        assert_eq!(super::open_question_count(&one_line), Some(0), "one long line with no bullet");
+    }
+
+    #[test]
+    fn open_question_count_with_multibyte_lines() {
+        for (case, body, want) in [
+            ("a full-width minus is no bullet", "－ 甲？", 0),
+            ("full-width digits are no number", "１. 甲？", 0),
+            ("a bullet glyph is no bullet", "• 甲？", 0),
+            ("an emoji first", "😀 甲？", 0),
+            ("a full-width space first is no top-level item", "\u{3000}- 甲？", 0),
+            ("multibyte text after a bullet", "- 😀 甲？\n2) ｢乙｣？", 2),
+        ] {
+            assert_eq!(super::open_question_count(&design_with(body)), Some(want), "{case}");
+        }
+        assert_eq!(super::open_question_count("## 😀\n\n## Open Questions 😀\n- a\n"), None, "text after the heading is another heading");
     }
 
     // --- the summary of a canonical spec (spec-list-detail-fields D1, D2) ---
@@ -1338,6 +1563,66 @@ mod tests {
                 r#"[{{"completedTasks":1,"name":"demo","status":"in-progress","summary":"Demo.","totalTasks":2,"created":"2026-07-01","branch":"speclink/demo","landed":{{"commit":"{LANDED_COMMIT}"}},"whyExcerpt":"Demo.","stage":"in-progress","worktree":{{"path":"/x","branch":"speclink/demo"}}}}]"#
             )
         );
+    }
+
+    // --- the open questions of the design (design-open-questions-count) ---
+
+    const TWO_QUESTIONS: &str = "## Context\n\nx\n\n## Open Questions\n\n- 匯出要不要分頁？\n- 權限跟誰走？\n";
+
+    #[test]
+    fn detail_adds_the_open_questions_of_the_design_as_an_integer() {
+        // spec verb-contract Scenario「清單的詳細輸出與 show 回報相同的問題數」。
+        let store = recorded_store("");
+        store.put_artifact("demo", "design.md", TWO_QUESTIONS);
+        let item = detail_item(&store, true);
+        assert_eq!(item["openQuestions"], 2, "{item}");
+        assert!(item["openQuestions"].is_u64(), "{item}");
+        assert!(item.get("open_questions").is_none(), "camelCase only: {item}");
+        // A section with one sentence is 0, not absent.
+        store.put_artifact("demo", "design.md", "## Context\n\nx\n\n## Open Questions\n\n無。\n");
+        assert_eq!(detail_item(&store, true)["openQuestions"], 0);
+    }
+
+    #[test]
+    fn a_list_without_detail_has_no_open_questions_and_keeps_its_bytes() {
+        // spec verb-contract Scenario「不帶 detail 的清單與人眼輸出不變」：和加入之前逐位元相同。
+        let store = recorded_store("");
+        store.put_artifact("demo", "design.md", TWO_QUESTIONS);
+        let changes = crate::model::list_changes(&store);
+        assert_eq!(
+            serde_json::to_string(&changes_json_detail(&store, &changes, &BTreeMap::new(), false)).unwrap(),
+            r#"[{"completedTasks":1,"name":"demo","status":"in-progress","summary":"Demo.","totalTasks":2,"created":"2026-07-01"}]"#
+        );
+        assert!(store.prefetches.borrow().is_empty(), "no batch read without detail");
+    }
+
+    #[test]
+    fn open_questions_are_left_out_without_a_section_or_readable_metadata() {
+        // spec verb-contract Scenario「沒有設計文件或沒有這個段落時鍵不出現」與「metadata 無法解析時鍵不出現」。
+        let no_design = recorded_store("");
+        assert!(detail_item(&no_design, true).get("openQuestions").is_none());
+        let plain = recorded_store("");
+        plain.put_artifact("demo", "design.md", "## Context\n\nx\n\n## Decisions\n\n- a\n");
+        assert!(detail_item(&plain, true).get("openQuestions").is_none());
+        let broken = TestStore::with_meta("demo", "schema: [unclosed\n");
+        broken.put_artifact("demo", "design.md", TWO_QUESTIONS);
+        let item = detail_item(&broken, true);
+        assert!(item.get("metaError").is_some(), "{item}");
+        assert!(item.get("openQuestions").is_none(), "{item}");
+    }
+
+    #[test]
+    fn the_design_rides_in_the_one_batch_read_of_the_detail() {
+        // design「清單的詳細輸出在 detail 時才讀設計文件」：設計文件和兩張工單同一次預讀。
+        use crate::store::DocRef;
+        let store = recorded_store("");
+        store.put_artifact("demo", "design.md", TWO_QUESTIONS);
+        detail_item(&store, true);
+        let hint = |artifact| format!("{:?}", DocRef::Artifact { change: "demo", artifact });
+        let prefetches = store.prefetches.borrow();
+        assert_eq!(prefetches.len(), 1, "one batch: {prefetches:?}");
+        assert!(prefetches[0].contains(&hint("design.md")), "{prefetches:?}");
+        assert!(prefetches[0].contains(&hint(crate::station::REVIEW_DOC)), "{prefetches:?}");
     }
 
     // --- the stage, the Why line and the times (change-and-discussion-list-fields D2) ---

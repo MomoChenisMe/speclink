@@ -358,13 +358,14 @@ fn a_detailed_spec_list_is_one_batch_read_of_every_spec() {
 }
 
 /// What `list --json --detail` costs (archived-list-and-detail-reads,
-/// revising verb-output-for-embedded D3): with open tickets, the calls of a
-/// list without it and one read more, which holds every open ticket at once —
-/// their rounds are in them; with none, the calls of a list without it. The
-/// claim, the branch and the landing are in the data file the list already
-/// reads, and the listing of `changes/` says which tickets exist.
+/// revising verb-output-for-embedded D3): with open tickets or designs, the
+/// calls of a list without it and one read more, which holds every open
+/// ticket and every design at once — the rounds and the open questions are
+/// in them (design-open-questions-count); with neither, the calls of a list
+/// without it. The claim, the branch and the landing are in the data file the
+/// list already reads, and the listing of `changes/` says which documents exist.
 #[test]
-fn a_detailed_list_costs_one_read_more_only_for_open_tickets() {
+fn a_detailed_list_costs_one_read_more_only_for_open_tickets_or_designs() {
     const PROBE: &str = "cost-probe-detail";
     const OTHER: &str = "cost-probe-detail-two";
     let run = |store: &Recorder, detail| {
@@ -395,6 +396,7 @@ fn a_detailed_list_costs_one_read_more_only_for_open_tickets() {
                 &format!("changes/{PROBE}/review.md"),
                 "# Review — cost-probe-detail\n\n## Round 1\n\n**Scope**: src/app.rs\n",
             ),
+            doc(&format!("changes/{PROBE}/design.md"), "## Context\n\nx\n\n## Open Questions\n\n- a?\n"),
             doc(&format!("changes/{OTHER}/.meta.yaml"), "schema: spec-driven\n"),
             doc(
                 &format!("changes/{OTHER}/verify.md"),
@@ -404,6 +406,11 @@ fn a_detailed_list_costs_one_read_more_only_for_open_tickets() {
     );
     let store = Recorder::new(inner);
     let (_, plain) = run(&store, false);
+    assert!(
+        plain.reads.iter().flatten().all(|(key, _)| !key.ends_with("/design.md")),
+        "a list without the detail reads no design: {:?}",
+        plain.reads
+    );
     let (outcome, detailed) = run(&store, true);
 
     // The detail is there: the open tickets with their rounds, the recorded branch.
@@ -414,6 +421,7 @@ fn a_detailed_list_costs_one_read_more_only_for_open_tickets() {
     let review = probe.review.as_ref().expect("an open review");
     assert_eq!((review.progress, review.rounds), (StationProgress::InProgress, Some(1)));
     assert_eq!(probe.branch.as_deref(), Some("speclink/cost-probe-detail"));
+    assert_eq!(probe.open_questions, Some(1));
     let other = changes.iter().find(|change| change.name == OTHER).expect("the second change");
     assert_eq!(other.verify.as_ref().and_then(|status| status.rounds), Some(2));
 
@@ -438,21 +446,37 @@ fn a_detailed_list_costs_one_read_more_only_for_open_tickets() {
     for key in [format!("changes/{PROBE}/review.md"), format!("changes/{OTHER}/verify.md")] {
         assert_eq!(tickets.iter().filter(|(k, _)| *k == key).count(), 1, "{key} is read once: {tickets:?}");
     }
+    let batch = detailed.reads.iter().find(|read| read.iter().any(|(k, _)| k.ends_with("/review.md"))).expect("the batch");
+    assert!(batch.iter().any(|(k, _)| *k == format!("changes/{PROBE}/design.md")), "the design rides in the batch: {batch:?}");
     assert!(tickets.iter().all(|(_, size)| size.is_some()), "a ticket the listing does not have is not read");
 
-    // No open ticket: the calls of a plain list, not one more.
-    let docs = spec_folder_docs()
-        .into_iter()
-        .filter(|(key, _)| {
-            let key = key.as_str();
-            !(key.starts_with("changes/") && (key.ends_with("/review.md") || key.ends_with("/verify.md")))
-        })
-        .collect();
+    // No open ticket and no design: the calls of a plain list, not one more.
+    let without = |names: &[&str]| -> Vec<(DocKey, String)> {
+        spec_folder_docs()
+            .into_iter()
+            .filter(|(key, _)| {
+                let key = key.as_str();
+                !(key.starts_with("changes/") && names.iter().any(|name| key.ends_with(name)))
+            })
+            .collect()
+    };
     let inner = MemoryStorePort::new();
-    seed(&inner, docs);
+    seed(&inner, without(&["/review.md", "/verify.md", "/design.md"]));
     let store = Recorder::new(inner);
     let (_, plain) = run(&store, false);
     let (_, detailed) = run(&store, true);
     assert_eq!(detailed.lists, plain.lists, "no list call more");
     assert_eq!(detailed.read_keys(), plain.read_keys(), "no read call and no key more");
+
+    // Designs and no open ticket: one read more, for every design at once.
+    let inner = MemoryStorePort::new();
+    seed(&inner, without(&["/review.md", "/verify.md"]));
+    seed(&inner, vec![doc(&format!("changes/{PROBE}/.meta.yaml"), "schema: spec-driven\n"), doc(&format!("changes/{PROBE}/design.md"), "## Context\n")]);
+    let store = Recorder::new(inner);
+    let (_, plain) = run(&store, false);
+    let (_, detailed) = run(&store, true);
+    assert_eq!(detailed.reads.len(), plain.reads.len() + 1, "one read call more");
+    let batches: Vec<_> = detailed.reads.iter().filter(|read| read.iter().any(|(k, _)| k.ends_with("/design.md"))).collect();
+    assert_eq!(batches.len(), 1, "every design in one read: {batches:?}");
+    assert!(batches[0].iter().all(|(k, _)| k.ends_with("/design.md")), "{batches:?}");
 }
