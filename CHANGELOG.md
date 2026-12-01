@@ -1,6 +1,12 @@
 # Changelog
 **English** · [繁體中文](CHANGELOG.zh-TW.md)
 
+## 0.22.0 (2026-12-01)
+
+### New features
+
+- The design template now ends with an `## Open Questions` section. The proposal and design instructions ask the Agent to keep each `##` heading in English. `speclink list --json --detail` and `speclink show --json` now give `openQuestions`, the number of open questions in the design, so a host does not have to read each design. The key is absent when the design has no such section, and it is 0 when the section has no list items. Remote projects and the HTTP change list give the same value.
+
 ## 0.21.0 (2026-11-30)
 
 ### New features

@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.22.0",
+    "date": "2026-12-01",
+    "sections": [
+      {
+        "kind": "features",
+        "items": [
+          {
+            "en": "The design template now ends with an `## Open Questions` section. The proposal and design instructions ask the Agent to keep each `##` heading in English. `speclink list --json --detail` and `speclink show --json` now give `openQuestions`, the number of open questions in the design, so a host does not have to read each design. The key is absent when the design has no such section, and it is 0 when the section has no list items. Remote projects and the HTTP change list give the same value.",
+            "zh-TW": "設計範本最後多了 `## Open Questions` 段落，提案與設計的指示也請 Agent 二級標題照原樣用英文寫；`speclink list --json --detail` 與 `speclink show --json` 多了 `openQuestions`，回報設計文件裡還沒決定的問題數，宿主不必再自己讀每份設計去數；沒有這一段時不帶這個鍵，有這一段但沒有清單項目時是 0，遠端專案與 HTTP 的變更清單也帶同樣的值。"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.21.0",
     "date": "2026-11-30",
     "sections": [
