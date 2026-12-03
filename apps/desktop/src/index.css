@@ -37,6 +37,11 @@ body {
   background: var(--muted);
   color: var(--muted-foreground);
 }
+/* zh-TW 介面換成「必須」「不可」的關鍵字（rehypeSpecKeywords 的替換模式）：粗體、一般字色，只用中性色。 */
+.markdown .spec-kw-word {
+  font-weight: 600;
+  color: var(--foreground);
+}
 .markdown del { color: var(--muted-foreground); }
 /* GFM 任務清單 checkbox（懸掛縮排對齊、完成項刪除線）；Streamdown 的清單符號在行內，
    不需要負邊界把 checkbox 拉回外側。 */

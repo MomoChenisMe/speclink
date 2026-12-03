@@ -82,7 +82,7 @@ RequirementBlock 兩條畫法裡「需求文」與「Scenario」的部分收成�
 
 ### D7 沿用的共用元件
 
-沿用 @speclink/ui 的 Markdown、RequirementBlock 內既有的 Scenario 兩欄小元件與列的 hover 樣式、useI18n。不新增對外匯出的元件。介面文字（三個標籤、情境小標）加在 apps/desktop 的訊息表 zh-TW 與 en 兩組。
+沿用 @speclink/ui 的 Markdown、RequirementBlock 內既有的 Scenario 兩欄小元件與列的 hover 樣式、useI18n。不新增對外匯出的元件。介面文字（三個標籤、情境小標）加在 @speclink/ui 內建字典（packages/ui/src/i18n.tsx）的 zh-TW 與 en 兩組：需求區塊既有的「Requirement」小標與 Scenario 文字都在那裡，放 apps/desktop 的訊息表時 @speclink/ui 自己的測試拿不到這些字。
 
 ### D8 重拍規格詳情頁的截圖
 
@@ -114,7 +114,7 @@ RequirementBlock 兩條畫法裡「需求文」與「Scenario」的部分收成�
 
 **範圍**
 
-- 範圍內：packages/ui 的需求區塊、Markdown 的關鍵字外掛、規格分段的純函式、規格詳情頁；apps/desktop 的樣式、介面文字與整合測試；兩張截圖。
+- 範圍內：packages/ui 的需求區塊、Markdown 的關鍵字外掛、規格分段的純函式、規格詳情頁；@speclink/ui 內建字典的介面文字；apps/desktop 的樣式與整合測試；兩張截圖。
 - 範圍外：規格檔案、CLI、伺服器、伺服器後台、手冊頁、其他文件的畫法。
 
 ## Risks / Trade-offs
@@ -123,7 +123,7 @@ RequirementBlock 兩條畫法裡「需求文」與「Scenario」的部分收成�
 - [超長需求變成很多列] 最密的一條有上百個關鍵字 → 規格詳情頁的需求段預設只展開第一條，其餘收合；規格差異保留三段的收合。
 - [情境多一次點擊] 原本展開需求就看得到全部情境 → 這是使用者定案的取捨；情境標題仍然全部看得到。
 - [複製出來的文字是「必須」不是 SHALL] 從畫面複製需求文會得到顯示的詞 → 接受；要原文的人用「開啟」。title 仍帶原關鍵字。
-- [回歸對照] 前端測試以需求區塊的結構斷言，會大量變動 → 同批刻意更新 specDetailPage、designDoc、App 三個測試檔；不影響 CLI 的 golden。
+- [回歸對照] 前端測試以需求區塊的結構斷言，會大量變動 → 同批刻意更新 specDetailPage、deltaSpecView、App 三個測試檔；不影響 CLI 的 golden。
 - [跨平台] 純前端；逐字掃描以 Unicode 字元為單位（不以位元組），中日文判定用 Unicode 區段；WKWebView、WebView2、WebKitGTK 都支援所用的語法。Windows 與 Linux 的 Desktop 目標照跑同一組前端測試。
 - [WKWebView 的焦點行為] Mac 上點按鈕不會給焦點 → 情境列的鍵盤操作以鍵盤聚焦測試，不依賴點擊後的焦點。
 

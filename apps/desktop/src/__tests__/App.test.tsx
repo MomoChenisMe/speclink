@@ -3787,3 +3787,146 @@ describe("看板頁的路線圖檢視（desktop-roadmap）", () => {
     expect(screen.getByTestId("board-cards").hidden).toBe(true);
   });
 });
+
+// desktop-requirement-block-readability：規格詳情頁與變更詳情頁規格文件的需求區塊接線
+// （spec「需求區塊的逐句排列與關鍵字顯示」Scenario「替換不影響檔案與搜尋」、本機與遠端呈現相同）。
+describe("需求區塊的逐句排列與關鍵字顯示接線", () => {
+  const READABLE_SPEC = [
+    "# desktop-app Specification",
+    "",
+    "## Purpose",
+    "",
+    "目的。",
+    "",
+    "## Requirements",
+    "",
+    "### Requirement: SHALL 動詞的寫法",
+    "",
+    "指令 SHALL 失敗且 SHALL NOT 寫入任何檔案。此行為為刻意設計。",
+    "",
+    "#### Scenario: 失敗",
+    "- **WHEN** 輸入錯誤",
+    "- **THEN** 回報",
+    "",
+    "### Requirement: 其他",
+    "",
+    "其他內文。",
+    "",
+  ].join("\n");
+  const sections = () => Array.from(document.querySelectorAll<HTMLElement>("[data-spec-detail] section[data-requirement]"));
+  /** 第一條需求段的列：[標籤, 粗體詞與其 title]。 */
+  const firstRequirementShape = () => {
+    const first = sections()[0];
+    return {
+      labels: Array.from(first.querySelectorAll("[data-row-label]")).map((l) => l.textContent),
+      words: Array.from(first.querySelectorAll(".spec-kw-word")).map((w) => [w.textContent, w.getAttribute("title")]),
+      scenarios: first.querySelector("[data-scenarios-heading]")?.textContent,
+    };
+  };
+  const EXPECTED_SHAPE = {
+    labels: ["必須", "說明"],
+    words: [
+      ["必須", "SHALL"],
+      ["不可", "SHALL NOT"],
+    ],
+    scenarios: "情境 · 1",
+  };
+
+  it("本機規格詳情頁：一句一列帶標籤；搜尋需求輸入 shall 命中標題含 SHALL 的需求、輸入「必須」不命中；只讀不寫", async () => {
+    const ds = fakeDataSource({ getSpecDocument: vi.fn().mockResolvedValue(READABLE_SPEC) });
+    renderApp(ds);
+    await screen.findByText("desktop-shell-and-browser");
+    fireEvent.click(within(projectColumn()).getByRole("button", { name: "規格" }));
+    fireEvent.click(await screen.findByText("desktop-app"));
+    await waitFor(() => expect(sections()).toHaveLength(2));
+    expect(firstRequirementShape()).toEqual(EXPECTED_SHAPE);
+    const search = screen.getByPlaceholderText("搜尋需求…");
+    fireEvent.change(search, { target: { value: "shall" } });
+    expect(sections().map((s) => s.querySelector("[data-doc-heading]")!.textContent)).toEqual(["SHALL 動詞的寫法"]);
+    fireEvent.change(search, { target: { value: "必須" } });
+    expect(sections()).toHaveLength(0);
+    expect(screen.getByText("沒有符合的需求")).toBeTruthy();
+    // 替換只發生在畫面：規格只讀一次，沒有任何寫入動作。
+    expect(ds.getSpecDocument).toHaveBeenCalledTimes(1);
+    for (const write of [ds.runVerb, ds.setTaskDone, ds.setAllTasks, ds.moveTask, ds.deleteChange]) {
+      expect(write).not.toHaveBeenCalled();
+    }
+  });
+
+  it("遠端專案的規格詳情頁呈現與本機相同；「複製內容」複製的是檔案原文（仍是 SHALL）", async () => {
+    localStorage.setItem(
+      "speclink.projectTabs",
+      JSON.stringify({
+        version: 2,
+        tabs: [{ locator: { kind: "remote", connectionId: "c1", projectId: "demo", repoId: "backend" }, name: "Demo/backend" }],
+        activeKey: REMOTE_KEY,
+      }),
+    );
+    const ds = fakeRemoteDs({ getSpecDocument: vi.fn().mockResolvedValue(READABLE_SPEC) });
+    const fsActions: FsActionsAdapter = {
+      reveal: vi.fn().mockResolvedValue(undefined),
+      openDefault: vi.fn().mockResolvedValue(undefined),
+      openTerminal: vi.fn().mockResolvedValue(undefined),
+      openEditor: vi.fn().mockResolvedValue(undefined),
+      copyText: vi.fn().mockResolvedValue(undefined),
+      locate: vi.fn().mockResolvedValue(null),
+    };
+    render(
+      <App
+        createSession={() => {
+          throw new Error("remote 流程不應觸發 local 工廠");
+        }}
+        openRemote={vi.fn(async () => fakeRemoteSession(ds))}
+        workspace={fakeWorkspace() as never}
+        fsActions={fsActions}
+      />,
+    );
+    await screen.findByText("remote-change");
+    fireEvent.click(within(projectColumn()).getByRole("button", { name: "規格" }));
+    fireEvent.click(await screen.findByText("auth"));
+    await waitFor(() => expect(sections()).toHaveLength(2));
+    expect(firstRequirementShape()).toEqual(EXPECTED_SHAPE);
+    const u = userEvent.setup({ pointerEventsCheck: 0 });
+    await u.click(screen.getByRole("button", { name: /開啟/ }));
+    await u.click(await screen.findByRole("menuitem", { name: "複製內容" }));
+    await waitFor(() => expect(fsActions.copyText).toHaveBeenCalledWith(READABLE_SPEC));
+  });
+
+  it("變更詳情頁的規格文件用同一個需求區塊：一句一列帶標籤、情境收成一列", async () => {
+    const delta = [
+      "## MODIFIED Requirements",
+      "",
+      "### Requirement: 看板",
+      "",
+      "看板 SHALL 顯示全部變更。看板 SHALL NOT 顯示已封存的變更。",
+      "",
+      "#### Scenario: 開啟看板",
+      "- **WHEN** 開啟專案",
+      "- **THEN** 看到看板",
+      "",
+    ].join("\n");
+    renderApp(
+      fakeDataSource({
+        getDocument: vi.fn(async (_c: string, artifact: string) =>
+          artifact === "proposal.md"
+            ? "## Why\n\n- 動機\n\n## Capabilities\n\n### Modified Capabilities\n\n- `desktop-app`: 改版\n"
+            : artifact === "specs/desktop-app/spec.md"
+              ? delta
+              : "# doc",
+        ),
+      }),
+    );
+    fireEvent.click(await screen.findByText("desktop-shell-and-browser"));
+    const layer = await screen.findByTestId("detail-page");
+    fireEvent.mouseDown(await within(layer).findByRole("tab", { name: /規格/ }));
+    const req = await waitFor(() => {
+      const el = layer.querySelector('[data-spec-cap="desktop-app"] [data-requirement]');
+      expect(el).toBeTruthy();
+      return el as HTMLElement;
+    });
+    await waitFor(() => expect(req.querySelectorAll("[data-row-label]")).toHaveLength(2));
+    expect(Array.from(req.querySelectorAll("[data-row-label]")).map((l) => l.textContent)).toEqual(["必須", "不可"]);
+    expect(req.querySelector("[data-scenarios-heading]")!.textContent).toBe("情境 · 1");
+    expect(req.querySelector("[data-scenario] > button")!.getAttribute("aria-expanded")).toBe("false");
+  });
+});

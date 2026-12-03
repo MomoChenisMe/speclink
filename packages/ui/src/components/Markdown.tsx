@@ -12,7 +12,7 @@ import { code } from "@streamdown/code";
 import { useI18n } from "../i18n";
 import { nameSpans } from "../discussionModel";
 import { cn } from "../lib/utils";
-import { rehypeSpecKeywords } from "../specSections";
+import { rehypeSpecKeywords, type SpecKeywordWords } from "../specSections";
 import { SEMANTIC_SURFACE, SEMANTIC_TONE } from "../tone";
 import { CALLOUT_BOX_CLS, CALLOUT_TITLE_CLS, CALLOUT_TONE, type CalloutTone } from "./ui/callout";
 
@@ -20,8 +20,9 @@ export interface MarkdownProps {
   content: string | null;
   /** 空狀態文案；省略時用 i18n 預設「（無內容）」。 */
   empty?: string;
-  /** 以等寬灰底標示 SHALL／MUST 關鍵字（規格詳情頁的需求文與 Scenario）。 */
-  specKeywords?: boolean;
+  /** 以等寬灰底標示 SHALL／MUST 關鍵字（需求區塊的需求文與 Scenario）；給兩個詞時改把關鍵字換成粗體的
+   * 該詞、收掉前後各一個半形空白、title 帶原關鍵字（desktop-requirement-block-readability design D4）。 */
+  specKeywords?: boolean | SpecKeywordWords;
   /** 合進外層 `.markdown` 容器（如列內行內排版的 `[&_p]:my-0`）；與預設衝突的 class 以後者為準。 */
   className?: string;
   /** 文中名稱籤（討論背景）：與名單完全相同的字詞換成 `span.name-chip[data-name-chip="<kind>:<name>"]`；
@@ -82,7 +83,7 @@ const REHYPE_PLUGINS: Pluggable[] = [
     },
   ] as Pluggable,
 ];
-// 關鍵字外掛接在 sanitize 之後：它產生的 spec-kw class 不經放行清單。
+// 關鍵字外掛接在 sanitize 之後：它產生的 class 與 title 不經放行清單。
 const SPEC_REHYPE_PLUGINS: Pluggable[] = [...REHYPE_PLUGINS, rehypeSpecKeywords as Pluggable];
 
 /** 最小 hast 節點視圖。 */
@@ -238,13 +239,19 @@ export function Markdown({ content, empty, specKeywords = false, className, name
     [t],
   );
   const translations = useMemo(() => ({ copyCode: t("markdown.copyCode"), copied: t("markdown.copied") }), [t]);
-  // 名單以內容為鍵：呼叫端每次渲染給新陣列時不重建管線。
+  // 名單與替換詞以內容為鍵：呼叫端每次渲染給新物件時不重建管線。
   const chipKey = JSON.stringify(nameChips ?? []);
+  const wordsKey = typeof specKeywords === "object" ? JSON.stringify(specKeywords) : null;
+  const markKeywords = specKeywords === true;
   const rehypePlugins = useMemo(() => {
-    const base = specKeywords ? SPEC_REHYPE_PLUGINS : REHYPE_PLUGINS;
+    const base = wordsKey
+      ? [...REHYPE_PLUGINS, [rehypeSpecKeywords, { words: JSON.parse(wordsKey) as SpecKeywordWords }] as Pluggable]
+      : markKeywords
+        ? SPEC_REHYPE_PLUGINS
+        : REHYPE_PLUGINS;
     const names = JSON.parse(chipKey) as NameChip[];
     return names.length > 0 ? [...base, [rehypeNameChips, { names }] as Pluggable] : base;
-  }, [specKeywords, chipKey]);
+  }, [markKeywords, wordsKey, chipKey]);
   if (!content || !content.trim()) {
     return <div className="text-muted-foreground text-sm py-6">{empty ?? t("common.noContent")}</div>;
   }

@@ -53,18 +53,17 @@ Desktop 的規格詳情頁把一條需求的內文排成一整段。本 repo 的
 ## Impact
 
 - Affected specs: desktop-app
-- Affected crates／apps：packages/ui（共用元件與純函式）、apps/desktop（樣式、介面文字、整合測試）
+- Affected crates／apps：packages/ui（共用元件、純函式與介面文字）、apps/desktop（樣式、整合測試）
 - Affected code:
   - Modified:
     - packages/ui/src/specSections.ts
     - packages/ui/src/components/RequirementBlock.tsx
     - packages/ui/src/components/Markdown.tsx
-    - packages/ui/src/components/SpecDetailPage.tsx
     - packages/ui/src/__tests__/specSections.test.ts
     - packages/ui/src/__tests__/specDetailPage.test.tsx
-    - packages/ui/src/__tests__/designDoc.test.tsx
+    - packages/ui/src/__tests__/deltaSpecView.test.tsx
+    - packages/ui/src/i18n.tsx
     - apps/desktop/src/index.css
-    - apps/desktop/src/i18n/messages.ts
     - apps/desktop/src/__tests__/App.test.tsx
     - docs/assets/screenshots/zh-TW/desktop-spec.png
     - docs/assets/screenshots/en/desktop-spec.png

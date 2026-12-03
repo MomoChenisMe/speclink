@@ -3,18 +3,40 @@ import { useState, type ReactNode } from "react";
 import type { DeltaCounts } from "../delta";
 import { splitScenarioSteps } from "../docModel";
 import { useI18n } from "../i18n";
-import { fenceFlags, type SpecRequirement } from "../specSections";
+import {
+  hasCjk,
+  requirementRows,
+  type RequirementRow,
+  type RequirementRowKind,
+  type SpecKeywordWords,
+  type SpecRequirement,
+  type SpecScenario,
+} from "../specSections";
 import { Badge } from "./ui/badge";
 import { Callout } from "./ui/callout";
 import { DELTA_BORDER } from "./DeltaBadges";
-import { MoreToggle, SECTION_HEADING_CLS } from "./DocParts";
+import { ExpandToggle, MoreToggle, SECTION_HEADING_CLS } from "./DocParts";
 import { Markdown } from "./Markdown";
 
 /** 收合列的 hover 提示：滑過淡底（與文件樹節點同一濃度）；游標由呼叫端取共用游標變數。 */
 const TOGGLE_HOVER_CLS = "rounded-lg transition-colors hover:bg-foreground/5";
 
-/** 「Requirement」小標：與需求文的 SHALL／MUST 關鍵字同款等寬灰底。 */
+/** 「Requirement」小標：與需求文未替換的 SHALL／MUST 關鍵字同款等寬灰底。 */
 const KW_LABEL_CLS = "shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground";
+
+/** 需求文的左欄標籤（desktop-requirement-block-readability design D5）：只用主題的中性色——必須淺灰底、
+ * 不可深底反白字（三者對比最強）、說明無底灰字；暗色主題隨顏色變數反轉。 */
+const ROW_LABEL: Record<Exclude<RequirementRowKind, "block">, { key: string; cls: string }> = {
+  must: { key: "sdetail.rowMust", cls: "bg-muted text-foreground" },
+  mustNot: { key: "sdetail.rowMustNot", cls: "bg-foreground text-background" },
+  note: { key: "sdetail.rowNote", cls: "text-muted-foreground" },
+};
+
+/** 列的兩欄：左欄標籤、右欄內容（與 Scenario 的 WHEN／THEN 兩欄同寬，兩者的內容欄對齊）。 */
+const ROW_GRID_CLS = "grid grid-cols-[4rem_minmax(0,1fr)] items-start gap-x-3";
+
+/** 列內的 Markdown 不留段落與清單的上下外距。 */
+const ROW_MD_CLS = "min-w-0 [&_ol]:my-0 [&_p]:my-0 [&_ul]:my-0";
 
 /** delta 檢視的需求段設定；缺席＝規格詳情頁的畫法（不收合、無色條、無移除提示）。 */
 export interface RequirementDelta {
@@ -35,32 +57,114 @@ export interface RequirementBlockProps {
   collapse?: { defaultOpen: boolean; onToggle?: () => void };
 }
 
-/** 超過這個數量的需求文段落與 Scenario 先收起來。 */
-const VISIBLE = 3;
+/** 規格差異的需求文超過這個段數時先收起來。 */
+const VISIBLE_PARAGRAPHS = 3;
 
-/** 以空行切段（圍欄內的空行不切）。 */
-function paragraphs(md: string): string[] {
-  const lines = md.split(/\r?\n/);
-  const inFence = fenceFlags(lines);
-  const out: string[][] = [[]];
-  lines.forEach((line, i) => {
-    if (!inFence[i] && line.trim() === "") out.push([]);
-    else out[out.length - 1].push(line);
-  });
-  return out.map((p) => p.join("\n")).filter((p) => p.trim());
+/**
+ * 句中關鍵字的顯示（design D4）：介面語言為 zh-TW 且該段文字含中日文字元時，換成「必須」「不可」；
+ * 其餘照原文等寬灰底。
+ */
+function useKeywordDisplay(): (md: string) => true | SpecKeywordWords {
+  const { locale, t } = useI18n();
+  const words = { must: t("sdetail.rowMust"), mustNot: t("sdetail.rowMustNot") };
+  return (md) => (locale === "zh-TW" && hasCjk(md) ? words : true);
+}
+
+/** 需求文（design D2–D5）：依段落分組，一列一句（清單一項一列），左欄標籤；表格、程式碼等區塊左欄留空。 */
+function RequirementText({ rows }: { rows: RequirementRow[] }) {
+  const { t } = useI18n();
+  const keywords = useKeywordDisplay();
+  const groups: RequirementRow[][] = [];
+  for (const row of rows) {
+    if (groups.length === 0 || groups[groups.length - 1][0].paragraph !== row.paragraph) groups.push([]);
+    groups[groups.length - 1].push(row);
+  }
+  return (
+    <div data-requirement-rows className="flex flex-col gap-3">
+      {groups.map((group) => (
+        <div key={group[0].paragraph} data-row-paragraph className="divide-y divide-border/60">
+          {group.map((row, i) => (
+            <div key={i} data-row={row.kind} className={`${ROW_GRID_CLS} py-1.5`}>
+              {row.kind !== "block" && (
+                <span
+                  data-row-label
+                  className={`mt-[3px] justify-self-start whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium leading-snug ${ROW_LABEL[row.kind].cls}`}
+                >
+                  {t(ROW_LABEL[row.kind].key)}
+                </span>
+              )}
+              <Markdown content={row.markdown} specKeywords={keywords(row.markdown)} className={`col-start-2 ${ROW_MD_CLS}`} />
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Scenario（design D6）：小標「情境 · N」，每個 Scenario 一列、只顯示標題、預設收起；展開狀態只存在元件裡。 */
+function Scenarios({ scenarios }: { scenarios: SpecScenario[] }) {
+  const { t } = useI18n();
+  if (scenarios.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1">
+      <div data-scenarios-heading className="text-xs font-semibold text-muted-foreground">
+        {t("sdetail.scenarios").replace("{n}", String(scenarios.length))}
+      </div>
+      <div className="flex flex-col">
+        {scenarios.map((s, i) => (
+          <ScenarioRow key={i} scenario={s} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** 一個 Scenario 列：展開後開頭的 WHEN／THEN 等列點成「標籤／內容」兩欄，其餘（如 Example）照 Markdown 接在下方。 */
+function ScenarioRow({ scenario }: { scenario: SpecScenario }) {
+  const [open, setOpen] = useState(false);
+  const keywords = useKeywordDisplay();
+  const split = open ? splitScenarioSteps(scenario.body) : null;
+  return (
+    <div data-scenario>
+      <ExpandToggle open={open} onToggle={() => setOpen((v) => !v)} className="gap-1.5 rounded-lg px-2 py-1.5 text-sm">
+        <span className="min-w-0 flex-1">{scenario.title}</span>
+      </ExpandToggle>
+      {open && (
+        <div className="flex flex-col gap-1 pb-2 pl-7 pr-2">
+          {split ? (
+            <>
+              <div data-scenario-steps className={`${ROW_GRID_CLS} gap-y-1`}>
+                {split.steps.map((step, i) => (
+                  <div key={i} className="contents">
+                    <span className="pt-1 font-mono text-xs lowercase text-muted-foreground">{step.label}</span>
+                    <Markdown content={step.text} specKeywords={keywords(step.text)} className={ROW_MD_CLS} />
+                  </div>
+                ))}
+              </div>
+              {split.rest && <Markdown content={split.rest} specKeywords={keywords(split.rest)} />}
+            </>
+          ) : (
+            <Markdown content={scenario.body} specKeywords={keywords(scenario.body)} />
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /**
- * 一條需求段（design D6）：「Requirement」小標＋標題＋右端錨點、需求文、左線縮排的 Scenario。
- * 規格詳情頁照原畫法，帶 `collapse` 時整段可收合為一列（desktop-spec-manual-pages design D3）；
- * delta 檢視另加操作色左色條、REMOVED-SCENARIO 提示框、WHEN／THEN 兩欄、超過三段需求文與三個
- * Scenario 時收合，且整段可收合為一列。兩種畫法的標題常駐、皆為本頁目錄錨點。
+ * 一條需求段：「Requirement」小標＋標題＋右端錨點、需求文、Scenario。需求文與 Scenario 兩種畫法共用
+ * （desktop-requirement-block-readability design D1）：需求文一句一列帶左欄標籤、Scenario 一列一個預設收起。
+ * 規格詳情頁帶 `collapse` 時整段可收合為一列（desktop-spec-manual-pages design D3）；delta 檢視另加操作色
+ * 左色條、REMOVED-SCENARIO 提示框、超過三段需求文時收合，且整段可收合為一列。兩種畫法的標題常駐、皆為
+ * 本頁目錄錨點。
  */
 export function RequirementBlock({ req, anchor, delta, collapse }: RequirementBlockProps) {
   const { t, tn } = useI18n();
   const [open, setOpen] = useState(delta?.defaultOpen ?? collapse?.defaultOpen ?? true);
   const [allParagraphs, setAllParagraphs] = useState(false);
-  const [allScenarios, setAllScenarios] = useState(false);
+  const rows = requirementRows(req.body);
   if (!delta) {
     const head = (
       <>
@@ -98,27 +202,19 @@ export function RequirementBlock({ req, anchor, delta, collapse }: RequirementBl
           )}
           {collapse ? <div className="shrink-0 py-1.5 pr-2">{anchor}</div> : anchor}
         </div>
-        {open && req.body && (
-          <div className="mt-2">
-            <Markdown content={req.body} specKeywords />
+        {open && (
+          <div className="mt-2 flex flex-col gap-3">
+            {rows.length > 0 && <RequirementText rows={rows} />}
+            <Scenarios scenarios={req.scenarios} />
           </div>
         )}
-        {open &&
-          req.scenarios.map((s, i) => (
-            <div key={i} data-scenario className="mt-2.5 border-l-2 border-border pl-4">
-              <div className="mb-1 text-xs font-semibold text-muted-foreground">
-                {t("sdetail.scenarioLabel").replace("{title}", s.title)}
-              </div>
-              <Markdown content={s.body} specKeywords />
-            </div>
-          ))}
       </section>
     );
   }
   const removed = delta.removedScenarios;
-  const paras = paragraphs(req.body);
-  const shownParas = allParagraphs ? paras : paras.slice(0, VISIBLE);
-  const shownScenarios = allScenarios ? req.scenarios : req.scenarios.slice(0, VISIBLE);
+  // 先決定顯示哪幾段，再把顯示的段各自切列（design D6）。
+  const paragraphCount = rows.length > 0 ? rows[rows.length - 1].paragraph + 1 : 0;
+  const shownRows = allParagraphs ? rows : rows.filter((r) => r.paragraph < VISIBLE_PARAGRAPHS);
   return (
     <section data-requirement className={`border-l-4 ${DELTA_BORDER[delta.op]} py-1 pl-4`}>
       {/* 左側外推 8px 進色條內距，淡底不貼字、文字位置不變。 */}
@@ -146,7 +242,7 @@ export function RequirementBlock({ req, anchor, delta, collapse }: RequirementBl
         )}
       </button>
       {open && (
-        <div className="mt-2 flex flex-col gap-2">
+        <div className="mt-2 flex flex-col gap-3">
           {removed.length > 0 && (
             <Callout
               data-removed-scenarios
@@ -164,56 +260,18 @@ export function RequirementBlock({ req, anchor, delta, collapse }: RequirementBl
               <p className="text-sm text-muted-foreground">{t("doc.removedScenariosHint")}</p>
             </Callout>
           )}
-          {shownParas.length > 0 && <Markdown content={shownParas.join("\n\n")} specKeywords />}
-          {paras.length > shownParas.length && (
+          {shownRows.length > 0 && <RequirementText rows={shownRows} />}
+          {paragraphCount > VISIBLE_PARAGRAPHS && !allParagraphs && (
             <div>
               <MoreToggle
-                label={tn("doc.moreParagraphs", paras.length - shownParas.length)}
+                label={tn("doc.moreParagraphs", paragraphCount - VISIBLE_PARAGRAPHS)}
                 onExpand={() => setAllParagraphs(true)}
               />
             </div>
           )}
-          {shownScenarios.map((s, i) => (
-            <DeltaScenario key={i} title={s.title} body={s.body} />
-          ))}
-          {req.scenarios.length > shownScenarios.length && (
-            <div>
-              <MoreToggle
-                label={tn("doc.moreScenarios", req.scenarios.length - shownScenarios.length)}
-                onExpand={() => setAllScenarios(true)}
-              />
-            </div>
-          )}
+          <Scenarios scenarios={req.scenarios} />
         </div>
       )}
     </section>
-  );
-}
-
-/** delta 檢視的一個 Scenario：開頭的 WHEN／THEN 等列點成「標籤／內容」兩欄，其餘照 Markdown 接在下方。 */
-function DeltaScenario({ title, body }: { title: string; body: string }) {
-  const { t } = useI18n();
-  const split = splitScenarioSteps(body);
-  return (
-    <div data-scenario className="border-l-2 border-border pl-4">
-      <div className="mb-1 text-xs font-semibold text-muted-foreground">
-        {t("sdetail.scenarioLabel").replace("{title}", title)}
-      </div>
-      {split ? (
-        <>
-          <div data-scenario-steps className="grid grid-cols-[4rem_1fr] gap-x-3 gap-y-1">
-            {split.steps.map((step, i) => (
-              <div key={i} className="contents">
-                <span className="pt-1 font-mono text-xs lowercase text-muted-foreground">{step.label}</span>
-                <Markdown content={step.text} specKeywords className="min-w-0 [&_p]:my-0" />
-              </div>
-            ))}
-          </div>
-          {split.rest && <Markdown content={split.rest} specKeywords />}
-        </>
-      ) : (
-        <Markdown content={body} specKeywords />
-      )}
-    </div>
   );
 }

@@ -52,7 +52,10 @@ const DELTA_MD = [
 ].join("\n");
 
 const requirement = (container: HTMLElement, title: string) =>
-  Array.from(container.querySelectorAll("[data-requirement]")).find((r) => r.querySelector("h3")!.textContent === title)!;
+  Array.from(container.querySelectorAll<HTMLElement>("[data-requirement]")).find((r) => r.querySelector("h3")!.textContent === title)!;
+const rowsOf = (req: HTMLElement) => Array.from(req.querySelectorAll<HTMLElement>("[data-row]"));
+const scenarioToggles = (req: HTMLElement) =>
+  Array.from(req.querySelectorAll<HTMLElement>("[data-scenario] > button[aria-expanded]"));
 
 describe("DeltaSpecView", () => {
   it("色標標頭取代機器標題；每段第一條需求展開並帶操作色條，其餘收合但標題留在本頁目錄", () => {
@@ -95,29 +98,62 @@ describe("DeltaSpecView", () => {
     expect(requirement(container, "面板樣式（macOS）").textContent).toContain("移除 2 個 scenario");
   });
 
-  it("需求文超過三段只展開前三段，Scenario 超過三個只展開前三個；點鈕後全部出現", () => {
-    render(<DeltaSpecView markdown={DELTA_MD} />);
+  it("需求文超過三段只展開前三段（展開的段各自一列）；Scenario 全部列出各收成一列，沒有「還有 N 個 scenario」鈕", () => {
+    const { container } = render(<DeltaSpecView markdown={DELTA_MD} />);
+    const req = requirement(container, "面板樣式（macOS）");
     expect(screen.getByText("第三段需求文。")).toBeTruthy();
     expect(screen.queryByText("第四段需求文。")).toBeNull();
+    expect(rowsOf(req).map((r) => r.querySelector("[data-row-label]")!.textContent)).toEqual(["說明", "說明", "說明"]);
     fireEvent.click(screen.getByRole("button", { name: "展開其餘 2 段需求文" }));
     expect(screen.getByText("第五段需求文。")).toBeTruthy();
-    expect(screen.getByText(/丙 的結果/)).toBeTruthy();
-    expect(screen.queryByText(/丁 的動作/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "還有 2 個 scenario" }));
+    expect(rowsOf(req)).toHaveLength(5);
+    expect(req.querySelector("[data-scenarios-heading]")!.textContent).toBe("情境 · 5");
+    expect(scenarioToggles(req).map((b) => b.textContent)).toEqual(["甲", "乙", "丙", "丁", "戊"]);
+    expect(scenarioToggles(req).every((b) => b.getAttribute("aria-expanded") === "false")).toBe(true);
+    expect(screen.queryByRole("button", { name: /還有/ })).toBeNull();
+    expect(screen.queryByText(/戊 的結果/)).toBeNull();
+    // 點其中一列：只有該 Scenario 展開、WHEN／THEN 兩欄。
+    fireEvent.click(scenarioToggles(req)[4]);
+    expect(scenarioToggles(req).map((b) => b.getAttribute("aria-expanded"))).toEqual(["false", "false", "false", "false", "true"]);
     expect(screen.getByText(/戊 的結果/)).toBeTruthy();
+    expect(req.querySelectorAll("[data-scenario-steps]")).toHaveLength(1);
   });
 
-  it("Scenario 的 WHEN／THEN 成標籤欄與內容欄兩欄", () => {
+  it("Scenario 展開後 WHEN／THEN 成標籤欄與內容欄兩欄", () => {
     const { container } = render(<DeltaSpecView markdown={DELTA_MD} />);
+    expect(container.querySelector("[data-scenario-steps]")).toBeNull();
+    fireEvent.click(scenarioToggles(requirement(container, "新需求"))[0]);
     const steps = container.querySelector("[data-scenario-steps]")!;
     expect(steps.className).toContain("grid-cols-");
     expect(Array.from(steps.querySelectorAll("span")).map((s) => s.textContent)).toEqual(["WHEN", "THEN"]);
   });
 
-  it("REMOVED 區段照 prose 排", () => {
-    const md = "## REMOVED Requirements\n\n### Requirement: 舊需求\n\n**Reason**: 不再需要\n";
+  it("規格差異與規格詳情頁用同一個需求區塊：左色條、三句三列帶標籤、「情境 · 4」與四個收起的 Scenario 列", () => {
+    const md = [
+      "## MODIFIED Requirements",
+      "",
+      "### Requirement: 匯出",
+      "",
+      "匯出 SHALL 包含全部需求。匯出 SHALL NOT 包含草稿。這是補充說明。",
+      "",
+      ...["一", "二", "三", "四"].flatMap(scenario),
+    ].join("\n");
+    const { container } = render(<DeltaSpecView markdown={md} />);
+    const req = requirement(container, "匯出");
+    expect(req.className).toContain("border-status-warning");
+    expect(rowsOf(req).map((r) => r.querySelector("[data-row-label]")!.textContent)).toEqual(["必須", "不可", "說明"]);
+    expect(Array.from(req.querySelectorAll(".spec-kw-word")).map((w) => w.getAttribute("title"))).toEqual(["SHALL", "SHALL NOT"]);
+    expect(req.querySelector("[data-scenarios-heading]")!.textContent).toBe("情境 · 4");
+    expect(scenarioToggles(req).map((b) => b.getAttribute("aria-expanded"))).toEqual(["false", "false", "false", "false"]);
+    expect(screen.queryByRole("button", { name: /還有/ })).toBeNull();
+  });
+
+  it("REMOVED 區段照 prose 排：沒有標籤也沒有情境小標", () => {
+    const md = "## REMOVED Requirements\n\n### Requirement: 舊需求\n\n**Reason**: 系統 SHALL 不再需要\n";
     const { container } = render(<DeltaSpecView markdown={md} />);
     expect(container.querySelector("[data-requirement]")).toBeNull();
+    expect(container.querySelector("[data-row-label]")).toBeNull();
+    expect(container.querySelector("[data-scenarios-heading]")).toBeNull();
     expect(screen.getByText(/不再需要/)).toBeTruthy();
   });
 
