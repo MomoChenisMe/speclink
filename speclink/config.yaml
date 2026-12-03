@@ -77,7 +77,7 @@ rules:
   - 檔案系統效果須明確：建立或修改哪些檔（proposal.md、delta spec、.meta.yaml、.speclink/ 的 touched 與 snapshots）
   - 與語言相關的行為須分別敘明 `tw` / `ja` / `en`（或未設定）下的預期，含中文弱語言偵測
   - 遠端路徑的規格須敘明 revision 衝突、離線與認證失效下的可觀察行為
-  - 動到既有輸出的規格須標明是維持既有位元級輸出，或屬刻意變更（並敘明變更前後的差異）
+  - 動到既有輸出的規格須標明哪些輸出維持既有位元級輸出、哪些是刻意變更；變更前的樣子寫在 BEFORE 註記，原因寫在設計文件
   tasks:
   - Rust 單元／整合測試使用 `#[cfg(test)]` 或 Cargo test target，並以 `cargo test` 執行；前端 workspace 以各自的 `npm test -w <workspace>` 執行 Vitest；輸出的回歸驗證使用 crates/engine/speclink-core/tests/golden 與 crates/adapters/speclink-cli/tests/ 的整合測試
   - 每個 task 必須標註受影響的 repo-root 相對路徑（包含 crates/、apps/、packages/、scripts/ 等實際範圍）；檔名遵循 design 命名慣例，涉及 CLI 時才點名對應指令

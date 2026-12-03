@@ -93,6 +93,8 @@ Write specs for the current behavior from the existing code and tests. The old n
 - **Next**: For a new requirement, use `propose`. If it is not clear, use `discuss` first.
 - **If something goes wrong**: If an existing spec must change, do not change it in baseline. Start a new change.
 
+baseline writes requirements by the first three rules in [How to write specs](#propose). It records only the current behavior, so a requirement has no history to write.
+
 ### <a id="discuss"></a>discuss: discussion
 
 Talk through a decision round by round, and keep a conclusion with its sources.
@@ -133,6 +135,19 @@ Create a change that is ready for the work.
 - **Done**: `speclink status --change <name>` shows that the documents for the work are complete, and `validate` passes.
 - **Next**: You decide when to `apply`.
 - **If something goes wrong**: If the requirement is not clear, go back to `discuss`.
+
+**How to write specs**: When propose and ingest write specs, the instructions from `speclink instructions specs` give four writing rules:
+
+1. One requirement, one thing.
+2. Open with a short sentence that states the behavior.
+3. Put conditions in a list, and comparisons in a table.
+4. Write "what it was before, and why it changed" in the design document, not in the requirement.
+
+- The rules apply to the requirements that you add, and to the text that you add or change in an existing requirement. Do not rewrite existing requirements, and do not split one only to obey the first rule.
+- Keep the exact commands, flags, field names, file names, and values. The rules change the structure, not the words.
+- The rules are guidance, not a check. A spec that does not obey them gets the same result from `validate`, `analyze`, and archive.
+- A custom schema that you made with `speclink schema fork` does not change. To use the rules there, add this paragraph to the `instruction` of `specs` in its `schema.yaml`.
+- For a remote project, the Server makes the instructions. A remote project gets the rules after the Server is upgraded to a version that has them.
 
 ### <a id="apply"></a>apply: do the work
 

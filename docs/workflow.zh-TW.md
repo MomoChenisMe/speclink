@@ -93,6 +93,8 @@ worktree：apply-with-worktree ⇄ ingest → (quality? | review? ∥ verify?) �
 - **下一步**：新需求走 `propose`；還模糊就先 `discuss`。
 - **出狀況**：發現既有規格要改，不要在 baseline 裡改，另開一個變更。
 
+baseline 寫需求時，照 propose 一節[規格怎麼寫](#propose)的前三條寫法。它只記錄現況，需求裡本來就沒有歷史可寫。
+
 ### <a id="discuss"></a>discuss：討論
 
 把需要取捨的問題一輪一輪談清楚，留下有來源的結論。
@@ -133,6 +135,19 @@ worktree：apply-with-worktree ⇄ ingest → (quality? | review? ∥ verify?) �
 - **完成**：`speclink status --change <名稱>` 顯示開工需要的文件都完成，`validate` 通過。
 - **下一步**：由你決定何時 `apply`。
 - **出狀況**：需求還不清楚，回 `discuss`。
+
+**規格怎麼寫**：propose 與 ingest 寫規格時，`speclink instructions specs` 給的說明列出四條寫法：
+
+1. 一條需求只講一件事。
+2. 第一句用短句講行為。
+3. 條件用清單列，對照用表格。
+4. 「以前是怎樣、為什麼改」寫在設計文件，不寫在需求裡。
+
+- 只管這次新寫的需求，以及修改既有需求時新增或改動的文字。既有的需求不回頭改，也不為了第一條去拆。
+- 指令、旗標、欄位名、檔名與數值照樣寫。改的是結構，不是用詞。
+- 這是寫法的指引，不是檢查項：不照寫法寫的規格，`validate`、`analyze` 與封存的結果都一樣。
+- 用 `speclink schema fork` 複製出來的自訂產出流程不會跟著更新。要用這四條寫法，請自己把這一段加進它 `schema.yaml` 裡 specs 的 `instruction`。
+- 遠端專案的說明由 Server 產生：Server 升級到帶這四條寫法的版本之後，遠端專案才會拿到。
 
 ### <a id="apply"></a>apply：實作
 

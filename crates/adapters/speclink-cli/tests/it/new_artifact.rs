@@ -7,6 +7,8 @@
 //!
 //! 另釘 tasks 的短標題形狀只是寫法建議：不照形狀寫的任務清單，寫入與
 //! validate 都照常通過（spec workflow-schemas「tasks 指示說明短標題的任務形狀」）。
+//! specs 的四條寫法同樣只是指引：不照寫法寫的需求，寫入、validate 與 analyze
+//! 都照常通過（spec workflow-schemas「specs 指示說明需求的四條寫法」）。
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -169,5 +171,45 @@ fn a_task_list_without_the_short_title_shape_still_passes() {
     assert!(validate.status.success(), "validate 照常通過: {output}");
     for word in ["title", "標題", "標記", "shape", "形狀", "separator", "冒號"] {
         assert!(!output.to_lowercase().contains(word), "validate 不提任務的形狀（{word}）: {output}");
+    }
+}
+
+#[test]
+fn a_requirement_that_ignores_the_writing_rules_still_passes() {
+    // spec Scenario「不照寫法寫的規格照常通過」：四條寫法不是格式守門。
+    // 一條需求把五個行為與一段修訂歷史寫成同一個長句；格式合法、有一個情境。
+    const LONG: &str = "## Purpose\n\nDemo capability whose only requirement ignores every writing rule on purpose.\n\n\
+## ADDED Requirements\n\n### Requirement: Export everything\n\n\
+The exporter SHALL read the project, SHALL skip archived changes, SHALL sort the rest by date, \
+SHALL write one CSV file per capability and SHALL print a summary line, because the previous \
+release wrote a single JSON file and was changed after users asked for CSV.\n\n\
+#### Scenario: export runs\n\n- **WHEN** the user runs the export\n- **THEN** the CSV files and the summary line appear\n";
+    let p = TempProject::new("writing-rules");
+    let write = p.run(
+        &["new", "artifact", "spec", "demo-cap", "--change", "demo", "--stdin", "--new", "--no-color"],
+        LONG,
+    );
+    assert!(write.status.success(), "寫入照常通過: {}", String::from_utf8_lossy(&write.stderr));
+    assert!(p.delta_dir("demo-cap").join("spec.md").exists(), "delta spec 落盤");
+
+    let validate = p.run(&["validate", "demo", "--no-color"], "");
+    let mut messages = vec![format!(
+        "{}{}",
+        String::from_utf8_lossy(&validate.stdout),
+        String::from_utf8_lossy(&validate.stderr)
+    )];
+    assert!(validate.status.success(), "validate 照常通過: {}", messages[0]);
+
+    let analyze = p.run(&["analyze", "demo", "--json"], "");
+    assert!(analyze.status.success(), "analyze 照常執行: {}", String::from_utf8_lossy(&analyze.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&analyze.stdout).expect("analyze --json 是 JSON");
+    for finding in report["findings"].as_array().expect("findings 是陣列") {
+        messages.push(format!("{} {}", finding["summary"], finding["recommendation"]));
+    }
+    for message in messages {
+        let lower = message.to_lowercase();
+        for word in ["length", "long", "sentence", "list", "table", "history", "長度", "句", "清單", "表格", "歷史"] {
+            assert!(!lower.contains(word), "訊息不提需求的寫法（{word}）: {message}");
+        }
     }
 }

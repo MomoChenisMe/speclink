@@ -55,6 +55,15 @@ artifacts:
     - **CRITICAL**: Scenarios MUST use exactly 4 hashtags (`####`). Using 3 hashtags or bullets will fail silently.
     - Every requirement MUST have at least one scenario.
 
+    Writing rules — apply them to every requirement you add, and to the text you add or change in a MODIFIED requirement:
+    - One requirement, one thing. A requirement states one behavior. When a second behavior needs its own "and also", write a second requirement.
+    - Open with the behavior. The first sentence is short and says who does what. A reader who stops after it knows what the requirement promises.
+    - Conditions as a list, comparisons as a table. Put three or more conditions, cases or exceptions in a bullet list, one per line. Put values that differ by case in a table. Do not chain them inside one sentence.
+    - No history in the requirement. What the behavior was before, and why it changed, goes in design.md. In a MODIFIED requirement the one-line `<!-- BEFORE: … -->` note is the only mention of the old behavior.
+
+    Keep the exact names: commands, flags, field names, file names and values stay as they are. The rules change the structure, not the precision.
+    Leave a requirement you are not changing as it is, and do not split an existing requirement only to meet the first rule.
+
     Purpose section (new capabilities only):
     - A capability the canonical specs do not carry yet MUST open its delta file with a
       `## Purpose` section: one or two sentences (50 characters or more) saying what the

@@ -9,7 +9,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.63.0"
+  version: "v1.64.0"
   generatedBy: "Speclink"
 ---
 
@@ -102,7 +102,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.63.0"
+  version: "v1.64.0"
   generatedBy: "Speclink"
 ---
 
@@ -450,7 +450,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.63.0"
+  version: "v1.64.0"
   generatedBy: "Speclink"
 ---
 
@@ -765,7 +765,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.63.0"
+  version: "v1.64.0"
   generatedBy: "Speclink"
 ---
 
@@ -1014,7 +1014,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.63.0"
+  version: "v1.64.0"
   generatedBy: "Speclink"
 ---
 
@@ -1109,6 +1109,12 @@ Rules:
 - Behavior only — no implementation details (module names, algorithms) in requirement text.
 - 4 hashes for `#### Scenario:`, SHALL/MUST keywords in English, prose in the `specLocale` language.
 - **Honour every `rules.specs` entry.** Every spec you write MUST honour every entry, verbatim, without filtering by whether it applies to a baseline. These rules are instructions for what you write: `speclink validate` checks structure only and does not verify free-text rules.
+- **One requirement, one thing.** Each behavior you inventory gets its own requirement: do not fold several behaviors of one area into one requirement.
+- **Open with the behavior.** The first sentence is short and says who does what.
+- **Conditions as a list, comparisons as a table.** Put three or more conditions, cases or exceptions in a bullet list, one per line. Put values that differ by case in a table.
+- Keep the exact names: commands, flags, field names and values stay as they are. The three rules above change the structure, not the precision; module names still stay out under the behavior-only rule.
+- No revision history in requirement text: a baseline records the system as it is now.
+- The three rules above and every `rules.specs` entry apply together: each spec meets all of them.
 
 ## Step 5: Validate and report
 
@@ -1144,7 +1150,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.63.0"
+  version: "v1.64.0"
   generatedBy: "Speclink"
 ---
 
@@ -1468,7 +1474,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.63.0"
+  version: "v1.64.0"
   generatedBy: "Speclink"
 ---
 
@@ -1715,7 +1721,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.63.0"
+  version: "v1.64.0"
   generatedBy: "Speclink"
 ---
 
@@ -2216,7 +2222,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.63.0"
+  version: "v1.64.0"
   generatedBy: "Speclink"
 ---
 
@@ -2359,7 +2365,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.63.0"
+  version: "v1.64.0"
   generatedBy: "Speclink"
 ---
 
@@ -2558,7 +2564,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.63.0"
+  version: "v1.64.0"
   generatedBy: "Speclink"
 ---
 
@@ -2900,7 +2906,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.63.0"
+  version: "v1.64.0"
   generatedBy: "Speclink"
 ---
 
@@ -3117,7 +3123,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.63.0"
+  version: "v1.64.0"
   generatedBy: "Speclink"
 ---
 
@@ -3627,7 +3633,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.63.0"
+  version: "v1.64.0"
   generatedBy: "Speclink"
 ---
 
@@ -3765,7 +3771,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.63.0"
+  version: "v1.64.0"
   generatedBy: "Speclink"
 ---
 
@@ -4069,7 +4075,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.63.0"
+  version: "v1.64.0"
   generatedBy: "Speclink"
 ---
 
@@ -4157,7 +4163,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.63.0"
+  version: "v1.64.0"
   generatedBy: "Speclink"
 ---
 

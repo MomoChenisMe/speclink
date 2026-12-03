@@ -2,7 +2,7 @@
 
 ### Requirement: <!-- requirement name -->
 
-<!-- requirement text -->
+<!-- One short sentence that states the behavior. Then the conditions, one per line. -->
 
 #### Scenario: <!-- scenario name -->
 

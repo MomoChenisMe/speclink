@@ -421,3 +421,54 @@ fn human_design_instructions_carry_the_open_questions_template_and_the_heading_r
     assert!(out.stdout.is_empty(), "no payload: {}", String::from_utf8_lossy(&out.stdout));
     assert!(String::from_utf8_lossy(&out.stderr).contains("Change 'no-such-change' not found"));
 }
+
+// workflow-schemas「specs 指示說明需求的四條寫法」Scenario「specs 指示列出四條寫法」、
+// 「人眼輸出帶同一段指引」與「找不到變更時照舊失敗」.
+#[test]
+fn the_specs_instruction_carries_the_writing_rules_in_every_output_mode() {
+    const RULES: [&str; 4] = [
+        "- One requirement, one thing.",
+        "- Open with the behavior.",
+        "- Conditions as a list, comparisons as a table.",
+        "- No history in the requirement.",
+    ];
+    const PLACEHOLDER: &str =
+        "<!-- One short sentence that states the behavior. Then the conditions, one per line. -->";
+    let p = TempProject::new("spec-writing-rules", "tools:\n  - claude\n", "schema: spec-driven\n");
+    let payload = json_payload(&p.instructions("specs", &[]));
+    assert!(payload["instruction"].is_string() && payload["template"].is_string(), "{payload}");
+    let instr = instruction_text(&payload);
+    for rule in RULES {
+        assert_eq!(instr.lines().filter(|l| l.starts_with(rule)).count(), 1, "one line for {rule}: {instr}");
+    }
+    for needle in [
+        "apply them to every requirement you add, and to the text you add or change in a MODIFIED requirement",
+        "Keep the exact names: commands, flags, field names, file names and values stay as they are.",
+        "MUST include full updated content",
+        "Scenarios MUST use exactly 4 hashtags",
+    ] {
+        assert!(instr.contains(needle), "the instruction carries {needle:?}: {instr}");
+    }
+    let template = payload["template"].as_str().unwrap_or_default();
+    assert!(template.contains(PLACEHOLDER), "{template}");
+    assert!(!template.contains("<!-- requirement text -->"), "{template}");
+
+    for flags in [&[][..], &["--no-color"][..]] {
+        let mut args = vec!["instructions", "specs", "--change", "demo-change"];
+        args.extend_from_slice(flags);
+        let out = p.run(&args, &[]);
+        assert!(out.status.success(), "{flags:?}: {}", String::from_utf8_lossy(&out.stderr));
+        let human = String::from_utf8_lossy(&out.stdout);
+        for rule in RULES {
+            assert!(human.lines().any(|l| l.starts_with(rule)), "{flags:?}: stdout carries {rule}: {human}");
+        }
+        if !flags.is_empty() {
+            assert!(!human.contains('\u{1b}'), "--no-color prints no color codes");
+        }
+    }
+
+    let out = p.run(&["instructions", "specs", "--change", "no-such-change", "--json"], &[]);
+    assert!(!out.status.success(), "a missing change fails");
+    assert!(out.stdout.is_empty(), "no payload: {}", String::from_utf8_lossy(&out.stdout));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Change 'no-such-change' not found"));
+}
