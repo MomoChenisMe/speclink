@@ -127,7 +127,7 @@ The `conversation` key sets how the skills talk to you:
 - `plain` (the default): the skills say what a thing does and what changes for you. They leave out names from inside the program, such as function names, file paths, and tag syntax. They still name a command that you type, a name that you see on screen, a word that you used first, and a file that you open yourself.
 - `technical`: the skills use the program's names.
 
-The key changes only what the skills say to you. Documents, records, and tickets keep the exact names, and `plain` drops no question and no reported fact.
+The key changes only what the skills say to you. Documents, records, and tickets keep the exact names: with `plain`, the file paths and function names that a skill leaves out of the conversation still go into the record wherever a step asks for evidence or a location. `plain` drops no question and no reported fact.
 
 A project that does not set the key gets `plain`. So after you update to this version and run `speclink update`, the skills talk to you in plain words. To get the technical wording back, run one command:
 

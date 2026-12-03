@@ -581,6 +581,9 @@ fn the_wording_paragraph_states_its_seven_points_in_order() {
         // 7. scope: only what is said to the user
         "This governs only what you say to the user",
         "Documents, records, tickets and artifacts are written as their steps say",
+        // plain keeps the exact names out of what is said, not out of what is written
+        "With `plain`, the names you leave out of what you say still go into them",
+        "wherever a step asks for evidence or a location, write the file path, the function name or the line",
         "`plain` never drops a question or a reported fact",
     ];
     assert_eq!(out_of_order(wording, &points), None, "{wording}");

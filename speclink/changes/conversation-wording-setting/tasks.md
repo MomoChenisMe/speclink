@@ -23,6 +23,8 @@
 - [x] 4.1 init 範本：先在 crates/engine/speclink-core/src/workspace/init/tests.rs 寫失敗測試，再改 crates/engine/speclink-core/src/workspace/init.rs，使「init 範本的政策寫入位置」成立——註解示例區有 conversation（寫出 plain、technical 與預設）、覆寫提示行有 SPECLINK_CONVERSATION、.speclink.yaml 範本不含這個鍵。驗證：`cargo test -p speclink-core init::` 通過，並同批更新 crates/adapters/speclink-cli/tests/it/init_tools.rs 的對照 <!-- speclink-task:tsk_01M8X2EZTD2KG1K4JPG85ETF8V -->
 - [x] 4.2 共用段落的失敗測試：在 crates/engine/speclink-core/tests/it/skill_authoring.rs 寫出「技能共用的對話語言段落」新增的情境（每份產品技能檔恰含一次 Conversation wording 段落且緊接在對話語言段落之後、fork 技能的順序、instructions --skill 的原稿兩段都不含、段落含讀取指令與退路、強調字上限 0）。驗證：`cargo test -p speclink-core --test it skill_authoring` 新測試失敗 <!-- speclink-task:tsk_01M8X2EZTDY5WENPNR302WWG8Q -->
 - [x] 4.3 段落原稿與資產進版：照 D5 白話規則與對話語言段落同一份原稿、D6 技能在執行時讀有效值，不在渲染時代入，把對話用語段落寫進 crates/engine/speclink-core/assets/skills/conversation-language.md（七件事齊全、沒有全大寫強調字）；ASSET_VERSION 進版，同批刻意更新 crates/engine/speclink-core/tests/golden 與 crates/engine/speclink-core/tests/golden/assets.lock；先 `cargo build -p speclink-cli` 再重生本 repo 的技能檔。驗證：`cargo test -p speclink-core --test it skill_authoring` 與 `cargo test -p speclink-core --test it render_golden` 通過，golden 的差異只有多出的那一段 <!-- speclink-task:tsk_01M8X2EZTD4FPS021K8254RB80 -->
+- [x] 4.4 記錄照寫精確位置：6.1 首輪實測發現 `plain` 時討論記錄漏寫程式檔位置。先在 crates/engine/speclink-core/tests/it/skill_authoring.rs 的七件事測試加上新句的失敗斷言，再在 crates/engine/speclink-core/assets/skills/conversation-language.md 的第 7 件事補一句：對話省略的名稱照樣寫進記錄，步驟要求依據或位置之處寫出檔案路徑、函式名或行號；ASSET_VERSION 進版到 v1.66.0，同批更新 golden、assets.lock、37 份技能檔、設計的段落原文、規格第 7 件事與 docs/configuration 兩份。驗證：`cargo test -p speclink-core` 通過，重跑 6.1 的白話實測時討論記錄寫出程式檔位置 <!-- speclink-task:tsk_01M8XFVTPAWBPHZXYFYT4GYBJQ -->
+  - 完成（2026-12-03）：原稿第 7 件事補上「對話省略的名稱照樣寫進記錄」一句，ASSET_VERSION 升到 v1.66.0；core（1652＋142）、CLI it（845）、Node SDK（423）、scripts（625）通過，validate 通過、analyze 只有既有的 19 條 Suggestion。
 
 ## 5. 稽核、文件與詞彙
 
@@ -33,4 +35,5 @@
 
 ## 6. 實測
 
-- [ ] [M] 6.1 白話對話實測：在一個沒有設定 conversation 的專案用更新後的技能跑一次 /speclink-discuss，確認對話裡沒有函式名、檔案路徑與標記的寫法，而討論記錄照樣寫了精確的位置；執行 speclink workflow-config set conversation technical 後再跑一次，確認講法回到技術用語。驗證：使用者親自看兩次對話並回報結果 <!-- speclink-task:tsk_01M8X2EZTDPXC32BCX8C8Y7MAQ -->
+- [x] [M] 6.1 白話對話實測：在一個沒有設定 conversation 的專案用更新後的技能跑一次 /speclink-discuss，確認對話裡沒有函式名、檔案路徑與標記的寫法，而討論記錄照樣寫了精確的位置；執行 speclink workflow-config set conversation technical 後再跑一次，確認講法回到技術用語。驗證：使用者親自看兩次對話並回報結果 <!-- speclink-task:tsk_01M8X2EZTDPXC32BCX8C8Y7MAQ -->
+  - 實測結果（2026-12-03，安裝版 Desktop 內附的 CLI；由 Claude 另開 Claude Code session 扮演使用者代跑兩到三回合 /speclink-discuss，使用者授權依結果勾選）：(1) 未設定（plain，引擎 v1.65.0）：對話沒有函式名、檔案路徑與標記，但討論記錄一個程式檔都沒寫（舊記錄每份 2 到 16 個），未通過，修法見 4.4。(2) `speclink workflow-config set conversation technical` 之後：對話改用程式檔名加行號、exit code 與規格代號，假設的標籤改成英文，通過。(3) 4.4 之後（引擎 v1.66.0）以同一題重跑 plain：對話仍沒有程式內部的名稱，記錄寫出 3 個程式檔與函式名，通過。干擾：專案指示與使用者記憶本來就偏好白話，所以 plain 的結果不全是設定的功勞，technical 能蓋過它們才是較強的證據。測試改的設定已還原，測試留下的討論記錄已 discard。
