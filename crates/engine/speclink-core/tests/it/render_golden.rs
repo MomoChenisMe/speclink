@@ -2703,6 +2703,70 @@ fn baseline_skill_loads_workflow_config_and_applies_specs_rules() {
     }
 }
 
+// --- baseline skill: writing rules (spec-requirement-writing-rules) ---
+
+/// Spec「基準盤點的需求照規格的寫法撰寫」Scenario「技能檔的撰寫規則含三條寫法」與
+/// 「驗證不檢查寫法」: Step 4 carries the three writing rules, the exact-names and
+/// no-history sentences, and every rule it had before; Step 5 still runs strict
+/// validation and adds no check on how a requirement is written.
+#[test]
+fn baseline_skill_writes_requirements_by_the_spec_writing_rules() {
+    const ADDED: [&str; 6] = [
+        "- **One requirement, one thing.** Each behavior you inventory gets its own requirement",
+        "- **Open with the behavior.** The first sentence is short and says who does what.",
+        "- **Conditions as a list, comparisons as a table.** Put three or more conditions, cases or exceptions in a bullet list, one per line. Put values that differ by case in a table.",
+        "Keep the exact names: commands, flags, field names and values stay as they are.",
+        "No revision history in requirement text",
+        "The three rules above and every `rules.specs` entry apply together",
+    ];
+    const KEPT: [&str; 4] = [
+        "- **Evidence or flag it.** Every requirement traces to code or tests you actually read.",
+        "- Behavior only — no implementation details (module names, algorithms) in requirement text.",
+        "- 4 hashes for `#### Scenario:`, SHALL/MUST keywords in English, prose in the `specLocale` language.",
+        "- **Honour every `rules.specs` entry.** Every spec you write MUST honour every entry, verbatim",
+    ];
+    for (rel, content) in skill_for_both_tools("baseline-writing", "baseline") {
+        let step4 = section_between(&rel, &content, "## Step 4", "## Step 5");
+        for phrase in ADDED.iter().chain(&KEPT) {
+            assert!(step4.contains(phrase), "{rel}: Step 4 must carry {phrase:?}\n{step4}");
+        }
+        let step5 = section_between(&rel, &content, "## Step 5", "## Guardrails");
+        for phrase in ["speclink validate --specs --all --strict", "Fix structural findings"] {
+            assert!(step5.contains(phrase), "{rel}: Step 5 still carries {phrase:?}\n{step5}");
+        }
+        for word in ["one thing", "first sentence", "table", "writing rule", "revision history"] {
+            assert!(!step5.contains(word), "{rel}: Step 5 must not check the writing ({word})\n{step5}");
+        }
+    }
+}
+
+/// Scenario「規則與語言設定無關」: Step 4 reads the same for every `locale` and
+/// `spec_locale` value the requirement names. Rendering a skill file takes no language
+/// input today, so this is a guard: it fails only when someone gives it one.
+#[test]
+fn baseline_writing_rules_do_not_follow_the_language_settings() {
+    const REL: &str = ".claude/skills/speclink-baseline/SKILL.md";
+    let rendered: Vec<String> = [
+        ("unset", "schema: spec-driven\n"),
+        ("spec-auto", "spec_locale: auto\n"),
+        ("spec-tw", "spec_locale: tw\n"),
+        ("spec-ja", "spec_locale: ja\n"),
+        ("spec-en", "spec_locale: en\n"),
+        ("tw", "locale: tw\n"),
+        ("ja", "locale: ja\n"),
+        ("en", "locale: en\n"),
+    ]
+    .into_iter()
+    .map(|(tag, config)| {
+        let root = workspace_for(&format!("baseline-lang-{tag}"), Tool::Claude, Some(config));
+        let content = read_generated(&root.dir, REL);
+        section_between(REL, &content, "## Step 4", "## Step 5").to_string()
+    })
+    .collect();
+    assert!(rendered[0].contains("- **One requirement, one thing.**"), "{}", rendered[0]);
+    assert!(rendered.windows(2).all(|w| w[0] == w[1]), "the writing rules read the same for every language setting");
+}
+
 // --- discuss and improve skills: discuss-conclusion-bullets ---
 
 /// One block of a generated skill: the text from `start` (inclusive) up to the first

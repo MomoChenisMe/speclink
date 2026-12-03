@@ -7,8 +7,8 @@
 //!
 //! 另釘 tasks 的短標題形狀只是寫法建議：不照形狀寫的任務清單，寫入與
 //! validate 都照常通過（spec workflow-schemas「tasks 指示說明短標題的任務形狀」）。
-//! specs 的四條寫法同樣只是指引：不照寫法寫的需求，寫入、validate 與 analyze
-//! 都照常通過（spec workflow-schemas「specs 指示說明需求的四條寫法」）。
+//! specs 的四條寫法同樣只是指引：不照寫法寫的需求，寫入、validate、analyze 與
+//! 封存都照常通過（spec workflow-schemas「specs 指示說明需求的四條寫法」）。
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -206,10 +206,22 @@ release wrote a single JSON file and was changed after users asked for CSV.\n\n\
     for finding in report["findings"].as_array().expect("findings 是陣列") {
         messages.push(format!("{} {}", finding["summary"], finding["recommendation"]));
     }
+    // 整個字比對：`along`、`testable`、`listed` 這類字不算提到寫法。兩個動詞的訊息都是英文。
     for message in messages {
         let lower = message.to_lowercase();
-        for word in ["length", "long", "sentence", "list", "table", "history", "長度", "句", "清單", "表格", "歷史"] {
-            assert!(!lower.contains(word), "訊息不提需求的寫法（{word}）: {message}");
+        let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).collect();
+        for word in ["length", "long", "sentence", "sentences", "list", "lists", "bullet", "bullets", "bulleted", "table", "tables", "history"] {
+            assert!(!words.contains(&word), "訊息不提需求的寫法（{word}）: {message}");
         }
     }
+
+    // 需求句把封存也列為「結果相同」：補齊提案與任務後，封存照常把這條需求併進正式規格。
+    let change = p.dir.join("speclink").join("changes").join("demo");
+    std::fs::write(change.join("proposal.md"), "## Why\n\nDemo.\n").unwrap();
+    std::fs::write(change.join("tasks.md"), "- [x] 1.1 a\n").unwrap();
+    let archive = p.run(&["archive", "demo", "--no-color"], "");
+    assert!(archive.status.success(), "封存照常通過: {}", String::from_utf8_lossy(&archive.stderr));
+    let canonical = p.dir.join("speclink").join("specs").join("demo-cap").join("spec.md");
+    let merged = std::fs::read_to_string(&canonical).expect("正式規格落盤");
+    assert!(merged.contains("SHALL print a summary line, because the previous"), "{merged}");
 }

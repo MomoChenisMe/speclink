@@ -69,10 +69,10 @@ baseline 技能寫的是第一批正式規格，沒有經過 specs 指示，所�
 
 - speclink instructions specs（spec-driven）：instruction 在 Format requirements 之後多一段 Writing rules，含四條寫法、適用範圍、精確的名稱照樣寫。template 的需求內文佔位文字是 `<!-- One short sentence that states the behavior. Then the conditions, one per line. -->`。
 - speclink schema fork spec-driven：輸出含同一段，與正典逐位元組相同。
-- speclink-baseline 技能檔：撰寫規則多三條與兩句說明。
+- speclink-baseline 技能檔：撰寫規則多三條與三句說明。
 - validate、analyze、new artifact spec、archive：行為不變。
 
-**指示段落的原稿（英文；apply 可以調整字句，四條與三件事都要在）**
+**指示段落的原稿（英文；apply 可以調整字句，四條與兩件事都要在；既有的格式規定照舊留著）**
 
 > Writing rules — apply them to every requirement you add, and to the text you add or change in a MODIFIED requirement:
 > - One requirement, one thing. A requirement states one behavior. When a second behavior needs its own "and also", write a second requirement.
@@ -90,7 +90,7 @@ baseline 技能寫的是第一批正式規格，沒有經過 specs 指示，所�
 **驗收**
 
 - crates/engine/speclink-core/src/workspace/schema.rs 的測試斷言 specs instruction 含四條寫法與兩句說明、既有的格式規定都還在、fork 輸出與正典相同。
-- 規格範本的佔位文字有測試；baseline 的三條有 skill_authoring 的斷言。
+- 規格範本的佔位文字有測試；baseline 的三條有 render_golden 的斷言。
 - 一項 CLI 整合測試：不照寫法寫的規格差異，new artifact spec 與 validate 都通過，analyze 沒有新的訊息。
 - cargo test -p speclink-core 中 schema、instructions、skill_authoring、render_golden 通過；node --test scripts/*.test.mjs scripts/*/*.test.mjs 通過。
 

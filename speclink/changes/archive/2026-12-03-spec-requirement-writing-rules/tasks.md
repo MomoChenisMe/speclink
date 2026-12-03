@@ -6,8 +6,8 @@
 
 ## 2. baseline 技能
 
-- [x] 2.1 baseline 的失敗測試：在 crates/engine/speclink-core/tests/it/skill_authoring.rs 寫出「基準盤點的需求照規格的寫法撰寫」的情境——撰寫規則含三條寫法、寫明精確的名稱照樣寫與需求內文不寫修訂歷史、既有的規則都還在、驗證步驟沒有新增針對寫法的檢查。驗證：`cargo test -p speclink-core --test it skill_authoring` 新測試失敗 <!-- speclink-task:tsk_01M8X2ZP9P6ZPJRQNGVDDQBPG0 -->
-- [x] 2.2 baseline 的撰寫規則：照 D6 baseline 技能加前三條，修改 crates/engine/speclink-core/assets/skills/baseline.md 的規則清單；不新增全大寫強調字，其餘內容逐字不變。驗證：`cargo test -p speclink-core --test it skill_authoring` 通過 <!-- speclink-task:tsk_01M8X2ZP9PR7JYNAFRBHV6NVHR -->
+- [x] 2.1 baseline 的失敗測試：在 crates/engine/speclink-core/tests/it/render_golden.rs 既有的 baseline 測試區寫出「基準盤點的需求照規格的寫法撰寫」的情境——撰寫規則含三條寫法、寫明精確的名稱照樣寫與需求內文不寫修訂歷史、既有的規則都還在、驗證步驟沒有新增針對寫法的檢查。驗證：`cargo test -p speclink-core --test it render_golden` 新測試失敗 <!-- speclink-task:tsk_01M8X2ZP9P6ZPJRQNGVDDQBPG0 -->
+- [x] 2.2 baseline 的撰寫規則：照 D6 baseline 技能加前三條，修改 crates/engine/speclink-core/assets/skills/baseline.md 的規則清單；不新增全大寫強調字，其餘內容逐字不變。驗證：`cargo test -p speclink-core --test it render_golden` 與 `cargo test -p speclink-core --test it skill_authoring` 通過 <!-- speclink-task:tsk_01M8X2ZP9PR7JYNAFRBHV6NVHR -->
 
 ## 3. 資產進版、本 repo 規則與文件
 

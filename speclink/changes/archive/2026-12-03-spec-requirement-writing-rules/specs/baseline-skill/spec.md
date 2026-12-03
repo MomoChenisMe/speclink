@@ -14,7 +14,7 @@
 - 基準盤點只記錄現況，需求內文 SHALL NOT 寫修訂歷史。
 - 專案的 `rules.specs` 照舊逐條遵守；`rules.specs` 與這三條寫法都要滿足。
 
-這三條是寫法的指引：技能最後的 strict validation 檢查的是結構，SHALL NOT 因為寫法而新增或改變任何檢查。技能檔的文字 SHALL NOT 隨 `locale` 或 `specLocale` 是 `tw`、`ja`、`en`、`auto` 或未設定而改變；規格的散文語言照舊由 `specLocale` 決定。此為刻意變更：撰寫規則多三條與兩句說明；技能其餘內容維持既有位元級輸出。
+這三條是寫法的指引：技能最後的 strict validation 檢查的是結構，SHALL NOT 因為寫法而新增或改變任何檢查。技能檔的文字 SHALL NOT 隨 `locale` 或 `specLocale` 是 `tw`、`ja`、`en`、`auto` 或未設定而改變；規格的散文語言照舊由 `specLocale` 決定。此為刻意變更：撰寫規則多三條與三句說明；技能其餘內容維持既有位元級輸出。
 
 #### Scenario: 技能檔的撰寫規則含三條寫法
 

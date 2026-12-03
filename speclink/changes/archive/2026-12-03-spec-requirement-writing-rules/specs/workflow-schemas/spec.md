@@ -11,11 +11,12 @@
 | 條件用清單列，對照用表格 | 三個以上的條件、情況或例外一行一個列成清單；隨情況而不同的值排成表格；不把它們串在同一個句子裡 |
 | 歷史不寫進需求 | 行為以前是怎樣、為什麼改，寫在 design.md；MODIFIED 需求提到舊行為的地方只有一行 `<!-- BEFORE: … -->` 註記 |
 
-指引 SHALL 另外寫明三件事：
+指引 SHALL 另外寫明兩件事：
 
 - 適用範圍：新增的每一條需求，以及 MODIFIED 需求裡這次新增或改動的文字。沒有要改的需求不重排；不為了第一條寫法去拆既有的需求。
 - 精確的名稱照樣寫：指令、旗標、欄位名、檔名與數值維持原樣；四條寫法改的是結構，不是精確度。
-- 既有的格式規定（`### Requirement:`、SHALL／MUST、`#### Scenario:` 與 WHEN／THEN、每條需求至少一個情境）不變。
+
+既有的格式規定（`### Requirement:`、SHALL／MUST、`#### Scenario:` 與 WHEN／THEN、每條需求至少一個情境）SHALL 照舊留在 instruction 裡。
 
 指引的文字 SHALL 是英文，SHALL NOT 隨 `locale` 或 `spec_locale` 是 `tw`、`ja`、`en` 或未設定而改變；引擎依規格語言附加在 instruction 最後的那一段照舊。
 

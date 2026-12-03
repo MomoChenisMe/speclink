@@ -1054,7 +1054,7 @@ artifacts:
             "Scenarios MUST use exactly 4 hashtags",
             "Every requirement MUST have at least one scenario.",
             "MUST include full updated content",
-            "<!-- BEFORE:",
+            "`<!-- BEFORE: <one-line summary of the old behavior> -->`",
         ] {
             assert!(instruction.contains(kept), "既有的格式規定還在：{kept}");
         }

@@ -4,12 +4,9 @@
 //! capabilities, no hard-coded skill references or `--agent` values (those must
 //! go through the render markers so every tool gets its own spelling), and spec-folder
 //! paths only inside the block that is rendered when the spec folder is in the checkout.
-//! The baseline skill's writing rules are pinned at the end (baseline-skill「基準盤點的
-//! 需求照規格的寫法撰寫」).
 
 use regex::Regex;
-use speclink_core::init;
-use speclink_core::skills::{self, SpecLocation, Tool};
+use speclink_core::skills::{self, SpecLocation};
 
 /// The spec every failure message points the reader to.
 const SPEC_REF: &str = "skill-authoring 規格『技能原稿的跨模型寫法規範』";
@@ -524,77 +521,4 @@ fn every_skill_source_follows_the_authoring_rules() {
         })
         .collect();
     assert!(found.is_empty(), "\n{}", found.join("\n"));
-}
-
-// --- baseline-skill「基準盤點的需求照規格的寫法撰寫」---
-
-/// The baseline skill file that init writes for one tool (and update rewrites when a
-/// workflow config is given), cut into Step 4 (up to Step 5) and Step 5 (up to the
-/// guardrails).
-fn baseline_steps(tag: &str, tool: Tool, skills_dir: &str, config: Option<&str>) -> (String, String) {
-    let root = std::env::temp_dir().join(format!("speclink-skill-authoring-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
-    init::init(&root, &[tool], true, "speclink").unwrap();
-    if let Some(config) = config {
-        std::fs::write(root.join("speclink").join("config.yaml"), config).unwrap();
-        init::update(&root, false).unwrap();
-    }
-    let content = std::fs::read_to_string(root.join(skills_dir).join("speclink-baseline").join("SKILL.md")).unwrap();
-    let _ = std::fs::remove_dir_all(&root);
-    let block = |start: &str, end: &str| {
-        let from = content.find(start).unwrap_or_else(|| panic!("{tag}: missing {start:?}"));
-        let to = content[from..].find(end).unwrap_or_else(|| panic!("{tag}: no {end:?} after {start:?}"));
-        content[from..from + to].to_string()
-    };
-    (block("## Step 4", "## Step 5"), block("## Step 5", "## Guardrails"))
-}
-
-/// Scenario「技能檔的撰寫規則含三條寫法」與「驗證不檢查寫法」: Step 4 carries the three writing
-/// rules, the exact-names and no-history sentences, and every rule it had before; Step 5
-/// still runs strict validation and adds no check on how a requirement is written.
-#[test]
-fn baseline_writes_requirements_by_the_spec_writing_rules() {
-    const ADDED: [&str; 6] = [
-        "- **One requirement, one thing.** Each behavior you inventory gets its own requirement",
-        "- **Open with the behavior.** The first sentence is short and says who does what.",
-        "- **Conditions as a list, comparisons as a table.** Put three or more conditions, cases or exceptions in a bullet list, one per line. Put values that differ by case in a table.",
-        "Keep the exact names: commands, flags, field names and values stay as they are.",
-        "No revision history in requirement text",
-        "The three rules above and every `rules.specs` entry apply together",
-    ];
-    const KEPT: [&str; 4] = [
-        "- **Evidence or flag it.** Every requirement traces to code or tests you actually read.",
-        "- Behavior only — no implementation details (module names, algorithms) in requirement text.",
-        "- 4 hashes for `#### Scenario:`, SHALL/MUST keywords in English, prose in the `specLocale` language.",
-        "- **Honour every `rules.specs` entry.** Every spec you write MUST honour every entry, verbatim",
-    ];
-    for (tag, tool, skills_dir) in [("baseline-claude", Tool::Claude, ".claude/skills"), ("baseline-codex", Tool::Codex, ".agents/skills")] {
-        let (step4, step5) = baseline_steps(tag, tool, skills_dir, None);
-        for phrase in ADDED.iter().chain(&KEPT) {
-            assert!(step4.contains(phrase), "{tag}: Step 4 須含 {phrase:?}\n{step4}");
-        }
-        for phrase in ["speclink validate --specs --all --strict", "Fix structural findings"] {
-            assert!(step5.contains(phrase), "{tag}: Step 5 照舊含 {phrase:?}\n{step5}");
-        }
-        for word in ["one thing", "first sentence", "table", "writing rule", "revision history"] {
-            assert!(!step5.contains(word), "{tag}: Step 5 不檢查寫法（{word}）\n{step5}");
-        }
-    }
-}
-
-/// Scenario「規則與語言設定無關」: the Step 4 rules read the same whether `spec_locale` is
-/// unset, `auto` or `tw`.
-#[test]
-fn baseline_writing_rules_do_not_follow_the_spec_locale() {
-    let rendered: Vec<String> = [
-        ("unset", "schema: spec-driven\n"),
-        ("auto", "spec_locale: auto\n"),
-        ("tw", "spec_locale: tw\n"),
-    ]
-    .into_iter()
-    .map(|(tag, config)| baseline_steps(&format!("baseline-locale-{tag}"), Tool::Claude, ".claude/skills", Some(config)).0)
-    .collect();
-    assert!(rendered[0].contains("- **One requirement, one thing.**"), "{}", rendered[0]);
-    assert!(rendered.windows(2).all(|w| w[0] == w[1]), "三次渲染的撰寫規則逐字相同");
 }

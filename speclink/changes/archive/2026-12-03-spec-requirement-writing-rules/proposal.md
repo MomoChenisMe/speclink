@@ -66,7 +66,7 @@
 ## Impact
 
 - Affected specs: workflow-schemas、baseline-skill
-- Affected crates／apps：speclink-core（產出流程的正典 YAML、規格範本、baseline 技能原稿、資產版本、golden）
+- Affected crates／apps：speclink-core（產出流程的正典 YAML、規格範本、baseline 技能原稿、資產版本、golden）、speclink-cli（整合測試）
 - Affected code:
   - Modified:
     - crates/engine/speclink-core/assets/schema/spec-driven/fork.schema.yaml
@@ -74,8 +74,21 @@
     - crates/engine/speclink-core/assets/skills/baseline.md
     - crates/engine/speclink-core/src/workspace/schema.rs
     - crates/engine/speclink-core/src/workspace/init.rs
-    - crates/engine/speclink-core/tests/it/skill_authoring.rs
+    - crates/engine/speclink-core/src/workspace/instructions.rs
+    - crates/engine/speclink-core/tests/it/render_golden.rs
     - crates/engine/speclink-core/tests/golden/assets.lock
+    - crates/engine/speclink-core/tests/golden/claude.snapshot.md
+    - crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md
+    - crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md
+    - crates/engine/speclink-core/tests/golden/codex.snapshot.md
+    - crates/engine/speclink-core/tests/golden/copilot.snapshot.md
+    - crates/engine/speclink-core/tests/golden/cursor.snapshot.md
+    - crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md
+    - crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md
+    - crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md
+    - crates/engine/speclink-core/tests/golden/pi.snapshot.md
+    - crates/adapters/speclink-cli/tests/it/instructions_policy.rs
+    - crates/adapters/speclink-cli/tests/it/new_artifact.rs
     - speclink/config.yaml
     - docs/workflow.md
     - docs/workflow.zh-TW.md
