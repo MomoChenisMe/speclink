@@ -136,6 +136,8 @@ cat CONTEXT.md | speclink workflow-config context --stdin
 speclink workflow-config set conversation technical
 ```
 
+也可以在桌面 app 改：「專案設定」的「產出流程」頁、「產出政策」卡的「對話用語」列。在那裡選「白話」等同未設定：儲存時會刪掉 `conversation` 那一行，原本寫 `plain` 也一樣，有效值不變。
+
 只想改自己的，設定 `SPECLINK_CONVERSATION=technical`，不必改任何檔案。遠端模式下，這個鍵讀 server 上的那一份，環境變數取自執行 CLI 的那台電腦。技能每次執行時才讀這個值，所以改了設定不必跑 `speclink update` 就生效；讀不到時（例如離線）用 `plain`。你也可以在對話裡要求換個說法，只管那一次對話。
 
 ## <a id="tools"></a>AI 工具與自訂工具

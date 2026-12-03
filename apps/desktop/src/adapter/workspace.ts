@@ -66,6 +66,8 @@ export interface SettingsSnapshot {
     audit: boolean;
     /** worktree 政策現值；remote 快照恆為 false（該面不支援此軸）。 */
     worktree: boolean;
+    /** 對話用語：設定檔的原始字串（plain／technical，值域外的也原樣帶出）；null＝未設定。 */
+    conversation: string | null;
     /** 專案說明現值（config.yaml 的 context；null＝未設定）。 */
     context: string | null;
     /** 產出規則現值（依 artifact id 分組；條目順序即檔案順序）。 */
@@ -98,6 +100,8 @@ export interface WorkflowFields {
   audit: boolean;
   /** 並行 apply 的 worktree 流程；remote 無此軸（寫入時忽略）。 */
   worktree: boolean;
+  /** 對話用語：畫面只送 "technical" 或 null（白話＝未設定，移除鍵）；沒改選的無效值原樣送回。 */
+  conversation: string | null;
 }
 
 /** probe_assets 的回報（引擎 AssetProbe 的 camelCase 序列化）：
@@ -228,6 +232,7 @@ export function createWorkspaceSettings(
         tdd: fields.tdd,
         audit: fields.audit,
         worktree: fields.worktree,
+        conversation: fields.conversation,
       }),
     writeWorkflowContext: (context) =>
       invoke("write_workflow_content", { root, context, rules: null }),
@@ -289,6 +294,7 @@ export function createRemoteSettings(
           specLocale: fields.specLocale,
           tdd: fields.tdd,
           audit: fields.audit,
+          conversation: fields.conversation,
           expectedRevision: expectedRevision(),
         }),
       ),

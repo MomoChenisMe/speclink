@@ -29,6 +29,12 @@ export const LOCALE_UNSET = "__unset__";
 export const LOCALE_OPTIONS: readonly string[] = ["tw", "ja", "en"];
 export const SPEC_LOCALE_OPTIONS: readonly string[] = ["auto", "tw", "ja", "en"];
 
+/** 對話用語的兩個選項（引擎 Conversation::VALUES 的前端鏡像）；沒有「未設定」，白話就是預設。 */
+export const CONVERSATION_OPTIONS: readonly string[] = ["plain", "technical"];
+
+/** 設定檔的 conversation → 下拉的值：未設定（含空字串）即白話，其餘原樣（值域外的由畫面標無效）。 */
+const conversationChoice = (stored: string | null) => stored || "plain";
+
 type PendingRemoteWrite =
   | { kind: "policy"; fields: WorkflowFields }
   | { kind: "context"; context: string }
@@ -109,6 +115,7 @@ export function useProjectSettings(settings: WorkspaceSettingsProvider) {
   const [tdd, setTdd] = useState(false);
   const [audit, setAudit] = useState(false);
   const [worktree, setWorktree] = useState(false);
+  const [conversation, setConversation] = useState("plain");
   const [contextText, setContextText] = useState("");
   /** 產出規則現值：schemaArtifacts 固定鍵 → 條目清單（清單順序即檔案順序）。 */
   const [rules, setRules] = useState<Record<string, string[]>>({});
@@ -172,6 +179,7 @@ export function useProjectSettings(settings: WorkspaceSettingsProvider) {
     setTdd(next.workflow.tdd);
     setAudit(next.workflow.audit);
     setWorktree(next.workflow.worktree);
+    setConversation(conversationChoice(next.workflow.conversation));
     setContextText(next.workflow.context ?? "");
     const nextRules = Object.fromEntries(
       next.workflow.schemaArtifacts.map((id) => [id, next.workflow.rules[id] ?? []]),
@@ -233,7 +241,8 @@ export function useProjectSettings(settings: WorkspaceSettingsProvider) {
     specLocale !== (snap.workflow.specLocale ?? "") ||
     tdd !== snap.workflow.tdd ||
     audit !== snap.workflow.audit ||
-    worktree !== snap.workflow.worktree;
+    worktree !== snap.workflow.worktree ||
+    conversation !== conversationChoice(snap.workflow.conversation);
 
   /** 採納最新快照裡「不是這次寫入、也不在編輯中」各區的現值（review R8）：remote 的
    * readSettings 會靜默換上最新 revision，留著舊現值再起草儲存，就會不經 409 蓋掉別人的修改。
@@ -247,6 +256,7 @@ export function useProjectSettings(settings: WorkspaceSettingsProvider) {
       setTdd(w.tdd);
       setAudit(w.audit);
       setWorktree(w.worktree);
+      setConversation(conversationChoice(w.conversation));
     }
     if (written !== "context" && !ctxEditing) setContextText(w.context ?? "");
     if (written !== "rules" && !rulesEditing) {
@@ -312,6 +322,7 @@ export function useProjectSettings(settings: WorkspaceSettingsProvider) {
             tdd,
             audit,
             worktree,
+            conversation: conversation === "plain" ? null : conversation,
           };
     const mineContext =
       pending.kind === "context" ? pending.context : ctxEditing ? draftContext : contextText;
@@ -334,6 +345,11 @@ export function useProjectSettings(settings: WorkspaceSettingsProvider) {
           ? fromDraft(draftSubagent, subagentModel)
           : subagentModel;
     const show = (value: string | null | undefined) => value || "—";
+    // 對話用語以畫面上的選項名顯示（白話／技術）；值域外的原值照樣顯示。
+    const showConversation = (value: string | null) => {
+      const choice = conversationChoice(value);
+      return CONVERSATION_OPTIONS.includes(choice) ? t(`settings.conversation.${choice}`) : choice;
+    };
     const rows: ConflictRow[] = [
       {
         key: "schema",
@@ -358,6 +374,12 @@ export function useProjectSettings(settings: WorkspaceSettingsProvider) {
         label: "spec_locale",
         server: show(latest.workflow.specLocale),
         mine: show(policy.specLocale),
+      },
+      {
+        key: "conversation",
+        label: t("settings.conversationLabel"),
+        server: showConversation(latest.workflow.conversation),
+        mine: showConversation(policy.conversation),
       },
       {
         key: "tdd",
@@ -468,6 +490,7 @@ export function useProjectSettings(settings: WorkspaceSettingsProvider) {
       tdd,
       audit,
       worktree,
+      conversation: conversation === "plain" ? null : conversation,
     };
     try {
       const next = await settings.writeWorkflowConfig(fields);
@@ -845,6 +868,7 @@ export function useProjectSettings(settings: WorkspaceSettingsProvider) {
     settings, snap, isRemote, appDisabled, wfDisabled, dirty, remoteNote, configFile,
     tools, toggleTool, saveApp, appMsg,
     locale, setLocale, specLocale, setSpecLocale, tdd, setTdd, audit, setAudit, worktree, setWorktree,
+    conversation, setConversation,
     saveWorkflow, wfMsg,
     contextText, ctxEditing, setCtxEditing, draftContext, setDraftContext, ctxMsg, beginCtxEdit, saveContext, ctxSaving,
     rules, rulesEditing, setRulesEditing, draftRules, setDraftRules, editingRuleKeys, rulesMsg,

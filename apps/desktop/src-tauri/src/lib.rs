@@ -726,6 +726,7 @@ async fn write_workflow_config(
     tdd: bool,
     audit: bool,
     worktree: bool,
+    conversation: Option<String>,
 ) -> Result<(), String> {
     let fields = speclink_desktop_core::settings::WorkflowPolicyFields {
         locale,
@@ -733,8 +734,7 @@ async fn write_workflow_config(
         tdd,
         audit,
         worktree,
-        // design D8：設定頁還沒有這個選項，desktop-core 從原檔帶回現值。
-        conversation: None,
+        conversation,
     };
     tauri::async_runtime::spawn_blocking(move || {
         speclink_desktop_core::settings::write_workflow_fields_at(&root, &fields)
@@ -1261,6 +1261,7 @@ async fn remote_write_workflow_config(
     spec_locale: Option<String>,
     tdd: bool,
     audit: bool,
+    conversation: Option<String>,
     expected_revision: u64,
 ) -> Result<u64, remote::RemoteSettingsError> {
     let fields = speclink_desktop_core::settings::WorkflowPolicyFields {
@@ -1268,6 +1269,7 @@ async fn remote_write_workflow_config(
         spec_locale,
         tdd,
         audit,
+        conversation,
         // 設定頁沒有 worktree 開關；實際寫入值由 desktop-core 從原檔回填。
         ..Default::default()
     };

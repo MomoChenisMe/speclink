@@ -36,6 +36,7 @@ function snapshot(over: Partial<SettingsSnapshot> = {}): SettingsSnapshot {
       tdd: true,
       audit: false,
       worktree: false,
+      conversation: null,
       context: null,
       rules: {},
       review: { baseline: "extend", critical: [], warning: [], suggestion: [] },
@@ -114,6 +115,7 @@ function projectSnap(over: Partial<SettingsSnapshot["workflow"]> = {}) {
       tdd: true,
       audit: false,
       worktree: false,
+      conversation: null,
       context: "# 專案簡介\n\n這是一段說明",
       rules: { proposal: ["提案必須列出影響的 crates"], tasks: ["先寫失敗測試", "更新文件"] },
       schemaArtifacts: ["proposal", "design", "specs", "tasks"],
@@ -222,6 +224,7 @@ describe("ProjectSettingsView 寫入", () => {
         tdd: true,
         audit: true,
         worktree: false,
+        conversation: null,
       }),
     );
   });
@@ -237,6 +240,7 @@ describe("ProjectSettingsView 寫入", () => {
         tdd: true,
         audit: false,
         worktree: true,
+        conversation: null,
       }),
     );
   });
@@ -329,6 +333,7 @@ describe("ProjectSettingsView 寫入", () => {
         tdd: true,
         audit: false,
         worktree: false,
+        conversation: null,
       }),
     );
   });
@@ -341,6 +346,169 @@ describe("ProjectSettingsView 寫入", () => {
     fireEvent.click(await screen.findByLabelText("tdd"));
     fireEvent.click(screen.getByTestId("save-workflow"));
     expect(await screen.findByText(/write failed/)).toBeTruthy();
+  });
+});
+
+// ---- 對話用語列（spec 需求「產出政策的對話用語選項」）----
+
+describe("產出政策的對話用語選項", () => {
+  const conversationSnap = (conversation: string | null) =>
+    snapshot({ workflow: { conversation } } as Partial<SettingsSnapshot>);
+  const pick = async (name: string) => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    await user.click(await screen.findByLabelText("對話用語"));
+    await user.click(await screen.findByRole("option", { name }));
+  };
+  const rowOf = (trigger: HTMLElement) => trigger.closest('[role="group"]') as HTMLElement;
+  const before = (a: HTMLElement, b: HTMLElement) =>
+    Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it("列在 spec_locale 之後、tdd 之前；列標籤用概念名，恰有「白話」「技術」兩個選項（spec Scenario「產出政策卡顯示對話用語列」）", async () => {
+    renderView(conversationSnap(null), "workflow");
+    const trigger = await screen.findByLabelText("對話用語");
+    expect(before(screen.getByLabelText("spec_locale"), trigger)).toBe(true);
+    expect(before(trigger, screen.getByRole("switch", { name: "tdd" }))).toBe(true);
+    // 標籤是概念名，不是鍵名；鍵名只出現在頁標題下的等寬註記。
+    expect(screen.queryByLabelText("conversation")).toBeNull();
+    expect(screen.getByTestId("file-note-config").textContent).toBe(
+      "speclink/config.yaml · schema, locale, spec_locale, conversation, tdd, audit, worktree",
+    );
+    // 列說明講三件事：白話不講程式內部的名稱、技術照程式的名稱講、只影響對話不影響文件。
+    const row = rowOf(trigger);
+    for (const text of ["白話", "技術", "對話", "文件"]) expect(row.textContent).toContain(text);
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    await user.click(trigger);
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["白話", "技術"]);
+  });
+
+  it("英文介面：列標籤 Conversation wording、選項 Plain 與 Technical", async () => {
+    rtlRender(
+      <I18nProvider locale="en" messages={APP_MESSAGES}>
+        <Harness settings={fakeSettings(conversationSnap(null))} initial="workflow" />
+      </I18nProvider>,
+    );
+    const trigger = await screen.findByLabelText("Conversation wording");
+    expect(trigger.textContent).toContain("Plain");
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    await user.click(trigger);
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["Plain", "Technical"]);
+  });
+
+  // spec Example「載入的對照」。
+  it.each([
+    [null, "白話"],
+    ["plain", "白話"],
+    ["technical", "技術"],
+  ])("設定檔的 conversation 為 %s → 下拉選中「%s」，沒有無效標註", async (conversation, label) => {
+    renderView(conversationSnap(conversation), "workflow");
+    const trigger = await screen.findByLabelText("對話用語");
+    expect(trigger.textContent).toBe(label);
+    expect(screen.queryByTestId("conversation-invalid-hint")).toBeNull();
+    // 只用中性色：合法值時說明不轉警示色。
+    expect(rowOf(trigger).innerHTML).not.toContain("status-warning");
+  });
+
+  // spec Example「存檔的對照」：畫面送出的值（技術送 "technical"、白話送 null）。
+  it("無 conversation 時選「技術」存檔 → 送出 \"technical\"", async () => {
+    const ws = renderView(conversationSnap(null), "workflow");
+    await pick("技術");
+    fireEvent.click(screen.getByTestId("save-workflow"));
+    await waitFor(() =>
+      expect(ws.writeWorkflowConfig).toHaveBeenCalledWith({
+        locale: "tw",
+        specLocale: null,
+        tdd: true,
+        audit: false,
+        worktree: false,
+        conversation: "technical",
+      }),
+    );
+  });
+
+  it("technical 時選「白話」存檔 → 送出 null（移除鍵）", async () => {
+    const ws = renderView(conversationSnap("technical"), "workflow");
+    await pick("白話");
+    fireEvent.click(screen.getByTestId("save-workflow"));
+    await waitFor(() =>
+      expect(ws.writeWorkflowConfig).toHaveBeenCalledWith(expect.objectContaining({ conversation: null })),
+    );
+  });
+
+  it.each([
+    ["plain", null],
+    ["technical", "technical"],
+  ])("conversation 為 %s、不改這一列只切 tdd 存檔 → 送出 %s", async (conversation, sent) => {
+    const ws = renderView(
+      snapshot({ workflow: { conversation, tdd: false } } as Partial<SettingsSnapshot>),
+      "workflow",
+    );
+    fireEvent.click(await screen.findByRole("switch", { name: "tdd" }));
+    fireEvent.click(screen.getByTestId("save-workflow"));
+    await waitFor(() =>
+      expect(ws.writeWorkflowConfig).toHaveBeenCalledWith(expect.objectContaining({ tdd: true, conversation: sent })),
+    );
+  });
+
+  it("下拉只看設定檔的值（不套用環境變數）：未寫 conversation 時選中「白話」，直接存檔送出 null（spec Scenario「環境變數不影響下拉」）", async () => {
+    const ws = renderView(conversationSnap(null), "workflow");
+    expect((await screen.findByLabelText("對話用語")).textContent).toBe("白話");
+    fireEvent.click(screen.getByTestId("save-workflow"));
+    await waitFor(() =>
+      expect(ws.writeWorkflowConfig).toHaveBeenCalledWith(expect.objectContaining({ conversation: null })),
+    );
+  });
+
+  it("無效值 casual：顯示原值與無效標註、列轉警示、下方提示改選；未存檔前不寫入（spec Scenario「無效的儲存值顯性呈現且不被改寫」）", async () => {
+    const ws = renderView(conversationSnap("casual"), "workflow");
+    const trigger = await screen.findByLabelText("對話用語");
+    expect(trigger.textContent).toContain("casual");
+    expect(trigger.textContent).toContain("無效");
+    expect(rowOf(trigger).innerHTML).toContain("status-warning");
+    const hint = screen.getByTestId("conversation-invalid-hint");
+    expect(hint.textContent).toContain("白話");
+    expect(hint.textContent).toContain("技術");
+    expect(ws.writeWorkflowConfig).not.toHaveBeenCalled();
+  });
+
+  it("無效值改選「技術」：標註與提示消失，存檔送出 \"technical\"（spec Scenario「改選合法值即修復」）", async () => {
+    const ws = renderView(conversationSnap("casual"), "workflow");
+    await pick("技術");
+    const trigger = screen.getByLabelText("對話用語");
+    expect(trigger.textContent).toBe("技術");
+    expect(screen.queryByTestId("conversation-invalid-hint")).toBeNull();
+    expect(rowOf(trigger).innerHTML).not.toContain("status-warning");
+    fireEvent.click(screen.getByTestId("save-workflow"));
+    await waitFor(() =>
+      expect(ws.writeWorkflowConfig).toHaveBeenCalledWith(expect.objectContaining({ conversation: "technical" })),
+    );
+    await screen.findByText(/已儲存/);
+    expect(screen.getByLabelText("對話用語").textContent).toBe("技術");
+  });
+
+  it("沒改選無效值就存檔：送回原值，不在讀取或存檔時自行改寫", async () => {
+    const ws = renderView(snapshot({ workflow: { conversation: "casual", tdd: false } } as Partial<SettingsSnapshot>), "workflow");
+    fireEvent.click(await screen.findByRole("switch", { name: "tdd" }));
+    fireEvent.click(screen.getByTestId("save-workflow"));
+    await waitFor(() =>
+      expect(ws.writeWorkflowConfig).toHaveBeenCalledWith(expect.objectContaining({ conversation: "casual" })),
+    );
+  });
+
+  it("改這一列即算未存修改，存檔成功後回到沒有未存修改", async () => {
+    const onDirtyChange = vi.fn();
+    const ws = fakeSettings(conversationSnap(null));
+    render(<Harness settings={ws} initial="workflow" onDirtyChange={onDirtyChange} />);
+    await pick("技術");
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
+    fireEvent.click(screen.getByTestId("save-workflow"));
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
+  });
+
+  it("設定檔解析失敗：這一列與產出政策卡的其他列一起停用（spec Scenario「設定檔解析失敗時停用」）", async () => {
+    renderView(projectSnap({ parseError: "invalid yaml at line 3" }), "workflow");
+    expect((await screen.findByLabelText("對話用語") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText("locale") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId("save-workflow") as HTMLButtonElement).disabled).toBe(true);
   });
 });
 
@@ -926,6 +1094,7 @@ describe("remote Workflow 設定（remote-workflow-policy 決策 5/6）", () => 
         tdd: true,
         audit: true,
         worktree: false,
+        conversation: null,
       }),
     );
     await waitFor(() => expect(screen.getByTestId("policy-revision").textContent).toContain("42"));
@@ -1113,6 +1282,124 @@ describe("remote Workflow 設定（remote-workflow-policy 決策 5/6）", () => 
   });
 });
 
+describe("遠端專案的對話用語（spec 需求「產出政策的對話用語選項」遠端專案）", () => {
+  function remoteSettings(snap: SettingsSnapshot, policyWrite = true): WorkspaceSettingsProvider {
+    return {
+      kind: "remote",
+      policyWrite,
+      readSettings: vi.fn().mockResolvedValue(snap),
+      writeAppTools: vi.fn().mockRejectedValue(new Error("remote 無 tools 設定")),
+      writeWorkflowConfig: vi.fn().mockResolvedValue(42),
+      writeWorkflowContext: vi.fn().mockResolvedValue(42),
+      writeWorkflowRules: vi.fn().mockResolvedValue(42),
+      readSchemas: vi.fn().mockResolvedValue([]),
+      writeWorkflowSchema: vi.fn().mockResolvedValue(42),
+      forkSchema: vi.fn().mockRejectedValue(new Error("遠端工作區尚不支援 fork 產出流程")),
+      createSchema: vi.fn().mockRejectedValue(new Error("遠端工作區尚不支援建立產出流程")),
+      revealSchema: vi.fn().mockRejectedValue(new Error("遠端工作區沒有本機檔案可顯示")),
+      deleteSchema: vi.fn().mockRejectedValue(new Error("遠端工作區尚不支援刪除產出流程")),
+    } as unknown as WorkspaceSettingsProvider;
+  }
+  const remoteSnap = (over: Partial<SettingsSnapshot["workflow"]> = {}) =>
+    projectSnap({ revision: 41, ...over } as Partial<SettingsSnapshot["workflow"]>);
+  const pickTechnical = async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    await user.click(await screen.findByLabelText("對話用語"));
+    await user.click(await screen.findByRole("option", { name: "技術" }));
+  };
+
+  it("下拉反映 server policy 的值", async () => {
+    render(<Harness settings={remoteSettings(remoteSnap({ conversation: "technical" }))} initial="workflow" />);
+    expect((await screen.findByLabelText("對話用語")).textContent).toBe("技術");
+  });
+
+  it("選「技術」存檔：送出所選的值，成功後 revision 前進（spec Scenario「遠端專案的儲存與衝突」第一種情況）", async () => {
+    const ws = remoteSettings(remoteSnap());
+    render(<Harness settings={ws} initial="workflow" />);
+    await pickTechnical();
+    fireEvent.click(screen.getByTestId("save-workflow"));
+    await waitFor(() =>
+      expect(ws.writeWorkflowConfig).toHaveBeenCalledWith(expect.objectContaining({ conversation: "technical" })),
+    );
+    await waitFor(() => expect(screen.getByTestId("policy-revision").textContent).toContain("42"));
+    expect(screen.getByLabelText("對話用語").textContent).toBe("技術");
+  });
+
+  it("revision 衝突：對照表含「對話用語」一列（server 現值｜我的輸入，以白話／技術顯示），下拉保留「技術」（spec Scenario「遠端專案的儲存與衝突」第二種情況）", async () => {
+    const initial = remoteSnap();
+    const latest = remoteSnap({ revision: 42, tdd: false });
+    const ws = remoteSettings(initial);
+    (ws.readSettings as ReturnType<typeof vi.fn>)
+      .mockReset()
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValueOnce(latest);
+    (ws.writeWorkflowConfig as ReturnType<typeof vi.fn>).mockRejectedValueOnce({
+      message: "policy revision conflict",
+      reason: "revision_conflict",
+      status: 409,
+    });
+    render(<Harness settings={ws} initial="workflow" />);
+    await pickTechnical();
+    fireEvent.click(screen.getByTestId("save-workflow"));
+
+    const panel = await screen.findByTestId("policy-conflict-panel");
+    const row = within(panel).getByTestId("conflict-row-conversation");
+    expect(row.textContent).toContain("對話用語");
+    expect(within(row).getByTestId("conflict-server").textContent).toBe("白話");
+    expect(within(row).getByTestId("conflict-mine").textContent).toBe("技術");
+    expect(screen.getByLabelText("對話用語").textContent).toBe("技術");
+  });
+
+  it("別區衝突時，對照表的「我的輸入」顯示畫面上的對話用語", async () => {
+    const initial = remoteSnap({ conversation: "technical" });
+    const latest = remoteSnap({ revision: 42, conversation: null, context: "server 較新的說明" });
+    const ws = remoteSettings(initial);
+    (ws.readSettings as ReturnType<typeof vi.fn>)
+      .mockReset()
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValueOnce(latest);
+    (ws.writeWorkflowContext as ReturnType<typeof vi.fn>).mockRejectedValueOnce({
+      message: "policy revision conflict",
+      reason: "revision_conflict",
+      status: 409,
+    });
+    render(<Harness settings={ws} />);
+    const page = await screen.findByTestId("context-page");
+    fireEvent.click(within(page).getByTestId("context-edit"));
+    typeInEditor(within(page).getByTestId("context-input"), "我的輸入");
+    fireEvent.click(within(page).getByTestId("context-save"));
+
+    const row = within(await screen.findByTestId("policy-conflict-panel")).getByTestId("conflict-row-conversation");
+    expect(within(row).getByTestId("conflict-server").textContent).toBe("白話");
+    expect(within(row).getByTestId("conflict-mine").textContent).toBe("技術");
+  });
+
+  it("reader：這一列呈現現值但下拉停用，儲存停用並附角色說明（spec Scenario「遠端專案的 reader 唯讀」）", async () => {
+    const ws = remoteSettings(remoteSnap({ conversation: "technical" }), false);
+    render(<Harness settings={ws} initial="workflow" />);
+    const trigger = (await screen.findByLabelText("對話用語")) as HTMLButtonElement;
+    expect(trigger.textContent).toBe("技術");
+    expect(trigger.disabled).toBe(true);
+    expect((screen.getByTestId("save-workflow") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId("policy-reader-note").textContent).toContain("你的角色為檢視者");
+  });
+
+  it.each([
+    ["離線", { message: "server unreachable: connection refused", reason: null, status: null }, /server unreachable/],
+    ["認證失效", { message: "authentication expired — sign in again", reason: "unauthenticated", status: 401 }, /sign in again/],
+  ])("%s時存檔：失敗訊息浮出，下拉保留「技術」，不顯示為已儲存（spec Scenario「遠端離線或認證失效時儲存失敗浮出」）", async (_label, error, shown) => {
+    const ws = remoteSettings(remoteSnap());
+    (ws.writeWorkflowConfig as ReturnType<typeof vi.fn>).mockRejectedValueOnce(error);
+    render(<Harness settings={ws} initial="workflow" />);
+    await pickTechnical();
+    fireEvent.click(screen.getByTestId("save-workflow"));
+    expect(await screen.findByText(shown)).toBeTruthy();
+    expect(screen.getByLabelText("對話用語").textContent).toBe("技術");
+    expect(screen.queryByText(/已儲存/)).toBeNull();
+    expect(screen.getByTestId("policy-revision").textContent).toContain("41");
+  });
+});
+
 // ---- 產出流程頁（desktop-schema-panel design D4／D5；desktop-settings-mode design D8）----
 
 describe("產出流程頁（spec「產出流程頁」）", () => {
@@ -1190,7 +1477,18 @@ describe("產出流程頁（spec「產出流程頁」）", () => {
     expect(screen.queryByTestId("schema-card")).toBeNull();
     goto("workflow");
     expect(await screen.findByTestId("schema-card")).toBeTruthy();
-    expect(screen.getByTestId("policy-card")).toBeTruthy();
+    // 產出政策卡：三列下拉（locale、spec_locale、對話用語）、三列開關（tdd、audit、worktree）。
+    const policy = screen.getByTestId("policy-card");
+    expect(within(policy).getAllByRole("combobox").map((el) => el.getAttribute("id"))).toEqual([
+      "cfg-locale",
+      "cfg-spec-locale",
+      "cfg-conversation",
+    ]);
+    expect(within(policy).getAllByRole("switch").map((el) => el.getAttribute("id"))).toEqual([
+      "cfg-tdd",
+      "cfg-audit",
+      "cfg-worktree",
+    ]);
   });
 
   it("清單列出可解析項（名稱、來源層級、artifact 圖），點入唯讀詳情含全文且無編輯入口", async () => {

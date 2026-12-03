@@ -1,5 +1,5 @@
-// 產出流程頁（desktop-settings-mode design D8；spec「產出流程頁」）：產出政策卡（locale、spec_locale
-// 下拉與 tdd、audit、worktree 開關）與產出流程卡（清單、唯讀詳情、切換、fork、建立、刪除——原樣
+// 產出流程頁（desktop-settings-mode design D8；spec「產出流程頁」）：產出政策卡（locale、spec_locale、
+// 對話用語下拉與 tdd、audit、worktree 開關）與產出流程卡（清單、唯讀詳情、切換、fork、建立、刪除——原樣
 // 自原產出流程頁籤搬入）。
 import { AlertTriangle } from "lucide-react";
 import {
@@ -14,6 +14,7 @@ import {
   SEMANTIC_TONE,
   SettingsCard,
   SettingsChoice,
+  type SettingsChoiceOption,
   SettingsPageHeader,
   SettingsRow,
   Switch,
@@ -22,6 +23,7 @@ import {
 
 import { FieldHelp, InvalidLocaleHint, PageAlerts, PageNote } from "./parts";
 import {
+  CONVERSATION_OPTIONS,
   LOCALE_OPTIONS,
   LOCALE_UNSET,
   SPEC_LOCALE_OPTIONS,
@@ -34,14 +36,17 @@ const LOCALE_LABEL: Record<string, string> = { tw: "tw（繁體中文）", ja: "
 /** 儲存值落在選項集外（手改 config.yaml）：下拉以停用項顯示原值，列與說明轉警示。 */
 const isInvalidLocale = (value: string, codes: readonly string[]) => value !== "" && !codes.includes(value);
 
-/** locale／spec_locale 的選項：未設定＋合法代碼；選項集外的儲存值以停用項顯示原始值（不改寫）。 */
-function localeOptions(value: string, codes: readonly string[], unsetLabel: string, invalidSuffix: string) {
-  return [
-    ...(isInvalidLocale(value, codes) ? [{ value, label: `${value}${invalidSuffix}`, disabled: true }] : []),
-    { value: LOCALE_UNSET, label: unsetLabel },
-    ...codes.map((code) => ({ value: code, label: LOCALE_LABEL[code] ?? code })),
-  ];
+/** 政策下拉的選項：合法選項；儲存值落在選項集外時，前面多一個停用項顯示原始值（不改寫）。 */
+function choiceOptions(value: string, choices: SettingsChoiceOption[], invalidSuffix: string): SettingsChoiceOption[] {
+  const known = choices.some((choice) => choice.value === value);
+  return [...(known ? [] : [{ value, label: `${value}${invalidSuffix}`, disabled: true }]), ...choices];
 }
+
+/** locale／spec_locale 的合法選項：未設定＋語系代碼。 */
+const localeChoices = (codes: readonly string[], unsetLabel: string): SettingsChoiceOption[] => [
+  { value: LOCALE_UNSET, label: unsetLabel },
+  ...codes.map((code) => ({ value: code, label: LOCALE_LABEL[code] ?? code })),
+];
 
 export function WorkflowPage({ ps }: { ps: ProjectSettingsState }) {
   const { t } = useI18n();
@@ -69,7 +74,10 @@ export function WorkflowPage({ ps }: { ps: ProjectSettingsState }) {
   } = ps;
   const localeInvalid = isInvalidLocale(ps.locale, LOCALE_OPTIONS);
   const specLocaleInvalid = isInvalidLocale(ps.specLocale, SPEC_LOCALE_OPTIONS);
-  const policyKeys = isRemote ? "schema, locale, spec_locale, tdd, audit" : "schema, locale, spec_locale, tdd, audit, worktree";
+  const conversationInvalid = !CONVERSATION_OPTIONS.includes(ps.conversation);
+  const policyKeys = isRemote
+    ? "schema, locale, spec_locale, conversation, tdd, audit"
+    : "schema, locale, spec_locale, conversation, tdd, audit, worktree";
   const toggle = (key: "tdd" | "audit" | "worktree", checked: boolean, set: (v: boolean) => void) => (
     <SettingsRow
       label={key}
@@ -97,7 +105,11 @@ export function WorkflowPage({ ps }: { ps: ProjectSettingsState }) {
               <SettingsChoice
                 id="cfg-locale"
                 value={ps.locale === "" ? LOCALE_UNSET : ps.locale}
-                options={localeOptions(ps.locale, LOCALE_OPTIONS, t("settings.localeUnset"), t("settings.localeInvalid"))}
+                options={choiceOptions(
+                  ps.locale === "" ? LOCALE_UNSET : ps.locale,
+                  localeChoices(LOCALE_OPTIONS, t("settings.localeUnset")),
+                  t("settings.localeInvalid"),
+                )}
                 disabled={wfDisabled}
                 onChange={(v) => ps.setLocale(v === LOCALE_UNSET ? "" : v)}
               />
@@ -116,7 +128,11 @@ export function WorkflowPage({ ps }: { ps: ProjectSettingsState }) {
               <SettingsChoice
                 id="cfg-spec-locale"
                 value={ps.specLocale === "" ? LOCALE_UNSET : ps.specLocale}
-                options={localeOptions(ps.specLocale, SPEC_LOCALE_OPTIONS, t("settings.localeUnset"), t("settings.localeInvalid"))}
+                options={choiceOptions(
+                  ps.specLocale === "" ? LOCALE_UNSET : ps.specLocale,
+                  localeChoices(SPEC_LOCALE_OPTIONS, t("settings.localeUnset")),
+                  t("settings.localeInvalid"),
+                )}
                 disabled={wfDisabled}
                 onChange={(v) => ps.setSpecLocale(v === LOCALE_UNSET ? "" : v)}
               />
@@ -124,6 +140,30 @@ export function WorkflowPage({ ps }: { ps: ProjectSettingsState }) {
           >
             {specLocaleInvalid && (
               <InvalidLocaleHint testId="spec-locale-invalid-hint">{t("settings.specLocaleInvalidHint")}</InvalidLocaleHint>
+            )}
+          </SettingsRow>
+          {/* 對話用語（spec「產出政策的對話用語選項」）：標籤用概念名，鍵名只在頁標題下的註記。 */}
+          <SettingsRow
+            label={t("settings.conversationLabel")}
+            htmlFor="cfg-conversation"
+            description={t("settings.conversationHelp")}
+            warning={conversationInvalid}
+            control={
+              <SettingsChoice
+                id="cfg-conversation"
+                value={ps.conversation}
+                options={choiceOptions(
+                  ps.conversation,
+                  CONVERSATION_OPTIONS.map((value) => ({ value, label: t(`settings.conversation.${value}`) })),
+                  t("settings.localeInvalid"),
+                )}
+                disabled={wfDisabled}
+                onChange={ps.setConversation}
+              />
+            }
+          >
+            {conversationInvalid && (
+              <InvalidLocaleHint testId="conversation-invalid-hint">{t("settings.conversationInvalidHint")}</InvalidLocaleHint>
             )}
           </SettingsRow>
           {toggle("tdd", ps.tdd, ps.setTdd)}

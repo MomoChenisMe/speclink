@@ -136,6 +136,8 @@ A project that does not set the key gets `plain`. So after you update to this ve
 speclink workflow-config set conversation technical
 ```
 
+You can also change it in the desktop app: use the **Conversation wording** row of the **Output policy** card, on the **Workflow** page of **Project Settings**. There, **Plain** is the same as not setting the key: a save removes the `conversation` line, also a line that says `plain`. The effective value does not change.
+
 To change it for yourself only, set `SPECLINK_CONVERSATION=technical` and change no file. In remote mode, the key comes from the server copy and the variable comes from the computer that runs the CLI. The skills read the value each time they run, so a change takes effect without `speclink update`. If they cannot read it (for example, when you are offline), they use `plain`. In a conversation, you can also ask for a different wording; that applies to that conversation only.
 
 ## <a id="tools"></a>AI tools and custom tools

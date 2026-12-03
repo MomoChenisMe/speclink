@@ -109,6 +109,7 @@ function fakeInvoke() {
         specLocale: null,
         tdd: false,
         audit: false,
+        conversation: "technical",
         context: "Remote context",
         rules: {},
         schemaArtifacts: ["proposal", "design", "specs", "tasks"],
@@ -625,6 +626,8 @@ describe("createRemoteSession（決策 6/7：handshake 結果建 session）", ()
 
     const snap = await session.settings.readSettings();
     expect(snap.workflow.revision).toBe(7);
+    // 遠端快照帶出 server policy 文件的 conversation（spec「產出政策的對話用語選項」遠端專案）。
+    expect(snap.workflow.conversation).toBe("technical");
     await expect(
       session.settings.writeWorkflowConfig({
         locale: "tw",
@@ -633,6 +636,7 @@ describe("createRemoteSession（決策 6/7：handshake 結果建 session）", ()
         audit: false,
         // remote 無 worktree 軸；欄位存在於完整目標狀態，寫入端忽略。
         worktree: false,
+        conversation: "technical",
       }),
     ).resolves.toBe(8);
     await session.settings.writeWorkflowContext("updated");
@@ -651,6 +655,7 @@ describe("createRemoteSession（決策 6/7：handshake 結果建 session）", ()
       specLocale: "auto",
       tdd: true,
       audit: false,
+      conversation: "technical",
       expectedRevision: 7,
     });
     const contentWrites = calls.filter((call) => call.cmd === "remote_write_workflow_content");
@@ -659,6 +664,23 @@ describe("createRemoteSession（決策 6/7：handshake 結果建 session）", ()
       rules: [["tasks", ["test first"]]],
       expectedRevision: 8,
     });
+  });
+
+  it("remote 政策寫入選「白話」時送出 conversation: null（移除鍵），並帶讀得的 expectedRevision", async () => {
+    const { calls, invoke } = fakeInvoke();
+    const session = createRemoteSession(CONN, openInfo(), undefined, { invoke });
+    await session.settings.readSettings(); // 取得 revision 7
+    await session.settings.writeWorkflowConfig({
+      locale: "tw",
+      specLocale: null,
+      tdd: false,
+      audit: false,
+      worktree: false,
+      conversation: null,
+    });
+    const args = calls.find((call) => call.cmd === "remote_write_workflow_config")?.args as Record<string, unknown>;
+    expect(args).toHaveProperty("conversation", null);
+    expect(args).toMatchObject({ expectedRevision: 7 });
   });
 
   it("remote 審查規則寫入只帶 review，context／rules 為 null 且附讀得的 expectedRevision", async () => {

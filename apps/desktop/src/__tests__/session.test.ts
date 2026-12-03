@@ -121,6 +121,7 @@ describe("createLocalSession（spec「每個 session 自帶 dataSource 且 Rust 
       tdd: false,
       audit: false,
       worktree: false,
+      conversation: "technical",
     });
     await settings.writeWorkflowContext("ctx");
     await settings.writeWorkflowRules([["proposal", ["rule"]]]);
@@ -128,6 +129,8 @@ describe("createLocalSession（spec「每個 session 自帶 dataSource 且 Rust 
     expect(calls).toHaveLength(6);
     const missingRoot = calls.filter((c) => c.args?.root !== ROOT).map((c) => c.cmd);
     expect(missingRoot).toEqual([]);
+    // 本機政策寫入把畫面選的對話用語交給 command（spec「產出政策的對話用語選項」）。
+    expect(calls.find((c) => c.cmd === "write_workflow_config")?.args).toMatchObject({ conversation: "technical" });
   });
 
   it("審查規則寫入只帶 review：context 與 rules 為 null（review-rules-config）", async () => {
