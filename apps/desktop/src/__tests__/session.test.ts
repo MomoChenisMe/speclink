@@ -115,22 +115,24 @@ describe("createLocalSession（spec「每個 session 自帶 dataSource 且 Rust 
     const settings = createLocalSession(ROOT, { invoke }).settings;
     await settings.readSettings();
     await settings.writeAppTools(["claude"]);
-    await settings.writeWorkflowConfig({
+    const policy = {
       locale: null,
       specLocale: null,
       tdd: false,
       audit: false,
       worktree: false,
       conversation: "technical",
-    });
+    };
+    await settings.writeWorkflowConfig(policy);
     await settings.writeWorkflowContext("ctx");
     await settings.writeWorkflowRules([["proposal", ["rule"]]]);
     await settings.writeWorkflowReview({ baseline: "extend", critical: [], warning: ["w"], suggestion: [] });
     expect(calls).toHaveLength(6);
     const missingRoot = calls.filter((c) => c.args?.root !== ROOT).map((c) => c.cmd);
     expect(missingRoot).toEqual([]);
-    // 本機政策寫入把畫面選的對話用語交給 command（spec「產出政策的對話用語選項」）。
-    expect(calls.find((c) => c.cmd === "write_workflow_config")?.args).toMatchObject({ conversation: "technical" });
+    // 本機政策寫入把整組欄位以一個 fields 物件交給 command（design D4），含畫面選的對話用語
+    // （spec「產出政策的對話用語選項」）。
+    expect(calls.find((c) => c.cmd === "write_workflow_config")?.args).toEqual({ root: ROOT, fields: policy });
   });
 
   it("審查規則寫入只帶 review：context 與 rules 為 null（review-rules-config）", async () => {

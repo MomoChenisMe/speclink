@@ -24,8 +24,8 @@ export function FieldHelp({ children }: { children: React.ReactNode }) {
   return <p className="text-xs text-muted-foreground m-0">{children}</p>;
 }
 
-/** 選項集外儲存值的引導提示（spec 需求「設定頁政策下拉的未知值顯性呈現」）。 */
-export function InvalidLocaleHint({ testId, children }: { testId: string; children: React.ReactNode }) {
+/** 選項集外儲存值的引導提示（spec 需求「設定頁政策下拉的未知值顯性呈現」「產出政策的對話用語選項」）。 */
+export function InvalidChoiceHint({ testId, children }: { testId: string; children: React.ReactNode }) {
   return (
     <p data-testid={testId} className={`flex items-start gap-1.5 text-xs m-0 ${SEMANTIC_TONE.warning}`}>
       <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />

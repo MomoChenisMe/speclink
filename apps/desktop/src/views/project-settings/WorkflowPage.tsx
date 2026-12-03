@@ -21,7 +21,7 @@ import {
   useI18n,
 } from "@speclink/ui";
 
-import { FieldHelp, InvalidLocaleHint, PageAlerts, PageNote } from "./parts";
+import { FieldHelp, InvalidChoiceHint, PageAlerts, PageNote } from "./parts";
 import {
   CONVERSATION_OPTIONS,
   LOCALE_OPTIONS,
@@ -33,20 +33,52 @@ import {
 
 const LOCALE_LABEL: Record<string, string> = { tw: "tw（繁體中文）", ja: "ja（日本語）", en: "en（English）", auto: "auto" };
 
-/** 儲存值落在選項集外（手改 config.yaml）：下拉以停用項顯示原值，列與說明轉警示。 */
-const isInvalidLocale = (value: string, codes: readonly string[]) => value !== "" && !codes.includes(value);
-
-/** 政策下拉的選項：合法選項；儲存值落在選項集外時，前面多一個停用項顯示原始值（不改寫）。 */
-function choiceOptions(value: string, choices: SettingsChoiceOption[], invalidSuffix: string): SettingsChoiceOption[] {
-  const known = choices.some((choice) => choice.value === value);
-  return [...(known ? [] : [{ value, label: `${value}${invalidSuffix}`, disabled: true }]), ...choices];
-}
-
 /** locale／spec_locale 的合法選項：未設定＋語系代碼。 */
 const localeChoices = (codes: readonly string[], unsetLabel: string): SettingsChoiceOption[] => [
   { value: LOCALE_UNSET, label: unsetLabel },
   ...codes.map((code) => ({ value: code, label: LOCALE_LABEL[code] ?? code })),
 ];
+
+/** 產出政策的一列下拉。儲存值落在選項集外（手改 config.yaml）時：下拉前面多一個停用項顯示
+ * 原值（不改寫）、列轉警示、下方顯示引導改選的提示。「值在不在選項集內」只在這裡算一次。 */
+function PolicyChoiceRow({
+  id,
+  label,
+  description,
+  value,
+  choices,
+  hint,
+  hintTestId,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  description: string;
+  value: string;
+  choices: SettingsChoiceOption[];
+  hint: string;
+  hintTestId: string;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
+  const { t } = useI18n();
+  const invalid = !choices.some((choice) => choice.value === value);
+  const options = invalid
+    ? [{ value, label: `${value}${t("settings.choiceInvalid")}`, disabled: true }, ...choices]
+    : choices;
+  return (
+    <SettingsRow
+      label={label}
+      htmlFor={id}
+      description={description}
+      warning={invalid}
+      control={<SettingsChoice id={id} value={value} options={options} disabled={disabled} onChange={onChange} />}
+    >
+      {invalid && <InvalidChoiceHint testId={hintTestId}>{hint}</InvalidChoiceHint>}
+    </SettingsRow>
+  );
+}
 
 export function WorkflowPage({ ps }: { ps: ProjectSettingsState }) {
   const { t } = useI18n();
@@ -72,9 +104,6 @@ export function WorkflowPage({ ps }: { ps: ProjectSettingsState }) {
     createSchemaAction,
     selectableSchemaNames,
   } = ps;
-  const localeInvalid = isInvalidLocale(ps.locale, LOCALE_OPTIONS);
-  const specLocaleInvalid = isInvalidLocale(ps.specLocale, SPEC_LOCALE_OPTIONS);
-  const conversationInvalid = !CONVERSATION_OPTIONS.includes(ps.conversation);
   const policyKeys = isRemote
     ? "schema, locale, spec_locale, conversation, tdd, audit"
     : "schema, locale, spec_locale, conversation, tdd, audit, worktree";
@@ -96,76 +125,40 @@ export function WorkflowPage({ ps }: { ps: ProjectSettingsState }) {
       <PageAlerts ps={ps} parseError={snap.workflow.parseError} />
       <div data-testid="policy-card">
         <SettingsCard title={t("settings.policyCard")}>
-          <SettingsRow
+          <PolicyChoiceRow
+            id="cfg-locale"
             label="locale"
-            htmlFor="cfg-locale"
             description={t("settings.localeHelp")}
-            warning={localeInvalid}
-            control={
-              <SettingsChoice
-                id="cfg-locale"
-                value={ps.locale === "" ? LOCALE_UNSET : ps.locale}
-                options={choiceOptions(
-                  ps.locale === "" ? LOCALE_UNSET : ps.locale,
-                  localeChoices(LOCALE_OPTIONS, t("settings.localeUnset")),
-                  t("settings.localeInvalid"),
-                )}
-                disabled={wfDisabled}
-                onChange={(v) => ps.setLocale(v === LOCALE_UNSET ? "" : v)}
-              />
-            }
-          >
-            {localeInvalid && (
-              <InvalidLocaleHint testId="locale-invalid-hint">{t("settings.localeInvalidHint")}</InvalidLocaleHint>
-            )}
-          </SettingsRow>
-          <SettingsRow
+            value={ps.locale || LOCALE_UNSET}
+            choices={localeChoices(LOCALE_OPTIONS, t("settings.localeUnset"))}
+            hint={t("settings.localeInvalidHint")}
+            hintTestId="locale-invalid-hint"
+            disabled={wfDisabled}
+            onChange={(v) => ps.setLocale(v === LOCALE_UNSET ? "" : v)}
+          />
+          <PolicyChoiceRow
+            id="cfg-spec-locale"
             label="spec_locale"
-            htmlFor="cfg-spec-locale"
             description={t("settings.specLocaleHelp")}
-            warning={specLocaleInvalid}
-            control={
-              <SettingsChoice
-                id="cfg-spec-locale"
-                value={ps.specLocale === "" ? LOCALE_UNSET : ps.specLocale}
-                options={choiceOptions(
-                  ps.specLocale === "" ? LOCALE_UNSET : ps.specLocale,
-                  localeChoices(SPEC_LOCALE_OPTIONS, t("settings.localeUnset")),
-                  t("settings.localeInvalid"),
-                )}
-                disabled={wfDisabled}
-                onChange={(v) => ps.setSpecLocale(v === LOCALE_UNSET ? "" : v)}
-              />
-            }
-          >
-            {specLocaleInvalid && (
-              <InvalidLocaleHint testId="spec-locale-invalid-hint">{t("settings.specLocaleInvalidHint")}</InvalidLocaleHint>
-            )}
-          </SettingsRow>
+            value={ps.specLocale || LOCALE_UNSET}
+            choices={localeChoices(SPEC_LOCALE_OPTIONS, t("settings.localeUnset"))}
+            hint={t("settings.specLocaleInvalidHint")}
+            hintTestId="spec-locale-invalid-hint"
+            disabled={wfDisabled}
+            onChange={(v) => ps.setSpecLocale(v === LOCALE_UNSET ? "" : v)}
+          />
           {/* 對話用語（spec「產出政策的對話用語選項」）：標籤用概念名，鍵名只在頁標題下的註記。 */}
-          <SettingsRow
+          <PolicyChoiceRow
+            id="cfg-conversation"
             label={t("settings.conversationLabel")}
-            htmlFor="cfg-conversation"
             description={t("settings.conversationHelp")}
-            warning={conversationInvalid}
-            control={
-              <SettingsChoice
-                id="cfg-conversation"
-                value={ps.conversation}
-                options={choiceOptions(
-                  ps.conversation,
-                  CONVERSATION_OPTIONS.map((value) => ({ value, label: t(`settings.conversation.${value}`) })),
-                  t("settings.localeInvalid"),
-                )}
-                disabled={wfDisabled}
-                onChange={ps.setConversation}
-              />
-            }
-          >
-            {conversationInvalid && (
-              <InvalidLocaleHint testId="conversation-invalid-hint">{t("settings.conversationInvalidHint")}</InvalidLocaleHint>
-            )}
-          </SettingsRow>
+            value={ps.conversation}
+            choices={CONVERSATION_OPTIONS.map((value) => ({ value, label: t(`settings.conversation.${value}`) }))}
+            hint={t("settings.conversationInvalidHint")}
+            hintTestId="conversation-invalid-hint"
+            disabled={wfDisabled}
+            onChange={ps.setConversation}
+          />
           {toggle("tdd", ps.tdd, ps.setTdd)}
           {toggle("audit", ps.audit, ps.setAudit)}
           {/* worktree 屬本機 checkout 概念：remote 不顯示（spec「產出政策的 worktree 開關」）。 */}

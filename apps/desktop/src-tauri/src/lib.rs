@@ -721,21 +721,8 @@ async fn write_app_tools(root: PathBuf, tools: Vec<String>) -> Result<(), String
 #[tauri::command]
 async fn write_workflow_config(
     root: PathBuf,
-    locale: Option<String>,
-    spec_locale: Option<String>,
-    tdd: bool,
-    audit: bool,
-    worktree: bool,
-    conversation: Option<String>,
+    fields: speclink_desktop_core::settings::WorkflowPolicyFields,
 ) -> Result<(), String> {
-    let fields = speclink_desktop_core::settings::WorkflowPolicyFields {
-        locale,
-        spec_locale,
-        tdd,
-        audit,
-        worktree,
-        conversation,
-    };
     tauri::async_runtime::spawn_blocking(move || {
         speclink_desktop_core::settings::write_workflow_fields_at(&root, &fields)
     })
@@ -1250,29 +1237,17 @@ async fn remote_read_settings(
     .await
 }
 
+/// `fields` 是設定頁的整組政策欄位。遠端的設定頁沒有 worktree 開關：desktop-core 的遠端
+/// 改寫入口不看 `fields.worktree`，沿用 server 文件當下的值。
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
 async fn remote_write_workflow_config(
     app: tauri::AppHandle,
     connection_id: String,
     project: String,
     repo: String,
-    locale: Option<String>,
-    spec_locale: Option<String>,
-    tdd: bool,
-    audit: bool,
-    conversation: Option<String>,
+    fields: speclink_desktop_core::settings::WorkflowPolicyFields,
     expected_revision: u64,
 ) -> Result<u64, remote::RemoteSettingsError> {
-    let fields = speclink_desktop_core::settings::WorkflowPolicyFields {
-        locale,
-        spec_locale,
-        tdd,
-        audit,
-        conversation,
-        // 設定頁沒有 worktree 開關；實際寫入值由 desktop-core 從原檔回填。
-        ..Default::default()
-    };
     with_remote_settings(app, connection_id, project, repo, move |ws, credentials| {
         ws.write_workflow_fields(credentials, &fields, expected_revision)
     })

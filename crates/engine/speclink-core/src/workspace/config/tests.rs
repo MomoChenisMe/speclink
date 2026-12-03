@@ -2281,3 +2281,207 @@ schema: my-flow
         ]
     );
 }
+
+// --- 移除鍵或區塊時收掉多出來的空行（desktop-conversation-wording-setting D6）---
+
+/// 新增時補的空行，移除時要收回來：`speclink init` 的範本經「新增再移除」逐位元回到原文。
+#[test]
+fn add_then_remove_returns_the_init_template_byte_for_byte() {
+    let template = crate::init::WORKFLOW_CONFIG_TEMPLATE;
+    let rules_add = [("proposal".to_string(), vec!["r1".to_string()])];
+    let rules_none: [(String, Vec<String>); 0] = [];
+    let review_add = review_cfg(ReviewBaseline::Extend, &["x"], &[], &[]);
+    let review_none = review_cfg(ReviewBaseline::Extend, &[], &[], &[]);
+    let model_add = subagent_cfg(&[("claude", "opus")], &[], &[]);
+    let model_none = subagent_cfg(&[], &[], &[]);
+    let none = WorkflowPolicyFields::default();
+    let cases: Vec<(&str, WorkflowPolicyFields, ContentEdit, ContentEdit)> = vec![
+        ("tdd", WorkflowPolicyFields { tdd: true, ..Default::default() }, ContentEdit::default(), ContentEdit::default()),
+        (
+            "locale",
+            WorkflowPolicyFields { locale: Some("tw".into()), ..Default::default() },
+            ContentEdit::default(),
+            ContentEdit::default(),
+        ),
+        (
+            "conversation",
+            WorkflowPolicyFields { conversation: Some("technical".into()), ..Default::default() },
+            ContentEdit::default(),
+            ContentEdit::default(),
+        ),
+        (
+            "context",
+            none.clone(),
+            ContentEdit { context: ContextEdit::Set("hello\n".into()), ..Default::default() },
+            ContentEdit { context: ContextEdit::Remove, ..Default::default() },
+        ),
+        (
+            "rules",
+            none.clone(),
+            ContentEdit { rules: Some(&rules_add), ..Default::default() },
+            ContentEdit { rules: Some(&rules_none), ..Default::default() },
+        ),
+        (
+            "review",
+            none.clone(),
+            ContentEdit { review: Some(&review_add), ..Default::default() },
+            ContentEdit { review: Some(&review_none), ..Default::default() },
+        ),
+        (
+            "subagent_model",
+            none.clone(),
+            ContentEdit { subagent_model: Some(&model_add), ..Default::default() },
+            ContentEdit { subagent_model: Some(&model_none), ..Default::default() },
+        ),
+    ];
+    for (label, fields, add, remove) in cases {
+        let added = update_workflow_config_text(template, &fields, &add).expect("add ok");
+        assert_ne!(added, template, "{label}: the add step must change the file");
+        let back = update_workflow_config_text(&added, &none, &remove).expect("remove ok");
+        assert_eq!(back, template, "{label}: add then remove must return the original");
+    }
+}
+
+/// 規格 Example「前後一行的組合」：被移除段前後最近的留下來的行決定收不收空行。
+#[test]
+fn removal_drops_one_blank_line_by_its_neighbours() {
+    let rows = [
+        ("schema: spec-driven\n\ntdd: true\n\n# 註解\n", "schema: spec-driven\n\n# 註解\n"),
+        ("tdd: true\n\n# 註解\n", "# 註解\n"),
+        ("schema: spec-driven\n\ntdd: true\n", "schema: spec-driven\n"),
+        (
+            "schema: spec-driven\n# 說明 tdd\ntdd: true\n\n# 註解\n",
+            "schema: spec-driven\n# 說明 tdd\n\n# 註解\n",
+        ),
+        ("schema: spec-driven\n\n\ntdd: true\n\n# 註解\n", "schema: spec-driven\n\n\n# 註解\n"),
+    ];
+    for (before, after) in rows {
+        let out = update_workflow_config_text(before, &WorkflowPolicyFields::default(), &ContentEdit::default())
+            .expect("rewrite ok");
+        assert_eq!(out, after, "from {before:?}");
+    }
+}
+
+/// 沒有移除任何鍵的寫入（原位改值）不動空行，連使用者自己的兩行空行也留著。
+#[test]
+fn a_write_that_removes_nothing_keeps_every_blank_line() {
+    let doc = "schema: spec-driven\n\nlocale: tw\n\n\n# 註解\n";
+    let fields = WorkflowPolicyFields { locale: Some("ja".into()), ..Default::default() };
+    let out = update_workflow_config_text(doc, &fields, &ContentEdit::default()).expect("rewrite ok");
+    assert_eq!(out, "schema: spec-driven\n\nlocale: ja\n\n\n# 註解\n");
+}
+
+/// 同一次寫入移除 conversation 又新增 tdd：插入區塊與前後內容之間仍各恰一空行。
+#[test]
+fn removing_and_adding_in_one_write_keeps_one_blank_line_around_the_block() {
+    let template = crate::init::WORKFLOW_CONFIG_TEMPLATE;
+    let technical = WorkflowPolicyFields { conversation: Some("technical".into()), ..Default::default() };
+    let tdd_on = WorkflowPolicyFields { tdd: true, ..Default::default() };
+    let with_conversation = update_workflow_config_text(template, &technical, &ContentEdit::default()).unwrap();
+    let swapped = update_workflow_config_text(&with_conversation, &tdd_on, &ContentEdit::default()).unwrap();
+    let direct = update_workflow_config_text(template, &tdd_on, &ContentEdit::default()).unwrap();
+    assert!(swapped.starts_with("schema: spec-driven\n\ntdd: true\n\n# Workflow policy"), "got: {swapped}");
+    assert_eq!(swapped, direct);
+}
+
+/// CRLF 檔：只有 `\r\n` 的行也算空行，新增再移除逐位元回到原文，行尾不混用。
+#[test]
+fn crlf_add_then_remove_returns_the_original() {
+    let template = crate::init::WORKFLOW_CONFIG_TEMPLATE.replace('\n', "\r\n");
+    let tdd_on = WorkflowPolicyFields { tdd: true, ..Default::default() };
+    let added = update_workflow_config_text(&template, &tdd_on, &ContentEdit::default()).unwrap();
+    let back = update_workflow_config_text(&added, &WorkflowPolicyFields::default(), &ContentEdit::default()).unwrap();
+    assert_eq!(back, template);
+    assert!(!back.replace("\r\n", "").contains('\n'), "a bare LF slipped in");
+}
+
+/// 使用者在被移除的鍵之後自己寫了兩行空行：只少一行，第二行留著。
+#[test]
+fn a_users_second_blank_line_after_the_removed_key_stays() {
+    let out = update_workflow_config_text(
+        "schema: spec-driven\n\ntdd: true\n\n\n# 註解\n",
+        &WorkflowPolicyFields::default(),
+        &ContentEdit::default(),
+    )
+    .expect("rewrite ok");
+    assert_eq!(out, "schema: spec-driven\n\n\n# 註解\n");
+}
+
+/// 規格「空行屬於前一個值時不收」：`|+` 的 context 以一行空行結尾，那一行是值的一部分。
+/// 清掉附加在它後面的 rules 時不能收它——收了 context 就少一個換行，寫入會被自己的比對拒絕。
+#[test]
+fn a_blank_line_that_ends_a_block_scalar_value_is_not_dropped() {
+    let none = WorkflowPolicyFields::default();
+    let with_context = update_workflow_config_text(
+        "schema: spec-driven\n",
+        &none,
+        &ContentEdit { context: ContextEdit::Set("foo\n\n".into()), ..Default::default() },
+    )
+    .expect("context saves");
+    assert_eq!(with_context, "schema: spec-driven\n\ncontext: |+\n  foo\n\n");
+    let rules_add = [("proposal".to_string(), vec!["r1".to_string()])];
+    let rules_none: [(String, Vec<String>); 0] = [];
+    let added =
+        update_workflow_config_text(&with_context, &none, &ContentEdit { rules: Some(&rules_add), ..Default::default() })
+            .expect("rules save");
+    let back =
+        update_workflow_config_text(&added, &none, &ContentEdit { rules: Some(&rules_none), ..Default::default() })
+            .expect("clearing the rules must not be refused");
+    assert_eq!(back, with_context);
+    assert_eq!(wf(&back).context.as_deref(), Some("foo\n\n"));
+}
+
+/// 規格 Example「差一行的兩種情況」：新增時補的空行不是恰一行時，來回一次後差一行，之後不再增減。
+#[test]
+fn a_round_trip_that_did_not_add_exactly_one_blank_settles_one_line_off() {
+    let none = WorkflowPolicyFields::default();
+    let tdd_on = WorkflowPolicyFields { tdd: true, ..Default::default() };
+    let rules_add = [("proposal".to_string(), vec!["r1".to_string()])];
+    let rules_none: [(String, Vec<String>); 0] = [];
+    let rows = [
+        (
+            "schema: spec-driven\ncontext: foo\n",
+            (&tdd_on, ContentEdit::default()),
+            ContentEdit::default(),
+            "schema: spec-driven\n\ncontext: foo\n",
+        ),
+        (
+            "schema: spec-driven\n\n",
+            (&none, ContentEdit { rules: Some(&rules_add), ..Default::default() }),
+            ContentEdit { rules: Some(&rules_none), ..Default::default() },
+            "schema: spec-driven\n",
+        ),
+    ];
+    for (before, (add_fields, add), remove, settled) in rows {
+        let mut doc = before.to_string();
+        for round in 1..=2 {
+            let added = update_workflow_config_text(&doc, add_fields, &add).expect("add ok");
+            doc = update_workflow_config_text(&added, &none, &remove).expect("remove ok");
+            assert_eq!(doc, settled, "from {before:?}, round {round}");
+        }
+    }
+}
+
+/// 整組政策欄位可以直接從設定頁送來的 camelCase 物件讀出；漏帶布林欄位是錯誤，不會靜靜當成 false。
+#[test]
+fn policy_fields_read_from_the_settings_page_object() {
+    let fields: WorkflowPolicyFields = serde_json::from_str(
+        r#"{"locale":"tw","specLocale":"auto","tdd":true,"audit":false,"worktree":true,"conversation":null}"#,
+    )
+    .expect("whole object reads");
+    assert_eq!(
+        fields,
+        WorkflowPolicyFields {
+            locale: Some("tw".into()),
+            spec_locale: Some("auto".into()),
+            tdd: true,
+            audit: false,
+            worktree: true,
+            conversation: None,
+        }
+    );
+    let missing = serde_json::from_str::<WorkflowPolicyFields>(
+        r#"{"locale":null,"specLocale":null,"audit":false,"worktree":false,"conversation":null}"#,
+    );
+    assert!(missing.is_err(), "a missing tdd must be an error");
+}

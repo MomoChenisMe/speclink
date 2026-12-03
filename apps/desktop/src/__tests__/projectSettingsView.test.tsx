@@ -351,14 +351,36 @@ describe("ProjectSettingsView 寫入", () => {
 
 // ---- 對話用語列（spec 需求「產出政策的對話用語選項」）----
 
+/** 遠端專案的假設定 provider：讀回 `snap`，各種寫入成功並回 `nextRevision`；本機專用的
+ * 操作一律拒絕。「remote Workflow 設定」與「遠端專案的對話用語」兩組共用。 */
+function remoteSettings(snap: SettingsSnapshot, policyWrite = true, nextRevision = 42): WorkspaceSettingsProvider {
+  return {
+    kind: "remote",
+    policyWrite,
+    readSettings: vi.fn().mockResolvedValue(snap),
+    writeAppTools: vi.fn().mockRejectedValue(new Error("remote 無 tools 設定")),
+    writeWorkflowConfig: vi.fn().mockResolvedValue(nextRevision),
+    writeWorkflowContext: vi.fn().mockResolvedValue(nextRevision),
+    writeWorkflowRules: vi.fn().mockResolvedValue(nextRevision),
+    readSchemas: vi.fn().mockResolvedValue([]),
+    writeWorkflowSchema: vi.fn().mockResolvedValue(nextRevision),
+    forkSchema: vi.fn().mockRejectedValue(new Error("遠端工作區尚不支援 fork 產出流程")),
+    createSchema: vi.fn().mockRejectedValue(new Error("遠端工作區尚不支援建立產出流程")),
+    revealSchema: vi.fn().mockRejectedValue(new Error("遠端工作區沒有本機檔案可顯示")),
+    deleteSchema: vi.fn().mockRejectedValue(new Error("遠端工作區尚不支援刪除產出流程")),
+  } as unknown as WorkspaceSettingsProvider;
+}
+
+/** 在「對話用語」下拉改選名稱為 `name` 的選項（本機與遠端的測試共用）。 */
+async function pickConversation(name: string) {
+  const user = userEvent.setup({ pointerEventsCheck: 0 });
+  await user.click(await screen.findByLabelText("對話用語"));
+  await user.click(await screen.findByRole("option", { name }));
+}
+
 describe("產出政策的對話用語選項", () => {
   const conversationSnap = (conversation: string | null) =>
     snapshot({ workflow: { conversation } } as Partial<SettingsSnapshot>);
-  const pick = async (name: string) => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    await user.click(await screen.findByLabelText("對話用語"));
-    await user.click(await screen.findByRole("option", { name }));
-  };
   const rowOf = (trigger: HTMLElement) => trigger.closest('[role="group"]') as HTMLElement;
   const before = (a: HTMLElement, b: HTMLElement) =>
     Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -411,7 +433,7 @@ describe("產出政策的對話用語選項", () => {
   // spec Example「存檔的對照」：畫面送出的值（技術送 "technical"、白話送 null）。
   it("無 conversation 時選「技術」存檔 → 送出 \"technical\"", async () => {
     const ws = renderView(conversationSnap(null), "workflow");
-    await pick("技術");
+    await pickConversation("技術");
     fireEvent.click(screen.getByTestId("save-workflow"));
     await waitFor(() =>
       expect(ws.writeWorkflowConfig).toHaveBeenCalledWith({
@@ -427,7 +449,7 @@ describe("產出政策的對話用語選項", () => {
 
   it("technical 時選「白話」存檔 → 送出 null（移除鍵）", async () => {
     const ws = renderView(conversationSnap("technical"), "workflow");
-    await pick("白話");
+    await pickConversation("白話");
     fireEvent.click(screen.getByTestId("save-workflow"));
     await waitFor(() =>
       expect(ws.writeWorkflowConfig).toHaveBeenCalledWith(expect.objectContaining({ conversation: null })),
@@ -472,7 +494,7 @@ describe("產出政策的對話用語選項", () => {
 
   it("無效值改選「技術」：標註與提示消失，存檔送出 \"technical\"（spec Scenario「改選合法值即修復」）", async () => {
     const ws = renderView(conversationSnap("casual"), "workflow");
-    await pick("技術");
+    await pickConversation("技術");
     const trigger = screen.getByLabelText("對話用語");
     expect(trigger.textContent).toBe("技術");
     expect(screen.queryByTestId("conversation-invalid-hint")).toBeNull();
@@ -498,7 +520,7 @@ describe("產出政策的對話用語選項", () => {
     const onDirtyChange = vi.fn();
     const ws = fakeSettings(conversationSnap(null));
     render(<Harness settings={ws} initial="workflow" onDirtyChange={onDirtyChange} />);
-    await pick("技術");
+    await pickConversation("技術");
     await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
     fireEvent.click(screen.getByTestId("save-workflow"));
     await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
@@ -1054,28 +1076,6 @@ describe("拆卡獨立編輯態（spec 需求「設定頁編輯專案說明與�
 });
 
 describe("remote Workflow 設定（remote-workflow-policy 決策 5/6）", () => {
-  function remoteSettings(
-    snap: SettingsSnapshot,
-    policyWrite: boolean,
-    nextRevision = 42,
-  ): WorkspaceSettingsProvider {
-    return {
-      kind: "remote",
-      policyWrite,
-      readSettings: vi.fn().mockResolvedValue(snap),
-      writeAppTools: vi.fn().mockRejectedValue(new Error("remote 無 tools 設定")),
-      writeWorkflowConfig: vi.fn().mockResolvedValue(nextRevision),
-      writeWorkflowContext: vi.fn().mockResolvedValue(nextRevision),
-      writeWorkflowRules: vi.fn().mockResolvedValue(nextRevision),
-      readSchemas: vi.fn().mockResolvedValue([]),
-      writeWorkflowSchema: vi.fn().mockResolvedValue(nextRevision),
-      forkSchema: vi.fn().mockRejectedValue(new Error("遠端工作區尚不支援 fork 產出流程")),
-      createSchema: vi.fn().mockRejectedValue(new Error("遠端工作區尚不支援建立產出流程")),
-      revealSchema: vi.fn().mockRejectedValue(new Error("遠端工作區沒有本機檔案可顯示")),
-      deleteSchema: vi.fn().mockRejectedValue(new Error("遠端工作區尚不支援刪除產出流程")),
-    } as unknown as WorkspaceSettingsProvider;
-  }
-
   it("editor 於產出流程頁見 mono revision，政策可存且成功後 revision 前進（spec Scenario「遠端專案的專案設定分類」）", async () => {
     const snap = projectSnap({ revision: 41 } as Partial<SettingsSnapshot["workflow"]>);
     const ws = remoteSettings(snap, true);
@@ -1283,30 +1283,8 @@ describe("remote Workflow 設定（remote-workflow-policy 決策 5/6）", () => 
 });
 
 describe("遠端專案的對話用語（spec 需求「產出政策的對話用語選項」遠端專案）", () => {
-  function remoteSettings(snap: SettingsSnapshot, policyWrite = true): WorkspaceSettingsProvider {
-    return {
-      kind: "remote",
-      policyWrite,
-      readSettings: vi.fn().mockResolvedValue(snap),
-      writeAppTools: vi.fn().mockRejectedValue(new Error("remote 無 tools 設定")),
-      writeWorkflowConfig: vi.fn().mockResolvedValue(42),
-      writeWorkflowContext: vi.fn().mockResolvedValue(42),
-      writeWorkflowRules: vi.fn().mockResolvedValue(42),
-      readSchemas: vi.fn().mockResolvedValue([]),
-      writeWorkflowSchema: vi.fn().mockResolvedValue(42),
-      forkSchema: vi.fn().mockRejectedValue(new Error("遠端工作區尚不支援 fork 產出流程")),
-      createSchema: vi.fn().mockRejectedValue(new Error("遠端工作區尚不支援建立產出流程")),
-      revealSchema: vi.fn().mockRejectedValue(new Error("遠端工作區沒有本機檔案可顯示")),
-      deleteSchema: vi.fn().mockRejectedValue(new Error("遠端工作區尚不支援刪除產出流程")),
-    } as unknown as WorkspaceSettingsProvider;
-  }
   const remoteSnap = (over: Partial<SettingsSnapshot["workflow"]> = {}) =>
     projectSnap({ revision: 41, ...over } as Partial<SettingsSnapshot["workflow"]>);
-  const pickTechnical = async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    await user.click(await screen.findByLabelText("對話用語"));
-    await user.click(await screen.findByRole("option", { name: "技術" }));
-  };
 
   it("下拉反映 server policy 的值", async () => {
     render(<Harness settings={remoteSettings(remoteSnap({ conversation: "technical" }))} initial="workflow" />);
@@ -1316,7 +1294,7 @@ describe("遠端專案的對話用語（spec 需求「產出政策的對話用�
   it("選「技術」存檔：送出所選的值，成功後 revision 前進（spec Scenario「遠端專案的儲存與衝突」第一種情況）", async () => {
     const ws = remoteSettings(remoteSnap());
     render(<Harness settings={ws} initial="workflow" />);
-    await pickTechnical();
+    await pickConversation("技術");
     fireEvent.click(screen.getByTestId("save-workflow"));
     await waitFor(() =>
       expect(ws.writeWorkflowConfig).toHaveBeenCalledWith(expect.objectContaining({ conversation: "technical" })),
@@ -1339,7 +1317,7 @@ describe("遠端專案的對話用語（spec 需求「產出政策的對話用�
       status: 409,
     });
     render(<Harness settings={ws} initial="workflow" />);
-    await pickTechnical();
+    await pickConversation("技術");
     fireEvent.click(screen.getByTestId("save-workflow"));
 
     const panel = await screen.findByTestId("policy-conflict-panel");
@@ -1391,7 +1369,7 @@ describe("遠端專案的對話用語（spec 需求「產出政策的對話用�
     const ws = remoteSettings(remoteSnap());
     (ws.writeWorkflowConfig as ReturnType<typeof vi.fn>).mockRejectedValueOnce(error);
     render(<Harness settings={ws} initial="workflow" />);
-    await pickTechnical();
+    await pickConversation("技術");
     fireEvent.click(screen.getByTestId("save-workflow"));
     expect(await screen.findByText(shown)).toBeTruthy();
     expect(screen.getByLabelText("對話用語").textContent).toBe("技術");

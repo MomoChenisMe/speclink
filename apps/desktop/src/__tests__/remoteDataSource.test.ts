@@ -628,17 +628,16 @@ describe("createRemoteSession（決策 6/7：handshake 結果建 session）", ()
     expect(snap.workflow.revision).toBe(7);
     // 遠端快照帶出 server policy 文件的 conversation（spec「產出政策的對話用語選項」遠端專案）。
     expect(snap.workflow.conversation).toBe("technical");
-    await expect(
-      session.settings.writeWorkflowConfig({
-        locale: "tw",
-        specLocale: "auto",
-        tdd: true,
-        audit: false,
-        // remote 無 worktree 軸；欄位存在於完整目標狀態，寫入端忽略。
-        worktree: false,
-        conversation: "technical",
-      }),
-    ).resolves.toBe(8);
+    const policy = {
+      locale: "tw",
+      specLocale: "auto",
+      tdd: true,
+      audit: false,
+      // 遠端的設定頁沒有 worktree 開關；欄位存在於完整目標狀態，desktop-core 寫入時沿用 server 文件的值。
+      worktree: false,
+      conversation: "technical",
+    };
+    await expect(session.settings.writeWorkflowConfig(policy)).resolves.toBe(8);
     await session.settings.writeWorkflowContext("updated");
     await session.settings.writeWorkflowRules([["tasks", ["test first"]]]);
 
@@ -647,15 +646,12 @@ describe("createRemoteSession（決策 6/7：handshake 結果建 session）", ()
       project: PROJECT,
       repo: REPO,
     });
-    expect(calls.find((call) => call.cmd === "remote_write_workflow_config")?.args).toMatchObject({
+    // 整組欄位以一個 fields 物件交給 command（design D4），另帶連線定位與讀得的 revision。
+    expect(calls.find((call) => call.cmd === "remote_write_workflow_config")?.args).toEqual({
       connectionId: CONN,
       project: PROJECT,
       repo: REPO,
-      locale: "tw",
-      specLocale: "auto",
-      tdd: true,
-      audit: false,
-      conversation: "technical",
+      fields: policy,
       expectedRevision: 7,
     });
     const contentWrites = calls.filter((call) => call.cmd === "remote_write_workflow_content");
@@ -678,8 +674,10 @@ describe("createRemoteSession（決策 6/7：handshake 結果建 session）", ()
       worktree: false,
       conversation: null,
     });
-    const args = calls.find((call) => call.cmd === "remote_write_workflow_config")?.args as Record<string, unknown>;
-    expect(args).toHaveProperty("conversation", null);
+    const args = calls.find((call) => call.cmd === "remote_write_workflow_config")?.args as {
+      fields: Record<string, unknown>;
+    };
+    expect(args.fields).toHaveProperty("conversation", null);
     expect(args).toMatchObject({ expectedRevision: 7 });
   });
 

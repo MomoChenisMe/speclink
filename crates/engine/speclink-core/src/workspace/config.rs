@@ -1081,7 +1081,12 @@ pub fn changed_keys(before: &WorkflowConfig, after: &WorkflowConfig) -> Vec<Chan
 ///
 /// This is the COMPLETE target state, not a patch — a caller that writes without
 /// first loading the current values wipes the fields it left at `Default`.
-#[derive(Debug, Clone, Default, PartialEq)]
+///
+/// Reads from the camelCase object a settings page sends (`specLocale`). The
+/// booleans are required there: a caller that leaves one out gets an error
+/// instead of a silent `false`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WorkflowPolicyFields {
     pub locale: Option<String>,
     pub spec_locale: Option<String>,
@@ -1144,7 +1149,8 @@ pub struct ContentEdit<'a> {
 ///
 /// The rewrite is line-level text surgery, not re-serialization: only the target
 /// key's line or block changes; every other line — comments, blank lines, unknown
-/// top-level keys, user content below `schema` — is preserved byte for byte.
+/// top-level keys, user content below `schema` — is preserved byte for byte, except
+/// the one blank line a removal leaves redundant (see `drop_redundant_blanks`).
 /// Policy keys update in place (never move); missing policy keys insert as one
 /// canonical-order block right below the `schema` key line (top of file when
 /// `schema` is absent), separated by exactly one blank line on each side.
@@ -1222,7 +1228,13 @@ pub fn update_workflow_config_text(
         }
     }
 
-    let output = surgical_rewrite(base, fields, context, &blocks)?;
+    let output = surgical_rewrite(base, fields, context, &blocks, true)?;
+    if verify_rewritten_config(&output, &target).is_ok() {
+        return Ok(output);
+    }
+    // A blank line the removal took along was part of a value (a `|+` block scalar
+    // ends in its own blank lines): write again without taking any blank line.
+    let output = surgical_rewrite(base, fields, context, &blocks, false)?;
     verify_rewritten_config(&output, &target)?;
     Ok(output)
 }
@@ -1326,7 +1338,8 @@ fn verify_rewritten_config(output: &str, target: &serde_yaml::Mapping) -> anyhow
 /// its indented continuation lines. A blank line belongs to the block only when
 /// further indented content follows (a blank inside a block scalar); trailing
 /// blanks and column-zero comments between blocks stay outside every block, so
-/// surgery never deletes them alongside a key.
+/// surgery never deletes them alongside a key (`drop_redundant_blanks` alone may
+/// drop one blank a removal left redundant).
 struct KeyBlock {
     key: String,
     start: usize,
@@ -1381,12 +1394,15 @@ fn swap_block(
 
 /// The line-level surgery itself (see `update_workflow_config_text` for the
 /// semantics). Pure text transform; correctness is enforced by the caller's
-/// re-parse verification, never assumed here.
+/// re-parse verification, never assumed here. `drop_blanks` turns
+/// `drop_redundant_blanks` on; the caller turns it off when a dropped blank line
+/// changed a value.
 fn surgical_rewrite(
     original: &str,
     fields: &WorkflowPolicyFields,
     context: &ContextEdit,
     content_blocks: &[(&str, Option<serde_yaml::Mapping>)],
+    drop_blanks: bool,
 ) -> anyhow::Result<String> {
     let eol = if original.contains("\r\n") { "\r\n" } else { "\n" };
     let lines: Vec<&str> = original.split_inclusive('\n').collect();
@@ -1452,6 +1468,9 @@ fn surgical_rewrite(
             swap_block(&mut ops, &mut appends, block_of(key), block);
         }
     }
+    if drop_blanks {
+        drop_redundant_blanks(&mut ops, &lines);
+    }
 
     let insert_at = block_of("schema").map(|b| b.end).unwrap_or(0);
     let mut out = String::with_capacity(original.len() + 64);
@@ -1496,6 +1515,49 @@ fn surgical_rewrite(
         out.push_str(&block);
     }
     Ok(out)
+}
+
+/// Take back the blank line an insertion added once its key or block is removed
+/// again. When the insertion added exactly one blank line (the `speclink init`
+/// template), add-then-remove returns the original text; when it added two (content
+/// on both sides) or none (appended after a file's own trailing blank), the round
+/// trip ends one blank line off and stays there. Looks at each run of deleted lines
+/// and the nearest surviving line on either side:
+///
+/// - blank on both sides → drop the one after;
+/// - start of file before, blank after → drop the one after;
+/// - blank before, end of file after → drop the one before;
+/// - anything else → keep every line.
+///
+/// Each run drops at most one blank, and the scan resumes after a dropped one: a
+/// user's own second blank line stays. The "before" side looks past earlier
+/// deletions, so adjacent removed keys still leave exactly one blank between the
+/// surviving lines. Only a kept blank line is ever dropped; comments and content stay.
+fn drop_redundant_blanks(ops: &mut [LineOp], lines: &[&str]) {
+    let gone = |op: &LineOp| matches!(op, LineOp::Delete);
+    let mut i = 0;
+    while i < ops.len() {
+        if !gone(&ops[i]) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < ops.len() && gone(&ops[i]) {
+            i += 1;
+        }
+        let kept_blank = |j: usize| matches!(ops[j], LineOp::Keep) && is_blank_line(lines[j]);
+        let before = (0..start).rev().find(|&j| !gone(&ops[j]));
+        let after = (i < ops.len()).then_some(i);
+        match (before, after) {
+            // 後一行是空行，前面是空行或檔案開頭：收後一行。
+            (before, Some(a)) if kept_blank(a) && before.is_none_or(kept_blank) => {
+                ops[a] = LineOp::Delete;
+                i += 1;
+            }
+            (Some(b), None) if kept_blank(b) => ops[b] = LineOp::Delete,
+            _ => {}
+        }
+    }
 }
 
 /// Serialize `key: value` as a standalone top-level block via serde_yaml — the

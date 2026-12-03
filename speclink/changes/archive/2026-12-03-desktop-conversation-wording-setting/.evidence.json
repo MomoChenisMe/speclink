@@ -1,0 +1,202 @@
+{
+  "version": 2,
+  "change": "desktop-conversation-wording-setting",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 快照與寫入的失敗測試：在 apps/desktop/core/src/settings.rs 的測試寫出——設定快照帶出 conversation（未寫時為空值、technical、無效字串 casual 原樣帶出）；寫入「技術」新增 conversation: technical；寫入空值移除鍵（含檔案原本明寫 plain）；設成技術後只改 tdd 存檔時 conversation 行逐字元不變。驗證：`cargo test -p speclink-desktop-core settings` 新測試失敗",
+      "files": [
+        "apps/desktop/core/src/settings.rs"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 讀寫路徑：照 D4 資料流沿用產出政策既有的讀寫路徑，讓 speclink-desktop-core 的設定快照與整組政策欄位各多一個 conversation，移除前一個變更「存檔時原樣帶回現值」的做法；apps/desktop/src-tauri/src/lib.rs 的本機與遠端兩個寫入 command 各多一個參數並維持單行委派。驗證：`cargo test -p speclink-desktop-core settings` 通過，`cargo build -p speclink-desktop` 成功",
+      "files": [
+        "apps/desktop/src-tauri/src/lib.rs"
+      ]
+    },
+    {
+      "task_id": "3",
+      "task_desc": "2.1 畫面的失敗測試：在 apps/desktop/src/__tests__/projectSettingsView.test.tsx 寫出「產出政策的對話用語選項」的情境——列的位置在 spec_locale 之後、tdd 之前；zh-TW 與 en 的列標籤與兩個選項；載入對照三列；存檔送出的值（技術送 \"technical\"、白話送 null）；環境變數不影響下拉；無效值 casual 的標註與提示、改選後消失；設定檔解析失敗時停用；頁標題下的註記含 conversation。同檔更新「產出流程頁」的斷言為三列下拉、三列開關。驗證：`npm test -w apps/desktop` 新測試失敗",
+      "files": [
+        "apps/desktop/src/__tests__/projectSettingsView.test.tsx"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "2.2 對話用語列：照 D1 列標籤用概念名「對話用語」、D2 兩個選項，白話存成未設定、D3 無效值沿用政策下拉的既有呈現、D5 沿用的共用元件，改 apps/desktop/src/views/project-settings/WorkflowPage.tsx、apps/desktop/src/views/project-settings/useProjectSettings.ts、apps/desktop/src/adapter/workspace.ts 與 apps/desktop/src/i18n/messages.ts（zh-TW 與 en 各補列標籤、兩個選項、列說明、無效值提示）。驗證：`npm test -w apps/desktop` 通過",
+      "files": [
+        "apps/desktop/src/adapter/workspace.ts",
+        "apps/desktop/src/i18n/messages.ts",
+        "apps/desktop/src/views/project-settings/WorkflowPage.tsx",
+        "apps/desktop/src/views/project-settings/useProjectSettings.ts"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "2.3 遠端專案：在 apps/desktop/src/__tests__/remoteDataSource.test.ts 與 apps/desktop/src/__tests__/projectSettingsView.test.tsx 先寫失敗測試再實作——遠端快照帶出 conversation、儲存帶 expected revision 並送出所選的值、revision 衝突時對照表含「對話用語」一列且保留使用者的選擇、reader 時下拉停用、離線或認證失效時儲存失敗浮出且不顯示為已儲存。驗證：`npm test -w apps/desktop` 通過",
+      "files": [
+        "apps/desktop/src/__tests__/remoteDataSource.test.ts",
+        "apps/desktop/src/__tests__/session.test.ts"
+      ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "3.1 設定說明：docs/configuration.md 與 docs/configuration.zh-TW.md 在 conversation 欄位的說明補一句「Desktop 專案設定的產出流程頁、產出政策卡可以改」，並寫明選「白話」等同未設定。驗證：`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過（中英對照、連結檢查、詞彙守門）",
+      "files": [
+        "docs/configuration.md",
+        "docs/configuration.zh-TW.md"
+      ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "4.1 空行收法的失敗測試：在 crates/engine/speclink-core/src/workspace/config/tests.rs 依需求「移除鍵或區塊時收掉多出來的空行」寫出測試——以 speclink init 產生的範本為原文，tdd、locale、conversation、context、rules 的 proposal 節、review 的 critical 清單、subagent_model 的 review 格各做一次「新增再移除」，結果與原文逐位元相同；「前後一行的組合」Example 的五列逐位元比對；沒有移除時兩行空行不變；同一次寫入移除 conversation 又新增 tdd 時，插入區塊與前後內容行之間各恰一空行；CRLF 檔的新增再移除逐位元回到原文、行尾不混用。驗證：`cargo test -p speclink-core --lib workspace_group::config` 的新測試失敗、既有測試仍通過",
+      "files": [
+        "crates/engine/speclink-core/src/workspace/config/tests.rs",
+        "crates/engine/speclink-core/src/workspace/init.rs"
+      ]
+    },
+    {
+      "task_id": "9",
+      "task_desc": "4.2 移除後的收尾：照 D6 在 crates/engine/speclink-core/src/workspace/config.rs 的文字手術加上移除後的收尾——所有移除標好之後、組出輸出之前，逐段看連續被移除的行：前後都是空行時收後一行、在檔案開頭而後一行是空行時收後一行、在檔案結尾而前一行是空行時收前一行，其他情況不動空行；不改插入邏輯與純量跳脫，結果照舊經重新解析逐鍵比對後才寫出。驗證：`cargo test -p speclink-core --lib workspace_group::config` 全部通過（含 4.1 的新測試）",
+      "files": [
+        "crates/engine/speclink-core/src/workspace/config.rs"
+      ]
+    },
+    {
+      "task_id": "10",
+      "task_desc": "4.3 CLI 與 Desktop 的回歸：在 crates/adapters/speclink-cli/tests/it/workflow_config.rs 補「workflow-config set 政策欄位寫入」「workflow-config review 寫入」「workflow-config subagent-model 寫入」三條需求的來回情境（set tdd、review critical、subagent-model review claude 各新增再移除，檔案與新增前逐位元相同）與「dry-run 的 diff 顯示多移除的空行」情境（恰兩行以 `-` 開頭的變更行、沒有 `+` 變更行、檔案不變）；在 apps/desktop/core/src/settings.rs 補「切到技術再切回白話後設定檔回到原狀」的測試（經 desktop-core 的整組政策寫入，先寫 technical 再寫空值，檔案逐位元回到原文）；既有測試若以位元比對移除後的內容而改變，同批刻意更新，並在完成註記寫下更新了哪些測試。驗證：`cargo test -p speclink-cli --test it workflow_config` 與 `cargo test -p speclink-desktop-core settings` 通過 **完成註記**：沒有既有測試因此改變，未更新任何既有測試；另跑 `cargo test -p speclink-core`、`cargo test -p speclink-host -p speclink-verbs` 全綠；server 的 policy 寫入測試整份寫入文件、不經這個改寫，不受影響",
+      "files": [
+        "crates/adapters/speclink-cli/tests/it/workflow_config.rs"
+      ]
+    },
+    {
+      "task_id": "12",
+      "task_desc": "5.1 整組政策欄位以一個物件傳遞：照 D4 資料流沿用產出政策既有的讀寫路徑（品質關卡第一輪後修訂，取代 1.2 的「各多一個參數」），先把 apps/desktop/src/__tests__/remoteDataSource.test.ts 與 apps/desktop/src/__tests__/session.test.ts 的斷言改成「write_workflow_config 與 remote_write_workflow_config 收到一個 fields 物件（locale、specLocale、tdd、audit、worktree、conversation），遠端另帶連線定位與 expectedRevision」，並在 crates/engine/speclink-core/src/workspace/config/tests.rs 補一項測試（camelCase 物件讀出六個欄位；缺 tdd 這類布林欄位時報錯），確認失敗；再改 apps/desktop/src/adapter/workspace.ts、apps/desktop/src-tauri/src/lib.rs 的兩個 command（改收 fields、維持單行委派）與 crates/engine/speclink-core/src/workspace/config.rs 的 WorkflowPolicyFields（加上反序列化與 camelCase 鍵名）。驗證：`npm test -w apps/desktop`、`cargo test -p speclink-core --lib workspace_group::config` 通過，`cargo build -p speclink-desktop` 成功",
+      "files": [
+        "apps/desktop/src-tauri/src/remote.rs",
+        "apps/desktop/src/views/project-settings/parts.tsx"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01M8X2MEE8G2NSA43GWZ25NJAT",
+      "taskDesc": "1.1 快照與寫入的失敗測試：在 apps/desktop/core/src/settings.rs 的測試寫出——設定快照帶出 conversation（未寫時為空值、technical、無效字串 casual 原樣帶出）；寫入「技術」新增 conversation: technical；寫入空值移除鍵（含檔案原本明寫 plain）；設成技術後只改 tdd 存檔時 conversation 行逐字元不變。驗證：`cargo test -p speclink-desktop-core settings` 新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "a9be44272f31f1b536fffd5a336d918b3913dee1",
+      "touchedFiles": [
+        "apps/desktop/core/src/settings.rs"
+      ],
+      "recordedAt": "2026-12-03T13:26:30Z"
+    },
+    {
+      "taskId": "tsk_01M8X2MEE8Z0J3HK4N4AJMYX7E",
+      "taskDesc": "1.2 讀寫路徑：照 D4 資料流沿用產出政策既有的讀寫路徑，讓 speclink-desktop-core 的設定快照與整組政策欄位各多一個 conversation，移除前一個變更「存檔時原樣帶回現值」的做法；apps/desktop/src-tauri/src/lib.rs 的本機與遠端兩個寫入 command 各多一個參數並維持單行委派。驗證：`cargo test -p speclink-desktop-core settings` 通過，`cargo build -p speclink-desktop` 成功",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "a9be44272f31f1b536fffd5a336d918b3913dee1",
+      "touchedFiles": [
+        "apps/desktop/src-tauri/src/lib.rs"
+      ],
+      "recordedAt": "2026-12-03T13:27:54Z"
+    },
+    {
+      "taskId": "tsk_01M8X2MEE8WKHRV0ZZ9QGJM8A1",
+      "taskDesc": "2.1 畫面的失敗測試：在 apps/desktop/src/__tests__/projectSettingsView.test.tsx 寫出「產出政策的對話用語選項」的情境——列的位置在 spec_locale 之後、tdd 之前；zh-TW 與 en 的列標籤與兩個選項；載入對照三列；存檔送出的值（技術送 \"technical\"、白話送 null）；環境變數不影響下拉；無效值 casual 的標註與提示、改選後消失；設定檔解析失敗時停用；頁標題下的註記含 conversation。同檔更新「產出流程頁」的斷言為三列下拉、三列開關。驗證：`npm test -w apps/desktop` 新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "a9be44272f31f1b536fffd5a336d918b3913dee1",
+      "touchedFiles": [
+        "apps/desktop/src/__tests__/projectSettingsView.test.tsx"
+      ],
+      "recordedAt": "2026-12-03T13:30:20Z"
+    },
+    {
+      "taskId": "tsk_01M8X2MEE8QQRK1GVMJXCKWA62",
+      "taskDesc": "2.2 對話用語列：照 D1 列標籤用概念名「對話用語」、D2 兩個選項，白話存成未設定、D3 無效值沿用政策下拉的既有呈現、D5 沿用的共用元件，改 apps/desktop/src/views/project-settings/WorkflowPage.tsx、apps/desktop/src/views/project-settings/useProjectSettings.ts、apps/desktop/src/adapter/workspace.ts 與 apps/desktop/src/i18n/messages.ts（zh-TW 與 en 各補列標籤、兩個選項、列說明、無效值提示）。驗證：`npm test -w apps/desktop` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "a9be44272f31f1b536fffd5a336d918b3913dee1",
+      "touchedFiles": [
+        "apps/desktop/src/adapter/workspace.ts",
+        "apps/desktop/src/i18n/messages.ts",
+        "apps/desktop/src/views/project-settings/WorkflowPage.tsx",
+        "apps/desktop/src/views/project-settings/useProjectSettings.ts"
+      ],
+      "recordedAt": "2026-12-03T13:32:27Z"
+    },
+    {
+      "taskId": "tsk_01M8X2MEE84Z5RGJE8TJFGWZ2V",
+      "taskDesc": "2.3 遠端專案：在 apps/desktop/src/__tests__/remoteDataSource.test.ts 與 apps/desktop/src/__tests__/projectSettingsView.test.tsx 先寫失敗測試再實作——遠端快照帶出 conversation、儲存帶 expected revision 並送出所選的值、revision 衝突時對照表含「對話用語」一列且保留使用者的選擇、reader 時下拉停用、離線或認證失效時儲存失敗浮出且不顯示為已儲存。驗證：`npm test -w apps/desktop` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "a9be44272f31f1b536fffd5a336d918b3913dee1",
+      "touchedFiles": [
+        "apps/desktop/src/__tests__/remoteDataSource.test.ts",
+        "apps/desktop/src/__tests__/session.test.ts"
+      ],
+      "recordedAt": "2026-12-03T13:36:50Z"
+    },
+    {
+      "taskId": "tsk_01M8X2MEE81DS18837X79YQBDY",
+      "taskDesc": "3.1 設定說明：docs/configuration.md 與 docs/configuration.zh-TW.md 在 conversation 欄位的說明補一句「Desktop 專案設定的產出流程頁、產出政策卡可以改」，並寫明選「白話」等同未設定。驗證：`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過（中英對照、連結檢查、詞彙守門）",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "a9be44272f31f1b536fffd5a336d918b3913dee1",
+      "touchedFiles": [
+        "docs/configuration.md",
+        "docs/configuration.zh-TW.md"
+      ],
+      "recordedAt": "2026-12-03T13:37:24Z"
+    },
+    {
+      "taskId": "tsk_01M8Y4603G17TBYZY5VKQHVTK3",
+      "taskDesc": "4.1 空行收法的失敗測試：在 crates/engine/speclink-core/src/workspace/config/tests.rs 依需求「移除鍵或區塊時收掉多出來的空行」寫出測試——以 speclink init 產生的範本為原文，tdd、locale、conversation、context、rules 的 proposal 節、review 的 critical 清單、subagent_model 的 review 格各做一次「新增再移除」，結果與原文逐位元相同；「前後一行的組合」Example 的五列逐位元比對；沒有移除時兩行空行不變；同一次寫入移除 conversation 又新增 tdd 時，插入區塊與前後內容行之間各恰一空行；CRLF 檔的新增再移除逐位元回到原文、行尾不混用。驗證：`cargo test -p speclink-core --lib workspace_group::config` 的新測試失敗、既有測試仍通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8c2890723b32663f5f0d7b1c9b8b27d548ff0900",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/workspace/config/tests.rs",
+        "crates/engine/speclink-core/src/workspace/init.rs"
+      ],
+      "recordedAt": "2026-12-03T14:18:27Z"
+    },
+    {
+      "taskId": "tsk_01M8Y4603GN6WWS7AF3TVARJNH",
+      "taskDesc": "4.2 移除後的收尾：照 D6 在 crates/engine/speclink-core/src/workspace/config.rs 的文字手術加上移除後的收尾——所有移除標好之後、組出輸出之前，逐段看連續被移除的行：前後都是空行時收後一行、在檔案開頭而後一行是空行時收後一行、在檔案結尾而前一行是空行時收前一行，其他情況不動空行；不改插入邏輯與純量跳脫，結果照舊經重新解析逐鍵比對後才寫出。驗證：`cargo test -p speclink-core --lib workspace_group::config` 全部通過（含 4.1 的新測試）",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8c2890723b32663f5f0d7b1c9b8b27d548ff0900",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/workspace/config.rs"
+      ],
+      "recordedAt": "2026-12-03T14:19:47Z"
+    },
+    {
+      "taskId": "tsk_01M8Y4603GYWH87S4H6XD7EYEH",
+      "taskDesc": "4.3 CLI 與 Desktop 的回歸：在 crates/adapters/speclink-cli/tests/it/workflow_config.rs 補「workflow-config set 政策欄位寫入」「workflow-config review 寫入」「workflow-config subagent-model 寫入」三條需求的來回情境（set tdd、review critical、subagent-model review claude 各新增再移除，檔案與新增前逐位元相同）與「dry-run 的 diff 顯示多移除的空行」情境（恰兩行以 `-` 開頭的變更行、沒有 `+` 變更行、檔案不變）；在 apps/desktop/core/src/settings.rs 補「切到技術再切回白話後設定檔回到原狀」的測試（經 desktop-core 的整組政策寫入，先寫 technical 再寫空值，檔案逐位元回到原文）；既有測試若以位元比對移除後的內容而改變，同批刻意更新，並在完成註記寫下更新了哪些測試。驗證：`cargo test -p speclink-cli --test it workflow_config` 與 `cargo test -p speclink-desktop-core settings` 通過 **完成註記**：沒有既有測試因此改變，未更新任何既有測試；另跑 `cargo test -p speclink-core`、`cargo test -p speclink-host -p speclink-verbs` 全綠；server 的 policy 寫入測試整份寫入文件、不經這個改寫，不受影響",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8c2890723b32663f5f0d7b1c9b8b27d548ff0900",
+      "touchedFiles": [
+        "crates/adapters/speclink-cli/tests/it/workflow_config.rs"
+      ],
+      "recordedAt": "2026-12-03T14:21:34Z"
+    },
+    {
+      "taskId": "tsk_01M8Y63AH7WQSMZ7D6XDK4GZDH",
+      "taskDesc": "5.1 整組政策欄位以一個物件傳遞：照 D4 資料流沿用產出政策既有的讀寫路徑（品質關卡第一輪後修訂，取代 1.2 的「各多一個參數」），先把 apps/desktop/src/__tests__/remoteDataSource.test.ts 與 apps/desktop/src/__tests__/session.test.ts 的斷言改成「write_workflow_config 與 remote_write_workflow_config 收到一個 fields 物件（locale、specLocale、tdd、audit、worktree、conversation），遠端另帶連線定位與 expectedRevision」，並在 crates/engine/speclink-core/src/workspace/config/tests.rs 補一項測試（camelCase 物件讀出六個欄位；缺 tdd 這類布林欄位時報錯），確認失敗；再改 apps/desktop/src/adapter/workspace.ts、apps/desktop/src-tauri/src/lib.rs 的兩個 command（改收 fields、維持單行委派）與 crates/engine/speclink-core/src/workspace/config.rs 的 WorkflowPolicyFields（加上反序列化與 camelCase 鍵名）。驗證：`npm test -w apps/desktop`、`cargo test -p speclink-core --lib workspace_group::config` 通過，`cargo build -p speclink-desktop` 成功",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8c2890723b32663f5f0d7b1c9b8b27d548ff0900",
+      "touchedFiles": [
+        "apps/desktop/src-tauri/src/remote.rs",
+        "apps/desktop/src/views/project-settings/parts.tsx"
+      ],
+      "recordedAt": "2026-12-03T14:55:50Z"
+    }
+  ]
+}

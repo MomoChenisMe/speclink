@@ -30,6 +30,8 @@
 
 儲存值無效（conversation 是字串但不是 plain 也不是 technical）時，SHALL 沿用政策下拉未知值的既有呈現：下拉顯示該原始值並帶無效標註與警示樣式，列下方顯示引導改選的提示文字；SHALL NOT 呈現為空白，SHALL NOT 於讀取時自動改寫儲存值。使用者改選並儲存後 SHALL 以所選的值覆蓋，提示文字 SHALL 消失。
 
+使用者沒有改選這一列就儲存時（畫面上仍是那個無效的原值），存檔 SHALL NOT 改動 conversation 鍵：寫入 SHALL 沿用設定檔（遠端專案為 server 的 policy 文件）在寫入當下的值。該值在頁面載入後被別人改過時，SHALL 保留別人改後的值，SHALL NOT 寫回頁面載入時的無效值，SHALL NOT 因這一列拒絕儲存。
+
 遠端專案：
 
 - 值 SHALL 來自 server 的 policy 文件；儲存 SHALL 帶 expected revision。
@@ -71,6 +73,11 @@
 | conversation: plain | 不改這一列，把 tdd 切開啟 | conversation 鍵被移除，新增 tdd: true |
 | conversation: technical | 不改這一列，把 tdd 切開啟 | conversation: technical 逐字元不變，新增 tdd: true |
 
+#### Scenario: 切到技術再切回白話後設定檔回到原狀
+
+- **WHEN** 設定檔沒有 conversation 鍵，使用者把對話用語切到「技術」並儲存，再切回「白話」並儲存
+- **THEN** speclink/config.yaml 與第一次儲存前逐位元相同，沒有多出空行（空行的收法依 workflow-config 的需求「移除鍵或區塊時收掉多出來的空行」）
+
 #### Scenario: 環境變數不影響下拉
 
 - **WHEN** 設定 SPECLINK_CONVERSATION=technical 後啟動 Desktop，設定檔未寫 conversation，使用者開啟產出流程頁並直接按儲存
@@ -85,6 +92,19 @@
 
 - **WHEN** 於上述狀態，使用者改選「技術」並儲存
 - **THEN** 設定檔的 conversation 成為 technical，下拉正常顯示「技術」，無效標註與提示文字消失
+
+#### Scenario: 沒改選無效值時存檔不動這一列
+
+- **WHEN** 頁面載入時設定檔寫 conversation: casual，使用者不改這一列、把 tdd 切開啟並儲存；儲存當下設定檔的 conversation 依下表
+- **THEN** 儲存成功，沒有值域錯誤；設定檔的 conversation 依下表「寫入後」欄，並新增 tdd: true
+
+##### Example: 沒改選時沿用寫入當下的值
+
+| 頁面載入時 | 儲存當下的設定檔 | 寫入後 |
+| ---------- | ---------------- | ------ |
+| conversation: casual | conversation: casual | conversation: casual 逐字元不變 |
+| conversation: casual | conversation: technical（別人改過） | conversation: technical 逐字元不變 |
+| conversation: casual | 沒有 conversation 鍵（別人移除了） | 仍然沒有 conversation 鍵 |
 
 #### Scenario: 遠端專案的儲存與衝突
 
@@ -135,3 +155,76 @@
 | 名稱 | spec-driven |
 | 來源層級 | 內建 |
 | artifact 圖 | proposal → design → specs → tasks |
+
+### Requirement: 設定頁政策下拉的未知值顯性呈現
+<!-- BEFORE: 沒有規定「沒改選無效值就儲存」時寫入什麼；實作把頁面載入時的無效值送回，設定檔在這期間被別人改過時，儲存會被值域檢查拒絕 -->
+
+專案設定產出流程頁的 locale 與 spec_locale 下拉（local 與遠端專案皆適用）在儲存值非空且不在合法選項集（locale：tw／ja／en；spec_locale：tw／ja／en／auto）時，SHALL 於下拉顯示該原始值並帶無效標註與警示樣式，且該欄位下方 SHALL 顯示引導改選合法代碼的提示文字；SHALL NOT 呈現為空白，SHALL NOT 於讀取時自動清空或改寫儲存值（寫入嚴格、讀取寬容）。使用者改選合法選項並儲存後，SHALL 以所選代碼覆蓋原值，下拉 SHALL 恢復正常呈現且提示文字 SHALL 消失。儲存值為空（未設定）或在合法選項集內時，本需求 SHALL NOT 改變既有呈現。
+
+使用者沒有改選該下拉就儲存時（畫面上仍是那個無效的原值），存檔 SHALL NOT 改動該鍵：寫入 SHALL 沿用設定檔（遠端專案為 server 的 policy 文件）在寫入當下的值。該值在頁面載入後被別人改過時，SHALL 保留別人改後的值，SHALL NOT 寫回頁面載入時的無效值，SHALL NOT 因該下拉拒絕儲存。
+
+#### Scenario: 未知儲存值顯性呈現且不被改寫
+
+- **WHEN** 專案的 locale 儲存值為「繁體中文」（合法選項集外的字串），使用者開啟專案設定的產出流程頁
+- **THEN** locale 下拉顯示「繁體中文」並帶無效標註與警示樣式，欄位下方出現改選合法代碼的提示文字；未執行任何儲存動作前，儲存端的值仍為「繁體中文」
+
+#### Scenario: 改選合法代碼即修復
+
+- **WHEN** 於上述狀態，使用者將 locale 下拉改選 tw 並儲存
+- **THEN** 儲存端的 locale 值成為 tw，下拉正常顯示 tw 選項，無效標註與提示文字消失
+
+#### Scenario: 合法值與未設定不受影響
+
+- **WHEN** 專案的 locale 儲存值為 tw、spec_locale 未設定，使用者開啟專案設定的產出流程頁
+- **THEN** locale 下拉正常顯示 tw、spec_locale 顯示未設定預設狀態，無任何無效標註或提示文字
+
+#### Scenario: 沒改選未知值時存檔不動該鍵
+
+- **WHEN** 頁面載入時設定檔的 locale 與 spec_locale 依下表，使用者不改這兩個下拉、把 tdd 切開啟並儲存；儲存當下設定檔的值依下表
+- **THEN** 儲存成功，沒有值域錯誤；設定檔的 locale 與 spec_locale 依下表「寫入後」欄，並新增 tdd: true
+
+##### Example: 沒改選時沿用寫入當下的值
+
+| 頁面載入時 | 儲存當下的設定檔 | 寫入後 |
+| ---------- | ---------------- | ------ |
+| locale: 繁體中文 | locale: 繁體中文 | locale: 繁體中文 逐字元不變 |
+| locale: 繁體中文 | locale: ja（別人改過） | locale: ja 逐字元不變 |
+| spec_locale: zh | 沒有 spec_locale 鍵（別人移除了） | 仍然沒有 spec_locale 鍵 |
+
+### Requirement: 產出政策的 worktree 開關
+<!-- BEFORE: 沒有規定遠端專案儲存產出政策時 worktree 鍵怎麼處理；實作把它當成 false 寫入，server 的 policy 文件原有的 worktree: true 會被移除 -->
+
+local workspace 的產出流程頁產出政策卡 SHALL 顯示 worktree 開關（列右側開關），文案於 zh-TW 與 en 介面語言下均直出「worktree」一詞（LANGUAGE.md 明文例外）。存檔 SHALL 以開關的畫面實值寫入 speclink/config.yaml 的 worktree 鍵（汰換「UI 無此欄位時恆回填原值」的保值行為），寫入成功後 SHALL 觸發與 CLI workflow-config set 同一技能足跡同步；設定頁載入時 SHALL 反映 config 現值。由開改關存檔且存在活躍 linked worktree 時，SHALL 拒絕寫入並浮出擋下訊息——列出各活躍 worktree 的 change 名、分支與路徑，提示先執行 worktree-merge 收尾——config 維持不變。remote 工作區的設定頁 SHALL NOT 顯示此開關。
+
+remote 工作區儲存產出政策時 SHALL NOT 改變 server 的 policy 文件的 worktree 值：畫面沒有這個開關，寫入 SHALL 沿用該文件在寫入當下的值。文件含 worktree: true 時該行 SHALL 逐字元不變；文件沒有 worktree 鍵時 SHALL NOT 新增。文件明寫 worktree: false 時，寫入 SHALL 移除該行——與其他政策欄位「設回預設值即移除鍵」同一語意，生效的值仍是關閉。
+
+#### Scenario: 開關顯示且存檔生效
+
+- **WHEN** local workspace 於產出流程頁將 worktree 開關切為開啟並存檔
+- **THEN** speclink/config.yaml 的 worktree 鍵為 true，技能足跡出現兩顆 worktree 技能，設定頁重新載入後開關維持開啟
+
+#### Scenario: 關閉遇活躍 worktree 浮出擋下
+
+- **WHEN** 存在活躍 linked worktree 時於設定頁將 worktree 開關切為關閉並存檔
+- **THEN** 存檔失敗浮出，訊息列出各 worktree 的 change 名、分支與路徑及先收尾的指引，speclink/config.yaml 不變，開關回復為開啟
+
+#### Scenario: CLI 先行寫入後設定頁不吃鍵
+
+- **WHEN** 以 CLI 將 worktree 設為 true 後，開啟設定頁再存檔
+- **THEN** 設定頁載入時開關即呈現開啟，存檔後 speclink/config.yaml 的 worktree 鍵維持 true
+
+#### Scenario: remote 工作區不顯示開關
+
+- **WHEN** remote 工作區開啟產出流程頁的產出政策卡
+- **THEN** 不顯示 worktree 開關，其餘政策欄位照常
+
+#### Scenario: remote 工作區存檔不動 worktree 鍵
+
+- **WHEN** server 的 policy 文件含 worktree: true，使用者於 remote 工作區把 tdd 切開啟並儲存產出政策
+- **THEN** 儲存成功；server 的 policy 文件仍含 worktree: true，該行逐字元不變，並新增 tdd: true
+
+#### Scenario: remote 工作區存檔收掉明寫的 worktree: false
+
+- **GIVEN** server 的 policy 文件含 worktree: false
+- **WHEN** 使用者於 remote 工作區把 tdd 切開啟並儲存產出政策
+- **THEN** 儲存成功；server 的 policy 文件新增 tdd: true，不再含 worktree 鍵（生效的值仍是關閉）

@@ -119,7 +119,7 @@ export const APP_MESSAGES: Record<UiLocale, Record<string, string>> = {
     "settings.worktreeHelp":
       "開啟後注入 worktree 流程的兩個技能，可把多個變更各自放進獨立的 worktree 平行實作；關閉即移除。",
     "settings.localeUnset": "未設定（English）",
-    "settings.localeInvalid": "（無效值）",
+    "settings.choiceInvalid": "（無效值）",
     "settings.localeInvalidHint": "儲存的 locale 不是有效語系代碼，請改選 tw／ja／en 後儲存。",
     "settings.specLocaleInvalidHint": "儲存的 spec_locale 不是有效語系代碼，請改選 tw／ja／en／auto 後儲存。",
     "settings.conversationLabel": "對話用語",
@@ -723,7 +723,7 @@ export const APP_MESSAGES: Record<UiLocale, Record<string, string>> = {
     "settings.worktreeHelp":
       "When on, the two worktree skills are installed so several changes can be applied in parallel, each in its own worktree; turning it off removes them.",
     "settings.localeUnset": "Unset (English)",
-    "settings.localeInvalid": " (invalid value)",
+    "settings.choiceInvalid": " (invalid value)",
     "settings.localeInvalidHint": "The stored locale is not a valid code — choose tw / ja / en and save.",
     "settings.specLocaleInvalidHint": "The stored spec_locale is not a valid code — choose tw / ja / en / auto and save.",
     "settings.conversationLabel": "Conversation wording",

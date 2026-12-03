@@ -64,7 +64,7 @@ export interface SettingsSnapshot {
     specLocale: string | null;
     tdd: boolean;
     audit: boolean;
-    /** worktree 政策現值；remote 快照恆為 false（該面不支援此軸）。 */
+    /** worktree 政策現值。遠端快照帶的是 server 文件的值，但遠端的設定頁沒有這個開關。 */
     worktree: boolean;
     /** 對話用語：設定檔的原始字串（plain／technical，值域外的也原樣帶出）；null＝未設定。 */
     conversation: string | null;
@@ -98,9 +98,10 @@ export interface WorkflowFields {
   specLocale: string | null;
   tdd: boolean;
   audit: boolean;
-  /** 並行 apply 的 worktree 流程；remote 無此軸（寫入時忽略）。 */
+  /** 並行 apply 的 worktree 流程。遠端寫入不看這個值：desktop-core 沿用 server 文件當下的值。 */
   worktree: boolean;
-  /** 對話用語：畫面只送 "technical" 或 null（白話＝未設定，移除鍵）；沒改選的無效值原樣送回。 */
+  /** 對話用語："technical" 或 null（白話＝未設定，移除鍵）。沒改選的無效值原樣送回，
+   * desktop-core 寫入時改用設定檔當下的值（locale、specLocale 同）。 */
   conversation: string | null;
 }
 
@@ -224,16 +225,7 @@ export function createWorkspaceSettings(
     policyWrite: true,
     readSettings: () => invoke("read_settings", { root }),
     writeAppTools: (tools) => invoke("write_app_tools", { root, tools }),
-    writeWorkflowConfig: (fields) =>
-      invoke("write_workflow_config", {
-        root,
-        locale: fields.locale,
-        specLocale: fields.specLocale,
-        tdd: fields.tdd,
-        audit: fields.audit,
-        worktree: fields.worktree,
-        conversation: fields.conversation,
-      }),
+    writeWorkflowConfig: (fields) => invoke("write_workflow_config", { root, fields }),
     writeWorkflowContext: (context) =>
       invoke("write_workflow_content", { root, context, rules: null }),
     writeWorkflowRules: (rules) => invoke("write_workflow_content", { root, context: null, rules }),
@@ -290,11 +282,7 @@ export function createRemoteSettings(
       adoptRevision(
         invoke<number>("remote_write_workflow_config", {
           ...scope,
-          locale: fields.locale,
-          specLocale: fields.specLocale,
-          tdd: fields.tdd,
-          audit: fields.audit,
-          conversation: fields.conversation,
+          fields,
           expectedRevision: expectedRevision(),
         }),
       ),

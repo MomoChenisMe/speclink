@@ -1,0 +1,97 @@
+schema: spec-driven
+created: 2026-12-03T12:28:18+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: non-engineer-stages
+depends_on: conversation-wording-setting
+started_at: 2026-12-03T21:22:50+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/desktop-conversation-wording-setting
+landed_commit: 8c2890723b32663f5f0d7b1c9b8b27d548ff0900
+landed_at: 2026-12-03T21:40:04+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+ready_at: 2026-12-03T22:55:50+08:00
+reviewed_at: 2026-12-03T23:26:25+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_with: claude
+reviewed_tasks_total: 14
+reviewed_rounds: 3
+reviewed_outstanding: 0
+reviewed_scope:
+  - path: apps/desktop/core/src/settings.rs
+    hash: f369775718a77c62baf08b24b7e2c4930f1b6fb14053f0ed0ad06e880b217a65
+  - path: apps/desktop/src-tauri/src/lib.rs
+    hash: d58fbd8d4e9df2e61a257229f58e73806430703cab025f623d047a2781c6329f
+  - path: apps/desktop/src-tauri/src/remote.rs
+    hash: 18ed892da1dcd5b5d3d3eb0eef80c41ca7c6a652eb1893c6025e0c937a276a9a
+  - path: apps/desktop/src/__tests__/projectSettingsView.test.tsx
+    hash: d83b57e3c91778437c2b2b506a56f4e6009e3016809fff96a213b872d6a5987a
+  - path: apps/desktop/src/__tests__/remoteDataSource.test.ts
+    hash: d84e7f1ac9524bbc18ba27648ae7a569069771c7081fe5f05e668c7b43b0585a
+  - path: apps/desktop/src/__tests__/session.test.ts
+    hash: f397f042d22fc93b5443c7454788e936e23c5d234564cd96d6cdd433ce0d15d2
+  - path: apps/desktop/src/adapter/workspace.ts
+    hash: 581faa13ca8b75e286d3d46d1c30d969e7526c8275cc30cebe62b3d5099acd26
+  - path: apps/desktop/src/i18n/messages.ts
+    hash: bc314ab762d868f1651c2ccbcf6b0f5c110cbf37ad11df3644aa377178319cae
+  - path: apps/desktop/src/views/project-settings/WorkflowPage.tsx
+    hash: bd02bbe10c4669c785cfd3188c5d4bac3b2cbc673c9322beaa5e07568ad95a7b
+  - path: apps/desktop/src/views/project-settings/parts.tsx
+    hash: 32bcc5729d6ad4eb64f74b981201088f2413bc670ab2123804b2a0705cb86c46
+  - path: apps/desktop/src/views/project-settings/useProjectSettings.ts
+    hash: 895e1ec21edc50e4372663ffca7e55ecc827a57c6f7932853daa6443127bec63
+  - path: crates/adapters/speclink-cli/tests/it/workflow_config.rs
+    hash: 50400815ba1c79d4dd8d9acf5175516f8b30360961ba02b492caf807f7cd3213
+  - path: crates/engine/speclink-core/src/workspace/config.rs
+    hash: 04f8afbdb50c110300cfc6d80a2cc4b36032f56390cc41df4f7aab5952b3ae03
+  - path: crates/engine/speclink-core/src/workspace/config/tests.rs
+    hash: 4cbd18fa959f0e80efc511a512ec3f815e67ef2c21d4850d8de586523f8c255a
+  - path: crates/engine/speclink-core/src/workspace/init.rs
+    hash: a8f44abd8860090bde0b48faa7147220b2e5b80ff47336e5f77725b82a89a754
+  - path: docs/configuration.md
+    hash: 0452cfed68fb753b04a644a747c3c5237cceb92a1cb6b2db2d172d3967d6dea1
+  - path: docs/configuration.zh-TW.md
+    hash: 128ba8076ac957c9a9893d9d5d6d5ae69b56402c1d22f6b98dd8497a33579f38
+verified_at: 2026-12-03T23:26:25+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_with: claude
+verified_tasks_total: 14
+verified_rounds: 3
+verified_outstanding: 0
+verified_scope:
+  - path: apps/desktop/core/src/settings.rs
+    hash: f369775718a77c62baf08b24b7e2c4930f1b6fb14053f0ed0ad06e880b217a65
+  - path: apps/desktop/src-tauri/src/lib.rs
+    hash: d58fbd8d4e9df2e61a257229f58e73806430703cab025f623d047a2781c6329f
+  - path: apps/desktop/src-tauri/src/remote.rs
+    hash: 18ed892da1dcd5b5d3d3eb0eef80c41ca7c6a652eb1893c6025e0c937a276a9a
+  - path: apps/desktop/src/__tests__/projectSettingsView.test.tsx
+    hash: d83b57e3c91778437c2b2b506a56f4e6009e3016809fff96a213b872d6a5987a
+  - path: apps/desktop/src/__tests__/remoteDataSource.test.ts
+    hash: d84e7f1ac9524bbc18ba27648ae7a569069771c7081fe5f05e668c7b43b0585a
+  - path: apps/desktop/src/__tests__/session.test.ts
+    hash: f397f042d22fc93b5443c7454788e936e23c5d234564cd96d6cdd433ce0d15d2
+  - path: apps/desktop/src/adapter/workspace.ts
+    hash: 581faa13ca8b75e286d3d46d1c30d969e7526c8275cc30cebe62b3d5099acd26
+  - path: apps/desktop/src/i18n/messages.ts
+    hash: bc314ab762d868f1651c2ccbcf6b0f5c110cbf37ad11df3644aa377178319cae
+  - path: apps/desktop/src/views/project-settings/WorkflowPage.tsx
+    hash: bd02bbe10c4669c785cfd3188c5d4bac3b2cbc673c9322beaa5e07568ad95a7b
+  - path: apps/desktop/src/views/project-settings/parts.tsx
+    hash: 32bcc5729d6ad4eb64f74b981201088f2413bc670ab2123804b2a0705cb86c46
+  - path: apps/desktop/src/views/project-settings/useProjectSettings.ts
+    hash: 895e1ec21edc50e4372663ffca7e55ecc827a57c6f7932853daa6443127bec63
+  - path: crates/adapters/speclink-cli/tests/it/workflow_config.rs
+    hash: 50400815ba1c79d4dd8d9acf5175516f8b30360961ba02b492caf807f7cd3213
+  - path: crates/engine/speclink-core/src/workspace/config.rs
+    hash: 04f8afbdb50c110300cfc6d80a2cc4b36032f56390cc41df4f7aab5952b3ae03
+  - path: crates/engine/speclink-core/src/workspace/config/tests.rs
+    hash: 4cbd18fa959f0e80efc511a512ec3f815e67ef2c21d4850d8de586523f8c255a
+  - path: crates/engine/speclink-core/src/workspace/init.rs
+    hash: a8f44abd8860090bde0b48faa7147220b2e5b80ff47336e5f77725b82a89a754
+  - path: docs/configuration.md
+    hash: 0452cfed68fb753b04a644a747c3c5237cceb92a1cb6b2db2d172d3967d6dea1
+  - path: docs/configuration.zh-TW.md
+    hash: 128ba8076ac957c9a9893d9d5d6d5ae69b56402c1d22f6b98dd8497a33579f38
+archived_at: 2026-12-03T23:27:55+08:00
+archived_by: MomoChen <momochenisme@gmail.com>

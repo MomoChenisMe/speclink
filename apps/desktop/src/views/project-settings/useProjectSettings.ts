@@ -30,10 +30,13 @@ export const LOCALE_OPTIONS: readonly string[] = ["tw", "ja", "en"];
 export const SPEC_LOCALE_OPTIONS: readonly string[] = ["auto", "tw", "ja", "en"];
 
 /** 對話用語的兩個選項（引擎 Conversation::VALUES 的前端鏡像）；沒有「未設定」，白話就是預設。 */
-export const CONVERSATION_OPTIONS: readonly string[] = ["plain", "technical"];
+const PLAIN = "plain";
+export const CONVERSATION_OPTIONS: readonly string[] = [PLAIN, "technical"];
 
 /** 設定檔的 conversation → 下拉的值：未設定（含空字串）即白話，其餘原樣（值域外的由畫面標無效）。 */
-const conversationChoice = (stored: string | null) => stored || "plain";
+const conversationChoice = (stored: string | null) => stored || PLAIN;
+/** 下拉的值 → 寫入的 conversation（conversationChoice 的反向）：白話即未設定，送 null 移除鍵。 */
+const conversationStored = (choice: string) => (choice === PLAIN ? null : choice);
 
 type PendingRemoteWrite =
   | { kind: "policy"; fields: WorkflowFields }
@@ -115,7 +118,7 @@ export function useProjectSettings(settings: WorkspaceSettingsProvider) {
   const [tdd, setTdd] = useState(false);
   const [audit, setAudit] = useState(false);
   const [worktree, setWorktree] = useState(false);
-  const [conversation, setConversation] = useState("plain");
+  const [conversation, setConversation] = useState(PLAIN);
   const [contextText, setContextText] = useState("");
   /** 產出規則現值：schemaArtifacts 固定鍵 → 條目清單（清單順序即檔案順序）。 */
   const [rules, setRules] = useState<Record<string, string[]>>({});
@@ -309,21 +312,21 @@ export function useProjectSettings(settings: WorkspaceSettingsProvider) {
     }
   };
 
+  /** 政策表單目前的值：一次儲存送出的整組欄位，也是衝突對照裡「我的輸入」。 */
+  const policyFields = (): WorkflowFields => ({
+    locale: locale || null,
+    specLocale: specLocale || null,
+    tdd,
+    audit,
+    worktree,
+    conversation: conversationStored(conversation),
+  });
+
   const buildConflictRows = (
     latest: SettingsSnapshot,
     pending: PendingRemoteWrite,
   ): ConflictRow[] => {
-    const policy =
-      pending.kind === "policy"
-        ? pending.fields
-        : {
-            locale: locale || null,
-            specLocale: specLocale || null,
-            tdd,
-            audit,
-            worktree,
-            conversation: conversation === "plain" ? null : conversation,
-          };
+    const policy = pending.kind === "policy" ? pending.fields : policyFields();
     const mineContext =
       pending.kind === "context" ? pending.context : ctxEditing ? draftContext : contextText;
     const mineSchema = pending.kind === "schema" ? pending.name : snap.workflow.schemaName;
@@ -484,14 +487,7 @@ export function useProjectSettings(settings: WorkspaceSettingsProvider) {
   const isStale = (kind: CardKind) => isRemote && staleCards.has(kind);
 
   const saveWorkflow = async () => {
-    const fields: WorkflowFields = {
-      locale: locale || null,
-      specLocale: specLocale || null,
-      tdd,
-      audit,
-      worktree,
-      conversation: conversation === "plain" ? null : conversation,
-    };
+    const fields = policyFields();
     try {
       const next = await settings.writeWorkflowConfig(fields);
       adoptRevision(next);

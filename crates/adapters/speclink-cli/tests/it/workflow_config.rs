@@ -2506,3 +2506,89 @@ fn remote_write_that_changes_nothing_gives_no_stale_hint() {
     assert!(!stderr_of(&out).contains(STALE_HINT), "nothing changed: {}", stderr_of(&out));
     assert!(!server.none("PUT", "/config"), "the remote arm still sends its write");
 }
+
+// --- 移除鍵或區塊時收掉多出來的空行（desktop-conversation-wording-setting）---
+
+/// The shape `speclink init` writes: `schema`, a blank line, then comments only.
+const TEMPLATE_LIKE_YAML: &str = "\
+schema: spec-driven
+
+# Workflow policy (optional)
+# tdd: true
+
+# Per-artifact rules (optional)
+#   rules:
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+";
+
+#[test]
+fn add_then_remove_returns_the_original_through_each_writer() {
+    // Spec requirements「workflow-config set 政策欄位寫入」「workflow-config review 寫入」
+    // 「workflow-config subagent-model 寫入」under「移除鍵或區塊時收掉多出來的空行」:
+    // add then remove leaves the file byte for byte as before.
+    let p = TempProject::new("blank-round-trip", TEMPLATE_LIKE_YAML);
+    let original = p.config_bytes();
+    let check = |label: &str, add: Output, remove: Output| {
+        assert!(add.status.success(), "{label} add: {}", stderr_of(&add));
+        assert!(remove.status.success(), "{label} remove: {}", stderr_of(&remove));
+        assert_eq!(
+            p.config_text(),
+            TEMPLATE_LIKE_YAML,
+            "{label}: add then remove returns the original"
+        );
+        assert_eq!(p.config_bytes(), original);
+    };
+    check(
+        "set tdd",
+        p.run(&["workflow-config", "set", "tdd", "true"]),
+        p.run(&["workflow-config", "set", "tdd", "false"]),
+    );
+    check(
+        "review critical",
+        p.run_stdin(&["workflow-config", "review", "critical", "--stdin"], "x\n"),
+        p.run_stdin(&["workflow-config", "review", "critical", "--stdin"], ""),
+    );
+    check(
+        "subagent-model review",
+        p.run(&["workflow-config", "subagent-model", "review", "claude", "opus"]),
+        p.run(&["workflow-config", "subagent-model", "review", "claude", ""]),
+    );
+}
+
+#[test]
+fn set_dry_run_diff_shows_the_dropped_blank_line() {
+    // Spec scenario dry-run 的 diff 顯示多移除的空行.
+    let doc = "schema: spec-driven\n\ntdd: true\n\n# 註解\n";
+    let p = TempProject::new("blank-dry-run", doc);
+    let out = p.run(&["workflow-config", "set", "tdd", "false", "--dry-run"]);
+    assert!(out.status.success(), "dry-run exits 0: {}", stderr_of(&out));
+    let diff = stdout_of(&out);
+    let changed: Vec<&str> = diff
+        .lines()
+        .filter(|l| {
+            (l.starts_with('-') || l.starts_with('+'))
+                && !l.starts_with("---")
+                && !l.starts_with("+++")
+        })
+        .collect();
+    assert_eq!(changed.len(), 2, "exactly two changed lines: {diff}");
+    assert!(changed.contains(&"-tdd: true"), "the key line goes: {diff}");
+    assert!(changed.contains(&"-"), "one blank line goes: {diff}");
+    assert!(changed.iter().all(|l| l.starts_with('-')), "nothing is added: {diff}");
+    assert_eq!(p.config_text(), doc, "config.yaml is byte-for-byte unchanged");
+}
+
+#[test]
+fn clearing_a_block_after_a_context_that_ends_in_a_blank_line_is_not_refused() {
+    // Spec scenario 空行屬於前一個值時不收: the blank line that ends a `|+` context
+    // is part of its value, so clearing the rules appended after it leaves it alone.
+    let doc = "schema: spec-driven\n\ncontext: |+\n  foo\n\n";
+    let p = TempProject::new("blank-in-value", doc);
+    let add = p.run_stdin(&["workflow-config", "rules", "proposal", "--stdin"], "r1\n");
+    assert!(add.status.success(), "add: {}", stderr_of(&add));
+    assert_ne!(p.config_text(), doc, "the add step changes the file");
+    let remove = p.run_stdin(&["workflow-config", "rules", "proposal", "--stdin"], "");
+    assert!(remove.status.success(), "remove must not be refused: {}", stderr_of(&remove));
+    assert_eq!(p.config_text(), doc, "the file, and with it the context value, is as before the add");
+}

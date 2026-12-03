@@ -1,9 +1,0 @@
-schema: spec-driven
-created: 2026-12-03T12:28:18+08:00
-created_by: MomoChen <momochenisme@gmail.com>
-created_with: claude
-from_discussion: non-engineer-stages
-depends_on: conversation-wording-setting
-started_at: 2026-12-03T21:22:50+08:00
-started_by: MomoChen <momochenisme@gmail.com>
-branch: speclink/desktop-conversation-wording-setting

@@ -28,7 +28,7 @@ const APP_CONFIG_TEMPLATE: &str = concat!(
 ",
 );
 
-const WORKFLOW_CONFIG_TEMPLATE: &str = "schema: spec-driven
+pub(crate) const WORKFLOW_CONFIG_TEMPLATE: &str = "schema: spec-driven
 
 # Workflow policy (optional)
 # Personal/CI overrides: SPECLINK_LOCALE, SPECLINK_SPEC_LOCALE, SPECLINK_TDD, SPECLINK_AUDIT, SPECLINK_WORKTREE, SPECLINK_CONVERSATION

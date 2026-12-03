@@ -15,7 +15,7 @@ use speclink_remote::credentials::{CredentialKind, CredentialStore};
 use serde::Serialize;
 use speclink_core::workspace::{Workspace, DEFAULT_SPEC_DIR, LEGACY_SPEC_DIR};
 use speclink_desktop_core::settings::{
-    read_workflow_settings_from_text, rewrite_workflow_content_text, rewrite_workflow_fields_text,
+    read_workflow_settings_from_text, rewrite_remote_workflow_fields_text, rewrite_workflow_content_text,
     AppSettings, ContentEdit, WorkflowPolicyFields, WorkflowSettings,
 };
 use speclink_protocol::binding::BindingResponse;
@@ -1794,8 +1794,9 @@ impl RemoteWorkspace {
         })
     }
 
-    /// 政策四欄位 targeted rewrite：GET 全文 → 共用文字 seam → PUT 全文＋
-    /// 畫面讀得的 expected revision。PUT 仍由 server 做 role／驗證／CAS。
+    /// 政策欄位 targeted rewrite：GET 全文 → desktop-core 的遠端改寫入口（worktree 與沒改選
+    /// 的無效值沿用文件當下的值）→ PUT 全文＋畫面讀得的 expected revision。PUT 仍由 server
+    /// 做 role／驗證／CAS。
     pub fn write_workflow_fields(
         &self,
         credentials: &dyn CredentialStore,
@@ -1807,9 +1808,11 @@ impl RemoteWorkspace {
         let config = self
             .run(credentials, |client| client.config())
             .map_err(RemoteSettingsError::from)?;
-        let rewritten =
-            rewrite_workflow_fields_text(config.content.as_deref().unwrap_or_default(), fields)
-                .map_err(RemoteSettingsError::local)?;
+        let rewritten = rewrite_remote_workflow_fields_text(
+            config.content.as_deref().unwrap_or_default(),
+            fields,
+        )
+        .map_err(RemoteSettingsError::local)?;
         self.run_write(credentials, |client| {
             client.put_config(&rewritten, expected_revision)
         })
