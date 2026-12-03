@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.66.0"
+  version: "v1.67.0"
   generatedBy: "Speclink"
 ---
 
@@ -130,26 +130,30 @@ The user can redirect at any time: **"ask me questions instead"** / **"one at a 
 A single-requirement topic gets 3-5 assumptions; a multi-requirement discussion covers every requirement on its backlog instead of trimming to that cap — one assumption per decision, the canon triage below included. Each one includes:
 
 1. **Approach**: what you'd do and why
-2. **Evidence**: file path(s) that informed this assumption
+2. **Evidence**: the finding that led you to this assumption — with `plain`, how the product works today; with `technical`, the file path(s)
 3. **If wrong**: concrete consequence of getting this wrong
+
+Write the three labels in the language of the conversation; the example shows the format in English. Whichever wording is in effect, write the exact location — file path, function name — into the round you record (Step 6), and say it in the conversation only when the user asks where.
 
 Example:
 
 ```
 ### My assumptions
 
-1. **New IPC command goes in `commands/search.rs`**
-   Evidence: existing search commands are in `src-tauri/src/commands/search.rs`
-   If wrong: we'd need to create a new module and register it
+1. **The new fuzzy search goes next to the existing search features**
+   Evidence: every search the app offers today is handled in one place
+   If wrong: we'd need to set up a new home for it and connect it to the rest
 
-2. **Use the existing `SearchStore` for state**
-   Evidence: `src/lib/stores/search-store.ts` already manages search state
-   If wrong: parallel state would cause sync bugs
+2. **Keep the place that remembers search state today**
+   Evidence: the app already remembers your last search and its filters in one place
+   If wrong: two copies of that state would drift apart and show stale results
 
-3. **Fuzzy matching runs in Rust, not frontend**
-   Evidence: current search scoring is in `search.rs:calculate_score()`
-   If wrong: moving to frontend means rewriting the scoring logic in TypeScript
+3. **Matching runs in the back end, not in the screen**
+   Evidence: today the back end scores the results and the screen only shows them
+   If wrong: moving it to the screen means writing the scoring a second time
 ```
+
+With `technical`, the same Evidence names the file path instead — the first one reads: existing search commands are in `src-tauri/src/commands/search.rs`.
 
 **Canon triage** — when the scout's canon pass hit relevant specs or the prior-discussion check returned hits, triage each of the user's requirements four ways in the assumptions list:
 
@@ -206,7 +210,7 @@ When the check is triggered, work through these four questions before you finali
 3. **Depth** — what behaviour is hidden behind the interface? If the answer is "nothing — it just forwards calls", the seam is too shallow.
 4. **Deletion test** — if you deleted this module today, what would break? If nothing meaningful breaks, the module is a pass-through and probably should not exist.
 
-Surface the answers in the conclusion (or the assumptions list) so the depth question is part of the captured decision, not an internal note.
+The check runs the same whichever wording is in effect; only what you say about it changes. Write the four answers, with their exact names, into the record — the round's content or the conclusion — so the depth question is part of the captured decision, not an internal note. With `plain`, say only the outcome in the conversation: whether a new part appears, what it is responsible for, and what goes wrong without it; do not read the four questions or the module names out. With `technical`, surface the four answers in the conclusion or the assumptions list.
 
 ---
 
@@ -220,8 +224,8 @@ _This section governs every question you ask the user — the grill stage questi
 
 **No blank questions — every question carries its evidence.** This is a hard rule with two shapes, one per question class:
 
-- **Grill intent questions** (goal, scope, threshold, success criteria — sharpening a dull requirement): frame the question with context — the current state or canon evidence — or attach your best-guess suggestion. "What's the performance target?" alone is a blank question; "Scoring runs in `search.rs:calculate_score()` today — is sub-100ms the bar?" is a framed one.
-- **Node fallback questions** (an assumptions node whose Evidence cannot support a stance): attach your proposed answer AND its Evidence — file path(s) or probe results.
+- **Grill intent questions** (goal, scope, threshold, success criteria — sharpening a dull requirement): frame the question with context — the current state or canon evidence — or attach your best-guess suggestion. "What's the performance target?" alone is a blank question; "Search scores every result while you type today — is under 100 ms the bar?" is a framed one. With `technical`, the context names the place in the code: "Scoring runs in `search.rs:calculate_score()` today — is sub-100ms the bar?"
+- **Node fallback questions** (an assumptions node whose Evidence cannot support a stance): attach your proposed answer AND its Evidence — the finding or probe result, said as **Presenting assumptions** describes.
 
 Either way the user only needs to agree or correct. Never hand the user a bare open question that evidence could have grounded first. (This is the same Evidence convention the assumptions list already uses, applied per question.)
 
@@ -270,9 +274,9 @@ Bad vs. good:
 ```
 User: "We should make it more modular"
 Bad:  "That sounds good. How would you like to proceed?"
-Good: "What would you split out? Are we talking separate crates,
-       feature flags, or a plugin interface? Each has very different
-       cost."
+Good: "What would you split out? A part that ships on its own,
+       a feature people can switch off, or a way for others to add
+       their own features? Each has very different cost."
 ```
 
 ```
@@ -288,8 +292,10 @@ User: "We need better error handling"
 Bad:  "Agreed, error handling is important."
 Good: "Which errors are causing problems now? Are users seeing
        crashes, silent failures, or unhelpful messages? Let's look
-       at the actual error paths."
+       at where each one happens."
 ```
+
+With `technical`, the options use the program's names: "Are we talking separate crates, feature flags, or a plugin interface?"
 
 ---
 

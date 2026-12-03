@@ -14,8 +14,8 @@ use speclink_core::init;
 use speclink_core::skills::{self, Tool};
 use std::path::{Path, PathBuf};
 
-struct TempRoot {
-    dir: PathBuf,
+pub(super) struct TempRoot {
+    pub(super) dir: PathBuf,
 }
 
 impl TempRoot {
@@ -565,7 +565,7 @@ fn assert_conversation_language_before_body(rel: &str, content: &str, body: &str
     );
 }
 
-fn read_generated(root: &Path, rel: &str) -> String {
+pub(super) fn read_generated(root: &Path, rel: &str) -> String {
     std::fs::read_to_string(root.join(rel.split('/').collect::<PathBuf>())).expect(rel)
 }
 
@@ -756,7 +756,7 @@ fn document_skills_bind_locale() {
 /// Read one generated skill for both built-in tools. `tag` keeps parallel
 /// tests in distinct sandboxes — two tests sharing a tag race on the same
 /// temp dir.
-fn skill_for_both_tools(tag: &str, skill: &str) -> Vec<(String, String)> {
+pub(super) fn skill_for_both_tools(tag: &str, skill: &str) -> Vec<(String, String)> {
     generated_skill_for_both_tools(tag, skill, false)
 }
 
@@ -768,7 +768,7 @@ fn worktree_skill_for_both_tools(tag: &str, skill: &str) -> Vec<(String, String)
 
 /// A workspace initialized for one tool; with `config`, that workflow config is
 /// written and the skills are regenerated from it.
-fn workspace_for(tag: &str, tool: Tool, config: Option<&str>) -> TempRoot {
+pub(super) fn workspace_for(tag: &str, tool: Tool, config: Option<&str>) -> TempRoot {
     let root = TempRoot::new(tag);
     init::init(&root.dir, &[tool], true, "speclink").unwrap();
     if let Some(config) = config {
@@ -2778,7 +2778,7 @@ fn baseline_writing_rules_do_not_follow_the_language_settings() {
 /// `end` after it — a step up to the next step heading, or a `speclink discuss
 /// conclude` heredoc up to its `CONCLUSION_EOF` line. Bounding the block keeps a
 /// phrase missing from THIS block from being found further down the file.
-fn section_between<'a>(rel: &str, content: &'a str, start: &str, end: &str) -> &'a str {
+pub(super) fn section_between<'a>(rel: &str, content: &'a str, start: &str, end: &str) -> &'a str {
     let from = content
         .find(start)
         .unwrap_or_else(|| panic!("{rel}: missing {start:?}"));

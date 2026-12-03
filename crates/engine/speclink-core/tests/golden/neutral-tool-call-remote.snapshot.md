@@ -6,7 +6,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.66.0"
+  version: "v1.67.0"
   generatedBy: "Speclink"
 ---
 
@@ -362,7 +362,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.66.0"
+  version: "v1.67.0"
   generatedBy: "Speclink"
 ---
 
@@ -382,7 +382,7 @@ Archive a completed change.
 
 **Prerequisites**: This skill requires the `speclink` CLI. If any `speclink` command fails with "command not found" or similar, report the error and STOP.
 
-**Asking the user**: ask with the **AskUserQuestion tool**; when that tool is not available, ask the same question with the same options as plain text and wait for the user's response.
+**Asking the user**: ask with the **AskUserQuestion tool**; when that tool is not available, ask the same question with the same options, each with its consequence and the recommended one first, as plain text and wait for the user's response. Every choice this skill offers gives each option one sentence on what happens when it is chosen — whether the change is archived, which documents change, whether anything can still be done later — and marks one option as recommended, listed first. With `plain`, say the consequences without the program's inner names; a command the user runs later stays as it is.
 
 **Write-back: changing an artifact that already exists.** Every fix and update this skill makes to an artifact that already exists is a write-back. Read the artifact's full text with `speclink artifact cat <artifact-id> --change "<name>"` — a delta spec is `specs/<capability>`, which the `deltaSpecs` field of `speclink show <name> --json` lists as `<capability>/spec.md` — make the change on that full text, and write the whole result back with `--stdin --force`:
 
@@ -417,7 +417,9 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
    **If any artifact with `required` true is not `done`:**
    - Display warning listing those incomplete artifacts
-   - Prompt user for confirmation to continue
+   - Prompt user for confirmation to continue, with these options:
+     - "Stop and finish them first (recommended)" — nothing is archived; finish the artifacts, then run this skill again.
+     - "Archive anyway" — the skill goes on to archive the change as it is, and the archive keeps those artifacts unfinished.
    - Proceed if user confirms
 
    An artifact with `required` false is optional in this workflow: when it is not `done`, give no warning and ask nothing about it. When no artifact in the output carries `required` (an older Server), treat every artifact as required.
@@ -428,7 +430,9 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
    **If incomplete tasks found** (`completedTasks` is less than `totalTasks`):
    - Display warning showing count of incomplete tasks
-   - Prompt user for confirmation to continue
+   - Prompt user for confirmation to continue, with these options:
+     - "Stop and finish them first (recommended)" — nothing is archived; finish the tasks, then run this skill again.
+     - "Archive anyway" — the archive stops on the unfinished tasks; it goes ahead only when the user also agrees to mark every task done, and the archive then shows them all as done.
    - Proceed if user confirms
 
    **If the change has no tasks** (`totalTasks` is 0): Proceed without task-related warning.
@@ -454,6 +458,11 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    Also note every other entry of `changes` that lists `<name>` in its `archiveAfter` — even when none of the hints above applies: those changes archive after `<name>` and touch the same requirements. Once `<name>` is archived, the plan no longer names it, so the reminder after the archive is the last point where their rewrite gets named — keep the list for it. The note asks nothing now.
 
    Then use the **AskUserQuestion tool** to ask which way to go — archive `<name>` now anyway, or stop here and handle those first (plain text + wait if the tool is unavailable). This is a suggestion only. It does NOT block the archive and relies on no engine gate: if the user confirms, archive as usual. An empty `archiveAfter` and `blockedBy` with no conflict, a target missing from the plan, or a `plan` failure (a dependency cycle) → say nothing about ordering and continue. When the user stops instead, end the run without archiving.
+
+   Offer the two options in this order:
+
+   - "Stop here and handle those first (recommended)" — nothing is archived now; archive or fix the changes the hint names, then run this skill again.
+   - "Archive `<name>` now anyway" — `<name>` is archived now, ahead of the changes the hint names; where they touch the same requirements, those changes need a rewrite through `speclink-ingest` before their own archive, and on a conflict the one archived second fails.
 
 4. **Assess delta spec completeness**
 
@@ -490,12 +499,12 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    **If every delta is already complete final-state and no ADDED requirement pre-exists:** proceed directly to the archive (step 5) — no prompt needed.
 
    **Otherwise**, show a summary of what the engine would refuse, then use the **AskUserQuestion tool**:
-   - "Fix the delta then archive (recommended)": fix each delta with a write-back (see **Write-back** above the steps) —
+   - "Fix the delta then archive (recommended)" — the deltas are rewritten to hold the complete final text, then the archive runs; the canonical specs change only through the archive. To do it, fix each delta with a write-back (see **Write-back** above the steps) —
      - merge the omitted canonical content into each MODIFIED requirement so it reads as the complete final state, or declare the drop with `<!-- REMOVED-SCENARIO: … -->`
      - drop or retarget each pre-existing ADDED requirement (a requirement the canon already carries is changed via MODIFIED, not re-added)
      - do NOT edit the main specs — only the deltas change
-   - "Refresh from the codebase": run `speclink-drift <name>` to see what moved, then `speclink-ingest <name>` to update the delta — the route the refusal message itself points at
-   - "Cancel"
+   - "Refresh from the codebase" — nothing is archived now; the deltas are updated from what the code does today, and the user runs this skill again afterwards. Run `speclink-drift <name>` to see what moved, then `speclink-ingest <name>` to update the delta — the route the refusal message itself points at
+   - "Cancel" — nothing is archived, and no document changes.
 
    After fixing, show a brief diff summary of the deltas you wrote back, then continue.
 
@@ -561,6 +570,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    - Archived name — the dated name `speclink archive` printed after `→`
    - Spec sync status (synced / sync skipped / no delta specs)
    - Note about any warnings (incomplete artifacts/tasks) — the incomplete artifacts are the required ones that are not `done`
+   - **Now in the specs**: the behaviors that are canonical from now on, grouped by spec, one requirement per line, each marked added, modified, removed or renamed. Take them from the deltas step 4 read with `speclink artifact cat` before the archive, and do not scan the specs again after the archive. With `plain`, one sentence per behavior; with `technical`, the requirement names may stand. No delta specs → say that this archive changed no canonical spec. The user skipped the spec sync → say that the specs were not updated, and list no behavior. Report it with either wording; only how you say it changes.
 
 **Output On Success**
 
@@ -571,6 +581,8 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 **Schema:** <schema-name>
 **Archived as:** YYYY-MM-DD-<name>
 **Specs:** ✓ Synced to main specs
+**Now in the specs:**
+- <capability>: <requirement> (added | modified | removed | renamed)
 
 All required artifacts complete. All tasks complete.
 ```
@@ -584,6 +596,7 @@ All required artifacts complete. All tasks complete.
 **Schema:** <schema-name>
 **Archived as:** YYYY-MM-DD-<name>
 **Specs:** No delta specs
+**Now in the specs:** This archive changed no canonical spec.
 
 All required artifacts complete. All tasks complete.
 ```
@@ -597,6 +610,7 @@ All required artifacts complete. All tasks complete.
 **Schema:** <schema-name>
 **Archived as:** YYYY-MM-DD-<name>
 **Specs:** Sync skipped (user chose to skip)
+**Now in the specs:** Not updated — the spec sync was skipped.
 
 **Warnings:**
 - Archived with 2 incomplete required artifacts
@@ -684,7 +698,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.66.0"
+  version: "v1.67.0"
   generatedBy: "Speclink"
 ---
 
@@ -941,7 +955,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.66.0"
+  version: "v1.67.0"
   generatedBy: "Speclink"
 ---
 
@@ -1085,7 +1099,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.66.0"
+  version: "v1.67.0"
   generatedBy: "Speclink"
 ---
 
@@ -1416,7 +1430,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.66.0"
+  version: "v1.67.0"
   generatedBy: "Speclink"
 ---
 
@@ -1670,7 +1684,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.66.0"
+  version: "v1.67.0"
   generatedBy: "Speclink"
 ---
 
@@ -1801,26 +1815,30 @@ The user can redirect at any time: **"ask me questions instead"** / **"one at a 
 A single-requirement topic gets 3-5 assumptions; a multi-requirement discussion covers every requirement on its backlog instead of trimming to that cap — one assumption per decision, the canon triage below included. Each one includes:
 
 1. **Approach**: what you'd do and why
-2. **Evidence**: file path(s) that informed this assumption
+2. **Evidence**: the finding that led you to this assumption — with `plain`, how the product works today; with `technical`, the file path(s)
 3. **If wrong**: concrete consequence of getting this wrong
+
+Write the three labels in the language of the conversation; the example shows the format in English. Whichever wording is in effect, write the exact location — file path, function name — into the round you record (Step 6), and say it in the conversation only when the user asks where.
 
 Example:
 
 ```
 ### My assumptions
 
-1. **New IPC command goes in `commands/search.rs`**
-   Evidence: existing search commands are in `src-tauri/src/commands/search.rs`
-   If wrong: we'd need to create a new module and register it
+1. **The new fuzzy search goes next to the existing search features**
+   Evidence: every search the app offers today is handled in one place
+   If wrong: we'd need to set up a new home for it and connect it to the rest
 
-2. **Use the existing `SearchStore` for state**
-   Evidence: `src/lib/stores/search-store.ts` already manages search state
-   If wrong: parallel state would cause sync bugs
+2. **Keep the place that remembers search state today**
+   Evidence: the app already remembers your last search and its filters in one place
+   If wrong: two copies of that state would drift apart and show stale results
 
-3. **Fuzzy matching runs in Rust, not frontend**
-   Evidence: current search scoring is in `search.rs:calculate_score()`
-   If wrong: moving to frontend means rewriting the scoring logic in TypeScript
+3. **Matching runs in the back end, not in the screen**
+   Evidence: today the back end scores the results and the screen only shows them
+   If wrong: moving it to the screen means writing the scoring a second time
 ```
+
+With `technical`, the same Evidence names the file path instead — the first one reads: existing search commands are in `src-tauri/src/commands/search.rs`.
 
 **Canon triage** — when the scout's canon pass hit relevant specs or the prior-discussion check returned hits, triage each of the user's requirements four ways in the assumptions list:
 
@@ -1877,7 +1895,7 @@ When the check is triggered, work through these four questions before you finali
 3. **Depth** — what behaviour is hidden behind the interface? If the answer is "nothing — it just forwards calls", the seam is too shallow.
 4. **Deletion test** — if you deleted this module today, what would break? If nothing meaningful breaks, the module is a pass-through and probably should not exist.
 
-Surface the answers in the conclusion (or the assumptions list) so the depth question is part of the captured decision, not an internal note.
+The check runs the same whichever wording is in effect; only what you say about it changes. Write the four answers, with their exact names, into the record — the round's content or the conclusion — so the depth question is part of the captured decision, not an internal note. With `plain`, say only the outcome in the conversation: whether a new part appears, what it is responsible for, and what goes wrong without it; do not read the four questions or the module names out. With `technical`, surface the four answers in the conclusion or the assumptions list.
 
 ---
 
@@ -1891,8 +1909,8 @@ _This section governs every question you ask the user — the grill stage questi
 
 **No blank questions — every question carries its evidence.** This is a hard rule with two shapes, one per question class:
 
-- **Grill intent questions** (goal, scope, threshold, success criteria — sharpening a dull requirement): frame the question with context — the current state or canon evidence — or attach your best-guess suggestion. "What's the performance target?" alone is a blank question; "Scoring runs in `search.rs:calculate_score()` today — is sub-100ms the bar?" is a framed one.
-- **Node fallback questions** (an assumptions node whose Evidence cannot support a stance): attach your proposed answer AND its Evidence — file path(s) or probe results.
+- **Grill intent questions** (goal, scope, threshold, success criteria — sharpening a dull requirement): frame the question with context — the current state or canon evidence — or attach your best-guess suggestion. "What's the performance target?" alone is a blank question; "Search scores every result while you type today — is under 100 ms the bar?" is a framed one. With `technical`, the context names the place in the code: "Scoring runs in `search.rs:calculate_score()` today — is sub-100ms the bar?"
+- **Node fallback questions** (an assumptions node whose Evidence cannot support a stance): attach your proposed answer AND its Evidence — the finding or probe result, said as **Presenting assumptions** describes.
 
 Either way the user only needs to agree or correct. Never hand the user a bare open question that evidence could have grounded first. (This is the same Evidence convention the assumptions list already uses, applied per question.)
 
@@ -1941,9 +1959,9 @@ Bad vs. good:
 ```
 User: "We should make it more modular"
 Bad:  "That sounds good. How would you like to proceed?"
-Good: "What would you split out? Are we talking separate crates,
-       feature flags, or a plugin interface? Each has very different
-       cost."
+Good: "What would you split out? A part that ships on its own,
+       a feature people can switch off, or a way for others to add
+       their own features? Each has very different cost."
 ```
 
 ```
@@ -1959,8 +1977,10 @@ User: "We need better error handling"
 Bad:  "Agreed, error handling is important."
 Good: "Which errors are causing problems now? Are users seeing
        crashes, silent failures, or unhelpful messages? Let's look
-       at the actual error paths."
+       at where each one happens."
 ```
+
+With `technical`, the options use the program's names: "Are we talking separate crates, feature flags, or a plugin interface?"
 
 ---
 
@@ -2176,7 +2196,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.66.0"
+  version: "v1.67.0"
   generatedBy: "Speclink"
 ---
 
@@ -2318,7 +2338,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.66.0"
+  version: "v1.67.0"
   generatedBy: "Speclink"
 ---
 
@@ -2525,7 +2545,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.66.0"
+  version: "v1.67.0"
   generatedBy: "Speclink"
 ---
 
@@ -2832,6 +2852,12 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    - Artifacts created/updated
    - Names changed: every requirement or scenario name this update changed, one per line as `<old name> → <new name>` — leave this item out when no name changed
    - Validation result
+   - **What changes after this update**: each behavior a user or caller will see that this update added, changed or dropped, one per line — compare the delta specs you wrote back with the text step 4 read before the update. With `plain`, one sentence per behavior, never only the requirement name; with `technical`, the requirement names may stand. The delta specs did not change (only the tasks or the design did) → say that this update changed no behavior; the other three items still follow.
+   - **Not doing**: the scope the change rules out, from the design's Non-Goals — the proposal's when there is no design. None listed → say that no exclusions are listed.
+   - **Open questions**: how many the design's Open Questions holds, each listed when there are three or fewer. None → say that there are no open questions.
+   - **Hands-on work**: what each unfinished `[M]` task in the task list asks a person to do. None → say that there is nothing to do by hand.
+
+   Take the last four items from the artifacts as step 6 read them back with `speclink artifact cat`. Report all four with either wording; only how you say them changes.
 
    Then state the suggestion from **Next steps** and STOP. NEVER invoke `speclink-apply` yourself — starting implementation is the user's call, and this workflow is over once the summary is out.
 
@@ -2874,7 +2900,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.66.0"
+  version: "v1.67.0"
   generatedBy: "Speclink"
 ---
 
@@ -3099,7 +3125,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.66.0"
+  version: "v1.67.0"
   generatedBy: "Speclink"
 ---
 
@@ -3545,6 +3571,12 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
     - The chosen schema — show `no-spec-change` as 「不改規格（no-spec-change）」
     - List of artifacts created
     - Validation result
+    - **What will change**: each behavior a user or caller will see differently, one per line, from every requirement the delta specs add, modify, remove or rename. With `plain`, one sentence per behavior, never only the requirement name; with `technical`, the requirement names and their specs may stand. Schema `no-spec-change` → say that the change alters no promised behavior; the other three items still follow.
+    - **Not doing**: the scope the change rules out, from the design's Non-Goals — the proposal's when there is no design. None listed → say that no exclusions are listed.
+    - **Open questions**: how many the design's Open Questions holds, each listed when there are three or fewer. None → say that there are no open questions.
+    - **Hands-on work**: what each `[M]` task in the task list asks a person to do. None → say that there is nothing to do by hand.
+
+    Take the last four items from the artifacts as step 9 read them back with `speclink artifact cat`, not from memory. Report all four with either wording; only how you say them changes. They add no question to the user.
 
     Inform the user that the change is ready and that running `speclink-apply <change-name>` when ready will start implementation.
 
@@ -3615,7 +3647,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.66.0"
+  version: "v1.67.0"
   generatedBy: "Speclink"
 ---
 
@@ -3761,7 +3793,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.66.0"
+  version: "v1.67.0"
   generatedBy: "Speclink"
 ---
 
@@ -4070,7 +4102,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.66.0"
+  version: "v1.67.0"
   generatedBy: "Speclink"
 ---
 
@@ -4166,7 +4198,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.66.0"
+  version: "v1.67.0"
   generatedBy: "Speclink"
 ---
 

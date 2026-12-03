@@ -177,6 +177,8 @@ Schema: spec-driven
 
 When the proposal is complete, the agent runs `analyze` and `validate` to check the documents.
 
+The last summary gives the documents and the check result. It also tells which behaviors the change will alter, what it does not do, how many questions are still open, and which work you must do by hand.
+
 If the requirement comes from a concluded discussion, use `/speclink-propose --from-discussion <slug>`. For the other outcomes of a discussion, see [Discussion outcomes](workflow.md#discussion-outcomes).
 
 <details>
@@ -312,6 +314,8 @@ Snapshot created for unarchive support.
 ```
 
 The archive step merges the delta specs into the specs and moves the change to `speclink/changes/archive/`. After that, `speclink list` shows `No active changes.` again, and `speclink/specs/csv-export/` exists. This folder is the result of the round.
+
+When the agent archives the change, its summary also lists the behaviors that are in the specs from now on, one requirement on each line. When the agent asks you to choose before the archive, each option tells what happens when you choose it, and one option is marked as recommended.
 
 In the desktop app, the Specs page lists the merged specs, one row for each capability. Click a row to open the detail page of that spec, with its requirements and scenarios.
 

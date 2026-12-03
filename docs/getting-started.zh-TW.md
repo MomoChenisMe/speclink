@@ -177,6 +177,8 @@ Schema: spec-driven
 
 提案完成後，Agent 會自己跑 `analyze` 與 `validate` 檢查文件。
 
+最後的摘要除了建立的文件與檢查結果，還會講這個變更會改變哪些行為、不做什麼、還有幾個沒決定的問題，以及哪些事要你親手做。
+
 如果需求來自一份已寫結論的討論，改用 `/speclink-propose --from-discussion <slug>`。其他討論結論的走法見[討論結論怎麼走](workflow.zh-TW.md#discussion-outcomes)。
 
 <details>
@@ -312,6 +314,8 @@ Snapshot created for unarchive support.
 ```
 
 封存會把 delta 規格合併進正式規格，並把變更移到 `speclink/changes/archive/`。之後 `speclink list` 回到 `No active changes.`，`speclink/specs/csv-export/` 出現。這就是這一輪的成果。
+
+透過 Agent 封存時，摘要還會列出從現在起是正式規格的行為，一條需求一行。封存前要你做選擇時，每個選項都附一句選了會怎樣，並標出建議的選項。
 
 在桌面 app 的「規格」頁可以看到合併後的正式規格，每項能力一列；點一列開啟它的詳情頁，看得到需求與情境。
 

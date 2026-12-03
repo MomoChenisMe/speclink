@@ -423,6 +423,12 @@ If no argument is provided, the workflow extracts requirements from conversation
     - The chosen schema — show `no-spec-change` as 「不改規格（no-spec-change）」
     - List of artifacts created
     - Validation result
+    - **What will change**: each behavior a user or caller will see differently, one per line, from every requirement the delta specs add, modify, remove or rename. With `plain`, one sentence per behavior, never only the requirement name; with `technical`, the requirement names and their specs may stand. Schema `no-spec-change` → say that the change alters no promised behavior; the other three items still follow.
+    - **Not doing**: the scope the change rules out, from the design's Non-Goals — the proposal's when there is no design. None listed → say that no exclusions are listed.
+    - **Open questions**: how many the design's Open Questions holds, each listed when there are three or fewer. None → say that there are no open questions.
+    - **Hands-on work**: what each `[M]` task in the task list asks a person to do. None → say that there is nothing to do by hand.
+
+    Take the last four items from the artifacts as step 9 read them back with `speclink artifact cat`, not from memory. Report all four with either wording; only how you say them changes. They add no question to the user.
 
     Inform the user that the change is ready and that running `/speclink:apply <change-name>` when ready will start implementation.
 

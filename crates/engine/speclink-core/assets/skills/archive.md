@@ -4,7 +4,7 @@ Archive a completed change.
 
 **Prerequisites**: This skill requires the `speclink` CLI. If any `speclink` command fails with "command not found" or similar, report the error and STOP.
 
-**Asking the user**: ask with the **AskUserQuestion tool**; when that tool is not available, ask the same question with the same options as plain text and wait for the user's response.
+**Asking the user**: ask with the **AskUserQuestion tool**; when that tool is not available, ask the same question with the same options, each with its consequence and the recommended one first, as plain text and wait for the user's response. Every choice this skill offers gives each option one sentence on what happens when it is chosen — whether the change is archived, which documents change, whether anything can still be done later — and marks one option as recommended, listed first. With `plain`, say the consequences without the program's inner names; a command the user runs later stays as it is.
 
 {{#SPEC_IN_CHECKOUT}}
 **Where to run it**: archiving runs in the **main checkout**. Inside a linked worktree on a `speclink/` branch the engine refuses the archive outright — the unarchive backup would land in the worktree's gitignored `.speclink/snapshots/` and vanish with the worktree, and deltas would merge onto the branch point's stale canon. If you are in a worktree, wrap it up with the `/speclink:worktree-merge` skill first, then archive from the main checkout.
@@ -35,7 +35,9 @@ Archive a completed change.
 
    **If any artifact with `required` true is not `done`:**
    - Display warning listing those incomplete artifacts
-   - Prompt user for confirmation to continue
+   - Prompt user for confirmation to continue, with these options:
+     - "Stop and finish them first (recommended)" — nothing is archived; finish the artifacts, then run this skill again.
+     - "Archive anyway" — the skill goes on to archive the change as it is, and the archive keeps those artifacts unfinished.
    - Proceed if user confirms
 
    An artifact with `required` false is optional in this workflow: when it is not `done`, give no warning and ask nothing about it. When no artifact in the output carries `required` (an older Server), treat every artifact as required.
@@ -46,7 +48,9 @@ Archive a completed change.
 
    **If incomplete tasks found** (`completedTasks` is less than `totalTasks`):
    - Display warning showing count of incomplete tasks
-   - Prompt user for confirmation to continue
+   - Prompt user for confirmation to continue, with these options:
+     - "Stop and finish them first (recommended)" — nothing is archived; finish the tasks, then run this skill again.
+     - "Archive anyway" — the archive stops on the unfinished tasks; it goes ahead only when the user also agrees to mark every task done, and the archive then shows them all as done.
    - Proceed if user confirms
 
    **If the change has no tasks** (`totalTasks` is 0): Proceed without task-related warning.
@@ -72,6 +76,11 @@ Archive a completed change.
    Also note every other entry of `changes` that lists `<name>` in its `archiveAfter` — even when none of the hints above applies: those changes archive after `<name>` and touch the same requirements. Once `<name>` is archived, the plan no longer names it, so the reminder after the archive is the last point where their rewrite gets named — keep the list for it. The note asks nothing now.
 
    Then use the **AskUserQuestion tool** to ask which way to go — archive `<name>` now anyway, or stop here and handle those first (plain text + wait if the tool is unavailable). This is a suggestion only. It does NOT block the archive and relies on no engine gate: if the user confirms, archive as usual. An empty `archiveAfter` and `blockedBy` with no conflict, a target missing from the plan, or a `plan` failure (a dependency cycle) → say nothing about ordering and continue. When the user stops instead, end the run without archiving.
+
+   Offer the two options in this order:
+
+   - "Stop here and handle those first (recommended)" — nothing is archived now; archive or fix the changes the hint names, then run this skill again.
+   - "Archive `<name>` now anyway" — `<name>` is archived now, ahead of the changes the hint names; where they touch the same requirements, those changes need a rewrite through `/speclink:ingest` before their own archive, and on a conflict the one archived second fails.
 
 4. **Assess delta spec completeness**
 
@@ -108,12 +117,12 @@ Archive a completed change.
    **If every delta is already complete final-state and no ADDED requirement pre-exists:** proceed directly to the archive (step 5) — no prompt needed.
 
    **Otherwise**, show a summary of what the engine would refuse, then use the **AskUserQuestion tool**:
-   - "Fix the delta then archive (recommended)": fix each delta with a write-back (see **Write-back** above the steps) —
+   - "Fix the delta then archive (recommended)" — the deltas are rewritten to hold the complete final text, then the archive runs; the canonical specs change only through the archive. To do it, fix each delta with a write-back (see **Write-back** above the steps) —
      - merge the omitted canonical content into each MODIFIED requirement so it reads as the complete final state, or declare the drop with `<!-- REMOVED-SCENARIO: … -->`
      - drop or retarget each pre-existing ADDED requirement (a requirement the canon already carries is changed via MODIFIED, not re-added)
      - do NOT edit the main specs — only the deltas change
-   - "Refresh from the codebase": run `/speclink:drift <name>` to see what moved, then `/speclink:ingest <name>` to update the delta — the route the refusal message itself points at
-   - "Cancel"
+   - "Refresh from the codebase" — nothing is archived now; the deltas are updated from what the code does today, and the user runs this skill again afterwards. Run `/speclink:drift <name>` to see what moved, then `/speclink:ingest <name>` to update the delta — the route the refusal message itself points at
+   - "Cancel" — nothing is archived, and no document changes.
 
    After fixing, show a brief diff summary of the deltas you wrote back, then continue.
 
@@ -184,6 +193,7 @@ Archive a completed change.
    - Archived name — the dated name `speclink archive` printed after `→`
    - Spec sync status (synced / sync skipped / no delta specs)
    - Note about any warnings (incomplete artifacts/tasks) — the incomplete artifacts are the required ones that are not `done`
+   - **Now in the specs**: the behaviors that are canonical from now on, grouped by spec, one requirement per line, each marked added, modified, removed or renamed. Take them from the deltas step 4 read with `speclink artifact cat` before the archive, and do not scan the specs again after the archive. With `plain`, one sentence per behavior; with `technical`, the requirement names may stand. No delta specs → say that this archive changed no canonical spec. The user skipped the spec sync → say that the specs were not updated, and list no behavior. Report it with either wording; only how you say it changes.
 
 **Output On Success**
 
@@ -197,6 +207,8 @@ Archive a completed change.
 **Archived to:** {{SPEC_DIR}}changes/archive/YYYY-MM-DD-<name>/
 {{/SPEC_IN_CHECKOUT}}
 **Specs:** ✓ Synced to main specs
+**Now in the specs:**
+- <capability>: <requirement> (added | modified | removed | renamed)
 
 All required artifacts complete. All tasks complete.
 ```
@@ -213,6 +225,7 @@ All required artifacts complete. All tasks complete.
 **Archived to:** {{SPEC_DIR}}changes/archive/YYYY-MM-DD-<name>/
 {{/SPEC_IN_CHECKOUT}}
 **Specs:** No delta specs
+**Now in the specs:** This archive changed no canonical spec.
 
 All required artifacts complete. All tasks complete.
 ```
@@ -229,6 +242,7 @@ All required artifacts complete. All tasks complete.
 **Archived to:** {{SPEC_DIR}}changes/archive/YYYY-MM-DD-<name>/
 {{/SPEC_IN_CHECKOUT}}
 **Specs:** Sync skipped (user chose to skip)
+**Now in the specs:** Not updated — the spec sync was skipped.
 
 **Warnings:**
 - Archived with 2 incomplete required artifacts

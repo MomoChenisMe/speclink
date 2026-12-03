@@ -589,3 +589,345 @@ fn the_wording_paragraph_states_its_seven_points_in_order() {
     ];
     assert_eq!(out_of_order(wording, &points), None, "{wording}");
 }
+
+// --- what the skills say to the user: the examples follow the conversation wording ---
+
+use super::render_golden::{read_generated, section_between, skill_for_both_tools, workspace_for};
+use speclink_core::skills::Tool;
+
+/// Spellings that only the program knows, found in a piece of conversation: a file path,
+/// a file extension, a function call or a path into a module.
+fn internal_names(text: &str) -> Vec<String> {
+    [
+        r"[\w.-]+/[\w./-]+",
+        r"\w\.(?:rs|ts|tsx|js|jsx|svelte|vue|py|go|md|json|ya?ml|toml|css|html)\b",
+        r"\w+\(\)|\w+::\w+",
+    ]
+    .iter()
+    .flat_map(|pattern| Regex::new(pattern).unwrap().find_iter(text).map(|hit| hit.as_str().to_string()).collect::<Vec<_>>())
+    .collect()
+}
+
+#[test]
+fn internal_names_finds_paths_extensions_and_calls() {
+    assert_eq!(internal_names("existing search commands are in `src-tauri/src/commands/search.rs`").len(), 2);
+    assert_eq!(internal_names("current search scoring is in `search.rs:calculate_score()`"), vec!["h.rs", "calculate_score()"]);
+    assert_eq!(internal_names("`skills::registry` lists them"), vec!["skills::registry"]);
+    assert!(internal_names("today the back end scores the results — is under 100 ms the bar?").is_empty());
+}
+
+/// discuss-skill「對話範例依對話用語示範」×「假設清單的範例是白話」: three assumptions,
+/// each with its approach, Evidence and If wrong, none naming the code; a sentence after
+/// the example says how `technical` names the file path.
+#[test]
+fn discuss_assumptions_example_is_plain_with_a_technical_note() {
+    for (rel, content) in skill_for_both_tools("discuss-assumptions-plain", "discuss") {
+        let section = section_between(&rel, &content, "#### Presenting assumptions", "**Canon triage**");
+        let example = section_between(&rel, section, "### My assumptions", "```");
+        for n in 1..=3 {
+            assert!(example.contains(&format!("\n{n}. **")), "{rel}: assumption {n} with its approach\n{example}");
+        }
+        assert_eq!(example.matches("\n   Evidence: ").count(), 3, "{rel}: three Evidence lines\n{example}");
+        assert_eq!(example.matches("\n   If wrong: ").count(), 3, "{rel}: three If wrong lines\n{example}");
+        assert_eq!(internal_names(example), Vec::<String>::new(), "{rel}: the plain example names no code\n{example}");
+        let after = section_between(&rel, &content, example, "**Canon triage**");
+        assert!(
+            after.contains("With `technical`, the same Evidence names the file path instead"),
+            "{rel}: the technical note follows the example\n{after}"
+        );
+    }
+}
+
+/// discuss-skill「對話範例依對話用語示範」×「依據的定義不再限定檔案路徑」.
+#[test]
+fn discuss_evidence_is_the_finding_and_the_location_goes_into_the_record() {
+    for (rel, content) in skill_for_both_tools("discuss-evidence-finding", "discuss") {
+        let section = section_between(&rel, &content, "#### Presenting assumptions", "### My assumptions");
+        for needle in [
+            "2. **Evidence**: the finding that led you to this assumption",
+            "with `plain`, how the product works today",
+            "with `technical`, the file path(s)",
+            "Write the three labels in the language of the conversation",
+            "write the exact location — file path, function name — into the round you record (Step 6)",
+            "say it in the conversation only when the user asks where",
+        ] {
+            assert!(section.contains(needle), "{rel}: missing {needle:?}\n{section}");
+        }
+        assert!(!section.contains("**Evidence**: file path(s)"), "{rel}: Evidence is no longer only a file path");
+    }
+}
+
+/// discuss-skill「對話範例依對話用語示範」×「提問與追問的範例是白話」: the framed question
+/// and the three bad/good pairs name no code; a technical note follows each class.
+#[test]
+fn discuss_question_examples_are_plain_with_technical_notes() {
+    for (rel, content) in skill_for_both_tools("discuss-questions-plain", "discuss") {
+        let how = section_between(&rel, &content, "## How to discuss", "## Step 5");
+        let framed = section_between(&rel, how, "alone is a blank question; ", " is a framed one.");
+        assert_eq!(internal_names(framed), Vec::<String>::new(), "{rel}: the framed question names no code: {framed}");
+        let framed_line = section_between(&rel, how, " is a framed one.", "\n");
+        assert!(
+            framed_line.contains("With `technical`, the context names the place in the code"),
+            "{rel}: the technical note follows the framed question: {framed_line}"
+        );
+        let pairs = section_between(&rel, how, "Bad vs. good:", "With `technical`, the options use the program's names");
+        assert_eq!(pairs.matches("Good: ").count(), 3, "{rel}: three bad/good pairs\n{pairs}");
+        assert_eq!(internal_names(pairs), Vec::<String>::new(), "{rel}: the pairs name no code\n{pairs}");
+        for word in ["crates", "feature flags", "plugin interface", "error paths"] {
+            assert!(!pairs.contains(word), "{rel}: the follow-up options use what the user sees, not {word:?}");
+        }
+    }
+}
+
+/// discuss-skill「白話時介面深度檢查只回報結論」: triggers and four questions stay; the
+/// answers go into the record; `plain` says only the outcome, `technical` lists them; a
+/// copy-or-styling topic still skips the whole check.
+#[test]
+fn discuss_interface_depth_check_reports_only_the_outcome_in_plain() {
+    for (rel, content) in skill_for_both_tools("discuss-depth-plain", "discuss") {
+        let step = section_between(&rel, &content, "### Step 4: Interface depth check", "## How to discuss");
+        for needle in [
+            "A **new module**",
+            "A **new IPC command**",
+            "A **cross-layer Rust ↔ Tauri ↔ Svelte flow**",
+            "A **new storage abstraction**",
+            "1. **Seam location**",
+            "2. **Adapter count**",
+            "3. **Depth**",
+            "4. **Deletion test**",
+            "If none of those conditions apply, **skip this check**.",
+            "Topics that only change static UI copy, visual styling, documentation wording",
+            "The check runs the same whichever wording is in effect",
+            "Write the four answers, with their exact names, into the record",
+            "With `plain`, say only the outcome in the conversation: whether a new part appears, what it is responsible for, and what goes wrong without it",
+            "do not read the four questions or the module names out",
+            "With `technical`, surface the four answers in the conclusion or the assumptions list",
+        ] {
+            assert!(step.contains(needle), "{rel}: missing {needle:?}\n{step}");
+        }
+    }
+}
+
+/// The record templates of discuss Steps 5, 6 and 8, word for word.
+const DISCUSS_RECORD_TEMPLATES: [&str; 4] = [
+    "speclink discuss new \"<topic>\" --slug <english-kebab-slug>\n",
+    "speclink discuss context <slug> --stdin <<'CTX_EOF'
+What prompted this discussion, whether a grill stage (Step 3) was needed and why,
+and the related changes/specs the scout (Step 2) surfaced, its in-flight delta hits
+written as <name>: <capability>, comma-separated.
+Prior discussions: <slug list>
+CTX_EOF
+",
+    "speclink discuss add-round <slug> --mode assumptions --stdin <<'ROUND_EOF'
+**Focus**: the one question this round examined
+**Position**: one-sentence verdict of the direction taken, expanded as bullets:
+- one point per line — the decision detail and the evidence (files, probe results) behind it
+- keep bulleting until the position is fully stated; never fold it back into one long line
+**Ruled out**: options eliminated this round — each with the reason it lost
+**Open**: questions still unresolved, for the next round to pick up
+ROUND_EOF
+",
+    "speclink discuss conclude <slug> --stdin <<'CONCLUSION_EOF'
+**Decision**: ... (a one-sentence verdict; beyond one sentence, bullet it)
+- ... (one settled point per line — keep every detail, never trim)
+- **cut N `change-name`**: ... (one bullet per cut when several changes spin out)
+  - ... (that cut's details, one item each)
+**Rationale**: ... (the key trade-off that drove it — a single paragraph)
+**Rejected alternatives**:
+- ... — ... (option — why it lost, one per line)
+**Deferred**: none (or `- question — why not now`, one per line)
+**Capture to**: proposal | design | spec | tasks | LANGUAGE.md
+**Next**: /speclink:propose --from-discussion <slug>
+CONCLUSION_EOF
+",
+];
+
+/// discuss-skill「對話範例依對話用語示範」×「記錄格式的範例不變」.
+#[test]
+fn discuss_record_templates_are_unchanged() {
+    for (rel, content) in skill_for_both_tools("discuss-templates", "discuss") {
+        let content = content.replace("\r\n", "\n");
+        // The conclude template's hand-off names the propose skill the way each tool spells it.
+        let propose = if rel.starts_with(".claude/") { "/speclink-propose" } else { "$speclink-propose" };
+        for template in DISCUSS_RECORD_TEMPLATES {
+            let template = template.replace("/speclink:propose", propose);
+            assert!(content.contains(&template), "{rel}: the template changed:\n{template}");
+        }
+    }
+}
+
+/// discuss-skill「對話範例依對話用語示範」× Example「範例與設定無關」: the sections that
+/// hold the three example classes match the source word for word under every row.
+#[test]
+fn discuss_examples_do_not_follow_locale_or_conversation() {
+    const REL: &str = ".claude/skills/speclink-discuss/SKILL.md";
+    let source = include_str!("../../assets/skills/discuss.md").replace("\r\n", "\n");
+    let regions = [("#### Presenting assumptions", "**Canon triage**"), ("## How to discuss", "## Step 5")];
+    for (tag, config) in [
+        ("tw-plain", "locale: tw\nconversation: plain\n"),
+        ("ja-technical", "locale: ja\nconversation: technical\n"),
+        ("en-unset", "locale: en\n"),
+        ("unset-unset", "schema: spec-driven\n"),
+    ] {
+        let root = workspace_for(&format!("discuss-examples-{tag}"), Tool::Claude, Some(config));
+        let content = read_generated(&root.dir, REL).replace("\r\n", "\n");
+        for (start, end) in regions {
+            assert_eq!(
+                section_between(REL, &content, start, end),
+                section_between("discuss.md", &source, start, end),
+                "{tag}: the {start:?} section must match the source"
+            );
+        }
+    }
+}
+
+/// The four items that propose and ingest add to their closing summary, each with its
+/// source and what to say when it is empty, reported under either wording.
+const SUMMARY_ITEMS_SHARED: [&str; 9] = [
+    "- **Not doing**: the scope the change rules out, from the design's Non-Goals — the proposal's when there is no design.",
+    "None listed → say that no exclusions are listed.",
+    "- **Open questions**: how many the design's Open Questions holds, each listed when there are three or fewer.",
+    "None → say that there are no open questions.",
+    "None → say that there is nothing to do by hand.",
+    "With `plain`, one sentence per behavior, never only the requirement name",
+    "the other three items still follow",
+    "Report all four with either wording; only how you say them changes.",
+    "speclink artifact cat",
+];
+
+/// propose-skill「收尾摘要回報變更內容」: the summary keeps its four items and adds four,
+/// each with its source and its empty case; no-spec-change says no promised behavior
+/// changes; the workflow still ends without asking or starting apply.
+#[test]
+fn propose_summary_reports_what_the_change_does() {
+    for (rel, content) in skill_for_both_tools("propose-summary", "propose") {
+        let step = section_between(&rel, &content, "12. **End the workflow**", "## Rationalization Table");
+        let items = [
+            "- Change name and location",
+            "- The chosen schema",
+            "- List of artifacts created",
+            "- Validation result",
+            "- **What will change**:",
+            "- **Not doing**:",
+            "- **Open questions**:",
+            "- **Hands-on work**:",
+        ];
+        assert_eq!(out_of_order(step, &items), None, "{rel}: the eight summary items in order\n{step}");
+        for needle in SUMMARY_ITEMS_SHARED.iter().chain(&[
+            "from every requirement the delta specs add, modify, remove or rename",
+            "with `technical`, the requirement names and their specs may stand",
+            "Schema `no-spec-change` → say that the change alters no promised behavior",
+            "- **Hands-on work**: what each `[M]` task in the task list asks a person to do.",
+            "as step 9 read them back",
+            "not from memory",
+            "They add no question to the user.",
+            "The propose workflow ENDS here.",
+            "to ask whether to apply",
+        ]) {
+            assert!(step.contains(needle), "{rel}: missing {needle:?}\n{step}");
+        }
+    }
+}
+
+/// ingest-skill「收尾摘要回報本次更新的內容」: the summary keeps its five items and adds
+/// four about this update; an update that left the delta specs alone says so; the step
+/// still ends with the suggestion and stops without apply.
+#[test]
+fn ingest_summary_reports_what_this_update_changed() {
+    for (rel, content) in skill_for_both_tools("ingest-summary", "ingest") {
+        let step = section_between(&rel, &content, "11. **Summary and next steps**", "## Rationalization Table");
+        let items = [
+            "- Source used:",
+            "- Change name and location",
+            "- Artifacts created/updated",
+            "- Names changed:",
+            "- Validation result",
+            "- **What changes after this update**:",
+            "- **Not doing**:",
+            "- **Open questions**:",
+            "- **Hands-on work**:",
+        ];
+        assert_eq!(out_of_order(step, &items), None, "{rel}: the nine summary items in order\n{step}");
+        for needle in SUMMARY_ITEMS_SHARED.iter().chain(&[
+            "compare the delta specs you wrote back with the text step 4 read before the update",
+            "with `technical`, the requirement names may stand",
+            "The delta specs did not change (only the tasks or the design did) → say that this update changed no behavior",
+            "- **Hands-on work**: what each unfinished `[M]` task in the task list asks a person to do.",
+            "as step 6 read them back",
+            "Then state the suggestion from **Next steps** and STOP.",
+            "starting implementation is the user's call",
+        ]) {
+            assert!(step.contains(needle), "{rel}: missing {needle:?}\n{step}");
+        }
+    }
+}
+
+/// archive-skill「收尾摘要列出成為正式規格的行為」: the summary step says what is canonical
+/// from now on, from the deltas read before the archive; the three success templates
+/// carry the item, the failure template does not.
+#[test]
+fn archive_summary_lists_the_behavior_that_became_canonical() {
+    for (rel, content) in skill_for_both_tools("archive-summary", "archive") {
+        let step = section_between(&rel, &content, "6. **Display summary**", "**Output On Success**");
+        for needle in [
+            "- **Now in the specs**: the behaviors that are canonical from now on, grouped by spec, one requirement per line, each marked added, modified, removed or renamed.",
+            "Take them from the deltas step 4 read with `speclink artifact cat` before the archive",
+            "do not scan the specs again after the archive",
+            "With `plain`, one sentence per behavior; with `technical`, the requirement names may stand.",
+            "No delta specs → say that this archive changed no canonical spec.",
+            "The user skipped the spec sync → say that the specs were not updated, and list no behavior.",
+            "Report it with either wording",
+        ] {
+            assert!(step.contains(needle), "{rel}: missing {needle:?}\n{step}");
+        }
+        let templates = [
+            ("**Output On Success**", "**Output On Success (No Delta Specs)**", "**Now in the specs:**\n- <capability>: <requirement> (added | modified | removed | renamed)"),
+            ("**Output On Success (No Delta Specs)**", "**Output On Success With Warnings**", "**Now in the specs:** This archive changed no canonical spec."),
+            ("**Output On Success With Warnings**", "**Output On Error (Archive Exists)**", "**Now in the specs:** Not updated — the spec sync was skipped."),
+        ];
+        for (start, end, line) in templates {
+            let template = section_between(&rel, &content, start, end);
+            assert!(template.contains(line), "{rel}: {start} lacks {line:?}\n{template}");
+        }
+        let failure = section_between(&rel, &content, "**Output On Error (Archive Exists)**", "**Guardrails**");
+        assert!(!failure.contains("Now in the specs"), "{rel}: the failure template lists no canonical behavior");
+    }
+}
+
+/// The options of one archive ask, as (label, consequence) — one `- "label" — consequence`
+/// line each — beside how many option lines the block holds.
+fn archive_options(block: &str) -> (Vec<(String, String)>, usize) {
+    let with_consequence = Regex::new(r#"(?m)^\s*- "([^"]+)" — (\S.*)$"#).unwrap();
+    let options = with_consequence.captures_iter(block).map(|c| (c[1].to_string(), c[2].to_string())).collect();
+    (options, Regex::new(r#"(?m)^\s*- ""#).unwrap().find_iter(block).count())
+}
+
+/// archive-skill「詢問的選項附後果與建議」: the four asks give every option a consequence
+/// and put the one recommended option first; the option counts and the steps after the
+/// answer stay; a plain-text ask carries the same.
+#[test]
+fn archive_asks_give_consequences_and_one_recommendation() {
+    for (rel, content) in skill_for_both_tools("archive-asks", "archive") {
+        let asks = [
+            ("2. **Check artifact completion status**", "3. **Check task completion status**", "Stop and finish them first", 2, "- Proceed if user confirms"),
+            ("3. **Check task completion status**", "3b. **Plan order hint**", "Stop and finish them first", 2, "- Proceed if user confirms"),
+            ("3b. **Plan order hint**", "4. **Assess delta spec completeness**", "Stop here and handle those first", 2, "When the user stops instead, end the run without archiving."),
+            ("4. **Assess delta spec completeness**", "5. **Perform the archive**", "Fix the delta then archive", 3, "After fixing, show a brief diff summary of the deltas you wrote back, then continue."),
+        ];
+        for (start, end, recommended, count, after) in asks {
+            let block = section_between(&rel, &content, start, end);
+            let (options, lines) = archive_options(block);
+            assert_eq!(options.len(), lines, "{rel}: every option of {start} carries a consequence\n{block}");
+            assert_eq!(options.len(), count, "{rel}: {start} keeps {count} options\n{block}");
+            assert_eq!(options[0].0, format!("{recommended} (recommended)"), "{rel}: {start} puts the recommendation first");
+            assert_eq!(options.iter().filter(|(label, _)| label.contains("recommended")).count(), 1, "{rel}: {start} recommends one option");
+            assert!(block.contains(after), "{rel}: {start} keeps its next step {after:?}");
+        }
+        for needle in [
+            "Every choice this skill offers gives each option one sentence on what happens when it is chosen",
+            "ask the same question with the same options, each with its consequence and the recommended one first, as plain text and wait for the user's response",
+        ] {
+            assert!(content.contains(needle), "{rel}: missing {needle:?}");
+        }
+    }
+}

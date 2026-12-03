@@ -107,6 +107,8 @@ Talk through a decision round by round, and keep a conclusion with its sources.
 - **Next**: See [Discussion outcomes](#discussion-outcomes).
 - **If something goes wrong**: If a discussion has content, write a conclusion and archive it. Use `speclink discuss discard` only when the discussion has no content yet.
 
+**How the skill states assumptions and questions**: Each assumption has three parts: the approach, the evidence, and the result if the guess is wrong. With the `plain` wording (the default), the evidence tells how the product works today, without file paths or function names. With `technical`, the evidence gives the file path. With either wording, the skill writes the exact location into the discussion record, and it says the location in the conversation only when you ask where. When a topic adds a new part to the program, the skill still checks where the part goes and whether it only passes calls through, and it writes the answers into the record. With `plain`, the conversation gives only the result: whether a new part appears, what it does, and what goes wrong without it. To change the wording, see [How the skills talk to you](configuration.md#conversation).
+
 On the board in the desktop app, click a discussion to open its detail page. The document tree on the left lists the Conclusion, Rounds, Context, and Promoted changes documents. An old discussion without sections shows one Record document.
 
 ![The detail page of a discussion, with the document tree and the conclusion](assets/screenshots/en/desktop-discussion.png)
@@ -135,6 +137,15 @@ Create a change that is ready for the work.
 - **Done**: `speclink status --change <name>` shows that the documents for the work are complete, and `validate` passes.
 - **Next**: You decide when to `apply`.
 - **If something goes wrong**: If the requirement is not clear, go back to `discuss`.
+
+**What the summary reports**: The closing summary gives the change name and location, the workflow schema, the documents that it created, and the check result. It also gives four more items:
+
+- What will change: each difference that a user or a caller will see, one on each line. For a change that does not change the specs, the summary says that no promised behavior changes.
+- What the change does not do: the Non-Goals of the design, or of the proposal when there is no design.
+- Open questions: how many the design lists, and each question when there are three or fewer.
+- Work for you to do by hand: what each task with `[M]` asks you to do.
+
+The skill takes these items from the documents that it wrote. When an item is empty, the summary says so and does not leave it out. Both `plain` and `technical` give the four items; only the wording changes.
 
 **How to write specs**: When propose and ingest write specs, the instructions from `speclink instructions specs` give four writing rules:
 
@@ -182,6 +193,8 @@ Merge a new requirement, a plan, or a discussion conclusion into an existing cha
 - **Done**: The new context is in all affected documents, no done task changed, and `analyze` and `validate` pass. If you used `link`, the discussion is sealed.
 - **Next**: Go back to `apply`.
 - **If something goes wrong**: Do not seal first and add the content later. A seal means that the content is already in the documents. If the argument has a typing error, the skill tells you that it is not an active change and that no plan file has that name. The message also tells you to give only the change name and to put the details in the conversation. Then the skill stops and changes no document.
+
+**What the summary reports**: The closing summary gives the same four items as propose. The first item tells only the behavior that this update added, changed, or removed. When the update changed only the tasks or the design and the delta specs stay the same, the summary says that this update changed no behavior. The work for you to do by hand lists only the `[M]` tasks that are not done.
 
 ### <a id="drift"></a>drift: check for drift
 
@@ -284,6 +297,11 @@ Merge the delta specs into the specs, and move the done change into the archive.
   - Do not use `--no-validate` or `--mark-tasks-complete` to skip work that is not done.
   - The plan is out of date: go back to `drift` or `ingest`. Do not force the archive.
   - A stale stamp or an open ticket stops the archive: see [Rules for both quality stations](#quality-rules).
+
+**Options and summary**:
+
+- When the skill asks you to choose (required documents are not complete, tasks are not done, the archive order hint, the delta specs are not complete), each option has one sentence about what happens when you choose it, and the recommended option comes first. For example, if tasks are not done and you choose to archive anyway, the archive stops first. It continues only when you also agree to mark all tasks done.
+- The summary after a successful archive has one more item: the behaviors that are in the specs from now on. It groups them by spec, gives one requirement on each line, and marks each one as added, modified, removed, or renamed. When there are no delta specs, it says that this archive changed no spec. When you skip the spec sync, it says that the specs were not updated.
 
 The desktop app shows archived changes and archived discussions on the Archived page, in two tabs.
 
