@@ -345,7 +345,7 @@ fn render_with(
         O::VerifyStamp(o) => station::action(&VERIFY, StationAction::Stamp, &o.change, options),
         O::VerifyDiscard(o) => station::action(&VERIFY, StationAction::Discard, &o.change, options),
         O::WorkflowConfigShow(o) => match verb.spec() {
-            SpecVerb::WorkflowConfig(a) => workflow_config::read(&a.command, o, options),
+            SpecVerb::WorkflowConfig(a) => workflow_config::show_or_conversation(&a.command, o, options),
             _ => workflow_config::show(o, options),
         },
         O::WorkflowConfigEdit(o) => match verb.spec() {

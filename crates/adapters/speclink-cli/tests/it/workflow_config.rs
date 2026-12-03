@@ -1490,9 +1490,11 @@ fn conversation_resolves_through_the_three_layers() {
 fn conversation_prints_one_bare_line_with_or_without_color() {
     // Spec scenario「人眼輸出一行有效值」。
     let p = conversation_project("conv-human", "conversation: technical\n");
+    // stdout is a pipe here, so color is off unless forced: CLICOLOR_FORCE turns it on for the
+    // first run, and the line must still carry no escape codes.
     for args in [&["workflow-config", "conversation"][..], &["workflow-config", "conversation", "--no-color"]] {
         let mut cmd = p.cmd(args);
-        cmd.env_remove("NO_COLOR");
+        cmd.env_remove("NO_COLOR").env("CLICOLOR_FORCE", "1");
         let out = cmd.output().expect("run speclink binary");
         assert!(out.status.success(), "{args:?}: {}", stderr_of(&out));
         assert_eq!(stdout_of(&out), "technical\n", "{args:?}");
@@ -1641,19 +1643,54 @@ fn show_does_not_apply_the_conversation_env_override() {
 }
 
 #[test]
-fn an_out_of_set_conversation_blocks_other_writes_until_it_is_set() {
-    // Sharp-edges 稽核：讀取寬鬆（手改的 casual 讀成 plain），寫入嚴格——改別的鍵時整份
-    // 文件照樣檢查，錯誤點名 conversation；一行 set conversation 就修好（和 locale 相同）。
-    let p = conversation_project("conv-blocked", "conversation: casual\n");
+fn an_out_of_set_value_of_another_key_does_not_block_a_write() {
+    // Spec scenario「其他政策鍵的值域外現值不擋寫入」：讀取寬鬆（手改的值讀成未設定），
+    // 寫入只檢查這次指定的鍵——別的鍵的值不檢查，也不動。
+    let p = conversation_project("conv-kept", "locale: 繁體中文\nconversation: casual\n");
     let out = p.run(&["workflow-config", "set", "tdd", "true"]);
-    assert!(!out.status.success());
-    assert_eq!(stderr_of(&out), "Error: Value for 'conversation' must be one of plain, technical (got 'casual')\n");
-    assert_eq!(p.config_text(), "schema: spec-driven\nconversation: casual\n", "nothing lands");
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    // The new key goes in as its own block under schema; the two lines stay as they are.
+    assert_eq!(p.config_text(), "schema: spec-driven\n\ntdd: true\n\nlocale: 繁體中文\nconversation: casual\n");
+}
 
-    let out = p.run(&["workflow-config", "set", "conversation", "plain"]);
-    assert!(out.status.success(), "{}", stderr_of(&out));
+#[test]
+fn a_value_with_control_characters_of_another_key_does_not_block_a_write() {
+    // 同一個情境在值帶控制字元時：`|` 區塊的值尾巴帶換行，改別的鍵照樣成功，值讀回來不變。
+    let p = conversation_project("conv-kept-block", "conversation: |\n  casual\n");
     let out = p.run(&["workflow-config", "set", "tdd", "true"]);
     assert!(out.status.success(), "{}", stderr_of(&out));
+    let shown = json_of(&p.run(&["workflow-config", "show", "--json"]));
+    assert_eq!((shown["tdd"].clone(), shown["conversation"].clone()), (serde_json::json!(true), serde_json::json!("casual\n")));
+}
+
+#[test]
+fn an_out_of_set_value_cannot_be_written_again_through_set() {
+    // Spec scenario「值域外的現值不能經 set 再寫入」：打的值一律檢查，和檔案的現值相同也一樣。
+    let doc = "schema: spec-driven\nlocale: 繁體中文\nconversation: casual\n";
+    let p = conversation_project("conv-not-again", "locale: 繁體中文\nconversation: casual\n");
+    for (key, value, message) in [
+        ("conversation", "casual", "Error: Value for 'conversation' must be one of plain, technical (got 'casual')\n"),
+        ("locale", "繁體中文", "Error: Value for 'locale' must be one of tw, ja, en (got '繁體中文')\n"),
+    ] {
+        let out = p.run(&["workflow-config", "set", key, value]);
+        assert!(!out.status.success(), "{key}");
+        assert_eq!(stderr_of(&out), message);
+        assert_eq!(p.config_text(), doc, "nothing lands");
+    }
+}
+
+#[test]
+fn remote_set_keeps_an_out_of_set_value_of_another_key() {
+    // 同一條規則在 remote 模式：用戶端以 server 的文件為現值規劃，送出的內容保留那個值。
+    let mock = mock_server(vec![
+        ("GET", "/config", 200, config_response_of("schema: spec-driven\nconversation: casual\n")),
+        ("PUT", "/config", 200, r#"{"revision":8}"#.into()),
+    ]);
+    let p = RemoteProject::new("conv-remote-kept", &mock.base);
+    let out = p.run(&["workflow-config", "set", "tdd", "true"]);
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    let body: serde_json::Value = serde_json::from_str(&mock.find("PUT", "/config").body).expect("PUT body is JSON");
+    assert_eq!(body["content"], "schema: spec-driven\n\ntdd: true\n\nconversation: casual\n");
 }
 
 /// Every file under `dir` with its bytes, sorted by path.
@@ -1853,12 +1890,7 @@ impl Drop for RemoteProject {
 
 /// `GET /config` body carrying the fs fixture document at revision 7.
 fn config_response() -> String {
-    serde_json::json!({
-        "schema": "spec-driven",
-        "content": WF_YAML,
-        "revision": 7,
-    })
-    .to_string()
+    config_response_of(WF_YAML)
 }
 
 #[test]
@@ -2121,10 +2153,13 @@ fn remote_conversation_offline_or_unauthenticated_fails_without_printing_a_value
     let mock = mock_server(vec![("GET", "/config", 401, UNAUTHENTICATED.into())]);
     let dead_key = RemoteProject::new("conv-401", &mock.base);
     let offline = offline_remote("conv-offline");
-    for p in [&dead_key, &offline] {
+    // Each failure names its cause: the refused key by its HTTP status, the dead server as
+    // a connection failure (the wording of remote_offline_fails_semantically_without_queueing).
+    for (p, causes) in [(&dead_key, &["HTTP 401"][..]), (&offline, &["unreachable", "connection"])] {
         let out = p.run(&["workflow-config", "conversation"]);
         assert!(!out.status.success(), "must exit non-zero");
-        assert!(!stderr_of(&out).trim().is_empty(), "a semantic message on stderr");
+        let err = stderr_of(&out);
+        assert!(causes.iter().any(|cause| err.contains(cause)), "stderr names the cause {causes:?}: {err}");
         assert_eq!(stdout_of(&out), "", "no plain stands in for the server's value");
     }
 }

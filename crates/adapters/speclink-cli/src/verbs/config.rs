@@ -189,7 +189,7 @@ fn workflow_config_fs((a, cmd): (WorkflowConfigArgs, Command)) -> Result<()> {
     let (ws, store) = open_project()?;
     let Command::WorkflowConfigEdit { edit, dry_run } = cmd else {
         let shown: WorkflowConfigShowOutcome = run(&store, Some(&ws), cmd)?;
-        emit(render::read(&a.command, &shown, render_options(a.json())));
+        emit(render::show_or_conversation(&a.command, &shown, render_options(a.json())));
         return Ok(());
     };
     // worktree 的寫入牽動技能足跡，故三步有序：先擋、再寫、後同步。擋下時整體
@@ -303,7 +303,7 @@ fn remote_workflow_config(ctx: &RemoteCtx, (a, cmd): (WorkflowConfigArgs, Comman
             current.content.as_deref(),
             &speclink_host::policy::process_env_overrides(),
         )?;
-        emit(render::read(&a.command, &shown, render_options(a.json())));
+        emit(render::show_or_conversation(&a.command, &shown, render_options(a.json())));
         return Ok(());
     };
     let user_dir = speclink_host::context::global_config_dir();

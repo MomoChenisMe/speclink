@@ -20,7 +20,7 @@ CLI SHALL 提供 speclink workflow-config conversation（旗標 --json 與 --no-
 
 - 本機模式讀 speclink/config.yaml，環境變數取自執行 CLI 的程序。
 - remote 模式 SHALL 經既有連線讀取 server 端 config 文件，再套用執行 CLI 那台電腦的 SPECLINK_CONVERSATION；連線離線或認證失效時 SHALL 以非零 exit code 失敗並輸出語義化訊息，SHALL NOT 以內建預設代替。這個動詞不寫入，所以沒有 revision 衝突的情況。
-- SDK 的 dispatch SHALL 接受 ['workflow-config', 'conversation']，解析出的物件與 CLI 帶 --json 的輸出相等；環境變數取自宿主的程序。
+- SDK 的 dispatch SHALL 接受 ['workflow-config', 'conversation']，解析出的物件與 CLI 帶 --json 的輸出相等；createEngine 的 dispatch SHALL 套用 Node 程序的 SPECLINK_CONVERSATION，宿主套件（createHost）的 dispatch SHALL NOT 讀取環境變數。
 
 這個動詞 SHALL 沿用讀流程設定的引擎命令：宿主的 beforeCommand 掛鉤收到的 `command` SHALL 是 workflow-config-show，`commandNames` SHALL NOT 因本動詞新增名稱，HTTP 入口 SHALL NOT 新增路由。beforeCommand 掛鉤的 `read` SHALL 接受這個動詞（它不寫入任何文件）。
 
@@ -180,9 +180,9 @@ speclink/config.yaml 檔案存在但無法解析（YAML 語法錯誤或型別不
 - **THEN** exit code 為 0，stdout 是 plain，stderr 無任何警告
 
 ### Requirement: workflow-config set 政策欄位寫入
-<!-- BEFORE: key 只收 locale、spec_locale、tdd、audit、worktree 五個；help 與未知 key 的錯誤訊息列五個鍵 -->
+<!-- BEFORE: key 只收 locale、spec_locale、tdd、audit、worktree 五個；help 與未知 key 的錯誤訊息列五個鍵；值域檢查涵蓋整份檔案，其他政策鍵的值域外現值會擋住本次寫入 -->
 
-CLI SHALL 提供 speclink workflow-config set <key> <value>（旗標 --dry-run 與 --no-color，無 stdin），寫入政策欄位：key SHALL 限 locale、spec_locale、tdd、audit、worktree、conversation 六者，其他 key SHALL 以非零 exit code 拒絕且無檔案效果；tdd、audit 與 worktree 的 value SHALL 僅接受 true 或 false，其他值 SHALL 以非零 exit code 拒絕。locale 的 value SHALL 僅接受語系代碼 tw、ja、en，spec_locale 的 value SHALL 僅接受 tw、ja、en、auto；conversation 的 value SHALL 僅接受 plain、technical；比對 SHALL 大小寫敏感（TW、Auto、Plain 均非法）；空字串（移除鍵、回到未設定＝預設）SHALL 仍合法；其他值——含顯示名稱字串（如「繁體中文」）——SHALL 以非零 exit code 拒絕，stderr SHALL 指出欄位名、收到的值與合法代碼集合，且無任何檔案效果；帶 --dry-run 時非法值 SHALL 同樣拒絕且 SHALL NOT 印出 diff。
+CLI SHALL 提供 speclink workflow-config set <key> <value>（旗標 --dry-run 與 --no-color，無 stdin），寫入政策欄位：key SHALL 限 locale、spec_locale、tdd、audit、worktree、conversation 六者，其他 key SHALL 以非零 exit code 拒絕且無檔案效果；tdd、audit 與 worktree 的 value SHALL 僅接受 true 或 false，其他值 SHALL 以非零 exit code 拒絕。locale 的 value SHALL 僅接受語系代碼 tw、ja、en，spec_locale 的 value SHALL 僅接受 tw、ja、en、auto；conversation 的 value SHALL 僅接受 plain、technical；比對 SHALL 大小寫敏感（TW、Auto、Plain 均非法）；空字串（移除鍵、回到未設定＝預設）SHALL 仍合法；其他值——含顯示名稱字串（如「繁體中文」）——SHALL 以非零 exit code 拒絕，stderr SHALL 指出欄位名、收到的值與合法代碼集合，且無任何檔案效果；帶 --dry-run 時非法值 SHALL 同樣拒絕且 SHALL NOT 印出 diff。值域檢查 SHALL 只及於本次指定的 key 與其 value：speclink/config.yaml 中其他政策鍵的現值即使不在合法值內（例如手改的 locale: 繁體中文 或 conversation: casual），SHALL NOT 使本次寫入被拒，該鍵的值 SHALL 維持不變；不在合法值內的 value SHALL NOT 能經 set 寫入，即使它與檔案的現值相同。
 
 set 的 CLI help 文字 SHALL 與實際接受的鍵集合一致：speclink workflow-config set --help 的子指令說明所列的政策鍵 SHALL 為前述六鍵，且逐字等同未知 key 錯誤訊息所列的鍵集合；<value> 參數說明 SHALL 指出僅接受 true 或 false 的三個鍵（tdd、audit、worktree）。speclink workflow-config --help 子指令一覽中 set 一列的說明 SHALL 與 set --help 的子指令說明同源同字面。help 輸出無 --json 面，--no-color 亦 SHALL NOT 改變其內容。鍵集合由五鍵增為六鍵（新增 conversation）屬刻意變更：help 說明行與未知 key 錯誤訊息所列的鍵在 worktree 之後多一個 conversation；既有五鍵的成功訊息、錯誤訊息、diff 輸出、輸出去向與 exit code SHALL 維持既有位元級輸出。
 
@@ -289,7 +289,7 @@ set 的 CLI help 文字 SHALL 與實際接受的鍵集合一致：speclink workf
 #### Scenario: 設定對話用語
 
 - **WHEN** speclink/config.yaml 含 schema 與 locale: tw 而無 conversation，執行 speclink workflow-config set conversation technical
-- **THEN** exit code 0，stdout 單行成功訊息；config.yaml 含 conversation: technical，位於政策鍵區塊的最後一個鍵，其餘行逐位元不變
+- **THEN** exit code 0，stdout 單行成功訊息；config.yaml 含 conversation: technical，以獨立區塊插在 schema 之下（同批缺多個鍵時排在區塊的最後），其餘行逐位元不變
 
 #### Scenario: 明寫 plain 時保留鍵行
 
@@ -316,6 +316,16 @@ set 的 CLI help 文字 SHALL 與實際接受的鍵集合一致：speclink workf
 | conversation | Plain | 拒絕（大小寫敏感） |
 | conversation | 白話 | 拒絕 |
 | conversation | true | 拒絕 |
+
+#### Scenario: 其他政策鍵的值域外現值不擋寫入
+
+- **WHEN** speclink/config.yaml 含 schema、locale: 繁體中文 與 conversation: casual，執行 speclink workflow-config set tdd true
+- **THEN** exit code 0；config.yaml 含 tdd: true，locale 的值仍為「繁體中文」，conversation 的值仍為 casual
+
+#### Scenario: 值域外的現值不能經 set 再寫入
+
+- **WHEN** speclink/config.yaml 含 conversation: casual，執行 speclink workflow-config set conversation casual
+- **THEN** exit code 非 0，stderr 指出 conversation 欄位、收到的值 casual 與合法值 plain、technical；speclink/config.yaml 逐位元不變
 
 #### Scenario: remote 模式寫入對話用語
 

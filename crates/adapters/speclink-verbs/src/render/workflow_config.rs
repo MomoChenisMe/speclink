@@ -132,7 +132,7 @@ pub fn conversation(outcome: &WorkflowConfigShowOutcome, options: RenderOptions)
 
 /// The output of a read: `show` and `conversation` run the one command
 /// (design D3), so the verb picks which output the result gets.
-pub fn read(command: &WorkflowConfigCommands, outcome: &WorkflowConfigShowOutcome, options: RenderOptions) -> Rendered {
+pub fn show_or_conversation(command: &WorkflowConfigCommands, outcome: &WorkflowConfigShowOutcome, options: RenderOptions) -> Rendered {
     match command {
         WorkflowConfigCommands::Conversation { .. } => conversation(outcome, options),
         _ => show(outcome, options),

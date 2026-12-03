@@ -343,6 +343,44 @@ fn invalid_conversation_value_is_rejected_without_writes() {
 }
 
 #[test]
+fn an_unchanged_out_of_set_value_does_not_block_a_write() {
+    // Spec scenario 未變動的值域外值不擋寫入：值域檢查只及於與 store 現行內容不同的政策
+    // 值，locale 同一條規則；改成另一個值域外的值照樣被拒，而且仍先於版本比對。
+    let f = fixture();
+    let held = "schema: spec-driven\nlocale: 繁體中文\nconversation: casual\n";
+    f.store.put("demo", "backend", &[("config.yaml", held)]);
+    let (before, _) = get_json(&f, &f.editor_pat, "config");
+    let revision = before["revision"].as_u64().expect("revision");
+
+    let kept = "schema: spec-driven\nlocale: 繁體中文\ntdd: true\nconversation: casual\n";
+    let ok = put_config(&f, &f.editor_pat, kept, revision).expect("the unchanged values are not checked");
+    let next = ok.into_json::<Value>().expect("JSON body")["revision"].as_u64().expect("new revision");
+    assert!(next > revision);
+    let (after, _) = get_json(&f, &f.editor_pat, "config");
+    assert_eq!(after["content"], kept);
+
+    for (content, message) in [
+        (
+            "schema: spec-driven\nlocale: 繁體中文\ntdd: true\nconversation: chatty\n",
+            "Value for 'conversation' must be one of plain, technical (got 'chatty')",
+        ),
+        (
+            "schema: spec-driven\nlocale: zh\ntdd: true\nconversation: casual\n",
+            "Value for 'locale' must be one of tw, ja, en (got 'zh')",
+        ),
+    ] {
+        for expected in [next, next + 7] {
+            let (status, error) = protocol_error(put_config(&f, &f.editor_pat, content, expected));
+            assert_eq!(status, 422, "expected revision {expected}");
+            assert_eq!(error.reason, ErrorReason::InvalidConfig);
+            assert_eq!(error.message, message, "expected revision {expected}");
+            let (now, _) = get_json(&f, &f.editor_pat, "config");
+            assert_eq!((now["content"].as_str(), now["revision"].as_u64()), (Some(kept), Some(next)), "nothing lands");
+        }
+    }
+}
+
+#[test]
 fn valid_conversation_value_lands_with_a_new_revision() {
     // Spec scenario 合法的對話用語值照常寫入。
     let f = fixture();

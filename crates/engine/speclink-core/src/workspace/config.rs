@@ -1,6 +1,6 @@
 //! Configuration: `.speclink.yaml` (app) and `<spec dir>/config.yaml` (workflow).
 
-use crate::util::yaml_scalar;
+use crate::util::{yaml_quoted, yaml_roundtrip_scalar};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -317,15 +317,28 @@ pub const LOCALE_CODES: [&str; 3] = ["tw", "ja", "en"];
 /// Codes accepted for `spec_locale`: the `locale` set plus `auto` (follow `locale`).
 pub const SPEC_LOCALE_CODES: [&str; 4] = ["tw", "ja", "en", "auto"];
 
-/// Validate the text fields of a policy write (`locale`, `spec_locale`,
-/// `conversation`). Write-side only: read paths stay lenient (`locale_display`
-/// echoes unknown codes verbatim, an unknown `conversation` resolves as unset),
-/// so pre-existing out-of-set values remain readable — they just can no longer
-/// be (re)written through official verbs. `None` (unset) is always valid.
-pub fn validate_policy_values(fields: &WorkflowPolicyFields) -> anyhow::Result<()> {
-    check_value("locale", fields.locale.as_deref(), &LOCALE_CODES)?;
-    check_value("spec_locale", fields.spec_locale.as_deref(), &SPEC_LOCALE_CODES)?;
-    check_value("conversation", fields.conversation.as_deref(), &Conversation::VALUES)
+/// Write-side validation of the string policy values (`locale`, `spec_locale`,
+/// `conversation`), for the values a write CHANGES: a value equal to `current`'s
+/// is not checked, so a pre-existing out-of-set value (a hand edit, a value a
+/// newer version added) neither blocks a write of other keys nor is touched by
+/// it. Read paths stay lenient (`locale_display` echoes unknown codes verbatim,
+/// an unknown `conversation` resolves as unset). An out-of-set value still
+/// cannot come in: every change is checked, and `set` checks the typed value
+/// whatever the document holds. With nothing to compare against, pass the
+/// default `current` — every value is then checked. `None` (unset) is always
+/// valid.
+pub fn validate_policy_values(current: &WorkflowPolicyFields, target: &WorkflowPolicyFields) -> anyhow::Result<()> {
+    let values: [(&str, &Option<String>, &Option<String>, &[&str]); 3] = [
+        ("locale", &current.locale, &target.locale, &LOCALE_CODES),
+        ("spec_locale", &current.spec_locale, &target.spec_locale, &SPEC_LOCALE_CODES),
+        ("conversation", &current.conversation, &target.conversation, &Conversation::VALUES),
+    ];
+    for (key, was, now, codes) in values {
+        if now != was {
+            check_value(key, now.as_deref(), codes)?;
+        }
+    }
+    Ok(())
 }
 
 fn check_value(key: &str, value: Option<&str>, codes: &[&str]) -> anyhow::Result<()> {
@@ -349,10 +362,12 @@ pub enum Conversation {
 }
 
 impl Conversation {
-    /// The two values, as the config file and the env var spell them.
-    pub const VALUES: [&'static str; 2] = ["plain", "technical"];
+    const ALL: [Conversation; 2] = [Conversation::Plain, Conversation::Technical];
 
-    pub fn as_str(self) -> &'static str {
+    /// The two values, as the config file and the env var spell them.
+    pub const VALUES: [&'static str; 2] = [Self::ALL[0].as_str(), Self::ALL[1].as_str()];
+
+    pub const fn as_str(self) -> &'static str {
         match self {
             Conversation::Plain => "plain",
             Conversation::Technical => "technical",
@@ -362,11 +377,7 @@ impl Conversation {
     /// The inverse of [`as_str`](Self::as_str), case-sensitive — the config
     /// file's reading. The env var folds case first (see [`EnvOverrides`]).
     pub fn parse(s: &str) -> Option<Conversation> {
-        match s {
-            "plain" => Some(Conversation::Plain),
-            "technical" => Some(Conversation::Technical),
-            _ => None,
-        }
+        Self::ALL.into_iter().find(|c| c.as_str() == s)
     }
 }
 
@@ -774,6 +785,20 @@ fn default_config_label() -> String {
 }
 
 impl WorkflowConfig {
+    /// The policy keys as a complete target state for a rewrite — a caller that
+    /// writes moves only the keys it edits. Dropping one here would make every
+    /// save silently remove that key from the file.
+    pub fn policy_fields(&self) -> WorkflowPolicyFields {
+        WorkflowPolicyFields {
+            locale: self.locale.clone(),
+            spec_locale: self.spec_locale.clone(),
+            tdd: self.tdd.unwrap_or(false),
+            audit: self.audit.unwrap_or(false),
+            worktree: self.worktree.unwrap_or(false),
+            conversation: self.conversation.clone(),
+        }
+    }
+
     /// Parse the raw workflow-config document (as handed over by the Store).
     /// A missing (or empty/null) document yields the defaults; a document that
     /// exists but cannot parse → `ConfigError` (fail-closed, never defaults).
@@ -1134,7 +1159,6 @@ pub fn update_workflow_config_text(
     edit: &ContentEdit,
 ) -> anyhow::Result<String> {
     let ContentEdit { context, rules, review, subagent_model } = edit;
-    validate_policy_values(fields)?;
     // Pure-syntax empty documents carry no user content to preserve; normalize so
     // surgery starts from a blank page instead of appending after a `{}` line.
     let base = match original.trim() {
@@ -1142,6 +1166,16 @@ pub fn update_workflow_config_text(
         _ => original,
     };
     let parsed = parse_yaml_mapping(base, &default_config_label())?;
+    // The values `original` holds, read from the mapping: a document whose other
+    // keys have the wrong type still names its strings.
+    let held = |key: &str| parsed.get(key).and_then(serde_yaml::Value::as_str).map(str::to_string);
+    let current = WorkflowPolicyFields {
+        locale: held("locale"),
+        spec_locale: held("spec_locale"),
+        conversation: held("conversation"),
+        ..Default::default()
+    };
+    validate_policy_values(&current, fields)?;
 
     // rules 與 review 的滌洗結果由手術（序列化區塊）與目標狀態（驗證基準）共用。
     let rules_value = rules.map(|sections| {
@@ -1361,14 +1395,25 @@ fn surgical_rewrite(
 
     let mut ops: Vec<LineOp> = vec![LineOp::Keep; lines.len()];
     // 缺鍵按此陣列順序收集＝範本正典序（locale、spec_locale、tdd、audit、worktree、
-    // conversation）。值一律經 yaml_scalar 寫出。
+    // conversation）。未變動的值域外字串原樣帶回，所以值可以是任何字串：帶冒號的、讀回來
+    // 會變成別種型別的經 yaml_roundtrip_scalar 補引號；這樣寫出後讀不回原值的（控制字元
+    // 被 yaml_scalar 壓成空白，U+2028、U+2029 這類字元 YAML 當成換行或帶不了）改用
+    // yaml_quoted。判準是「放在頂層鍵後面讀回來是不是原值」，不另列一份字元清單——
+    // 單獨讀純量不夠：U+2028 單獨讀得回來，放在鍵後面卻會被當成換行，下一段落在第 0 欄。
+    let scalar = |s: &str| {
+        let plain = yaml_roundtrip_scalar(s);
+        match serde_yaml::from_str::<serde_yaml::Mapping>(&format!("k: {plain}\n")) {
+            Ok(read) if read.get("k").and_then(serde_yaml::Value::as_str) == Some(s) => plain,
+            _ => yaml_quoted(s),
+        }
+    };
     let desired = [
-        ("locale", fields.locale.as_deref().map(yaml_scalar)),
-        ("spec_locale", fields.spec_locale.as_deref().map(yaml_scalar)),
+        ("locale", fields.locale.as_deref().map(scalar)),
+        ("spec_locale", fields.spec_locale.as_deref().map(scalar)),
         ("tdd", fields.tdd.then(|| "true".to_string())),
         ("audit", fields.audit.then(|| "true".to_string())),
         ("worktree", fields.worktree.then(|| "true".to_string())),
-        ("conversation", fields.conversation.as_deref().map(yaml_scalar)),
+        ("conversation", fields.conversation.as_deref().map(scalar)),
     ];
     let mut missing: Vec<(&str, String)> = Vec::new();
     for (key, value) in desired {

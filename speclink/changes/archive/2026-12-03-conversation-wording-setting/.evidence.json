@@ -125,6 +125,13 @@
         "docs/verb-contract.md",
         "docs/verb-contract.zh-TW.md"
       ]
+    },
+    {
+      "task_id": "21",
+      "task_desc": "7.1 引擎的失敗測試：照 D2 讀取寬鬆、寫入嚴格 修訂後的寫入規則，在 crates/engine/speclink-core/src/workspace/config/tests.rs 寫出——政策值域檢查函式收現值與目標值：locale、spec_locale、conversation 的值與現值逐字相同時通過（含值域外的字串），與現值不同且不在合法值內時拒絕且訊息字面不變，沒有現值時三個值全部檢查；文字改寫在原檔含 conversation: casual 時改 tdd 成功且 conversation 的值不變；原檔的值需要引號（conversation: \"a: b\"）時改寫後的文件仍可解析且值相同。在 crates/engine/speclink-core/src/command/workflow_config.rs 的測試寫出：set tdd true 在含 conversation: casual 的文件上成功、set conversation casual 被拒、整份取代保留未變動的 casual 時成功而把它改成 chatty 時被拒。驗證：`cargo test -p speclink-core config::` 與 `cargo test -p speclink-core workflow_config` 的新測試失敗",
+      "files": [
+        "crates/host/speclink-host/tests/http_door.rs"
+      ]
     }
   ],
   "entries": [
@@ -307,6 +314,17 @@
         "docs/verb-contract.zh-TW.md"
       ],
       "recordedAt": "2026-12-03T05:28:16Z"
+    },
+    {
+      "taskId": "tsk_01M8XJAP5TGCK0HD5TRZC2MC10",
+      "taskDesc": "7.1 引擎的失敗測試：照 D2 讀取寬鬆、寫入嚴格 修訂後的寫入規則，在 crates/engine/speclink-core/src/workspace/config/tests.rs 寫出——政策值域檢查函式收現值與目標值：locale、spec_locale、conversation 的值與現值逐字相同時通過（含值域外的字串），與現值不同且不在合法值內時拒絕且訊息字面不變，沒有現值時三個值全部檢查；文字改寫在原檔含 conversation: casual 時改 tdd 成功且 conversation 的值不變；原檔的值需要引號（conversation: \"a: b\"）時改寫後的文件仍可解析且值相同。在 crates/engine/speclink-core/src/command/workflow_config.rs 的測試寫出：set tdd true 在含 conversation: casual 的文件上成功、set conversation casual 被拒、整份取代保留未變動的 casual 時成功而把它改成 chatty 時被拒。驗證：`cargo test -p speclink-core config::` 與 `cargo test -p speclink-core workflow_config` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "36344fe4d9bf88f5bbec42b4cd563dbe1eab780e",
+      "touchedFiles": [
+        "crates/host/speclink-host/tests/http_door.rs"
+      ],
+      "recordedAt": "2026-12-03T09:10:16Z"
     }
   ]
 }

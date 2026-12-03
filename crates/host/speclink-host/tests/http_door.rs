@@ -757,6 +757,22 @@ fn without_policy_write_a_policy_key_change_is_403_and_a_context_change_lands() 
 }
 
 #[test]
+fn without_policy_write_a_conversation_change_is_403() {
+    // conversation is a policy key like the other five: the same refusal, the config unchanged.
+    let door = door(switches(true, false));
+    with_demo(&door);
+    let revision = json(&answer(&door, &get(&alpha("config")), Some(&alice())))["revision"].as_u64().unwrap();
+    let conversation = send(
+        Method::Put,
+        &alpha("config"),
+        json!({ "content": format!("{CONFIG}conversation: technical\n"), "expectedRevision": revision }),
+    );
+    let (status, reason, _) = error(&answer(&door, &conversation, Some(&alice())));
+    assert_eq!((status, reason.as_str()), (403, "permission_denied"));
+    assert_eq!(content(&door, "s1", "config.yaml").as_deref(), Some(CONFIG), "the config is unchanged");
+}
+
+#[test]
 fn the_handshake_declares_what_the_switches_allow() {
     let caps = |options| {
         let door = door(options);

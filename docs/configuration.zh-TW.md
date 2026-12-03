@@ -77,6 +77,7 @@ Speclink 的設定分三層：工作流政策寫在 `speclink/config.yaml`，跟
 - `locale` 只收 `tw`、`ja`、`en`；`spec_locale` 另外收 `auto`（跟著 `locale`）。大小寫要相同。寫「繁體中文」這類名稱會被拒絕，錯誤訊息會列出可用的代碼。
 - `tdd`、`audit`、`worktree` 只收 `true`／`false`。設成 `false`（或把 `locale` 設成空字串）會刪掉那一行，回到預設值。
 - `conversation` 只收 `plain`／`technical`，大小寫要相同。設成空字串會刪掉那一行，回到 `plain`；設成 `plain` 則保留那一行。
+- 寫入只檢查這次改動的值。有人手改檔案、寫了 Speclink 不認得的值（例如 `conversation: casual`）時，Speclink 把那個鍵當成沒設定，改別的鍵的寫入會原樣保留它。`set` 不接受對那個鍵寫入這種值：要修正，用合法的值或空字串再 `set` 一次。`locale`、`spec_locale`、`conversation` 都適用這條規則。
 - 所有寫入子指令都有 `--dry-run`：只印出差異，不寫檔。差異逐行比對新舊內容：只有被刪除、新增或移動位置的行會標 `-`／`+`；改動範圍內其餘沒改的行以前後文呈現，夾在兩處改動之間的也一樣。範圍前後另外最多各帶三行沒改的內容。
 - `review` 的寫入會整塊取代 `review` 區塊：`extend` 不寫 `baseline` 鍵、清單清空就移除該鍵、整塊沒有內容時移除 `review` 鍵。`review` 區塊內的註解不會保留。
 - `review` 或 `subagent-model` 寫入後，指令會檢查本機專案的技能檔。技能檔比引擎舊時，寫入照樣成功，但 stderr 會多一行警告，提示執行 `speclink update`——舊版技能可能不套用審查規則或子代理模型。

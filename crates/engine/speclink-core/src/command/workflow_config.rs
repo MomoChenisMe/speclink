@@ -140,13 +140,7 @@ fn planned(
     after: String,
 ) -> Result<WorkflowConfigWriteOutcome, CommandError> {
     let config = parse(Some(&after), &file)?;
-    validate_policy_values(&WorkflowPolicyFields {
-        locale: config.locale.clone(),
-        spec_locale: config.spec_locale.clone(),
-        conversation: config.conversation.clone(),
-        ..Default::default()
-    })
-    .map_err(invalid_config)?;
+    validate_policy_values(&current.policy_fields(), &config.policy_fields()).map_err(invalid_config)?;
     let changed_keys = changed_keys(current, &config);
     Ok(WorkflowConfigWriteOutcome { file, before, after, config, changed_keys, written: false })
 }
@@ -188,14 +182,7 @@ fn rewrite(
 ) -> Result<String, CommandError> {
     // The rewrite takes the COMPLETE target state of the policy keys, so the
     // current values are read back first and only the edited key moves.
-    let mut fields = WorkflowPolicyFields {
-        locale: current.locale.clone(),
-        spec_locale: current.spec_locale.clone(),
-        tdd: current.tdd.unwrap_or(false),
-        audit: current.audit.unwrap_or(false),
-        worktree: current.worktree.unwrap_or(false),
-        conversation: current.conversation.clone(),
-    };
+    let mut fields = current.policy_fields();
     let mut context = ContextEdit::Keep;
     let mut rules: Option<Vec<(String, Vec<String>)>> = None;
     // review and subagent_model are handed over whole: the current block with
@@ -203,7 +190,14 @@ fn rewrite(
     let mut review: Option<ReviewConfig> = None;
     let mut subagent_model: Option<SubagentModelConfig> = None;
     match edit {
-        WorkflowConfigEdit::Policy { key, value } => set_policy_field(&mut fields, key, value)?,
+        WorkflowConfigEdit::Policy { key, value } => {
+            // The typed value is checked whatever the document holds; the values
+            // of the other keys are not, and stay as they are.
+            let mut typed = WorkflowPolicyFields::default();
+            set_policy_field(&mut typed, key, value)?;
+            validate_policy_values(&WorkflowPolicyFields::default(), &typed).map_err(invalid_config)?;
+            set_policy_field(&mut fields, key, value)?
+        }
         WorkflowConfigEdit::Context(text) => context = ContextEdit::Set(text.clone()),
         WorkflowConfigEdit::Rules { artifact, body } => {
             let artifacts = schema_artifacts(ws, user_config_dir, current)?;
@@ -243,7 +237,6 @@ fn rewrite(
             subagent_model = moved(target, current);
         }
     }
-    validate_policy_values(&fields).map_err(invalid_config)?;
     update_workflow_config_text(
         original,
         &fields,
@@ -646,6 +639,33 @@ rules:
     }
 
     #[test]
+    fn set_checks_only_the_typed_value() {
+        // design D2 修訂、規格「其他政策鍵的值域外現值不擋寫入」與「值域外的現值不能經 set
+        // 再寫入」：別的鍵的值域外現值不擋這次寫入，值不變；打的值一律檢查。
+        let doc = "schema: spec-driven\nlocale: 繁體中文\nconversation: casual\n";
+        let store = TestStore::with_workflow_config(doc);
+        let done = edit(&store, policy("tdd", "true")).expect("the other keys' values are not checked");
+        assert_eq!(keys(&done), ["tdd"]);
+        assert_eq!(done.config.locale.as_deref(), Some("繁體中文"));
+        assert_eq!(done.config.conversation.as_deref(), Some("casual"));
+        assert_eq!(writes(&store), 1);
+
+        for (key, value, message) in [
+            ("conversation", "casual", "Value for 'conversation' must be one of plain, technical (got 'casual')"),
+            ("locale", "繁體中文", "Value for 'locale' must be one of tw, ja, en (got '繁體中文')"),
+        ] {
+            for dry_run in [false, true] {
+                let store = TestStore::with_workflow_config(doc);
+                let cmd = Command::WorkflowConfigEdit { edit: policy(key, value), dry_run };
+                let err = write(&store, cmd).expect_err("the value the file already holds is still refused");
+                assert_eq!((err.code, err.message.as_str()), (ErrorCode::InvalidConfig, message));
+                assert_eq!(stored(&store).as_deref(), Some(doc));
+                assert_eq!(writes(&store), 0);
+            }
+        }
+    }
+
+    #[test]
     fn a_conversation_write_reports_its_key_in_the_event() {
         let doc = "schema: spec-driven\n";
         let set = Command::WorkflowConfigEdit { edit: policy("conversation", "technical"), dry_run: false };
@@ -728,6 +748,45 @@ rules:
             assert!(err.message.contains(needle), "{content:?}: {}", err.message);
             assert_eq!(stored(&store).as_deref(), Some(DOC), "{content:?}");
             assert_eq!(writes(&store), 0, "{content:?}");
+        }
+    }
+
+    #[test]
+    fn replace_checks_only_the_values_that_differ_from_the_current_document() {
+        // design D2 修訂：整份取代和現行內容比，逐字相同的值不檢查，不同才檢查。
+        let current = "schema: spec-driven\nlocale: 繁體中文\nconversation: casual\n";
+        let store = TestStore::with_workflow_config(current);
+        let next = "schema: spec-driven\nlocale: 繁體中文\ntdd: true\nconversation: casual\n";
+        let done = replace(&store, next).expect("the unchanged values are not checked");
+        assert_eq!(keys(&done), ["tdd"]);
+        assert_eq!(stored(&store).as_deref(), Some(next));
+
+        for (content, message) in [
+            (
+                "schema: spec-driven\nlocale: 繁體中文\nconversation: chatty\n",
+                "Value for 'conversation' must be one of plain, technical (got 'chatty')",
+            ),
+            (
+                "schema: spec-driven\nlocale: zh\nconversation: casual\n",
+                "Value for 'locale' must be one of tw, ja, en (got 'zh')",
+            ),
+        ] {
+            let store = TestStore::with_workflow_config(current);
+            let err = replace(&store, content).expect_err("a changed out-of-set value is refused");
+            assert_eq!((err.code, err.message.as_str()), (ErrorCode::InvalidConfig, message));
+            assert_eq!(stored(&store).as_deref(), Some(current));
+            assert_eq!(writes(&store), 0);
+        }
+    }
+
+    #[test]
+    fn replace_checks_every_value_when_there_is_no_current_document_to_compare() {
+        // 沒有現行文件、或現行文件無法解析：視為沒有現值，全部檢查。
+        let content = "schema: spec-driven\nconversation: casual\n";
+        for store in [TestStore::default(), TestStore::with_workflow_config("schema: [unterminated")] {
+            let err = replace(&store, content).expect_err("nothing to compare with: every value is checked");
+            assert_eq!(err.message, "Value for 'conversation' must be one of plain, technical (got 'casual')");
+            assert_eq!(writes(&store), 0);
         }
     }
 

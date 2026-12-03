@@ -236,20 +236,24 @@ pub(crate) fn config(req: &Request<'_>) -> Result<HttpResponse, HttpError> {
 }
 
 /// `PUT /config`: the whole document, written by the Engine's command while
-/// the scope stays at the client's revision. A malformed document is told
-/// before a stale revision; a caller who may not change policy is refused
+/// the scope stays at the client's revision. A malformed document, or a policy
+/// value it changes to one outside the set, is told before a stale revision; a
+/// caller who may not change policy is refused
 /// once the Engine named the changed keys (design D5).
 pub(crate) fn put_config(req: &Request<'_>) -> Result<HttpResponse, HttpError> {
     let body: PutConfigRequest = req.body()?;
     let parsed =
         WorkflowConfig::from_text(Some(&body.content)).map_err(|e| HttpError::invalid_config(e.to_string()))?;
-    speclink_core::config::validate_policy_values(&speclink_core::config::WorkflowPolicyFields {
-        locale: parsed.locale.clone(),
-        spec_locale: parsed.spec_locale.clone(),
-        conversation: parsed.conversation.clone(),
-        ..Default::default()
-    })
-    .map_err(|e| HttpError::invalid_config(e.to_string()))?;
+    // Only the values that differ from the stored document are checked: one it
+    // already holds does not block a write of the other keys. No stored
+    // document, or one that does not parse, leaves nothing to compare with —
+    // every value is then checked.
+    let current = documents::config_text(req.port(), req.scope())?
+        .and_then(|text| WorkflowConfig::from_text(Some(&text)).ok())
+        .map(|config| config.policy_fields())
+        .unwrap_or_default();
+    speclink_core::config::validate_policy_values(&current, &parsed.policy_fields())
+        .map_err(|e| HttpError::invalid_config(e.to_string()))?;
 
     // The wire's expected revision is the scope's (what `GET /config`
     // returns), not the config document's own version.

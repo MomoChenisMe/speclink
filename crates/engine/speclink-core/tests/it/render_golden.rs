@@ -531,8 +531,8 @@ fn review_skill_binds_locale_across_output_chain() {
 
 // --- every product skill: the shared conversation-language paragraph ---
 
-const CONVERSATION_LANGUAGE_OPENING: &str = "**Conversation language**:";
-const CONVERSATION_WORDING_OPENING: &str = "**Conversation wording**:";
+pub(super) const CONVERSATION_LANGUAGE_OPENING: &str = "**Conversation language**:";
+pub(super) const CONVERSATION_WORDING_OPENING: &str = "**Conversation wording**:";
 
 /// The two paragraphs sit exactly once each, the wording paragraph right after the
 /// language paragraph, between `after` (the frontmatter close, the fork preamble or

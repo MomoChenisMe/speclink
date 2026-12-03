@@ -236,6 +236,45 @@ describe('workflow-config conversation', () => {
     }
   })
 
+  it('createEngine 的 dispatch 套用 Node 程序的 SPECLINK_CONVERSATION，宿主套件不讀環境變數', async () => {
+    const root = fsProject('schema: spec-driven\n')
+    const port = memoryPort()
+    port.seed('s1', { 'config.yaml': 'schema: spec-driven\n' })
+    const host = createHost({ store: port.store })
+    const before = process.env.SPECLINK_CONVERSATION
+    process.env.SPECLINK_CONVERSATION = ' Technical '
+    try {
+      const got = await fsEngine(root).dispatch(['workflow-config', 'conversation'])
+      expect(got).toEqual({ conversation: 'technical' })
+      expect(got).toEqual(cliJson(root, ['workflow-config', 'conversation', '--json']))
+      const hosted = await host.dispatch({
+        identity: { id: 'u_1', displayName: 'Alice' },
+        scope: 's1',
+        argv: ['workflow-config', 'conversation'],
+      })
+      expect(hosted).toEqual({ conversation: 'plain' })
+    } finally {
+      if (before === undefined) delete process.env.SPECLINK_CONVERSATION
+      else process.env.SPECLINK_CONVERSATION = before
+    }
+  })
+
+  it('宿主的 beforeCommand 收到 changedKeys 為 conversation', async () => {
+    const port = memoryPort()
+    port.seed('s1', { 'config.yaml': 'schema: spec-driven\n' })
+    const asked: { command: string; changedKeys?: string[] }[] = []
+    const host = createHost({
+      store: port.store,
+      hooks: { beforeCommand: (info) => void asked.push({ command: info.command, changedKeys: info.changedKeys }) },
+    })
+    await host.dispatch({
+      identity: { id: 'u_1', displayName: 'Alice' },
+      scope: 's1',
+      argv: ['workflow-config', 'set', 'conversation', 'technical'],
+    })
+    expect(asked).toEqual([{ command: 'workflow-config-edit', changedKeys: ['conversation'] }])
+  })
+
   it('beforeCommand 收到 workflow-config-show，commandNames 的數量不變', async () => {
     const port = memoryPort()
     port.seed('s1', { 'config.yaml': 'schema: spec-driven\nconversation: technical\n' })

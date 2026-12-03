@@ -45,10 +45,15 @@
 
 - 讀取：設定檔的 conversation 是字串但不在合法值內時，解析當成未設定（有效值 plain），不讓任何讀取政策的指令失敗；show 原樣顯示檔案裡的字串。和 locale 的既有做法相同。理由：這個欄位只影響說法，一個打錯的值不該擋住整個工作流程；新舊版本混用時，舊版遇到新值也不會壞。
 - 值不是字串（例如清單）時照型別不符處理，沿用既有的 fail-closed。
-- 寫入：workflow-config set 與伺服器的流程設定寫入都只收 plain、technical（大小寫敏感），空字串或缺鍵是未設定。值域檢查只有一個實作落點：speclink-core 既有的政策值域檢查函式（現在檢查 locale 與 spec_locale），CLI、遠端的用戶端規劃、伺服器端寫入都經過它。
+- 寫入：只收 plain、technical（大小寫敏感），空字串或缺鍵是未設定。值域檢查只管這次寫入會改動的值：
+  - workflow-config set 對使用者打的值一律檢查。設定檔裡其他政策鍵的現值不檢查，原樣保留；值域外的現值不能經 set 再寫一次（設定檔已是 casual 時，set conversation casual 照樣被拒）。
+  - 整組或整份的寫入（Desktop 的政策存檔與內容存檔、整份取代的命令、伺服器的流程設定寫入）沒有「目標鍵」，改成和現行內容比：某個政策鍵的值和現行內容逐字相同就不檢查，不同才檢查。沒有現行內容、或現行內容無法解析時，視為沒有現值，三個值全部檢查。
+  - locale、spec_locale、conversation 三個字串鍵用同一條規則。值域檢查仍只有一個實作落點：speclink-core 的政策值域檢查函式，改成同時收現值與目標值；CLI、遠端的用戶端規劃、伺服器端寫入、Desktop 存檔都經過它。
+  - 理由：這個欄位只影響說法，一個打錯的值不該擋住別的設定；新舊版本混用時，舊版遇到新值也不會被鎖住寫入；值域外的值仍然進不來，因為每一次改動都要過檢查。
+  - 修訂記錄（2026-12-03，品質關卡第一輪之後）：原本的決定是整份檢查——設定檔被手改成 casual 之後，改別的鍵也被拒，要先執行 set conversation plain。這次 Desktop 沒有這個欄位的畫面，所以 Desktop 的使用者在自己的工具裡修不了，每一次存檔都失敗。locale 與 spec_locale 原本也是整份檢查；一起改的原因是三個鍵共用同一個檢查函式，只改一個鍵會留下兩套規則。
 - 環境變數：去頭尾空白、不分大小寫比對 plain 與 technical；其他值當成沒設定，和布林環境變數的既有做法相同。
 - serde：設定結構新增一個選填字串欄位，預設缺席。既有的設定檔照樣讀得進來；舊版程式讀到含 conversation 的檔案時當成未知的頂層鍵忽略（既有行為）。
-- 文字手術寫入時，純量經 yaml_scalar 跳脫（值域只有兩個單字，但仍走同一條路）。
+- 文字手術寫入時，純量經 yaml_scalar 跳脫。未變動的值域外字串會原樣帶回（見上面的寫入規則），所以寫出的值不一定是合法值裡的單字：手改成帶冒號、井字號或引號的字串時，不跳脫就會寫出壞掉的 YAML。（修訂 2026-12-03：原本的理由是「值域只有兩個單字，但仍走同一條路」，品質關卡指出那是多餘的防護。寫入規則修訂之後它不再多餘，所以保留，並補一個需要引號的值的測試。）apply 期（任務 7.2）改用同一個檔案裡較嚴的 yaml_roundtrip_scalar：它先做 yaml_scalar 的跳脫，再替「不加引號會讀成別種型別」的字串（true、123、null）補引號。原因相同——未變動的字串原樣帶回，值可以是任何字；沒有這一步時，這種值會讓寫入後的複驗不相等而拒絕寫入。品質關卡第二輪、第三輪之後再補一步：yaml_roundtrip_scalar 寫出的值放在頂層鍵後面讀不回原值時，改用 util.rs 裡一律加引號的 yaml_quoted 寫出。這涵蓋含控制字元的字串（tab、多行區塊帶的換行；yaml_scalar 會把控制字元換成空白），以及含 U+2028、U+2029、U+FFFE、U+FFFF 的字串（YAML 當成換行或帶不了）。判準是讀回的結果，不另列字元清單。這樣「未變動的值原樣保留」對任何字串都成立。
 
 ### D3 有效值由既有的讀流程設定命令帶出
 
@@ -89,18 +94,24 @@
 
 Desktop 的產出政策存檔是「整組政策欄位一次寫」：畫面沒有的欄位會被當成未設定而移除。這次 Desktop 還沒有對話用語的選項，所以存檔時把設定檔現有的 conversation 值原樣帶回去，存檔前後那一行逐位元不變。邏輯與測試放在 speclink-desktop-core；Tauri 的 command 不變。cut 2 加上選項後，改成帶畫面的值。
 
+修訂（2026-12-03，品質關卡第一輪之後）：
+
+- 設定檔的值是值域外的字串（例如 casual）時也原樣帶回，存檔照常成功（D2 的寫入規則）。Desktop 不另寫繞過檢查的路，靠的是引擎的檢查函式不檢查未變動的值。
+- 值直接從原檔的對應表讀，不經整份的型別解析：別的欄位型別寫錯（例如 tdd: yes）時改寫照樣會進行，這個值不能跟著掉。
+- 值不是字串（例如 conversation: true）時存檔拒絕，錯誤點名檔案與 conversation，檔案不動。
+
 ## Implementation Contract
 
 **行為**
 
 - speclink workflow-config conversation：stdout 一行 plain 或 technical；--json 是 {"conversation": "<值>"}；exit code 0。設定檔無法解析時非零並指出檔案與原因。
-- speclink workflow-config set conversation <值>：只收 plain、technical、空字串。plain 與 technical 寫成鍵行；空字串移除鍵行。非法值：非零、stderr 是 Value for 'conversation' must be one of plain, technical (got '<值>')，錯誤碼與 locale 的非法值相同（invalid_config）；帶 --dry-run 時同樣拒絕且不印 diff。
+- speclink workflow-config set conversation <值>：只收 plain、technical、空字串。plain 與 technical 寫成鍵行；空字串移除鍵行。非法值：非零、stderr 是 Value for 'conversation' must be one of plain, technical (got '<值>')，錯誤碼與 locale 的非法值相同（invalid_config）；帶 --dry-run 時同樣拒絕且不印 diff。只檢查使用者打的值：設定檔裡其他政策鍵的值域外現值（例如 locale: 繁體中文、conversation: casual）不擋這次寫入，值也不變；值域外的現值不能經 set 再寫一次。
 - speclink workflow-config show：人眼輸出在 worktree 行之後多一行，標籤是 conversation，未設定時值是 unset (plain)；--json 在 worktree 之後多 conversation（字串或 null）。
 - set 的說明：子指令說明是 Set a policy field: locale, spec_locale, tdd, audit, worktree, conversation；未知鍵的錯誤訊息列同樣六個鍵；VALUE 的說明含 tdd/audit/worktree take true or false、conversation takes plain or technical、an empty value unsets locale, spec_locale or conversation 三段文字。
 - 流程設定寫入事件的 keys 在這個欄位有變動時含 conversation；宿主的 changedKeys 同理；不能改流程政策的身分改這個鍵時照既有規則被拒。
-- 伺服器的流程設定寫入：conversation 不在合法值內時回 invalid_config，不落盤。
+- 伺服器的流程設定寫入：提交內容的 locale、spec_locale、conversation 與 store 的現行內容不同、且不在合法值內時回 invalid_config，不落盤；與現行內容逐字相同的值不檢查；store 沒有現行文件或現行文件無法解析時三個值全部檢查。檢查仍在比對版本之前。整份取代的命令照同一條規則。
 - init 的設定檔範本：註解示例區多 conversation 的示例（寫出 plain、technical 與預設），覆寫提示行多 SPECLINK_CONVERSATION。
-- Desktop 存產出政策：設定檔的 conversation 行不變。
+- Desktop 存產出政策與存內容（本機與遠端）：設定檔的 conversation 值不變，值域外的字串也一樣，存檔成功；conversation 不是字串時存檔拒絕並點名檔案與 conversation。
 
 **共用段落的原稿（英文，接在對話語言段落之後，中間空一行）**
 
@@ -118,15 +129,15 @@ apply 可以調整字句，但七件事（規格「技能共用的對話語言�
 
 **驗收**
 
-- 規格三份差異的每個 scenario 都有對應的測試或 CLI 整合測試。
+- 規格三份差異的每個 scenario 都有對應的測試或 CLI 整合測試。修訂新增的三個 scenario（workflow-config「其他政策鍵的值域外現值不擋寫入」「值域外的現值不能經 set 再寫入」、server-policy-write「未變動的值域外值不擋寫入」）各有測試；原本釘住舊規則的 an_out_of_set_conversation_blocks_other_writes_until_it_is_set 改寫成新規則的測試。
 - cargo test -p speclink-core、-p speclink-verbs、-p speclink-cli、-p speclink-host、-p speclink-server、-p speclink-desktop-core 中受影響的測試通過；golden 與 assets.lock 在同批刻意更新。
 - commandNames 的數量不變；remote_verb_parity 通過。
 - node --test scripts/*.test.mjs scripts/*/*.test.mjs 通過（詞彙守門、中英對照、連結檢查）。
 
 **範圍**
 
-- 範圍內：speclink-core（欄位、解析、值域、寫入、範本、共用原稿、資產版本）、speclink-verbs（子指令、說明、呈現）、speclink-cli（遠端臂）、speclink-host（伺服器寫入的值域檢查沿用同一函式）、speclink-desktop-core（存檔保留）、文件與詞彙表。
-- 範圍外：Desktop 畫面、伺服器後台畫面、speclink-config 技能、instructions 的輸出、任何技能內文的範例、任何文件的寫法。
+- 範圍內：speclink-core（欄位、解析、值域、寫入、範本、共用原稿、資產版本）、speclink-verbs（子指令、說明、呈現）、speclink-cli（遠端臂）、speclink-host（伺服器寫入的值域檢查沿用同一函式）、speclink-desktop-core（存檔保留）、文件與詞彙表。修訂加入：政策值域檢查函式的介面（收現值與目標值）與它的呼叫點；locale 與 spec_locale 在值未變動時的檢查跟著改。
+- 範圍外：Desktop 畫面、伺服器後台畫面、speclink-config 技能、instructions 的輸出、任何技能內文的範例、任何文件的寫法。修訂不動的部分：set 對使用者打的值的檢查、讀取的寬鬆規則、錯誤訊息的字面；不新增修復非法值的指令或畫面。
 
 ## Risks / Trade-offs
 
@@ -137,12 +148,16 @@ apply 可以調整字句，但七件事（規格「技能共用的對話語言�
 - [遠端的有效值在用戶端算，和 instructions 不同] 兩條路徑的環境變數來源不同，容易混淆 → D4 寫明理由；設定說明的環境變數表註明這一點。
 - [舊版 CLI 配新技能檔] 舊版沒有這個子指令，指令失敗 → 段落規定失敗用 plain。
 - [跨平台] 環境變數名稱在 Windows 不分大小寫、值的比對本來就不分大小寫；輸出只有 ASCII 一行，沒有路徑與換行差異的問題。Windows 的 CI 目標照跑 CLI 整合測試。
+- [未變動的非法值留在檔案裡] 修訂之後沒有任何寫入會主動指出它 → show 原樣顯示那個字串，有效值照預設；使用者改那個鍵時才檢查。接受：它只影響說法，而且原本就讀成未設定。
+- [伺服器的檢查多讀一次現行內容] 檢查要拿 store 的現行設定來比 → 一次讀取；讀到的內容比用戶端的版本新時，後面的版本比對照樣拒絕，不會寫進錯的內容。
+- [locale 的行為跟著改] 修訂讓 locale、spec_locale 的值域外現值不再擋住別的寫入，這是既有欄位的行為變動 → 提案的相容性影響寫明；對使用者打的值、對有變動的值的檢查不變，既有的 locale 情境不受影響。
 - [Desktop 存檔洗掉欄位] 整組寫入若漏帶新欄位，會在使用者按儲存時靜靜移除 conversation → D8 與一項專門的測試守住。
 
 **sharp-edges 稽核結論（apply 期）**
 
 - 非法值：設定檔裡值域外的字串讀成未設定（plain），不報錯；值不是字串（清單、布林、數字、對應表）時讀取失敗並點名 conversation。寫入一律嚴格：set（含 --dry-run）與 Server 的整份寫入都以 invalid_config 拒絕，Server 在比對版本之前先檢查值。測試：conversation_outside_the_set_reads_as_unset、conversation_that_is_not_a_string_is_a_config_error、conversation_values_follow_the_spec_table、set_conversation_refuses_an_invalid_value_even_on_a_dry_run、invalid_conversation_value_is_rejected_without_writes。
-- 寬讀嚴寫的副作用（已知，和 locale 相同）：設定檔被手改成 casual 之後，改別的鍵的 set 會被拒，錯誤點名 conversation；執行一次 set conversation plain（或空值）就修好。測試：an_out_of_set_conversation_blocks_other_writes_until_it_is_set。
+- 寬讀嚴寫的副作用（已知，和 locale 相同）：設定檔被手改成 casual 之後，改別的鍵的 set 會被拒，錯誤點名 conversation；執行一次 set conversation plain（或空值）就修好。測試：an_out_of_set_conversation_blocks_other_writes_until_it_is_set。（2026-12-03 修訂：這一條是修訂前的結論。修訂之後改別的鍵的寫入照常成功、casual 的值不動，三個字串鍵相同；見 D2 的修訂記錄，測試由任務 7.1 到 7.5 補上並在 7.6 寫回這裡。）
+- 值域檢查只管有變動的值（2026-12-03 修訂後的結論，取代上一條）：設定檔或 store 的文件裡既有的值域外字串不擋別的鍵的寫入，值不動，locale、spec_locale、conversation 相同；打的值、有變動的值照樣檢查，訊息字面不變；沒有現行文件或現行文件無法解析時全部檢查；帶冒號、井字號的字串與 true、123、null 這類字串寫出後讀得回來。測試：validate_policy_values_checks_only_the_values_that_differ_from_the_current_ones、workflow_update_keeps_an_unchanged_out_of_set_value_and_checks_a_changed_one、workflow_update_writes_an_unchanged_value_that_needs_quotes_so_that_it_reads_back、set_checks_only_the_typed_value、replace_checks_only_the_values_that_differ_from_the_current_document、replace_checks_every_value_when_there_is_no_current_document_to_compare（引擎）；an_out_of_set_value_of_another_key_does_not_block_a_write、an_out_of_set_value_cannot_be_written_again_through_set、remote_set_keeps_an_out_of_set_value_of_another_key（CLI，取代 an_out_of_set_conversation_blocks_other_writes_until_it_is_set）；an_unchanged_out_of_set_value_does_not_block_a_write（Server）；text_rewrite_keeps_an_out_of_set_conversation、content_text_rewrite_keeps_an_out_of_set_conversation、write_workflow_fields_keeps_an_out_of_set_conversation（Desktop）。品質關卡第二輪補上含控制字元的值：workflow_update_writes_an_unchanged_value_that_needs_quotes_so_that_it_reads_back 加上 tab 與帶換行的值，第三輪再加上 U+2028、U+2029、U+FFFE、U+FFFF（引擎）、a_value_with_control_characters_of_another_key_does_not_block_a_write（CLI）、text_rewrite_keeps_a_conversation_with_control_characters（Desktop）。
 - 大小寫：環境變數去掉頭尾空白、不分大小寫；設定檔區分大小寫（Technical 讀成 plain，set 拒絕）。測試：conversation_resolves_through_the_three_layers、conversation_env_var_is_trimmed、conversation_parse_and_as_str_are_case_sensitive_inverses、conversation_values_follow_the_spec_table 的 Plain 列。
 - 空字串：set 的空值移除鍵行，上方的註解保留；環境變數是空字串時視同未設定；整份寫入沒有「空值＝移除」，conversation: '' 是值域外的值，拒絕（和 locale 相同）。測試：set_conversation_empty_removes_the_key_and_keeps_the_comment_above、set_conversation_plain_keeps_the_line_and_empty_removes_it、三層解析表的空字串列、replace_refuses_invalid_content_and_leaves_the_store_alone。
 - 壞設定檔：workflow-config conversation 非零並指出檔案與原因，環境變數有設定時也一樣，不從壞檔猜值；技能段落規定指令失敗時用 plain 並繼續。測試：conversation_fails_closed_on_a_broken_config_even_with_the_env_set、the_wording_paragraph_states_its_seven_points_in_order。

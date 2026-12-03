@@ -525,8 +525,9 @@ fn every_skill_source_follows_the_authoring_rules() {
 
 // --- the shared conversation paragraphs (skill-authoring「技能共用的對話語言段落」) ---
 
-const LANGUAGE_OPENING: &str = "**Conversation language**:";
-const WORDING_OPENING: &str = "**Conversation wording**:";
+// The two openings, and the check that a raw skill body carries neither paragraph, live
+// in render_golden.rs beside the rendered-position checks.
+use super::render_golden::{CONVERSATION_LANGUAGE_OPENING as LANGUAGE_OPENING, CONVERSATION_WORDING_OPENING as WORDING_OPENING};
 
 /// The paragraphs of the shared source, split on blank lines.
 fn conversation_paragraphs() -> Vec<String> {
@@ -587,16 +588,4 @@ fn the_wording_paragraph_states_its_seven_points_in_order() {
         "`plain` never drops a question or a reported fact",
     ];
     assert_eq!(out_of_order(wording, &points), None, "{wording}");
-}
-
-#[test]
-fn the_raw_skill_bodies_carry_neither_paragraph() {
-    // `instructions --skill <name>` prints the raw body: the shared paragraphs are rendered
-    // into skill files only.
-    for skill in skills::registry() {
-        let body = skills::skill_body(skill.name).expect("a registered skill has a body");
-        for opening in [LANGUAGE_OPENING, WORDING_OPENING] {
-            assert!(!body.contains(opening), "instructions --skill {}: carries {opening}", skill.name);
-        }
-    }
 }
