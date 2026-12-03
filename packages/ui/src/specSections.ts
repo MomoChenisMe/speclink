@@ -170,55 +170,134 @@ const QUOTE_RE = /^ {0,3}>/;
 const HEADING_RE = /^ {0,3}#{1,6}(\s|$)/;
 const RULE_RE = /^ {0,3}([-*_])(\s*\1){2,}\s*$/;
 
+/** 規範關鍵字；SHALL／MUST 與 NOT 之間可以是多個空白或換行（仍是同一個關鍵字）。 */
+const KEYWORD_RE = /\b(SHALL\s+NOT|SHALL|MUST\s+NOT|MUST)\b/g;
+
+/** 關鍵字是不是禁止（SHALL NOT／MUST NOT）。 */
+const isProhibition = (keyword: string) => keyword.endsWith("NOT");
+
 /** 第一個規範關鍵字（行內程式碼裡的不算）決定標籤。 */
 function rowKind(md: string): RequirementRowKind {
-  const m = /\b(SHALL NOT|SHALL|MUST NOT|MUST)\b/.exec(md.replace(/(`+)[\s\S]*?\1/g, " "));
-  return !m ? "note" : m[1].endsWith("NOT") ? "mustNot" : "must";
+  const [first] = md.replace(/(`+)[\s\S]*?\1/g, " ").match(KEYWORD_RE) ?? [];
+  return !first ? "note" : isProhibition(first) ? "mustNot" : "must";
 }
 
 const OPENERS: Record<string, string> = { "（": "）", "(": ")", "［": "］", "[": "]", "「": "」", "『": "』", "“": "”" };
 const CLOSERS = new Set(Object.values(OPENERS));
 
+/** 句點前是幾乎只出現在句中的縮寫（e.g.、i.e.、vs.、cf.）。 */
+const ABBREVIATION_RE = /(^|[^A-Za-z])(e\.g|i\.e|vs|cf)$/i;
+/** 分號前是 HTML 字元參照（`&lt;`、`&#60;`、`&#x3c;`）。 */
+const CHAR_REF_RE = /&(#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*)$/i;
+const PUNCTUATION_RE = /[\p{P}\p{S}]/u;
+/** 空白，或段落的開頭與結尾（強調標記的貼字規則把兩者都當空白）。 */
+const isBlank = (ch: string | undefined): ch is undefined => ch === undefined || /\s/.test(ch);
+const HTML_COMMENT_RE = /<!--[\s\S]*?(-->|$)/g;
+/** 去掉 HTML 註解後還有沒有字（只含註解的一列不輸出）。 */
+const hasVisibleText = (md: string) => md.replace(HTML_COMMENT_RE, "").trim() !== "";
+
 /**
  * 一般段落逐字切句（design D2 步驟 3）：圓括號、方括號、引號與行內程式碼外的「。」「；」切；半形「.」後接
- * 空白或段尾、半形「;」後接空白才切；標點留在前一句。括號或引號不成對時整段不切。
+ * 空白或段尾、半形「;」後接空白才切；標點留在前一句。括號或引號不成對時整段不切。成對的強調標記與 HTML
+ * 註解裡的標點不切；縮寫的句點、句中編號的句點、字元參照的分號不是斷句點；只含註解的一句不輸出。
  */
 function sentences(text: string): string[] {
   const chars = Array.from(text);
   const stack: string[] = [];
+  /** 開著的強調標記；成對收尾時，範圍內記下的斷句點作廢。沒有收尾的照字面，不影響斷句。 */
+  const emphasis: { mark: string; cutsBefore: number }[] = [];
   const cuts: number[] = [];
-  let code = 0;
-  let broken = false;
+  /** 目前開著的行內程式碼的反引號數；0 表示不在行內程式碼裡。 */
+  let openTicks = 0;
+  /** 出現過對不上的收尾括號或引號。 */
+  let mismatched = false;
+  const before = (i: number) => chars.slice(Math.max(0, i - 12), i).join("");
+  /** 句點前是一串數字，而這串數字在段落開頭、前一個斷句點之後或冒號之後（句中編號）。 */
+  const isEnumerator = (i: number) => {
+    let digits = i;
+    while (digits > 0 && /\d/.test(chars[digits - 1])) digits--;
+    if (digits === i) return false;
+    let k = digits;
+    while (k > 0 && /\s/.test(chars[k - 1])) k--;
+    return k <= (cuts[cuts.length - 1] ?? 0) || chars[k - 1] === ":" || chars[k - 1] === "：";
+  };
   for (let i = 0; i < chars.length; i++) {
     const ch = chars[i];
     if (ch === "`") {
       let run = 1;
       while (chars[i + run] === "`") run++;
-      if (code === 0) code = run;
-      else if (code === run) code = 0;
+      if (openTicks === 0) openTicks = run;
+      else if (openTicks === run) openTicks = 0;
       i += run - 1;
       continue;
     }
-    if (code > 0) continue;
+    if (openTicks > 0) continue;
+    if (ch === "<" && chars[i + 1] === "!" && chars[i + 2] === "-" && chars[i + 3] === "-") {
+      let end = i + 4;
+      while (end < chars.length && !(chars[end] === "-" && chars[end + 1] === "-" && chars[end + 2] === ">")) end++;
+      i = end + 2;
+      continue;
+    }
+    if (ch === "*" || ch === "_" || ch === "~") {
+      if (chars[i - 1] === "\\") continue;
+      let run = 1;
+      while (chars[i + run] === ch) run++;
+      const prev = chars[i - 1];
+      const next = chars[i + run];
+      i += run - 1;
+      if (ch === "~" && run !== 2) continue;
+      // CommonMark 的貼字規則：左貼字的能開、右貼字的能收；底線另外不能夾在字中間。
+      const leftFlanking = !isBlank(next) && (!PUNCTUATION_RE.test(next) || isBlank(prev) || PUNCTUATION_RE.test(prev));
+      const rightFlanking = !isBlank(prev) && (!PUNCTUATION_RE.test(prev) || isBlank(next) || PUNCTUATION_RE.test(next));
+      // 單個星號緊貼在英數字或底線後面是萬用字元（如 started_*），不是強調標記的開頭。
+      const wildcard = ch === "*" && run === 1 && prev !== undefined && /[A-Za-z0-9_]/.test(prev);
+      const canOpen = !wildcard && leftFlanking && (ch !== "_" || !rightFlanking || PUNCTUATION_RE.test(prev));
+      const canClose = rightFlanking && (ch !== "_" || !leftFlanking || PUNCTUATION_RE.test(next));
+      const mark = ch.repeat(run);
+      const open = emphasis[emphasis.length - 1];
+      if (canClose && open?.mark === mark) {
+        emphasis.pop();
+        cuts.length = open.cutsBefore;
+      } else if (canOpen) emphasis.push({ mark, cutsBefore: cuts.length });
+      continue;
+    }
     if (ch === '"') {
       if (stack[stack.length - 1] === '"') stack.pop();
       else stack.push('"');
     } else if (OPENERS[ch]) stack.push(OPENERS[ch]);
     else if (CLOSERS.has(ch)) {
       if (stack[stack.length - 1] === ch) stack.pop();
-      else broken = true;
+      else mismatched = true;
     } else if (stack.length === 0) {
       const next = chars[i + 1];
       const spaced = next === undefined || /\s/.test(next);
-      if (ch === "。" || ch === "；" || (ch === "." && spaced) || (ch === ";" && next !== undefined && /\s/.test(next))) {
+      if (
+        ch === "。" ||
+        ch === "；" ||
+        (ch === "." && spaced && !ABBREVIATION_RE.test(before(i)) && !isEnumerator(i)) ||
+        (ch === ";" && next !== undefined && spaced && !CHAR_REF_RE.test(before(i)))
+      ) {
         cuts.push(i + 1);
       }
     }
   }
-  if (broken || code > 0 || stack.length > 0) return [text.trim()];
-  return [0, ...cuts]
-    .map((from, k) => chars.slice(from, cuts[k] ?? chars.length).join("").trim())
-    .filter(Boolean);
+  const pieces =
+    mismatched || openTicks > 0 || stack.length > 0
+      ? [text]
+      : [0, ...cuts].map((from, k) => chars.slice(from, cuts[k] ?? chars.length).join(""));
+  return pieces.map((piece) => piece.trim()).filter(hasVisibleText);
+}
+
+/** 一行在段落裡的種類。 */
+type LineKind = "fence" | "table" | "quote" | "heading" | "rule" | "item" | "text";
+
+function lineKind(line: string, fenced: boolean): LineKind {
+  if (fenced) return "fence";
+  if (TABLE_RE.test(line)) return "table";
+  if (QUOTE_RE.test(line)) return "quote";
+  if (HEADING_RE.test(line)) return "heading";
+  if (RULE_RE.test(line)) return "rule";
+  return LIST_ITEM_RE.test(line) ? "item" : "text";
 }
 
 /**
@@ -229,26 +308,30 @@ function sentences(text: string): string[] {
 export function requirementRows(markdown: string): RequirementRow[] {
   return paragraphLines(markdown).flatMap((lines, paragraph) => {
     const inFence = fenceFlags(lines);
-    const segs: { kind: "prose" | "item" | "block"; lines: string[]; tag?: string }[] = [];
+    /** `joins`：連續同種類的行併成同一個區塊（圍欄、表格、引用）。 */
+    const segs: { kind: "prose" | "item" | "block"; lines: string[]; joins?: LineKind }[] = [];
     lines.forEach((line, i) => {
       const cur = segs[segs.length - 1];
-      const startsBlock = inFence[i] || TABLE_RE.test(line) || QUOTE_RE.test(line) || HEADING_RE.test(line);
-      // 清單項目的縮排內容（含縮排的圍欄）與不縮排的接續行，都屬於該項目。
-      if (cur?.kind === "item" && (/^\s/.test(line) || (!startsBlock && !RULE_RE.test(line) && !LIST_ITEM_RE.test(line)))) {
+      const kind = lineKind(line, inFence[i]);
+      // 清單項目的縮排內容、項目裡已經開始的圍欄（含圍欄內的空行）與不縮排的接續行，都屬於該項目。
+      if (cur?.kind === "item" && (/^\s/.test(line) || kind === "text" || (kind === "fence" && inFence[i - 1]))) {
         cur.lines.push(line);
-        return;
-      }
-      const tag = inFence[i] ? "fence" : TABLE_RE.test(line) ? "table" : QUOTE_RE.test(line) ? "quote" : null;
-      if (tag && cur?.tag === tag) cur.lines.push(line);
-      else if (tag || HEADING_RE.test(line) || RULE_RE.test(line)) segs.push({ kind: "block", lines: [line], tag: tag ?? undefined });
-      else if (LIST_ITEM_RE.test(line)) segs.push({ kind: "item", lines: [line] });
+      } else if (kind === "fence" || kind === "table" || kind === "quote") {
+        if (cur?.joins === kind) cur.lines.push(line);
+        else segs.push({ kind: "block", lines: [line], joins: kind });
+      } else if (kind === "heading" || kind === "rule") segs.push({ kind: "block", lines: [line] });
+      else if (kind === "item") segs.push({ kind: "item", lines: [line] });
       else if (cur?.kind === "prose") cur.lines.push(line);
       else segs.push({ kind: "prose", lines: [line] });
     });
     return segs.flatMap((seg): RequirementRow[] => {
       const md = seg.lines.join("\n").trim();
       if (seg.kind === "block") return [{ kind: "block", markdown: md, paragraph }];
-      if (seg.kind === "item") return [{ kind: rowKind(md), markdown: md, paragraph }];
+      if (seg.kind === "item") {
+        // 項目符號後面只有註解的清單項目，畫出來是一個空的項目，不輸出；沒有註解的空項目照舊是一列。
+        const content = md.replace(LIST_ITEM_RE, "");
+        return content.trim() !== "" && !hasVisibleText(content) ? [] : [{ kind: rowKind(md), markdown: md, paragraph }];
+      }
       return sentences(md).map((s) => ({ kind: rowKind(s), markdown: s, paragraph }));
     });
   });
@@ -268,8 +351,6 @@ interface HastNode {
   children?: HastNode[];
 }
 
-const KEYWORD_RE = /\b(SHALL NOT|SHALL|MUST NOT|MUST)\b/g;
-
 /** 替換模式的兩個詞：SHALL／MUST 換成 must，SHALL NOT／MUST NOT 換成 mustNot。 */
 export interface SpecKeywordWords {
   must: string;
@@ -286,12 +367,13 @@ function splitKeywords(value: string, words?: SpecKeywordWords): HastNode[] | nu
     if (words && end > last && value[end - 1] === " ") end--;
     if (end > last) out.push({ type: "text", value: value.slice(last, end) });
     last = m.index + m[0].length;
+    const keyword = m[0].replace(/\s+/g, " ");
     if (words) {
       out.push({
         type: "element",
         tagName: "strong",
-        properties: { className: ["spec-kw-word"], title: m[0] },
-        children: [{ type: "text", value: m[0].endsWith("NOT") ? words.mustNot : words.must }],
+        properties: { className: ["spec-kw-word"], title: keyword },
+        children: [{ type: "text", value: isProhibition(keyword) ? words.mustNot : words.must }],
       });
       if (value[last] === " ") last++;
     } else {
@@ -299,7 +381,7 @@ function splitKeywords(value: string, words?: SpecKeywordWords): HastNode[] | nu
         type: "element",
         tagName: "code",
         properties: { className: ["spec-kw"] },
-        children: [{ type: "text", value: m[0] }],
+        children: [{ type: "text", value: keyword }],
       });
     }
   }

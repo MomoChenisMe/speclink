@@ -1,0 +1,84 @@
+schema: spec-driven
+created: 2026-12-03T12:37:50+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: non-engineer-stages
+started_at: 2026-12-03T12:57:50+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/desktop-requirement-block-readability
+landed_commit: 0c858089e5456c91d937c153ddfae3144a01f086
+landed_at: 2026-12-03T14:33:39+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+ready_at: 2026-12-03T14:38:09+08:00
+reviewed_at: 2026-12-03T15:31:37+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_with: claude
+reviewed_tasks_total: 9
+reviewed_rounds: 4
+reviewed_outstanding: 0
+reviewed_scope:
+  - path: apps/desktop/src/__tests__/App.test.tsx
+    hash: 7412e34f3b5918520e09d8d77505530bab7b281d6d599164d3fcbd83f8e032f6
+  - path: apps/desktop/src/index.css
+    hash: 053221b44e6bd30a1c2ae64459daea27a1a93bd90049133ba2e1509048ba36e0
+  - path: docs/assets/screenshots/en/desktop-spec.png
+    hash: 9e3bf4aa0351c01a3ae63d8a1584199266cff8e23b6d6f99818e9ada475895f9
+  - path: docs/assets/screenshots/zh-TW/desktop-spec.png
+    hash: 930f9d202c50bdee0dccfd9e87a140515eed57fda5e39a6f4a25f39ff572d7d3
+  - path: packages/ui/src/__tests__/deltaSpecView.test.tsx
+    hash: ec6d448c8ff8ad3f84fe211482382989c585c3fdbadc4c71f41cbad300d5343c
+  - path: packages/ui/src/__tests__/requirementBlockDom.ts
+    hash: cc04ee361f509a4e2ee178e63748d0b869216e09bf43df3f2cdf397f59500bef
+  - path: packages/ui/src/__tests__/specDetailPage.test.tsx
+    hash: 45c2222a6033bb929dafce850ba2a1434c820e287de13f60b4d0f624c21b98df
+  - path: packages/ui/src/__tests__/specSections.test.ts
+    hash: 8d88e95357b41b0ae25271814858168f9ddc48ed28b825d0c7378a4574cda1ee
+  - path: packages/ui/src/__tests__/ui.test.tsx
+    hash: 1913b7ce3d0a3d02db508cb42f7717b05eb5637de2f207b442b74f74abbc239e
+  - path: packages/ui/src/components/Markdown.tsx
+    hash: 4596af6f7245d774e484d39907ae8cfc6bb82a7417368498172ed7a2a8d035d0
+  - path: packages/ui/src/components/RequirementBlock.tsx
+    hash: 7a769195fd27a92c374689149e34624e986de182039275d752913ee100a46434
+  - path: packages/ui/src/components/ui/badge.tsx
+    hash: 394bcf8b69ef7b4131c7a5b3e5e1673554fa99cce2d7eebc6f27b881bd6d5fe3
+  - path: packages/ui/src/i18n.tsx
+    hash: f542d9cac9ab3938d71eb25324c97bf43ebc9316845bea8856534eb9e3f25f77
+  - path: packages/ui/src/specSections.ts
+    hash: cdaf5e52639dc57bfbbebd9497edc4067d68a0a46d8e02bfdb49ef36ada02c25
+verified_at: 2026-12-03T15:31:43+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_with: claude
+verified_tasks_total: 9
+verified_rounds: 4
+verified_outstanding: 0
+verified_scope:
+  - path: apps/desktop/src/__tests__/App.test.tsx
+    hash: 7412e34f3b5918520e09d8d77505530bab7b281d6d599164d3fcbd83f8e032f6
+  - path: apps/desktop/src/index.css
+    hash: 053221b44e6bd30a1c2ae64459daea27a1a93bd90049133ba2e1509048ba36e0
+  - path: docs/assets/screenshots/en/desktop-spec.png
+    hash: 9e3bf4aa0351c01a3ae63d8a1584199266cff8e23b6d6f99818e9ada475895f9
+  - path: docs/assets/screenshots/zh-TW/desktop-spec.png
+    hash: 930f9d202c50bdee0dccfd9e87a140515eed57fda5e39a6f4a25f39ff572d7d3
+  - path: packages/ui/src/__tests__/deltaSpecView.test.tsx
+    hash: ec6d448c8ff8ad3f84fe211482382989c585c3fdbadc4c71f41cbad300d5343c
+  - path: packages/ui/src/__tests__/requirementBlockDom.ts
+    hash: cc04ee361f509a4e2ee178e63748d0b869216e09bf43df3f2cdf397f59500bef
+  - path: packages/ui/src/__tests__/specDetailPage.test.tsx
+    hash: 45c2222a6033bb929dafce850ba2a1434c820e287de13f60b4d0f624c21b98df
+  - path: packages/ui/src/__tests__/specSections.test.ts
+    hash: 8d88e95357b41b0ae25271814858168f9ddc48ed28b825d0c7378a4574cda1ee
+  - path: packages/ui/src/__tests__/ui.test.tsx
+    hash: 1913b7ce3d0a3d02db508cb42f7717b05eb5637de2f207b442b74f74abbc239e
+  - path: packages/ui/src/components/Markdown.tsx
+    hash: 4596af6f7245d774e484d39907ae8cfc6bb82a7417368498172ed7a2a8d035d0
+  - path: packages/ui/src/components/RequirementBlock.tsx
+    hash: 7a769195fd27a92c374689149e34624e986de182039275d752913ee100a46434
+  - path: packages/ui/src/components/ui/badge.tsx
+    hash: 394bcf8b69ef7b4131c7a5b3e5e1673554fa99cce2d7eebc6f27b881bd6d5fe3
+  - path: packages/ui/src/i18n.tsx
+    hash: f542d9cac9ab3938d71eb25324c97bf43ebc9316845bea8856534eb9e3f25f77
+  - path: packages/ui/src/specSections.ts
+    hash: cdaf5e52639dc57bfbbebd9497edc4067d68a0a46d8e02bfdb49ef36ada02c25
+archived_at: 2026-12-03T15:35:35+08:00
+archived_by: MomoChen <momochenisme@gmail.com>

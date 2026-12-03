@@ -13,6 +13,10 @@ const badgeVariants = cva(
         /** 次要資訊（「未啟用」之類的狀態註記）：灰底灰字。 */
         muted: "border-transparent bg-muted text-muted-foreground",
         outline: "text-foreground",
+        /** 中性色裡對比最強的一種（需求文的「不可」標籤）：深底反白字，暗色主題隨顏色變數反轉。 */
+        inverse: "border-transparent bg-foreground text-background",
+        /** 無底灰字（需求文的「說明」標籤）：與其他變體同寬同高，所以和它們排成一欄時文字對齊。 */
+        plain: "border-transparent text-muted-foreground",
       },
     },
     defaultVariants: { variant: "secondary" },

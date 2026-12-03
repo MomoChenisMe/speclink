@@ -5,6 +5,7 @@ import type { ReactElement, ReactNode } from "react";
 
 import { I18nProvider } from "../i18n";
 import { CapabilityHeader, DeltaSpecView } from "../components/DeltaBadges";
+import { rowsOf, scenarioToggles } from "./requirementBlockDom";
 
 const wrapper = ({ children }: { children: ReactNode }) => <I18nProvider locale="zh-TW">{children}</I18nProvider>;
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper });
@@ -53,9 +54,6 @@ const DELTA_MD = [
 
 const requirement = (container: HTMLElement, title: string) =>
   Array.from(container.querySelectorAll<HTMLElement>("[data-requirement]")).find((r) => r.querySelector("h3")!.textContent === title)!;
-const rowsOf = (req: HTMLElement) => Array.from(req.querySelectorAll<HTMLElement>("[data-row]"));
-const scenarioToggles = (req: HTMLElement) =>
-  Array.from(req.querySelectorAll<HTMLElement>("[data-scenario] > button[aria-expanded]"));
 
 describe("DeltaSpecView", () => {
   it("色標標頭取代機器標題；每段第一條需求展開並帶操作色條，其餘收合但標題留在本頁目錄", () => {

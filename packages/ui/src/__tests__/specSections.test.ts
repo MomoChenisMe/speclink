@@ -259,6 +259,21 @@ describe("rehypeSpecKeywords", () => {
     ]);
   });
 
+  it("SHALL 與 NOT 之間是換行或多個空白時仍是一個關鍵字：換成「不可」，title 是單一空白的原關鍵字", () => {
+    const p = el("p", [text("指令 SHALL\nNOT 寫入，且 MUST  NOT 刪除。")]);
+    rehypeSpecKeywords(WORDS)(el("root", [p]));
+    expect(flatWords(p)).toEqual([
+      "指令",
+      "[strong.spec-kw-word@SHALL NOT:不可]",
+      "寫入，且",
+      "[strong.spec-kw-word@MUST NOT:不可]",
+      "刪除。",
+    ]);
+    const chip = el("p", [text("指令 SHALL\nNOT 寫入。")]);
+    rehypeSpecKeywords()(el("root", [chip]));
+    expect(flatWords(chip)).toEqual(["指令 ", "[code.spec-kw@:SHALL NOT]", " 寫入。"]);
+  });
+
   it("替換模式：關鍵字在文字節點開頭或結尾時不吃掉別的字；行內 code 與程式碼區塊照舊不處理", () => {
     const inline = el("code", [text("SHALL")]);
     const p = el("p", [text("SHALL 做事，"), inline, text(" 之後 MUST")]);
@@ -296,6 +311,10 @@ describe("requirementRows", () => {
     ["指令 SHALL 印出 `a; b.` 這一行。之後 SHALL 結束。", 2],
     ["版本 SHALL 為 1.63.0 以上。", 1],
     ["The file SHALL exist. The command SHALL NOT write it.", 2],
+    ["**整句都是粗體。**", 1],
+    ["Clients, e.g. the CLI, SHALL retry.", 1],
+    ["步驟：1. 先做 A。2. 再做 B。", 2],
+    ["數值 SHALL &lt; 10 且不為零。", 1],
   ])("Example「斷句的邊界」：%s → %i 列", (md, n) => {
     expect(requirementRows(md)).toHaveLength(n);
   });
@@ -367,24 +386,108 @@ describe("requirementRows", () => {
     ]);
   });
 
+  it("成對的強調標記裡的標點不切；沒有收尾的星號與夾在英數字中間的底線不算強調標記", () => {
+    expect(shape("**注意：第一句。第二句。** 後面 SHALL 做。")).toEqual([
+      ["must", "**注意：第一句。第二句。** 後面 SHALL 做。"],
+    ]);
+    expect(shape("~~舊的說法。~~ 新的說法 SHALL 成立。")).toEqual([["must", "~~舊的說法。~~ 新的說法 SHALL 成立。"]]);
+    expect(shape("_整句斜體。_ 之後 SHALL 結束。")).toEqual([["must", "_整句斜體。_ 之後 SHALL 結束。"]]);
+    // 沒有收尾：Markdown 照字面畫，不影響斷句。
+    expect(shape("*.md 檔 SHALL 存在。之後 SHALL 結束。")).toEqual([
+      ["must", "*.md 檔 SHALL 存在。"],
+      ["must", "之後 SHALL 結束。"],
+    ]);
+    expect(shape("欄位 spec_locale SHALL 存在。欄位 app_locale SHALL NOT 存在。")).toEqual([
+      ["must", "欄位 spec_locale SHALL 存在。"],
+      ["mustNot", "欄位 app_locale SHALL NOT 存在。"],
+    ]);
+    // 萬用字元：緊貼在英數字或底線後面的星號不是強調標記的開頭。
+    expect(shape("尚無 started_* 欄位時 SHALL 蓋章。已有 started_* 時 SHALL 保留。")).toEqual([
+      ["must", "尚無 started_* 欄位時 SHALL 蓋章。"],
+      ["must", "已有 started_* 時 SHALL 保留。"],
+    ]);
+    expect(shape("既有欄位（created_*、from_x 等）SHALL 保留。已有 started_* 時值 SHALL NOT 變。")).toEqual([
+      ["must", "既有欄位（created_*、from_x 等）SHALL 保留。"],
+      ["mustNot", "已有 started_* 時值 SHALL NOT 變。"],
+    ]);
+    // 反斜線跳脫的星號是字面。
+    expect(shape("乘號寫成 \\*。之後的 \\* 也一樣。")).toEqual([
+      ["note", "乘號寫成 \\*。"],
+      ["note", "之後的 \\* 也一樣。"],
+    ]);
+  });
+
+  it("縮寫的句點、句中編號的句點與字元參照的分號不切；句尾的數字照樣切", () => {
+    expect(shape("Clients, e.g. the CLI, SHALL retry. Others, i.e. the rest, SHALL NOT retry.")).toEqual([
+      ["must", "Clients, e.g. the CLI, SHALL retry."],
+      ["mustNot", "Others, i.e. the rest, SHALL NOT retry."],
+    ]);
+    expect(shape("步驟：1. 先做 A。2. 再做 B。")).toEqual([
+      ["note", "步驟：1. 先做 A。"],
+      ["note", "2. 再做 B。"],
+    ]);
+    expect(shape("數值 SHALL &lt; 10 且不為零；另一個 SHALL &#62; 3。")).toEqual([
+      ["must", "數值 SHALL &lt; 10 且不為零；"],
+      ["must", "另一個 SHALL &#62; 3。"],
+    ]);
+    expect(shape("The limit SHALL be 10. The system SHALL NOT exceed it.")).toEqual([
+      ["must", "The limit SHALL be 10."],
+      ["mustNot", "The system SHALL NOT exceed it."],
+    ]);
+  });
+
+  it("HTML 註解裡的標點不切；只含註解的一列不輸出", () => {
+    expect(shape("<!-- 備註。之後再改。 -->")).toEqual([]);
+    expect(shape("前文 SHALL 成立。<!-- 備註。之後再改。 -->")).toEqual([["must", "前文 SHALL 成立。"]]);
+    expect(shape("前文 SHALL 成立。<!-- 備註。之後再改。 --> 後文。")).toEqual([
+      ["must", "前文 SHALL 成立。"],
+      ["note", "<!-- 備註。之後再改。 --> 後文。"],
+    ]);
+  });
+
+  it("只含 HTML 註解的清單項目不輸出；項目裡還有別的字就照常是一列", () => {
+    expect(shape("- <!-- 備註。 -->\n- 第二項 SHALL 做")).toEqual([["must", "- 第二項 SHALL 做"]]);
+    expect(shape("1. <!-- 備註 -->\n   <!-- 續 -->\n2. 第二項")).toEqual([["note", "2. 第二項"]]);
+    expect(shape("- <!-- 備註 --> 第一項 SHALL NOT 做")).toEqual([["mustNot", "- <!-- 備註 --> 第一項 SHALL NOT 做"]]);
+    // 完全空的清單項目沒有註解，照舊是一列。
+    expect(shape("-\n- 第二項")).toEqual([["note", "-"], ["note", "- 第二項"]]);
+    expect(shape("1.")).toEqual([["note", "1."]]);
+  });
+
+  it("清單項目裡縮排的圍欄程式碼含空行時，整個項目仍是一列", () => {
+    const md = ["- 項目一：", "  ```sh", "  a", "", "  b", "  ```", "- 項目二 SHALL NOT 做"].join("\n");
+    expect(shape(md)).toEqual([
+      ["note", ["- 項目一：", "  ```sh", "  a", "", "  b", "  ```"].join("\n")],
+      ["mustNot", "- 項目二 SHALL NOT 做"],
+    ]);
+  });
+
+  it("SHALL 與 NOT 之間是換行或多個空白時，仍是「不可」", () => {
+    expect(shape("指令 SHALL\nNOT 寫入。")).toEqual([["mustNot", "指令 SHALL\nNOT 寫入。"]]);
+    expect(shape("指令 MUST  NOT 寫入。")).toEqual([["mustNot", "指令 MUST  NOT 寫入。"]]);
+  });
+
   it("空字串沒有列", () => {
     expect(requirementRows("")).toEqual([]);
     expect(requirementRows("  \n\n ")).toEqual([]);
   });
 
-  it("本 repo 每一條需求的需求文都切得出列：不拋例外、沒有空的列、不丟字", () => {
+  it("本 repo 每一條需求的需求文都切得出列：不拋例外、沒有空的列、除了只含 HTML 註解的列之外不丟字", () => {
     const REPO_ROOT = resolve(dirname(expect.getState().testPath ?? ""), "../../../..");
     const specsDir = resolve(REPO_ROOT, "speclink/specs");
-    const bodies = readdirSync(specsDir).flatMap((cap) => {
+    // 只讀資料夾：規格目錄裡的雜檔（如 macOS 的 .DS_Store）不是能力。
+    const capabilities = readdirSync(specsDir, { withFileTypes: true }).filter((d) => d.isDirectory());
+    const bodies = capabilities.flatMap(({ name: cap }) => {
       const parsed = parseSpecSections(readFileSync(resolve(specsDir, cap, "spec.md"), "utf8"));
       return (parsed?.requirements ?? []).map((r) => ({ at: `${cap} / ${r.title}`, body: r.body }));
     });
     expect(bodies.length).toBeGreaterThan(500);
-    const squash = (s: string) => s.replace(/\s+/g, "");
+    // 只含 HTML 註解的列不輸出，所以比對前兩邊都先去掉註解。
+    const visible = (s: string) => s.replace(/\s+/g, "").replace(/<!--.*?-->/g, "");
     for (const { at, body } of bodies) {
       const rows = requirementRows(body);
       for (const row of rows) expect(row.markdown.trim(), at).not.toBe("");
-      expect(squash(rows.map((r) => r.markdown).join("")), at).toBe(squash(body));
+      expect(visible(rows.map((r) => r.markdown).join("")), at).toBe(visible(body));
     }
   });
 });

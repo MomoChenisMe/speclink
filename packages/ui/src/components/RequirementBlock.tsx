@@ -8,14 +8,13 @@ import {
   requirementRows,
   type RequirementRow,
   type RequirementRowKind,
-  type SpecKeywordWords,
   type SpecRequirement,
   type SpecScenario,
 } from "../specSections";
-import { Badge } from "./ui/badge";
+import { Badge, type BadgeProps } from "./ui/badge";
 import { Callout } from "./ui/callout";
 import { DELTA_BORDER } from "./DeltaBadges";
-import { ExpandToggle, MoreToggle, SECTION_HEADING_CLS } from "./DocParts";
+import { ExpandToggle, MoreToggle, ROW_MD_CLS, SECTION_HEADING_CLS } from "./DocParts";
 import { Markdown } from "./Markdown";
 
 /** 收合列的 hover 提示：滑過淡底（與文件樹節點同一濃度）；游標由呼叫端取共用游標變數。 */
@@ -24,19 +23,19 @@ const TOGGLE_HOVER_CLS = "rounded-lg transition-colors hover:bg-foreground/5";
 /** 「Requirement」小標：與需求文未替換的 SHALL／MUST 關鍵字同款等寬灰底。 */
 const KW_LABEL_CLS = "shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground";
 
-/** 需求文的左欄標籤（desktop-requirement-block-readability design D5）：只用主題的中性色——必須淺灰底、
+/** 需求文的左欄標籤（desktop-requirement-block-readability design D5）：共用徽章的三個中性變體——必須淺灰底、
  * 不可深底反白字（三者對比最強）、說明無底灰字；暗色主題隨顏色變數反轉。 */
-const ROW_LABEL: Record<Exclude<RequirementRowKind, "block">, { key: string; cls: string }> = {
-  must: { key: "sdetail.rowMust", cls: "bg-muted text-foreground" },
-  mustNot: { key: "sdetail.rowMustNot", cls: "bg-foreground text-background" },
-  note: { key: "sdetail.rowNote", cls: "text-muted-foreground" },
+const ROW_LABEL: Record<Exclude<RequirementRowKind, "block">, { key: string; variant: BadgeProps["variant"] }> = {
+  must: { key: "sdetail.rowMust", variant: "secondary" },
+  mustNot: { key: "sdetail.rowMustNot", variant: "inverse" },
+  note: { key: "sdetail.rowNote", variant: "plain" },
 };
 
 /** 列的兩欄：左欄標籤、右欄內容（與 Scenario 的 WHEN／THEN 兩欄同寬，兩者的內容欄對齊）。 */
 const ROW_GRID_CLS = "grid grid-cols-[4rem_minmax(0,1fr)] items-start gap-x-3";
 
-/** 列內的 Markdown 不留段落與清單的上下外距。 */
-const ROW_MD_CLS = "min-w-0 [&_ol]:my-0 [&_p]:my-0 [&_ul]:my-0";
+/** 需求文的列：共用的列內 Markdown 樣式，加上清單不留上下外距（清單一項一列）。 */
+const ROW_LIST_CLS = `${ROW_MD_CLS} [&_ol]:my-0 [&_ul]:my-0`;
 
 /** delta 檢視的需求段設定；缺席＝規格詳情頁的畫法（不收合、無色條、無移除提示）。 */
 export interface RequirementDelta {
@@ -61,19 +60,24 @@ export interface RequirementBlockProps {
 const VISIBLE_PARAGRAPHS = 3;
 
 /**
- * 句中關鍵字的顯示（design D4）：介面語言為 zh-TW 且該段文字含中日文字元時，換成「必須」「不可」；
- * 其餘照原文等寬灰底。
+ * 需求區塊裡的一段 Markdown，句中關鍵字照 design D4 顯示：介面語言為 zh-TW 且這段文字含中日文字元時，
+ * 換成「必須」「不可」；其餘照原文等寬灰底。
  */
-function useKeywordDisplay(): (md: string) => true | SpecKeywordWords {
+function KeywordMarkdown({ content, className }: { content: string; className?: string }) {
   const { locale, t } = useI18n();
-  const words = { must: t("sdetail.rowMust"), mustNot: t("sdetail.rowMustNot") };
-  return (md) => (locale === "zh-TW" && hasCjk(md) ? words : true);
+  const replace = locale === "zh-TW" && hasCjk(content);
+  return (
+    <Markdown
+      content={content}
+      specKeywords={replace ? { must: t("sdetail.rowMust"), mustNot: t("sdetail.rowMustNot") } : true}
+      className={className}
+    />
+  );
 }
 
 /** 需求文（design D2–D5）：依段落分組，一列一句（清單一項一列），左欄標籤；表格、程式碼等區塊左欄留空。 */
 function RequirementText({ rows }: { rows: RequirementRow[] }) {
   const { t } = useI18n();
-  const keywords = useKeywordDisplay();
   const groups: RequirementRow[][] = [];
   for (const row of rows) {
     if (groups.length === 0 || groups[groups.length - 1][0].paragraph !== row.paragraph) groups.push([]);
@@ -86,14 +90,15 @@ function RequirementText({ rows }: { rows: RequirementRow[] }) {
           {group.map((row, i) => (
             <div key={i} data-row={row.kind} className={`${ROW_GRID_CLS} py-1.5`}>
               {row.kind !== "block" && (
-                <span
+                <Badge
                   data-row-label
-                  className={`mt-[3px] justify-self-start whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium leading-snug ${ROW_LABEL[row.kind].cls}`}
+                  variant={ROW_LABEL[row.kind].variant}
+                  className="mt-[3px] justify-self-start whitespace-nowrap leading-snug"
                 >
                   {t(ROW_LABEL[row.kind].key)}
-                </span>
+                </Badge>
               )}
-              <Markdown content={row.markdown} specKeywords={keywords(row.markdown)} className={`col-start-2 ${ROW_MD_CLS}`} />
+              <KeywordMarkdown content={row.markdown} className={`col-start-2 ${ROW_LIST_CLS}`} />
             </div>
           ))}
         </div>
@@ -112,8 +117,9 @@ function Scenarios({ scenarios }: { scenarios: SpecScenario[] }) {
         {t("sdetail.scenarios").replace("{n}", String(scenarios.length))}
       </div>
       <div className="flex flex-col">
+        {/* key 帶標題：文件重載後 Scenario 的順序或數量變了，展開狀態不會落到另一個 Scenario 上。 */}
         {scenarios.map((s, i) => (
-          <ScenarioRow key={i} scenario={s} />
+          <ScenarioRow key={`${i}:${s.title}`} scenario={s} />
         ))}
       </div>
     </div>
@@ -123,11 +129,10 @@ function Scenarios({ scenarios }: { scenarios: SpecScenario[] }) {
 /** 一個 Scenario 列：展開後開頭的 WHEN／THEN 等列點成「標籤／內容」兩欄，其餘（如 Example）照 Markdown 接在下方。 */
 function ScenarioRow({ scenario }: { scenario: SpecScenario }) {
   const [open, setOpen] = useState(false);
-  const keywords = useKeywordDisplay();
   const split = open ? splitScenarioSteps(scenario.body) : null;
   return (
     <div data-scenario>
-      <ExpandToggle open={open} onToggle={() => setOpen((v) => !v)} className="gap-1.5 rounded-lg px-2 py-1.5 text-sm">
+      <ExpandToggle open={open} onToggle={() => setOpen((v) => !v)} className="gap-1.5 px-2 py-1.5 text-sm">
         <span className="min-w-0 flex-1">{scenario.title}</span>
       </ExpandToggle>
       {open && (
@@ -138,14 +143,14 @@ function ScenarioRow({ scenario }: { scenario: SpecScenario }) {
                 {split.steps.map((step, i) => (
                   <div key={i} className="contents">
                     <span className="pt-1 font-mono text-xs lowercase text-muted-foreground">{step.label}</span>
-                    <Markdown content={step.text} specKeywords={keywords(step.text)} className={ROW_MD_CLS} />
+                    <KeywordMarkdown content={step.text} className={ROW_LIST_CLS} />
                   </div>
                 ))}
               </div>
-              {split.rest && <Markdown content={split.rest} specKeywords={keywords(split.rest)} />}
+              {split.rest && <KeywordMarkdown content={split.rest} />}
             </>
           ) : (
-            <Markdown content={scenario.body} specKeywords={keywords(scenario.body)} />
+            <KeywordMarkdown content={scenario.body} />
           )}
         </div>
       )}

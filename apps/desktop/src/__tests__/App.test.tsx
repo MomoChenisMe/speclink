@@ -3853,6 +3853,19 @@ describe("需求區塊的逐句排列與關鍵字顯示接線", () => {
     }
   });
 
+  // Scenario「顯示不跟著專案的語言設定」：呈現只跟著介面語言（zh-TW），專案的 spec_locale 不影響。
+  it.each([["tw"], ["ja"], ["en"], [null]])("專案的 spec_locale 為 %s 時，zh-TW 介面的呈現相同", async (specLocale) => {
+    const settings = fakeSettings();
+    const base = await settings.readSettings();
+    settings.readSettings.mockResolvedValue({ ...base, workflow: { ...base.workflow, specLocale } });
+    renderApp(fakeDataSource({ getSpecDocument: vi.fn().mockResolvedValue(READABLE_SPEC) }), { settings });
+    await screen.findByText("desktop-shell-and-browser");
+    fireEvent.click(within(projectColumn()).getByRole("button", { name: "規格" }));
+    fireEvent.click(await screen.findByText("desktop-app"));
+    await waitFor(() => expect(sections()).toHaveLength(2));
+    expect(firstRequirementShape()).toEqual(EXPECTED_SHAPE);
+  });
+
   it("遠端專案的規格詳情頁呈現與本機相同；「複製內容」複製的是檔案原文（仍是 SHALL）", async () => {
     localStorage.setItem(
       "speclink.projectTabs",

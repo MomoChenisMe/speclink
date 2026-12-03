@@ -31,7 +31,7 @@ updated: 2026-10-25T21:44:20+08:00
 
 規格詳情頁 SHALL 採「詳情頁的文件樹、閱讀卡與本頁目錄」的三欄骨架（以引用共用，本需求只敘述規格詳情頁放進各欄的內容）。左欄身分區 SHALL 為：capability 名（等寬字型，其後緊跟複製名稱鈕，複製後 SHALL 有已複製回饋）、「正式規格」籤、一行出身「N 條需求 · M 個 scenario」與「最近更新 YYYY-MM-DD」（N 為 `### Requirement:` 段數、M 為各需求段 Scenario 數加總、最近更新取全部 `@trace` 的最大 updated；缺席段整段缺席），其下「溯源」關聯列呈現首顆來源變更籤與其餘數「+N」（來源為零時該列缺席），點擊 SHALL 切到溯源文件。「文件」節點依序 SHALL 為「規格」（徽章為需求數）與「溯源」（徽章為 `@trace` 來源變更去重數），預設開啟「規格」。「狀態」列 SHALL 為「需求」N、「溯源」M、「最近更新」日期與變更名（無 `@trace` 時最近更新列缺席）。主區標題列 SHALL NOT 有變更層動作。
 
-「規格」文件的閱讀卡 SHALL 由上而下為：標題區（標題「規格」、需求數籤、同列右端的「搜尋需求」輸入與「開啟 ▾」）、出處行（`<spec.md 路徑> · 正式規格 · 最近更新 YYYY-MM-DD（<變更>）`：路徑為 spec.md 相對所在 checkout 根的實際位置，spec 目錄名依專案設定、預設為 `speclink/specs/<capability>/spec.md`，remote 專案無本機 checkout 時路徑段缺席；無 `@trace` 時最近更新段缺席）、數字磚「需求」「Scenario」「溯源變更」「最近更新 · <變更>」（值為最近更新的日曆日；無 `@trace` 時該格缺席）、提示框、內文。「搜尋需求」SHALL 以大小寫不敏感子字串比對需求標題、只呈現命中的需求段（Purpose 段恆在），無命中時顯示「沒有符合的需求」，字串 SHALL NOT 持久化。內文 SHALL 先呈現 Purpose（標題「Purpose」為本頁目錄錨點、內文為灰底引言段），其後每條需求一段：「Requirement」小標＋需求標題（本頁目錄錨點）＋右端錨點「來自 <變更> · <日期>」（取該需求段尾的 `@trace` source 與 updated；該變更在封存清單中時錨點可點、點擊開啟該封存變更的已封存詳情頁；無 `@trace` 時錨點缺席）、需求文（`SHALL`／`SHALL NOT`／`MUST`／`MUST NOT` 以等寬灰底標示）、每個 Scenario 為左側細線縮排區塊（標題＋內文，`##### Example` 歸屬所在 Scenario）；命中的第一條需求段 SHALL 預設展開、其餘 SHALL 預設收合為一列（小標、標題、錨點與 Scenario 數籤），點擊列 SHALL 切換展開。本頁目錄（右欄，頁寬 ≥1200px 時顯示）SHALL 列出 Purpose 與全部呈現中的需求標題，點擊 SHALL 捲至該段、捲動時 SHALL 高亮目前段；搜尋過濾後目錄只列命中段。需求段之外的內容（`## Requirements` 下的引言、需求之間或之後的其他 `## ` 區段）SHALL 照原文呈現、SHALL NOT 丟棄：引言在 Purpose 段之後、其他區段在全部需求段之後。辨認結構時 fenced code block 內的行一律是內容，收尾圍欄 SHALL 與開頭同字元且不短於開頭（巢狀圍欄內的 `### Requirement:` 不是需求）。規格全文不含任何 `### Requirement:` 標題時 SHALL 整篇以單一 markdown 檢視退回、無數字磚、無提示框、無本頁目錄錨點，不報錯。
+「規格」文件的閱讀卡 SHALL 由上而下為：標題區（標題「規格」、需求數籤、同列右端的「搜尋需求」輸入與「開啟 ▾」）、出處行（`<spec.md 路徑> · 正式規格 · 最近更新 YYYY-MM-DD（<變更>）`：路徑為 spec.md 相對所在 checkout 根的實際位置，spec 目錄名依專案設定、預設為 `speclink/specs/<capability>/spec.md`，remote 專案無本機 checkout 時路徑段缺席；無 `@trace` 時最近更新段缺席）、數字磚「需求」「Scenario」「溯源變更」「最近更新 · <變更>」（值為最近更新的日曆日；無 `@trace` 時該格缺席）、提示框、內文。「搜尋需求」SHALL 以大小寫不敏感子字串比對需求標題、只呈現命中的需求段（Purpose 段恆在），無命中時顯示「沒有符合的需求」，字串 SHALL NOT 持久化。內文 SHALL 先呈現 Purpose（標題「Purpose」為本頁目錄錨點、內文為灰底引言段），其後每條需求一段：「Requirement」小標＋需求標題（本頁目錄錨點）＋右端錨點「來自 <變更> · <日期>」（取該需求段尾的 `@trace` source 與 updated；該變更在封存清單中時錨點可點、點擊開啟該封存變更的已封存詳情頁；無 `@trace` 時錨點缺席）、需求文與 Scenario（兩者的畫法見需求「需求區塊的逐句排列與關鍵字顯示」；`##### Example` 歸屬所在 Scenario）；命中的第一條需求段 SHALL 預設展開、其餘 SHALL 預設收合為一列（小標、標題、錨點與 Scenario 數籤），點擊列 SHALL 切換展開。本頁目錄（右欄，頁寬 ≥1200px 時顯示）SHALL 列出 Purpose 與全部呈現中的需求標題，點擊 SHALL 捲至該段、捲動時 SHALL 高亮目前段；搜尋過濾後目錄只列命中段。需求段之外的內容（`## Requirements` 下的引言、需求之間或之後的其他 `## ` 區段）SHALL 照原文呈現、SHALL NOT 丟棄：引言在 Purpose 段之後、其他區段在全部需求段之後。辨認結構時 fenced code block 內的行一律是內容，收尾圍欄 SHALL 與開頭同字元且不短於開頭（巢狀圍欄內的 `### Requirement:` 不是需求）。規格全文不含任何 `### Requirement:` 標題時 SHALL 整篇以單一 markdown 檢視退回、無數字磚、無提示框、無本頁目錄錨點，不報錯。
 
 「規格」文件的提示框只放推得出的事實：Purpose 段內文以引擎封存流程的佔位前綴「TBD - created by archiving」起頭時 SHALL 有 warning 提示框「Purpose 待補」，內文指引直接編輯正式規格的 Purpose 段、不走 delta；有需求段缺 `@trace` 時 SHALL 有 note 提示框「N 條需求沒有來源變更」，內文列出這些需求的標題並說明溯源文件與「溯源變更」磚不含它們；兩者皆無時 SHALL NOT 有提示框。
 
@@ -50,7 +50,7 @@ updated: 2026-10-25T21:44:20+08:00
 #### Scenario: 選定 spec 以詳情頁顯示需求分段
 
 - **WHEN** 使用者於規格頁點一列含 Purpose、三條需求（各帶兩個 Scenario 與 `@trace`）的規格
-- **THEN** 主區換成三欄骨架的規格詳情頁：左欄身分區為等寬名稱＋複製鈕、「正式規格」籤、「3 條需求 · 6 個 scenario」與「最近更新 …」、「溯源」關聯列；「文件」節點為規格 3／溯源 2、「規格」作用中；閱讀卡依序為 Purpose 引言段與三個需求段，第一段展開（「Requirement」小標、標題、右端「來自 <變更> · 日期」錨點、SHALL 關鍵字等寬灰底、Scenario 左線縮排區塊）、第二與第三段收合為一列並帶「2 個 scenario」籤；規格頁清單無行內展開、宿主維持規格頁
+- **THEN** 主區換成三欄骨架的規格詳情頁：左欄身分區為等寬名稱＋複製鈕、「正式規格」籤、「3 條需求 · 6 個 scenario」與「最近更新 …」、「溯源」關聯列；「文件」節點為規格 3／溯源 2、「規格」作用中；閱讀卡依序為 Purpose 引言段與三個需求段，第一段展開（「Requirement」小標、標題、右端「來自 <變更> · 日期」錨點、需求文一句一列並帶左欄標籤、「情境 · 2」小標與兩個各收成一列的 Scenario）、第二與第三段收合為一列並帶「2 個 scenario」籤；規格頁清單無行內展開、宿主維持規格頁
 
 #### Scenario: 需求目錄與搜尋需求
 
@@ -127,8 +127,8 @@ updated: 2026-10-25T21:44:20+08:00
 
 
 <!-- @trace
-source: spec-dir-path-rewrite
-updated: 2026-10-25T21:44:20+08:00
+source: desktop-requirement-block-readability
+updated: 2026-12-03T15:35:35+08:00
 -->
 
 ---
@@ -1355,7 +1355,7 @@ updated: 2026-10-13T15:43:46+08:00
 ---
 ### Requirement: 規格分頁 delta 區段以色標呈現
 
-變更詳情頁規格文件與已封存變更檢視的規格文件 SHALL 每個能力一段：能力頭為等寬能力名、delta 計數徽章（DeltaBadges）與「看正式規格」鈕（宿主提供開規格詳情頁的回呼時渲染，點擊開該能力的規格詳情頁；未提供時不渲染；作用中變更的提案把該能力列在 New Capabilities 時 SHALL NOT 渲染——封存前它沒有正式規格）；能力頭 SHALL 帶本頁目錄錨點。delta spec 的區段標題（ADDED／MODIFIED／REMOVED／RENAMED Requirements）SHALL 呈現為色標區段標頭，原始區段標題行 SHALL NOT 以標題文字直出；色標配色 SHALL 與 delta 計數徽章一致。ADDED 與 MODIFIED 區段內每條「### Requirement:」SHALL 以規格詳情頁同一個需求段呈現（「Requirement」等寬小標、16px 粗體標題帶本頁目錄錨點、需求文、左線縮排的 Scenario；SHALL／MUST 關鍵字等寬灰底）並加該操作色的左色條；Scenario 內文的「- **WHEN**」「- **THEN**」（含 **AND**／**GIVEN**）列點 SHALL 成「標籤／內容」兩欄，其餘內容（如 ##### Example 區塊）照 prose 接在兩欄之下，沒有這類列點時整段照 prose；MODIFIED 區段內「<!-- REMOVED-SCENARIO: 名稱 -->」宣告 SHALL 自內文取出，於該需求的需求文之前以 caution 提示框「本變更移除 N 個 scenario」列出各名稱（刪除線），並說明封存時正式規格的這些 scenario 會被拿掉；「<!-- BEFORE: … -->」註解 SHALL NOT 直出。需求文超過三段時 SHALL 只展開前三段並以「展開其餘 N 段需求文」鈕收合其餘；Scenario 超過三個時 SHALL 只展開前三個並以「還有 N 個 scenario」鈕收合其餘；每個 ADDED／MODIFIED 區段的第一條需求預設展開，其餘需求預設收合為一列（Requirement 小標、標題、Scenario 數籤、有移除 scenario 時「移除 N 個 scenario」籤），點列展開。REMOVED 與 RENAMED 區段內文（**Reason**／**Migration**、FROM:／TO:）SHALL 照 prose 排版於色標標頭之下。不含 delta 區段標題的規格文件 SHALL 整篇照常渲染。
+變更詳情頁規格文件與已封存變更檢視的規格文件 SHALL 每個能力一段：能力頭為等寬能力名、delta 計數徽章（DeltaBadges）與「看正式規格」鈕（宿主提供開規格詳情頁的回呼時渲染，點擊開該能力的規格詳情頁；未提供時不渲染；作用中變更的提案把該能力列在 New Capabilities 時 SHALL NOT 渲染——封存前它沒有正式規格）；能力頭 SHALL 帶本頁目錄錨點。delta spec 的區段標題（ADDED／MODIFIED／REMOVED／RENAMED Requirements）SHALL 呈現為色標區段標頭，原始區段標題行 SHALL NOT 以標題文字直出；色標配色 SHALL 與 delta 計數徽章一致。ADDED 與 MODIFIED 區段內每條「### Requirement:」SHALL 以規格詳情頁同一個需求段呈現（「Requirement」等寬小標、16px 粗體標題帶本頁目錄錨點、需求文、Scenario；需求文與 Scenario 的畫法見需求「需求區塊的逐句排列與關鍵字顯示」）並加該操作色的左色條；MODIFIED 區段內「<!-- REMOVED-SCENARIO: 名稱 -->」宣告 SHALL 自內文取出，於該需求的需求文之前以 caution 提示框「本變更移除 N 個 scenario」列出各名稱（刪除線），並說明封存時正式規格的這些 scenario 會被拿掉；「<!-- BEFORE: … -->」註解 SHALL NOT 直出。需求文超過三段時 SHALL 只展開前三段並以「展開其餘 N 段需求文」鈕收合其餘（段的算法不變，展開的每一段再各自一句一列）；Scenario SHALL 全部列出、各收成一列，SHALL NOT 再有「還有 N 個 scenario」鈕；每個 ADDED／MODIFIED 區段的第一條需求預設展開，其餘需求預設收合為一列（Requirement 小標、標題、Scenario 數籤、有移除 scenario 時「移除 N 個 scenario」籤），點列展開。REMOVED 與 RENAMED 區段內文（**Reason**／**Migration**、FROM:／TO:）SHALL 照 prose 排版於色標標頭之下。不含 delta 區段標題的規格文件 SHALL 整篇照常渲染。
 
 閱讀卡的籤槽 SHALL 為各操作的計數籤（用詞與配色同色標標頭，如「修改 5」；為零的操作不出籤）；數字磚依序 SHALL 為「觸及的能力」（能力數）、「修改的需求」（MODIFIED 需求總數）、「移除的 scenario」（REMOVED-SCENARIO 宣告總數）、「新增／更名」（ADDED 與 RENAMED 需求數，顯示為「a ／ b」）；沒有任何 delta 規格時籤槽與數字磚缺席。
 
@@ -1391,7 +1391,7 @@ updated: 2026-10-13T15:43:46+08:00
 #### Scenario: WHEN／THEN 兩欄與收合
 
 - **WHEN** 檢視 delta spec 的一條需求，其需求文有五段、Scenario 五個，每個 Scenario 為「- **WHEN** …」「- **THEN** …」兩列點
-- **THEN** 需求文只展開前三段並顯示「展開其餘 2 段需求文」鈕；前三個 Scenario 以左線縮排呈現且 WHEN／THEN 為標籤欄與內容欄兩欄；其後顯示「還有 2 個 scenario」鈕，點擊後五個全部展開
+- **THEN** 需求文只展開前三段並顯示「展開其餘 2 段需求文」鈕；「情境 · 5」小標之下五個 Scenario 各為一列且全部收起，沒有「還有 2 個 scenario」鈕；點其中一列後該 Scenario 展開，WHEN／THEN 為標籤欄與內容欄兩欄，其餘四列維持收起
 
 #### Scenario: 規格的籤槽與數字磚
 
@@ -1400,8 +1400,8 @@ updated: 2026-10-13T15:43:46+08:00
 
 
 <!-- @trace
-source: desktop-change-doc-views
-updated: 2026-10-12T16:18:33+08:00
+source: desktop-requirement-block-readability
+updated: 2026-12-03T15:35:35+08:00
 -->
 
 ---
@@ -4621,4 +4621,167 @@ updated: 2026-11-26T14:12:19+08:00
 <!-- @trace
 source: desktop-uses-list-fields
 updated: 2026-11-26T14:12:19+08:00
+-->
+
+---
+### Requirement: 需求區塊的逐句排列與關鍵字顯示
+
+規格詳情頁「規格」文件的需求段，以及變更詳情頁與已封存變更檢視的規格文件中 ADDED 與 MODIFIED 區段的需求段，SHALL 用同一個需求區塊，依本需求呈現需求文與 Scenario。
+
+適用範圍：
+
+- 套用：上述需求段的需求文與 Scenario。
+- 不套用：Purpose 段、REMOVED 與 RENAMED 區段的內文、不含任何 `### Requirement:` 而整篇以 markdown 退回的規格。
+- 本機專案與遠端專案的呈現 SHALL 相同。
+- 呈現只跟著 Desktop 的介面語言（zh-TW 或 en），SHALL NOT 跟著專案的 `locale` 或 `spec_locale`。
+
+需求文的排列：
+
+- 每個段落 SHALL 切成數列，一列一句。斷句點是句號（「。」，以及後面接空白或段尾的半形「.」）與分號（「；」，以及後面接空白的半形「;」）；斷句的標點留在前一列的句尾。
+- 圓括號、方括號、引號（「」『』與成對的英文引號）、行內程式碼、成對的強調標記（粗體、斜體、刪除線）與 HTML 註解裡的標點 SHALL NOT 當成斷句點。
+- 下列半形標點 SHALL NOT 當成斷句點：
+  - 縮寫 `e.g.`、`i.e.`、`vs.`、`cf.` 的句點（不分大小寫）。
+  - 句中編號的句點：一串數字後面的句點，而這串數字在段落開頭、前一個斷句點之後或冒號之後。
+  - HTML 字元參照結尾的分號（例如 `&lt;`）。
+- 只含 HTML 註解的一列 SHALL NOT 呈現；項目符號之後只有 HTML 註解的清單項目亦同。
+- 清單的每個項目 SHALL 自成一列，項目內不再切；項目符號或編號留在內容欄。
+- 表格、程式碼區塊與其他區塊 SHALL 照原樣呈現，橫跨內容欄，左欄留空。
+- 同一段落的各列之間以細線分隔；段落與段落之間留較大的間距。
+- 段落切不出第二句時 SHALL 整段成為一列。
+
+左欄的標籤由該列第一個規範關鍵字決定（行內程式碼裡的關鍵字不算）：
+
+| 該列的第一個關鍵字 | zh-TW 的標籤 | en 的標籤 | 外觀 |
+| ------------------ | ------------ | --------- | ---- |
+| SHALL 或 MUST | 必須 | Must | 淺灰底、一般字色 |
+| SHALL NOT 或 MUST NOT | 不可 | Must not | 深底、反白字 |
+| 沒有關鍵字 | 說明 | Note | 無底、灰字 |
+
+- 標籤與句中的關鍵字 SHALL 只用中性色，SHALL NOT 用紅色、琥珀色或其他語意色（見需求「介面狀態語意色分層」）。亮色與暗色主題都依主題的中性色呈現。
+
+句中關鍵字的顯示：
+
+| 介面語言 | 該列的文字 | SHALL、MUST | SHALL NOT、MUST NOT |
+| -------- | ---------- | ----------- | ------------------- |
+| zh-TW | 含中日文字元 | 粗體「必須」 | 粗體「不可」 |
+| zh-TW | 不含中日文字元 | 照原文，等寬灰底 | 照原文，等寬灰底 |
+| en | 任何文字 | 照原文，等寬灰底 | 照原文，等寬灰底 |
+
+- 換成「必須」「不可」時，關鍵字前後緊鄰的各一個半形空白 SHALL 一併不顯示。
+- 滑鼠停在換過的詞上 SHALL 顯示檔案裡原本的關鍵字。
+- 行內程式碼與程式碼區塊裡的關鍵字 SHALL NOT 被替換。
+- Scenario 內文與清單項目裡的關鍵字 SHALL 照同一張表顯示。
+- 替換只發生在畫面：規格檔案 SHALL NOT 被改動；「搜尋需求」SHALL 照舊以檔案原文的需求標題比對；「開啟 ▾」開的是原檔。
+
+Scenario 的排列：
+
+- 需求文之後 SHALL 有一個小標：zh-TW 為「情境 · N」、en 為「Scenarios · N」（N 為這條需求的 Scenario 數）。需求沒有 Scenario 時小標缺席。
+- 每個 Scenario SHALL 是一列，只顯示標題，預設全部收起。點擊該列 SHALL 切換展開；用鍵盤聚焦後按 Enter 或空白鍵 SHALL 有相同效果，該列 SHALL 標示目前是展開或收起。
+- 展開後，「- **WHEN**」「- **THEN**」（含 **AND**／**GIVEN**）列點 SHALL 成「標籤／內容」兩欄；其餘內容（如 `##### Example` 區塊）照 prose 接在兩欄之下；沒有這類列點時整段照 prose。
+- 展開狀態 SHALL NOT 持久化：重新開啟詳情頁或切換文件後全部回到收起。
+- 需求段本身的展開與收合規則不變；收合成一列時照舊顯示 Scenario 數籤。
+
+此為刻意變更：需求文由整段改為一句一列並加左欄標籤；Scenario 由攤開改為預設收起；zh-TW 介面的句中關鍵字改以「必須」「不可」顯示。
+
+#### Scenario: 需求文一句一列並帶標籤
+
+- **WHEN** 介面語言為 zh-TW，使用者開啟一份規格的詳情頁，第一條需求的需求文是下表「原文」欄的一段
+- **THEN** 該段呈現為三列，各列的標籤與顯示文字如下表；三列都沒有紅色或琥珀色
+
+##### Example: 一段切成三列
+
+原文：`設定檔無法解析時，讀取政策的指令 SHALL 以非零 exit code 失敗；SHALL NOT 以內建預設繼續執行。此行為為刻意設計。`
+
+| 列 | 標籤 | 顯示的文字 |
+| -- | ---- | ---------- |
+| 1 | 必須 | 設定檔無法解析時，讀取政策的指令**必須**以非零 exit code 失敗； |
+| 2 | 不可 | **不可**以內建預設繼續執行。 |
+| 3 | 說明 | 此行為為刻意設計。 |
+
+#### Scenario: 括號、引號與行內程式碼裡的標點不切
+
+- **WHEN** 需求文是下表「原文」欄的句子
+- **THEN** 各自呈現為下表的列數
+
+##### Example: 斷句的邊界
+
+| 原文 | 列數 | 理由 |
+| ---- | ---- | ---- |
+| `欄位 SHALL 儲存於設定檔（經儲存介面讀取；不直接讀檔）。` | 1 | 分號在圓括號裡 |
+| `錯誤訊息 SHALL 為「找不到變更。請先建立。」並以非零結束。` | 1 | 句號在引號裡 |
+| ``指令 SHALL 印出 `a; b.` 這一行。之後 SHALL 結束。`` | 2 | 行內程式碼裡的標點不切，之後的句號才切 |
+| `版本 SHALL 為 1.63.0 以上。` | 1 | 半形句點後面不是空白 |
+| `The file SHALL exist. The command SHALL NOT write it.` | 2 | 半形句點後面接空白 |
+| `**整句都是粗體。**` | 1 | 句號在粗體裡 |
+| `Clients, e.g. the CLI, SHALL retry.` | 1 | 縮寫的句點不切 |
+| `步驟：1. 先做 A。2. 再做 B。` | 2 | 句中編號的句點不切 |
+| `數值 SHALL &lt; 10 且不為零。` | 1 | 字元參照的分號不切 |
+
+#### Scenario: 清單、表格與程式碼區塊
+
+- **WHEN** 需求文含一句以冒號結尾的引導句、其後三個清單項目（第二項含 SHALL NOT）、再接一張表格與一個程式碼區塊
+- **THEN** 引導句是一列；三個清單項目各是一列，項目符號留在內容欄，第二項的標籤是「不可」；表格與程式碼區塊照原樣橫跨內容欄、左欄留空；程式碼區塊裡的 SHALL 沒有被替換
+
+#### Scenario: 標籤看該列的第一個關鍵字
+
+- **WHEN** 需求文的一列是 `指令 SHALL 失敗且 SHALL NOT 寫入任何檔案。`，另一列是 ``說明文字提到 `SHALL` 這個字。``
+- **THEN** 第一列的標籤是「必須」，句中兩個關鍵字分別顯示為粗體「必須」與粗體「不可」；第二列的標籤是「說明」，行內程式碼裡的 SHALL 照原文
+
+#### Scenario: 句中關鍵字依介面語言與文字顯示
+
+- **WHEN** 同一份規格含一句中文需求 `系統 SHALL 回應 404。` 與一句英文需求 `The system SHALL return 404.`，分別以 zh-TW 與 en 介面開啟詳情頁
+- **THEN** 顯示如下表；滑鼠停在粗體「必須」上顯示 SHALL
+
+##### Example: 四種組合
+
+| 介面語言 | 句子 | 標籤 | 句中關鍵字 |
+| -------- | ---- | ---- | ---------- |
+| zh-TW | 系統 SHALL 回應 404。 | 必須 | 粗體「必須」，前後空白不顯示：系統**必須**回應 404。 |
+| zh-TW | The system SHALL return 404. | 必須 | 照原文 SHALL，等寬灰底 |
+| en | 系統 SHALL 回應 404。 | Must | 照原文 SHALL，等寬灰底 |
+| en | The system SHALL return 404. | Must | 照原文 SHALL，等寬灰底 |
+
+#### Scenario: 顯示不跟著專案的語言設定
+
+- **WHEN** 介面語言為 zh-TW，專案的 `spec_locale` 分別為 tw、ja、en 與未設定，開啟同一份以中文撰寫的規格
+- **THEN** 四種設定下的呈現相同：標籤是「必須」「不可」「說明」，中文句子裡的關鍵字顯示為粗體「必須」「不可」
+
+#### Scenario: 替換不影響檔案與搜尋
+
+- **WHEN** 介面語言為 zh-TW，使用者在一份需求標題含「SHALL 動詞」字樣的規格詳情頁，於「搜尋需求」輸入 shall，之後輸入「必須」
+- **THEN** 輸入 shall 時命中該需求；輸入「必須」時沒有命中並顯示「沒有符合的需求」；規格檔案的內容與開啟前逐位元相同
+
+#### Scenario: 情境預設收起並可展開
+
+- **WHEN** 使用者開啟規格詳情頁，展開的第一條需求有兩個 Scenario，各含 WHEN 與 THEN 列點，第二個另有一個 `##### Example` 表格
+- **THEN** 需求文之後有小標「情境 · 2」與兩列 Scenario 標題，兩列都收起；點第二列後該列展開，WHEN／THEN 成標籤與內容兩欄、Example 表格接在兩欄之下，第一列維持收起；再點一次收起
+
+#### Scenario: 情境列可用鍵盤操作
+
+- **WHEN** 使用者以 Tab 鍵把焦點移到一個收起的 Scenario 列並按 Enter，再按空白鍵
+- **THEN** 按 Enter 後該列展開並標示為展開；按空白鍵後收起並標示為收起
+
+#### Scenario: 展開狀態不保留
+
+- **WHEN** 使用者展開一個 Scenario 後切到「溯源」文件再切回「規格」，或關閉詳情頁後重新開啟
+- **THEN** 全部 Scenario 回到收起
+
+#### Scenario: 規格差異用同一個需求區塊
+
+- **WHEN** 使用者於變更詳情頁開啟規格文件，MODIFIED 區段的第一條需求有一段含三句的需求文與四個 Scenario
+- **THEN** 該需求段左緣有修改的色條；需求文呈現為三列並帶標籤；小標「情境 · 4」之下四個 Scenario 各一列且全部收起，沒有「還有 N 個 scenario」鈕
+
+#### Scenario: 不套用的內容照舊
+
+- **WHEN** 使用者檢視規格的 Purpose 段、規格差異的 REMOVED 區段，以及一份不含任何需求標題的規格
+- **THEN** 三者都照既有的 markdown 排版呈現，沒有左欄標籤，也沒有情境小標
+
+#### Scenario: 暗色主題同樣只用中性色
+
+- **WHEN** 外觀為暗色時開啟規格詳情頁
+- **THEN** 「必須」「不可」「說明」三種標籤與句中的詞都以暗色主題的中性色呈現，「不可」仍是三者中對比最強的一個，沒有紅色或琥珀色
+
+<!-- @trace
+source: desktop-requirement-block-readability
+updated: 2026-12-03T15:35:35+08:00
 -->

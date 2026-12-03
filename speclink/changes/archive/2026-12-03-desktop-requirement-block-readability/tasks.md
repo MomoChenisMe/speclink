@@ -17,4 +17,4 @@
 ## 4. 截圖與實測
 
 - [x] 4.1 重拍截圖：照 D8 重拍規格詳情頁的截圖，以含這個變更的 Desktop 重拍 docs/assets/screenshots/zh-TW/desktop-spec.png 與 docs/assets/screenshots/en/desktop-spec.png（示範專案、視窗大小與既有的那兩張相同），清除圖檔的中繼資料並以文字辨識掃過使用者名稱與路徑；確認 README.md、README.zh-TW.md、docs/getting-started.md、docs/getting-started.zh-TW.md 的圖說仍然符合畫面，不符合就改圖說。驗證：兩張圖顯示新的需求區塊且隱私檢查無命中；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過 <!-- speclink-task:tsk_01M8X37BN3NK5K08N9GKCS7SN5 -->
-- [ ] [M] 4.2 畫面實測：在安裝版 Desktop 開一份需求很密的規格，確認一句一列、三種標籤、句中「必須」「不可」與滑鼠停留顯示原關鍵字；切到英文介面確認標籤與原文顯示；切暗色主題確認只有中性色；展開與收起情境；到一個變更的規格文件確認排法相同。驗證：使用者親自看畫面並回報結果 <!-- speclink-task:tsk_01M8X37BN3R798TKYHGEDH6JFK -->
+- [x] [M] 4.2 畫面實測：在安裝版 Desktop 開一份需求很密的規格，確認一句一列、三種標籤、句中「必須」「不可」與滑鼠停留顯示原關鍵字；切到英文介面確認標籤與原文顯示；切暗色主題確認只有中性色；展開與收起情境；到一個變更的規格文件確認排法相同。驗證：使用者親自看畫面並回報結果 <!-- speclink-task:tsk_01M8X37BN3R798TKYHGEDH6JFK -->

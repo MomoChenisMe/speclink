@@ -177,6 +177,22 @@ describe("原語扁平化：button／card／badge／tabs", () => {
     expect(cls).not.toContain("text-foreground");
   });
 
+  // desktop-requirement-block-readability：需求文的「不可」「說明」標籤用的兩個中性變體，呼叫端不蓋顏色。
+  it("Badge inverse 變體為深底反白字、plain 變體為無底灰字；兩者都沒有語意色", () => {
+    render(
+      <>
+        <Badge variant="inverse">i</Badge>
+        <Badge variant="plain">p</Badge>
+      </>,
+    );
+    const inverse = classes(screen.getByText("i"));
+    expect(inverse).toEqual(expect.arrayContaining(["rounded-full", "bg-foreground", "text-background"]));
+    const plain = classes(screen.getByText("p"));
+    expect(plain).toEqual(expect.arrayContaining(["rounded-full", "text-muted-foreground"]));
+    expect(plain.some((c) => c.startsWith("bg-"))).toBe(false);
+    for (const c of [...inverse, ...plain]) expect(c).not.toMatch(/red|amber|destructive|status-|primary/);
+  });
+
   const renderTabs = (variant?: "underline" | "card" | "segmented") =>
     render(
       <Tabs defaultValue="a">

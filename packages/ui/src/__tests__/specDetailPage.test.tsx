@@ -9,7 +9,10 @@ import userEvent from "@testing-library/user-event";
 import type { ReactElement, ReactNode } from "react";
 
 import { I18nProvider, type UiLocale } from "../i18n";
+import { RequirementBlock } from "../components/RequirementBlock";
 import { SpecDetailPage } from "../components/SpecDetailPage";
+import type { SpecRequirement } from "../specSections";
+import { rowsOf as rows, scenarioToggles } from "./requirementBlockDom";
 
 const zhWrapper = ({ children }: { children: ReactNode }) => (
   <I18nProvider locale="zh-TW">{children}</I18nProvider>
@@ -201,12 +204,8 @@ const tocAnchors = () => Array.from(toc()?.querySelectorAll("[data-manual-anchor
 /** 需求段標題列的收合鈕（有 collapse 時）。 */
 const toggleOf = (s: HTMLElement) => s.querySelector("button[aria-expanded]") as HTMLElement;
 /** 需求文的列、列的左欄標籤（block 列無標籤為 null）與內容欄文字。 */
-const rows = (s: HTMLElement) => Array.from(s.querySelectorAll<HTMLElement>("[data-row]"));
 const rowLabel = (r: HTMLElement) => r.querySelector("[data-row-label]")?.textContent ?? null;
 const rowText = (r: HTMLElement) => r.querySelector(".markdown")!.textContent;
-/** 每個 Scenario 列的展開鈕。 */
-const scenarioToggles = (s: HTMLElement) =>
-  Array.from(s.querySelectorAll<HTMLElement>("[data-scenario] > button[aria-expanded]"));
 /** 紅色、琥珀色與其他語意色的 class（spec：標籤與句中的詞只用中性色）。 */
 const SEMANTIC_CLS = /red|amber|destructive|status-|warning|danger|caution/;
 const traceRows = () => Array.from(document.querySelectorAll<HTMLElement>("[data-trace-row]"));
@@ -721,6 +720,12 @@ describe("SpecDetailPage（需求區塊的逐句排列與關鍵字顯示）", ()
     expect(new Set(labels).size).toBe(3);
     expect(labels[1]).toContain("bg-foreground");
     expect(labels[1]).toContain("text-background");
+    // 標籤是共用的徽章（全圓、11px 字），不是需求區塊自己另寫的方塊。
+    for (const cls of labels) {
+      expect(cls).toContain("rounded-full");
+      expect(cls).toContain("text-[11px]");
+      expect(cls).not.toMatch(/(^| )rounded( |$)/);
+    }
     // Purpose 段不套用。
     expect(document.querySelector("[data-purpose] [data-row]")).toBeNull();
   });
@@ -771,6 +776,11 @@ describe("SpecDetailPage（需求區塊的逐句排列與關鍵字顯示）", ()
     expect(all.map(rowLabel)).toEqual(["說明", "必須", "不可", "說明", null, null]);
     expect(all.map((r) => r.getAttribute("data-row"))).toEqual(["note", "must", "mustNot", "note", "block", "block"]);
     for (const item of all.slice(1, 4)) expect(item.querySelector("li")).toBeTruthy();
+    // 清單項目裡的關鍵字照同一張表顯示。
+    expect(all.slice(1, 3).map((r) => [r.querySelector(".spec-kw-word")?.textContent, r.querySelector(".spec-kw-word")?.getAttribute("title")])).toEqual([
+      ["必須", "SHALL"],
+      ["不可", "SHALL NOT"],
+    ]);
     expect(all[4].querySelector("table")).toBeTruthy();
     expect(all[5].textContent).toContain("SHALL 在程式碼裡");
     expect(all[5].querySelector(".spec-kw-word")).toBeNull();
@@ -819,6 +829,97 @@ describe("SpecDetailPage（需求區塊的逐句排列與關鍵字顯示）", ()
     fireEvent.mouseDown(screen.getByRole("tab", { name: /規格/ }));
     await waitFor(() => expect(sections()).toHaveLength(1));
     expect(scenarioToggles(sections()[0]).map((b) => b.getAttribute("aria-expanded"))).toEqual(["false", "false"]);
+  });
+
+  it("展開狀態不保留：關閉詳情頁後重新開啟，Scenario 全部收起", async () => {
+    const md = oneRequirement("系統 SHALL 驗證密碼。", TWO_SCENARIOS);
+    const page = () => <SpecDetailPage {...(makeProps({ loadDocument: vi.fn(async () => md) }) as never)} />;
+    const first = renderIn("zh-TW", page());
+    await waitFor(() => expect(sections()).toHaveLength(1));
+    fireEvent.click(scenarioToggles(sections()[0])[1]);
+    expect(scenarioToggles(sections()[0])[1].getAttribute("aria-expanded")).toBe("true");
+    first.unmount();
+    expect(sections()).toHaveLength(0);
+    renderIn("zh-TW", page());
+    await waitFor(() => expect(sections()).toHaveLength(1));
+    expect(scenarioToggles(sections()[0]).map((b) => b.getAttribute("aria-expanded"))).toEqual(["false", "false"]);
+  });
+
+  it("Scenario 內文的關鍵字照同一張表顯示：zh-TW 的中文列點換成粗體詞、英文列點與 en 介面照原文", async () => {
+    const scenarios = [
+      "#### Scenario: 拒絕登入",
+      "- **WHEN** 輸入錯誤密碼",
+      "- **THEN** 系統 SHALL NOT 進入首頁",
+      "- **AND** the system SHALL log the attempt",
+      "",
+      "#### Scenario: 沒有列點",
+      "系統 MUST 回應 401。",
+    ].join("\n");
+    const s = await openOne("zh-TW", oneRequirement("系統 SHALL 驗證密碼。", scenarios));
+    for (const toggle of scenarioToggles(s)) fireEvent.click(toggle);
+    const [steps, prose] = Array.from(s.querySelectorAll<HTMLElement>("[data-scenario]"));
+    expect(Array.from(steps.querySelectorAll(".spec-kw-word")).map((w) => [w.textContent, w.getAttribute("title")])).toEqual([
+      ["不可", "SHALL NOT"],
+    ]);
+    expect(Array.from(steps.querySelectorAll("code.spec-kw")).map((c) => c.textContent)).toEqual(["SHALL"]);
+    expect(Array.from(prose.querySelectorAll(".spec-kw-word")).map((w) => [w.textContent, w.getAttribute("title")])).toEqual([
+      ["必須", "MUST"],
+    ]);
+  });
+
+  it("英文介面下 Scenario 內文的關鍵字照原文", async () => {
+    const scenarios = ["#### Scenario: 拒絕登入", "- **WHEN** 輸入錯誤密碼", "- **THEN** 系統 SHALL NOT 進入首頁"].join("\n");
+    const s = await openOne("en", oneRequirement("系統 SHALL 驗證密碼。", scenarios));
+    fireEvent.click(scenarioToggles(s)[0]);
+    const scenario = s.querySelector<HTMLElement>("[data-scenario]")!;
+    expect(scenario.querySelector(".spec-kw-word")).toBeNull();
+    expect(Array.from(scenario.querySelectorAll("code.spec-kw")).map((c) => c.textContent)).toEqual(["SHALL NOT"]);
+  });
+
+  it("暗色主題：標籤與句中的詞仍是同一組中性色的 class，沒有語意色，也沒有只給暗色的覆寫", async () => {
+    const md = oneRequirement(DENSE);
+    rtlRender(
+      <div className="dark">
+        <I18nProvider locale="zh-TW">
+          <SpecDetailPage {...(makeProps({ loadDocument: vi.fn(async () => md) }) as never)} />
+        </I18nProvider>
+      </div>,
+    );
+    await waitFor(() => expect(sections()).toHaveLength(1));
+    const s = sections()[0];
+    expect(s.closest(".dark")).toBeTruthy();
+    // 顏色全走主題變數（.dark 之下自動反轉）：「不可」仍是深底反白字這一組，對比最強。
+    const labelCls = rows(s).map((r) => r.querySelector("[data-row-label]")!.className);
+    expect(labelCls[0]).toContain("bg-muted");
+    expect(labelCls[0]).toContain("text-foreground");
+    expect(labelCls[1]).toContain("bg-foreground");
+    expect(labelCls[1]).toContain("text-background");
+    expect(labelCls[2]).toContain("text-muted-foreground");
+    for (const el of Array.from(s.querySelectorAll("[data-requirement-rows], [data-requirement-rows] *"))) {
+      const cls = el.getAttribute("class") ?? "";
+      expect(cls).not.toMatch(SEMANTIC_CLS);
+      expect(cls).not.toMatch(/dark:/);
+    }
+  });
+
+  it("Scenario 的順序變了，展開狀態不落到另一個 Scenario 上", () => {
+    const scenario = (title: string) => ({ title, body: `- **WHEN** ${title}\n- **THEN** 結果` });
+    const req = (titles: string[]): SpecRequirement => ({
+      title: "讀取政策",
+      body: "系統 SHALL 驗證密碼。",
+      scenarios: titles.map(scenario),
+      trace: null,
+    });
+    const view = render(<RequirementBlock req={req(["正確密碼", "錯誤密碼"])} />);
+    const block = () => view.container.querySelector<HTMLElement>("[data-requirement]")!;
+    fireEvent.click(scenarioToggles(block())[0]);
+    expect(scenarioToggles(block()).map((b) => [b.textContent, b.getAttribute("aria-expanded")])).toEqual([
+      ["正確密碼", "true"],
+      ["錯誤密碼", "false"],
+    ]);
+    view.rerender(<RequirementBlock req={req(["錯誤密碼", "正確密碼"])} />);
+    const after = scenarioToggles(block()).map((b) => [b.textContent, b.getAttribute("aria-expanded")]);
+    expect(after.find(([title]) => title === "錯誤密碼")![1]).toBe("false");
   });
 
   it("需求沒有 Scenario 時沒有情境小標", async () => {
