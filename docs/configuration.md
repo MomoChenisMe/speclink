@@ -8,7 +8,7 @@ Speclink keeps settings in three layers. Workflow policy lives in `speclink/conf
 
 | Location | Contents | Read by | In version control |
 | --- | --- | --- | --- |
-| `speclink/config.yaml` | Workflow policy: `schema`, `locale`, `spec_locale`, `tdd`, `audit`, `worktree`, `context`, `rules`, `review`, `subagent_model` | The CLI and the desktop app; skills get the effective values through `speclink instructions` | Yes |
+| `speclink/config.yaml` | Workflow policy: `schema`, `locale`, `spec_locale`, `tdd`, `audit`, `worktree`, `conversation`, `context`, `rules`, `review`, `subagent_model` | The CLI and the desktop app; skills get the effective values through `speclink instructions`, and the conversation wording through `speclink workflow-config conversation` | Yes |
 | `.speclink.yaml` | The binding of this checkout: `tools`, `spec_dir`, `remote` | The CLI and the desktop app | Yes (it holds no credentials) |
 | `.speclink/` | Local work data: snapshots for archive and the quality stations, records of generated tool files, the read-only content snapshot of a remote project | The CLI and the desktop app | No (`speclink init` adds it to `.gitignore`) |
 | User config directory | `credentials.yaml` (the CLI stores an access token here when this computer has no keychain), `skill-notice.json` (the state file of the CLI skill-version reminder), `schemas/` (user-level custom schemas), `config.yaml` (the key-value store of `speclink config`) | The CLI and the desktop app | No |
@@ -41,14 +41,14 @@ Speclink checks the layers from top to bottom. The first layer with a value wins
 
 | Order | Source | Notes |
 | --- | --- | --- |
-| 1 | `SPECLINK_LOCALE`, `SPECLINK_SPEC_LOCALE`, `SPECLINK_TDD`, `SPECLINK_AUDIT`, `SPECLINK_WORKTREE` | Boolean variables accept only `true` / `false` (any case). Speclink treats `1`, `yes`, and an empty value as unset and checks the next layer |
+| 1 | `SPECLINK_LOCALE`, `SPECLINK_SPEC_LOCALE`, `SPECLINK_TDD`, `SPECLINK_AUDIT`, `SPECLINK_WORKTREE`, `SPECLINK_CONVERSATION` | Boolean variables accept only `true` / `false` (any case). Speclink treats `1`, `yes`, and an empty value as unset and checks the next layer. `SPECLINK_CONVERSATION` accepts only `plain` / `technical` (any case); Speclink treats any other value as unset |
 | 2 | `speclink/config.yaml` | The project values |
-| 3 | Built-in defaults | `locale` and `spec_locale` are English. `tdd`, `audit`, and `worktree` are off. `schema` is `spec-driven` |
+| 3 | Built-in defaults | `locale` and `spec_locale` are English. `tdd`, `audit`, and `worktree` are off. `conversation` is `plain`. `schema` is `spec-driven` |
 
 Three more points:
 
 - Policy keys in `.speclink.yaml` (`locale`, `tdd`, and so on) have no effect and show no warning. Move them to `speclink/config.yaml` with the same values.
-- Environment variables affect only the CLI and the Node SDK on your machine. In remote mode, the server makes the instructions from the team policy, so a local variable cannot override team policy.
+- Environment variables affect only the CLI and the Node SDK on your machine. In remote mode, the server makes the instructions from the team policy, so a local variable cannot override team policy. `SPECLINK_CONVERSATION` is the exception: in remote mode, `speclink workflow-config conversation` reads the server copy and then applies the variable on the computer that runs the CLI, because the wording is a personal choice.
 - Only the `worktree` key in `speclink/config.yaml` decides whether the two worktree skills exist. `SPECLINK_WORKTREE` does not change skill files.
 
 The remote connection has two more orders:
@@ -63,7 +63,8 @@ Use `speclink workflow-config`. In local mode it changes `speclink/config.yaml`.
 | Subcommand | What it does |
 | --- | --- |
 | `show [--json]` | Shows the values in the file. It does not apply environment variables |
-| `set <key> <value>` | Sets one of `locale`, `spec_locale`, `tdd`, `audit`, `worktree` |
+| `conversation [--json]` | Shows the effective conversation wording, `plain` or `technical`, with `SPECLINK_CONVERSATION` applied. Skills run it before they talk to you |
+| `set <key> <value>` | Sets one of `locale`, `spec_locale`, `tdd`, `audit`, `worktree`, `conversation` |
 | `context --stdin` | Replaces `context` with the stdin text. Whitespace-only input removes the key |
 | `rules <artifact> --stdin` | Replaces the rules of one artifact with stdin, one rule per line. Blank lines are skipped. Empty input removes the section. `<artifact>` must be an artifact id of the current schema |
 | `review <list> --stdin` | Replaces one list of project review rules with stdin, one rule per line. Blank lines are skipped. Empty input removes the list. `<list>` is `critical`, `warning`, or `suggestion` |
@@ -75,6 +76,7 @@ Write rules:
 
 - `locale` accepts only `tw`, `ja`, `en`. `spec_locale` also accepts `auto` (follow `locale`). Case must match. A display name such as 「繁體中文」 is rejected, and the error lists the valid codes.
 - `tdd`, `audit`, and `worktree` accept only `true` / `false`. A `false` value (or an empty `locale`) removes the line, so the default applies again.
+- `conversation` accepts only `plain` / `technical`. Case must match. An empty value removes the line, so `plain` applies again. A `plain` value keeps the line.
 - All write subcommands accept `--dry-run`. It prints the diff and writes nothing. The diff compares the old and new text line by line. Only the lines that are removed, added, or moved get `-` or `+`. The other lines in the changed range show as context, also when they are between two changes. Up to three unchanged lines before and after that range are also shown.
 - A `review` write replaces the whole `review` block. `extend` writes no `baseline` key, an empty list removes its key, and a block with nothing left is removed. Comments inside the `review` block are not kept.
 - After a `review` or `subagent-model` write, the command checks the skill files in your local project. If they are older than the engine, the write still succeeds, but stderr shows a warning that tells you to run `speclink update`. An older skill may not apply the review rules or the sub-agent model.
@@ -102,7 +104,7 @@ Run the first line in a project right after `speclink init`. **Expected output**
 +tdd: true
 +
  # Workflow policy (optional)
- # Personal/CI overrides: SPECLINK_LOCALE, SPECLINK_SPEC_LOCALE, SPECLINK_TDD, SPECLINK_AUDIT, SPECLINK_WORKTREE
+ # Personal/CI overrides: SPECLINK_LOCALE, SPECLINK_SPEC_LOCALE, SPECLINK_TDD, SPECLINK_AUDIT, SPECLINK_WORKTREE, SPECLINK_CONVERSATION
  #
 ```
 
@@ -117,6 +119,23 @@ Run the first line in a project right after `speclink init`. **Expected output**
 The review station applies the `review` block only with a CLI and skill files of this version or later. Run `speclink update` after you upgrade. An older CLI skips the block.
 
 The review and verify stations read `subagent_model` when they run, through `speclink workflow-config show --json`. A change to it takes effect without `speclink update`, but skill files from an older version do not read it: run `speclink update` after you upgrade. When a tool cannot give its sub-agents a model, the station uses the main conversation's model and says so. Codex can do it only when `expose_spawn_agent_model_overrides = true` is set in `~/.codex/config.toml`.
+
+### <a id="conversation"></a>How skills talk to you
+
+The `conversation` key sets how the skills talk to you:
+
+- `plain` (the default): the skills say what a thing does and what changes for you. They leave out names from inside the program, such as function names, file paths, and tag syntax. They still name a command that you type, a name that you see on screen, a word that you used first, and a file that you open yourself.
+- `technical`: the skills use the program's names.
+
+The key changes only what the skills say to you. Documents, records, and tickets keep the exact names, and `plain` drops no question and no reported fact.
+
+A project that does not set the key gets `plain`. So after you update to this version and run `speclink update`, the skills talk to you in plain words. To get the technical wording back, run one command:
+
+```bash
+speclink workflow-config set conversation technical
+```
+
+To change it for yourself only, set `SPECLINK_CONVERSATION=technical` and change no file. In remote mode, the key comes from the server copy and the variable comes from the computer that runs the CLI. The skills read the value each time they run, so a change takes effect without `speclink update`. If they cannot read it (for example, when you are offline), they use `plain`. In a conversation, you can also ask for a different wording; that applies to that conversation only.
 
 ## <a id="tools"></a>AI tools and custom tools
 
@@ -221,6 +240,7 @@ You cannot change the free fields of an archived change or discussion record, an
 | `tdd` | `true` / `false` | `false` | Write a failing test first, then the code (red to green) |
 | `audit` | `true` / `false` | `false` | Run a sharp-edges security check on new APIs and parameter handling |
 | `worktree` | `true` / `false` | `false` | Turn on the parallel worktree flow and make the two worktree skills |
+| `conversation` | `plain`, `technical` | `plain` | How the skills talk to you: `plain` leaves out names from inside the program, `technical` uses them. It changes only what the skills say to you, not documents or records. See [How skills talk to you](#conversation) |
 | `context` | Multi-line text | None | Project background that the AI gets when it writes artifacts |
 | `rules` | Artifact id → list of rules | None | Writing rules for each artifact |
 | `review.baseline` | `extend`, `replace` | `extend` | Whether the review station checks its 12 built-in code smells plus the project rules (`extend`), or the project rules only (`replace`) |
@@ -250,6 +270,7 @@ Today, Speclink does not check `spec_dir` for absolute paths or `../`. If the va
 | `SPECLINK_TDD` | `true` / `false` | Overrides `tdd` |
 | `SPECLINK_AUDIT` | `true` / `false` | Overrides `audit` |
 | `SPECLINK_WORKTREE` | `true` / `false` | Overrides `worktree`. It does not change which skill files exist |
+| `SPECLINK_CONVERSATION` | `plain` / `technical` (any case) | Overrides `conversation`. In remote mode, the CLI reads it on your computer |
 | `SPECLINK_STORE_URL` | A URL | Replaces `remote.url`. It never turns a local project into a remote one |
 | `SPECLINK_TOKEN` | An access token | The remote credential. It comes before the keychain and `credentials.yaml`, so it suits CI |
 | `SPECLINK_TERMINAL_REPORT` | `true` / `false` | `false` stops the CLI from labeling its Herdr terminal with the change or discussion it works on. Unset or any other value keeps the report on |

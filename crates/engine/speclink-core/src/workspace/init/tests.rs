@@ -59,6 +59,36 @@ fn init_workflow_config_template_has_commented_policy_examples() {
     }
 }
 
+// workflow-config「init 範本的政策寫入位置」：conversation 跟在 worktree 之後，寫出兩個
+// 合法值與預設；覆寫提示行多 SPECLINK_CONVERSATION。區塊其餘的行逐位元不變。
+#[test]
+fn init_workflow_config_template_documents_conversation_after_worktree() {
+    let root = TempRoot::new("wf-template-conversation");
+    init(&root.dir, &[], false, "openspec").unwrap();
+    let wf = root.read("openspec/config.yaml");
+    let policy = "\
+# Workflow policy (optional)
+# Personal/CI overrides: SPECLINK_LOCALE, SPECLINK_SPEC_LOCALE, SPECLINK_TDD, SPECLINK_AUDIT, SPECLINK_WORKTREE, SPECLINK_CONVERSATION
+#
+# Language for AI-generated artifacts (default: English)
+# locale: tw
+#
+# Language for spec files (default: English; \"auto\" follows locale)
+# spec_locale: auto
+#
+# Workflow toggles (default: off)
+# tdd: true
+# audit: true
+# worktree: true
+#
+# How skills talk to you: plain or technical (default: plain)
+# conversation: technical
+
+# Project context (optional)
+";
+    assert!(wf.starts_with(&format!("schema: spec-driven\n\n{policy}")), "{wf}");
+}
+
 #[test]
 fn init_app_config_template_has_no_policy_keys() {
     let root = TempRoot::new("app-template");
@@ -66,7 +96,7 @@ fn init_app_config_template_has_no_policy_keys() {
     let app = root.read(".speclink.yaml");
     // Not even commented examples: the workspace file must not teach policy keys.
     // ("locale" also catches "spec_locale".)
-    for word in ["locale", "tdd", "audit"] {
+    for word in ["locale", "tdd", "audit", "conversation"] {
         assert!(
             !app.contains(word),
             ".speclink.yaml template must not mention policy key {word}:\n{app}"

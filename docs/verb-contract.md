@@ -839,7 +839,7 @@ In a host that embeds the engine, each route that reads or writes the documents 
 | GET | `/search?q=<text>` | reader | Full-text search of the desktop app (live changes and discussions only) |
 | GET | `/language` | reader | Shared vocabulary document (`speclink language show`) |
 | PUT | `/language` | editor | Write the full shared vocabulary document (`speclink language replace`) |
-| GET | `/config` | reader | Workflow config text and revision |
+| GET | `/config` | reader | Workflow config text and revision (`speclink workflow-config show` and `speclink workflow-config conversation`; for `conversation`, the CLI applies `SPECLINK_CONVERSATION` on its own computer) |
 | PUT | `/config` | editor | Write the workflow config (`speclink workflow-config set`) |
 | GET | `/board-order` | reader | Board order |
 | PUT | `/board-order` | editor | Replace the full board order. It needs `If-Match`. |
@@ -1044,7 +1044,7 @@ If-Match: 2
 | `PUT /board-order` (with `If-Match: "16"`) | `{"content":"{\"changes\":{\"add-logout\":\"a\"}}"}` | `{"revision":17}` |
 
 - `PUT /language` takes the full shared vocabulary document and replaces the stored one. `created` tells if this call created a document that did not exist. When `content` is empty or has only whitespace, the Server answers 400 `invalid_argument`, and the document does not change. Write access is sufficient: the endpoint does not need the permission to change workflow policy.
-- `PUT /config` takes the full config document. The Server parses it first and answers 422 `invalid_config` when it cannot.
+- `PUT /config` takes the full config document. The Server parses it first and answers 422 `invalid_config` when it cannot. It also answers 422 `invalid_config` when `locale`, `spec_locale`, or `conversation` has a value outside its set (for example `conversation: casual`), before it compares the revision.
 - `POST /context` can take `change` in the body to get only the documents of that change. Send `{}` to get all documents. The response has `snapshotId`, `digest`, and `documents`. Each document has `path`, `content`, `revision`, and `digest`. The CLI uses it to mirror the documents of the Server into the read-only local folder `.speclink/context/`.
 - The board-order `content` is JSON text in the form `{"changes":{"<change>":"<rank key>"},"discussions":{…}}`. `PUT /board-order` stores the content as it is. `GET /plan` and `POST /changes/{name}/rank` read it, and they treat an unreadable section as "no order". When `rank` writes it back, it keeps only the rank keys of active changes, and it returns the discussions section unchanged.
 

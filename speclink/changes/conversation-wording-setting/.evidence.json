@@ -1,0 +1,312 @@
+{
+  "version": 2,
+  "change": "conversation-wording-setting",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 解析的失敗測試：在 crates/engine/speclink-core/src/workspace/config/tests.rs 寫出「工作流政策的正典歸屬與三層解析順序」新增的情境（有效值對照表八列、設定檔的值不在合法值內時視為未設定、值不是字串時 fail-closed、.speclink.yaml 的 conversation 不生效）。驗證：`cargo test -p speclink-core config::` 新測試因欄位不存在而失敗",
+      "files": [
+        "crates/engine/speclink-core/src/workspace/config/tests.rs"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 欄位與三層解析：設定結構、環境變數覆寫值與解析後的政策各多一個 conversation，照 D1 鍵名用 conversation，值用 plain 與 technical、D2 讀取寬鬆、寫入嚴格 實作於 crates/engine/speclink-core/src/workspace/config.rs；既有五個欄位的解析結果不變。驗證：`cargo test -p speclink-core config::` 全部通過",
+      "files": [
+        "crates/engine/speclink-core/src/workspace/config.rs",
+        "crates/host/speclink-host/src/context.rs",
+        "crates/host/speclink-host/src/port_view.rs",
+        "crates/host/speclink-host/tests/common/mod.rs"
+      ]
+    },
+    {
+      "task_id": "3",
+      "task_desc": "1.3 寫入的失敗測試：在 crates/engine/speclink-core/src/command/workflow_config.rs 的測試寫出「workflow-config set 政策欄位寫入」新增的情境（設定對話用語、明寫 plain 保留鍵行、空字串移除鍵、非法值連 --dry-run 都拒絕、未知鍵訊息列六個鍵）。驗證：`cargo test -p speclink-core workflow_config` 新測試失敗",
+      "files": [
+        "crates/engine/speclink-core/src/command/workflow_config.rs"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "2.1 動詞的失敗測試：在 crates/adapters/speclink-verbs/src/families/workflow_config.rs 與 crates/adapters/speclink-verbs/src/render/workflow_config.rs 的測試寫出「workflow-config show 動詞」的 conversation 行與 --json 欄位（camelCase、字串或 null）、「workflow-config conversation 動詞」的人眼一行與 --json 物件（恰一個字串欄位 conversation）、「workflow-config set 的說明寫出空值的作用」的三段說明文字。驗證：`cargo test -p speclink-verbs workflow_config` 新測試失敗",
+      "files": [
+        "crates/adapters/speclink-verbs/src/families/workflow_config.rs",
+        "crates/adapters/speclink-verbs/src/render/workflow_config.rs"
+      ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "2.2 子指令與呈現：照 D3 有效值由既有的讀流程設定命令帶出，讓 workflow-config conversation 對應到既有的讀流程設定命令、只在呈現層印有效值；show 多一行與一個欄位；set 的說明與未知鍵訊息列六個鍵。涉及 crates/engine/speclink-core/src/command/workflow_config.rs、crates/engine/speclink-core/src/command/mod.rs、crates/adapters/speclink-verbs/src/render/mod.rs。驗證：`cargo test -p speclink-verbs` 通過，既有 show 對照只多出設計列出的行與欄位",
+      "files": [
+        "crates/adapters/speclink-verbs/src/render/mod.rs",
+        "crates/engine/speclink-core/src/command/mod.rs"
+      ]
+    },
+    {
+      "task_id": "7",
+      "task_desc": "2.3 CLI 本機與遠端：照 D4 遠端模式在用戶端套用環境變數，讓 crates/adapters/speclink-cli/src/verbs/config.rs 的遠端臂用同一個解析函式與本機的 SPECLINK_CONVERSATION；在 crates/adapters/speclink-cli/tests/it/workflow_config.rs 加上本機三層解析、遠端套用本機環境變數、遠端離線時非零且不印 plain、多帶參數時拒絕、remote 模式寫入對話用語的四種連線狀況。驗證：`cargo test -p speclink-cli --test it workflow_config` 與 `cargo test -p speclink-cli --test it remote_verb_parity` 通過",
+      "files": [
+        "crates/adapters/speclink-cli/src/verbs/config.rs",
+        "crates/adapters/speclink-cli/tests/it/workflow_config.rs",
+        "crates/host/speclink-host/src/http/routes.rs"
+      ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "2.4 SDK 的 dispatch：在 crates/adapters/speclink-node/__test__/workflow-config-verbs.spec.ts 斷言 dispatch(['workflow-config','conversation']) 回傳 { conversation: 'plain' | 'technical' }、與 CLI 的 --json 相等，beforeCommand 收到的 command 是 workflow-config-show、其 read 接受這個動詞，commandNames 的數量不變。驗證：`npm --prefix crates/adapters/speclink-node run build` 之後 `npm --prefix crates/adapters/speclink-node test` 通過",
+      "files": [
+        "crates/adapters/speclink-node/__test__/workflow-config-verbs.spec.ts"
+      ]
+    },
+    {
+      "task_id": "9",
+      "task_desc": "3.1 伺服器值域的失敗測試：在 crates/host/speclink-server/tests/it/api/policy_write.rs 寫出「policy 寫入一律 CAS 且經引擎驗證」新增的情境（conversation 為 casual 時回 invalid_config 且不落盤、technical 照常寫入並回新 revision、非 editor 得 403、過期 revision 得 revision_conflict）。驗證：`cargo test -p speclink-server --test it policy_write` 新測試失敗",
+      "files": [
+        "crates/host/speclink-server/tests/it/api/policy_write.rs"
+      ]
+    },
+    {
+      "task_id": "11",
+      "task_desc": "3.3 Desktop 存檔保留欄位：照 D8 Desktop 存檔時保留對話用語的值，在 apps/desktop/core/src/settings.rs 先寫失敗測試（設定檔含 conversation: technical，存一次產出政策後該行逐位元不變），再讓存檔把現值原樣帶回。驗證：`cargo test -p speclink-desktop-core settings` 通過",
+      "files": [
+        "apps/desktop/core/src/settings.rs",
+        "apps/desktop/src-tauri/src/lib.rs"
+      ]
+    },
+    {
+      "task_id": "12",
+      "task_desc": "4.1 init 範本：先在 crates/engine/speclink-core/src/workspace/init/tests.rs 寫失敗測試，再改 crates/engine/speclink-core/src/workspace/init.rs，使「init 範本的政策寫入位置」成立——註解示例區有 conversation（寫出 plain、technical 與預設）、覆寫提示行有 SPECLINK_CONVERSATION、.speclink.yaml 範本不含這個鍵。驗證：`cargo test -p speclink-core init::` 通過，並同批更新 crates/adapters/speclink-cli/tests/it/init_tools.rs 的對照",
+      "files": [
+        "crates/adapters/speclink-cli/tests/it/init_tools.rs",
+        "crates/engine/speclink-core/src/workspace/init.rs",
+        "crates/engine/speclink-core/src/workspace/init/tests.rs"
+      ]
+    },
+    {
+      "task_id": "13",
+      "task_desc": "4.2 共用段落的失敗測試：在 crates/engine/speclink-core/tests/it/skill_authoring.rs 寫出「技能共用的對話語言段落」新增的情境（每份產品技能檔恰含一次 Conversation wording 段落且緊接在對話語言段落之後、fork 技能的順序、instructions --skill 的原稿兩段都不含、段落含讀取指令與退路、強調字上限 0）。驗證：`cargo test -p speclink-core --test it skill_authoring` 新測試失敗",
+      "files": [
+        "crates/engine/speclink-core/tests/it/render_golden.rs",
+        "crates/engine/speclink-core/tests/it/skill_authoring.rs"
+      ]
+    },
+    {
+      "task_id": "14",
+      "task_desc": "4.3 段落原稿與資產進版：照 D5 白話規則與對話語言段落同一份原稿、D6 技能在執行時讀有效值，不在渲染時代入，把對話用語段落寫進 crates/engine/speclink-core/assets/skills/conversation-language.md（七件事齊全、沒有全大寫強調字）；ASSET_VERSION 進版，同批刻意更新 crates/engine/speclink-core/tests/golden 與 crates/engine/speclink-core/tests/golden/assets.lock；先 `cargo build -p speclink-cli` 再重生本 repo 的技能檔。驗證：`cargo test -p speclink-core --test it skill_authoring` 與 `cargo test -p speclink-core --test it render_golden` 通過，golden 的差異只有多出的那一段",
+      "files": [
+        "crates/engine/speclink-core/assets/skills/conversation-language.md",
+        "crates/engine/speclink-core/tests/golden/assets.lock",
+        "crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/codex.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/copilot.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/cursor.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/pi.snapshot.md"
+      ]
+    },
+    {
+      "task_id": "16",
+      "task_desc": "5.2 設定說明：docs/configuration.md 與 docs/configuration.zh-TW.md 在政策欄位清單、三層解析表、set 的鍵清單、欄位對照表、環境變數表、init 範本示例各補上 conversation 與 SPECLINK_CONVERSATION，寫明預設是 plain、更新後對話會變白話、改回 technical 的一行指令，以及遠端模式下環境變數取自執行 CLI 的電腦。驗證：`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 的中英對照與連結檢查通過",
+      "files": [
+        "docs/configuration.md",
+        "docs/configuration.zh-TW.md"
+      ]
+    },
+    {
+      "task_id": "17",
+      "task_desc": "5.3 SDK 與動詞參考文件：docs/sdk-node.md 與 docs/sdk-node.zh-TW.md 補上政策鍵清單的 conversation、可用 dispatch 讀有效值、beforeCommand 的 read 可用動詞清單，以及「以 instructions --skill 取原稿的宿主要自己套用白話規則」；docs/verb-contract.md 與 docs/verb-contract.zh-TW.md 搜尋 workflow-config show 的欄位與 workflow-config 的子指令出現的每一處，補上 conversation 欄位與 workflow-config conversation。驗證：`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過",
+      "files": [
+        "docs/sdk-node.md",
+        "docs/sdk-node.zh-TW.md",
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01M8X2EZTD59C5KF6S9JTDQGGZ",
+      "taskDesc": "1.1 解析的失敗測試：在 crates/engine/speclink-core/src/workspace/config/tests.rs 寫出「工作流政策的正典歸屬與三層解析順序」新增的情境（有效值對照表八列、設定檔的值不在合法值內時視為未設定、值不是字串時 fail-closed、.speclink.yaml 的 conversation 不生效）。驗證：`cargo test -p speclink-core config::` 新測試因欄位不存在而失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "ec2f3f1e01a1600bde59fa1a79aa317809bf8a1b",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/workspace/config/tests.rs"
+      ],
+      "recordedAt": "2026-12-03T05:00:11Z"
+    },
+    {
+      "taskId": "tsk_01M8X2EZTD953T8P3SRD5GHRTE",
+      "taskDesc": "1.2 欄位與三層解析：設定結構、環境變數覆寫值與解析後的政策各多一個 conversation，照 D1 鍵名用 conversation，值用 plain 與 technical、D2 讀取寬鬆、寫入嚴格 實作於 crates/engine/speclink-core/src/workspace/config.rs；既有五個欄位的解析結果不變。驗證：`cargo test -p speclink-core config::` 全部通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "ec2f3f1e01a1600bde59fa1a79aa317809bf8a1b",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/workspace/config.rs",
+        "crates/host/speclink-host/src/context.rs",
+        "crates/host/speclink-host/src/port_view.rs",
+        "crates/host/speclink-host/tests/common/mod.rs"
+      ],
+      "recordedAt": "2026-12-03T05:01:09Z"
+    },
+    {
+      "taskId": "tsk_01M8X2EZTD7XS5PT5SJFGDVNTC",
+      "taskDesc": "1.3 寫入的失敗測試：在 crates/engine/speclink-core/src/command/workflow_config.rs 的測試寫出「workflow-config set 政策欄位寫入」新增的情境（設定對話用語、明寫 plain 保留鍵行、空字串移除鍵、非法值連 --dry-run 都拒絕、未知鍵訊息列六個鍵）。驗證：`cargo test -p speclink-core workflow_config` 新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "ec2f3f1e01a1600bde59fa1a79aa317809bf8a1b",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/command/workflow_config.rs"
+      ],
+      "recordedAt": "2026-12-03T05:02:23Z"
+    },
+    {
+      "taskId": "tsk_01M8X2EZTD9SNSZEVF2A6WBB2B",
+      "taskDesc": "2.1 動詞的失敗測試：在 crates/adapters/speclink-verbs/src/families/workflow_config.rs 與 crates/adapters/speclink-verbs/src/render/workflow_config.rs 的測試寫出「workflow-config show 動詞」的 conversation 行與 --json 欄位（camelCase、字串或 null）、「workflow-config conversation 動詞」的人眼一行與 --json 物件（恰一個字串欄位 conversation）、「workflow-config set 的說明寫出空值的作用」的三段說明文字。驗證：`cargo test -p speclink-verbs workflow_config` 新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "ec2f3f1e01a1600bde59fa1a79aa317809bf8a1b",
+      "touchedFiles": [
+        "crates/adapters/speclink-verbs/src/families/workflow_config.rs",
+        "crates/adapters/speclink-verbs/src/render/workflow_config.rs"
+      ],
+      "recordedAt": "2026-12-03T05:04:52Z"
+    },
+    {
+      "taskId": "tsk_01M8X2EZTD0884QK02RVGSAVY2",
+      "taskDesc": "2.2 子指令與呈現：照 D3 有效值由既有的讀流程設定命令帶出，讓 workflow-config conversation 對應到既有的讀流程設定命令、只在呈現層印有效值；show 多一行與一個欄位；set 的說明與未知鍵訊息列六個鍵。涉及 crates/engine/speclink-core/src/command/workflow_config.rs、crates/engine/speclink-core/src/command/mod.rs、crates/adapters/speclink-verbs/src/render/mod.rs。驗證：`cargo test -p speclink-verbs` 通過，既有 show 對照只多出設計列出的行與欄位",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "ec2f3f1e01a1600bde59fa1a79aa317809bf8a1b",
+      "touchedFiles": [
+        "crates/adapters/speclink-verbs/src/render/mod.rs",
+        "crates/engine/speclink-core/src/command/mod.rs"
+      ],
+      "recordedAt": "2026-12-03T05:06:37Z"
+    },
+    {
+      "taskId": "tsk_01M8X2EZTDKDX79J8GM7TQM3AG",
+      "taskDesc": "2.3 CLI 本機與遠端：照 D4 遠端模式在用戶端套用環境變數，讓 crates/adapters/speclink-cli/src/verbs/config.rs 的遠端臂用同一個解析函式與本機的 SPECLINK_CONVERSATION；在 crates/adapters/speclink-cli/tests/it/workflow_config.rs 加上本機三層解析、遠端套用本機環境變數、遠端離線時非零且不印 plain、多帶參數時拒絕、remote 模式寫入對話用語的四種連線狀況。驗證：`cargo test -p speclink-cli --test it workflow_config` 與 `cargo test -p speclink-cli --test it remote_verb_parity` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "ec2f3f1e01a1600bde59fa1a79aa317809bf8a1b",
+      "touchedFiles": [
+        "crates/adapters/speclink-cli/src/verbs/config.rs",
+        "crates/adapters/speclink-cli/tests/it/workflow_config.rs",
+        "crates/host/speclink-host/src/http/routes.rs"
+      ],
+      "recordedAt": "2026-12-03T05:10:06Z"
+    },
+    {
+      "taskId": "tsk_01M8X2EZTDRNGGF8GEGBCW2A77",
+      "taskDesc": "2.4 SDK 的 dispatch：在 crates/adapters/speclink-node/__test__/workflow-config-verbs.spec.ts 斷言 dispatch(['workflow-config','conversation']) 回傳 { conversation: 'plain' | 'technical' }、與 CLI 的 --json 相等，beforeCommand 收到的 command 是 workflow-config-show、其 read 接受這個動詞，commandNames 的數量不變。驗證：`npm --prefix crates/adapters/speclink-node run build` 之後 `npm --prefix crates/adapters/speclink-node test` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "ec2f3f1e01a1600bde59fa1a79aa317809bf8a1b",
+      "touchedFiles": [
+        "crates/adapters/speclink-node/__test__/workflow-config-verbs.spec.ts"
+      ],
+      "recordedAt": "2026-12-03T05:11:18Z"
+    },
+    {
+      "taskId": "tsk_01M8X2EZTDMW6Q9JG82SKWYRG4",
+      "taskDesc": "3.1 伺服器值域的失敗測試：在 crates/host/speclink-server/tests/it/api/policy_write.rs 寫出「policy 寫入一律 CAS 且經引擎驗證」新增的情境（conversation 為 casual 時回 invalid_config 且不落盤、technical 照常寫入並回新 revision、非 editor 得 403、過期 revision 得 revision_conflict）。驗證：`cargo test -p speclink-server --test it policy_write` 新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "ec2f3f1e01a1600bde59fa1a79aa317809bf8a1b",
+      "touchedFiles": [
+        "crates/host/speclink-server/tests/it/api/policy_write.rs"
+      ],
+      "recordedAt": "2026-12-03T05:12:28Z"
+    },
+    {
+      "taskId": "tsk_01M8X2EZTDED2H1Z2JPVX88RZ2",
+      "taskDesc": "3.3 Desktop 存檔保留欄位：照 D8 Desktop 存檔時保留對話用語的值，在 apps/desktop/core/src/settings.rs 先寫失敗測試（設定檔含 conversation: technical，存一次產出政策後該行逐位元不變），再讓存檔把現值原樣帶回。驗證：`cargo test -p speclink-desktop-core settings` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "ec2f3f1e01a1600bde59fa1a79aa317809bf8a1b",
+      "touchedFiles": [
+        "apps/desktop/core/src/settings.rs",
+        "apps/desktop/src-tauri/src/lib.rs"
+      ],
+      "recordedAt": "2026-12-03T05:17:03Z"
+    },
+    {
+      "taskId": "tsk_01M8X2EZTD2KG1K4JPG85ETF8V",
+      "taskDesc": "4.1 init 範本：先在 crates/engine/speclink-core/src/workspace/init/tests.rs 寫失敗測試，再改 crates/engine/speclink-core/src/workspace/init.rs，使「init 範本的政策寫入位置」成立——註解示例區有 conversation（寫出 plain、technical 與預設）、覆寫提示行有 SPECLINK_CONVERSATION、.speclink.yaml 範本不含這個鍵。驗證：`cargo test -p speclink-core init::` 通過，並同批更新 crates/adapters/speclink-cli/tests/it/init_tools.rs 的對照",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "ec2f3f1e01a1600bde59fa1a79aa317809bf8a1b",
+      "touchedFiles": [
+        "crates/adapters/speclink-cli/tests/it/init_tools.rs",
+        "crates/engine/speclink-core/src/workspace/init.rs",
+        "crates/engine/speclink-core/src/workspace/init/tests.rs"
+      ],
+      "recordedAt": "2026-12-03T05:18:48Z"
+    },
+    {
+      "taskId": "tsk_01M8X2EZTDY5WENPNR302WWG8Q",
+      "taskDesc": "4.2 共用段落的失敗測試：在 crates/engine/speclink-core/tests/it/skill_authoring.rs 寫出「技能共用的對話語言段落」新增的情境（每份產品技能檔恰含一次 Conversation wording 段落且緊接在對話語言段落之後、fork 技能的順序、instructions --skill 的原稿兩段都不含、段落含讀取指令與退路、強調字上限 0）。驗證：`cargo test -p speclink-core --test it skill_authoring` 新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "ec2f3f1e01a1600bde59fa1a79aa317809bf8a1b",
+      "touchedFiles": [
+        "crates/engine/speclink-core/tests/it/render_golden.rs",
+        "crates/engine/speclink-core/tests/it/skill_authoring.rs"
+      ],
+      "recordedAt": "2026-12-03T05:20:53Z"
+    },
+    {
+      "taskId": "tsk_01M8X2EZTD4FPS021K8254RB80",
+      "taskDesc": "4.3 段落原稿與資產進版：照 D5 白話規則與對話語言段落同一份原稿、D6 技能在執行時讀有效值，不在渲染時代入，把對話用語段落寫進 crates/engine/speclink-core/assets/skills/conversation-language.md（七件事齊全、沒有全大寫強調字）；ASSET_VERSION 進版，同批刻意更新 crates/engine/speclink-core/tests/golden 與 crates/engine/speclink-core/tests/golden/assets.lock；先 `cargo build -p speclink-cli` 再重生本 repo 的技能檔。驗證：`cargo test -p speclink-core --test it skill_authoring` 與 `cargo test -p speclink-core --test it render_golden` 通過，golden 的差異只有多出的那一段",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "ec2f3f1e01a1600bde59fa1a79aa317809bf8a1b",
+      "touchedFiles": [
+        "crates/engine/speclink-core/assets/skills/conversation-language.md",
+        "crates/engine/speclink-core/tests/golden/assets.lock",
+        "crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/codex.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/copilot.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/cursor.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/pi.snapshot.md"
+      ],
+      "recordedAt": "2026-12-03T05:21:49Z"
+    },
+    {
+      "taskId": "tsk_01M8X2EZTDRCENTTG0WJE613A4",
+      "taskDesc": "5.2 設定說明：docs/configuration.md 與 docs/configuration.zh-TW.md 在政策欄位清單、三層解析表、set 的鍵清單、欄位對照表、環境變數表、init 範本示例各補上 conversation 與 SPECLINK_CONVERSATION，寫明預設是 plain、更新後對話會變白話、改回 technical 的一行指令，以及遠端模式下環境變數取自執行 CLI 的電腦。驗證：`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 的中英對照與連結檢查通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "ec2f3f1e01a1600bde59fa1a79aa317809bf8a1b",
+      "touchedFiles": [
+        "docs/configuration.md",
+        "docs/configuration.zh-TW.md"
+      ],
+      "recordedAt": "2026-12-03T05:26:32Z"
+    },
+    {
+      "taskId": "tsk_01M8X2EZTDZNRDBM6Z3XN7M14D",
+      "taskDesc": "5.3 SDK 與動詞參考文件：docs/sdk-node.md 與 docs/sdk-node.zh-TW.md 補上政策鍵清單的 conversation、可用 dispatch 讀有效值、beforeCommand 的 read 可用動詞清單，以及「以 instructions --skill 取原稿的宿主要自己套用白話規則」；docs/verb-contract.md 與 docs/verb-contract.zh-TW.md 搜尋 workflow-config show 的欄位與 workflow-config 的子指令出現的每一處，補上 conversation 欄位與 workflow-config conversation。驗證：`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "ec2f3f1e01a1600bde59fa1a79aa317809bf8a1b",
+      "touchedFiles": [
+        "docs/sdk-node.md",
+        "docs/sdk-node.zh-TW.md",
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md"
+      ],
+      "recordedAt": "2026-12-03T05:28:16Z"
+    }
+  ]
+}

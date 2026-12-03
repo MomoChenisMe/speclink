@@ -137,6 +137,17 @@ apply 可以調整字句，但七件事（規格「技能共用的對話語言�
 - [跨平台] 環境變數名稱在 Windows 不分大小寫、值的比對本來就不分大小寫；輸出只有 ASCII 一行，沒有路徑與換行差異的問題。Windows 的 CI 目標照跑 CLI 整合測試。
 - [Desktop 存檔洗掉欄位] 整組寫入若漏帶新欄位，會在使用者按儲存時靜靜移除 conversation → D8 與一項專門的測試守住。
 
+**sharp-edges 稽核結論（apply 期）**
+
+- 非法值：設定檔裡值域外的字串讀成未設定（plain），不報錯；值不是字串（清單、布林、數字、對應表）時讀取失敗並點名 conversation。寫入一律嚴格：set（含 --dry-run）與 Server 的整份寫入都以 invalid_config 拒絕，Server 在比對版本之前先檢查值。測試：conversation_outside_the_set_reads_as_unset、conversation_that_is_not_a_string_is_a_config_error、conversation_values_follow_the_spec_table、set_conversation_refuses_an_invalid_value_even_on_a_dry_run、invalid_conversation_value_is_rejected_without_writes。
+- 寬讀嚴寫的副作用（已知，和 locale 相同）：設定檔被手改成 casual 之後，改別的鍵的 set 會被拒，錯誤點名 conversation；執行一次 set conversation plain（或空值）就修好。測試：an_out_of_set_conversation_blocks_other_writes_until_it_is_set。
+- 大小寫：環境變數去掉頭尾空白、不分大小寫；設定檔區分大小寫（Technical 讀成 plain，set 拒絕）。測試：conversation_resolves_through_the_three_layers、conversation_env_var_is_trimmed、conversation_parse_and_as_str_are_case_sensitive_inverses、conversation_values_follow_the_spec_table 的 Plain 列。
+- 空字串：set 的空值移除鍵行，上方的註解保留；環境變數是空字串時視同未設定；整份寫入沒有「空值＝移除」，conversation: '' 是值域外的值，拒絕（和 locale 相同）。測試：set_conversation_empty_removes_the_key_and_keeps_the_comment_above、set_conversation_plain_keeps_the_line_and_empty_removes_it、三層解析表的空字串列、replace_refuses_invalid_content_and_leaves_the_store_alone。
+- 壞設定檔：workflow-config conversation 非零並指出檔案與原因，環境變數有設定時也一樣，不從壞檔猜值；技能段落規定指令失敗時用 plain 並繼續。測試：conversation_fails_closed_on_a_broken_config_even_with_the_env_set、the_wording_paragraph_states_its_seven_points_in_order。
+- 遠端離線：離線或未登入時 conversation 非零且不印值，技能改用 plain；寫入在四種連線狀況照既有規則；環境變數取自執行 CLI 的電腦。測試：remote_conversation_offline_or_unauthenticated_fails_without_printing_a_value、remote_set_conversation_under_four_connection_states、remote_conversation_applies_the_local_env_to_the_server_document。
+- Desktop 存檔：本機與遠端的政策存檔都從原檔帶回 conversation，內容存檔也保留它。已知限制（既有行為，每個政策鍵都一樣）：存檔把每個還在的政策鍵重寫成「鍵: 值」，所以 conversation 那一行若帶行尾註解或引號，存檔後變成標準寫法，值不變；標準寫法的行逐位元不變。測試：write_workflow_fields_keeps_the_conversation_line_byte_for_byte、text_rewrite_keeps_the_conversation_line_the_page_does_not_send、content_text_rewrite_keeps_the_conversation_value。
+- 三個對手視角：壞蛋——conversation 子指令只印 plain 或 technical 兩個固定字，設定檔裡的任意字串不會經它進到技能的對話規則；不能改政策的身分改這個鍵照樣被拒（conversation_writes_follow_roles_revisions_and_authentication）。懶惰的開發者——沒寫、空值、讀不懂的值都落到 plain，預設就是安全值。搞混的開發者——.speclink.yaml 的 conversation 沒有作用（conversation_in_the_app_config_is_inert）；show 顯示設定檔的正典值、conversation 顯示含環境變數的有效值，兩者分開測（show_does_not_apply_the_conversation_env_override、show_echoes_the_canonical_value_not_the_effective_one）。
+
 ## Open Questions
 
 沒有未決的問題。

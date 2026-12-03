@@ -532,16 +532,19 @@ fn review_skill_binds_locale_across_output_chain() {
 // --- every product skill: the shared conversation-language paragraph ---
 
 const CONVERSATION_LANGUAGE_OPENING: &str = "**Conversation language**:";
+const CONVERSATION_WORDING_OPENING: &str = "**Conversation wording**:";
 
-/// The paragraph sits exactly once between `after` (the frontmatter close, the fork
-/// preamble or the invocation note) and the first line of the skill's own body.
+/// The two paragraphs sit exactly once each, the wording paragraph right after the
+/// language paragraph, between `after` (the frontmatter close, the fork preamble or
+/// the invocation note) and the first line of the skill's own body.
 fn assert_conversation_language_before_body(rel: &str, content: &str, body: &str, after: &str) {
     let content = normalize_eol(content);
-    assert_eq!(
-        content.matches(CONVERSATION_LANGUAGE_OPENING).count(),
-        1,
-        "{rel}: the conversation-language paragraph appears exactly once"
-    );
+    for opening in [CONVERSATION_LANGUAGE_OPENING, CONVERSATION_WORDING_OPENING] {
+        assert_eq!(content.matches(opening).count(), 1, "{rel}: {opening} appears exactly once");
+    }
+    // Both paragraphs, word for word and in order, with one blank line between them.
+    let source = normalize_eol(include_str!("../../assets/skills/conversation-language.md"));
+    assert!(content.contains(source.trim()), "{rel}: the paragraphs must match their source word for word");
     assert!(
         content.contains("keep the language it is written in"),
         "{rel}: missing the keep-the-existing-language rule"
@@ -555,9 +558,10 @@ fn assert_conversation_language_before_body(rel: &str, content: &str, body: &str
     let body_at = content
         .find(first_line)
         .unwrap_or_else(|| panic!("{rel}: missing the body's first line {first_line:?}"));
+    let wording = content.find(CONVERSATION_WORDING_OPENING).unwrap();
     assert!(
-        after_at < paragraph && paragraph < body_at,
-        "{rel}: the paragraph must sit after {after:?} and before the body"
+        after_at < paragraph && paragraph < wording && wording < body_at,
+        "{rel}: the paragraphs must sit after {after:?} and before the body"
     );
 }
 
@@ -573,11 +577,15 @@ fn read_generated(root: &Path, rel: &str) -> String {
 fn every_product_skill_carries_conversation_language_once() {
     let source = normalize_eol(include_str!("../../assets/skills/conversation-language.md"));
     let paragraph = source.trim();
+    // The paragraphs do not follow the `locale` or the `conversation`: the skill reads
+    // the effective wording when it runs.
     for (locale, locale_line) in [
         ("tw", "locale: tw\n"),
         ("ja", "locale: ja\n"),
         ("en", "locale: en\n"),
         ("unset", ""),
+        ("plain", "conversation: plain\n"),
+        ("technical", "conversation: technical\n"),
     ] {
         for tool in Tool::ALL {
             let skills_dir = tool.skills_dir();
@@ -623,13 +631,10 @@ fn every_product_skill_carries_conversation_language_once() {
     }
 
     for skill in skills::registry() {
-        assert!(
-            !skills::skill_body(skill.name)
-                .unwrap()
-                .contains(CONVERSATION_LANGUAGE_OPENING),
-            "instructions --skill {}: the raw body must not carry the paragraph",
-            skill.name
-        );
+        let body = skills::skill_body(skill.name).unwrap();
+        for opening in [CONVERSATION_LANGUAGE_OPENING, CONVERSATION_WORDING_OPENING] {
+            assert!(!body.contains(opening), "instructions --skill {}: the raw body must not carry {opening}", skill.name);
+        }
     }
 }
 

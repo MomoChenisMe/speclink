@@ -65,25 +65,35 @@ Speclink 的 discuss、propose、ingest、archive 這些階段，團隊裡不寫
 
 - Affected specs: workflow-config、skill-authoring、server-policy-write
 - Affected crates／apps：speclink-core、speclink-verbs、speclink-cli、speclink-host、speclink-node（測試）、apps/desktop（只有存檔時保留欄位值，不加畫面）
-- Affected skills：全部產品技能（共用對話段落）；工具：claude、codex、copilot、pi、cursor 與自訂描述子
+- Affected skills：全部產品技能（共用對話段落）；工具：claude、codex、copilot、pi、cursor 與自訂描述子。資產版本進版後，crates/engine/speclink-core/tests/golden 的 11 份快照與本 repo 的 .claude/skills、.agents/skills 共 37 份技能檔同批重生
 - Affected code:
   - Modified:
     - crates/engine/speclink-core/src/workspace/config.rs
     - crates/engine/speclink-core/src/workspace/config/tests.rs
     - crates/engine/speclink-core/src/workspace/init.rs
+    - crates/engine/speclink-core/src/workspace/init/tests.rs
     - crates/engine/speclink-core/src/command/workflow_config.rs
     - crates/engine/speclink-core/src/command/mod.rs
     - crates/engine/speclink-core/assets/skills/conversation-language.md
     - crates/engine/speclink-core/tests/golden/assets.lock
+    - crates/engine/speclink-core/tests/it/render_golden.rs
+    - crates/engine/speclink-core/tests/it/skill_authoring.rs
     - crates/adapters/speclink-verbs/src/families/workflow_config.rs
     - crates/adapters/speclink-verbs/src/render/workflow_config.rs
     - crates/adapters/speclink-verbs/src/render/mod.rs
     - crates/adapters/speclink-cli/src/verbs/config.rs
     - crates/adapters/speclink-cli/tests/it/workflow_config.rs
+    - crates/adapters/speclink-cli/tests/it/init_tools.rs
     - crates/adapters/speclink-node/__test__/workflow-config-verbs.spec.ts
+    - crates/adapters/speclink-node/__test__/host.spec.ts
+    - crates/adapters/speclink-node/index.d.ts
     - crates/host/speclink-host/src/http/routes.rs
+    - crates/host/speclink-host/src/context.rs
+    - crates/host/speclink-host/src/port_view.rs
+    - crates/host/speclink-host/tests/common/mod.rs
     - crates/host/speclink-server/tests/it/api/policy_write.rs
     - apps/desktop/core/src/settings.rs
+    - apps/desktop/src-tauri/src/lib.rs
     - docs/configuration.md
     - docs/configuration.zh-TW.md
     - docs/sdk-node.md

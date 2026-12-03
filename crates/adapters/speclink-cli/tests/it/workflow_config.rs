@@ -74,6 +74,7 @@ impl TempProject {
             "SPECLINK_TDD",
             "SPECLINK_AUDIT",
             "SPECLINK_WORKTREE",
+            "SPECLINK_CONVERSATION",
             "SPECLINK_STORE_URL",
         ] {
             cmd.env_remove(key);
@@ -258,7 +259,7 @@ fn set_rejects_an_unknown_key_without_touching_the_file() {
     let out = p.run(&["workflow-config", "set", "theme", "dark"]);
     assert!(!out.status.success(), "unknown key must exit non-zero");
     let err = stderr_of(&out);
-    for key in ["locale", "spec_locale", "tdd", "audit", "worktree"] {
+    for key in ["locale", "spec_locale", "tdd", "audit", "worktree", "conversation"] {
         assert!(err.contains(key), "stderr lists the accepted keys ({key}): {err}");
     }
     assert_eq!(p.config_bytes(), before, "config.yaml is byte-for-byte unchanged");
@@ -800,7 +801,7 @@ fn show_prints_the_review_line_after_rules() {
     assert!(out.status.success(), "stderr: {}", stderr_of(&out));
     assert_eq!(
         stdout_of(&out),
-        "Workflow config: speclink/config.yaml\n\n  schema       spec-driven\n  locale       tw\n  spec_locale  unset (specs in English)\n  tdd          on\n  audit        unset (off)\n  worktree     unset (off)\n  context      2 lines\n  rules        design 2, tasks 1\n  review       none\n"
+        "Workflow config: speclink/config.yaml\n\n  schema       spec-driven\n  locale       tw\n  spec_locale  unset (specs in English)\n  tdd          on\n  audit        unset (off)\n  worktree     unset (off)\n  conversation unset (plain)\n  context      2 lines\n  rules        design 2, tasks 1\n  review       none\n"
     );
     // Spec Example review 行的值.
     for (tag, review, value) in [
@@ -1454,6 +1455,260 @@ fn no_hint_on_dry_run_or_non_review_writes() {
     }
 }
 
+// --- conversation (fs) ---
+// Spec workflow-config「workflow-config conversation 動詞」與三層解析的對話用語情境。
+
+/// A project whose config is `schema` plus `line` (one more config line, or none).
+fn conversation_project(tag: &str, line: &str) -> TempProject {
+    TempProject::new(tag, &format!("schema: spec-driven\n{line}"))
+}
+
+#[test]
+fn conversation_resolves_through_the_three_layers() {
+    // Spec Example「對話用語的有效值」，逐列：exit 0、stdout 一行、stderr 無輸出。
+    let rows: [(Option<&str>, &str, &str); 8] = [
+        (None, "", "plain"),
+        (None, "conversation: technical\n", "technical"),
+        (None, "conversation: plain\n", "plain"),
+        (Some("technical"), "conversation: plain\n", "technical"),
+        (Some("plain"), "conversation: technical\n", "plain"),
+        (Some("Technical"), "", "technical"),
+        (Some("casual"), "conversation: technical\n", "technical"),
+        (Some(""), "conversation: technical\n", "technical"),
+    ];
+    for (i, (env, line, want)) in rows.into_iter().enumerate() {
+        let p = conversation_project(&format!("conv-layers-{i}"), line);
+        let envs: Vec<(&str, &str)> = env.map(|v| ("SPECLINK_CONVERSATION", v)).into_iter().collect();
+        let out = p.run_env(&["workflow-config", "conversation"], &envs);
+        assert!(out.status.success(), "row {i}: {}", stderr_of(&out));
+        assert_eq!(stdout_of(&out), format!("{want}\n"), "row {i}: env {env:?}, config {line:?}");
+        assert_eq!(stderr_of(&out), "", "row {i}");
+    }
+}
+
+#[test]
+fn conversation_prints_one_bare_line_with_or_without_color() {
+    // Spec scenario「人眼輸出一行有效值」。
+    let p = conversation_project("conv-human", "conversation: technical\n");
+    for args in [&["workflow-config", "conversation"][..], &["workflow-config", "conversation", "--no-color"]] {
+        let mut cmd = p.cmd(args);
+        cmd.env_remove("NO_COLOR");
+        let out = cmd.output().expect("run speclink binary");
+        assert!(out.status.success(), "{args:?}: {}", stderr_of(&out));
+        assert_eq!(stdout_of(&out), "technical\n", "{args:?}");
+        assert_eq!(stderr_of(&out), "", "{args:?}");
+    }
+}
+
+#[test]
+fn conversation_json_has_exactly_the_one_field() {
+    // Spec scenario「--json 的 payload 形狀」。
+    let p = conversation_project("conv-json", "");
+    let out = p.run(&["workflow-config", "conversation", "--json"]);
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    assert_eq!(json_of(&out), serde_json::json!({ "conversation": "plain" }));
+}
+
+#[test]
+fn conversation_env_override_leaves_the_file_alone() {
+    // Spec scenario「環境變數覆寫有效值但不改檔案」。
+    let p = conversation_project("conv-env", "conversation: plain\n");
+    let before = p.config_bytes();
+    let out = p.run_env(&["workflow-config", "conversation"], &[("SPECLINK_CONVERSATION", "technical")]);
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    assert_eq!(stdout_of(&out), "technical\n");
+    assert_eq!(p.config_bytes(), before);
+}
+
+#[test]
+fn conversation_output_does_not_follow_the_locale() {
+    // Spec scenario「輸出不隨 locale 改變」。
+    for (i, line) in ["locale: tw\n", "locale: ja\n", "locale: en\n", ""].into_iter().enumerate() {
+        let p = conversation_project(&format!("conv-locale-{i}"), line);
+        let out = p.run(&["workflow-config", "conversation"]);
+        assert!(out.status.success(), "{line:?}: {}", stderr_of(&out));
+        assert_eq!(stdout_of(&out), "plain\n", "{line:?}");
+    }
+}
+
+#[test]
+fn conversation_fails_closed_on_a_broken_config_even_with_the_env_set() {
+    // Spec scenario「壞 config fail-closed」與「對話用語的值不是字串時 fail-closed」。
+    for (tag, doc) in [("conv-bad-yaml", BAD_YAML), ("conv-bad-type", "conversation: [plain, technical]\n")] {
+        let p = TempProject::new(tag, doc);
+        let out = p.run_env(&["workflow-config", "conversation"], &[("SPECLINK_CONVERSATION", "technical")]);
+        assert!(!out.status.success(), "{doc:?} must exit non-zero");
+        assert!(stderr_of(&out).contains("speclink/config.yaml"), "{doc:?}: {}", stderr_of(&out));
+        assert_eq!(stdout_of(&out), "", "{doc:?}");
+    }
+}
+
+#[test]
+fn conversation_refuses_an_extra_word() {
+    // Spec scenario「多帶參數時拒絕」。
+    let p = conversation_project("conv-extra", "");
+    let before = p.config_bytes();
+    let out = p.run(&["workflow-config", "conversation", "technical"]);
+    assert!(!out.status.success(), "an extra word must exit non-zero");
+    assert!(stderr_of(&out).contains("unexpected argument 'technical'"), "{}", stderr_of(&out));
+    assert_eq!(stdout_of(&out), "");
+    assert_eq!(p.config_bytes(), before);
+}
+
+#[test]
+fn conversation_outside_the_set_reads_as_plain_and_breaks_nothing() {
+    // Spec scenario「設定檔的對話用語不在合法值內時視為未設定」。
+    let p = conversation_project("conv-casual", "conversation: casual\n");
+    let out = p.run(&["workflow-config", "conversation"]);
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    assert_eq!(stdout_of(&out), "plain\n");
+    let change = p.dir.join("speclink").join("changes").join("any-change");
+    std::fs::create_dir_all(&change).unwrap();
+    std::fs::write(change.join(".meta.yaml"), "schema: spec-driven\ncreated: 2026-12-03\n").unwrap();
+    let out = p.run(&["instructions", "proposal", "--change", "any-change", "--json"]);
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    let _ = json_of(&out);
+    assert_eq!(stderr_of(&out), "", "no warning");
+}
+
+#[test]
+fn conversation_in_the_app_config_is_inert() {
+    // Spec scenario「.speclink.yaml 的 conversation 不生效」。
+    let p = conversation_project("conv-app", "");
+    std::fs::write(p.dir.join(".speclink.yaml"), "tools:\n  - claude\nconversation: technical\n").unwrap();
+    let out = p.run(&["workflow-config", "conversation"]);
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    assert_eq!(stdout_of(&out), "plain\n");
+    assert_eq!(stderr_of(&out), "");
+}
+
+#[test]
+fn set_conversation_writes_and_show_reflects_the_canonical_value() {
+    // Spec scenario「設定對話用語」與「顯示對話用語的正典值」。
+    let p = conversation_project("conv-set", "locale: tw\n");
+    let out = p.run(&["workflow-config", "set", "conversation", "technical"]);
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    assert_eq!(stdout_of(&out), "✓ conversation = technical\n");
+    assert_eq!(p.config_text(), "schema: spec-driven\n\nconversation: technical\n\nlocale: tw\n");
+    let shown = p.run(&["workflow-config", "show", "--no-color"]);
+    assert!(stdout_of(&shown).contains("  worktree     unset (off)\n  conversation technical\n  context      none\n"), "{}", stdout_of(&shown));
+    assert_eq!(json_of(&p.run(&["workflow-config", "show", "--json"]))["conversation"], "technical");
+}
+
+#[test]
+fn set_conversation_plain_keeps_the_line_and_empty_removes_it() {
+    // Spec scenarios「明寫 plain 時保留鍵行」「空字串移除對話用語的鍵」「空值移除對話用語的鍵」。
+    let p = conversation_project("conv-plain", "# wording\nconversation: technical\n");
+    let out = p.run(&["workflow-config", "set", "conversation", "plain"]);
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    assert_eq!(p.config_text(), "schema: spec-driven\n# wording\nconversation: plain\n");
+    let out = p.run(&["workflow-config", "set", "conversation", ""]);
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    assert_eq!(p.config_text(), "schema: spec-driven\n# wording\n");
+    let shown = p.run(&["workflow-config", "show", "--json"]);
+    assert!(shown.status.success(), "{}", stderr_of(&shown));
+    assert!(json_of(&shown)["conversation"].is_null());
+}
+
+#[test]
+fn set_conversation_refuses_an_invalid_value_even_on_a_dry_run() {
+    // Spec scenario「非法的對話用語值拒絕」。
+    let p = conversation_project("conv-invalid", "");
+    let before = p.config_bytes();
+    for args in [
+        &["workflow-config", "set", "conversation", "白話"][..],
+        &["workflow-config", "set", "conversation", "白話", "--dry-run"],
+    ] {
+        let out = p.run(args);
+        assert!(!out.status.success(), "{args:?} must exit non-zero");
+        assert_eq!(stdout_of(&out), "", "{args:?}: no diff");
+        assert!(
+            stderr_of(&out).contains("Value for 'conversation' must be one of plain, technical (got '白話')"),
+            "{args:?}: {}",
+            stderr_of(&out)
+        );
+        assert_eq!(p.config_bytes(), before, "{args:?}");
+    }
+}
+
+#[test]
+fn show_does_not_apply_the_conversation_env_override() {
+    // Spec scenario「show 不套用 SPECLINK_CONVERSATION」。
+    let p = conversation_project("conv-show-env", "");
+    let out = p.run_env(&["workflow-config", "show", "--json"], &[("SPECLINK_CONVERSATION", "technical")]);
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    assert!(json_of(&out)["conversation"].is_null());
+}
+
+#[test]
+fn an_out_of_set_conversation_blocks_other_writes_until_it_is_set() {
+    // Sharp-edges 稽核：讀取寬鬆（手改的 casual 讀成 plain），寫入嚴格——改別的鍵時整份
+    // 文件照樣檢查，錯誤點名 conversation；一行 set conversation 就修好（和 locale 相同）。
+    let p = conversation_project("conv-blocked", "conversation: casual\n");
+    let out = p.run(&["workflow-config", "set", "tdd", "true"]);
+    assert!(!out.status.success());
+    assert_eq!(stderr_of(&out), "Error: Value for 'conversation' must be one of plain, technical (got 'casual')\n");
+    assert_eq!(p.config_text(), "schema: spec-driven\nconversation: casual\n", "nothing lands");
+
+    let out = p.run(&["workflow-config", "set", "conversation", "plain"]);
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    let out = p.run(&["workflow-config", "set", "tdd", "true"]);
+    assert!(out.status.success(), "{}", stderr_of(&out));
+}
+
+/// Every file under `dir` with its bytes, sorted by path.
+fn files_under(dir: &std::path::Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+    let mut files = Vec::new();
+    let mut dirs = vec![dir.to_path_buf()];
+    while let Some(d) = dirs.pop() {
+        for entry in std::fs::read_dir(&d).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else {
+                let bytes = std::fs::read(&path).unwrap();
+                files.push((path, bytes));
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+#[test]
+fn a_conversation_write_leaves_the_skill_files_as_they_are() {
+    // Spec scenario「改對話用語設定不改變技能檔」：技能在執行時讀有效值，設定改了技能檔不過期。
+    let p = conversation_project("conv-skills", "");
+    std::fs::write(p.dir.join(".speclink.yaml"), "tools:\n  - claude\n").unwrap();
+    generate_skills(&p, &[]);
+    let skills = p.dir.join(CLAUDE).join("skills");
+    let before = files_under(&skills);
+    assert!(!before.is_empty(), "update wrote the skill files");
+
+    let out = p.run(&["workflow-config", "set", "conversation", "technical"]);
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    assert_eq!(stderr_of(&out), "", "no stale hint");
+    let out = p.run(&["update"]);
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    assert_eq!(files_under(&skills), before);
+}
+
+#[test]
+fn set_help_says_what_conversation_takes() {
+    // Spec scenario「說明寫出空值的作用」。
+    let p = conversation_project("conv-help", "");
+    let out = p.run(&["workflow-config", "set", "--help"]);
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    let row = table_row(&stdout_of(&out), "<VALUE>");
+    for text in [
+        "an empty value unsets locale, spec_locale or conversation",
+        "conversation takes plain or technical",
+        "tdd/audit/worktree take true or false",
+    ] {
+        assert!(row.contains(text), "<VALUE> says {text:?}: {row}");
+    }
+}
+
 // --- remote mode ---
 
 #[derive(Clone, Debug)]
@@ -1573,6 +1828,7 @@ impl RemoteProject {
             "SPECLINK_TDD",
             "SPECLINK_AUDIT",
             "SPECLINK_WORKTREE",
+            "SPECLINK_CONVERSATION",
             "SPECLINK_STORE_URL",
         ] {
             cmd.env_remove(key);
@@ -1821,6 +2077,97 @@ fn remote_offline_fails_semantically_without_queueing() {
         !p.dir.join(".speclink").exists(),
         "nothing is queued or spooled locally"
     );
+}
+
+// --- conversation (remote) ---
+
+/// `GET /config` body carrying `content` at revision 7.
+fn config_response_of(content: &str) -> String {
+    serde_json::json!({ "schema": "spec-driven", "content": content, "revision": 7 }).to_string()
+}
+
+const UNAUTHENTICATED: &str = r#"{"status":401,"reason":"unauthenticated","message":"token expired"}"#;
+
+/// A remote project whose server is gone: the port refuses connections.
+fn offline_remote(tag: &str) -> RemoteProject {
+    let port = {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("probe port");
+        listener.local_addr().expect("addr").port()
+    };
+    RemoteProject::new(tag, &format!("http://127.0.0.1:{port}/api/speclink/v1/projects/demo"))
+}
+
+#[test]
+fn remote_conversation_applies_the_local_env_to_the_server_document() {
+    // Spec scenario「remote 模式套用本機的環境變數」（design D4）。
+    let mock = mock_server(vec![("GET", "/config", 200, config_response_of("schema: spec-driven\nconversation: plain\n"))]);
+    let p = RemoteProject::new("conv-env", &mock.base);
+    let out = p.run(&["workflow-config", "conversation", "--json"]);
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    assert_eq!(json_of(&out), serde_json::json!({ "conversation": "plain" }), "the server document's value");
+    let out = p
+        .cmd(&["workflow-config", "conversation", "--json"])
+        .env("SPECLINK_CONVERSATION", "technical")
+        .output()
+        .expect("run speclink binary");
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    assert_eq!(json_of(&out), serde_json::json!({ "conversation": "technical" }), "the local env wins");
+    assert!(mock.none("PUT", "/config"), "a read writes nothing to the server");
+}
+
+#[test]
+fn remote_conversation_offline_or_unauthenticated_fails_without_printing_a_value() {
+    // Spec scenario「remote 模式離線或認證失效」：不以內建預設代替。
+    let mock = mock_server(vec![("GET", "/config", 401, UNAUTHENTICATED.into())]);
+    let dead_key = RemoteProject::new("conv-401", &mock.base);
+    let offline = offline_remote("conv-offline");
+    for p in [&dead_key, &offline] {
+        let out = p.run(&["workflow-config", "conversation"]);
+        assert!(!out.status.success(), "must exit non-zero");
+        assert!(!stderr_of(&out).trim().is_empty(), "a semantic message on stderr");
+        assert_eq!(stdout_of(&out), "", "no plain stands in for the server's value");
+    }
+}
+
+#[test]
+fn remote_set_conversation_under_four_connection_states() {
+    // Spec scenario「remote 模式寫入對話用語」。
+    let doc = "schema: spec-driven\nlocale: tw\n";
+    let set = ["workflow-config", "set", "conversation", "technical"];
+
+    let mock = mock_server(vec![
+        ("GET", "/config", 200, config_response_of(doc)),
+        ("PUT", "/config", 200, r#"{"revision":8}"#.into()),
+    ]);
+    let p = RemoteProject::new("conv-set-ok", &mock.base);
+    let out = p.run(&set);
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    let body: serde_json::Value = serde_json::from_str(&mock.find("PUT", "/config").body).expect("PUT body is JSON");
+    assert_eq!(body["expectedRevision"], 7);
+    assert!(body["content"].as_str().unwrap().contains("conversation: technical\n"), "{body}");
+
+    let conflict = mock_server(vec![
+        ("GET", "/config", 200, config_response_of(doc)),
+        ("PUT", "/config", 409, r#"{"status":409,"reason":"revision_conflict","message":"stale write"}"#.into()),
+    ]);
+    let p = RemoteProject::new("conv-set-conflict", &conflict.base);
+    let out = p.run(&set);
+    assert!(!out.status.success());
+    let err = stderr_of(&out);
+    assert!(err.contains("updated by someone else") && err.contains("re-run"), "{err}");
+
+    let dead_key = mock_server(vec![("GET", "/config", 401, UNAUTHENTICATED.into())]);
+    let p = RemoteProject::new("conv-set-401", &dead_key.base);
+    let out = p.run(&set);
+    assert!(!out.status.success());
+    assert!(!stderr_of(&out).trim().is_empty());
+    assert!(dead_key.none("PUT", "/config"), "nothing is written");
+
+    let p = offline_remote("conv-set-offline");
+    let out = p.run(&set);
+    assert!(!out.status.success());
+    assert!(!stderr_of(&out).trim().is_empty());
+    assert!(!p.dir.join(".speclink").exists(), "nothing is queued or spooled locally");
 }
 
 // --- worktree 政策閘：技能足跡隨政策進出 ---

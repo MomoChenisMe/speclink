@@ -189,7 +189,7 @@ fn workflow_config_fs((a, cmd): (WorkflowConfigArgs, Command)) -> Result<()> {
     let (ws, store) = open_project()?;
     let Command::WorkflowConfigEdit { edit, dry_run } = cmd else {
         let shown: WorkflowConfigShowOutcome = run(&store, Some(&ws), cmd)?;
-        emit(render::show(&shown, render_options(a.json())));
+        emit(render::read(&a.command, &shown, render_options(a.json())));
         return Ok(());
     };
     // worktree 的寫入牽動技能足跡，故三步有序：先擋、再寫、後同步。擋下時整體
@@ -295,14 +295,15 @@ const REMOTE_CONFIG_LABEL: &str = "config.yaml";
 fn remote_workflow_config(ctx: &RemoteCtx, (a, cmd): (WorkflowConfigArgs, Command)) -> Result<()> {
     let current = ctx.client.config()?;
     let Command::WorkflowConfigEdit { edit, dry_run } = cmd else {
-        let config = WorkflowConfig::from_text(current.content.as_deref())
-            .map_err(|e| anyhow::anyhow!("invalid {REMOTE_CONFIG_LABEL}: {}", e.reason))?;
-        let shown = WorkflowConfigShowOutcome {
-            file: REMOTE_CONFIG_LABEL.to_string(),
-            config,
-            exists: current.content.is_some(),
-        };
-        emit(render::show(&shown, render_options(a.json())));
+        // The env layer is this machine's: a personal override belongs to
+        // whoever runs the CLI, not to the server (design D4). A parse error
+        // reads `invalid config.yaml: <reason>`, as before.
+        let shown = WorkflowConfigShowOutcome::read(
+            REMOTE_CONFIG_LABEL.to_string(),
+            current.content.as_deref(),
+            &speclink_host::policy::process_env_overrides(),
+        )?;
+        emit(render::read(&a.command, &shown, render_options(a.json())));
         return Ok(());
     };
     let user_dir = speclink_host::context::global_config_dir();

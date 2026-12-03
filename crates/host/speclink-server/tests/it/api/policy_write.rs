@@ -318,6 +318,69 @@ fn invalid_locale_value_is_rejected_without_writes() {
 }
 
 #[test]
+fn invalid_conversation_value_is_rejected_without_writes() {
+    // Spec scenario 非法的對話用語值不落盤：沿用 invalid_config 的 envelope，訊息點名
+    // 欄位與合法值；值域檢查先於版本比對，和壞 YAML 一樣。
+    let f = fixture();
+    let (before, _) = get_json(&f, &f.editor_pat, "config");
+    let revision = before["revision"].as_u64().expect("revision");
+
+    for expected in [revision, revision + 7] {
+        let (status, error) = protocol_error(put_config(
+            &f,
+            &f.editor_pat,
+            "schema: spec-driven\nconversation: casual\n",
+            expected,
+        ));
+        assert_eq!(status, 422, "expected revision {expected}");
+        assert_eq!(error.reason, ErrorReason::InvalidConfig, "existing reason family, no new wire shape");
+        assert_eq!(
+            error.message, "Value for 'conversation' must be one of plain, technical (got 'casual')",
+            "expected revision {expected}"
+        );
+        assert_eq!(stored_policy(&f), (INITIAL.to_string(), revision), "nothing lands");
+    }
+}
+
+#[test]
+fn valid_conversation_value_lands_with_a_new_revision() {
+    // Spec scenario 合法的對話用語值照常寫入。
+    let f = fixture();
+    let (before, _) = get_json(&f, &f.editor_pat, "config");
+    let revision = before["revision"].as_u64().expect("revision");
+    let content = "schema: spec-driven\nlocale: en\nconversation: technical\n";
+
+    let ok = put_config(&f, &f.editor_pat, content, revision).expect("a valid value lands");
+    let next = ok.into_json::<Value>().expect("JSON body")["revision"].as_u64().expect("new revision");
+    assert!(next > revision);
+    let (after, _) = get_json(&f, &f.editor_pat, "config");
+    assert_eq!(after["content"], content);
+}
+
+#[test]
+fn conversation_writes_follow_roles_revisions_and_authentication() {
+    // Spec scenario 對話用語寫入的權限與連線狀況。
+    let f = fixture();
+    let (before, _) = get_json(&f, &f.editor_pat, "config");
+    let revision = before["revision"].as_u64().expect("revision");
+    let content = "schema: spec-driven\nlocale: en\nconversation: technical\n";
+
+    let (status, error) = protocol_error(put_config(&f, &f.reader_pat, content, revision));
+    assert_eq!(status, 403);
+    assert_eq!(error.reason, ErrorReason::PermissionDenied);
+    assert_eq!(stored_policy(&f), (INITIAL.to_string(), revision), "a reader does not touch the document");
+
+    let (status, error) = protocol_error(put_config(&f, &f.editor_pat, content, revision + 7));
+    assert_eq!(status, 409);
+    assert_eq!(error.reason, ErrorReason::RevisionConflict);
+    assert_eq!(stored_policy(&f), (INITIAL.to_string(), revision), "a stale revision leaves it unchanged");
+
+    let (status, _) = protocol_error(put_config(&f, "spk_not_a_real_token", content, revision));
+    assert_eq!(status, 401, "an invalid token gets the existing authentication error");
+    assert_eq!(stored_policy(&f), (INITIAL.to_string(), revision), "nothing lands");
+}
+
+#[test]
 fn review_block_typo_is_rejected_without_writes() {
     // Spec scenario remote 寫入以同一解析拒收（review-rules-config）：review 底下的
     // 未知子鍵 critcal 由同一引擎解析擋下，文件與 revision 皆不變。

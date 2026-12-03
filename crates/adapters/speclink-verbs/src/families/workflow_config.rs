@@ -1,4 +1,5 @@
-//! Workflow config verbs: `workflow-config show` and the ten write verbs
+//! Workflow config verbs: `workflow-config show`, `workflow-config conversation`
+//! and the ten write verbs
 //! (`set`, `context`, `rules`, `review …`, `subagent-model …`).
 
 use clap::{Args, Subcommand, ValueEnum};
@@ -22,13 +23,19 @@ pub enum WorkflowConfigCommands {
         #[arg(long)]
         json: bool,
     },
+    /// Print the effective conversation wording (plain or technical), env override applied
+    Conversation {
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
     #[command(about = SET_ABOUT.as_str())]
     Set {
         /// Policy key
         key: String,
         // 布林鍵子集刻意維持字面（design D1：程式裡沒有這個子集的常數，單一消費者
         // 不值得再立一個真相來源）；由 set_help_value_argument_names_every_boolean_key 釘住。
-        /// Policy value (tdd/audit/worktree take true or false; an empty value unsets locale or spec_locale)
+        /// Policy value (tdd/audit/worktree take true or false; conversation takes plain or technical; an empty value unsets locale, spec_locale or conversation)
         value: String,
         /// Print the unified diff instead of writing
         #[arg(long = "dry-run")]
@@ -197,6 +204,7 @@ impl WorkflowConfigArgs {
         use WorkflowConfigCommands as C;
         match &self.command {
             C::Show { .. } => "workflow-config show",
+            C::Conversation { .. } => "workflow-config conversation",
             C::Set { .. } => "workflow-config set",
             C::Context { .. } => "workflow-config context",
             C::Rules { .. } => "workflow-config rules",
@@ -227,23 +235,26 @@ impl WorkflowConfigArgs {
                 SubagentModelTarget::Choices { stdin, .. } => stdin,
                 SubagentModelTarget::Cell { .. } => return StdinPolicy::Never,
             },
-            C::Show { .. } | C::Set { .. } => return StdinPolicy::Never,
+            C::Show { .. } | C::Conversation { .. } | C::Set { .. } => return StdinPolicy::Never,
         };
         StdinPolicy::WhenFlagged { flagged }
     }
 
-    /// Whether `show` was asked for its JSON form (no other verb has one).
+    /// Whether `show` or `conversation` was asked for its JSON form (no other verb has one).
     pub fn json(&self) -> bool {
-        matches!(self.command, WorkflowConfigCommands::Show { json: true })
+        matches!(
+            self.command,
+            WorkflowConfigCommands::Show { json: true } | WorkflowConfigCommands::Conversation { json: true }
+        )
     }
 }
 
 impl WorkflowConfigCommands {
-    /// Whether a write verb carries `--dry-run`; false for `show`.
+    /// Whether a write verb carries `--dry-run`; false for the two reads.
     pub fn dry_run(&self) -> bool {
         use WorkflowConfigCommands as C;
         match self {
-            C::Show { .. } => false,
+            C::Show { .. } | C::Conversation { .. } => false,
             C::Set { dry_run, .. } | C::Context { dry_run, .. } | C::Rules { dry_run, .. } => *dry_run,
             C::Review { command } => match command.target() {
                 ReviewTarget::List { args, .. } => args.dry_run,
@@ -281,7 +292,8 @@ impl ToCommand for WorkflowConfigArgs {
         use WorkflowConfigEdit as E;
         let body = || inputs.stdin.clone().unwrap_or_default();
         let edit = match &self.command {
-            C::Show { .. } => return Ok(CommandTarget::Command(Command::WorkflowConfigShow)),
+            // design D3：conversation 讀同一個命令，只在呈現層換輸出。
+            C::Show { .. } | C::Conversation { .. } => return Ok(CommandTarget::Command(Command::WorkflowConfigShow)),
             C::Set { key, value, .. } => E::Policy { key: key.clone(), value: value.clone() },
             C::Context { stdin, .. } => {
                 require_stdin_flag(*stdin, "context --stdin")?;
@@ -346,6 +358,9 @@ mod tests {
         let rows: Vec<(&[&str], Option<&str>, Command)> = vec![
             (&["workflow-config", "show"], None, Command::WorkflowConfigShow),
             (&["workflow-config", "show", "--json"], None, Command::WorkflowConfigShow),
+            // design D3：conversation 沿用讀流程設定的命令，只換呈現。
+            (&["workflow-config", "conversation"], None, Command::WorkflowConfigShow),
+            (&["workflow-config", "conversation", "--json"], None, Command::WorkflowConfigShow),
             (
                 &["workflow-config", "set", "tdd", "true"],
                 None,
@@ -434,6 +449,7 @@ mod tests {
     fn names_are_the_subcommand_words() {
         let rows: &[(&[&str], &str)] = &[
             (&["workflow-config", "show"], "workflow-config show"),
+            (&["workflow-config", "conversation"], "workflow-config conversation"),
             (&["workflow-config", "set", "tdd", "true"], "workflow-config set"),
             (&["workflow-config", "context", "--stdin"], "workflow-config context"),
             (&["workflow-config", "rules", "tasks", "--stdin"], "workflow-config rules"),
@@ -456,6 +472,7 @@ mod tests {
         use StdinPolicy::{Never, WhenFlagged};
         let rows: &[(&[&str], StdinPolicy)] = &[
             (&["workflow-config", "show"], Never),
+            (&["workflow-config", "conversation"], Never),
             (&["workflow-config", "set", "tdd", "true"], Never),
             (&["workflow-config", "review", "baseline", "extend"], Never),
             (&["workflow-config", "subagent-model", "review", "claude", "opus"], Never),
@@ -530,7 +547,8 @@ mod tests {
     #[test]
     fn set_help_says_what_an_empty_value_does() {
         let err = crate::parse(["workflow-config", "set", "--help"]).err().expect("help text");
-        assert!(err.message.contains("an empty value unsets locale or spec_locale"), "{}", err.message);
+        assert!(err.message.contains("an empty value unsets locale, spec_locale or conversation"), "{}", err.message);
+        assert!(err.message.contains("conversation takes plain or technical"), "{}", err.message);
         assert!(err.message.contains("tdd/audit/worktree take true or false"), "{}", err.message);
     }
 
@@ -558,9 +576,20 @@ mod tests {
     fn set_help_names_exactly_the_policy_keys() {
         let err = crate::parse(["workflow-config", "set", "--help"]).err().expect("help text");
         assert!(
-            err.message.starts_with("Set a policy field: locale, spec_locale, tdd, audit, worktree\n"),
+            err.message.starts_with("Set a policy field: locale, spec_locale, tdd, audit, worktree, conversation\n"),
             "{}",
             err.message
         );
+    }
+
+    // workflow-config「workflow-config conversation 動詞」.
+    #[test]
+    fn conversation_takes_json_and_refuses_a_value() {
+        let verb = crate::parse(["workflow-config", "conversation", "--json"]).expect("the verb parses");
+        let crate::SpecVerb::WorkflowConfig(a) = verb.spec() else { panic!("a workflow-config verb") };
+        assert!(a.json(), "--json asks for the JSON form");
+        // Spec scenario「多帶參數時拒絕」：不把多的字當成要寫入的值。
+        let err = crate::parse(["workflow-config", "conversation", "technical"]).err().expect("an extra word is refused");
+        assert!(err.message.contains("unexpected argument 'technical'"), "{}", err.message);
     }
 }

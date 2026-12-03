@@ -733,6 +733,8 @@ async fn write_workflow_config(
         tdd,
         audit,
         worktree,
+        // design D8：設定頁還沒有這個選項，desktop-core 從原檔帶回現值。
+        conversation: None,
     };
     tauri::async_runtime::spawn_blocking(move || {
         speclink_desktop_core::settings::write_workflow_fields_at(&root, &fields)

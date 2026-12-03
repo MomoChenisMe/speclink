@@ -286,7 +286,8 @@ export interface BeforeCommandTools {
    * The verbs are `list`, `show`, `status`, `plan`, `trace`, `evidence show`,
    * `review show`, `verify show`, `discuss list`, `discuss show`,
    * `discuss search`, `artifact cat`, `language show`,
-   * `workflow-config show`, `validate`, `analyze` and `instructions`. Any
+   * `workflow-config show`, `workflow-config conversation`, `validate`,
+   * `analyze` and `instructions`. Any
    * other verb rejects with code `invalid_argv` before the store gets a call.
    *
    * A read does not ask `beforeCommand` again and does not call

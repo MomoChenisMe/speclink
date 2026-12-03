@@ -839,7 +839,7 @@ ETag 是 HTTP 回應標頭，用來判斷資料有沒有變。
 | GET | `/search?q=<文字>` | reader | 桌面 app 的全文搜尋（只搜在途的變更與討論） |
 | GET | `/language` | reader | 共用詞彙文件（`speclink language show`） |
 | PUT | `/language` | editor | 整份寫入共用詞彙文件（`speclink language replace`） |
-| GET | `/config` | reader | 工作流設定原文與修訂號 |
+| GET | `/config` | reader | 工作流設定原文與修訂號（`speclink workflow-config show` 與 `speclink workflow-config conversation`；`conversation` 由 CLI 在自己的電腦上套用 `SPECLINK_CONVERSATION`） |
 | PUT | `/config` | editor | 寫工作流設定（`speclink workflow-config set`） |
 | GET | `/board-order` | reader | 看板順序 |
 | PUT | `/board-order` | editor | 整份取代看板順序，需帶 `If-Match` |
@@ -1044,7 +1044,7 @@ If-Match: 2
 | `PUT /board-order`（加 `If-Match: "16"`） | `{"content":"{\"changes\":{\"add-logout\":\"a\"}}"}` | `{"revision":17}` |
 
 - `PUT /language` 收整份共用詞彙文件，整份取代；`created` 表示這次是否建立了原本不存在的文件。`content` 是空的或只有空白時回 400 `invalid_argument`，文件不變。有寫入權限就能寫，不需要改工作流政策的權限。
-- `PUT /config` 收整份設定文件；Server 先解析，解析不了回 422 `invalid_config`。
+- `PUT /config` 收整份設定文件；Server 先解析，解析不了回 422 `invalid_config`。`locale`、`spec_locale` 或 `conversation` 的值不在可用範圍內時（例如 `conversation: casual`），也回 422 `invalid_config`，而且在比對修訂號之前就回。
 - `POST /context` 的 body 可帶 `change`，只取這個變更的文件；送 `{}` 就取全部。回應有 `snapshotId`、`digest` 與 `documents`，每份文件有 `path`、`content`、`revision` 與 `digest`。CLI 用它把 Server 上的文件鏡像到本機的唯讀目錄 `.speclink/context/`。
 - 看板順序的 `content` 是一段 JSON 文字，形如 `{"changes":{"<變更>":"<排序鍵>"},"discussions":{…}}`。`PUT /board-order` 原樣存下內容。`GET /plan` 與 `POST /changes/{name}/rank` 會讀它，看不懂的那一段當作沒有排序；`rank` 寫回時只保留在途變更的排序鍵，討論那一段原樣帶回。
 

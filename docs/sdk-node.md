@@ -97,7 +97,7 @@ The rules of `dispatch` (they also apply to `host.dispatch`):
 - **`discuss conclude`**: when the conclusion is written but the closing archive step fails, this is not an error. The object has `closingError` with the reason. Do not run `discuss conclude` again. Run `discuss archive`.
 - **The event loop is not blocked**: each call runs on a background thread, and you can start many calls at the same time.
 
-All verbs that have an engine command work, and this includes the workflow configuration verbs (`workflow-config`). In `workflow-config set`, an empty value (`['workflow-config', 'set', 'locale', '']`) sets `locale` or `spec_locale` back to unset; an empty value of `tdd`, `audit`, or `worktree` is refused with `invalid_argv`. The verbs that need a checkout are refused with `invalid_argv`: `drift`, `review prepare`, `review scope`, `verify scope`, and `instructions --skill`. One `archive` call archives one change.
+All verbs that have an engine command work, and this includes the workflow configuration verbs (`workflow-config`). In `workflow-config set`, an empty value (`['workflow-config', 'set', 'locale', '']`) sets `locale`, `spec_locale`, or `conversation` back to unset; an empty value of `tdd`, `audit`, or `worktree` is refused with `invalid_argv`. `['workflow-config', 'conversation']` gives the effective conversation wording, for example `{ conversation: 'plain' }`. `createEngine` applies `SPECLINK_CONVERSATION` of the Node process. The host kit reads no environment variables, so `host.dispatch` gives the value of the scope. The verbs that need a checkout are refused with `invalid_argv`: `drift`, `review prepare`, `review scope`, `verify scope`, and `instructions --skill`. One `archive` call archives one change.
 
 On failure, the Promise rejects with an `Error`. The `message` is the same message that the CLI prints, so you can give it to the user or the agent. The `code` is the class:
 
@@ -391,7 +391,7 @@ const hooks = {
 - **An allow of `archive` can record why it passed.** Return `{ allow: true, fields: { … } }`: the engine writes these free fields into the change, in the commit that archives it. A key that the change already has gets your value, and the other keys stay. Every other command ignores the `fields` of an allow. For the rules and an example, see [Record why an archive passed](#archive-basis).
 - **The events** in `commit` and `afterCommit` name what the commit changed, with a small payload. A stamp has `commit` when it recorded one (`review-stamped`, `verify-stamped`). A workflow configuration write that writes the document has `workflow-config-changed` with the changed `keys` and no values. For all event names, see [Event stream](verb-contract.md#events). To push them to your clients, see [Push the events to your clients](#push-events).
 - **`afterCommit` does not guarantee delivery.** If the process stops after the commit and before the notification, that event does not come again. When you need at-least-once delivery, write `events` to your own event table in the same transaction as `commit`, and send them from that table with your own program.
-- **`read` gets the data for the decision.** It is the second argument of `beforeCommand`. It takes argv as `dispatch` does, and it gives the same result and the same errors, for the identity and the scope of this call. It accepts only the verbs that write nothing: `list`, `show`, `status`, `plan`, `trace`, `evidence show`, `review show`, `verify show`, `discuss list`, `discuss show`, `discuss search`, `artifact cat`, `language show`, `workflow-config show`, `validate`, `analyze`, `instructions`. All other verbs are refused with `invalid_argv`, and the store gets no call. A `read` does not ask `beforeCommand` again. It works only while the hook runs: after the hook answers, `read` is refused with `invalid_argv`. If you do not catch an error from `read`, the hook fails.
+- **`read` gets the data for the decision.** It is the second argument of `beforeCommand`. It takes argv as `dispatch` does, and it gives the same result and the same errors, for the identity and the scope of this call. It accepts only the verbs that write nothing: `list`, `show`, `status`, `plan`, `trace`, `evidence show`, `review show`, `verify show`, `discuss list`, `discuss show`, `discuss search`, `artifact cat`, `language show`, `workflow-config show`, `workflow-config conversation`, `validate`, `analyze`, `instructions`. All other verbs are refused with `invalid_argv`, and the store gets no call. A `read` does not ask `beforeCommand` again. It works only while the hook runs: after the hook answers, `read` is refused with `invalid_argv`. If you do not catch an error from `read`, the hook fails.
 - **A `read` and the command do not read the same data.** Each `read` is a different call to your store. If another commit comes between the `read` and the command, the two see different content. The engine's own checks (for an archive: the completed tasks and an open ticket) always use what the command reads. If your rules need the two to agree, do that in your own `read` and `commit` store functions.
 - **Do not wait for a `dispatch` of the same host kit in a hook; use `read`.** That `dispatch` asks `beforeCommand` again, and it hangs when your store holds a lock of its own.
 
@@ -726,7 +726,7 @@ async function scopes(identity) {
 }
 ```
 
-When `canWritePolicy` is `false`, a workflow configuration write that changes a policy key (`schema`, `locale`, `spec_locale`, `tdd`, `audit`, `worktree`) gets 403. When `scopes` throws, the request gets 503.
+When `canWritePolicy` is `false`, a workflow configuration write that changes a policy key (`schema`, `locale`, `spec_locale`, `tdd`, `audit`, `worktree`, `conversation`) gets 403. When `scopes` throws, the request gets 503.
 
 When a project has more than one repo, a request names one in the `X-Speclink-Repo` header. With no name, the entry point returns 409 with the candidates and does not select one. The `/whoami` of a project is the exception: it lists all repos of the project, needs no name, and its response has no ETag. The CLI uses it in `link`, `init --store remote`, and `auth status` to check the repo.
 
@@ -898,7 +898,7 @@ for (const key of ['tdd', 'audit']) {
 ```
 
 - **Show `removed` to a person.** It lists each key that the replace deletes: `changes/<name>/…` is a change, and `discussions/<name>.md` is a discussion. An admin cannot see the repo, and decides from this list. The scope can change between the dry run and the replace, so the report of the real run is the list of what was deleted.
-- **You decide the policy keys.** The example writes back `tdd` and `audit`. Write back the keys that your host manages. When `locale` or `spec_locale` reads as `null`, give an empty string to set it back to not set. The replace and the write-back are two commits: for a moment between them, the workflow configuration is the version of the repo.
+- **You decide the policy keys.** The example writes back `tdd` and `audit`. Write back the keys that your host manages. When `locale`, `spec_locale`, or `conversation` reads as `null`, give an empty string to set it back to not set. The replace and the write-back are two commits: for a moment between them, the workflow configuration is the version of the repo.
 - **To set the policy first and then import for the first time**, use the same example. The workflow configuration is a document of the scope. After an admin sets the policy, the scope is not empty, and the create mode refuses with `scope_not_empty`.
 
 ## <a id="skills"></a>Generate skill files
@@ -938,6 +938,8 @@ The options `skills`, `checkout`, and `gitHistory` add the `## Harness limits` s
 **Behavior change:** an option key that `skills.render` does not know throws. The message names the key and the valid keys. Before, `skills.render` ignored such a key, so a misspelled key (`skils`) had no effect and gave no error.
 
 There is no option for a tool that asks the user a question. Each step that asks with `AskUserQuestion` also tells the model to ask the same question in plain text when the tool is not there.
+
+The skill text from `skills.render` has two shared paragraphs before the steps: the conversation language and the conversation wording. The wording paragraph tells the model to run `workflow-config conversation` before its first message, and to use `plain` when that fails. Through your host, that verb gives the value of the scope. The raw text from `speclink instructions --skill <name>` has neither paragraph: a host that gives its Agent the raw text applies its own rule for the wording.
 
 ```js
 // An Agent with five skills and no checkout of the code

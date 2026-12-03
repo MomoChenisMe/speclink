@@ -653,7 +653,7 @@ pub enum Command {
     /// `verify discard <change>`
     VerifyDiscard { change: String },
     // --- 流程設定 ---
-    /// `workflow-config show`（查詢——不產生事件）
+    /// `workflow-config show` 與 `workflow-config conversation`（查詢——不產生事件）
     WorkflowConfigShow,
     /// The `workflow-config` write verbs (`set`, `context`, `rules`, `review …`,
     /// `subagent-model …`): read the document, apply one edit, validate, write
@@ -1345,7 +1345,7 @@ pub fn execute(
             Ok(CommandOutcome::VerifyDiscard(station_discard(&VERIFY, store, change)?))
         }
         Command::WorkflowConfigShow => {
-            workflow_config::show(store).map(CommandOutcome::WorkflowConfigShow)
+            workflow_config::show(store, ctx).map(CommandOutcome::WorkflowConfigShow)
         }
         Command::WorkflowConfigEdit { edit, dry_run } => {
             workflow_config::edit(store, ctx, &edit, dry_run).map(CommandOutcome::WorkflowConfigEdit)

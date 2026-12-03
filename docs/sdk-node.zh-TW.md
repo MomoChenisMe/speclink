@@ -97,7 +97,7 @@ await engine.dispatch(
 - **`discuss conclude`**：結論已經寫入、但收尾的封存失敗時不算錯誤，物件另帶 `closingError` 說明原因。這時不要再執行一次 `discuss conclude`，改執行 `discuss archive`。
 - **不會卡住事件迴圈**：每次呼叫都在背景執行緒執行，可以同時發出多個。
 
-有引擎命令的動詞全部能用，工作流設定的動詞（`workflow-config`）也在內。`workflow-config set` 的值給空字串（`['workflow-config', 'set', 'locale', '']`）時，把 `locale` 或 `spec_locale` 設回未設定；`tdd`、`audit`、`worktree` 給空字串則以 `invalid_argv` 拒絕。需要 checkout 的動詞以 `invalid_argv` 拒絕：`drift`、`review prepare`、`review scope`、`verify scope`、`instructions --skill`。一次 `archive` 只封存一個變更。
+有引擎命令的動詞全部能用，工作流設定的動詞（`workflow-config`）也在內。`workflow-config set` 的值給空字串（`['workflow-config', 'set', 'locale', '']`）時，把 `locale`、`spec_locale` 或 `conversation` 設回未設定；`tdd`、`audit`、`worktree` 給空字串則以 `invalid_argv` 拒絕。`['workflow-config', 'conversation']` 回傳對話用語的有效值，例如 `{ conversation: 'plain' }`。`createEngine` 套用 Node 程序的 `SPECLINK_CONVERSATION`；宿主套件不讀環境變數，所以 `host.dispatch` 回傳範圍的設定值。需要 checkout 的動詞以 `invalid_argv` 拒絕：`drift`、`review prepare`、`review scope`、`verify scope`、`instructions --skill`。一次 `archive` 只封存一個變更。
 
 失敗時 Promise 以 `Error` 拒絕。`message` 和 CLI 印出的訊息相同，可以直接交給使用者或 Agent；`code` 是分類：
 
@@ -391,7 +391,7 @@ const hooks = {
 - **放行 `archive` 時可以記下通過的依據。** 回 `{ allow: true, fields: { … } }`：引擎把這些自由欄位寫進那個變更，和封存同一次提交。變更已經有的同名鍵以你給的值為準，其他鍵不變。其他命令會忽略放行回答的 `fields`。規則與範例見[記下封存通過的依據](#archive-basis)。
 - **事件**（`commit` 與 `afterCommit` 收到的 `events`）指出這次提交改了什麼，內容刻意精簡。蓋章記下了 commit 時帶 `commit`（`review-stamped`、`verify-stamped`）。真的寫入了文件的工作流設定寫入有一筆 `workflow-config-changed`，帶變動的 `keys`，沒有值。全部的事件名稱見[事件流](verb-contract.zh-TW.md#events)；要推給用戶端，見[把事件推給你的用戶端](#push-events)。
 - **`afterCommit` 不保證送達。** 程序在提交之後、通知之前中斷，這個事件就不會再來。需要「至少送達一次」時，在 `commit` 的同一次交易裡把 `events` 寫進你自己的事件表，再由你的程式從那張表送出。
-- **用 `read` 讀出判斷需要的資料。** 它是 `beforeCommand` 的第二個參數。它和 `dispatch` 一樣吃 argv，結果與錯誤也相同，用的是這次呼叫的身分與範圍。它只接受不寫入任何文件的動詞：`list`、`show`、`status`、`plan`、`trace`、`evidence show`、`review show`、`verify show`、`discuss list`、`discuss show`、`discuss search`、`artifact cat`、`language show`、`workflow-config show`、`validate`、`analyze`、`instructions`。其他動詞以 `invalid_argv` 拒絕，儲存不會收到任何呼叫。`read` 不會再問一次 `beforeCommand`。它只在掛鉤執行期間有效：掛鉤回答之後再呼叫，會以 `invalid_argv` 拒絕。沒有接住 `read` 的錯誤，就算掛鉤自己失敗。
+- **用 `read` 讀出判斷需要的資料。** 它是 `beforeCommand` 的第二個參數。它和 `dispatch` 一樣吃 argv，結果與錯誤也相同，用的是這次呼叫的身分與範圍。它只接受不寫入任何文件的動詞：`list`、`show`、`status`、`plan`、`trace`、`evidence show`、`review show`、`verify show`、`discuss list`、`discuss show`、`discuss search`、`artifact cat`、`language show`、`workflow-config show`、`workflow-config conversation`、`validate`、`analyze`、`instructions`。其他動詞以 `invalid_argv` 拒絕，儲存不會收到任何呼叫。`read` 不會再問一次 `beforeCommand`。它只在掛鉤執行期間有效：掛鉤回答之後再呼叫，會以 `invalid_argv` 拒絕。沒有接住 `read` 的錯誤，就算掛鉤自己失敗。
 - **`read` 讀到的內容和命令本身讀到的不是同一份。** 每次 `read` 都是對儲存的另一次呼叫。`read` 和命令之間有別人提交時，兩邊看到的內容會不同。引擎自己的守門（以封存來說：任務完成度與未結的工單）一律以命令本身讀到的內容判斷。你的規則需要兩邊一致時，在自己的 `read` 與 `commit` 儲存函式裡處理。
 - **不要在掛鉤裡等同一個宿主套件的 `dispatch`，要讀資料就用 `read`。** 那個 `dispatch` 會再問一次 `beforeCommand`，而且宿主的儲存自己持有鎖時會卡住。
 
@@ -725,7 +725,7 @@ async function scopes(identity) {
 }
 ```
 
-`canWritePolicy` 為 `false` 時，會改到政策鍵（`schema`、`locale`、`spec_locale`、`tdd`、`audit`、`worktree`）的工作流設定寫入得到 403。`scopes` 拋錯時，請求得到 503。
+`canWritePolicy` 為 `false` 時，會改到政策鍵（`schema`、`locale`、`spec_locale`、`tdd`、`audit`、`worktree`、`conversation`）的工作流設定寫入得到 403。`scopes` 拋錯時，請求得到 503。
 
 專案有多個 repo 時，請求用 `X-Speclink-Repo` 標頭指名一個；沒有指名時，入口回 409 並列出候選，不替它選。專案底下的 `/whoami` 是例外：它列出這個專案的全部 repo，不需要指名，回應也沒有 ETag。CLI 的 `link`、`init --store remote` 與 `auth status` 用它檢查 repo。
 
@@ -897,7 +897,7 @@ for (const key of ['tdd', 'audit']) {
 ```
 
 - **`removed` 要給人看過。** 它列出會被刪除的每一個鍵：`changes/<名稱>/…` 是變更，`discussions/<名稱>.md` 是討論。管理者看不到 repo，要靠這份清單決定。試跑與取代之間範圍還可能改變，真的執行的回報才是實際刪除的清單。
-- **政策鍵由你決定。** 範例寫回 `tdd` 與 `audit`；你的宿主管理哪些鍵，就寫回哪些鍵。`locale` 與 `spec_locale` 讀到 `null` 時，給空字串設回未設定。取代與寫回是兩次提交：中間的片刻，流程設定是 repo 的版本。
+- **政策鍵由你決定。** 範例寫回 `tdd` 與 `audit`；你的宿主管理哪些鍵，就寫回哪些鍵。`locale`、`spec_locale` 與 `conversation` 讀到 `null` 時，給空字串設回未設定。取代與寫回是兩次提交：中間的片刻，流程設定是 repo 的版本。
 - **先調政策、再第一次匯入**，用同一段範例。流程設定是範圍裡的一份文件，管理者調過政策之後範圍就不是空的，建立模式會以 `scope_not_empty` 拒絕。
 
 ## <a id="skills"></a>產生技能檔
@@ -937,6 +937,8 @@ const skillMd = skills.render('propose', {
 **行為變更：** `skills.render` 遇到不認得的選項鍵會拋出錯誤，訊息會指出那個鍵並列出合法的鍵。以前 `skills.render` 會忽略這種鍵，所以打錯的鍵名（`skils`）沒有作用，也不會報錯。
 
 沒有「提問工具」的選項。技能裡每一個用 `AskUserQuestion` 問使用者的步驟，都已經告訴模型：沒有這個工具時，用文字問同一個問題。
+
+`skills.render` 產生的技能文字在步驟之前有兩段共用的段落：對話語言與對話用語。對話用語那段要模型在說第一句話之前執行 `workflow-config conversation`，失敗時用 `plain`；經你的宿主，這個動詞回傳範圍的設定值。`speclink instructions --skill <name>` 輸出的原稿沒有這兩段：把原稿交給 Agent 的宿主要自己套用白話規則。
 
 ```js
 // 有五支技能、沒有程式碼 checkout 的 Agent

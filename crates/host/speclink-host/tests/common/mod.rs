@@ -51,6 +51,7 @@ pub fn host_ctx() -> SpeclinkExecutionContext {
                 tdd: false,
                 audit: false,
                 worktree: false,
+                conversation: Default::default(),
             },
             "",
         ),

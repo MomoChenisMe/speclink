@@ -8,7 +8,7 @@ Speclink 的設定分三層：工作流政策寫在 `speclink/config.yaml`，跟
 
 | 位置 | 放什麼 | 誰會讀 | 進版本控制 |
 | --- | --- | --- | --- |
-| `speclink/config.yaml` | 工作流政策：`schema`、`locale`、`spec_locale`、`tdd`、`audit`、`worktree`、`context`、`rules`、`review`、`subagent_model` | CLI、桌面 app；技能透過 `speclink instructions` 取得生效值 | 是 |
+| `speclink/config.yaml` | 工作流政策：`schema`、`locale`、`spec_locale`、`tdd`、`audit`、`worktree`、`conversation`、`context`、`rules`、`review`、`subagent_model` | CLI、桌面 app；技能透過 `speclink instructions` 取得生效值，透過 `speclink workflow-config conversation` 取得對話用語 | 是 |
 | `.speclink.yaml` | 這個 checkout 的綁定：`tools`、`spec_dir`、`remote` | CLI、桌面 app | 是（裡面沒有憑證） |
 | `.speclink/` | 本機工作資料：封存與品質關卡用的快照、生成工具的記錄、遠端專案的唯讀內容快照 | CLI、桌面 app | 否（`speclink init` 會把它加進 `.gitignore`） |
 | 使用者層設定目錄 | `credentials.yaml`（這台機器沒有鑰匙圈時，CLI 把存取金鑰存在這裡）、`skill-notice.json`（CLI 技能版本提醒的狀態檔）、`schemas/`（使用者層自訂 schema）、`config.yaml`（`speclink config` 的鍵值） | CLI、桌面 app | 否 |
@@ -41,14 +41,14 @@ Speclink 的設定分三層：工作流政策寫在 `speclink/config.yaml`，跟
 
 | 順序 | 來源 | 說明 |
 | --- | --- | --- |
-| 1 | `SPECLINK_LOCALE`、`SPECLINK_SPEC_LOCALE`、`SPECLINK_TDD`、`SPECLINK_AUDIT`、`SPECLINK_WORKTREE` | 布林變數只認 `true`／`false`（不分大小寫）。`1`、`yes`、空字串都當成沒設，往下一層找 |
+| 1 | `SPECLINK_LOCALE`、`SPECLINK_SPEC_LOCALE`、`SPECLINK_TDD`、`SPECLINK_AUDIT`、`SPECLINK_WORKTREE`、`SPECLINK_CONVERSATION` | 布林變數只認 `true`／`false`（不分大小寫）。`1`、`yes`、空字串都當成沒設，往下一層找。`SPECLINK_CONVERSATION` 只認 `plain`／`technical`（不分大小寫），其他值都當成沒設 |
 | 2 | `speclink/config.yaml` | 專案的正式值 |
-| 3 | 內建預設 | `locale` 與 `spec_locale` 為 English；`tdd`、`audit`、`worktree` 為關閉；`schema` 為 `spec-driven` |
+| 3 | 內建預設 | `locale` 與 `spec_locale` 為 English；`tdd`、`audit`、`worktree` 為關閉；`conversation` 為 `plain`；`schema` 為 `spec-driven` |
 
 另外三件事：
 
 - `.speclink.yaml` 裡的政策鍵（`locale`、`tdd` 等）不會生效，也不會警告。請照原值搬到 `speclink/config.yaml`。
-- 環境變數只影響你這台機器上執行的 CLI 與 Node SDK。遠端模式的指引由 server 依團隊設定產生，本機環境變數蓋不過團隊政策。
+- 環境變數只影響你這台機器上執行的 CLI 與 Node SDK。遠端模式的指引由 server 依團隊設定產生，本機環境變數蓋不過團隊政策。`SPECLINK_CONVERSATION` 是例外：遠端模式下，`speclink workflow-config conversation` 先讀 server 上的那一份，再套用執行 CLI 那台電腦的環境變數，因為講話的方式是個人的選擇。
 - 要不要產生兩個 worktree 技能，只看 `speclink/config.yaml` 的 `worktree`。`SPECLINK_WORKTREE` 不影響技能檔。
 
 遠端連線另有兩條順序：
@@ -63,7 +63,8 @@ Speclink 的設定分三層：工作流政策寫在 `speclink/config.yaml`，跟
 | 子指令 | 作用 |
 | --- | --- |
 | `show [--json]` | 顯示檔案裡的值。不套用環境變數 |
-| `set <key> <value>` | 改 `locale`、`spec_locale`、`tdd`、`audit`、`worktree` 其中一個 |
+| `conversation [--json]` | 顯示對話用語的有效值 `plain` 或 `technical`，已套用 `SPECLINK_CONVERSATION`。技能跟你說話之前會先執行它 |
+| `set <key> <value>` | 改 `locale`、`spec_locale`、`tdd`、`audit`、`worktree`、`conversation` 其中一個 |
 | `context --stdin` | 用 stdin 的內容整段取代 `context`。內容只有空白時移除這個鍵 |
 | `rules <artifact> --stdin` | 用 stdin 整段取代一個 artifact 的規則，一行一條，空行略過。stdin 為空時移除這一節。`<artifact>` 必須是目前 schema 的 artifact id |
 | `review <list> --stdin` | 用 stdin 整段取代一個審查規則清單，一行一條，空行略過。stdin 為空時移除這個清單。`<list>` 是 `critical`、`warning` 或 `suggestion` |
@@ -75,6 +76,7 @@ Speclink 的設定分三層：工作流政策寫在 `speclink/config.yaml`，跟
 
 - `locale` 只收 `tw`、`ja`、`en`；`spec_locale` 另外收 `auto`（跟著 `locale`）。大小寫要相同。寫「繁體中文」這類名稱會被拒絕，錯誤訊息會列出可用的代碼。
 - `tdd`、`audit`、`worktree` 只收 `true`／`false`。設成 `false`（或把 `locale` 設成空字串）會刪掉那一行，回到預設值。
+- `conversation` 只收 `plain`／`technical`，大小寫要相同。設成空字串會刪掉那一行，回到 `plain`；設成 `plain` 則保留那一行。
 - 所有寫入子指令都有 `--dry-run`：只印出差異，不寫檔。差異逐行比對新舊內容：只有被刪除、新增或移動位置的行會標 `-`／`+`；改動範圍內其餘沒改的行以前後文呈現，夾在兩處改動之間的也一樣。範圍前後另外最多各帶三行沒改的內容。
 - `review` 的寫入會整塊取代 `review` 區塊：`extend` 不寫 `baseline` 鍵、清單清空就移除該鍵、整塊沒有內容時移除 `review` 鍵。`review` 區塊內的註解不會保留。
 - `review` 或 `subagent-model` 寫入後，指令會檢查本機專案的技能檔。技能檔比引擎舊時，寫入照樣成功，但 stderr 會多一行警告，提示執行 `speclink update`——舊版技能可能不套用審查規則或子代理模型。
@@ -102,7 +104,7 @@ cat CONTEXT.md | speclink workflow-config context --stdin
 +tdd: true
 +
  # Workflow policy (optional)
- # Personal/CI overrides: SPECLINK_LOCALE, SPECLINK_SPEC_LOCALE, SPECLINK_TDD, SPECLINK_AUDIT, SPECLINK_WORKTREE
+ # Personal/CI overrides: SPECLINK_LOCALE, SPECLINK_SPEC_LOCALE, SPECLINK_TDD, SPECLINK_AUDIT, SPECLINK_WORKTREE, SPECLINK_CONVERSATION
  #
 ```
 
@@ -117,6 +119,23 @@ cat CONTEXT.md | speclink workflow-config context --stdin
 審查關卡要套用 `review` 區塊，需要這個版本以後的 CLI 與技能檔；升級後請執行 `speclink update`。舊版 CLI 會略過這個區塊。
 
 審查與驗證兩站在執行時透過 `speclink workflow-config show --json` 讀取 `subagent_model`，改了設定不必跑 `speclink update` 就生效；但舊版的技能檔不會讀它，升級後請執行 `speclink update`。工具沒辦法替子代理指定模型時，該站沿用主對話的模型並寫明這一點。Codex 要在 `~/.codex/config.toml` 設 `expose_spawn_agent_model_overrides = true` 才能指定。
+
+### <a id="conversation"></a>技能怎麼跟你說話
+
+`conversation` 決定技能跟你說話的方式：
+
+- `plain`（預設，白話）：技能講這個東西做什麼、對你有什麼不同，不講程式內部的名稱，例如函式名稱、檔案路徑、標記的寫法。你要親手輸入的指令、畫面上看得到的名稱、你自己先講的詞，以及要你親手打開的檔案，照樣會講名稱。
+- `technical`（技術）：技能照程式的名稱講。
+
+這個鍵只管技能對你說的話。文件、記錄與工單照樣寫精確的名稱；`plain` 不會少問一件事，也不會少回報一件事。
+
+沒有設定這個鍵的專案是 `plain`。所以升級到這一版並執行 `speclink update` 之後，技能會改用白話跟你說話。要改回技術用語，執行一行指令：
+
+```bash
+speclink workflow-config set conversation technical
+```
+
+只想改自己的，設定 `SPECLINK_CONVERSATION=technical`，不必改任何檔案。遠端模式下，這個鍵讀 server 上的那一份，環境變數取自執行 CLI 的那台電腦。技能每次執行時才讀這個值，所以改了設定不必跑 `speclink update` 就生效；讀不到時（例如離線）用 `plain`。你也可以在對話裡要求換個說法，只管那一次對話。
 
 ## <a id="tools"></a>AI 工具與自訂工具
 
@@ -221,6 +240,7 @@ tools:
 | `tdd` | `true`／`false` | `false` | 實作時先寫會失敗的測試，再寫程式（紅→綠） |
 | `audit` | `true`／`false` | `false` | 實作時對新 API 與參數處理做 sharp-edges 安全檢查 |
 | `worktree` | `true`／`false` | `false` | 開啟 worktree 平行實作流程，並產生兩個 worktree 技能 |
+| `conversation` | `plain`、`technical` | `plain` | 技能跟你說話的方式：`plain` 不講程式內部的名稱，`technical` 照程式的名稱講。只管技能對你說的話，不影響文件與記錄。見[技能怎麼跟你說話](#conversation) |
 | `context` | 多行文字 | 無 | 產生 artifact 時提供給 AI 的專案背景 |
 | `rules` | artifact id → 規則清單 | 無 | 各 artifact 的撰寫規則 |
 | `review.baseline` | `extend`、`replace` | `extend` | 審查關卡檢查內建 12 條 code smell 再加上專案規則（`extend`），或只用專案規則（`replace`） |
@@ -250,6 +270,7 @@ tools:
 | `SPECLINK_TDD` | `true`／`false` | 覆寫 `tdd` |
 | `SPECLINK_AUDIT` | `true`／`false` | 覆寫 `audit` |
 | `SPECLINK_WORKTREE` | `true`／`false` | 覆寫 `worktree`；不影響技能檔要不要產生 |
+| `SPECLINK_CONVERSATION` | `plain`／`technical`（不分大小寫） | 覆寫 `conversation`；遠端模式下由 CLI 在你的電腦上讀取 |
 | `SPECLINK_STORE_URL` | 網址 | 取代 `remote.url`；不會把本機專案切成遠端模式 |
 | `SPECLINK_TOKEN` | 存取金鑰 | 遠端憑證，優先於鑰匙圈與 `credentials.yaml`，適合 CI |
 | `SPECLINK_TERMINAL_REPORT` | `true`／`false` | `false` 關掉 CLI 在 Herdr 終端機裡貼「正在做哪個變更或討論」標籤的回報；不設或其他值都是開著 |

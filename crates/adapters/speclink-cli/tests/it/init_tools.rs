@@ -40,6 +40,7 @@ impl TempEnv {
             .env_remove("SPECLINK_TDD")
             .env_remove("SPECLINK_AUDIT")
             .env_remove("SPECLINK_WORKTREE")
+            .env_remove("SPECLINK_CONVERSATION")
             .env_remove("SPECLINK_STORE_URL")
             .env_remove("SPECLINK_TOKEN")
             .env_remove("CLICOLOR_FORCE")
@@ -216,14 +217,15 @@ fn remote_init_explicit_both_tools_writes_section_without_a_spec_tree() {
 
 /// 與 speclink_core::config::PolicyKey::ALL 刻意重複（design D6：釘樁測試自帶清單才釘得住）。
 /// 增刪政策鍵時兩處同步。
-const POLICY_KEYS: [&str; 5] = ["locale", "spec_locale", "tdd", "audit", "worktree"];
+const POLICY_KEYS: [&str; 6] = ["locale", "spec_locale", "tdd", "audit", "worktree", "conversation"];
 
-const POLICY_ENV: [&str; 5] = [
+const POLICY_ENV: [&str; 6] = [
     "SPECLINK_LOCALE",
     "SPECLINK_SPEC_LOCALE",
     "SPECLINK_TDD",
     "SPECLINK_AUDIT",
     "SPECLINK_WORKTREE",
+    "SPECLINK_CONVERSATION",
 ];
 
 /// 範本是否把 `key` 示範成一個鍵（`# key: …`）。以行為單位比對，`locale` 才不會
@@ -258,6 +260,18 @@ fn init_workflow_config_template_documents_every_policy_key() {
     for key in POLICY_KEYS {
         assert!(!documents_key(&app, key), ".speclink.yaml 不得帶政策鍵 {key}:\n{app}");
     }
+}
+
+// spec Scenario「新範本的對話用語預設是白話」：範本的 conversation 示例是註解，不是生效的鍵。
+#[test]
+fn a_new_template_reads_as_plain_conversation() {
+    let env = TempEnv::new("template-conversation");
+    let out = env.run(&["init", "--tools", "claude"]);
+    assert!(out.status.success(), "stderr: {}", stderr_of(&out));
+
+    let out = env.run(&["workflow-config", "conversation"]);
+    assert!(out.status.success(), "stderr: {}", stderr_of(&out));
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "plain\n");
 }
 
 // --- 非互動缺少 --tools（spec Scenario「非互動 init 缺少 tools 零寫入失敗」） ---

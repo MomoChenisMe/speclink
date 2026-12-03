@@ -344,7 +344,10 @@ fn render_with(
         O::VerifyShow(o) => station::show(&VERIFY, &o.change, &o.ticket, o.content.as_deref(), station_detail(verb), options),
         O::VerifyStamp(o) => station::action(&VERIFY, StationAction::Stamp, &o.change, options),
         O::VerifyDiscard(o) => station::action(&VERIFY, StationAction::Discard, &o.change, options),
-        O::WorkflowConfigShow(o) => workflow_config::show(o, options),
+        O::WorkflowConfigShow(o) => match verb.spec() {
+            SpecVerb::WorkflowConfig(a) => workflow_config::read(&a.command, o, options),
+            _ => workflow_config::show(o, options),
+        },
         O::WorkflowConfigEdit(o) => match verb.spec() {
             SpecVerb::WorkflowConfig(a) => workflow_config::written(&a.command, o, options),
             // Only a workflow-config verb converts to this command.
@@ -816,9 +819,10 @@ mod tests {
                     file: s("speclink/config.yaml"),
                     config: Default::default(),
                     exists: false,
+                    conversation: Default::default(),
                 }),
                 true,
-                "Workflow config: speclink/config.yaml\n\n  schema       unset (spec-driven)\n  locale       unset (English)\n  spec_locale  unset (specs in English)\n  tdd          unset (off)\n  audit        unset (off)\n  worktree     unset (off)\n  context      none\n  rules        none\n  review       none\n",
+                "Workflow config: speclink/config.yaml\n\n  schema       unset (spec-driven)\n  locale       unset (English)\n  spec_locale  unset (specs in English)\n  tdd          unset (off)\n  audit        unset (off)\n  worktree     unset (off)\n  conversation unset (plain)\n  context      none\n  rules        none\n  review       none\n",
             ),
             (
                 &["workflow-config", "set", "tdd", "true"],
@@ -894,6 +898,22 @@ mod tests {
 
     fn parsed(argv: &[&str]) -> ParsedVerb {
         crate::parse(argv.iter().copied()).unwrap_or_else(|e| panic!("{argv:?}: {}", e.message))
+    }
+
+    // Both workflow-config reads run the one command (design D3): the verb
+    // picks the output.
+    #[test]
+    fn the_conversation_verb_prints_the_effective_value_of_the_show_result() {
+        let outcome = CommandOutcome::WorkflowConfigShow(cmd::WorkflowConfigShowOutcome {
+            file: s("speclink/config.yaml"),
+            config: Default::default(),
+            exists: false,
+            conversation: speclink_core::config::Conversation::Technical,
+        });
+        let verb = parsed(&["workflow-config", "conversation"]);
+        assert_eq!(render(&verb, &outcome, HUMAN).unwrap().stdout, "technical\n");
+        assert_eq!(render(&verb, &outcome, JSON).unwrap().stdout, "{\n  \"conversation\": \"technical\"\n}\n");
+        assert_eq!(render_embedded(&verb, &outcome, JSON).unwrap(), render(&verb, &outcome, JSON).unwrap());
     }
 
     #[test]

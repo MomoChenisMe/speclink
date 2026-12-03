@@ -1039,10 +1039,14 @@ describe('the read function of beforeCommand', () => {
       .filter((kind) => kind !== 'planstrict')
       .sort()
 
-    expect(typings).toHaveLength(17)
+    // `workflow-config conversation` runs the command of `workflow-config show`
+    // (workflow-config design D3): two verbs, one read kind.
+    const kindOf = (verb: string) => (verb === 'workflow-config conversation' ? 'workflowconfigshow' : verb.replace(/[ -]/g, ''))
+
+    expect(typings).toHaveLength(18)
     expect(english).toEqual(typings)
     expect(chinese).toEqual(typings)
-    expect(typings.map((verb) => verb.replace(/[ -]/g, '')).sort()).toEqual(kinds)
+    expect([...new Set(typings.map(kindOf))].sort()).toEqual(kinds)
   })
 
   it('is not on the host object', () => {

@@ -522,3 +522,78 @@ fn every_skill_source_follows_the_authoring_rules() {
         .collect();
     assert!(found.is_empty(), "\n{}", found.join("\n"));
 }
+
+// --- the shared conversation paragraphs (skill-authoring「技能共用的對話語言段落」) ---
+
+const LANGUAGE_OPENING: &str = "**Conversation language**:";
+const WORDING_OPENING: &str = "**Conversation wording**:";
+
+/// The paragraphs of the shared source, split on blank lines.
+fn conversation_paragraphs() -> Vec<String> {
+    let source = include_str!("../../assets/skills/conversation-language.md").replace("\r\n", "\n");
+    source.trim().split("\n\n").map(str::to_string).collect()
+}
+
+/// The first needle of `needles` that is missing from `text` or out of order.
+fn out_of_order<'a>(text: &str, needles: &[&'a str]) -> Option<&'a str> {
+    let mut from = 0;
+    for needle in needles {
+        match text[from..].find(needle) {
+            Some(at) => from += at + needle.len(),
+            None => return Some(needle),
+        }
+    }
+    None
+}
+
+#[test]
+fn the_shared_source_is_the_language_paragraph_then_the_wording_paragraph() {
+    let paragraphs = conversation_paragraphs();
+    assert_eq!(paragraphs.len(), 2, "two paragraphs with one blank line between them: {paragraphs:#?}");
+    assert!(paragraphs[0].starts_with(LANGUAGE_OPENING), "{}", paragraphs[0]);
+    assert!(paragraphs[1].starts_with(WORDING_OPENING), "{}", paragraphs[1]);
+    // The cap table above holds this source at 0 emphasis words; both paragraphs count.
+    assert_eq!(EMPHASIS_CAPS.iter().find(|(name, _)| *name == "conversation-language.md"), Some(&("conversation-language.md", 0)));
+}
+
+#[test]
+fn the_wording_paragraph_states_its_seven_points_in_order() {
+    let paragraphs = conversation_paragraphs();
+    let wording = paragraphs.get(1).expect("the wording paragraph");
+    let points = [
+        // 1. read the effective value once, before the first message
+        "before your first message to the user, run `speclink workflow-config conversation` once",
+        "`plain` or `technical`",
+        // 2. the fallback
+        "If the command fails, use `plain` and carry on",
+        // 3. what the user says wins, for this conversation only
+        "that wins for this conversation and changes no setting",
+        // 4. plain: no names from inside the program
+        "With `plain`",
+        "function, type, hook and callback names, file paths, and markup or tag syntax",
+        // 5. the names that plain keeps
+        "when the user has to type it",
+        "when it is on screen",
+        "when the user said it first",
+        "a file the user has to open themselves",
+        // 6. technical
+        "With `technical`, use the program's names",
+        // 7. scope: only what is said to the user
+        "This governs only what you say to the user",
+        "Documents, records, tickets and artifacts are written as their steps say",
+        "`plain` never drops a question or a reported fact",
+    ];
+    assert_eq!(out_of_order(wording, &points), None, "{wording}");
+}
+
+#[test]
+fn the_raw_skill_bodies_carry_neither_paragraph() {
+    // `instructions --skill <name>` prints the raw body: the shared paragraphs are rendered
+    // into skill files only.
+    for skill in skills::registry() {
+        let body = skills::skill_body(skill.name).expect("a registered skill has a body");
+        for opening in [LANGUAGE_OPENING, WORDING_OPENING] {
+            assert!(!body.contains(opening), "instructions --skill {}: carries {opening}", skill.name);
+        }
+    }
+}

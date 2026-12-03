@@ -243,9 +243,10 @@ pub(crate) fn put_config(req: &Request<'_>) -> Result<HttpResponse, HttpError> {
     let body: PutConfigRequest = req.body()?;
     let parsed =
         WorkflowConfig::from_text(Some(&body.content)).map_err(|e| HttpError::invalid_config(e.to_string()))?;
-    speclink_core::config::validate_policy_locales(&speclink_core::config::WorkflowPolicyFields {
+    speclink_core::config::validate_policy_values(&speclink_core::config::WorkflowPolicyFields {
         locale: parsed.locale.clone(),
         spec_locale: parsed.spec_locale.clone(),
+        conversation: parsed.conversation.clone(),
         ..Default::default()
     })
     .map_err(|e| HttpError::invalid_config(e.to_string()))?;

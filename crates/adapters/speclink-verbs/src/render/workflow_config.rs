@@ -1,12 +1,12 @@
-//! Output of the workflow config verbs: `show` (human and JSON), the one-line
-//! confirmation of a write, and the unified diff of a `--dry-run`.
+//! Output of the workflow config verbs: `show` and `conversation` (human and
+//! JSON), the one-line confirmation of a write, and the unified diff of a `--dry-run`.
 
 use std::collections::BTreeMap;
 
 use serde::Serialize;
 use speclink_core::command::{WorkflowConfigShowOutcome, WorkflowConfigWriteOutcome};
 use speclink_core::config::{
-    ChangedKey, ReviewBaseline, ReviewConfig, SubagentModelConfig, WorkflowConfig,
+    ChangedKey, Conversation, ReviewBaseline, ReviewConfig, SubagentModelConfig, WorkflowConfig,
     BUILTIN_SUBAGENT_MODELS,
 };
 
@@ -15,7 +15,8 @@ use crate::families::workflow_config::{ReviewTarget, SubagentModelTarget, Workfl
 
 /// `workflow-config show --json` payload. camelCase field names are the contract;
 /// the values are CANONICAL (what the document says), never the three-layer
-/// resolution — effective policy is the instructions payload's job.
+/// resolution — effective policy is the instructions payload's job, and the
+/// effective conversation wording is `workflow-config conversation`'s.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ShowJson {
@@ -25,6 +26,7 @@ struct ShowJson {
     tdd: bool,
     audit: bool,
     worktree: bool,
+    conversation: Option<String>,
     context: Option<String>,
     rules: BTreeMap<String, Vec<String>>,
     review: ReviewConfig,
@@ -40,6 +42,7 @@ fn show_json(cfg: &WorkflowConfig) -> JsonForm {
         tdd: cfg.tdd.unwrap_or(false),
         audit: cfg.audit.unwrap_or(false),
         worktree: cfg.worktree.unwrap_or(false),
+        conversation: cfg.conversation.clone(),
         context: cfg.context_text(),
         rules: cfg.rules.clone(),
         review: cfg.review(),
@@ -65,6 +68,7 @@ pub fn show_human(file: &str, cfg: &WorkflowConfig, paint: &Paint) -> Text {
     outln!(t, "  {:<13}{}", "tdd", toggle_display(cfg.tdd));
     outln!(t, "  {:<13}{}", "audit", toggle_display(cfg.audit));
     outln!(t, "  {:<13}{}", "worktree", toggle_display(cfg.worktree));
+    outln!(t, "  {:<13}{}", "conversation", or_unset(&cfg.conversation, "plain"));
     let context = match cfg.context_text() {
         Some(text) => format!("{} lines", text.lines().count()),
         None => "none".to_string(),
@@ -109,6 +113,32 @@ pub fn show(outcome: &WorkflowConfigShowOutcome, options: RenderOptions) -> Rend
     })
 }
 
+/// `workflow-config conversation --json` payload: exactly the one field.
+#[derive(Serialize)]
+struct ConversationJson {
+    conversation: Conversation,
+}
+
+/// `conversation`: the effective wording alone — a bare line a skill can read,
+/// with no label and no color.
+pub fn conversation(outcome: &WorkflowConfigShowOutcome, options: RenderOptions) -> Rendered {
+    let json = JsonForm::pretty(&ConversationJson { conversation: outcome.conversation });
+    Rendered::of(options, Some(json), |_| {
+        let mut t = Text::default();
+        outln!(t, "{}", outcome.conversation.as_str());
+        t
+    })
+}
+
+/// The output of a read: `show` and `conversation` run the one command
+/// (design D3), so the verb picks which output the result gets.
+pub fn read(command: &WorkflowConfigCommands, outcome: &WorkflowConfigShowOutcome, options: RenderOptions) -> Rendered {
+    match command {
+        WorkflowConfigCommands::Conversation { .. } => conversation(outcome, options),
+        _ => show(outcome, options),
+    }
+}
+
 /// A write verb's output: with `--dry-run` the unified diff of the document
 /// and nothing else, otherwise the one-line confirmation. `command` gives
 /// what only argv holds (the key and value of `set`, the tool of a model).
@@ -138,8 +168,8 @@ fn summary(command: &WorkflowConfigCommands, outcome: &WorkflowConfigWriteOutcom
     let after = &outcome.config;
     let changed = |key: ChangedKey| outcome.changed_keys.contains(&key);
     match command {
-        // `show` is not a write; it has no confirmation.
-        C::Show { .. } => String::new(),
+        // The two reads are not writes; they have no confirmation.
+        C::Show { .. } | C::Conversation { .. } => String::new(),
         C::Set { key, value, .. } => format!("{key} = {value}"),
         C::Context { .. } => match after.context_text() {
             Some(text) => format!("context set ({} lines)", text.lines().count()),
@@ -296,7 +326,7 @@ mod tests {
     use crate::families::workflow_config::WorkflowConfigCommands;
     use crate::{ParsedVerb, SpecVerb};
     use speclink_core::command::{WorkflowConfigShowOutcome, WorkflowConfigWriteOutcome};
-    use speclink_core::config::{changed_keys, WorkflowConfig};
+    use speclink_core::config::{changed_keys, resolve_policy, Conversation, EnvOverrides, WorkflowConfig};
 
     const HUMAN: RenderOptions = RenderOptions { json: false, color: false };
     const COLOR: RenderOptions = RenderOptions { json: false, color: true };
@@ -340,11 +370,9 @@ subagent_model:
     }
 
     fn shown(text: Option<&str>) -> WorkflowConfigShowOutcome {
-        WorkflowConfigShowOutcome {
-            file: FILE.to_string(),
-            config: WorkflowConfig::from_text(text).expect("the document parses"),
-            exists: text.is_some(),
-        }
+        let config = WorkflowConfig::from_text(text).expect("the document parses");
+        let conversation = resolve_policy(&EnvOverrides::default(), &config).conversation;
+        WorkflowConfigShowOutcome { file: FILE.to_string(), config, exists: text.is_some(), conversation }
     }
 
     /// The result of a write that turned `before` into `after`.
@@ -395,6 +423,7 @@ Workflow config: speclink/config.yaml
   tdd          on
   audit        unset (off)
   worktree     unset (off)
+  conversation unset (plain)
   context      2 lines
   rules        design 2, tasks 1
   review       extend, critical 1, warning 1, suggestion 0
@@ -417,6 +446,7 @@ Workflow config: speclink/config.yaml
   tdd          unset (off)
   audit        unset (off)
   worktree     unset (off)
+  conversation unset (plain)
   context      none
   rules        none
   review       none
@@ -447,6 +477,7 @@ Workflow config: speclink/config.yaml
   "tdd": true,
   "audit": false,
   "worktree": false,
+  "conversation": null,
   "context": "Project context line one.\nLine two.",
   "rules": {
     "design": [
@@ -494,6 +525,63 @@ Workflow config: speclink/config.yaml
         let value = out.json.expect("show has a structured value");
         assert_eq!(show(&shown(Some(FULL)), HUMAN).json, Some(value.clone()));
         assert_eq!(serde_json::from_str::<serde_json::Value>(&out.stdout).unwrap(), value);
+    }
+
+    #[test]
+    fn show_has_the_canonical_conversation_after_worktree() {
+        // Spec Example「conversation 的值」，逐列：人眼一行在 worktree 之後、context 之前，
+        // --json 的 conversation 欄位在 worktree 之後。
+        let rows: [(&str, &str, serde_json::Value); 4] = [
+            ("", "unset (plain)", serde_json::Value::Null),
+            ("conversation: plain\n", "plain", "plain".into()),
+            ("conversation: technical\n", "technical", "technical".into()),
+            ("conversation: casual\n", "casual", "casual".into()),
+        ];
+        for (line, human, json) in rows {
+            let doc = format!("schema: spec-driven\n{line}");
+            let out = show(&shown(Some(&doc)), HUMAN);
+            assert!(
+                out.stdout.contains(&format!("  worktree     unset (off)\n  conversation {human}\n  context      none\n")),
+                "{doc:?}: {}",
+                out.stdout
+            );
+            let out = show(&shown(Some(&doc)), JSON);
+            assert!(out.stdout.contains("  \"worktree\": false,\n  \"conversation\": "), "{doc:?}: {}", out.stdout);
+            assert_eq!(out.json.expect("show has a structured value")["conversation"], json, "{doc:?}");
+        }
+    }
+
+    #[test]
+    fn show_echoes_the_canonical_value_not_the_effective_one() {
+        // Spec scenario「show 不套用 SPECLINK_CONVERSATION」：有效值是 technical，show 仍是 null。
+        let outcome = WorkflowConfigShowOutcome { conversation: Conversation::Technical, ..shown(None) };
+        assert_eq!(show(&outcome, JSON).json.expect("a structured value")["conversation"], serde_json::Value::Null);
+        assert!(show(&outcome, HUMAN).stdout.contains("  conversation unset (plain)\n"));
+    }
+
+    // --- conversation: the effective value, alone ---
+
+    #[test]
+    fn conversation_human_is_one_bare_line_without_color() {
+        // Spec scenario「人眼輸出一行有效值」：--no-color 與否都是同一行，沒有標籤與 ANSI。
+        for (effective, line) in [(Conversation::Plain, "plain\n"), (Conversation::Technical, "technical\n")] {
+            let outcome = WorkflowConfigShowOutcome { conversation: effective, ..shown(Some(FULL)) };
+            for options in [HUMAN, COLOR] {
+                let out = conversation(&outcome, options);
+                assert_eq!(out.stdout, line);
+                assert_eq!(out.stderr, "");
+            }
+        }
+    }
+
+    #[test]
+    fn conversation_json_has_exactly_the_one_field() {
+        // Spec scenario「--json 的 payload 形狀」。
+        let out = conversation(&shown(None), JSON);
+        let value: serde_json::Value = serde_json::from_str(&out.stdout).expect("the stdout is JSON");
+        assert_eq!(value, serde_json::json!({ "conversation": "plain" }));
+        assert_eq!(out.json, Some(value), "the structured value is the same object");
+        assert_eq!(out.stderr, "");
     }
 
     // --- the write verbs: the baseline's confirmation lines ---

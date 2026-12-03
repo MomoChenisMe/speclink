@@ -1037,6 +1037,7 @@ pub(crate) mod testing {
                     tdd: false,
                     audit: false,
                     worktree: false,
+                    conversation: Default::default(),
                 },
                 "",
             ),

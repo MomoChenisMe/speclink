@@ -119,6 +119,7 @@ mod tests {
                 tdd: true,
                 audit: false,
                 worktree: false,
+                conversation: Default::default(),
             },
             "tdd: true\n",
         )

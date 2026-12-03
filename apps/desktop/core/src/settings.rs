@@ -392,7 +392,14 @@ pub fn rewrite_workflow_fields_text(
     original: &str,
     fields: &WorkflowPolicyFields,
 ) -> Result<String, String> {
-    rewrite_workflow_fields_text_for(original, fields, "config.yaml")
+    rewrite_workflow_fields_text_for(original, &keeping_file_conversation(original, fields), "config.yaml")
+}
+
+/// design D8：設定頁還沒有對話用語的選項，送來的欄位不帶它；存檔把原檔的值原樣
+/// 帶回。原檔壞掉時留給改寫照舊報錯。
+fn keeping_file_conversation(original: &str, fields: &WorkflowPolicyFields) -> WorkflowPolicyFields {
+    let conversation = WorkflowConfig::from_text(Some(original)).ok().and_then(|c| c.conversation);
+    WorkflowPolicyFields { conversation, ..fields.clone() }
 }
 
 fn rewrite_workflow_fields_text_for(
@@ -428,6 +435,7 @@ pub fn write_workflow_fields_at(
     let file = format!("{}/config.yaml", ws.spec_dir_name);
     let path = workflow_config_path(&ws);
     let original = read_opt(&path).unwrap_or_default();
+    let fields = &keeping_file_conversation(&original, fields);
     let new_text = rewrite_workflow_fields_text_for(&original, fields, &file)?;
     let worktree_was_on = WorkflowConfig::from_text(Some(&original))
         .ok()
@@ -597,6 +605,7 @@ fn workflow_policy_fields(config: &WorkflowConfig) -> WorkflowPolicyFields {
         // 讀回現值而非留 default：目標狀態是「完整」的，漏帶會讓設定頁的任一次存檔
         // 靜默刪掉使用者的 worktree 鍵。桌面尚無此欄位的 UI（屬第二刀），這裡只保值。
         worktree: config.worktree.unwrap_or(false),
+        conversation: config.conversation.clone(),
     }
 }
 
@@ -619,6 +628,7 @@ fn verify_workflow_content_text(
         && cfg.tdd.unwrap_or(false) == fields.tdd
         && cfg.audit.unwrap_or(false) == fields.audit
         && cfg.worktree.unwrap_or(false) == fields.worktree
+        && cfg.conversation == fields.conversation
     {
         Ok(())
     } else {
@@ -640,6 +650,7 @@ fn verify_workflow_text(
         && cfg.tdd.unwrap_or(false) == fields.tdd
         && cfg.audit.unwrap_or(false) == fields.audit
         && cfg.worktree.unwrap_or(false) == fields.worktree
+        && cfg.conversation == fields.conversation
     {
         Ok(())
     } else {
@@ -844,6 +855,34 @@ mod tests {
         assert_eq!(parsed.worktree, Some(true), "開啟時鍵應寫入：{on}");
     }
 
+    // design D8：設定頁還沒有對話用語的選項，Tauri 的 command 送來的欄位不帶它。
+    // 存一次產出政策（text seam 也是 remote 存檔走的路）後，conversation 那一行逐位元不變。
+    #[test]
+    fn text_rewrite_keeps_the_conversation_line_the_page_does_not_send() {
+        // 改寫會把每個還在的政策鍵重寫成 `鍵: 值`（行尾註解不留，既有行為），所以這裡用
+        // 已是這個形式的行。
+        let original = "schema: spec-driven\nconversation: technical\nlocale: tw\n";
+        let output = rewrite_workflow_fields_text(
+            original,
+            &WorkflowPolicyFields { locale: Some("tw".into()), tdd: true, ..Default::default() },
+        )
+        .expect("rewrite");
+        assert_eq!(output, "schema: spec-driven\n\ntdd: true\n\nconversation: technical\nlocale: tw\n");
+        let parsed = WorkflowConfig::from_text(Some(&output)).expect("parse output");
+        assert_eq!(parsed.tdd, Some(true));
+    }
+
+    #[test]
+    fn content_text_rewrite_keeps_the_conversation_value() {
+        let output = rewrite_workflow_content_text(
+            "schema: spec-driven\nconversation: technical\n",
+            &ContentEdit { context: ContextEdit::Set("new context".into()), ..Default::default() },
+        )
+        .expect("rewrite");
+        let parsed = WorkflowConfig::from_text(Some(&output)).expect("parse output");
+        assert_eq!(parsed.conversation.as_deref(), Some("technical"), "{output}");
+    }
+
     #[test]
     fn content_text_rewrite_preserves_policy_and_the_untouched_rules_value() {
         let original = "schema: spec-driven\nlocale: tw\ntdd: true\ncontext: old\nrules:\n  tasks:\n    - keep me\n";
@@ -896,6 +935,19 @@ mod tests {
         assert_eq!(
             read(&fx.root().join("speclink/config.yaml")),
             "schema: spec-driven\n\ntdd: true\n\ncontext: |\n  keep me\nrules:\n  proposal:\n    - keep rule\n"
+        );
+    }
+
+    #[test]
+    fn write_workflow_fields_keeps_the_conversation_line_byte_for_byte() {
+        // design D8：本機存檔同樣把原檔的 conversation 值原樣帶回。
+        let fx = FixtureRoot::new("wf-conversation");
+        fx.write("speclink/config.yaml", "schema: spec-driven\nlocale: tw\nconversation: technical\n");
+        let fields = WorkflowPolicyFields { locale: Some("tw".into()), audit: true, ..Default::default() };
+        write_workflow_fields_at(fx.root(), &fields).expect("write ok");
+        assert_eq!(
+            read(&fx.root().join("speclink/config.yaml")),
+            "schema: spec-driven\n\naudit: true\n\nlocale: tw\nconversation: technical\n"
         );
     }
 
