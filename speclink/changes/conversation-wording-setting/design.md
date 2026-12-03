@@ -1,0 +1,142 @@
+## Context
+
+討論 non-engineer-stages 決定：AI 在對話裡的說法要能由專案設定決定，預設白話，全部技能生效，只管對話、不管文件。這是五個變更裡的第一個；Desktop 的選項（cut 2）與四個技能的對話範例（cut 3）建在它上面。
+
+現況：
+
+- 政策欄位有五個（locale、spec_locale、tdd、audit、worktree），正典在 speclink/config.yaml，有效值依「環境變數 ＞ 設定檔 ＞ 內建預設」解析。解析的唯一入口在 speclink-core；環境變數由宿主邊界（speclink-host）讀出後注入，引擎本身不讀程序環境。
+- workflow-config show 只顯示正典值，不套用環境變數。解析後的有效值只出現在 instructions 的輸出，而 instructions 需要一個變更。discuss、config、baseline 這類還沒有變更的技能，目前拿不到任何有效值。
+- 全部產品技能檔在內文前都有一段共用的對話語言段落，原稿只有一份（crates/engine/speclink-core/assets/skills/conversation-language.md），由技能渲染程式統一插入。
+- 遠端模式下，CLI 讀流程設定的做法是：向伺服器取設定文件的原文，在用戶端用同一個引擎解析並呈現。
+
+限制：設定只管對話；任何文件、記錄、工單的寫法不變。不新增引擎命令名稱與 HTTP 路由（討論結論：讀寫走既有的流程設定指令）。
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- 一個政策欄位決定對話用語，預設白話，三種形態（本機、遠端、內嵌宿主）都能讀寫。
+- 每個技能在執行時都能用一個便宜的讀取拿到有效值，含個人的環境變數覆寫。
+- 白話規則只有一份原稿，全部技能、全部 AI 工具生效。
+- 既有五個政策欄位的行為與輸出不變。
+
+**Non-Goals:**
+
+- Desktop 專案設定頁的選項與截圖（cut 2）。這次 Desktop 只保證存檔時不洗掉這個欄位。
+- 改 discuss、propose、ingest、archive 的對話範例與收尾摘要（cut 3）。
+- speclink-config 技能的政策確認表不加這一列；伺服器後台的設定頁不加選項。兩者都能用 CLI 設定，之後有人需要再另開變更。
+- instructions 的輸出不加這個欄位：技能統一從 workflow-config conversation 讀，不開第二個來源。
+- 遠端專案的個人偏好（存在伺服器、每人一份）；各技能自己的開關。討論已決定延後。
+- 不改任何文件、規格、記錄的寫法；不把既有技能內文裡的範例改成白話。
+- 不在渲染技能檔時代入設定值（見 D6）。
+
+## Decisions
+
+### D1 鍵名用 conversation，值用 plain 與 technical
+
+設定檔的鍵是 conversation，環境變數是 SPECLINK_CONVERSATION，--json 欄位是 conversation。
+
+- 為什麼不叫 conversation_wording：workflow-config show 的人眼輸出用固定 13 格的標籤欄，20 個字的鍵會把每一行的對齊都改掉，等於打破既有每一行的位元級輸出。12 個字的 conversation 放得進去。
+- 為什麼不叫 wording 或 tone：使用者明確要求設定只管對話、不管文件；鍵名要把「對話」說出來，wording 會被誤讀成文件的用詞，tone 會被誤讀成正式或口語。
+- 值不用「工程／非工程」：設定管的是說法，不是在標示人（討論結論）。
+- 替代方案「布林 plain: true」被否決：兩個值之外若之後要第三種說法，布林無法延伸，而且 false 的語意不直覺。
+
+### D2 讀取寬鬆、寫入嚴格
+
+- 讀取：設定檔的 conversation 是字串但不在合法值內時，解析當成未設定（有效值 plain），不讓任何讀取政策的指令失敗；show 原樣顯示檔案裡的字串。和 locale 的既有做法相同。理由：這個欄位只影響說法，一個打錯的值不該擋住整個工作流程；新舊版本混用時，舊版遇到新值也不會壞。
+- 值不是字串（例如清單）時照型別不符處理，沿用既有的 fail-closed。
+- 寫入：workflow-config set 與伺服器的流程設定寫入都只收 plain、technical（大小寫敏感），空字串或缺鍵是未設定。值域檢查只有一個實作落點：speclink-core 既有的政策值域檢查函式（現在檢查 locale 與 spec_locale），CLI、遠端的用戶端規劃、伺服器端寫入都經過它。
+- 環境變數：去頭尾空白、不分大小寫比對 plain 與 technical；其他值當成沒設定，和布林環境變數的既有做法相同。
+- serde：設定結構新增一個選填字串欄位，預設缺席。既有的設定檔照樣讀得進來；舊版程式讀到含 conversation 的檔案時當成未知的頂層鍵忽略（既有行為）。
+- 文字手術寫入時，純量經 yaml_scalar 跳脫（值域只有兩個單字，但仍走同一條路）。
+
+### D3 有效值由既有的讀流程設定命令帶出
+
+不新增引擎命令。既有的「讀流程設定」命令的結果多帶一個欄位：解析後的對話用語。命令執行時本來就拿得到注入的環境變數覆寫值，所以解析仍在 speclink-core 的唯一入口完成。
+
+新的子指令 workflow-config conversation 在動詞層對應到同一個引擎命令，只在呈現層換一種輸出（只印有效值）。呈現層本來就同時收到「使用者下的動詞」與「命令的結果」，所以依動詞選輸出不需要新機制。
+
+- 為什麼不新增引擎命令：宿主的權限對照表以命令名稱為鍵（commandNames）；新名稱會讓每個宿主都要更新對照表，HTTP 入口也要多一條路由。這個讀取和「讀流程設定」是同一份資料、同一種權限，沿用名稱最省。
+- 為什麼不把有效值放進 show --json：show 的契約是「只顯示正典值」，Desktop 的設定頁與宿主都靠這一點編輯設定；混進有效值會讓它們把個人的環境變數寫回專案設定。而且 show 的輸出含整份 context 與 rules（本 repo 約 12KB），每個技能為了一個詞讀整份太浪費，也會把規則文字帶進不相關的對話。
+- 為什麼不放進 instructions 的輸出：還沒有變更的技能（discuss、config、baseline、improve、manual、trace）不呼叫 instructions，會變成兩個來源。
+
+### D4 遠端模式在用戶端套用環境變數
+
+遠端模式下，workflow-config conversation 沿用 show 的既有路徑：向伺服器取設定文件原文，在用戶端解析，再套用執行 CLI 那台電腦的 SPECLINK_CONVERSATION。伺服器不需要任何新東西。
+
+這和 instructions 的做法（有效值由伺服器計算）不同，是刻意的：對話用語的環境變數是「個人覆寫」，個人指的是跑 AI 工具的那台電腦，不是伺服器。兩條路徑共用 speclink-core 的同一個解析函式，沒有第二套實作；回歸對照沿用 crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs。
+
+### D5 白話規則與對話語言段落同一份原稿
+
+對話用語段落寫在既有的共用原稿裡，成為第二段（以 **Conversation wording**: 開頭）。技能渲染程式照舊把整份原稿插進每個技能檔，插入的邏輯不用改。
+
+- 替代方案「另開一份原稿、渲染時插兩次」被否決：多一個插入點、多一組位置規則，卻沒有任何技能只需要其中一段。
+- 兩段都受同一條強調字守門（上限 0）。
+
+### D6 技能在執行時讀有效值，不在渲染時代入
+
+段落的文字不隨設定改變；它叫 AI 在對使用者說第一句話之前執行一次 workflow-config conversation。
+
+- 替代方案「渲染技能檔時把設定值寫進去」被否決：個人的環境變數在渲染時看不到；遠端專案渲染時不一定讀得到伺服器的設定；Desktop 或他人改了設定之後，技能檔要重新渲染才生效，忘了就靜靜地用錯的說法。
+- 指令失敗時（設定檔壞掉、連線中斷、CLI 是沒有這個子指令的舊版）段落規定用 plain 並繼續：說法不該擋住流程，流程自己的指令會回報真正的錯誤。
+- 使用者在對話裡說的（例如「講技術一點」）優先於讀到的值，只管當次對話。
+
+### D7 新欄位排在政策欄位的最後
+
+正典順序是 locale、spec_locale、tdd、audit、worktree、conversation。這個順序用在三處：set 新增缺鍵時的插入順序、show 人眼輸出的行順序、--json 的欄位位置（worktree 之後）。排在最後，既有五個鍵的插入位置與既有各行都不變。
+
+### D8 Desktop 存檔時保留對話用語的值
+
+Desktop 的產出政策存檔是「整組政策欄位一次寫」：畫面沒有的欄位會被當成未設定而移除。這次 Desktop 還沒有對話用語的選項，所以存檔時把設定檔現有的 conversation 值原樣帶回去，存檔前後那一行逐位元不變。邏輯與測試放在 speclink-desktop-core；Tauri 的 command 不變。cut 2 加上選項後，改成帶畫面的值。
+
+## Implementation Contract
+
+**行為**
+
+- speclink workflow-config conversation：stdout 一行 plain 或 technical；--json 是 {"conversation": "<值>"}；exit code 0。設定檔無法解析時非零並指出檔案與原因。
+- speclink workflow-config set conversation <值>：只收 plain、technical、空字串。plain 與 technical 寫成鍵行；空字串移除鍵行。非法值：非零、stderr 是 Value for 'conversation' must be one of plain, technical (got '<值>')，錯誤碼與 locale 的非法值相同（invalid_config）；帶 --dry-run 時同樣拒絕且不印 diff。
+- speclink workflow-config show：人眼輸出在 worktree 行之後多一行，標籤是 conversation，未設定時值是 unset (plain)；--json 在 worktree 之後多 conversation（字串或 null）。
+- set 的說明：子指令說明是 Set a policy field: locale, spec_locale, tdd, audit, worktree, conversation；未知鍵的錯誤訊息列同樣六個鍵；VALUE 的說明含 tdd/audit/worktree take true or false、conversation takes plain or technical、an empty value unsets locale, spec_locale or conversation 三段文字。
+- 流程設定寫入事件的 keys 在這個欄位有變動時含 conversation；宿主的 changedKeys 同理；不能改流程政策的身分改這個鍵時照既有規則被拒。
+- 伺服器的流程設定寫入：conversation 不在合法值內時回 invalid_config，不落盤。
+- init 的設定檔範本：註解示例區多 conversation 的示例（寫出 plain、technical 與預設），覆寫提示行多 SPECLINK_CONVERSATION。
+- Desktop 存產出政策：設定檔的 conversation 行不變。
+
+**共用段落的原稿（英文，接在對話語言段落之後，中間空一行）**
+
+> **Conversation wording**: before your first message to the user, run `speclink workflow-config conversation` once; it prints `plain` or `technical`. If the command fails, use `plain` and carry on. When the user tells you how they want you to speak (for example "be more technical"), that wins for this conversation and changes no setting. With `plain`, talk as one person to another: say what a thing does and what changes for the user, and leave out names from inside the program — function, type, hook and callback names, file paths, and markup or tag syntax. Keep a name when the user has to type it (a command), when it is on screen (a button, a menu), when the user said it first, or when it is a file the user has to open themselves; say in a few words what it is. With `technical`, use the program's names. This governs only what you say to the user. Documents, records, tickets and artifacts are written as their steps say, with the exact names, and `plain` never drops a question or a reported fact: it changes how you say it.
+
+apply 可以調整字句，但七件事（規格「技能共用的對話語言段落」所列）都要在，且不得出現全大寫的強調字。
+
+**資料形狀**
+
+- 設定結構：conversation 為選填字串。
+- 環境變數覆寫值、解析後的政策、政策鍵的列舉、整組政策欄位的寫入目標狀態：各多一個 conversation。解析後的值是兩個值的列舉（plain／technical），序列化成小寫字串。
+- 「讀流程設定」命令的結果多一個欄位：解析後的對話用語。遠端模式的用戶端自己組這個結果時，用同一個解析函式與本機的環境變數覆寫值。
+
+**驗收**
+
+- 規格三份差異的每個 scenario 都有對應的測試或 CLI 整合測試。
+- cargo test -p speclink-core、-p speclink-verbs、-p speclink-cli、-p speclink-host、-p speclink-server、-p speclink-desktop-core 中受影響的測試通過；golden 與 assets.lock 在同批刻意更新。
+- commandNames 的數量不變；remote_verb_parity 通過。
+- node --test scripts/*.test.mjs scripts/*/*.test.mjs 通過（詞彙守門、中英對照、連結檢查）。
+
+**範圍**
+
+- 範圍內：speclink-core（欄位、解析、值域、寫入、範本、共用原稿、資產版本）、speclink-verbs（子指令、說明、呈現）、speclink-cli（遠端臂）、speclink-host（伺服器寫入的值域檢查沿用同一函式）、speclink-desktop-core（存檔保留）、文件與詞彙表。
+- 範圍外：Desktop 畫面、伺服器後台畫面、speclink-config 技能、instructions 的輸出、任何技能內文的範例、任何文件的寫法。
+
+## Risks / Trade-offs
+
+- [回歸對照大量變動] 全部產品技能檔多一段，golden 與 assets.lock 全面更新；show 的人眼與 --json 對照、set 的說明對照也要更新 → 技能資產版本進版；先 cargo build -p speclink-cli 再重生本 repo 的技能檔；golden 的差異只能是「多一段」與本設計列出的行，其他差異視為錯誤。
+- [預設行為改變] 沒設定的專案更新技能後對話變白話，習慣原本講法的使用者會覺得突然 → 提案標為 BREAKING（刻意），設定說明與更新日誌寫明一行指令改回 technical。
+- [AI 沒有執行讀取指令] 段落要求先讀再說話，AI 可能略過 → 略過的結果是 plain，也就是預設值；只有設成 technical 的專案會受影響，而且使用者在對話裡說一句就能改正。
+- [每個技能多一次指令] 輸出只有一行，成本可忽略；遠端模式多一次讀設定的連線 → 接受；離線時段落規定用 plain 繼續。
+- [遠端的有效值在用戶端算，和 instructions 不同] 兩條路徑的環境變數來源不同，容易混淆 → D4 寫明理由；設定說明的環境變數表註明這一點。
+- [舊版 CLI 配新技能檔] 舊版沒有這個子指令，指令失敗 → 段落規定失敗用 plain。
+- [跨平台] 環境變數名稱在 Windows 不分大小寫、值的比對本來就不分大小寫；輸出只有 ASCII 一行，沒有路徑與換行差異的問題。Windows 的 CI 目標照跑 CLI 整合測試。
+- [Desktop 存檔洗掉欄位] 整組寫入若漏帶新欄位，會在使用者按儲存時靜靜移除 conversation → D8 與一項專門的測試守住。
+
+## Open Questions
+
+沒有未決的問題。
