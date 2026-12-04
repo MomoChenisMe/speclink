@@ -204,12 +204,71 @@ describe('dispatch argv goes through the parsing the CLI uses', () => {
     expect(await engine.dispatch(['list', '--json'])).toEqual(await engine.dispatch(['list']))
   })
 
-  it('--help rejects with invalid_argv and the verb help text', async () => {
+  // spec node-sdk「dispatch 的說明文字請求」
+  it('--help resolves to { output } with the CLI help text', async () => {
     const root = makeFsFixture()
     const engine = fsEngine(root)
-    const err = await rejection(engine.dispatch(['list', '--help']))
-    expect(err.code).toBe('invalid_argv')
-    expect(err.message).toBe(cli(root, ['list', '--help']).stdout.trimEnd())
+    const result = (await engine.dispatch(['list', '--help'])) as Record<string, unknown>
+    expect(Object.keys(result)).toEqual(['output'])
+    const run = cli(root, ['list', '--help'])
+    expect(run.code).toBe(0)
+    expect(result.output).toBe(run.stdout.trimEnd())
+    expect(result.output).not.toContain('\u001b')
+  })
+
+  // spec node-sdk「要求說明文字的幾種寫法」，Example「寫法與結果」逐列。
+  it('answers each way of asking for help as the spec example table says', async () => {
+    const root = makeFsFixture()
+    const engine = fsEngine(root)
+    const output = async (argv: string[]) => {
+      const result = (await engine.dispatch(argv)) as Record<string, unknown>
+      expect(Object.keys(result), argv.join(' ')).toEqual(['output'])
+      return result.output as string
+    }
+    // A verb or a family it names: the CLI's stdout for the same argv.
+    const likeCli = async (argv: string[]) => {
+      const text = await output(argv)
+      expect(text, argv.join(' ')).toBe(cli(root, argv).stdout.trimEnd())
+      return text
+    }
+
+    const show = await likeCli(['show', '--help'])
+    expect(show.startsWith('Show change or spec content')).toBe(true)
+    expect(await likeCli(['show', '-h'])).toBe(show)
+    expect((await likeCli(['help', 'show'])).startsWith('Show change or spec content')).toBe(true)
+    expect(await likeCli(['discuss', '--help'])).toContain('Usage: speclink discuss [OPTIONS] <COMMAND>')
+
+    const top = await output(['--help'])
+    expect(top.startsWith('Usage: speclink [OPTIONS] <COMMAND>')).toBe(true)
+    expect(top).toMatch(/^ {2}list\s/m)
+    expect(top).toMatch(/^ {2}discuss\s/m)
+    expect(top).not.toMatch(/^ {2}init\s/m)
+
+    expect(await engine.dispatch(['show', '--help', '--json'])).toEqual(await engine.dispatch(['show', '--help']))
+
+    for (const argv of [['discuss'], ['list', '--no-such-flag'], ['--version']]) {
+      const err = await rejection(engine.dispatch(argv))
+      expect(err.code, argv.join(' ')).toBe('invalid_argv')
+    }
+    expect(cli(root, ['discuss']).code).toBe(2)
+  })
+
+  // spec node-sdk「寫入動詞帶 --help 不寫入」
+  it('a writing verb with --help writes nothing', async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'speclink-node-help-')))
+    try {
+      mkdirSync(join(root, 'speclink', 'changes'), { recursive: true })
+      const engine = fsEngine(root)
+      const result = (await engine.dispatch(['new', 'change', 'demo', '--help'], { stdin: '內容' })) as {
+        output: string
+      }
+      expect(Object.keys(result)).toEqual(['output'])
+      expect(result.output).toContain('Usage: speclink new change [OPTIONS] <NAME>')
+      const list = (await engine.dispatch(['list', '--json'])) as { changes: unknown[] }
+      expect(list.changes).toEqual([])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('a verb that needs a checkout says so', async () => {

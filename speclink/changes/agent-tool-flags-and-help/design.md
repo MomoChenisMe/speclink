@@ -45,6 +45,7 @@ dispatch 的三個入口——`engine.dispatch`、`host.dispatch`、`beforeComma
 
 - 有長名（`get_long()`）。
 - 不是必填（`is_required_set()` 為否）——必填的已經在 usage 的其餘部分。
+- 不在必填群組裡（例如 `change rank` 的 `--before` 與 `--after`）——群組已經以 `<--before <OTHER>|--after <OTHER>>` 寫在 usage 的其餘部分，再列成選填會重複而且和必填矛盾；clap 判斷要不要寫 `[OPTIONS]` 時也不算這種旗標。
 - 沒有隱藏（`is_hide_set()` 為否）。
 - 長名不是 `no-color` 或 `help`。
 - 不是 D2 判定的「只能在 CLI 執行」的旗標。
@@ -137,7 +138,7 @@ Add --help to a verb to get what each argument does; the help text comes back as
 
 **驗收**
 
-- `cargo test -p speclink-verbs tool` 通過，其中新增的測試：上面四行的確切文字；每一行的旗標清單等於該末端動詞 `render_help()` 的 Options 段去掉 `--no-color`、`--help` 與只能在 CLI 執行的旗標之後的長名與值名稱，順序相同；沒有任何一行含 `[OPTIONS]`；`instructions` 那一行沒有 `--skill`；`list` 那一行有 `--detail`；產生說明之後，動詞樹的 `list` 末端的 `render_usage()` 仍含 `[OPTIONS]`。
+- `cargo test -p speclink-verbs tool` 通過，其中新增的測試：上面四行的確切文字；每一行的旗標清單等於該末端動詞 `render_help()` 的 Options 段去掉 `--no-color`、`--help`、只能在 CLI 執行的旗標與已經寫在 usage 其餘部分的旗標（必填旗標與必填群組裡的旗標，例如 `change depends` 的 `--on`、`change rank` 的 `--before` 與 `--after`）之後的長名與值名稱，順序相同；沒有任何一行含 `[OPTIONS]`；`instructions` 那一行沒有 `--skill`；`list` 那一行有 `--detail`；產生說明之後，動詞樹的 `list` 末端的 `render_usage()` 仍含 `[OPTIONS]`。
 - `npm --prefix crates/adapters/speclink-node test` 通過，其中新增或改寫的測試：delta spec「dispatch 的說明文字請求」的每個 scenario 與 Example 表的每一列；「Agent 工具說明列出每個動詞的旗標」的「列出的旗標都被解析接受」；既有的「lists only verbs host.dispatch can parse」在新格式下仍通過。
 - `cargo test -p speclink-core --test it render_golden::` 沒有 golden 被改（這個變更不碰技能與人眼輸出）。
 
@@ -154,6 +155,8 @@ Add --help to a verb to get what each argument does; the help text comes back as
 - [相容性：自己解析說明字串的宿主] 每一行的用法部分變了 → 文件寫明說明字串是給模型看的文字、格式不是可以解析的契約；動詞的集合請用 `commandNames` 或 `exclude`。
 - [說明變長] 全部動詞約多 880 字元（約 12%）→ 宿主可以用 `agentToolDescription({ exclude })` 拿掉不開放的動詞；`--no-color` 與 `--help` 不列，已經是最小的寫法。
 - [clap 升級改變顯示順序或值名稱的取法] → 新測試以 clap 自己算出的 `render_help()` 對照每一行，升級後不一致會直接失敗。
+- [權限：說明文字不經 beforeCommand] 身分、範圍與 `fields` 合格的呼叫者，即使掛鉤會拒絕它的每一個動詞，也拿得到說明文字 → 不修：說明文字是固定的 CLI 文字，和 CLI 的 `--help` 相同，不含儲存裡的任何資料；這是規格「dispatch 的說明文字請求」刻意的行為（稽核 3.2 的結論）。
+- [說明的產生多做約 150 次解析] D2 對每個候選旗標各解析、轉換一次，`agentToolDescription()` 在 debug 建置從約 21 毫秒變成約 45 毫秒（2026-12-04 本機量測）→ 不修：`agentTool` 在載入時只算一次；宿主若每次請求都呼叫 `agentToolDescription`，可以把結果存起來（同一個 `exclude` 的結果不會變）。改成共用一棵解析樹會讓 `parse` 多一個入口，換來的時間不值得（稽核 3.2 的結論）。
 - [跨平台] 兩項都是純字串處理，不碰路徑、換行或 git；Windows、macOS、Linux 行為相同。Node 測試比對 CLI 的 stdout 時照既有測試的做法 `trimEnd()`。
 
 ## Open Questions

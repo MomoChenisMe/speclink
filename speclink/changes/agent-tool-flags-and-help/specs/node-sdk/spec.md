@@ -215,6 +215,7 @@ agentTool.description 與 agentToolDescription() 的動詞清單 SHALL 在每個
 下列旗標 SHALL NOT 列出：
 
 - `--no-color` 與 `--help`。
+- 已經寫在 usage 行其餘部分的旗標：必填的旗標（例如 `change depends` 的 `--on`）與必填群組裡的旗標（例如 `change rank` 的 `--before` 與 `--after`，usage 行寫成 `<--before <OTHER>|--after <OTHER>>`）。
 - CLI 的 `--help` 沒有列出的隱藏旗標。例外維持現狀：`review stamp` 與 `verify stamp` 的 `--stdin` 照舊寫在行尾。
 - 加上它之後這個動詞只能在 CLI 執行的旗標（dispatch 會以「只能在 CLI 那一端執行」拒絕），例如 `instructions` 的 `--skill`。這個判斷 SHALL 由和 host.dispatch 相同的動詞定義得出，SHALL NOT 是手寫的旗標清單。
 

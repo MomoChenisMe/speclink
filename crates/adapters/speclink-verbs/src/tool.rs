@@ -20,7 +20,7 @@ const USAGE: &str = "Run one speclink verb on this project's specs, changes and 
 `argv` is the verb text without the program name, one word per item: [\"list\", \"--json\"] or [\"new\", \"change\", \"add-auth\"].
 A verb that writes content (an artifact, a discussion round, a stamp's scope) reads it from `stdin`: when the verb has a --stdin flag, put --stdin in argv and the content in `stdin`.
 Add --json to get a structured result instead of text.
-Add --help to a verb to get its arguments; the help text comes back as the error message.
+Add --help to a verb to get what each argument does; the help text comes back as the \"output\" of the result.
 A \"path\" in a result is the document's key in the store, not a file you can open. To read a document, use \"artifact cat\", \"show\" or \"discuss show\".
 ";
 
@@ -103,11 +103,18 @@ fn for_each_leaf(
 }
 
 /// The description line of a leaf verb that converts to an engine command:
-/// its usage and its one-line help. `None` for a leaf with no engine command.
+/// its usage, with its optional flags in place of `[OPTIONS]`, and its
+/// one-line help. `None` for a leaf with no engine command.
 fn verb_line(words: &[String], leaf: &mut clap::Command) -> Option<String> {
-    minimal_argv_of(words, leaf)?;
+    let minimal = minimal_argv_of(words, leaf)?;
     let usage = leaf.render_usage().to_string();
     let usage = usage.trim().trim_start_matches("Usage:").trim().trim_start_matches("speclink ");
+    let flags = optional_flags(&minimal, leaf);
+    let usage = if flags.is_empty() {
+        usage.replacen(" [OPTIONS]", "", 1)
+    } else {
+        usage.replacen("[OPTIONS]", &flags.join(" "), 1)
+    };
     // The stamps' `--stdin` is hidden from the CLI's help, which refuses it; a
     // host takes the scope JSON through it, so the model sees it.
     let hidden_stdin = leaf.get_arguments().any(|a| a.get_long() == Some("stdin") && a.is_hide_set());
@@ -116,40 +123,57 @@ fn verb_line(words: &[String], leaf: &mut clap::Command) -> Option<String> {
     Some(format!("- {usage}{flag}: {about}"))
 }
 
+/// The flags `[OPTIONS]` stands for in the leaf's usage (design D1), in its
+/// `--help` order: `[--json]`, or `[--sort <SORT>]` for one that takes a
+/// value. Left out: `--no-color` and `--help`, which every verb has; a
+/// hidden flag; a required one or one of a required group, which the usage
+/// already writes; and one that, added to `minimal`, makes the verb run only
+/// in the CLI (design D2).
+fn optional_flags(minimal: &[String], leaf: &clap::Command) -> Vec<String> {
+    let in_required_group = |arg: &clap::Arg| {
+        leaf.get_groups().filter(|g| g.is_required_set()).any(|g| g.get_args().any(|id| id == arg.get_id()))
+    };
+    let mut args: Vec<&clap::Arg> = leaf
+        .get_arguments()
+        .filter(|a| a.get_long().is_some_and(|long| long != "no-color" && long != "help"))
+        .filter(|a| !a.is_required_set() && !a.is_hide_set() && !in_required_group(a))
+        .filter(|a| {
+            let mut argv = minimal.to_vec();
+            push_placeholder(&mut argv, a);
+            conversion(&argv) != Conversion::LocalOnly
+        })
+        .collect();
+    // Stable: flags of one display order keep the order they are defined in.
+    args.sort_by_key(|a| a.get_display_order());
+    args.into_iter()
+        .map(|a| {
+            let long = a.get_long().expect("filtered on a long name");
+            let values: Vec<String> = if a.get_action().takes_values() {
+                a.get_value_names().unwrap_or_default().iter().map(|v| format!(" <{v}>")).collect()
+            } else {
+                Vec::new()
+            };
+            format!("[--{long}{}]", values.concat())
+        })
+        .collect()
+}
+
 /// The shortest argv that converts this leaf to an engine command, or `None`
 /// when the leaf has none: the verb words plus a placeholder for each
 /// required argument, then the same with one optional flag (some verbs
 /// convert only with one: content from `--stdin`, or `change landed`'s
-/// `--commit` when the caller gives no HEAD). The placeholder is a valid
-/// kebab-case name, so the conversion's name checks (a tool name) accept it.
+/// `--commit` when the caller gives no HEAD).
 fn minimal_argv_of(words: &[String], leaf: &clap::Command) -> Option<Vec<String>> {
     let mut argv = words.to_vec();
-    let push = |argv: &mut Vec<String>, arg: &clap::Arg| {
-        let value = arg
-            .get_possible_values()
-            .first()
-            .map(|v| v.get_name().to_string())
-            // An argument that takes `<key>=<value>` converts only with a pair.
-            .unwrap_or_else(|| if takes_a_pair(arg) { "demo=demo" } else { "demo" }.to_string());
-        match arg.get_long() {
-            None => argv.push(value),
-            Some(long) => {
-                argv.push(format!("--{long}"));
-                if arg.get_action().takes_values() {
-                    argv.push(value);
-                }
-            }
-        }
-    };
     for arg in leaf.get_arguments().filter(|a| a.is_required_set()) {
-        push(&mut argv, arg);
+        push_placeholder(&mut argv, arg);
     }
     // A required group (`--before` or `--after`) asks for one of its
     // arguments: the first one stands for the group.
     for group in leaf.get_groups().filter(|g| g.is_required_set()) {
         let first = group.get_args().next();
         if let Some(arg) = first.and_then(|id| leaf.get_arguments().find(|a| a.get_id() == id)) {
-            push(&mut argv, arg);
+            push_placeholder(&mut argv, arg);
         }
     }
     if converts(&argv) {
@@ -159,20 +183,57 @@ fn minimal_argv_of(words: &[String], leaf: &clap::Command) -> Option<Vec<String>
         .filter(|a| !a.is_required_set() && !a.is_hide_set() && a.get_long().is_some())
         .find_map(|arg| {
             let mut with_flag = argv.clone();
-            push(&mut with_flag, arg);
+            push_placeholder(&mut with_flag, arg);
             converts(&with_flag).then_some(with_flag)
         })
+}
+
+/// Push `arg` onto `argv` with a placeholder for its value: the first
+/// possible value, else `demo` (a valid kebab-case name, so the conversion's
+/// name checks accept it), or `demo=demo` for a `<key>=<value>` argument.
+fn push_placeholder(argv: &mut Vec<String>, arg: &clap::Arg) {
+    let value = arg
+        .get_possible_values()
+        .first()
+        .map(|v| v.get_name().to_string())
+        // An argument that takes `<key>=<value>` converts only with a pair.
+        .unwrap_or_else(|| if takes_a_pair(arg) { "demo=demo" } else { "demo" }.to_string());
+    match arg.get_long() {
+        None => argv.push(value),
+        Some(long) => {
+            argv.push(format!("--{long}"));
+            if arg.get_action().takes_values() {
+                argv.push(value);
+            }
+        }
+    }
 }
 
 fn takes_a_pair(arg: &clap::Arg) -> bool {
     arg.get_value_names().is_some_and(|names| names.iter().any(|name| name.contains('=')))
 }
 
-fn converts(argv: &[String]) -> bool {
-    match crate::parse::parse(argv) {
-        Ok(parsed) => matches!(parsed.to_command(VerbInputs::default()), Ok(CommandTarget::Command(_))),
-        Err(_) => false,
+/// What an argv converts to with no stdin and no checkout facts.
+#[derive(Debug, PartialEq, Eq)]
+enum Conversion {
+    /// An engine command.
+    Command,
+    /// A verb only the CLI runs (`CommandTarget::LocalOnly`).
+    LocalOnly,
+    /// A parse or a conversion error.
+    Fails,
+}
+
+fn conversion(argv: &[String]) -> Conversion {
+    match crate::parse::parse(argv).map(|parsed| parsed.to_command(VerbInputs::default())) {
+        Ok(Ok(CommandTarget::Command(_))) => Conversion::Command,
+        Ok(Ok(CommandTarget::LocalOnly { .. })) => Conversion::LocalOnly,
+        _ => Conversion::Fails,
     }
+}
+
+fn converts(argv: &[String]) -> bool {
+    conversion(argv) == Conversion::Command
 }
 
 /// [`minimal_argv_of`] for the leaf named by `verb` (`discuss add-round`).
@@ -206,21 +267,27 @@ mod tests {
         out
     }
 
-    /// The verb words of each line of `description`'s verb list, in order: the
-    /// words before the first `[` or `<`.
-    fn verbs_of(description: &str) -> Vec<String> {
+    /// The verb words and the usage of each line of `description`'s verb list,
+    /// in order: the words are the ones before the first `[`, `<` or `-`.
+    fn usages_of(description: &str) -> Vec<(String, String)> {
         let (_, list) = description.split_once("\nVerbs:\n").expect("the description has a verb list");
         list.lines()
             .filter_map(|line| line.strip_prefix("- "))
             .map(|line| {
-                let usage = line.split(':').next().unwrap();
-                usage
+                let usage = line.split(": ").next().unwrap();
+                let words = usage
                     .split_whitespace()
-                    .take_while(|w| !w.starts_with('[') && !w.starts_with('<'))
+                    .take_while(|w| !w.starts_with('[') && !w.starts_with('<') && !w.starts_with('-'))
                     .collect::<Vec<_>>()
-                    .join(" ")
+                    .join(" ");
+                (words, usage.to_string())
             })
             .collect()
+    }
+
+    /// The verb words of each line of `description`'s verb list, in order.
+    fn verbs_of(description: &str) -> Vec<String> {
+        usages_of(description).into_iter().map(|(words, _)| words).collect()
     }
 
     /// The verb words of each line of the tool definition's verb list.
@@ -256,6 +323,21 @@ mod tests {
         assert!(description.contains("--stdin"), "{description}");
         assert!(description.contains("--json"), "{description}");
         assert!(description.contains("without the program name"), "{description}");
+    }
+
+    #[test]
+    fn the_usage_says_the_help_text_is_the_output_of_the_result() {
+        // spec node-sdk「說明指出 --help 的結果在 output」；句子是設計 D4 的原文。
+        let description = tool_definition().description;
+        let (usage, _) = description.split_once("\nVerbs:\n").expect("the description has a verb list");
+        assert!(
+            usage.contains(
+                "Add --help to a verb to get what each argument does; \
+                 the help text comes back as the \"output\" of the result."
+            ),
+            "{usage}"
+        );
+        assert!(!usage.contains("comes back as the error message"), "{usage}");
     }
 
     #[test]
@@ -387,6 +469,146 @@ mod tests {
         for line in stamps {
             assert!(line.contains("--stdin"), "{line}");
         }
+        // spec node-sdk「蓋章的 --stdin 照舊顯示」：旗標列在方括號裡，--stdin 照舊在行尾。
+        for verb in ["review stamp", "verify stamp"] {
+            let usage = usage_of(verb);
+            assert!(usage.contains("[--accept]") && usage.contains("[--agent <AGENT>]"), "{usage}");
+            assert!(usage.ends_with(" --stdin"), "{usage}");
+        }
+    }
+
+    // spec node-sdk「Agent 工具說明列出每個動詞的旗標」.
+
+    /// The usage of `verb`'s line in the tool definition's verb list.
+    fn usage_of(verb: &str) -> String {
+        let usages = usages_of(&tool_definition().description);
+        usages.into_iter().find(|(words, _)| words == verb).unwrap_or_else(|| panic!("a line for {verb}")).1
+    }
+
+    /// `look` on the leaf `verb` (`discuss add-round`) of the built verb tree.
+    fn with_leaf<T>(verb: &str, look: impl FnOnce(&mut clap::Command) -> T) -> T {
+        let mut tree = crate::parse::verb_tree();
+        tree.build();
+        let mut leaf = &mut tree;
+        for word in verb.split(' ') {
+            leaf = leaf.find_subcommand_mut(word).unwrap_or_else(|| panic!("no verb '{verb}'"));
+        }
+        look(leaf)
+    }
+
+    /// The flags in a usage's square brackets as written there: `--sort <SORT>`
+    /// for `[--sort <SORT>]`. A positional (`[ITEM]`) is none of them.
+    fn bracketed_flags(usage: &str) -> Vec<String> {
+        usage
+            .split('[')
+            .skip(1)
+            .filter_map(|rest| rest.split(']').next())
+            .filter(|inner| inner.starts_with("--"))
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// The flags the Options section of `verb`'s `--help` lists, in its order:
+    /// each as its long name and value names (`--sort <SORT>`), no short name.
+    fn options_of_help(verb: &str) -> Vec<String> {
+        let help = with_leaf(verb, |leaf| leaf.render_help().to_string());
+        let (_, options) = help.split_once("\nOptions:\n").unwrap_or_else(|| panic!("{verb}: {help}"));
+        options
+            .lines()
+            .take_while(|line| !line.trim().is_empty())
+            // A flag's own line, not a wrapped description.
+            .filter(|line| line.trim_start().starts_with('-') && line.len() - line.trim_start().len() <= 6)
+            .map(|line| {
+                let entry = line.trim_start();
+                let entry =
+                    entry.split_once(", ").filter(|(short, _)| !short.starts_with("--")).map_or(entry, |(_, long)| long);
+                entry.split("  ").next().unwrap().trim_end().replace("...", "")
+            })
+            .collect()
+    }
+
+    /// The long flags `verb`'s CLI usage line writes outside `[OPTIONS]`: a
+    /// required one (`--on <OTHER>...`) or one of a required group.
+    fn flags_in_usage(verb: &str) -> BTreeSet<String> {
+        let usage = with_leaf(verb, |leaf| leaf.render_usage().to_string());
+        usage
+            .split(|c: char| c.is_whitespace() || c == '<' || c == '|')
+            .filter(|word| word.starts_with("--"))
+            .map(|word| word.trim_end_matches('>').to_string())
+            .collect()
+    }
+
+    /// Whether `verb`'s shortest argv plus `flag` (a placeholder for its value)
+    /// is a verb that runs only in the CLI.
+    fn cli_only(verb: &str, flag: &str) -> bool {
+        let mut argv = minimal_argv(verb).unwrap_or_else(|| panic!("'{verb}' has no minimal argv"));
+        argv.extend(flag.split(' ').map(|w| if w.starts_with('<') { "demo".to_string() } else { w.to_string() }));
+        matches!(
+            crate::parse::parse(&argv).map(|parsed| parsed.to_command(VerbInputs::default())),
+            Ok(Ok(CommandTarget::LocalOnly { .. }))
+        )
+    }
+
+    #[test]
+    fn four_verb_lines_list_their_flags() {
+        let description = tool_definition().description;
+        for line in [
+            "- list [--specs] [--changes] [--sort <SORT>] [--json] [--detail] [--archived]: List changes or specs",
+            "- show [--json] [--item-type <type>] [--deltas-only] [--requirements] [--detail] [ITEM]: Show change or spec content",
+            "- instructions [--change <CHANGE>] [--schema <SCHEMA>] [--json] [ARTIFACT]: Get instructions for an artifact",
+            "- in-progress add <NAME>: Mark a change as in-progress",
+        ] {
+            assert!(description.lines().any(|l| l == line), "{line}\n{description}");
+        }
+    }
+
+    #[test]
+    fn no_line_writes_options_no_color_or_help() {
+        for description in [tool_definition().description, excluding(&["review", "verify"]).unwrap()] {
+            let (_, list) = description.split_once("\nVerbs:\n").unwrap();
+            for line in list.lines() {
+                for word in ["[OPTIONS]", "--no-color", "--help"] {
+                    assert!(!line.contains(word), "{word}: {line}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn each_line_lists_the_flags_its_help_lists_in_the_same_order() {
+        for (verb, usage) in usages_of(&tool_definition().description) {
+            let in_usage = flags_in_usage(&verb);
+            let expected: Vec<String> = options_of_help(&verb)
+                .into_iter()
+                .filter(|flag| {
+                    let long = flag.split(' ').next().unwrap();
+                    !["--no-color", "--help"].contains(&long) && !in_usage.contains(long) && !cli_only(&verb, flag)
+                })
+                .collect();
+            assert_eq!(bracketed_flags(&usage), expected, "{verb}: {usage}");
+        }
+    }
+
+    #[test]
+    fn instructions_leaves_out_skill_and_list_keeps_detail() {
+        // --skill makes instructions a verb only the CLI runs; --detail alone is
+        // a usage error (it needs --json), not that.
+        assert!(!usage_of("instructions").contains("--skill"), "{}", usage_of("instructions"));
+        assert!(usage_of("list").contains("[--detail]"), "{}", usage_of("list"));
+    }
+
+    #[test]
+    fn a_required_flag_or_group_is_not_listed_again() {
+        assert_eq!(usage_of("change rank"), "change rank [--force] [--json] <--before <OTHER>|--after <OTHER>> <NAME>");
+        assert!(!bracketed_flags(&usage_of("change depends")).iter().any(|f| f.starts_with("--on")));
+        assert!(!bracketed_flags(&usage_of("language replace")).iter().any(|f| f.starts_with("--stdin")));
+    }
+
+    #[test]
+    fn the_cli_usage_still_writes_options() {
+        let _ = tool_definition();
+        let usage = with_leaf("list", |leaf| leaf.render_usage().to_string());
+        assert!(usage.contains("[OPTIONS]"), "{usage}");
     }
 
     #[test]

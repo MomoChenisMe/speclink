@@ -299,15 +299,37 @@ fn run_dispatch(
     argv: &[String],
     stdin: Option<&str>,
 ) -> DispatchResult {
-    let parsed = parse_verb(argv)?;
+    let parsed = match parse_verb(argv)? {
+        Parsed::Verb(parsed) => parsed,
+        Parsed::Help(text) => return Ok(help_value(text)),
+    };
     let cmd = command_of(&parsed, stdin)?;
     run_verb(workspace, actor, rewrite_lock, &parsed, cmd)
 }
 
-/// Parse one verb's argv with the CLI's vocabulary. A usage or help text is
-/// an `invalid_argv` failure carrying clap's text.
-pub(crate) fn parse_verb(argv: &[String]) -> std::result::Result<speclink_verbs::ParsedVerb, DispatchError> {
-    speclink_verbs::parse(argv).map_err(|e| DispatchError::new("invalid_argv", e.message))
+/// What a dispatch argv parses to: one verb, or the help text it asked for.
+pub(crate) enum Parsed {
+    Verb(speclink_verbs::ParsedVerb),
+    /// `--help`, `-h` or `help <verb>`: the text the CLI prints to stdout,
+    /// with no color and no final newline.
+    Help(String),
+}
+
+/// Parse one verb's argv with the CLI's vocabulary. A usage error is an
+/// `invalid_argv` failure carrying clap's text; a help request is no failure
+/// (design D3): every door answers it before it converts a command, so it
+/// reaches no hook and no store.
+pub(crate) fn parse_verb(argv: &[String]) -> std::result::Result<Parsed, DispatchError> {
+    match speclink_verbs::parse(argv) {
+        Ok(parsed) => Ok(Parsed::Verb(parsed)),
+        Err(e) if e.kind == speclink_verbs::ParseErrorKind::Help => Ok(Parsed::Help(e.message)),
+        Err(e) => Err(DispatchError::new("invalid_argv", e.message)),
+    }
+}
+
+/// The envelope value of a help request: its text as `output`, nothing else.
+pub(crate) fn help_value(text: String) -> serde_json::Value {
+    serde_json::json!({ "output": text })
 }
 
 /// The engine command of a parsed verb, under the stdin rules every door

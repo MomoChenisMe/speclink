@@ -70,6 +70,17 @@ export interface Engine {
    * the record: the conclusion is written, and the object carries the reason
    * as `closingError`. Do not conclude again; run `discuss archive`.
    *
+   * A help request (`--help`, `-h`, `help <verb>`) resolves to
+   * `{ output: string }` and nothing else. For a verb or a verb family,
+   * `output` is the CLI's stdout for the same argv, with no color codes and
+   * no final newline; `['--help']` gives the verbs `dispatch` knows, not the
+   * CLI's own help. It runs no command, reads and writes nothing, and
+   * ignores `stdin`. Behavior change: it rejected with `invalid_argv` and the
+   * help text as `message` before, so code that took the text in a `catch`
+   * reads `output` now. A usage error (an unknown flag, a missing argument,
+   * a verb family with no verb such as `['discuss']`) still rejects with
+   * `invalid_argv`.
+   *
    * Rejects with an `Error` whose `message` is the CLI's semantic message and
    * whose `code` property classifies the failure (`error`, `not_found`,
    * `invalid_argv`, `invalid_config`, `refused`, or `panic`).
@@ -289,6 +300,8 @@ export interface BeforeCommandTools {
    * `workflow-config show`, `workflow-config conversation`, `validate`,
    * `analyze` and `instructions`. Any
    * other verb rejects with code `invalid_argv` before the store gets a call.
+   * A help request (`['show', '--help']`) resolves to `{ output }`, the
+   * value `host.dispatch` gives, with no store call.
    *
    * A read does not ask `beforeCommand` again and does not call
    * `afterCommit`. You can call it several times in one hook, also at once.
@@ -567,7 +580,12 @@ export interface HostDispatchCall {
   /** From your own code (your session), never from the model: argv and stdin cannot change it. */
   identity: HostIdentity
   scope: string
-  /** The verb text without the program name, as for `engine.dispatch`. */
+  /**
+   * The verb text without the program name, as for `engine.dispatch`. A help
+   * request (`['show', '--help']`) resolves to `{ output }` with the help
+   * text, after the identity, scope and fields checks, and calls no hook and
+   * no store function.
+   */
   argv: string[]
   stdin?: string
   /**
@@ -607,7 +625,10 @@ export interface Host {
    * need a checkout reject with `invalid_argv`. An identity or scope that is
    * empty rejects with `invalid_argv` before any store call. Store failures
    * reject with `revision_conflict`, `unavailable` or `internal`; a refusal
-   * of `beforeCommand` with `refused`.
+   * of `beforeCommand` with `refused`. A help request (`--help`, `-h`,
+   * `help <verb>`) resolves to `{ output }` as for `engine.dispatch`: the
+   * identity, scope and fields checks come first, then no `beforeCommand`,
+   * no `afterCommit` and no store call; `stdin` and `fields` are ignored.
    *
    * One difference from `engine.dispatch`: the documents are in your store,
    * not in a local folder, so the `{ output }` text of `new change` has no
@@ -765,7 +786,12 @@ export function createHost(options: CreateHostOptions): Host
  * `inputSchema` (`argv`, optional `stdin`); the host adds the identity and
  * scope from its own session and calls `host.dispatch`. The description lists
  * every verb with an engine command, from the same definition the parser
- * uses; the verbs that need a checkout are not in it.
+ * uses; the verbs that need a checkout are not in it. Each line names the
+ * verb's optional flags and where a value goes
+ * (`- show [--json] [--item-type <type>] ... [ITEM]: Show change or spec content`);
+ * `--no-color`, `--help` and `instructions --skill` are not named. The
+ * description is text for the model, not a format to parse: leave verbs
+ * out with `agentToolDescription({ exclude })`.
  */
 export const agentTool: {
   readonly name: 'speclink'

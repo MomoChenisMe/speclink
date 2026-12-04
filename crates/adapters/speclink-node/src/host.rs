@@ -10,8 +10,8 @@
 use crate::port_bridge::{events_json, person_json, settle_call, JsPort};
 use crate::js_bridge::{create_bridge, JsBridge};
 use crate::{
-    command_of, embedded_value_of, envelope, on_worker, panic_message, parse_verb, status_notice, DispatchError,
-    DispatchResult,
+    command_of, embedded_value_of, envelope, help_value, on_worker, panic_message, parse_verb, status_notice,
+    DispatchError, DispatchResult, Parsed,
 };
 use napi::bindgen_prelude::*;
 use napi::{JsFunction, JsObject};
@@ -489,7 +489,10 @@ fn caller_of(id: String, display_name: String, scope: String) -> std::result::Re
 }
 
 fn run(setup: &HostSetup, caller: &Caller, argv: &[String], stdin: Option<&str>, fields: &Fields) -> DispatchResult {
-    let parsed = parse_verb(argv)?;
+    let parsed = match parse_verb(argv)? {
+        Parsed::Verb(parsed) => parsed,
+        Parsed::Help(text) => return Ok(help_value(text)),
+    };
     let cmd = command_of(&parsed, stdin)?;
     through_kit(setup, &parsed, cmd, |kit, cmd| kit.run_with_fields(caller, cmd, fields))
 }
@@ -498,7 +501,10 @@ fn run(setup: &HostSetup, caller: &Caller, argv: &[String], stdin: Option<&str>,
 /// verb that writes nothing, through the kit's reader. The kit refuses any
 /// other verb, and the refusal names the verb as the caller wrote it.
 fn read(setup: &HostSetup, caller: &Caller, argv: &[String]) -> DispatchResult {
-    let parsed = parse_verb(argv)?;
+    let parsed = match parse_verb(argv)? {
+        Parsed::Verb(parsed) => parsed,
+        Parsed::Help(text) => return Ok(help_value(text)),
+    };
     // `read` has no content to give, and a verb that takes content converts
     // only with it: refused by its name here, not for the content it lacks.
     if parsed.stdin_policy() != speclink_verbs::StdinPolicy::Never {

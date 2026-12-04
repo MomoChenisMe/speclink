@@ -17,14 +17,27 @@ function verbLines(description: string = agentTool.description): string[] {
     .map((line) => line.slice(2).split(': ')[0])
 }
 
-/** The verb words of a usage: the words before the first `[` or `<`. */
+/**
+ * A usage without its optional parts: every `[...]` group (`[--sort <SORT>]`,
+ * `[ITEM]`), with the `...` after one.
+ */
+function requiredPart(usage: string): string {
+  return usage.replace(/ \[[^\]]*\](?:\.\.\.)?/g, '')
+}
+
+/** The verb words of a usage: the words before the first `[`, `<` or `-`. */
 function words(usage: string): string {
   const out: string[] = []
-  for (const word of usage.split(' ')) {
-    if (word.startsWith('[') || word.startsWith('<')) break
+  for (const word of requiredPart(usage).split(' ')) {
+    if (word.startsWith('[') || word.startsWith('<') || word.startsWith('-')) break
     out.push(word)
   }
   return out.join(' ')
+}
+
+/** The flags in a usage's square brackets: `--sort <SORT>` for `[--sort <SORT>]`. */
+function bracketedFlags(usage: string): string[] {
+  return [...usage.matchAll(/\[(--[^\]]+)\]/g)].map((match) => match[1])
 }
 
 /**
@@ -34,11 +47,12 @@ function words(usage: string): string {
  */
 function minimalArgv(usage: string): string[] {
   // A required group `<--before <OTHER>|--after <OTHER>>` takes its first choice.
-  const tokens = usage.replace(/<(--[\w-]+ <[A-Z_]+>)(?:\|--[\w-]+ <[A-Z_]+>)+>/g, '$1').split(' ')
+  const tokens = requiredPart(usage)
+    .replace(/<(--[\w-]+ <[A-Z_]+>)(?:\|--[\w-]+ <[A-Z_]+>)+>/g, '$1')
+    .split(' ')
   const [verb, positionals, options]: string[][] = [[], [], []]
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i]
-    if (token.startsWith('[')) continue
     if (token.startsWith('--')) {
       options.push(token)
       if (tokens[i + 1]?.startsWith('<')) {
@@ -66,6 +80,15 @@ describe('agentTool', () => {
     expect(schema.additionalProperties).toBe(false)
     expect(agentTool.description).toContain('--stdin')
     expect(agentTool.description).toContain('--json')
+  })
+
+  // node-sdk「說明指出 --help 的結果在 output」
+  it('says the help text of a verb comes back as the output of the result', () => {
+    const [usage] = agentTool.description.split('\nVerbs:\n')
+    expect(usage).toContain(
+      'Add --help to a verb to get what each argument does; the help text comes back as the "output" of the result.',
+    )
+    expect(usage).not.toContain('comes back as the error message')
   })
 
   // node-sdk「Agent 工具的說明指出 path 是儲存的鍵」
@@ -113,6 +136,60 @@ describe('agentTool', () => {
     }
     expect(Array.isArray(result.discussions)).toBe(true)
     expect(result.discussions.map((d) => d.slug)).toEqual(['host-kit'])
+  })
+})
+
+// node-sdk「Agent 工具說明列出每個動詞的旗標」
+describe('the verb list names each verb flags', () => {
+  /** The lines of a description's verb list, whole. */
+  const listLines = (description: string) => description.split('\nVerbs:\n')[1].split('\n')
+
+  it('writes the four lines of the spec example', () => {
+    const lines = listLines(agentTool.description)
+    for (const line of [
+      '- list [--specs] [--changes] [--sort <SORT>] [--json] [--detail] [--archived]: List changes or specs',
+      '- show [--json] [--item-type <type>] [--deltas-only] [--requirements] [--detail] [ITEM]: Show change or spec content',
+      '- instructions [--change <CHANGE>] [--schema <SCHEMA>] [--json] [ARTIFACT]: Get instructions for an artifact',
+      '- in-progress add <NAME>: Mark a change as in-progress',
+    ]) {
+      expect(lines).toContain(line)
+    }
+  })
+
+  it('writes no [OPTIONS], --no-color or --help on any line', () => {
+    for (const description of [agentTool.description, agentToolDescription({ exclude: ['review', 'verify'] })]) {
+      for (const line of listLines(description)) {
+        expect(line).not.toContain('[OPTIONS]')
+        expect(line).not.toContain('--no-color')
+        expect(line).not.toContain('--help')
+      }
+    }
+  })
+
+  it('keeps a line as it is when another verb is excluded', () => {
+    const list = (description: string) => listLines(description).find((line) => line.startsWith('- list '))
+    const kept = list(agentToolDescription({ exclude: ['archive'] }))
+    expect(kept).toBe(list(agentTool.description))
+    expect(kept).toContain('[--specs]')
+  })
+
+  it('lists only flags host.dispatch parses, none that makes the verb CLI-only', async () => {
+    const host = createHost({ store: memoryPort().store })
+    let tried = 0
+    for (const usage of verbLines()) {
+      for (const flag of bracketedFlags(usage)) {
+        const argv = [...minimalArgv(usage), ...flag.split(' ').map((word) => (word.startsWith('<') ? 'demo' : word))]
+        tried++
+        try {
+          await host.dispatch({ identity: ALICE, scope: 's1', argv, stdin: undefined })
+        } catch (e) {
+          // A usage error of another kind (--detail needs --json) or the
+          // engine's refusal is fine: the flag itself is one dispatch knows.
+          expect((e as Error).message, argv.join(' ')).not.toMatch(/unexpected argument|checkout|built into the CLI/)
+        }
+      }
+    }
+    expect(tried).toBeGreaterThan(100)
   })
 })
 

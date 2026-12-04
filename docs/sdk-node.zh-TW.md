@@ -94,8 +94,11 @@ await engine.dispatch(
 - **輸入**：字串陣列，和 CLI 的寫法一樣，只是去掉程式名。CLI 從 stdin 讀內容的動詞，改用 `stdin` 傳入，並在陣列裡帶 `--stdin`。
 - **輸出**：Promise，結果和 CLI `--json` 的輸出相同。欄位大多是 camelCase，少數既有欄位是 snake_case，[動詞與旗標契約列出它們](verb-contract.zh-TW.md#snake-case-fields)。沒有 `--json` 形式的動詞（例如 `new change`）回傳 `{ output }`，`output` 是 CLI 印到 stdout 的文字，不帶色碼。CLI 另有提示印到 stderr 時，物件另帶 `stderr`。欄位的形狀見[動詞與旗標契約](verb-contract.zh-TW.md)。
 - **不認得的旗標會被拒絕**：多出來的旗標或位置參數以 `invalid_argv` 拒絕，不會被靜默忽略。
+- **要求說明文字會得到結果**：`--help`、`-h` 與 `help <動詞>`（例如 `['show', '--help']`）解析為 `{ output }`，沒有別的鍵。指名一個動詞或動詞家族時，`output` 是 CLI 對同一串 argv 印到 stdout 的文字，不帶色碼、去掉結尾的換行。`['--help']` 回傳 `dispatch` 認得的動詞，不是 CLI 自己的說明。這種呼叫不執行命令：不呼叫掛鉤、不呼叫儲存，也忽略 `stdin` 與 `fields`。用法錯誤照舊以 `invalid_argv` 拒絕：不認得的旗標、缺少參數、只給動詞家族而沒有子動詞（`['discuss']`）。
 - **`discuss conclude`**：結論已經寫入、但收尾的封存失敗時不算錯誤，物件另帶 `closingError` 說明原因。這時不要再執行一次 `discuss conclude`，改執行 `discuss archive`。
 - **不會卡住事件迴圈**：每次呼叫都在背景執行緒執行，可以同時發出多個。
+
+**行為變更：** 以前要求說明文字會以 `invalid_argv` 拒絕，`message` 是說明文字。如果你的程式在 `catch` 裡從錯誤取說明文字，現在改讀結果的 `output`。
 
 有引擎命令的動詞全部能用，工作流設定的動詞（`workflow-config`）也在內。`workflow-config set` 的值給空字串（`['workflow-config', 'set', 'locale', '']`）時，把 `locale`、`spec_locale` 或 `conversation` 設回未設定；`tdd`、`audit`、`worktree` 給空字串則以 `invalid_argv` 拒絕。`['workflow-config', 'conversation']` 回傳對話用語的有效值，例如 `{ conversation: 'plain' }`。`createEngine` 套用 Node 程序的 `SPECLINK_CONVERSATION`；宿主套件不讀環境變數，所以 `host.dispatch` 回傳範圍的設定值。需要 checkout 的動詞以 `invalid_argv` 拒絕：`drift`、`review prepare`、`review scope`、`verify scope`、`instructions --skill`。一次 `archive` 只封存一個變更。
 
@@ -591,7 +594,7 @@ const result = await host.dispatch({
 
 - **身分與範圍由你的程式給。** 它們不在 `argv` 裡，模型改不到。空的身分或範圍會在呼叫儲存之前以 `invalid_argv` 拒絕。
 - **動詞、`stdin` 的規則、回傳值與錯誤**和[在本機專案上執行動詞](#local-project)的 `dispatch` 相同。
-- **`agentTool`** 是現成的工具定義，不用自己寫給模型看的說明：`name` 是 `speclink`，`description` 列出全部可用的動詞（和解析用的是同一份定義；需要 checkout 的動詞不在裡面），`inputSchema` 只有 `argv` 與選填的 `stdin`。
+- **`agentTool`** 是現成的工具定義，不用自己寫給模型看的說明：`name` 是 `speclink`，`description` 列出全部可用的動詞（和解析用的是同一份定義；需要 checkout 的動詞不在裡面），`inputSchema` 只有 `argv` 與選填的 `stdin`。動詞清單的每一行列出這個動詞的選填旗標與值的位置，模型不用猜旗標：`- show [--json] [--item-type <type>] [--deltas-only] [--requirements] [--detail] [ITEM]: Show change or spec content`。各行不列 `--no-color`、`--help` 與 `instructions --skill`。說明也告訴模型：加 `--help` 取得的說明文字在 `output`。這份說明是給模型看的文字，不是可以解析的格式：要拿掉動詞，請用 `agentToolDescription`。
 - **`agentToolDescription(options)`** 產生同一份說明，但只列你開放的動詞。`options.exclude` 列出不要出現的動詞，每個動詞寫成它的字、字與字之間一個空格：`['archive', 'review', 'discuss archive']`。一項會拿掉「開頭的字和它相同」的每一個動詞：`review` 拿掉 `review show`、`review add-round`、`review stamp` 與 `review discard`，但 `archive` 不會拿掉 `discuss archive`。用法說明與其他各行不變。不帶參數、或 `exclude` 是空陣列時，結果就是 `agentTool.description`。下列情況會拋出錯誤：參數不是一般的物件；`exclude` 不是字串陣列（`exclude` 這個鍵的值是 `undefined` 也會報錯）；某一項在清單裡一個動詞都拿不掉（訊息會指出那一項；需要 checkout 的動詞，例如 `drift`，本來就不在清單裡，所以也會報錯）；`exclude` 以外的選項。這份說明只是告訴模型能用哪些動詞，哪些動詞能執行仍然由你的 `beforeCommand` 掛鉤決定。
 - **回傳的文字不會指向本機路徑。** 文件存在你的儲存裡，不在資料夾裡。所以經 `host.dispatch` 執行 `new change` 時，`{ output }` 的文字沒有 `Path:` 那一行。`createEngine` 開本機專案時照舊會印那一行。
 - **結構化結果裡的 `path` 是儲存裡的鍵，不是檔案。** `discuss new` 與 `discuss promote` 回傳的是結構化的值，沒有文字；`new artifact --json` 也一樣。這些結果仍然帶著 `path` 這個鍵。要讀文件，請呼叫 `artifact cat`、`show` 或 `discuss show`。`agentTool` 的 `description` 也對模型說了同一件事，模型就不會去開那個路徑。

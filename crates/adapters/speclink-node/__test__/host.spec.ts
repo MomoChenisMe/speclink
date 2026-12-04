@@ -1096,6 +1096,92 @@ describe('the read function of beforeCommand', () => {
   })
 })
 
+// node-sdk「dispatch 的說明文字請求」, on the host's side.
+describe('a help request through host.dispatch and read', () => {
+  const SHOW_HELP = ['show', '--help']
+
+  it('resolves to { output } and calls no hook and no store function', async () => {
+    const port = portWithDemo()
+    const hooked = { before: 0, after: 0 }
+    const host = createHost({
+      store: port.store,
+      hooks: {
+        beforeCommand: () => {
+          hooked.before += 1
+        },
+        afterCommit: () => {
+          hooked.after += 1
+        },
+      },
+    })
+
+    const result = (await host.dispatch({ identity: ALICE, scope: 's1', argv: SHOW_HELP })) as Record<string, unknown>
+
+    expect(Object.keys(result)).toEqual(['output'])
+    const output = result.output as string
+    expect(output.startsWith('Show change or spec content')).toBe(true)
+    expect(output).toContain('Usage: speclink show [OPTIONS] [ITEM]')
+    expect(hooked).toEqual({ before: 0, after: 0 })
+    expect(port.calls).toEqual({ list: 0, read: 0, commit: 0 })
+  })
+
+  it('gives read the same value as host.dispatch, without another beforeCommand or store call', async () => {
+    const port = portWithDemo()
+    let asked = 0
+    let fromRead: unknown
+    let storeCallsOfRead = -1
+    const host = createHost({
+      store: port.store,
+      hooks: {
+        beforeCommand: async (info, { read }) => {
+          asked += 1
+          if (info.command !== 'list') return
+          const before = totalCalls(port)
+          fromRead = await read(SHOW_HELP)
+          storeCallsOfRead = totalCalls(port) - before
+        },
+      },
+    })
+
+    await host.dispatch({ identity: ALICE, scope: 's1', argv: ['list', '--json'] })
+    const fromDispatch = await host.dispatch({ identity: ALICE, scope: 's1', argv: SHOW_HELP })
+
+    expect(fromRead).toEqual(fromDispatch)
+    expect(asked).toBe(1)
+    expect(storeCallsOfRead).toBe(0)
+  })
+
+  it('still refuses an empty identity or fields of a wrong shape first', async () => {
+    const port = memoryPort()
+    const host = createHost({ store: port.store })
+    const empty = await rejection(
+      host.dispatch({ identity: { id: '', displayName: 'Alice' }, scope: 's1', argv: SHOW_HELP }),
+    )
+    expect(empty.code).toBe('invalid_argv')
+    const fields = await rejection(
+      host.dispatch({ identity: ALICE, scope: 's1', argv: SHOW_HELP, fields: { n: 1 } as never }),
+    )
+    expect(fields.code).toBe('invalid_argv')
+    expect(totalCalls(port)).toBe(0)
+  })
+
+  it('still refuses a help request through a read kept past the hook', async () => {
+    let kept: ((argv: string[]) => Promise<unknown>) | undefined
+    const host = createHost({
+      store: portWithDemo().store,
+      hooks: {
+        beforeCommand: (_info, { read }) => {
+          kept = read
+        },
+      },
+    })
+
+    await host.dispatch({ identity: ALICE, scope: 's1', argv: ['list', '--json'] })
+
+    expect((await rejection(kept!(SHOW_HELP))).code).toBe('invalid_argv')
+  })
+})
+
 // change-landing「change landed 動詞回報落地的 commit」and the two stations'
 // 「蓋章記錄程式碼的 commit」: a host has no checkout, so it names the commit itself.
 describe('the landing report and the stamp commit through host.dispatch', () => {
