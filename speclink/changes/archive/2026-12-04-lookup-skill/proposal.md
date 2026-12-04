@@ -96,6 +96,7 @@ Speclink 有 19 支技能，沒有一支處理最常見的問題：「規格現�
     - integrations/claude-code/speclink-skills/hooks/focus.ts
     - integrations/claude-code/speclink-skills/tests/register.test.tsx
     - integrations/herdr/mods/speclink/model.js
+    - integrations/herdr/mods/speclink/i18n.js
     - scripts/herdr/panel-model.test.mjs
     - docs/workflow.md
     - docs/workflow.zh-TW.md

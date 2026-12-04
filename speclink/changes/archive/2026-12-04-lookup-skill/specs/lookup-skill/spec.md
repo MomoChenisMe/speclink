@@ -11,7 +11,7 @@ speclink-lookup 技能 SHALL 規定一個固定的查詢順序，先看有哪些
 技能檔 SHALL 依序規定下列步驟：
 
 1. 執行 `speclink list --json`，取得進行中的變更：每個變更的名稱、`deltaCapabilities`（它要新增或修改的 capability；沒有 delta 時這個欄位不存在或是空的）與 `worktree`（變更在 worktree 裡時才有）。
-2. 執行 `speclink list --specs --json`，以問題的關鍵字比對正式規格的名稱；同一組關鍵字也比對步驟 1 的變更名稱與 `deltaCapabilities`。
+2. 執行 `speclink list --specs --json`，以問題的關鍵字比對正式規格的名稱；同一組關鍵字也比對步驟 1 的變更名稱與 `deltaCapabilities`。名稱命中的 capability 是候選；名稱命中的變更，它的 `deltaCapabilities` 列出的 capability 也是候選。
 3. 步驟 2 沒有任何名稱命中時，執行 `speclink list --specs --json --detail`，以每份規格的目的摘要比對。有名稱命中時 SHALL NOT 執行這個指令。
 4. 候選的正式規格依「命中最多關鍵字者在前，同分依指令列出的順序」排列；以 `speclink show <capability> --item-type spec` 讀前 3 份，其餘候選只列出名稱，SHALL NOT 讀取。
 5. 對 `deltaCapabilities` 含有候選 capability 的每個進行中變更，以 `speclink artifact cat specs/<capability> --change <name>` 讀它的 delta，最多讀 3 份；沒讀的變更 SHALL 仍在答案列出名稱。該變更的清單項目帶有 `worktree` 時，這個指令 SHALL 在 `worktree.path` 執行。

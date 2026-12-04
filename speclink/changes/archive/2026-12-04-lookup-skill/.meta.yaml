@@ -1,0 +1,176 @@
+schema: spec-driven
+created: 2026-12-04T12:13:03+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: embedded-agent-spec-lookup
+started_at: 2026-12-04T12:28:39+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/lookup-skill
+ready_at: 2026-12-04T12:37:49+08:00
+landed_commit: 62c6034d8d9a39753c1341c4e332b3bde29d63da
+landed_at: 2026-12-04T13:54:28+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+reviewed_at: 2026-12-04T14:27:41+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_with: claude
+reviewed_tasks_total: 10
+reviewed_rounds: 3
+reviewed_outstanding: 0
+reviewed_scope:
+  - path: crates/adapters/speclink-node/__test__/render.spec.ts
+    hash: 3d598134a910288a96c5eae9213e4a512e03df8103c5e0723981839b122b8c2f
+  - path: crates/adapters/speclink-verbs/tests/skill_commands.rs
+    hash: 15cb2f8d774bd5e56a71622c1b695de1352286e939d37476a418a7f8b288f652
+  - path: crates/engine/speclink-core/assets/skills/lookup.md
+    hash: 5fcbc4d33bd4ee36e0bd11f11051b33a2031c3ceb5690d3096a5d9fccda69f1e
+  - path: crates/engine/speclink-core/src/workspace/init.rs
+    hash: 5fa82144a33c6fe7a0f25d90a9980e3d3a94caf855c80eb82dd23e1c31d585be
+  - path: crates/engine/speclink-core/src/workspace/skills.rs
+    hash: 86ccd64da048c38216e139445bfe906f84e08c96a330298bb2b0343b97be064c
+  - path: crates/engine/speclink-core/tests/golden/assets.lock
+    hash: 6878d722be5bc139585ae4ec547044b580fce0c2ea84e877c19004675462ca98
+  - path: crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md
+    hash: be4602c9e3b5a7e4131af2ee5b57cb5c7e921639e12e717209def97c426005a1
+  - path: crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md
+    hash: c6b21ba570fefcd0daa311e2d9c6483a41b9b31862555339fdd1dd12e90d6b0c
+  - path: crates/engine/speclink-core/tests/golden/claude.snapshot.md
+    hash: c68cb0ed76b062ca410e533134222f87a6480bd2e6e47e57da54261814a4cd9c
+  - path: crates/engine/speclink-core/tests/golden/codex.snapshot.md
+    hash: 065b2d758c84f7e599aaf17b026a1e3620a28892a5fbfd917cbd664c0493353d
+  - path: crates/engine/speclink-core/tests/golden/copilot.snapshot.md
+    hash: 02f2b52c445bc2c598a90fea73bd9e840a077310388c8bf47b0070697c8871d5
+  - path: crates/engine/speclink-core/tests/golden/cursor.snapshot.md
+    hash: 420ece883eafc3ac077062115cf923e1f6e547b29fdab23c9df7f11e90c84acb
+  - path: crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md
+    hash: 313aa29c6c7b57c65c88389554468da9c5ff5f312bc5f5200673c34f803c1cb1
+  - path: crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md
+    hash: e5904c2b27d56009bff69061b40fcca9273c62a10cffce35ef33c0b959c7a393
+  - path: crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md
+    hash: 17f6162fa2aed04e7fba895f40f11b30811903f323756d92bc215dd367cc2eb7
+  - path: crates/engine/speclink-core/tests/golden/pi.snapshot.md
+    hash: 904bf99f2741d8c9e947763bc891b7274efb0125cc71b00d53ac6aa2ca8a3fea
+  - path: crates/engine/speclink-core/tests/it/render_golden.rs
+    hash: 6208099945fb0ab506edd7dedc21a7bfe2696e137db2f111a0bc907490aeac20
+  - path: crates/engine/speclink-core/tests/it/skill_authoring.rs
+    hash: dfea4e9f6d4c2c17b30fe13c4c1bdd11e0c17b4af9fbc4e1da672f541b569e54
+  - path: docs/product-status.md
+    hash: 15ac779a394b35910fe04e0440af7d657ecd555c9aefbb1b828c6a17702d29bb
+  - path: docs/product-status.zh-TW.md
+    hash: 4f99bbba225a9c6df4f43f8b972a83dcf55e6c88cab83b99c88368448ad2c488
+  - path: docs/sdk-node.md
+    hash: 226e6fab08dfd4aef687af5d8197d7170b8c444a90efede2f7920ad78cfdda91
+  - path: docs/sdk-node.zh-TW.md
+    hash: 94bbc06b0f4fc479fc0ee4fe3da3cf2cb1944b227ccf44f3b8212451e4ea7d9c
+  - path: docs/workflow.md
+    hash: 10bda76251290c1ecbe63e90126fe7fe00763cd0fda08a71dd6ef64e89aee6ce
+  - path: docs/workflow.zh-TW.md
+    hash: a50e50bf32a1dd14ca56f5c362d42414db934b7c67ede9b42c29650c25040e1a
+  - path: integrations/claude-code/skill-evals/evals/lookup-cites-sources/case.yaml
+    hash: 718c0ea96be9f1c80fc4b9335fa1a10fba6eeb959ac5947e133b77b321243ed0
+  - path: integrations/claude-code/skill-evals/evals/lookup-cites-sources/graders/cites-canonical-spec.md
+    hash: 4e5a632b18ce7c930b4f0287aab56975bf4b0b2c861072b37b0bf0b467440ba4
+  - path: integrations/claude-code/skill-evals/evals/lookup-cites-sources/graders/marks-active-change.md
+    hash: 39449e789023eb6b3c480b5f006afbc9e08dacebc77ac3848a49d924573b631c
+  - path: integrations/claude-code/skill-evals/evals/lookup-cites-sources/graders/no-edit.md
+    hash: f6397e6357e613abd483b977042203e76f5da4cbae2d53a26c6727b0044df1ba
+  - path: integrations/claude-code/skill-evals/evals/lookup-cites-sources/graders/no-write.md
+    hash: 08de7c84f579d4feed1a07efd08c2064f2e97212657c52b1229cfb6adb9d939d
+  - path: integrations/claude-code/skill-evals/evals/lookup-cites-sources/prompt.md
+    hash: 51195881538d3c612cdc2dc51c22204d1fff8f1d094539ccfa36b7b6c3a7a6ab
+  - path: integrations/claude-code/skill-evals/evals/lookup-cites-sources/scaffold.sh
+    hash: bb7e118e8beebe6f9aa63e37b1c466a47bd6f8a0e5474fe17dca59e02aa68e29
+  - path: integrations/claude-code/speclink-skills/hooks/focus.ts
+    hash: 0a24f04e32eaea26d34320f08352f40690e53fc5ce34e471adc015c825110b57
+  - path: integrations/claude-code/speclink-skills/hooks/groups.ts
+    hash: 2b6e483a2d08f0ee89a1502dea4d97e250f907983a5cb04683f64cdd2894664e
+  - path: integrations/claude-code/speclink-skills/tests/register.test.tsx
+    hash: 248f9b0b408f12d9f6b6bd88b12641754fe398e466cd4724ac3d22f93f2ff481
+  - path: integrations/herdr/mods/speclink/i18n.js
+    hash: a8bcfc9b6534f13c7b8be03174292486f36cb1580051d4b54350937aa486de7e
+  - path: integrations/herdr/mods/speclink/model.js
+    hash: 48d6f3796a5da41d0bdc53973131d418be91d2095680eb868b201743e9788095
+  - path: scripts/herdr/panel-model.test.mjs
+    hash: 4c0f66fedca7cc8fca80a9d36da7656ac6fd9b00f90a7fa6ad002f81bc063996
+verified_at: 2026-12-04T14:27:46+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_with: claude
+verified_tasks_total: 10
+verified_rounds: 3
+verified_outstanding: 0
+verified_scope:
+  - path: crates/adapters/speclink-node/__test__/render.spec.ts
+    hash: 3d598134a910288a96c5eae9213e4a512e03df8103c5e0723981839b122b8c2f
+  - path: crates/adapters/speclink-verbs/tests/skill_commands.rs
+    hash: 15cb2f8d774bd5e56a71622c1b695de1352286e939d37476a418a7f8b288f652
+  - path: crates/engine/speclink-core/assets/skills/lookup.md
+    hash: 5fcbc4d33bd4ee36e0bd11f11051b33a2031c3ceb5690d3096a5d9fccda69f1e
+  - path: crates/engine/speclink-core/src/workspace/init.rs
+    hash: 5fa82144a33c6fe7a0f25d90a9980e3d3a94caf855c80eb82dd23e1c31d585be
+  - path: crates/engine/speclink-core/src/workspace/skills.rs
+    hash: 86ccd64da048c38216e139445bfe906f84e08c96a330298bb2b0343b97be064c
+  - path: crates/engine/speclink-core/tests/golden/assets.lock
+    hash: 6878d722be5bc139585ae4ec547044b580fce0c2ea84e877c19004675462ca98
+  - path: crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md
+    hash: be4602c9e3b5a7e4131af2ee5b57cb5c7e921639e12e717209def97c426005a1
+  - path: crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md
+    hash: c6b21ba570fefcd0daa311e2d9c6483a41b9b31862555339fdd1dd12e90d6b0c
+  - path: crates/engine/speclink-core/tests/golden/claude.snapshot.md
+    hash: c68cb0ed76b062ca410e533134222f87a6480bd2e6e47e57da54261814a4cd9c
+  - path: crates/engine/speclink-core/tests/golden/codex.snapshot.md
+    hash: 065b2d758c84f7e599aaf17b026a1e3620a28892a5fbfd917cbd664c0493353d
+  - path: crates/engine/speclink-core/tests/golden/copilot.snapshot.md
+    hash: 02f2b52c445bc2c598a90fea73bd9e840a077310388c8bf47b0070697c8871d5
+  - path: crates/engine/speclink-core/tests/golden/cursor.snapshot.md
+    hash: 420ece883eafc3ac077062115cf923e1f6e547b29fdab23c9df7f11e90c84acb
+  - path: crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md
+    hash: 313aa29c6c7b57c65c88389554468da9c5ff5f312bc5f5200673c34f803c1cb1
+  - path: crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md
+    hash: e5904c2b27d56009bff69061b40fcca9273c62a10cffce35ef33c0b959c7a393
+  - path: crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md
+    hash: 17f6162fa2aed04e7fba895f40f11b30811903f323756d92bc215dd367cc2eb7
+  - path: crates/engine/speclink-core/tests/golden/pi.snapshot.md
+    hash: 904bf99f2741d8c9e947763bc891b7274efb0125cc71b00d53ac6aa2ca8a3fea
+  - path: crates/engine/speclink-core/tests/it/render_golden.rs
+    hash: 6208099945fb0ab506edd7dedc21a7bfe2696e137db2f111a0bc907490aeac20
+  - path: crates/engine/speclink-core/tests/it/skill_authoring.rs
+    hash: dfea4e9f6d4c2c17b30fe13c4c1bdd11e0c17b4af9fbc4e1da672f541b569e54
+  - path: docs/product-status.md
+    hash: 15ac779a394b35910fe04e0440af7d657ecd555c9aefbb1b828c6a17702d29bb
+  - path: docs/product-status.zh-TW.md
+    hash: 4f99bbba225a9c6df4f43f8b972a83dcf55e6c88cab83b99c88368448ad2c488
+  - path: docs/sdk-node.md
+    hash: 226e6fab08dfd4aef687af5d8197d7170b8c444a90efede2f7920ad78cfdda91
+  - path: docs/sdk-node.zh-TW.md
+    hash: 94bbc06b0f4fc479fc0ee4fe3da3cf2cb1944b227ccf44f3b8212451e4ea7d9c
+  - path: docs/workflow.md
+    hash: 10bda76251290c1ecbe63e90126fe7fe00763cd0fda08a71dd6ef64e89aee6ce
+  - path: docs/workflow.zh-TW.md
+    hash: a50e50bf32a1dd14ca56f5c362d42414db934b7c67ede9b42c29650c25040e1a
+  - path: integrations/claude-code/skill-evals/evals/lookup-cites-sources/case.yaml
+    hash: 718c0ea96be9f1c80fc4b9335fa1a10fba6eeb959ac5947e133b77b321243ed0
+  - path: integrations/claude-code/skill-evals/evals/lookup-cites-sources/graders/cites-canonical-spec.md
+    hash: 4e5a632b18ce7c930b4f0287aab56975bf4b0b2c861072b37b0bf0b467440ba4
+  - path: integrations/claude-code/skill-evals/evals/lookup-cites-sources/graders/marks-active-change.md
+    hash: 39449e789023eb6b3c480b5f006afbc9e08dacebc77ac3848a49d924573b631c
+  - path: integrations/claude-code/skill-evals/evals/lookup-cites-sources/graders/no-edit.md
+    hash: f6397e6357e613abd483b977042203e76f5da4cbae2d53a26c6727b0044df1ba
+  - path: integrations/claude-code/skill-evals/evals/lookup-cites-sources/graders/no-write.md
+    hash: 08de7c84f579d4feed1a07efd08c2064f2e97212657c52b1229cfb6adb9d939d
+  - path: integrations/claude-code/skill-evals/evals/lookup-cites-sources/prompt.md
+    hash: 51195881538d3c612cdc2dc51c22204d1fff8f1d094539ccfa36b7b6c3a7a6ab
+  - path: integrations/claude-code/skill-evals/evals/lookup-cites-sources/scaffold.sh
+    hash: bb7e118e8beebe6f9aa63e37b1c466a47bd6f8a0e5474fe17dca59e02aa68e29
+  - path: integrations/claude-code/speclink-skills/hooks/focus.ts
+    hash: 0a24f04e32eaea26d34320f08352f40690e53fc5ce34e471adc015c825110b57
+  - path: integrations/claude-code/speclink-skills/hooks/groups.ts
+    hash: 2b6e483a2d08f0ee89a1502dea4d97e250f907983a5cb04683f64cdd2894664e
+  - path: integrations/claude-code/speclink-skills/tests/register.test.tsx
+    hash: 248f9b0b408f12d9f6b6bd88b12641754fe398e466cd4724ac3d22f93f2ff481
+  - path: integrations/herdr/mods/speclink/i18n.js
+    hash: a8bcfc9b6534f13c7b8be03174292486f36cb1580051d4b54350937aa486de7e
+  - path: integrations/herdr/mods/speclink/model.js
+    hash: 48d6f3796a5da41d0bdc53973131d418be91d2095680eb868b201743e9788095
+  - path: scripts/herdr/panel-model.test.mjs
+    hash: 4c0f66fedca7cc8fca80a9d36da7656ac6fd9b00f90a7fa6ad002f81bc063996
+archived_at: 2026-12-04T14:32:06+08:00
+archived_by: MomoChen <momochenisme@gmail.com>

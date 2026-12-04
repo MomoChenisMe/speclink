@@ -8,7 +8,7 @@ Speclink 工作流程的去中心化路由契約：入口由各技能 descriptio
 
 ### Requirement: 入口路由由技能描述承載
 
-每個生成為 SKILL.md 的對外技能，其 registry description SHALL 為觸發情境句：先陳述「使用者處於什麼情境時用此技能」，再以一句話說明產出。全體對外技能 description 的觸發情境聯集 SHALL 涵蓋工作流程的所有入口情境：需求模糊要辯論（discuss）、未指定題目的改進掃描（improve）、規劃與提案（propose）、既有專案採用（baseline）、任務實作與恢復（apply）、平行實作（apply-with-worktree）、worktree 合回（worktree-merge）、閒置變更恢復前的漂移檢查（drift）、需求中途變更（ingest）、工藝品質檢查（review）、規格符合檢查（verify)、兩站合跑（quality）、封存（archive）、變更範圍提交（commit）、artifact 一致性檢查（analyze）、安全稽核（audit）、workflow 設定組建（config）、功能溯源（trace）、需要人類操作手冊或想被導覽如何操作系統（manual）。host 載入的技能清單即為唯一入口路由表，引擎 SHALL NOT 於其他載體重複維護入口路由。
+每個生成為 SKILL.md 的對外技能，其 registry description SHALL 為觸發情境句：先陳述「使用者處於什麼情境時用此技能」，再以一句話說明產出。全體對外技能 description 的觸發情境聯集 SHALL 涵蓋工作流程的所有入口情境：需求模糊要辯論（discuss）、未指定題目的改進掃描（improve）、規劃與提案（propose）、既有專案採用（baseline）、任務實作與恢復（apply）、平行實作（apply-with-worktree）、worktree 合回（worktree-merge）、閒置變更恢復前的漂移檢查（drift）、需求中途變更（ingest）、工藝品質檢查（review）、規格符合檢查（verify)、兩站合跑（quality）、封存（archive）、變更範圍提交（commit）、artifact 一致性檢查（analyze）、安全稽核（audit）、workflow 設定組建（config）、功能溯源（trace）、需要人類操作手冊或想被導覽如何操作系統（manual）、查詢規格對某件事怎麼寫或有沒有變更正在改它（lookup）。host 載入的技能清單即為唯一入口路由表，引擎 SHALL NOT 於其他載體重複維護入口路由。
 
 #### Scenario: 對外技能描述以觸發情境開場
 
@@ -18,18 +18,23 @@ Speclink 工作流程的去中心化路由契約：入口由各技能 descriptio
 #### Scenario: 觸發情境聯集涵蓋全部入口
 
 - **WHEN** 逐一檢視全部對外技能的 description
-- **THEN** 上列每個入口情境至少被一個技能的 description 涵蓋（含 manual 的手冊與導覽情境），無入口情境只存在於技能清單以外的載體
+- **THEN** 上列每個入口情境至少被一個技能的 description 涵蓋（含 manual 的手冊與導覽情境、lookup 的規格查詢情境），無入口情境只存在於技能清單以外的載體
+
+#### Scenario: 查詢規格的入口由 lookup 承載
+
+- **WHEN** 檢視生成的 .claude/skills/speclink-lookup/SKILL.md frontmatter 的 description
+- **THEN** 句子以 `Use when ` 開頭，先陳述觸發情境（有人問規格對某件事怎麼寫，或有沒有變更正在改它），再說明產出是附來源的回答；trace 與 manual 的 description 不含這個情境
 
 
 <!-- @trace
-source: manual-skill
-updated: 2026-09-02
+source: lookup-skill
+updated: 2026-12-04T14:32:06+08:00
 -->
 
 ---
 ### Requirement: 出口交棒由技能結尾承載
 
-流程鏈技能（propose、apply、apply-with-worktree、worktree-merge、drift、ingest、review、verify、quality、baseline、discuss、improve）的資產 SHALL 以下一步建議段收尾：依該次執行的結束狀態列出建議的後續技能，且 SHALL 明文為僅建議——SHALL NOT 自動呼叫任何後續技能。archive 為流程終點，其資產 SHALL 於結尾帶一條收尾提交提醒（建議提交封存產生的異動，僅提醒、SHALL NOT 代跑），SHALL 於工作區存在 speclink/manual/ 時另帶一條手冊過期檢查提醒（建議跑 manual 技能檢查手冊是否過期，僅提醒、SHALL NOT 代跑），並 SHALL 帶一條「下一個可開工」提示（以 plan 的 next 建議 apply 哪個 change、worktree 政策開啟時列第 1 波可並行名單；next 為 null 或 plan 失敗時不提；僅提醒、SHALL NOT 代跑）；工具技能（commit、analyze、audit、config、trace、manual）隨叫隨用，SHALL NOT 被要求帶固定出邊——唯 commit 的「先封存再一起提交」子流程既是封存入口，SHALL 帶與 archive 同一組封存前順序提示與封存後提醒（見 commit-skill 能力）。
+流程鏈技能（propose、apply、apply-with-worktree、worktree-merge、drift、ingest、review、verify、quality、baseline、discuss、improve）的資產 SHALL 以下一步建議段收尾：依該次執行的結束狀態列出建議的後續技能，且 SHALL 明文為僅建議——SHALL NOT 自動呼叫任何後續技能。archive 為流程終點，其資產 SHALL 於結尾帶一條收尾提交提醒（建議提交封存產生的異動，僅提醒、SHALL NOT 代跑），SHALL 於工作區存在 speclink/manual/ 時另帶一條手冊過期檢查提醒（建議跑 manual 技能檢查手冊是否過期，僅提醒、SHALL NOT 代跑），並 SHALL 帶一條「下一個可開工」提示（以 plan 的 next 建議 apply 哪個 change、worktree 政策開啟時列第 1 波可並行名單；next 為 null 或 plan 失敗時不提；僅提醒、SHALL NOT 代跑）；工具技能（commit、analyze、audit、config、trace、manual、lookup）隨叫隨用，SHALL NOT 被要求帶固定出邊——唯 commit 的「先封存再一起提交」子流程既是封存入口，SHALL 帶與 archive 同一組封存前順序提示與封存後提醒（見 commit-skill 能力）。
 
 #### Scenario: apply 完成時的交棒句
 
@@ -74,10 +79,15 @@ updated: 2026-09-02
 | commit（先封存子流程） | 封存並提交完 | 有 speclink/manual/ 時提醒可跑 manual；plan 的 next 非 null 時提「下一個可開工」（皆僅提醒） |
 | discuss | 已寫結論且值得開變更 | propose 的 --from-discussion 入口（promote 留給中途轉出） |
 
+#### Scenario: 工具技能 lookup 不帶固定出邊
+
+- **WHEN** 檢視渲染產出的 speclink-lookup 技能檔結尾段
+- **THEN** 結尾沒有「下一步必須執行某技能」的敘述；對 trace 與 manual 的轉介明文為建議，且不自動呼叫
+
 
 <!-- @trace
-source: spec-dir-path-rewrite
-updated: 2026-10-25T21:44:20+08:00
+source: lookup-skill
+updated: 2026-12-04T14:32:06+08:00
 -->
 
 ---

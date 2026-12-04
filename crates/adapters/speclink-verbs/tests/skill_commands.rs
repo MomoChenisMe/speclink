@@ -13,6 +13,15 @@ const SKILL: &str = "lookup";
 /// and the test would pass on nothing.
 const MIN_COMMANDS: usize = 6;
 
+/// The only verbs a read-only skill may run (spec lookup-skill「唯讀且不依賴其他技能」).
+const READ_VERBS: [&str; 5] = ["list", "show", "artifact cat", "discuss search", "discuss show"];
+
+fn lookup_commands() -> Vec<String> {
+    let body = speclink_core::skills::skill_body(SKILL)
+        .unwrap_or_else(|| panic!("skill {SKILL}: not in the skill registry"));
+    speclink_commands(body)
+}
+
 /// The `speclink …` texts of a skill body: inline code spans outside code
 /// blocks, and code-block lines, that start with `speclink `. Deduplicated,
 /// in order of first appearance.
@@ -73,9 +82,7 @@ fn refusal(command: &str) -> Option<String> {
 
 #[test]
 fn every_command_in_the_lookup_skill_parses_to_an_engine_command() {
-    let body = speclink_core::skills::skill_body(SKILL)
-        .unwrap_or_else(|| panic!("skill {SKILL}: not in the skill registry"));
-    let commands = speclink_commands(body);
+    let commands = lookup_commands();
     assert!(
         commands.len() >= MIN_COMMANDS,
         "skill {SKILL}: found {} speclink commands, expected at least {MIN_COMMANDS}: {commands:?}",
@@ -86,6 +93,17 @@ fn every_command_in_the_lookup_skill_parses_to_an_engine_command() {
         .filter_map(|c| refusal(c).map(|why| format!("skill {SKILL}: `{c}` — {why}")))
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn the_lookup_skill_runs_read_verbs_only() {
+    for command in lookup_commands() {
+        let verb_line = &command["speclink ".len()..];
+        assert!(
+            READ_VERBS.iter().any(|verb| verb_line == *verb || verb_line.starts_with(&format!("{verb} "))),
+            "skill {SKILL}: `{command}` is not a read verb"
+        );
+    }
 }
 
 #[test]
@@ -120,7 +138,8 @@ fn a_command_the_engine_does_not_know_is_refused() {
     let renamed = refusal("speclink list --canon --json").expect("an unknown flag is refused");
     assert!(renamed.contains("--canon"), "{renamed}");
     assert!(refusal("speclink list specs --json").is_some(), "an extra positional is refused");
-    // A verb that only the CLI runs is refused too.
-    assert!(refusal("speclink review prepare x").is_some(), "a CLI-only verb is refused");
+    // A verb that only the CLI runs parses, and is refused for that reason.
+    let cli_only = refusal("speclink review prepare x").expect("a CLI-only verb is refused");
+    assert!(cli_only.contains("runs only in the CLI"), "{cli_only}");
     assert_eq!(refusal("speclink list --specs --json"), None);
 }

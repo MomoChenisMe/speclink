@@ -3683,14 +3683,14 @@ Answer a question from the spec set — what the canonical specs say about a top
 
 2. **Match the question against names**
 
-   Pull 2-5 keywords from the question; when the question is not in English, add the English terms (capability names are English kebab-case). Run `speclink list --specs --json` and match the keywords against the canonical capability names, and against the change names and `deltaCapabilities` from step 1.
+   Pull 2-5 keywords from the question; when the question is not in English, add the English terms (capability names are English kebab-case). Run `speclink list --specs --json` and match the keywords against the canonical capability names, and against the change names and `deltaCapabilities` from step 1. A capability is a candidate when its name matches, or when it is in the `deltaCapabilities` of a change whose name matches.
 
    - At least one name matches → continue with step 3.
-   - No name matches → run `speclink list --specs --json --detail` and match the keywords against the purpose summary of each spec. Run it only in this case: it returns the summary of every spec.
+   - No name matches → run `speclink list --specs --json --detail` and match the keywords against the purpose summary of each spec; a spec whose summary matches is a candidate. Run it only in this case: it returns the summary of every spec.
 
 3. **Read the canonical specs**
 
-   Order the candidates: the names that match the most keywords first, ties in the order the command listed them. Read the first 3 with `speclink show <capability> --item-type spec` (naming the type keeps a same-named change from answering instead). Every other candidate goes into the answer by name, as not read.
+   Take the candidates that `speclink list --specs --json` listed. A candidate that it did not list is a capability that a change creates: it has no canonical spec yet, and step 4 reads its delta. Order the listed ones: the names that match the most keywords first, ties in the order the command listed them. Read the first 3 with `speclink show <capability> --item-type spec` (naming the type keeps a same-named change from answering instead). Every other canonical candidate goes into the answer by name, as not read.
 
    No canonical candidate → skip this step.
 
@@ -3716,9 +3716,10 @@ Answer a question from the spec set — what the canonical specs say about a top
    | discussion | decided, not written into a spec yet | the slug |
 
    - The canonical spec and a delta differ on the same point → give both: the rule now, and what it becomes when that change is archived.
+   - No canonical spec covers the topic, and a change in flight does → start the answer with one sentence that says no canonical spec covers it yet, then give what the change proposes as not in effect.
    - A statement you cannot source → leave it out. Do not fill a gap from code, from general knowledge or with a guess.
    - A `speclink` command failed → name the command and its error message, and say which part you did not check. Do not report that part as "not covered".
-   - Nothing answers the question → say that you found nothing, and list what you searched: how many canonical specs you matched, the changes in flight you looked at (or that there are none), and the keywords of the discussion search.
+   - Nothing answers the question → say that you found nothing, and list what you searched: how many canonical specs you compared the keywords against, the changes in flight you looked at (or that there are none), and the keywords of the discussion search.
    - Never say that the specs do not cover a topic, or that a document is not a canonical spec, before step 2 listed the canonical specs.
 
 **Output**
@@ -3735,7 +3736,7 @@ Answer a question from the spec set — what the canonical specs say about a top
 **Decided, not in a spec yet (discussions)**
 - <statement> — discussion `<slug>`
 
-**Searched**: <N> canonical specs · changes: <names, or none> · discussions: <keywords, or not searched>
+**Searched**: <N> canonical specs compared · changes: <names, or none> · discussions: <keywords, or not searched>
 **Not read**: <names past a limit, or none>
 ```
 

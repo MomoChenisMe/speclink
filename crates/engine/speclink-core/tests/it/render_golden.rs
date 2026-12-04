@@ -317,9 +317,7 @@ fn trace_skill_keeps_degradations_invisible_and_archaeology_in_format() {
 
 /// The numbered steps of a generated lookup skill: from `**Steps**` to `**Output**`.
 fn lookup_steps<'a>(rel: &str, content: &'a str) -> &'a str {
-    let start = content.find("**Steps**").unwrap_or_else(|| panic!("{rel}: no Steps section"));
-    let end = content.find("**Output**").unwrap_or_else(|| panic!("{rel}: no Output section"));
-    &content[start..end]
+    &content[position(rel, content, "**Steps**")..position(rel, content, "**Output**")]
 }
 
 /// Spec lookup-skill「查詢順序與讀取上限」: the six steps run in a fixed order,
@@ -338,20 +336,28 @@ fn lookup_skill_runs_the_steps_in_order_within_the_read_limits() {
             "`speclink discuss search <keyword>... --json`",
             "`speclink discuss show <slug>`",
         ] {
-            let at = content.find(step).unwrap_or_else(|| panic!("{rel}: missing step {step:?}"));
+            let at = position(&rel, &content, step);
             assert!(at > last, "{rel}: {step:?} is out of order");
             last = at;
         }
         for needle in [
+            // 名稱命中的變更，它要改的規格也是候選
+            "or when it is in the `deltaCapabilities` of a change whose name matches",
             // `--detail` 只在沒有名稱命中時執行
             "No name matches → run `speclink list --specs --json --detail`",
             "Run it only in this case",
-            // 三個讀取上限，超過的只列名稱
+            "a spec whose summary matches is a candidate",
+            // 只有正式規格的候選才用 show 讀；變更要新增的規格還沒有正式規格
+            "Take the candidates that `speclink list --specs --json` listed",
+            "it has no canonical spec yet, and step 4 reads its delta",
+            // 三個讀取上限，超過的只列名稱（討論只列 slug）
             "Read the first 3 with `speclink show <capability> --item-type spec`",
+            "Every other canonical candidate goes into the answer by name, as not read.",
             "Read at most 3 deltas",
+            "every other such change goes into the answer by name, as not read",
             "read at most 3 records",
+            "every other hit goes into the answer by its slug",
             "At most 3 specs, 3 deltas and 3 discussion records were read",
-            "as not read",
             // 變更在 worktree 裡時到那份副本讀
             "run the command from its `worktree.path`",
             // 規格已回答時不搜尋討論
@@ -376,11 +382,13 @@ fn lookup_skill_cites_a_source_class_and_reports_what_it_searched() {
             "A record without a Conclusion decides nothing: say that the topic is still under discussion.",
             // 兩者不同時都寫
             "give both: the rule now, and what it becomes when that change is archived",
+            // 只有進行中的變更提到時，先說正式規格還沒有涵蓋
+            "No canonical spec covers the topic, and a change in flight does → start the answer with one sentence that says no canonical spec covers it yet",
             "Do not fill a gap from code, from general knowledge or with a guess.",
             // 查不到時列出查過的範圍
             "list what you searched",
-            "how many canonical specs you matched",
-            "**Searched**:",
+            "how many canonical specs you compared the keywords against",
+            "**Searched**: <N> canonical specs compared",
             // 指令失敗時寫出指令與錯誤
             "name the command and its error message, and say which part you did not check",
             "Do not report that part as \"not covered\".",
@@ -393,8 +401,9 @@ fn lookup_skill_cites_a_source_class_and_reports_what_it_searched() {
 }
 
 /// Spec lookup-skill「唯讀且不依賴其他技能」: the Claude render is a read-only
-/// fork, the Codex render is not; the numbered steps use read verbs only, name no
-/// other skill and run no git.
+/// fork, the Codex render is not; the numbered steps name no other skill and run
+/// no git. The read-verbs-only half sits with the command extraction, in
+/// speclink-verbs/tests/skill_commands.rs.
 #[test]
 fn lookup_skill_is_read_only_and_names_no_skill_in_its_steps() {
     for (rel, content) in skill_for_both_tools("lookup-readonly", "lookup") {
@@ -407,14 +416,6 @@ fn lookup_skill_is_read_only_and_names_no_skill_in_its_steps() {
             assert!(!steps.contains(skill_reference), "{rel}: a numbered step names a skill ({skill_reference})");
         }
         assert!(!steps.contains("`git "), "{rel}: a numbered step runs git");
-        const READ_VERBS: [&str; 5] = ["list", "show", "artifact cat", "discuss search", "discuss show"];
-        for command in steps.split('`').skip(1).step_by(2).filter(|c| c.starts_with("speclink ")) {
-            let verb_line = &command["speclink ".len()..];
-            assert!(
-                READ_VERBS.iter().any(|verb| verb_line == *verb || verb_line.starts_with(&format!("{verb} "))),
-                "{rel}: `{command}` is not a read verb"
-            );
-        }
     }
 }
 

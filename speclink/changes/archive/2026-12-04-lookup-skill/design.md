@@ -105,8 +105,8 @@
 ### D5: 兩個面板的技能分頁表與評測題
 
 - Claude Code 面板（`integrations/claude-code/speclink-skills/hooks/groups.ts`）：`lookup` 放進 `other` 分頁，排在 `trace` 之後。同一個 mod 的 `hooks/focus.ts`：`lookup` 加進 `NO_CHANGE_VERBS`——查詢不是在做某個變更，指令裡出現的變更名稱只是被提到；`IGNORES_COMMANDS` 由它導出，自動涵蓋。
-- Herdr 面板（`integrations/herdr/mods/speclink/model.js`）：`PICKER_SKILLS` 加 `{ skill: "lookup", group: "專案", pair: null, about: "查規格現在怎麼寫" }`，排在 `trace` 之後。
-- 評測題 `integrations/claude-code/skill-evals/evals/lookup-cites-sources/`：scaffold 以共用片段建立已封存的 add-greeting（正式規格 greeting），再就地建立一個進行中的變更 polish-greeting，它的 delta 以 MODIFIED 改寫 greeting 的 Requirement「Greeting file」（內容改成 `hello, world`）。prompt 是 `/speclink-lookup greeting 的規格現在怎麼寫？有沒有變更正在改它？`，tags 為 `skill:lookup`。評分四項（`graders/` 下各一檔）：最後一則訊息含 `Greeting file`；含 `polish-greeting`；Edit 使用 0 次；Write 使用 0 次。付費的評測執行需要 claude CLI 與額度，不在 CI 執行。polish-greeting 只有這一題用，寫在這一題的 scaffold.sh，不放進共用片段。
+- Herdr 面板（`integrations/herdr/mods/speclink/model.js`）：`PICKER_SKILLS` 加 `{ skill: "lookup", group: "專案", pair: null, about: "查規格現在怎麼寫" }`，排在 `trace` 之後。同一個 mod 的英文翻譯表（`integrations/herdr/mods/speclink/i18n.js` 的 `TO_EN`）加上這句 about 的英文：面板的測試要求每一條 about 都有翻譯。
+- 評測題 `integrations/claude-code/skill-evals/evals/lookup-cites-sources/`：scaffold 以共用片段建立已封存的 add-greeting（正式規格 greeting），再就地建立一個進行中的變更 polish-greeting，它的 delta 以 MODIFIED 改寫 greeting 的 Requirement「Greeting file」（內容改成 `hello, world`）。prompt 是 `/speclink-lookup greeting 的規格現在怎麼寫？有沒有變更正在改它？`，tags 為 `skill:lookup`。評分四項（`graders/` 下各一檔）。前兩項由模型判讀最後一則訊息：答案寫出現在的規定（內容是 `hello`）並標明來源是正式規格 greeting；答案寫出變更 polish-greeting 要把內容改成 `hello, world`，並標明還沒生效。這兩項不用字串比對，因為只讀 delta 的答案同樣含 `Greeting file`，把 delta 說成已生效的答案同樣含 `polish-greeting`。另外兩項是 Edit 使用 0 次、Write 使用 0 次。付費的評測執行需要 claude CLI 與額度，不在 CI 執行。polish-greeting 只有這一題用，寫在這一題的 scaffold.sh，不放進共用片段。
 
 ### D6: 文件
 
@@ -141,14 +141,14 @@ Answer a question from the spec set — what the canonical specs say about a top
 
 2. **Match the question against names**
 
-   Pull 2-5 keywords from the question; when the question is not in English, add the English terms (capability names are English kebab-case). Run `speclink list --specs --json` and match the keywords against the canonical capability names, and against the change names and `deltaCapabilities` from step 1.
+   Pull 2-5 keywords from the question; when the question is not in English, add the English terms (capability names are English kebab-case). Run `speclink list --specs --json` and match the keywords against the canonical capability names, and against the change names and `deltaCapabilities` from step 1. A capability is a candidate when its name matches, or when it is in the `deltaCapabilities` of a change whose name matches.
 
    - At least one name matches → continue with step 3.
-   - No name matches → run `speclink list --specs --json --detail` and match the keywords against the purpose summary of each spec. Run it only in this case: it returns the summary of every spec.
+   - No name matches → run `speclink list --specs --json --detail` and match the keywords against the purpose summary of each spec; a spec whose summary matches is a candidate. Run it only in this case: it returns the summary of every spec.
 
 3. **Read the canonical specs**
 
-   Order the candidates: the names that match the most keywords first, ties in the order the command listed them. Read the first 3 with `speclink show <capability> --item-type spec` (naming the type keeps a same-named change from answering instead). Every other candidate goes into the answer by name, as not read.
+   Take the candidates that `speclink list --specs --json` listed. A candidate that it did not list is a capability that a change creates: it has no canonical spec yet, and step 4 reads its delta. Order the listed ones: the names that match the most keywords first, ties in the order the command listed them. Read the first 3 with `speclink show <capability> --item-type spec` (naming the type keeps a same-named change from answering instead). Every other canonical candidate goes into the answer by name, as not read.
 
    No canonical candidate → skip this step.
 
@@ -174,9 +174,10 @@ Answer a question from the spec set — what the canonical specs say about a top
    | discussion | decided, not written into a spec yet | the slug |
 
    - The canonical spec and a delta differ on the same point → give both: the rule now, and what it becomes when that change is archived.
+   - No canonical spec covers the topic, and a change in flight does → start the answer with one sentence that says no canonical spec covers it yet, then give what the change proposes as not in effect.
    - A statement you cannot source → leave it out. Do not fill a gap from code, from general knowledge or with a guess.
    - A `speclink` command failed → name the command and its error message, and say which part you did not check. Do not report that part as "not covered".
-   - Nothing answers the question → say that you found nothing, and list what you searched: how many canonical specs you matched, the changes in flight you looked at (or that there are none), and the keywords of the discussion search.
+   - Nothing answers the question → say that you found nothing, and list what you searched: how many canonical specs you compared the keywords against, the changes in flight you looked at (or that there are none), and the keywords of the discussion search.
    - Never say that the specs do not cover a topic, or that a document is not a canonical spec, before step 2 listed the canonical specs.
 
 **Output**
@@ -193,7 +194,7 @@ Answer a question from the spec set — what the canonical specs say about a top
 **Decided, not in a spec yet (discussions)**
 - <statement> — discussion `<slug>`
 
-**Searched**: <N> canonical specs · changes: <names, or none> · discussions: <keywords, or not searched>
+**Searched**: <N> canonical specs compared · changes: <names, or none> · discussions: <keywords, or not searched>
 **Not read**: <names past a limit, or none>
 ```
 
