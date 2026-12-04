@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.23.0",
+    "date": "2026-12-04",
+    "sections": [
+      {
+        "kind": "features",
+        "items": [
+          {
+            "en": "The workflow config has a new `conversation` setting: `plain`, the default, or `technical`. With `plain`, the skills talk to you in everyday words and leave out function names and file paths, but the records that they write still give the exact files and functions. `speclink workflow-config conversation` prints the value in effect, and the `SPECLINK_CONVERSATION` environment variable overrides the file. Breaking change: after `speclink update`, a project without this setting gets plain wording. To keep the old wording, run `speclink workflow-config set conversation technical`.",
+            "zh-TW": "工作流設定新增對話用語 `conversation`：`plain`（白話，預設）或 `technical`（技術）。白話時技能跟你說話不講函式名與檔案路徑，寫進記錄的內容仍寫出精確的檔案與函式；`speclink workflow-config conversation` 印出目前生效的值，環境變數 `SPECLINK_CONVERSATION` 可以蓋過設定檔。不相容改動：沒有設定這一項的專案，執行 `speclink update` 之後技能改用白話；要維持原本的講法，執行 `speclink workflow-config set conversation technical`。"
+          },
+          {
+            "en": "In Speclink Desktop, the output policy card in the project settings now has a row for the conversation wording, so you can switch between plain and technical without the CLI. When you remove a setting, from Desktop or with the CLI, Speclink no longer leaves an empty line in `config.yaml`. A save no longer changes rows that you did not change, and a save to a remote project keeps its worktree value.",
+            "zh-TW": "Speclink Desktop 專案設定頁的產出政策卡多了「對話用語」列，不用 CLI 就能切換白話或技術；從 Desktop 或用 CLI 移除一項設定時，`config.yaml` 不再留下多出來的空行；存檔不會再改到你沒有改的列，遠端專案存檔也保留原本的 worktree 值。"
+          },
+          {
+            "en": "The discuss, propose, ingest, and archive skills now use everyday words in their examples, so the examples do not pull plain wording back to technical terms. The final summary of propose and ingest now also gives the behaviors that change, what the change does not do, the questions that are still open, and the tasks that you must do by hand. The archive summary lists the behaviors that are now in the specs. At its four questions, the archive skill tells you what each option does and marks one option as recommended.",
+            "zh-TW": "discuss、propose、ingest、archive 四個技能的對話範例改成白話，範例不會再把白話拉回技術用語；propose 與 ingest 的收尾摘要多報四項：會改變的行為、不做什麼、還沒決定的問題，以及要你親手做的事；archive 的摘要列出從現在起成為正式規格的行為，四處詢問時也說明每個選項的後果，並標出建議的選項。"
+          },
+          {
+            "en": "The new `speclink-lookup` skill answers what the specs say about a topic, and whether an active change is about to change it. It reads the specs, the active changes, and the discussions, and it gives the source of each statement. It only reads. When it finds nothing, it tells you what it checked.",
+            "zh-TW": "新增 `speclink-lookup` 技能：回答規格對某件事怎麼寫、有沒有變更正在改它；它讀正式規格、進行中的變更與討論記錄，每一句都標出來源，只讀不寫，查不到時也說明查過哪些範圍。"
+          },
+          {
+            "en": "Speclink Desktop now shows the text of each requirement one sentence per line. The labels Must, Must not, and Note mark the sentences in place of SHALL and MUST, and the scenarios start collapsed, so a long requirement is easier to scan.",
+            "zh-TW": "Speclink Desktop 的需求文改成一句一列，以「必須」「不可」「說明」標籤取代 SHALL、MUST 等關鍵字，情境預設收起，長的需求也容易掃讀。"
+          },
+          {
+            "en": "The specs instructions now give the Agent four ways to keep a requirement easy to read: one behavior per requirement, a short first sentence, lists for conditions and tables for values, and no history in the requirement. The baseline skill follows the first three when it writes the first specs. These are guidance, not checks, so validate and archive give the same result.",
+            "zh-TW": "規格的撰寫指示多了四條寫法，讓需求容易讀：一條需求只講一件事、第一句用短句講行為、條件用清單列且對照用表格、歷史不寫進需求；baseline 技能寫初始規格時照前三條。這些只是指引，不是檢查，validate 與 archive 的結果不變。"
+          },
+          {
+            "en": "In the Node SDK, the Agent tool description now lists the optional flags of each verb, so the model does not have to guess them. A help request such as `['show', '--help']` now gives `{ output }` with the help text and does not reject. Breaking change: code that read the help text from the `invalid_argv` error must read `output` now.",
+            "zh-TW": "Node SDK 的 Agent 工具說明會列出每個動詞可用的旗標，模型不必再用猜的；`['show', '--help']` 這類說明請求改為回傳 `{ output }`，內容是說明文字，不再以錯誤拒絕。不相容改動：原本從 `invalid_argv` 錯誤讀說明文字的程式碼，要改讀 `output`。"
+          },
+          {
+            "en": "The Herdr dock now works with the new sidebar of Herdr 0.1.19. The stage badges and the Speclink details of the Agents list are in one sidebar again, and the Agents list shows the same progress as the panel.",
+            "zh-TW": "Herdr 停靠改接 Herdr 0.1.19 新外觀的側欄：工作區的階段徽章與 Agents 清單的 Speclink 資訊回到同一個側欄，Agents 清單的進度也跟面板一致。"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.22.0",
     "date": "2026-12-01",
     "sections": [

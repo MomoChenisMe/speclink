@@ -1,6 +1,19 @@
 # Changelog
 **English** · [繁體中文](CHANGELOG.zh-TW.md)
 
+## 0.23.0 (2026-12-04)
+
+### New features
+
+- The workflow config has a new `conversation` setting: `plain`, the default, or `technical`. With `plain`, the skills talk to you in everyday words and leave out function names and file paths, but the records that they write still give the exact files and functions. `speclink workflow-config conversation` prints the value in effect, and the `SPECLINK_CONVERSATION` environment variable overrides the file. Breaking change: after `speclink update`, a project without this setting gets plain wording. To keep the old wording, run `speclink workflow-config set conversation technical`.
+- In Speclink Desktop, the output policy card in the project settings now has a row for the conversation wording, so you can switch between plain and technical without the CLI. When you remove a setting, from Desktop or with the CLI, Speclink no longer leaves an empty line in `config.yaml`. A save no longer changes rows that you did not change, and a save to a remote project keeps its worktree value.
+- The discuss, propose, ingest, and archive skills now use everyday words in their examples, so the examples do not pull plain wording back to technical terms. The final summary of propose and ingest now also gives the behaviors that change, what the change does not do, the questions that are still open, and the tasks that you must do by hand. The archive summary lists the behaviors that are now in the specs. At its four questions, the archive skill tells you what each option does and marks one option as recommended.
+- The new `speclink-lookup` skill answers what the specs say about a topic, and whether an active change is about to change it. It reads the specs, the active changes, and the discussions, and it gives the source of each statement. It only reads. When it finds nothing, it tells you what it checked.
+- Speclink Desktop now shows the text of each requirement one sentence per line. The labels Must, Must not, and Note mark the sentences in place of SHALL and MUST, and the scenarios start collapsed, so a long requirement is easier to scan.
+- The specs instructions now give the Agent four ways to keep a requirement easy to read: one behavior per requirement, a short first sentence, lists for conditions and tables for values, and no history in the requirement. The baseline skill follows the first three when it writes the first specs. These are guidance, not checks, so validate and archive give the same result.
+- In the Node SDK, the Agent tool description now lists the optional flags of each verb, so the model does not have to guess them. A help request such as `['show', '--help']` now gives `{ output }` with the help text and does not reject. Breaking change: code that read the help text from the `invalid_argv` error must read `output` now.
+- The Herdr dock now works with the new sidebar of Herdr 0.1.19. The stage badges and the Speclink details of the Agents list are in one sidebar again, and the Agents list shows the same progress as the panel.
+
 ## 0.22.0 (2026-12-01)
 
 ### New features

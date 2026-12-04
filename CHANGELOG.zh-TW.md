@@ -1,6 +1,19 @@
 # 更新日誌
 [English](CHANGELOG.md) · **繁體中文**
 
+## 0.23.0（2026-12-04）
+
+### 新功能
+
+- 工作流設定新增對話用語 `conversation`：`plain`（白話，預設）或 `technical`（技術）。白話時技能跟你說話不講函式名與檔案路徑，寫進記錄的內容仍寫出精確的檔案與函式；`speclink workflow-config conversation` 印出目前生效的值，環境變數 `SPECLINK_CONVERSATION` 可以蓋過設定檔。不相容改動：沒有設定這一項的專案，執行 `speclink update` 之後技能改用白話；要維持原本的講法，執行 `speclink workflow-config set conversation technical`。
+- Speclink Desktop 專案設定頁的產出政策卡多了「對話用語」列，不用 CLI 就能切換白話或技術；從 Desktop 或用 CLI 移除一項設定時，`config.yaml` 不再留下多出來的空行；存檔不會再改到你沒有改的列，遠端專案存檔也保留原本的 worktree 值。
+- discuss、propose、ingest、archive 四個技能的對話範例改成白話，範例不會再把白話拉回技術用語；propose 與 ingest 的收尾摘要多報四項：會改變的行為、不做什麼、還沒決定的問題，以及要你親手做的事；archive 的摘要列出從現在起成為正式規格的行為，四處詢問時也說明每個選項的後果，並標出建議的選項。
+- 新增 `speclink-lookup` 技能：回答規格對某件事怎麼寫、有沒有變更正在改它；它讀正式規格、進行中的變更與討論記錄，每一句都標出來源，只讀不寫，查不到時也說明查過哪些範圍。
+- Speclink Desktop 的需求文改成一句一列，以「必須」「不可」「說明」標籤取代 SHALL、MUST 等關鍵字，情境預設收起，長的需求也容易掃讀。
+- 規格的撰寫指示多了四條寫法，讓需求容易讀：一條需求只講一件事、第一句用短句講行為、條件用清單列且對照用表格、歷史不寫進需求；baseline 技能寫初始規格時照前三條。這些只是指引，不是檢查，validate 與 archive 的結果不變。
+- Node SDK 的 Agent 工具說明會列出每個動詞可用的旗標，模型不必再用猜的；`['show', '--help']` 這類說明請求改為回傳 `{ output }`，內容是說明文字，不再以錯誤拒絕。不相容改動：原本從 `invalid_argv` 錯誤讀說明文字的程式碼，要改讀 `output`。
+- Herdr 停靠改接 Herdr 0.1.19 新外觀的側欄：工作區的階段徽章與 Agents 清單的 Speclink 資訊回到同一個側欄，Agents 清單的進度也跟面板一致。
+
 ## 0.22.0（2026-12-01）
 
 ### 新功能
