@@ -4,7 +4,7 @@ section: 開始使用
 order: 30
 keywords: [init, update, 工作區, 技能檔, 指令檔, 過期, 降級, skills_dir, init --force, Copilot, Pi, Cursor, OpenSpec, 匯入, 遠端專案, Server 提供的技能, 技能版本提醒, symlink]
 sources: [workspace-tools, skill-routing, "spec-dir-migration#init 匯入 OpenSpec 專案", "spec-dir-migration#update 自動遷移舊佈局", "user-documentation#Getting Started 僅使用已驗證入口", "user-documentation#遠端專案的登入與技能來源有說明"]
-generated: 2026-11-19T16:40:41+08:00
+generated: 2026-12-04T14:51:43+08:00
 ---
 
 # 建立工作區與指令檔

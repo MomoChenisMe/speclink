@@ -4,7 +4,7 @@ section: SDD 工作流
 order: 90
 keywords: [baseline, 基準, 盤點, 既有專案, 採用, capability map, rules.specs, onboard, 遠端專案, 不支援, 寫法]
 sources: [baseline-skill, "skill-routing#出口交棒由技能結尾承載", "skill-routing#去中心化路由不留集中總表", "user-documentation#工作流正典逐站列出技能與完成判準"]
-generated: 2026-12-04T09:19:15+08:00
+generated: 2026-12-04T14:51:43+08:00
 ---
 
 # 基準盤點：既有專案採用 Speclink

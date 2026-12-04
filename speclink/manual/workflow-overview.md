@@ -4,7 +4,7 @@ section: 開始使用
 order: 50
 keywords: [工作流, 技能, 交棒, 下一步, SDD, 站別, baseline, 手冊, 蓋章, CI, rebase, Pi, Cursor]
 sources: [skill-routing, "user-documentation#完整工作流指南說明用途與使用時機", "user-documentation#Getting Started 僅使用已驗證入口", "user-documentation#工作流正典逐站列出技能與完成判準", "user-documentation#品質關卡蓋章效果與非成員錯誤碼的文件揭露", "user-documentation#workflow 文件載明蓋章前的預防規矩", "change-plan#apply 技能以 plan 挑選與守門", "workspace-tools#Copilot 渲染目標", "workspace-tools#Pi 渲染目標", "workspace-tools#Cursor 渲染目標"]
-generated: 2026-11-19T16:40:41+08:00
+generated: 2026-12-04T14:51:43+08:00
 ---
 
 # 工作流總覽：站別與交棒
@@ -44,12 +44,13 @@ Speclink 的工作流由一組 AI 技能串起來。每個技能就是一站：�
 | 組建工作流設定 | `/speclink-config` |
 | 功能溯源 | `/speclink-trace` |
 | 需要一份人類操作手冊、或想被導覽怎麼操作系統 | `/speclink-manual` |
+| 查規格對某件事怎麼寫、或有沒有變更正在改它 | `/speclink-lookup` |
 
 這些站分三類：
 
 - 必經的生命週期階段：propose → apply → archive。
 - 條件式階段：discuss、improve、baseline、drift、ingest、review、verify、quality、worktree 流程。看情況才走。
-- 工具技能：commit、analyze、audit、config、trace、manual。隨叫隨用，沒有固定的下一站。audit 是安全檢查，commit 是限定某個變更檔案的 Git 工具；兩者都不是每個變更必經的步驟。唯一的例外是 commit 的「先封存再一起提交」子流程：它本身就是封存入口，所以帶著與 archive 相同的封存前順序提示與封存後提醒。
+- 工具技能：commit、analyze、audit、config、trace、manual、lookup。隨叫隨用，沒有固定的下一站。audit 是安全檢查，commit 是限定某個變更檔案的 Git 工具；兩者都不是每個變更必經的步驟。唯一的例外是 commit 的「先封存再一起提交」子流程：它本身就是封存入口，所以帶著與 archive 相同的封存前順序提示與封存後提醒。
 
 > [!NOTE]
 > apply、drift、analyze、audit 這四個技能的內文行為沒有各自的規格，本手冊只寫路由層面的資訊。apply 挑選變更的第一步（先看 plan 的順序與阻擋），以及 ingest 的參數解讀與收尾的依賴判定，各自有規格，寫在[執行順序：plan 與依賴](plan.md)、[實作：完成任務](apply.md)與[續作與需求變更](drift-ingest.md)。其他技能各有一頁。
@@ -63,6 +64,7 @@ Speclink 的工作流由一組 AI 技能串起來。每個技能就是一站：�
 - 要恢復一個閒置的變更：先 `/speclink-drift`，再回 apply。
 - 實作途中收到會改產物的新需求：走 `/speclink-ingest`。
 - 想先讀一份操作手冊、或被導覽一遍：`/speclink-manual`，見[操作手冊：生成與導覽](manual.md)。
+- 想知道規格對某件事怎麼寫、或有沒有變更正在改它：`/speclink-lookup`，見[查規格：規格現在怎麼寫](lookup.md)。
 
 ## 交棒邊表
 
@@ -123,8 +125,9 @@ review 與 verify 蓋章時，會在同一個寫入裡寫下章欄位並刪除�
 9. [提交單一變更的檔案](commit.md)
 10. [平行實作與合回：worktree](worktree.md)
 11. [溯源：一個功能怎麼來的](trace.md)
-12. [工作流政策與設定](policy-config.md)
-13. [產出流程 schema 管理](schemas.md)
-14. [操作手冊：生成與導覽](manual.md)
+12. [查規格：規格現在怎麼寫](lookup.md)
+13. [工作流政策與設定](policy-config.md)
+14. [產出流程 schema 管理](schemas.md)
+15. [操作手冊：生成與導覽](manual.md)
 
 **出處**：`skill-routing`、`user-documentation`、`change-plan`、`workspace-tools`

@@ -4,7 +4,7 @@ section: SDD 工作流
 order: 130
 keywords: [drift, ingest, 漂移, 閒置, 需求變更, 過期, validate, no-spec-change, change schema, 收尾摘要]
 sources: [drift-computation, archive-merge, "skill-routing#出口交棒由技能結尾承載", "user-documentation#完整工作流指南說明用途與使用時機", "user-documentation#討論結論後的轉出與併入分流完整", ingest-skill]
-generated: 2026-12-04T09:19:15+08:00
+generated: 2026-12-04T14:51:43+08:00
 ---
 
 # 續作與需求變更：drift 與 ingest
