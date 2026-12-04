@@ -1,0 +1,64 @@
+schema: spec-driven
+created: 2026-12-04T12:04:42+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: embedded-agent-spec-lookup
+started_at: 2026-12-04T12:28:33+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/agent-tool-flags-and-help
+ready_at: 2026-12-04T12:42:24+08:00
+landed_commit: 7402f47892081e2d83f54425c5683ce7c8f7793e
+landed_at: 2026-12-04T12:58:00+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+reviewed_at: 2026-12-04T13:32:34+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_with: claude
+reviewed_tasks_total: 11
+reviewed_rounds: 3
+reviewed_outstanding: 0
+reviewed_scope:
+  - path: crates/adapters/speclink-node/__test__/agent-tool.spec.ts
+    hash: 7b5c89735f8d1adb9e8e6140a724e47c47160122112ee862d40b047979149c99
+  - path: crates/adapters/speclink-node/__test__/dispatch-contract.spec.ts
+    hash: 96ba26901e5a972ff822855ba5e044224fc297283d5d7e7b7b027af805deaa5d
+  - path: crates/adapters/speclink-node/__test__/host.spec.ts
+    hash: a3a63cc29da34e2524c62bd3db5c0de2b3d191d2d56f89fb54784de15df64d3f
+  - path: crates/adapters/speclink-node/index.d.ts
+    hash: b2fd6bfcbef444f458e548263519c1db3098c923037d61accbde13d104437864
+  - path: crates/adapters/speclink-node/src/host.rs
+    hash: 39136be72d34900d4c4b261229eda8b567df2239824022a3829451a893090412
+  - path: crates/adapters/speclink-node/src/lib.rs
+    hash: f0fb960bf1b4f0c6d25e90831ba9a4ee424f8e14793c7663e62fe7a129762ca4
+  - path: crates/adapters/speclink-verbs/src/tool.rs
+    hash: 5e68c5707457df5f07dd9c5bc4459086819bba4da926a1bf6da847a4d77b8f1f
+  - path: docs/sdk-node.md
+    hash: 4e170ce2e4cb51bb105fe06c880bb9d1518ca931b58fba28bf130b15c9b17a9b
+  - path: docs/sdk-node.zh-TW.md
+    hash: 6f9f2dab293c740dfa5ca1bc341d01979391838af45068f28a8fa4efb819eec5
+verified_at: 2026-12-04T13:32:34+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_with: claude
+verified_tasks_total: 11
+verified_rounds: 3
+verified_outstanding: 0
+verified_scope:
+  - path: crates/adapters/speclink-node/__test__/agent-tool.spec.ts
+    hash: 7b5c89735f8d1adb9e8e6140a724e47c47160122112ee862d40b047979149c99
+  - path: crates/adapters/speclink-node/__test__/dispatch-contract.spec.ts
+    hash: 96ba26901e5a972ff822855ba5e044224fc297283d5d7e7b7b027af805deaa5d
+  - path: crates/adapters/speclink-node/__test__/host.spec.ts
+    hash: a3a63cc29da34e2524c62bd3db5c0de2b3d191d2d56f89fb54784de15df64d3f
+  - path: crates/adapters/speclink-node/index.d.ts
+    hash: b2fd6bfcbef444f458e548263519c1db3098c923037d61accbde13d104437864
+  - path: crates/adapters/speclink-node/src/host.rs
+    hash: 39136be72d34900d4c4b261229eda8b567df2239824022a3829451a893090412
+  - path: crates/adapters/speclink-node/src/lib.rs
+    hash: f0fb960bf1b4f0c6d25e90831ba9a4ee424f8e14793c7663e62fe7a129762ca4
+  - path: crates/adapters/speclink-verbs/src/tool.rs
+    hash: 5e68c5707457df5f07dd9c5bc4459086819bba4da926a1bf6da847a4d77b8f1f
+  - path: docs/sdk-node.md
+    hash: 4e170ce2e4cb51bb105fe06c880bb9d1518ca931b58fba28bf130b15c9b17a9b
+  - path: docs/sdk-node.zh-TW.md
+    hash: 6f9f2dab293c740dfa5ca1bc341d01979391838af45068f28a8fa4efb819eec5
+archived_at: 2026-12-04T13:35:28+08:00
+archived_by: MomoChen <momochenisme@gmail.com>

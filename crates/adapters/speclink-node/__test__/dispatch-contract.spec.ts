@@ -154,13 +154,8 @@ describe('fs form honors an explicit spec_dir in .speclink.yaml', () => {
 describe('dispatch argv goes through the parsing the CLI uses', () => {
   /** Run the CLI in `cwd`; return its exit code, stdout and stderr. */
   function cli(cwd: string, args: string[]): { code: number; stdout: string; stderr: string } {
-    try {
-      const stdout = execFileSync(cliBin, args, { cwd, encoding: 'utf8', stdio: 'pipe' })
-      return { code: 0, stdout, stderr: '' }
-    } catch (e) {
-      const err = e as { status?: number; stdout?: string; stderr?: string }
-      return { code: err.status ?? -1, stdout: err.stdout ?? '', stderr: err.stderr ?? '' }
-    }
+    const run = spawnSync(cliBin, args, { cwd, encoding: 'utf8' })
+    return { code: run.status ?? -1, stdout: run.stdout, stderr: run.stderr }
   }
 
   it('an unknown flag rejects with invalid_argv and the CLI error text', async () => {
@@ -216,6 +211,18 @@ describe('dispatch argv goes through the parsing the CLI uses', () => {
     expect(result.output).not.toContain('\u001b')
   })
 
+  // spec node-sdk「CLI 的 --help 不變」「CLI 的 usage 行不變」：說明照舊印到 stdout、
+  // exit code 0、stderr 是空的，usage 行照舊寫 [OPTIONS]。
+  it('the CLI still prints its help to stdout, with [OPTIONS] in the usage line', () => {
+    const root = makeFsFixture()
+    const show = cli(root, ['show', '--help'])
+    expect(show).toMatchObject({ code: 0, stderr: '' })
+    expect(show.stdout.startsWith('Show change or spec content')).toBe(true)
+    const list = cli(root, ['list', '--help'])
+    expect(list).toMatchObject({ code: 0, stderr: '' })
+    expect(list.stdout).toContain('Usage: speclink list [OPTIONS]\n')
+  })
+
   // spec node-sdk「要求說明文字的幾種寫法」，Example「寫法與結果」逐列。
   it('answers each way of asking for help as the spec example table says', async () => {
     const root = makeFsFixture()
@@ -243,6 +250,11 @@ describe('dispatch argv goes through the parsing the CLI uses', () => {
     expect(top).toMatch(/^ {2}list\s/m)
     expect(top).toMatch(/^ {2}discuss\s/m)
     expect(top).not.toMatch(/^ {2}init\s/m)
+
+    // The other ways the requirement names, which the table has no row for.
+    expect(await output(['-h'])).toBe(top)
+    expect(await output(['help'])).toBe(top)
+    expect(await likeCli(['discuss', 'help', 'show'])).toContain('Usage: speclink discuss show')
 
     expect(await engine.dispatch(['show', '--help', '--json'])).toEqual(await engine.dispatch(['show', '--help']))
 

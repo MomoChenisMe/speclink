@@ -299,10 +299,7 @@ fn run_dispatch(
     argv: &[String],
     stdin: Option<&str>,
 ) -> DispatchResult {
-    let parsed = match parse_verb(argv)? {
-        Parsed::Verb(parsed) => parsed,
-        Parsed::Help(text) => return Ok(help_value(text)),
-    };
+    let parsed = verb_or_return_help!(argv);
     let cmd = command_of(&parsed, stdin)?;
     run_verb(workspace, actor, rewrite_lock, &parsed, cmd)
 }
@@ -331,6 +328,18 @@ pub(crate) fn parse_verb(argv: &[String]) -> std::result::Result<Parsed, Dispatc
 pub(crate) fn help_value(text: String) -> serde_json::Value {
     serde_json::json!({ "output": text })
 }
+
+/// The verb of a door's argv. A help request ends the door's function here
+/// with its text as the result; a usage error ends it with `invalid_argv`.
+macro_rules! verb_or_return_help {
+    ($argv:expr) => {
+        match $crate::parse_verb($argv)? {
+            $crate::Parsed::Verb(parsed) => parsed,
+            $crate::Parsed::Help(text) => return Ok($crate::help_value(text)),
+        }
+    };
+}
+pub(crate) use verb_or_return_help;
 
 /// The engine command of a parsed verb, under the stdin rules every door
 /// shares. A verb with no engine command is refused with `invalid_argv`.

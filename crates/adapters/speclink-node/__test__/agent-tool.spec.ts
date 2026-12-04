@@ -41,11 +41,37 @@ function bracketedFlags(usage: string): string[] {
 }
 
 /**
- * The usage with a value for each required argument, the optional ones left
- * out. Required options go last: an option that takes several values
- * (`--on <OTHER>...`) would take the positionals after it.
+ * The first of the fixed values of each argument that has them, from the `-h`
+ * text of a verb: by `<MODE>` for a positional, by `--sort` for a flag.
  */
-function minimalArgv(usage: string): string[] {
+function firstChoices(help: string): Map<string, string> {
+  const out = new Map<string, string>()
+  let name: string | undefined
+  for (const line of help.split('\n')) {
+    // An argument's own line; a line that goes on with its description keeps the name.
+    name = line.match(/^ {2,6}(?:-\w, )?(--[\w-]+|<[^>]+>)/)?.[1] ?? name
+    const first = line.match(/\[possible values: ([^,\]]+)/)?.[1]
+    if (name && first) out.set(name, first)
+  }
+  return out
+}
+
+/**
+ * A value for the argument `name` (`<MODE>` or `--sort`) whose value the usage
+ * writes as `valueName`: what `choices` gives for it (see `firstChoices`), a
+ * pair for a `<KEY=VALUE>`, else `demo`. The description's own placeholder
+ * (`push_placeholder` in tool.rs) follows the same rule.
+ */
+function placeholder(name: string, valueName: string, choices: Map<string, string>): string {
+  return choices.get(name) ?? (valueName.includes('=') ? 'demo=demo' : 'demo')
+}
+
+/**
+ * The usage with a value for each required argument (see `placeholder`), the
+ * optional ones left out. Required options go last: an option that takes
+ * several values (`--on <OTHER>...`) would take the positionals after it.
+ */
+function minimalArgv(usage: string, choices = new Map<string, string>()): string[] {
   // A required group `<--before <OTHER>|--after <OTHER>>` takes its first choice.
   const tokens = requiredPart(usage)
     .replace(/<(--[\w-]+ <[A-Z_]+>)(?:\|--[\w-]+ <[A-Z_]+>)+>/g, '$1')
@@ -56,11 +82,11 @@ function minimalArgv(usage: string): string[] {
     if (token.startsWith('--')) {
       options.push(token)
       if (tokens[i + 1]?.startsWith('<')) {
-        options.push('demo')
+        options.push(placeholder(token, tokens[i + 1], choices))
         i++
       }
     } else if (token.startsWith('<')) {
-      positionals.push('demo')
+      positionals.push(placeholder(token, token, choices))
     } else {
       verb.push(token)
     }
@@ -84,11 +110,11 @@ describe('agentTool', () => {
 
   // node-sdk「說明指出 --help 的結果在 output」
   it('says the help text of a verb comes back as the output of the result', () => {
-    const [usage] = agentTool.description.split('\nVerbs:\n')
-    expect(usage).toContain(
+    const [intro] = agentTool.description.split('\nVerbs:\n')
+    expect(intro).toContain(
       'Add --help to a verb to get what each argument does; the help text comes back as the "output" of the result.',
     )
-    expect(usage).not.toContain('comes back as the error message')
+    expect(intro).not.toContain('comes back as the error message')
   })
 
   // node-sdk「Agent 工具的說明指出 path 是儲存的鍵」
@@ -177,15 +203,25 @@ describe('the verb list names each verb flags', () => {
     const host = createHost({ store: memoryPort().store })
     let tried = 0
     for (const usage of verbLines()) {
+      // An argument with a fixed set of values refuses `demo` before the
+      // conversion, and the CLI-only check would not reach the flag: each
+      // such argument gets the first value its help names.
+      const asked = [...words(usage).split(' '), '-h']
+      const help = await host.dispatch({ identity: ALICE, scope: 's1', argv: asked, stdin: undefined })
+      const choices = firstChoices((help as { output: string }).output)
       for (const flag of bracketedFlags(usage)) {
-        const argv = [...minimalArgv(usage), ...flag.split(' ').map((word) => (word.startsWith('<') ? 'demo' : word))]
+        const [name, valueName] = flag.split(' ')
+        const argv = [...minimalArgv(usage, choices), name, ...(valueName ? [placeholder(name, valueName, choices)] : [])]
         tried++
         try {
           await host.dispatch({ identity: ALICE, scope: 's1', argv, stdin: undefined })
         } catch (e) {
           // A usage error of another kind (--detail needs --json) or the
           // engine's refusal is fine: the flag itself is one dispatch knows.
-          expect((e as Error).message, argv.join(' ')).not.toMatch(/unexpected argument|checkout|built into the CLI/)
+          // `invalid value` is not: the check did not reach the conversion.
+          expect((e as Error).message, argv.join(' ')).not.toMatch(
+            /unexpected argument|invalid value|checkout|built into the CLI/,
+          )
         }
       }
     }

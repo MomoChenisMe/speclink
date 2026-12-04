@@ -150,7 +150,7 @@ Add --help to a verb to get what each argument does; the help text comes back as
 ## Risks / Trade-offs
 
 - [回歸對照：測試輔助函式依賴舊格式] `tool.rs` 的 `verbs_of`、`agent-tool.spec.ts` 的 `words` 與 `minimalArgv` 以「第一個 `[` 或 `<`」切出動詞的字。新格式下 `[--sort <SORT>]` 以空格切開後第二段 `<SORT>]` 以 `<` 開頭，`minimalArgv` 會把它當成位置參數 → 同批改寫輔助函式：先去掉整組方括號再判斷，切動詞的字時遇到 `-` 開頭也停。`dispatch-contract.spec.ts` 釘住「`--help` 以 `invalid_argv` 拒絕」的那個測試改寫成新行為。
-- [回歸對照：golden 與 CLI 測試] 這個變更不碰 `speclink-core` 的渲染與 CLI 的指令樹，render golden 與 CLI 測試不該有任何變動 → 收尾時跑 render golden 確認沒有 golden 被改；`tool.rs` 的新測試確認 CLI 用的 usage 仍是 `[OPTIONS]`。
+- [回歸對照：golden 與 CLI 測試] 這個變更不碰 `speclink-core` 的渲染與 CLI 的指令樹，render golden 與 CLI 測試不該有任何變動 → 收尾時跑 render golden 確認沒有 golden 被改；`tool.rs` 的新測試確認寫出一行說明之後，共用動詞樹的 usage 仍是 `[OPTIONS]`（旗標只寫進說明的文字，不改指令樹）；CLI 有自己的指令樹，它的 usage 行由 `dispatch-contract.spec.ts` 直接對 CLI 的 stdout 檢查。
 - [相容性：依賴 `--help` 會丟錯的宿主] 以 `catch` 取說明文字的宿主會改走成功的那一支 → proposal 的相容性影響與 docs/sdk-node 兩份文件標明這是行為變更；發 minor 版並寫進更新日誌。
 - [相容性：自己解析說明字串的宿主] 每一行的用法部分變了 → 文件寫明說明字串是給模型看的文字、格式不是可以解析的契約；動詞的集合請用 `commandNames` 或 `exclude`。
 - [說明變長] 全部動詞約多 880 字元（約 12%）→ 宿主可以用 `agentToolDescription({ exclude })` 拿掉不開放的動詞；`--no-color` 與 `--help` 不列，已經是最小的寫法。
