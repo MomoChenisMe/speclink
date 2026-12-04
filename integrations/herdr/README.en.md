@@ -248,7 +248,7 @@ The logo sends a `speclink://project` URL. The desktop app goes to the project o
 
 ## Requirements
 
-- Herdr 0.1.17 or later (tested with 0.1.18). The command palette items and "No updates while the window is out of view" need 0.1.18. On 0.1.17 these two are missing, and all else works. Cmd-click in a terminal needs 0.1.17, and the panel needs 0.1.16 to cancel the folder watches that it does not need. The lines that `dock-panel.mjs` edits also follow the Herdr version, so the script stops on 0.1.12.
+- Herdr 0.1.19 or later (tested with 0.1.20). `dock-panel.mjs` connects to the sidebar of the new look in 0.1.19. On an older version, the script stops before it changes anything. For the pop-up only (`⌘⇧S`, no dock), 0.1.17 or later is enough: the command palette items and "No updates while the window is out of view" need 0.1.18, and Cmd-click in a terminal needs 0.1.17.
 - The `speclink` CLI on PATH, with `unpromotedCuts` in `plan --json`. The panel reads the `--json` output of `speclink list`, `speclink plan`, `speclink discuss list`, `speclink workflow-config show` and `speclink instructions apply`. The CLI does not give the stamps, so the panel also reads `.meta.yaml` in the change folder.
 - A project with `speclink init` done. If it is not done, the panel gives an initialize button.
 - To open pages in Speclink, or to go to a project with the logo, a desktop app that knows `speclink://` URLs (a version after v0.11.0). Releases up to and including v0.11.0 do not have these URLs, so the logo only brings up the app. A version that you built yourself after 2026-11-03 may not know `speclink://project` yet. In that version the logo brings the app to the front, the project does not change, and the app shows "Can't open this speclink link". The message goes away after you update the app.
@@ -290,13 +290,12 @@ Use `⌘⇧L` to switch layouts.
 
 ### Update the mod
 
-The cloned sidebar mods hold copies of the panel files, so copy them too. Herdr reloads at once. The layout and the column widths do not change:
+The cloned sidebar holds copies of the panel files, so copy them too. Herdr reloads at once. The layout and the column widths do not change:
 
 ```bash
 M=integrations/herdr/mods/speclink; H=~/.config/herdr-app/mods
 cp -R $M integrations/herdr/mods/speclink-new $H/
-cp $M/i18n.js $M/model.js $M/shared.js $H/speclink-agents/
-cp $M/i18n.js $H/speclink-spaces/
+cp $M/i18n.js $M/model.js $M/shared.js $H/speclink-side/
 ```
 
 If `integrations/herdr/spaces-badge/`, `integrations/herdr/agents-list/` or `scripts/herdr/dock-panel.mjs` changed, dock again. See the next section.
@@ -305,7 +304,7 @@ Do not install with a symbolic link. Herdr loads the code, but it does not draw 
 
 ### Dock again after a Herdr update
 
-A clone does not follow Herdr updates: new things in Herdr's `main` layout, Spaces list or Agents list do not appear in the `speclink` layout. `cloned_from.version` in `~/.config/herdr-app/layouts/speclink.json` is the Herdr version at the time of the clone. When it differs from `herdr-app --version`, dock again. Run the same line:
+A clone does not follow Herdr updates: new things in Herdr's `main` layout or sidebar do not appear in the `speclink` layout. `cloned_from.version` in `~/.config/herdr-app/layouts/speclink.json` is the Herdr version at the time of the clone. When it differs from `herdr-app --version`, dock again. Run the same line:
 
 ```bash
 node scripts/herdr/dock-panel.mjs
@@ -314,18 +313,18 @@ node scripts/herdr/dock-panel.mjs
 The script does these steps:
 
 1. It switches to `main`.
-2. It renames the old clone to `layouts/speclink.json.old-<time>` and deletes the old `mods/speclink-spaces`, `mods/speclink-agents`, `mods/speclink-files`, `mods/speclink-changes`, and the `mods/speclink-tabs` that earlier versions made.
-3. It clones the new `spaces`, `agents`, `files` and `changes` and connects them. If Herdr changed the lines that the script edits in `spaces` or `agents`, the script stops before it changes anything. If it cannot edit `files` or `changes`, it warns, uses the built-in mod, and continues.
+2. It renames the old clone to `layouts/speclink.json.old-<time>` and deletes the old `mods/speclink-side`, `mods/speclink-files`, `mods/speclink-changes`, and the `mods/speclink-tabs`, `mods/speclink-spaces` and `mods/speclink-agents` that earlier versions made.
+3. It clones the new sidebar `sheet-side`, `files` and `changes` and connects them. If Herdr changed the lines that the script edits in the sidebar, or the `main` layout does not fit, the script stops before it changes anything. If it cannot edit `files` or `changes`, it warns, uses the built-in mod, and continues.
 4. It clones the new `main`, adds the panel and Cmd-click, and switches to the new `speclink` layout.
 
 If you edited `keys.json`, a Herdr update does not add new shortcuts, so add them yourself. For example, for terminal search in 0.1.13, add `"cmd-f": "terminal.search"` to the `terminal` section.
 
-After this, the panel column has its default width, and the other column widths and open or closed states are the same as in `main`. The state that each space remembers does not change. If you edited the old clone by hand, your edits are in the `.old` file, and you must move them yourself. You can delete the `.old` file when all is well.
+After this, the Speclink column has its default width. Herdr restores the widths of the sidebar and the Files column that it saved for the `speclink` layout. The state that each space remembers does not change. If you edited the old clone by hand, your edits are in the `.old` file, and you must move them yourself. You can delete the `.old` file when all is well.
 
 ### Remove
 
 1. Press `⌘⇧L` to switch to `main`.
-2. Delete `~/.config/herdr-app/layouts/speclink.json`, and `speclink`, `speclink-new`, `speclink-spaces`, `speclink-agents`, `speclink-files`, `speclink-changes` and `speclink-tabs` in `~/.config/herdr-app/mods/`.
+2. Delete `~/.config/herdr-app/layouts/speclink.json`, and `speclink`, `speclink-new`, `speclink-side`, `speclink-files` and `speclink-changes` in `~/.config/herdr-app/mods/`. Also delete `speclink-spaces`, `speclink-agents` and `speclink-tabs` if earlier versions left them.
 3. Remove the additions from `keys.json`.
 4. If Herdr added Cmd-click to other personal layouts, remove `speclink` from `link_handlers` in those layouts.
 5. If you installed the skill, delete `~/.claude/skills/herdr-speclink`.
@@ -334,11 +333,11 @@ After this, the panel column has its default width, and the other column widths 
 
 The conclusion of the `herdr-speclink-panel` discussion rejected a dedicated cloned `speclink` layout, because a clone does not follow Herdr updates. On 2026-11-04, after a look at the real screen, this decision was reversed and the cost of a clone was accepted: the floating window covers the terminal, and that is too far from the agreed right column.
 
-The same conclusion rejected the Spaces sidebar badge, because it needs a clone of the spaces mod. The layout is a clone now and several projects run at once, so this was reversed on the same day. The built-in spaces mod has no extension point, so the script clones it, adds `integrations/herdr/spaces-badge/stage-badge.js`, and changes a few lines to connect it. One change moves the git arrows next to the badge, so they do not cover the name when the row is full.
+The same conclusion rejected the Spaces sidebar badge, because it needs a clone of the spaces mod. The layout is a clone now and several projects run at once, so this was reversed on the same day. From Herdr 0.1.19, the built-in `sheet-side` mod draws the whole left sidebar. It has no extension point, so the script clones it, adds `integrations/herdr/spaces-badge/stage-badge.js`, and changes a few lines to connect it. The badge comes after the git information and does not shrink.
 
 The conclusion first said that Start opens a new space, on the assumption that it would indent under the project. A real test showed that it does not: the skill must check and commit documents in the main folder before it makes the worktree, and the terminal stays in the main folder. The result was only a second space with the same name. So on the same day Start changed to open in the current space, and to ask first about a worktree or a direct apply.
 
-The Agents list works the same way. The built-in agents mod has no extension point, so the script clones it, adds `integrations/herdr/agents-list/speclink-rows.js` and the panel's `model.js` and `shared.js`, and changes about fifteen lines. The list and the panel then use the same rules to find the change that an agent works on.
+The Agents list is in the same clone. The script adds `integrations/herdr/agents-list/speclink-rows.js` and the panel's `model.js` and `shared.js`, and changes about fifteen lines. The list and the panel then use the same rules to find the change that an agent works on.
 
 The script also clones the Files and Changes panels and edits two or three lines, so file names and diff lines do not get translated. Herdr's other screens do not need clones. See "Language". The translations for all the clones are in the panel's `i18n.js`.
 
@@ -346,7 +345,7 @@ Herdr's own `main` layout cannot dock a mod: `"place": "right"` in `mod.json` ha
 
 ## Known limits
 
-- **A clone does not follow Herdr updates**: the `speclink` layout stays as `main` was at the time of the clone, and the Spaces and Agents lists stay as `spaces` and `agents` were. Dock again after a Herdr update. See "Dock again after a Herdr update".
+- **A clone does not follow Herdr updates**: the `speclink` layout stays as `main` was at the time of the clone, and the sidebar stays as `sheet-side` was. Dock again after a Herdr update. See "Dock again after a Herdr update".
 - **The panel reads the stamps itself**: `list --json` leaves the stamps out on purpose, so the panel reads `.meta.yaml` in the change folder and uses `perl` to get the file fingerprints. A change with a worktree uses the copy in the worktree. On a machine with no `perl` or no `Digest::SHA`, the panel checks only the task count. `speclink archive` still decides, and it refuses a stale stamp.
 - **A changed file in the scope takes up to 10 seconds to change the color**: the panel does not watch those files, so it waits for the timer.
 - **No updates while the window is out of view**: when the Herdr window is minimized, fully covered or on another desktop, the panel does not ask the CLI. It catches up when the window shows again. The agent status is not affected, because Herdr gives it live.

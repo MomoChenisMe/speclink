@@ -248,7 +248,7 @@ Logo 送 `speclink://project` 網址：桌面 app 切到這個 space 的專案�
 
 ## 需求
 
-- Herdr 0.1.17 以上（以 0.1.18 測試）。指令面板的項目和「視窗看不到時不更新」要 0.1.18，在 0.1.17 上沒有這兩項，其他照常。終端機的 Cmd+點要 0.1.17 才有，面板取消用不到的資料夾監看要 0.1.16。`dock-panel.mjs` 要改的程式行也跟著 Herdr 的版本走，在 0.1.12 上會停下來。
+- Herdr 0.1.19 以上（以 0.1.20 測試）。`dock-panel.mjs` 接的是 0.1.19 新外觀的側欄，在更舊的版本上會在動手前停下來。只用 `⌘⇧S` 彈出面板、不停靠的話，0.1.17 以上就可以：指令面板的項目和「視窗看不到時不更新」要 0.1.18，終端機的 Cmd+點要 0.1.17。
 - `speclink` CLI 在 PATH 上，版本要有 `plan --json` 的 `unpromotedCuts`。面板讀 `speclink list`、`speclink plan`、`speclink discuss list`、`speclink workflow-config show`、`speclink instructions apply` 的 `--json` 輸出。CLI 沒有提供的章，另外讀變更資料夾的 `.meta.yaml`。
 - 專案執行過 `speclink init`。沒有的話，面板會給「初始化」鈕。
 - 要叫 Speclink 開頁面，或按 Logo 切專案時，桌面 app 要認得 `speclink://` 網址（v0.11.0 之後的版本）。v0.11.0 和更舊的發佈版沒有這個網址，Logo 只叫出 app。2026-11-03 之後自行建置、但還不認得 `speclink://project` 的版本，按 Logo 時 app 會到前景，專案不切換，並跳出「無法開啟這個 speclink 網址」，更新 app 後就不會再出現。
@@ -295,8 +295,7 @@ Logo 送 `speclink://project` 網址：桌面 app 切到這個 space 的專案�
 ```bash
 M=integrations/herdr/mods/speclink; H=~/.config/herdr-app/mods
 cp -R $M integrations/herdr/mods/speclink-new $H/
-cp $M/i18n.js $M/model.js $M/shared.js $H/speclink-agents/
-cp $M/i18n.js $H/speclink-spaces/
+cp $M/i18n.js $M/model.js $M/shared.js $H/speclink-side/
 ```
 
 `integrations/herdr/spaces-badge/`、`integrations/herdr/agents-list/` 或 `scripts/herdr/dock-panel.mjs` 有改時，要重做停靠，見下一節。
@@ -305,7 +304,7 @@ cp $M/i18n.js $H/speclink-spaces/
 
 ### Herdr 更新後重做停靠
 
-複製版不會跟著 Herdr 更新：Herdr 的 `main` 版面、Spaces 清單或 Agents 清單有新東西時，`speclink` 版面不會有。`~/.config/herdr-app/layouts/speclink.json` 的 `cloned_from.version` 是複製時的 Herdr 版本，和 `herdr-app --version` 不同時就該重做。重做是再執行一次同一行：
+複製版不會跟著 Herdr 更新：Herdr 的 `main` 版面或側欄有新東西時，`speclink` 版面不會有。`~/.config/herdr-app/layouts/speclink.json` 的 `cloned_from.version` 是複製時的 Herdr 版本，和 `herdr-app --version` 不同時就該重做。重做是再執行一次同一行：
 
 ```bash
 node scripts/herdr/dock-panel.mjs
@@ -314,18 +313,18 @@ node scripts/herdr/dock-panel.mjs
 它會做這些事：
 
 1. 切回 `main`。
-2. 把舊的複製版改名成 `layouts/speclink.json.old-<時間>`，刪掉舊的 `mods/speclink-spaces`、`mods/speclink-agents`、`mods/speclink-files`、`mods/speclink-changes`，以及之前版本留下的 `mods/speclink-tabs`。
-3. 用新版的 `spaces`、`agents`、`files`、`changes` 重新複製並接上。Herdr 改了 `spaces`、`agents` 要接的那幾行時，腳本會在動任何東西之前停下來。`files`、`changes` 改不到時，腳本會警告並改用內建的，不擋停靠。
+2. 把舊的複製版改名成 `layouts/speclink.json.old-<時間>`，刪掉舊的 `mods/speclink-side`、`mods/speclink-files`、`mods/speclink-changes`，以及之前版本留下的 `mods/speclink-tabs`、`mods/speclink-spaces`、`mods/speclink-agents`。
+3. 用新版的側欄 `sheet-side`、`files`、`changes` 重新複製並接上。Herdr 改了側欄要接的那幾行，或 `main` 版面接不上時，腳本會在動任何東西之前停下來。`files`、`changes` 改不到時，腳本會警告並改用內建的，不擋停靠。
 4. 用新版的 `main` 重新複製，加上面板和 Cmd+點，切到新的 `speclink` 版面。
 
 改過 `keys.json` 的話，Herdr 更新不會自動加新的快捷鍵，要自己加。例如 0.1.13 的終端機搜尋，要在 `terminal` 區段加 `"cmd-f": "terminal.search"`。
 
-重做後，面板那一欄回到預設寬度，其他欄寬和開關狀態和 `main` 相同，每個 space 記住的開關不變。你手改過舊版的話，內容還在 `.old` 檔裡，要自己搬過來。確認沒問題後可以刪掉 `.old` 檔。
+重做後，Speclink 那一欄回到預設寬度。側欄和檔案那一欄的寬度，Herdr 會照 `speclink` 版面上次記下的還原。每個 space 記住的開關不變。你手改過舊版的話，內容還在 `.old` 檔裡，要自己搬過來。確認沒問題後可以刪掉 `.old` 檔。
 
 ### 移除
 
 1. 用 `⌘⇧L` 切回 `main`。
-2. 刪掉 `~/.config/herdr-app/layouts/speclink.json`，以及 `~/.config/herdr-app/mods/` 底下的 `speclink`、`speclink-new`、`speclink-spaces`、`speclink-agents`、`speclink-files`、`speclink-changes`、`speclink-tabs`。
+2. 刪掉 `~/.config/herdr-app/layouts/speclink.json`，以及 `~/.config/herdr-app/mods/` 底下的 `speclink`、`speclink-new`、`speclink-side`、`speclink-files`、`speclink-changes`。之前版本留下的 `speclink-spaces`、`speclink-agents`、`speclink-tabs` 也一起刪掉。
 3. 刪掉 `keys.json` 裡加的那幾行。
 4. Herdr 自動把 Cmd+點加進其他個人版面的話，刪掉那些版面 `link_handlers` 裡的 `speclink`。
 5. 裝過技能的話，刪掉 `~/.claude/skills/herdr-speclink`。
@@ -334,11 +333,11 @@ node scripts/herdr/dock-panel.mjs
 
 討論 `herdr-speclink-panel` 的結論否決過「複製 speclink 專用版面」，理由是複製版不會跟著 Herdr 更新。2026-11-04 看過實際畫面後推翻這個否決，接受複製版的維護代價：浮動視窗蓋住終端機，和定案的右邊一欄差太多。
 
-同一份結論也否決過「space 側欄徽章」，理由是要複製並維護 spaces mod。版面既然已經複製，又有多個專案同時進行，同一天也推翻這一條。內建的 spaces mod 沒有擴充點，所以腳本複製它、放進 `integrations/herdr/spaces-badge/stage-badge.js`，再改幾行接上去。其中一處把 git 的箭頭搬到徽章旁邊，放不下時才不會疊在名字上。
+同一份結論也否決過「space 側欄徽章」，理由是要複製並維護 spaces mod。版面既然已經複製，又有多個專案同時進行，同一天也推翻這一條。Herdr 0.1.19 起，左邊整個側欄由內建的 `sheet-side` 畫，它沒有擴充點，所以腳本複製它、放進 `integrations/herdr/spaces-badge/stage-badge.js`，再改幾行接上去。徽章接在 git 資訊後面，固定不縮。
 
 討論的結論本來是開工開一個新 space，預期它會縮排在專案底下。實測不會：技能要先在主資料夾檢查和提交文件，才建立 worktree，終端機也一直留在主資料夾，所以只會多一個同名的 space。同一天改成開在目前的工作區，並先問要用 worktree 還是直接 apply。
 
-Agents 清單也是同樣的做法。內建的 agents mod 沒有擴充點，所以腳本複製它、放進 `integrations/herdr/agents-list/speclink-rows.js` 和面板的 `model.js`、`shared.js`，再改十幾行。這樣清單和面板用同一套規則判斷 agent 在做哪個變更。
+Agents 清單也在同一份複製版裡。腳本放進 `integrations/herdr/agents-list/speclink-rows.js` 和面板的 `model.js`、`shared.js`，再改十幾行。這樣清單和面板用同一套規則判斷 agent 在做哪個變更。
 
 檔案和變更面板也各複製一份，只改兩三行，讓檔案名稱和差異內容不會被翻。其他內建畫面不用複製，見「語言」。
 
@@ -346,7 +345,7 @@ Herdr 內建的 `main` 版面不能停靠：`mod.json` 寫 `"place": "right"` �
 
 ## 已知限制
 
-- **複製版不會跟著 Herdr 更新**：`speclink` 版面停在複製當下的 `main`，Spaces 清單和 Agents 清單停在複製當下的 `spaces` 和 `agents`。Herdr 更新後要重做，方法見「Herdr 更新後重做停靠」。
+- **複製版不會跟著 Herdr 更新**：`speclink` 版面停在複製當下的 `main`，側欄停在複製當下的 `sheet-side`。Herdr 更新後要重做，方法見「Herdr 更新後重做停靠」。
 - **章是面板自己讀的**：CLI 的 `list --json` 刻意不帶章，所以面板讀變更資料夾的 `.meta.yaml`，再用 `perl` 算檔案指紋。有 worktree 的變更讀 worktree 裡的那份。機器上沒有 `perl` 或它的 `Digest::SHA` 時只看任務數。最後的判斷還是在 `speclink archive`，章過期時它會拒絕。
 - **範圍內的檔案改了，最多 10 秒才會變色**：那些檔案不在面板監看的資料夾裡，要等計時更新。
 - **視窗看不到時不更新**：Herdr 視窗縮小、被完全蓋住或在別的桌面時，面板不問 CLI，回到畫面時才補抓。Agent 的狀態不受影響，那是 Herdr 即時給的。

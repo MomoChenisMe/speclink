@@ -54,6 +54,7 @@ import {
   parseStations,
   placePlan,
   planDelivery,
+  progressOf,
   rowChoices,
   sendArgs,
   commandLabels,
@@ -69,6 +70,7 @@ import {
   stationStates,
   stationViews,
   waveToStart,
+  withProgress,
 } from '../../integrations/herdr/mods/speclink/model.js';
 import { TO_EN, TO_ZH, autoTr, langFrom, setLang, tr, translateHerdr } from '../../integrations/herdr/mods/speclink/i18n.js';
 
@@ -149,6 +151,18 @@ test('buildBoard：階段、波次、順序取自 plan，任務數與 worktree �
   ]);
   assert.deepEqual(board.stages['in-progress'][0].blockedBy, ['add-a']);
   assert.deepEqual(board.stages.ready, []);
+});
+
+test('progressOf／withProgress：同一個專案的列換成面板的階段與進度，其他專案和面板沒有的變更照舊', () => {
+  const board = { stages: { proposed: [], 'in-progress': [], ready: [row({ stage: 'ready', completed: 3, total: 3 })] } };
+  const progress = progressOf(REPO, null, board);
+  assert.deepEqual(progress, { root: REPO, on: null, changes: { 'add-a': { stage: 'ready', completed: 3, total: 3 } } });
+  const stale = row({ completed: 2 });
+  assert.deepEqual(withProgress(stale, REPO, null, progress), row({ stage: 'ready', completed: 3, total: 3 }));
+  assert.equal(withProgress(stale, '/work/other', null, progress), stale);
+  assert.equal(withProgress(stale, REPO, 'vps', progress), stale);
+  assert.equal(withProgress(row({ name: 'add-b' }), REPO, null, progress).completed, 1);
+  assert.equal(withProgress(stale, REPO, null, null), stale);
 });
 
 test('isUninitialized：只認沒有專案的那句，設定檔壞掉仍算錯誤', () => {
@@ -1372,6 +1386,10 @@ test('groupedOrder：等你回答的放最前面，其他照 Spaces 順序，同
   ];
   const order = groupedOrder(list, [{ id: 'a' }, { id: 'b' }, { id: 'c' }], (x) => rank[x.status], (x) => x.at);
   assert.deepEqual(order.map((x) => x.address), ['c-blocked', 'a-done', 'b-working', 'b-idle-new', 'b-idle-old', 'c-idle', 'gone']);
+  // 側欄的列包著 agent，排出來的順序相同。
+  const items = list.map((agent) => ({ agent, state: agent.status }));
+  const wrapped = groupedOrder(items, [{ id: 'a' }, { id: 'b' }, { id: 'c' }], (i) => rank[i.state], (i) => i.agent.at, (i) => i.agent);
+  assert.deepEqual(wrapped.map((i) => i.agent.address), order.map((x) => x.address));
 });
 
 test('statusSections：狀態相同的相鄰成一段，順序照排好的清單', () => {
@@ -1695,6 +1713,12 @@ test('autoTr：帶變數的句子要整句符合才翻', () => {
   assert.equal(autoTr('Copied'), '已複製');
   assert.equal(autoTr('Could not check installed agents'), '檢查不了已安裝的 agent');
   assert.equal(autoTr('0.1.13 is ready. Restart to switch now; it also switches when you quit.'), '0.1.13 已經準備好。重新啟動就會切換，結束 Herdr 時也會切換。');
+  // Herdr 0.1.19 新外觀的側欄
+  assert.equal(autoTr('1 needs you'), '1 個需要你');
+  assert.equal(autoTr('2 need you'), '2 個需要你');
+  assert.equal(autoTr('Sort agents: Grouped by space'), '排序方式：依工作區分組');
+  assert.equal(autoTr('Zoomed · 3 panes'), '已放大 · 3 個窗格');
+  assert.equal(autoTr('Search or run'), '搜尋或執行');
   // 使用者取的名稱不算
   for (const name of ['two agents', 'speclink', 'add-team-invites', 'my files', 'main']) assert.equal(autoTr(name), name);
 });
@@ -1740,10 +1764,13 @@ test('dock-panel：檔案樹的名稱不會被翻，改不到時不擋停靠', (
   for (const name of ['speclink-status', 'speclink-chrome']) assert.ok(!source.includes(name), name);
 });
 
-test('dock-panel：頁籤列用內建的，刪掉之前複製的頁籤列', () => {
+test('dock-panel：側欄複製 0.1.19 的 sheet-side，刪掉之前複製的頁籤列和舊外觀的清單', () => {
   const source = readFileSync(fileURLToPath(new URL('dock-panel.mjs', import.meta.url)), 'utf8');
-  assert.ok(!source.includes("as: 'speclink-tabs'"));
-  assert.match(source, /rmSync\(path\.join\(home, 'mods', 'speclink-tabs'\), \{ recursive: true, force: true \}\);/);
+  assert.match(source, /mod: 'sheet-side',\s*blocks: \['spaces', 'agents'\],\s*as: 'speclink-side'/);
+  assert.match(source, /const RETIRED = \['speclink-tabs', 'speclink-spaces', 'speclink-agents'\];/);
+  for (const name of ['speclink-tabs', 'speclink-spaces', 'speclink-agents']) assert.ok(!source.includes(`as: '${name}'`), name);
+  // 先拿 main 版面試接一次，接不上就停在改名之前。
+  assert.ok(source.indexOf("dock(JSON.parse(readFileSync(path.join(home, 'layouts', 'main.json')") < source.indexOf('renameSync(file'));
 });
 
 test('dock-panel：版面把 Cmd+點交給面板，mod.json 的規則和 linkTarget 認得的資料夾相同', () => {
@@ -1801,23 +1828,6 @@ test('語系守門：顯示的中文都有英文，也不用樣板字串繞過 t
   for (const { group, about } of PICKER_SKILLS) {
     assert.ok(Object.hasOwn(TO_EN, group) && Object.hasOwn(TO_EN, about), `${group}／${about} 沒有英文`);
   }
-});
-
-test('dock-panel：「New space there」的改法對 Herdr 0.1.13 和 0.1.14 的寫法都找得到', () => {
-  const source = readFileSync(fileURLToPath(new URL('dock-panel.mjs', import.meta.url)), 'utf8');
-  const [, from] = source.match(/\['([^']*New space there[^']*)', '[^']*'\]/);
-  const versions = [
-    '.child(svg("mods/workspace-chrome/plus.svg").size(12)).when(!collapsed, el => el.child("New space there"));',
-    '.when(!collapsed, el => el.child(svg("mods/workspace-chrome/plus.svg").size(12)).child("New space there"));',
-  ];
-  for (const line of versions) assert.equal(line.split(from).length, 2, line);
-});
-
-test('語系守門：dock-panel 翻譯的英文都有中文', () => {
-  const source = readFileSync(fileURLToPath(new URL('dock-panel.mjs', import.meta.url)), 'utf8');
-  const keys = [...source.matchAll(/tr\([^"()]*"([^"]+)"(?: : "([^"]+)")?/g)].flatMap((m) => m.slice(1)).filter(Boolean);
-  assert.ok(keys.length > 10);
-  for (const key of keys) assert.ok(Object.hasOwn(TO_ZH, key), `「${key}」沒有中文`);
 });
 
 // ---- Codex、Pi 和 Cursor ----

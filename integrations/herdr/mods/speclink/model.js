@@ -368,16 +368,32 @@ export function agentChange(agent, board) {
   return Object.values(board.stages).flat().find((row) => changeAgents(row, [agent]).length > 0) ?? null;
 }
 
+// 面板和 Agents 清單複製版各自重抓（面板 10 秒或資料夾一動，清單 30 秒），同一個變更的進度會差一拍。
+// 面板抓完把它那個專案的進度放進 shared，清單的列遇到同一個專案就用這份，兩邊的數字才一致。
+export function progressOf(root, on, board) {
+  const changes = {};
+  for (const row of Object.values(board.stages).flat()) {
+    changes[row.name] = { stage: row.stage, completed: row.completed, total: row.total };
+  }
+  return { root, on, changes };
+}
+
+export function withProgress(row, root, on, progress) {
+  const live = progress?.root === root && progress?.on === on ? progress.changes[row.name] : null;
+  return live ? { ...row, ...live } : row;
+}
+
 // 內建 agents mod 的 RANK：等你回答的最急。
 const NEEDS_YOU = 4;
 const STATUS_ORDER = ["blocked", "done", "working", "idle"];
 
 // Agents 清單的順序：等你回答的不分 space 放最前面，其他照 Spaces 清單的順序。
 // 同一個 space 裡，急的在前面，再來是最近變動的。
-export function groupedOrder(list, spaces, rankOf, since) {
+// 清單的元素不是 agent 本身時（側欄的列是 { agent, state }），agentOf 取出 agent。
+export function groupedOrder(list, spaces, rankOf, since, agentOf = (a) => a) {
   const at = new Map(spaces.map((s, i) => [s.id, i]));
-  const key = (a) => (rankOf(a) === NEEDS_YOU ? -1 : at.get(a.space) ?? spaces.length);
-  return [...list].sort((x, y) => key(x) - key(y) || rankOf(y) - rankOf(x) || since(y) - since(x) || y.seq - x.seq);
+  const key = (a) => (rankOf(a) === NEEDS_YOU ? -1 : at.get(agentOf(a).space) ?? spaces.length);
+  return [...list].sort((x, y) => key(x) - key(y) || rankOf(y) - rankOf(x) || since(y) - since(x) || agentOf(y).seq - agentOf(x).seq);
 }
 
 // 一組 agent 裡各狀態有幾個，最急的在前面，沒有的不列。收起的 space 標題用它。

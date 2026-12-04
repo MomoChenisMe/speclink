@@ -13,6 +13,7 @@ import {
   panes,
   props,
   run,
+  setShared,
   shared,
   terminals,
   theme,
@@ -34,6 +35,7 @@ import {
   lastOpenError,
   logoOpenAttempts,
   newTabRun,
+  progressOf,
   rowChoices,
   speclinkUrl,
   startChoices,
@@ -176,6 +178,9 @@ export default class SpeclinkPanel extends View {
           ...buildBoard(list, plan, discussions, remaining, facts),
           archived: archived.discussions.map((d) => d.slug),
         };
+        // 只在進度變了才寫：setShared 會存檔，也會讓每個 mod 重畫。
+        const progress = progressOf(root, on, this.board);
+        if (JSON.stringify(progress) !== JSON.stringify(shared("speclink.progress"))) setShared("speclink.progress", progress);
         this.worktreePolicy = config.worktree === true;
         this.error = null;
         this.uninitialized = false;

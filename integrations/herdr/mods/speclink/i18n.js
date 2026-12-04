@@ -198,6 +198,22 @@ export const TO_ZH = {
     "還沒有 agent 回報狀態。agent 回報後會顯示在這裡。舊版或在 tmux 裡的 agent 可能不會回報。",
   Settings: "設定",
   "Add machine": "新增機器",
+  // Herdr 0.1.19 新外觀的側欄和分頁列。
+  "Search or run": "搜尋或執行",
+  "Fold sidebar": "收合側欄",
+  "Hide sidebar": "隱藏側欄",
+  "Expand sidebar": "展開側欄",
+  "Show sidebar": "顯示側欄",
+  "Sort agents: Priority": "排序方式：依狀態",
+  "Sort agents: Grouped by space": "排序方式：依工作區分組",
+  "Agents show up here once they report their status.": "agent 回報狀態後會顯示在這裡。",
+  "Older versions and agents inside tmux may not report it.": "舊版或在 tmux 裡的 agent 可能不會回報。",
+  "Show helpers": "顯示子 agent",
+  "Hide helpers": "收起子 agent",
+  "Manage machines": "管理機器",
+  "Couldn't connect.": "連不上。",
+  "Close tab": "關閉分頁",
+  "Show all panes": "顯示所有窗格",
 };
 
 export const TO_EN = {
@@ -370,6 +386,9 @@ export const TO_EN = {
 const ZH_PATTERNS = [
   [/^(\d+) agents$/, "{0} 個 agent"],
   [/^· (\d+) needs you$/, "· {0} 個需要你"],
+  // 0.1.19 側欄 Agent 標題旁的數字。
+  [/^(\d+) needs? you$/, "{0} 個需要你"],
+  [/^Zoomed · (\d+) panes$/, "已放大 · {0} 個窗格"],
   [/^(.+) {2}commands$/, "{0}  指令"],
   [/^([\d,]+) files$/, "{0} 個檔案"],
   [/^Theme: (.+)$/, "主題：{0}"],

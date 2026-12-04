@@ -1,11 +1,11 @@
-// Agents 清單複製版的 Speclink 部分：每個 agent 在做哪個變更、那個變更做到哪裡。
-// 內建的 agents mod 沒有擴充點，所以 dock-panel.mjs 複製一份，把這個檔和面板的 model.js、shared.js
+// 側欄 Agents 清單的 Speclink 部分：每個 agent 在做哪個變更、那個變更做到哪裡。
+// 內建的側欄（sheet-side）沒有擴充點，所以 dock-panel.mjs 複製一份，把這個檔和面板的 model.js、shared.js
 // 放進去並接上。比對用面板的規則，兩邊才不會說法不同。
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, panes, terminals } from "herdr";
+import { agents, panes, shared, terminals } from "herdr";
 import { tr } from "./i18n.js";
-import { agentChange, buildBoard, joinAgents } from "./model.js";
+import { agentChange, buildBoard, joinAgents, withProgress } from "./model.js";
 import { projectRoot, speclinkJson } from "./shared.js";
 
 const STAGE = {
@@ -45,12 +45,14 @@ export function watchPlans(cx) {
   cx.timer.every(30000, (cx) => look(cx));
 }
 
-// 這個 agent 在做的變更。查不到時是 null。
+// 這個 agent 在做的變更。查不到時是 null。面板正在看的專案，階段和進度用面板的（見 model.js 的 progressOf）。
 export function changeOf(a) {
   const [agent] = joinAgents([a], terminals(), panes());
   const on = machineOf(a);
-  const board = boards.get(placeKey(on, roots.get(placeKey(on, agent.cwd))));
-  return board ? agentChange(agent, board) : null;
+  const root = roots.get(placeKey(on, agent.cwd));
+  const board = boards.get(placeKey(on, root));
+  const row = board ? agentChange(agent, board) : null;
+  return row && withProgress(row, root, on, shared("speclink.progress"));
 }
 
 // 列尾的階段顏色和任務進度。回傳陣列，內建的列用 children 接：沒在做變更時什麼都不畫。
