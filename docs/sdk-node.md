@@ -954,7 +954,7 @@ const discussMd = skills.render('discuss', {
 })
 ```
 
-An Agent without a code checkout can use these skills: `discuss`, `propose`, `ingest`, `archive`, `improve`, `analyze`, and `trace`. The skills `apply`, `review`, `verify`, `quality`, `commit`, and the worktree skills need a code checkout. Leave them to the tools on the side of the engineers. Give the skills that your Agent has as `skills`, and pass `checkout: false`.
+An Agent without a code checkout can use these skills: `discuss`, `propose`, `ingest`, `archive`, `improve`, `analyze`, `trace`, and `lookup`. `lookup` reads no code and runs no git, so with `checkout: false` the model skips none of its steps. The skills `apply`, `review`, `verify`, `quality`, `commit`, and the worktree skills need a code checkout. Leave them to the tools on the side of the engineers. Give the skills that your Agent has as `skills`, and pass `checkout: false`.
 
 Some Agents get a copy of the code that they can read and search, but no tool that runs git (for example, a read-only copy of one commit). For such an Agent, leave `checkout` out and pass `gitHistory: false`:
 

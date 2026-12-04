@@ -867,6 +867,13 @@ test('技能表：前四組依工作流程，都有東西可以搭配；專案�
   );
 });
 
+test('技能表：lookup 在專案組、排在 trace 之後，不搭配東西', () => {
+  const lookup = PICKER_SKILLS.find((w) => w.skill === 'lookup');
+  assert.deepEqual(lookup, { skill: 'lookup', group: '專案', pair: null, about: '查規格現在怎麼寫' });
+  const names = PICKER_SKILLS.map((w) => w.skill);
+  assert.equal(names.indexOf('lookup'), names.indexOf('trace') + 1);
+});
+
 const board = () =>
   buildBoard(
     {
@@ -1921,7 +1928,7 @@ test('合成一列：每個做法都是真的技能，清單少掉其他做法',
     assert.equal(choices[0].skill, row, '第一個是預設，也是那一列的名字');
     for (const { skill } of choices) assert.ok(names.has(skill), skill);
   }
-  assert.equal(PICKER_ROWS.length, 16);
+  assert.equal(PICKER_ROWS.length, 17);
   for (const hidden of ['apply-with-worktree', 'review', 'verify', 'archive+commit']) {
     assert.ok(!PICKER_ROWS.some((w) => w.skill === hidden), hidden);
   }
@@ -1939,7 +1946,7 @@ test('清單只列現在能做的：沒有變更時只剩規劃；有變更時�
 
 test('點過的組照使用者的：all 全列，closed 收起來', () => {
   const groups = pickerGroups(() => 0, { 專案: 'all', 規劃: 'closed' });
-  assert.equal(groups.find((g) => g.group === '專案').rows.length, 6);
+  assert.equal(groups.find((g) => g.group === '專案').rows.length, 7);
   assert.equal(groups.find((g) => g.group === '規劃').rows.length, 0);
 });
 

@@ -49,6 +49,7 @@ export const PICKER_SKILLS = [
   { skill: "improve", group: "專案", pair: null, about: "掃描程式碼找改善點" },
   { skill: "audit", group: "專案", pair: null, about: "找出程式碼的安全問題" },
   { skill: "trace", group: "專案", pair: null, about: "查一項能力的來龍去脈" },
+  { skill: "lookup", group: "專案", pair: null, about: "查規格現在怎麼寫" },
   { skill: "manual", group: "專案", pair: null, about: "從規格產生操作手冊" },
   { skill: "baseline", group: "專案", pair: null, about: "從現有程式碼產生初始規格" },
   { skill: "config", group: "專案", pair: null, about: "整理專案說明與產出規則" },

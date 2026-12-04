@@ -561,6 +561,7 @@ test('討論、查來源這類步驟不做 change：訊息和指令裡提到的�
 
   expect(withVerb(applying, 'review')).toEqual({ verb: 'review', change: 'add-auth' })
   expect(withVerb(applying, 'trace')).toEqual({ verb: 'trace', change: null })
+  expect(withVerb(applying, 'lookup')).toEqual({ verb: 'lookup', change: null })
 
   const history = [
     { role: 'user', text: '/speclink-discuss 提到 add-auth', toolUses: [{ tool: 'Bash', input: { command: 'speclink show add-auth --json' } }] },

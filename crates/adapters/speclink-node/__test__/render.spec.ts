@@ -58,6 +58,13 @@ describe('skills.list', () => {
     expect(propose.description).toMatch(/^Use when /)
     expect(propose.description).toContain('planning, proposing or designing')
   })
+
+  // spec lookup-skill「技能資產發佈」：SDK 列得到這支技能。
+  it('lists the lookup skill with a trigger-first description', () => {
+    const lookup = skills.list().find((s: { name: string }) => s.name === 'lookup')
+    expect(lookup).toBeDefined()
+    expect(lookup.description).toMatch(/^Use when /)
+  })
 })
 
 describe('skills.render — render matrix', () => {
@@ -232,6 +239,24 @@ describe('skills.render — harness limits', () => {
     expect(before + after).toBe(skills.render('discuss', { ...base, specInCheckout: false }))
     // discuss 有規格資料夾的條件區塊：兩份內文不同，所以上一行驗到了連帶的 specInCheckout。
     expect(before + after).not.toBe(skills.render('discuss', base))
+  })
+
+  // spec lookup-skill「唯讀且不依賴其他技能」的 scenario「宿主只提供這一支技能」.
+  it('renders lookup for a host that provides only lookup and has no checkout', () => {
+    const base = { target: 'neutral', invocation: 'tool-call' } as const
+    const rendered = skills.render('lookup', { ...base, checkout: false, skills: ['lookup'] })
+    const [before, section, after] = aroundLimits(rendered)
+    expect(new Set(section.match(/speclink-[a-z-]+/g))).toEqual(new Set(['speclink-lookup']))
+    expect(before + after).toBe(skills.render('lookup', { ...base, specInCheckout: false }))
+    const steps = after.slice(after.indexOf('**Steps**'), after.indexOf('**Output**'))
+    expect(steps.length).toBeGreaterThan(0)
+    expect(steps).not.toContain('speclink-trace')
+    expect(steps).not.toContain('speclink-manual')
+  })
+
+  // spec lookup-skill「技能資產發佈」：不認得的技能名稱照舊被拒絕。
+  it('refuses a skill name next to lookup like any unknown name', () => {
+    expect(() => skills.render('lookups', { target: 'neutral' })).toThrow(/Unknown skill/)
   })
 
   it('puts the skills item first when both options are given', () => {

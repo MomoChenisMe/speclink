@@ -120,6 +120,7 @@ const B_DISCUSS: &str = include_str!("../../assets/skills/discuss.md");
 const B_DRIFT: &str = include_str!("../../assets/skills/drift.md");
 const B_IMPROVE: &str = include_str!("../../assets/skills/improve.md");
 const B_INGEST: &str = include_str!("../../assets/skills/ingest.md");
+const B_LOOKUP: &str = include_str!("../../assets/skills/lookup.md");
 const B_MANUAL: &str = include_str!("../../assets/skills/manual.md");
 const B_BASELINE: &str = include_str!("../../assets/skills/baseline.md");
 const B_PROPOSE: &str = include_str!("../../assets/skills/propose.md");
@@ -185,6 +186,9 @@ pub fn registry() -> Vec<Skill> {
         // candidate 並逐輪 grill，不是 fork。
         Skill { name: "improve", description: "Use when improvements are asked for without naming a topic — user-initiated only, never on the model's own initiative; scans the codebase and records the candidates as a discussion.", fork: false, disallow_edit: true, claude_only: false, worktree_gated: false, body: B_IMPROVE },
         Skill { name: "ingest", description: "Use when requirements change mid-work, including after a separate planning session — folds the new context into an existing change's artifacts so apply can resume.", fork: false, disallow_edit: false, claude_only: false, worktree_gated: false, body: B_INGEST },
+        // 唯讀問答（比照 trace 的 fork 形狀）：只走讀取動詞回答規格現況，
+        // 永不改檔，Edit/Write 禁用；不問使用者，所以不需要 fork_context。
+        Skill { name: "lookup", description: "Use when someone asks what the specs say about a topic, or whether a change in flight is about to change it — answers in the conversation from the canonical specs, the active changes and the discussions, with a source on every statement.", fork: true, disallow_edit: true, claude_only: false, worktree_gated: false, body: B_LOOKUP },
         // Tool skill with two modes (spec manual-skill): generation writes the
         // manual pages under the spec dir, so Edit/Write stay allowed; tour mode
         // asks the user one role question interactively, so not a fork.

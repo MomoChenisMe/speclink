@@ -16,7 +16,7 @@ baseline? → discuss?/improve? → propose → apply ⇄ ingest → (quality? |
 worktree：apply-with-worktree ⇄ ingest → (quality? | review? ∥ verify?) → worktree-merge → archive
       或：apply-with-worktree ⇄ ingest → worktree-merge → (quality? | review? ∥ verify?) → archive
 
-工具：validate / analyze / audit / commit / config / manual / trace / plan
+工具：validate / analyze / audit / commit / config / manual / lookup / trace / plan
 ```
 
 - 帶 `?` 的站是選用的。
@@ -48,7 +48,7 @@ worktree：apply-with-worktree ⇄ ingest → (quality? | review? ∥ verify?) �
 | 主線 | `propose`、`apply`、`ingest`、`archive` | 變更從規劃、實作、更新需求，到合併進正式規格。 |
 | 視情況 | `baseline`、`discuss`、`improve`、`drift`、worktree 流程 | 既有程式第一次建規格、需求要收斂、停了一陣子再繼續，或要平行推多個變更時才用。 |
 | 品質關卡 | `review`、`verify`、`quality` | 封存前的兩道選用檢查，各自記工單、蓋章。 |
-| 工具 | `validate`、`analyze`、`audit`、`commit`、`config`、`manual`、`trace`、`plan` | 檢查文件、安全檢查、提交、設定、手冊、溯源與執行順序。 |
+| 工具 | `validate`、`analyze`、`audit`、`commit`、`config`、`manual`、`lookup`、`trace`、`plan` | 檢查文件、安全檢查、提交、設定、手冊、查規格、溯源與執行順序。 |
 
 ## <a id="how-to-call"></a>怎麼呼叫
 
@@ -384,6 +384,16 @@ baseline 寫需求時，照 propose 一節[規格怎麼寫](#propose)的前三�
 
 ![桌面 app 的手冊頁，左欄是頁面清單，中間是內容與出處規格](assets/screenshots/zh-TW/desktop-manual.png)
 - **出狀況**：手冊頁是一般檔案，刪掉或還原即可。
+
+### <a id="lookup"></a>lookup：查規格
+
+回答「規格現在對這件事怎麼寫、有沒有變更正在改它」。它讀正式規格、進行中的變更與討論，每一句都附來源。
+
+- **什麼時候用**：討論、提案或驗收之前，想知道某件事現在的規定。本機專案與遠端專案都能用。
+- **輸入 → 產物**：一個問題 → 對話裡的回答。每一句標出來源：正式規格（已生效）、進行中的變更（還沒生效）或討論（已決定、還沒寫成規格）。不寫任何檔案，也不讀程式碼。
+- **技能**：`/speclink-lookup <問題>`
+- **和 trace、manual 的分工**：`lookup` 回答規格現在怎麼寫；`trace` 回答功能怎麼來的；`manual` 產生手冊，或從頭導覽一遍。
+- **下一步**：不需要。想知道某條規定怎麼來的，用 `trace`。
 
 ### <a id="trace"></a>trace：溯源
 

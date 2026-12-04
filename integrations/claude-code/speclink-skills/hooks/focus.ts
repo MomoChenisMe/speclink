@@ -24,7 +24,7 @@ export const speclinkCommand = (command: unknown) =>
 
 // 這些步驟不是在做某個 change，訊息或指令裡的 change 名稱多半只是提到（討論的背景、查來源）。
 // propose 也沒有現成的 change，但它會建一個，所以之後的 CLI 指令還是認。
-const NO_CHANGE_VERBS = new Set(['discuss', 'propose', 'improve', 'audit', 'trace', 'manual', 'baseline', 'config'])
+const NO_CHANGE_VERBS = new Set(['discuss', 'propose', 'improve', 'audit', 'trace', 'lookup', 'manual', 'baseline', 'config'])
 const IGNORES_COMMANDS = new Set([...NO_CHANGE_VERBS].filter(verb => verb !== 'propose'))
 
 // 換步驟：不做 change 的步驟要放掉上一個 change。

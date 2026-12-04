@@ -315,6 +315,141 @@ fn trace_skill_keeps_degradations_invisible_and_archaeology_in_format() {
     }
 }
 
+/// The numbered steps of a generated lookup skill: from `**Steps**` to `**Output**`.
+fn lookup_steps<'a>(rel: &str, content: &'a str) -> &'a str {
+    let start = content.find("**Steps**").unwrap_or_else(|| panic!("{rel}: no Steps section"));
+    let end = content.find("**Output**").unwrap_or_else(|| panic!("{rel}: no Output section"));
+    &content[start..end]
+}
+
+/// Spec lookup-skill「查詢順序與讀取上限」: the six steps run in a fixed order,
+/// the `--detail` listing runs only when no name matched, every read has a limit
+/// of 3 with the rest named as not read, and a change in a worktree is read there.
+#[test]
+fn lookup_skill_runs_the_steps_in_order_within_the_read_limits() {
+    for (rel, content) in skill_for_both_tools("lookup-order", "lookup") {
+        let mut last = 0;
+        for step in [
+            "Run `speclink list --json`",
+            "Run `speclink list --specs --json` and match",
+            "run `speclink list --specs --json --detail`",
+            "`speclink show <capability> --item-type spec`",
+            "`speclink artifact cat specs/<capability> --change <name>`",
+            "`speclink discuss search <keyword>... --json`",
+            "`speclink discuss show <slug>`",
+        ] {
+            let at = content.find(step).unwrap_or_else(|| panic!("{rel}: missing step {step:?}"));
+            assert!(at > last, "{rel}: {step:?} is out of order");
+            last = at;
+        }
+        for needle in [
+            // `--detail` 只在沒有名稱命中時執行
+            "No name matches → run `speclink list --specs --json --detail`",
+            "Run it only in this case",
+            // 三個讀取上限，超過的只列名稱
+            "Read the first 3 with `speclink show <capability> --item-type spec`",
+            "Read at most 3 deltas",
+            "read at most 3 records",
+            "At most 3 specs, 3 deltas and 3 discussion records were read",
+            "as not read",
+            // 變更在 worktree 裡時到那份副本讀
+            "run the command from its `worktree.path`",
+            // 規格已回答時不搜尋討論
+            "Steps 3 and 4 answer the whole question → skip this step.",
+        ] {
+            assert!(content.contains(needle), "{rel}: missing {needle:?}");
+        }
+    }
+}
+
+/// Spec lookup-skill「答案逐句標示來源」＋「查不到時照實回答」: every statement
+/// sits in one of three source classes, a spec and a delta that differ are both
+/// given, and an empty or failed search is reported with what was searched.
+#[test]
+fn lookup_skill_cites_a_source_class_and_reports_what_it_searched() {
+    for (rel, content) in skill_for_both_tools("lookup-sources", "lookup") {
+        for needle in [
+            // 三種來源與各自的說法
+            "| canonical spec | in effect | the capability and the requirement title |",
+            "| change in flight | not in effect yet — it becomes canonical when the change is archived | the change and the capability |",
+            "| discussion | decided, not written into a spec yet | the slug |",
+            "A record without a Conclusion decides nothing: say that the topic is still under discussion.",
+            // 兩者不同時都寫
+            "give both: the rule now, and what it becomes when that change is archived",
+            "Do not fill a gap from code, from general knowledge or with a guess.",
+            // 查不到時列出查過的範圍
+            "list what you searched",
+            "how many canonical specs you matched",
+            "**Searched**:",
+            // 指令失敗時寫出指令與錯誤
+            "name the command and its error message, and say which part you did not check",
+            "Do not report that part as \"not covered\".",
+            // 列出正式規格之前不得說沒有涵蓋
+            "Never say that the specs do not cover a topic, or that a document is not a canonical spec, before step 2 listed the canonical specs.",
+        ] {
+            assert!(content.contains(needle), "{rel}: missing {needle:?}");
+        }
+    }
+}
+
+/// Spec lookup-skill「唯讀且不依賴其他技能」: the Claude render is a read-only
+/// fork, the Codex render is not; the numbered steps use read verbs only, name no
+/// other skill and run no git.
+#[test]
+fn lookup_skill_is_read_only_and_names_no_skill_in_its_steps() {
+    for (rel, content) in skill_for_both_tools("lookup-readonly", "lookup") {
+        let claude = rel.starts_with(".claude/");
+        assert_eq!(content.contains("context: fork\nagent: Explore\n"), claude, "{rel}: fork frontmatter");
+        assert_eq!(content.contains("disallowedTools"), claude, "{rel}: disallowedTools");
+
+        let steps = lookup_steps(&rel, &content);
+        for skill_reference in ["speclink-", "speclink:"] {
+            assert!(!steps.contains(skill_reference), "{rel}: a numbered step names a skill ({skill_reference})");
+        }
+        assert!(!steps.contains("`git "), "{rel}: a numbered step runs git");
+        const READ_VERBS: [&str; 5] = ["list", "show", "artifact cat", "discuss search", "discuss show"];
+        for command in steps.split('`').skip(1).step_by(2).filter(|c| c.starts_with("speclink ")) {
+            let verb_line = &command["speclink ".len()..];
+            assert!(
+                READ_VERBS.iter().any(|verb| verb_line == *verb || verb_line.starts_with(&format!("{verb} "))),
+                "{rel}: `{command}` is not a read verb"
+            );
+        }
+    }
+}
+
+/// Spec skill-routing「入口路由由技能描述承載」＋「出口交棒由技能結尾承載」for
+/// lookup: the description opens with its trigger, trace and manual do not carry
+/// that trigger, and the closing referrals are suggestions only.
+#[test]
+fn lookup_skill_routes_by_its_description_and_ends_with_suggestions_only() {
+    let description = |name: &str| {
+        skills::registry()
+            .into_iter()
+            .find(|s| s.name == name)
+            .unwrap_or_else(|| panic!("the {name} skill is registered"))
+            .description
+    };
+    let lookup = description("lookup");
+    for needle in ["what the specs say about a topic", "a change in flight"] {
+        assert!(lookup.contains(needle), "the lookup description must state {needle:?}: {lookup}");
+    }
+    for other in ["trace", "manual"] {
+        assert!(
+            !description(other).contains("what the specs say"),
+            "the {other} description must not carry the lookup trigger"
+        );
+    }
+    for (rel, content) in skill_for_both_tools("lookup-route", "lookup") {
+        assert!(content.contains("\ndescription: \"Use when "), "{rel}: the description must open with `Use when `");
+        let related = content
+            .lines()
+            .find(|l| l.starts_with("**Related skills**"))
+            .unwrap_or_else(|| panic!("{rel}: no Related skills section"));
+        assert!(related.contains("suggestions only"), "{rel}: {related}");
+    }
+}
+
 /// Spec verify-evidence「task done 寫入逐任務 evidence」的技能面: the commit
 /// skill's file attribution reads the change's record through the evidence verb,
 /// falls back to the pre-move path, and — the spec folder being in this checkout —

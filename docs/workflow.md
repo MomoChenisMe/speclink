@@ -16,7 +16,7 @@ baseline? → discuss?/improve? → propose → apply ⇄ ingest → (quality? |
 worktree: apply-with-worktree ⇄ ingest → (quality? | review? ∥ verify?) → worktree-merge → archive
       or: apply-with-worktree ⇄ ingest → worktree-merge → (quality? | review? ∥ verify?) → archive
 
-tools: validate / analyze / audit / commit / config / manual / trace / plan
+tools: validate / analyze / audit / commit / config / manual / lookup / trace / plan
 ```
 
 - A stage with `?` is optional.
@@ -48,7 +48,7 @@ Answer these questions in order. The first "yes" gives your entry:
 | Main line | `propose`, `apply`, `ingest`, `archive` | A change goes from plan to work to requirement updates, and then merges into the specs. |
 | Conditional | `baseline`, `discuss`, `improve`, `drift`, worktree flow | Use them for the first specs of existing code, for requirements that need decisions, to resume after a pause, or to work on several changes at the same time. |
 | Quality stations | `review`, `verify`, `quality` | Two optional checks before archive. Each one keeps a ticket and gives a stamp. |
-| Tools | `validate`, `analyze`, `audit`, `commit`, `config`, `manual`, `trace`, `plan` | Document checks, security checks, commits, settings, manuals, trace, and execution order. |
+| Tools | `validate`, `analyze`, `audit`, `commit`, `config`, `manual`, `lookup`, `trace`, `plan` | Document checks, security checks, commits, settings, manuals, spec lookup, trace, and execution order. |
 
 ## <a id="how-to-call"></a>How to call a stage
 
@@ -384,6 +384,16 @@ Generate a manual for people from the specs (`speclink/manual/`), or get a tour 
 
 ![A manual page in the desktop app, with the page list, the content, and the source spec](assets/screenshots/en/desktop-manual.png)
 - **If something goes wrong**: Manual pages are normal files. Delete or restore them.
+
+### <a id="lookup"></a>lookup: spec lookup
+
+Answer "what do the specs say about this now, and is a change about to change it". It reads the specs, the open changes, and the discussions, and it gives a source for each statement.
+
+- **When to use**: Before a discussion, a proposal, or an acceptance check, when you want to know the current rules for one topic. It works in local projects and in remote projects.
+- **Input → output**: A question → an answer in the conversation. Each statement shows its source: a spec (in effect), an open change (not in effect yet), or a discussion (decided, not in a spec yet). The skill writes no files and reads no code.
+- **Skill**: `/speclink-lookup <question>`
+- **How it differs from trace and manual**: `lookup` tells what the specs say now. `trace` tells how a feature came to be. `manual` generates a manual, or gives a tour from the start.
+- **Next**: Nothing is needed. To know how a rule came to be, use `trace`.
 
 ### <a id="trace"></a>trace: trace
 

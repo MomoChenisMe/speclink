@@ -12,6 +12,6 @@ export const GROUPS: { id: GroupId; skills: string[] }[] = [
   { id: 'ship', skills: ['archive', 'archive+commit', 'worktree-merge'] },
   {
     id: 'other',
-    skills: ['commit', 'analyze', 'drift', 'audit', 'trace', 'manual', 'baseline', 'config'],
+    skills: ['commit', 'analyze', 'drift', 'audit', 'trace', 'lookup', 'manual', 'baseline', 'config'],
   },
 ]

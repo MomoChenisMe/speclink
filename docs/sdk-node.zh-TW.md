@@ -953,7 +953,7 @@ const discussMd = skills.render('discuss', {
 })
 ```
 
-沒有程式碼 checkout 的 Agent 用得到的是 `discuss`、`propose`、`ingest`、`archive`、`improve`、`analyze`、`trace` 這幾支。`apply`、`review`、`verify`、`quality`、`commit` 與 worktree 的技能需要程式碼的 checkout，交給工程師那一邊的工具。把你的 Agent 有的技能傳給 `skills`，並傳 `checkout: false`。
+沒有程式碼 checkout 的 Agent 用得到的是 `discuss`、`propose`、`ingest`、`archive`、`improve`、`analyze`、`trace`、`lookup` 這幾支。`lookup` 不讀程式碼、不跑 git，傳 `checkout: false` 時它沒有任何步驟被略過。`apply`、`review`、`verify`、`quality`、`commit` 與 worktree 的技能需要程式碼的 checkout，交給工程師那一邊的工具。把你的 Agent 有的技能傳給 `skills`，並傳 `checkout: false`。
 
 有些 Agent 拿到的是可以讀與搜尋的程式碼副本，但沒有執行 git 的工具（例如只有一個 commit 的唯讀副本）。這種 Agent 不要傳 `checkout`，改傳 `gitHistory: false`：
 

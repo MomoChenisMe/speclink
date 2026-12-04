@@ -34,6 +34,7 @@ const EMPHASIS_CAPS: &[(&str, usize)] = &[
     ("drift.md", 2),
     ("improve.md", 2),
     ("ingest.md", 10),
+    ("lookup.md", 1),
     ("manual.md", 5),
     ("propose.md", 6),
     ("quality.md", 3),

@@ -354,6 +354,7 @@ export const TO_EN = {
   掃描程式碼找改善點: "Scan the code for improvements",
   找出程式碼的安全問題: "Find security problems in the code",
   查一項能力的來龍去脈: "Trace how a capability came to be",
+  查規格現在怎麼寫: "Look up what the specs say now",
   從規格產生操作手冊: "Generate a manual from the specs",
   從現有程式碼產生初始規格: "Generate initial specs from the code",
   整理專案說明與產出規則: "Organize project context and artifact rules",
