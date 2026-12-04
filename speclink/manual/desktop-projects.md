@@ -2,9 +2,9 @@
 title: 專案、新增專案與設定頁
 section: 桌面 app
 order: 340
-keywords: [專案, 圖示列, 新增專案, 最近開啟, 初始化, 啟用, 專案動作選單, 專案設定, 應用程式設定, 專案說明, 產出規則, 品質關卡, 審查規則, 子代理模型, 產出流程, AI 工具, Pi, Cursor, config.yaml, 顯示語言, 外觀, 鍵盤快捷鍵]
+keywords: [專案, 圖示列, 新增專案, 最近開啟, 初始化, 啟用, 專案動作選單, 專案設定, 應用程式設定, 專案說明, 產出規則, 品質關卡, 審查規則, 子代理模型, 產出流程, 對話用語, AI 工具, Pi, Cursor, config.yaml, 顯示語言, 外觀, 鍵盤快捷鍵]
 sources: [desktop-config, "workspace-chooser#新增專案的來源分流", "workspace-chooser#最近開啟清單", "desktop-app#專案層檔案系統動作", "desktop-app#設定頁的鍵盤快捷鍵卡", "spec-dir-migration#技能足跡同步不遷移規格資料夾"]
-generated: 2026-11-19T16:40:41+08:00
+generated: 2026-12-04T09:19:15+08:00
 ---
 
 # 專案、新增專案與設定頁
@@ -283,7 +283,7 @@ app 從你選的資料夾往上找 speclink 專案根。找到就直接切換過
 
 這一頁有兩張卡。
 
-**產出政策卡**：locale 與 spec_locale 是列右側的下拉，tdd、audit、worktree 是開關，底部是儲存與訊息列。這些欄位的意義見[工作流政策與設定](policy-config.md)。
+**產出政策卡**：由上而下是 locale、spec_locale、「對話用語」三列下拉，tdd、audit、worktree 三列開關，底部是儲存與訊息列。這些欄位的意義見[工作流政策與設定](policy-config.md)。
 
 - 儲存只代換你動到的鍵，其他鍵原樣保留。把政策欄位設回預設值時會移除那個鍵，而不是寫明值。
 
@@ -293,8 +293,25 @@ app 從你選的資料夾往上找 speclink 專案根。找到就直接切換過
   | tdd: true | tdd 切關閉 | tdd 被移除（預設就是關） |
   | locale: tw，還有產出規則 | spec_locale 選 auto | 新增 spec_locale: auto，locale 與產出規則不動 |
 
+- 「對話用語」列決定 AI 在對話裡怎麼跟你說話：「白話」不講程式內部的名稱，「技術」照程式的名稱講；只影響對話，不影響文件。本機與遠端專案都有這一列。列標籤是概念名，鍵名 conversation 只出現在頁標題下的等寬註記。下拉只有「白話」與「技術」兩個選項，沒有「未設定」：config.yaml 沒寫或寫 conversation: plain 時選中「白話」，寫 conversation: technical 時選中「技術」。存檔和這張卡的其他列共用同一顆儲存鈕：
+
+  | 儲存前的檔案 | 表單操作 | 儲存後 |
+  | --- | --- | --- |
+  | 沒有 conversation 鍵 | 選「技術」 | 新增 conversation: technical |
+  | conversation: technical | 選「白話」 | conversation 鍵被移除（設回預設就移除鍵） |
+  | conversation: plain | 不改這一列，把 tdd 切開啟 | conversation 鍵被移除，新增 tdd: true |
+  | conversation: technical | 不改這一列，把 tdd 切開啟 | conversation: technical 逐字元不變，新增 tdd: true |
+
+  下拉顯示的是設定檔的值，不套用環境變數 SPECLINK_CONVERSATION：設了 technical、檔案沒寫時仍選中「白話」，直接儲存也不會寫入這個鍵。儲存時其他鍵（含專案說明、產出規則、審查規則、子代理模型）逐字元不變，也不會重新產生技能檔。切到「技術」儲存、再切回「白話」儲存，config.yaml 與第一次儲存前逐位元相同，不會多出空行（空行的收法見[工作流政策與設定](policy-config.md)）。
 - worktree 開關的文案直接寫「worktree」，中英文介面都一樣。開關顯示 config.yaml 的現值，儲存時以畫面上的值寫入，成功後同步技能檔（與 CLI 改 worktree 相同）。這個同步只動技能檔：還是舊佈局 `openspec/` 的專案，資料夾原封不動，兩顆 worktree 技能照常以 `openspec/` 生成，看板持續自動更新；搬資料夾只由技能檔提示的「更新」做，見[自動更新、CLI、技能檔過期與關於頁](desktop-update.md)。由開改關時，如果還有活躍的 linked worktree，app 拒絕寫入並浮出擋下訊息：列出每個 worktree 的變更名、分支與路徑，提示先執行 worktree-merge 收尾。設定不變、開關回到開啟。見[平行實作與合回：worktree](worktree.md)。
-- locale 或 spec_locale 的儲存值不在合法選項內時（例如有人手改成「繁體中文」），下拉直接顯示那個原始值，帶無效標註與警示樣式，欄位下方出現提示文字，引導你改選合法代碼。app 不會自動清空或改寫它。你改選合法代碼並儲存後，值被覆蓋、提示消失。合法代碼：locale 為 tw、ja、en；spec_locale 為 tw、ja、en、auto。
+- locale、spec_locale 或對話用語的儲存值不在合法選項內時（例如有人手改成 locale: 繁體中文 或 conversation: casual），下拉直接顯示那個原始值，帶無效標註與警示樣式，欄位下方出現提示文字，引導你改選合法的值。app 不會自動清空或改寫它。你改選合法的值並儲存後，值被覆蓋、提示消失。合法的值：locale 為 tw、ja、en；spec_locale 為 tw、ja、en、auto；對話用語為「白話」（plain）與「技術」（technical）。
+- 沒有改選那個下拉就儲存時（畫面上仍是無效的原值），app 不動那個鍵，沿用儲存當下設定檔裡的值，也不會因為這個下拉拒絕儲存。頁面打開之後別人改過那個值時，保留別人改後的值，不會寫回你打開頁面時看到的無效值。下表三種情況都只把 tdd 切開啟再儲存，儲存後都新增 tdd: true：
+
+  | 打開頁面時 | 儲存當下的設定檔 | 儲存後 |
+  | --- | --- | --- |
+  | locale: 繁體中文 | locale: 繁體中文 | locale: 繁體中文，逐字元不變 |
+  | locale: 繁體中文 | locale: ja（別人改過） | locale: ja，逐字元不變 |
+  | spec_locale: zh | 沒有 spec_locale 鍵（別人移除了） | 仍然沒有 spec_locale 鍵 |
 
 **產出流程卡**：列出每個可解析的產出流程，每列有名稱、來源層級、產物順序圖（例如 proposal → design → specs → tasks）。點進去是唯讀詳情，列出每個產物的說明、指令與範本全文；內建流程的內容不能在桌面編輯。卡上提供的動作：
 
@@ -323,9 +340,10 @@ app 從你選的資料夾往上找 speclink 專案根。找到就直接切換過
 
 作用中的是遠端專案時，分類欄只有「工作流程」組：專案說明、產出規則、品質關卡（子項審查規則、子代理模型）、產出流程。沒有「專案」組與 AI 工具頁，因為工具屬於本機 checkout。五頁的內容來自 server 上的政策文件，頁標題下以等寬字顯示政策版次。鍵的保留規則與本機專案相同：沒動到的鍵原樣保留，設回預設就移除。
 
-- 儲存時 app 帶著你讀到的版次送出。別人先一步改過時，你會收到版次衝突：你的輸入原樣保留，頁頂浮出逐欄位對照（server 現值｜我的輸入）。只有兩個出口：「以 server 版重載」與「檢視後以最新 revision 重新提交」。沒有強制覆寫。
+- 儲存時 app 帶著你讀到的版次送出。別人先一步改過時，你會收到版次衝突：你的輸入原樣保留，頁頂浮出逐欄位對照（server 現值｜我的輸入）。只有兩個出口：「以 server 版重載」與「檢視後以最新 revision 重新提交」。沒有強制覆寫。逐欄位對照也包含「對話用語」一列，值以「白話」「技術」顯示。
+- 連線離線或認證失效時，產出政策卡照既有方式浮出儲存失敗的訊息；對話用語的下拉保留你的選擇，頁面不顯示為已儲存。
 - 你在這個 Project 的角色是 reader 時，五頁唯讀、儲存停用，並附繁中角色說明。
-- 產出流程頁只列兩個內建流程（spec-driven 與 no-spec-change，後者的產物圖是 proposal、design、tasks），切換下拉也只有這兩個可選。config 指到非內建名稱時，以停用項顯示現值、不可選取，並顯示「遠端自訂尚不支援」，產出規則的分節留空。fork、建立、開啟所在資料夾、刪除都不出現，也沒有 worktree 開關。
+- 產出流程頁只列兩個內建流程（spec-driven 與 no-spec-change，後者的產物圖是 proposal、design、tasks），切換下拉也只有這兩個可選。config 指到非內建名稱時，以停用項顯示現值、不可選取，並顯示「遠端自訂尚不支援」，產出規則的分節留空。fork、建立、開啟所在資料夾、刪除都不出現，也沒有 worktree 開關。儲存產出政策不會改變 server 政策文件的 worktree 值：文件寫 worktree: true 時那一行逐字元不變，沒有這個鍵時不會新增；明寫 worktree: false 時那一行會被移除，和其他政策欄位「設回預設就移除鍵」一樣，生效的值仍是關閉。
 - 審查規則頁一樣能展開 12 條名稱，儲存同樣帶版次。
 - 子代理模型頁的表格不顯示「未啟用」標記。儲存同樣帶版次；版次衝突時，頁頂的逐欄位對照包含子代理模型的各格與各清單。
 

@@ -2,9 +2,9 @@
 title: 基準盤點：既有專案採用 Speclink
 section: SDD 工作流
 order: 90
-keywords: [baseline, 基準, 盤點, 既有專案, 採用, capability map, rules.specs, onboard, 遠端專案, 不支援]
+keywords: [baseline, 基準, 盤點, 既有專案, 採用, capability map, rules.specs, onboard, 遠端專案, 不支援, 寫法]
 sources: [baseline-skill, "skill-routing#出口交棒由技能結尾承載", "skill-routing#去中心化路由不留集中總表", "user-documentation#工作流正典逐站列出技能與完成判準"]
-generated: 2026-11-19T16:40:41+08:00
+generated: 2026-12-04T09:19:15+08:00
 ---
 
 # 基準盤點：既有專案採用 Speclink
@@ -75,6 +75,22 @@ generated: 2026-11-19T16:40:41+08:00
 **設定讀不到就停止**：`speclink workflow-config show --json` 失敗時（例如 `speclink/config.yaml` 無法解析），技能回報錯誤並停止。它不寫任何規格，也不會退回去手讀設定檔。遠端專案走不到這一步：技能一開始就拒絕，見上面的「遠端專案還不支援」。
 
 工作流設定的內容與寫法見[工作流政策與設定](policy-config.md)。
+
+## 需求的寫法
+
+技能寫每一條需求時照三條寫法：
+
+- 一條需求只講一件事：盤點到的每個行為各寫一條，不把同一個區域的多個行為併成一條。
+- 第一句用短句講行為。
+- 三個以上的條件、情況或例外用清單，一行一個；隨情況而不同的值用表格。
+
+另外：
+
+- 精確的名稱（指令、旗標、欄位名、數值）照樣寫；只寫行為、不寫實作細節的要求不變。
+- 基準盤點只記錄現況，需求內文不寫修訂歷史。
+- 專案的 rules.specs 照舊逐條遵守，rules.specs 與這三條寫法都要滿足。
+
+這三條是寫法的指引，不是檢查：最後的 `speclink validate --specs --all --strict` 只查結構，不會因為寫法多出任何檢查。不論 locale 或 spec_locale 怎麼設，這三條都一樣；規格用哪種語言寫，照舊由 spec_locale 決定。變更裡的規格差異也有一套寫法指引（四條），見[產出流程 schema 管理](schemas.md)。
 
 ## 做完之後
 

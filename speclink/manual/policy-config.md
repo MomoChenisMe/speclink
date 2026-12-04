@@ -2,15 +2,15 @@
 title: 工作流政策與設定
 section: SDD 工作流
 order: 210
-keywords: [config.yaml, 政策, locale, spec_locale, 規格語言, tdd, audit, worktree, 專案說明, 產出規則, 審查規則, review, 子代理模型, subagent_model, subagent-model, 確認表, 提醒分流, dry-run, 對話語言, 空字串, "--help"]
+keywords: [config.yaml, 政策, locale, spec_locale, 規格語言, tdd, audit, worktree, 專案說明, 產出規則, 審查規則, review, 子代理模型, subagent_model, subagent-model, 確認表, 提醒分流, dry-run, 對話語言, 對話用語, conversation, plain, technical, 白話, 空行, 空字串, "--help"]
 sources: [workflow-config, config-skill, "skill-authoring#技能共用的對話語言段落", "baseline-skill#盤點前取得 workflow config 並套用 specs 產出規則"]
-generated: 2026-11-24T22:34:03+08:00
+generated: 2026-12-04T09:19:15+08:00
 ---
 # 工作流政策與設定
 
-工作流政策存在 `speclink/config.yaml`。這個檔有五類內容：五個政策欄位、專案說明、產出規則、審查規則，以及品質關卡的子代理模型。你可以用 `speclink workflow-config` 指令讀寫，也可以請 `/speclink-config` 技能幫你整理。桌面 app 的設定頁怎麼編輯這些內容，見 [專案、新增專案與設定頁](desktop-projects.md)。
+工作流政策存在 `speclink/config.yaml`。這個檔有五類內容：六個政策欄位、專案說明、產出規則、審查規則，以及品質關卡的子代理模型。你可以用 `speclink workflow-config` 指令讀寫，也可以請 `/speclink-config` 技能幫你整理。桌面 app 的設定頁怎麼編輯這些內容，見 [專案、新增專案與設定頁](desktop-projects.md)。
 
-## 五個政策欄位
+## 六個政策欄位
 
 | 欄位 | 合法值 | 未設定時 |
 | --- | --- | --- |
@@ -19,10 +19,11 @@ generated: 2026-11-24T22:34:03+08:00
 | tdd | true、false | false |
 | audit | true、false | false |
 | worktree | true、false | false |
+| conversation | plain、technical | plain |
 
-值的比對區分大小寫。TW、Auto 都不合法。顯示名稱（例如「繁體中文」）也不合法，要寫代碼 tw。
+值的比對區分大小寫。TW、Auto、Plain 都不合法。顯示名稱（例如「繁體中文」）也不合法，要寫代碼 tw。
 
-`speclink init` 產生的 config.yaml 範本已含這五個欄位的註解示例，並列出對應的環境變數名。`.speclink.yaml` 不放政策鍵。
+`speclink init` 產生的 config.yaml 範本已含這六個欄位的註解示例，並列出對應的環境變數名。conversation 的示例寫出 plain 與 technical 兩個值，並標明沒寫時是 plain。示例只是註解，所以剛 init 完、不改設定就執行 `speclink workflow-config conversation`，得到的是 plain。`.speclink.yaml` 不放政策鍵。
 
 ### locale 管文件，不管對話
 
@@ -33,6 +34,22 @@ locale 決定 AI 產出的文件與報告用哪種語言。技能替自己的產
 - 技能在看不到對話的獨立情境中執行時，用收到的請求所用的語言。
 
 這段規則每一個技能都有，內容與 locale 的值無關。
+
+### conversation 管 agent 怎麼跟你說
+
+conversation（對話用語）決定技能裡的 agent 用什麼說法跟你說話。它只管對話，不管文件。
+
+| 值 | agent 怎麼說 |
+| --- | --- |
+| plain（預設） | 像人對人說話：講一件事做什麼、對你有什麼不同。不講程式內部的名稱：函式、型別、hook、callback 的名稱、檔案路徑、標記或標籤的寫法 |
+| technical | 照程式的名稱講 |
+
+- plain 時照樣講的名稱：你要親手輸入的指令、畫面上看得到的名稱、你自己先講的詞，以及要你親手打開的檔案的檔名。agent 會用幾個字說明它是什麼。
+- 你在對話裡指定說法時（例如要它講技術一點），以你說的為準。這只管當次對話，不會寫進設定。
+- 文件、記錄、工單與產出物照各步驟的規定寫，精確的名稱照樣寫進去。plain 時對話裡省略的名稱，在步驟要求寫出依據或位置的地方，照樣寫出檔案路徑、函式名或行號。
+- plain 不會讓技能少問一件事或少回報一件事，只改變說法。
+
+每個技能在對你說第一句話之前，執行一次 `speclink workflow-config conversation` 取得有效值；指令失敗時用 plain，流程照常繼續。這段說明每一個技能都有，接在上面那段對話語言的說明之後。技能檔的內容與 conversation 的值無關：改這個設定不會讓技能檔過期，也不用執行 `speclink update`。
 
 ### spec_locale 管規格檔
 
@@ -67,11 +84,26 @@ locale 決定 AI 產出的文件與報告用哪種語言。技能替自己的產
 
 有效值依下列順序解析，先命中者勝：
 
-1. 環境變數：SPECLINK_LOCALE、SPECLINK_SPEC_LOCALE、SPECLINK_TDD、SPECLINK_AUDIT、SPECLINK_WORKTREE。
+1. 環境變數：SPECLINK_LOCALE、SPECLINK_SPEC_LOCALE、SPECLINK_TDD、SPECLINK_AUDIT、SPECLINK_WORKTREE、SPECLINK_CONVERSATION。
 2. `speclink/config.yaml` 的值。
 3. 內建預設。
 
 布林環境變數只接受 true 或 false。其他值視為未設定，落到下一層，不報錯。`.speclink.yaml` 裡的同名鍵一律不生效，也不會有警告。
+
+conversation 另有兩點不同：
+
+- SPECLINK_CONVERSATION 去掉頭尾空白後只接受 plain 或 technical，不分大小寫。其他值（含空字串）視為未設定，落到下一層，不報錯。
+- config.yaml 的 conversation 是字串、但不是 plain 也不是 technical 時（這裡區分大小寫，例如 casual），視為未設定、用預設 plain，讀政策的指令照常執行，也不印警告。值不是字串時（例如寫成清單），照型別不符處理，指令失敗。
+
+| SPECLINK_CONVERSATION | config.yaml 的 conversation | 有效值 |
+| --- | --- | --- |
+| 未設定 | 沒寫 | plain |
+| 未設定 | technical | technical |
+| technical | plain | technical |
+| plain | technical | plain |
+| Technical | 沒寫 | technical |
+| casual | technical | technical |
+| 空字串 | technical | technical |
 
 > [!WARNING]
 > `speclink/config.yaml` 存在但無法解析（YAML 語法錯誤或型別不符）時，所有讀政策的指令都會失敗。錯誤訊息指出檔案路徑與解析原因。指令不會退回預設值繼續跑，設環境變數也繞不過。檔案不存在時才用內建預設。review 區塊或 subagent_model 區塊寫錯也算無法解析，見下方「審查規則」與「子代理模型」。
@@ -82,7 +114,7 @@ locale 決定 AI 產出的文件與報告用哪種語言。技能替自己的產
 speclink workflow-config show
 ```
 
-顯示 config.yaml 裡的正典內容：專案預設的產出流程（schema）、五個政策欄位（未設定的會標示未設定與其預設語意）、專案說明的有無與行數、各產出規則節的條數，以及審查規則的摘要。它顯示的是檔案裡的值，不套用環境變數覆寫。remote 模式下讀的是 server 上的設定，輸出形狀相同。子代理模型的設定不在這份輸出裡，要加 `--json` 才看得到。
+顯示 config.yaml 裡的正典內容：專案預設的產出流程（schema）、六個政策欄位（未設定的會標示未設定與其預設語意）、專案說明的有無與行數、各產出規則節的條數，以及審查規則的摘要。它顯示的是檔案裡的值，不套用環境變數覆寫。remote 模式下讀的是 server 上的設定，輸出形狀相同。子代理模型的設定不在這份輸出裡，要加 `--json` 才看得到。
 
 產出流程那一行在最上面，標題空行之後、locale 那一行之前，標籤欄寬與其他行相同：
 
@@ -94,6 +126,15 @@ speclink workflow-config show
 
 產出流程是什麼、怎麼設專案預設，見[產出流程 schema 管理](schemas.md)。
 
+conversation 那一行在 worktree 那一行之後、專案說明那一行之前，標籤欄寬與其他行相同。它顯示的是檔案裡的值：設了 SPECLINK_CONVERSATION 也不會改變這一行；要看有效值，用下一節的 `speclink workflow-config conversation`。
+
+| config.yaml 的 conversation 鍵 | conversation 行的值 |
+| --- | --- |
+| 沒寫 | unset (plain) |
+| conversation: plain | plain |
+| conversation: technical | technical |
+| conversation: casual | casual |
+
 審查規則那一行接在產出規則那一行之後：
 
 | config.yaml 的 review 區塊 | review 行的值 |
@@ -102,18 +143,43 @@ speclink workflow-config show
 | critical 兩條、warning 一條、suggestion 一條，沒寫模式 | extend, critical 2, warning 1, suggestion 1 |
 | 模式為 replace、三個清單皆空 | replace, critical 0, warning 0, suggestion 0 |
 
+## 讀對話用語：workflow-config conversation
+
+```
+speclink workflow-config conversation
+```
+
+印出對話用語的有效值，也就是依上面「有效值怎麼決定」解析後的結果：只有一行 plain 或 technical，沒有標籤、沒有色彩。也可以加 `--json`。技能每次開始跟你說話之前，就是用這個指令取得說法。
+
+- 指令只讀，不改任何檔案。輸出不隨 locale 改變。
+- 環境變數會覆寫檔案的值：config.yaml 寫 conversation: plain、環境變數設 SPECLINK_CONVERSATION=technical 時，印出 technical，檔案不變。
+- config.yaml 無法解析時，指令失敗：錯誤指出檔案與原因，不印 plain。設了環境變數也繞不過。
+- 多帶參數時（例如 `speclink workflow-config conversation technical`），指令以用法錯誤拒絕，不會把參數當成要寫入的值。要改設定用下一節的 `set`。
+- remote 模式下，指令讀 server 上的設定，再套用你這台電腦的 SPECLINK_CONVERSATION。離線或認證失效時指令失敗，不會用預設的 plain 代替。
+
 ## 寫政策：workflow-config set
 
 ```
 speclink workflow-config set <key> <value>
 ```
 
-key 只能是五個政策欄位之一。其他 key 被拒絕，不動檔案。值不合法時指令失敗，錯誤訊息指出欄位名、收到的值與合法代碼集合。
+key 只能是六個政策欄位之一。其他 key 被拒絕，不動檔案。值不合法時指令失敗，錯誤訊息指出欄位名、收到的值與合法代碼集合。
 
-- tdd、audit、worktree 設 false，或 locale、spec_locale 設空字串，會移除該鍵，回到未設定＝預設。鍵上方的註解行保留。
+| key | value | 結果 |
+| --- | --- | --- |
+| conversation | plain | 成功 |
+| conversation | technical | 成功 |
+| conversation | 空字串 | 成功，移除鍵 |
+| conversation | Plain | 拒絕（區分大小寫） |
+| conversation | 白話 | 拒絕 |
+| conversation | true | 拒絕 |
+
+- tdd、audit、worktree 設 false，或 locale、spec_locale、conversation 設空字串，會移除該鍵，回到未設定＝預設。鍵上方的註解行保留。
+- conversation 明寫 plain 時保留那一行：檔案原本是 conversation: technical，執行 `speclink workflow-config set conversation plain` 會原位改成 conversation: plain，不移除鍵。要回到未設定，用空字串。
+- 值的檢查只看這次指定的鍵。檔案裡其他政策鍵的現值不合法（例如有人手改成 locale: 繁體中文 或 conversation: casual），不會擋下這次寫入，那些值也維持不變。不合法的值也不能經 set 寫入，即使和檔案現值相同：檔案已經是 conversation: casual 時，`speclink workflow-config set conversation casual` 照樣失敗。
 - tdd、audit、worktree 不接受空字串：`speclink workflow-config set tdd ''` 失敗，config.yaml 不動。
-- `speclink workflow-config set --help` 的值說明寫出空字串的作用，內容含 `an empty value unsets locale or spec_locale`。這段說明固定是英文，不隨 locale 改變。
-- 寫入只動目標鍵所在的行。其他行逐位元保留，包括註解、空行與你自己加的內容。
+- `speclink workflow-config set --help` 的值說明寫出空字串的作用，內容含 `an empty value unsets locale, spec_locale or conversation` 與 `conversation takes plain or technical`。這段說明固定是英文，不隨 locale 改變。
+- 寫入只動目標鍵所在的行。其他行逐位元保留，包括註解、空行與你自己加的內容。唯一的例外是移除鍵時多出來的一行空行，見下面的「移除時收掉多出來的空行」。
 - 加 `--dry-run` 只印出前後差異，不寫檔。沒有變更時差異為空。值不合法時同樣拒絕，不印差異。
 - 值沒有變時（例如 tdd 已經是 true 再設一次 true），照常印確認訊息，但本機專案不會重寫 config.yaml；檔案原本不存在時（例如直接執行 `set tdd false`）也不會為此建立。
 
@@ -173,7 +239,7 @@ speclink workflow-config review baseline <extend|replace>
 - **baseline**：寫 replace 會寫入 `baseline: replace`；寫 extend 會移除 baseline 鍵（省略就是預設）。
 - 寫完後 baseline 不在、三個清單也都空時，整個 review 區塊會被移除。
 - 第一個參數不是這四個之一，或 baseline 的值不是 extend、replace 時拒絕，列出合法值，不動檔案。
-- 只代換 review 區塊：其他鍵、註解與空行逐位元保留；review 區塊內的註解不保留。以 YAML 保留字元（反引號、@ 等）開頭的條目會自動加引號，讀回時一字不差。
+- 只代換 review 區塊：其他鍵、註解與空行逐位元保留（移除整個 review 鍵時多出來的一行空行例外，見「移除時收掉多出來的空行」）；review 區塊內的註解不保留。以 YAML 保留字元（反引號、@ 等）開頭的條目會自動加引號，讀回時一字不差。
 - `--dry-run`、remote 的讀改寫與版本衝突處理、離線與認證失效、壞檔拒寫，行為都與 set 相同。
 
 成功時印一行訊息：
@@ -249,7 +315,7 @@ speclink workflow-config subagent-model choices <工具> --stdin
 - **choices**：stdin 整段代換那個 AI 工具的自訂清單，一行一條，頭尾空白去掉，空行略過。stdin 為空或只有空白時移除那個工具的清單。沒帶 `--stdin` 時失敗並說明用法，不動檔案。
 - 寫完後 review、verify、choices 都空時，整個 subagent_model 區塊會被移除。
 - 第一個參數不是 review、verify、choices 之一，或工具名稱不是 kebab-case 時拒絕，列出合法值或名稱規則，不動檔案。工具名稱不必是這個 checkout 啟用的工具。
-- 只代換 subagent_model 區塊：其他鍵、註解與空行逐位元保留；區塊內的註解不保留，AI 工具名稱依字母序寫出。以 YAML 保留字元開頭的模型名稱會自動加引號，讀回時一字不差。
+- 只代換 subagent_model 區塊：其他鍵、註解與空行逐位元保留（移除整個 subagent_model 鍵時多出來的一行空行例外，見「移除時收掉多出來的空行」）；區塊內的註解不保留，AI 工具名稱依字母序寫出。以 YAML 保留字元開頭的模型名稱會自動加引號，讀回時一字不差。
 - 寫入結果和原本一樣時（例如移除一格本來就沒設定的、設成現有的值、用空的 stdin 移除一份不存在的清單），config.yaml 逐位元不變，訊息是 `✓ <鍵路徑> unchanged`。
 - `--dry-run`、遠端專案的讀改寫與版本衝突處理、離線與認證失效、壞檔拒寫，行為都與 set 相同。
 
@@ -272,6 +338,36 @@ speclink: warning: skill files are older than this engine (claude v1.44.0; engin
 ```
 
 這行同樣只是提醒，stdout 與 exit code 不受影響。帶 `--dry-run`、或值沒有變（訊息是 unchanged）時不提醒。遠端專案一樣用本機工作區的技能檔判斷。
+
+## 移除時收掉多出來的空行
+
+寫入移除鍵或區塊時，會順手收掉因此多出來的一行空行。這樣「新增再移除」同一個鍵之後，檔案回到原樣。例如在 `speclink init` 產生的範本上，先執行 `speclink workflow-config set conversation technical`，再執行 `speclink workflow-config set conversation ""`，config.yaml 與第一次之前逐位元相同。
+
+這個做法適用每一種對 config.yaml 的寫入：set、context、rules、review、subagent-model 五個寫入子指令（含 `--dry-run` 印出的差異）、桌面 app 專案設定各頁的儲存，以及 remote 模式寫回 server 的設定。
+
+收不收，只看被移除的那幾行前後最近、留下來的那一行：
+
+| 被移除的那幾行之前 | 被移除的那幾行之後 | 處理 |
+| --- | --- | --- |
+| 空行 | 空行 | 收掉後面那一行空行 |
+| 沒有（在檔案開頭） | 空行 | 收掉後面那一行空行 |
+| 空行 | 沒有（在檔案結尾） | 收掉前面那一行空行 |
+| 其他組合（任一側是註解或內容，或兩側都沒有） | — | 不收 |
+
+- 「空行」指只含空白字元的行。
+- 一次寫入裡每一段被移除的行，最多多收一行空行；你原本寫的連續兩行空行只會少一行。
+- 註解行與內容行不會因此被移除。
+- 那一行空行屬於前一個多行文字值的結尾時（例如結尾留了空行的專案說明），這次寫入不收任何空行，照常成功。
+- 沒有移除任何東西的寫入（新增鍵、原位改值、代換區塊）不動空行。
+- 新增時補的空行不是恰好一行時，來回一次後與原檔差一行空行，之後再來回不再增減。這有兩種情況：插入的位置前後都是內容行（新增時補了兩行，來回一次後多一行）；附加到本來就有一行空行的檔尾（新增時沒有補，來回一次後少一行）。
+
+| 寫入前（依序的各行） | 執行 `set tdd false` 之後 | 說明 |
+| --- | --- | --- |
+| schema: spec-driven、空行、tdd: true、空行、# 註解 | schema: spec-driven、空行、# 註解 | 兩側都是空行，收掉一行 |
+| schema: spec-driven、空行、tdd: true | schema: spec-driven | 在檔案結尾，收掉前面那一行空行 |
+| schema: spec-driven、# 說明 tdd、tdd: true、空行、# 註解 | schema: spec-driven、# 說明 tdd、空行、# 註解 | 前一行是註解，不收 |
+
+第一列的情況帶 `--dry-run` 執行時，差異裡恰有兩行以 `-` 開頭（tdd: true 與一行空行），沒有以 `+` 開頭的行，檔案不變。
 
 ## 先看差異：--dry-run
 
@@ -298,7 +394,7 @@ speclink: warning: skill files are older than this engine (claude v1.44.0; engin
 
 ### 政策先列確認表，一題確認
 
-技能先列一張確認表，每列是一個項目的現值，共七項：locale、spec_locale、tdd、audit、worktree、任務驗證的測試範圍（第五問）、審查規則的模式（第六問）。沒設定的項目標成「未設定，預設 X」。
+技能先列一張確認表，每列是一個項目的現值，共七項：locale、spec_locale、tdd、audit、worktree、任務驗證的測試範圍（第五問）、審查規則的模式（第六問）。沒設定的項目標成「未設定，預設 X」。確認表沒有對話用語（conversation）；要改它，用 `speclink workflow-config set conversation <plain|technical>`，或桌面 app 專案設定裡「產出流程」頁的「對話用語」列。
 
 | 項目 | config 現況 | 確認表顯示 |
 | --- | --- | --- |

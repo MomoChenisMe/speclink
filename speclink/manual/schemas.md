@@ -2,9 +2,9 @@
 title: 產出流程 schema 管理
 section: SDD 工作流
 order: 220
-keywords: [schema, 產出流程, spec-driven, no-spec-change, 不改規格, change schema, schema init, schema validate]
+keywords: [schema, 產出流程, spec-driven, no-spec-change, 不改規格, change schema, schema init, schema validate, 寫法指引, 一條需求只講一件事]
 sources: [workflow-schemas]
-generated: 2026-12-01T14:06:34+08:00
+generated: 2026-12-04T09:19:15+08:00
 ---
 # 產出流程 schema 管理
 
@@ -24,6 +24,25 @@ generated: 2026-12-01T14:06:34+08:00
 每個內建流程的定義都只有一份。`speclink schema fork spec-driven` 與 `speclink schema fork no-spec-change` 複製出來的 schema.yaml，各自與對應的內建定義逐位元組相同。spec-driven 的 specs 指引含 Purpose 段規則、MODIFIED 工作流的 BEFORE 註記步驟，以及 REMOVED-SCENARIO 合併門檻段落。
 
 兩個內建流程的 tasks 指引都建議每條任務寫成「短標題、分隔符號、行為，最後一段是驗證方式」，並依產出語言用一組固定的標記：繁體中文是全形「：」與「驗證：」，日文是全形「：」與「検証：」，英文是半形冒號加一個空白與「Verify: 」；其他語言用英文那一組。標題是短語、不含冒號，標記不翻譯。這只是建議，不是格式檢查：任務不照這個形狀寫，寫入任務、`speclink validate` 與 `speclink analyze` 的結果都一樣。桌面 app 依這些標記把任務列切成標題、內文與驗證，見[看板與任務](desktop-board.md)。
+
+spec-driven 的 specs 指引另有一段英文的寫法指引，列出寫需求的四條寫法。執行 `speclink instructions specs --change <變更名>` 看得到它：
+
+| 寫法 | 內容 |
+| --- | --- |
+| 一條需求只講一件事 | 一條需求陳述一個行為；要再講第二個行為時，寫成第二條需求 |
+| 第一句用短句講行為 | 第一句講誰做什麼；只讀第一句的人就知道這條需求承諾什麼 |
+| 條件用清單列，對照用表格 | 三個以上的條件、情況或例外一行一個列成清單；隨情況而不同的值排成表格；不把它們串在同一個句子裡 |
+| 歷史不寫進需求 | 行為以前是怎樣、為什麼改，寫在設計文件；MODIFIED 需求提到舊行為的地方只有一行 BEFORE 註記 |
+
+- 適用範圍：新增的每一條需求，以及 MODIFIED 需求裡這次新增或改動的文字。沒有要改的需求不重排，也不為了第一條寫法去拆既有的需求。
+- 精確的名稱照樣寫：指令、旗標、欄位名、檔名與數值維持原樣。四條寫法改的是結構，不是精確度。
+- 原本的格式規定照舊：`### Requirement:`、SHALL／MUST、`#### Scenario:` 與 WHEN／THEN、每條需求至少一個情境。
+- specs 範本裡需求內文的佔位文字改成一句提示：先用一句短句講行為，再一行一個列出條件。
+- 這段指引不隨 locale 或 spec_locale 改變；指引最後那一段（規格用哪種語言寫）照舊跟著規格語言。
+- 這也只是指引，不是檢查：規格差異不照四條寫法寫，`speclink new artifact spec`、`speclink validate`、`speclink analyze` 與 `speclink archive` 的結果都一樣。
+- no-spec-change 沒有規格差異，不受影響。`speclink schema fork spec-driven` 的輸出仍與內建定義逐位元組相同，所以帶著這段指引；在這之前就 fork 出去的自訂流程不會被改寫，沒有這段指引。remote 專案的指示由 server 產生，內容是 server 所用引擎版本的指示。
+
+基準盤點寫規格時照其中三條，見[基準盤點：既有專案採用 Speclink](baseline.md)。
 
 兩個內建流程共用同一份設計範本。範本的最後一個二級標題是 `## Open Questions`，排在 `## Risks / Trade-offs` 之後，底下只有一行註解：每個還沒決定的問題寫成一個「- 」開頭的清單項目；沒有待決的問題時寫一句話，不寫清單項目。
 
