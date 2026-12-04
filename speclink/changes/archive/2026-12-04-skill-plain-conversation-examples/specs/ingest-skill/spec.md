@@ -11,7 +11,7 @@
 | 沒決定的問題 | 題數；三題以內逐題列出 | 設計文件的 Open Questions | 寫明沒有未決的問題 |
 | 要人親手做的事 | 每一項還沒完成、帶 `[M]` 標記的任務在做什麼 | 任務清單 | 寫明沒有要親手做的事 |
 
-- 四項的資料 SHALL 取自以 speclink artifact cat 讀回的文件。
+- 四項的資料 SHALL 取自以 speclink artifact cat 讀回的文件。讀回之後又寫回的文件 SHALL 以最後一次寫回的全文為準。
 - 「這次更新後會改變的行為」在 plain 時 SHALL 用一句話講行為，SHALL NOT 只列需求名稱。
 - 摘要之後技能 SHALL 照舊提出下一步的建議並停止，SHALL NOT 自動開始實作。
 - 技能檔的文字 SHALL NOT 隨 locale 是 tw、ja、en 或未設定而改變；摘要本身用對話的語言。

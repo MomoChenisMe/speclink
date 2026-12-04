@@ -123,7 +123,7 @@ A single-requirement topic gets 3-5 assumptions; a multi-requirement discussion 
 2. **Evidence**: the finding that led you to this assumption — with `plain`, how the product works today; with `technical`, the file path(s)
 3. **If wrong**: concrete consequence of getting this wrong
 
-Write the three labels in the language of the conversation; the example shows the format in English. Whichever wording is in effect, write the exact location — file path, function name — into the round you record (Step 6), and say it in the conversation only when the user asks where.
+Write the three labels in the language of the conversation; the example shows the format in English. Whichever wording is in effect, write the exact location — file path, function name — into the round you record (Step 6). With `plain`, say it in the conversation only when the user asks where.
 
 Example:
 

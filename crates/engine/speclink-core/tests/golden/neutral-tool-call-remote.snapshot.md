@@ -382,7 +382,7 @@ Archive a completed change.
 
 **Prerequisites**: This skill requires the `speclink` CLI. If any `speclink` command fails with "command not found" or similar, report the error and STOP.
 
-**Asking the user**: ask with the **AskUserQuestion tool**; when that tool is not available, ask the same question with the same options, each with its consequence and the recommended one first, as plain text and wait for the user's response. Every choice this skill offers gives each option one sentence on what happens when it is chosen — whether the change is archived, which documents change, whether anything can still be done later — and marks one option as recommended, listed first. With `plain`, say the consequences without the program's inner names; a command the user runs later stays as it is.
+**Asking the user**: ask with the **AskUserQuestion tool**; when that tool is not available, ask the same question with the same options as plain text and wait for the user's response. At four asks — required artifacts not done (step 2), tasks not done (step 3), the plan order hint (step 3b) and incomplete deltas (step 4) — each option carries one sentence on what happens when it is chosen (whether the change is archived, which documents change, whether anything can still be done later), and one option is marked as recommended and listed first. Asked as plain text, these four carry the same consequences and the same recommendation. The other asks keep their own rules: the selection in step 1 follows the plan order and recommends nothing, and after a refusal in step 5 the options are the ways the refusal message names. With `plain`, say the consequences without the program's inner names; a command the user runs later stays as it is.
 
 **Write-back: changing an artifact that already exists.** Every fix and update this skill makes to an artifact that already exists is a write-back. Read the artifact's full text with `speclink artifact cat <artifact-id> --change "<name>"` — a delta spec is `specs/<capability>`, which the `deltaSpecs` field of `speclink show <name> --json` lists as `<capability>/spec.md` — make the change on that full text, and write the whole result back with `--stdin --force`:
 
@@ -421,6 +421,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
      - "Stop and finish them first (recommended)" — nothing is archived; finish the artifacts, then run this skill again.
      - "Archive anyway" — the skill goes on to archive the change as it is, and the archive keeps those artifacts unfinished.
    - Proceed if user confirms
+   - When the user stops, end the run without archiving.
 
    An artifact with `required` false is optional in this workflow: when it is not `done`, give no warning and ask nothing about it. When no artifact in the output carries `required` (an older Server), treat every artifact as required.
 
@@ -434,6 +435,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
      - "Stop and finish them first (recommended)" — nothing is archived; finish the tasks, then run this skill again.
      - "Archive anyway" — the archive stops on the unfinished tasks; it goes ahead only when the user also agrees to mark every task done, and the archive then shows them all as done.
    - Proceed if user confirms
+   - When the user stops, end the run without archiving.
 
    **If the change has no tasks** (`totalTasks` is 0): Proceed without task-related warning.
 
@@ -459,7 +461,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
    Then use the **AskUserQuestion tool** to ask which way to go — archive `<name>` now anyway, or stop here and handle those first (plain text + wait if the tool is unavailable). This is a suggestion only. It does NOT block the archive and relies on no engine gate: if the user confirms, archive as usual. An empty `archiveAfter` and `blockedBy` with no conflict, a target missing from the plan, or a `plan` failure (a dependency cycle) → say nothing about ordering and continue. When the user stops instead, end the run without archiving.
 
-   Offer the two options in this order:
+   Offer the two options in this order; the user confirms by picking the second and stops by picking the first:
 
    - "Stop here and handle those first (recommended)" — nothing is archived now; archive or fix the changes the hint names, then run this skill again.
    - "Archive `<name>` now anyway" — `<name>` is archived now, ahead of the changes the hint names; where they touch the same requirements, those changes need a rewrite through `speclink-ingest` before their own archive, and on a conflict the one archived second fails.
@@ -506,7 +508,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    - "Refresh from the codebase" — nothing is archived now; the deltas are updated from what the code does today, and the user runs this skill again afterwards. Run `speclink-drift <name>` to see what moved, then `speclink-ingest <name>` to update the delta — the route the refusal message itself points at
    - "Cancel" — nothing is archived, and no document changes.
 
-   After fixing, show a brief diff summary of the deltas you wrote back, then continue.
+   After fixing, show a brief diff summary of the deltas you wrote back, then continue. When the user picks "Refresh from the codebase" or "Cancel", end the run without archiving.
 
 5. **Perform the archive**
 
@@ -570,7 +572,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    - Archived name — the dated name `speclink archive` printed after `→`
    - Spec sync status (synced / sync skipped / no delta specs)
    - Note about any warnings (incomplete artifacts/tasks) — the incomplete artifacts are the required ones that are not `done`
-   - **Now in the specs**: the behaviors that are canonical from now on, grouped by spec, one requirement per line, each marked added, modified, removed or renamed. Take them from the deltas step 4 read with `speclink artifact cat` before the archive, and do not scan the specs again after the archive. With `plain`, one sentence per behavior; with `technical`, the requirement names may stand. No delta specs → say that this archive changed no canonical spec. The user skipped the spec sync → say that the specs were not updated, and list no behavior. Report it with either wording; only how you say it changes.
+   - **Now in the specs**: the behaviors that are canonical from now on, grouped by spec, one requirement per line, each marked added, modified, removed or renamed. Take them from the deltas as they stood when the archive ran: the text step 4 read with `speclink artifact cat`, and for a delta that changed after that read — a write-back in step 4, or a fix after the merge gate refused in step 5 — its text when the archive ran. Read such a delta again with `speclink artifact cat` before you run the archive again when you do not hold that text. Do not scan the specs again after the archive. With `plain`, one sentence per behavior; with `technical`, the requirement names may stand. No delta specs (step 4 had no `deltaCapabilities` to read) → say that this archive changed no canonical spec. The user skipped the spec sync → say that the specs were not updated, and list no behavior. Report it with either wording; only how you say it changes.
 
 **Output On Success**
 
@@ -1818,7 +1820,7 @@ A single-requirement topic gets 3-5 assumptions; a multi-requirement discussion 
 2. **Evidence**: the finding that led you to this assumption — with `plain`, how the product works today; with `technical`, the file path(s)
 3. **If wrong**: concrete consequence of getting this wrong
 
-Write the three labels in the language of the conversation; the example shows the format in English. Whichever wording is in effect, write the exact location — file path, function name — into the round you record (Step 6), and say it in the conversation only when the user asks where.
+Write the three labels in the language of the conversation; the example shows the format in English. Whichever wording is in effect, write the exact location — file path, function name — into the round you record (Step 6). With `plain`, say it in the conversation only when the user asks where.
 
 Example:
 
@@ -2852,12 +2854,12 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    - Artifacts created/updated
    - Names changed: every requirement or scenario name this update changed, one per line as `<old name> → <new name>` — leave this item out when no name changed
    - Validation result
-   - **What changes after this update**: each behavior a user or caller will see that this update added, changed or dropped, one per line — compare the delta specs you wrote back with the text step 4 read before the update. With `plain`, one sentence per behavior, never only the requirement name; with `technical`, the requirement names may stand. The delta specs did not change (only the tasks or the design did) → say that this update changed no behavior; the other three items still follow.
+   - **What changes after this update**: each behavior a user or caller will see that this update added, changed or dropped, one per line — compare the delta specs as they stand when the update ends with the text step 4 read before the update. With `plain`, one sentence per behavior, never only the requirement name; with `technical`, the requirement names may stand. The delta specs did not change (only the tasks or the design did) → say that this update changed no behavior; the other three items still follow.
    - **Not doing**: the scope the change rules out, from the design's Non-Goals — the proposal's when there is no design. None listed → say that no exclusions are listed.
    - **Open questions**: how many the design's Open Questions holds, each listed when there are three or fewer. None → say that there are no open questions.
    - **Hands-on work**: what each unfinished `[M]` task in the task list asks a person to do. None → say that there is nothing to do by hand.
 
-   Take the last four items from the artifacts as step 6 read them back with `speclink artifact cat`. Report all four with either wording; only how you say them changes.
+   Take the last three items from the artifacts as they stand when the update ends: the text step 6 read back with `speclink artifact cat`, and for an artifact that step 6, 7 or 8 wrote back after that read, the full text of its last write-back. The first item has its own source, named in its line. Report all four with either wording; only how you say them changes.
 
    Then state the suggestion from **Next steps** and STOP. NEVER invoke `speclink-apply` yourself — starting implementation is the user's call, and this workflow is over once the summary is out.
 
@@ -3576,7 +3578,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
     - **Open questions**: how many the design's Open Questions holds, each listed when there are three or fewer. None → say that there are no open questions.
     - **Hands-on work**: what each `[M]` task in the task list asks a person to do. None → say that there is nothing to do by hand.
 
-    Take the last four items from the artifacts as step 9 read them back with `speclink artifact cat`, not from memory. Report all four with either wording; only how you say them changes. They add no question to the user.
+    Take the last four items from the artifacts as they stand when the workflow ends: the text step 9 read back with `speclink artifact cat`, and for an artifact that step 9, 10 or 11 wrote back after that read, the full text of its last write-back — not from memory. Report all four with either wording; only how you say them changes. They add no question to the user.
 
     Inform the user that the change is ready and that running `speclink-apply <change-name>` when ready will start implementation.
 

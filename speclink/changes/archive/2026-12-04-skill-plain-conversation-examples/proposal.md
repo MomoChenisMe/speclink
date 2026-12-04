@@ -68,7 +68,9 @@
     - crates/engine/speclink-core/assets/skills/ingest.md
     - crates/engine/speclink-core/assets/skills/archive.md
     - crates/engine/speclink-core/src/workspace/init.rs
+    - crates/engine/speclink-core/src/workspace/skills.rs
     - crates/engine/speclink-core/tests/it/skill_authoring.rs
+    - crates/engine/speclink-core/tests/it/render_golden.rs
     - crates/engine/speclink-core/tests/golden/assets.lock
     - docs/workflow.md
     - docs/workflow.zh-TW.md

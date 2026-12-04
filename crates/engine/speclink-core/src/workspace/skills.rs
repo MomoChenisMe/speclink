@@ -232,6 +232,13 @@ pub fn skill_body(name: &str) -> Option<&'static str> {
 /// hand-off section cannot drift apart one wording tweak at a time.
 const NEXT_STEPS_LEAD: &str = "Suggestions only. This skill NEVER invokes any of them — report where things stand and stop; the user decides what runs next.";
 
+/// The wording that the closing summaries of propose and ingest share, injected via
+/// `{{SUMMARY_NOT_DOING}}`, `{{SUMMARY_OPEN_QUESTIONS}}` and `{{SUMMARY_EITHER_WORDING}}`
+/// so the two sources cannot drift apart.
+const SUMMARY_NOT_DOING: &str = "**Not doing**: the scope the change rules out, from the design's Non-Goals — the proposal's when there is no design. None listed → say that no exclusions are listed.";
+const SUMMARY_OPEN_QUESTIONS: &str = "**Open questions**: how many the design's Open Questions holds, each listed when there are three or fewer. None → say that there are no open questions.";
+const SUMMARY_EITHER_WORDING: &str = "Report all four with either wording; only how you say them changes.";
+
 /// The write-back section every skill that changes an existing artifact shares: how
 /// the artifact is read whole and written back whole. Injected via
 /// `{{ARTIFACT_WRITE_BACK}}` on a line of its own, so the copies cannot drift apart.
@@ -389,6 +396,9 @@ impl Substitutions<'_> {
         .replace("{{PLAN_DIR}}", self.plan_dir)
         .replace("{{TOOL}}", self.tool_name)
         .replace("{{NEXT_STEPS_LEAD}}", NEXT_STEPS_LEAD)
+        .replace("{{SUMMARY_NOT_DOING}}", SUMMARY_NOT_DOING)
+        .replace("{{SUMMARY_OPEN_QUESTIONS}}", SUMMARY_OPEN_QUESTIONS)
+        .replace("{{SUMMARY_EITHER_WORDING}}", SUMMARY_EITHER_WORDING)
         .replace("/speclink:", self.slash_replacement)
     }
 }

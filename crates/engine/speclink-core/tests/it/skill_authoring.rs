@@ -4,6 +4,10 @@
 //! capabilities, no hard-coded skill references or `--agent` values (those must
 //! go through the render markers so every tool gets its own spelling), and spec-folder
 //! paths only inside the block that is rendered when the spec folder is in the checkout.
+//!
+//! The last part checks what four skills say to the user — the conversation examples of
+//! discuss, and the closing summaries and asks of propose, ingest and archive. Those tests
+//! read the rendered skill files through the helpers of `render_golden`.
 
 use regex::Regex;
 use speclink_core::skills::{self, SpecLocation};
@@ -596,12 +600,13 @@ use super::render_golden::{read_generated, section_between, skill_for_both_tools
 use speclink_core::skills::Tool;
 
 /// Spellings that only the program knows, found in a piece of conversation: a file path,
-/// a file extension, a function call or a path into a module.
+/// a file extension, a function call, a path into a module, or a name in a code span.
 fn internal_names(text: &str) -> Vec<String> {
     [
         r"[\w.-]+/[\w./-]+",
         r"\w\.(?:rs|ts|tsx|js|jsx|svelte|vue|py|go|md|json|ya?ml|toml|css|html)\b",
         r"\w+\(\)|\w+::\w+",
+        r"`[^`\n]+`",
     ]
     .iter()
     .flat_map(|pattern| Regex::new(pattern).unwrap().find_iter(text).map(|hit| hit.as_str().to_string()).collect::<Vec<_>>())
@@ -609,10 +614,12 @@ fn internal_names(text: &str) -> Vec<String> {
 }
 
 #[test]
-fn internal_names_finds_paths_extensions_and_calls() {
-    assert_eq!(internal_names("existing search commands are in `src-tauri/src/commands/search.rs`").len(), 2);
-    assert_eq!(internal_names("current search scoring is in `search.rs:calculate_score()`"), vec!["h.rs", "calculate_score()"]);
-    assert_eq!(internal_names("`skills::registry` lists them"), vec!["skills::registry"]);
+fn internal_names_finds_paths_extensions_calls_and_code_spans() {
+    assert_eq!(internal_names("existing search commands are in src-tauri/src/commands/search.rs").len(), 2);
+    assert_eq!(internal_names("current search scoring is in search.rs:calculate_score()"), vec!["h.rs", "calculate_score()"]);
+    assert_eq!(internal_names("skills::registry lists them"), vec!["skills::registry"]);
+    assert_eq!(internal_names("Use the existing `SearchStore` for state"), vec!["`SearchStore`"]);
+    assert!(internal_names("```\nUser: \"We need better error handling\"\n```").is_empty());
     assert!(internal_names("today the back end scores the results — is under 100 ms the bar?").is_empty());
 }
 
@@ -649,7 +656,7 @@ fn discuss_evidence_is_the_finding_and_the_location_goes_into_the_record() {
             "with `technical`, the file path(s)",
             "Write the three labels in the language of the conversation",
             "write the exact location — file path, function name — into the round you record (Step 6)",
-            "say it in the conversation only when the user asks where",
+            "With `plain`, say it in the conversation only when the user asks where.",
         ] {
             assert!(section.contains(needle), "{rel}: missing {needle:?}\n{section}");
         }
@@ -781,9 +788,11 @@ fn discuss_examples_do_not_follow_locale_or_conversation() {
     }
 }
 
-/// The four items that propose and ingest add to their closing summary, each with its
-/// source and what to say when it is empty, reported under either wording.
-const SUMMARY_ITEMS_SHARED: [&str; 9] = [
+/// Wording that the closing summaries of propose and ingest hold word for word: the Not
+/// doing and Open questions items, the three empty cases, the plain rule for behaviors,
+/// the note that the other three items still follow, the rule that both wordings report
+/// the items, and the verb that reads the artifacts back.
+const SUMMARY_WORDING_IN_PROPOSE_AND_INGEST: [&str; 9] = [
     "- **Not doing**: the scope the change rules out, from the design's Non-Goals — the proposal's when there is no design.",
     "None listed → say that no exclusions are listed.",
     "- **Open questions**: how many the design's Open Questions holds, each listed when there are three or fewer.",
@@ -794,6 +803,23 @@ const SUMMARY_ITEMS_SHARED: [&str; 9] = [
     "Report all four with either wording; only how you say them changes.",
     "speclink artifact cat",
 ];
+
+/// The two summaries take the wording they share from the renderer, so the two sources
+/// cannot drift apart: each source holds the three markers once and no copy of the text.
+#[test]
+fn propose_and_ingest_sources_take_their_shared_summary_wording_from_the_renderer() {
+    for (name, source) in [
+        ("propose.md", include_str!("../../assets/skills/propose.md")),
+        ("ingest.md", include_str!("../../assets/skills/ingest.md")),
+    ] {
+        for marker in ["- {{SUMMARY_NOT_DOING}}", "- {{SUMMARY_OPEN_QUESTIONS}}", "{{SUMMARY_EITHER_WORDING}}"] {
+            assert_eq!(source.matches(marker).count(), 1, "{name}: {marker} once");
+        }
+        for copy in ["**Not doing**", "**Open questions**", "Report all four with either wording"] {
+            assert!(!source.contains(copy), "{name}: {copy:?} comes from the renderer, not from the source");
+        }
+    }
+}
 
 /// propose-skill「收尾摘要回報變更內容」: the summary keeps its four items and adds four,
 /// each with its source and its empty case; no-spec-change says no promised behavior
@@ -813,12 +839,12 @@ fn propose_summary_reports_what_the_change_does() {
             "- **Hands-on work**:",
         ];
         assert_eq!(out_of_order(step, &items), None, "{rel}: the eight summary items in order\n{step}");
-        for needle in SUMMARY_ITEMS_SHARED.iter().chain(&[
+        for needle in SUMMARY_WORDING_IN_PROPOSE_AND_INGEST.iter().chain(&[
             "from every requirement the delta specs add, modify, remove or rename",
             "with `technical`, the requirement names and their specs may stand",
             "Schema `no-spec-change` → say that the change alters no promised behavior",
             "- **Hands-on work**: what each `[M]` task in the task list asks a person to do.",
-            "as step 9 read them back",
+            "Take the last four items from the artifacts as they stand when the workflow ends: the text step 9 read back with `speclink artifact cat`, and for an artifact that step 9, 10 or 11 wrote back after that read, the full text of its last write-back",
             "not from memory",
             "They add no question to the user.",
             "The propose workflow ENDS here.",
@@ -848,12 +874,13 @@ fn ingest_summary_reports_what_this_update_changed() {
             "- **Hands-on work**:",
         ];
         assert_eq!(out_of_order(step, &items), None, "{rel}: the nine summary items in order\n{step}");
-        for needle in SUMMARY_ITEMS_SHARED.iter().chain(&[
-            "compare the delta specs you wrote back with the text step 4 read before the update",
+        for needle in SUMMARY_WORDING_IN_PROPOSE_AND_INGEST.iter().chain(&[
+            "compare the delta specs as they stand when the update ends with the text step 4 read before the update",
             "with `technical`, the requirement names may stand",
             "The delta specs did not change (only the tasks or the design did) → say that this update changed no behavior",
             "- **Hands-on work**: what each unfinished `[M]` task in the task list asks a person to do.",
-            "as step 6 read them back",
+            "Take the last three items from the artifacts as they stand when the update ends: the text step 6 read back with `speclink artifact cat`, and for an artifact that step 6, 7 or 8 wrote back after that read, the full text of its last write-back",
+            "The first item has its own source, named in its line.",
             "Then state the suggestion from **Next steps** and STOP.",
             "starting implementation is the user's call",
         ]) {
@@ -871,10 +898,11 @@ fn archive_summary_lists_the_behavior_that_became_canonical() {
         let step = section_between(&rel, &content, "6. **Display summary**", "**Output On Success**");
         for needle in [
             "- **Now in the specs**: the behaviors that are canonical from now on, grouped by spec, one requirement per line, each marked added, modified, removed or renamed.",
-            "Take them from the deltas step 4 read with `speclink artifact cat` before the archive",
-            "do not scan the specs again after the archive",
+            "Take them from the deltas as they stood when the archive ran: the text step 4 read with `speclink artifact cat`, and for a delta that changed after that read — a write-back in step 4, or a fix after the merge gate refused in step 5 — its text when the archive ran.",
+            "Read such a delta again with `speclink artifact cat` before you run the archive again when you do not hold that text.",
+            "Do not scan the specs again after the archive.",
             "With `plain`, one sentence per behavior; with `technical`, the requirement names may stand.",
-            "No delta specs → say that this archive changed no canonical spec.",
+            "No delta specs (step 4 had no `deltaCapabilities` to read) → say that this archive changed no canonical spec.",
             "The user skipped the spec sync → say that the specs were not updated, and list no behavior.",
             "Report it with either wording",
         ] {
@@ -894,14 +922,6 @@ fn archive_summary_lists_the_behavior_that_became_canonical() {
     }
 }
 
-/// The options of one archive ask, as (label, consequence) — one `- "label" — consequence`
-/// line each — beside how many option lines the block holds.
-fn archive_options(block: &str) -> (Vec<(String, String)>, usize) {
-    let with_consequence = Regex::new(r#"(?m)^\s*- "([^"]+)" — (\S.*)$"#).unwrap();
-    let options = with_consequence.captures_iter(block).map(|c| (c[1].to_string(), c[2].to_string())).collect();
-    (options, Regex::new(r#"(?m)^\s*- ""#).unwrap().find_iter(block).count())
-}
-
 /// archive-skill「詢問的選項附後果與建議」: the four asks give every option a consequence
 /// and put the one recommended option first; the option counts and the steps after the
 /// answer stay; a plain-text ask carries the same.
@@ -916,18 +936,75 @@ fn archive_asks_give_consequences_and_one_recommendation() {
         ];
         for (start, end, recommended, count, after) in asks {
             let block = section_between(&rel, &content, start, end);
-            let (options, lines) = archive_options(block);
-            assert_eq!(options.len(), lines, "{rel}: every option of {start} carries a consequence\n{block}");
+            // One `- "label" — consequence` line per option.
+            let options: Vec<(String, String)> = Regex::new(r#"(?m)^\s*- "([^"]+)" — (\S.*)$"#)
+                .unwrap()
+                .captures_iter(block)
+                .map(|c| (c[1].to_string(), c[2].to_string()))
+                .collect();
+            let option_lines = Regex::new(r#"(?m)^\s*- ""#).unwrap().find_iter(block).count();
+            assert_eq!(options.len(), option_lines, "{rel}: every option of {start} carries a consequence\n{block}");
             assert_eq!(options.len(), count, "{rel}: {start} keeps {count} options\n{block}");
             assert_eq!(options[0].0, format!("{recommended} (recommended)"), "{rel}: {start} puts the recommendation first");
             assert_eq!(options.iter().filter(|(label, _)| label.contains("recommended")).count(), 1, "{rel}: {start} recommends one option");
             assert!(block.contains(after), "{rel}: {start} keeps its next step {after:?}");
         }
+        // The rule covers the four asks and no other; a plain-text ask carries the same.
+        let rule = section_between(&rel, &content, "**Asking the user**", "**Steps**");
         for needle in [
-            "Every choice this skill offers gives each option one sentence on what happens when it is chosen",
-            "ask the same question with the same options, each with its consequence and the recommended one first, as plain text and wait for the user's response",
+            "ask the same question with the same options as plain text and wait for the user's response",
+            "At four asks — required artifacts not done (step 2), tasks not done (step 3), the plan order hint (step 3b) and incomplete deltas (step 4) — each option carries one sentence on what happens when it is chosen",
+            "one option is marked as recommended and listed first",
+            "Asked as plain text, these four carry the same consequences and the same recommendation.",
+            "The other asks keep their own rules: the selection in step 1 follows the plan order and recommends nothing, and after a refusal in step 5 the options are the ways the refusal message names.",
+            "With `plain`, say the consequences without the program's inner names; a command the user runs later stays as it is.",
         ] {
-            assert!(content.contains(needle), "{rel}: missing {needle:?}");
+            assert!(rule.contains(needle), "{rel}: missing {needle:?}\n{rule}");
         }
+        assert!(!content.contains("Every choice this skill offers"), "{rel}: the rule names its four asks");
+        // An option that stops ends the run: the consequence and the step say the same.
+        for (start, end) in [
+            ("2. **Check artifact completion status**", "3. **Check task completion status**"),
+            ("3. **Check task completion status**", "3b. **Plan order hint**"),
+        ] {
+            let block = section_between(&rel, &content, start, end);
+            assert!(block.contains("- When the user stops, end the run without archiving."), "{rel}: {start} ends on a stop\n{block}");
+        }
+        let hint = section_between(&rel, &content, "3b. **Plan order hint**", "4. **Assess delta spec completeness**");
+        assert!(
+            hint.contains("Offer the two options in this order; the user confirms by picking the second and stops by picking the first:"),
+            "{rel}: step 3b says which option confirms\n{hint}"
+        );
+        let deltas = section_between(&rel, &content, "4. **Assess delta spec completeness**", "5. **Perform the archive**");
+        assert!(
+            deltas.contains("When the user picks \"Refresh from the codebase\" or \"Cancel\", end the run without archiving."),
+            "{rel}: step 4 ends on refresh and cancel\n{deltas}"
+        );
+    }
+}
+
+/// propose-skill, ingest-skill and archive-skill「技能檔的文字 SHALL NOT 隨 locale 改變」:
+/// the summary steps, and the archive templates, read the same under every locale.
+#[test]
+fn summaries_do_not_follow_locale() {
+    let regions = [
+        ("propose", "12. **End the workflow**", "## Rationalization Table"),
+        ("ingest", "11. **Summary and next steps**", "## Rationalization Table"),
+        ("archive", "6. **Display summary**", "**Output On Error (Archive Exists)**"),
+    ];
+    let render = |tag: &str, config: &str| {
+        let root = workspace_for(&format!("summaries-{tag}"), Tool::Claude, Some(config));
+        regions.map(|(skill, start, end)| {
+            let rel = format!(".claude/skills/speclink-{skill}/SKILL.md");
+            let content = read_generated(&root.dir, &rel).replace("\r\n", "\n");
+            section_between(&rel, &content, start, end).to_string()
+        })
+    };
+    let unset = render("unset", "schema: spec-driven\n");
+    assert!(unset[0].contains("- **What will change**:"), "the propose region holds the summary");
+    assert!(unset[1].contains("- **What changes after this update**:"), "the ingest region holds the summary");
+    assert_eq!(unset[2].matches("**Now in the specs").count(), 4, "the archive region holds the step and three templates");
+    for (tag, config) in [("tw", "locale: tw\n"), ("ja", "locale: ja\n"), ("en", "locale: en\n")] {
+        assert_eq!(render(tag, config), unset, "{tag}: the summaries must not follow the locale");
     }
 }

@@ -451,7 +451,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
     - **Open questions**: how many the design's Open Questions holds, each listed when there are three or fewer. None → say that there are no open questions.
     - **Hands-on work**: what each `[M]` task in the task list asks a person to do. None → say that there is nothing to do by hand.
 
-    Take the last four items from the artifacts as step 9 read them back with `speclink artifact cat`, not from memory. Report all four with either wording; only how you say them changes. They add no question to the user.
+    Take the last four items from the artifacts as they stand when the workflow ends: the text step 9 read back with `speclink artifact cat`, and for an artifact that step 9, 10 or 11 wrote back after that read, the full text of its last write-back — not from memory. Report all four with either wording; only how you say them changes. They add no question to the user.
 
     Inform the user that the change is ready and that running `/speclink-apply <change-name>` when ready will start implementation.
 
