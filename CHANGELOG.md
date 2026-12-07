@@ -1,6 +1,12 @@
 # Changelog
 **English** · [繁體中文](CHANGELOG.zh-TW.md)
 
+## 0.24.0 (2026-12-07)
+
+### New features
+
+- The CLI and Speclink Desktop now connect to a Server behind a path prefix, for example `https://host.example.com/team`. They use the part of the URL before `/api/speclink/v1` as the server address, so each prefix on one hostname has its own login. Credentials that you saved for a Server at the domain root still work. In Speclink Desktop, enter the server address with its prefix. Browser login now reads the metadata document of a login service whose issuer has a path from the correct location. `speclink auth login --pat` now starts the login when you press Enter after the key, so you do not have to press Ctrl-D, and it skips blank lines before the key. When no Speclink server answers at the address, the CLI and Speclink Desktop say so and show the address. Speclink Desktop refuses a remote setting whose project code cannot go into a request URL as it is.
+
 ## 0.23.0 (2026-12-04)
 
 ### New features

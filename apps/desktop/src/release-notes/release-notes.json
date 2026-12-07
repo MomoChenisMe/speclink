@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.24.0",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "kind": "features",
+        "items": [
+          {
+            "en": "The CLI and Speclink Desktop now connect to a Server behind a path prefix, for example `https://host.example.com/team`. They use the part of the URL before `/api/speclink/v1` as the server address, so each prefix on one hostname has its own login. Credentials that you saved for a Server at the domain root still work. In Speclink Desktop, enter the server address with its prefix. Browser login now reads the metadata document of a login service whose issuer has a path from the correct location. `speclink auth login --pat` now starts the login when you press Enter after the key, so you do not have to press Ctrl-D, and it skips blank lines before the key. When no Speclink server answers at the address, the CLI and Speclink Desktop say so and show the address. Speclink Desktop refuses a remote setting whose project code cannot go into a request URL as it is.",
+            "zh-TW": "CLI 與 Speclink Desktop 可以連到掛在路徑前綴底下的 Server，例如 `https://host.example.com/team`：網址裡 `/api/speclink/v1` 之前的部分就是 Server 的位址，同一個主機名底下不同的前綴各自登入，替網域根的 Server 存下的憑證照常可用；在 Desktop 新增連線時要連前綴一起填。瀏覽器登入遇到帶路徑的登入服務時，改從正確的位置讀它的說明文件；`speclink auth login --pat` 貼上金鑰按 Enter 就開始登入，不必再按 Ctrl-D，金鑰前面的空行也會被略過；位址上找不到 Speclink 伺服器時，CLI 與 Desktop 都會明說並指出位址；Desktop 會拒絕專案代號不能原樣接進請求網址的 remote 設定。"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.23.0",
     "date": "2026-12-04",
     "sections": [

@@ -1,6 +1,12 @@
 # 更新日誌
 [English](CHANGELOG.md) · **繁體中文**
 
+## 0.24.0（2026-12-07）
+
+### 新功能
+
+- CLI 與 Speclink Desktop 可以連到掛在路徑前綴底下的 Server，例如 `https://host.example.com/team`：網址裡 `/api/speclink/v1` 之前的部分就是 Server 的位址，同一個主機名底下不同的前綴各自登入，替網域根的 Server 存下的憑證照常可用；在 Desktop 新增連線時要連前綴一起填。瀏覽器登入遇到帶路徑的登入服務時，改從正確的位置讀它的說明文件；`speclink auth login --pat` 貼上金鑰按 Enter 就開始登入，不必再按 Ctrl-D，金鑰前面的空行也會被略過；位址上找不到 Speclink 伺服器時，CLI 與 Desktop 都會明說並指出位址；Desktop 會拒絕專案代號不能原樣接進請求網址的 remote 設定。
+
 ## 0.23.0（2026-12-04）
 
 ### 新功能
