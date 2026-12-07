@@ -2,9 +2,9 @@
 title: 桌面連線 server 與 remote 專案
 section: Remote 模式
 order: 470
-keywords: [伺服器頁, 瀏覽器登入, 裝置登入, 存取金鑰, 登入方式, Keychain, 新增專案, 預設連線, 最近開啟, Project／Repo, checkout, 只看規格, Copilot, Pi, Cursor, 審查標示, 驗證標示, 其後有變動, 繼續本地, 已不是 speclink 專案]
-sources: [desktop-connections, workspace-chooser, server-device-auth, "host-kit#登入方式由宿主宣告", "desktop-app#remote 專案的審查與驗證標示"]
-generated: 2026-11-24T15:29:54+08:00
+keywords: [伺服器頁, 瀏覽器登入, 裝置登入, 存取金鑰, 登入方式, Keychain, 新增專案, 預設連線, 最近開啟, Project／Repo, checkout, 只看規格, Copilot, Pi, Cursor, 審查標示, 驗證標示, 其後有變動, 繼續本地, 已不是 speclink 專案, 伺服器根, 路徑前綴, 找不到 Speclink 伺服器, 專案代號]
+sources: [desktop-connections, workspace-chooser, server-device-auth, "host-kit#登入方式由宿主宣告", "desktop-app#remote 專案的審查與驗證標示", "user-documentation#文件說明伺服器掛在路徑前綴底下的用法與限制"]
+generated: 2026-12-07T18:34:29+08:00
 ---
 
 # 桌面連線 server 與 remote 專案
@@ -16,7 +16,11 @@ generated: 2026-11-24T15:29:54+08:00
 點圖示列的設定齒輪進入應用程式設定，分類欄的「伺服器」就是這一頁。它是 app 全域的，與任何專案無關。
 
 - 頁標題右側的「新增連線」：在頁頂展開新增卡，填 URL 與顯示名，按新增或取消。新增成功後新增卡收起，連線卡立即出現該列並進入登入流程。
-- 同一個位址重複新增時，app 只更新顯示名，不新增第二筆。
+- 位址要填 Server 的位址，不是瀏覽器裡某一頁的網址。app 把你填的位址整理成伺服器根，連線列顯示的就是它：協定與主機轉成小寫，結尾的 `/` 去掉，路徑前綴保留。例如填 `https://Host.Example.com/team/`，連線列顯示 `https://host.example.com/team`，之後查詢登入方式送到 `https://host.example.com/team/api/speclink/v1/auth-methods`。伺服器根的得出方式與 CLI 相同，見 [CLI 連接 remote](cli-remote.md)。
+- 貼上專案的網址也可以：填 `https://host.example.com/team/api/speclink/v1/projects/acme`，連線列只留 `https://host.example.com/team`。
+- 同一個伺服器根重複新增時，app 只更新顯示名，不新增第二筆。同一台主機、不同路徑前綴是不同的連線，各自登入。例如先後新增 `https://host.example.com/team` 與 `https://host.example.com/other`、只登入前者：清單有兩列，前者已登入，後者未登入。
+- 得不出伺服器根的位址會被拒絕，不新增連線：不是 http 或 https、沒有主機、帶查詢或片段、路徑含 `.` 或 `..` 區段。例如填 `https://host.example.com/team?x=1`，新增卡顯示位址不能帶查詢或片段的說明。
+- 升級前存下的連線照常可用。
 - 「連線」卡：每個 server 一列。左邊是顯示名與狀態籤（已登入、未登入、登入過期、等待授權、失敗），下面是等寬字的位址與登入身分。右邊依狀態是「登出」（已登入），或「登入」／「重新登入」（未登入、登入過期），再加一個「⋯」選單，內含「開啟專案」與「移除」。登入過期的狀態籤是警示色。等待授權的細節與存取金鑰輸入，在那一列下方就地展開。沒有任何連線時顯示空狀態。
 - 「預設」卡：一列「新增遠端專案時預設使用」下拉，選項是已登入的連線與「不預選」，記在 app 本機。之後在「新增專案」選 Server 來源時，Server 步驟會預選這個連線，你仍可改選。那個連線已登出或被移除時不預選；對話框是帶著特定目的打開的（指定了某個連線，或資料夾的 remote 標記指向某個伺服器）時也不預選。
 - 「登入方式」卡：三列，依序說明瀏覽器登入（伺服器宣告支援時優先使用）、裝置登入、存取金鑰（伺服器不支援前兩者時就地改用），沒有其他動作。介面語言是英文時，三列以英文呈現。
@@ -61,8 +65,24 @@ generated: 2026-11-24T15:29:54+08:00
 - 你在瀏覽器拒絕：app 停止輪詢，顯示已拒絕，不留任何憑證。
 - 逾時沒人核准：app 顯示逾時。
 - 你按取消：輪詢立即停止，該連線回到未登入，不留任何憑證。瀏覽器端的授權請求自然逾期。
-- server 明確不支援裝置登入（回 404 或 405）：等待授權面改為存取金鑰的貼上輸入。貼入有效的存取金鑰後登入成功並顯示身分。app 先向 server 查驗身分，確認有效後才存進 Keychain。
+- server 明確不支援裝置登入（回 404 或 405）：等待授權面改為存取金鑰的貼上輸入，見下方「存取金鑰的輸入」。貼入有效的存取金鑰後登入成功並顯示身分。app 先向 server 查驗身分，確認有效後才存進 Keychain。
 - 網路不可達或 server 錯誤（5xx）：顯示連線錯誤，不會進入存取金鑰輸入。
+
+### 存取金鑰的輸入
+
+就地顯示存取金鑰的貼上輸入時，說明文字含這次連線用的伺服器位址（伺服器根），並提示位址有誤時移除連線、重新新增。
+
+- 出現的時機：server 只宣告存取金鑰；或 server 沒有宣告登入方式，而裝置登入回 404 或 405。
+- 出現的位置：伺服器頁的連線列，以及「新增專案」的 Server 步驟裡就地新增並登入的地方。
+- 介面語言是繁體中文或英文時，各有對應的文案，兩者都含同一個位址。
+
+例：Server 掛在 `https://team.example.com`，你卻以 `https://team.example.com/admin` 新增連線。登入方式的查詢與裝置登入都回 404，連線列就地顯示存取金鑰輸入，說明文字含 `https://team.example.com/admin` 與重新新增的提示。
+
+貼上金鑰之後：
+
+- 那個位址上找不到 Speclink 伺服器時（伺服器根底下的兩個身分查詢位置都回 404 或 405），金鑰輸入底下就地顯示「在 <伺服器位址> 找不到 Speclink 伺服器——請確認伺服器位址」，位址是這次連線的伺服器根。連線維持未登入，不存任何憑證，金鑰輸入與說明留在畫面上。介面語言是英文時也顯示同一句繁體中文。
+- 例：Server 掛在 `https://host.example.com/team`，你以 `https://host.example.com` 新增連線並貼上有效金鑰。金鑰輸入底下顯示「在 https://host.example.com 找不到 Speclink 伺服器——請確認伺服器位址」，連線維持未登入，Keychain 沒有新增條目。
+- 金鑰被 server 拒絕（已撤銷或無效）時，錯誤照舊是「PAT 無效或已被撤銷」，連線維持未登入。
 
 ### 在「新增專案」裡登入
 
@@ -70,7 +90,7 @@ generated: 2026-11-24T15:29:54+08:00
 
 ## 憑證存在哪
 
-- 憑證只存在 OS Keychain：macOS 用 Keychain，Windows 用 Credential Manager。每個 server 一筆。
+- 憑證只存在 OS Keychain：macOS 用 Keychain，Windows 用 Credential Manager。每個伺服器根一份。
 - 憑證不在 localStorage、連線清單檔、repo、URL 或 log 裡。存取金鑰只在你貼上的那一刻經過一次。瀏覽器登入時畫面上顯示的授權網址，不含授權碼或任何 token。
 - 短效通行證只留在記憶體。續約後，Keychain 裡的憑證立即換新。重啟 app 後不必重新登入。
 
@@ -115,7 +135,7 @@ CLI 端怎麼登入，見 [CLI 連接 remote](cli-remote.md)。
 
 選擇連接 checkout 時，app 先在不寫入的前提下檢查資料夾：
 
-- 資料夾已有 remote 標記（`.speclink.yaml` 的 remote 區段）：它指向的 server 與 repo 必須與你選的 Project／Repo 一致。不一致時，app 以繁體中文訊息拒絕，並指出標記指向哪個 server 與 repo。磁碟不動。
+- 資料夾已有 remote 標記（`.speclink.yaml` 的 remote 區段）：標記網址的伺服器根與 repo，必須與你選的連線與 Project／Repo 一致。同一台主機、路徑前綴不同也算不一致。不一致時，app 以繁體中文訊息拒絕，並指出標記指向的伺服器根與 repo。磁碟不動。例如你選的連線是 `https://host.example.com/team`，標記的網址是 `https://host.example.com/other/api/speclink/v1/projects/acme`：檢查被拒，訊息指出 `https://host.example.com/other` 與它的 repo。
 - 資料夾沒有標記：它必須是一個 Git repository。不是的話拒絕。
 
 檢查通過後：
@@ -125,6 +145,9 @@ CLI 端怎麼登入，見 [CLI 連接 remote](cli-remote.md)。
 - 至少勾一個工具、且路徑齊備之前，開啟按鈕停用。
 
 > [!NOTE]
+> 規格較早的 checkout 綁定段寫標記要比對的是網址的 origin；較新的需求改成比對伺服器根。上面照較新的說法寫，差異記在 [本手冊的來源](about.md)。
+
+> [!NOTE]
 > 規格的 checkout 綁定段把這顆按鈕寫作「開啟 Workspace」；較晚的「新增專案」對話框需求規定使用者可見文案不得出現「Workspace」，但沒有寫新字面。實際字面以產品為準，詳見 [本手冊的來源](about.md)。
 
 按下開啟後：
@@ -132,7 +155,8 @@ CLI 端怎麼登入，見 [CLI 連接 remote](cli-remote.md)。
 - app 再做一次標記檢查，把勾選的工具寫進 `.speclink.yaml`，生成或更新那些工具的技能檔，並清掉未勾工具的 Speclink 受管產物。
 - app 不生成任何指令檔：AGENTS.md、CLAUDE.md、`.github/copilot-instructions.md` 都不產生。AGENTS.md 與 CLAUDE.md 裡舊版留下的 Speclink 區塊會被剝掉，區塊外你自己寫的文字保留。
 - 自訂工具描述子、app 看不懂的設定項、remote 區段與其他設定都保留。
-- 沒有標記的 checkout，app 寫入與 CLI remote init 同構的 remote 區段。已有相符標記的 checkout 也會重新同步，不會提前成功。
+- 沒有標記的 checkout，app 寫入與 CLI remote init 同構的 remote 區段。網址是所選連線的伺服器根接 `/api/speclink/v1/projects/<專案代號>`，帶著路徑前綴。例如連線是 `https://host.example.com/team`、你連接專案 acme 的 repo erp：網址是 `https://host.example.com/team/api/speclink/v1/projects/acme`，repo 是 erp。在這個資料夾執行 `speclink auth status`，用的是同一組登入。
+- 已有相符標記的 checkout 也會重新同步，不會提前成功。
 - 全部同步成功後，app 才建立 remote 專案並向 server 連線確認。
 - 同步失敗時，對話框顯示一行含失敗階段的錯誤，並保留路徑與工具選集。修好後用相同選集再按一次即可。這時不會建立專案。
 - 滑鼠停在圖示列的專案方塊上，提示顯示已連接的 checkout 路徑。
@@ -150,11 +174,28 @@ CLI 端怎麼登入，見 [CLI 連接 remote](cli-remote.md)。
 
 從本機資料夾入口打開一個帶 remote 標記的資料夾時：
 
-- 對應的 server 已登入，且 `.speclink.yaml` 至少有一個有效的內建工具（claude、codex、copilot、pi、cursor）：app 先補齊或更新那些工具的受管產物，成功後直接開 remote 專案，不經對話框。checkout 就是你打開的那個資料夾。
+- app 用標記網址的伺服器根找已登入的連線。例如連線 `https://host.example.com/team` 已登入，標記的網址是 `https://host.example.com/team/api/speclink/v1/projects/acme`：app 用這個連線開啟專案 acme，不會顯示尚未登入。
+- 對應的連線已登入，且 `.speclink.yaml` 至少有一個有效的內建工具（claude、codex、copilot、pi、cursor）：app 先補齊或更新那些工具的受管產物，成功後直接開 remote 專案，不經對話框。checkout 就是你打開的那個資料夾。
 - 工具清單缺席或不含任何內建工具：app 導向對話框的 checkout 步驟，預填 server、Project／Repo 與路徑，要你明示勾選 Claude、Codex、Copilot、Pi 或 Cursor。送出成功前不會開啟。
-- 沒有對應連線或未登入：app 導向對話框的 Server 步驟，預填 server 位址。
+- 找不到這個伺服器根的已登入連線：app 導向對話框的 Server 步驟，新增連線的位址欄預填標記的伺服器根。例如只有 `https://host.example.com` 的連線已登入，標記的網址是 `https://host.example.com/team/api/speclink/v1/projects/acme`：位址欄預填 `https://host.example.com/team`，app 不會用 `https://host.example.com` 的連線開啟。
+- 標記的專案代號不能原樣接進請求網址：app 顯示開啟失敗的訊息，不以任何連線開啟，不送出帶憑證的請求，磁碟內容不變。哪些代號會被拒絕見下方。
 - 補齊受管產物時遇到檔案系統錯誤：app 顯示含路徑與失敗階段的錯誤，不開啟、不連線。
 - 標記無法解析：app 顯示解析錯誤，不動資料夾，不開啟。
+
+專案代號是標記網址裡伺服器根之後、`/api/speclink/v1/projects/` 的下一段，app 先做百分比解碼。app 會把代號原樣接進請求網址，所以解碼後的代號必須是單一路徑區段：是 `.` 或 `..`、含 `/`、反斜線、`?`、`#`、`%` 或控制字元，或不是有效的 UTF-8 時，app 拒絕這個標記。含 `/` 或 `..` 的代號會讓請求離開標記的伺服器根；解碼後仍含 `%` 的代號會在路上被再解碼一次，`?` 與 `#` 會截斷路徑，請求送到的就不是標記寫的專案。
+
+| 網址裡的代號 | 解碼後 | 結果 | 說明 |
+| --- | --- | --- | --- |
+| `acme` | `acme` | 接受 | 一般的代號 |
+| `caf%C3%A9` | `café` | 接受 | 非 ASCII 的文字照常可用 |
+| `..%2F..%2Fother` | `../../other` | 拒絕 | 含 `/` |
+| `%252e%252e` | `%2e%2e` | 拒絕 | 編碼兩次的 `..`，解碼後仍含 `%` |
+| `50%25` | `50%` | 拒絕 | 含 `%` |
+| `acme%3Fx` | `acme?x` | 拒絕 | 含 `?` |
+| `acme%23x` | `acme#x` | 拒絕 | 含 `#` |
+| `a%5Cb` | `a\b` | 拒絕 | 含反斜線 |
+| `a%0Ab` | `a`、換行、`b` | 拒絕 | 含控制字元 |
+| `%FF` | 不是有效的 UTF-8 | 拒絕 | 解碼失敗 |
 
 資料夾同時有本地 `speclink/` 與 remote 標記時，app 停下來要你選。三個出口都不會自動覆蓋：
 
@@ -196,4 +237,4 @@ remote 專案的專案設定（政策版次、版次衝突、reader 唯讀）見
 > [!NOTE]
 > 連到的 Server 回應裡沒有關卡資料時（例如較舊的 Server），卡片沒有審查與驗證標示，封存也不會出現三選項對話框。
 
-**出處**：`desktop-connections`、`workspace-chooser`、`server-device-auth`、`host-kit`、`desktop-app`
+**出處**：`desktop-connections`、`workspace-chooser`、`server-device-auth`、`host-kit`、`desktop-app`、`user-documentation`

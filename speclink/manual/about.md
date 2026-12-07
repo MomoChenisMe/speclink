@@ -4,7 +4,7 @@ section: 附錄
 order: 900
 keywords: [來源, 矛盾, 限制, 編纂日期, 規格]
 sources: []
-generated: 2026-12-04T14:51:43+08:00
+generated: 2026-12-07T18:34:29+08:00
 ---
 
 # 本手冊的來源
@@ -17,7 +17,7 @@ generated: 2026-12-04T14:51:43+08:00
 
 `client-protocol`、`command-runtime`、`delivery-baseline`、`desktop-release`、`dev-harness`、`host-kit`、`host-runtime`、`node-sdk`、`node-sdk-release`、`phase2-acceptance`、`phase3-acceptance`、`reference-server`、`release-notes`、`release-skill`、`remote-board-order`、`remote-workspace-data`、`server-context-api`、`server-drift-api`、`server-event-stream`、`server-read-api`、`server-verb-api`、`skill-authoring`、`store-abstraction`、`store-port-contract`、`store-port-examples`、`terminal-activity-report`、`ui-copy-vocabulary`、`workspace-session`。
 
-2026-12-04 第二次與同日第一次相比，新增一個能力 `lookup-skill`：`/speclink-lookup` 技能從正式規格、進行中的變更與討論記錄回答規格對某件事怎麼寫，寫成[查規格：規格現在怎麼寫](lookup.md)。2026-12-04 第一次與 2026-12-01 那次、2026-12-01 那次與 2026-11-30 那次、2026-11-30 那次與 2026-11-28 那次相比，能力都沒有增減。2026-11-28 那次與 2026-11-26 那次相比，能力也沒有增減。2026-11-26 這次與 2026-11-24 第二次相比，新增一個能力 `terminal-activity-report`：speclink CLI 在 Herdr 終端機裡執行時，把正在做的變更或討論回報給那個終端機。回報的對象是 Herdr 這個程式，Herdr 的畫面怎麼用這些資料不在這個能力的範圍內；speclink 這一側的輸出、結束碼與速度都不變，所以照下面「只給宿主的程式或 Agent 讀的輸出不入冊」不入冊。要關掉回報，把環境變數 `SPECLINK_TERMINAL_REPORT` 設成 `false`。2026-11-24 第二次與同日第一次相比，能力沒有增減。2026-11-24 第一次與 2026-11-23 那次相比，能力沒有增減。2026-11-23 這次與 2026-11-22 那次相比，能力沒有增減。2026-11-22 這次與 2026-11-21 那次相比，能力也沒有增減。2026-11-19 那次與更早一次相比：舊的儲存層四個能力（`postgres-team-store`、`serverfs-team-store`、`sqlite-team-store`、`teamstore-contract`）已從正式規格移除。新增的五個能力裡，`change-landing` 與 `free-fields` 有使用者會打的指令，各寫成一頁：[分支與落地記錄](landing.md)與[自由欄位](free-fields.md)。`host-kit`、`store-port-contract`、`store-port-examples` 是給「把引擎內嵌進自己系統」的整合者看的契約（宿主套件、三個儲存函式與它們的範例），屬於宿主執行期與儲存契約，不入冊。
+2026-12-07 這次與 2026-12-04 第二次相比，能力沒有增減。2026-12-04 第二次與同日第一次相比，新增一個能力 `lookup-skill`：`/speclink-lookup` 技能從正式規格、進行中的變更與討論記錄回答規格對某件事怎麼寫，寫成[查規格：規格現在怎麼寫](lookup.md)。2026-12-04 第一次與 2026-12-01 那次、2026-12-01 那次與 2026-11-30 那次、2026-11-30 那次與 2026-11-28 那次相比，能力都沒有增減。2026-11-28 那次與 2026-11-26 那次相比，能力也沒有增減。2026-11-26 這次與 2026-11-24 第二次相比，新增一個能力 `terminal-activity-report`：speclink CLI 在 Herdr 終端機裡執行時，把正在做的變更或討論回報給那個終端機。回報的對象是 Herdr 這個程式，Herdr 的畫面怎麼用這些資料不在這個能力的範圍內；speclink 這一側的輸出、結束碼與速度都不變，所以照下面「只給宿主的程式或 Agent 讀的輸出不入冊」不入冊。要關掉回報，把環境變數 `SPECLINK_TERMINAL_REPORT` 設成 `false`。2026-11-24 第二次與同日第一次相比，能力沒有增減。2026-11-24 第一次與 2026-11-23 那次相比，能力沒有增減。2026-11-23 這次與 2026-11-22 那次相比，能力沒有增減。2026-11-22 這次與 2026-11-21 那次相比，能力也沒有增減。2026-11-19 那次與更早一次相比：舊的儲存層四個能力（`postgres-team-store`、`serverfs-team-store`、`sqlite-team-store`、`teamstore-contract`）已從正式規格移除。新增的五個能力裡，`change-landing` 與 `free-fields` 有使用者會打的指令，各寫成一頁：[分支與落地記錄](landing.md)與[自由欄位](free-fields.md)。`host-kit`、`store-port-contract`、`store-port-examples` 是給「把引擎內嵌進自己系統」的整合者看的契約（宿主套件、三個儲存函式與它們的範例），屬於宿主執行期與儲存契約，不入冊。
 
 `release-notes` 定義的更新日誌，使用者看得到的那一面（桌面 app 的更新日誌）由 `desktop-app` 載明，寫在[自動更新、CLI、技能檔過期與關於頁](desktop-update.md)。`store-abstraction` 規定的變更資料檔讀取順序（先讀 `.meta.yaml`、沒有才讀 `.openspec.yaml`），使用者看得到的那一面由 `spec-dir-migration` 載明，寫在[規格資料夾與舊佈局遷移](spec-folder.md)。`desktop-app` 裡有兩段需求講前端元件怎麼共用（「前端元件庫與資料源解耦」「共用元件唯一來源」），屬於內部結構，沒有任何一頁取材。「看板欄位以清單帶的階段為準」只規定階段從哪裡來，並寫明各畫面的外觀不因它改變，也沒有頁取材。
 
@@ -80,7 +80,8 @@ generated: 2026-12-04T14:51:43+08:00
 37. **baseline 在遠端專案走到哪一步**：`baseline-skill`「盤點前取得 workflow config 並套用 specs 產出規則」（2026-10-25T21:44:20+08:00，路徑重蓋）寫對兩種模式不做差別規定，並把「remote 模式離線或認證失效」列為讀設定失敗的情況；同規格「規格不在 checkout 時先拒絕」（2026-11-12T16:54:51+08:00）寫遠端專案在第一步之前就拒絕。內文採後者。
 38. **登入方式有幾種**：`remote-auth` 的 Purpose 寫「PAT 登入與裝置授權登入兩條路徑」；同規格「瀏覽器登入」與「登入方式的探索與選擇」（都是 2026-11-12T10:49:31+08:00）寫三種：瀏覽器登入、裝置登入與存取金鑰。內文採需求段。
 39. **遠端專案的品質關卡標示怎麼寫**：`desktop-app`「remote 專案的審查與驗證標示」（2026-11-13T09:30:51+08:00）的本文寫「已蓋章」「已蓋章·其後有變動」，同一段的情境寫「已審查」「已審查·其後有變動」。兩者時戳相同。[桌面連線 server 與 remote 專案](desktop-remote.md)照情境的字面寫，與[桌面上的品質關卡](desktop-quality.md)一致。
-40. **章記下的 commit 含不含蓋章的內容**：`desktop-app`「remote 專案的審查與驗證標示」（2026-11-13T09:30:51+08:00）在比對內容指紋時放寬一步，理由寫「章記下的是蓋章當下的 HEAD，被審的內容那時可能還沒有提交」；`review-station`「蓋章記錄程式碼的 commit」與 `verify-station`「驗證蓋章記錄程式碼的 commit」（都是 2026-11-30T11:37:36+08:00）改成只有審查面的內容都和 HEAD 相同時才記 commit。內文採較晚的說法，寫在[品質關卡總覽](quality-stations.md)、[審查站](review.md)與[驗證站](verify.md)。新蓋的章不會再有那種情況，那段放寬只對這項改變之前蓋的章還有作用；[桌面連線 server 與 remote 專案](desktop-remote.md)這次沒有過期、沒有改，它寫的放寬仍然成立。
+40. **章記下的 commit 含不含蓋章的內容**：`desktop-app`「remote 專案的審查與驗證標示」（2026-11-13T09:30:51+08:00）在比對內容指紋時放寬一步，理由寫「章記下的是蓋章當下的 HEAD，被審的內容那時可能還沒有提交」；`review-station`「蓋章記錄程式碼的 commit」與 `verify-station`「驗證蓋章記錄程式碼的 commit」（都是 2026-11-30T11:37:36+08:00）改成只有審查面的內容都和 HEAD 相同時才記 commit。內文採較晚的說法，寫在[品質關卡總覽](quality-stations.md)、[審查站](review.md)與[驗證站](verify.md)。新蓋的章不會再有那種情況，那段放寬只對這項改變之前蓋的章還有作用；[桌面連線 server 與 remote 專案](desktop-remote.md)照舊寫著這段放寬，它仍然成立。
+41. **連接 checkout 時比對標記的哪一部分**：`workspace-chooser`「checkout 綁定驗證與 marker 寫入」（2026-11-10T21:23:31+08:00）寫標記網址的 origin 與 repo 要與所選的範圍一致；同規格「資料夾的 remote 設定以伺服器根比對與寫入」（2026-12-07T17:20:41+08:00）改成比對伺服器根，同一台主機、路徑前綴不同也算不一致。內文採後者，寫在[桌面連線 server 與 remote 專案](desktop-remote.md)。
 
 附註（規格自己宣告的例外，或只是寫法不對稱，不是矛盾）：
 
@@ -124,10 +125,11 @@ generated: 2026-12-04T14:51:43+08:00
 - 2026-12-01 這次只有[產出流程 schema 管理](schemas.md)被標為可能過期。它以裸名取材 `workflow-schemas`，內容有要改：補上設計範本最後的 Open Questions 段落，以及提案與設計的二級標題照原樣用英文寫的提示。同一次封存在只以錨定取材、或不入冊的能力新增的需求：`verb-contract` 的「show 與清單的詳細輸出帶待決問題數」只改給程式讀的輸出，人眼輸出不變；`client-protocol` 屬於引擎內部；`user-documentation` 的「文件說明待決問題數，以及文件的歷史由宿主保存」只規定動詞參考文件與 SDK 文件。三段都照上面「只給宿主的程式或 Agent 讀的輸出不入冊」不入冊，沒有其他頁因此過期。
 - 2026-12-04 第一次有 12 頁被標為可能過期，9 頁有內容要改、3 頁只換生成時戳。[工作流政策與設定](policy-config.md)補上第六個政策欄位對話用語（conversation）、讀有效值的 `speclink workflow-config conversation`、各技能依對話用語決定說法，以及移除鍵時收掉多出來的空行（`workflow-config`、`skill-authoring`）。[專案、新增專案與設定頁](desktop-projects.md)補上產出政策卡的「對話用語」列、沒改選無效值時存檔不動那個鍵，以及遠端專案存檔不動 worktree 的值（`desktop-config`）。[規格、討論、已封存與搜尋](desktop-browse.md)補上需求文一句一列、「必須」「不可」「說明」標籤與預設收起的情境：`desktop-app` 新增的「需求區塊的逐句排列與關鍵字顯示」沒有任何頁錨定（上面的錨定盲點），這次逐條檢查新需求時找到，錨定進這一頁。[封存](archive.md)補上四處詢問的建議選項與後果，以及摘要裡從現在起是正式規格的行為；[提案：建立變更與產物](propose.md)與[續作與需求變更：drift 與 ingest](drift-ingest.md)補上收尾摘要多回報的四項；[討論：需求還模糊時](discuss.md)補上白話與技術兩種說法；[基準盤點：既有專案採用 Speclink](baseline.md)與[產出流程 schema 管理](schemas.md)補上需求的寫法指引。只換生成時戳的 3 頁：[帳號、邀請、存取金鑰與 membership](accounts.md)取材的 `server-policy-write` 只把對話用語加進寫入時的值域檢查，這一頁沒有寫值域；[認識桌面 app](desktop-overview.md)與[看板與任務](desktop-board.md)錨定的「桌面 app 呈現 change 與 spec 的清單與內容」只改了需求文與情境的畫法，這兩頁沒有寫到。上次手冊之後改到的 11 份規格裡，`skill-authoring` 不入冊（只引用其中一段，見上面），其餘 10 份都已入冊；這 10 份新增的需求都寫進了上面的頁。
 - 2026-12-04 第二次有 5 頁被標為可能過期，都因為 `skill-routing` 把新技能 lookup 加進入口情境與工具技能的清單。[工作流總覽：站別與交棒](workflow-overview.md)補上 `/speclink-lookup` 的入口情境、工具技能的分類與頁面連結；[實作：完成任務](apply.md)、[基準盤點：既有專案採用 Speclink](baseline.md)、[續作與需求變更：drift 與 ingest](drift-ingest.md)與[建立工作區與指令檔](init-workspace.md)沒有寫到這兩份清單，只換生成時戳。新能力 `lookup-skill` 寫成新頁[查規格：規格現在怎麼寫](lookup.md)，以裸名取材，讓這個能力之後新增的需求會亮起可能過期；其中「技能中的指令受共用解析守門」是 repo 內的測試，「技能資產發佈」裡 Node SDK 列出與渲染技能的部分只給整合者，這兩部分頁面沒有寫。同一次封存改到的 `node-sdk`（Node SDK 的工具說明列出每個動詞的旗標，說明請求回傳說明文字）屬於宿主執行期，不入冊。
+- 2026-12-07 這次有 2 頁被標為可能過期，都以裸名取材有新需求的能力，2 頁都有內容要改。[CLI 連接 remote](cli-remote.md)補上伺服器根與路徑前綴（`remote-auth`「登入與憑證以伺服器根為準」）、`--pat` 讀到第一個有內容的行就登入（「--pat 的輸入以第一個非空白行為準」）、找不到伺服器時的訊息（「PAT 登入找不到伺服器時指出伺服器根」），以及瀏覽器登入讀說明文件的位置與順序（「瀏覽器登入」）。伺服器根怎麼從網址得出寫在 `client-protocol`「伺服器根由連線網址得出」；這個能力屬於引擎內部、不入冊，只有這一段錨定進 CLI 連接 remote，因為你填的連接網址決定登入與憑證屬於哪一台 Server。`user-documentation` 新增的「文件說明伺服器掛在路徑前綴底下的用法與限制」沒有任何頁錨定（上面的錨定盲點），其中「示範用 server 只支援網域根」與「桌面 app 要填 Server 的位址」兩點，分別錨定進 CLI 連接 remote 與[桌面連線 server 與 remote 專案](desktop-remote.md)；其餘只規定 SDK、設定、部署與動詞參考文件怎麼寫，不入冊。桌面連線 server 與 remote 專案補上連線位址整理成伺服器根、存取金鑰輸入的說明帶出位址、找不到伺服器時的錯誤（`desktop-connections`），以及資料夾的標記照伺服器根比對與寫入、專案代號的限制（`workspace-chooser`）。
 - 規格裡的內部識別符（欄位名、型別名、旗標）不進手冊，改以白話描述效果。
 
 ## 編纂日期
 
-2026-12-04
+2026-12-07
 
 **出處**：本頁為說明頁，不直接取材自單一能力；各頁末行列出自己的出處。

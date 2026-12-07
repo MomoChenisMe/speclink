@@ -2,9 +2,9 @@
 title: CLI 連接 remote
 section: Remote 模式
 order: 460
-keywords: [link, auth login, auth status, 瀏覽器登入, 裝置登入, 存取金鑰, 登入方式, 金鑰圈, logout, .speclink.yaml, 多個 repo, "--repo", 信任庫, CA, certificate, server unreachable, server unavailable, 暫時無法服務, Pi, Cursor]
-sources: [remote-connection, remote-auth, server-device-auth, "user-documentation#Remote Getting Started 提供可重複的完整操作路徑", "user-documentation#遠端專案的登入與技能來源有說明", "workspace-tools#init 內建 Agent 工具選擇", "workspace-tools#remote 專案的技能取自 Server", "host-kit#登入方式由宿主宣告", "host-kit#範圍與能力由宿主的函式決定"]
-generated: 2026-11-21T17:53:22+08:00
+keywords: [link, auth login, auth status, 瀏覽器登入, 裝置登入, 存取金鑰, 登入方式, 金鑰圈, logout, .speclink.yaml, 多個 repo, "--repo", 信任庫, CA, certificate, server unreachable, server unavailable, 暫時無法服務, Pi, Cursor, 伺服器根, 路徑前綴, empty token, no Speclink server found]
+sources: [remote-connection, remote-auth, server-device-auth, "client-protocol#伺服器根由連線網址得出", "user-documentation#文件說明伺服器掛在路徑前綴底下的用法與限制", "user-documentation#Remote Getting Started 提供可重複的完整操作路徑", "user-documentation#遠端專案的登入與技能來源有說明", "workspace-tools#init 內建 Agent 工具選擇", "workspace-tools#remote 專案的技能取自 Server", "host-kit#登入方式由宿主宣告", "host-kit#範圍與能力由宿主的函式決定"]
+generated: 2026-12-07T18:34:29+08:00
 ---
 
 # CLI 連接 remote
@@ -40,6 +40,34 @@ speclink link http://localhost:8080/api/speclink/v1/projects/demo --repo backend
 > 不要在產品 repo 的根目錄誤寫測試用的連接設定。連測試 server 時用一個獨立的資料夾。
 
 `speclink unlink` 移除 remote 區段，其他欄位保留。之後的指令回到本地模式。
+
+## 伺服器根：CLI 怎麼認出一台 Server
+
+CLI 用「伺服器根」認出一台 Server。伺服器根是連接網址裡 `/api/speclink/v1` 之前的部分。每個請求都接在伺服器根後面，登入與憑證也照伺服器根分開。
+
+- Server 掛在網域根（例如 `https://team.example.com`）時，伺服器根就是 `https://team.example.com`。請求與以前相同，以前存下的憑證照常可用，不必重新登入。
+- Server 掛在共用主機名的路徑前綴底下時（反向代理把 `https://host.example.com/team` 轉給 Server，並移除 `/team`），連接網址要帶這個前綴：
+
+  ```
+  speclink link https://host.example.com/team/api/speclink/v1/projects/acme
+  ```
+
+  這時伺服器根是 `https://host.example.com/team`。查詢登入方式、登入與身分查詢都送到 `https://host.example.com/team/api/speclink/v1/…`，不會送到沒有前綴的位址。
+- 得出伺服器根時，協定與主機轉成小寫，路徑的大小寫與埠照原樣，結尾的 `/` 去掉。
+- 這幾種網址得不出伺服器根：不是 `http://` 或 `https://` 開頭、沒有主機、帶查詢（`?`）或片段（`#`）、路徑含 `.` 或 `..` 區段（含把點寫成 `%2e` 的形式）、反斜線或控制字元。
+- 訊息裡指出的 Server 位址都是伺服器根。
+
+同一台主機上，不同路徑前綴的 Server 各自登入：
+
+- 資料夾 A 連到 `https://host.example.com/team` 底下的專案，資料夾 B 連到 `https://host.example.com/other` 底下的專案。只在 A 登入時，在 B 執行 `speclink auth status` 以非零 exit code 結束，顯示未登入 `https://host.example.com/other`。之後在 B 登入再登出，A 仍然是已登入。
+- 找不到這個伺服器根的憑證時，CLI 不改用同一台主機上別的伺服器根的憑證，沒有前綴的那一個也不用。例如金鑰圈只有 `https://host.example.com` 的存取金鑰，連接網址卻在 `/team` 底下：`speclink list` 以非零 exit code 結束，提示未登入 `https://host.example.com/team` 並指引 `speclink auth login`，不送出任何帶憑證的請求。
+- 連接網址用 `..` 跳出伺服器根時（例如 `https://host.example.com/team/api/speclink/v1/projects/../../../../../other/api/speclink/v1/projects/x`），即使金鑰圈有 `https://host.example.com/team` 的存取金鑰，CLI 也不用它：非零 exit code，提示未登入，不送出任何帶憑證的請求。
+- 環境變數 `SPECLINK_TOKEN` 在路徑前綴底下照常優先。
+
+桌面 app 得出伺服器根的方式與 CLI 相同。在桌面 app 新增連線時，要填 Server 的位址，不是瀏覽器裡某一頁的網址。見 [桌面連線 server 與 remote 專案](desktop-remote.md)。
+
+> [!NOTE]
+> 官方的示範用 server 與它的網頁只支援掛在網域根，不能放在路徑前綴底下。
 
 `init` 與 `link` 共同的行為：
 
@@ -176,11 +204,18 @@ Error: server unavailable — 系統維護中，預計 10 分鐘後恢復
 
 瀏覽器登入用的是 Server 宣告的登入服務，CLI 印出與開啟的是那個登入服務的授權網址。
 
-1. CLI 向登入服務取得它的說明文件並檢查。檢查不過時，CLI 以非零 exit code 結束、指出是哪一項，不開啟瀏覽器。
+1. CLI 向登入服務取得它的說明文件並檢查。讀取的位置與順序見下方。檢查不過時，CLI 以非零 exit code 結束、指出是哪一項，不開啟瀏覽器。
 2. CLI 在 stdout 印出授權網址。可以開瀏覽器的環境會同時開啟它。
 3. CLI 在本機的 `127.0.0.1` 開一個由作業系統指定的埠等結果，回呼位址是 `http://127.0.0.1:<埠>/callback`，不用 `localhost`。
 4. 你在瀏覽器完成登入。
 5. CLI 把長效的續約憑證與短效的通行證存進 OS 金鑰圈，清除這個 Server 在金鑰圈裡的存取金鑰，顯示登入身分，exit code 0。憑證檔不寫入。
+
+第 1 步讀說明文件的位置，看 Server 宣告的發行者網址有沒有路徑：
+
+- 發行者網址沒有路徑：先讀 RFC 8414 的位置。那個位置回 404 時，改讀 OpenID Connect 的探索文件。
+- 發行者網址帶路徑（例如 `https://host.example.com/team`）：先讀發行者網址後面接 `/.well-known/openid-configuration` 的位置。那個位置回 404 時，改讀 RFC 8414 的位置，也就是把 `/.well-known/oauth-authorization-server` 插在主機與路徑之間。例如發行者網址是 `https://id.example.com/realms/dev`，第二個位置是 `https://id.example.com/.well-known/oauth-authorization-server/realms/dev`。
+- 第一個位置回 404 以外的結果（其他狀態碼、轉址、不是 JSON 的內容、連不上）：非零 exit code，stderr 指出讀不到登入服務的說明文件，以及是哪一個位置。CLI 不改讀另一個位置，也不開啟瀏覽器。
+- 不論讀到哪一個位置的說明文件，下面的檢查都照做。
 
 第 1 步的檢查會擋下這些情況：
 
@@ -212,14 +247,33 @@ Error: server unavailable — 系統維護中，預計 10 分鐘後恢復
 
 ### 存取金鑰登入
 
-`--pat` 與 `--token-stdin` 不會先問 Server 支援哪些登入方式。
+`--pat` 與 `--token-stdin` 不會先問 Server 支援哪些登入方式。兩者讀金鑰的方式不同：
+
+- `--pat`：CLI 先在 stderr 印出 `Paste your personal access token: `。貼上金鑰、按 Enter，CLI 就開始登入，不必再按 Ctrl-D 結束輸入。
+  - 開頭的空行與只有空白字元的行會被略過，CLI 不重印提示。剪貼簿的內容開頭多了換行，也照樣登入。
+  - 金鑰是第一個有內容的那一行，頭尾的空白（含 Windows 換行的 `\r`）去掉。
+  - 輸入在出現有內容的行之前就結束（例如只送了兩個空行）：非零 exit code，stderr 含 `empty token`。CLI 不發任何網路請求，也不存任何憑證。
+  - 金鑰那一行之後的內容不讀，也不算進金鑰。從終端機輸入或用管線送入都一樣。
+- `--token-stdin`：照舊讀到 stdin 結束。CI 與腳本用這條。
+
+> [!WARNING]
+> 只貼金鑰那一行。在終端機裡，金鑰那一行之後多貼的內容會留在終端機的輸入裡，指令結束後由 shell 讀到。CLI 不會替你清掉這些輸入。
+
+讀到金鑰之後：
 
 1. CLI 先向 Server 確認這把金鑰有效。金鑰有效但你不是這個專案的成員時，登入仍然成功；權限不足由之後的動詞回報。
-2. CLI 依 Server 位址把金鑰存進 OS 金鑰圈。金鑰圈不可用（沒有金鑰圈服務，或存取被拒）時，改存進使用者設定目錄的憑證檔，Unix 上檔案權限為 0600。
-3. 登入成功時，CLI 清除這個 Server 在金鑰圈裡的續約憑證與通行證。
+2. CLI 依連接網址的伺服器根把金鑰存進 OS 金鑰圈。金鑰圈不可用（沒有金鑰圈服務，或存取被拒）時，改存進使用者設定目錄的憑證檔，Unix 上檔案權限為 0600。
+3. 登入成功時，CLI 清除這個伺服器根在金鑰圈裡的續約憑證與通行證。
 
 - 專案 repo 內不會有任何新增或變更的檔案。
-- Server 不接受這把金鑰：非零 exit code，stderr 說明認證失敗。金鑰圈與憑證檔都不會新增內容。
+- Server 不接受這把金鑰（回 401 或 403）：非零 exit code，stderr 含 ``authentication failed — run `speclink auth login` ``。金鑰圈與憑證檔都不會新增內容。
+- 伺服器根底下找不到 Speclink 伺服器：確認金鑰的身分查詢在 API 根底下回 404 或 405，改問伺服器根底下的 `/auth/whoami` 也回 404 或 405。這時非零 exit code，stdout 沒有輸出，金鑰圈與憑證檔都不會新增內容，stderr 是：
+
+  ```
+  no Speclink server found at <伺服器根> — check the server address in .speclink.yaml
+  ```
+
+  常見的原因是 Server 掛在路徑前綴底下，連接網址卻少了前綴。例如 Server 在 `https://host.example.com/team`，連接網址卻是 `https://host.example.com/api/speclink/v1/projects/acme`：訊息指出 `https://host.example.com`。連不上、5xx 或不是 JSON 的回應，訊息和以前相同。
 - 以前存在憑證檔裡的存取金鑰照常可用，不會被搬走。
 - 在有金鑰圈的機器用 `--pat` 登入後，桌面 app 伺服器頁的這個 Server 顯示為已登入。
 
@@ -232,6 +286,7 @@ remote 動詞與 `speclink auth status` 依固定順序找憑證：
 3. OS 金鑰圈裡的存取金鑰。桌面 app 的存取金鑰登入，以及 CLI 的 `--pat` 或 `--token-stdin` 會建立它。
 4. 憑證檔裡的存取金鑰。金鑰圈不可用時，CLI 的 `--pat` 或 `--token-stdin` 把金鑰存在這裡；以前存進來的金鑰也還在這裡。
 
+- 金鑰圈與憑證檔的條目照伺服器根分開，CLI 只讀連接網址那個伺服器根的條目。見上方「伺服器根」。
 - 某一層不可用時（沒有金鑰圈服務、存取被拒、條目不存在），CLI 靜默探下一層。金鑰圈不可用不會讓動詞失敗。
 - 四層都沒有：非零 exit code 報未登入，指引 `speclink auth login`。
 - 桌面 app 登入過的 server，CLI 免登入就能用。
@@ -259,7 +314,7 @@ remote 動詞與 `speclink auth status` 依固定順序找憑證：
 - 金鑰圈有瀏覽器登入的續約憑證，而且登入服務列有撤銷端點時，CLI 向那個端點送出撤銷請求。登入服務沒有撤銷端點時不送任何撤銷請求，本機憑證照樣清除，exit code 0。
 - 然後清除該 server 的所有本機憑證：金鑰圈的續約憑證、通行證快取、存取金鑰條目，以及憑證檔裡該 server 的條目。
 - server 端的存取金鑰不會被撤銷。要撤銷它，到 `/account` 操作。見 [帳號](accounts.md)。
-- 成功時 exit code 0，顯示已登出的 server 位址。該 server 沒有任何本機憑證時，非零 exit code 報未登入。
+- 成功時 exit code 0，顯示已登出的 server 位址（伺服器根）。該 server 沒有任何本機憑證時，非零 exit code 報未登入。
 - server 不可達時，本機憑證仍被清除，exit code 0，stderr 警告 server 端的裝置憑證未撤銷。
 - 登出後，桌面 app 對同一個 server 的下一次操作也回到未登入狀態。
 
@@ -269,4 +324,4 @@ remote 動詞與 `speclink auth status` 依固定順序找憑證：
 
 接著用讀取動詞（例如 `speclink list`）確認連線正常，再試寫入動詞。規格未載試跑用的具體動詞清單。動詞在 remote 模式與本地模式的輸出同形。
 
-**出處**：`remote-connection`、`remote-auth`、`server-device-auth`、`user-documentation`、`workspace-tools`、`host-kit`
+**出處**：`remote-connection`、`remote-auth`、`server-device-auth`、`client-protocol`、`user-documentation`、`workspace-tools`、`host-kit`
