@@ -1,0 +1,189 @@
+schema: spec-driven
+created: 2026-12-07T09:45:39+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: embedded-host-needs-14
+started_at: 2026-12-07T10:06:54+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: main
+ready_at: 2026-12-07T16:47:22+08:00
+reviewed_at: 2026-12-07T17:16:16+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_with: claude
+reviewed_tasks_total: 26
+reviewed_rounds: 3
+reviewed_outstanding: 0
+reviewed_scope:
+  - path: Cargo.lock
+    hash: 34078bcf86a67da0428b8dce8b9f8d04c2f4f8381e5a90b419dd800db8cab314
+  - path: apps/desktop/src-tauri/Cargo.toml
+    hash: 1fd22470e2284e71955123e58a6a148c969c24d72e93027a995aa531fac7db35
+  - path: apps/desktop/src-tauri/src/connections.rs
+    hash: 253a2c336ff880de848fce9c7338d610be8543f2e39bd0ab5647837fc2bf6316
+  - path: apps/desktop/src-tauri/src/lib.rs
+    hash: 802b91611e6767e74397e3d0b5ecb3daedb9e77edb109e7a770d8f472d1dd919
+  - path: apps/desktop/src-tauri/tests/it/connections.rs
+    hash: a0a8042cfa6aa4cc22f93ea3aad43ddec14bb1230c86422339faf8a1fe7d89e3
+  - path: apps/desktop/src-tauri/tests/it/login_orchestration.rs
+    hash: 8a93308e69e7e6f8e30c5563f55e9b506886ff25c323a6bd98c1ca4f6ba0fe2d
+  - path: apps/desktop/src/__tests__/helpers/adapterFakes.ts
+    hash: baf0071ecff745807b9bdd6699eb522b94bb79e08c3792279140256bd533404c
+  - path: apps/desktop/src/__tests__/remoteOpen.test.ts
+    hash: 00064a72243c61aac380098dd509f89bd1fb6c8ce3313e2aedaebf82f4a745bd
+  - path: apps/desktop/src/__tests__/remoteResilience.test.tsx
+    hash: 5c3cb0b4fa68e2f24a919ef1e997d0ee2dbf63e23d0c5a2470b724f756e062bf
+  - path: apps/desktop/src/__tests__/serversPanel.test.tsx
+    hash: e3d06d46897ba0c1ca05299d6633348bd64f05a8d60d782f6c54d0994505af81
+  - path: apps/desktop/src/__tests__/store.test.ts
+    hash: 87282cb627c632cf98de5032463d30640172508df9cca6cf77ef3bba59baef39
+  - path: apps/desktop/src/__tests__/workspaceChooser.test.tsx
+    hash: 1657597f1a4f45c85adb857691ac48127438a7d6acce2b2cd639c16177ade603
+  - path: apps/desktop/src/adapter/connections.ts
+    hash: cfa7e93406094edd338f30db68e03b79c1ab68d0ee627256f753c58327b471d2
+  - path: apps/desktop/src/components/ServersPanel.tsx
+    hash: 606dcb46202a840479dbc46fa886038d4c1d58bd49e502c8a401063fbf35446e
+  - path: apps/desktop/src/components/WorkspaceChooser.tsx
+    hash: 7d1cc0878a20b49a5a1ecf9f7ca45c7bf027068fdb4dd6b5a8119f58c8067f1a
+  - path: apps/desktop/src/components/connectionLogin.tsx
+    hash: 22a86fba946c0f0204fb74ca56402463837c2ff009e2bb0594b9571eb2f0f101
+  - path: apps/desktop/src/i18n/messages.ts
+    hash: dee9a2deb04316a3aaa5eaa0039f93b55fba0fd9d88eec8d76321c94dd1ce890
+  - path: apps/desktop/src/store.ts
+    hash: 3949bcb4ec1d9c903c8d3eabe9a628ca5cd9e30359ecf5ea48c69d2970bcf45d
+  - path: crates/adapters/speclink-cli/src/remote_base.rs
+    hash: 8d142f9c955066aa744f94181de9d8a36a158b81d160d73a762f25c034fd07c2
+  - path: crates/adapters/speclink-cli/src/skill_notice.rs
+    hash: 4bb506d20614e3acfe45764347eaf7589d8a7eac9ea47f187da31c3161e427fd
+  - path: crates/adapters/speclink-cli/src/verbs/connection.rs
+    hash: b2e0eb9e07a6ff15e0f1ba0fa4e45d1582e3e4fca5b52f699b4bb2b7d7831c2c
+  - path: crates/adapters/speclink-cli/tests/it/auth_login_methods.rs
+    hash: f679a100d323801c32088b44dd7e0881f85eceee6b0f6b341a55c1579530c824
+  - path: crates/protocol/speclink-remote/src/auth.rs
+    hash: 1099655117a2a0972e183b1509c64a571f8610e7d949375c90deb22755354bcd
+  - path: crates/protocol/speclink-remote/src/discovery.rs
+    hash: 06efa3cca83683e6ba29a25717995a91353c148fa76003357bc6967fb03dc3e3
+  - path: crates/protocol/speclink-remote/src/login.rs
+    hash: 562fbd0dae895418642261091461cbe00baed25aed58b3e90edf748d05929479
+  - path: crates/protocol/speclink-remote/src/oauth.rs
+    hash: 552dab9e9ed782e98863a635a0a3ef9e7c7605ddc57e1b61d4515f81cc12c390
+  - path: crates/protocol/speclink-remote/tests/it/auth_store.rs
+    hash: ce80c363962017cabe4d0807732f9102c6230217f4107cd448be4e511a6f5e9d
+  - path: crates/protocol/speclink-remote/tests/it/browser_login.rs
+    hash: c1e69207a7f674cd33aa244697542ba019aa44f3d6b691b4cf351f09fd8df6f0
+  - path: crates/protocol/speclink-remote/tests/it/login_methods.rs
+    hash: dca62b8162096d53912d205b99a2ad4ac484904a746185cd091d70b5aec61468
+  - path: docs/configuration.md
+    hash: 5f2283f55ba2dd12850eafff41c951197060b9005ef343a09a363bb9315b4022
+  - path: docs/configuration.zh-TW.md
+    hash: 2cb830ec91b2e914321a2dd5a99602a236381f3248406ad474ebea61af404a0e
+  - path: docs/product-status.md
+    hash: f7d4d15ad4f0154436e346014b0c5f41041b5b198acacdda3a0b92d455ed9cbf
+  - path: docs/product-status.zh-TW.md
+    hash: 7872e5274eb2129a1702d9d0d8735d615762b2118bd9944f2699629f4e237444
+  - path: docs/remote-getting-started.md
+    hash: 6beee4c941edc6131d1ad3c3cda986fa7bf3dfaca5e33d059f30bbba419d60b8
+  - path: docs/remote-getting-started.zh-TW.md
+    hash: bf0b62da5757be2b42be5830ccb937c0916b6a39eb87408b5a71d0b8430e2b10
+  - path: docs/sdk-node.md
+    hash: d8b67348cb696fe50babb7c1e192dabd3cfd19569a202e45b8cdd13235c3870e
+  - path: docs/sdk-node.zh-TW.md
+    hash: d887a2a4bab93624b2e904d1a935da659138ee604360b31f2d83fb0670760516
+  - path: docs/server-deployment.md
+    hash: 357d53e2392beec76cc65c836bf64fa0a12a045b799dfaa871db28e08a71e964
+  - path: docs/server-deployment.zh-TW.md
+    hash: 7fcfe8c887fa035675667e6f2237f8e99ace07bdb5576b085128304eea221d4a
+  - path: docs/verb-contract.md
+    hash: c7f4553680463accf49b8c01f79eb8a1c51ad668fa671e62e07b7a66e430805b
+  - path: docs/verb-contract.zh-TW.md
+    hash: e44d8b4d0f340d721f8cba1e27fa0c572de0b67c35bde84d9977833c554e6b72
+verified_at: 2026-12-07T17:16:16+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_with: claude
+verified_tasks_total: 26
+verified_rounds: 3
+verified_outstanding: 0
+verified_scope:
+  - path: Cargo.lock
+    hash: 34078bcf86a67da0428b8dce8b9f8d04c2f4f8381e5a90b419dd800db8cab314
+  - path: apps/desktop/src-tauri/Cargo.toml
+    hash: 1fd22470e2284e71955123e58a6a148c969c24d72e93027a995aa531fac7db35
+  - path: apps/desktop/src-tauri/src/connections.rs
+    hash: 253a2c336ff880de848fce9c7338d610be8543f2e39bd0ab5647837fc2bf6316
+  - path: apps/desktop/src-tauri/src/lib.rs
+    hash: 802b91611e6767e74397e3d0b5ecb3daedb9e77edb109e7a770d8f472d1dd919
+  - path: apps/desktop/src-tauri/tests/it/connections.rs
+    hash: a0a8042cfa6aa4cc22f93ea3aad43ddec14bb1230c86422339faf8a1fe7d89e3
+  - path: apps/desktop/src-tauri/tests/it/login_orchestration.rs
+    hash: 8a93308e69e7e6f8e30c5563f55e9b506886ff25c323a6bd98c1ca4f6ba0fe2d
+  - path: apps/desktop/src/__tests__/helpers/adapterFakes.ts
+    hash: baf0071ecff745807b9bdd6699eb522b94bb79e08c3792279140256bd533404c
+  - path: apps/desktop/src/__tests__/remoteOpen.test.ts
+    hash: 00064a72243c61aac380098dd509f89bd1fb6c8ce3313e2aedaebf82f4a745bd
+  - path: apps/desktop/src/__tests__/remoteResilience.test.tsx
+    hash: 5c3cb0b4fa68e2f24a919ef1e997d0ee2dbf63e23d0c5a2470b724f756e062bf
+  - path: apps/desktop/src/__tests__/serversPanel.test.tsx
+    hash: e3d06d46897ba0c1ca05299d6633348bd64f05a8d60d782f6c54d0994505af81
+  - path: apps/desktop/src/__tests__/store.test.ts
+    hash: 87282cb627c632cf98de5032463d30640172508df9cca6cf77ef3bba59baef39
+  - path: apps/desktop/src/__tests__/workspaceChooser.test.tsx
+    hash: 1657597f1a4f45c85adb857691ac48127438a7d6acce2b2cd639c16177ade603
+  - path: apps/desktop/src/adapter/connections.ts
+    hash: cfa7e93406094edd338f30db68e03b79c1ab68d0ee627256f753c58327b471d2
+  - path: apps/desktop/src/components/ServersPanel.tsx
+    hash: 606dcb46202a840479dbc46fa886038d4c1d58bd49e502c8a401063fbf35446e
+  - path: apps/desktop/src/components/WorkspaceChooser.tsx
+    hash: 7d1cc0878a20b49a5a1ecf9f7ca45c7bf027068fdb4dd6b5a8119f58c8067f1a
+  - path: apps/desktop/src/components/connectionLogin.tsx
+    hash: 22a86fba946c0f0204fb74ca56402463837c2ff009e2bb0594b9571eb2f0f101
+  - path: apps/desktop/src/i18n/messages.ts
+    hash: dee9a2deb04316a3aaa5eaa0039f93b55fba0fd9d88eec8d76321c94dd1ce890
+  - path: apps/desktop/src/store.ts
+    hash: 3949bcb4ec1d9c903c8d3eabe9a628ca5cd9e30359ecf5ea48c69d2970bcf45d
+  - path: crates/adapters/speclink-cli/src/remote_base.rs
+    hash: 8d142f9c955066aa744f94181de9d8a36a158b81d160d73a762f25c034fd07c2
+  - path: crates/adapters/speclink-cli/src/skill_notice.rs
+    hash: 4bb506d20614e3acfe45764347eaf7589d8a7eac9ea47f187da31c3161e427fd
+  - path: crates/adapters/speclink-cli/src/verbs/connection.rs
+    hash: b2e0eb9e07a6ff15e0f1ba0fa4e45d1582e3e4fca5b52f699b4bb2b7d7831c2c
+  - path: crates/adapters/speclink-cli/tests/it/auth_login_methods.rs
+    hash: f679a100d323801c32088b44dd7e0881f85eceee6b0f6b341a55c1579530c824
+  - path: crates/protocol/speclink-remote/src/auth.rs
+    hash: 1099655117a2a0972e183b1509c64a571f8610e7d949375c90deb22755354bcd
+  - path: crates/protocol/speclink-remote/src/discovery.rs
+    hash: 06efa3cca83683e6ba29a25717995a91353c148fa76003357bc6967fb03dc3e3
+  - path: crates/protocol/speclink-remote/src/login.rs
+    hash: 562fbd0dae895418642261091461cbe00baed25aed58b3e90edf748d05929479
+  - path: crates/protocol/speclink-remote/src/oauth.rs
+    hash: 552dab9e9ed782e98863a635a0a3ef9e7c7605ddc57e1b61d4515f81cc12c390
+  - path: crates/protocol/speclink-remote/tests/it/auth_store.rs
+    hash: ce80c363962017cabe4d0807732f9102c6230217f4107cd448be4e511a6f5e9d
+  - path: crates/protocol/speclink-remote/tests/it/browser_login.rs
+    hash: c1e69207a7f674cd33aa244697542ba019aa44f3d6b691b4cf351f09fd8df6f0
+  - path: crates/protocol/speclink-remote/tests/it/login_methods.rs
+    hash: dca62b8162096d53912d205b99a2ad4ac484904a746185cd091d70b5aec61468
+  - path: docs/configuration.md
+    hash: 5f2283f55ba2dd12850eafff41c951197060b9005ef343a09a363bb9315b4022
+  - path: docs/configuration.zh-TW.md
+    hash: 2cb830ec91b2e914321a2dd5a99602a236381f3248406ad474ebea61af404a0e
+  - path: docs/product-status.md
+    hash: f7d4d15ad4f0154436e346014b0c5f41041b5b198acacdda3a0b92d455ed9cbf
+  - path: docs/product-status.zh-TW.md
+    hash: 7872e5274eb2129a1702d9d0d8735d615762b2118bd9944f2699629f4e237444
+  - path: docs/remote-getting-started.md
+    hash: 6beee4c941edc6131d1ad3c3cda986fa7bf3dfaca5e33d059f30bbba419d60b8
+  - path: docs/remote-getting-started.zh-TW.md
+    hash: bf0b62da5757be2b42be5830ccb937c0916b6a39eb87408b5a71d0b8430e2b10
+  - path: docs/sdk-node.md
+    hash: d8b67348cb696fe50babb7c1e192dabd3cfd19569a202e45b8cdd13235c3870e
+  - path: docs/sdk-node.zh-TW.md
+    hash: d887a2a4bab93624b2e904d1a935da659138ee604360b31f2d83fb0670760516
+  - path: docs/server-deployment.md
+    hash: 357d53e2392beec76cc65c836bf64fa0a12a045b799dfaa871db28e08a71e964
+  - path: docs/server-deployment.zh-TW.md
+    hash: 7fcfe8c887fa035675667e6f2237f8e99ace07bdb5576b085128304eea221d4a
+  - path: docs/verb-contract.md
+    hash: c7f4553680463accf49b8c01f79eb8a1c51ad668fa671e62e07b7a66e430805b
+  - path: docs/verb-contract.zh-TW.md
+    hash: e44d8b4d0f340d721f8cba1e27fa0c572de0b67c35bde84d9977833c554e6b72
+archived_at: 2026-12-07T17:20:41+08:00
+archived_by: MomoChen <momochenisme@gmail.com>

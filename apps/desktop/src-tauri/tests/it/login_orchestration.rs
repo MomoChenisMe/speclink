@@ -9,7 +9,7 @@
 
 use chrono::{Duration, Utc};
 use speclink_desktop_lib::connections::{
-    connection_login, logged_in, logout, pat_login, read_registry, refresh_connection,
+    add_connection, connection_login, logged_in, logout, pat_login, read_registry, refresh_connection,
     upsert_connection, write_registry, ConnectionLogin, DesktopLoginIo, LoginCancels, LoginMethod,
     LoginPhaseEvent,
 };
@@ -348,23 +348,27 @@ fn an_undeclared_server_without_a_device_flow_asks_for_a_pat() {
     server.unblock();
 }
 
-#[test]
-fn a_token_only_server_asks_for_a_pat_without_trying_the_device_flow() {
+/// 只宣告 PAT 登入的 server：`auth_methods_path` 回 `{"methods":["token"]}`，其餘
+/// 一律 404。回傳 server、它的位址（協定與主機）與收到的請求路徑。
+fn token_only_server(auth_methods_path: &'static str) -> (Arc<tiny_http::Server>, String, Arc<Mutex<Vec<String>>>) {
     let server = Arc::new(tiny_http::Server::http("127.0.0.1:0").expect("bind"));
-    let origin = format!("http://{}", server.server_addr());
+    let host = format!("http://{}", server.server_addr());
     let paths: Arc<Mutex<Vec<String>>> = Arc::default();
     let (looper, log) = (Arc::clone(&server), paths.clone());
     std::thread::spawn(move || {
         for req in looper.incoming_requests() {
             log.lock().unwrap().push(req.url().to_string());
-            let (status, body) = if req.url() == "/api/speclink/v1/auth-methods" {
-                (200, r#"{"methods":["token"]}"#)
-            } else {
-                (404, "{}")
-            };
+            let (status, body) =
+                if req.url() == auth_methods_path { (200, r#"{"methods":["token"]}"#) } else { (404, "{}") };
             let _ = req.respond(tiny_http::Response::from_string(body).with_status_code(status));
         }
     });
+    (server, host, paths)
+}
+
+#[test]
+fn a_token_only_server_asks_for_a_pat_without_trying_the_device_flow() {
+    let (server, origin, paths) = token_only_server("/api/speclink/v1/auth-methods");
     let store = MemoryCredentialStore::new();
     let dir = tempfile::tempdir().expect("tempdir");
 
@@ -372,6 +376,25 @@ fn a_token_only_server_asks_for_a_pat_without_trying_the_device_flow() {
 
     assert!(matches!(outcome, Ok(ConnectionLogin::PatRequired)), "{outcome:?}");
     assert_eq!(paths.lock().unwrap().as_slice(), &["/api/speclink/v1/auth-methods".to_string()]);
+    server.unblock();
+}
+
+/// 規格 desktop-connections 情境「帶路徑前綴的位址保留前綴」的後半：新增連線留下
+/// 的位址帶前綴，登入方式的探索就送到前綴底下。這個 server 只在 `/team` 底下
+/// 回答，等同前面有一個會移除前綴的反向代理。
+#[test]
+fn a_connection_added_with_a_path_prefix_discovers_under_the_prefix() {
+    let (server, host, paths) = token_only_server("/team/api/speclink/v1/auth-methods");
+    let store = MemoryCredentialStore::new();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let registry = dir.path().join("connections.json");
+
+    let entry = add_connection(&registry, &format!("{host}/team/"), "團隊").expect("add");
+    assert_eq!(entry.origin, format!("{host}/team"));
+    let (outcome, _) = run_login(&entry.origin, &store, &registry, &no_browser, false);
+
+    assert!(matches!(outcome, Ok(ConnectionLogin::PatRequired)), "{outcome:?}");
+    assert_eq!(paths.lock().unwrap().as_slice(), &["/team/api/speclink/v1/auth-methods".to_string()]);
     server.unblock();
 }
 
@@ -411,9 +434,31 @@ fn pat_login_validates_via_whoami_before_storing() {
 fn an_invalid_pat_is_refused_and_never_stored() {
     let h = harness();
     let store = MemoryCredentialStore::new();
-    pat_login(&h.origin, "spk_pat_nope", &store, &h.registry).expect_err("無效 PAT 拒絕");
+    let err = pat_login(&h.origin, "spk_pat_nope", &store, &h.registry).expect_err("無效 PAT 拒絕");
+    assert_eq!(err, "PAT 無效或已被撤銷");
     assert_eq!(store.get(&h.origin, CredentialKind::Pat).expect("get"), None, "無效 PAT 不落任何盤");
     assert!(read_registry(&h.registry)[0].last_actor_display.is_none());
+}
+
+/// 規格 desktop-connections「存取金鑰登入找不到伺服器時錯誤顯示該位址」：位址上
+/// 兩個身分查詢位置都回 404（例如 Server 掛在 /team 而位址填成網域根）。
+#[test]
+fn a_pat_at_an_address_without_a_server_names_the_address() {
+    let (server, origin) = fixed_server(404);
+    let store = MemoryCredentialStore::new();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let registry = dir.path().join("connections.json");
+    let mut entries = Vec::new();
+    upsert_connection(&mut entries, &origin, "填錯").expect("seed");
+    write_registry(&registry, &entries).expect("write registry");
+
+    let err = pat_login(&origin, "spk_pat_valid_elsewhere", &store, &registry).expect_err("沒有伺服器");
+
+    assert_eq!(err, format!("在 {origin} 找不到 Speclink 伺服器——請確認伺服器位址"));
+    assert!(!err.contains("speclink list"), "{err}");
+    assert_eq!(store.get(&origin, CredentialKind::Pat).expect("get"), None);
+    assert!(read_registry(&registry)[0].last_actor_display.is_none());
+    server.unblock();
 }
 
 // --- rotation：新 refresh credential 覆寫 ---
@@ -598,7 +643,7 @@ fn a_pat_login_made_by_the_cli_shows_as_logged_in_on_the_desktop() {
     let store = MemoryCredentialStore::new();
     let (_, pat) = h.identity.create_pat(&h.user_id, "cli", None).expect("pat");
     let dir = tempfile::tempdir().expect("tempdir");
-    let origin = speclink_remote::auth::origin_of(&format!("{}/api/speclink/v1/projects/demo", h.origin));
+    let origin = speclink_remote::auth::server_root_of(&format!("{}/api/speclink/v1/projects/demo", h.origin));
     let cli = speclink_remote::login::LoginTarget { origin: &origin, credentials: &store, lock_dir: dir.path() };
 
     let outcome = speclink_remote::login::pat_login(&cli, &pat, Some(dir.path()));

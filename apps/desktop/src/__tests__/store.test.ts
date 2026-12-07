@@ -19,7 +19,7 @@ import type { WorkspaceAdapter } from "../adapter/workspace";
 import { LOCAL_CAPABILITIES, type WorkspaceSession } from "../session";
 import { REMOTE_CHECKOUT, REMOTE_STALE_PROBE, STALE_PROBE } from "./helpers/assetFixtures";
 import { changeList } from "./helpers/changeList";
-import { fakeConnectionsAdapter } from "./helpers/adapterFakes";
+import { fakeConnectionsAdapter, fakeMarkerLocation } from "./helpers/adapterFakes";
 
 // sonner 雙面 mock：toast() 本體（背景檢查發現新版本的提示）與 toast.error（失敗路徑）。
 const { toastError, toastFn } = vi.hoisted(() => ({ toastError: vi.fn(), toastFn: vi.fn() }));
@@ -3651,6 +3651,7 @@ describe("openProjectAt 的回傳值", () => {
         list: vi.fn().mockResolvedValue([
           { id: "c1", origin: "https://spec.example.test", name: "Team", loggedIn: true },
         ]),
+        markerLocation: vi.fn(fakeMarkerLocation),
         inspectCheckout: vi.fn().mockResolvedValue({ root: "/work/backend", tools: ["claude"] }),
         bindCheckout: vi.fn().mockResolvedValue("/work/backend"),
       } as unknown as ConnectionsAdapter;
@@ -3669,6 +3670,20 @@ describe("openProjectAt 的回傳值", () => {
       expect(await store.getState().openProjectAt("/work/backend")).toBeNull();
       expect(connections.bindCheckout).toHaveBeenCalled();
       expect(openRemote).toHaveBeenCalled();
+    });
+
+    // 規格 workspace-chooser「資料夾的 remote 設定以伺服器根比對與寫入」：marker 屬於哪一筆連線
+    // 由 adapter（Rust 的位址規則）回答，store 拿它的伺服器根逐字比對連線的位址。
+    it("marker 的伺服器根由 adapter 回答：與連線的位址不同就不以它開啟", async () => {
+      const { store, connections, openRemote } = storeWithMarker();
+      vi.mocked(connections.markerLocation).mockResolvedValue({
+        serverRoot: "https://spec.example.test/team",
+        project: "demo",
+      });
+      expect(await store.getState().openProjectAt("/work/backend")).toBeNull();
+      expect(connections.markerLocation).toHaveBeenCalledWith(MARKER.url);
+      expect(openRemote).not.toHaveBeenCalled();
+      expect(store.getState().workspaceChooser).toEqual({ initialServerUrl: "https://spec.example.test/team" });
     });
 
     // speclink 網址入口：確認前零寫入，交給使用者在選擇器確認。

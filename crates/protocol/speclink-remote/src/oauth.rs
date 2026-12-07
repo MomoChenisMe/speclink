@@ -68,16 +68,25 @@ pub(crate) fn require_secure(url: &str, what: &str) -> Result<(), String> {
     }
 }
 
-/// The RFC 8414 location (the well-known segment goes between host and path)
-/// and the OpenID Connect one (appended to the issuer).
+/// The two locations of the metadata document, in the order they are read:
+/// the RFC 8414 one (the well-known segment goes between host and path) and
+/// the OpenID Connect one (appended to the issuer).
+///
+/// An issuer without a path is read at the RFC 8414 location first. An issuer
+/// with a path is read at its own, OpenID Connect, location first: the
+/// RFC 8414 location is under the host's root, and on a host shared with other
+/// apps the issuer does not answer there.
 fn metadata_urls(issuer: &str) -> (String, String) {
     let trimmed = issuer.trim_end_matches('/');
     // `require_secure` already refused an issuer without a scheme.
     let (scheme, authority, path) = crate::auth::split_url(trimmed).unwrap_or(("https", trimmed, ""));
-    (
-        format!("{scheme}://{authority}/.well-known/oauth-authorization-server{path}"),
-        format!("{trimmed}/.well-known/openid-configuration"),
-    )
+    let rfc8414 = format!("{scheme}://{authority}/.well-known/oauth-authorization-server{path}");
+    let oidc = format!("{trimmed}/.well-known/openid-configuration");
+    if path.is_empty() {
+        (rfc8414, oidc)
+    } else {
+        (oidc, rfc8414)
+    }
 }
 
 /// The agent for requests to a login service. It follows no redirect: a
@@ -127,11 +136,11 @@ fn fetch(url: &str) -> Result<Option<Metadata>, String> {
 /// before an endpoint from the document is used.
 pub(crate) fn discover_endpoints(issuer: &str) -> Result<Endpoints, String> {
     require_secure(issuer, "issuer")?;
-    let (rfc8414, oidc) = metadata_urls(issuer);
-    let metadata = match fetch(&rfc8414)? {
+    let (first, second) = metadata_urls(issuer);
+    let metadata = match fetch(&first)? {
         Some(metadata) => metadata,
-        None => fetch(&oidc)?.ok_or_else(|| {
-            format!("the login service publishes no metadata document at {rfc8414} or {oidc}")
+        None => fetch(&second)?.ok_or_else(|| {
+            format!("the login service publishes no metadata document at {first} or {second}")
         })?,
     };
 
@@ -380,13 +389,27 @@ mod tests {
         );
     }
 
+    const RFC8414_WITH_A_PATH: &str = "https://id.example.com/.well-known/oauth-authorization-server/realms/dev";
+    const OIDC_WITH_A_PATH: &str = "https://id.example.com/realms/dev/.well-known/openid-configuration";
+
+    /// The RFC 8414 location puts the well-known segment between host and
+    /// path. An issuer with a path is read at its own location first: on a
+    /// shared host the other one belongs to whoever answers the host's root.
     #[test]
-    fn rfc8414_inserts_the_well_known_segment_between_host_and_path() {
-        let (rfc, oidc) = metadata_urls("https://id.example.com/realms/dev");
-        assert_eq!(rfc, "https://id.example.com/.well-known/oauth-authorization-server/realms/dev");
-        assert_eq!(oidc, "https://id.example.com/realms/dev/.well-known/openid-configuration");
-        let (rfc, _) = metadata_urls("https://id.example.com");
-        assert_eq!(rfc, "https://id.example.com/.well-known/oauth-authorization-server");
+    fn an_issuer_with_a_path_reads_its_own_location_first() {
+        let read_order = (OIDC_WITH_A_PATH.to_string(), RFC8414_WITH_A_PATH.to_string());
+        assert_eq!(metadata_urls("https://id.example.com/realms/dev"), read_order);
+        assert_eq!(metadata_urls("https://id.example.com/realms/dev/"), read_order, "a trailing slash is no path");
+    }
+
+    #[test]
+    fn an_issuer_without_a_path_reads_the_rfc8414_location_first() {
+        let read_order = (
+            "https://id.example.com/.well-known/oauth-authorization-server".to_string(),
+            "https://id.example.com/.well-known/openid-configuration".to_string(),
+        );
+        assert_eq!(metadata_urls("https://id.example.com"), read_order);
+        assert_eq!(metadata_urls("https://id.example.com/"), read_order);
     }
 
     #[test]

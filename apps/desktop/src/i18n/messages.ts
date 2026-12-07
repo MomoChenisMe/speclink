@@ -505,7 +505,8 @@ export const APP_MESSAGES: Record<UiLocale, Record<string, string>> = {
     "servers.loggedIn": "已登入",
     "servers.notLoggedIn": "未登入",
     "servers.busy": "處理中…",
-    "servers.patHint": "此伺服器不支援瀏覽器授權——請貼上 Personal Access Token 登入。",
+    "servers.patHint":
+      "{address} 不提供瀏覽器登入或裝置登入——請貼上存取金鑰登入。位址有誤時，請移除這個連線後重新新增。",
     "servers.patPlaceholder": "spk_pat_…",
     "servers.patSubmit": "以 PAT 登入",
     "servers.awaitingTitle": "等待瀏覽器授權",
@@ -1130,7 +1131,8 @@ export const APP_MESSAGES: Record<UiLocale, Record<string, string>> = {
     "servers.loggedIn": "Logged in",
     "servers.notLoggedIn": "Not logged in",
     "servers.busy": "Working…",
-    "servers.patHint": "This server doesn't support browser authorization — paste a Personal Access Token to log in.",
+    "servers.patHint":
+      "{address} offers no browser or device sign-in — paste a personal access token to sign in. If the address is wrong, remove this connection and add it again.",
     "servers.patPlaceholder": "spk_pat_…",
     "servers.patSubmit": "Log in with PAT",
     "servers.awaitingTitle": "Waiting for browser authorization",

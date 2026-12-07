@@ -54,7 +54,7 @@ Three more points:
 The remote connection has two more orders:
 
 - **Connection URL**: `SPECLINK_STORE_URL` comes first, then `remote.url` in `.speclink.yaml`. Only a `remote:` section in `.speclink.yaml` turns on remote mode. `SPECLINK_STORE_URL` never turns a local project into a remote one. If the `remote:` section exists but neither source gives a URL, the command fails. It does not fall back to local mode.
-- **Credentials**: Speclink checks `SPECLINK_TOKEN`, then the browser login or device login in the keychain, then an access token in the keychain, then the user-level `credentials.yaml`. Credentials are keyed by the server origin (`scheme://host:port`), so all projects on one server share one login. `speclink auth status` shows which layer it uses.
+- **Credentials**: Speclink checks `SPECLINK_TOKEN`, then the browser login or device login in the keychain, then an access token in the keychain, then the user-level `credentials.yaml`. Credentials are keyed by the server root: the part of the connection URL before `/api/speclink/v1`. For a server at the root of a domain, the server root is the origin (`scheme://host:port`). For a server below a path prefix, the server root also has that prefix, for example `https://host.example.com/team`. All projects on one server share one login. Two servers on one hostname with different path prefixes each have their own login. `speclink auth status` shows which layer it uses.
 
 ## <a id="workflow-config"></a>Change workflow policy
 

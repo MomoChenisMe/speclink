@@ -955,6 +955,12 @@ async fn inspect_checkout(
     .map_err(|e| format!("inspect_checkout worker failed: {e}"))?
 }
 
+/// remote marker 的 url 指向的伺服器根與專案代號（零寫入、不連線）。
+#[tauri::command]
+fn marker_location(url: String) -> Result<connections::MarkerLocation, String> {
+    connections::marker_location(&url)
+}
+
 /// chooser 的 checkout 提交階段：重做 marker 邊界驗證，無 marker 時寫入與 CLI
 /// init remote 同構的 remote section，再對非空 built-in 選集執行 Core reconciliation。
 #[tauri::command]
@@ -2195,6 +2201,7 @@ pub fn run() {
             connection_list,
             connection_add,
             inspect_checkout,
+            marker_location,
             bind_checkout,
             connection_remove,
             connection_login_start,

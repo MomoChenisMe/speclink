@@ -10,7 +10,7 @@
 //! opens, how time passes, whether the user cancelled — comes in through
 //! [`LoginIo`]. Tests use it to make a 300-second wait pass in a second.
 
-pub use crate::auth::normalize_origin;
+pub use crate::auth::server_root;
 pub use crate::discovery::{choose, discover, ChooseError, Discovery, Method, Plan};
 
 use crate::auth;
@@ -283,6 +283,9 @@ pub enum PatLoginOutcome {
     Denied,
     /// The keyring cannot take the token and there is no file to fall back to.
     KeychainUnavailable,
+    /// Neither identity route answered at this server root (404 or 405 from
+    /// both): no Speclink server is there. Nothing was stored.
+    NoServer,
     Failed(String),
 }
 
@@ -297,6 +300,9 @@ pub fn pat_login(target: &LoginTarget, token: &str, fallback_dir: Option<&Path>)
     let who = match device::identity(origin, token) {
         Ok(who) => who,
         Err(e) if matches!(e.status, Some(401 | 403)) => return PatLoginOutcome::Denied,
+        // `identity` asks the root-level route when the API root has none,
+        // so this status is the second route's answer too.
+        Err(e) if matches!(e.status, Some(404 | 405)) => return PatLoginOutcome::NoServer,
         Err(e) => return PatLoginOutcome::Failed(e.message),
     };
     let logged_in = PatLoginOutcome::LoggedIn { display: who.user.name, handle: who.user.handle };

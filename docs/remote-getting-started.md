@@ -28,6 +28,23 @@ This guide uses three types of URL. Each type has a different use. Do not mix th
 
 A project-scoped URL is the Server base URL plus `/api/speclink/v1/projects/<project key>`.
 
+<a id="path-prefix"></a>**When the Server is below a path prefix.** Some Servers share a hostname with other systems and are below a path, for example `https://host.example.com/team`. The Server base URL then has that path, and the project-scoped URL continues from it:
+
+| Name | Example | Where you use it |
+| --- | --- | --- |
+| Server base URL | `https://host.example.com/team` | Server address of a new Desktop connection |
+| project-scoped URL | `https://host.example.com/team/api/speclink/v1/projects/acme` | CLI `speclink link` |
+
+```bash
+speclink link https://host.example.com/team/api/speclink/v1/projects/acme --repo erp
+```
+
+- In Desktop, enter the address of the Server, not the URL of a page in your browser. If you enter a page URL such as `https://host.example.com/team/admin`, Desktop uses it as a different Server: it finds no login method, it shows only the access key field, and the hint shows the address that it uses. Remove this connection and add it again with the correct address.
+- Each Server base URL has its own login. `https://host.example.com/team` and `https://host.example.com/other` are two Servers. You sign in to each one, and they do not change each other.
+- The address cannot have `?` or `#`, and its path cannot have a `.` or `..` segment.
+- If you signed in before through a forwarding rule, with the address that has no prefix (`https://host.example.com`), sign in again after you change to the address with the prefix. In the CLI, run `speclink auth login` again. In Desktop, remove the old connection and add it again with the address that has the prefix.
+- This section applies to a host that embeds the engine. The demonstration server works only at the root of a domain. See the [known gaps](product-status.md#known-gaps).
+
 ## <a id="start-server"></a>1. Start the server
 
 Go to an empty folder and run:

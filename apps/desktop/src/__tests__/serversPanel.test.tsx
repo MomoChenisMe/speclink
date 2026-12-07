@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 import { I18nProvider } from "@speclink/ui";
 
 import { ServersPanel } from "../components/ServersPanel";
+import { PatLoginInput } from "../components/connectionLogin";
 import { createAppStore, type AppState } from "../store";
 import { APP_MESSAGES } from "../i18n/messages";
 import type {
@@ -202,6 +203,35 @@ describe("ServersPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "以 PAT 登入" }));
 
     await expectLoggedInAs(DISPLAY);
+  });
+
+  // 規格 desktop-connections「存取金鑰輸入的說明帶出伺服器位址」，情境「連錯位址時說明
+  // 顯示實際使用的位址」：伺服器頁的連線列。
+  it("PAT 輸入的說明帶出這次連線使用的位址與重新新增的提示", async () => {
+    const adapter = fakeAdapter();
+    renderPanel({ ...adapter, loginStart: async () => ({ status: "patRequired" }) });
+    addServer("https://team.example.com/admin", "連錯的");
+
+    const box = await screen.findByTestId("pat-input-https://team.example.com/admin");
+    expect(box.textContent).toContain(
+      "https://team.example.com/admin 不提供瀏覽器登入或裝置登入——請貼上存取金鑰登入。位址有誤時，請移除這個連線後重新新增。",
+    );
+  });
+
+  it("英文介面的 PAT 輸入說明含同一個位址", () => {
+    rtlRender(<PatLoginInput address="https://host.example.com/team" error={null} onSubmit={vi.fn()} />, {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <I18nProvider locale="en" messages={APP_MESSAGES}>
+          {children}
+        </I18nProvider>
+      ),
+    });
+
+    expect(
+      screen.getByText(
+        "https://host.example.com/team offers no browser or device sign-in — paste a personal access token to sign in. If the address is wrong, remove this connection and add it again.",
+      ),
+    ).toBeTruthy();
   });
 
   it("無效 PAT 拒絕並留在輸入面", async () => {

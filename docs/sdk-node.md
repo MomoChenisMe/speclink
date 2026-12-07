@@ -688,7 +688,8 @@ app.use('/api/speclink/v1', express.raw({ type: '*/*', limit: '4mb' }), async (r
 - **You verify the token. The entry point does not read `Authorization`.** When you find an identity, give it to the entry point. When you do not, pass `null`. Do not return 401 yourself. The entry point decides which paths need no login: the login methods path answers a `null` identity, and the other paths return 401.
 - **Pass `path` and `query` as you received them** (do not decode them first). `body` is bytes.
 - **A `null` result** means that the path does not belong to the entry point. A method other than GET, HEAD, POST, PUT, and DELETE gets 405.
-- **The paths are always below `/api/speclink/v1/`.** The clients expect the API there, so you cannot mount it below another prefix.
+- **The path that the entry point gets must be `/api/speclink/v1/…`.** You can put your host behind a reverse proxy that removes a path prefix: the public address is `https://host.example.com/team`, and the proxy removes `/team` before it sends the request to you. If the proxy does not remove the prefix, remove it yourself before you call the entry point.
+- **The URLs that you give to the CLI and Speclink Desktop must have that prefix.** The CLI uses `speclink link https://host.example.com/team/api/speclink/v1/projects/acme`. In Speclink Desktop, the server address is `https://host.example.com/team`. The clients use the part before `/api/speclink/v1` as the address of the server, and they keep one login for each address: two hosts on one hostname with different prefixes each have their own login.
 - **The hooks are the same as for `host.dispatch`.** Each route that reads or writes the documents of the scope asks `beforeCommand` one time, before your store gets a call. A refusal is 409 with the reason `refused` and your text. The table below names the reads that run no engine command.
 - The third parameter can carry free fields: `host.handleRequest(request, identity, { fields })`. The rules are the same as for `fields` of `host.dispatch`.
 
@@ -746,7 +747,11 @@ The `scopes` of `browser` is optional. The response of the entry point always ha
 
 The client uses the first method that the host declares, in the order `browser`, `device`, `token`. The entry point does not supply login endpoints, accounts, or memberships: those are yours. For browser login (`browser`), your login service must do three things:
 
-1. Publish an RFC 8414 metadata document below `issuer` (`/.well-known/oauth-authorization-server`; when the client does not find it, it reads `/.well-known/openid-configuration`). The document lists the authorization URL and the token URL.
+1. Publish the metadata document of your login service. The document lists the authorization URL and the token URL. The client reads one of two locations first. The path of `issuer` decides which one:
+   - `issuer` has no path (for example `https://id.example.com`): the client reads the RFC 8414 location `https://id.example.com/.well-known/oauth-authorization-server` first. It reads `https://id.example.com/.well-known/openid-configuration` only after a 404.
+   - `issuer` has a path (for example `https://id.example.com/realms/acme`): the client reads `https://id.example.com/realms/acme/.well-known/openid-configuration` first. It reads the RFC 8414 location `https://id.example.com/.well-known/oauth-authorization-server/realms/acme` only after a 404.
+
+   Only a 404 makes the client read the other location. If the first location gives a different error, the login fails, and the message shows that location.
 2. Accept a callback to `http://127.0.0.1:<any port>/callback`. The client uses a random port from the operating system each time.
 3. Register `clientId` as a public client with no secret, and support PKCE (S256).
 

@@ -886,7 +886,7 @@ CLI 目前沒有匯出與匯入的動詞，這兩條路由由桌面 app 與宿�
 
 `sse` transport 的 `url` 有兩種寫法：
 
-- 以 `/` 開頭的路徑，例如 `/events`。它接在專案網址之後，和 `polling` 的 url 相同：`/events` 就是 `{origin}/api/speclink/v1/projects/{project}/events`。
+- 以 `/` 開頭的路徑，例如 `/events`。它接在專案網址之後，和 `polling` 的 url 相同：`/events` 就是 `{伺服器根}/api/speclink/v1/projects/{project}/events`。伺服器根是連線網址在 `/api/speclink/v1` 之前的部分；Server 掛在路徑前綴底下時，它帶著那段前綴。
 - 以 `http://` 或 `https://` 開頭的完整網址。它必須和 Server 是同一個 origin：協定、主機、埠都相同。
 
 Speclink Desktop 使用第一個 `sse` transport。網址是別的 origin 時，Desktop 不連線，也不把你的憑證送過去，改用 `GET /sync-state` 輪詢，而且不顯示錯誤。握手沒有宣告 `sse` transport 時（例如只宣告 `websocket`）也一樣輪詢。

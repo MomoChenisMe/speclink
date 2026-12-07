@@ -32,6 +32,8 @@ speclink-host = { path = "../../../crates/host/speclink-host" }
 speclink-remote = { path = "../../../crates/protocol/speclink-remote" }
 speclink-protocol = { path = "../../../crates/protocol/speclink-protocol" }
 notify-debouncer-mini = "0.7.0"
+# remote marker 的專案代號做百分比解碼（server-root-path-prefix D5）：tauri 已經把它帶進 lock 檔。
+percent-encoding = "2"
 ulid = { workspace = true }
 
 [dev-dependencies]

@@ -4715,6 +4715,7 @@ dependencies = [
  "notify-debouncer-mini",
  "objc2",
  "objc2-app-kit",
+ "percent-encoding",
  "serde",
  "serde_json",
  "speclink-core",

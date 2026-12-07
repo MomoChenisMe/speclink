@@ -185,6 +185,7 @@ server 本身不處理 TLS。要讓其他電腦連線時，請在前面架一層
 
 - 提供 HTTPS，把請求轉給 server 的埠。
 - 把 `public_url` 設成使用者實際開的 HTTPS 網址。協定、主機或埠不一致時，瀏覽器送出的寫入請求會被拒（`403`，`same_origin_required`）。
+- 把 server 放在網域根，例如 `https://speclink.example.com/`。示範用 server 與它的網頁不支援掛在共用主機名的路徑前綴底下（例如 `https://host.example.com/speclink/`）：網頁的 API 位址、資源路徑與裝置登入的核准頁都從網域根算起。要和別的系統共用主機時，給它自己的主機名。見[已知缺口](product-status.zh-TW.md#known-gaps)。
 - 不要緩衝 `/api/speclink/v1/projects/<專案代號>/events`。這是長時間開著的事件串流（Server-Sent Events），server 每 15 秒送一次心跳；代理的閒置逾時要比這個長。
 
 ## <a id="manage"></a>管理指令

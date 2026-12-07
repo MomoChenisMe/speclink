@@ -78,6 +78,12 @@ export interface CheckoutInspection {
   tools: string[];
 }
 
+/** remote marker 的 url 指向哪裡：伺服器根（和連線的 `origin` 是同一個值）與專案代號。 */
+export interface MarkerLocation {
+  serverRoot: string;
+  project: string;
+}
+
 export interface ConnectionsAdapter {
   list(): Promise<ConnectionView[]>;
   add(baseUrl: string, name: string): Promise<ConnectionView>;
@@ -98,6 +104,8 @@ export interface ConnectionsAdapter {
   checkConnection(connectionId: string): Promise<RemoteConnectionStateEvent>;
   /** 訂閱所有 connection 的狀態廣播；回傳解除訂閱函式。 */
   onConnectionState(listener: (event: RemoteConnectionStateEvent) => void): Promise<() => void>;
+  /** remote marker 的 url 的伺服器根與專案代號，由 Rust 的同一條位址規則算出（零寫入、不連線）。 */
+  markerLocation(url: string): Promise<MarkerLocation>;
   /** 先檢查階段（零寫入）：驗證 checkout marker 一致性並回報要預選的既有工具選集。 */
   inspectCheckout(
     path: string,
@@ -144,6 +152,7 @@ export function createConnectionsAdapter(
       listen("remote-connection-state", (e) => {
         if (isRemoteConnectionStateEvent(e.payload)) listener(e.payload);
       }),
+    markerLocation: (url) => invoke("marker_location", { url }),
     inspectCheckout: (path, origin, project, repo) =>
       invoke("inspect_checkout", { path, origin, project, repo }),
     bindCheckout: (path, origin, project, repo, tools) =>

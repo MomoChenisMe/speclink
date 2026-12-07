@@ -109,11 +109,14 @@ export function LoginWaiting({
 }
 
 /** PAT 輸入（規格 PAT fallback）：草稿只存在提交前的元件狀態，提交即清空
- * ——單次過境，不留任何拷貝。 */
+ * ——單次過境，不留任何拷貝。說明帶出這次連線使用的位址（`address`）：填錯位址的
+ * 人在這裡看得到實際連到哪裡。 */
 export function PatLoginInput({
+  address,
   error,
   onSubmit,
 }: {
+  address: string;
   error: string | null;
   onSubmit: (pat: string) => void;
 }) {
@@ -129,7 +132,7 @@ export function PatLoginInput({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="m-0 text-xs text-muted-foreground">{t("servers.patHint")}</p>
+      <p className="m-0 text-xs text-muted-foreground">{t("servers.patHint").replace("{address}", address)}</p>
       <div className="flex items-center gap-1.5">
         <Input
           type="password"

@@ -8,7 +8,7 @@
 //! 釘死：無任何 token 欄位是規格鐵律。
 
 use speclink_desktop_lib::connections::{
-    add_connection, read_registry, remove_connection, upsert_connection, write_registry,
+    add_connection, logged_in, read_registry, remove_connection, upsert_connection, write_registry,
     ConnectionEntry,
 };
 use speclink_remote::credentials::{CredentialKind, CredentialStore, MemoryCredentialStore};
@@ -152,9 +152,8 @@ fn upserting_the_same_origin_updates_the_display_name_in_place() {
     );
     assert!(!entries[0].id.is_empty(), "條目有識別 id");
 
-    // 同 origin（即使寫法不同）重複新增＝更新顯示名，不長第二條，id 穩定。
-    let second = upsert_connection(&mut entries, "HTTP://localhost:8080/some/path?q=1", "改名")
-        .expect("upsert");
+    // 同一位址（即使寫法不同）重複新增＝更新顯示名，不長第二條，id 穩定。
+    let second = upsert_connection(&mut entries, "HTTP://LOCALHOST:8080//", "改名").expect("upsert");
     assert_eq!(entries.len(), 1, "一 origin 一條目");
     assert_eq!(entries[0].name, "改名");
     assert_eq!(first, second, "更新顯示名不換 id");
@@ -162,6 +161,68 @@ fn upserting_the_same_origin_updates_the_display_name_in_place() {
     // 不同 origin 才新增第二條。
     upsert_connection(&mut entries, "http://other.example:9000", "另一台").expect("add other");
     assert_eq!(entries.len(), 2);
+}
+
+// --- 路徑前綴底下的 server（規格「connection registry 不含 secret 且跨重啟保留」
+// 新增的四個情境） ---
+
+/// 情境「帶路徑前綴的位址保留前綴」：主機轉小寫、結尾斜線去掉、前綴留著。
+#[test]
+fn an_address_with_a_path_prefix_keeps_the_prefix() {
+    let mut entries = Vec::new();
+    upsert_connection(&mut entries, "https://Host.Example.com/team/", "團隊").expect("add");
+    assert_eq!(entries[0].origin, "https://host.example.com/team");
+}
+
+/// 情境「同主機的兩個前綴是兩筆連線」：各有自己的條目與登入狀態。
+#[test]
+fn two_prefixes_on_one_host_are_two_connections_with_their_own_login() {
+    let mut entries = Vec::new();
+    let team = upsert_connection(&mut entries, "https://host.example.com/team", "團隊").expect("add team");
+    let other = upsert_connection(&mut entries, "https://host.example.com/other", "另一個").expect("add other");
+    assert_ne!(team, other);
+    assert_eq!(
+        entries.iter().map(|e| e.origin.as_str()).collect::<Vec<_>>(),
+        ["https://host.example.com/team", "https://host.example.com/other"]
+    );
+
+    let store = MemoryCredentialStore::new();
+    store.set(&entries[0].origin, CredentialKind::Refresh, "spk_rt_team").expect("set");
+    assert!(logged_in(&entries[0].origin, &store), "登入的那一個顯示已登入");
+    assert!(!logged_in(&entries[1].origin, &store), "另一個前綴仍是未登入");
+}
+
+/// 情境「貼上專案網址只留伺服器根」：和直接填伺服器位址是同一筆連線。
+#[test]
+fn a_pasted_project_url_keeps_only_the_server_root() {
+    let mut entries = Vec::new();
+    let pasted = upsert_connection(
+        &mut entries,
+        "https://host.example.com/team/api/speclink/v1/projects/acme",
+        "貼上的",
+    )
+    .expect("add");
+    assert_eq!(entries[0].origin, "https://host.example.com/team");
+
+    let typed = upsert_connection(&mut entries, "https://host.example.com/team", "手填的").expect("upsert");
+    assert_eq!(pasted, typed, "同一個伺服器根不長第二條");
+    assert_eq!(entries.len(), 1);
+}
+
+/// 情境「帶查詢的位址被拒絕」：新增卡顯示的就是這一句，清單檔不變。
+#[test]
+fn an_address_with_a_query_or_a_fragment_is_refused_with_the_reason() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("connections.json");
+
+    for address in ["https://host.example.com/team?x=1", "https://host.example.com/team#top"] {
+        let err = add_connection(&path, address, "壞").expect_err("帶查詢或片段的位址被拒");
+        assert_eq!(err, "伺服器位址不能帶查詢或片段（? 或 #）", "{address}");
+    }
+    // `..` 會被 HTTP 用戶端解掉，請求會落在這個位址以外：同樣拒絕。
+    let err = add_connection(&path, "https://host.example.com/team/../other", "壞").expect_err("含 .. 的位址被拒");
+    assert_eq!(err, "伺服器位址的路徑不能含 . 或 .. 區段、反斜線或控制字元");
+    assert!(!path.exists(), "被拒的新增不寫清單檔");
 }
 
 #[test]

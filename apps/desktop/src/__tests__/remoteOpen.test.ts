@@ -15,8 +15,13 @@ import {
   normalizeRemoteOpenFailure,
   type WorkspaceSession,
 } from "../session";
+import { fakeMarkerLocation } from "./helpers/adapterFakes";
 import { fakeRemoteDs, fakeRemoteSession, REMOTE_KEY as KEY } from "./helpers/remoteFixtures";
 import { readPersistedRecents } from "../recents";
+
+// 失敗路徑的 toast（store 的 showFailureToast）：只攔 toast.error。
+const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: toastError }) }));
 
 function fakeWorkspace(): WorkspaceAdapter {
   return {
@@ -42,6 +47,7 @@ function fakeConnections(
     patLogin: vi.fn(),
     logout: vi.fn(),
     scopes: vi.fn(),
+    markerLocation: vi.fn(fakeMarkerLocation),
     // 既有 marker 的預設：帶一個 built-in 選集，走自動 reconciliation 路徑。
     inspectCheckout: vi
       .fn()
@@ -375,6 +381,127 @@ describe("remote marker probe 分流", () => {
     expect(store.getState().workspaceChooser).toEqual({
       initialServerUrl: "https://spec.example.test",
     });
+  });
+
+  // --- 路徑前綴底下的 server（規格 workspace-chooser「資料夾的 remote 設定以伺服器根
+  // 比對與寫入」） ---
+  const teamMarkerUrl = "https://host.example.com/team/api/speclink/v1/projects/acme";
+  const hostConnection: ConnectionView = {
+    id: "c0",
+    origin: "https://host.example.com",
+    name: "Host",
+    loggedIn: true,
+  };
+  const teamConnection: ConnectionView = {
+    id: "c1",
+    origin: "https://host.example.com/team",
+    name: "Team",
+    loggedIn: true,
+  };
+
+  function teamMarkerWorkspace(url = teamMarkerUrl, hasLocalOpenspec = false) {
+    const workspace = fakeWorkspace();
+    vi.mocked(workspace.openProject).mockResolvedValue({
+      status: "remoteBinding",
+      url,
+      repo: "erp",
+      hasLocalOpenspec,
+    });
+    return workspace;
+  }
+
+  it("帶前綴的 marker 對到同一個伺服器根的連線，不是同主機的另一筆", async () => {
+    const session = fakeRemoteSession(fakeRemoteDs());
+    session.locator = { ...session.locator, checkoutRoot: "/work/erp" };
+    const openRemote = vi.fn().mockResolvedValue(session);
+    const connections = fakeConnections([hostConnection, teamConnection]);
+    const store = storeWith(openRemote, { workspace: teamMarkerWorkspace(), connections });
+
+    await store.getState().openProjectAt("/work/erp");
+
+    expect(connections.markerLocation).toHaveBeenCalledWith(teamMarkerUrl);
+    expect(connections.bindCheckout).toHaveBeenCalledWith(
+      "/work/erp",
+      "https://host.example.com/team",
+      "acme",
+      "erp",
+      ["claude"],
+    );
+    expect(openRemote).toHaveBeenCalledWith("c1", "acme/erp", "/work/erp");
+    expect(store.getState().workspaceChooser).toBeNull();
+  });
+
+  it("只有同主機、沒有前綴的連線：不以它開啟，選擇器預填 marker 的伺服器根", async () => {
+    const openRemote = vi.fn();
+    const store = storeWith(openRemote, {
+      workspace: teamMarkerWorkspace(),
+      connections: fakeConnections([hostConnection]),
+    });
+
+    await store.getState().openProjectAt("/work/erp");
+
+    expect(openRemote).not.toHaveBeenCalled();
+    expect(store.getState().workspaceChooser).toEqual({
+      initialServerUrl: "https://host.example.com/team",
+    });
+  });
+
+  it("連線的位址帶預設埠時照原樣比對（位址規則只有 Rust 一份，前端不自己切網址）", async () => {
+    const session = fakeRemoteSession(fakeRemoteDs());
+    const openRemote = vi.fn().mockResolvedValue(session);
+    const store = storeWith(openRemote, {
+      workspace: teamMarkerWorkspace("https://host.example.com:443/api/speclink/v1/projects/acme"),
+      connections: fakeConnections([{ ...hostConnection, origin: "https://host.example.com:443" }]),
+    });
+
+    await store.getState().openProjectAt("/work/erp");
+
+    expect(openRemote).toHaveBeenCalledWith("c0", "acme/erp", "/work/erp");
+  });
+
+  it("marker 的專案代號被拒絕時顯示開啟失敗，不連線、不開選擇器，也不寫入", async () => {
+    toastError.mockClear();
+    const openRemote = vi.fn();
+    const connections = fakeConnections([teamConnection], {
+      markerLocation: vi.fn().mockRejectedValue("remote marker 的 url 的 project 識別無效"),
+    });
+    const store = storeWith(openRemote, {
+      workspace: teamMarkerWorkspace(
+        "https://host.example.com/team/api/speclink/v1/projects/..%2F..%2F..%2F..%2F..%2Fother",
+      ),
+      connections,
+    });
+
+    await store.getState().openProjectAt("/work/erp");
+
+    expect(toastError).toHaveBeenCalledTimes(1);
+    const [message] = toastError.mock.calls[0] as [string];
+    expect(message).toContain("開啟專案失敗");
+    expect(message).toContain("remote marker 的 url 的 project 識別無效");
+    expect(openRemote).not.toHaveBeenCalled();
+    expect(connections.inspectCheckout).not.toHaveBeenCalled();
+    expect(connections.bindCheckout).not.toHaveBeenCalled();
+    expect(store.getState().workspaceChooser).toBeNull();
+    expect(store.getState().tabs).toHaveLength(0);
+  });
+
+  it("以 server 為準：帶前綴的 marker 只認同一個伺服器根的登入", async () => {
+    const migration: MigrationAdapter = { migrate: vi.fn(), adoptRemote: vi.fn() };
+    const openRemote = vi.fn();
+    const store = createAppStore({
+      createSession: localSession,
+      workspace: teamMarkerWorkspace(teamMarkerUrl, true),
+      connections: fakeConnections([hostConnection]),
+      openRemote,
+      migration,
+    });
+    await store.getState().openProjectAt("/work/erp");
+
+    await expect(store.getState().useServerFromConflict()).rejects.toThrow(
+      "尚未登入 https://host.example.com/team，無法採用 server 內容",
+    );
+    expect(openRemote).not.toHaveBeenCalled();
+    expect(migration.adoptRemote).not.toHaveBeenCalled();
   });
 
   it("marker 與 openspec 並存：停在強制選擇，繼續本機可用且不 handshake", async () => {

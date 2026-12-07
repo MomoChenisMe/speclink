@@ -1142,16 +1142,6 @@ export function createAppStore(deps: AppStoreDeps): UseBoundStore<StoreApi<AppSt
       }));
     }
 
-    function markerLocation(url: string): { origin: string; project: string } {
-      const parsed = new URL(url);
-      const marker = "/api/speclink/v1/projects/";
-      const index = parsed.pathname.indexOf(marker);
-      const project =
-        index >= 0 ? parsed.pathname.slice(index + marker.length).split("/")[0] : "";
-      if (!project) throw new Error("remote marker 的 url 未包含 project 識別");
-      return { origin: parsed.origin.toLowerCase(), project: decodeURIComponent(project) };
-    }
-
     function pathName(path: string): string {
       const trimmed = path.replace(/[\\/]+$/, "");
       return trimmed.split(/[\\/]/).pop() || path;
@@ -2010,22 +2000,22 @@ export function createAppStore(deps: AppStoreDeps): UseBoundStore<StoreApi<AppSt
       if (!conflict) return;
       if (!openRemote) throw new Error("此環境未提供 remote workspace 功能");
       if (!migration) throw new Error("此環境未提供本機 workspace 備份功能");
+      if (!connectionsAdapter) throw new Error("此環境未提供 remote workspace 功能");
 
-      const marker = markerLocation(conflict.url);
-      let available = get().connections;
-      if (connectionsAdapter) {
-        available = await connectionsAdapter.list();
-        set({ connections: available });
-      }
+      // marker 的伺服器根與專案代號由 Rust 算（位址規則只有那一份，和連線的 `origin`
+      // 同一條），這裡不自己切網址：拿回來的伺服器根逐字比對連線的位址。
+      const marker = await connectionsAdapter.markerLocation(conflict.url);
+      const available = await connectionsAdapter.list();
+      set({ connections: available });
       const connection = available.find(
-        (entry) => entry.loggedIn && entry.origin.toLowerCase() === marker.origin,
+        (entry) => entry.loggedIn && entry.origin === marker.serverRoot,
       );
-      if (!connection) throw new Error(`尚未登入 ${marker.origin}，無法採用 server 內容`);
+      if (!connection) throw new Error(`尚未登入 ${marker.serverRoot}，無法採用 server 內容`);
       const target = conflict.repo ? `${marker.project}/${conflict.repo}` : marker.project;
 
       // 資料夾轉為 checkout 前先收斂既有工具選集（spec「以 server 為準」＝備份後棄用
       // 本機、完成工具 reconciliation 後開啟）。同步在建立分頁之前完成。
-      if (connectionsAdapter && conflict.repo) {
+      if (conflict.repo) {
         const inspection = await connectionsAdapter.inspectCheckout(
           conflict.path,
           connection.origin,
@@ -2401,18 +2391,17 @@ export function createAppStore(deps: AppStoreDeps): UseBoundStore<StoreApi<AppSt
             },
           });
         } else {
-          const marker = markerLocation(probe.url);
-          let available = get().connections;
-          if (connectionsAdapter) {
-            available = await connectionsAdapter.list();
-            set({ connections: available });
-          }
+          if (!connectionsAdapter) throw new Error("此環境未提供 remote workspace 功能");
+          // 伺服器根與專案代號由 Rust 算，這裡不自己切網址（理由同 useServerFromConflict）。
+          const marker = await connectionsAdapter.markerLocation(probe.url);
+          const available = await connectionsAdapter.list();
+          set({ connections: available });
           const connection = available.find(
-            (entry) => entry.loggedIn && entry.origin.toLowerCase() === marker.origin,
+            (entry) => entry.loggedIn && entry.origin === marker.serverRoot,
           );
           const target = probe.repo ? `${marker.project}/${probe.repo}` : marker.project;
           if (!connection) {
-            set({ workspaceChooser: { initialServerUrl: marker.origin } });
+            set({ workspaceChooser: { initialServerUrl: marker.serverRoot } });
           } else if (options?.remoteViaChooser) {
             // speclink 網址入口（desktop-deep-link）：不自動同步技能檔、不自動連線——
             // 預選好連線、scope 與 checkout，交給使用者在選擇器確認。
@@ -2423,7 +2412,7 @@ export function createAppStore(deps: AppStoreDeps): UseBoundStore<StoreApi<AppSt
                 initialCheckoutPath: path,
               },
             });
-          } else if (connectionsAdapter && probe.repo) {
+          } else if (probe.repo) {
             // 開啟前先收斂本機 Agent 工具（spec「remote marker 資料夾的探測分流」）：
             // 有既有選集就自動 reconciliation 後才 handshake；缺選集則導回 chooser
             // checkout 步驟由使用者明示選擇，同步成功前不建立 remote session。

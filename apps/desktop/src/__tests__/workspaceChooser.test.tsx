@@ -707,6 +707,23 @@ describe("WorkspaceChooser 登入回饋", () => {
     };
   }
 
+  // 規格 desktop-connections「存取金鑰輸入的說明帶出伺服器位址」，情境「只宣告存取金鑰的
+  // server 同樣顯示位址」：選擇器的新增並登入區。
+  it("PAT 輸入的說明帶出這次連線使用的伺服器位址", async () => {
+    renderWithStore(storeAdapter({ loginStart: async () => ({ status: "patRequired" }) }));
+    chooseSource("server");
+    fireEvent.click(screen.getByRole("button", { name: "新增 server" }));
+    fireEvent.change(screen.getByLabelText("伺服器位址（http://…）"), {
+      target: { value: "https://host.example.com/team" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "新增並登入" }));
+
+    const box = await screen.findByTestId("pat-input-https://host.example.com/team");
+    expect(box.textContent).toContain(
+      "https://host.example.com/team 不提供瀏覽器登入或裝置登入——請貼上存取金鑰登入。位址有誤時，請移除這個連線後重新新增。",
+    );
+  });
+
   function ChooserHarness({ useStore }: { useStore: UseBoundStore<StoreApi<AppState>> }) {
     const s = useStore();
     return (

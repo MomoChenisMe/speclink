@@ -259,7 +259,11 @@ export function ServersPanel({
                       )}
                       {phase.kind === "patInput" && (
                         <div data-testid={`pat-input-${entry.origin}`}>
-                          <PatLoginInput error={phase.error} onSubmit={(pat) => onSubmitPat(entry.origin, pat)} />
+                          <PatLoginInput
+                            address={entry.origin}
+                            error={phase.error}
+                            onSubmit={(pat) => onSubmitPat(entry.origin, pat)}
+                          />
                         </div>
                       )}
                     </div>

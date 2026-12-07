@@ -674,6 +674,7 @@ export function WorkspaceChooser({
                 data-testid={`pat-input-${pendingOrigin}`}
               >
                 <PatLoginInput
+                  address={pendingOrigin}
                   error={pendingPhase.error}
                   onSubmit={(pat) => onSubmitPat(pendingOrigin, pat)}
                 />

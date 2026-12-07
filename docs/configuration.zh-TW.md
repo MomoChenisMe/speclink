@@ -54,7 +54,7 @@ Speclink 的設定分三層：工作流政策寫在 `speclink/config.yaml`，跟
 遠端連線另有兩條順序：
 
 - **連線網址**：`SPECLINK_STORE_URL` 優先，其次是 `.speclink.yaml` 的 `remote.url`。是不是遠端模式只看 `.speclink.yaml` 有沒有 `remote:` 區段，`SPECLINK_STORE_URL` 不會把本機專案切成遠端模式。有 `remote:` 區段、兩邊卻都沒有網址時，指令直接報錯，不會退回本機模式。
-- **憑證**：依序找 `SPECLINK_TOKEN` → 鑰匙圈裡的瀏覽器登入或裝置登入 → 鑰匙圈裡的存取金鑰 → 使用者層的 `credentials.yaml`。憑證以伺服器的 origin（`scheme://host:port`）區分，同一台 server 上的專案共用一份登入。`speclink auth status` 會告訴你目前用的是哪一層。
+- **憑證**：依序找 `SPECLINK_TOKEN` → 鑰匙圈裡的瀏覽器登入或裝置登入 → 鑰匙圈裡的存取金鑰 → 使用者層的 `credentials.yaml`。憑證以伺服器根區分：連線網址在 `/api/speclink/v1` 之前的部分。server 掛在網域根時，伺服器根就是 origin（`scheme://host:port`）；掛在路徑前綴底下時還帶那段前綴，例如 `https://host.example.com/team`。同一台 server 上的專案共用一份登入；同一個主機、不同路徑前綴的兩台 server 各自登入。`speclink auth status` 會告訴你目前用的是哪一層。
 
 ## <a id="workflow-config"></a>修改工作流政策
 

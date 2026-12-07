@@ -6,7 +6,7 @@
 //! declared nothing and keeps the pre-discovery behavior; any other failure is
 //! an error, never a guess.
 
-use speclink_remote::login::{choose, discover, normalize_origin, ChooseError, Discovery, Method, Plan};
+use speclink_remote::login::{choose, discover, server_root, ChooseError, Discovery, Method, Plan};
 use std::sync::{Arc, Mutex};
 
 /// A server answering every request with `status` and `body`.
@@ -168,20 +168,26 @@ fn a_declaration_with_no_usable_method_is_an_error() {
     assert!(matches!(choose(&discovery, None), Err(ChooseError::NoUsableMethod)));
 }
 
+/// The address rule itself is pinned next to it, in `auth.rs`; this is the
+/// name the desktop app reaches it by.
 #[test]
-fn normalize_origin_lowercases_scheme_and_host_and_drops_the_path() {
+fn the_server_root_lowercases_scheme_and_host_and_stops_before_the_api_path() {
     assert_eq!(
-        normalize_origin("HTTPS://Team.Example.COM:8443/api/speclink/v1/projects/Foo?x=1#y").unwrap(),
+        server_root("HTTPS://Team.Example.COM:8443/api/speclink/v1/projects/Foo").unwrap(),
         "https://team.example.com:8443"
     );
-    assert_eq!(normalize_origin("  http://localhost:8080/  ").unwrap(), "http://localhost:8080");
+    assert_eq!(server_root("  http://localhost:8080/  ").unwrap(), "http://localhost:8080");
+    assert_eq!(
+        server_root("https://Host.Example.com/Team/api/speclink/v1/projects/Foo").unwrap(),
+        "https://host.example.com/Team"
+    );
 }
 
 #[test]
-fn normalize_origin_accepts_only_http_and_https() {
-    assert!(normalize_origin("ftp://files.example.com").is_err());
-    assert!(normalize_origin("team.example.com").is_err(), "a scheme is required");
-    assert!(normalize_origin("https:///path-only").is_err(), "a host is required");
+fn the_server_root_accepts_only_http_and_https() {
+    assert!(server_root("ftp://files.example.com").is_err());
+    assert!(server_root("team.example.com").is_err(), "a scheme is required");
+    assert!(server_root("https:///path-only").is_err(), "a host is required");
 }
 
 // --- access-token login, logout and the identity lookup (D6, D7；規格
@@ -507,7 +513,7 @@ fn a_credentials_file_entry_under_an_uppercase_host_is_still_found_and_removed()
     let dir = tempdir();
     auth::save_token_at(dir.path(), "https://Team.Example.com", "legacy-pat").unwrap();
     auth::save_token_at(dir.path(), "https://other.example.com", "other-pat").unwrap();
-    let origin = auth::origin_of("https://Team.Example.com/api/speclink/v1/projects/foo");
+    let origin = auth::server_root_of("https://Team.Example.com/api/speclink/v1/projects/foo");
     assert_eq!(origin, "https://team.example.com");
 
     assert_eq!(auth::load_token_at(dir.path(), &origin), Some("legacy-pat".to_string()));
@@ -540,4 +546,93 @@ fn a_rotation_answer_shaped_like_a_browser_login_entry_is_refused() {
 
     assert!(matches!(outcome, Err(refresh::RefreshFailure::Unavailable(_))), "{outcome:?}");
     assert_eq!(store.get(&base, CredentialKind::Refresh).unwrap(), Some("spk_rt_live".to_string()));
+}
+
+// --- a Server under a path prefix (規格 remote-auth「登入與憑證以伺服器根為準」、
+// client-protocol「伺服器根由連線網址得出」) ---
+
+use crate::browser_login::{Browser, TestIo, DISPLAY};
+use speclink_remote::login::{login, LoginOutcome};
+
+const TEAM_AUTH_METHODS: &str = "/team/api/speclink/v1/auth-methods";
+const TEAM_WHOAMI: &str = "/team/api/speclink/v1/whoami";
+
+/// Scenario「路徑前綴底下的瀏覽器登入顯示身分」: the Server answers under
+/// `/team` only, the way one behind a prefix-stripping proxy looks from outside.
+#[test]
+fn a_browser_login_under_a_path_prefix_discovers_and_asks_the_identity_under_the_prefix() {
+    let idp = idp(IdpConfig::default());
+    let declaration = Box::leak(
+        format!(r#"{{"methods":["browser"],"browser":{{"issuer":"{}","clientId":"{CLIENT_ID}","scopes":["openid"]}}}}"#, idp.issuer)
+            .into_boxed_str(),
+    ) as &'static str;
+    let identity = Box::leak(format!(r#"{{"user":{{"name":"{DISPLAY}","handle":"dev"}}}}"#).into_boxed_str()) as &'static str;
+    let (base, hits) = fake(Box::new(move |path, _| match path {
+        TEAM_AUTH_METHODS => (200, declaration.into()),
+        TEAM_WHOAMI => (200, identity.into()),
+        _ => (404, NO_ROUTE.into()),
+    }));
+    let root = auth::server_root_of(&format!("{base}/team/api/speclink/v1/projects/acme"));
+    assert_eq!(root, format!("{base}/team"));
+    let store = MemoryCredentialStore::new();
+    let dir = tempdir();
+
+    let plan = choose(&discover(&root).expect("discover"), None).expect("choose");
+    let outcome = login(&target(&root, &store, dir.path()), &plan, &TestIo::new(Browser::Follows));
+
+    match outcome {
+        LoginOutcome::LoggedIn { display, .. } => assert_eq!(display, DISPLAY),
+        other => panic!("應登入成功並顯示身分，得到 {other:?}"),
+    }
+    assert_eq!(paths(&hits), vec![TEAM_AUTH_METHODS.to_string(), TEAM_WHOAMI.to_string()], "沒有請求送到網域根");
+    assert!(store.get(&root, CredentialKind::Refresh).unwrap().is_some(), "條目屬於帶前綴的伺服器根");
+    assert_eq!(store.get(&base, CredentialKind::Refresh).unwrap(), None, "主機名底下沒有條目");
+}
+
+/// spec remote-auth「PAT 登入找不到伺服器時指出伺服器根」: neither identity
+/// route answers at this server root — nothing here is a Speclink server.
+#[test]
+fn a_pat_login_where_no_server_answers_is_no_server() {
+    let (base, hits) = fake(Box::new(|_, _| (404, NO_ROUTE.into())));
+    let store = MemoryCredentialStore::new();
+    let dir = tempdir();
+
+    let outcome = pat_login(&target(&base, &store, dir.path()), GOOD_PAT, Some(dir.path()));
+
+    assert_eq!(outcome, PatLoginOutcome::NoServer);
+    assert_eq!(paths(&hits), vec!["/api/speclink/v1/whoami".to_string(), "/auth/whoami".to_string()]);
+    assert_nothing_stored(&store, dir.path(), &base);
+    assert!(!auth::credentials_path_in(dir.path()).exists());
+}
+
+/// Scenario「兩個位置都回應 405」.
+#[test]
+fn a_pat_login_where_both_identity_routes_answer_405_is_no_server() {
+    let (base, _) = fake(Box::new(|_, _| (405, String::new())));
+    let store = MemoryCredentialStore::new();
+    let dir = tempdir();
+
+    let outcome = pat_login(&target(&base, &store, dir.path()), GOOD_PAT, Some(dir.path()));
+
+    assert_eq!(outcome, PatLoginOutcome::NoServer);
+    assert_nothing_stored(&store, dir.path(), &base);
+}
+
+/// Scenario「路徑前綴底下以 PAT 登入」, at the layer both front ends share.
+#[test]
+fn a_pat_login_under_a_path_prefix_asks_the_identity_under_the_prefix() {
+    let (base, hits) = fake(Box::new(|path, auth| match path {
+        TEAM_WHOAMI if auth == Some(&format!("Bearer {GOOD_PAT}")[..]) => (200, IDENTITY.into()),
+        _ => (404, NO_ROUTE.into()),
+    }));
+    let root = auth::server_root_of(&format!("{base}/team/api/speclink/v1/projects/acme"));
+    let store = MemoryCredentialStore::new();
+    let dir = tempdir();
+
+    let outcome = pat_login(&target(&root, &store, dir.path()), GOOD_PAT, Some(dir.path()));
+
+    assert!(matches!(outcome, PatLoginOutcome::LoggedIn { .. }), "{outcome:?}");
+    assert_eq!(paths(&hits), vec![TEAM_WHOAMI.to_string()]);
+    assert_eq!(store.get(&format!("{base}/team"), CredentialKind::Pat).unwrap(), Some(GOOD_PAT.to_string()));
+    assert_eq!(store.get(&base, CredentialKind::Pat).unwrap(), None);
 }

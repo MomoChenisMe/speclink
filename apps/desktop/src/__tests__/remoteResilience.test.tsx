@@ -380,6 +380,7 @@ describe("remote offline stale snapshot", () => {
       patLogin: vi.fn(),
       logout: vi.fn(),
       scopes: vi.fn(),
+      markerLocation: vi.fn(),
       inspectCheckout: vi.fn(),
       bindCheckout: vi.fn(),
     } as ConnectionsAdapter;

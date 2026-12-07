@@ -28,6 +28,23 @@
 
 project-scoped URL 等於 Server base URL 加上 `/api/speclink/v1/projects/<專案代號>`。
 
+<a id="path-prefix"></a>**Server 掛在路徑前綴底下時。** 有些 Server 和別的系統共用一個主機名，掛在一段路徑底下，例如 `https://host.example.com/team`。這時 Server base URL 帶著那段路徑，project-scoped URL 照樣接在它後面：
+
+| 名稱 | 範例 | 用在哪裡 |
+| --- | --- | --- |
+| Server base URL | `https://host.example.com/team` | Desktop 新增連線的伺服器位址 |
+| project-scoped URL | `https://host.example.com/team/api/speclink/v1/projects/acme` | CLI 的 `speclink link` |
+
+```bash
+speclink link https://host.example.com/team/api/speclink/v1/projects/acme --repo erp
+```
+
+- Desktop 的伺服器位址要填 Server 的位址，不是瀏覽器裡某一頁的網址。填成 `https://host.example.com/team/admin` 這類頁面網址時，Desktop 把它當成另一台 Server：找不到登入方式，只顯示存取金鑰的輸入框，說明文字會寫出它實際使用的位址。這時移除這個連線，再用正確的位址重新新增。
+- 登入以 Server base URL 區分。`https://host.example.com/team` 與 `https://host.example.com/other` 是兩台 Server，各自登入，互不影響。
+- 位址不能帶 `?` 或 `#`，路徑不能有 `.` 或 `..` 這種區段。
+- 之前靠轉送規則、用不帶前綴的位址（`https://host.example.com`）登入過的人，改用帶前綴的位址後要重新登入一次：CLI 重新執行 `speclink auth login`；Desktop 移除舊的連線，再用帶前綴的位址重新新增。
+- 這一段適用於內嵌了引擎的宿主。示範用 server 只能掛在網域根，見[已知缺口](product-status.zh-TW.md#known-gaps)。
+
 ## <a id="start-server"></a>1. 啟動 server
 
 找一個空資料夾，執行：

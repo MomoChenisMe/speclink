@@ -34,15 +34,83 @@ impl Drop for TempDir {
 const ORIGIN: &str = "https://team.example.com";
 
 #[test]
-fn origin_of_strips_the_project_path() {
+fn the_server_root_of_strips_the_project_path() {
     assert_eq!(
-        auth::origin_of("https://team.example.com/api/speclink/v1/projects/foo"),
+        auth::server_root_of("https://team.example.com/api/speclink/v1/projects/foo"),
         "https://team.example.com"
     );
     assert_eq!(
-        auth::origin_of("http://localhost:8080/api/speclink/v1/projects/foo"),
+        auth::server_root_of("http://localhost:8080/api/speclink/v1/projects/foo"),
         "http://localhost:8080"
     );
+}
+
+// --- a Server under a path prefix (spec remote-auth「登入與憑證以伺服器根為準」) ---
+
+const TEAM_URL: &str = "https://host.example.com/team/api/speclink/v1/projects/acme";
+const OTHER_URL: &str = "https://host.example.com/other/api/speclink/v1/projects/acme";
+
+#[test]
+fn a_token_is_saved_and_read_under_the_prefixed_server_root() {
+    let tmp = TempDir::new("prefix");
+    let team = auth::server_root_of(TEAM_URL);
+    assert_eq!(team, "https://host.example.com/team");
+
+    auth::save_token_at(&tmp.dir, &team, "pat-team").unwrap();
+
+    assert_eq!(auth::load_token_at(&tmp.dir, &team).as_deref(), Some("pat-team"));
+    let text = std::fs::read_to_string(auth::credentials_path_in(&tmp.dir)).unwrap();
+    assert!(text.contains("https://host.example.com/team: pat-team"), "{text}");
+}
+
+#[test]
+fn two_prefixes_on_one_host_never_read_or_remove_each_other() {
+    let tmp = TempDir::new("two-prefixes");
+    let (team, other) = (auth::server_root_of(TEAM_URL), auth::server_root_of(OTHER_URL));
+    auth::save_token_at(&tmp.dir, &team, "pat-team").unwrap();
+
+    assert_eq!(auth::load_token_at(&tmp.dir, &other), None);
+    assert!(!auth::remove_token_at(&tmp.dir, &other).unwrap(), "nothing of the other prefix to remove");
+
+    auth::save_token_at(&tmp.dir, &other, "pat-other").unwrap();
+    assert!(auth::remove_token_at(&tmp.dir, &other).unwrap());
+    assert_eq!(auth::load_token_at(&tmp.dir, &team).as_deref(), Some("pat-team"));
+}
+
+/// No fall back in either direction: the entry of the host alone is another
+/// Server's, and so is the entry of a prefix when the Server is at the root.
+#[test]
+fn the_host_entry_and_a_prefix_entry_are_two_servers() {
+    let tmp = TempDir::new("no-fallback");
+    let team = auth::server_root_of(TEAM_URL);
+    let host = auth::server_root_of("https://host.example.com/api/speclink/v1/projects/acme");
+    assert_eq!(host, "https://host.example.com");
+
+    auth::save_token_at(&tmp.dir, &host, "pat-host").unwrap();
+    assert_eq!(auth::load_token_at(&tmp.dir, &team), None);
+    assert!(!auth::remove_token_at(&tmp.dir, &team).unwrap());
+    assert_eq!(auth::load_token_at(&tmp.dir, &host).as_deref(), Some("pat-host"));
+
+    let tmp = TempDir::new("no-fallback-up");
+    auth::save_token_at(&tmp.dir, &team, "pat-team").unwrap();
+    assert_eq!(auth::load_token_at(&tmp.dir, &host), None);
+    assert!(!auth::remove_token_at(&tmp.dir, &host).unwrap());
+    assert_eq!(auth::load_token_at(&tmp.dir, &team).as_deref(), Some("pat-team"));
+}
+
+/// A key written before keys were normalized keeps the case the user typed.
+/// It stays readable and removable; the case of the path still tells two
+/// Servers apart.
+#[test]
+fn a_key_that_differs_only_in_host_case_is_still_read_and_removed() {
+    let tmp = TempDir::new("legacy-case");
+    auth::save_token_at(&tmp.dir, "https://Host.Example.com/team", "legacy-pat").unwrap();
+    let team = auth::server_root_of(TEAM_URL);
+
+    assert_eq!(auth::load_token_at(&tmp.dir, &team).as_deref(), Some("legacy-pat"));
+    assert_eq!(auth::load_token_at(&tmp.dir, "https://host.example.com/Team"), None);
+    assert!(auth::remove_token_at(&tmp.dir, &team).unwrap());
+    assert_eq!(auth::load_token_at(&tmp.dir, &team), None);
 }
 
 #[test]

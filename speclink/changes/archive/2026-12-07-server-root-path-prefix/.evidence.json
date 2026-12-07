@@ -1,0 +1,234 @@
+{
+  "version": 2,
+  "change": "server-root-path-prefix",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 伺服器根的失敗測試：在 crates/protocol/speclink-remote/src/auth.rs 的測試模組為需求「伺服器根由連線網址得出」的範例表每一列寫斷言，另加一組「掛在網域根的網址，結果等於舊規則的結果」（含主機大小寫、結尾斜線、埠）；在 crates/protocol/speclink-remote/tests/it/auth_store.rs 寫憑證檔的情形：以帶前綴的伺服器根存取、同主機兩個前綴互不讀到對方、只有主機名的鍵不被帶前綴的伺服器根讀到、只有大小寫不同的舊鍵照常可讀與可移除；在 crates/protocol/speclink-remote/tests/it/login_methods.rs 寫情境「路徑前綴底下的瀏覽器登入顯示身分」的探索與身分查詢路徑（假伺服器只在 /team 底下回答）。驗證：`cargo test -p speclink-remote` 的新測試失敗，或因 `server_root` 還不存在而編譯不過",
+      "files": [
+        "crates/protocol/speclink-remote/src/auth.rs",
+        "crates/protocol/speclink-remote/tests/it/auth_store.rs",
+        "crates/protocol/speclink-remote/tests/it/login_methods.rs"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 CLI 的失敗測試：在 crates/adapters/speclink-cli/src/verbs/connection.rs 的測試模組（記憶體版金鑰圈與假伺服器）為需求「登入與憑證以伺服器根為準」寫情境「路徑前綴底下以 PAT 登入」「同主機的兩個前綴各自登入」「不改讀沒有前綴的憑證」「掛在網域根的既有憑證照常可用」；在 crates/adapters/speclink-cli/tests/it/auth_login_methods.rs 寫情境「SPECLINK_TOKEN 在路徑前綴底下照常優先」（斷言 `auth status --json` 的 `credentialSource` 是字串 `env`，exit code 0）；確認需求「PAT 登入與憑證儲存」保留的九個情境既有的測試仍在、斷言不用改。驗證：`cargo test -p speclink-cli` 裡前四條新測試失敗，SPECLINK_TOKEN 那一條通過（釘住現有行為）",
+      "files": [
+        "crates/adapters/speclink-cli/src/verbs/connection.rs",
+        "crates/adapters/speclink-cli/tests/it/auth_login_methods.rs"
+      ]
+    },
+    {
+      "task_id": "3",
+      "task_desc": "1.3 Desktop Rust 端的失敗測試：在 apps/desktop/src-tauri/src/connections.rs 的測試模組與 apps/desktop/src-tauri/tests/it/connections.rs 為需求「connection registry 不含 secret 且跨重啟保留」新增的四個情境（帶路徑前綴的位址保留前綴、同主機的兩個前綴是兩筆連線、貼上專案網址只留伺服器根、帶查詢的位址被拒絕）與需求「資料夾的 remote 設定以伺服器根比對與寫入」的前兩個情境（同主機不同前綴的 marker 被拒絕、寫入的 marker 帶路徑前綴）寫測試；在 apps/desktop/src-tauri/tests/it/login_orchestration.rs 寫登入方式的探索送到帶前綴的位址。驗證：`cargo test -p speclink-desktop` 的新測試失敗",
+      "files": [
+        "apps/desktop/src-tauri/src/connections.rs",
+        "apps/desktop/src-tauri/tests/it/connections.rs",
+        "apps/desktop/src-tauri/tests/it/login_orchestration.rs"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "1.4 伺服器根取代 origin：照設計 D1 把 crates/protocol/speclink-remote/src/auth.rs 的兩個函式改名為 `server_root` 與 `server_root_of` 並改成新規則（含查詢與片段的錯誤訊息、`names_origin` 的比對），crates/protocol/speclink-remote/src/login.rs 的再匯出與 crates/protocol/speclink-remote/src/discovery.rs 的說明註解跟著改；照 D2 把 CLI（crates/adapters/speclink-cli/src/remote_base.rs、crates/adapters/speclink-cli/src/verbs/connection.rs）與 Desktop（apps/desktop/src-tauri/src/connections.rs 的 `upsert_connection`、`validate_checkout`、`bind_checkout`）的呼叫端換成新函式，組網址的程式不動；照 D3 不加搬移與退回舊鍵的程式。驗證：`cargo test -p speclink-remote`、`cargo test -p speclink-cli`、`cargo test -p speclink-desktop` 通過，既有測試的斷言沒有修改；對網址解析套用 sharp-edges audit checklist（主機段含 `user:password@`、路徑含 `..` 或編碼過的斜線、標記出現兩次、只有協定沒有主機），結果記在這一項的完成說明 **完成註記**：稽核結果——(1) 路徑含 `..`：HTTP 用戶端會解掉，連線網址可以爬出自己的伺服器根、把憑證帶到同主機的另一台 Server；已修正，`server_root` 對含 `.`／`..` 區段（含 `%2e`）、反斜線或控制字元的路徑回錯誤，規格與設計同步補上。(2) 編碼過的斜線（`%2F`）與名稱裡的點：用戶端原樣送出，不修。(3) 標記出現兩次：切在第一個完整的標記，有測試。(4) 只有協定沒有主機：回「伺服器位址缺少主機名」，有測試。(5) 主機段含 `user:password@`：整段主機轉小寫並留在鍵裡，是既有行為，不修；技能版本提示的 `without_user_info` 原本會把路徑裡的 `@` 當成帳密分隔，已改成只看路徑之前的部分（crates/adapters/speclink-cli/src/skill_notice.rs）。既有測試有兩條因需求本身改變而更新：crates/protocol/speclink-remote/tests/it/login_methods.rs 的 `normalize_origin_*` 兩條改寫成 `the_server_root_*`（原本釘「丟掉路徑與查詢」）；apps/desktop/src-tauri/tests/it/connections.rs 的 `upserting_the_same_origin_updates_the_display_name_in_place` 第二次新增的寫法由帶路徑與查詢改成只差大小寫與斜線。其餘既有斷言未改，只有函式改名。",
+      "files": [
+        "crates/adapters/speclink-cli/src/remote_base.rs",
+        "crates/adapters/speclink-cli/src/skill_notice.rs",
+        "crates/protocol/speclink-remote/src/discovery.rs",
+        "crates/protocol/speclink-remote/src/login.rs"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "2.1 讀取順序的失敗測試：在 crates/protocol/speclink-remote/src/oauth.rs 的測試模組寫 `metadata_urls` 的順序（發行者網址帶路徑、沒有路徑、帶結尾斜線）；在 crates/protocol/speclink-remote/tests/it/browser_login.rs 為需求「瀏覽器登入」新增的三個情境寫測試（發行者網址帶路徑時先讀發行者底下的位置且網域根沒有收到請求、帶路徑而只有 RFC 8414 的位置有文件、第一個位置回應 404 以外的結果時不讀另一個位置），並確認保留的十三個情境既有的測試仍在。驗證：`cargo test -p speclink-remote` 的新測試失敗",
+      "files": [
+        "crates/protocol/speclink-remote/src/oauth.rs",
+        "crates/protocol/speclink-remote/tests/it/browser_login.rs"
+      ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "3.2 marker 位置由 Rust 回答：照設計 D5 在 apps/desktop/src-tauri/src/connections.rs 新增 `marker_location`，apps/desktop/src-tauri/src/lib.rs 加一個單行委派的 command 並註冊，apps/desktop/src/adapter/connections.ts 加對應的方法。驗證：`cargo test -p speclink-desktop` 通過",
+      "files": [
+        "Cargo.lock",
+        "apps/desktop/src-tauri/Cargo.toml",
+        "apps/desktop/src-tauri/src/lib.rs",
+        "apps/desktop/src/adapter/connections.ts"
+      ]
+    },
+    {
+      "task_id": "9",
+      "task_desc": "3.3 前端的失敗測試：在 apps/desktop/src/__tests__/helpers/adapterFakes.ts 與每個自己實作 connections adapter 的測試替身補上新方法；在 apps/desktop/src/__tests__/remoteOpen.test.ts 與 apps/desktop/src/__tests__/store.test.ts 為需求「資料夾的 remote 設定以伺服器根比對與寫入」的後兩個情境寫測試（開啟帶前綴 marker 的資料夾對到已登入的連線、沒有對應的連線時預填 marker 的伺服器根）；在 apps/desktop/src/__tests__/serversPanel.test.tsx 與 apps/desktop/src/__tests__/workspaceChooser.test.tsx 為需求「存取金鑰輸入的說明帶出伺服器位址」的兩個情境寫測試（繁體中文與英文兩種介面語言的說明都含該連線的位址）。驗證：`npm test -w apps/desktop` 的新測試失敗",
+      "files": [
+        "apps/desktop/src/__tests__/helpers/adapterFakes.ts",
+        "apps/desktop/src/__tests__/remoteOpen.test.ts",
+        "apps/desktop/src/__tests__/remoteResilience.test.tsx",
+        "apps/desktop/src/__tests__/serversPanel.test.tsx",
+        "apps/desktop/src/__tests__/store.test.ts",
+        "apps/desktop/src/__tests__/workspaceChooser.test.tsx",
+        "apps/desktop/src/store.ts"
+      ]
+    },
+    {
+      "task_id": "10",
+      "task_desc": "3.4 前端改用伺服器根並顯示位址：照設計 D5 把 apps/desktop/src/store.ts 的 `markerLocation` 換成 adapter 的方法，兩個使用點改成比對 `serverRoot`（不轉小寫），預填位址用 `serverRoot`；照 D6 讓 apps/desktop/src/components/connectionLogin.tsx 的 `PatLoginInput` 多收位址屬性，apps/desktop/src/components/ServersPanel.tsx 與 apps/desktop/src/components/WorkspaceChooser.tsx 傳入連線的位址，apps/desktop/src/i18n/messages.ts 的 `servers.patHint` 中英兩版改成設計寫定的帶 `{address}` 的文案。驗證：`npm test -w apps/desktop` 通過",
+      "files": [
+        "apps/desktop/src/components/ServersPanel.tsx",
+        "apps/desktop/src/components/WorkspaceChooser.tsx",
+        "apps/desktop/src/components/connectionLogin.tsx",
+        "apps/desktop/src/i18n/messages.ts"
+      ]
+    },
+    {
+      "task_id": "12",
+      "task_desc": "5.1 SDK、設定、入門與動詞參考文件：照設計 D7 與需求「文件說明伺服器掛在路徑前綴底下的用法與限制」修改 docs/sdk-node.md、docs/sdk-node.zh-TW.md（HTTP 入口的前綴說明、移除「不能掛到別的前綴」、瀏覽器登入的讀取順序）、docs/configuration.md、docs/configuration.zh-TW.md（憑證以伺服器根區分）、docs/remote-getting-started.md、docs/remote-getting-started.zh-TW.md（帶前綴的 `speclink link` 網址與 Desktop 位址的例子、位址不能填頁面網址、重新登入與重新新增連線的情形）、docs/verb-contract.md、docs/verb-contract.zh-TW.md（事件串流段落以伺服器根開頭）。驗證：中英兩版逐點對照需求內文都找得到對應的句子；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過",
+      "files": [
+        "docs/configuration.md",
+        "docs/configuration.zh-TW.md",
+        "docs/product-status.md",
+        "docs/product-status.zh-TW.md",
+        "docs/remote-getting-started.md",
+        "docs/remote-getting-started.zh-TW.md",
+        "docs/sdk-node.md",
+        "docs/sdk-node.zh-TW.md",
+        "docs/server-deployment.md",
+        "docs/server-deployment.zh-TW.md",
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01M973AG7GP7CFM3JXSGTC8PR8",
+      "taskDesc": "1.1 伺服器根的失敗測試：在 crates/protocol/speclink-remote/src/auth.rs 的測試模組為需求「伺服器根由連線網址得出」的範例表每一列寫斷言，另加一組「掛在網域根的網址，結果等於舊規則的結果」（含主機大小寫、結尾斜線、埠）；在 crates/protocol/speclink-remote/tests/it/auth_store.rs 寫憑證檔的情形：以帶前綴的伺服器根存取、同主機兩個前綴互不讀到對方、只有主機名的鍵不被帶前綴的伺服器根讀到、只有大小寫不同的舊鍵照常可讀與可移除；在 crates/protocol/speclink-remote/tests/it/login_methods.rs 寫情境「路徑前綴底下的瀏覽器登入顯示身分」的探索與身分查詢路徑（假伺服器只在 /team 底下回答）。驗證：`cargo test -p speclink-remote` 的新測試失敗，或因 `server_root` 還不存在而編譯不過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "1539f12daf2ba8843660f4d7736cbc7a9bc99b4f",
+      "touchedFiles": [
+        "crates/protocol/speclink-remote/src/auth.rs",
+        "crates/protocol/speclink-remote/tests/it/auth_store.rs",
+        "crates/protocol/speclink-remote/tests/it/login_methods.rs"
+      ],
+      "recordedAt": "2026-12-07T02:09:45Z"
+    },
+    {
+      "taskId": "tsk_01M973AG7H6ZJC0B1SPFA6T8C5",
+      "taskDesc": "1.2 CLI 的失敗測試：在 crates/adapters/speclink-cli/src/verbs/connection.rs 的測試模組（記憶體版金鑰圈與假伺服器）為需求「登入與憑證以伺服器根為準」寫情境「路徑前綴底下以 PAT 登入」「同主機的兩個前綴各自登入」「不改讀沒有前綴的憑證」「掛在網域根的既有憑證照常可用」；在 crates/adapters/speclink-cli/tests/it/auth_login_methods.rs 寫情境「SPECLINK_TOKEN 在路徑前綴底下照常優先」（斷言 `auth status --json` 的 `credentialSource` 是字串 `env`，exit code 0）；確認需求「PAT 登入與憑證儲存」保留的九個情境既有的測試仍在、斷言不用改。驗證：`cargo test -p speclink-cli` 裡前四條新測試失敗，SPECLINK_TOKEN 那一條通過（釘住現有行為）",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "1539f12daf2ba8843660f4d7736cbc7a9bc99b4f",
+      "touchedFiles": [
+        "crates/adapters/speclink-cli/src/verbs/connection.rs",
+        "crates/adapters/speclink-cli/tests/it/auth_login_methods.rs"
+      ],
+      "recordedAt": "2026-12-07T02:11:32Z"
+    },
+    {
+      "taskId": "tsk_01M973AG7HMQEQV8X0JF4KY8Y7",
+      "taskDesc": "1.3 Desktop Rust 端的失敗測試：在 apps/desktop/src-tauri/src/connections.rs 的測試模組與 apps/desktop/src-tauri/tests/it/connections.rs 為需求「connection registry 不含 secret 且跨重啟保留」新增的四個情境（帶路徑前綴的位址保留前綴、同主機的兩個前綴是兩筆連線、貼上專案網址只留伺服器根、帶查詢的位址被拒絕）與需求「資料夾的 remote 設定以伺服器根比對與寫入」的前兩個情境（同主機不同前綴的 marker 被拒絕、寫入的 marker 帶路徑前綴）寫測試；在 apps/desktop/src-tauri/tests/it/login_orchestration.rs 寫登入方式的探索送到帶前綴的位址。驗證：`cargo test -p speclink-desktop` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "1539f12daf2ba8843660f4d7736cbc7a9bc99b4f",
+      "touchedFiles": [
+        "apps/desktop/src-tauri/src/connections.rs",
+        "apps/desktop/src-tauri/tests/it/connections.rs",
+        "apps/desktop/src-tauri/tests/it/login_orchestration.rs"
+      ],
+      "recordedAt": "2026-12-07T02:14:17Z"
+    },
+    {
+      "taskId": "tsk_01M973AG7H5MA1KNMST6MFKJ98",
+      "taskDesc": "1.4 伺服器根取代 origin：照設計 D1 把 crates/protocol/speclink-remote/src/auth.rs 的兩個函式改名為 `server_root` 與 `server_root_of` 並改成新規則（含查詢與片段的錯誤訊息、`names_origin` 的比對），crates/protocol/speclink-remote/src/login.rs 的再匯出與 crates/protocol/speclink-remote/src/discovery.rs 的說明註解跟著改；照 D2 把 CLI（crates/adapters/speclink-cli/src/remote_base.rs、crates/adapters/speclink-cli/src/verbs/connection.rs）與 Desktop（apps/desktop/src-tauri/src/connections.rs 的 `upsert_connection`、`validate_checkout`、`bind_checkout`）的呼叫端換成新函式，組網址的程式不動；照 D3 不加搬移與退回舊鍵的程式。驗證：`cargo test -p speclink-remote`、`cargo test -p speclink-cli`、`cargo test -p speclink-desktop` 通過，既有測試的斷言沒有修改；對網址解析套用 sharp-edges audit checklist（主機段含 `user:password@`、路徑含 `..` 或編碼過的斜線、標記出現兩次、只有協定沒有主機），結果記在這一項的完成說明 **完成註記**：稽核結果——(1) 路徑含 `..`：HTTP 用戶端會解掉，連線網址可以爬出自己的伺服器根、把憑證帶到同主機的另一台 Server；已修正，`server_root` 對含 `.`／`..` 區段（含 `%2e`）、反斜線或控制字元的路徑回錯誤，規格與設計同步補上。(2) 編碼過的斜線（`%2F`）與名稱裡的點：用戶端原樣送出，不修。(3) 標記出現兩次：切在第一個完整的標記，有測試。(4) 只有協定沒有主機：回「伺服器位址缺少主機名」，有測試。(5) 主機段含 `user:password@`：整段主機轉小寫並留在鍵裡，是既有行為，不修；技能版本提示的 `without_user_info` 原本會把路徑裡的 `@` 當成帳密分隔，已改成只看路徑之前的部分（crates/adapters/speclink-cli/src/skill_notice.rs）。既有測試有兩條因需求本身改變而更新：crates/protocol/speclink-remote/tests/it/login_methods.rs 的 `normalize_origin_*` 兩條改寫成 `the_server_root_*`（原本釘「丟掉路徑與查詢」）；apps/desktop/src-tauri/tests/it/connections.rs 的 `upserting_the_same_origin_updates_the_display_name_in_place` 第二次新增的寫法由帶路徑與查詢改成只差大小寫與斜線。其餘既有斷言未改，只有函式改名。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "1539f12daf2ba8843660f4d7736cbc7a9bc99b4f",
+      "touchedFiles": [
+        "crates/adapters/speclink-cli/src/remote_base.rs",
+        "crates/adapters/speclink-cli/src/skill_notice.rs",
+        "crates/protocol/speclink-remote/src/discovery.rs",
+        "crates/protocol/speclink-remote/src/login.rs"
+      ],
+      "recordedAt": "2026-12-07T02:20:52Z"
+    },
+    {
+      "taskId": "tsk_01M973AG7HZTP9DEKRD153CXAK",
+      "taskDesc": "2.1 讀取順序的失敗測試：在 crates/protocol/speclink-remote/src/oauth.rs 的測試模組寫 `metadata_urls` 的順序（發行者網址帶路徑、沒有路徑、帶結尾斜線）；在 crates/protocol/speclink-remote/tests/it/browser_login.rs 為需求「瀏覽器登入」新增的三個情境寫測試（發行者網址帶路徑時先讀發行者底下的位置且網域根沒有收到請求、帶路徑而只有 RFC 8414 的位置有文件、第一個位置回應 404 以外的結果時不讀另一個位置），並確認保留的十三個情境既有的測試仍在。驗證：`cargo test -p speclink-remote` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "1539f12daf2ba8843660f4d7736cbc7a9bc99b4f",
+      "touchedFiles": [
+        "crates/protocol/speclink-remote/src/oauth.rs",
+        "crates/protocol/speclink-remote/tests/it/browser_login.rs"
+      ],
+      "recordedAt": "2026-12-07T02:22:06Z"
+    },
+    {
+      "taskId": "tsk_01M973AG7H7TYZJHA4Y329F9G1",
+      "taskDesc": "3.2 marker 位置由 Rust 回答：照設計 D5 在 apps/desktop/src-tauri/src/connections.rs 新增 `marker_location`，apps/desktop/src-tauri/src/lib.rs 加一個單行委派的 command 並註冊，apps/desktop/src/adapter/connections.ts 加對應的方法。驗證：`cargo test -p speclink-desktop` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "1539f12daf2ba8843660f4d7736cbc7a9bc99b4f",
+      "touchedFiles": [
+        "Cargo.lock",
+        "apps/desktop/src-tauri/Cargo.toml",
+        "apps/desktop/src-tauri/src/lib.rs",
+        "apps/desktop/src/adapter/connections.ts"
+      ],
+      "recordedAt": "2026-12-07T02:25:09Z"
+    },
+    {
+      "taskId": "tsk_01M973AG7HZYA93NDRTDESEYV9",
+      "taskDesc": "3.3 前端的失敗測試：在 apps/desktop/src/__tests__/helpers/adapterFakes.ts 與每個自己實作 connections adapter 的測試替身補上新方法；在 apps/desktop/src/__tests__/remoteOpen.test.ts 與 apps/desktop/src/__tests__/store.test.ts 為需求「資料夾的 remote 設定以伺服器根比對與寫入」的後兩個情境寫測試（開啟帶前綴 marker 的資料夾對到已登入的連線、沒有對應的連線時預填 marker 的伺服器根）；在 apps/desktop/src/__tests__/serversPanel.test.tsx 與 apps/desktop/src/__tests__/workspaceChooser.test.tsx 為需求「存取金鑰輸入的說明帶出伺服器位址」的兩個情境寫測試（繁體中文與英文兩種介面語言的說明都含該連線的位址）。驗證：`npm test -w apps/desktop` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "1539f12daf2ba8843660f4d7736cbc7a9bc99b4f",
+      "touchedFiles": [
+        "apps/desktop/src/__tests__/helpers/adapterFakes.ts",
+        "apps/desktop/src/__tests__/remoteOpen.test.ts",
+        "apps/desktop/src/__tests__/remoteResilience.test.tsx",
+        "apps/desktop/src/__tests__/serversPanel.test.tsx",
+        "apps/desktop/src/__tests__/store.test.ts",
+        "apps/desktop/src/__tests__/workspaceChooser.test.tsx",
+        "apps/desktop/src/store.ts"
+      ],
+      "recordedAt": "2026-12-07T02:27:10Z"
+    },
+    {
+      "taskId": "tsk_01M973AG7HH5X1Y4HTGQPRNR0Z",
+      "taskDesc": "3.4 前端改用伺服器根並顯示位址：照設計 D5 把 apps/desktop/src/store.ts 的 `markerLocation` 換成 adapter 的方法，兩個使用點改成比對 `serverRoot`（不轉小寫），預填位址用 `serverRoot`；照 D6 讓 apps/desktop/src/components/connectionLogin.tsx 的 `PatLoginInput` 多收位址屬性，apps/desktop/src/components/ServersPanel.tsx 與 apps/desktop/src/components/WorkspaceChooser.tsx 傳入連線的位址，apps/desktop/src/i18n/messages.ts 的 `servers.patHint` 中英兩版改成設計寫定的帶 `{address}` 的文案。驗證：`npm test -w apps/desktop` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "1539f12daf2ba8843660f4d7736cbc7a9bc99b4f",
+      "touchedFiles": [
+        "apps/desktop/src/components/ServersPanel.tsx",
+        "apps/desktop/src/components/WorkspaceChooser.tsx",
+        "apps/desktop/src/components/connectionLogin.tsx",
+        "apps/desktop/src/i18n/messages.ts"
+      ],
+      "recordedAt": "2026-12-07T02:28:08Z"
+    },
+    {
+      "taskId": "tsk_01M973AG7H0V3JY3KD3BW6EM9D",
+      "taskDesc": "5.1 SDK、設定、入門與動詞參考文件：照設計 D7 與需求「文件說明伺服器掛在路徑前綴底下的用法與限制」修改 docs/sdk-node.md、docs/sdk-node.zh-TW.md（HTTP 入口的前綴說明、移除「不能掛到別的前綴」、瀏覽器登入的讀取順序）、docs/configuration.md、docs/configuration.zh-TW.md（憑證以伺服器根區分）、docs/remote-getting-started.md、docs/remote-getting-started.zh-TW.md（帶前綴的 `speclink link` 網址與 Desktop 位址的例子、位址不能填頁面網址、重新登入與重新新增連線的情形）、docs/verb-contract.md、docs/verb-contract.zh-TW.md（事件串流段落以伺服器根開頭）。驗證：中英兩版逐點對照需求內文都找得到對應的句子；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "1539f12daf2ba8843660f4d7736cbc7a9bc99b4f",
+      "touchedFiles": [
+        "docs/configuration.md",
+        "docs/configuration.zh-TW.md",
+        "docs/product-status.md",
+        "docs/product-status.zh-TW.md",
+        "docs/remote-getting-started.md",
+        "docs/remote-getting-started.zh-TW.md",
+        "docs/sdk-node.md",
+        "docs/sdk-node.zh-TW.md",
+        "docs/server-deployment.md",
+        "docs/server-deployment.zh-TW.md",
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md"
+      ],
+      "recordedAt": "2026-12-07T02:32:32Z"
+    }
+  ]
+}

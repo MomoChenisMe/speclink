@@ -107,8 +107,12 @@ pub(crate) fn speclink_server() -> Server {
 pub(crate) struct IdpConfig {
     /// The issuer the metadata document claims, when it differs from the real one.
     pub(crate) claimed_issuer: Option<String>,
-    /// The RFC 8414 location answers 404; only the OpenID Connect one exists.
-    pub(crate) oidc_only: bool,
+    /// How the RFC 8414 location answers.
+    pub(crate) rfc8414: Metadata,
+    /// How the OpenID Connect discovery location answers.
+    pub(crate) oidc: Metadata,
+    /// The issuer is the login service's root, with no path.
+    pub(crate) root_issuer: bool,
     /// `code_challenge_methods_supported`; `None` leaves the field out.
     pub(crate) pkce_methods: Option<Vec<&'static str>>,
     /// The authorization endpoint sends the user back with `access_denied`.
@@ -128,6 +132,17 @@ pub(crate) struct IdpConfig {
     pub(crate) cancel_on_exchange: Option<Arc<AtomicBool>>,
 }
 
+/// What one metadata location answers.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Metadata {
+    /// The metadata document.
+    Served,
+    /// 404: there is no document here.
+    Missing,
+    /// 500.
+    Broken,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum RefreshReply {
     Rotate,
@@ -140,7 +155,9 @@ impl Default for IdpConfig {
     fn default() -> Self {
         IdpConfig {
             claimed_issuer: None,
-            oidc_only: false,
+            rfc8414: Metadata::Served,
+            oidc: Metadata::Served,
+            root_issuer: false,
             pkce_methods: Some(vec!["S256"]),
             deny: false,
             issue_refresh: true,
@@ -156,6 +173,8 @@ impl Default for IdpConfig {
 
 pub(crate) struct Idp {
     pub(crate) issuer: String,
+    /// The metadata locations asked for, in order.
+    pub(crate) metadata: Arc<Mutex<Vec<String>>>,
     pub(crate) authorize: Arc<Mutex<Vec<HashMap<String, String>>>>,
     pub(crate) token: Arc<Mutex<Vec<HashMap<String, String>>>>,
     pub(crate) revoke: Arc<Mutex<Vec<HashMap<String, String>>>>,
@@ -178,7 +197,11 @@ impl Idp {
 pub(crate) fn idp(config: IdpConfig) -> Idp {
     let http = Arc::new(tiny_http::Server::http("127.0.0.1:0").expect("bind"));
     let root = format!("http://{}", http.server_addr());
-    let issuer = format!("{root}/realms/dev");
+    // Where the issuer sits under the login service's root.
+    let at = if config.root_issuer { "" } else { "/realms/dev" };
+    let issuer = format!("{root}{at}");
+    let metadata_asked: Arc<Mutex<Vec<String>>> = Arc::default();
+    let seen_metadata = metadata_asked.clone();
     let authorize = Arc::new(Mutex::new(Vec::new()));
     let token = Arc::new(Mutex::new(Vec::new()));
     let revoke = Arc::new(Mutex::new(Vec::new()));
@@ -188,7 +211,12 @@ pub(crate) fn idp(config: IdpConfig) -> Idp {
         let issuer = issuer_for_thread;
         let challenge = Mutex::new(String::new());
         let refreshes = Mutex::new(0u32);
-        let metadata = || {
+        let metadata = |location: Metadata| {
+            match location {
+                Metadata::Served => {}
+                Metadata::Missing => return json_response(404, "{}".into()),
+                Metadata::Broken => return json_response(500, "{}".into()),
+            }
             let mut doc = serde_json::json!({
                 "issuer": config.claimed_issuer.clone().unwrap_or_else(|| issuer.clone()),
                 "authorization_endpoint": format!("{issuer}/authorize"),
@@ -207,11 +235,14 @@ pub(crate) fn idp(config: IdpConfig) -> Idp {
             let path = url.split('?').next().unwrap_or_default().to_string();
             let mut body = String::new();
             let _ = std::io::Read::read_to_string(req.as_reader(), &mut body);
-            let resp = if path == "/.well-known/oauth-authorization-server/realms/dev" && !config.oidc_only {
-                metadata()
-            } else if path == "/realms/dev/.well-known/openid-configuration" {
-                metadata()
-            } else if path == "/realms/dev/authorize" {
+            if path.contains("/.well-known/") {
+                seen_metadata.lock().unwrap().push(path.clone());
+            }
+            let resp = if path == format!("/.well-known/oauth-authorization-server{at}") {
+                metadata(config.rfc8414)
+            } else if path == format!("{at}/.well-known/openid-configuration") {
+                metadata(config.oidc)
+            } else if path == format!("{at}/authorize") {
                 let q = query_of(&url);
                 *challenge.lock().unwrap() = q.get("code_challenge").cloned().unwrap_or_default();
                 seen_authorize.lock().unwrap().push(q.clone());
@@ -224,7 +255,7 @@ pub(crate) fn idp(config: IdpConfig) -> Idp {
                     format!("{redirect}?code={AUTH_CODE}&state={state}")
                 };
                 tiny_http::Response::from_string(target).with_status_code(200)
-            } else if path == "/realms/dev/token" {
+            } else if path == format!("{at}/token") {
                 let form = pairs(&body);
                 seen_token.lock().unwrap().push(form.clone());
                 let refresh_field = |rt: &str| {
@@ -273,7 +304,7 @@ pub(crate) fn idp(config: IdpConfig) -> Idp {
                     }
                     _ => json_response(400, r#"{"error":"unsupported_grant_type"}"#.into()),
                 }
-            } else if path == "/realms/dev/revoke" {
+            } else if path == format!("{at}/revoke") {
                 seen_revoke.lock().unwrap().push(pairs(&body));
                 tiny_http::Response::from_string("").with_status_code(200)
             } else {
@@ -282,7 +313,7 @@ pub(crate) fn idp(config: IdpConfig) -> Idp {
             let _ = req.respond(resp);
         }
     });
-    Idp { issuer, authorize, token, revoke }
+    Idp { issuer, metadata: metadata_asked, authorize, token, revoke }
 }
 
 // --- the test's browser and terminal ---
@@ -560,9 +591,105 @@ fn an_issuer_mismatch_in_the_metadata_fails_before_the_browser_opens() {
 
 #[test]
 fn a_login_service_with_only_an_openid_configuration_still_works() {
-    let (.., outcome) = browser_login(IdpConfig { oidc_only: true, ..IdpConfig::default() }, Browser::Follows);
+    let (.., outcome) = browser_login(IdpConfig { rfc8414: Metadata::Missing, ..IdpConfig::default() }, Browser::Follows);
 
     assert!(matches!(outcome, LoginOutcome::LoggedIn { .. }), "{outcome:?}");
+}
+
+// --- where the metadata document is read, and in what order (規格「瀏覽器登入」
+// 的讀取順序清單) ---
+
+const RFC8414_AT_THE_HOST: &str = "/.well-known/oauth-authorization-server/realms/dev";
+const OIDC_UNDER_THE_ISSUER: &str = "/realms/dev/.well-known/openid-configuration";
+
+fn metadata_asked(idp: &Idp) -> Vec<String> {
+    idp.metadata.lock().unwrap().clone()
+}
+
+/// Scenario「發行者網址帶路徑時先讀發行者底下的位置」: on a host shared with other
+/// apps the RFC 8414 location belongs to whoever answers the host's root, so
+/// it is not asked when the issuer's own location has the document.
+#[test]
+fn an_issuer_with_a_path_reads_the_location_under_the_issuer_and_no_other() {
+    let (_, idp, _, _dir, _, outcome) = browser_login(IdpConfig::default(), Browser::Follows);
+
+    assert!(matches!(outcome, LoginOutcome::LoggedIn { .. }), "{outcome:?}");
+    assert_eq!(metadata_asked(&idp), [OIDC_UNDER_THE_ISSUER], "沒有請求送到主機根的 RFC 8414 位置");
+}
+
+/// Scenario「發行者網址帶路徑而只有 RFC 8414 的位置有文件」.
+#[test]
+fn an_issuer_with_a_path_falls_back_to_the_rfc8414_location_on_a_404() {
+    let (_, idp, _, _dir, _, outcome) =
+        browser_login(IdpConfig { oidc: Metadata::Missing, ..IdpConfig::default() }, Browser::Follows);
+
+    assert!(matches!(outcome, LoginOutcome::LoggedIn { .. }), "{outcome:?}");
+    assert_eq!(metadata_asked(&idp), [OIDC_UNDER_THE_ISSUER, RFC8414_AT_THE_HOST]);
+}
+
+/// Scenario「第一個位置回應 404 以外的結果」: only a 404 means "not here".
+#[test]
+fn a_first_location_that_answers_anything_but_a_404_ends_the_login() {
+    let (server, idp, store, _dir, io, outcome) =
+        browser_login(IdpConfig { oidc: Metadata::Broken, ..IdpConfig::default() }, Browser::Follows);
+
+    match outcome {
+        LoginOutcome::Failed(msg) => assert_eq!(
+            msg,
+            format!(
+                "could not read the login service's metadata at {}/.well-known/openid-configuration (HTTP 500)",
+                idp.issuer
+            )
+        ),
+        other => panic!("應失敗，得到 {other:?}"),
+    }
+    assert_eq!(metadata_asked(&idp), [OIDC_UNDER_THE_ISSUER], "沒有改讀 RFC 8414 的位置");
+    assert!(io.opened.lock().unwrap().is_empty(), "沒有開啟瀏覽器");
+    assert_keyring_untouched(&store, &server.origin);
+}
+
+/// An issuer without a path keeps the order it always had: RFC 8414 first.
+#[test]
+fn an_issuer_without_a_path_reads_the_rfc8414_location_first() {
+    let (_, idp, _, _dir, _, outcome) =
+        browser_login(IdpConfig { root_issuer: true, ..IdpConfig::default() }, Browser::Follows);
+
+    assert!(matches!(outcome, LoginOutcome::LoggedIn { .. }), "{outcome:?}");
+    assert_eq!(metadata_asked(&idp), ["/.well-known/oauth-authorization-server"]);
+
+    let (_, idp, _, _dir, _, outcome) = browser_login(
+        IdpConfig { root_issuer: true, rfc8414: Metadata::Missing, ..IdpConfig::default() },
+        Browser::Follows,
+    );
+
+    assert!(matches!(outcome, LoginOutcome::LoggedIn { .. }), "{outcome:?}");
+    assert_eq!(
+        metadata_asked(&idp),
+        ["/.well-known/oauth-authorization-server", "/.well-known/openid-configuration"]
+    );
+}
+
+/// With no document at either location the message lists both, in the order
+/// they were read.
+#[test]
+fn no_metadata_at_either_location_names_both_in_the_order_read() {
+    let (_, idp, _, _dir, io, outcome) = browser_login(
+        IdpConfig { rfc8414: Metadata::Missing, oidc: Metadata::Missing, ..IdpConfig::default() },
+        Browser::Follows,
+    );
+
+    let root = idp.issuer.trim_end_matches("/realms/dev");
+    match outcome {
+        LoginOutcome::Failed(msg) => assert_eq!(
+            msg,
+            format!(
+                "the login service publishes no metadata document at {}{OIDC_UNDER_THE_ISSUER} or {root}{RFC8414_AT_THE_HOST}",
+                root
+            )
+        ),
+        other => panic!("應失敗，得到 {other:?}"),
+    }
+    assert!(io.opened.lock().unwrap().is_empty(), "沒有開啟瀏覽器");
 }
 
 /// Listing no PKCE methods at all is common and still gets S256; listing

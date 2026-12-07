@@ -81,7 +81,7 @@ pub(crate) fn remote_ctx() -> Result<Option<RemoteCtx>> {
     // Every remote verb comes through here, so this is the one place that tells a
     // CLI whose skill templates are older than the Server's.
     let declared = connected.binding.capabilities.skills.as_ref().map(|skills| skills.version.as_str());
-    crate::skill_notice::after_handshake(&remote_auth::origin_of(&conn.url), declared);
+    crate::skill_notice::after_handshake(&remote_auth::server_root_of(&conn.url), declared);
     let keeps_fields = connected.binding.capabilities.fields;
     Ok(Some(RemoteCtx { client: connected.client, ws, keeps_fields }))
 }
@@ -100,7 +100,7 @@ pub(crate) struct Connected {
 /// is caught here and rotated once, invisibly. A failure is the single line
 /// the user sees.
 pub(crate) fn connect(conn: &core::workspace::RemoteConnection) -> std::result::Result<Connected, String> {
-    let origin = remote_auth::origin_of(&conn.url);
+    let origin = remote_auth::server_root_of(&conn.url);
     let authenticated = remote_auth::with_resolved_credential(&origin, |bearer| {
         RemoteClient::new(&conn.url, bearer, conn.repo.as_deref())
             .handshake()
@@ -173,7 +173,7 @@ pub(crate) fn check_repo(whoami: &protocol_query::WhoamiResponse, url: &str, rep
 /// Post-init/link validation: immediate when credentials exist, deferred with
 /// a login hint otherwise.
 pub(crate) fn validate_or_defer(root: &std::path::Path, url: &str, repo: Option<&str>) -> Result<()> {
-    let origin = remote_auth::origin_of(url);
+    let origin = remote_auth::server_root_of(url);
     // The full ladder, not just the file: a desktop login already covers this
     // origin, and reporting "no credentials yet" at it would be a lie.
     match remote_auth::resolve_credential(&origin).ok().flatten() {

@@ -886,7 +886,7 @@ An event only tells you which resource changed. It does not carry the new conten
 
 The `url` of an `sse` transport has one of two forms:
 
-- A path that starts with `/`, such as `/events`. It is relative to the project URL, the same as the `polling` url: `/events` is `{origin}/api/speclink/v1/projects/{project}/events`.
+- A path that starts with `/`, such as `/events`. It is relative to the project URL, the same as the `polling` url: `/events` is `{server root}/api/speclink/v1/projects/{project}/events`. The server root is the part of the connection URL before `/api/speclink/v1`. When the Server is below a path prefix, the server root has that prefix.
 - A full URL that starts with `http://` or `https://`. It must have the same origin as the Server: the same scheme, host, and port.
 
 Speclink Desktop uses the first `sse` transport. It does not connect to a URL of another origin, and it does not send your credential there. It polls `GET /sync-state` instead, and it shows no error. It also polls when the handshake declares no `sse` transport, for example only `websocket`.

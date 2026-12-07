@@ -16,12 +16,11 @@ use speclink_remote::login::{
     self as remote_login, LoginOutcome, LoginPhase, LoginTarget, Method, PatLoginOutcome, Plan,
 };
 use std::cell::RefCell;
-use std::io::{IsTerminal, Write};
+use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use crate::color;
-use crate::common::read_stdin;
 use crate::remote_base::{check_repo, git_reference_warning};
 
 #[derive(Args)]
@@ -65,7 +64,7 @@ enum AuthCommands {
 }
 pub(crate) fn cmd_link(a: LinkArgs) -> Result<()> {
     let root = std::env::current_dir()?;
-    let origin = remote_auth::origin_of(&a.url);
+    let origin = remote_auth::server_root_of(&a.url);
     // The full ladder, not just the file: a desktop login already covers this
     // origin, and reporting "no credentials yet" at it would be a lie.
     match remote_auth::resolve_credential(&origin).ok().flatten() {
@@ -104,7 +103,7 @@ pub(crate) fn cmd_unlink() -> Result<()> {
     Ok(())
 }
 pub(crate) fn cmd_auth(a: AuthArgs) -> Result<()> {
-    // Every auth verb needs the connection (its origin keys the credentials).
+    // Every auth verb needs the connection (its server root keys the credentials).
     let Some(ws) = core::workspace::Workspace::discover_cwd()? else {
         bail!("Not connected to a remote store — run `speclink link <url>` first");
     };
@@ -114,16 +113,18 @@ pub(crate) fn cmd_auth(a: AuthArgs) -> Result<()> {
             bail!("Not connected to a remote store — run `speclink link <url>` first")
         }
     };
-    let origin = remote_auth::origin_of(&conn.url);
+    let origin = remote_auth::server_root_of(&conn.url);
     let store = remote_credentials::KeyringCredentialStore;
     let mut stdout = std::io::stdout();
     let sleep_secs = |secs: u64| std::thread::sleep(std::time::Duration::from_secs(secs));
+    let first_line_only = matches!(a.command, AuthCommands::Login { pat: true, .. });
+    let read_token = || read_token_from(&mut std::io::stdin().lock(), first_line_only);
     let env = AuthEnv {
         store: &store,
         config_dir: remote_auth::speclink_config_dir(),
         env_token: std::env::var("SPECLINK_TOKEN").ok(),
         interactive: std::io::stdin().is_terminal(),
-        read_token: &read_stdin,
+        read_token: &read_token,
         open_browser: &open_system_browser,
         sleep_secs: &sleep_secs,
         out: RefCell::new(&mut stdout),
@@ -271,6 +272,28 @@ fn auth_login(
     }
 }
 
+/// Read a token from `input`. `--pat` stops at the end of the first line with
+/// content: a person pastes the token and presses Enter, and nothing closes
+/// stdin after that. Blank lines before it are skipped — a clipboard that
+/// starts with one would otherwise leave the token in the terminal for the
+/// shell to run. `--token-stdin` reads to the end, as a pipe feeds it. A
+/// failed read gives what was read before it, as reading stdin always did.
+fn read_token_from(input: &mut dyn BufRead, first_line_only: bool) -> String {
+    let mut buf = String::new();
+    if !first_line_only {
+        let _ = input.read_to_string(&mut buf);
+        return buf;
+    }
+    loop {
+        buf.clear();
+        match input.read_line(&mut buf) {
+            Ok(read) if read > 0 && buf.trim().is_empty() => continue,
+            // The token line, the end of the input, or a failed read.
+            _ => return buf,
+        }
+    }
+}
+
 /// The PAT tracks: paste interactively, or pipe from stdin for CI. The token
 /// is checked before it is stored, so a rejected one is never written; it goes
 /// to the keyring, or to the credentials file when there is no keyring.
@@ -288,6 +311,9 @@ fn login_with_pat(origin: &str, prompt: bool, env: &AuthEnv) -> Result<()> {
             Ok(())
         }
         PatLoginOutcome::Denied => bail!("authentication failed — run `speclink auth login`"),
+        PatLoginOutcome::NoServer => {
+            bail!("no Speclink server found at {origin} — check the server address in .speclink.yaml")
+        }
         // Not reachable with a credentials file to fall back to; said plainly all the same.
         PatLoginOutcome::KeychainUnavailable => bail!("no system keychain available on this machine"),
         PatLoginOutcome::Failed(message) => bail!("{message}"),
@@ -678,6 +704,155 @@ mod tests {
         assert_eq!(payload["user"]["handle"], "dev");
     }
 
+    // --- no server at the root (spec remote-auth「PAT 登入找不到伺服器時指出伺服器根」, design D9) ---
+
+    /// `auth login --pat` for `conn`, with `token` as what the command read
+    /// from stdin.
+    fn pat_login(
+        conn: &core::workspace::RemoteConnection,
+        root: &str,
+        store: &dyn CredentialStore,
+        dir: &Path,
+        token: &str,
+    ) -> (Result<()>, String) {
+        with_env(store, dir, false, token, |env| auth_login(conn, root, LoginRequest::Pat { prompt: false }, env))
+    }
+
+    fn pat_login_against(fake: &Fake, tag: &str) -> (Result<()>, String, MemoryCredentialStore, PathBuf) {
+        let (store, dir) = (MemoryCredentialStore::new(), temp_dir(tag));
+        let (result, out) = pat_login(&conn(fake, None), &fake.origin, &store, &dir, "pat-abc\n");
+        (result, out, store, dir)
+    }
+
+    fn assert_no_pat_stored(store: &MemoryCredentialStore, dir: &Path, root: &str) {
+        assert_eq!(store.get(root, CredentialKind::Pat).unwrap(), None);
+        assert!(!speclink_remote::auth::credentials_path_in(dir).exists(), "憑證檔不變");
+    }
+
+    /// Scenario「Server 掛在前綴底下而連接 url 少了前綴」: the domain root
+    /// answers 404 at both identity routes.
+    #[test]
+    fn a_pat_login_where_no_server_answers_names_the_server_root() {
+        let fake = Fake::new();
+
+        let (result, out, store, dir) = pat_login_against(&fake, "no-server");
+
+        let err = result.unwrap_err().to_string();
+        assert_eq!(
+            err,
+            format!("no Speclink server found at {} — check the server address in .speclink.yaml", fake.origin)
+        );
+        assert!(!err.contains("speclink list"), "{err}");
+        assert!(out.is_empty(), "{out}");
+        assert_no_pat_stored(&store, &dir, &fake.origin);
+    }
+
+    /// Scenario「兩個位置都回應 405」.
+    #[test]
+    fn a_pat_login_where_both_identity_routes_answer_405_names_the_server_root() {
+        let fake = Fake::new();
+        fake.route("/api/speclink/v1/whoami", 405, "");
+        fake.route("/auth/whoami", 405, "");
+
+        let (result, _, store, dir) = pat_login_against(&fake, "no-server-405");
+
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("no Speclink server found at"), "{err}");
+        assert!(err.contains(&fake.origin), "{err}");
+        assert_no_pat_stored(&store, &dir, &fake.origin);
+    }
+
+    /// Scenario「被拒絕的 PAT 的訊息不變」.
+    #[test]
+    fn a_refused_pat_keeps_the_authentication_failed_message() {
+        let fake = Fake::new();
+        fake.route("/auth/whoami", 401, r#"{"status":401,"reason":"permission_denied","message":"bad token"}"#);
+
+        let (result, _, store, dir) = pat_login_against(&fake, "refused-pat");
+
+        let err = result.unwrap_err().to_string();
+        assert_eq!(err, "authentication failed — run `speclink auth login`");
+        assert!(!err.contains("no Speclink server found"), "{err}");
+        assert_no_pat_stored(&store, &dir, &fake.origin);
+    }
+
+    // --- reading the token (spec remote-auth「--pat 的輸入以第一個非空白行為準」, design D8) ---
+
+    /// A terminal whose user pasted `line` and pressed Enter, and never closed
+    /// the input: a read past that line panics instead of waiting forever.
+    struct PastedThenOpen {
+        line: &'static [u8],
+        given: bool,
+    }
+
+    impl std::io::Read for PastedThenOpen {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let line = std::io::BufRead::fill_buf(self)?;
+            let n = line.len().min(buf.len());
+            buf[..n].copy_from_slice(&line[..n]);
+            std::io::BufRead::consume(self, n);
+            Ok(n)
+        }
+    }
+
+    impl std::io::BufRead for PastedThenOpen {
+        fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+            assert!(!self.given, "read past the pasted line — still waiting for the end of stdin");
+            Ok(self.line)
+        }
+        fn consume(&mut self, amt: usize) {
+            self.line = &self.line[amt..];
+            self.given = self.line.is_empty();
+        }
+    }
+
+    #[test]
+    fn read_token_from_stops_at_the_first_newline() {
+        let mut terminal = PastedThenOpen { line: b"spk_pat_abc\n", given: false };
+        assert_eq!(read_token_from(&mut terminal, true), "spk_pat_abc\n");
+    }
+
+    #[test]
+    fn read_token_from_keeps_only_the_first_of_two_lines() {
+        let mut input: &[u8] = b"spk_pat_first\r\nspk_pat_second\n";
+        assert_eq!(read_token_from(&mut input, true), "spk_pat_first\r\n");
+    }
+
+    #[test]
+    fn read_token_from_takes_what_came_before_the_end_of_input() {
+        let mut input: &[u8] = b"spk_pat_no_newline";
+        assert_eq!(read_token_from(&mut input, true), "spk_pat_no_newline");
+    }
+
+    /// Scenario「開頭的空白行被略過」: a clipboard that starts with an empty
+    /// line. The token is the first line with content, and nothing after it
+    /// is read.
+    #[test]
+    fn read_token_from_skips_blank_lines_before_the_token() {
+        let mut terminal = PastedThenOpen { line: b"\n  \nspk_pat_abc\n", given: false };
+        assert_eq!(read_token_from(&mut terminal, true), "spk_pat_abc\n");
+    }
+
+    #[test]
+    fn read_token_from_skips_a_blank_line_that_ends_in_crlf() {
+        let mut input: &[u8] = b"\r\nspk_pat_abc\r\n";
+        assert_eq!(read_token_from(&mut input, true), "spk_pat_abc\r\n");
+    }
+
+    /// Scenario「stdin 結束前沒有非空白行時不留憑證」: there is no token.
+    #[test]
+    fn read_token_from_gives_nothing_when_the_input_ends_without_a_token() {
+        let mut input: &[u8] = b"\n\n";
+        assert_eq!(read_token_from(&mut input, true), "");
+    }
+
+    /// `--token-stdin` keeps reading to the end of stdin.
+    #[test]
+    fn read_token_from_reads_everything_outside_first_line_mode() {
+        let mut input: &[u8] = b"spk_pat_first\nspk_pat_second\n";
+        assert_eq!(read_token_from(&mut input, false), "spk_pat_first\nspk_pat_second\n");
+    }
+
     // --- `auth status` (spec remote-auth「auth status 的憑證來源說明與多個 repo 的專案」) ---
 
     /// A project with the two repos `erp` and `crm`, and a keyring that holds a
@@ -810,5 +985,211 @@ mod tests {
         }
         assert_eq!(remote_auth::load_token_at(&dir, &fake.origin), None);
         assert!(fake.paths().contains(&"/auth/revoke".to_string()));
+    }
+
+    // --- a Server under a path prefix (spec remote-auth「登入與憑證以伺服器根為準」) ---
+
+    const IDENTITY: &str = r#"{"user":{"name":"Dev <dev@example.com>","handle":"dev"},"repos":[]}"#;
+
+    /// A connection to project `acme` of the Server under `prefix`, and the
+    /// key `cmd_auth` gives the auth verbs for it. The Server answers the
+    /// identity lookup and the project's whoami under that prefix only, the
+    /// way one behind a proxy that strips the prefix looks from outside.
+    fn under(fake: &Fake, prefix: &str) -> (core::workspace::RemoteConnection, String) {
+        fake.route(&format!("{prefix}/api/speclink/v1/whoami"), 200, IDENTITY)
+            .route(&format!("{prefix}/api/speclink/v1/projects/acme/whoami"), 200, IDENTITY);
+        let url = format!("{}{prefix}/api/speclink/v1/projects/acme", fake.origin);
+        let root = remote_auth::server_root_of(&url);
+        (core::workspace::RemoteConnection { url, repo: None }, root)
+    }
+
+    fn pat_login_at(conn: &core::workspace::RemoteConnection, root: &str, store: &dyn CredentialStore, dir: &Path) -> String {
+        let (result, out) = pat_login(conn, root, store, dir, "pat-abc\n");
+        result.expect("login");
+        out
+    }
+
+    /// A remote verb with no login for `root`: the refusal it gets when it
+    /// resolves its credential through `with_credential`, and how many times
+    /// its request ran.
+    fn refused_verb(root: &str, store: &dyn CredentialStore, dir: &Path) -> (remote_auth::CredentialError, u32) {
+        let attempts = std::cell::Cell::new(0);
+        let verb = remote_auth::with_credential(dir, root, store, None, |_| {
+            attempts.set(attempts.get() + 1);
+            Ok::<(), speclink_remote::RemoteError>(())
+        });
+        (verb.unwrap_err(), attempts.get())
+    }
+
+    fn status_at(conn: &core::workspace::RemoteConnection, root: &str, store: &dyn CredentialStore, dir: &Path) -> (Result<()>, String) {
+        with_env(store, dir, false, "", |env| auth_status(dir, conn, root, false, env))
+    }
+
+    /// Scenario「路徑前綴底下以 PAT 登入」.
+    #[test]
+    fn a_pat_login_under_a_path_prefix_asks_the_identity_and_stores_under_the_prefix() {
+        let fake = Fake::new();
+        let (conn, root) = under(&fake, "/team");
+        assert_eq!(root, format!("{}/team", fake.origin));
+        let (store, dir) = (MemoryCredentialStore::new(), temp_dir("prefix-pat"));
+
+        let out = pat_login_at(&conn, &root, &store, &dir);
+
+        assert_eq!(out, "✓ Logged in as Dev <dev@example.com> (@dev)\n");
+        assert_eq!(fake.paths(), vec!["/team/api/speclink/v1/whoami".to_string()], "nothing goes to the domain root");
+        assert_eq!(store.get(&root, CredentialKind::Pat).unwrap(), Some("pat-abc".to_string()));
+        assert_eq!(store.get(&fake.origin, CredentialKind::Pat).unwrap(), None, "no entry under the host alone");
+    }
+
+    /// The token `--pat` reads from `piped`, used to log in under `/team`:
+    /// the login succeeds and stores `pat-abc`, with nothing else in it.
+    fn assert_pat_read_from_logs_in_as_pat_abc(mut piped: &[u8], tag: &str) {
+        let fake = Fake::new();
+        let (conn, root) = under(&fake, "/team");
+        let (store, dir) = (MemoryCredentialStore::new(), temp_dir(tag));
+        let token = read_token_from(&mut piped, true);
+
+        let (result, out) = pat_login(&conn, &root, &store, &dir, &token);
+
+        result.expect("login");
+        assert_eq!(out, "✓ Logged in as Dev <dev@example.com> (@dev)\n");
+        assert_eq!(store.get(&root, CredentialKind::Pat).unwrap(), Some("pat-abc".to_string()));
+    }
+
+    /// Scenario「PAT 那一行之後的內容不算進 PAT」(spec remote-auth「--pat 的輸入以
+    /// 第一個非空白行為準」), end to end: the login keeps the first line
+    /// without its `\r`.
+    #[test]
+    fn a_pat_login_from_two_piped_lines_uses_the_first_line_only() {
+        assert_pat_read_from_logs_in_as_pat_abc(b"pat-abc\r\nsecond\n", "pat-first-line");
+    }
+
+    /// Scenario「開頭的空白行被略過」of the same requirement, end to end: the
+    /// blank lines are not the token, the line after them is.
+    #[test]
+    fn a_pat_login_after_blank_lines_uses_the_first_line_with_content() {
+        assert_pat_read_from_logs_in_as_pat_abc(b"\n  \npat-abc\n", "pat-blank-lines");
+    }
+
+    /// Scenario「同主機的兩個前綴各自登入」.
+    #[test]
+    fn two_prefixes_on_one_host_log_in_and_out_on_their_own() {
+        let fake = Fake::new();
+        let (team, team_root) = under(&fake, "/team");
+        let (other, other_root) = under(&fake, "/other");
+        let (store, dir) = (MemoryCredentialStore::new(), temp_dir("prefix-two"));
+
+        pat_login_at(&team, &team_root, &store, &dir);
+
+        let (result, out) = status_at(&other, &other_root, &store, &dir);
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            format!("Not logged in to {}/other — run `speclink auth login`", fake.origin)
+        );
+        assert!(out.is_empty(), "{out}");
+
+        pat_login_at(&other, &other_root, &store, &dir);
+        let (result, out) = with_env(&store, &dir, false, "", |env| auth_logout(&other_root, env));
+        result.expect("logout");
+        assert_eq!(out, format!("✓ Logged out of {}/other\n", fake.origin));
+
+        let (result, out) = status_at(&team, &team_root, &store, &dir);
+        result.expect("the other prefix's logout leaves this login alone");
+        assert!(out.starts_with("✓ Logged in as Dev <dev@example.com> (@dev)\n"), "{out}");
+    }
+
+    /// Scenario「不改讀沒有前綴的憑證」: the host alone is another Server. Its
+    /// credentials, in the keyring and in the credentials file, are not sent
+    /// to the Server under `/team`. `speclink list` resolves its credential
+    /// through `with_credential`, and stops with its message.
+    #[test]
+    fn a_credential_of_the_host_alone_is_not_used_under_a_path_prefix() {
+        let fake = Fake::new();
+        let (conn, root) = under(&fake, "/team");
+        let (store, dir) = (MemoryCredentialStore::new(), temp_dir("prefix-no-fallback"));
+        store.set(&fake.origin, CredentialKind::Pat, "host-pat").unwrap();
+        remote_auth::save_token_at(&dir, &fake.origin, "host-file-pat").unwrap();
+
+        let (result, out) = status_at(&conn, &root, &store, &dir);
+
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            format!("Not logged in to {}/team — run `speclink auth login`", fake.origin)
+        );
+        assert!(out.is_empty(), "{out}");
+
+        let (refusal, attempts) = refused_verb(&root, &store, &dir);
+        assert_eq!(
+            refusal.message(&root),
+            format!("not logged in to {}/team — run `speclink auth login`", fake.origin)
+        );
+        assert_eq!(attempts, 0);
+        assert!(fake.paths().is_empty(), "no request carries a credential: {:?}", fake.paths());
+    }
+
+    /// Scenario「連接 url 以 .. 離開伺服器根時不使用憑證」: the HTTP client
+    /// resolves `..` before it sends, so this URL reaches the Server under
+    /// `/other`. The login of `/team` is not its login.
+    #[test]
+    fn a_url_that_climbs_out_of_its_root_does_not_get_the_roots_credential() {
+        let fake = Fake::new();
+        let (_, team_root) = under(&fake, "/team");
+        let (store, dir) = (MemoryCredentialStore::new(), temp_dir("prefix-climb"));
+        store.set(&team_root, CredentialKind::Pat, "team-pat").unwrap();
+        let url = format!(
+            "{}/team/api/speclink/v1/projects/../../../../../other/api/speclink/v1/projects/x",
+            fake.origin
+        );
+        let key = remote_auth::server_root_of(&url);
+        assert_ne!(key, team_root);
+
+        let (refusal, attempts) = refused_verb(&key, &store, &dir);
+
+        assert!(refusal.message(&key).starts_with("not logged in to "));
+        assert_eq!(attempts, 0);
+        assert!(fake.paths().is_empty(), "{:?}", fake.paths());
+    }
+
+    /// A keyring that writes down every entry name it is asked about.
+    struct Recording {
+        inner: MemoryCredentialStore,
+        names: std::sync::Mutex<Vec<String>>,
+    }
+
+    impl CredentialStore for Recording {
+        fn get(&self, origin: &str, kind: CredentialKind) -> std::result::Result<Option<String>, String> {
+            self.names.lock().unwrap().push(origin.to_string());
+            self.inner.get(origin, kind)
+        }
+        fn set(&self, origin: &str, kind: CredentialKind, secret: &str) -> std::result::Result<(), String> {
+            self.names.lock().unwrap().push(origin.to_string());
+            self.inner.set(origin, kind, secret)
+        }
+        fn delete(&self, origin: &str, kind: CredentialKind) -> std::result::Result<(), String> {
+            self.names.lock().unwrap().push(origin.to_string());
+            self.inner.delete(origin, kind)
+        }
+    }
+
+    /// Scenario「掛在網域根的既有憑證照常可用」: the login stored before this
+    /// change sits under `scheme://host:port`. That is still the key, to the
+    /// letter, and no entry of another name is read or written.
+    #[test]
+    fn a_login_stored_for_a_server_at_the_domain_root_is_still_the_one_used() {
+        let fake = Fake::new();
+        let inner = two_repos_and_a_keychain_login(&fake);
+        let store = Recording { inner, names: Default::default() };
+        let dir = temp_dir("root-unchanged");
+        let conn = conn(&fake, Some("erp"));
+        let root = remote_auth::server_root_of(&conn.url);
+        assert_eq!(root, fake.origin);
+
+        let (result, out) = with_env(&store, &dir, false, "", |env| auth_status(&dir, &conn, &root, true, env));
+
+        result.expect("status");
+        assert!(out.contains(r#""credentialSource": "keychain_refresh""#), "{out}");
+        let names = store.names.lock().unwrap();
+        assert!(!names.is_empty() && names.iter().all(|name| name == &fake.origin), "{names:?}");
+        assert!(!fake.paths().iter().any(|p| p.starts_with("/auth/")), "no login and no rotation: {:?}", fake.paths());
     }
 }

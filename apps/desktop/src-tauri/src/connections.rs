@@ -1,9 +1,10 @@
 //! connection registry（design 決策 4）與登入／登出編排（決策 3、5、6）。
 //!
 //! registry：saved servers 的無 secret profile 清單，存 app 設定目錄
-//! （appConfigDir）下的 connections.json。條目＝{id、origin（baseUrl 正規化）、
+//! （appConfigDir）下的 connections.json。條目＝{id、origin（位址的伺服器根）、
 //! name、lastActorDisplay?}——絕不含任何 token 欄位（規格「connection registry
-//! 不含 secret 且跨重啟保留」）。一 origin 一條目，重複新增即更新顯示名。
+//! 不含 secret 且跨重啟保留」）。一個伺服器根一條目，重複新增即更新顯示名；
+//! 同一主機的不同路徑前綴是不同的條目。
 //! 壞 JSON 歸零清單（與分頁持久化同一寬容哲學）。
 //!
 //! 編排：connection_login／pat_login／logout／refresh_connection 收注入的
@@ -24,14 +25,15 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-pub use speclink_remote::login::normalize_origin;
+pub use speclink_remote::login::server_root;
 
 /// registry 的一個 saved server 條目。欄位全集即此——序列化測試釘死。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionEntry {
     pub id: String,
-    /// 正規化後的 server origin（scheme://host[:port]，小寫、無路徑）。
+    /// server 的伺服器根：scheme://host[:port] 加 `/api/speclink/v1` 之前的路徑前綴
+    /// （協定與主機小寫、無結尾斜線）。掛在網域根時就是 origin；欄位名維持 `origin`。
     pub origin: String,
     pub name: String,
     /// 最後登入身分的顯示名；未登入過即省略。
@@ -113,14 +115,14 @@ pub fn write_registry(path: &Path, entries: &[ConnectionEntry]) -> Result<(), St
     std::fs::write(path, text).map_err(|e| format!("無法寫入連線清單：{e}"))
 }
 
-/// 新增或更新連線：同 origin 已存在即更新顯示名（id 穩定），否則新增條目。
+/// 新增或更新連線：同一個伺服器根已存在即更新顯示名（id 穩定），否則新增條目。
 /// 回傳該條目的 id。
 pub fn upsert_connection(
     entries: &mut Vec<ConnectionEntry>,
     base_url: &str,
     name: &str,
 ) -> Result<String, String> {
-    let origin = normalize_origin(base_url)?;
+    let origin = server_root(base_url)?;
     if let Some(existing) = entries.iter_mut().find(|e| e.origin == origin) {
         existing.name = name.to_string();
         return Ok(existing.id.clone());
@@ -150,7 +152,7 @@ pub struct CheckoutInspection {
 
 /// 一次驗證資料夾與 marker 一致性，回傳確認過的 checkout 根路徑（display 字串）。
 /// 零寫入：`inspect_checkout` 與 `bind_checkout` 共用此邊界，因此提交時重做的是
-/// 同一組檢查。相符 marker 只接受相同 origin/repo；無 marker 時要求 `.git` 存在。
+/// 同一組檢查。相符 marker 只接受相同的伺服器根與 repo；無 marker 時要求 `.git` 存在。
 fn validate_checkout(
     root: &Path,
     selected_origin: &str,
@@ -162,7 +164,7 @@ fn validate_checkout(
             root.display()
         ));
     }
-    let selected_origin = normalize_origin(selected_origin)?;
+    let selected_origin = server_root(selected_origin)?;
     let app =
         speclink_core::config::AppConfig::load(&root.join(".speclink.yaml")).map_err(|e| e.to_string())?;
 
@@ -171,7 +173,7 @@ fn validate_checkout(
             .url
             .filter(|url| !url.trim().is_empty())
             .ok_or_else(|| "remote marker 缺少 remote.url，無法確認 checkout 綁定".to_string())?;
-        let marker_origin = normalize_origin(&marker_url)
+        let marker_origin = server_root(&marker_url)
             .map_err(|e| format!("remote marker 的 url「{marker_url}」無效：{e}"))?;
         let marker_repo = remote
             .repo
@@ -186,6 +188,37 @@ fn validate_checkout(
         return Err("選擇的資料夾不是 Git repository，無法連接 checkout".to_string());
     }
     Ok(root.display().to_string())
+}
+
+/// remote marker 的 url 指向哪裡：伺服器根與專案代號。IPC 序列化為 camelCase
+/// `{ serverRoot, project }`。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MarkerLocation {
+    pub server_root: String,
+    pub project: String,
+}
+
+/// 由 remote marker 的 url 算出伺服器根與專案代號（零寫入、不連線）。伺服器根與
+/// `validate_checkout`、連線清單用的是同一條規則，前端不自己切網址：瀏覽器的 URL
+/// 解析會拿掉預設埠，和這條規則的結果會分岔。專案代號是伺服器根之後
+/// `/api/speclink/v1/projects/` 的下一段，做百分比解碼。
+pub fn marker_location(url: &str) -> Result<MarkerLocation, String> {
+    let (server_root, rest) = speclink_remote::auth::split_server_root(url)
+        .map_err(|e| format!("remote marker 的 url「{url}」無效：{e}"))?;
+    let segment = rest
+        .strip_prefix("/api/speclink/v1/projects/")
+        .and_then(|after| after.split('/').next())
+        .filter(|segment| !segment.is_empty())
+        .ok_or_else(|| "remote marker 的 url 未包含 project 識別".to_string())?;
+    // 代號會原樣接進請求網址：解碼後必須是能原樣送到的單一路徑區段，否則請求會離開
+    // 這個伺服器根，或送到 marker 沒有寫的專案。判斷和伺服器根的規則是同一份。
+    percent_encoding::percent_decode_str(segment)
+        .decode_utf8()
+        .ok()
+        .filter(|project| speclink_remote::auth::is_single_path_segment(project))
+        .map(|project| MarkerLocation { server_root, project: project.into_owned() })
+        .ok_or_else(|| "remote marker 的 url 的 project 識別無效".to_string())
 }
 
 /// 決定 picker 的預選：`.speclink.yaml` 記錄了 built-in 選集就用它（claude／codex／copilot／
@@ -247,7 +280,7 @@ pub fn bind_checkout(
         .remote
         .is_none()
     {
-        let normalized = normalize_origin(selected_origin)?;
+        let normalized = server_root(selected_origin)?;
         let project_url = format!("{normalized}/api/speclink/v1/projects/{selected_project}");
         speclink_core::config::write_remote_section(root, &project_url, Some(selected_repo))
             .map_err(|e| format!("無法寫入 remote marker：{e}"))?;
@@ -518,6 +551,7 @@ pub fn pat_login(
             Ok(display)
         }
         PatLoginOutcome::Denied => Err("PAT 無效或已被撤銷".to_string()),
+        PatLoginOutcome::NoServer => Err(format!("在 {origin} 找不到 Speclink 伺服器——請確認伺服器位址")),
         PatLoginOutcome::KeychainUnavailable => Err("無法存入系統 Keychain".to_string()),
         PatLoginOutcome::Failed(message) => Err(message),
     }
@@ -668,6 +702,143 @@ mod checkout_tests {
     fn bind(root: &Path, tools: &[&str]) -> Result<String, String> {
         let owned: Vec<String> = tools.iter().map(|t| t.to_string()).collect();
         bind_checkout(root, ORIGIN, PROJECT, REPO, &owned)
+    }
+
+    // --- 路徑前綴底下的 server（規格 workspace-chooser「資料夾的 remote 設定以伺服器根
+    // 比對與寫入」） ---
+
+    const TEAM: &str = "https://host.example.com/team";
+    const TEAM_PROJECT_URL: &str = "https://host.example.com/team/api/speclink/v1/projects/acme";
+
+    /// 情境「同主機不同前綴的 marker 被拒絕」：檢查與提交重做的是同一組比對。
+    #[test]
+    fn a_marker_under_another_prefix_of_the_same_host_is_rejected_without_writing() {
+        let dir = git_checkout();
+        write_marker(dir.path(), "https://host.example.com/other/api/speclink/v1/projects/acme", "erp");
+        let before = snapshot(dir.path());
+        let refusal = "此資料夾的 remote marker 指向 https://host.example.com/other / erp，與所選 https://host.example.com/team / erp 不一致";
+
+        let err = inspect_checkout(dir.path(), TEAM, "acme", "erp").expect_err("另一個前綴是另一台 server");
+        assert_eq!(err, refusal);
+
+        let err = bind_checkout(dir.path(), TEAM, "acme", "erp", &["claude".to_string()])
+            .expect_err("提交時重做同一組檢查");
+        assert_eq!(err, refusal);
+        assert_eq!(snapshot(dir.path()), before, "拒絕時磁碟不變");
+    }
+
+    /// 同一個前綴的 marker 與連線相符；連線的位址寫法不同（主機大小寫、結尾斜線）不影響。
+    #[test]
+    fn a_marker_under_the_same_prefix_matches_the_connection() {
+        let dir = git_checkout();
+        write_marker(dir.path(), TEAM_PROJECT_URL, "erp");
+
+        inspect_checkout(dir.path(), "https://Host.Example.com/team/", "acme", "erp").expect("same server root");
+    }
+
+    /// 情境「寫入的 marker 帶路徑前綴」。
+    #[test]
+    fn bind_markerless_checkout_writes_a_marker_that_keeps_the_prefix() {
+        let dir = git_checkout();
+
+        bind_checkout(dir.path(), TEAM, "acme", "erp", &["claude".to_string()]).expect("new binding");
+
+        let remote = speclink_core::config::AppConfig::load(&dir.path().join(".speclink.yaml"))
+            .expect("load")
+            .remote
+            .expect("remote section");
+        assert_eq!(remote.url.as_deref(), Some(TEAM_PROJECT_URL));
+        assert_eq!(remote.repo.as_deref(), Some("erp"));
+        inspect_checkout(dir.path(), TEAM, "acme", "erp").expect("寫入的 marker 與同一個連線相符");
+        // CLI 在這個資料夾由 marker 算出的鍵，就是這個連線的鍵：同一組登入憑證。
+        assert_eq!(speclink_remote::auth::server_root_of(TEAM_PROJECT_URL), TEAM);
+    }
+
+    // --- marker_location：remote marker 的 url 指向哪一台 server 的哪個專案 ---
+
+    fn location(url: &str) -> Result<(String, String), String> {
+        marker_location(url).map(|at| (at.server_root, at.project))
+    }
+
+    #[test]
+    fn marker_location_reports_the_server_root_and_the_project() {
+        assert_eq!(
+            location(TEAM_PROJECT_URL),
+            Ok(("https://host.example.com/team".to_string(), "acme".to_string()))
+        );
+        // 掛在網域根：伺服器根就是 origin。專案之後的路徑不算。
+        assert_eq!(
+            location("https://spec.example.test/api/speclink/v1/projects/acme/changes"),
+            Ok(("https://spec.example.test".to_string(), "acme".to_string()))
+        );
+    }
+
+    /// IPC 的形狀：camelCase 的 `serverRoot` 與 `project`，兩者都是字串。
+    #[test]
+    fn marker_location_serializes_as_two_camel_case_strings() {
+        let value = serde_json::to_value(marker_location(TEAM_PROJECT_URL).expect("location")).expect("json");
+        assert_eq!(value, serde_json::json!({ "serverRoot": TEAM, "project": "acme" }));
+        assert!(value["serverRoot"].is_string() && value["project"].is_string());
+    }
+
+    /// 主機轉小寫、路徑大小寫不變、埠照原樣（預設埠也不拿掉）、專案代號做百分比解碼。
+    #[test]
+    fn marker_location_follows_the_one_address_rule() {
+        assert_eq!(
+            location("HTTPS://Host.Example.COM:443/Team/api/speclink/v1/projects/My%20Project"),
+            Ok(("https://host.example.com:443/Team".to_string(), "My Project".to_string()))
+        );
+        assert_eq!(
+            location("http://localhost:8080/api/speclink/v1/projects/demo"),
+            Ok(("http://localhost:8080".to_string(), "demo".to_string()))
+        );
+    }
+
+    #[test]
+    fn marker_location_without_a_project_is_an_error() {
+        for url in [
+            "https://host.example.com/team",
+            "https://host.example.com/team/api/speclink/v1",
+            "https://host.example.com/team/api/speclink/v1/projects/",
+            "https://host.example.com/team/api/speclink/v1/scopes",
+        ] {
+            assert_eq!(location(url), Err("remote marker 的 url 未包含 project 識別".to_string()), "{url}");
+        }
+    }
+
+    #[test]
+    fn marker_location_of_an_address_without_a_server_root_says_why() {
+        assert_eq!(
+            location("ftp://host.example.com/api/speclink/v1/projects/acme"),
+            Err("remote marker 的 url「ftp://host.example.com/api/speclink/v1/projects/acme」無效：不支援的協定「ftp」：僅接受 http 或 https".to_string())
+        );
+    }
+
+    /// 專案代號會原樣接進請求網址：解碼後不是單一路徑區段的代號會讓請求離開這個
+    /// 伺服器根，所以拒絕。
+    #[test]
+    fn marker_location_refuses_a_project_that_is_not_one_path_segment() {
+        for url in [
+            "https://host.example.com/team/api/speclink/v1/projects/..%2F..%2F..%2F..%2F..%2Fother",
+            "https://host.example.com/team/api/speclink/v1/projects/a%5Cb",
+            "https://host.example.com/team/api/speclink/v1/projects/a%09b",
+            "https://host.example.com/team/api/speclink/v1/projects/%FF",
+        ] {
+            assert_eq!(location(url), Err("remote marker 的 url 的 project 識別無效".to_string()), "{url}");
+        }
+    }
+
+    /// 規格 workspace-chooser 的範例表「專案代號的判定」，逐列：解碼後不能原樣接進
+    /// 請求網址的代號（含編碼兩次的 `..`、`?`、`#`、`%`）一律拒絕。
+    #[test]
+    fn marker_location_judges_each_row_of_the_project_code_table() {
+        let under_team = |code: &str| location(&format!("{TEAM}/api/speclink/v1/projects/{code}"));
+        for (code, project) in [("acme", "acme"), ("caf%C3%A9", "café")] {
+            assert_eq!(under_team(code), Ok((TEAM.to_string(), project.to_string())), "{code}");
+        }
+        for code in ["..%2F..%2Fother", "%252e%252e", "50%25", "acme%3Fx", "acme%23x", "a%5Cb", "a%0Ab", "%FF"] {
+            assert_eq!(under_team(code), Err("remote marker 的 url 的 project 識別無效".to_string()), "{code}");
+        }
     }
 
     // --- inspect_checkout：零寫入的先檢查階段 ---

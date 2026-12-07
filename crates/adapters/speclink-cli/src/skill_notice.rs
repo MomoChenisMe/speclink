@@ -81,9 +81,12 @@ fn notice(dir: &Path, server: &str, declared: Option<&str>, local: &str, today: 
 /// for a credential, and the same Server is one Server with or without it.
 fn without_user_info(origin: &str) -> String {
     match origin.split_once("://") {
-        Some((scheme, authority)) => {
+        Some((scheme, rest)) => {
+            // Only the part before the path can carry it: a `@` in the path of a
+            // Server under a path prefix is part of its address.
+            let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
             let host = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
-            format!("{scheme}://{host}")
+            format!("{scheme}://{host}{path}")
         }
         None => origin.to_string(),
     }
@@ -244,6 +247,22 @@ mod tests {
         assert!(!text.contains("s3cret") && !text.contains("alice"), "no user info of the URL: {text}");
         // The same Server with or without user info is one Server.
         assert_eq!(notice(dir.path(), SERVER, Some("v1.58.0"), "v1.57.0", "2026-11-12"), None);
+    }
+
+    /// A Server under a path prefix is its own Server: the record keeps the
+    /// prefix, and only the part before the path loses its user info.
+    #[test]
+    fn the_record_keeps_the_path_prefix_of_a_servers_address() {
+        let dir = TempDir::new();
+        notice(dir.path(), "https://alice:s3cret@host.example.test/team@x", Some("v1.58.0"), "v1.57.0", "2026-11-12")
+            .unwrap();
+        let parsed: std::collections::BTreeMap<String, String> = serde_json::from_str(&record(dir.path())).unwrap();
+        assert_eq!(
+            parsed.into_iter().collect::<Vec<_>>(),
+            [("https://host.example.test/team@x".to_string(), "2026-11-12".to_string())]
+        );
+        // Another prefix of the same host was not told yet.
+        assert!(notice(dir.path(), "https://host.example.test/other", Some("v1.58.0"), "v1.57.0", "2026-11-12").is_some());
     }
 
     #[test]

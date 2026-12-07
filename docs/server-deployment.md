@@ -185,6 +185,7 @@ The reverse proxy must do these things:
 
 - Provide HTTPS and send the requests to the server port.
 - Set `public_url` to the HTTPS URL that your users open. If the scheme, host, or port is different, the server rejects write requests from the browser (`403`, `same_origin_required`).
+- Put the server at the root of a domain, for example `https://speclink.example.com/`. The demonstration server and its web pages do not work below a path prefix on a shared hostname (for example `https://host.example.com/speclink/`): the API address of the web pages, the asset paths, and the approval page of device login all start from the root of the domain. If the server must share a machine with other systems, give it its own hostname. See the [known gaps](product-status.md#known-gaps).
 - Do not buffer `/api/speclink/v1/projects/<project key>/events`. This is a long-lived event stream (Server-Sent Events). The server sends a heartbeat every 15 seconds, so the idle timeout of the proxy must be longer than that.
 
 ## <a id="manage"></a>Management commands

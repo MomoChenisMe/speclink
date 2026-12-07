@@ -687,7 +687,8 @@ app.use('/api/speclink/v1', express.raw({ type: '*/*', limit: '4mb' }), async (r
 - **你驗 token，入口不看 `Authorization`。** 驗得出就把身分交給入口；驗不出就傳 `null`，不要自己回 401。哪些路徑不用登入由入口決定：登入方式的路徑對 `null` 照常回答，其他路徑回 401。
 - **`path` 與 `query` 照收到的樣子傳**（不要先解碼），`body` 是位元組。
 - **回傳 `null`** 表示這個路徑不是入口的。GET、HEAD、POST、PUT、DELETE 以外的方法得到 405。
-- **路徑固定在 `/api/speclink/v1/` 底下**，用戶端假設 API 在這裡，不能掛到別的前綴。
+- **入口收到的路徑要是 `/api/speclink/v1/…`。** 你的宿主可以放在會移除路徑前綴的反向代理後面：對外是 `https://host.example.com/team`，代理拿掉 `/team` 再把請求轉給你。代理沒有拿掉前綴時，你要在交給入口之前自己拿掉。
+- **給 CLI 與 Speclink Desktop 的網址要帶那個前綴。** CLI 用 `speclink link https://host.example.com/team/api/speclink/v1/projects/acme`，Speclink Desktop 的伺服器位址填 `https://host.example.com/team`。用戶端把 `/api/speclink/v1` 之前的部分當成這台伺服器的位址，登入也以它區分：同一個主機、不同前綴的兩個宿主各自登入。
 - **掛鉤和 `host.dispatch` 共用。** 讀寫範圍文件的每一條路由都在你的儲存收到呼叫之前問 `beforeCommand` 一次。拒絕時回 409、reason 為 `refused`、訊息是你給的原因。不執行引擎命令的讀取列在下面的表。
 - 第三個參數可以帶自由欄位：`host.handleRequest(request, identity, { fields })`，規則和 `host.dispatch` 的 `fields` 相同。
 
@@ -745,7 +746,11 @@ const authMethods = {
 
 用戶端依 `browser`、`device`、`token` 的順序選第一個宿主有宣告的方式。入口不做登入的端點、帳號與成員：那些是你的。要支援瀏覽器登入（`browser`），你的登入服務要做到三件事：
 
-1. 在 `issuer` 底下提供 RFC 8414 的說明文件（`/.well-known/oauth-authorization-server`；找不到時用戶端改讀 `/.well-known/openid-configuration`），列出授權與換 token 的網址。
+1. 提供登入服務的說明文件，列出授權與換 token 的網址。用戶端依 `issuer` 有沒有路徑決定先讀哪一個位置：
+   - `issuer` 沒有路徑（例如 `https://id.example.com`）：先讀 RFC 8414 的位置 `https://id.example.com/.well-known/oauth-authorization-server`，回 404 才讀 `https://id.example.com/.well-known/openid-configuration`。
+   - `issuer` 帶路徑（例如 `https://id.example.com/realms/acme`）：先讀 `https://id.example.com/realms/acme/.well-known/openid-configuration`，回 404 才讀 RFC 8414 的位置 `https://id.example.com/.well-known/oauth-authorization-server/realms/acme`。
+
+   只有 404 才換位置。先讀的位置回別的錯誤時，登入直接失敗，訊息會指出那個位置。
 2. 接受 `http://127.0.0.1:<任意埠>/callback` 的回呼。用戶端每次用作業系統給的隨機埠。
 3. 把 `clientId` 登記成不帶密鑰的公開用戶端，並支援 PKCE（S256）。
 

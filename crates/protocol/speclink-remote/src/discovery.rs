@@ -79,7 +79,9 @@ impl Discovery {
     }
 }
 
-/// `GET {origin}/api/speclink/v1/auth-methods`, without a credential.
+/// `GET {origin}/api/speclink/v1/auth-methods`, without a credential. `origin`
+/// is the Server's root ([`crate::auth::server_root`]): under a path prefix it
+/// carries the prefix.
 pub fn discover(origin: &str) -> Result<Discovery, RemoteError> {
     let url = format!("{}/api/speclink/v1/auth-methods", origin.trim_end_matches('/'));
     match crate::device::get_json::<AuthMethodsResponse>(&url, None) {

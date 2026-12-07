@@ -1,6 +1,6 @@
 //! Credential storage and the resolution ladder.
 //!
-//! PATs live in a YAML map (`<url origin> → <token>`) in the user-level config
+//! PATs live in a YAML map (`<server root> → <token>`) in the user-level config
 //! directory — never inside the repo. The device flow's refresh credential and
 //! the cached access token live in the OS keyring, shared with the desktop app
 //! so one login on a machine covers both.
@@ -11,6 +11,7 @@
 //! exactly as it did before the keyring layers existed.
 
 use crate::credentials::{CredentialKind, CredentialStore};
+use speclink_host::http::API_ROOT;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -29,22 +30,41 @@ pub fn speclink_config_dir() -> PathBuf {
     speclink_host::context::global_config_dir()
 }
 
-/// The origin (`scheme://host[:port]`) of a connection URL — credentials are
-/// keyed by origin so one login covers every project on the same server.
+/// The server root of a connection URL — the address every request to that
+/// Server starts with, and the key its credentials are filed under, so one
+/// login covers every project on the same Server.
 ///
-/// The key is [`normalize_origin`]'s, the same one the desktop app files its
+/// The key is [`server_root`]'s, the same one the desktop app files its
 /// keyring entries under. A URL it rejects keeps its trimmed text as the key:
-/// a request to such a URL fails on its own, with a clearer message.
-pub fn origin_of(url: &str) -> String {
-    normalize_origin(url).unwrap_or_else(|_| url.trim().trim_end_matches('/').to_string())
+/// a request to such a URL fails on its own, with a clearer message. The key
+/// is never cut down to the host: that one belongs to another Server.
+pub fn server_root_of(url: &str) -> String {
+    server_root(url).unwrap_or_else(|_| url.trim().trim_end_matches('/').to_string())
 }
 
-/// Normalize a server address to an origin: `scheme://authority` with scheme
-/// and host lowercased, path, query and fragment dropped. Only http and https
-/// are accepted. Every keyring and credentials-file key goes through this, so
-/// `https://Team.Example.com/x` and `https://team.example.com` are one login.
-pub fn normalize_origin(base_url: &str) -> Result<String, String> {
-    let (scheme, authority, _) = split_url(base_url.trim())
+/// The server root of an address: the scheme, the host and the path that comes
+/// before the API (`/api/speclink/v1`, ended by a `/` or by the end of the
+/// address). A path without the API belongs to the root whole. Scheme and host
+/// are lowercased; the path and the port keep their text; trailing slashes go.
+/// Only http and https are accepted. A query, a fragment, and a path the HTTP
+/// client would rewrite (`..` and the like) are refused.
+///
+/// A Server behind a proxy that strips a path prefix is reached at
+/// `https://host/prefix`, and one at the domain root has its origin as its
+/// root. Every keyring and credentials-file key goes through this, so
+/// `https://Team.Example.com/api/speclink/v1/projects/x` and
+/// `https://team.example.com` are one login, and `https://team.example.com/a`
+/// is another.
+pub fn server_root(address: &str) -> Result<String, String> {
+    split_server_root(address).map(|(root, _)| root)
+}
+
+/// [`server_root`], and what the address says after the root: its text from
+/// the API path on (`/api/speclink/v1/projects/…`), or nothing when the
+/// address has no API path. The desktop app reads the project of a connection
+/// URL from it, so the project is cut at the same place as the root.
+pub fn split_server_root(address: &str) -> Result<(String, &str), String> {
+    let (scheme, authority, rest) = split_url(address.trim())
         .ok_or_else(|| "伺服器位址需以 http:// 或 https:// 開頭".to_string())?;
     let scheme = scheme.to_ascii_lowercase();
     if scheme != "http" && scheme != "https" {
@@ -53,7 +73,40 @@ pub fn normalize_origin(base_url: &str) -> Result<String, String> {
     if authority.is_empty() {
         return Err("伺服器位址缺少主機名".to_string());
     }
-    Ok(format!("{scheme}://{}", authority.to_ascii_lowercase()))
+    if rest.contains(['?', '#']) {
+        return Err("伺服器位址不能帶查詢或片段（? 或 #）".to_string());
+    }
+    if is_rewritten_before_it_is_sent(rest) {
+        return Err("伺服器位址的路徑不能含 . 或 .. 區段、反斜線或控制字元".to_string());
+    }
+    let api = rest
+        .match_indices(API_ROOT)
+        .find(|(at, _)| matches!(rest.as_bytes().get(at + API_ROOT.len()), None | Some(b'/')))
+        .map_or(rest.len(), |(at, _)| at);
+    let (prefix, after) = rest.split_at(api);
+    Ok((format!("{scheme}://{}{}", authority.to_ascii_lowercase(), prefix.trim_end_matches('/')), after))
+}
+
+/// Whether the HTTP client changes `path` before it sends it: it resolves a
+/// `.` or `..` segment (written out, or with `%2e` for a dot), reads a
+/// backslash as a `/`, and drops tabs and line breaks. Such a path can leave
+/// the root it starts under, so the request would carry the root's credential
+/// to another Server on the same host.
+fn is_rewritten_before_it_is_sent(path: &str) -> bool {
+    path.contains(|c: char| c == '\\' || c.is_control())
+        || path
+            .split('/')
+            .any(|segment| matches!(segment.to_ascii_lowercase().replace("%2e", ".").as_str(), "." | ".."))
+}
+
+/// Whether `text`, joined as it is after `…/projects/`, reaches the Server as
+/// that one path segment. The desktop app decodes the project of a connection
+/// URL and joins it into its request URLs, so the decoded text must not be
+/// something the HTTP client rewrites, hold a `/`, cut the path short (`?`,
+/// `#`), or still hold a `%` — a `%` left after one decoding is decoded again
+/// on the way, and `%2e%2e` becomes `..`.
+pub fn is_single_path_segment(text: &str) -> bool {
+    !text.is_empty() && !is_rewritten_before_it_is_sent(text) && !text.contains(['/', '?', '#', '%'])
 }
 
 /// Split `scheme://authority[rest]` at its two seams: the authority ends at the
@@ -64,12 +117,13 @@ pub(crate) fn split_url(url: &str) -> Option<(&str, &str, &str)> {
     Some((scheme, authority, rest))
 }
 
-/// Whether a credentials-file key names `origin`. Keys written before origins
+/// Whether a credentials-file key names `origin`. Keys written before keys
 /// were normalized keep the case the user typed, so a key also matches by its
 /// normalized form — an entry saved for `https://Team.Example.com` stays
-/// readable, and removable, as `https://team.example.com`.
+/// readable, and removable, as `https://team.example.com`. A key with another
+/// path is another Server's.
 fn names_origin(key: &str, origin: &str) -> bool {
-    key == origin || normalize_origin(key).is_ok_and(|normalized| normalized == origin)
+    key == origin || server_root(key).is_ok_and(|normalized| normalized == origin)
 }
 
 fn read_map(path: &Path) -> BTreeMap<String, String> {
@@ -354,7 +408,163 @@ pub fn resolve_credential(
 
 #[cfg(test)]
 mod tests {
-    use super::CredentialSource;
+    use super::{is_single_path_segment, server_root, server_root_of, split_server_root, CredentialSource};
+
+    /// What follows the root is the address's own text from the API path on,
+    /// or nothing when the address has no API path.
+    #[test]
+    fn the_rest_after_the_server_root_starts_at_the_api_path() {
+        for (url, root, rest) in [
+            (
+                "https://Host.Example.com/team/api/speclink/v1/projects/acme",
+                "https://host.example.com/team",
+                "/api/speclink/v1/projects/acme",
+            ),
+            (
+                "https://host.example.com/team//api/speclink/v1/projects/a%20b/x",
+                "https://host.example.com/team",
+                "/api/speclink/v1/projects/a%20b/x",
+            ),
+            ("https://host.example.com/team/", "https://host.example.com/team", ""),
+            ("https://team.example.com/api/speclink/v1", "https://team.example.com", "/api/speclink/v1"),
+        ] {
+            assert_eq!(split_server_root(url), Ok((root.to_string(), rest)), "{url}");
+        }
+        assert!(split_server_root("https://host.example.com/team?x=1").is_err());
+    }
+
+    /// spec client-protocol「伺服器根由連線網址得出」, Example「伺服器根的計算」:
+    /// one assertion per row, with the row's values.
+    #[test]
+    fn the_server_root_of_each_row_of_the_spec_table() {
+        for (url, root) in [
+            ("https://Host.Example.com/team/api/speclink/v1/projects/acme", Some("https://host.example.com/team")),
+            ("https://host.example.com/team/", Some("https://host.example.com/team")),
+            ("https://host.example.com/Team", Some("https://host.example.com/Team")),
+            ("https://host.example.com/team/api/speclink/v1", Some("https://host.example.com/team")),
+            ("https://team.example.com/api/speclink/v1/projects/demo", Some("https://team.example.com")),
+            ("http://localhost:8080", Some("http://localhost:8080")),
+            ("https://host.example.com/team?x=1", None),
+            ("https://host.example.com/team#top", None),
+            ("ftp://host.example.com/team", None),
+            ("https://host.example.com/team/api/speclink/v1/projects/../../../../../other", None),
+        ] {
+            assert_eq!(server_root(url).ok().as_deref(), root, "{url}");
+        }
+    }
+
+    /// A Server at the domain root keeps the key it had when the key was the
+    /// origin: host case, trailing slashes and the port come out as before, so
+    /// no stored credential changes its name.
+    #[test]
+    fn a_server_at_the_domain_root_keeps_its_origin_as_the_server_root() {
+        for (url, origin) in [
+            ("https://team.example.com", "https://team.example.com"),
+            ("https://team.example.com/", "https://team.example.com"),
+            ("HTTPS://Team.Example.COM:8443/api/speclink/v1/projects/Foo", "https://team.example.com:8443"),
+            ("  http://localhost:8080/  ", "http://localhost:8080"),
+            ("https://Team.Example.com/api/speclink/v1", "https://team.example.com"),
+            ("https://team.example.com/api/speclink/v1/", "https://team.example.com"),
+            ("http://127.0.0.1:8787/api/speclink/v1/projects/demo", "http://127.0.0.1:8787"),
+        ] {
+            assert_eq!(server_root(url).as_deref(), Ok(origin), "{url}");
+            assert_eq!(server_root_of(url), origin, "{url}");
+        }
+    }
+
+    /// The marker is a whole path segment sequence: it ends at a `/` or at the
+    /// end of the URL. The first one that does is where the root stops.
+    #[test]
+    fn the_marker_is_cut_at_its_first_whole_occurrence() {
+        for (url, root) in [
+            ("https://h.example.com/api/speclink/v1beta/x", "https://h.example.com/api/speclink/v1beta/x"),
+            ("https://h.example.com/a/api/speclink/v1/projects/api/speclink/v1", "https://h.example.com/a"),
+            ("https://h.example.com/api/speclink/v1x/api/speclink/v1/projects/p", "https://h.example.com/api/speclink/v1x"),
+            ("https://h.example.com/team//", "https://h.example.com/team"),
+            ("https://h.example.com//api/speclink/v1/projects/p", "https://h.example.com"),
+        ] {
+            assert_eq!(server_root(url).as_deref(), Ok(root), "{url}");
+        }
+    }
+
+    #[test]
+    fn an_address_without_a_server_root_says_why() {
+        for (url, message) in [
+            ("team.example.com", "伺服器位址需以 http:// 或 https:// 開頭"),
+            ("ftp://files.example.com", "不支援的協定「ftp」：僅接受 http 或 https"),
+            ("https:///path-only", "伺服器位址缺少主機名"),
+            ("https://", "伺服器位址缺少主機名"),
+            ("https://host.example.com/team?x=1", "伺服器位址不能帶查詢或片段（? 或 #）"),
+            ("https://host.example.com#top", "伺服器位址不能帶查詢或片段（? 或 #）"),
+            ("https://host.example.com/team/api/speclink/v1/projects/acme?x=1", "伺服器位址不能帶查詢或片段（? 或 #）"),
+        ] {
+            assert_eq!(server_root(url), Err(message.to_string()), "{url}");
+        }
+    }
+
+    /// The HTTP client rewrites these paths before it sends them, so the
+    /// request would land outside the root the credential belongs to: a URL
+    /// in a cloned repository must not climb from `/team` to another Server
+    /// on the same host with the login of `/team`.
+    #[test]
+    fn a_path_the_http_client_would_rewrite_has_no_server_root() {
+        for url in [
+            "https://host.example.com/team/api/speclink/v1/projects/../../../../../other",
+            "https://host.example.com/team/api/speclink/v1/projects/%2e%2e/%2E%2e/x",
+            "https://host.example.com/team/api/speclink/v1/projects/.%2E/x",
+            "https://host.example.com/team/api/speclink/v1/projects/..\\..\\x",
+            "https://host.example.com/team/./api/speclink/v1",
+            "https://host.example.com/team/%2e/x",
+            "https://host.example.com/team/..",
+            "https://host.example.com/team/.\t./x",
+            "https://host.example.com/te\nam",
+        ] {
+            assert_eq!(
+                server_root(url),
+                Err("伺服器位址的路徑不能含 . 或 .. 區段、反斜線或控制字元".to_string()),
+                "{url:?}"
+            );
+            assert_eq!(server_root_of(url), url, "the key is the URL itself, never the root it climbs from");
+        }
+        // Dots inside a name, and an encoded slash, are sent as they are.
+        for (url, root) in [
+            ("https://host.example.com/team.v2/api/speclink/v1", "https://host.example.com/team.v2"),
+            ("https://host.example.com/..team/x..", "https://host.example.com/..team/x.."),
+            ("https://host.example.com/a%2F..%2Fb", "https://host.example.com/a%2F..%2Fb"),
+        ] {
+            assert_eq!(server_root(url).as_deref(), Ok(root), "{url}");
+        }
+    }
+
+    /// The control characters are one set for an address and for a project
+    /// code: every `char::is_control`, also the ones past ASCII.
+    #[test]
+    fn a_path_with_a_control_character_past_ascii_has_no_server_root() {
+        assert_eq!(
+            server_root("https://host.example.com/te\u{85}am"),
+            Err("伺服器位址的路徑不能含 . 或 .. 區段、反斜線或控制字元".to_string())
+        );
+    }
+
+    /// 規格 workspace-chooser 的範例表「專案代號的判定」, its「解碼後」column: a
+    /// decoded project code that can be joined into a request path as it is.
+    #[test]
+    fn a_single_path_segment_is_text_that_reaches_the_server_as_it_is() {
+        for text in ["acme", "café"] {
+            assert!(is_single_path_segment(text), "{text:?}");
+        }
+        for text in ["../../other", "%2e%2e", "50%", "acme?x", "acme#x", "a\\b", "a\nb", ".", "..", ""] {
+            assert!(!is_single_path_segment(text), "{text:?}");
+        }
+    }
+
+    /// A URL with no server root keeps its trimmed text as the key. It is
+    /// never cut down to the host: that key belongs to another Server.
+    #[test]
+    fn a_url_without_a_server_root_keeps_its_trimmed_text_as_the_key() {
+        assert_eq!(server_root_of("  not a url/ "), "not a url");
+        assert_eq!(server_root_of("https://host.example.com/team?x=1"), "https://host.example.com/team?x=1");
+    }
 
     /// spec remote-auth「auth status 的憑證來源說明與多個 repo 的專案」: a keyring
     /// entry does not record which login made it, so the text names none.
