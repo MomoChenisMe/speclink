@@ -262,7 +262,7 @@ Speclink 不做帳號、登入、權限與資料庫連線：這些都是宿主�
 ## <a id="status"></a>目前狀態
 
 - **可用**：本機專案的 CLI 與桌面 app、Agent 技能（Claude、Codex、GitHub Copilot、pi 與 Cursor）、品質關卡、執行順序、手冊與溯源、Node SDK 與宿主套件（`@speclink/engine`）、三個儲存接口的範例（SQLite、PostgreSQL、檔案系統）、示範用 server 與後台、遠端專案的 CLI、安裝通路、示範用 server 的營運（部署、備份還原）。
-- **部分可用**：桌面 app 的遠端專案、Claude Code 外掛、Herdr mod。
+- **部分可用**：桌面 app 的遠端專案（看板、認領、勾任務與封存都能用；釋放認領要用 CLI，勾任務不會記下動到的檔案，背景分頁不會發現存取被拒）、Claude Code 外掛、Herdr mod。
 - **規劃中**：MCP、SSO、runtime plugin、多節點部署。
 
 每一項的證據、限制與查核日期見[專案能力狀態](docs/product-status.zh-TW.md)。這一版刻意延後或不做的項目列在它的[已知缺口](docs/product-status.zh-TW.md#known-gaps)。還沒做的方向見[專案路線圖](docs/roadmap.zh-TW.md)。

@@ -262,7 +262,7 @@ On the first start, the server prints a one-time `/setup` link. A normal restart
 ## <a id="status"></a>Project status
 
 - **Available**: the CLI and the desktop app for local projects, agent skills (Claude, Codex, GitHub Copilot, pi, and Cursor), quality stations, execution order, manual and trace, the Node SDK and the host kit (`@speclink/engine`), three store port examples (SQLite, PostgreSQL, file system), the demonstration server and its admin console, the CLI for remote projects, install channels, operations of the demonstration server (deployment, backup, and restore).
-- **Partial**: Remote projects in the desktop app, the Claude Code plugin, the Herdr mod.
+- **Partial**: Remote projects in the desktop app (the board, claims, task checks, and archive work; to release a claim, use the CLI; a checked task does not record the touched files; a background tab does not find a denied access), the Claude Code plugin, the Herdr mod.
 - **Planned**: MCP, SSO, runtime plugins, multi-node deployment.
 
 For the evidence, limits, and check date of each item, see [Product status](docs/product-status.md). Its [known gaps](docs/product-status.md#known-gaps) list the items that this version delays or does not do. For the work that is not done yet, see the [Roadmap](docs/roadmap.md).
