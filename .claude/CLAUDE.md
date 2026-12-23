@@ -2,8 +2,9 @@
 
 ## 專案慣例
 
-- **Commit 用 `conventional-commit` 技能**：description 與 body 寫繁體中文。例：`feat(auth): 新增 GitHub OAuth 登入`、`fix(collab): 修正 Y.js 同步衝突`。
+- **Commit 訊息用 Conventional Commits 格式**（`<type>(<scope>): <description>`）：description 與 body 寫繁體中文。例：`feat(auth): 新增 GitHub OAuth 登入`、`fix(collab): 修正 Y.js 同步衝突`。
 - **查資料順序**：專案內既有規格與程式碼（搭配對應 Skills）→ 目前已接上的文件類 MCP → 最後才網路搜尋。不要憑印象猜 API 簽名。
+- **介面元件以專案現有的為準**：`packages/ui` 是複製進來再改過的 shadcn/ui 元件，沒有 `components.json`。用 `shadcn` 技能時，先找 `packages/ui` 既有的元件（提示框用 `callout.tsx`、空狀態用 `EmptyState.tsx`）；技能點名但專案沒有的元件（例如 `Alert`、`Empty`）不適用，也不要為此新增。
 
 ## 程式碼取捨
 
