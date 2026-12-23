@@ -4,12 +4,12 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
   "zh-TW": {
     "column.label": "專案與 agent",
     "column.noAgents": "沒有執行中的 agent",
+    "column.reading": "讀取中…",
     "column.missing": "找不到資料夾",
     "column.menu": "{name} 的選單",
     "column.revealInFinder": "在 Finder 打開",
     "column.openFolder": "打開資料夾",
     "column.remove": "移出清單",
-    "column.actionFailed": "沒有完成",
 
     "agent.claude": "Claude Code",
     "agent.codex": "Codex",
@@ -61,7 +61,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "main.readFailed": "讀不到畫面",
 
     "notice.projectsReset": "專案清單讀不出來，已經從空的清單開始",
-    "notice.projectsResetDesc": "清單檔案的內容無法解讀。原本的內容保留在 {path}",
+    "notice.projectsResetDesc": "清單檔案讀不到，或內容無法解讀。原本的內容保留在 {path}",
 
     "hc.notInstalled": "這台電腦還沒安裝 hc",
     "hc.notInstalledDesc": "Speclink Herd 透過 hc 找到執行中的 agent。在終端機執行這一行來安裝，裝好後這裡會自己接上：",
@@ -80,7 +80,11 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "error.notFolder": "找不到這個資料夾",
     "error.notOffered": "只能加入選到的資料夾，或列出來的專案",
     "error.terminalGone": "這個終端機已經結束",
+    "error.projectsUnreadable": "專案清單的檔案讀不出來，這次沒有更動它",
     "error.hcMissing": "找不到 hc",
+    "error.hcNoSocket": "不知道要連到哪一個 hc",
+    "error.hcDisconnected": "hc 中斷了連線",
+    "error.hcMessageTooLong": "hc 的訊息過大",
     "error.unsupportedPlatform": "這個平台還不支援",
   },
 };

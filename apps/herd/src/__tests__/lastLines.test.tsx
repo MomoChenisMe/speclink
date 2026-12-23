@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { Row } from "../herdState";
 import { herdState, openApp, project, row } from "./openApp";
 
 const listed = (rows = [row()]) => herdState({ projects: [project("acme-web", rows)] });
@@ -101,6 +102,18 @@ describe("主區顯示選到的 agent 畫面", () => {
     await select("t17p");
     await app.send(herdState({ projects: [project("acme-api")] }));
     expect(screen.getByRole("heading", { name: "從左欄選一個 agent" })).toBeTruthy();
+  });
+
+  it("移出裡層的專案後，終端機改列在外層底下：仍選著它，結束時照樣說明", async () => {
+    const outer = (rows: Row[]) => project("acme", rows);
+    const app = openApp(herdState({ projects: [outer([]), project("acme/apps/web", [row()])] }), {
+      read_last_lines: () => "hi",
+    });
+    await select("t17p");
+    await app.send(herdState({ projects: [outer([row()])] }));
+    expect(screen.getByRole("button", { name: / t17p / }).getAttribute("aria-current")).toBe("page");
+    await app.send(herdState({ projects: [outer([])] }));
+    expect(screen.getByRole("heading", { name: "t17p 已經結束" })).toBeTruthy();
   });
 
   it("讀不到畫面時說出原因", async () => {

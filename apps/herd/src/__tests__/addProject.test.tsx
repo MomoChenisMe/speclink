@@ -73,12 +73,34 @@ describe("加入專案", () => {
     expect((await within(dialog).findByRole("alert")).textContent).toBe("這個專案已經加入了/work/acme-web");
   });
 
+  it("還沒讀完各專案的檔案：不說沒有找到其他專案", async () => {
+    openApp(herdState({ reading: true }));
+    const dialog = await openDialog();
+    expect(within(dialog).getByText("讀取中…")).toBeTruthy();
+    expect(within(dialog).queryByText("沒有找到其他專案")).toBeNull();
+  });
+
   it("沒有找到專案：只提供選資料夾", async () => {
     const app = openApp(herdState());
     const dialog = await openDialog();
     expect(within(dialog).getByText("沒有找到其他專案")).toBeTruthy();
     expect(within(dialog).queryByRole("checkbox")).toBeNull();
     expect(within(dialog).queryByRole("button", { name: "加入" })).toBeNull();
+    await app.expectAccessible();
+  });
+
+  it("勾選好幾個、中間一個失敗：其他的照樣加入，只列出沒加入的那一個", async () => {
+    const more = [...found, { path: "/work/globex-web", name: "globex-web", terminals: 1 }];
+    const app = openApp(herdState({ found: more }), {
+      add_project: ({ path }) =>
+        path === "/work/docs-site" ? Promise.reject("error.notOffered") : { outcome: "added", path },
+    });
+    const dialog = await openDialog();
+    for (const box of within(dialog).getAllByRole("checkbox")) await userEvent.click(box);
+    await userEvent.click(within(dialog).getByRole("button", { name: "加入" }));
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).toBe("沒有加入/work/docs-site只能加入選到的資料夾，或列出來的專案");
+    expect(app.calls("add_project").map(({ path }) => path)).toEqual(more.map(({ path }) => path));
     await app.expectAccessible();
   });
 

@@ -185,13 +185,13 @@ export function NameChip({ name, onClick }: { name: string; onClick?: () => void
   );
 }
 
-/** 指令籤：等寬指令原文＋複製鈕。結論的「下一步」與未轉出提示框共用。 */
-export function CommandChip({ command }: { command: string }) {
+/** 指令籤：等寬指令原文＋複製鈕。`copyLabel` 是複製鈕的名稱，未給時為「複製指令」。 */
+export function CommandChip({ command, copyLabel }: { command: string; copyLabel?: string }) {
   const { t } = useI18n();
   return (
     <span data-command-chip className={`${NAME_CHIP_CLS} gap-1`}>
       {command}
-      <CopyButton value={command} label={t("conclusion.copyCommand")} className="h-5 w-5" />
+      <CopyButton value={command} label={copyLabel ?? t("conclusion.copyCommand")} className="h-5 w-5" />
     </span>
   );
 }

@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+speclink-core = { path = "../../../crates/engine/speclink-core" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 

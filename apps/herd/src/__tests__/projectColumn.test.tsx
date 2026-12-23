@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { toast } from "sonner";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { Row } from "../herdState";
 import { herdState, onMac, openApp, project, row } from "./openApp";
@@ -36,6 +37,14 @@ describe("左欄依專案列出 agent 與終端機", () => {
     expect(within(await group("docs-site")).getByText("沒有執行中的 agent")).toBeTruthy();
   });
 
+  it("還沒讀完專案的檔案：先列出專案，寫出讀取中", async () => {
+    const app = openApp(herdState({ projects: [project("docs-site")], reading: true }));
+    const docs = within(await group("docs-site"));
+    expect(docs.getByText("讀取中…")).toBeTruthy();
+    expect(docs.queryByText("沒有執行中的 agent")).toBeNull();
+    await app.expectAccessible();
+  });
+
   it("還沒加入任何專案：主區說明要先加入，並有按鈕", async () => {
     const app = openApp(herdState());
     const main = await screen.findByRole("main");
@@ -57,7 +66,7 @@ describe("每一列顯示編號、狀態與正在做的事", () => {
     [{ state: "blocked", waiting: "question" }, "在問你問題", "text-status-warning"],
     [{ state: "blocked", waiting: "auth" }, "在等你登入", "text-status-warning"],
     [{ state: "blocked" }, "在等你回答", "text-status-warning"],
-    [{ state: "working" }, "工作中", "text-primary"],
+    [{ state: "working" }, "工作中", "text-status-progress"],
     [{ state: "done", seen: false }, "做完了", "text-status-success"],
     [{ state: "done", seen: true }, "做完了", "text-muted-foreground"],
     [{ state: "error" }, "出錯了", "text-destructive"],
@@ -115,6 +124,11 @@ describe("正在做的事優先取 Speclink 的標籤", () => {
 });
 
 describe("專案選單", () => {
+  // 提示存在套件自己的全域狀態裡，不清掉會帶到下一條測試。
+  afterEach(() => {
+    act(() => void toast.dismiss());
+  });
+
   const openMenu = async (name: string) => {
     await userEvent.click(within(await group(name)).getByRole("button", { name: `${name} 的選單` }));
     return screen.findByRole("menu");
@@ -157,7 +171,8 @@ describe("專案選單", () => {
       remove_project: () => Promise.reject("Permission denied (os error 13)"),
     });
     await userEvent.click(within(await openMenu("acme-web")).getByRole("menuitem", { name: "移出清單" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("Permission denied (os error 13)");
+    expect(await screen.findByText("Permission denied (os error 13)")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "關閉通知" })).toBeTruthy();
   });
 });
 
@@ -175,7 +190,9 @@ it("還沒收到第一份狀態時不顯示任何說明；收到事件後不被�
   await waitFor(() => expect(late.calls("herd_state")).toHaveLength(1));
   expect(screen.queryByRole("heading")).toBeNull();
   await late.send(herdState({ projects: [project("acme-web")] }));
-  answer(herdState());
-  await Promise.resolve();
-  expect(await group("acme-web")).toBeTruthy();
+  await act(async () => {
+    answer(herdState());
+    await new Promise((done) => setTimeout(done));
+  });
+  expect(screen.getByRole("region", { name: "acme-web" })).toBeTruthy();
 });

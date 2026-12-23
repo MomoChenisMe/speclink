@@ -8,7 +8,7 @@
 
 ### Requirement: 使用者可見文案面的範圍與詞彙約束
 
-「使用者可見文案面」SHALL 涵蓋下列檔案集合:兩個前端 app 的 i18n 訊息檔(`apps/desktop/src/i18n/messages.ts`、`apps/server-web/src/i18n/messages.ts`)、共用看板元件的 i18n 訊息檔(`packages/ui/src/i18n.tsx`)、`crates/engine/speclink-core/assets/skills/` 底下全部 `.md` 技能資產、`docs/` 底下全部 `.md`、以及 `README.md`（英文）與 `README.zh-TW.md`（繁中）。
+「使用者可見文案面」SHALL 涵蓋下列檔案集合:三個前端 app 的 i18n 訊息檔(`apps/desktop/src/i18n/messages.ts`、`apps/server-web/src/i18n/messages.ts`、`apps/herd/src/i18n/messages.ts`)、共用看板元件的 i18n 訊息檔(`packages/ui/src/i18n.tsx`)、`crates/engine/speclink-core/assets/skills/` 底下全部 `.md` 技能資產、`docs/` 底下全部 `.md`、以及 `README.md`（英文）與 `README.zh-TW.md`（繁中）。
 
 此面內的繁體中文文案 SHALL NOT 出現 `speclink/LANGUAGE.md` 各詞條 `avoid` 欄列出的詞。約束標的 SHALL 限於中日韓文字構成的詞彙字串;ASCII 識別符(型別名、函式名、變數名、CSS 類名、i18n 訊息鍵名)SHALL NOT 因此受限,亦 SHALL NOT 因本約束而更名。
 
@@ -56,10 +56,15 @@
 - **WHEN** 詞彙守門測試組成使用者可見文案面的檔案清單
 - **THEN** 清單含 `README.md` 與 `README.zh-TW.md`，不含已不存在的 `README.en.md`；`README.zh-TW.md` 的繁中散文出現 avoid 詞時測試失敗並點名該檔
 
+#### Scenario: Speclink Herd 的繁中文案受約束
+
+- **WHEN** 於 `apps/herd/src/i18n/messages.ts` 的繁中文案植入「抽屜」後執行詞彙守門測試
+- **THEN** 測試失敗，訊息含該檔案路徑、行號與命中的詞
+
 
 <!-- @trace
-source: spec-dir-path-rewrite
-updated: 2026-10-25T21:44:20+08:00
+source: add-herd-app-shell
+updated: 2026-12-23T20:41:56+08:00
 -->
 
 ---

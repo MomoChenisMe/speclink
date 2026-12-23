@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CircleCheck, FolderPlus, MousePointerClick } from "lucide-react";
-import { Button, Callout, EmptyState, useI18n } from "@speclink/ui";
+import { Button, Callout, EmptyState, Toaster, useI18n } from "@speclink/ui";
+import { toast } from "sonner";
 
 import { AgentIcon } from "./agentIcons";
 import { AddProjectDialog } from "./components/AddProjectDialog";
@@ -8,7 +9,7 @@ import { ConnectionNotice } from "./components/ConnectionNotice";
 import { LastLines } from "./components/LastLines";
 import { ProjectColumn } from "./components/ProjectColumn";
 import { doingText } from "./components/TerminalRow";
-import { useHerdState } from "./herdState";
+import { useHerdState, type Row } from "./herdState";
 
 /** 選到的終端機；`ended` 是它已經從清單消失。 */
 interface Selection {
@@ -22,22 +23,24 @@ export function App() {
   const state = useHerdState();
   const [selection, setSelection] = useState<Selection | null>(null);
   const [adding, setAdding] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
   if (!state) return null;
 
-  const { connection, projects, found, notice } = state;
+  const { connection, projects, found, notice, reading } = state;
   const connected = connection.state === "connected";
   const selected = selection?.ended ? null : selection;
-  const row = projects.flatMap((project) => project.rows).find((item) => item.address === selected?.address);
+  const isSelected = (item: Row) => item.address === selected?.address;
+  const owner = projects.find((project) => project.rows.some(isSelected));
+  const row = owner?.rows.find(isSelected);
   // 斷線時清單是空的，不代表終端機結束；整個專案被移出清單時也不是。
   if (selected && connected && !row) {
     const listed = projects.some((project) => project.path === selected.project);
     setSelection(listed ? { ...selected, ended: true } : null);
   }
+  // 移出裡層的專案，或 agent 換了資料夾之後，它改列在另一個專案底下。
+  if (selected && owner && owner.path !== selected.project) setSelection({ ...selected, project: owner.path });
 
   const act = (action: Promise<void>) => {
-    setFailure(null);
-    action.catch((reason) => setFailure(String(reason)));
+    action.catch((reason) => toast.error(t(String(reason))));
   };
 
   const content = () => {
@@ -83,6 +86,7 @@ export function App() {
       <ProjectColumn
         projects={projects}
         connected={connected}
+        reading={reading}
         selected={row?.address ?? null}
         onSelect={(project, address) => setSelection({ project: project.path, address, ended: false })}
         onAdd={() => setAdding(true)}
@@ -106,14 +110,10 @@ export function App() {
             {t("notice.projectsResetDesc").replace("{path}", notice.backup)}
           </Callout>
         )}
-        {failure && (
-          <Callout role="alert" tone="caution" title={t("column.actionFailed")} className="mx-4 mt-0">
-            {t(failure)}
-          </Callout>
-        )}
         <div className="flex min-h-0 flex-1 flex-col">{content()}</div>
       </main>
-      {adding && <AddProjectDialog found={found} onClose={() => setAdding(false)} />}
+      {adding && <AddProjectDialog found={found} reading={reading} onClose={() => setAdding(false)} />}
+      <Toaster />
     </div>
   );
 }

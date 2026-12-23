@@ -74,6 +74,14 @@ describe("SectionHeader", () => {
     expect(count).not.toContain("text-muted-foreground");
   });
 
+  it("給了完整內容時標籤會截短，標記接在後面、不跟著截短", () => {
+    render(<SectionHeader label="acme-web" title="/work/acme-web" note={<span>找不到資料夾</span>} />);
+    const label = screen.getByTitle("/work/acme-web");
+    expect(label.textContent).toBe("acme-web");
+    expect(classes(label)).toContain("truncate");
+    expect(label.nextElementSibling!.textContent).toBe("找不到資料夾");
+  });
+
   it("action 渲染在列尾", () => {
     render(<SectionHeader label="規格" action={<button>全部</button>} />);
     const row = screen.getByText("規格").closest("div") as HTMLElement;

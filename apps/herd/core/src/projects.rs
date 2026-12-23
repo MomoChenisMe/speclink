@@ -3,10 +3,11 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use speclink_core::util::write_file;
 
 use crate::hc::Terminal;
 use crate::rows::{self, Row};
@@ -62,7 +63,7 @@ struct Entry {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Notice {
-    /// 清單檔讀不懂，以空清單開始；原本的內容在 `backup`。
+    /// 清單檔讀不出來，以空清單開始；原本的內容在 `backup`。
     ProjectsReset { backup: PathBuf },
 }
 
@@ -76,34 +77,39 @@ pub struct ProjectList {
 impl ProjectList {
     /// 讀出保存的清單。內容讀不懂時改名成 `projects.json.bak`，以空清單開始。
     pub fn open(file: PathBuf) -> (Self, Option<Notice>) {
-        let saved = match fs::read(&file) {
-            Ok(content) => serde_json::from_slice::<Saved>(&content).ok().filter(|saved| saved.version == VERSION),
-            Err(error) if error.kind() == ErrorKind::NotFound => Some(Saved { version: VERSION, projects: Vec::new() }),
-            Err(_) => None,
+        let error = match load(&file) {
+            Ok(paths) => return (ProjectList { file, paths }, None),
+            Err(error) => error.kind(),
         };
-        if let Some(saved) = saved {
-            return (ProjectList { file, paths: saved.projects.into_iter().map(|entry| entry.path).collect() }, None);
-        }
-        let backup = beside(&file, ".bak");
-        // 改不了名時原檔還在原處：這個資料夾也寫不進去，不會被之後的保存蓋掉。
-        let backup = if fs::rename(&file, &backup).is_ok() { backup } else { file.clone() };
-        (ProjectList { file, paths: Vec::new() }, Some(Notice::ProjectsReset { backup }))
+        let notice = (error != ErrorKind::NotFound).then(|| {
+            let backup = beside(&file, ".bak");
+            // 讀不到不等於壞掉，檔案留在原處；留著的原檔由 `current` 擋住，不會被之後的保存蓋掉。
+            let moved = error == ErrorKind::InvalidData && fs::rename(&file, &backup).is_ok();
+            Notice::ProjectsReset { backup: if moved { backup } else { file.clone() } }
+        });
+        (ProjectList { file, paths: Vec::new() }, notice)
     }
 
     /// 移出清單。只改清單，不碰專案的檔案。
     pub fn remove(&mut self, path: &Path) -> Result<(), String> {
-        self.save(self.paths.iter().filter(|listed| *listed != path).cloned().collect())
+        let mut paths = self.current()?;
+        paths.retain(|listed| listed != path);
+        self.save(paths)
     }
 
-    /// 先寫暫存檔再改名：中途失敗時，舊檔與記憶體裡的清單都不變。
+    /// 改清單之前重讀檔案：開發版與安裝版共用它，另一邊可能剛改過。讀不出來時不往下做，免得蓋掉原本的內容。
+    fn current(&self) -> Result<Vec<PathBuf>, String> {
+        match load(&self.file) {
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(self.paths.clone()),
+            loaded => loaded.map_err(|_| "error.projectsUnreadable".to_string()),
+        }
+    }
+
+    /// 寫入失敗時，記憶體裡的清單不變。
     fn save(&mut self, paths: Vec<PathBuf>) -> Result<(), String> {
         let projects = paths.iter().map(|path| Entry { path: path.clone() }).collect();
-        let content = serde_json::to_vec_pretty(&Saved { version: VERSION, projects }).map_err(|e| e.to_string())?;
-        let draft = beside(&self.file, ".tmp");
-        fs::create_dir_all(self.file.parent().unwrap_or(Path::new("")))
-            .and_then(|()| fs::write(&draft, content))
-            .and_then(|()| fs::rename(&draft, &self.file))
-            .map_err(|error| error.to_string())?;
+        let content = serde_json::to_string_pretty(&Saved { version: VERSION, projects }).map_err(|e| e.to_string())?;
+        write_file(&self.file, &content).map_err(|error| error.to_string())?;
         self.paths = paths;
         Ok(())
     }
@@ -122,27 +128,63 @@ impl ProjectList {
             Some(repo) if !place.folder.is_dir() => repo,
             _ => place.folder,
         };
-        if self.paths.iter().any(|listed| real(listed) == path) {
+        let mut paths = self.current()?;
+        if paths.iter().any(|listed| real(listed) == path) {
+            self.paths = paths;
             return Ok(Added { outcome: AddOutcome::AlreadyListed, path });
         }
-        self.save([self.paths.as_slice(), &[path.clone()]].concat())?;
+        paths.push(path.clone());
+        self.save(paths)?;
         Ok(Added { outcome: AddOutcome::Added, path })
     }
 }
 
+/// 清單檔現在的內容。讀得到但看不懂時，錯誤的種類是 `InvalidData`。
+fn load(file: &Path) -> io::Result<Vec<PathBuf>> {
+    let saved: Option<Saved> = serde_json::from_slice(&fs::read(file)?).ok();
+    let saved = saved.filter(|saved| saved.version == VERSION).ok_or(ErrorKind::InvalidData)?;
+    Ok(saved.projects.into_iter().map(|entry| entry.path).collect())
+}
+
+/// 還沒讀任何檔案時的各個專案：只有路徑與名稱。
+pub fn unread(listed: &[PathBuf]) -> Vec<Project> {
+    let project = |path: &PathBuf| Project {
+        path: path.clone(),
+        name: name_among(listed, path),
+        missing: false,
+        rows: Vec::new(),
+    };
+    listed.iter().map(project).collect()
+}
+
+/// 拿掉已經不在清單上的專案，不讀檔。它的終端機歸到清單上包住它的專案，取路徑最長的；沒有時才跟著拿掉。
+pub fn keep_listed(projects: Vec<Project>, listed: &[PathBuf]) -> Vec<Project> {
+    let (mut kept, removed): (Vec<_>, Vec<_>) =
+        projects.into_iter().partition(|project| listed.contains(&project.path));
+    for inner in removed {
+        let around = kept.iter_mut().filter(|project| inner.path.starts_with(&project.path));
+        if let Some(outer) = around.max_by_key(|project| project.path.components().count()) {
+            outer.rows.extend(inner.rows);
+            rows::sort(&mut outer.rows);
+        }
+    }
+    kept
+}
+
+/// 左欄的各個專案，以及還可以加入的專案。會讀每個資料夾的檔案，呼叫時不要鎖著狀態。
+pub fn arrange(listed: &[PathBuf], terminals: &[Terminal], home: Option<&Path>) -> (Vec<Project>, Vec<Found>) {
+    let located = located(terminals);
+    (assign(listed, &located), found(listed, &located, home))
+}
+
 /// 把終端機分到清單上的各個專案。
-pub fn assign(listed: &[PathBuf], terminals: &[Terminal]) -> Vec<Project> {
+fn assign(listed: &[PathBuf], located: &[(&Terminal, Place)]) -> Vec<Project> {
     let roots: Vec<PathBuf> = listed.iter().map(|path| real(path)).collect();
-    let mut projects: Vec<Project> = listed
-        .iter()
-        .map(|path| Project {
-            path: path.clone(),
-            name: name_among(listed, path),
-            missing: !path.is_dir(),
-            rows: Vec::new(),
-        })
-        .collect();
-    for (terminal, place) in located(terminals) {
+    let mut projects = unread(listed);
+    for project in &mut projects {
+        project.missing = !project.path.is_dir();
+    }
+    for (terminal, place) in located {
         // 以完整的路徑片段比較；好幾個都包含時取最長的。
         let owner = (0..roots.len())
             .filter(|&index| place.folder.starts_with(&roots[index]))
@@ -158,12 +200,12 @@ pub fn assign(listed: &[PathBuf], terminals: &[Terminal]) -> Vec<Project> {
 }
 
 /// 有終端機在裡面、還沒加入清單的 git 專案，不含家目錄本身。
-pub fn found(listed: &[PathBuf], terminals: &[Terminal], home: Option<&Path>) -> Vec<Found> {
+fn found(listed: &[PathBuf], located: &[(&Terminal, Place)], home: Option<&Path>) -> Vec<Found> {
     let skipped: Vec<PathBuf> = listed.iter().map(PathBuf::as_path).chain(home).map(real).collect();
     let mut counts: BTreeMap<PathBuf, usize> = BTreeMap::new();
-    for (_, place) in located(terminals) {
-        if let Some(repo) = place.repo.filter(|repo| !skipped.contains(repo)) {
-            *counts.entry(repo).or_default() += 1;
+    for (_, place) in located {
+        if let Some(repo) = place.repo.as_ref().filter(|repo| !skipped.contains(repo)) {
+            *counts.entry(repo.clone()).or_default() += 1;
         }
     }
     counts.into_iter().map(|(path, terminals)| Found { name: folder_name(&path), path, terminals }).collect()
@@ -238,6 +280,7 @@ fn folder_name(path: &Path) -> String {
     path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
 }
 
+/// 左欄顯示的名稱。留在這裡組好：只有兩個資料夾名稱與括號，沒有要翻譯的字。
 fn name_among(listed: &[PathBuf], path: &Path) -> String {
     let name = folder_name(path);
     let shared = listed.iter().filter(|other| folder_name(other) == name).count() > 1;

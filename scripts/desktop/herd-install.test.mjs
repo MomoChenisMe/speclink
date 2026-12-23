@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { installHerd } from './herd-install.mjs';
 
 /// 跑一次，回傳做了哪些事、印了什麼，以及失敗的原因。
-function attempt(argv, { platform = 'darwin', running = [], identities = '' } = {}) {
+function attempt(argv, { platform = 'darwin', running = [], lookup = () => '' } = {}) {
   const did = [];
   const printed = [];
   let error = null;
@@ -16,7 +16,7 @@ function attempt(argv, { platform = 'darwin', running = [], identities = '' } = 
       platform,
       env: {},
       run: (command, args, options) => did.push({ line: [command, ...args].join(' '), env: options?.env }),
-      lookup: () => identities,
+      lookup,
       isRunning: () => checks.shift() ?? false,
       replaceApp: (from, to) => did.push({ line: `replace ${to}`, from }),
       log: (line) => printed.push(line),
@@ -86,7 +86,7 @@ test('只建置時不管 app 有沒有在執行', () => {
 
 test('有簽章身分時交給 tauri；沒有時改用 ad-hoc 並說明', () => {
   const identity = 'Developer ID Application: Acme (ABCDE12345)';
-  const signed = attempt([], { identities: `1) 0123 "${identity}"` });
+  const signed = attempt([], { lookup: () => `1) 0123 "${identity}"` });
   assert.equal(signed.did.at(-1).env.APPLE_SIGNING_IDENTITY, identity);
   assert.doesNotMatch(signed.printed, /ad-hoc/);
 
@@ -94,4 +94,14 @@ test('有簽章身分時交給 tauri；沒有時改用 ad-hoc 並說明', () => 
   assert.equal(adHoc.did.at(-1).env.APPLE_SIGNING_IDENTITY, '-');
   assert.match(adHoc.printed, /ad-hoc/);
   assert.equal(adHoc.error, null);
+});
+
+test('查不到鑰匙圈時照樣建置，並說出原因', () => {
+  const { printed, error } = attempt([], {
+    lookup: () => {
+      throw new Error('security 以非零結束（1）');
+    },
+  });
+  assert.equal(error, null);
+  assert.match(printed, /ad-hoc.*security 以非零結束（1）/);
 });

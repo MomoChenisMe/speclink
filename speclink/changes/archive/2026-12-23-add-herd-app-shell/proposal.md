@@ -42,6 +42,7 @@
     - apps/herd/tsconfig.json
     - apps/herd/src/main.tsx
     - apps/herd/src/index.css
+    - apps/herd/src/vite-env.d.ts
     - apps/herd/src/App.tsx
     - apps/herd/src/herdState.ts
     - apps/herd/src/agentIcons.tsx
@@ -51,16 +52,23 @@
     - apps/herd/src/components/ConnectionNotice.tsx
     - apps/herd/src/components/LastLines.tsx
     - apps/herd/src/i18n/messages.ts
+    - apps/herd/src/__tests__/openApp.tsx
     - apps/herd/src/__tests__/projectColumn.test.tsx
     - apps/herd/src/__tests__/addProject.test.tsx
     - apps/herd/src/__tests__/connectionNotice.test.tsx
     - apps/herd/src/__tests__/lastLines.test.tsx
     - apps/herd/core/Cargo.toml
     - apps/herd/core/src/lib.rs
+    - apps/herd/core/src/tests.rs
     - apps/herd/core/src/hc.rs
+    - apps/herd/core/src/hc/tests.rs
     - apps/herd/core/src/link.rs
+    - apps/herd/core/src/link/tests.rs
+    - apps/herd/core/src/link/fake_core.rs
     - apps/herd/core/src/projects.rs
+    - apps/herd/core/src/projects/tests.rs
     - apps/herd/core/src/rows.rs
+    - apps/herd/core/src/rows/tests.rs
     - apps/herd/src-tauri/Cargo.toml
     - apps/herd/src-tauri/build.rs
     - apps/herd/src-tauri/tauri.conf.json
@@ -70,22 +78,33 @@
     - apps/herd/src-tauri/src/main.rs
     - scripts/desktop/herd-install.mjs
     - scripts/desktop/herd-install.test.mjs
+    - packages/ui/src/platform.ts
+    - packages/ui/src/__tests__/platform.test.ts
   - Modified:
     - Cargo.toml
     - Cargo.lock
     - package.json
     - package-lock.json
     - .dockerignore
+    - .gitignore
     - .github/workflows/ci.yml
+    - scripts/desktop/desktop-install.mjs
+    - scripts/desktop/desktop-install.test.mjs
     - scripts/release/delivery-gate.test.mjs
     - scripts/docs/vocabulary-guard.test.mjs
     - packages/ui/src/__tests__/uiSingleSource.test.ts
     - packages/ui/src/__tests__/cursorRule.test.ts
     - packages/ui/src/components/NavItem.tsx
     - packages/ui/src/__tests__/navItem.test.tsx
+    - packages/ui/src/components/SectionHeader.tsx
+    - packages/ui/src/__tests__/emptyState.test.tsx
+    - packages/ui/src/components/DocParts.tsx
+    - packages/ui/src/index.ts
+    - apps/desktop/src/platform.ts
+    - apps/desktop/src/__tests__/platform.test.ts
     - CONTRIBUTING.md
     - docs/development.md
     - docs/development.zh-TW.md
     - speclink/LANGUAGE.md
   - Removed: 無
-- Affected crates and apps: 新增 `speclink-herd-core`、`speclink-herd` 與前端 workspace `@speclink/herd`；`packages/ui` 改守門測試，`NavItem` 視需要多一種變體，既有外觀不變
+- Affected crates and apps: 新增 `speclink-herd-core`、`speclink-herd` 與前端 workspace `@speclink/herd`；`speclink-herd-core` 依賴 `speclink-core`（只用存檔的函式）；`packages/ui` 改守門測試，`NavItem`、`SectionHeader` 與 `CommandChip` 多選填的變體或屬性，既有外觀不變；`apps/desktop` 的平台判斷搬到 `packages/ui`，行為不變

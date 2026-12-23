@@ -18,6 +18,7 @@ struct Shared {
     running: bool,
     another_generation: bool,
     methods: Vec<&'static str>,
+    refused: Vec<&'static str>,
     terminals: Value,
     screen: String,
     calls: Vec<(String, Value)>,
@@ -40,6 +41,7 @@ impl FakeCore {
             running: false,
             another_generation: false,
             methods: vec!["hello", "terminal.list", "events.subscribe", "terminal.read"],
+            refused: Vec::new(),
             terminals: json!([]),
             screen: String::new(),
             calls: Vec::new(),
@@ -90,6 +92,11 @@ impl FakeCore {
         self.shared.lock().unwrap().methods.retain(|m| *m != name);
     }
 
+    /// `hello` 照樣說有這個方法，呼叫時卻回錯誤。
+    pub fn refuse(&self, method: &'static str) {
+        self.shared.lock().unwrap().refused.push(method);
+    }
+
     pub fn set_terminals(&self, terminals: Value) {
         self.shared.lock().unwrap().terminals = terminals;
     }
@@ -134,7 +141,12 @@ fn serve(stream: UnixStream, shared: Arc<Mutex<Shared>>) {
                 "code": -32000, "message": "protocol generation 1 not supported",
                 "data": { "kind": "unsupported_generation", "hint": "this core speaks generation 2" },
             })),
+            refused if state.refused.contains(&refused) => {
+                Err(json!({ "code": -32000, "message": "not now", "data": { "kind": "unavailable" } }))
+            }
             "hello" => Ok(json!({ "generation": 1, "version": "0.1.23", "methods": state.methods, "features": [] })),
+            // 字串代表整個回應都不是預期的樣子。
+            "terminal.list" if state.terminals.is_string() => Ok(state.terminals.clone()),
             "terminal.list" => Ok(json!({ "terminals": state.terminals, "machines": [], "hidden_finished": 0 })),
             "events.subscribe" => {
                 state.subscribers.push(stream.try_clone().unwrap());

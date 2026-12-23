@@ -90,6 +90,13 @@ test('守門詞取自 LANGUAGE.md 的 avoid 欄，含本次收斂的兩個舊詞
   assert.ok(TERMS.includes('品質站'), '「品質關卡」詞條的 avoid 未被解析出來');
 });
 
+// 同一條需求的範例「約束標的判定」第一列。
+test('面內的繁中文案含「品質站」會被點名', () => {
+  const planted = '    "ticket.unsupported": "此工作區不支援品質站工單處置",';
+  const hits = scanText('apps/desktop/src/i18n/messages.ts', planted, TERMS);
+  assert.ok(hits.includes('apps/desktop/src/i18n/messages.ts:1 「品質站」'), hits.join('\n'));
+});
+
 // spec ui-copy-vocabulary「手動任務與待手動以 LANGUAGE.md 詞條承載」＋「使用者可見
 // 文案面的範圍與詞彙約束」：面含共用看板元件的 i18n 檔、守門詞含「待手測」——
 // 兩者少一個，待手動的防漂回就整個失效，所以各釘一條。

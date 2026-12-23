@@ -9,7 +9,13 @@
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { capture, chooseSigningIdentity, isRunning, replaceApp, run } from './desktop-install.mjs';
+import {
+  chooseSigningIdentity,
+  findCodesigningIdentities,
+  isRunning,
+  replaceApp,
+  run,
+} from './desktop-install.mjs';
 
 const RELEASE = path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), 'target/release');
 const APP = '/Applications/Speclink Herd.app';
@@ -32,8 +38,8 @@ export function installHerd(argv, { platform, env, run, lookup, isRunning, repla
 
   let buildEnv = env;
   if (platform === 'darwin') {
-    const { identity } = chooseSigningIdentity({ env, platform, lookup });
-    log(identity ? `簽章身分：${identity}` : '找不到簽章憑證，這次以 ad-hoc 簽章建置');
+    const { identity, note } = chooseSigningIdentity({ env, platform, lookup });
+    log(identity ? `簽章身分：${identity}` : note);
     buildEnv = { ...env, APPLE_SIGNING_IDENTITY: identity ?? '-' };
   }
   run('npm', ['run', 'build', '-w', 'apps/herd'], { env });
@@ -61,7 +67,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       platform: process.platform,
       env: process.env,
       run,
-      lookup: () => capture('security', ['find-identity', '-v', '-p', 'codesigning']),
+      lookup: findCodesigningIdentities,
       isRunning: () => isRunning(APP, EXECUTABLE),
       replaceApp,
       log: console.log,

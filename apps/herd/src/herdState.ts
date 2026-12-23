@@ -42,6 +42,7 @@ export interface HerdState {
   projects: Project[];
   found: Found[];
   notice: { kind: "projectsReset"; backup: string } | null;
+  reading: boolean;
 }
 
 export interface Added {

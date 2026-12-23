@@ -4,7 +4,17 @@
 // 實際建置、安裝與 security／codesign 的呼叫為手動驗證。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,7 +24,9 @@ import {
   developerIdIdentity,
   engineVersionOf,
   missingSigningEnv,
+  needsShell,
   preflight,
+  replaceApp,
   signatureProblem,
   sourceAssetVersion,
 } from './desktop-install.mjs';
@@ -123,7 +135,7 @@ test('developerIdIdentity：0 valid identities found 與空字串回傳 null', (
   assert.equal(developerIdIdentity(''), null);
 });
 
-const AD_HOC_NOTE = '找不到 Developer ID Application 憑證，這次以 ad-hoc 簽章建置；重裝後鑰匙圈會重新詢問';
+const AD_HOC_NOTE = '找不到 Developer ID Application 憑證，這次以 ad-hoc 簽章建置';
 
 /// 記錄是否被呼叫的假 lookup。
 function fakeLookup(result) {
@@ -226,4 +238,68 @@ test('signatureProblem：沒有 TeamIdentifier 行時不通過', () => {
   const problem = signatureProblem(output);
   assert.notEqual(problem, null);
   assert.ok(problem.includes('code object is not signed at all'), problem);
+});
+
+test('needsShell：只有 Windows 的 npm 要經過 shell', () => {
+  assert.equal(needsShell('npm', 'win32'), true);
+  assert.equal(needsShell('node', 'win32'), false);
+  assert.equal(needsShell('npm', 'darwin'), false);
+});
+
+// 覆蓋安裝只在 macOS 用；以暫存資料夾裡的假 app 走一遍真的拷貝與改名。
+const onUnix = { skip: process.platform === 'win32' };
+
+/// 一份舊版與一份新版的假 app，內容各是一個 `version` 檔。
+function fakeApps(t) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'replace-app-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const [bundle, app] = [path.join(dir, 'built.app'), path.join(dir, 'Acme.app')];
+  for (const [folder, version] of [[bundle, 'new'], [app, 'old']]) {
+    mkdirSync(folder);
+    writeFileSync(path.join(folder, 'version'), version);
+  }
+  return { dir, bundle, app, installed: () => readFileSync(path.join(app, 'version'), 'utf8') };
+}
+
+test('replaceApp：換成新版，不留暫存的資料夾', onUnix, (t) => {
+  const { dir, bundle, app, installed } = fakeApps(t);
+  replaceApp(bundle, app);
+  assert.equal(installed(), 'new');
+  assert.deepEqual(readdirSync(dir).sort(), ['Acme.app', 'built.app']);
+});
+
+test('replaceApp：第一次安裝，原本沒有 app', onUnix, (t) => {
+  const { bundle, app, installed } = fakeApps(t);
+  rmSync(app, { recursive: true });
+  replaceApp(bundle, app);
+  assert.equal(installed(), 'new');
+});
+
+test('replaceApp：任何一次改名失敗，舊版都還在，錯誤說出新版的位置', onUnix, (t) => {
+  for (const failing of ['.old', '.new']) {
+    const { bundle, app, installed } = fakeApps(t);
+    const rename = (from, to) => {
+      if (`${from}|${to}`.includes(`${app}${failing}`) && !from.endsWith('.old')) throw new Error('EACCES');
+      renameSync(from, to);
+    };
+    assert.throws(() => replaceApp(bundle, app, { rename }), (error) => {
+      assert.match(error.message, /EACCES/);
+      assert.ok(error.message.includes(`${app}.new`), error.message);
+      return true;
+    });
+    assert.equal(installed(), 'old', failing);
+    assert.equal(readFileSync(path.join(`${app}.new`, 'version'), 'utf8'), 'new');
+  }
+});
+
+test('replaceApp：舊版刪不掉時仍算裝好，只說它留在哪裡', onUnix, (t) => {
+  const { bundle, app, installed } = fakeApps(t);
+  const warn = t.mock.method(console, 'warn', () => {});
+  const remove = (target, options) => {
+    if (target.endsWith('.old') && existsSync(target)) throw new Error('EACCES');
+    rmSync(target, options);
+  };
+  replaceApp(bundle, app, { remove });
+  assert.equal(installed(), 'new');
+  assert.match(warn.mock.calls[0].arguments[0], /Acme\.app\.old/);
 });

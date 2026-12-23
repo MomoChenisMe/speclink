@@ -68,6 +68,21 @@ async fn pick_folder(window: WebviewWindow, herd: State<'_, Herd>) -> Result<Opt
     .await
 }
 
+/// 全螢幕時直接隱藏，會留下一片黑的桌面空間：先離開全螢幕，等動畫（約 0.6 秒）跑完再隱藏。
+#[cfg(target_os = "macos")]
+fn hide(window: &tauri::Window) {
+    if !window.is_fullscreen().unwrap_or(false) {
+        let _ = window.hide();
+        return;
+    }
+    let _ = window.set_fullscreen(false);
+    let window = window.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        let _ = window.hide();
+    });
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -94,7 +109,7 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             if let tauri::WindowEvent::CloseRequested { api, .. } = _event {
                 api.prevent_close();
-                let _ = _window.hide();
+                hide(_window);
             }
         })
         .build(tauri::generate_context!())
@@ -102,6 +117,7 @@ pub fn run() {
         .run(|_app, _event| {
             #[cfg(target_os = "macos")]
             if let (tauri::RunEvent::Reopen { .. }, Some(window)) = (_event, _app.get_webview_window("main")) {
+                let _ = window.unminimize();
                 let _ = window.show();
                 let _ = window.set_focus();
             }

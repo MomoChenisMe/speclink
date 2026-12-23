@@ -9,7 +9,7 @@ function stateLabel({ state, waiting, seen }: Row): StatusPillLabel | null {
     case "blocked":
       return { key: waiting ? `state.waiting.${waiting}` : "state.waiting", tone: "warning" };
     case "working":
-      return { key: "state.working", tone: "primary" };
+      return { key: "state.working", tone: "progress" };
     case "done":
       return { key: "state.done", tone: seen ? "neutral" : "success" };
     case "error":

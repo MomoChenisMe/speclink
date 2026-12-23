@@ -37,7 +37,7 @@ export function project(name: string, rows: Row[] = [], extra: Partial<Project> 
 }
 
 export function herdState(extra: Partial<HerdState> = {}): HerdState {
-  return { connection: { state: "connected", version: "0.1.23" }, projects: [], found: [], notice: null, ...extra };
+  return { connection: { state: "connected", version: "0.1.23" }, projects: [], found: [], notice: null, reading: false, ...extra };
 }
 
 export function openApp(initial: HerdState, commands: Record<string, (args: Args) => unknown> = {}) {
@@ -50,7 +50,7 @@ export function openApp(initial: HerdState, commands: Record<string, (args: Args
     },
     { shouldMockEvents: true },
   );
-  const view = render(
+  render(
     <I18nProvider locale="zh-TW" messages={APP_MESSAGES}>
       <App />
     </I18nProvider>,
@@ -60,7 +60,6 @@ export function openApp(initial: HerdState, commands: Record<string, (args: Args
     send: (state: HerdState) => act(() => emit("herd-state", state)),
     /** 某個 command 每一次被呼叫的參數。 */
     calls: (command: string) => calls.filter((call) => call.command === command).map((call) => call.args),
-    unmount: view.unmount,
     expectAccessible: async () => expect(await axe(document.body)).toHaveNoViolations(),
   };
 }

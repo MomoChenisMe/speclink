@@ -30,6 +30,8 @@ export {
   type ThemePreference,
 } from "./theme";
 
+export { detectPlatform, type Platform } from "./platform";
+
 // shadcn/ui 設計系統原語（跨桌面/web 共用）
 export { cn } from "./lib/utils";
 export { Toaster } from "./components/ui/sonner";
@@ -294,6 +296,7 @@ export { splitDiscussionSections, type DiscussionSections } from "./discussionMo
 export { CopyButton, type CopyButtonProps } from "./components/CopyButton";
 export { EmptyState, type EmptyStateProps } from "./components/EmptyState";
 export { SectionHeader, type SectionHeaderProps } from "./components/SectionHeader";
+export { CommandChip } from "./components/DocParts";
 export { BrandMark, Wordmark } from "./components/Brand";
 export { NavItem, type NavItemProps } from "./components/NavItem";
 export { ListRow, type ListRowProps } from "./components/ListRow";

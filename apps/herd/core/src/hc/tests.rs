@@ -69,7 +69,8 @@ mod over_a_socket {
         let socket = dir.path().join("s");
         let _listener = UnixListener::bind(&socket).unwrap();
         let mut conn = Conn::open(&socket, Duration::from_millis(50)).unwrap();
-        assert!(matches!(conn.call("terminal.list", serde_json::json!({})), Err(CallError::Broken(_))));
+        let failed = conn.call("terminal.list", serde_json::json!({}));
+        assert!(matches!(failed, Err(CallError::Broken(_))), "{failed:?}");
     }
 
     #[test]
@@ -84,7 +85,21 @@ mod over_a_socket {
             while stream.write_all(&chunk).is_ok() {}
         });
         let failed = Conn::open(&socket, WAIT).unwrap().call("terminal.list", serde_json::json!({}));
+        let Err(CallError::Unreadable(reason)) = failed else { panic!("{failed:?}") };
+        assert_eq!(reason, "error.hcMessageTooLong");
+    }
+
+    #[test]
+    fn a_core_that_hangs_up_is_reported_with_a_message_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("s");
+        let listener = UnixListener::bind(&socket).unwrap();
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            BufReader::new(stream).read_line(&mut String::new()).unwrap();
+        });
+        let failed = Conn::open(&socket, WAIT).unwrap().call("terminal.list", serde_json::json!({}));
         let Err(CallError::Broken(reason)) = failed else { panic!("{failed:?}") };
-        assert!(reason.contains("過大"), "{reason}");
+        assert_eq!(reason, "error.hcDisconnected");
     }
 }

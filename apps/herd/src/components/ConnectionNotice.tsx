@@ -1,21 +1,12 @@
 import { useState } from "react";
 import { Download, MonitorX, Power, RefreshCw } from "lucide-react";
-import { Button, Callout, CopyButton, EmptyState, useI18n } from "@speclink/ui";
+import { Button, Callout, CommandChip, EmptyState, useI18n } from "@speclink/ui";
 
 import { herd, type Connection } from "../herdState";
 
 /** herdr-core 官方說明的安裝指令。 */
 const INSTALL_COMMAND = "curl -fsSL https://releases.herdr.dev/core/install.sh | sh";
 const UPDATE_COMMAND = "hc update";
-
-function Command({ command, copyLabel }: { command: string; copyLabel: string }) {
-  return (
-    <div className="flex items-center gap-3 rounded-lg border border-border bg-muted py-2 pl-3 pr-2">
-      <code className="font-mono text-xs">{command}</code>
-      <CopyButton size="sm" value={command} label={copyLabel} />
-    </div>
-  );
-}
 
 function StartButton() {
   const { t } = useI18n();
@@ -58,7 +49,7 @@ export function ConnectionNotice({ connection }: { connection: Connection }) {
           icon={Download}
           title={t("hc.notInstalled")}
           description={t("hc.notInstalledDesc")}
-          action={<Command command={INSTALL_COMMAND} copyLabel={t("hc.copyInstall")} />}
+          action={<CommandChip command={INSTALL_COMMAND} copyLabel={t("hc.copyInstall")} />}
           className="h-full"
         />
       );
@@ -79,7 +70,7 @@ export function ConnectionNotice({ connection }: { connection: Connection }) {
           icon={RefreshCw}
           title={t("hc.incompatible")}
           description={`${version ?? ""}${t("hc.incompatibleDesc")}`}
-          action={<Command command={UPDATE_COMMAND} copyLabel={t("hc.copyUpdate")} />}
+          action={<CommandChip command={UPDATE_COMMAND} copyLabel={t("hc.copyUpdate")} />}
           className="h-full"
         />
       );

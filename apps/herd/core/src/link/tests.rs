@@ -10,6 +10,13 @@ fn hc_is_looked_up_on_path_then_in_the_places_a_finder_launch_cannot_see() {
     assert_eq!(hc_dirs(Some(&path), Some(Path::new("/home/dev"))), expected);
 }
 
+/// 規格寫明的時限靠這幾個值；其他測試都用縮短的。
+#[test]
+fn the_app_waits_as_long_as_the_specs_say() {
+    let Timing { retry, merge, refresh, call, silence } = Timing::default();
+    assert_eq!([retry, merge, refresh, call, silence].map(|wait| wait.as_millis()), [2_000, 200, 10_000, 10_000, 40_000]);
+}
+
 #[cfg(not(unix))]
 #[test]
 fn windows_reports_an_unsupported_platform() {
@@ -22,6 +29,7 @@ fn windows_reports_an_unsupported_platform() {
 mod with_a_core {
     use std::os::unix::fs::PermissionsExt;
     use std::sync::mpsc::{channel, Receiver};
+    use std::sync::{Mutex, MutexGuard};
     use std::time::Instant;
 
     use serde_json::json;
@@ -79,6 +87,13 @@ mod with_a_core {
 
     fn addresses(terminals: &[Terminal]) -> Vec<&str> {
         terminals.iter().map(|t| t.address.as_str()).collect()
+    }
+
+    /// 會執行假 hc 的測試一次只跑一條。Linux 不能執行還有人開著寫入的檔案，而一條測試正在寫腳本時，
+    /// 另一條開的子程序會短暫繼承那個寫入代號。
+    fn one_at_a_time() -> MutexGuard<'static, ()> {
+        static RUNNING: Mutex<()> = Mutex::new(());
+        RUNNING.lock().unwrap_or_else(|failed| failed.into_inner())
     }
 
     /// 在暫存資料夾放一支假的 hc：把參數寫進記錄檔，再做 `body` 的事。
@@ -214,21 +229,66 @@ mod with_a_core {
     }
 
     #[test]
-    fn starting_the_core_runs_hc_server_start() {
+    fn a_list_the_app_cannot_use_is_incompatible_and_names_the_version() {
+        let numbered = json!([{ "address": 7 }]);
+        let cases: [(&str, fn(&FakeCore, serde_json::Value)); 3] = [
+            ("一筆終端機的欄位換了型別", |core, numbered| core.set_terminals(numbered)),
+            ("整個回應換了樣子", |core, _| core.set_terminals(json!("nothing"))),
+            ("被核心拒絕", |core, _| core.refuse("terminal.list")),
+        ];
+        for (what, prepare) in cases {
+            let core = FakeCore::start();
+            prepare(&core, numbered.clone());
+            let (connection, terminals) = follow(target(&core)).recv_timeout(Duration::from_secs(5)).expect(what);
+            let expected = Connection { state: ConnectionState::Incompatible, version: Some("0.1.23".into()) };
+            assert_eq!((connection, terminals.len()), (expected, 0), "{what}");
+        }
+    }
+
+    #[test]
+    fn a_core_that_refuses_the_subscription_is_incompatible() {
+        let core = FakeCore::start();
+        core.refuse("events.subscribe");
+        let (connection, _) = follow(target(&core)).recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(connection, Connection { state: ConnectionState::Incompatible, version: Some("0.1.23".into()) });
+    }
+
+    #[test]
+    fn a_list_that_becomes_unreadable_does_not_leave_the_old_one_on_screen() {
+        let core = FakeCore::start();
+        core.set_terminals(json!([terminal("t1")]));
+        let rx = follow(target(&core));
+        wait_for(&rx, |_, terminals| terminals.len() == 1);
+        core.set_terminals(json!([{ "address": 7 }]));
+        core.notify("event", "status");
+        let (_, terminals) = wait_for(&rx, |c, _| c.state == ConnectionState::Incompatible);
+        assert!(terminals.is_empty());
+    }
+
+    /// `hc server start` 會把 app 自己的環境交給核心，從 Finder 打開時 PATH 裡沒有 claude；
+    /// 一般的指令叫醒核心時，hc 會改用使用者的登入環境。
+    #[test]
+    fn starting_the_core_uses_a_command_that_takes_the_login_environment() {
+        let _alone = one_at_a_time();
         let core = FakeCore::stopped();
         let (bin, log) = fake_hc(&core, "");
         start_core(&Target { hc_dirs: vec![bin], ..target(&core) }).unwrap();
-        assert_eq!(std::fs::read_to_string(log).unwrap(), "server start\n");
+        assert_eq!(std::fs::read_to_string(log).unwrap(), "ls\n");
     }
 
     #[test]
     fn a_failed_start_returns_the_first_line_hc_wrote() {
+        let _alone = one_at_a_time();
         let core = FakeCore::stopped();
         let json_line = r#"echo '{"error":{"kind":"unavailable","message":"cannot start core: no space left"}}' >&2; exit 5"#;
         for (body, expected) in [
             ("echo 'cannot start core' >&2; echo 'second line' >&2; exit 1", "cannot start core"),
             // 輸出不是終端機時，hc 把錯誤寫成一行 JSON：取出裡面的訊息。
             (json_line, "cannot start core: no space left"),
+            ("echo >&2; echo '  ' >&2; echo 'cannot start core' >&2; exit 1", "cannot start core"),
+            // 什麼都沒寫時至少說出是怎麼結束的。
+            ("exit 3", "exit status: 3"),
+            ("kill -9 $$", "signal: 9 (SIGKILL)"),
         ] {
             let (bin, _) = fake_hc(&core, body);
             assert_eq!(start_core(&Target { hc_dirs: vec![bin], ..target(&core) }), Err(expected.to_string()));

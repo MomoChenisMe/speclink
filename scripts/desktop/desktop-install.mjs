@@ -72,8 +72,12 @@ export function developerIdIdentity(findIdentityOutput) {
   return findIdentityOutput.match(/"(Developer ID Application:[^"]+)"/)?.[1] ?? null;
 }
 
-const AD_HOC_NOTE =
-  '找不到 Developer ID Application 憑證，這次以 ad-hoc 簽章建置；重裝後鑰匙圈會重新詢問';
+const AD_HOC_NOTE = '找不到 Developer ID Application 憑證，這次以 ad-hoc 簽章建置';
+
+/// 列出鑰匙圈裡可以簽章的憑證；兩支安裝腳本的 `lookup` 都用它。
+export function findCodesigningIdentities() {
+  return capture('security', ['find-identity', '-v', '-p', 'codesigning']);
+}
 
 /// 這次建置的程式碼簽章身分：環境變數優先，其次鑰匙圈的 Developer ID，都沒有就
 /// ad-hoc。查找失敗不停止——ad-hoc 就是改動前的行為，版號斷言照常把關。
@@ -115,12 +119,18 @@ function checkSpawn(result, command, args) {
   }
 }
 
+/// Windows 的 npm 是 npm.cmd，不經過 shell 會找不到。引數都是寫死的，沒有跳脫的問題。
+export function needsShell(command, platform) {
+  return platform === 'win32' && command === 'npm';
+}
+
 export function run(command, args, options = {}) {
-  const result = spawnSync(command, args, { cwd: ROOT, stdio: 'inherit', ...options });
+  const shell = needsShell(command, process.platform);
+  const result = spawnSync(command, args, { cwd: ROOT, stdio: 'inherit', shell, ...options });
   checkSpawn(result, command, args);
 }
 
-export function capture(command, args) {
+function capture(command, args) {
   const result = spawnSync(command, args, { cwd: ROOT, encoding: 'utf8' });
   checkSpawn(result, command, args);
   return result.stdout ?? '';
@@ -143,19 +153,28 @@ export function isRunning(app, executable) {
   return pg.status === 0;
 }
 
-/// 覆蓋安裝：先整份拷到暫存路徑，cp 失敗時既有的 app 原封不動；成功後
-/// 才刪舊換新，把「app 消失」的視窗縮到 rm＋rename 兩步。
-export function replaceApp(bundle, app) {
-  const staging = `${app}.new`;
-  rmSync(staging, { recursive: true, force: true });
+/// 覆蓋安裝：先整份拷到暫存路徑，再以兩次改名換上新版，最後才刪舊版。中途失敗時
+/// 舊版還在原處，錯誤會說新版放在哪裡。`rename` 與 `remove` 由測試換掉。
+export function replaceApp(bundle, app, { rename = renameSync, remove = rmSync } = {}) {
+  const [staging, old] = [`${app}.new`, `${app}.old`];
+  for (const leftover of [staging, old]) remove(leftover, { recursive: true, force: true });
   run('cp', ['-R', bundle, staging]);
-  rmSync(app, { recursive: true, force: true });
+  const hadOld = existsSync(app);
   try {
-    renameSync(staging, app);
+    if (hadOld) rename(app, old);
+    try {
+      rename(staging, app);
+    } catch (error) {
+      if (hadOld) rename(old, app);
+      throw error;
+    }
   } catch (error) {
-    throw new Error(
-      `舊版已移除但改名失敗（${error.message}）——新版完整保留在 ${staging}，手動改名為 ${app} 即可完成安裝`,
-    );
+    throw new Error(`沒有換成新版（${error.message}）——新版完整保留在 ${staging}，手動改名為 ${app} 即可完成安裝`);
+  }
+  try {
+    remove(old, { recursive: true, force: true });
+  } catch (error) {
+    console.warn(`已換成新版，但舊版刪不掉（${error.message}），留在 ${old}`);
   }
 }
 
@@ -177,10 +196,10 @@ function main(argv) {
   const { identity, note } = chooseSigningIdentity({
     env: process.env,
     platform: process.platform,
-    lookup: () => capture('security', ['find-identity', '-v', '-p', 'codesigning']),
+    lookup: findCodesigningIdentities,
   });
   if (identity) console.log(`簽章身分：${identity}`);
-  else if (note) console.log(note);
+  else if (note) console.log(`${note}；重裝後鑰匙圈會重新詢問`);
 
   // (2) sidecar 永遠重建：src-tauri/binaries/ 殘留的舊 CLI 會被 externalBin 靜默
   // 打包，那正是 2026-08-05 裝進 v1.11 引擎的路徑。

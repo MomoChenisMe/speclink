@@ -60,6 +60,14 @@ fn terminal(address: &str, folder: &Path) -> Terminal {
     serde_json::from_value(json!({ "address": address, "cwd": folder, "created_ms": 1 })).unwrap()
 }
 
+fn assign(listed: &[PathBuf], terminals: &[Terminal]) -> Vec<Project> {
+    arrange(listed, terminals, None).0
+}
+
+fn found(listed: &[PathBuf], terminals: &[Terminal], home: Option<&Path>) -> Vec<Found> {
+    arrange(listed, terminals, home).1
+}
+
 /// 這個工作資料夾歸到清單上的哪一個專案。
 fn owner(listed: &[PathBuf], folder: &Path) -> Option<PathBuf> {
     assign(listed, &[terminal("t1", folder)]).into_iter().find(|p| !p.rows.is_empty()).map(|p| p.path)
@@ -258,18 +266,68 @@ fn an_unreadable_list_is_kept_as_a_backup() {
 }
 
 #[test]
+fn an_unreadable_list_that_cannot_be_moved_is_never_overwritten() {
+    let work = Work::new();
+    let web = work.repo("acme-web");
+    work.folder("settings/projects.json.bak/占住備份的位置");
+    fs::write(work.list_file(), "{ not json").unwrap();
+    let (mut list, notice) = ProjectList::open(work.list_file());
+    assert_eq!(notice, Some(Notice::ProjectsReset { backup: work.list_file() }));
+    assert_eq!(list.add(&web), Err("error.projectsUnreadable".to_string()));
+    assert_eq!(list.remove(&web), Err("error.projectsUnreadable".to_string()));
+    assert!(list.paths().is_empty());
+    assert_eq!(fs::read_to_string(work.list_file()).unwrap(), "{ not json");
+}
+
+/// 讀不到不等於內容壞掉：檔案留在原處，讀得到之後照原本的清單繼續。
+#[cfg(unix)]
+#[test]
+fn a_list_that_cannot_be_read_for_now_stays_where_it_is() {
+    let work = Work::new();
+    let (web, api) = (work.repo("acme-web"), work.repo("acme-api"));
+    work.list().add(&web).unwrap();
+    // 把檔案換成指向自己的連結：讀取一定失敗，而且 root 也一樣。
+    let aside = work.at("settings/aside.json");
+    fs::rename(work.list_file(), &aside).unwrap();
+    std::os::unix::fs::symlink(work.list_file(), work.list_file()).unwrap();
+    let (mut list, notice) = ProjectList::open(work.list_file());
+    assert_eq!(notice, Some(Notice::ProjectsReset { backup: work.list_file() }));
+    assert_eq!(list.add(&api), Err("error.projectsUnreadable".to_string()));
+
+    fs::rename(&aside, work.list_file()).unwrap();
+    list.add(&api).unwrap();
+    assert_eq!(list.paths(), [web, api]);
+}
+
+#[test]
+fn two_apps_on_the_same_file_keep_each_others_changes() {
+    let work = Work::new();
+    let (web, api, docs) = (work.repo("acme-web"), work.repo("acme-api"), work.repo("docs-site"));
+    let (mut installed, mut dev) = (work.list(), work.list());
+    installed.add(&web).unwrap();
+    dev.add(&api).unwrap();
+    assert_eq!(installed.add(&api).unwrap().outcome, AddOutcome::AlreadyListed);
+    assert_eq!(installed.paths(), [web.clone(), api.clone()], "另一邊加的也看得到");
+    installed.add(&docs).unwrap();
+    dev.remove(&web).unwrap();
+    assert_eq!(work.list().paths(), [api, docs]);
+}
+
+#[cfg(unix)]
+#[test]
 fn a_failed_write_leaves_the_list_as_it_was() {
     let work = Work::new();
     let (web, api) = (work.repo("acme-web"), work.repo("acme-api"));
-    let mut list = work.list();
-    list.add(&web).unwrap();
-    let saved = fs::read(work.list_file()).unwrap();
-    // 暫存檔的位置被一個資料夾占住，寫入一定失敗。
-    work.folder("settings/projects.json.tmp");
+    work.folder("settings");
+    // 檔名本身放得下，加上暫存檔的字尾就超過上限，寫入一定失敗。
+    let file = work.at("settings").join(format!("{}.json", "n".repeat(245)));
+    let saved = json!({ "version": 1, "projects": [{ "path": web }] }).to_string();
+    fs::write(&file, &saved).unwrap();
+    let (mut list, _) = ProjectList::open(file.clone());
     assert!(list.add(&api).is_err());
     assert!(list.remove(&web).is_err());
     assert_eq!(list.paths(), [web]);
-    assert_eq!(fs::read(work.list_file()).unwrap(), saved);
+    assert_eq!(fs::read_to_string(&file).unwrap(), saved);
 }
 
 #[test]

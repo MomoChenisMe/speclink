@@ -72,12 +72,14 @@ pub fn socket_path(env: impl Fn(&str) -> Option<String>, home: Option<&Path>) ->
     Some(state.join("herdr-core").join(&session).join(format!("{session}.sock")))
 }
 
-/// 呼叫失敗的兩種原因。
+/// 呼叫失敗的三種原因，各附一行說明：介面字典的鍵，或系統與核心的原文。
 #[derive(Debug)]
 pub enum CallError {
-    /// 核心回了錯誤，附上它的說明。
+    /// 核心回了錯誤。
     Rejected(String),
-    /// 逾時、斷線，或內容讀不懂。
+    /// 有回應，但內容讀不懂。
+    Unreadable(String),
+    /// 逾時或斷線。
     Broken(String),
 }
 
@@ -88,7 +90,7 @@ pub struct Hello {
 
 #[derive(Debug)]
 pub enum HelloError {
-    /// 協定版本不同，或缺少需要的方法。
+    /// 核心拒絕、回應讀不懂、協定版本不同，或缺少需要的方法。
     Incompatible { version: Option<String> },
     /// 沒有回答，或中途斷線。
     Unreachable,
@@ -135,8 +137,8 @@ mod unix {
         pub fn hello(&mut self) -> Result<Hello, HelloError> {
             let answer = match self.call("hello", json!({ "generation": GENERATION })) {
                 Ok(answer) => answer,
-                Err(CallError::Rejected(_)) => return Err(HelloError::Incompatible { version: None }),
                 Err(CallError::Broken(_)) => return Err(HelloError::Unreachable),
+                Err(_) => return Err(HelloError::Incompatible { version: None }),
             };
             let version = answer["version"].as_str().map(str::to_string);
             let has = |method: &str| answer["methods"].as_array().is_some_and(|all| all.iter().any(|m| m == method));
@@ -167,10 +169,13 @@ mod unix {
             let mut line = Vec::new();
             (&mut self.reader).take(MAX_MESSAGE).read_until(b'\n', &mut line).map_err(broken)?;
             if line.last() != Some(&b'\n') {
-                let reason = if line.len() as u64 == MAX_MESSAGE { "hc 的訊息過大" } else { "hc 中斷了連線" };
-                return Err(CallError::Broken(reason.to_string()));
+                return Err(if line.len() as u64 == MAX_MESSAGE {
+                    CallError::Unreadable("error.hcMessageTooLong".to_string())
+                } else {
+                    CallError::Broken("error.hcDisconnected".to_string())
+                });
             }
-            serde_json::from_slice(&line).map_err(broken)
+            serde_json::from_slice(&line).map_err(|error| CallError::Unreadable(error.to_string()))
         }
     }
 

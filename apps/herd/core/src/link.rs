@@ -82,6 +82,7 @@ mod unix {
     use std::thread;
     use std::time::Instant;
 
+    use serde::Deserialize;
     use serde_json::{json, Value};
 
     use super::{Connection, ConnectionState, Target};
@@ -102,7 +103,8 @@ mod unix {
         });
     }
 
-    /// 連上之後一直跟著事件重讀清單，直到斷線。一開始就連不上時回傳原因。
+    /// 連上之後一直跟著事件重讀清單，直到斷線。連不上，或第一份清單就讀不到時回傳原因：
+    /// 不說的話，剛打開的視窗會一直等，開著的視窗會停在舊的清單。
     fn follow(target: &Target, publish: &impl Fn(Connection, Vec<Terminal>)) -> Result<(), Connection> {
         let unreachable = || {
             let state = if find_hc(target).is_some() { ConnectionState::NotRunning } else { ConnectionState::NotInstalled };
@@ -116,7 +118,13 @@ mod unix {
             }
             Err(HelloError::Unreachable) => return Err(unreachable()),
         };
-        events.call("events.subscribe", json!({})).map_err(|_| unreachable())?;
+        // 連得上，但核心拒絕或給的內容讀不懂，也是版本不合。
+        let failed = |error| match error {
+            CallError::Broken(_) => unreachable(),
+            _ => Connection { state: ConnectionState::Incompatible, version: version.clone() },
+        };
+        events.call("events.subscribe", json!({})).map_err(failed)?;
+        let first = list(target).map_err(failed)?;
         let stream = events.stream().map_err(|_| unreachable())?;
         stream.set_read_timeout(Some(target.timing.silence)).map_err(|_| unreachable())?;
 
@@ -130,8 +138,8 @@ mod unix {
         });
 
         let connected = Connection { state: ConnectionState::Connected, version };
-        while let Ok(terminals) = list(target) {
-            publish(connected.clone(), terminals);
+        publish(connected.clone(), first);
+        loop {
             match changes.recv_timeout(target.timing.refresh) {
                 Ok(()) => {
                     thread::sleep(target.timing.merge);
@@ -141,6 +149,8 @@ mod unix {
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
             }
+            let Ok(terminals) = list(target) else { break };
+            publish(connected.clone(), terminals);
         }
         let _ = stream.shutdown(Shutdown::Both); // 讓讀事件的執行緒跟著結束
         Ok(())
@@ -152,15 +162,19 @@ mod unix {
     }
 
     fn open(target: &Target) -> Result<Conn, CallError> {
-        let socket = target.socket.as_deref().ok_or_else(|| CallError::Broken("不知道 hc 的 socket 在哪裡".to_string()))?;
+        let socket = target.socket.as_deref().ok_or_else(|| CallError::Broken("error.hcNoSocket".to_string()))?;
         Conn::open(socket, target.timing.call).map_err(|error| CallError::Broken(error.to_string()))
     }
 
     /// 這台電腦上的終端機；其他機器的（位址是 `machine/t7`）不列。
     fn list(target: &Target) -> Result<Vec<Terminal>, CallError> {
-        let mut answer = open(target)?.call("terminal.list", json!({}))?;
-        let mut terminals: Vec<Terminal> =
-            serde_json::from_value(answer["terminals"].take()).map_err(|error| CallError::Broken(error.to_string()))?;
+        #[derive(Deserialize)]
+        struct Answer {
+            terminals: Vec<Terminal>,
+        }
+        let answer = open(target)?.call("terminal.list", json!({}))?;
+        let Answer { mut terminals } =
+            serde_json::from_value(answer).map_err(|error| CallError::Unreadable(error.to_string()))?;
         terminals.retain(|terminal| !terminal.address.contains('/'));
         Ok(terminals)
     }
@@ -171,17 +185,20 @@ mod unix {
         let answer = open(target)
             .and_then(|mut conn| conn.call("terminal.read", json!({ "terminal": address, "lines": 0 })))
             .map_err(|error| match error {
-                CallError::Rejected(message) | CallError::Broken(message) => message,
+                CallError::Rejected(message) | CallError::Unreadable(message) | CallError::Broken(message) => message,
             })?;
         let lines: Vec<&str> = answer["text"].as_str().unwrap_or_default().trim_end().lines().collect();
         Ok(lines[lines.len().saturating_sub(LAST_LINES)..].join("\n"))
     }
 
     /// 啟動已停止的核心。只有使用者按下按鈕才呼叫。
+    ///
+    /// 用 `hc ls` 叫醒它，不用 `hc server start`：後者把呼叫者的環境交給核心，而從 Finder 打開的 app
+    /// PATH 很短，之後開的終端機會找不到 claude。一般的指令叫醒核心時，hc 會用使用者的登入環境。
     pub fn start_core(target: &Target) -> Result<(), String> {
         let hc = find_hc(target).ok_or("error.hcMissing")?;
         let output = Command::new(hc)
-            .args(["server", "start"])
+            .arg("ls")
             .stdin(Stdio::null())
             .output()
             .map_err(|error| error.to_string())?;
@@ -189,7 +206,8 @@ mod unix {
             return Ok(());
         }
         let stderr = String::from_utf8_lossy(&output.stderr);
-        let line = stderr.lines().next().unwrap_or_default();
+        // 什麼都沒寫時（例如被系統強制結束），至少說出是怎麼結束的。
+        let Some(line) = stderr.lines().find(|line| !line.trim().is_empty()) else { return Err(output.status.to_string()) };
         // 輸出不是終端機時，hc 把錯誤寫成一行 JSON。
         let message = serde_json::from_str::<Value>(line).ok().and_then(|v| v["error"]["message"].as_str().map(str::to_string));
         Err(message.unwrap_or_else(|| line.to_string()))
