@@ -1306,6 +1306,82 @@ fn archived_station_ticket_text_parses_into_the_d1_shape() {
     assert_eq!(missing.status, Some(404), "{}", missing.message);
 }
 
+#[test]
+fn live_ticket_json_matches_the_local_parse() {
+    // spec desktop-app「詳情抽屜的工單分頁」：遠端活工單的前端資料與本機解析同一份原文
+    // 相同；沒有工單是 None，不是錯誤。
+    let h = common::harness();
+    common::seed_change(h.store.as_ref(), FOUR_TASKS);
+    let (credentials, manager) = runtime(&h);
+    let ws = open(&h, &credentials, &manager);
+    assert_eq!(ws.live_ticket_json(&credentials, "demo", "review").expect("404 is no ticket"), None);
+
+    let ticket_text = format!(
+        "# Review — demo\n\n## Round 1\n\n**Phase**: discovery\n**Patch**: sha256:{}\n**Rules**: replace\n**Rule**: WARNING 新增的公開 API 要有對應的測試\n**Scope**: src/lib.rs\n\n- [WARNING] src/lib.rs — possible smell\n",
+        "a".repeat(64)
+    );
+    seed_docs(h.store.as_ref(), &[(artifact("demo", "review.md"), ticket_text.as_str())]);
+
+    let local = speclink_desktop_core::query::ticket_json_from_text("review", &ticket_text);
+    assert!(local.is_some(), "the fixture parses");
+    assert_eq!(ws.live_ticket_json(&credentials, "demo", "review").expect("200"), local);
+    assert_eq!(
+        ws.live_ticket_json(&credentials, "demo", "verify").expect("404 is no ticket"),
+        None,
+        "the review ticket must not leak into the verify station"
+    );
+}
+
+#[test]
+fn archived_ticket_json_reads_missing_and_broken_text_as_none() {
+    // spec desktop-app Scenario「遠端封存工單原文解析」：有帶走的工單與本機解析相同；沒帶走
+    // （404）與解析不了的原文都是 None。
+    let h = common::harness();
+    common::seed_change(h.store.as_ref(), FOUR_TASKS);
+    let (carried, broken) = ("2026-07-19-carried-verify", "2026-07-20-broken-verify");
+    seed_docs(
+        h.store.as_ref(),
+        &[
+            (archived(carried, ".openspec.yaml"), "schema: spec-driven\n"),
+            (archived(carried, "verify.md"), VERIFY_TICKET),
+            (archived(broken, ".openspec.yaml"), "schema: spec-driven\n"),
+            (archived(broken, "verify.md"), "# Verify — demo\n"),
+        ],
+    );
+    let (credentials, manager) = runtime(&h);
+    let ws = open(&h, &credentials, &manager);
+
+    let local = speclink_desktop_core::query::ticket_json_from_text("verify", VERIFY_TICKET);
+    assert!(local.is_some(), "the fixture parses");
+    assert_eq!(ws.archived_ticket_json(&credentials, carried, "verify").expect("carried"), local);
+    assert_eq!(ws.archived_ticket_json(&credentials, carried, "review").expect("404 is no ticket"), None);
+
+    ws.archived_document(&credentials, broken, "verify.md").expect("the broken text is served, not a 404");
+    assert_eq!(ws.archived_ticket_json(&credentials, broken, "verify").expect("broken text is no ticket"), None);
+}
+
+#[test]
+fn an_unknown_station_sends_no_request() {
+    // 這個 workspace 沒有任何憑證：只要送出請求（或先問可不可以寫入）就是憑證錯誤。
+    let origin = "http://server.test";
+    let credentials = MemoryCredentialStore::new();
+    let ws = RemoteWorkspace::at(origin, "demo", "backend", &Arc::new(TokenManager::new(origin)));
+    let refused = ws.live_ticket_json(&credentials, "demo", "review").expect_err("a known station asks the server");
+    assert!(refused.message.contains("重新登入"), "{}", refused.message);
+
+    // `quality` 之外的值會拼成別的網址，或只差大小寫：一樣不認得。
+    for station in ["quality", "", "Review", "review/../verify"] {
+        assert_eq!(ws.live_ticket_json(&credentials, "demo", station).expect("no request"), None, "{station:?}");
+        assert_eq!(
+            ws.archived_ticket_json(&credentials, "2026-07-19-demo", station).expect("no request"),
+            None,
+            "{station:?}"
+        );
+        let error = ws.discard_station(&credentials, "demo", station).expect_err("nothing to discard");
+        assert_eq!(error.message, format!("unknown station: {station}"));
+    }
+}
+
 // --- remote 專案的技能檔：基準是 Server 提供的技能（remote-skill-delivery D6） ---
 
 #[test]

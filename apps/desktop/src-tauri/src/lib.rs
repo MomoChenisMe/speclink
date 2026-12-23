@@ -1,7 +1,12 @@
 //! Speclink 桌面 app 的 Tauri 殼。
 //!
-//! 每個 #[tauri::command] 是對 speclink-desktop-core 的單行委派（薄包裝）——
-//! 真正的邏輯與測試在 speclink-desktop-core，此層只做 IPC 接線。
+//! #[tauri::command] 只做接線：取 app 狀態、丟背景執行緒、轉換錯誤、送事件，
+//! 不放判斷——這個檔案沒有測試模組，判斷要放在測得到的地方：
+//!
+//! - 本機邏輯在 speclink-desktop-core（不依賴 Tauri）
+//! - 遠端連線、登入、事件、遠端資料與檔案監看的邏輯在本 crate 不用 Tauri 型別的模組
+//!   （[`connections`]、[`event_manager`]、[`remote`]、`watch`）
+//!
 //! Rust 側無 current-root 可變全域（workspace-session 決策 4）：所有讀寫
 //! command 逐呼叫收 root，直通 desktop-core 的帶路徑函式；分頁切換不再改寫
 //! 任何全域，前一分頁 in-flight 呼叫以其原 root 結算。
@@ -1455,17 +1460,11 @@ async fn remote_spec_document(
     repo: String,
     capability: String,
 ) -> Result<Option<String>, String> {
-    with_remote(
-        app,
-        connection_id,
-        project,
-        repo,
-        move |ws, credentials| match ws.spec_document(credentials, &capability) {
-            Ok(document) => Ok(Some(document.content)),
-            Err(error) if error.status == Some(404) => Ok(None),
-            Err(error) => Err(error.message),
-        },
-    )
+    with_remote(app, connection_id, project, repo, move |ws, credentials| {
+        remote::none_if_missing(ws.spec_document(credentials, &capability))
+            .map(|found| found.map(|document| document.content))
+            .map_err(|error| error.message)
+    })
     .await
 }
 
@@ -1496,17 +1495,11 @@ async fn remote_archived_document(
     dated_name: String,
     artifact: String,
 ) -> Result<Option<String>, String> {
-    with_remote(
-        app,
-        connection_id,
-        project,
-        repo,
-        move |ws, credentials| match ws.archived_document(credentials, &dated_name, &artifact) {
-            Ok(document) => Ok(Some(document.content)),
-            Err(error) if error.status == Some(404) => Ok(None),
-            Err(error) => Err(error.message),
-        },
-    )
+    with_remote(app, connection_id, project, repo, move |ws, credentials| {
+        remote::none_if_missing(ws.archived_document(credentials, &dated_name, &artifact))
+            .map(|found| found.map(|document| document.content))
+            .map_err(|error| error.message)
+    })
     .await
 }
 
@@ -1552,23 +1545,15 @@ async fn remote_document(
     change: String,
     artifact: String,
 ) -> Result<Option<String>, String> {
-    with_remote(
-        app,
-        connection_id,
-        project,
-        repo,
-        move |ws, credentials| match ws.document(credentials, &change, &artifact) {
-            Ok(doc) => Ok(Some(doc.content)),
-            Err(e) if e.status == Some(404) => Ok(None),
-            Err(e) => Err(e.message),
-        },
-    )
+    with_remote(app, connection_id, project, repo, move |ws, credentials| {
+        remote::none_if_missing(ws.document(credentials, &change, &artifact))
+            .map(|found| found.map(|document| document.content))
+            .map_err(|error| error.message)
+    })
     .await
 }
 
-/// 遠端活工單：`GET /changes/{name}/{station}` 已是結構化 rounds，經
-/// `remote::station_ticket_payload` 交給與本機同一個組裝函式；404 與本地語意一致回
-/// null，不認得的 rules baseline 同樣 null。未知站別不拼 URL，直接 null。
+/// 遠端活工單，形狀與 null 語意同 `station_ticket`。
 #[tauri::command]
 async fn remote_station_ticket(
     app: tauri::AppHandle,
@@ -1579,18 +1564,12 @@ async fn remote_station_ticket(
     station: String,
 ) -> Result<Option<Value>, String> {
     with_remote(app, connection_id, project, repo, move |ws, credentials| {
-        let Some(st) = speclink_desktop_core::query::station_by_noun(&station) else {
-            return Ok(None);
-        };
-        ws.station_ticket(credentials, &change, st.noun)
-            .map(|ticket| ticket.and_then(remote::station_ticket_payload))
-            .map_err(|error| error.message)
+        ws.live_ticket_json(credentials, &change, &station).map_err(|e| e.message)
     })
     .await
 }
 
-/// 遠端封存工單：封存文件端點只給原文，取回後交引擎解析（desktop core 的
-/// `ticket_json_from_text`）；404 回 null，格式壞掉同樣 null。
+/// 遠端封存工單，形狀與 null 語意同 `archived_station_ticket`。
 #[tauri::command]
 async fn remote_archived_station_ticket(
     app: tauri::AppHandle,
@@ -1601,17 +1580,7 @@ async fn remote_archived_station_ticket(
     station: String,
 ) -> Result<Option<Value>, String> {
     with_remote(app, connection_id, project, repo, move |ws, credentials| {
-        let Some(st) = speclink_desktop_core::query::station_by_noun(&station) else {
-            return Ok(None);
-        };
-        match ws.archived_document(credentials, &dated_name, st.doc) {
-            Ok(document) => Ok(speclink_desktop_core::query::ticket_json_from_text(
-                st.noun,
-                &document.content,
-            )),
-            Err(error) if error.status == Some(404) => Ok(None),
-            Err(error) => Err(error.message),
-        }
+        ws.archived_ticket_json(credentials, &dated_name, &station).map_err(|e| e.message)
     })
     .await
 }
@@ -1646,12 +1615,7 @@ async fn remote_set_all_tasks(
     with_remote(app, connection_id, project, repo, move |ws, credentials| {
         ws.set_all_tasks(credentials, &change, done)
             .map(|_| ())
-            .map_err(|failure| {
-                format!(
-                    "批次寫回中止（已完成 {} 筆）：{}",
-                    failure.completed, failure.error.message
-                )
-            })
+            .map_err(|failure| failure.to_string())
     })
     .await
 }
@@ -1676,7 +1640,7 @@ async fn remote_archive(
     .await
 }
 
-/// 封存對話框的「放棄審查／放棄驗證」：刪掉 remote 變更該站的工單。未知站別不拼 URL。
+/// 封存對話框的「放棄審查／放棄驗證」：刪掉 remote 變更該站的工單。
 #[tauri::command]
 async fn remote_discard_station(
     app: tauri::AppHandle,
@@ -1687,10 +1651,7 @@ async fn remote_discard_station(
     station: String,
 ) -> Result<(), String> {
     with_remote(app, connection_id, project, repo, move |ws, credentials| {
-        let Some(st) = speclink_desktop_core::query::station_by_noun(&station) else {
-            return Err(format!("unknown station: {station}"));
-        };
-        ws.discard_station(credentials, &change, st.noun).map_err(|e| e.message)
+        ws.discard_station(credentials, &change, &station).map_err(|e| e.message)
     })
     .await
 }
@@ -1734,14 +1695,7 @@ async fn remote_revert_change_to_proposed(
     change: String,
 ) -> Result<(), String> {
     with_remote(app, connection_id, project, repo, move |ws, credentials| {
-        ws.revert_change_to_proposed(credentials, &change).map_err(|e| match e.evidence {
-            // 409 守門證據 → 與本地 bridge 同一轉譯(前端對話框單一消費形狀)。
-            Some(ev) => speclink_desktop_core::manage::revert_blocked_error(
-                ev.checked_tasks,
-                &ev.touched_files,
-            ),
-            None => e.message,
-        })
+        ws.revert_change_to_proposed(credentials, &change).map_err(remote::revert_error_text)
     })
     .await
 }
