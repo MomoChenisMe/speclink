@@ -1,0 +1,176 @@
+{
+  "version": 2,
+  "change": "add-herd-agent-guide",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 狀態與改寫的失敗測試：在 apps/herd/core/src/guide.rs 的測試模組，為需求「只動成對標記中間的文字」「不覆蓋不該動的段落」與設計 D1、D3 寫測試：六種狀態、寫入／換新／移除三種動作、標記外逐位元組不變（LF、CRLF、沒有結尾換行、空檔案）、少一半或重複的標記、讀不出版本、雜湊不符算改過。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "files": [
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/core/assets/herdr-guide.zh-TW.md",
+        "apps/herd/core/src/guide.rs",
+        "apps/herd/core/src/guide/tests.rs"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "1.4 設定檔：照設計 D5 先寫失敗測試再完成 apps/herd/core/src/settings.rs（預設值、保存、壞掉時備份並回報、寫入失敗時維持原樣）。驗證：`cargo test -p speclink-herd-core` 通過",
+      "files": [
+        "apps/herd/core/src/projects.rs",
+        "apps/herd/core/src/projects/tests.rs",
+        "apps/herd/core/src/saved.rs",
+        "apps/herd/core/src/settings.rs",
+        "apps/herd/core/src/settings/tests.rs"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "1.5 找 agent：照設計 D6 先以假的 shell 腳本寫失敗測試（正常、印出雜訊、逾時、失敗後改用備用清單、`CLAUDE_CONFIG_DIR` 與 `CODEX_HOME`），再完成 apps/herd/core/src/agents.rs。驗證：`cargo test -p speclink-herd-core` 通過",
+      "files": [
+        "apps/herd/core/src/link.rs",
+        "apps/herd/core/src/agents.rs",
+        "apps/herd/core/src/agents/tests.rs"
+      ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "1.6 讀寫檔案與啟動檢查：照設計 D3 的決策表與 D4，先為需求「寫到各 agent 的個人規則檔」「有新內容時自動更新並通知」「每種 agent 各有開關」在暫存家目錄寫失敗測試（決策表每一列、連結仍是連結、權限不變、改名前內容被改過、還原後略過該版本、使用者自己刪掉整段後不寫回、關掉時刪除 app 建立的空檔、設定檔壞掉時不寫入），再完成實作。驗證：`cargo test -p speclink-herd-core` 通過",
+      "files": [
+        "apps/herd/core/Cargo.toml",
+        "apps/herd/src-tauri/src/lib.rs",
+        "apps/herd/core/src/guide/files.rs",
+        "apps/herd/core/src/guide/files/tests.rs"
+      ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "2.2 畫面的失敗測試：在 apps/herd/src/__tests__/guide.test.tsx 為需求「第一次寫入前先取得同意」的三個情境、更新通知的「看差異」與「還原」、改過時的兩個選擇、關掉改過的段落要先確認寫測試；在 apps/herd/src/__tests__/settings.test.tsx 為「從左欄下方打開設定」「設定依分類分頁」「選擇外觀」「關於頁顯示版本與來源」的情境寫測試，並加 jest-axe 檢查。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "files": [
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/guide.test.tsx",
+        "apps/herd/src/__tests__/settings.test.tsx"
+      ]
+    },
+    {
+      "task_id": "9",
+      "task_desc": "2.3 設定頁：照設計 D7 完成 apps/herd/src/settingsCatalog.ts、apps/herd/src/views/SettingsView.tsx 與「一般」「關於」兩頁，在 apps/herd/src/components/ProjectColumn.tsx 下方加入口，外觀在畫面出現前套用（apps/herd/src/main.tsx）。驗證：`npm test -w apps/herd` 的 settings 測試通過",
+      "files": [
+        "apps/herd/package.json",
+        "apps/herd/src-tauri/capabilities/default.json",
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/main.tsx",
+        "package-lock.json",
+        "apps/herd/src/appSettings.ts",
+        "apps/herd/src/components/GuideConsentDialog.tsx",
+        "apps/herd/src/components/GuideDiffDialog.tsx",
+        "apps/herd/src/components/GuideUpdated.tsx",
+        "apps/herd/src/guide.ts",
+        "apps/herd/src/settingsCatalog.ts",
+        "apps/herd/src/views/SettingsView.tsx",
+        "apps/herd/src/views/settings/AboutPage.tsx",
+        "apps/herd/src/views/settings/GeneralPage.tsx",
+        "apps/herd/src/views/settings/GuidePage.tsx"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAGT0KVBXHR32GJQ5Z7TQ1X4",
+      "taskDesc": "1.1 狀態與改寫的失敗測試：在 apps/herd/core/src/guide.rs 的測試模組，為需求「只動成對標記中間的文字」「不覆蓋不該動的段落」與設計 D1、D3 寫測試：六種狀態、寫入／換新／移除三種動作、標記外逐位元組不變（LF、CRLF、沒有結尾換行、空檔案）、少一半或重複的標記、讀不出版本、雜湊不符算改過。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "c7b5aa691a36cff6ba382d0e2f5ed4e87e18f4fd",
+      "touchedFiles": [
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/core/assets/herdr-guide.zh-TW.md",
+        "apps/herd/core/src/guide.rs",
+        "apps/herd/core/src/guide/tests.rs"
+      ],
+      "recordedAt": "2026-12-23T13:54:10Z"
+    },
+    {
+      "taskId": "tsk_01MAGT0KVB17TBG03ABN354V1F",
+      "taskDesc": "1.4 設定檔：照設計 D5 先寫失敗測試再完成 apps/herd/core/src/settings.rs（預設值、保存、壞掉時備份並回報、寫入失敗時維持原樣）。驗證：`cargo test -p speclink-herd-core` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "c7b5aa691a36cff6ba382d0e2f5ed4e87e18f4fd",
+      "touchedFiles": [
+        "apps/herd/core/src/projects.rs",
+        "apps/herd/core/src/projects/tests.rs",
+        "apps/herd/core/src/saved.rs",
+        "apps/herd/core/src/settings.rs",
+        "apps/herd/core/src/settings/tests.rs"
+      ],
+      "recordedAt": "2026-12-23T13:56:23Z"
+    },
+    {
+      "taskId": "tsk_01MAGT0KVB5K195JCFR3YM22NP",
+      "taskDesc": "1.5 找 agent：照設計 D6 先以假的 shell 腳本寫失敗測試（正常、印出雜訊、逾時、失敗後改用備用清單、`CLAUDE_CONFIG_DIR` 與 `CODEX_HOME`），再完成 apps/herd/core/src/agents.rs。驗證：`cargo test -p speclink-herd-core` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "c7b5aa691a36cff6ba382d0e2f5ed4e87e18f4fd",
+      "touchedFiles": [
+        "apps/herd/core/src/link.rs",
+        "apps/herd/core/src/agents.rs",
+        "apps/herd/core/src/agents/tests.rs"
+      ],
+      "recordedAt": "2026-12-23T13:58:37Z"
+    },
+    {
+      "taskId": "tsk_01MAGT0KVBE0EZS86VCBXYJXH0",
+      "taskDesc": "1.6 讀寫檔案與啟動檢查：照設計 D3 的決策表與 D4，先為需求「寫到各 agent 的個人規則檔」「有新內容時自動更新並通知」「每種 agent 各有開關」在暫存家目錄寫失敗測試（決策表每一列、連結仍是連結、權限不變、改名前內容被改過、還原後略過該版本、使用者自己刪掉整段後不寫回、關掉時刪除 app 建立的空檔、設定檔壞掉時不寫入），再完成實作。驗證：`cargo test -p speclink-herd-core` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "c7b5aa691a36cff6ba382d0e2f5ed4e87e18f4fd",
+      "touchedFiles": [
+        "apps/herd/core/Cargo.toml",
+        "apps/herd/src-tauri/src/lib.rs",
+        "apps/herd/core/src/guide/files.rs",
+        "apps/herd/core/src/guide/files/tests.rs"
+      ],
+      "recordedAt": "2026-12-23T14:05:46Z"
+    },
+    {
+      "taskId": "tsk_01MAGT0KVB88KSGCJ1M6C7QWCW",
+      "taskDesc": "2.2 畫面的失敗測試：在 apps/herd/src/__tests__/guide.test.tsx 為需求「第一次寫入前先取得同意」的三個情境、更新通知的「看差異」與「還原」、改過時的兩個選擇、關掉改過的段落要先確認寫測試；在 apps/herd/src/__tests__/settings.test.tsx 為「從左欄下方打開設定」「設定依分類分頁」「選擇外觀」「關於頁顯示版本與來源」的情境寫測試，並加 jest-axe 檢查。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "c7b5aa691a36cff6ba382d0e2f5ed4e87e18f4fd",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/guide.test.tsx",
+        "apps/herd/src/__tests__/settings.test.tsx"
+      ],
+      "recordedAt": "2026-12-23T14:10:27Z"
+    },
+    {
+      "taskId": "tsk_01MAGT0KVBVJST91P9GB1AXA1D",
+      "taskDesc": "2.3 設定頁：照設計 D7 完成 apps/herd/src/settingsCatalog.ts、apps/herd/src/views/SettingsView.tsx 與「一般」「關於」兩頁，在 apps/herd/src/components/ProjectColumn.tsx 下方加入口，外觀在畫面出現前套用（apps/herd/src/main.tsx）。驗證：`npm test -w apps/herd` 的 settings 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "c7b5aa691a36cff6ba382d0e2f5ed4e87e18f4fd",
+      "touchedFiles": [
+        "apps/herd/package.json",
+        "apps/herd/src-tauri/capabilities/default.json",
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/main.tsx",
+        "package-lock.json",
+        "apps/herd/src/appSettings.ts",
+        "apps/herd/src/components/GuideConsentDialog.tsx",
+        "apps/herd/src/components/GuideDiffDialog.tsx",
+        "apps/herd/src/components/GuideUpdated.tsx",
+        "apps/herd/src/guide.ts",
+        "apps/herd/src/settingsCatalog.ts",
+        "apps/herd/src/views/SettingsView.tsx",
+        "apps/herd/src/views/settings/AboutPage.tsx",
+        "apps/herd/src/views/settings/GeneralPage.tsx",
+        "apps/herd/src/views/settings/GuidePage.tsx"
+      ],
+      "recordedAt": "2026-12-23T14:14:12Z"
+    }
+  ]
+}

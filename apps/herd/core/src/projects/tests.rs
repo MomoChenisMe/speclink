@@ -217,7 +217,7 @@ fn the_list_and_its_order_survive_a_restart() {
     list.add(&web).unwrap();
     list.add(&api).unwrap();
     let (reopened, notice) = ProjectList::open(work.list_file());
-    assert_eq!((reopened.paths(), notice), (&[web.clone(), api.clone()][..], None));
+    assert_eq!((reopened.paths(), notice), (vec![web.clone(), api.clone()], None));
     let saved: serde_json::Value = serde_json::from_slice(&fs::read(work.list_file()).unwrap()).unwrap();
     assert_eq!(saved, json!({ "version": 1, "projects": [{ "path": web }, { "path": api }] }));
 }
@@ -228,7 +228,7 @@ fn a_project_whose_folder_is_gone_stays_on_the_list() {
     let web = work.repo("acme-web");
     work.list().add(&web).unwrap();
     fs::remove_dir_all(&web).unwrap();
-    let projects = assign(work.list().paths(), &[]);
+    let projects = assign(&work.list().paths(), &[]);
     assert_eq!((projects[0].path.as_path(), projects[0].missing), (web.as_path(), true));
 }
 

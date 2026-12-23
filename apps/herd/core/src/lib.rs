@@ -1,10 +1,14 @@
 //! Speclink Herd 的邏輯：和 herdr-core（`hc`）的連線、專案清單，以及左欄每一列的內容。
 //! 不依賴 Tauri；視窗、選擇器與打開資料夾在 `apps/herd/src-tauri`。
 
+pub mod agents;
+pub mod guide;
 pub mod hc;
 pub mod link;
 pub mod projects;
 pub mod rows;
+mod saved;
+pub mod settings;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -98,7 +102,7 @@ impl Herd {
         let (list, notice) = ProjectList::open(config.projects_file);
         let data = Data {
             changes: 0,
-            listed: list.paths().to_vec(),
+            listed: list.paths(),
             notice,
             connection: None,
             terminals: Vec::new(),
@@ -160,7 +164,7 @@ impl Herd {
         let mut list = self.0.list.lock().unwrap();
         let done = change(&mut list)?;
         self.update(move |data| {
-            data.listed = list.paths().to_vec();
+            data.listed = list.paths();
             drop(list); // 重算可能要等很久，不讓下一次改清單跟著等
         });
         Ok(done)

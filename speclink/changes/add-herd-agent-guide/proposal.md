@@ -33,9 +33,14 @@ agent 不知道自己在 Herdr 的終端機裡，就不會標記正在做哪個�
     - apps/herd/core/assets/herdr-guide.zh-TW.md
     - apps/herd/core/src/agents.rs
     - apps/herd/core/src/guide.rs
+    - apps/herd/core/src/guide/files.rs
+    - apps/herd/core/src/saved.rs
     - apps/herd/core/src/settings.rs
+    - apps/herd/src/appSettings.ts
+    - apps/herd/src/guide.ts
     - apps/herd/src/components/GuideConsentDialog.tsx
     - apps/herd/src/components/GuideDiffDialog.tsx
+    - apps/herd/src/components/GuideUpdated.tsx
     - apps/herd/src/views/SettingsView.tsx
     - apps/herd/src/views/settings/GeneralPage.tsx
     - apps/herd/src/views/settings/GuidePage.tsx
@@ -45,9 +50,13 @@ agent 不知道自己在 Herdr 的終端機裡，就不會標記正在做哪個�
     - apps/herd/src/__tests__/settings.test.tsx
   - Modified:
     - apps/herd/core/Cargo.toml
-    - Cargo.lock
     - apps/herd/core/src/lib.rs
+    - apps/herd/core/src/link.rs
+    - apps/herd/core/src/projects.rs
     - apps/herd/src-tauri/src/lib.rs
+    - apps/herd/src-tauri/capabilities/default.json
+    - apps/herd/package.json
+    - package-lock.json
     - apps/herd/src/App.tsx
     - apps/herd/src/main.tsx
     - apps/herd/src/components/ProjectColumn.tsx

@@ -52,8 +52,8 @@
 - hc 管終端機和 agent（不是舊的 herdr 指令）。用法不確定時先跑 hc --skill 或 hc <指令> --help，不憑記憶寫參數。
 - 開始或換了 Speclink 的工作時，標記自己。不確定是哪一個就先不標：
   hc label "$HC_TERMINAL_ID" speclink.change=<變更> speclink.skill=<技能>
-  hc label "$HC_TERMINAL_ID" speclink.discussion=<討論>
-- 使用者要你開別的 agent 時，開成看得到、能接手的終端機：
+  hc label "$HC_TERMINAL_ID" speclink.change= speclink.discussion=<討論> speclink.skill=<技能>
+- 使用者要你開別的 agent 時，開成看得到、能接手的終端機（Codex 要寫成 codex --no-daemon）：
   hc run --bg --outlive-parent --name <名稱> --cwd <專案資料夾> --label speclink.change=<變更> -- <agent> "<第一個指令>"
 - 測試、建置、伺服器：hc run --bg --name <名稱> -- <指令>
 - 等結果用 hc wait，不寫 sleep 迴圈。
@@ -61,7 +61,10 @@
 - 不結束不是你開的終端機，不跑 hc server stop 或 hc server restart。
 ```
 
-實作時對照當時的 `hc --skill` 再確認一次每個參數。
+實作時對照當時的 `hc --skill` 再確認一次每個參數。2026-12-23 對照 hc 0.1.23 後改了兩處：
+
+- 標記討論時一併清掉 `speclink.change`、寫上 `speclink.skill`：左欄優先顯示變更，而且沒有技能標籤就不顯示名稱，只寫討論標籤的話，左欄會停在舊的變更
+- Codex 要加 `--no-daemon`：`hc --skill` 寫明沒有它的話，Codex 的指令會在 hc 之外執行，拿不到 `HC_TERMINAL_ID`
 
 ### D3：先算出狀態，再決定動作
 
@@ -114,15 +117,16 @@ app 啟動時每種 agent 只會走下表的一列：
 
 **Tauri command 與資料**
 
-- `guide_status`：回傳版本、完整內容，以及每種已安裝 agent 的 `{ id, name, path, enabled, state, reason, shadowedBy, canRestore }`；`state` 是 D3 的六種之一
-- `guide_apply`：參數是 agent 清單，寫入或換新，回傳寫了哪些檔案與失敗的原因
+- `guide_status`：參數 `recheck` 表示重新找一次裝了哪些 agent；回傳版本、完整內容，以及每種已安裝 agent 的 `{ id, name, path, enabled, state, reason, shadowedBy, canRestore, kept }`；`state` 是 D3 的六種之一，`kept` 表示使用者選了保留檔案裡的內容、不換成這一版
+- `guide_apply`：參數是 agent 清單與 `replaceEdited`，寫入或換新，回傳寫了哪些檔案與失敗的原因；使用者改過的段落只有 `replaceEdited` 為真時才換掉
 - `guide_disable`、`guide_keep_mine`、`guide_restore`、`guide_diff`：各接受一種 agent
-- `get_settings`、`set_appearance`
+- `get_settings`（外觀，以及設定檔壞掉時備份檔的位置）、`set_appearance`
 - 事件 `guide-updated`：啟動時自動更新了哪些檔案
 
 **行為**
 
-- 啟動檢查在連上 herdr-core 之後做一次；檔案存取在背景執行緒
+- 啟動檢查在連上 herdr-core 之後做一次，由畫面開始聽事件後的第一次 `guide_status` 觸發，通知才不會在視窗準備好之前送出而漏掉；檔案存取在背景執行緒
+- 登入 shell 沒有回答時，規則檔的位置只是推測：只更新找得到的舊段落，不寫入新的段落，也不把找不到當成使用者刪掉了
 - 一種 agent 失敗不影響其他種；失敗的列顯示一行原因，可以重試
 - 詢問的對話框列出每個檔案的完整路徑，內容可以捲動，按鈕是「寫入」與「先不要」
 
@@ -146,6 +150,20 @@ app 啟動時每種 agent 只會走下表的一列：
 - [多台電腦同步 dotfiles，版本不同] → 較舊的 app 不降級；雜湊寫在標記裡，不依賴本機紀錄
 - [Windows 路徑與換行] → 家目錄與路徑以標準函式庫組合，換行沿用原檔；登入 shell 的部分以 `cfg(unix)` 包住，Windows 只看 `PATH`
 - [既有輸出的回歸] → 不改引擎與 CLI，不影響 golden 與 `--json`
+
+## 銳角檢查的結論
+
+實作完成後，以 audit 清單的三種角色（壞蛋、懶惰的開發者、搞混的開發者）逐項檢查：
+
+- **寫入的路徑**：前端只能送 agent 的代號（enum），不能送路徑；路徑只來自 `agents.rs` 的表。`CLAUDE_CONFIG_DIR` 與 `CODEX_HOME` 是空字串或相對路徑時當成沒有設定。不需要修改。
+- **連結**：跟到真正的檔案才寫，連結本身不變；指到還不存在的檔案時在那裡建立；繞圈的連結讀取就失敗，回報系統的原因。兩種 agent 連到同一個檔案時只寫一次，關掉其中一個不會移除另一個還在用的段落。不需要修改。
+- **權限**：沿用原檔的權限；唯讀的檔案不以改名繞過去。取捨：改名會產生新的檔案，所以原檔的硬連結、擁有者與 macOS 的延伸屬性不會保留。
+- **換掉之前的空檔**：改名前再讀一次，和開始時不同就重新決定，最多 5 次。最後一次讀取到改名之間仍有極短的空檔，一般的檔案系統沒有辦法完全消除，接受。
+- **登入 shell 的輸出**：只讀兩個固定標記之間的三行，最多 1 MB，標記之間多一行或少一行都不採用；輸出只用來找執行檔與資料夾，不會被執行。沒有回答時位置算不確定，不自動寫入新的段落。
+- **壞掉的設定檔**：看不懂的改名成 `.bak`，讀不到的留在原處；這次啟動不自動寫入，也不詢問。讀不到時每一個會寫入的動作都先停在保存設定那一步，不會動到規則檔。
+- **預設值**：沒選過就是不寫；`replaceEdited` 是必填參數，畫面只有「換成新的」會送出 `true`。
+- **連結與版本的能力**：`opener:allow-open-url` 只放行這個 repo 的網址。
+- **測試不碰真正的家目錄**：以 macOS 的 `sandbox-exec` 禁止讀寫 `~/.claude`、`~/.codex`、`~/.pi`、`~/.gemini` 與 app 的設定資料夾，並禁止寫入家目錄的其他地方，`speclink-herd-core` 的測試仍全部通過。
 
 ## Open Questions
 

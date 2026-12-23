@@ -75,7 +75,6 @@ pub use unix::{last_lines, start, start_core};
 #[cfg(unix)]
 mod unix {
     use std::net::Shutdown;
-    use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
     use std::process::{Command, Stdio};
     use std::sync::mpsc::{self, RecvTimeoutError};
@@ -86,6 +85,7 @@ mod unix {
     use serde_json::{json, Value};
 
     use super::{Connection, ConnectionState, Target};
+    use crate::agents::find_program;
     use crate::hc::{CallError, Conn, HelloError, Terminal};
 
     /// 主區顯示的行數。
@@ -214,9 +214,7 @@ mod unix {
     }
 
     fn find_hc(target: &Target) -> Option<PathBuf> {
-        target.hc_dirs.iter().map(|dir| dir.join("hc")).find(|file| {
-            file.metadata().is_ok_and(|found| found.is_file() && found.permissions().mode() & 0o111 != 0)
-        })
+        find_program(&target.hc_dirs, "hc")
     }
 }
 

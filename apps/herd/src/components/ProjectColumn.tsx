@@ -1,4 +1,4 @@
-import { Folder, FolderOpen, MoreHorizontal, Plus, X } from "lucide-react";
+import { Folder, FolderOpen, MoreHorizontal, Plus, Settings, X } from "lucide-react";
 import {
   Button,
   cn,
@@ -24,15 +24,18 @@ export interface ProjectColumnProps {
   reading: boolean;
   /** 選到的終端機編號。 */
   selected: string | null;
+  /** 主區正在顯示設定頁。 */
+  inSettings: boolean;
   onSelect: (project: Project, address: string) => void;
   onAdd: () => void;
+  onSettings: () => void;
   /** 打開資料夾或移出清單，失敗時由上層說明原因。 */
   onAction: (action: Promise<void>) => void;
 }
 
 /** 左欄：依專案列出 agent 與終端機。 */
 export function ProjectColumn(props: ProjectColumnProps) {
-  const { projects, connected, reading, selected, onSelect, onAdd, onAction } = props;
+  const { projects, connected, reading, selected, inSettings, onSelect, onAdd, onSettings, onAction } = props;
   const { t } = useI18n();
   const isMac = detectPlatform() === "macos";
   return (
@@ -106,6 +109,7 @@ export function ProjectColumn(props: ProjectColumnProps) {
       </div>
       <div className="p-2 pb-3">
         <NavItem icon={<Plus />} label={t("add.title")} onClick={onAdd} />
+        <NavItem icon={<Settings />} label={t("settings.title")} active={inSettings} onClick={onSettings} />
       </div>
     </aside>
   );

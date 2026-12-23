@@ -8,6 +8,4 @@ license.workspace = true
 speclink-core = { path = "../../../crates/engine/speclink-core" }
 serde = { workspace = true }
 serde_json = { workspace = true }
-
-[dev-dependencies]
 tempfile = "3"

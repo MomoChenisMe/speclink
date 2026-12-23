@@ -2,7 +2,11 @@
 
 use std::path::PathBuf;
 
+use speclink_herd_core::agents::{AgentKind, Search};
+use speclink_herd_core::guide::files::{Applied, Guide, Status};
+use speclink_herd_core::guide::{Line, EDITION};
 use speclink_herd_core::projects::Added;
+use speclink_herd_core::settings::{Appearance, SettingsFile, View};
 use speclink_herd_core::{Config, Herd, State as HerdState};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
@@ -68,6 +72,68 @@ async fn pick_folder(window: WebviewWindow, herd: State<'_, Herd>) -> Result<Opt
     .await
 }
 
+#[tauri::command]
+async fn get_settings(settings: State<'_, SettingsFile>) -> Result<View, String> {
+    let settings = settings.inner().clone();
+    background(move || Ok(settings.view())).await
+}
+
+#[tauri::command]
+async fn set_appearance(settings: State<'_, SettingsFile>, appearance: Appearance) -> Result<(), String> {
+    let settings = settings.inner().clone();
+    background(move || settings.set_appearance(appearance)).await
+}
+
+/// 連上 herdr-core 之後第一次呼叫時，先做啟動時的檢查，自動寫好的檔案以 `guide-updated` 送出。
+/// 由前端開始聽事件之後呼叫，而不是一連上就自己檢查：那時視窗可能還沒準備好，通知會漏掉。
+#[tauri::command]
+async fn guide_status(
+    app: AppHandle,
+    herd: State<'_, Herd>,
+    guide: State<'_, Guide>,
+    recheck: bool,
+) -> Result<Status, String> {
+    let (herd, guide) = (herd.inner().clone(), guide.inner().clone());
+    background(move || {
+        let written = guide.start(&herd.state().connection);
+        if !written.is_empty() {
+            let _ = app.emit("guide-updated", written);
+        }
+        Ok(guide.status(recheck))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn guide_apply(guide: State<'_, Guide>, agents: Vec<AgentKind>, replace_edited: bool) -> Result<Applied, String> {
+    let guide = guide.inner().clone();
+    background(move || Ok(guide.apply(&agents, replace_edited))).await
+}
+
+#[tauri::command]
+async fn guide_disable(guide: State<'_, Guide>, agent: AgentKind) -> Result<(), String> {
+    let guide = guide.inner().clone();
+    background(move || guide.disable(agent)).await
+}
+
+#[tauri::command]
+async fn guide_keep_mine(guide: State<'_, Guide>, agent: AgentKind) -> Result<(), String> {
+    let guide = guide.inner().clone();
+    background(move || guide.keep_mine(agent)).await
+}
+
+#[tauri::command]
+async fn guide_restore(guide: State<'_, Guide>, agent: AgentKind) -> Result<(), String> {
+    let guide = guide.inner().clone();
+    background(move || guide.restore(agent)).await
+}
+
+#[tauri::command]
+async fn guide_diff(guide: State<'_, Guide>, agent: AgentKind) -> Result<Vec<Line>, String> {
+    let guide = guide.inner().clone();
+    background(move || guide.diff(agent)).await
+}
+
 /// 全螢幕時直接隱藏，會留下一片黑的桌面空間：先離開全螢幕，等動畫（約 0.6 秒）跑完再隱藏。
 #[cfg(target_os = "macos")]
 fn hide(window: &tauri::Window) {
@@ -89,7 +155,11 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let handle = app.handle().clone();
-            let config = Config::from_env(&app.path().app_config_dir()?, app.path().home_dir().ok());
+            let (folder, home) = (app.path().app_config_dir()?, app.path().home_dir().ok());
+            let settings = SettingsFile::open(&folder);
+            app.manage(Guide::open(EDITION, Search::from_env(home.clone()), settings.clone(), &folder));
+            app.manage(settings);
+            let config = Config::from_env(&folder, home);
             app.manage(Herd::open(config, move |state| {
                 let _ = handle.emit("herd-state", state);
             }));
@@ -102,7 +172,15 @@ pub fn run() {
             start_core,
             read_last_lines,
             open_folder,
-            pick_folder
+            pick_folder,
+            get_settings,
+            set_appearance,
+            guide_status,
+            guide_apply,
+            guide_disable,
+            guide_keep_mine,
+            guide_restore,
+            guide_diff
         ])
         .on_window_event(|_window, _event| {
             // macOS 關閉視窗時 app 留在 Dock；其他平台沒有 Dock，關閉視窗就是結束 app。

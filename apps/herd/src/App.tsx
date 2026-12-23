@@ -1,15 +1,21 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CircleCheck, FolderPlus, MousePointerClick } from "lucide-react";
 import { Button, Callout, EmptyState, Toaster, useI18n } from "@speclink/ui";
 import { toast } from "sonner";
 
 import { AgentIcon } from "./agentIcons";
+import { applyAppearance, saveAppearance, type Appearance, type AppSettings } from "./appSettings";
 import { AddProjectDialog } from "./components/AddProjectDialog";
 import { ConnectionNotice } from "./components/ConnectionNotice";
+import { GuideConsentDialog } from "./components/GuideConsentDialog";
+import { GuideDiffDialog } from "./components/GuideDiffDialog";
+import { GuideUpdated } from "./components/GuideUpdated";
 import { LastLines } from "./components/LastLines";
 import { ProjectColumn } from "./components/ProjectColumn";
 import { doingText } from "./components/TerminalRow";
+import { useGuide, type Written } from "./guide";
 import { useHerdState, type Row } from "./herdState";
+import { SettingsView } from "./views/SettingsView";
 
 /** 選到的終端機；`ended` 是它已經從清單消失。 */
 interface Selection {
@@ -18,11 +24,27 @@ interface Selection {
   ended: boolean;
 }
 
-export function App() {
+export function App({ settings }: { settings: AppSettings }) {
   const { t } = useI18n();
   const state = useHerdState();
+  const guide = useGuide(state?.connection.state === "connected");
   const [selection, setSelection] = useState<Selection | null>(null);
   const [adding, setAdding] = useState(false);
+  const [appearance, setAppearance] = useState(settings.appearance);
+  const [inSettings, setInSettings] = useState(false);
+  const closeSettings = useCallback(() => setInSettings(false), []);
+  /** 這次打開已經問過要不要寫入「Herdr 用法」。設定檔壞掉時不知道使用者以前怎麼選，這次就不問。 */
+  const [asked, setAsked] = useState(settings.backup !== null);
+  const [comparing, setComparing] = useState<Written | null>(null);
+  const { updated, refresh } = guide;
+  useEffect(() => {
+    if (updated.length === 0) return;
+    toast(t("updated.title"), {
+      id: "guide-updated",
+      duration: Infinity,
+      description: <GuideUpdated files={updated} onCompare={setComparing} onRestored={() => void refresh()} />,
+    });
+  }, [updated, refresh, t]);
   if (!state) return null;
 
   const { connection, projects, found, notice, reading } = state;
@@ -43,7 +65,30 @@ export function App() {
     action.catch((reason) => toast.error(t(String(reason))));
   };
 
+  const chooseAppearance = (next: Appearance) => {
+    const show = (value: Appearance) => {
+      setAppearance(value);
+      applyAppearance(value);
+    };
+    show(next);
+    saveAppearance(next).catch((reason) => {
+      show(appearance);
+      toast.error(t(String(reason)));
+    });
+  };
+
   const content = () => {
+    if (inSettings) {
+      return (
+        <SettingsView
+          connection={connection}
+          appearance={appearance}
+          onAppearance={chooseAppearance}
+          guide={guide}
+          onClose={closeSettings}
+        />
+      );
+    }
     if (!connected) return <ConnectionNotice connection={connection} />;
     if (row) return <LastLines key={row.address} address={row.address} />;
     if (projects.length === 0) {
@@ -87,14 +132,27 @@ export function App() {
         projects={projects}
         connected={connected}
         reading={reading}
-        selected={row?.address ?? null}
-        onSelect={(project, address) => setSelection({ project: project.path, address, ended: false })}
+        selected={inSettings ? null : (row?.address ?? null)}
+        inSettings={inSettings}
+        onSelect={(project, address) => {
+          setSelection({ project: project.path, address, ended: false });
+          setInSettings(false);
+        }}
         onAdd={() => setAdding(true)}
+        onSettings={() => setInSettings(true)}
         onAction={act}
       />
       <main className="flex min-w-0 flex-1 flex-col">
         <div data-tauri-drag-region="deep" className="flex h-12 shrink-0 select-none items-center gap-2 px-4">
-          {connected && row && (
+          {inSettings && (
+            <>
+              <span className="font-medium">{t("settings.title")}</span>
+              <Button type="button" variant="outline" size="sm" className="ml-auto" onClick={closeSettings}>
+                {t("settings.done")}
+              </Button>
+            </>
+          )}
+          {!inSettings && connected && row && (
             <>
               <AgentIcon agent={row.agent} />
               <span className="font-medium">{row.address}</span>
@@ -110,9 +168,25 @@ export function App() {
             {t("notice.projectsResetDesc").replace("{path}", notice.backup)}
           </Callout>
         )}
+        {settings.backup && (
+          <Callout tone="warning" title={t("notice.settingsReset")} className="mx-4 mt-0">
+            {t("notice.settingsResetDesc").replace("{path}", settings.backup)}
+          </Callout>
+        )}
         <div className="flex min-h-0 flex-1 flex-col">{content()}</div>
       </main>
       {adding && <AddProjectDialog found={found} reading={reading} onClose={() => setAdding(false)} />}
+      {guide.status && guide.asking.length > 0 && !asked && !adding && (
+        <GuideConsentDialog
+          agents={guide.asking}
+          content={guide.status.content}
+          onClose={() => {
+            setAsked(true);
+            void refresh();
+          }}
+        />
+      )}
+      {comparing && <GuideDiffDialog agent={comparing} onClose={() => setComparing(null)} />}
       <Toaster />
     </div>
   );
