@@ -53,6 +53,12 @@ describe("點 agent 進入它的終端機", () => {
     expect(app.calls("terminal_input")[0].view).toBe(1);
   });
 
+  it("agent 畫縮圖的格子是空白，不是一排方框", async () => {
+    const { terminals } = await openTerminal();
+    await terminals.print("t17p", "│\x1b[38;2;0;0;7m\u{10eeee}\u0305\u0305\u{10eeee}\u0305\u030d\x1b[39m│");
+    expect(terminals.text("t17p").replace(/[\u{e0100}-\u{e01ef}]/gu, "")).toBe("│  │");
+  });
+
   it("再點一次左欄的同一列，鍵盤焦點回到終端機，沒有重新打開", async () => {
     const { app, terminals } = await openTerminal();
     act(() => (document.activeElement as HTMLElement).blur());

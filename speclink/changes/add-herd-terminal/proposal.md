@@ -7,7 +7,7 @@
 ## What Changes
 
 - 點左欄的 agent 或終端機，主區就是它的終端機，可以直接打字，和在 Herdr 裡用同一個
-- 中文輸入、快捷鍵、捲動、選取複製、貼上文字與圖片、⌘ 點連結都能用
+- 中文輸入、快捷鍵、捲動、選取複製、貼上文字與圖片、⌘ 點連結都能用，agent 畫的縮圖也看得到
 - 終端機卡上方一列：agent 圖示、編號、正在做的事、在做哪個變更或討論、中斷、在 Finder 打開它的資料夾
 - 最近看過的 8 個終端機保持連線，切回去時畫面還在
 - 看過做完的 agent 時記下來，左欄的綠色變灰色，flockbell 也讀得到
@@ -40,9 +40,11 @@
     - apps/herd/src/terminal/ime.ts
     - apps/herd/src/terminal/wheel.ts
     - apps/herd/src/terminal/palette.ts
+    - apps/herd/src/terminal/pictures.ts
     - apps/herd/src/__tests__/terminalCard.test.tsx
     - apps/herd/src/__tests__/terminalKeys.test.ts
     - apps/herd/src/__tests__/terminalIme.test.ts
+    - apps/herd/src/__tests__/terminalPictures.test.ts
     - apps/herd/src/__tests__/terminalView.test.tsx
     - apps/herd/src/__tests__/openTerminal.ts
     - apps/herd/src/__tests__/fakeTerminals.ts

@@ -16,6 +16,7 @@
 - [x] 3.1 畫面的失敗測試：在 apps/herd/src/__tests__/terminalView.test.tsx（用真正的 xterm.js，後端以假的 command 取代）為需求「貼上文字與圖片」「以 ⌘ 點開網址」「終端機大小跟著正在操作的視窗」「切換時保留最近的終端機」「看過做完的 agent 時記下來」「終端機配合亮色與深色」的情境寫測試；在 apps/herd/src/__tests__/terminalCard.test.tsx 為「終端機卡上方顯示身分與在做的變更」「中斷 agent」「在 Finder 打開 agent 的資料夾」的情境寫測試，並加 jest-axe 檢查。驗證：`npm test -w apps/herd` 的新測試失敗 <!-- speclink-task:tsk_01MAGSSF3YMZ85GDVPK1966RP8 -->
 - [x] 3.2 終端機畫面：加入設計 D3 固定版本的 xterm.js 套件與字型，照 D3、D7、D8 完成 apps/herd/src/components/TerminalView.tsx 與 apps/herd/src/terminal/palette.ts（亮色與深色各一組，含傳給 core 的 FACTS）。驗證：`npm test -w apps/herd` 的 terminalView 測試通過；`npm run build -w apps/herd` 通過 <!-- speclink-task:tsk_01MAGSSF3YPTKJXWGHCM50TYW6 -->
 - [x] 3.3 終端機卡與切換：照設計 D8、D9、D10 與 `herd-app` 的需求「主區顯示選到的 agent 畫面」完成 apps/herd/src/components/TerminalCard.tsx，接上 apps/herd/src/App.tsx，移除 apps/herd/src/components/LastLines.tsx 與它的測試，保留 core 的讀取函式；文字放進 apps/herd/src/i18n/messages.ts。驗證：`npm test -w apps/herd` 全部通過，輸出不含 `not wrapped in act` <!-- speclink-task:tsk_01MAGSSF3Y0RBATZSR20NVFBJR -->
+- [x] 3.4 縮圖：照設計 D11 先在 apps/herd/src/__tests__/terminalPictures.test.ts 為需求「顯示 agent 畫的縮圖」寫失敗測試（畫在記號的格子上、維持比例、輸出切在任何位置、分段送、改大小、刪除、沒收到圖片時空白、重新接上後還在、拒收檔案路徑與太大的圖片、不結束的指令），再完成 apps/herd/src/terminal/pictures.ts 並接上 apps/herd/src/terminal/session.ts。驗證：`npm test -w apps/herd` 全部通過；在 WKWebView 重播錄下的 Claude Code 輸出，縮圖在外框裡、外框完整 <!-- speclink-task:tsk_01MAHNK5XX46G6HMG6TRPKY2DM -->
 
 ## 4. 收尾
 

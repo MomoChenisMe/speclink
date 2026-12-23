@@ -8,6 +8,7 @@ import { herd } from "../herdState";
 import { fixIme } from "./ime";
 import { commandHeld, takeKeys } from "./keys";
 import { currentScheme, onSchemeChange, PALETTE } from "./palette";
+import { showPictures } from "./pictures";
 import { openStream, type Display, type Stream } from "./stream";
 import { pixelMouse, takeWheel } from "./wheel";
 
@@ -105,6 +106,7 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
     takeWheel(term);
     const mouse = pixelMouse(term);
     const stopIme = fixIme(term, host);
+    const pictures = showPictures(term);
     drawWithGpu(term, () => {
       refit();
       tellDisplay();
@@ -152,13 +154,14 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
       let first = true;
       told = display();
       const { cols, rows } = term;
+      const read = pictures.reader();
       const mine = openStream(
         { address, cols, rows, display: told, active },
         (bytes) => {
           if (first) begin();
           // 夾在前後的兩個回呼之間，就是 xterm.js 處理這一段的時候。
           term.write("", () => (parsing = true));
-          term.write(bytes, () => {
+          term.write(read(bytes), () => {
             parsing = false;
             mine.ack(bytes.length);
           });
@@ -272,6 +275,7 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
         resized.disconnect();
         stopScheme();
         stopIme();
+        pictures.dispose();
         host.removeEventListener("paste", onPaste, true);
         stream.close();
         term.dispose();

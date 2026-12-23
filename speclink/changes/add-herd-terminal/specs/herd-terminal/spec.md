@@ -106,6 +106,27 @@ Speclink Herd 主區的終端機：使用者在這裡直接和 agent 或 shell �
 - **WHEN** 剪貼簿的圖片是 9 MB
 - **THEN** 終端機沒有收到任何內容，畫面說明圖片超過 8 MB
 
+### Requirement: 顯示 agent 畫的縮圖
+
+agent 在終端機裡畫圖片的縮圖時，Speclink Herd SHALL 把圖片畫在 agent 指定的位置，維持圖片的比例，SHALL NOT 顯示成方框，也 SHALL NOT 蓋住或推開旁邊的文字。
+
+Speclink Herd 沒有收到圖片內容時（例如圖片送出之後才打開這個終端機），那個位置 SHALL 是空白。
+
+#### Scenario: 貼上截圖後看到縮圖
+
+- **WHEN** `t17p` 的 Claude Code 是在 Herdr 裡開的，使用者在 Speclink Herd 貼上一張截圖
+- **THEN** Claude Code 畫的外框裡是那張截圖的縮圖，外框的四邊完整
+
+#### Scenario: 圖片送出之後才打開
+
+- **WHEN** 使用者先在 Herdr 貼上截圖，再第一次在 Speclink Herd 打開那個終端機
+- **THEN** 外框裡是空白，沒有方框，外框的四邊完整
+
+#### Scenario: 移除圖片
+
+- **WHEN** 使用者在 Claude Code 的輸入框刪掉那張圖片
+- **THEN** 縮圖跟著消失
+
 ### Requirement: 以 ⌘ 點開網址
 
 按住 ⌘ 點終端機裡的網址時，Speclink Herd SHALL 用預設瀏覽器打開它。只有 `http` 與 `https` 的網址 SHALL 能打開。

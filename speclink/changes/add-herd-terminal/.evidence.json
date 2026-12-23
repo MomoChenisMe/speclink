@@ -87,6 +87,14 @@
         "apps/herd/src/terminal/palette.ts",
         "apps/herd/src/terminal/session.ts"
       ]
+    },
+    {
+      "task_id": "11",
+      "task_desc": "3.4 縮圖：照設計 D11 先在 apps/herd/src/__tests__/terminalPictures.test.ts 為需求「顯示 agent 畫的縮圖」寫失敗測試（畫在記號的格子上、維持比例、輸出切在任何位置、分段送、改大小、刪除、沒收到圖片時空白、重新接上後還在、拒收檔案路徑與太大的圖片、不結束的指令），再完成 apps/herd/src/terminal/pictures.ts 並接上 apps/herd/src/terminal/session.ts。驗證：`npm test -w apps/herd` 全部通過；在 WKWebView 重播錄下的 Claude Code 輸出，縮圖在外框裡、外框完整",
+      "files": [
+        "apps/herd/src/__tests__/terminalPictures.test.ts",
+        "apps/herd/src/terminal/pictures.ts"
+      ]
     }
   ],
   "entries": [
@@ -207,6 +215,18 @@
         "apps/herd/src/terminal/session.ts"
       ],
       "recordedAt": "2026-12-23T14:18:00Z"
+    },
+    {
+      "taskId": "tsk_01MAHNK5XX46G6HMG6TRPKY2DM",
+      "taskDesc": "3.4 縮圖：照設計 D11 先在 apps/herd/src/__tests__/terminalPictures.test.ts 為需求「顯示 agent 畫的縮圖」寫失敗測試（畫在記號的格子上、維持比例、輸出切在任何位置、分段送、改大小、刪除、沒收到圖片時空白、重新接上後還在、拒收檔案路徑與太大的圖片、不結束的指令），再完成 apps/herd/src/terminal/pictures.ts 並接上 apps/herd/src/terminal/session.ts。驗證：`npm test -w apps/herd` 全部通過；在 WKWebView 重播錄下的 Claude Code 輸出，縮圖在外框裡、外框完整",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e398f276cd83b3949a0bb4c6a3a415b8d6834132",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/terminalPictures.test.ts",
+        "apps/herd/src/terminal/pictures.ts"
+      ],
+      "recordedAt": "2026-12-23T14:48:35Z"
     }
   ]
 }
