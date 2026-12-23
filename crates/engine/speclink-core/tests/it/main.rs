@@ -40,3 +40,17 @@ fn lines_outside_fences(text: &str) -> Vec<(usize, &str)> {
 fn slash_skill_reference() -> regex::Regex {
     regex::Regex::new(r"(?:^|[^A-Za-z0-9_./:])(/speclink-[a-z][a-z0-9-]*)").unwrap()
 }
+
+/// `text` carries every needle; `label` names the skill file in the failure message.
+fn assert_has(label: impl std::fmt::Display, text: &str, needles: &[&str]) {
+    for needle in needles {
+        assert!(text.contains(needle), "{label}: missing {needle:?}");
+    }
+}
+
+/// `text` carries none of the needles; the counterpart of [`assert_has`].
+fn assert_lacks(label: impl std::fmt::Display, text: &str, needles: &[&str]) {
+    for needle in needles {
+        assert!(!text.contains(needle), "{label}: must not carry {needle:?}");
+    }
+}

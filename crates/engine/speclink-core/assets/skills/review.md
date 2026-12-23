@@ -68,7 +68,7 @@
 
    Send ONE message with TWO parallel read-only sub-agent calls (e.g. the Agent tool with a read-only agent), each with the model step 2's `subagentModel.review.{{TOOL}}` cell names (the **Sub-agent model** rules). Sub-agents MUST NOT modify any file. If your harness cannot spawn sub-agents, run the two axes yourself sequentially and keep their analyses strictly separate.
 
-   Both briefs carry the same frozen patch from step 3, delivered the way the **Brief discipline** says, plus the relevant artifact intent and the reporting contract: **under 400 words**, each finding on its own line as `- [SEVERITY] path — description`, SEVERITY ∈ CRITICAL / WARNING / SUGGESTION, `path` a repo-relative file path with no `:line` suffix. Both axes judge only the change hunks and the callers/tests needed to judge their direct impact — the unchanged remainder of a touched file is context, not review surface.
+   Both briefs carry the same frozen patch from step 3, delivered the way the **Brief discipline** says, plus the relevant artifact intent and the reporting contract: list every finding and every part you did not finish checking, without restating the diff; each finding on its own line as `- [SEVERITY] path — description`, SEVERITY ∈ CRITICAL / WARNING / SUGGESTION, `path` a repo-relative file path with no `:line` suffix. Both axes judge only the change hunks and the callers/tests needed to judge their direct impact — the unchanged remainder of a touched file is context, not review surface.
 
    Both briefs also carry the resolved `locale` (step 2): finding descriptions are written in that language; severity labels, the `Standards:` / `Correctness:` axis prefixes, file paths, and command lines stay in English. If `locale` is absent, everything is English.
 

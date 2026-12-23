@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -262,7 +262,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
     **Final Assessment**:
     - If CRITICAL issues: "X critical issue(s) found. Fix before archiving."
-    - If only warnings: "No critical issues. Y warning(s) to consider. Ready for archive (with noted improvements)."
+    - If only warnings: "No critical issues. Y warning(s) to fix or accept before the stamp."
     - If all clear: "All checks passed. Ready for archive."
 
 11. **Triage every finding**

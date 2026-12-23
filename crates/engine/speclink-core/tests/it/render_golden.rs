@@ -898,7 +898,7 @@ pub(super) fn skill_for_both_tools(tag: &str, skill: &str) -> Vec<(String, Strin
 
 /// [`skill_for_both_tools`] for the skills gated behind the worktree policy: their
 /// fixture must turn the policy on, or they are not in the generation set at all.
-fn worktree_skill_for_both_tools(tag: &str, skill: &str) -> Vec<(String, String)> {
+pub(super) fn worktree_skill_for_both_tools(tag: &str, skill: &str) -> Vec<(String, String)> {
     generated_skill_for_both_tools(tag, skill, true)
 }
 

@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -143,7 +143,7 @@ Judge on the entry step 2 kept, not on a fresh one.
 
 The trigger is guidance only — it does not block apply from proceeding when the user chooses to continue. Hard-blocking on dormancy would punish legitimate "I came back after a long weekend" cases.
 
-(Threshold reasoning: AI-assisted work is daily-cadence. ≥5 days since creation + ≥3 days with no change to the change's documents ≈ genuine stagnation, not normal pacing. `modifiedAt` is when the documents last changed, not a commit time — read the verdict as a hint.)
+(Threshold reasoning: AI-assisted work is daily-cadence. More than 5 days since creation and more than 3 days with no change to the change's documents point to genuine stagnation, not normal pacing. `modifiedAt` is when the documents last changed, not a commit time — read the verdict as a hint.)
 
 4. **Read context files**
 
@@ -196,15 +196,19 @@ The trigger is guidance only — it does not block apply from proceeding when th
      5. **Examples as verification** — if the spec for this task's scope includes `##### Example:` blocks, use them as concrete test cases:
         - When TDD is enabled: derive the first failing test directly from the example's GIVEN/WHEN/THEN values
         - When TDD is not enabled: after implementing, verify the code handles the example's input→output correctly
-        - Example tables map to parameterized tests — one test per row
+        - When you write tests for an example table, make them parameterized — one test per row
           Do not invent additional test values beyond what the spec examples provide without reason. The examples ARE the agreed specification.
    - Make the code changes required
    - Keep changes minimal and focused
    - **Verify before marking done** — re-read the task description (`speclink artifact cat tasks --change "<name>"`) AND the relevant Implementation Contract content of the design (`speclink artifact cat design --change "<name>"`). For each requirement stated in the task description and each contract item that covers this task's scope, confirm it is addressed by your changes. Confirm the verification target named by the task (test name, CLI invocation, analyzer check, or manual assertion) actually passes. If any contract item, task requirement, or verification target is missing or failing, implement/fix it now. Do not mark the task complete until every part of the description is covered and the contract for this task is satisfied.
    - Mark task complete right away by running: `speclink task done --change "<name>" <task-id>`
      This command marks the checkbox in tasks.md AND records which files were modified for this task.
-   - **NEVER check off an `[M]` task.** A task whose description carries the `[M]` prefix is manual work the user performs by hand — not only manual testing, but anything you cannot do yourself: accepting a result by operating the product, creating an account on an external service, placing a key. You cannot observe the outcome, so you cannot attest to it. Skip it and move on — unless a code task depends on it, which is the next point's blocked case. Once every non-`[M]` task is checked, apply is finished: report completion, name the `[M]` tasks left for the user, and say that the quality stations (`/speclink-review`, `/speclink-verify`, or `/speclink-quality` for both) can run now while archive waits for the manual runs.
-   - **A code task blocked by an open `[M]` task stops you.** Some manual tasks come first, not last — the external account has to exist before the code that calls it can be written. When implementing a code task requires an unchecked `[M]` task to be done, stop and ask the user to complete that manual task. Never check it off on their behalf, and never work around it.
+   - **Check off an `[M]` task only on the user's word.** A task whose description carries the `[M]` prefix is manual work the user performs by hand — not only manual testing, but anything you cannot do yourself: accepting a result by operating the product, creating an account on an external service, placing a key. You cannot observe the outcome, so you never decide on your own that it is done, whatever signs of it you see.
+     - The user asks you to check it off, or says that it is done → run `speclink task done` for the task the user means, and for no other `[M]` task. When you cannot tell which task they mean, ask first and check none until they answer. That command also records the uncommitted files that the record does not hold yet, so tell the user which files it added to this change (that task's entry in `speclink evidence show "<name>" --json`).
+     - The user has not said so → leave it unchecked and move on — unless a code task depends on it, which is the next point's blocked case.
+
+     Once every non-`[M]` task is checked, apply is finished: report completion, name the `[M]` tasks left for the user, tell them that you check a task off once they say it is done, and say that the quality stations (`/speclink-review`, `/speclink-verify`, or `/speclink-quality` for both) can run now while archive waits for the manual runs.
+   - **A code task blocked by an open `[M]` task stops you.** Some manual tasks come first, not last — the external account has to exist before the code that calls it can be written. When implementing a code task requires an unchecked `[M]` task to be done, stop and ask the user to complete that manual task. Until they say that it is done, neither check it off nor work around it; once they do, check it off with `speclink task done` and continue with the code task.
    - If a task was checked by mistake or its implementation is rolled back, run: `speclink task undone --change "<name>" <task-id>`
      Do not edit tasks.md directly to uncheck a task.
    - Continue to next task
@@ -237,13 +241,15 @@ The trigger is guidance only — it does not block apply from proceeding when th
 
 8. **Final check**
 
-   After completing all tasks, re-run:
+   After the last code task, re-run:
 
    ```bash
    speclink instructions apply --change "<name>" --json
    ```
 
-   Confirm `state: "all_done"`. If not, review remaining tasks and complete them.
+   Read `progress.codeRemaining`:
+   - **0** → the implementation is complete. An unchecked `[M]` task keeps `state` at `ready`; leave that task to the user (step 7).
+   - **Above 0** → do the remaining code tasks, then run this check again.
 
 9. **On completion or pause, show status**
 
@@ -251,6 +257,7 @@ The trigger is guidance only — it does not block apply from proceeding when th
    - Tasks completed this session
    - Overall progress: "N/M tasks complete"
    - All done → suggest archive
+   - Only `[M]` tasks left → name them and say that archive waits for them; do not suggest archive yet
    - Paused → explain why and wait for guidance
 
 **Output During Implementation**
@@ -287,6 +294,8 @@ in one step via `/speclink-commit` ("Archive first, then commit together").
 (Inside a linked worktree: do not archive — commit there and hand off to `/speclink-worktree-merge`.)
 ```
 
+With `[M]` tasks left, **Progress** shows the real count (for example, 6/7), and the closing lines name those tasks and say that archive waits for them, in place of the offer to archive.
+
 **Output On Pause (Issue Encountered)**
 
 ```
@@ -316,8 +325,8 @@ What would you like to do?
 | "This task looks done, I'll mark it complete"                      | Re-read the task description first. Check whether your diff covers every part of it. Incomplete tasks marked done are the #1 source of rework |
 | "This task is trivial, I don't need to re-read the design"         | Re-read. Context compression loses details. 30s of reading saves 30min of rework                                                              |
 | "I already know how this works, skip the code search"              | Search anyway. Someone may have added a utility since you last looked                                                                         |
-| "The test is obvious, I'll add it after implementation"            | If TDD is enabled, test first. If not, still write it before marking done                                                                     |
-| "This is just a small refactor, no test needed"                    | Small refactors are how regressions sneak in. Write the test                                                                                  |
+| "The test is obvious, I'll add it after implementation"            | If TDD is enabled, test first. If not, confirm the behavior before marking done, and write a test when the task or the design names one       |
+| "This is just a small refactor, no test needed"                    | Small refactors are how regressions sneak in. Run the existing tests that cover what you changed                                              |
 | "The artifact says X but Y makes more sense"                       | Pause and suggest updating the artifact. Don't silently deviate                                                                               |
 | "I'll fix this other thing I noticed while I'm here"               | Finish current task first. Address the other thing separately                                                                                 |
 | "The example values are just illustrations, I'll pick better ones" | Use the spec example values exactly. They were chosen deliberately                                                                            |
@@ -328,7 +337,7 @@ Check these before you show the final status:
 
 - [ ] The context files came from the apply instructions output and were read before the first task (step 4).
 - [ ] Every finished task was checked with `speclink task done` right away; no external task tracker was used.
-- [ ] No `[M]` task was checked, and a code task blocked by an open `[M]` task stopped the run (step 7).
+- [ ] Every `[M]` task that was checked is one the user asked for or said was done, and a code task blocked by an open `[M]` task stopped the run (step 7).
 - [ ] Code changes stayed minimal and scoped to each task; ambiguity, design issues and errors paused the run instead of a guess (step 7).
 
 **Fluid Workflow Integration**

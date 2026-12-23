@@ -1,6 +1,6 @@
 Analyze artifact consistency for a change. Can be invoked directly or triggered automatically when all artifacts are complete.
 
-**Read-only**: this skill reads artifacts and reports; it never modifies files. Keep the output concise — it runs inline, not as a separate workflow.
+**Read-only**: this skill reads artifacts and reports; it never modifies files. Keep the output concise.
 
 **Input**: Optionally specify a change name (e.g., `/speclink:analyze add-auth`). If omitted, infer from conversation context or auto-select if only one active change exists.
 

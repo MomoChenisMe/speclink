@@ -186,9 +186,9 @@ Recording follows the **Source doc convention** in Step 5.
 
 After the codebase scout, evaluate whether the topic introduces a new architectural seam. Run this check **only** when the topic involves at least one of:
 
-- A **new module** (a new Rust crate, file under `src-tauri/src/commands/`, or a new top-level Svelte module).
-- A **new IPC command** (a new `#[tauri::command]` exposed to the frontend, or a new front-to-back message shape).
-- A **cross-layer Rust ↔ Tauri ↔ Svelte flow** that did not exist before.
+- A **new module** (a part of the system that did not exist before and has its own responsibility).
+- A **new command or message shape** between the front end and the back end.
+- A **new flow across layers** (one path through layers that were not connected this way before, such as from the screen to the database).
 - A **new storage abstraction** (new on-disk format, new database table, new file-system layout, new adapter over existing storage).
 
 If none of those conditions apply, **skip this check**. Topics that only change static UI copy, visual styling, documentation wording, or other non-architectural surfaces skip the depth check entirely. The vocabulary load from Step 0 still happens; nothing else from this step runs.
@@ -247,15 +247,7 @@ System diagrams, state machines, data flows, dependency graphs — whatever help
 
 **Be direct.** If you have a recommendation, say it. Don't hedge endlessly. "I'd go with option B because..." is more useful than "all options have merit."
 
-**No empty validation.** Never pad responses with hollow affirmations. These add nothing and erode trust:
-
-- ~~"That's an interesting approach"~~ → State what specifically is interesting and why
-- ~~"There are many ways to think about this"~~ → Name the 2-3 concrete ways and their trade-offs
-- ~~"That could work"~~ → Explain why it would or wouldn't work, and under what conditions
-- ~~"Great question"~~ → Just answer the question
-- ~~"You raise a good point"~~ → Engage with the point directly
-
-If you agree, say why. If you disagree, say why. Empty agreement is worse than honest pushback.
+**Give every reply substance.** When an idea is good, state what specifically is good about it and why. When a topic can be seen in several ways, name the 2-3 concrete ways and their trade-offs. When you judge whether something works, explain why it would or wouldn't, and under what conditions. Answer a question directly, and engage with the user's point directly. If you agree, say why; if you disagree, say why. Honest pushback is worth more than agreement without a reason.
 
 **Push for specifics — the grill questions in action.** When the user gives a vague answer — or the topic itself arrived vague — don't accept it: dig along the grill dimensions (Step 3) until decisions are concrete enough to implement.
 

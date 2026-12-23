@@ -31,7 +31,7 @@ updated: 2026-10-21T22:05:05+08:00
 
 技能文件 SHALL 指示主線 orchestrator 依序執行:(1) 選定 change;(2) 守門自檢改判寫碼任務——自 instructions apply payload 讀寫碼進度,codeRemaining 大於零即停止;寫碼任務全完成而僅餘 `[M]` 手動測試任務未勾時 SHALL 繼續,並於結果呈現向使用者點名尚餘的手動測試任務與「蓋章可先落、手動測試完成後封存」的時序;(3) 呼叫 review scope 取得 frozen patch——無工單時 phase=discovery,有工單時 phase=validation;needsInput(僅發生於 discovery)時 SHALL 等待使用者提供可信 base、hash-pinned hunk selection 或隔離 worktree,不得以 touched 整檔替代;(4) 讀取 change artifacts 作判準脈絡;(5) 依 phase 執行以下分流;(6) 並列呈現結果與 remediation triage;(7) 以 review add-round 寫入相同 phase、patchHash、Scope 與 findings。
 
-Discovery SHALL 將同一 frozen patch 平行交給 Standards(repo 慣例文件＋smell baseline,repo 文件優先)與 Correctness(bug hunting)兩個 read-only sub-agent,各以 400 字內回報並以 CRITICAL/WARNING/SUGGESTION 分級。兩軸 SHALL 只以 change hunks 與判斷直接影響所需的呼叫端、測試為審查面;兩份報告 SHALL 原樣並列,不合併、不跨軸重排。Spec compliance SHALL NOT 在審查站裁決。
+Discovery SHALL 將同一 frozen patch 平行交給 Standards(repo 慣例文件＋smell baseline,repo 文件優先)與 Correctness(bug hunting)兩個 read-only sub-agent,各列出全部發現與沒查完的部分,並以 CRITICAL/WARNING/SUGGESTION 分級。兩軸 SHALL 只以 change hunks 與判斷直接影響所需的呼叫端、測試為審查面;兩份報告 SHALL 原樣並列,不合併、不跨軸重排。Spec compliance SHALL NOT 在審查站裁決。
 
 Validation SHALL 只把上輪未解 findings、accepted 清單、remediation patch 與必要脈絡交給對應 axes;sub-agent SHALL 逐筆判定原 finding 已解/未解,並只回報 remediation patch 直接引入的 regression。remediation patch 內 attribution 為 "adjacent" 的段落 SHALL 由 sub-agent 逐段確認確屬本次修復——不屬於本次修復的 adjacent 段 SHALL 以 regression 回報,SHALL NOT 靜默採認。未解 finding SHALL 由主線以原文寫入新輪;已解 finding SHALL 從新輪 findings 移除;未修改區域的新 smell、SUGGESTION 或既存問題 SHALL NOT 加入。scope 回報的 outOfScopeChanged 非空時,主線 SHALL 於呈現結果時原樣轉知使用者,SHALL NOT 將其列入審查面或工單 findings。
 
@@ -74,8 +74,8 @@ artifacts 稀薄時 sub-agent SHALL 僅憑 code 與測試判斷,不臆造需求�
 
 
 <!-- @trace
-source: manual-task-marker-gates
-updated: 2026-08-11
+source: skill-stale-instruction-fixes
+updated: 2026-12-23T11:17:16+08:00
 -->
 
 ---
@@ -453,6 +453,7 @@ updated: 2026-10-14T16:37:17+08:00
 - 自動產生的檔案（golden snapshot、assets.lock、由 `speclink update` 再生的技能檔）SHALL 只給路徑，並指示子代理對它們最多搜尋一次。
 - SHALL 指示子代理不得整份讀取大檔（以行號範圍讀取），不得做沒有指定目標的遞迴搜尋（只搜尋簡報列出的函式名、型別名與檔案）。
 - discovery SHALL NOT 設工具呼叫次數上限；validation SHALL 指示工具呼叫上限 5 次。
+- 簡報 SHALL NOT 對回報設字數上限；SHALL 指示子代理列出全部發現與沒查完的部分，不重述差異的內容。
 - 簡報結尾 SHALL 指示「沒查完就直說，不要猜」；子代理回報未查完的部分 SHALL 原樣列入結果呈現，由使用者決定是否補查。
 - finding 指向鎖定 patch 以外的呼叫端時，SHALL 錨定在 patch 內被呼叫的檔案，路徑 SHALL NOT 帶行號（配合 review-station「finding 路徑落在工單範圍內」）。
 - 於 quality 時序中，簡報照本條組成，由編排方與驗證站的簡報於同一則訊息派出。
@@ -477,9 +478,15 @@ updated: 2026-10-14T16:37:17+08:00
 - **WHEN** Correctness 子代理回報有兩個呼叫端未查完
 - **THEN** 結果呈現原樣列出未查完的兩個呼叫端，不把它們當成已確認無問題
 
+#### Scenario: 回報不設字數上限
+
+- **WHEN** 檢視產生的 speclink-review 技能中，首輪與複驗輪交給子代理的回報規定
+- **THEN** 規定不含字數上限，並寫明列出發現與沒查完的部分、不重述差異的內容
+
+
 <!-- @trace
-source: quality-gate-speedup
-updated: 2026-10-14T21:31:03+08:00
+source: skill-stale-instruction-fixes
+updated: 2026-12-23T11:17:16+08:00
 -->
 
 ---

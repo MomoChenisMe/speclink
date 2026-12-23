@@ -88,6 +88,14 @@ updated: 2026-09-17T15:45:03+08:00
 
 生成的技能內文 SHALL 指示執行代理於 apply 本體完成後：於 worktree 內完成該 change 的提交（沿用 commit 技能的歸屬慣例），SHALL NOT 執行合併回主分支，SHALL NOT 移除 worktree。
 
+提交之前，技能內文 SHALL 指示比對 `git status --porcelain` 列出的未提交檔案與 `speclink evidence show <change> --json` 的 `files`，並先刪除 agent 自己留下的暫存檔。下列檔案 SHALL 不列入比對：規格資料夾底下的檔案；`speclink task done` 固定不記錄的檔案，也就是專案根目錄的 `.gitignore`，以及 `.claude/`、`.agents/`、`.cursor/`、`.gemini/`、`.speclink/` 底下的檔案。改名的檔案 SHALL 只比對新路徑。比對後照下列規則做：
+
+1. 有檔案屬於這個變更已完成的任務、卻不在 `files` 內時，SHALL 對一項相關的已完成寫碼任務依序執行 `speclink task undone` 與 `speclink task done`，重讀 `files` 確認補上後才提交。
+2. 有第 1 點的檔案、同時又有列入比對、但不屬於這個變更的檔案時，SHALL NOT 重新勾選（`speclink task done` 會把列入比對、還沒記過的檔案全部記下），SHALL 列出不屬於的檔案並停下請使用者決定。
+3. 沒有第 1 點的檔案時 SHALL 直接提交；不屬於這個變更的檔案 SHALL 維持不動。
+
+已完成的任務改過 `speclink task done` 不記錄的檔案時，技能內文 SHALL 指示把它們和這個變更的其他檔案一起提交，並在交棒時列給使用者；沒有被已完成任務改過的這類檔案 SHALL 維持不動。
+
 提交之後、交棒之前，技能內文 SHALL 指示把分支 rebase 到主分支最新位置並重設品質關卡的起點：
 
 1. 審查與驗證兩站都沒有工單時才進行（以 `speclink review show`、`speclink verify show` 判斷）；任一站已有工單時 SHALL 略過整步——不在品質迴圈中途 rebase。
@@ -115,10 +123,30 @@ updated: 2026-09-17T15:45:03+08:00
 - **WHEN** 技能再生後讀取 SKILL.md
 - **THEN** 交棒段載明想在蓋章前看到 CI 結果時走「先合併」路徑，理由為 worktree 分支只在本機、從不 push
 
+#### Scenario: 內文含提交前補齊任務紀錄的指示
+
+- **WHEN** 技能再生後讀取 SKILL.md 的提交步驟，規格資料夾在這個 checkout 與不在這個 checkout 兩種情況
+- **THEN** 內文含「比對未提交的檔案與紀錄」「以 `speclink task undone` 再 `speclink task done` 補進漏記的檔案、確認後才提交」與「混有不屬於這個變更的檔案時停下請使用者決定」的指示，且位於提交之前
+
+##### Example: 提交前的判定
+
+| `files` 內 | 未提交的檔案 | 其中屬於這個變更 | 做法 |
+| --- | --- | --- | --- |
+| a.rs、b.rs | a.rs、b.rs | a.rs、b.rs | 直接提交 a.rs、b.rs |
+| a.rs、b.rs | a.rs、b.rs、late.rs | a.rs、b.rs、late.rs | 重新勾選一項相關任務，確認 `files` 含 late.rs 後提交三個檔 |
+| a.rs、b.rs | a.rs、b.rs、other.rs | a.rs、b.rs | 直接提交 a.rs、b.rs，other.rs 不動 |
+| a.rs、b.rs | a.rs、b.rs、late.rs、other.rs | a.rs、b.rs、late.rs | 不重新勾選，列出 other.rs 請使用者決定 |
+| a.rs、b.rs | a.rs、b.rs、.gitignore | a.rs、b.rs、.gitignore | .gitignore 不列入比對，不重新勾選；提交三個檔，交棒時列出 .gitignore |
+
+#### Scenario: 不記錄的檔案不擋提交
+
+- **WHEN** 技能再生後讀取 SKILL.md 的提交步驟與交棒段
+- **THEN** 內文寫明 `speclink task done` 不記錄的檔案不列入比對、被已完成任務改過的這類檔案一起提交，並在交棒時列給使用者
+
 
 <!-- @trace
-source: quality-gate-speedup
-updated: 2026-10-14T21:31:03+08:00
+source: skill-stale-instruction-fixes
+updated: 2026-12-23T11:17:16+08:00
 -->
 
 ---

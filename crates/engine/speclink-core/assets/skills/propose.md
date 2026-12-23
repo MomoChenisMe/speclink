@@ -24,7 +24,7 @@ If no argument is provided, the workflow extracts requirements from conversation
 
    a. **Argument provided** (e.g., "add dark mode") → use it as the requirement description, skip to deriving the change name below. A `--from-doc <path>` argument explicitly selects the document in (b); a `--from-discussion <slug>` argument explicitly selects the discussion document in (c).
 
-   b. **Document supplied directly** (`--from-doc <path>`, speclink enhancement):
+   b. **Document supplied directly** (`--from-doc <path>`):
    - This is a skill-text convention modelled on `--from-discussion`, not an engine flag — it changes no CLI syntax and requires nothing new from the engine.
    - When the user passes it, read that document and use it as the requirement source: its title or opening statement gives the requirement description, its content feeds Why, What Changes, Capabilities, and Impact. **No existing discussion is needed** — this is the path for building a proposal straight from a plan the user brought, without going through `/speclink:discuss` first.
    - The document is consumed, not grilled: itemized challenge of its claims belongs to `discuss`. Never edit the user's original document.
@@ -32,7 +32,7 @@ If no argument is provided, the workflow extracts requirements from conversation
    - `--from-doc` outranks (c) and (d): when it is present, do not go hunting for a discussion record or a plan file.
    - When the user did not pass `--from-doc`, this entry does not apply at all — requirement-source determination runs through (a), (c), (d) and (e) with no extra file reading.
 
-   c. **Discussion document available** (speclink enhancement):
+   c. **Discussion document available**:
    - List recorded discussions:
      ```bash
      speclink discuss list --json
@@ -323,7 +323,7 @@ If no argument is provided, the workflow extracts requirements from conversation
      Not:    - [ ]  [M] 3.2 Open the imported document …   (two spaces after the checkbox)
      ```
 
-     A misplaced marker is read as ordinary description text: the task silently counts as code work, "code tasks all complete" never becomes true, and apply stalls on a task no agent may check off. `speclink validate` reports it as an error.
+     A misplaced marker is read as ordinary description text: the task silently counts as code work, "code tasks all complete" never becomes true, and apply stalls on a task that only the user can complete. `speclink validate` reports it as an error.
    - Write the artifact via CLI (the CLI handles directory creation and format validation):
 
      For **design** or **tasks**:

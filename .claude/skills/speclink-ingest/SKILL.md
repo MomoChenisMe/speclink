@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -192,7 +192,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    Not:    - [ ]  [M] 3.2 Open the imported document …   (two spaces after the checkbox)
    ```
 
-   A misplaced marker is read as ordinary description text: the task silently counts as code work, "code tasks all complete" never becomes true, and apply stalls on a task no agent may check off. `speclink validate` reports it as an error.
+   A misplaced marker is read as ordinary description text: the task silently counts as code work, "code tasks all complete" never becomes true, and apply stalls on a task that only the user can complete. `speclink validate` reports it as an error.
 
    After creating each artifact, re-check status:
 

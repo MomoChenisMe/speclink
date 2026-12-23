@@ -168,7 +168,7 @@ baseline 寫需求時，照 propose 一節[規格怎麼寫](#propose)的前三�
 - **輸入 → 產物**：提案、規格、設計（如果有）與任務 → 程式碼與測試的修改、勾好的任務，以及每項任務動到哪些檔案的證據。本機專案的證據寫在 `speclink/changes/<名稱>/.evidence.json`，跟著變更一起提交；遠端專案的證據存在 Server。兩者都用 `speclink evidence show <名稱>` 讀。
 - **技能**：`/speclink-apply <變更名稱>`
 - **底層 CLI**：開工前先跑 `speclink plan`，被其他變更擋住就停下來。接著 `speclink review prepare`（記下品質關卡要用的起點）與 `speclink in-progress add`。實作時用 `speclink instructions apply --change <名稱> --json` 取得背景，每完成一項跑 `speclink task done --change <名稱> <編號>`。
-- **完成**：每項任務的行為與該過的測試都通過，`instructions apply` 回報 `state: all_done`。標著 `[M]` 的手動任務由你確認，Agent 不會代勾。
+- **完成**：每項任務的行為與該過的測試都通過，而且程式任務都做完：`speclink instructions apply --change <名稱> --json` 的 `progress.codeRemaining` 是 0。標著 `[M]` 的手動任務由你親手做，做完後可以自己勾，也可以告訴 Agent 代勾；你沒說之前，Agent 不會勾。還有手動任務沒勾時，`state` 會停在 `ready`。
 - **下一步**：依風險決定要不要跑品質關卡，然後 `archive`。需求改變就先 `ingest`。
 - **出狀況**：
   - 勾錯或實作回滾：`speclink task undone --change <名稱> <編號>`。

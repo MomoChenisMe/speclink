@@ -5,10 +5,14 @@
 //! go through the render markers so every tool gets its own spelling), and spec-folder
 //! paths only inside the block that is rendered when the spec folder is in the checkout.
 //!
-//! The last part checks what four skills say to the user — the conversation examples of
-//! discuss, and the closing summaries and asks of propose, ingest and archive. Those tests
-//! read the rendered skill files through the helpers of `render_golden`.
+//! Three parts follow. The first pins the shared conversation paragraphs. The second checks
+//! what four skills say to the user — the conversation examples of discuss, and the closing
+//! summaries and asks of propose, ingest and archive. The third checks that a skill's
+//! instructions agree with the engine and with the rest of the same skill. The last two read
+//! the rendered skill files through the helpers of `render_golden`; a check on a sentence
+//! that no rendering changes may read the source itself.
 
+use crate::{assert_has, assert_lacks};
 use regex::Regex;
 use speclink_core::skills::{self, SpecLocation};
 
@@ -597,7 +601,9 @@ fn the_wording_paragraph_states_its_seven_points_in_order() {
 
 // --- what the skills say to the user: the examples follow the conversation wording ---
 
-use super::render_golden::{read_generated, section_between, skill_for_both_tools, workspace_for};
+use super::render_golden::{
+    read_generated, section_between, skill_for_both_tools, workspace_for, worktree_skill_for_both_tools,
+};
 use speclink_core::skills::Tool;
 
 /// Spellings that only the program knows, found in a piece of conversation: a file path,
@@ -687,7 +693,8 @@ fn discuss_question_examples_are_plain_with_technical_notes() {
     }
 }
 
-/// discuss-skill「白話時介面深度檢查只回報結論」: triggers and four questions stay; the
+/// discuss-skill「白話時介面深度檢查只回報結論」: the four triggers name a role in the
+/// project, never a language, a framework or a folder; the four questions stay; the
 /// answers go into the record; `plain` says only the outcome, `technical` lists them; a
 /// copy-or-styling topic still skips the whole check.
 #[test]
@@ -696,8 +703,8 @@ fn discuss_interface_depth_check_reports_only_the_outcome_in_plain() {
         let step = section_between(&rel, &content, "### Step 4: Interface depth check", "## How to discuss");
         for needle in [
             "A **new module**",
-            "A **new IPC command**",
-            "A **cross-layer Rust ↔ Tauri ↔ Svelte flow**",
+            "A **new command or message shape** between the front end and the back end",
+            "A **new flow across layers**",
             "A **new storage abstraction**",
             "1. **Seam location**",
             "2. **Adapter count**",
@@ -712,6 +719,11 @@ fn discuss_interface_depth_check_reports_only_the_outcome_in_plain() {
             "With `technical`, surface the four answers in the conclusion or the assumptions list",
         ] {
             assert!(step.contains(needle), "{rel}: missing {needle:?}\n{step}");
+        }
+        let triggers = section_between(&rel, step, "Run this check **only** when", "If none of those conditions apply");
+        assert_eq!(triggers.matches("\n- A **new ").count(), 4, "{rel}: four triggers\n{triggers}");
+        for technology in ["Rust", "Tauri", "tauri", "Svelte", "IPC"] {
+            assert!(!triggers.contains(technology), "{rel}: a trigger names {technology:?}\n{triggers}");
         }
     }
 }
@@ -1007,5 +1019,186 @@ fn summaries_do_not_follow_locale() {
     assert_eq!(unset[2].matches("**Now in the specs").count(), 4, "the archive region holds the step and three templates");
     for (tag, config) in [("tw", "locale: tw\n"), ("ja", "locale: ja\n"), ("en", "locale: en\n")] {
         assert_eq!(render(tag, config), unset, "{tag}: the summaries must not follow the locale");
+    }
+}
+
+// --- a skill's instructions agree with the engine and with the rest of the skill ---
+
+/// The two skills that carry the apply body, each for both tools.
+fn apply_skills(tag: &str) -> Vec<(String, String)> {
+    let mut skills = skill_for_both_tools(tag, "apply");
+    skills.extend(worktree_skill_for_both_tools(&format!("{tag}-wt"), "apply-with-worktree"));
+    skills
+}
+
+/// commit-skill「先封存子流程遇到未完成任務時的兩條路」: marking the tasks passes the flag;
+/// leaving them open skips the archive, because the engine refuses it; with every task
+/// complete the question is not asked.
+#[test]
+fn commit_archive_sub_flow_skips_the_archive_when_tasks_stay_open() {
+    for (rel, content) in skill_for_both_tools("commit-open-tasks", "commit") {
+        let step = section_between(&rel, &content, "**7a-i. Incomplete task handling**", "**7a-ii. Delta spec completeness check**");
+        assert_has(
+            &rel,
+            step,
+            &[
+                "If **all tasks are complete**: skip to 7a-ii.",
+                "- **Yes**: set a flag to pass `--mark-tasks-complete` to `speclink archive`",
+                "- **No**: skip the archive and only commit",
+                "`speclink archive` refuses a change with incomplete tasks",
+                "Do not run `speclink archive`",
+                "continue to step 8 with the files and the message the user already confirmed",
+            ],
+        );
+        assert_lacks(&rel, step, &["archive will continue with a warning", "proceed without the flag"]);
+    }
+}
+
+/// verify-skill「驗證報告的總評與擋章規則一致」: the assessment follows the highest
+/// severity, and a WARNING — which blocks the stamp — never reads as ready for archive.
+#[test]
+fn verify_final_assessment_agrees_with_what_blocks_the_stamp() {
+    for (rel, content) in skill_for_both_tools("verify-assessment", "verify") {
+        let step = section_between(&rel, &content, "**Final Assessment**", "\n\n11. ");
+        assert_has(
+            &rel,
+            step,
+            &[
+                "- If CRITICAL issues: \"X critical issue(s) found. Fix before archiving.\"",
+                "- If only warnings: \"No critical issues. Y warning(s) to fix or accept before the stamp.\"",
+                "- If all clear: \"All checks passed. Ready for archive.\"",
+            ],
+        );
+        assert_lacks(&rel, step, &["Ready for archive (with noted improvements)", "to consider"]);
+    }
+}
+
+/// manual-task-marker「apply 技能的手動任務處理」× Example「收尾檢查的判定」: the final check
+/// counts the code tasks only — an open `[M]` task keeps `state` at `ready` and stays
+/// with the user.
+#[test]
+fn apply_final_check_counts_code_tasks_only() {
+    for (rel, content) in apply_skills("apply-final-check") {
+        let step = section_between(&rel, &content, "8. **Final check**", "9. **On completion or pause, show status**");
+        assert_has(
+            &rel,
+            step,
+            &[
+                "Read `progress.codeRemaining`",
+                "- **0** → the implementation is complete",
+                "An unchecked `[M]` task keeps `state` at `ready`",
+                "leave that task to the user",
+                "- **Above 0** → do the remaining code tasks, then run this check again",
+            ],
+        );
+        assert_lacks(&rel, step, &["all_done", "review remaining tasks and complete them"]);
+        // The status that follows must not offer the archive the engine would refuse.
+        let status = section_between(&rel, &content, "9. **On completion or pause, show status**", "**Output On Pause (Issue Encountered)**");
+        assert_has(
+            &rel,
+            status,
+            &[
+                "- Only `[M]` tasks left → name them and say that archive waits for them; do not suggest archive yet",
+                "With `[M]` tasks left, **Progress** shows the real count (for example, 6/7)",
+                "the closing lines name those tasks and say that archive waits for them",
+            ],
+        );
+    }
+}
+
+/// manual-task-marker「apply 技能的手動任務處理」: the user's word decides whether an `[M]`
+/// task is checked off — asked for or said done, that task and no other; not said, never;
+/// unclear which one, ask first. A code task it blocks waits for the same word.
+#[test]
+fn apply_checks_off_a_manual_task_only_on_the_users_word() {
+    for (rel, content) in apply_skills("apply-manual-word") {
+        let rules = section_between(&rel, &content, "- **Check off an `[M]` task only on the user's word.**", "- If a task was checked by mistake");
+        assert_has(
+            &rel,
+            rules,
+            &[
+                "not only manual testing",
+                "you never decide on your own that it is done",
+                "The user asks you to check it off, or says that it is done → run `speclink task done` for the task the user means, and for no other `[M]` task",
+                "When you cannot tell which task they mean, ask first and check none until they answer",
+                "That command also records the uncommitted files that the record does not hold yet",
+                "tell the user which files it added to this change (that task's entry in `speclink evidence show \"<name>\" --json`)",
+                "The user has not said so → leave it unchecked",
+                "name the `[M]` tasks left for the user",
+                "tell them that you check a task off once they say it is done",
+                "archive waits for the manual runs",
+                "stop and ask the user to complete that manual task",
+                "Until they say that it is done, neither check it off nor work around it",
+                "once they do, check it off with `speclink task done` and continue with the code task",
+            ],
+        );
+        let guardrails = section_between(&rel, &content, "**Guardrails**\n\nCheck these before you show the final status", "**Fluid Workflow Integration**");
+        assert_has(&rel, guardrails, &["Every `[M]` task that was checked is one the user asked for or said was done"]);
+        assert_lacks(&rel, guardrails, &["No `[M]` task was checked"]);
+        assert_lacks(&rel, &content, &["NEVER check off an", "Never check it off on their behalf"]);
+    }
+}
+
+/// Same requirement: propose and ingest explain a misplaced marker without saying that no
+/// agent may check the task off.
+#[test]
+fn propose_and_ingest_call_a_manual_task_one_only_the_user_can_complete() {
+    for skill in ["propose", "ingest"] {
+        for (rel, content) in skill_for_both_tools(&format!("{skill}-manual-word"), skill) {
+            assert_has(&rel, &content, &["apply stalls on a task that only the user can complete"]);
+            assert_lacks(&rel, &content, &["no agent may check off"]);
+        }
+    }
+}
+
+/// apply keeps one testing standard when TDD is off: confirm the behavior before marking a
+/// task done, and write a test when the task or the design names one.
+#[test]
+fn apply_asks_for_a_test_without_tdd_only_where_one_is_named() {
+    for (rel, content) in apply_skills("apply-test-standard") {
+        let table = section_between(&rel, &content, "## Rationalization Table", "**Guardrails**\n\nCheck these before you show the final status");
+        assert_has(
+            &rel,
+            table,
+            &[
+                "If TDD is enabled, test first. If not, confirm the behavior before marking done, and write a test when the task or the design names one",
+                "Run the existing tests that cover what you changed",
+            ],
+        );
+        assert_lacks(&rel, table, &["still write it before marking done", "Write the test"]);
+        let examples = section_between(&rel, &content, "5. **Examples as verification**", "- Make the code changes required");
+        assert_has(
+            &rel,
+            examples,
+            &["When TDD is not enabled: after implementing, verify the code handles the example's input→output correctly"],
+        );
+        assert_lacks(&rel, examples, &["Example tables map to parameterized tests"]);
+    }
+}
+
+/// analyze leaves how it is run to the renderer: Claude's file carries the fork
+/// frontmatter, the other tools' files do not.
+#[test]
+fn analyze_source_does_not_say_how_it_is_run() {
+    let source = include_str!("../../assets/skills/analyze.md");
+    assert_has("analyze.md", source, &["it never modifies files. Keep the output concise."]);
+    assert_lacks("analyze.md", source, &["runs inline", "separate workflow"]);
+}
+
+/// review-skill「審查子代理簡報的查找紀律」: the reporting contract — one for discovery and
+/// validation — is bounded by content, never by a number of words.
+#[test]
+fn review_reporting_contract_sets_no_word_limit() {
+    let word_limit = Regex::new(r"(?i)\d+\s+words|word (?:limit|count)").unwrap();
+    for (rel, content) in skill_for_both_tools("review-report", "review") {
+        assert_eq!(word_limit.find(&content).map(|hit| hit.as_str()), None, "{rel}: a word limit makes a sub-agent drop findings");
+        let discovery = section_between(&rel, &content, "**Discovery (`phase: discovery`)", "**Validation (`phase: validation`)");
+        assert_has(
+            &rel,
+            discovery,
+            &["the reporting contract: list every finding and every part you did not finish checking, without restating the diff"],
+        );
+        let validation = section_between(&rel, &content, "**Validation (`phase: validation`)", "6. **Present both reports side by side**");
+        assert_has(&rel, validation, &["the reporting contract are the same as in discovery"]);
     }
 }

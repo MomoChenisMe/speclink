@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -292,10 +292,10 @@ Check these before you show the summary:
 - [ ] `.meta.yaml` moved with the change directory, and the summary says clearly what happened (step 6).
 
 
-## RENAMED is actually executed (speclink-specific)
+## RENAMED requirements
 
-speclink executes renames at archive time — `## RENAMED Requirements` is applied to the
-canonical spec, not merely recorded. Both documented forms work:
+The archive applies the renames in `## RENAMED Requirements` to the canonical spec. Both
+documented forms work:
 
 ```markdown
 ## RENAMED Requirements
@@ -310,7 +310,7 @@ rename-only delta is a valid change (validates and archives). A stale FROM targe
 name the canon already carries — refuses the archive; `speclink drift` surfaces the same
 verdict in `spec_assumptions` so it routes to ingest before archiving.
 
-## Bulk archive (speclink-specific)
+## Bulk archive
 
 When several changes are finished, archive them in one pass:
 

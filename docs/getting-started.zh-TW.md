@@ -234,7 +234,7 @@ Agent 會先跑 `speclink plan` 確認這個變更沒有被其他變更擋住，
 
 只有這一項的行為與該過的測試都通過了，才可以勾。勾錯了用 `speclink task undone --change add-csv-export <編號>` 取消。不要直接改 `tasks.md` 的勾選。
 
-標著 `[M]` 的任務是手動任務，要由你自己確認，Agent 不會代勾。
+標著 `[M]` 的任務是手動任務，要由你親手做。做完後可以自己勾，也可以告訴 Agent 代勾；你沒說之前，Agent 不會勾。
 
 全部勾完後，`speclink list` 顯示進度已滿：
 

@@ -234,7 +234,7 @@ First, the agent runs `speclink plan` to make sure that no other change blocks t
 
 Check a task only when its behavior and its tests pass. To clear a wrong check, run `speclink task undone --change add-csv-export <number>`. Do not edit the checkboxes in `tasks.md` directly.
 
-A task with `[M]` is a manual task. You check it yourself. The agent does not check it for you.
+A task with `[M]` is a manual task. You do it by hand. When it is done, check it yourself, or tell the agent to check it for you. The agent does not check it until you say so.
 
 When all tasks are done, `speclink list` shows full progress:
 

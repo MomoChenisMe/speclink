@@ -185,7 +185,7 @@
 
     **Final Assessment**:
     - If CRITICAL issues: "X critical issue(s) found. Fix before archiving."
-    - If only warnings: "No critical issues. Y warning(s) to consider. Ready for archive (with noted improvements)."
+    - If only warnings: "No critical issues. Y warning(s) to fix or accept before the stamp."
     - If all clear: "All checks passed. Ready for archive."
 
 11. **Triage every finding**

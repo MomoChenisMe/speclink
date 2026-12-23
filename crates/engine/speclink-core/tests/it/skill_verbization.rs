@@ -21,6 +21,7 @@
 //! This file also pins per-skill registry contracts (flags a generated skill
 //! must carry) when a spec requires them — see the quality case below.
 
+use crate::{assert_has, assert_lacks};
 use regex::Regex;
 use speclink_core::config::{CustomTool, Invocation};
 use speclink_core::skills::{self, RenderTarget, SpecLocation, Tool};
@@ -55,6 +56,12 @@ struct Rendering {
     skill: &'static str,
     location: SpecLocation,
     content: String,
+}
+
+impl std::fmt::Display for Rendering {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.label())
+    }
 }
 
 impl Rendering {
@@ -619,18 +626,6 @@ fn section<'a>(rendering: &'a Rendering, start: &str, end: &str) -> &'a str {
     &content[from..from + len]
 }
 
-fn assert_has(rendering: &Rendering, text: &str, needles: &[&str]) {
-    for needle in needles {
-        assert!(text.contains(needle), "{}: missing {needle:?}", rendering.label());
-    }
-}
-
-fn assert_lacks(rendering: &Rendering, text: &str, needles: &[&str]) {
-    for needle in needles {
-        assert!(!text.contains(needle), "{}: must not carry {needle:?}", rendering.label());
-    }
-}
-
 /// archive-skill「封存前的讀取與 delta 改寫經動詞」Scenario「delta 的檢查不用路徑」
 /// 「改寫 delta 經整份寫回」: on both sides the task count, the delta check and the delta
 /// fix name their verbs, and the rule "only the deltas change" stays.
@@ -688,12 +683,12 @@ fn archive_skill_keeps_folder_steps_for_a_checkout_with_the_spec_folder() {
     }
 }
 
-/// The archive skill in the two forms of `rendered`, and as Codex renders it, for one side.
-fn archive_renderings(location: SpecLocation) -> Vec<Rendering> {
-    let mut out = rendered("archive", location);
-    let skill = skills::registry().into_iter().find(|s| s.name == "archive").expect("archive is registered");
+/// One skill in the two forms of `rendered`, and as Codex renders it, for one side.
+fn rendered_with_codex(name: &str, location: SpecLocation) -> Vec<Rendering> {
+    let mut out = rendered(name, location);
+    let skill = skills::registry().into_iter().find(|s| s.name == name).unwrap_or_else(|| panic!("{name} is not registered"));
     let content = skills::render_skill_file_for(RenderTarget::Builtin(Tool::Codex), &skill, SPEC_DIR, location);
-    out.push(Rendering { form: "codex", skill: "archive", location, content });
+    out.push(Rendering { form: "codex", skill: skill.name, location, content });
     out
 }
 
@@ -703,12 +698,12 @@ fn archive_renderings(location: SpecLocation) -> Vec<Rendering> {
 #[test]
 fn archive_skill_keeps_the_worktree_and_bulk_passages_only_in_the_checkout() {
     let checkout_only = ["main checkout", "Bulk archive", "speclink archive --all"];
-    for rendering in archive_renderings(SpecLocation::InCheckout) {
+    for rendering in rendered_with_codex("archive", SpecLocation::InCheckout) {
         assert_has(&rendering, &rendering.content, &checkout_only);
         let passage = section(&rendering, "**Where to run it**", "\n\n");
         assert_has(&rendering, passage, &["worktree-merge"]);
     }
-    for rendering in archive_renderings(SpecLocation::Elsewhere) {
+    for rendering in rendered_with_codex("archive", SpecLocation::Elsewhere) {
         assert_lacks(&rendering, &rendering.content, &checkout_only);
     }
 }
@@ -718,7 +713,7 @@ fn archive_skill_keeps_the_worktree_and_bulk_passages_only_in_the_checkout() {
 #[test]
 fn archive_skill_says_how_to_handle_a_refusal_in_every_rendering() {
     for location in SpecLocation::BOTH {
-        for rendering in archive_renderings(location) {
+        for rendering in rendered_with_codex("archive", location) {
             let step = section(&rendering, "**Perform the archive**", "**Display summary**");
             assert_has(
                 &rendering,
@@ -732,7 +727,7 @@ fn archive_skill_says_how_to_handle_a_refusal_in_every_rendering() {
                     "Do not retry with a flag you added yourself (`--skip-specs`, `--no-validate`, `--mark-tasks-complete`, `--carry-review`, `--carry-verify`)",
                 ],
             );
-            let guardrails = section(&rendering, "**Guardrails**", "## RENAMED is actually executed");
+            let guardrails = section(&rendering, "**Guardrails**", "## RENAMED requirements");
             assert_has(&rendering, guardrails, &["was quoted word for word in the answer body"]);
         }
     }
@@ -744,7 +739,7 @@ fn archive_skill_says_how_to_handle_a_refusal_in_every_rendering() {
 #[test]
 fn archive_skill_checks_only_the_required_artifacts() {
     for location in SpecLocation::BOTH {
-        for rendering in archive_renderings(location) {
+        for rendering in rendered_with_codex("archive", location) {
             let step = section(&rendering, "**Check artifact completion status**", "**Check task completion status**");
             assert_has(
                 &rendering,
@@ -757,7 +752,7 @@ fn archive_skill_checks_only_the_required_artifacts() {
                 ],
             );
             assert_lacks(&rendering, step, &["**If any artifacts are not `done`:**"]);
-            let guardrails = section(&rendering, "**Guardrails**", "## RENAMED is actually executed");
+            let guardrails = section(&rendering, "**Guardrails**", "## RENAMED requirements");
             assert_has(&rendering, guardrails, &["only artifacts with `required` true"]);
             // An optional artifact that is not written gives no warning, so the summary
             // without warnings speaks for the required artifacts only.
@@ -867,6 +862,67 @@ fn worktree_skill_commits_spec_files_only_where_the_spec_folder_is() {
     }
 }
 
+/// worktree-apply-skill「apply-with-worktree 技能的收尾指示」× Example「提交前的判定」: before
+/// anything is staged, the uncommitted files are compared with the evidence record; a file
+/// a finished task changed after its check-off is recorded by re-checking one related task
+/// and confirmed; a file of another change beside it stops the run instead, because the
+/// re-check would record that file too; a file of another change alone changes nothing.
+/// The files the engine never records stay out of the comparison and in the commit.
+#[test]
+fn worktree_skill_completes_the_evidence_record_before_the_commit() {
+    for location in SpecLocation::BOTH {
+        for rendering in rendered_with_codex("apply-with-worktree", location) {
+            let step = section(&rendering, "### W1. Commit the change in the worktree", "### W2. ");
+            let staged = step.find("stage only the files belonging to this change").unwrap_or_else(|| panic!("{}: W1 stages the change's files", rendering.label()));
+            let before = &step[..staged];
+            assert_has(
+                &rendering,
+                before,
+                &[
+                    "Delete the scratch files you made yourself",
+                    "git -c core.quotepath=false status --porcelain --untracked-files=all",
+                    "speclink evidence show \"<change-name>\" --json",
+                    "Leave out every file in the spec folder.",
+                    "Leave out the files that `speclink task done` never records: the `.gitignore` in the project root, and everything under `.claude/`, `.agents/`, `.cursor/`, `.gemini/` and `.speclink/`.",
+                    "For a renamed file (`old -> new`), compare the new path only.",
+                    "a finished task of this change changed it and `files` does not list it",
+                    "A file that only an unfinished task changed is not missing",
+                    "**No file is missing** → commit. Leave files that are not this change's as they are.",
+                    "speclink task undone --change \"<change-name>\" <task-id>\n   speclink task done --change \"<change-name>\" <task-id>",
+                    "**Files are missing, and every other compared file is this change's** → re-check one finished code task that the missing files relate to",
+                    "read `files` again and commit only when it lists every missing file",
+                    "**Files are missing, and other compared files are not this change's** → do not re-check a task",
+                    "List the files that are not this change's, stop, and ask the user what to do with them",
+                ],
+            );
+            // The scratch files go first: the re-check would record them as well.
+            let order = ["Delete the scratch files", "status --porcelain", "speclink task undone"].map(|needle| before.find(needle));
+            assert!(order.is_sorted(), "{}: clean up, compare, then re-check: {order:?}", rendering.label());
+            assert_has(
+                &rendering,
+                &step[staged..],
+                &[
+                    "Stage with them the files that `speclink task done` never records and that a finished task of this change changed",
+                    "Name them to the user in the hand-off",
+                ],
+            );
+            let hand_off = section(&rendering, "### W4. Hand off", "### Wrap-up check");
+            assert_has(&rendering, hand_off, &["the committed files that the record does not hold"]);
+            let check = section(&rendering, "### Wrap-up check", "## Next steps");
+            assert_has(
+                &rendering,
+                check,
+                &[
+                    "The evidence record listed every compared file that a finished task changed before the commit was made",
+                    "plus this change's files that `speclink task done` never records",
+                ],
+            );
+            // An open `[M]` task does not hold the wrap-up back.
+            assert_has(&rendering, &rendering.content, &["Once the apply flow above has finished (all code tasks complete, or"]);
+        }
+    }
+}
+
 /// baseline-skill「規格不在 checkout 時先拒絕」＋ manual-skill「remote 模式的限制敘述」:
 /// the two exempt skills write into the spec folder, so rendered for a checkout without
 /// it they refuse before the first writing step — in the skill file itself, with no
@@ -955,7 +1011,7 @@ fn committing_a_stamp_is_a_step_for_a_checkout_with_the_spec_folder() {
 
 /// commit-skill「提交後回報落地」: the report comes after the commit, is left to the
 /// merge on a worktree's change branch, has nothing to report to once the change is
-/// archived, and a refusal never touches the commit. The note about the modified data
+/// archived — a sub-flow that skipped the archive leaves it active — and a refusal never touches the commit. The note about the modified data
 /// file is for a checkout with the spec folder only.
 #[test]
 fn commit_skill_reports_the_landing_after_the_commit() {
@@ -971,16 +1027,18 @@ fn commit_skill_reports_the_landing_after_the_commit() {
                     "speclink change landed \"<change-name>\" --commit \"<commit>\"",
                     "is `speclink/<change-name>`, the change's branch of a linked worktree",
                     "reports it after the merge",
-                    "The archive sub-flow ran (step 7a)",
+                    "The archive itself ran in step 7a-iii",
+                    "When the sub-flow skipped the archive, the change is still active: report.",
                     "On any other branch, report",
                     "tell the user its message and continue with step 10",
                     "do not undo it, and do not make it again",
                 ],
             );
+            assert_lacks(&rendering, step, &["The archive sub-flow ran"]);
             let content = &rendering.content;
             let (commit, report) = (content.find("git commit -m").unwrap(), content.find("speclink change landed").unwrap());
             assert!(commit < report, "{}: the report follows the commit", rendering.label());
-            assert_has(&rendering, content, &["**Landing:** reported ✓"]);
+            assert_has(&rendering, content, &["**Landing:** reported ✓", "If step 7a archives the change, the commit message gains an `Archived: yes` line"]);
         }
     }
     let data_file_note = ["that file shows as modified after this step", "it goes into this change's next commit"];

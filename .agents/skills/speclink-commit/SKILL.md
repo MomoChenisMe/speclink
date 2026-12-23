@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -95,7 +95,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
    Task progress is the change's `completedTasks` and `totalTasks` in `speclink list --json`.
 
-   If the archive sub-flow runs later (step 7a), the commit message gains an `Archived: yes` line — see step 7a.
+   If step 7a archives the change, the commit message gains an `Archived: yes` line — see step 7a.
 
 6. **Display commit plan and message**
 
@@ -166,7 +166,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
       - Display the list of incomplete tasks — the `- [ ]` lines of `speclink artifact cat tasks --change "<name>"`
       - Use the **AskUserQuestion tool** to ask: "These tasks are still incomplete. Mark all as complete before archiving?"
         - **Yes**: set a flag to pass `--mark-tasks-complete` to `speclink archive`
-        - **No**: proceed without the flag (archive will continue with a warning)
+        - **No**: skip the archive and only commit — give the reason in the option: `speclink archive` refuses a change with incomplete tasks. Do not run `speclink archive`; continue to step 8 with the files and the message the user already confirmed
 
     **7a-ii. Delta spec completeness check**
 
@@ -294,7 +294,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
     Skip this step in these two cases, and say which one applied:
 
     - The current branch (`git branch --show-current`) is `speclink/<change-name>`, the change's branch of a linked worktree. That commit is not the landing yet: `$speclink-worktree-merge` reports it after the merge.
-    - The archive sub-flow ran (step 7a). The change is archived now, and a landing report needs an active change.
+    - The archive itself ran in step 7a-iii. The change is archived now, and a landing report needs an active change. When the sub-flow skipped the archive, the change is still active: report.
 
     On any other branch, report. The engine does not know which branch is the main one; a host that needs to know checks the recorded commit and branch itself.
 

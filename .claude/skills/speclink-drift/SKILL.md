@@ -8,7 +8,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -127,7 +127,7 @@ Detect drift between a Speclink change and the current codebase state. Reports t
 
 When `/speclink-apply` is invoked on a dormant change, the apply skill SHOULD run drift analysis first and surface findings before tasks begin. A change is dormant when the `created` of its entry in `speclink list --json` is more than 5 days ago and its `modifiedAt` is more than 3 days ago. An entry with no `modifiedAt` is judged on `created` alone — say then that the last activity cannot be read. An entry with no `created` is not dormant. The trigger is guidance only and does not block apply from proceeding.
 
-(Threshold reasoning: AI-assisted work is daily-cadence, not weekly. A change created ≥5 days ago whose documents have not changed for ≥3 days is almost always genuine stagnation rather than normal pacing.)
+(Threshold reasoning: AI-assisted work is daily-cadence, not weekly. A change created more than 5 days ago whose documents have not changed for more than 3 days is almost always genuine stagnation rather than normal pacing.)
 
 **Guardrails**
 

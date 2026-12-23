@@ -168,7 +168,7 @@ Do the tasks in the task list, and check each task when it is done.
 - **Input → output**: The proposal, specs, design (if one exists), and tasks → code and test changes, checked tasks, and file evidence. The evidence lists the files that each task touched. In a local project, it goes into `speclink/changes/<name>/.evidence.json`, and you commit it with the change. In a remote project, the Server keeps it. In both, `speclink evidence show <name>` reads it.
 - **Skill**: `/speclink-apply <change-name>`
 - **CLI**: Before the work starts, the agent runs `speclink plan` and stops if another change blocks this one. Then it runs `speclink review prepare` (to record the start point for the quality stations) and `speclink in-progress add`. During the work, it uses `speclink instructions apply --change <name> --json` for context and runs `speclink task done --change <name> <number>` after each task.
-- **Done**: The behavior and tests of each task pass, and `instructions apply` reports `state: all_done`. You check the `[M]` manual tasks yourself. The agent does not check them.
+- **Done**: The behavior and tests of each task pass, and all code tasks are done: `progress.codeRemaining` is 0 in the output of `speclink instructions apply --change <name> --json`. You do the `[M]` manual tasks by hand. When one is done, check it yourself, or tell the agent to check it for you. The agent does not check it until you say so. While a manual task is not checked, `state` stays `ready`.
 - **Next**: Choose the quality stations from the risk, then `archive`. If the requirement changes, use `ingest` first.
 - **If something goes wrong**:
   - A wrong check, or work that you rolled back: `speclink task undone --change <name> <number>`.

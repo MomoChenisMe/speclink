@@ -169,7 +169,7 @@ Update an existing Speclink change — from a plan file or conversation context.
    Not:    - [ ]  [M] 3.2 Open the imported document …   (two spaces after the checkbox)
    ```
 
-   A misplaced marker is read as ordinary description text: the task silently counts as code work, "code tasks all complete" never becomes true, and apply stalls on a task no agent may check off. `speclink validate` reports it as an error.
+   A misplaced marker is read as ordinary description text: the task silently counts as code work, "code tasks all complete" never becomes true, and apply stalls on a task that only the user can complete. `speclink validate` reports it as an error.
 
    After creating each artifact, re-check status:
 

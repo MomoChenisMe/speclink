@@ -6,7 +6,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -144,7 +144,7 @@ Judge on the entry step 2 kept, not on a fresh one.
 
 The trigger is guidance only — it does not block apply from proceeding when the user chooses to continue. Hard-blocking on dormancy would punish legitimate "I came back after a long weekend" cases.
 
-(Threshold reasoning: AI-assisted work is daily-cadence. ≥5 days since creation + ≥3 days with no change to the change's documents ≈ genuine stagnation, not normal pacing. `modifiedAt` is when the documents last changed, not a commit time — read the verdict as a hint.)
+(Threshold reasoning: AI-assisted work is daily-cadence. More than 5 days since creation and more than 3 days with no change to the change's documents point to genuine stagnation, not normal pacing. `modifiedAt` is when the documents last changed, not a commit time — read the verdict as a hint.)
 
 4. **Read context files**
 
@@ -197,15 +197,19 @@ The trigger is guidance only — it does not block apply from proceeding when th
      5. **Examples as verification** — if the spec for this task's scope includes `##### Example:` blocks, use them as concrete test cases:
         - When TDD is enabled: derive the first failing test directly from the example's GIVEN/WHEN/THEN values
         - When TDD is not enabled: after implementing, verify the code handles the example's input→output correctly
-        - Example tables map to parameterized tests — one test per row
+        - When you write tests for an example table, make them parameterized — one test per row
           Do not invent additional test values beyond what the spec examples provide without reason. The examples ARE the agreed specification.
    - Make the code changes required
    - Keep changes minimal and focused
    - **Verify before marking done** — re-read the task description (`speclink artifact cat tasks --change "<name>"`) AND the relevant Implementation Contract content of the design (`speclink artifact cat design --change "<name>"`). For each requirement stated in the task description and each contract item that covers this task's scope, confirm it is addressed by your changes. Confirm the verification target named by the task (test name, CLI invocation, analyzer check, or manual assertion) actually passes. If any contract item, task requirement, or verification target is missing or failing, implement/fix it now. Do not mark the task complete until every part of the description is covered and the contract for this task is satisfied.
    - Mark task complete right away by running: `speclink task done --change "<name>" <task-id>`
      This command marks the checkbox in tasks.md AND records which files were modified for this task.
-   - **NEVER check off an `[M]` task.** A task whose description carries the `[M]` prefix is manual work the user performs by hand — not only manual testing, but anything you cannot do yourself: accepting a result by operating the product, creating an account on an external service, placing a key. You cannot observe the outcome, so you cannot attest to it. Skip it and move on — unless a code task depends on it, which is the next point's blocked case. Once every non-`[M]` task is checked, apply is finished: report completion, name the `[M]` tasks left for the user, and say that the quality stations (`$speclink-review`, `$speclink-verify`, or `$speclink-quality` for both) can run now while archive waits for the manual runs.
-   - **A code task blocked by an open `[M]` task stops you.** Some manual tasks come first, not last — the external account has to exist before the code that calls it can be written. When implementing a code task requires an unchecked `[M]` task to be done, stop and ask the user to complete that manual task. Never check it off on their behalf, and never work around it.
+   - **Check off an `[M]` task only on the user's word.** A task whose description carries the `[M]` prefix is manual work the user performs by hand — not only manual testing, but anything you cannot do yourself: accepting a result by operating the product, creating an account on an external service, placing a key. You cannot observe the outcome, so you never decide on your own that it is done, whatever signs of it you see.
+     - The user asks you to check it off, or says that it is done → run `speclink task done` for the task the user means, and for no other `[M]` task. When you cannot tell which task they mean, ask first and check none until they answer. That command also records the uncommitted files that the record does not hold yet, so tell the user which files it added to this change (that task's entry in `speclink evidence show "<name>" --json`).
+     - The user has not said so → leave it unchecked and move on — unless a code task depends on it, which is the next point's blocked case.
+
+     Once every non-`[M]` task is checked, apply is finished: report completion, name the `[M]` tasks left for the user, tell them that you check a task off once they say it is done, and say that the quality stations (`$speclink-review`, `$speclink-verify`, or `$speclink-quality` for both) can run now while archive waits for the manual runs.
+   - **A code task blocked by an open `[M]` task stops you.** Some manual tasks come first, not last — the external account has to exist before the code that calls it can be written. When implementing a code task requires an unchecked `[M]` task to be done, stop and ask the user to complete that manual task. Until they say that it is done, neither check it off nor work around it; once they do, check it off with `speclink task done` and continue with the code task.
    - If a task was checked by mistake or its implementation is rolled back, run: `speclink task undone --change "<name>" <task-id>`
      Do not edit tasks.md directly to uncheck a task.
    - Continue to next task
@@ -238,13 +242,15 @@ The trigger is guidance only — it does not block apply from proceeding when th
 
 8. **Final check**
 
-   After completing all tasks, re-run:
+   After the last code task, re-run:
 
    ```bash
    speclink instructions apply --change "<name>" --json
    ```
 
-   Confirm `state: "all_done"`. If not, review remaining tasks and complete them.
+   Read `progress.codeRemaining`:
+   - **0** → the implementation is complete. An unchecked `[M]` task keeps `state` at `ready`; leave that task to the user (step 7).
+   - **Above 0** → do the remaining code tasks, then run this check again.
 
 9. **On completion or pause, show status**
 
@@ -252,6 +258,7 @@ The trigger is guidance only — it does not block apply from proceeding when th
    - Tasks completed this session
    - Overall progress: "N/M tasks complete"
    - All done → suggest archive
+   - Only `[M]` tasks left → name them and say that archive waits for them; do not suggest archive yet
    - Paused → explain why and wait for guidance
 
 **Output During Implementation**
@@ -288,6 +295,8 @@ in one step via `$speclink-commit` ("Archive first, then commit together").
 (Inside a linked worktree: do not archive — commit there and hand off to `$speclink-worktree-merge`.)
 ```
 
+With `[M]` tasks left, **Progress** shows the real count (for example, 6/7), and the closing lines name those tasks and say that archive waits for them, in place of the offer to archive.
+
 **Output On Pause (Issue Encountered)**
 
 ```
@@ -317,8 +326,8 @@ What would you like to do?
 | "This task looks done, I'll mark it complete"                      | Re-read the task description first. Check whether your diff covers every part of it. Incomplete tasks marked done are the #1 source of rework |
 | "This task is trivial, I don't need to re-read the design"         | Re-read. Context compression loses details. 30s of reading saves 30min of rework                                                              |
 | "I already know how this works, skip the code search"              | Search anyway. Someone may have added a utility since you last looked                                                                         |
-| "The test is obvious, I'll add it after implementation"            | If TDD is enabled, test first. If not, still write it before marking done                                                                     |
-| "This is just a small refactor, no test needed"                    | Small refactors are how regressions sneak in. Write the test                                                                                  |
+| "The test is obvious, I'll add it after implementation"            | If TDD is enabled, test first. If not, confirm the behavior before marking done, and write a test when the task or the design names one       |
+| "This is just a small refactor, no test needed"                    | Small refactors are how regressions sneak in. Run the existing tests that cover what you changed                                              |
 | "The artifact says X but Y makes more sense"                       | Pause and suggest updating the artifact. Don't silently deviate                                                                               |
 | "I'll fix this other thing I noticed while I'm here"               | Finish current task first. Address the other thing separately                                                                                 |
 | "The example values are just illustrations, I'll pick better ones" | Use the spec example values exactly. They were chosen deliberately                                                                            |
@@ -329,7 +338,7 @@ Check these before you show the final status:
 
 - [ ] The context files came from the apply instructions output and were read before the first task (step 4).
 - [ ] Every finished task was checked with `speclink task done` right away; no external task tracker was used.
-- [ ] No `[M]` task was checked, and a code task blocked by an open `[M]` task stopped the run (step 7).
+- [ ] Every `[M]` task that was checked is one the user asked for or said was done, and a code task blocked by an open `[M]` task stopped the run (step 7).
 - [ ] Code changes stayed minimal and scoped to each task; ambiguity, design issues and errors paused the run instead of a guess (step 7).
 
 **Fluid Workflow Integration**
@@ -356,7 +365,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -643,10 +652,10 @@ Check these before you show the summary:
 - [ ] `.meta.yaml` moved with the change directory, and the summary says clearly what happened (step 6).
 
 
-## RENAMED is actually executed (speclink-specific)
+## RENAMED requirements
 
-speclink executes renames at archive time — `## RENAMED Requirements` is applied to the
-canonical spec, not merely recorded. Both documented forms work:
+The archive applies the renames in `## RENAMED Requirements` to the canonical spec. Both
+documented forms work:
 
 ```markdown
 ## RENAMED Requirements
@@ -661,7 +670,7 @@ rename-only delta is a valid change (validates and archives). A stale FROM targe
 name the canon already carries — refuses the archive; `speclink drift` surfaces the same
 verdict in `spec_assumptions` so it routes to ingest before archiving.
 
-## Bulk archive (speclink-specific)
+## Bulk archive
 
 When several changes are finished, archive them in one pass:
 
@@ -741,7 +750,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -992,7 +1001,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -1126,7 +1135,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -1216,7 +1225,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
    Task progress is the change's `completedTasks` and `totalTasks` in `speclink list --json`.
 
-   If the archive sub-flow runs later (step 7a), the commit message gains an `Archived: yes` line — see step 7a.
+   If step 7a archives the change, the commit message gains an `Archived: yes` line — see step 7a.
 
 6. **Display commit plan and message**
 
@@ -1287,7 +1296,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
       - Display the list of incomplete tasks — the `- [ ]` lines of `speclink artifact cat tasks --change "<name>"`
       - Use the **AskUserQuestion tool** to ask: "These tasks are still incomplete. Mark all as complete before archiving?"
         - **Yes**: set a flag to pass `--mark-tasks-complete` to `speclink archive`
-        - **No**: proceed without the flag (archive will continue with a warning)
+        - **No**: skip the archive and only commit — give the reason in the option: `speclink archive` refuses a change with incomplete tasks. Do not run `speclink archive`; continue to step 8 with the files and the message the user already confirmed
 
     **7a-ii. Delta spec completeness check**
 
@@ -1415,7 +1424,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
     Skip this step in these two cases, and say which one applied:
 
     - The current branch (`git branch --show-current`) is `speclink/<change-name>`, the change's branch of a linked worktree. That commit is not the landing yet: `$speclink-worktree-merge` reports it after the merge.
-    - The archive sub-flow ran (step 7a). The change is archived now, and a landing report needs an active change.
+    - The archive itself ran in step 7a-iii. The change is archived now, and a landing report needs an active change. When the sub-flow skipped the archive, the change is still active: report.
 
     On any other branch, report. The engine does not know which branch is the main one; a host that needs to know checks the recorded commit and branch itself.
 
@@ -1470,7 +1479,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -1718,7 +1727,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -1909,9 +1918,9 @@ Recording follows the **Source doc convention** in Step 5.
 
 After the codebase scout, evaluate whether the topic introduces a new architectural seam. Run this check **only** when the topic involves at least one of:
 
-- A **new module** (a new Rust crate, file under `src-tauri/src/commands/`, or a new top-level Svelte module).
-- A **new IPC command** (a new `#[tauri::command]` exposed to the frontend, or a new front-to-back message shape).
-- A **cross-layer Rust ↔ Tauri ↔ Svelte flow** that did not exist before.
+- A **new module** (a part of the system that did not exist before and has its own responsibility).
+- A **new command or message shape** between the front end and the back end.
+- A **new flow across layers** (one path through layers that were not connected this way before, such as from the screen to the database).
 - A **new storage abstraction** (new on-disk format, new database table, new file-system layout, new adapter over existing storage).
 
 If none of those conditions apply, **skip this check**. Topics that only change static UI copy, visual styling, documentation wording, or other non-architectural surfaces skip the depth check entirely. The vocabulary load from Step 0 still happens; nothing else from this step runs.
@@ -1970,15 +1979,7 @@ System diagrams, state machines, data flows, dependency graphs — whatever help
 
 **Be direct.** If you have a recommendation, say it. Don't hedge endlessly. "I'd go with option B because..." is more useful than "all options have merit."
 
-**No empty validation.** Never pad responses with hollow affirmations. These add nothing and erode trust:
-
-- ~~"That's an interesting approach"~~ → State what specifically is interesting and why
-- ~~"There are many ways to think about this"~~ → Name the 2-3 concrete ways and their trade-offs
-- ~~"That could work"~~ → Explain why it would or wouldn't work, and under what conditions
-- ~~"Great question"~~ → Just answer the question
-- ~~"You raise a good point"~~ → Engage with the point directly
-
-If you agree, say why. If you disagree, say why. Empty agreement is worse than honest pushback.
+**Give every reply substance.** When an idea is good, state what specifically is good about it and why. When a topic can be seen in several ways, name the 2-3 concrete ways and their trade-offs. When you judge whether something works, explain why it would or wouldn't, and under what conditions. Answer a question directly, and engage with the user's point directly. If you agree, say why; if you disagree, say why. Honest pushback is worth more than agreement without a reason.
 
 **Push for specifics — the grill questions in action.** When the user gives a vague answer — or the topic itself arrived vague — don't accept it: dig along the grill dimensions (Step 3) until decisions are concrete enough to implement.
 
@@ -2224,7 +2225,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -2335,7 +2336,7 @@ Detect drift between a Speclink change and the current codebase state. Reports t
 
 When `$speclink-apply` is invoked on a dormant change, the apply skill SHOULD run drift analysis first and surface findings before tasks begin. A change is dormant when the `created` of its entry in `speclink list --json` is more than 5 days ago and its `modifiedAt` is more than 3 days ago. An entry with no `modifiedAt` is judged on `created` alone — say then that the last activity cannot be read. An entry with no `created` is not dormant. The trigger is guidance only and does not block apply from proceeding.
 
-(Threshold reasoning: AI-assisted work is daily-cadence, not weekly. A change created ≥5 days ago whose documents have not changed for ≥3 days is almost always genuine stagnation rather than normal pacing.)
+(Threshold reasoning: AI-assisted work is daily-cadence, not weekly. A change created more than 5 days ago whose documents have not changed for more than 3 days is almost always genuine stagnation rather than normal pacing.)
 
 **Guardrails**
 
@@ -2360,7 +2361,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -2561,7 +2562,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -2748,7 +2749,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    Not:    - [ ]  [M] 3.2 Open the imported document …   (two spaces after the checkbox)
    ```
 
-   A misplaced marker is read as ordinary description text: the task silently counts as code work, "code tasks all complete" never becomes true, and apply stalls on a task no agent may check off. `speclink validate` reports it as an error.
+   A misplaced marker is read as ordinary description text: the task silently counts as code work, "code tasks all complete" never becomes true, and apply stalls on a task that only the user can complete. `speclink validate` reports it as an error.
 
    After creating each artifact, re-check status:
 
@@ -2911,7 +2912,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -3017,7 +3018,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -3234,7 +3235,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -3276,7 +3277,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
    a. **Argument provided** (e.g., "add dark mode") → use it as the requirement description, skip to deriving the change name below. A `--from-doc <path>` argument explicitly selects the document in (b); a `--from-discussion <slug>` argument explicitly selects the discussion document in (c).
 
-   b. **Document supplied directly** (`--from-doc <path>`, speclink enhancement):
+   b. **Document supplied directly** (`--from-doc <path>`):
    - This is a skill-text convention modelled on `--from-discussion`, not an engine flag — it changes no CLI syntax and requires nothing new from the engine.
    - When the user passes it, read that document and use it as the requirement source: its title or opening statement gives the requirement description, its content feeds Why, What Changes, Capabilities, and Impact. **No existing discussion is needed** — this is the path for building a proposal straight from a plan the user brought, without going through `$speclink-discuss` first.
    - The document is consumed, not grilled: itemized challenge of its claims belongs to `discuss`. Never edit the user's original document.
@@ -3284,7 +3285,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    - `--from-doc` outranks (c) and (d): when it is present, do not go hunting for a discussion record or a plan file.
    - When the user did not pass `--from-doc`, this entry does not apply at all — requirement-source determination runs through (a), (c), (d) and (e) with no extra file reading.
 
-   c. **Discussion document available** (speclink enhancement):
+   c. **Discussion document available**:
    - List recorded discussions:
      ```bash
      speclink discuss list --json
@@ -3575,7 +3576,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
      Not:    - [ ]  [M] 3.2 Open the imported document …   (two spaces after the checkbox)
      ```
 
-     A misplaced marker is read as ordinary description text: the task silently counts as code work, "code tasks all complete" never becomes true, and apply stalls on a task no agent may check off. `speclink validate` reports it as an error.
+     A misplaced marker is read as ordinary description text: the task silently counts as code work, "code tasks all complete" never becomes true, and apply stalls on a task that only the user can complete. `speclink validate` reports it as an error.
    - Write the artifact via CLI (the CLI handles directory creation and format validation):
 
      For **design** or **tasks**:
@@ -3752,7 +3753,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -3892,7 +3893,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -4032,7 +4033,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
    Send ONE message with TWO parallel read-only sub-agent calls (e.g. the Agent tool with a read-only agent), each with the model step 2's `subagentModel.review.codex` cell names (the **Sub-agent model** rules). Sub-agents MUST NOT modify any file. If your harness cannot spawn sub-agents, run the two axes yourself sequentially and keep their analyses strictly separate.
 
-   Both briefs carry the same frozen patch from step 3, delivered the way the **Brief discipline** says, plus the relevant artifact intent and the reporting contract: **under 400 words**, each finding on its own line as `- [SEVERITY] path — description`, SEVERITY ∈ CRITICAL / WARNING / SUGGESTION, `path` a repo-relative file path with no `:line` suffix. Both axes judge only the change hunks and the callers/tests needed to judge their direct impact — the unchanged remainder of a touched file is context, not review surface.
+   Both briefs carry the same frozen patch from step 3, delivered the way the **Brief discipline** says, plus the relevant artifact intent and the reporting contract: list every finding and every part you did not finish checking, without restating the diff; each finding on its own line as `- [SEVERITY] path — description`, SEVERITY ∈ CRITICAL / WARNING / SUGGESTION, `path` a repo-relative file path with no `:line` suffix. Both axes judge only the change hunks and the callers/tests needed to judge their direct impact — the unchanged remainder of a touched file is context, not review surface.
 
    Both briefs also carry the resolved `locale` (step 2): finding descriptions are written in that language; severity labels, the `Standards:` / `Correctness:` axis prefixes, file paths, and command lines stay in English. If `locale` is absent, everything is English.
 
@@ -4195,7 +4196,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -4285,7 +4286,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.68.0"
+  version: "v1.69.0"
   generatedBy: "Speclink"
 ---
 
@@ -4542,7 +4543,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
     **Final Assessment**:
     - If CRITICAL issues: "X critical issue(s) found. Fix before archiving."
-    - If only warnings: "No critical issues. Y warning(s) to consider. Ready for archive (with noted improvements)."
+    - If only warnings: "No critical issues. Y warning(s) to fix or accept before the stamp."
     - If all clear: "All checks passed. Ready for archive."
 
 11. **Triage every finding**

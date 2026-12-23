@@ -295,10 +295,10 @@ Check these before you show the summary:
 {{/SPEC_IN_CHECKOUT}}
 
 
-## RENAMED is actually executed (speclink-specific)
+## RENAMED requirements
 
-speclink executes renames at archive time — `## RENAMED Requirements` is applied to the
-canonical spec, not merely recorded. Both documented forms work:
+The archive applies the renames in `## RENAMED Requirements` to the canonical spec. Both
+documented forms work:
 
 ```markdown
 ## RENAMED Requirements
@@ -314,7 +314,7 @@ name the canon already carries — refuses the archive; `speclink drift` surface
 verdict in `spec_assumptions` so it routes to ingest before archiving.
 
 {{#SPEC_IN_CHECKOUT}}
-## Bulk archive (speclink-specific)
+## Bulk archive
 
 When several changes are finished, archive them in one pass:
 

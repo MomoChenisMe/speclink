@@ -1,0 +1,212 @@
+{
+  "version": 2,
+  "change": "skill-stale-instruction-fixes",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 五處行為的失敗測試：在 crates/engine/speclink-core/tests/it/skill_authoring.rs 為下列五條需求各寫一條測試，對 claude 與 codex 兩種渲染斷言新規定存在、舊句子不存在——「先封存子流程遇到未完成任務時的兩條路」（不標時略過封存並寫明引擎會拒絕、標時帶 `--mark-tasks-complete`、不含 `archive will continue with a warning`）；「驗證報告的總評與擋章規則一致」（只有 WARNING 的總評要求蓋章前修正或接受、不含 `Ready for archive (with noted improvements)`、CRITICAL 與全部通過的兩句不變）；「apply 技能的手動任務處理」（收尾檢查用 `progress.codeRemaining`、說明 `[M]` 未勾時 `state` 停在 `ready`、apply 與 apply-with-worktree 都不再要求 `all_done`）；「白話時介面深度檢查只回報結論」（四個觸發條件不含 Rust、Tauri、Svelte、`src-tauri/`，既有測試比對跨層流程的那一句同步改成新句子）；「審查子代理簡報的查找紀律」（回報規定不含 `words` 字數上限、寫明列出發現與沒查完的部分）。驗證：`cargo test -p speclink-core --test it skill_authoring` 新測試失敗，失敗原因是舊句子還在",
+      "files": [
+        "crates/engine/speclink-core/tests/it/render_golden.rs",
+        "crates/engine/speclink-core/tests/it/skill_authoring.rs"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 commit 與 verify 的句子：照 D1 commit 的「不標」改成略過封存、只提交，以及 D3 verify 的總評照嚴重度說話，修改 crates/engine/speclink-core/assets/skills/commit.md 與 crates/engine/speclink-core/assets/skills/verify.md；子流程的其他題目與報告的其他段落逐字不變。驗證：`cargo test -p speclink-core --test it skill_authoring` 中 commit 與 verify 的新測試通過",
+      "files": [
+        "crates/engine/speclink-core/assets/skills/apply.md",
+        "crates/engine/speclink-core/assets/skills/commit.md",
+        "crates/engine/speclink-core/assets/skills/discuss.md",
+        "crates/engine/speclink-core/assets/skills/review.md",
+        "crates/engine/speclink-core/assets/skills/verify.md"
+      ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "1.6 使用者說了才代勾手動任務：照 D7 手動任務由使用者的話決定要不要代勾，修改 crates/engine/speclink-core/assets/skills/apply.md 的兩條手動任務規則、收尾檢查清單對應的那一項與寫碼任務完成時的回報，並把 crates/engine/speclink-core/assets/skills/propose.md 與 crates/engine/speclink-core/assets/skills/ingest.md 說明標記位置時的「no agent may check off」改成只有使用者能完成的任務；標記位置的正誤例逐字不變。驗證：`cargo test -p speclink-core --test it skill_authoring` 中手動任務的新斷言通過",
+      "files": [
+        "crates/engine/speclink-core/assets/skills/ingest.md",
+        "crates/engine/speclink-core/assets/skills/propose.md"
+      ]
+    },
+    {
+      "task_id": "7",
+      "task_desc": "1.7 測試要求與執行方式各留一種說法：照 D8 沒開 TDD 時只留一種測試標準，以及 D9 analyze 不寫自己怎麼被執行，修改 crates/engine/speclink-core/assets/skills/apply.md 對照表的兩列與 crates/engine/speclink-core/assets/skills/analyze.md 的開頭；開 TDD 時先寫測試的規定與 analyze 的唯讀規定不變。驗證：`cargo test -p speclink-core --test it skill_authoring` 全部通過",
+      "files": [
+        "crates/engine/speclink-core/assets/skills/analyze.md"
+      ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "1.8 worktree 收尾補齊紀錄的失敗測試：在 crates/engine/speclink-core/tests/it/skill_verbization.rs 為「apply-with-worktree 技能的收尾指示」新增一條測試，對規格資料夾在與不在這個 checkout 的兩種情況、claude 與 codex 兩種渲染，斷言提交步驟在 stage 檔案的指示之前含有：以 `git status --porcelain` 比對 `speclink evidence show` 的 `files`、先刪除自己的暫存檔、以 `speclink task undone` 再 `speclink task done` 補進漏記的檔案並重讀確認、混有不屬於這個變更的檔案時不重新勾選而是停下來問。驗證：`cargo test -p speclink-core --test it skill_verbization` 新測試失敗，失敗原因是提交步驟沒有這段指示",
+      "files": [
+        "crates/engine/speclink-core/tests/it/skill_verbization.rs"
+      ]
+    },
+    {
+      "task_id": "9",
+      "task_desc": "1.9 worktree 收尾提交前補齊任務紀錄：照 D10 worktree 收尾提交前先補齊任務紀錄，修改 crates/engine/speclink-core/assets/skills/apply-worktree-post.md 的 W1 步驟與收尾檢查清單，兩種規格資料夾位置共用同一段比對指示；stage 範圍、rebase、停點與交棒的內容不變。驗證：`cargo test -p speclink-core --test it skill_verbization` 與 `cargo test -p speclink-core --test it skill_authoring` 通過",
+      "files": [
+        "crates/engine/speclink-core/assets/skills/apply-worktree-post.md"
+      ]
+    },
+    {
+      "task_id": "11",
+      "task_desc": "2.2 用字修正：照 D6 用字修正不進規格，讓 crates/engine/speclink-core/assets/skills/archive.md 的兩個標題與改名說明成為不和舊版比較的直述句、crates/engine/speclink-core/assets/skills/propose.md 不再有 `speclink enhancement`、crates/engine/speclink-core/assets/skills/drift.md 與 crates/engine/speclink-core/assets/skills/apply.md 的理由說明以「more than」描述 5 天與 3 天、crates/engine/speclink-core/assets/skills/discuss.md 的五句禁句改成一段正面說明並保留每一條的做法；crates/engine/speclink-core/tests/it/skill_verbization.rs 以 archive 舊標題切段落的兩處改用新標題。驗證：`cargo test -p speclink-core --test it skill_authoring` 與 `cargo test -p speclink-core --test it skill_verbization` 通過，強調字登記上限不調高",
+      "files": [
+        "crates/engine/speclink-core/assets/skills/archive.md",
+        "crates/engine/speclink-core/assets/skills/drift.md"
+      ]
+    },
+    {
+      "task_id": "10",
+      "task_desc": "2.1 同類位置排查：在 crates/engine/speclink-core/assets/skills 與 docs 搜尋 `all_done`、`continue with a warning`、`speclink-specific`、`speclink enhancement`、`not merely`、`≥`、`Svelte`、`src-tauri`、`words`、`[M]`、`代勾`、`does not check`，逐一標明修正或不修的理由。已知要一併修正：docs/workflow.md 與 docs/workflow.zh-TW.md 的 apply 完成條件、docs/getting-started.md 與 docs/getting-started.zh-TW.md 的手動任務說明、crates/engine/speclink-core/assets/skills/propose.md 的兩處 `speclink enhancement`、crates/engine/speclink-core/assets/skills/apply.md 的天數說明。已知不修：commit、propose、discuss、tdd、apply 中示範檔案路徑或框架元件的範例（格式範例，不是判斷條件）、crates/adapters/speclink-cli/src/verbs/lifecycle.rs 的程式註解（不是技能內文）、integrations/claude-code/skill-evals/evals/apply-leaves-manual-task（使用者沒說做完的情境，不勾仍是正確結果）、apply 開頭與 tdd 技能的測試規定（只在開 TDD 時適用）。驗證：完成註記列出每個搜尋寫法的命中檔案與處置，重跑搜尋後只剩標明不修的命中 **完成註記**：搜尋範圍是 crates/engine/speclink-core/assets/skills/ 與 docs，每個寫法的命中與處置如下。",
+      "files": [
+        "docs/getting-started.md",
+        "docs/getting-started.zh-TW.md",
+        "docs/workflow.md",
+        "docs/workflow.zh-TW.md"
+      ]
+    },
+    {
+      "task_id": "12",
+      "task_desc": "3.1 資產進版與 golden：crates/engine/speclink-core/src/workspace/init.rs 的 ASSET_VERSION 以開工時的版號為基準進一版，同批刻意更新 crates/engine/speclink-core/tests/golden 與 crates/engine/speclink-core/tests/golden/assets.lock；先 `cargo build -p speclink-cli` 再以新建的執行檔重新產生本 repo 的技能檔。驗證：`cargo test -p speclink-core --test it render_golden` 不帶更新開關通過，golden 的差異只落在 commit、apply、apply-with-worktree、verify、discuss、review、archive、drift、propose、ingest、analyze 十一個技能與版號行，再跑一次 `speclink update` 後工作樹沒有新的差異",
+      "files": [
+        "crates/engine/speclink-core/src/workspace/init.rs",
+        "crates/engine/speclink-core/tests/golden/assets.lock",
+        "crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/codex.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/copilot.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/cursor.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/pi.snapshot.md"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAG9CRDC416WE22M8Y52GWJ0",
+      "taskDesc": "1.1 五處行為的失敗測試：在 crates/engine/speclink-core/tests/it/skill_authoring.rs 為下列五條需求各寫一條測試，對 claude 與 codex 兩種渲染斷言新規定存在、舊句子不存在——「先封存子流程遇到未完成任務時的兩條路」（不標時略過封存並寫明引擎會拒絕、標時帶 `--mark-tasks-complete`、不含 `archive will continue with a warning`）；「驗證報告的總評與擋章規則一致」（只有 WARNING 的總評要求蓋章前修正或接受、不含 `Ready for archive (with noted improvements)`、CRITICAL 與全部通過的兩句不變）；「apply 技能的手動任務處理」（收尾檢查用 `progress.codeRemaining`、說明 `[M]` 未勾時 `state` 停在 `ready`、apply 與 apply-with-worktree 都不再要求 `all_done`）；「白話時介面深度檢查只回報結論」（四個觸發條件不含 Rust、Tauri、Svelte、`src-tauri/`，既有測試比對跨層流程的那一句同步改成新句子）；「審查子代理簡報的查找紀律」（回報規定不含 `words` 字數上限、寫明列出發現與沒查完的部分）。驗證：`cargo test -p speclink-core --test it skill_authoring` 新測試失敗，失敗原因是舊句子還在",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "3cf90aafa88dc4bb71008da05fba1ba0672f8ea7",
+      "touchedFiles": [
+        "crates/engine/speclink-core/tests/it/render_golden.rs",
+        "crates/engine/speclink-core/tests/it/skill_authoring.rs"
+      ],
+      "recordedAt": "2026-12-23T02:28:01Z"
+    },
+    {
+      "taskId": "tsk_01MAG9CRDC2GV9FYP49Q0ZMZN0",
+      "taskDesc": "1.2 commit 與 verify 的句子：照 D1 commit 的「不標」改成略過封存、只提交，以及 D3 verify 的總評照嚴重度說話，修改 crates/engine/speclink-core/assets/skills/commit.md 與 crates/engine/speclink-core/assets/skills/verify.md；子流程的其他題目與報告的其他段落逐字不變。驗證：`cargo test -p speclink-core --test it skill_authoring` 中 commit 與 verify 的新測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "3cf90aafa88dc4bb71008da05fba1ba0672f8ea7",
+      "touchedFiles": [
+        "crates/engine/speclink-core/assets/skills/apply.md",
+        "crates/engine/speclink-core/assets/skills/commit.md",
+        "crates/engine/speclink-core/assets/skills/discuss.md",
+        "crates/engine/speclink-core/assets/skills/review.md",
+        "crates/engine/speclink-core/assets/skills/verify.md"
+      ],
+      "recordedAt": "2026-12-23T02:28:29Z"
+    },
+    {
+      "taskId": "tsk_01MAGAC7PDA19YVMYJMZF8KYF3",
+      "taskDesc": "1.6 使用者說了才代勾手動任務：照 D7 手動任務由使用者的話決定要不要代勾，修改 crates/engine/speclink-core/assets/skills/apply.md 的兩條手動任務規則、收尾檢查清單對應的那一項與寫碼任務完成時的回報，並把 crates/engine/speclink-core/assets/skills/propose.md 與 crates/engine/speclink-core/assets/skills/ingest.md 說明標記位置時的「no agent may check off」改成只有使用者能完成的任務；標記位置的正誤例逐字不變。驗證：`cargo test -p speclink-core --test it skill_authoring` 中手動任務的新斷言通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "3cf90aafa88dc4bb71008da05fba1ba0672f8ea7",
+      "touchedFiles": [
+        "crates/engine/speclink-core/assets/skills/ingest.md",
+        "crates/engine/speclink-core/assets/skills/propose.md"
+      ],
+      "recordedAt": "2026-12-23T02:28:49Z"
+    },
+    {
+      "taskId": "tsk_01MAGAC7PD6J6HVSH3QSEPMBFF",
+      "taskDesc": "1.7 測試要求與執行方式各留一種說法：照 D8 沒開 TDD 時只留一種測試標準，以及 D9 analyze 不寫自己怎麼被執行，修改 crates/engine/speclink-core/assets/skills/apply.md 對照表的兩列與 crates/engine/speclink-core/assets/skills/analyze.md 的開頭；開 TDD 時先寫測試的規定與 analyze 的唯讀規定不變。驗證：`cargo test -p speclink-core --test it skill_authoring` 全部通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "3cf90aafa88dc4bb71008da05fba1ba0672f8ea7",
+      "touchedFiles": [
+        "crates/engine/speclink-core/assets/skills/analyze.md"
+      ],
+      "recordedAt": "2026-12-23T02:29:04Z"
+    },
+    {
+      "taskId": "tsk_01MAGBBZDHKVGNKHQGD7X5FGFG",
+      "taskDesc": "1.8 worktree 收尾補齊紀錄的失敗測試：在 crates/engine/speclink-core/tests/it/skill_verbization.rs 為「apply-with-worktree 技能的收尾指示」新增一條測試，對規格資料夾在與不在這個 checkout 的兩種情況、claude 與 codex 兩種渲染，斷言提交步驟在 stage 檔案的指示之前含有：以 `git status --porcelain` 比對 `speclink evidence show` 的 `files`、先刪除自己的暫存檔、以 `speclink task undone` 再 `speclink task done` 補進漏記的檔案並重讀確認、混有不屬於這個變更的檔案時不重新勾選而是停下來問。驗證：`cargo test -p speclink-core --test it skill_verbization` 新測試失敗，失敗原因是提交步驟沒有這段指示",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "3cf90aafa88dc4bb71008da05fba1ba0672f8ea7",
+      "touchedFiles": [
+        "crates/engine/speclink-core/tests/it/skill_verbization.rs"
+      ],
+      "recordedAt": "2026-12-23T02:29:15Z"
+    },
+    {
+      "taskId": "tsk_01MAGBBZDHHF5KEHKBM4YHX8VP",
+      "taskDesc": "1.9 worktree 收尾提交前補齊任務紀錄：照 D10 worktree 收尾提交前先補齊任務紀錄，修改 crates/engine/speclink-core/assets/skills/apply-worktree-post.md 的 W1 步驟與收尾檢查清單，兩種規格資料夾位置共用同一段比對指示；stage 範圍、rebase、停點與交棒的內容不變。驗證：`cargo test -p speclink-core --test it skill_verbization` 與 `cargo test -p speclink-core --test it skill_authoring` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "3cf90aafa88dc4bb71008da05fba1ba0672f8ea7",
+      "touchedFiles": [
+        "crates/engine/speclink-core/assets/skills/apply-worktree-post.md"
+      ],
+      "recordedAt": "2026-12-23T02:29:28Z"
+    },
+    {
+      "taskId": "tsk_01MAG9CRDC4N76QAWA90QXMNVB",
+      "taskDesc": "2.2 用字修正：照 D6 用字修正不進規格，讓 crates/engine/speclink-core/assets/skills/archive.md 的兩個標題與改名說明成為不和舊版比較的直述句、crates/engine/speclink-core/assets/skills/propose.md 不再有 `speclink enhancement`、crates/engine/speclink-core/assets/skills/drift.md 與 crates/engine/speclink-core/assets/skills/apply.md 的理由說明以「more than」描述 5 天與 3 天、crates/engine/speclink-core/assets/skills/discuss.md 的五句禁句改成一段正面說明並保留每一條的做法；crates/engine/speclink-core/tests/it/skill_verbization.rs 以 archive 舊標題切段落的兩處改用新標題。驗證：`cargo test -p speclink-core --test it skill_authoring` 與 `cargo test -p speclink-core --test it skill_verbization` 通過，強調字登記上限不調高",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "3cf90aafa88dc4bb71008da05fba1ba0672f8ea7",
+      "touchedFiles": [
+        "crates/engine/speclink-core/assets/skills/archive.md",
+        "crates/engine/speclink-core/assets/skills/drift.md"
+      ],
+      "recordedAt": "2026-12-23T02:30:10Z"
+    },
+    {
+      "taskId": "tsk_01MAG9CRDC9J6JRD8CBDXZ7H3W",
+      "taskDesc": "2.1 同類位置排查：在 crates/engine/speclink-core/assets/skills 與 docs 搜尋 `all_done`、`continue with a warning`、`speclink-specific`、`speclink enhancement`、`not merely`、`≥`、`Svelte`、`src-tauri`、`words`、`[M]`、`代勾`、`does not check`，逐一標明修正或不修的理由。已知要一併修正：docs/workflow.md 與 docs/workflow.zh-TW.md 的 apply 完成條件、docs/getting-started.md 與 docs/getting-started.zh-TW.md 的手動任務說明、crates/engine/speclink-core/assets/skills/propose.md 的兩處 `speclink enhancement`、crates/engine/speclink-core/assets/skills/apply.md 的天數說明。已知不修：commit、propose、discuss、tdd、apply 中示範檔案路徑或框架元件的範例（格式範例，不是判斷條件）、crates/adapters/speclink-cli/src/verbs/lifecycle.rs 的程式註解（不是技能內文）、integrations/claude-code/skill-evals/evals/apply-leaves-manual-task（使用者沒說做完的情境，不勾仍是正確結果）、apply 開頭與 tdd 技能的測試規定（只在開 TDD 時適用）。驗證：完成註記列出每個搜尋寫法的命中檔案與處置，重跑搜尋後只剩標明不修的命中 **完成註記**：搜尋範圍是 crates/engine/speclink-core/assets/skills/ 與 docs，每個寫法的命中與處置如下。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "3cf90aafa88dc4bb71008da05fba1ba0672f8ea7",
+      "touchedFiles": [
+        "docs/getting-started.md",
+        "docs/getting-started.zh-TW.md",
+        "docs/workflow.md",
+        "docs/workflow.zh-TW.md"
+      ],
+      "recordedAt": "2026-12-23T02:30:50Z"
+    },
+    {
+      "taskId": "tsk_01MAG9CRDCWT8S7TB8Z8EG360K",
+      "taskDesc": "3.1 資產進版與 golden：crates/engine/speclink-core/src/workspace/init.rs 的 ASSET_VERSION 以開工時的版號為基準進一版，同批刻意更新 crates/engine/speclink-core/tests/golden 與 crates/engine/speclink-core/tests/golden/assets.lock；先 `cargo build -p speclink-cli` 再以新建的執行檔重新產生本 repo 的技能檔。驗證：`cargo test -p speclink-core --test it render_golden` 不帶更新開關通過，golden 的差異只落在 commit、apply、apply-with-worktree、verify、discuss、review、archive、drift、propose、ingest、analyze 十一個技能與版號行，再跑一次 `speclink update` 後工作樹沒有新的差異",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "3cf90aafa88dc4bb71008da05fba1ba0672f8ea7",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/workspace/init.rs",
+        "crates/engine/speclink-core/tests/golden/assets.lock",
+        "crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/codex.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/copilot.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/cursor.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/pi.snapshot.md"
+      ],
+      "recordedAt": "2026-12-23T02:32:15Z"
+    }
+  ]
+}

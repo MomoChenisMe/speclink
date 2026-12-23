@@ -34,7 +34,7 @@
 - 改 commit、apply、verify、discuss、review、archive、drift、propose、ingest、analyze 與 apply-with-worktree 的收尾段，共十一份技能原稿的對應句子，再由引擎渲染給每一種 AI 工具。
 - `[M]` 任務改成「使用者說了才代勾」：使用者明白要求代勾，或說那一項已經做完，agent 就勾選那一項；沒有使用者的話，agent 不主動勾，也不繞過。
 - apply 沒開 TDD 時的標準統一成「標完成前確認行為正確」；任務或設計點名要測試時才必須寫。analyze 刪掉「直接在目前對話執行」那半句。
-- apply-with-worktree 收尾提交前，先比對未提交的檔案與任務紀錄；屬於這個變更卻沒記到的，重新勾選一項相關任務補進紀錄再提交。混有不屬於這個變更的檔案時，停下來問使用者。
+- apply-with-worktree 收尾提交前，先比對未提交的檔案與任務紀錄；屬於這個變更卻沒記到的，重新勾選一項相關任務補進紀錄再提交；引擎固定不記錄的檔案（例如 `.gitignore`、產生的技能檔）不列入比對，屬於這個變更的一起提交並列給使用者。混有不屬於這個變更的檔案時，停下來問使用者。
 - 六處會影響行為的句子補進正式規格，並各加一條測試，之後改壞會變紅。
 - 其餘句子（archive、propose、ingest、drift 與 apply 的天數說明、discuss 的禁句清單、apply 的測試要求、analyze 的執行方式）只改原稿，不加規格：它們是用字，或是讓同一份技能前後一致。
 - 流程說明與入門文件（各中英兩版）的 apply 完成條件與手動任務說明同批改正。
@@ -83,11 +83,11 @@
 
 ### Modified Capabilities
 
-- `commit-skill`: 新增「先封存子流程遇到未完成任務時的兩條路」。
+- `commit-skill`: 新增「先封存子流程遇到未完成任務時的兩條路」；修改「提交後回報落地」，封存真的執行過才不回報。
 - `verify-skill`: 新增「驗證報告的總評與擋章規則一致」。
 - `manual-task-marker`: 修改「apply 技能的手動任務處理」，改成使用者說了才代勾，並加入收尾檢查的完成條件。
 - `discuss-skill`: 修改「白話時介面深度檢查只回報結論」，觸發條件不綁定技術。
-- `review-skill`: 修改「審查子代理簡報的查找紀律」，回報不設字數上限。
+- `review-skill`: 修改「審查子代理簡報的查找紀律」與「審查流程的技能行為」，回報不設字數上限。
 - `worktree-apply-skill`: 修改「apply-with-worktree 技能的收尾指示」，提交前先補齊任務紀錄。
 
 掃描結果：最接近的既有規格是 skill-authoring，它規定技能不得互相矛盾、不得含歷史資訊，但只管寫法、不管單一技能的流程行為，所以行為寫進各技能自己的規格。change-lifecycle 已規定引擎拒絕封存未完成的變更，這次讓 commit 技能跟上，該規格不必改。
@@ -112,6 +112,18 @@
     - crates/engine/speclink-core/src/workspace/init.rs
     - crates/engine/speclink-core/tests/it/skill_authoring.rs
     - crates/engine/speclink-core/tests/it/skill_verbization.rs
+    - crates/engine/speclink-core/tests/it/render_golden.rs
+    - crates/engine/speclink-core/tests/it/main.rs
+    - crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md
+    - crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md
+    - crates/engine/speclink-core/tests/golden/claude.snapshot.md
+    - crates/engine/speclink-core/tests/golden/codex.snapshot.md
+    - crates/engine/speclink-core/tests/golden/copilot.snapshot.md
+    - crates/engine/speclink-core/tests/golden/cursor.snapshot.md
+    - crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md
+    - crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md
+    - crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md
+    - crates/engine/speclink-core/tests/golden/pi.snapshot.md
     - crates/engine/speclink-core/tests/golden/assets.lock
     - docs/workflow.md
     - docs/workflow.zh-TW.md
