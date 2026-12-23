@@ -1,0 +1,105 @@
+## Purpose
+
+Speclink Herd 怎麼知道 herdr-core 有新版、怎麼告訴使用者，以及在什麼情況下替使用者更新。邊界在於此 capability 只管 herdr-core，不含 Speclink Herd 自己、Speclink 指令或 Herdr 視窗的更新，也不含第一次安裝。
+
+## ADDED Requirements
+
+### Requirement: 自動檢查新版
+
+連上 herdr-core 後，Speclink Herd SHALL 檢查一次官方發佈的最新版，之後每 24 小時一次。檢查 SHALL NOT 送出使用者、專案或電腦的識別資料。
+
+檢查失敗時 SHALL NOT 跳出提示，下一次照常檢查。
+
+#### Scenario: 打開 app 時檢查
+
+- **WHEN** 使用者打開 app，距離上次檢查 30 小時
+- **THEN** app 檢查一次，設定頁的上次檢查時間更新
+
+#### Scenario: 剛檢查過
+
+- **WHEN** 使用者打開 app，距離上次成功檢查 2 小時
+- **THEN** app 不再檢查，沿用上次的結果
+
+#### Scenario: 沒有網路
+
+- **WHEN** 檢查時沒有網路
+- **THEN** 左欄沒有任何變化，設定頁寫出上次成功檢查的時間與這次失敗
+
+### Requirement: 有新版時在左欄下方提示
+
+官方的最新版比執行中的 herdr-core 新時，左欄下方 SHALL 顯示有新版與版本號。按下後 SHALL 顯示目前版本、最新版本與官方的更新說明。
+
+使用者 SHALL 能略過這一版；略過後左欄 SHALL NOT 再提示這一版，設定頁仍看得到。
+
+#### Scenario: 有新版
+
+- **WHEN** 執行中的是 0.1.23，官方最新是 0.1.24
+- **THEN** 左欄下方出現「hc 0.1.24 可以更新」，按下去看得到更新說明
+
+#### Scenario: 略過這一版
+
+- **WHEN** 使用者略過 0.1.24，三天後官方發佈 0.1.25
+- **THEN** 三天內左欄沒有提示，之後提示的是 0.1.25
+
+#### Scenario: 已經是最新
+
+- **WHEN** 執行中的和官方最新都是 0.1.24
+- **THEN** 左欄下方沒有提示，設定頁寫「已經是最新」
+
+### Requirement: 使用者按了才更新
+
+Speclink Herd SHALL 只在使用者按下「更新」後更新 herdr-core，SHALL NOT 自動更新。更新 SHALL 使用 herdr-core 自己的更新方式，執行中的 agent SHALL NOT 因此中斷。
+
+按下之前，畫面 SHALL 說明 agent 會繼續執行、畫面會短暫重新連線。
+
+#### Scenario: 有 agent 在工作時更新
+
+- **WHEN** 三個 agent 在工作，使用者按「更新」
+- **THEN** 更新完成後三個 agent 都還在工作，左欄恢復連線，版本是新的
+
+#### Scenario: 更新失敗
+
+- **WHEN** 下載到一半網路中斷
+- **THEN** herdr-core 仍是原本的版本，畫面顯示失敗的原因，可以再試一次
+
+#### Scenario: 更新中關掉視窗
+
+- **WHEN** 更新進行中，使用者結束 Speclink Herd
+- **THEN** 更新仍會做完，下次打開 app 時顯示的是實際的版本
+
+### Requirement: 用套件管理程式安裝的只給指令
+
+herdr-core 回報自己由套件管理程式安裝時，Speclink Herd SHALL NOT 顯示「更新」按鈕，SHALL 顯示是哪一種，以及更新用的指令和複製按鈕。
+
+#### Scenario: 用 Homebrew 安裝
+
+- **WHEN** herdr-core 回報由 `homebrew` 安裝，而且有新版
+- **THEN** 畫面說明要用 Homebrew 更新並提供指令，沒有「更新」按鈕
+
+#### Scenario: 不認得的安裝方式
+
+- **WHEN** herdr-core 回報的安裝方式不在 app 認得的清單裡
+- **THEN** 畫面寫出它回報的名稱，說明用原本的安裝方式更新，沒有提供指令
+
+### Requirement: 新版不相容時先更新 Speclink Herd
+
+官方最新版的溝通方式版本比 app 支援的新時，Speclink Herd SHALL NOT 顯示「更新」按鈕，SHALL 說明要先更新 Speclink Herd。
+
+#### Scenario: 溝通方式換了
+
+- **WHEN** app 支援第 1 代，官方最新版是第 2 代
+- **THEN** 提示寫出有新版但要先更新 Speclink Herd，使用者沒有辦法從 app 裡按到更新
+
+### Requirement: 設定頁顯示版本與檢查時間
+
+設定 SHALL 有「更新」分類，顯示執行中的版本、官方最新版、上次檢查的時間，以及「再檢查一次」。
+
+#### Scenario: 手動檢查
+
+- **WHEN** 使用者按「再檢查一次」，這時沒有網路
+- **THEN** 頁面說明檢查失敗的原因，上次成功檢查的時間不變
+
+#### Scenario: 還沒連上 herdr-core
+
+- **WHEN** herdr-core 沒有在執行，使用者打開「更新」
+- **THEN** 頁面說明連上之後才能比較版本，沒有「更新」按鈕
