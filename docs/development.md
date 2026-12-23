@@ -145,7 +145,7 @@ npm --prefix crates/adapters/speclink-node test         #           then run the
 | `crates/protocol/` | The remote protocol: `speclink-protocol` (data types that the client and the server share) and `speclink-remote` (the remote client and sign-in for the CLI and the desktop app) |
 | `crates/store/` | The store port: `speclink-store-port` (the contract, the map from each kind of document to its key, the conformance tests, and an in-memory implementation for tests), plus the three examples `speclink-store-port-sqlite`, `speclink-store-port-postgres`, and `speclink-store-port-fs`. See [Store port examples](server-store-drivers.md) |
 | `crates/host/` | `speclink-host` (the shared layer around the engine; the CLI, the desktop app, the Node SDK, and the demonstration server use it. It contains the host kit: engine commands on a store port, the two hooks, and the HTTP entry point) and `speclink-server` (the official demonstration server; its storage backend is one of the three examples) |
-| `crates/adapters/` | The entry points: `speclink-cli` (the `speclink` command) and `speclink-node` (the Node SDK `@speclink/engine`) |
+| `crates/adapters/` | The entry points: `speclink-cli` (the `speclink` command) and `speclink-node` (the Node SDK `@speclink/engine`). Both use `speclink-verbs` to parse the command arguments and to write the output text |
 | `packages/ui/` | UI components that the desktop app and the web console share |
 | `packages/cli-npm/`, `packages/server-npm/` | The npm packages `@speclink/cli` and `@speclink/server`. Each platform binary ships as a separate package |
 | `integrations/claude-code/` | The Claude Code mod (`speclink-skills`: skill bar and side panel) |
