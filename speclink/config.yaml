@@ -17,7 +17,7 @@ context: |
   技術棧：Rust（serde／chrono／anyhow／clap／ulid，HTTP client 用 ureq、async 用 tokio ＋
   axum）、儲存接口的三個範例用 rusqlite／postgres／檔案系統、Node SDK 用 napi-rs、桌面用 Tauri；
   前端 React ＋ TypeScript ＋ Vite ＋ Tailwind ＋ Radix UI ＋ zustand，測試用 vitest；
-  drift 與 archive 會呼叫 git。
+  `task done`、審查與驗證的範圍計算、worktree、drift 與 archive 都會呼叫 git。
 
   Cargo workspace：`speclink-core`（SDD 引擎）、`speclink-fs`（儲存介面的
   預設檔案系統實作，維持 `speclink/` 版面）、`speclink-store-port`（儲存契約：列出、讀取、
@@ -25,7 +25,8 @@ context: |
   （三個範例，也是示範用 server 的儲存）、`speclink-host`（引擎唯一的應用層邊界與宿主套件：
   execution context、命令經儲存接口執行、掛鉤、HTTP 入口、匯入匯出）、`speclink-protocol`（wire
   contract，Rust 型別為正典、JSON Schema 是匯出）＋ `speclink-remote`（型別化 client）、
-  `speclink-cli`、`speclink-server`（示範用，axum adapter，async 邊界僅在此）、`speclink-node`
+  `speclink-verbs`（動詞的參數解析與輸出文字，CLI 與 Node SDK 共用）、
+  `speclink-cli`、`speclink-server`（示範用，axum adapter，正式程式只有這裡用 Tokio 與 Axum）、`speclink-node`
   （napi-rs 綁定，引擎核心維持同步）。桌面與前端：`apps/desktop/core`（純邏輯、不依賴 Tauri）
   ＋ `apps/desktop/src-tauri`（Tauri 殼）、`apps/desktop`、`apps/server-web`、`packages/ui`。
 
@@ -36,13 +37,14 @@ context: |
 
   - **人眼與機器輸出都是契約**：指令若同時提供人眼輸出（ANSI 色彩，可 `--no-color`）與
     `--json`，兩條輸出都是契約；`--json` 欄位一律 camelCase，欄位名本身也是契約的一部分。
-  - **既有輸出是回歸保護對象**：人眼輸出與 `--json` shape 都是既成契約；改動前後須以
-    golden（`cargo test -p speclink-core --test it render_golden::`）與 CLI 測試確認未意外變動，
-    刻意變更則同批更新 golden，並在對應 artifact 記載相容性影響。
+  - **既有輸出是回歸保護對象**：人眼輸出與 `--json` shape 都是既成契約，由
+    `speclink-verbs` 與 `speclink-cli` 的測試守門；產生的技能檔由 golden 守門
+    （`cargo test -p speclink-core --test it render_golden::`）。改動前後須以對應的測試確認未意外變動，
+    刻意變更則同批更新，並在對應 artifact 記載相容性影響。
   - **設定分三層**：`speclink/config.yaml`（工作流政策，隨 spec store 走）、`.speclink.yaml`
-    （本 checkout 的 `tools` 與 `spec_dir`）、`SPECLINK_*` 環境變數（個人／CI 覆寫）。
-  - **遠端路徑不可沿用純本地假設**：Remote／Server／Desktop 已有 Tokio、Axum、HTTP、SQLite、
-    PostgreSQL、OS Keychain 等邊界——錯誤、timeout、認證、revision 與交易都要處理。
+    （本 checkout 的 `tools`、`spec_dir` 與 `remote`）、`SPECLINK_*` 環境變數（個人／CI 覆寫）。
+  - **遠端路徑不可沿用純本地假設**：Remote／Server／Desktop 已有 HTTP、SQLite、PostgreSQL、
+    OS Keychain 等邊界——錯誤、timeout、認證、revision 與交易都要處理。
   - **跨平台**：Windows ／ macOS ／ Linux——路徑分隔、換行、git 行為不得假設單一平台。
 rules:
   proposal:
@@ -51,21 +53,20 @@ rules:
   - 若新增或變更 CLI 指令，必須說明子指令、旗標、stdin 與 exit code
   - 若改動既有指令的輸出或行為，必須列「相容性影響」：人眼與 `--json` 哪些會變、是否破壞回歸對照、既有使用者如何遷移
   - 若涉及設定欄位（speclink/config.yaml / .speclink.yaml），必須說明新增或變更的欄位與預設值
-  - 若涉及生成的技能或 Agent 指令，必須說明影響哪些技能與哪些工具（claude / codex）
+  - 若涉及生成的技能或 Agent 指令，必須說明影響哪些技能與哪些 AI 工具（內建工具與自訂工具，清單見 docs/configuration.zh-TW.md）
   - 新增或變更引擎命令、動詞、文件種類或技能步驟時，必須逐一寫明三種形態下的結果——本機 repo、連到遠端的 checkout、沒有本機規格檔的內嵌宿主：可用、不適用（寫理由）、或這次不做（寫成已知缺口）
   design:
-  - 必須指明變更落在哪個 crate 與其邊界：領域演算法歸 speclink-core（不得含 ANSI 或寫死儲存媒介）、Local Repo I/O 歸 speclink-fs、儲存契約與範例歸 store crates、應用層裁決歸 speclink-host；CLI / Server / Node / Desktop 只經穩定 Host 或 Protocol contract 組裝輸入與呈現
+  - 必須指明變更落在哪個 crate 與其邊界：領域演算法歸 speclink-core（不得含 ANSI 或寫死儲存媒介）、Local Repo I/O 歸 speclink-fs、儲存契約與範例歸 store crates、應用層裁決歸 speclink-host、動詞的參數解析與輸出文字歸 speclink-verbs（不讀寫檔案、不呼叫 git）；CLI / Server / Node / Desktop 只經穩定 Host 或 Protocol contract 組裝輸入與呈現
   - 同一對外契約同時落本機、遠端連線與內嵌宿主（CLI／server／desktop／Node SDK）路徑時，必須指明唯一實作落點與各端共用方式，不得平行實作兩套（回歸對照：crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs）；新增的引擎功能若需要本機事實（改了哪些檔、檔案指紋、commit），由呼叫端收集後當成輸入，不在引擎內直接讀 checkout 或呼叫 git，文件讀寫一律經儲存介面
   - 以文字手術改寫 YAML（.meta.yaml、speclink/config.yaml）的設計，純量寫出必須走 crates/engine/speclink-core/src/util.rs 的 yaml_scalar 跳脫，不得手拼未跳脫純量
   - 動詞觸發多筆寫入或刪除時，必須敘明寫入順序與任一步失敗後的可觀察狀態（不得留下半套狀態，或明確記載接受哪種半套及其理由）
-  - 桌面的邏輯與測試歸 speclink-desktop-core（不依賴 Tauri、可獨立 cargo test）；Tauri 殼的每個 command 只做單行委派
+  - 桌面的本機邏輯與測試歸 speclink-desktop-core（不依賴 Tauri、可獨立 cargo test）；遠端連線、登入、事件、遠端資料與檔案監看的邏輯歸 apps/desktop/src-tauri 的對應模組，不得使用 Tauri 型別，並須附測試
+  - Tauri command 只做接線（取 app 狀態、丟背景執行緒、轉換錯誤、送事件），不放判斷；需要判斷時移到上一條所列的 crate 或模組並補測試
   - CLI 子指令用 kebab-case 或空白分隔動詞（new change、task done、discuss add-round）；模組檔 snake_case.rs
-  - 函式與變數 snake_case；型別與 enum PascalCase；常數 UPPER_SNAKE_CASE；旗標 kebab-case（--no-color、--strict、--all、--json）
-  - '`--json` 欄位一律 camelCase（透過 #[serde(rename)]），欄位名是對外契約'
+  - 旗標 kebab-case（--no-color、--strict、--all、--json）
   - 若涉及序列化或設定，必須說明 serde 結構與向後相容（能讀既有檔案）
-  - 若涉及 git 互動（drift / archive），必須說明用到的 git 行為與跨平台考量
-  - 涉及規格儲存或流程抽象的決策，須說明如何朝「storage 解耦的規格驅動引擎」靠攏（或為何暫時不）
-  - Risks 段須優先涵蓋回歸對照（golden 與 CLI 測試）與跨平台（Windows／macOS／Linux）
+  - 若涉及 git 互動（例如 task done 的檔案紀錄、審查與驗證的範圍、worktree、drift、archive），必須說明用到的 git 行為與跨平台考量
+  - Risks 段須優先涵蓋跨平台（Windows／macOS／Linux）；有改到既有輸出時，也須涵蓋回歸對照（golden 與 CLI 測試）
   - 新增或修改全系統共通的前端行為（例如返回導覽、快捷鍵）時，必須指明唯一實作落點與各頁面的接法，不得各頁各自實作
   - 前端共用元件優先用 @speclink/ui 既有原語與領域元件，並列出這次沿用的既有元件或編輯器，不沿用時寫明理由；需要現有變體沒有的外觀時，規劃在 @speclink/ui 新增變體；apps/* 不得定義與 @speclink/ui 匯出同名的元件
   specs:
@@ -74,17 +75,17 @@ rules:
   - 指令若同時有人眼與 `--json` 輸出，兩條路徑都要涵蓋，並說明 `--no-color` 下的行為
   - CLI 指令規格須包含：子指令、旗標、stdin 輸入（若有）、成功/失敗的 exit code、輸出去向（stdout vs stderr）
   - '`--json` 規格須包含 payload 結構：欄位名（camelCase）與型別'
-  - 檔案系統效果須明確：建立或修改哪些檔（proposal.md、delta spec、.meta.yaml、.speclink/ 的 touched 與 snapshots）
+  - 檔案系統效果須明確：建立或修改哪些檔（proposal.md、delta spec、.meta.yaml、變更目錄的 .evidence.json、.speclink/ 的 snapshots 與 review-scopes）
   - 與語言相關的行為須分別敘明 `tw` / `ja` / `en`（或未設定）下的預期，含中文弱語言偵測
   - 遠端路徑的規格須敘明 revision 衝突、離線與認證失效下的可觀察行為
   - 動到既有輸出的規格須標明哪些輸出維持既有位元級輸出、哪些是刻意變更；變更前的樣子寫在 BEFORE 註記，原因寫在設計文件
   tasks:
-  - Rust 單元／整合測試使用 `#[cfg(test)]` 或 Cargo test target，並以 `cargo test` 執行；前端 workspace 以各自的 `npm test -w <workspace>` 執行 Vitest；輸出的回歸驗證使用 crates/engine/speclink-core/tests/golden 與 crates/adapters/speclink-cli/tests/ 的整合測試
+  - Rust 單元／整合測試使用 `#[cfg(test)]` 或 Cargo test target，並以 `cargo test` 執行；前端 workspace 以各自的 `npm test -w <workspace>` 執行 Vitest；人眼與 `--json` 輸出的回歸驗證用 speclink-verbs 的測試與 crates/adapters/speclink-cli/tests/ 的整合測試，產生的技能檔與引擎命令清單用 crates/engine/speclink-core/tests/golden
   - 每個 task 必須標註受影響的 repo-root 相對路徑（包含 crates/、apps/、packages/、scripts/ 等實際範圍）；檔名遵循 design 命名慣例，涉及 CLI 時才點名對應指令
-  - 動到既有輸出的 task，驗證步驟須確認 golden 與 CLI 測試仍通過，或已在同批刻意更新 golden
+  - 動到既有輸出的 task，驗證步驟須確認對應的輸出測試或 golden 仍通過，或已在同批刻意更新
   - 涉及 `--json` 的 task，須斷言 payload 結構（欄位存在、camelCase 命名與型別）
-  - task 的驗證步驟只跑受影響面的測試：Rust Cargo package（無論位於 crates/ 或 apps/desktop）用 `cargo test -p <package>`，有 integration test target 時才加 `--test <target>`；前端用 manifest 宣告的 `npm test -w <workspace>`；crates/adapters/speclink-node 先用 `npm --prefix crates/adapters/speclink-node run build` 建置 napi binding，再用 `npm --prefix crates/adapters/speclink-node test`；scripts/ 一律跑全組 `node --test scripts/*.test.mjs scripts/*/*.test.mjs`（不到一秒，不分受影響檔）；完整測試 `npm run test:all` 只由 CI（.github/workflows/ci.yml）守門，不寫進 task 驗證步驟
-  - 不論觸碰面，tasks.md 最後一個 task 的驗證步驟必含 `node --test scripts/*.test.mjs scripts/*/*.test.mjs`：scripts/ 內的詞彙守門、中英對照與連結檢查掃的是整個 README 與 docs 面，只改 speclink/、docs/ 或 LANGUAGE.md 的變更也會讓它們紅；它們紅時 CI 會把 UI、Desktop、Server Web 與 Rust 四組測試整批跳過
+  - task 的驗證步驟只跑受影響面的測試：Rust Cargo package（無論位於 crates/ 或 apps/desktop）用 `cargo test -p <package>`，有 integration test target 時才加 `--test <target>`；前端用 manifest 宣告的 `npm test -w <workspace>`；crates/adapters/speclink-node 先用 `npm --prefix crates/adapters/speclink-node run build` 建置 napi binding，再用 `npm --prefix crates/adapters/speclink-node test`；scripts/ 一律跑全組 `node --test scripts/*.test.mjs scripts/*/*.test.mjs`（不分受影響檔）；完整測試 `npm run test:all` 只由 CI（.github/workflows/ci.yml）守門，不寫進 task 驗證步驟
+  - 不論觸碰面，tasks.md 最後一個非 `[M]` 的 task，驗證步驟必含 `node --test scripts/*.test.mjs scripts/*/*.test.mjs`：scripts/ 內的詞彙守門、中英對照與連結檢查掃的是整個 README 與 docs 面，只改 speclink/、docs/ 或 LANGUAGE.md 的變更也會讓它們紅
   - 修正 bug 的變更，必須有一項 task 排查同類位置：寫明搜尋的寫法與命中的檔案，逐一標明一併修正或不修的理由
   - 改到 `@speclink/engine` 的對外介面（crates/adapters/speclink-node/index.d.ts 的匯出、`createHost`／`createEngine` 的選項）時，必須有一項 task 同步 docs/sdk-node.md 與 docs/sdk-node.zh-TW.md；新增、改名或移除匯出名稱時，同一項 task 也更新 crates/adapters/speclink-node/README.md 的「What the package contains」表
   - 新增、改名或移除 `--json` 輸出或 HTTP 回應的欄位時，必須有一項 task 同步 docs/verb-contract.md 與 docs/verb-contract.zh-TW.md：搜尋同一個欄位與同一個輸出在文件裡的每一處（例如 `list --json` 會印的鍵、`GET /changes` 的欄位表），逐一補齊
