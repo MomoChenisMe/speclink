@@ -162,7 +162,7 @@ git tag -a "vVERSION" -m "vVERSION"
 git push --atomic origin main "vVERSION"
 ```
 
-- commit 訊息依 conventional-commit 技能，固定為 `chore(release): 版號升至 X.Y.Z`；不帶其他檔。
+- commit 訊息依 Conventional Commits 格式，固定為 `chore(release): 版號升至 X.Y.Z`；不帶其他檔。
 - `--atomic`：main 與 tag 同一次推，全成或全不成，不會出現 main 推了、tag 沒推的半套。
 - **push 失敗**（origin 拒絕、網路）：commit 與 tag 留在本機，印出原因與可直接重試的同一句：
   ```
@@ -183,13 +183,16 @@ push 成功後依序做這四件事。順序固定：重裝會用到 release 版
    （`TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`；金鑰位置見 desktop-updater-signing 備忘）。
    它從本機源碼建置，不必等 Release 工作流跑完；要十分鐘以上，放背景跑。成功後回報安裝的 app 與
    `~/.local/bin/speclink --version` 的版號，並提醒：更新日誌彈窗要到下一版才會對這台機器彈出，本版內容可從
-   設定頁「更新日誌」看。腳本發現 Speclink 正在執行時會拒絕安裝、不代為結束程序：照實回報，不要等、不要重試。
+   設定頁「更新日誌」看。腳本發現 Speclink 正在執行時會拒絕安裝，所以執行前先查
+   `ps -axo pid,comm | grep -E 'speclink-desktop$'`：有在跑就直接執行
+   `osascript -e 'tell application "Speclink" to quit'` 正常結束它（不必先問使用者），再查一次確認程序真的停了才安裝。
+   結束不了就照實回報並略過第 3、4 步，不要強制 kill。裝完不要自己重新打開 app。
 4. **清理本機的編譯產物**：只在第 3 步成功後執行 `node scripts/dev/clean-target.mjs`，把腳本印出的清理前後
    大小轉述給使用者。版號一升，workspace 的 crate 全部要重編，舊產物全部作廢，所以每次發版後清一次。腳本發現
    有 cargo、rustc 或 tauri 在跑時不清任何東西、以非零結束：照實回報，請使用者等編譯結束後自己跑
    `npm run clean:target`，不要等、不要重試。
 
-第 3 步沒有成功（app 正在執行、建置失敗、缺簽章環境變數）時**不清理**：先清再重裝會讓 release 版從頭編一次。
+第 3 步沒有成功（app 結束不了、建置失敗、缺簽章環境變數）時**不清理**：先清再重裝會讓 release 版從頭編一次。
 改成回報原因，並請使用者之後依序執行重裝與 `npm run clean:target`。第 3、4 步失敗都不影響已經完成的發版。
 
 發版失敗後的重跑（移 tag 重推）不在本技能內，維持 release-pipeline-npm-pitfalls 備忘的手動程序。
