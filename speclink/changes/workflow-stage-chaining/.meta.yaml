@@ -3,4 +3,4 @@ created: 2026-12-23T14:26:40+08:00
 created_by: MomoChen <momochenisme@gmail.com>
 created_with: claude
 from_discussion: sdd-workflow-friction
-depends_on: quality-uninterrupted-loop
+depends_on: quality-uninterrupted-loop, propose-write-all-cuts

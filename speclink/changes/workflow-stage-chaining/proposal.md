@@ -16,7 +16,6 @@
 - 實際的檔案或訊息與列出的不同時，技能停下來重新確認，不逕自提交。
 - `/speclink-commit` 的確認閘門接受由品質關卡停頓處轉交的確認，前提是計畫與訊息已在那裡完整輸出。
 - `/speclink-discuss` 在討論全部定案、結論已寫好之後，提供「開提案」選項；還有未決問題時不提供。
-- `/speclink-propose` 可以一次依序開完結論規劃的各刀，最後一刀自動帶 `--last`。
 - 提案全部寫完後，只問一次要不要提交這次產生的文件（變更文件與討論記錄），清單與訊息先列出。
 - 不自動推送。原有的「只蓋章」、先提交等 CI 的提醒，以及單獨使用提交或封存技能時的確認都保留。
 
@@ -31,7 +30,7 @@
 - `quality-skill`: 收尾新增一次做完蓋章、封存與提交的選項。
 - `commit-skill`: 確認閘門可由品質關卡停頓處的確認滿足；內容不同時重新確認。
 - `discuss-skill`: 結論後的交棒由「只建議」改為全部定案時提供開提案選項。
-- `propose-skill`: 新增一次開完各刀，以及提案寫完後問一次要不要提交文件。
+- `propose-skill`: 新增提案寫完後問一次要不要提交文件。
 - `skill-routing`: 交棒規則補上「使用者在同一次執行中明確選擇接續」的例外。
 
 ## Impact
@@ -58,7 +57,8 @@
     - crates/engine/speclink-core/tests/golden/assets.lock
     - docs/workflow.md
     - docs/workflow.zh-TW.md
-  - New: crates/engine/speclink-core/assets/skills/propose-cuts.md
+  - New: （無）
   - Removed: （無）
 - crates/engine/speclink-core/tests/golden 底下的技能快照與本 repo 各工具的技能檔會一併重新產生。
+- 前置變更：propose-write-all-cuts 讓 propose 一次寫完結論規劃的各刀，本變更的「開提案」選項直接用它；原本規劃在這裡的「一次開完各刀」已移到該變更（討論 propose-all-ready-cuts）。
 - 前置變更：quality-uninterrupted-loop 改同一份 quality 原稿與同一條「兩站時序的編排行為」，本變更的 delta 以它封存後的內容為底。

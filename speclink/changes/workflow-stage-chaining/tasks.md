@@ -6,15 +6,14 @@
 
 ## 2. 討論到提案的接續
 
-- [ ] 2.1 接續的失敗測試：在 crates/engine/speclink-core/tests/it/skill_authoring.rs 為「結論後交棒單推 propose 入口」「一次開完結論規劃的各刀」「提案寫完後問一次要不要提交文件」「出口交棒由技能結尾承載」新增測試，對 claude 與 codex 兩種渲染斷言——discuss 技能寫明全部定案的條件、兩個選項、有未決問題時不提供；propose 技能寫明四種進入方式的行為、已轉出的刀跳過、只有最後一刀帶 `--last`、失敗時停下、執行順序只呈現一次、文件提交只問一次且先列清單與訊息、不推送、不回報落地；規格不在這個 checkout 的渲染不含文件提交的詢問；quality 與 discuss 以外的流程鏈技能沒有接續選項。驗證：`cargo test -p speclink-core --test it skill_authoring` 新測試失敗，失敗原因是技能沒有這些規定 <!-- speclink-task:tsk_01MAGSB8VJWRTPBTXMWVHESM3S -->
-- [ ] 2.2 discuss 的開提案選項：照 D4 討論的開提案選項以全部定案為條件與 D7 交棒規則只放寬使用者選過的接續，修改 crates/engine/speclink-core/assets/skills/discuss.md 的結論後交棒、收尾檢查清單與下一步建議；中途轉出、分期轉出與「不寫應用程式碼」的規定逐字不變，檔案不超過 500 行。驗證：`cargo test -p speclink-core --test it skill_authoring` 中 discuss 的新斷言通過 <!-- speclink-task:tsk_01MAGSB8VJHP5CQRH7X4Q82QHW -->
-- [ ] 2.3 propose 一次開完各刀：照 D5 一次開完各刀的順序與停止條件，修改 crates/engine/speclink-core/assets/skills/propose.md 的來源判定、建立變更、收尾與執行順序盤點，規則本體寫成片段 crates/engine/speclink-core/assets/skills/propose-cuts.md，由 crates/engine/speclink-core/src/workspace/skills.rs 注入並在 crates/engine/speclink-core/tests/it/skill_authoring.rs 登記強調字上限；單一變更的流程與「不自動開始實作」不變，檔案不超過 500 行。驗證：`cargo test -p speclink-core --test it skill_authoring` 中「一次開完」的新斷言通過 <!-- speclink-task:tsk_01MAGSB8VJYYS94JJ1QN88W7RN -->
-- [ ] 2.4 propose 的文件提交詢問：照 D6 文件提交只問一次，在 crates/engine/speclink-core/assets/skills/propose.md 的收尾加上詢問，主旨規則由 crates/engine/speclink-core/src/workspace/skills.rs 既有的共用文字注入，用規格在 checkout 的條件區塊控制。驗證：`cargo test -p speclink-core --test it skill_authoring` 全部通過 <!-- speclink-task:tsk_01MAGSB8VJCHJWH33W9K47AZ80 -->
+- [ ] 2.1 接續的失敗測試：在 crates/engine/speclink-core/tests/it/skill_authoring.rs 為「結論後交棒單推 propose 入口」「提案寫完後問一次要不要提交文件」「出口交棒由技能結尾承載」新增測試，對 claude 與 codex 兩種渲染斷言——discuss 技能寫明全部定案的條件、兩個選項、有未決問題時不提供；propose 技能寫明文件提交只問一次、沒寫完的變更不列入且先列清單與訊息、不推送、不回報落地；規格不在這個 checkout 的渲染不含文件提交的詢問；quality 與 discuss 以外的流程鏈技能沒有接續選項。驗證：`cargo test -p speclink-core --test it skill_authoring` 新測試失敗，失敗原因是技能沒有這些規定 <!-- speclink-task:tsk_01MAGSB8VJWRTPBTXMWVHESM3S -->
+- [ ] 2.2 discuss 的開提案選項：照 D4 討論的開提案選項以全部定案為條件、D5 開提案選項沿用 propose 的多刀流程與 D7 交棒規則只放寬使用者選過的接續，修改 crates/engine/speclink-core/assets/skills/discuss.md 的結論後交棒、收尾檢查清單與下一步建議；中途轉出、分期轉出與「不寫應用程式碼」的規定逐字不變，檔案不超過 500 行。驗證：`cargo test -p speclink-core --test it skill_authoring` 中 discuss 的新斷言通過 <!-- speclink-task:tsk_01MAGSB8VJHP5CQRH7X4Q82QHW -->
+- [ ] 2.3 propose 的文件提交詢問：照 D6 文件提交只問一次，在 crates/engine/speclink-core/assets/skills/propose.md 的收尾加上詢問，主旨規則由 crates/engine/speclink-core/src/workspace/skills.rs 既有的共用文字注入，用規格在 checkout 的條件區塊控制。驗證：`cargo test -p speclink-core --test it skill_authoring` 全部通過 <!-- speclink-task:tsk_01MAGSB8VJCHJWH33W9K47AZ80 -->
 
 ## 3. 同類位置與文件
 
 - [ ] 3.1 同類位置排查：在 crates/engine/speclink-core/assets/skills、docs 與 integrations 搜尋 `Archive — a recommendation`、`never invokes any`、`Only on the user's say-so`、`Archive first, then commit together`、`from-discussion`、`由使用者執行`，逐一標明修正或不修的理由；已知不修的是 archive 技能的收尾提醒與 worktree-merge 的交棒句。驗證：完成註記列出每個寫法的命中檔案與處置，重跑搜尋後只剩標明不修的命中 <!-- speclink-task:tsk_01MAGSB8VJJTSNG4P0QWVTDGDE -->
-- [ ] 3.2 工作流程文件：docs/workflow.md 與 docs/workflow.zh-TW.md 的 quality、commit、discuss、propose 四節寫明新的收尾選項與它不提供的情況、討論全部定案後可以直接開提案、一次開完各刀，以及提案寫完後只問一次要不要提交文件；都寫明不會自動推送；中英內容一致。驗證：`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過 <!-- speclink-task:tsk_01MAGSB8VJGA19SVH25WQN480N -->
+- [ ] 3.2 工作流程文件：docs/workflow.md 與 docs/workflow.zh-TW.md 的 quality、commit、discuss、propose 四節寫明新的收尾選項與它不提供的情況、討論全部定案後可以直接開提案，以及提案寫完後只問一次要不要提交文件；都寫明不會自動推送；中英內容一致。驗證：`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過 <!-- speclink-task:tsk_01MAGSB8VJGA19SVH25WQN480N -->
 
 ## 4. 資產進版與評測
 
