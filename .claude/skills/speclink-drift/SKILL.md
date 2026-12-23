@@ -8,7 +8,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 
@@ -17,6 +17,8 @@ metadata:
 This generated Claude Code skill runs with `context: fork`. The rules in this section take precedence over the shared `drift` body below.
 
 When no change name is provided, run `speclink list --json`. Auto-select only when there is exactly one active change. If there are zero active changes or more than one active change, return the candidate list or empty-state message and ask the main thread to rerun `/speclink-drift <change-name>`. Do NOT ask an interactive selection question inside the fork.
+
+When any other step below asks the user to choose, do not ask and do not wait for a reply: a fork has no tool to ask the user with, and it ends with its report. This replaces the step's question, its plain-text fallback included. End the report with a `**Decision for the user**` section instead: list the step's options, the recommended one first, each with its full command when the step gives one; for a yes-or-no question, list what each answer leads to. Say in the section that the main thread asks the user and that no option runs before the user chooses. Keep the section's label as it is written here; the rest of the section is in the report language. No step asks the user to choose → leave the section out.
 
 ---
 

@@ -101,8 +101,10 @@ git status --porcelain -- "{{SPEC_DIR}}changes/<change-name>/"
 
   ```bash
   git add "{{SPEC_DIR}}changes/<change-name>"
-  git commit -m "<a conventional-commit message for the change's spec artifacts, in the project's language>"
+  git commit -m "<message>"
   ```
+
+  Write the message by the **Commit message** rule in W1 (at the end of this document), its `Change:` and `Tasks:` lines included.
 
   Never sweep other dirty files into this commit. If the directory cannot be committed cleanly (e.g. merge conflict markers), STOP and report.
 {{/SPEC_IN_CHECKOUT}}

@@ -349,6 +349,7 @@ baseline 寫需求時，照 propose 一節[規格怎麼寫](#propose)的前三�
 - **什麼時候用**：想要一個只含單一變更的 commit。**跳過**：你有自己的提交方式。它不是每個變更都要經過的一站。
 - **輸入 → 產物**：變更名稱、Git 狀態與任務證據 → 經你確認的檔案清單，以及一個 commit。
 - **技能**：`/speclink-commit <變更名稱>`。也支援「先封存再一起提交」。
+- **提交訊息**：主旨先照專案指引檔（例如 `CLAUDE.md`、`AGENTS.md`）寫明的提交規範；沒有寫明時用 `speclink(<變更名>): <摘要>`。技能不從過去的提交推測規範。內文固定有 `Change: <變更名>` 與 `Tasks: <完成數>/<總數> complete`，先封存再提交時多一行 `Archived: yes`，之後用變更名就找得到這個提交。你在確認時改了訊息，技能就照你改的提交。
 - **CLI**：技能用 `speclink list --json`、`speclink evidence show <名稱> --json`、`speclink artifact cat`、`speclink plan` 與 Git 判斷檔案，不用 `git add .`。
 - **遠端專案的 commit 只含程式碼**：規格的變動不在 checkout 裡。變更的文件與證據存在 Server，每次修改當下就已經寫到 Server，所以 commit 裡只有程式碼的檔案。本機專案的 commit 則同時含程式碼與 `speclink/changes/<名稱>/` 底下的文件。
 - **提交後回報落地**：commit 成功後，技能執行 `speclink change landed <名稱> --commit <commit>`，記下這個變更的程式碼落在哪個 commit。worktree 流程裡，分支上的 commit 還不算落地，改由 `/speclink-worktree-merge` 在合併之後回報（同時用 `--branch` 記下分支）。這個動詞只記錄、不檢查：它不查 commit 在不在主分支，也不擋任何後續動作。
@@ -403,6 +404,7 @@ baseline 寫需求時，照 propose 一節[規格怎麼寫](#propose)的前三�
 - **輸入 → 產物**：一個 capability 名稱或一個問題 → 溯源鏈：哪些變更、哪些討論、動過哪些檔案，每一段都附來源。
 - **技能**：`/speclink-trace <capability 或問題>`
 - **CLI**：`speclink trace <capability> [--json]`
+- **查不到答案時**：問題的某一點查遍來源仍沒有答案，技能會直接說沒有找到，並列出查過的地方，不會用推測補上。
 - **下一步**：要改就 `discuss` 或 `propose`。
 
 ### <a id="plan"></a>plan：執行順序

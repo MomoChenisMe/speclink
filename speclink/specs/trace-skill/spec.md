@@ -2,7 +2,7 @@
 
 ## Purpose
 
-/speclink-trace 技能的內容契約：自然語言問題對應 capability 後沿 trace 動詞的鏈組出附來源路徑的敘事答案，evidence 缺失走 git 反查、查無規格走程式碼庫考古，兩種降級對使用者不可見。本 capability 保證使用者問「功能怎麼來的」得到同一種敘事格式，無論底層資料齊不齊。
+/speclink-trace 技能的內容契約：自然語言問題對應 capability 後沿 trace 動詞的鏈組出附來源路徑的敘事答案，evidence 缺失走 git 反查、查無規格走程式碼庫考古，兩種降級對使用者不可見；查遍來源仍沒有答案時直接說明，並列出查過的地方。本 capability 保證使用者問「功能怎麼來的」得到同一種敘事格式，無論底層資料齊不齊。
 
 ## Requirements
 

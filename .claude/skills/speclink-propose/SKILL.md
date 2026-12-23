@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 
@@ -455,8 +455,6 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
     Inform the user that the change is ready and that running `/speclink-apply <change-name>` when ready will start implementation.
 
-    If you are currently in Codex Plan Mode, also remind the user to switch the session to normal mode before running `/speclink-apply <change-name>`. This is only a reminder: do not try to use ExitPlanMode or EnterPlanMode, do not ask whether to switch modes, and do not invoke apply.
-
     The propose workflow ENDS here. Do not invoke `/speclink-apply`, and do not call **AskUserQuestion** to ask whether to apply. This behavior is identical across Auto Mode, interactive mode, and any other agent mode.
 
     After the summary, run the **Pending-change landscape check** below before presenting Next steps.
@@ -467,7 +465,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
 | What You're Thinking                                          | What You Should Do                                                                    |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| "The requirements are clear enough, no need for discuss"      | Fine if true — but check you're not skipping because you're lazy                      |
+| "The requirements are clear enough, no need for discuss"      | Fine when step 1 gave you the goal, the scope and what counts as done. One is missing → ask for it in step 1, before you create the change |
 | "This artifact isn't needed for this change"                  | Check `applyRequires` — if it's in the dependency chain, create it                    |
 | "The spec doesn't need scenarios, the requirement is obvious" | Obvious to you now. Write scenarios for the implementer who doesn't have your context |
 | "I'll keep the design brief, code will be self-explanatory"   | Design exists so implementers don't reverse-engineer intent. Be specific              |

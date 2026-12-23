@@ -450,6 +450,17 @@ pub fn substitute(body: &str, target: RenderTarget, spec_dir: &str, location: Sp
     substitutions(target, spec_dir, location).apply("skill body", body)
 }
 
+/// The rule a fork skill with a step that asks the user carries: a fork has no tool to ask
+/// with and ends with its report, so the choice goes to the main thread.
+const FORK_DECISION: &str = "When any other step below asks the user to choose, do not ask \
+and do not wait for a reply: a fork has no tool to ask the user with, and it ends with its \
+report. This replaces the step's question, its plain-text fallback included. End the report \
+with a `**Decision for the user**` section instead: list the step's options, the recommended \
+one first, each with its full command when the step gives one; for a yes-or-no question, list \
+what each answer leads to. Say in the section that the main thread asks the user and that no \
+option runs before the user chooses. Keep the section's label as it is written here; the rest \
+of the section is in the report language. No step asks the user to choose → leave the section out.";
+
 /// Claude-only fork preamble: fork auto-select rules that take
 /// precedence over the shared skill body.
 fn fork_context(skill_name: &str) -> Option<String> {
@@ -459,7 +470,7 @@ fn fork_context(skill_name: &str) -> Option<String> {
 when there is exactly one active change. If there are zero active changes or more than one \
 active change, return the candidate list or empty-state message and ask the main thread to \
 rerun `/speclink-{skill_name} <change-name>`. Do NOT ask an interactive selection question \
-inside the fork."
+inside the fork.\n\n{FORK_DECISION}"
         ),
         "verify" => "When no change name is provided, run `speclink list --json` and \
 consider only active changes with implementation tasks. Auto-select only when exactly one \

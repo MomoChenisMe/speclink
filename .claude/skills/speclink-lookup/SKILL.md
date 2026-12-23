@@ -8,7 +8,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 

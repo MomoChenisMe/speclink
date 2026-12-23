@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 
@@ -322,8 +322,8 @@ What would you like to do?
 
 | What You're Thinking                                               | What You Should Do                                                                                                                            |
 | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| "This task looks done, I'll mark it complete"                      | Re-read the task description first. Check whether your diff covers every part of it. Incomplete tasks marked done are the #1 source of rework |
-| "This task is trivial, I don't need to re-read the design"         | Re-read. Context compression loses details. 30s of reading saves 30min of rework                                                              |
+| "This task looks done, I'll mark it complete"                      | Re-read the task description first. Check whether your diff covers every part of it. A part is not covered → do not check the task off; finish that part first |
+| "This task is trivial, I don't need to re-read the design"         | Re-read. Compressed context loses details                                                                                                     |
 | "I already know how this works, skip the code search"              | Search anyway. Someone may have added a utility since you last looked                                                                         |
 | "The test is obvious, I'll add it after implementation"            | If TDD is enabled, test first. If not, confirm the behavior before marking done, and write a test when the task or the design names one       |
 | "This is just a small refactor, no test needed"                    | Small refactors are how regressions sneak in. Run the existing tests that cover what you changed                                              |

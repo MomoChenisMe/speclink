@@ -14,7 +14,8 @@
 
 use crate::{assert_has, assert_lacks};
 use regex::Regex;
-use speclink_core::skills::{self, SpecLocation};
+use speclink_core::config::{CustomTool, Invocation};
+use speclink_core::skills::{self, RenderTarget, SpecLocation};
 
 /// The spec every failure message points the reader to.
 const SPEC_REF: &str = "skill-authoring 規格『技能原稿的跨模型寫法規範』";
@@ -1054,6 +1055,61 @@ fn commit_archive_sub_flow_skips_the_archive_when_tasks_stay_open() {
     }
 }
 
+/// commit-skill「提交主旨照專案寫明的規範」: the step that writes the message takes the
+/// project's stated convention first and the default subject only without one; past commits
+/// decide nothing. The rule stands once — the templates point to that step's subject.
+#[test]
+fn commit_subject_follows_the_projects_stated_convention_first() {
+    for (rel, content) in skill_for_both_tools("commit-subject", "commit") {
+        let step = section_between(&rel, &content, "5. **Generate commit message**", "6. **Display commit plan and message**");
+        assert_has(
+            &rel,
+            step,
+            &[
+                "the project's instruction files (for example, `CLAUDE.md` or `AGENTS.md`)",
+                "They state a commit convention → write the subject in its format and its language",
+                "When it also sets rules for the body, write a body by them",
+                "They state none, or nothing that says how a subject looks",
+                "`speclink(<change-name>): <summary>`",
+                "Do not infer a convention from past commits",
+            ],
+        );
+        assert_eq!(content.matches("speclink(<change-name>): <summary>").count(), 1, "{rel}: the default subject stands once, in step 5");
+        for (start, end) in [
+            ("6. **Display commit plan and message**", "7. **User confirmation**"),
+            ("## Updated Commit Plan: <change-name> (with archive)", "Use the **AskUserQuestion tool** again to confirm"),
+            ("**Output On Success**", "**Output On Nothing To Commit**"),
+        ] {
+            assert_has(format!("{rel} {start}"), section_between(&rel, &content, start, end), &["<subject from step 5>"]);
+        }
+    }
+}
+
+/// commit-skill「提交內文固定保留變更名與進度」: the fixed lines stand under every subject,
+/// after a body the convention asks for; `Archived: yes` joins them only after the archive
+/// ran; a message the user edits is committed as edited.
+#[test]
+fn commit_body_keeps_the_change_name_and_progress_under_every_subject() {
+    let fixed = "Change: <change-name>\nTasks: <completed>/<total> complete";
+    let dedent = |text: &str| text.lines().map(str::trim).collect::<Vec<_>>().join("\n");
+    for (rel, content) in skill_for_both_tools("commit-body", "commit") {
+        let step = section_between(&rel, &content, "5. **Generate commit message**", "6. **Display commit plan and message**");
+        assert_has(&rel, step, &["Whatever the subject looks like, the body ends with these fixed lines"]);
+        assert_has(&rel, &dedent(step), &[&format!("<subject>\n\n<body by the project's convention, when it asks for one>\n\n{fixed}\n```")]);
+
+        let plan = section_between(&rel, &content, "6. **Display commit plan and message**", "7. **User confirmation**");
+        assert_has(&rel, &dedent(plan), &[fixed]);
+        assert_lacks(&rel, plan, &["Archived: yes"]);
+
+        let confirm = section_between(&rel, &content, "7. **User confirmation**", "7a. **Archive sub-flow**");
+        assert_has(&rel, confirm, &["Commit a message the user changed as the user wrote it, even without the fixed lines of step 5"]);
+
+        let archived = section_between(&rel, &content, "After archive completes successfully:", "8. **Selective staging**");
+        assert_has(&rel, &dedent(archived), &[&format!("{fixed}\nArchived: yes")]);
+        assert_has(&rel, archived, &["a message the user changed keeps the user's wording"]);
+    }
+}
+
 /// verify-skill「驗證報告的總評與擋章規則一致」: the assessment follows the highest
 /// severity, and a WARNING — which blocks the stamp — never reads as ready for archive.
 #[test]
@@ -1173,6 +1229,95 @@ fn apply_asks_for_a_test_without_tdd_only_where_one_is_named() {
             &["When TDD is not enabled: after implementing, verify the code handles the example's input→output correctly"],
         );
         assert_lacks(&rel, examples, &["Example tables map to parameterized tests"]);
+    }
+}
+
+/// skill-authoring「分叉執行的技能把選擇交回主對話」: a fork has no tool to ask with and ends
+/// with its report. So every fork skill whose source asks the user carries, in Claude's
+/// file, the rule that hands the choice to the main thread; the fork skills that ask
+/// nothing, and every other tool's file, do not carry it.
+#[test]
+fn a_fork_skill_that_asks_hands_the_choice_to_the_main_thread() {
+    const LABEL: &str = "**Decision for the user**";
+    let rule = [
+        LABEL,
+        "When any other step below asks the user to choose, do not ask and do not wait for a reply",
+        "This replaces the step's question, its plain-text fallback included",
+        "the recommended one first, each with its full command when the step gives one",
+        "the main thread asks the user",
+        "no option runs before the user chooses",
+        "leave the section out",
+    ];
+    let render = |target: RenderTarget, skill: &skills::Skill| skills::render_skill_file_for(target, skill, "openspec", SpecLocation::InCheckout);
+    let registry = skills::registry();
+    let mut asking = Vec::new();
+    for skill in registry.iter().filter(|skill| skill.fork) {
+        let content = render(RenderTarget::Builtin(Tool::Claude), skill);
+        let name = format!("claude speclink-{}", skill.name);
+        if skill.body.contains("AskUserQuestion") {
+            asking.push(skill.name);
+            assert_has(&name, &content, &rule);
+            assert!(content.find(LABEL) < content.find(LANGUAGE_OPENING), "{name}: the rule stands in the fork preamble");
+        } else {
+            assert_lacks(&name, &content, &[LABEL]);
+        }
+    }
+    for name in ["analyze", "drift"] {
+        assert!(asking.contains(&name), "{name} is a fork skill that asks the user: {asking:?}");
+    }
+
+    let custom = |invocation| CustomTool {
+        name: "xyz-harness".to_string(),
+        skills_dir: ".xyz/skills".to_string(),
+        instructions_file: None,
+        invocation,
+    };
+    let (cli, tool_call) = (custom(Invocation::Cli), custom(Invocation::ToolCall));
+    let others = Tool::ALL.into_iter().filter(|tool| *tool != Tool::Claude).map(RenderTarget::Builtin);
+    let drift = registry.iter().find(|skill| skill.name == "drift").expect("drift is registered");
+    for target in others.chain([RenderTarget::Custom(&cli), RenderTarget::Custom(&tool_call)]) {
+        let content = render(target, drift);
+        assert_lacks("drift outside Claude", &content, &[LABEL]);
+        assert_has("drift outside Claude", &content, &["present the same plain-language choices as plain text and wait for the user's response"]);
+    }
+}
+
+/// propose ends without a step no tool can reach — Codex's plan mode writes no files, so a
+/// finished proposal never stands in it — and its table says what to check, for every
+/// built-in tool. A missing requirement is asked for in step 1, the one step that asks.
+#[test]
+fn propose_carries_no_plan_mode_reminder_and_no_pressure() {
+    let propose = skills::registry().into_iter().find(|skill| skill.name == "propose").expect("propose is registered");
+    for tool in Tool::ALL {
+        let rel = format!("{} speclink-propose", tool.name());
+        let content = skills::render_skill_file_for(RenderTarget::Builtin(tool), &propose, "openspec", SpecLocation::InCheckout);
+        assert_lacks(&rel, &content, &["Codex Plan Mode", "because you're lazy"]);
+        assert_has(
+            &rel,
+            &content,
+            &[
+                "Fine when step 1 gave you the goal, the scope and what counts as done. One is missing → ask for it in step 1, before you create the change",
+                // Taking the requirement from a plan file stays.
+                "Check if the conversation context mentions a plan file path",
+            ],
+        );
+    }
+}
+
+/// apply's table says what to check, without a figure that has no source.
+#[test]
+fn apply_table_says_what_to_check_without_pressure() {
+    for (rel, content) in apply_skills("apply-table") {
+        let table = section_between(&rel, &content, "## Rationalization Table", "**Guardrails**\n\nCheck these before you show the final status");
+        assert_has(
+            &rel,
+            table,
+            &[
+                "Check whether your diff covers every part of it. A part is not covered → do not check the task off; finish that part first",
+                "Re-read. Compressed context loses details",
+            ],
+        );
+        assert_lacks(&rel, table, &["#1 source of rework", "30min of rework"]);
     }
 }
 

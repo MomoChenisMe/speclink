@@ -10,6 +10,7 @@
 //!
 //! Regenerate goldens deliberately with: UPDATE_GOLDEN=1 cargo test -p speclink-core --test it render_golden::
 
+use crate::{assert_has, assert_lacks};
 use speclink_core::init;
 use speclink_core::skills::{self, Tool};
 use std::path::{Path, PathBuf};
@@ -295,24 +296,98 @@ fn trace_skill_walks_the_chain_and_treats_git_lookup_as_best_effort() {
     }
 }
 
-/// Spec trace-skill「查無規格的考古降級」＋「降級不可見原則」: no-spec
-/// questions go to codebase archaeology in the same answer format, and internal
-/// pipeline words never reach the answer copy.
+/// Spec trace-skill「evidence 缺失的靜默補查」× Example「反查 add-auth 時的命中」: the
+/// lookup matches the whole commit message, so a change named only in the body is found,
+/// and a commit that only names another change with a longer name is no hit.
 #[test]
-fn trace_skill_keeps_degradations_invisible_and_archaeology_in_format() {
-    for (rel, content) in skill_for_both_tools("trace-degrade", "trace") {
-        for needle in [
-            "Do NOT reply \"no spec found\"",
-            "`git log -S` and `git blame`",
-            "NEVER contains internal pipeline words",
-            "identical whether it was assembled from the chain, from git history, or from code archaeology",
-        ] {
-            assert!(
-                content.contains(needle),
-                "{rel}: missing degradation phrase {needle:?}"
-            );
-        }
+fn trace_skill_looks_a_change_up_in_the_whole_commit_message() {
+    for (rel, content) in skill_for_both_tools("trace-lookup", "trace") {
+        let step = section_between(&rel, &content, "4. **Locate the touched code**", "5. **Let live code have the last word**");
+        assert_has(
+            &rel,
+            step,
+            &[
+                "`git log -F --grep=\"<change-name>\" --name-only`",
+                "subject and body",
+                "the body's `Change:` line",
+                "Drop a commit that only names another change with a longer name (`add-auth-remote` when you look up `add-auth`)",
+                "Nothing found → answer from the discussion and proposal content",
+            ],
+        );
+        assert_lacks(&rel, step, &["match commit subjects"]);
     }
+}
+
+/// Spec trace-skill「查無規格的考古降級」＋「降級不可見原則」: no-spec questions go to
+/// codebase archaeology in the same answer format, and the answer never describes how it
+/// was found — a rule of behavior, not a list of banned words. The harness-limits section
+/// wins over it.
+#[test]
+fn trace_skill_never_describes_how_the_answer_was_found() {
+    for (rel, content) in skill_for_both_tools("trace-degrade", "trace") {
+        assert_has(
+            &rel,
+            &content,
+            &[
+                "Do NOT reply \"no spec found\"",
+                "`git log -S` and `git blame`",
+                "identical whether it was assembled from the chain, from git history, or from code archaeology",
+            ],
+        );
+        let rules = trace_guardrails(&rel, &content);
+        assert_has(
+            &rel,
+            rules,
+            &[
+                "The answer does not describe how it was found",
+                "it does not say which record is missing or where you looked instead",
+                "natural citations of one story",
+                "A word that the question or a source uses stays as it is",
+                "When this file opens with a `## Harness limits` section, that section wins: say which steps you skipped because of it",
+            ],
+        );
+        // The old wording: a banned-word list, and a rule that hid an open point too.
+        assert_lacks(
+            &rel,
+            &content,
+            &["internal pipeline words", "\"degraded\"", "\"fallback\"", "\"old era\"", "no evidence recorded", "never what the reader sees"],
+        );
+    }
+}
+
+/// Spec trace-skill「查遍來源仍沒有答案時說明」: a point that no source answers is named in
+/// `**Not found**` with the places searched — never filled with a guess, never left out in
+/// silence; the section is absent when every point has an answer, and a step the harness
+/// limits skipped is not a place that was searched.
+#[test]
+fn trace_skill_names_what_no_source_answers() {
+    for (rel, content) in skill_for_both_tools("trace-not-found", "trace") {
+        let content = normalize_eol(&content);
+        let compose = section_between(&rel, &content, "7. **Compose the answer**", "**Output**");
+        assert_has(
+            &rel,
+            compose,
+            &[
+                "You searched every source and a point of the question still has no answer",
+                "put that point in the `**Not found**` section, one line per point, with the places you searched",
+                "Do not fill it with a guess",
+                "Every point has an answer → leave the section out",
+                "A step you skipped because of a `## Harness limits` section is not a place you searched",
+            ],
+        );
+        let template = section_between(&rel, &content, "**Output**", "**Guardrails**");
+        let sources = position(&rel, template, "**Sources**");
+        let not_found = position(&rel, template, "**Not found**\n- <point of the question> — searched: <places>");
+        assert!(sources < not_found, "{rel}: the open points close the answer");
+        let rules = trace_guardrails(&rel, &content);
+        assert_has(&rel, rules, &["a claim you cannot source is left out", "goes into `**Not found**`"]);
+        assert_lacks(&rel, rules, &["gets qualified or dropped"]);
+    }
+}
+
+/// The closing checklist of a generated trace skill.
+fn trace_guardrails<'a>(rel: &str, content: &'a str) -> &'a str {
+    &content[position(rel, content, "**Guardrails**")..]
 }
 
 /// The numbered steps of a generated lookup skill: from `**Steps**` to `**Output**`.

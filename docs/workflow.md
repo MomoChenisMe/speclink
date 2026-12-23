@@ -349,6 +349,7 @@ Commit only the files that belong to one change.
 - **When to use**: You want a commit that holds only one change. **Skip**: You have your own commit method. A change does not have to go through this stage.
 - **Input → output**: The change name, the Git status, and the task evidence → a file list that you approve, and one commit.
 - **Skill**: `/speclink-commit <change-name>`. It also supports "archive first, then commit both".
+- **Commit message**: The subject follows the commit convention that the instruction files of the project state (for example, `CLAUDE.md` or `AGENTS.md`). If they state none, the subject is `speclink(<change-name>): <summary>`. The skill does not infer a convention from past commits. The body always has `Change: <change-name>` and `Tasks: <completed>/<total> complete`. It also has `Archived: yes` when the archive ran first. Thus you can find the commit later by the change name. If you change the message when you confirm, the skill commits your message.
 - **CLI**: The skill uses `speclink list --json`, `speclink evidence show <name> --json`, `speclink artifact cat`, `speclink plan`, and Git to find the files. It does not use `git add .`.
 - **A commit in a remote project holds only code**: The spec changes are not in the checkout. The Server keeps the documents and the evidence of the change, and each edit is on the Server at once. Thus the commit holds only code files. A commit in a local project holds the code and also the documents under `speclink/changes/<name>/`.
 - **The landing report after a commit**: After the commit succeeds, the skill runs `speclink change landed <name> --commit <commit>`. It records the commit that the code of the change landed on. In the worktree flow, a commit on the branch is not the landing yet. `/speclink-worktree-merge` reports it after the merge, and it also records the branch with `--branch`. The verb only records. It checks nothing: it does not check that the commit is on the main branch, and it does not block a later step.
@@ -403,6 +404,7 @@ Answer "how did this feature come to be, and why does it work this way". It goes
 - **Input → output**: A capability name or a question → a trace chain: which changes, which discussions, and which files, each with its source.
 - **Skill**: `/speclink-trace <capability or question>`
 - **CLI**: `speclink trace <capability> [--json]`
+- **If no source has the answer**: When all sources are searched and a point of the question still has no answer, the skill says that it found nothing for that point. It lists the places that it searched, and it does not fill the point with a guess.
 - **Next**: To change something, use `discuss` or `propose`.
 
 ### <a id="plan"></a>plan: execution order

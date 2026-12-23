@@ -36,13 +36,18 @@ Complete the evidence record first. `speclink task done` records the files that 
 Then commit.
 
 {{#SPEC_IN_CHECKOUT}}
-Follow the `/speclink:commit` skill's attribution convention: stage only the files belonging to this change (its artifacts under `{{SPEC_DIR}}changes/<change-name>/` plus the source files that `speclink evidence show "<change-name>" --json` lists in `files`), leave unrelated dirty files alone, and put the commit message in the project's language.
+Follow the `/speclink:commit` skill's attribution convention: stage only the files belonging to this change (its artifacts under `{{SPEC_DIR}}changes/<change-name>/` plus the source files that `speclink evidence show "<change-name>" --json` lists in `files`), and leave unrelated dirty files alone.
 {{/SPEC_IN_CHECKOUT}}
 {{^SPEC_IN_CHECKOUT}}
-Follow the `/speclink:commit` skill's attribution convention: stage only the files belonging to this change — the source files that `speclink evidence show "<change-name>" --json` lists in `files`; the spec documents are on the Server and are not part of this commit — leave unrelated dirty files alone, and put the commit message in the project's language.
+Follow the `/speclink:commit` skill's attribution convention: stage only the files belonging to this change — the source files that `speclink evidence show "<change-name>" --json` lists in `files`; the spec documents are on the Server and are not part of this commit — and leave unrelated dirty files alone.
 {{/SPEC_IN_CHECKOUT}}
 
 Stage with them the files that `speclink task done` never records and that a finished task of this change changed (regenerated skill files, for example). Name them to the user in the hand-off, because the record does not hold them. A file of that kind that no finished task changed, such as a tool's local settings, stays as it is.
+
+**Commit message** — the same rule as in the `/speclink:commit` skill:
+
+- Subject: check the project's instruction files (for example, `CLAUDE.md` or `AGENTS.md`). They state a commit convention → its format and its language. They state none, or nothing that says how a subject looks → `speclink(<change-name>): <summary>`, with the first sentence of the proposal's Why section (Problem or Summary when Why is absent) as the summary. Do not infer a convention from past commits.
+- Body: the body the convention asks for, if any, then two fixed lines: `Change: <change-name>` and `Tasks: <completed>/<total> complete` — the change's `completedTasks` and `totalTasks` in `speclink list --json`.
 
 The commit lands on branch `speclink/<change-name>` inside the worktree. Nothing reaches the main branch yet.
 

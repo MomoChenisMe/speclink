@@ -923,6 +923,43 @@ fn worktree_skill_completes_the_evidence_record_before_the_commit() {
     }
 }
 
+/// worktree-apply-skill「apply-with-worktree 的提交訊息規則」: both commits take the message
+/// rule of the commit skill. The rule stands once, in the wrap-up commit that both sides
+/// have; the artifact commit points to it and exists only where the spec folder is.
+#[test]
+fn worktree_skill_writes_both_commit_messages_by_one_rule() {
+    let pointer = "Write the message by the **Commit message** rule in W1";
+    for location in SpecLocation::BOTH {
+        for rendering in rendered_with_codex("apply-with-worktree", location) {
+            let step = section(&rendering, "### W1. Commit the change in the worktree", "### W2. ");
+            assert_has(
+                &rendering,
+                step,
+                &[
+                    "**Commit message**",
+                    "the project's instruction files (for example, `CLAUDE.md` or `AGENTS.md`)",
+                    "They state a commit convention → its format and its language",
+                    "They state none, or nothing that says how a subject looks → `speclink(<change-name>): <summary>`",
+                    "Do not infer a convention from past commits",
+                    "`Change: <change-name>`",
+                    "`Tasks: <completed>/<total> complete`",
+                ],
+            );
+            let content = &rendering.content;
+            assert_eq!(content.matches("speclink(<change-name>): <summary>").count(), 1, "{rendering}: the rule stands once");
+            assert_lacks(&rendering, &content.to_lowercase(), &["conventional-commit", "conventional commit"]);
+            assert_lacks(&rendering, content, &["put the commit message in the project's language"]);
+            match location {
+                SpecLocation::InCheckout => {
+                    let artifacts = section(&rendering, "### P3. Get the change's artifacts into HEAD", "### P3.5. ");
+                    assert_has(&rendering, artifacts, &[pointer, "its `Change:` and `Tasks:` lines included"]);
+                }
+                SpecLocation::Elsewhere => assert_lacks(&rendering, content, &[pointer]),
+            }
+        }
+    }
+}
+
 /// baseline-skill「規格不在 checkout 時先拒絕」＋ manual-skill「remote 模式的限制敘述」:
 /// the two exempt skills write into the spec folder, so rendered for a checkout without
 /// it they refuse before the first writing step — in the skill file itself, with no

@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 
@@ -115,8 +115,10 @@ git status --porcelain -- "speclink/changes/<change-name>/"
 
   ```bash
   git add "speclink/changes/<change-name>"
-  git commit -m "<a conventional-commit message for the change's spec artifacts, in the project's language>"
+  git commit -m "<message>"
   ```
+
+  Write the message by the **Commit message** rule in W1 (at the end of this document), its `Change:` and `Tasks:` lines included.
 
   Never sweep other dirty files into this commit. If the directory cannot be committed cleanly (e.g. merge conflict markers), STOP and report.
 
@@ -504,8 +506,8 @@ What would you like to do?
 
 | What You're Thinking                                               | What You Should Do                                                                                                                            |
 | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| "This task looks done, I'll mark it complete"                      | Re-read the task description first. Check whether your diff covers every part of it. Incomplete tasks marked done are the #1 source of rework |
-| "This task is trivial, I don't need to re-read the design"         | Re-read. Context compression loses details. 30s of reading saves 30min of rework                                                              |
+| "This task looks done, I'll mark it complete"                      | Re-read the task description first. Check whether your diff covers every part of it. A part is not covered → do not check the task off; finish that part first |
+| "This task is trivial, I don't need to re-read the design"         | Re-read. Compressed context loses details                                                                                                     |
 | "I already know how this works, skip the code search"              | Search anyway. Someone may have added a utility since you last looked                                                                         |
 | "The test is obvious, I'll add it after implementation"            | If TDD is enabled, test first. If not, confirm the behavior before marking done, and write a test when the task or the design names one       |
 | "This is just a small refactor, no test needed"                    | Small refactors are how regressions sneak in. Run the existing tests that cover what you changed                                              |
@@ -574,9 +576,14 @@ Complete the evidence record first. `speclink task done` records the files that 
 
 Then commit.
 
-Follow the `/speclink-commit` skill's attribution convention: stage only the files belonging to this change (its artifacts under `speclink/changes/<change-name>/` plus the source files that `speclink evidence show "<change-name>" --json` lists in `files`), leave unrelated dirty files alone, and put the commit message in the project's language.
+Follow the `/speclink-commit` skill's attribution convention: stage only the files belonging to this change (its artifacts under `speclink/changes/<change-name>/` plus the source files that `speclink evidence show "<change-name>" --json` lists in `files`), and leave unrelated dirty files alone.
 
 Stage with them the files that `speclink task done` never records and that a finished task of this change changed (regenerated skill files, for example). Name them to the user in the hand-off, because the record does not hold them. A file of that kind that no finished task changed, such as a tool's local settings, stays as it is.
+
+**Commit message** — the same rule as in the `/speclink-commit` skill:
+
+- Subject: check the project's instruction files (for example, `CLAUDE.md` or `AGENTS.md`). They state a commit convention → its format and its language. They state none, or nothing that says how a subject looks → `speclink(<change-name>): <summary>`, with the first sentence of the proposal's Why section (Problem or Summary when Why is absent) as the summary. Do not infer a convention from past commits.
+- Body: the body the convention asks for, if any, then two fixed lines: `Change: <change-name>` and `Tasks: <completed>/<total> complete` — the change's `completedTasks` and `totalTasks` in `speclink list --json`.
 
 The commit lands on branch `speclink/<change-name>` inside the worktree. Nothing reaches the main branch yet.
 

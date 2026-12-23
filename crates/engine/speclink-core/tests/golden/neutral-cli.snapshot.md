@@ -6,7 +6,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 
@@ -329,8 +329,8 @@ What would you like to do?
 
 | What You're Thinking                                               | What You Should Do                                                                                                                            |
 | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| "This task looks done, I'll mark it complete"                      | Re-read the task description first. Check whether your diff covers every part of it. Incomplete tasks marked done are the #1 source of rework |
-| "This task is trivial, I don't need to re-read the design"         | Re-read. Context compression loses details. 30s of reading saves 30min of rework                                                              |
+| "This task looks done, I'll mark it complete"                      | Re-read the task description first. Check whether your diff covers every part of it. A part is not covered → do not check the task off; finish that part first |
+| "This task is trivial, I don't need to re-read the design"         | Re-read. Compressed context loses details                                                                                                     |
 | "I already know how this works, skip the code search"              | Search anyway. Someone may have added a utility since you last looked                                                                         |
 | "The test is obvious, I'll add it after implementation"            | If TDD is enabled, test first. If not, confirm the behavior before marking done, and write a test when the task or the design names one       |
 | "This is just a small refactor, no test needed"                    | Small refactors are how regressions sneak in. Run the existing tests that cover what you changed                                              |
@@ -371,7 +371,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 
@@ -762,7 +762,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 
@@ -1019,7 +1019,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 
@@ -1159,7 +1159,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 
@@ -1242,12 +1242,20 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
    If there are no artifact files AND no tracked source files, inform the user that there is nothing to commit and STOP.
 
-   Run `speclink artifact cat proposal --change "<name>"`. Extract the first sentence from the Why section (or Problem/Summary section if Why is absent).
+   Run `speclink artifact cat proposal --change "<name>"`. Extract the first sentence from the Why section (or Problem/Summary section if Why is absent): it is the summary.
 
-   Generate a message in this format:
+   **Subject**: check the project's instruction files (for example, `CLAUDE.md` or `AGENTS.md`).
+   - They state a commit convention → write the subject in its format and its language, from the summary. When it also sets rules for the body, write a body by them.
+   - They state none, or nothing that says how a subject looks (for example, only "write clear messages") → `speclink(<change-name>): <summary>`.
+
+   Do not infer a convention from past commits: they can mix formats. The templates below write this subject as `<subject from step 5>`.
+
+   **Body**: Whatever the subject looks like, the body ends with these fixed lines, so a later search for the change finds the commit:
 
    ```
-   speclink(<change-name>): <summary>
+   <subject>
+
+   <body by the project's convention, when it asks for one>
 
    Change: <change-name>
    Tasks: <completed>/<total> complete
@@ -1281,7 +1289,9 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    - ??  tmp/scratch.js
 
    ### Commit Message
-   speclink(<change-name>): <summary>
+   <subject from step 5>
+
+   <body by the project's convention, when it asks for one>
 
    Change: <change-name>
    Tasks: <completed>/<total> complete
@@ -1308,6 +1318,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    If the user selects "Customize":
    - Show a numbered list of all dirty files (included and excluded)
    - Ask which files to add or remove, and whether to adjust the commit message
+   - Commit a message the user changed as the user wrote it, even without the fixed lines of step 5
    - Re-display the updated commit plan and message (step 6), then ask for confirmation again
 
    If the user selects "Archive first, then commit together":
@@ -1374,7 +1385,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
     1. Re-run `git status --porcelain` to capture all file changes produced by the archive (deletions from `speclink/changes/<name>/`, additions in `speclink/changes/archive/`)
     2. Add these archive-related file changes to the commit set
-    3. Regenerate the commit message with an `Archived: yes` line appended to the body
+    3. Regenerate the commit message with an `Archived: yes` line appended to the body; a message the user changed keeps the user's wording
     4. Display an **updated commit plan and message** as one visible message, showing all sections:
 
     ```
@@ -1398,7 +1409,9 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
     - ...
 
     ### Commit Message
-    speclink(<change-name>): <summary>
+    <subject from step 5>
+
+    <body by the project's convention, when it asks for one>
 
     Change: <change-name>
     Tasks: <completed>/<total> complete
@@ -1475,7 +1488,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 ```
 ## Committed: <change-name>
 
-**Commit:** <short-hash> speclink(<change-name>): <summary>
+**Commit:** <short-hash> <subject from step 5>
 **Files:** <N> files committed (<A> artifacts, <S> source files)
 **Tasks:** <completed>/<total> complete
 **Landing:** reported ✓ — or "left to the worktree merge", "not reported: the change is archived", or the verb's refusal message
@@ -1509,7 +1522,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 
@@ -1763,7 +1776,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 
@@ -2267,7 +2280,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 
@@ -2409,7 +2422,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 
@@ -2616,7 +2629,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 
@@ -2971,7 +2984,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 
@@ -3083,7 +3096,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 
@@ -3306,7 +3319,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 
@@ -3761,7 +3774,6 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
     Inform the user that the change is ready and that running `speclink-apply <change-name>` when ready will start implementation.
 
-
     The propose workflow ENDS here. Do not invoke `speclink-apply`, and do not call **AskUserQuestion** to ask whether to apply. This behavior is identical across Auto Mode, interactive mode, and any other agent mode.
 
     After the summary, run the **Pending-change landscape check** below before presenting Next steps.
@@ -3772,7 +3784,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
 | What You're Thinking                                          | What You Should Do                                                                    |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| "The requirements are clear enough, no need for discuss"      | Fine if true — but check you're not skipping because you're lazy                      |
+| "The requirements are clear enough, no need for discuss"      | Fine when step 1 gave you the goal, the scope and what counts as done. One is missing → ask for it in step 1, before you create the change |
 | "This artifact isn't needed for this change"                  | Check `applyRequires` — if it's in the dependency chain, create it                    |
 | "The spec doesn't need scenarios, the requirement is obvious" | Obvious to you now. Write scenarios for the implementer who doesn't have your context |
 | "I'll keep the design brief, code will be self-explanatory"   | Design exists so implementers don't reverse-engineer intent. Be specific              |
@@ -3828,7 +3840,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 
@@ -3974,7 +3986,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 
@@ -4283,7 +4295,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 
@@ -4331,7 +4343,7 @@ Answer "how did this come to be / why is it designed this way" for a feature: ma
 4. **Locate the touched code**
 
    - `evidence` non-null → the per-task `files` lists name what the change touched; use them as the file set.
-   - `evidence` null → look the change up in version-control history instead: `git log --oneline --name-only` and match commit subjects carrying the change name (the commit-scope convention). Treat the hits as best-effort leads, not guarantees. Nothing found → answer from the discussion and proposal content; never stop, and never ask the user to supply a missing record.
+   - `evidence` null → look the change up in version-control history instead: `git log -F --grep="<change-name>" --name-only` searches the whole commit message, subject and body — many commits name their change only in the body's `Change:` line — and lists the files of each hit. Drop a commit that only names another change with a longer name (`add-auth-remote` when you look up `add-auth`). Treat the hits as best-effort leads, not guarantees. Nothing found → answer from the discussion and proposal content; never stop, and never ask the user to supply a missing record.
 
 5. **Let live code have the last word**
 
@@ -4350,6 +4362,8 @@ Answer "how did this come to be / why is it designed this way" for a feature: ma
    - related capabilities that evolved together
    - a source path for every claim — spec path, discussion slug, archived change directory, commit hash, or code file
 
+   You searched every source and a point of the question still has no answer (for example, no record says why a behavior was chosen) → put that point in the `**Not found**` section, one line per point, with the places you searched. Do not fill it with a guess. The rest of the answer stays as it is. Every point has an answer → leave the section out. A step you skipped because of a `## Harness limits` section is not a place you searched.
+
 **Output**
 
 ```
@@ -4359,15 +4373,19 @@ Answer "how did this come to be / why is it designed this way" for a feature: ma
 
 **Sources**
 - <claim> — <path / slug / commit>
+
+**Not found**
+- <point of the question> — searched: <places>
 ```
 
 **Guardrails**
 
 Check these before you answer:
 
-- [ ] Every claim carries a source path; a claim you cannot source gets qualified or dropped.
-- [ ] The answer NEVER contains internal pipeline words — "degraded", "fallback", "old era", "incomplete data", "no evidence recorded" and the like. All sources (discussions, proposals, commits, code) are woven in as natural citations of one story.
-- [ ] Missing records change where you look, never what the reader sees: the answer format is identical whether it was assembled from the chain, from git history, or from code archaeology.
+- [ ] Every claim carries a source path; a claim you cannot source is left out, and a point of the question that stays open goes into `**Not found**` (step 7).
+- [ ] The answer does not describe how it was found. When another source gave the answer, it does not say which record is missing or where you looked instead: all sources (discussions, proposals, commits, code) are woven in as natural citations of one story. A word that the question or a source uses stays as it is.
+- [ ] The answer format is identical whether it was assembled from the chain, from git history, or from code archaeology.
+- [ ] When this file opens with a `## Harness limits` section, that section wins: say which steps you skipped because of it.
 - [ ] git commit-message conventions are best-effort leads; when they yield nothing, discussions and proposals carry the answer.
 - [ ] Do not edit any file — this skill only reads and answers.
 
@@ -4379,7 +4397,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.69.0"
+  version: "v1.70.0"
   generatedBy: "Speclink"
 ---
 

@@ -68,12 +68,20 @@ This is a **utility skill** (not a workflow step). It reads source file tracking
 
    If there are no artifact files AND no tracked source files, inform the user that there is nothing to commit and STOP.
 
-   Run `speclink artifact cat proposal --change "<name>"`. Extract the first sentence from the Why section (or Problem/Summary section if Why is absent).
+   Run `speclink artifact cat proposal --change "<name>"`. Extract the first sentence from the Why section (or Problem/Summary section if Why is absent): it is the summary.
 
-   Generate a message in this format:
+   **Subject**: check the project's instruction files (for example, `CLAUDE.md` or `AGENTS.md`).
+   - They state a commit convention → write the subject in its format and its language, from the summary. When it also sets rules for the body, write a body by them.
+   - They state none, or nothing that says how a subject looks (for example, only "write clear messages") → `speclink(<change-name>): <summary>`.
+
+   Do not infer a convention from past commits: they can mix formats. The templates below write this subject as `<subject from step 5>`.
+
+   **Body**: Whatever the subject looks like, the body ends with these fixed lines, so a later search for the change finds the commit:
 
    ```
-   speclink(<change-name>): <summary>
+   <subject>
+
+   <body by the project's convention, when it asks for one>
 
    Change: <change-name>
    Tasks: <completed>/<total> complete
@@ -112,7 +120,9 @@ This is a **utility skill** (not a workflow step). It reads source file tracking
    - ??  tmp/scratch.js
 
    ### Commit Message
-   speclink(<change-name>): <summary>
+   <subject from step 5>
+
+   <body by the project's convention, when it asks for one>
 
    Change: <change-name>
    Tasks: <completed>/<total> complete
@@ -149,6 +159,7 @@ This is a **utility skill** (not a workflow step). It reads source file tracking
    If the user selects "Customize":
    - Show a numbered list of all dirty files (included and excluded)
    - Ask which files to add or remove, and whether to adjust the commit message
+   - Commit a message the user changed as the user wrote it, even without the fixed lines of step 5
    - Re-display the updated commit plan and message (step 6), then ask for confirmation again
 
    If the user selects "Archive first, then commit together":
@@ -221,7 +232,7 @@ This is a **utility skill** (not a workflow step). It reads source file tracking
     1. The archive ran on the Server and moved no file in this checkout
     2. The commit set stays as it was: the source files
     {{/SPEC_IN_CHECKOUT}}
-    3. Regenerate the commit message with an `Archived: yes` line appended to the body
+    3. Regenerate the commit message with an `Archived: yes` line appended to the body; a message the user changed keeps the user's wording
     4. Display an **updated commit plan and message** as one visible message, showing all sections:
 
     ```
@@ -254,7 +265,9 @@ This is a **utility skill** (not a workflow step). It reads source file tracking
 
     {{/SPEC_IN_CHECKOUT}}
     ### Commit Message
-    speclink(<change-name>): <summary>
+    <subject from step 5>
+
+    <body by the project's convention, when it asks for one>
 
     Change: <change-name>
     Tasks: <completed>/<total> complete
@@ -339,7 +352,7 @@ This is a **utility skill** (not a workflow step). It reads source file tracking
 ```
 ## Committed: <change-name>
 
-**Commit:** <short-hash> speclink(<change-name>): <summary>
+**Commit:** <short-hash> <subject from step 5>
 **Files:** <N> files committed (<A> artifacts, <S> source files)
 **Tasks:** <completed>/<total> complete
 **Landing:** reported ✓ — or "left to the worktree merge", "not reported: the change is archived", or the verb's refusal message
