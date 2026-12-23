@@ -1,0 +1,21 @@
+[package]
+name = "speclink-herd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Speclink Herd：在同一個視窗看專案與執行中的 agent"
+
+[lib]
+name = "speclink_herd_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+# 沒有文件範例；rustdoc 仍會連結整個 Tauri app 當測試殼，在 macOS 上會間歇性卡住，故關閉。
+doctest = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+speclink-herd-core = { path = "../core" }

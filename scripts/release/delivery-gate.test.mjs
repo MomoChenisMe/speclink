@@ -26,14 +26,15 @@ function requireIndex(haystack, needle, label) {
 
 // --- root test:all（delivery-baseline「root 單一指令完整驗證」） ---
 
-test('test:all 依序納入五個測試面，且 apps/server-web build 排在 cargo test --workspace 之前', () => {
+test('test:all 依序納入六個測試面，且 apps/server-web build 排在 cargo test --workspace 之前', () => {
   const pkg = JSON.parse(read('package.json'));
   const script = pkg.scripts?.['test:all'];
   assert.ok(script, 'package.json 缺少 test:all script');
 
-  // 五個測試面都在鏈上。
+  // 六個測試面都在鏈上。
   assert.match(script, /npm test -w packages\/ui/, 'test:all 缺少 packages/ui 測試面');
   assert.match(script, /npm test -w apps\/desktop/, 'test:all 缺少 apps/desktop 測試面');
+  assert.match(script, /npm test -w apps\/herd/, 'test:all 缺少 apps/herd 測試面');
   assert.match(script, /npm test -w apps\/server-web/, 'test:all 缺少 apps/server-web 測試面');
   assert.match(script, /cargo test --workspace/, 'test:all 缺少 Rust workspace 測試面');
   assert.match(script, /speclink-node/, 'test:all 缺少 crates/adapters/speclink-node 測試面');
@@ -111,7 +112,7 @@ test('dev profile 關閉除錯資訊（debug = false），避免 .o 在 target/d
 
 // --- 主 CI（delivery-baseline「CI 執行完整測試」） ---
 
-test('ci.yml 三平台跑三個 React workspace 測試、server-web build 先於 cargo test，且測試步驟不允許失敗', () => {
+test('ci.yml 三平台跑四個 React workspace 測試、server-web build 先於 cargo test，且測試步驟不允許失敗', () => {
   const ci = read('.github/workflows/ci.yml');
 
   for (const os of ['ubuntu-latest', 'macos-latest', 'windows-latest']) {
@@ -120,6 +121,7 @@ test('ci.yml 三平台跑三個 React workspace 測試、server-web build 先於
 
   assert.match(ci, /npm test -w packages\/ui/, 'ci.yml 缺少 packages/ui 測試步驟');
   assert.match(ci, /npm test -w apps\/desktop/, 'ci.yml 缺少 apps/desktop 測試步驟');
+  assert.match(ci, /npm test -w apps\/herd/, 'ci.yml 缺少 apps/herd 測試步驟');
   assert.match(ci, /npm test -w apps\/server-web/, 'ci.yml 缺少 apps/server-web 測試步驟');
 
   // server-web production build 排在 cargo test --workspace 之前。
@@ -255,9 +257,25 @@ test('ci.yml：凡編譯 speclink-server 的 job，都在 cargo 之前建好 ser
   }
 });
 
+// speclink-herd 的 tauri::generate_context! 於編譯期內嵌 apps/herd/dist（gitignored）。
+// 只有整個 workspace 一起編的 job 會編到它；phase3-e2e 只編 speclink-desktop，不必建。
+const COMPILES_HERD = [/cargo test --workspace/, /cargo test\b[^\n]*-p speclink-herd(?!-core)/];
+
+test('ci.yml：凡編譯 speclink-herd 的 job，都在 cargo 之前建好 apps/herd 的 dist', () => {
+  const jobs = new Map(ciJobs());
+  for (const [job, body] of jobs) {
+    assertStagedBeforeCargo(job, body, 'npm run build -w apps/herd', COMPILES_HERD, ' apps/herd dist');
+  }
+  assert.ok(!jobs.get('phase3-e2e').includes('apps/herd'), 'phase3-e2e 編不到 speclink-herd，不該多一份前置');
+});
+
 test('ci.yml：每個跑 vite build 的 job 都先以 lockfile 安裝依賴', () => {
   for (const [job, body] of ciJobs()) {
-    for (const build of ['npm run build -w apps/server-web', 'npm run build -w apps/desktop']) {
+    for (const build of [
+      'npm run build -w apps/server-web',
+      'npm run build -w apps/desktop',
+      'npm run build -w apps/herd',
+    ]) {
       const buildAt = body.indexOf(build);
       if (buildAt === -1) continue;
       const installAt = body.indexOf('npm ci');
@@ -265,6 +283,27 @@ test('ci.yml：每個跑 vite build 的 job 都先以 lockfile 安裝依賴', ()
       assert.ok(installAt < buildAt, `ci.yml job ${job}：npm ci 必須排在 ${build} 之前`);
     }
   }
+});
+
+// --- Speclink Herd 暫不進發版管線（herd-app「暫不進發版管線」） ---
+
+test('release.yml 不建置也不上傳 apps/herd，它的版本跟著 workspace', () => {
+  assert.doesNotMatch(read('.github/workflows/release.yml'), /apps\/herd|speclink-herd/, 'release.yml 不該提到 apps/herd');
+
+  // 不寫 version 時 tauri 取 Cargo.toml 的版本，而 crate 沿用 workspace 版本：發版不必多改一處。
+  const conf = JSON.parse(read('apps/herd/src-tauri/tauri.conf.json'));
+  assert.ok(!('version' in conf), 'apps/herd/src-tauri/tauri.conf.json 不得寫 version');
+  assert.match(read('apps/herd/src-tauri/Cargo.toml'), /^version\.workspace = true$/m, 'speclink-herd 的版本必須沿用 workspace');
+});
+
+test('Speclink Herd 與 Speclink Desktop 的識別碼、名稱與開發埠不同，兩個 app 才能同時開著、資料分開存', () => {
+  const herd = JSON.parse(read('apps/herd/src-tauri/tauri.conf.json'));
+  const desktop = JSON.parse(read('apps/desktop/src-tauri/tauri.conf.json'));
+  assert.equal(herd.identifier, 'app.speclink.herd');
+  assert.equal(herd.productName, 'Speclink Herd');
+  assert.notEqual(herd.identifier, desktop.identifier);
+  assert.notEqual(herd.productName, desktop.productName);
+  assert.notEqual(herd.build.devUrl, desktop.build.devUrl);
 });
 
 // --- Release（server-release） ---

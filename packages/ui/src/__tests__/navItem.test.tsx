@@ -79,4 +79,26 @@ describe("NavItem", () => {
     expect(classes(item)).not.toContain("pl-[34px]");
     expect(item.contains(screen.getByTestId("icon"))).toBe(true);
   });
+
+  // add-herd-app-shell：Speclink Herd 左欄的一列要放編號、狀態與正在做的事。
+  it("說明行變體：標記靠右、第二行是截短的說明，高度隨內容", () => {
+    render(
+      <NavItem
+        icon={<Archive data-testid="icon" />}
+        label="t17p"
+        badge={<span>工作中</span>}
+        detail="實作 · bulk-export"
+        active
+        onClick={() => {}}
+      />,
+    );
+    const item = screen.getByRole("button", { name: "t17p 工作中 實作 · bulk-export" });
+    expect(classes(item)).toEqual(expect.arrayContaining(["py-1.5", "bg-primary/12", "text-primary"]));
+    expect(classes(item)).not.toContain("h-8");
+    expect(classes(screen.getByText("工作中").parentElement!)).toContain("ml-auto");
+    const detail = screen.getByText("實作 · bulk-export");
+    expect(classes(detail)).toEqual(expect.arrayContaining(["truncate", "text-xs", "text-muted-foreground"]));
+    expect(item.contains(screen.getByTestId("icon"))).toBe(true);
+    expect(item.getAttribute("aria-current")).toBe("page");
+  });
 });

@@ -1,0 +1,13 @@
+// jsdom 未實作 Pointer Capture、scrollIntoView 與 ResizeObserver，Radix 的選單、對話框與
+// 勾選框會直接呼叫。缺一即拋錯——環境缺口，補 no-op stub。
+const proto = window.Element.prototype as unknown as Record<string, unknown>;
+proto.hasPointerCapture ??= () => false;
+proto.setPointerCapture ??= () => {};
+proto.releasePointerCapture ??= () => {};
+proto.scrollIntoView ??= () => {};
+
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;

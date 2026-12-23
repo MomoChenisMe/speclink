@@ -14,6 +14,7 @@ const read = (relative) => readFileSync(path.join(ROOT, relative), 'utf8');
 const SURFACE_FILES = [
   'apps/desktop/src/i18n/messages.ts',
   'apps/server-web/src/i18n/messages.ts',
+  'apps/herd/src/i18n/messages.ts',
   'packages/ui/src/i18n.tsx',
   'README.md',
   'README.zh-TW.md',
@@ -130,6 +131,14 @@ test('面內植入 avoid 詞時命中，並指出檔案、行號與命中的詞'
   const planted = ['export const messages = {', '  "tour.navUsers.hint": "邀請與編輯都在右側抽屜完成",', '};'].join('\n');
   assert.deepEqual(scanText('apps/server-web/src/i18n/messages.ts', planted, TERMS), [
     'apps/server-web/src/i18n/messages.ts:2 「抽屜」',
+  ]);
+});
+
+test('Speclink Herd 的訊息檔在守門面內，植入「抽屜」會被點名', () => {
+  assert.ok(surface().includes('apps/herd/src/i18n/messages.ts'), 'apps/herd 的訊息檔不在守門面內');
+  const planted = ['export const APP_MESSAGES = {', '  "main.pick": "從左側抽屜選一個 agent",', '};'].join('\n');
+  assert.deepEqual(scanText('apps/herd/src/i18n/messages.ts', planted, TERMS), [
+    'apps/herd/src/i18n/messages.ts:2 「抽屜」',
   ]);
 });
 

@@ -50,7 +50,7 @@ core 用標準函式庫的 Unix socket 連線，先送 `hello`（`generation` �
 
 ### D3：事件只當通知，清單一律重讀
 
-收到事件後合併 200 毫秒內的其他事件，再呼叫一次 `terminal.list`，用整份結果重算左欄；另外每 10 秒重讀一次，因為換資料夾沒有事件。狀態只有一個來源，不必逐種事件更新局部資料，斷線接回與 `missed` 事件也走同一條路。
+收到事件後合併 200 毫秒內的其他事件，再呼叫一次 `terminal.list`，用整份結果重算左欄；心跳與 `doc` 事件（Herdr 存版面用，很頻繁）和終端機無關，不觸發重讀；另外每 10 秒重讀一次，因為換資料夾沒有事件。狀態只有一個來源，不必逐種事件更新局部資料，斷線接回與 `missed` 事件也走同一條路。
 
 不採用的做法：逐一套用事件內容，每多一種事件就多一段更新邏輯，漏一種就會顯示舊資料。
 
@@ -63,7 +63,7 @@ core 對外只有五種狀態：`connected`、`notInstalled`、`notRunning`、`i
 - `hello` 回報 `unsupported_generation`，或 `methods` 少了 D2 列的任何一個，是 `incompatible`，附上 `hello` 給的版本（拿得到的話）
 - Windows 的 hc 用另一種管道，這次不做：連線程式以 `cfg(unix)` 包住，Windows 一律回報 `unsupportedPlatform`，讓三個平台的 CI 都能編譯與測試其他部分
 
-「啟動 hc」執行找到的 `hc`，參數是 `server start`，結束碼不是 0 時回傳 stderr 的第一行。只有使用者按下按鈕才會執行。
+「啟動 hc」執行找到的 `hc`，參數是 `server start`，結束碼不是 0 時回傳 stderr 的第一行；那一行是 JSON 時（hc 的輸出不是終端機時的寫法）取出裡面的 `error.message`。只有使用者按下按鈕才會執行。
 
 ### D5：用 .git 判斷 worktree，不執行 git
 
@@ -77,7 +77,7 @@ core 對外只有五種狀態：`connected`、`notInstalled`、`notRunning`、`i
 
 core 把 `terminal.list` 的每一筆轉成一列：`address`、`agent`（圖示用的種類）、`state`、`waiting`、`seen`、`doing`、`folder`、`created`。前端只負責翻成文字與排版，不看 hc 的原始欄位。
 
-- agent 的種類：先看 `status.app`，再看 `foreground` 的程式名稱與 argv 第二項的檔名（用 node 執行的 agent，程式名稱是 `node`）。對照表有 Claude Code、Codex、Pi、Antigravity；回報過狀態但不在表上的是「其他 agent」；從沒回報過狀態、也不在表上的是「終端機」
+- agent 的種類：先看 `status.app`，再看 `foreground` 的程式名稱、argv 第一項的檔名（Claude Code 的程式名稱是版本號，名字在 argv 第一項），最後是 argv 第二項的檔名（只在程式是 `node` 或 `bun` 時看，用 node 執行的 agent 名字在這裡；其他程式的第二項是檔案，例如 `vim codex`）。對照表有 Claude Code、Codex、Pi、Antigravity；回報過狀態但不在表上的是「其他 agent」；從沒回報過狀態、也不在表上的是「終端機」
 - `doing` 給結構而不是句子：`{ kind: "speclink", skill, name }` 或 `{ kind: "text", text }`，做法的中文名稱放在前端的訊息檔
 - 順序依 `created_ms`，相同時依編號。等使用者的 agent 只改顏色、不移到最上面：列會跳動的話，使用者容易點到別的 agent
 
@@ -203,6 +203,21 @@ agent 的圖示用各家自己的標誌，放在 `apps/herd/src/agentIcons.tsx`�
 </g>
 </svg>
 ```
+
+**銳角檢查的結論**
+
+| 對象 | 結論 |
+| --- | --- |
+| socket 訊息的解析 | 一則訊息最多讀 16 MiB，超過就當成連線壞了重新連；讀取與寫入都有逾時（10 秒），訂閱的連線 40 秒沒有任何訊息就視為斷線；JSON 用型別解析，讀不懂就斷線重連，不會顯示一半的資料；不認得的狀態、原因與 agent 都不猜，各有明確的落點 |
+| `projects.json` 的讀取 | 只認 `version` 1；讀不懂時改名備份，不覆蓋原內容；改不了名時回報原檔的位置；先寫暫存檔再改名，寫到一半失敗時舊檔與清單都不變 |
+| `add_project` | 只接受這一刻「找到的專案」，或使用者最後一次在選擇器選到的資料夾；其他路徑回 `error.notOffered`，不看檔案系統 |
+| `remove_project` | 只從清單移除字串相同的路徑，不碰檔案；不在清單上的路徑沒有作用 |
+| `open_folder` | 只接受清單上、而且存在的資料夾；macOS 指定用 Finder 打開，名稱以 `.app` 結尾的資料夾不會被當成程式執行 |
+| `read_last_lines` | 只接受目前清單上的終端機編號，其他機器的（`machine/t7`）不在清單上，所以讀不到；`lines` 寫死為 0，前端不能改 |
+| `herd_state`、`start_core`、`pick_folder` | 沒有參數。`start_core` 的指令與引數都寫死，不經過 shell |
+| `hc` 執行檔的尋找 | 只在 `PATH` 的絕對路徑與三個固定位置找，濾掉相對路徑，不會執行目前資料夾裡的 `hc`；要有執行權限才算找到 |
+| 終端機的文字、標題與標籤 | 都當純文字交給 React 顯示，沒有任何一處插入 HTML；沒有把終端機的文字當成連結或指令 |
+| 視窗的權限 | capabilities 只開事件的監聽與視窗拖曳；檔案、shell、opener 與 dialog 的權限都沒有給前端，只能經過上面七個 command。CSP 和 Desktop 相同（沒有設定）：前端只載入打包進來的檔案，沒有外部內容 |
 
 ## Risks / Trade-offs
 

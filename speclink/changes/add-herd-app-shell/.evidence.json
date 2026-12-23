@@ -1,0 +1,266 @@
+{
+  "version": 2,
+  "change": "add-herd-app-shell",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 守門的失敗測試：在 scripts/release/delivery-gate.test.mjs 為需求「root 單一指令完整驗證」與「CI 執行完整測試」加入 `apps/herd` 的斷言（`test:all` 含 `npm test -w apps/herd`；ci.yml 有同一個測試步驟，凡執行 `cargo test --workspace` 的 job 都先執行 `npm run build -w apps/herd`；phase3-e2e 不受影響），並為需求「暫不進發版管線」斷言 .github/workflows/release.yml 不含 `apps/herd`、apps/herd/src-tauri/tauri.conf.json 沒有 `version` 欄位；在 scripts/docs/vocabulary-guard.test.mjs 為需求「使用者可見文案面的範圍與詞彙約束」把 apps/herd/src/i18n/messages.ts 加進掃描面，並加一條植入「抽屜」會被點名的測試；packages/ui/src/__tests__/uiSingleSource.test.ts 與 packages/ui/src/__tests__/cursorRule.test.ts 的掃描根加入 apps/herd/src。驗證：`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 與 `npm test -w packages/ui` 只有新斷言失敗",
+      "files": [
+        "packages/ui/src/__tests__/cursorRule.test.ts",
+        "packages/ui/src/__tests__/uiSingleSource.test.ts",
+        "scripts/docs/vocabulary-guard.test.mjs",
+        "scripts/release/delivery-gate.test.mjs"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 新 app 的骨架：照設計 D1 建立 crate `speclink-herd-core`（apps/herd/core）、`speclink-herd`（apps/herd/src-tauri）與前端 workspace `@speclink/herd`（apps/herd），加進 Cargo.toml 與 package.json 的成員並更新兩份 lock 檔；照設計 D10 設定名稱「Speclink Herd」、識別碼 `app.speclink.herd`、埠 1430、不寫版本；把設計裡的圖示原稿存成 apps/herd/src-tauri/icons/source.svg，再用 tauri 的 icon 指令產生各尺寸；照設計 D8 引入 `@speclink/ui` 的主題與箭頭游標，訊息檔只有 `zh-TW`。完成後打開 app 會看到左上角的圖示與名稱、空的左欄，符合需求「和 Speclink Desktop 並存的獨立 app」。驗證：`npm run build -w apps/herd`、`cargo test -p speclink-herd-core`、`cargo test -p speclink-herd` 通過；`npm test -w packages/ui` 通過",
+      "files": [
+        ".dockerignore",
+        ".github/workflows/ci.yml",
+        "Cargo.lock",
+        "Cargo.toml",
+        "package-lock.json",
+        "package.json",
+        "apps/herd/core/Cargo.toml",
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/index.html",
+        "apps/herd/package.json",
+        "apps/herd/src-tauri/Cargo.toml",
+        "apps/herd/src-tauri/build.rs",
+        "apps/herd/src-tauri/capabilities/default.json",
+        "apps/herd/src-tauri/icons/128x128.png",
+        "apps/herd/src-tauri/icons/128x128@2x.png",
+        "apps/herd/src-tauri/icons/32x32.png",
+        "apps/herd/src-tauri/icons/icon.icns",
+        "apps/herd/src-tauri/icons/icon.ico",
+        "apps/herd/src-tauri/icons/source.svg",
+        "apps/herd/src-tauri/src/lib.rs",
+        "apps/herd/src-tauri/src/main.rs",
+        "apps/herd/src-tauri/tauri.conf.json",
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/index.css",
+        "apps/herd/src/main.tsx",
+        "apps/herd/src/vite-env.d.ts",
+        "apps/herd/tsconfig.json",
+        "apps/herd/vite.config.ts",
+        "apps/herd/vitest.config.ts",
+        "apps/herd/vitest.setup.ts"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "2.1 連線的失敗測試：在 apps/herd/core/src/hc.rs 與 apps/herd/core/src/link.rs 的測試模組，以暫存資料夾裡的假 socket 伺服器（`cfg(unix)`）為需求「經 socket 讀取終端機清單與事件」寫 socket 位置三列對照與 `hello` 的往返；為「終端機清單保持最新」寫「200 毫秒內三個事件只重讀一次」與「沒有事件時仍定時重讀」（重讀間隔可由測試縮短）；為「斷線後自動接回」寫伺服器關閉再開啟後重新讀到新清單、斷線期間結束的終端機不出現；為「連不上時說明原因與下一步」寫五種狀態各一條（含 `unsupported_generation`、缺少 `terminal.read` 方法、PATH 找不到而 `~/.local/bin` 找得到 hc）；為「不自動啟動已停止的核心」以會留下記錄檔的假 `hc` 執行檔斷言停留期間沒有被執行、呼叫啟動時參數是 `server start`、失敗時回傳 stderr 第一行。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "files": [
+        "apps/herd/core/src/hc.rs",
+        "apps/herd/core/src/hc/tests.rs",
+        "apps/herd/core/src/link.rs",
+        "apps/herd/core/src/link/fake_core.rs",
+        "apps/herd/core/src/link/tests.rs"
+      ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "3.1 歸類與列的失敗測試：在 apps/herd/core/src/projects.rs 的測試模組，用暫存資料夾組出主資料夾、worktree（`.git` 檔、`gitdir` 與 `commondir`）與 submodule，為需求「終端機依工作資料夾歸到專案」的範例表每一列寫斷言，另加 submodule 當成獨立專案、資料夾不存在、路徑含連結三種情形；為「加入專案」寫找到的專案（去除已在清單上的、去除家目錄、計算終端機數量、worktree 換成主資料夾、重複加入回報 `alreadyListed`）；在 apps/herd/core/src/rows.rs 為「每一列顯示編號、狀態與正在做的事」與「正在做的事優先取 Speclink 的標籤」寫狀態與來源順序的對照（含兩種標籤各自算看過、`turn` 前進後又變回沒看過）、以 node 執行的 agent 辨識得出種類；為「列的順序不隨狀態改變」寫狀態改變前後順序相同；斷言序列化後的鍵與設計列的 JSON 相同（camelCase、null 的欄位仍存在）。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "files": [
+        "apps/herd/core/src/projects.rs",
+        "apps/herd/core/src/projects/tests.rs",
+        "apps/herd/core/src/rows.rs",
+        "apps/herd/core/src/rows/tests.rs"
+      ]
+    },
+    {
+      "task_id": "9",
+      "task_desc": "4.1 狀態與動作的接線：照設計的 Implementation Contract 在 apps/herd/src-tauri/src/lib.rs 提供七個 command 與事件 `herd-state`，每個 command 只取狀態、丟背景執行緒、轉換錯誤；關閉視窗時 app 留在 Dock，再點圖示重新顯示視窗；結束時不呼叫任何 hc 方法，符合需求「結束 app 不影響 agent」；apps/herd/src-tauri/capabilities/default.json 只開啟用到的權限。驗證：`cargo test -p speclink-herd` 通過；逐一檢視 command 內沒有判斷式，列在完成說明",
+      "files": [
+        "apps/herd/core/src/tests.rs"
+      ]
+    },
+    {
+      "task_id": "10",
+      "task_desc": "4.2 畫面的失敗測試：在 apps/herd/src/__tests__/projectColumn.test.tsx 為需求「左欄依專案列出 agent 與終端機」的三個情境、十列狀態對照的文字、做法名稱對照表、「在 Finder 打開專案資料夾」（資料夾不見時不能按）與移出清單寫測試；apps/herd/src/__tests__/addProject.test.tsx 為「加入專案」的五個情境寫測試；apps/herd/src/__tests__/connectionNotice.test.tsx 為「連不上時說明原因與下一步」的四種說明、複製指令、啟動失敗的訊息寫測試；apps/herd/src/__tests__/lastLines.test.tsx 為「主區顯示選到的 agent 畫面」的四個情境與視窗隱藏時停止讀取寫測試（「持續顯示時不捲動」在 apps/herd/core/src/link.rs 的測試模組以假 socket 伺服器斷言：送出的 `terminal.read` 的 `lines` 是 0，回傳文字去掉結尾空白行後最多 40 行）；每個畫面加一條 jest-axe 檢查。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "files": [
+        "packages/ui/src/__tests__/navItem.test.tsx",
+        "apps/herd/src/__tests__/addProject.test.tsx",
+        "apps/herd/src/__tests__/connectionNotice.test.tsx",
+        "apps/herd/src/__tests__/lastLines.test.tsx",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/projectColumn.test.tsx",
+        "apps/herd/src/herdState.ts"
+      ]
+    },
+    {
+      "task_id": "11",
+      "task_desc": "4.3 左欄與加入專案：照設計 D8 完成 apps/herd/src/App.tsx、apps/herd/src/herdState.ts、apps/herd/src/components/ProjectColumn.tsx、apps/herd/src/components/TerminalRow.tsx、apps/herd/src/components/AddProjectDialog.tsx、apps/herd/src/agentIcons.tsx 與 apps/herd/src/i18n/messages.ts，符合需求「介面沿用 Speclink 的外觀與用詞」；`NavItem` 排不下編號與狀態時在 packages/ui/src/components/NavItem.tsx 加變體，並在 packages/ui/src/__tests__/navItem.test.tsx 補測試。驗證：`npm test -w apps/herd` 的左欄與加入專案測試通過；`npm test -w packages/ui` 通過",
+      "files": [
+        "packages/ui/src/components/NavItem.tsx",
+        "scripts/desktop/desktop-install.mjs",
+        "apps/herd/src/agentIcons.tsx",
+        "apps/herd/src/components/AddProjectDialog.tsx",
+        "apps/herd/src/components/ConnectionNotice.tsx",
+        "apps/herd/src/components/LastLines.tsx",
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/components/TerminalRow.tsx",
+        "scripts/desktop/herd-install.mjs",
+        "scripts/desktop/herd-install.test.mjs"
+      ]
+    },
+    {
+      "task_id": "14",
+      "task_desc": "5.2 開發文件與詞彙表：docs/development.md 與 docs/development.zh-TW.md 補上 `npm run dev:herd`、`cargo test --workspace` 之前要建 `apps/herd` 前端、`npm test -w apps/herd`、`apps/herd/` 的目錄說明與本機安裝指令；CONTRIBUTING.md 的測試對照表加一列；以 `speclink language replace` 更新 speclink/LANGUAGE.md「專案（開啟的工作目錄）」的定義，寫明 Speclink Herd 左欄的一組也是一個專案。驗證：`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過；`speclink language show` 印出新的定義",
+      "files": [
+        "CONTRIBUTING.md",
+        "docs/development.md",
+        "docs/development.zh-TW.md"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAGSEK39RVGFX5H1Y4ZSWEZQ",
+      "taskDesc": "1.1 守門的失敗測試：在 scripts/release/delivery-gate.test.mjs 為需求「root 單一指令完整驗證」與「CI 執行完整測試」加入 `apps/herd` 的斷言（`test:all` 含 `npm test -w apps/herd`；ci.yml 有同一個測試步驟，凡執行 `cargo test --workspace` 的 job 都先執行 `npm run build -w apps/herd`；phase3-e2e 不受影響），並為需求「暫不進發版管線」斷言 .github/workflows/release.yml 不含 `apps/herd`、apps/herd/src-tauri/tauri.conf.json 沒有 `version` 欄位；在 scripts/docs/vocabulary-guard.test.mjs 為需求「使用者可見文案面的範圍與詞彙約束」把 apps/herd/src/i18n/messages.ts 加進掃描面，並加一條植入「抽屜」會被點名的測試；packages/ui/src/__tests__/uiSingleSource.test.ts 與 packages/ui/src/__tests__/cursorRule.test.ts 的掃描根加入 apps/herd/src。驗證：`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 與 `npm test -w packages/ui` 只有新斷言失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "00c57fd1a92de599a456eea5cd5698f08482f7cf",
+      "touchedFiles": [
+        "packages/ui/src/__tests__/cursorRule.test.ts",
+        "packages/ui/src/__tests__/uiSingleSource.test.ts",
+        "scripts/docs/vocabulary-guard.test.mjs",
+        "scripts/release/delivery-gate.test.mjs"
+      ],
+      "recordedAt": "2026-12-23T08:53:06Z"
+    },
+    {
+      "taskId": "tsk_01MAGSEK39844TT8XWFCP1PQXK",
+      "taskDesc": "1.2 新 app 的骨架：照設計 D1 建立 crate `speclink-herd-core`（apps/herd/core）、`speclink-herd`（apps/herd/src-tauri）與前端 workspace `@speclink/herd`（apps/herd），加進 Cargo.toml 與 package.json 的成員並更新兩份 lock 檔；照設計 D10 設定名稱「Speclink Herd」、識別碼 `app.speclink.herd`、埠 1430、不寫版本；把設計裡的圖示原稿存成 apps/herd/src-tauri/icons/source.svg，再用 tauri 的 icon 指令產生各尺寸；照設計 D8 引入 `@speclink/ui` 的主題與箭頭游標，訊息檔只有 `zh-TW`。完成後打開 app 會看到左上角的圖示與名稱、空的左欄，符合需求「和 Speclink Desktop 並存的獨立 app」。驗證：`npm run build -w apps/herd`、`cargo test -p speclink-herd-core`、`cargo test -p speclink-herd` 通過；`npm test -w packages/ui` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "00c57fd1a92de599a456eea5cd5698f08482f7cf",
+      "touchedFiles": [
+        ".dockerignore",
+        ".github/workflows/ci.yml",
+        "Cargo.lock",
+        "Cargo.toml",
+        "package-lock.json",
+        "package.json",
+        "apps/herd/core/Cargo.toml",
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/index.html",
+        "apps/herd/package.json",
+        "apps/herd/src-tauri/Cargo.toml",
+        "apps/herd/src-tauri/build.rs",
+        "apps/herd/src-tauri/capabilities/default.json",
+        "apps/herd/src-tauri/icons/128x128.png",
+        "apps/herd/src-tauri/icons/128x128@2x.png",
+        "apps/herd/src-tauri/icons/32x32.png",
+        "apps/herd/src-tauri/icons/icon.icns",
+        "apps/herd/src-tauri/icons/icon.ico",
+        "apps/herd/src-tauri/icons/source.svg",
+        "apps/herd/src-tauri/src/lib.rs",
+        "apps/herd/src-tauri/src/main.rs",
+        "apps/herd/src-tauri/tauri.conf.json",
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/index.css",
+        "apps/herd/src/main.tsx",
+        "apps/herd/src/vite-env.d.ts",
+        "apps/herd/tsconfig.json",
+        "apps/herd/vite.config.ts",
+        "apps/herd/vitest.config.ts",
+        "apps/herd/vitest.setup.ts"
+      ],
+      "recordedAt": "2026-12-23T08:56:45Z"
+    },
+    {
+      "taskId": "tsk_01MAGSEK39E8ZTTE50BH9GMEPP",
+      "taskDesc": "2.1 連線的失敗測試：在 apps/herd/core/src/hc.rs 與 apps/herd/core/src/link.rs 的測試模組，以暫存資料夾裡的假 socket 伺服器（`cfg(unix)`）為需求「經 socket 讀取終端機清單與事件」寫 socket 位置三列對照與 `hello` 的往返；為「終端機清單保持最新」寫「200 毫秒內三個事件只重讀一次」與「沒有事件時仍定時重讀」（重讀間隔可由測試縮短）；為「斷線後自動接回」寫伺服器關閉再開啟後重新讀到新清單、斷線期間結束的終端機不出現；為「連不上時說明原因與下一步」寫五種狀態各一條（含 `unsupported_generation`、缺少 `terminal.read` 方法、PATH 找不到而 `~/.local/bin` 找得到 hc）；為「不自動啟動已停止的核心」以會留下記錄檔的假 `hc` 執行檔斷言停留期間沒有被執行、呼叫啟動時參數是 `server start`、失敗時回傳 stderr 第一行。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "00c57fd1a92de599a456eea5cd5698f08482f7cf",
+      "touchedFiles": [
+        "apps/herd/core/src/hc.rs",
+        "apps/herd/core/src/hc/tests.rs",
+        "apps/herd/core/src/link.rs",
+        "apps/herd/core/src/link/fake_core.rs",
+        "apps/herd/core/src/link/tests.rs"
+      ],
+      "recordedAt": "2026-12-23T08:59:29Z"
+    },
+    {
+      "taskId": "tsk_01MAGSEK398E2THVJFVA6ED50Y",
+      "taskDesc": "3.1 歸類與列的失敗測試：在 apps/herd/core/src/projects.rs 的測試模組，用暫存資料夾組出主資料夾、worktree（`.git` 檔、`gitdir` 與 `commondir`）與 submodule，為需求「終端機依工作資料夾歸到專案」的範例表每一列寫斷言，另加 submodule 當成獨立專案、資料夾不存在、路徑含連結三種情形；為「加入專案」寫找到的專案（去除已在清單上的、去除家目錄、計算終端機數量、worktree 換成主資料夾、重複加入回報 `alreadyListed`）；在 apps/herd/core/src/rows.rs 為「每一列顯示編號、狀態與正在做的事」與「正在做的事優先取 Speclink 的標籤」寫狀態與來源順序的對照（含兩種標籤各自算看過、`turn` 前進後又變回沒看過）、以 node 執行的 agent 辨識得出種類；為「列的順序不隨狀態改變」寫狀態改變前後順序相同；斷言序列化後的鍵與設計列的 JSON 相同（camelCase、null 的欄位仍存在）。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "00c57fd1a92de599a456eea5cd5698f08482f7cf",
+      "touchedFiles": [
+        "apps/herd/core/src/projects.rs",
+        "apps/herd/core/src/projects/tests.rs",
+        "apps/herd/core/src/rows.rs",
+        "apps/herd/core/src/rows/tests.rs"
+      ],
+      "recordedAt": "2026-12-23T09:01:34Z"
+    },
+    {
+      "taskId": "tsk_01MAGSEK390P61B6Q0S4Y50VRZ",
+      "taskDesc": "4.1 狀態與動作的接線：照設計的 Implementation Contract 在 apps/herd/src-tauri/src/lib.rs 提供七個 command 與事件 `herd-state`，每個 command 只取狀態、丟背景執行緒、轉換錯誤；關閉視窗時 app 留在 Dock，再點圖示重新顯示視窗；結束時不呼叫任何 hc 方法，符合需求「結束 app 不影響 agent」；apps/herd/src-tauri/capabilities/default.json 只開啟用到的權限。驗證：`cargo test -p speclink-herd` 通過；逐一檢視 command 內沒有判斷式，列在完成說明",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "00c57fd1a92de599a456eea5cd5698f08482f7cf",
+      "touchedFiles": [
+        "apps/herd/core/src/tests.rs"
+      ],
+      "recordedAt": "2026-12-23T09:03:25Z"
+    },
+    {
+      "taskId": "tsk_01MAGSEK39ZZ9X650E5R1Z89FA",
+      "taskDesc": "4.2 畫面的失敗測試：在 apps/herd/src/__tests__/projectColumn.test.tsx 為需求「左欄依專案列出 agent 與終端機」的三個情境、十列狀態對照的文字、做法名稱對照表、「在 Finder 打開專案資料夾」（資料夾不見時不能按）與移出清單寫測試；apps/herd/src/__tests__/addProject.test.tsx 為「加入專案」的五個情境寫測試；apps/herd/src/__tests__/connectionNotice.test.tsx 為「連不上時說明原因與下一步」的四種說明、複製指令、啟動失敗的訊息寫測試；apps/herd/src/__tests__/lastLines.test.tsx 為「主區顯示選到的 agent 畫面」的四個情境與視窗隱藏時停止讀取寫測試（「持續顯示時不捲動」在 apps/herd/core/src/link.rs 的測試模組以假 socket 伺服器斷言：送出的 `terminal.read` 的 `lines` 是 0，回傳文字去掉結尾空白行後最多 40 行）；每個畫面加一條 jest-axe 檢查。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "00c57fd1a92de599a456eea5cd5698f08482f7cf",
+      "touchedFiles": [
+        "packages/ui/src/__tests__/navItem.test.tsx",
+        "apps/herd/src/__tests__/addProject.test.tsx",
+        "apps/herd/src/__tests__/connectionNotice.test.tsx",
+        "apps/herd/src/__tests__/lastLines.test.tsx",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/projectColumn.test.tsx",
+        "apps/herd/src/herdState.ts"
+      ],
+      "recordedAt": "2026-12-23T09:09:02Z"
+    },
+    {
+      "taskId": "tsk_01MAGSEK39E34Q08K5CJ9Y0BEV",
+      "taskDesc": "4.3 左欄與加入專案：照設計 D8 完成 apps/herd/src/App.tsx、apps/herd/src/herdState.ts、apps/herd/src/components/ProjectColumn.tsx、apps/herd/src/components/TerminalRow.tsx、apps/herd/src/components/AddProjectDialog.tsx、apps/herd/src/agentIcons.tsx 與 apps/herd/src/i18n/messages.ts，符合需求「介面沿用 Speclink 的外觀與用詞」；`NavItem` 排不下編號與狀態時在 packages/ui/src/components/NavItem.tsx 加變體，並在 packages/ui/src/__tests__/navItem.test.tsx 補測試。驗證：`npm test -w apps/herd` 的左欄與加入專案測試通過；`npm test -w packages/ui` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "00c57fd1a92de599a456eea5cd5698f08482f7cf",
+      "touchedFiles": [
+        "packages/ui/src/components/NavItem.tsx",
+        "scripts/desktop/desktop-install.mjs",
+        "apps/herd/src/agentIcons.tsx",
+        "apps/herd/src/components/AddProjectDialog.tsx",
+        "apps/herd/src/components/ConnectionNotice.tsx",
+        "apps/herd/src/components/LastLines.tsx",
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/components/TerminalRow.tsx",
+        "scripts/desktop/herd-install.mjs",
+        "scripts/desktop/herd-install.test.mjs"
+      ],
+      "recordedAt": "2026-12-23T09:13:54Z"
+    },
+    {
+      "taskId": "tsk_01MAGSEK394A75CKFHD449A1WW",
+      "taskDesc": "5.2 開發文件與詞彙表：docs/development.md 與 docs/development.zh-TW.md 補上 `npm run dev:herd`、`cargo test --workspace` 之前要建 `apps/herd` 前端、`npm test -w apps/herd`、`apps/herd/` 的目錄說明與本機安裝指令；CONTRIBUTING.md 的測試對照表加一列；以 `speclink language replace` 更新 speclink/LANGUAGE.md「專案（開啟的工作目錄）」的定義，寫明 Speclink Herd 左欄的一組也是一個專案。驗證：`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過；`speclink language show` 印出新的定義",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "00c57fd1a92de599a456eea5cd5698f08482f7cf",
+      "touchedFiles": [
+        "CONTRIBUTING.md",
+        "docs/development.md",
+        "docs/development.zh-TW.md"
+      ],
+      "recordedAt": "2026-12-23T09:14:45Z"
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 
 [繁體中文](development.zh-TW.md) · **English**
 
-This document is for developers who clone the source tree. It explains the five one-command entry points at the repo root, how to run the tests, and the repo layout. The last section shows how to open unsigned installers from Releases.
+This document is for developers who clone the source tree. It explains the six one-command entry points at the repo root, how to run the tests, and the repo layout. The last section shows how to open unsigned installers from Releases.
 
 If you only want to run the demonstration server outside a checkout, you do not need this document. Use `npx @speclink/server` and see [Remote Getting Started](remote-getting-started.md).
 
@@ -24,7 +24,7 @@ If you only want to run the demonstration server outside a checkout, you do not 
 
   `speclink-server` does not compile without the `apps/server-web/dist` folder, and in development it reads that folder directly. When you change code in `apps/server-web`, build it again. Otherwise the console shows the old UI.
 
-- The entry points that open a desktop window (`npm run dev`, `npm run dev:desktop`) need the Tauri system dependencies. On macOS, install the Xcode Command Line Tools. On Linux, install the GTK and WebKit packages (the list is in the "Install Tauri system dependencies" step of `.github/workflows/ci.yml`). For other cases, see the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+- The entry points that open a desktop window (`npm run dev`, `npm run dev:desktop`, `npm run dev:herd`) need the Tauri system dependencies. On macOS, install the Xcode Command Line Tools. On Linux, install the GTK and WebKit packages (the list is in the "Install Tauri system dependencies" step of `.github/workflows/ci.yml`). For other cases, see the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ## <a id="dev"></a>`npm run dev`: full dev environment
 
@@ -52,6 +52,22 @@ The CLI build comes first on purpose. When you then check things with [`npm run 
   1. It builds `speclink-cli` and copies it to the location that the desktop app needs. This CLI inside the desktop app is the sidecar. The terminal shows `sidecar 佈署完成（debug）：…`, or `sidecar 內容未變，跳過複製：…` when nothing changed. If this step fails, the command exits non-zero and opens no window.
   2. The Vite dev server starts, then the desktop window opens. The UI comes from the current source, and frontend edits reload in place.
   3. The window runs in local mode and can open the `speclink/` board of this repo. It works with no server on the machine.
+
+## <a id="dev-herd"></a>`npm run dev:herd`: Speclink Herd only
+
+- **Purpose**: start only Speclink Herd (tauri dev). Speclink Herd is a second desktop app. It lists the coding agents and terminals that [herdr-core](https://herdr.dev) (the `hc` command) runs on this machine, grouped by project.
+- **Prerequisites**: Rust, `npm install`, and the Tauri system dependencies. It does not use `.env`, a server, or a sidecar. Without `hc`, the window opens and shows how to install it. On Windows, the window opens and shows that the platform is not supported yet.
+- **Expected observable results**:
+  1. The Vite dev server starts on port 1430, then the window opens. It can run at the same time as `npm run dev:desktop`.
+  2. The window reads the terminal list and shows it. It does not change or stop any terminal, also when you close it.
+- **Install it on your Mac**: releases do not include Speclink Herd yet. Build it from this checkout:
+
+  ```bash
+  node scripts/desktop/herd-install.mjs             # build only; prints the location of the app
+  node scripts/desktop/herd-install.mjs --install   # build, then install to /Applications/Speclink Herd.app
+  ```
+
+  Quit Speclink Herd before you use `--install`: the script does not replace a running app.
 
 ## <a id="dev-reset"></a>`npm run dev:reset`: remove local dev state
 
@@ -105,17 +121,18 @@ If the two `engine v…` values differ, the `speclink` on your PATH does not com
 
 ## <a id="tests"></a>Tests
 
-In a fresh clone, the Rust tests do not compile until three build outputs exist. Run these steps in the same order as CI:
+In a fresh clone, the Rust tests do not compile until four build outputs exist. Run these steps in the same order as CI:
 
 ```bash
 npm install
 npm run build -w apps/desktop                              # the desktop crate needs apps/desktop/dist
+npm run build -w apps/herd                                 # the Speclink Herd crate needs apps/herd/dist
 npm run build -w apps/server-web                           # speclink-server needs apps/server-web/dist
 node scripts/desktop/desktop-sidecar.mjs --profile debug   # the desktop crate needs the sidecar
 npm run test:all
 ```
 
-`npm run test:all` runs the repo scripts, the three frontend packages, the Rust workspace, and the Node SDK (install, build, test), in that order. It builds `apps/server-web/dist` again by itself. It does not build `apps/desktop/dist` and does not put the sidecar in place, so a fresh clone needs the three lines above first. You do not need them again unless you delete those outputs.
+`npm run test:all` runs the repo scripts, the four frontend packages, the Rust workspace, and the Node SDK (install, build, test), in that order. It builds `apps/server-web/dist` again by itself. It does not build `apps/desktop/dist` or `apps/herd/dist` and does not put the sidecar in place, so a fresh clone needs the build lines above first. You do not need them again unless you delete those outputs.
 
 To run one area:
 
@@ -124,8 +141,9 @@ node --test "scripts/**/*.test.mjs"                     # repo scripts (Node 21 
 node --test scripts/*.test.mjs scripts/*/*.test.mjs     # the same, for Node 20
 npm test -w packages/ui                                 # shared UI
 npm test -w apps/desktop                                # desktop frontend
+npm test -w apps/herd                                   # Speclink Herd frontend
 npm test -w apps/server-web                             # server web console
-cargo test --workspace                                  # Rust: engine, CLI, Host, store port examples, server, desktop app
+cargo test --workspace                                  # Rust: engine, CLI, Host, store port examples, server, both desktop apps
 npm --prefix crates/adapters/speclink-node ci           # Node SDK: install dependencies first
 npm --prefix crates/adapters/speclink-node run build    #           then build the .node file
 npm --prefix crates/adapters/speclink-node test         #           then run the tests
@@ -140,13 +158,14 @@ npm --prefix crates/adapters/speclink-node test         #           then run the
 | Path | Contents |
 | --- | --- |
 | `apps/desktop/` | The desktop app (Tauri): `src/` is the frontend; `core/` and `src-tauri/` are two Rust crates |
+| `apps/herd/` | Speclink Herd (Tauri), the second desktop app: it shows the agents and terminals of herdr-core by project. The folders have the same roles as in `apps/desktop/` |
 | `apps/server-web/` | The server web console (React). Its build goes into `speclink-server` |
 | `crates/engine/` | The engine core: `speclink-core` (verbs, workflow, skill generation) and `speclink-fs` (reads and writes the local `speclink/`) |
 | `crates/protocol/` | The remote protocol: `speclink-protocol` (data types that the client and the server share) and `speclink-remote` (the remote client and sign-in for the CLI and the desktop app) |
 | `crates/store/` | The store port: `speclink-store-port` (the contract, the map from each kind of document to its key, the conformance tests, and an in-memory implementation for tests), plus the three examples `speclink-store-port-sqlite`, `speclink-store-port-postgres`, and `speclink-store-port-fs`. See [Store port examples](server-store-drivers.md) |
 | `crates/host/` | `speclink-host` (the shared layer around the engine; the CLI, the desktop app, the Node SDK, and the demonstration server use it. It contains the host kit: engine commands on a store port, the two hooks, and the HTTP entry point) and `speclink-server` (the official demonstration server; its storage backend is one of the three examples) |
 | `crates/adapters/` | The entry points: `speclink-cli` (the `speclink` command) and `speclink-node` (the Node SDK `@speclink/engine`). Both use `speclink-verbs` to parse the command arguments and to write the output text |
-| `packages/ui/` | UI components that the desktop app and the web console share |
+| `packages/ui/` | UI components that the two desktop apps and the web console share |
 | `packages/cli-npm/`, `packages/server-npm/` | The npm packages `@speclink/cli` and `@speclink/server`. Each platform binary ships as a separate package |
 | `integrations/claude-code/` | The Claude Code mod (`speclink-skills`: skill bar and side panel) |
 | `integrations/herdr/` | The Herdr mods (`speclink`: panel and Skills pop-up) and the files that `scripts/herdr/dock-panel.mjs` adds to the cloned sidebar mods |

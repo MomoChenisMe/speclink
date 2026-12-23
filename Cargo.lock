@@ -4767,6 +4767,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "speclink-herd"
+version = "0.24.0"
+dependencies = [
+ "speclink-herd-core",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+]
+
+[[package]]
+name = "speclink-herd-core"
+version = "0.24.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "speclink-host"
 version = "0.24.0"
 dependencies = [

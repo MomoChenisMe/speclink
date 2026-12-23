@@ -238,7 +238,7 @@
 
 ### 專案（開啟的工作目錄）
 
-- **definition**: 桌面 app 開著的一個工作目錄——本機資料夾或 server 上的 Project／Repo；圖示列一個方塊＝一個專案，專案欄的四頁與專案設定都屬於它。
+- **definition**: 桌面 app 開著的一個工作目錄——本機資料夾或 server 上的 Project／Repo；圖示列一個方塊＝一個專案，專案欄的四頁與專案設定都屬於它。Speclink Herd 左欄的一組也是一個專案：使用者加入的一個本機資料夾，底下列出在裡面工作的 agent 與終端機。
 - **avoid**: Workspace、workspace、工作區、專案分頁（使用者可見文案中）
 - **why**: 「新增 Workspace」「加入專案」「專案分頁」三處指同一件事，依「一個概念一個詞」收斂為「專案」；與 server 端的 Project 詞義分層——server 的 Project 是 scope 的上層分組，中文一律寫「Project／Repo」。Workspace 與 workspace 為純 ASCII，依 `ui-copy-vocabulary` 的既有設計不入機械守門集，由撰稿時人工判斷。討論「desktop-ui-redesign」第 5 回合提出詞彙漂移、結論定案，2026-10-08 變更「desktop-shell-redesign」落地。
 

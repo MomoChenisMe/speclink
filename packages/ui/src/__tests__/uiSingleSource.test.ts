@@ -7,9 +7,9 @@ import { fileURLToPath } from "node:url";
 import { scanSources } from "./sourceScan";
 
 // 共用元件唯一來源（spec desktop-app「共用元件唯一來源」Scenario「同名本地定義被守門擋下」；
-// design D9）：@speclink/ui 匯出的名稱，桌面 app 與 server web 不得在原始碼頂層再定義一份——
+// design D9）：@speclink/ui 匯出的名稱，兩個桌面 app 與 server web 不得在原始碼頂層再定義一份——
 // 散落的同名元件正是「換皮時每一份都要再改一次」的來源。
-const SCAN_ROOTS = ["apps/desktop/src", "apps/server-web/src"];
+const SCAN_ROOTS = ["apps/desktop/src", "apps/herd/src", "apps/server-web/src"];
 
 /** index.ts 匯出的值識別字（`export { A, B as C } from`、`export function A`、`export const A`；略過 type）。 */
 function exportedNames(): Set<string> {
@@ -41,7 +41,7 @@ describe("共用元件唯一來源守門", () => {
     expect(names.has("ConfirmDialogProps")).toBe(false);
   });
 
-  it("桌面 app 與 server web 頂層不定義與 @speclink/ui 匯出同名的函式或常數", () => {
+  it("兩個桌面 app 與 server web 頂層不定義與 @speclink/ui 匯出同名的函式或常數", () => {
     const names = exportedNames();
     const violations: string[] = [];
     for (const [file, source] of scanSources(SCAN_ROOTS, [".ts", ".tsx"])) {

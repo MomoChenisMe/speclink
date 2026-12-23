@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+/* 和 Speclink Desktop 共用同一份顏色與字型。 */
+@import "../../../packages/ui/src/theme.css";
+
+/* 共用元件庫在 node_modules（Tailwind 預設不掃），明確納入其 class 來源。 */
+@source "../../../packages/ui/src";
+
+/* 可點元素維持箭頭、以 hover 底色表示可點，和 Desktop 相同。 */
+:root {
+  --cursor-interaction: default;
+}
+
+/* 觸控板水平滑動時 WebKit 會讓整頁跟著手指平移；根層關掉水平回彈。 */
+html,
+body {
+  overscroll-behavior-x: none;
+}

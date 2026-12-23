@@ -80,17 +80,25 @@ jobs:
         if: ${{ !cancelled() && steps.npm-ci.outcome == 'success' }}
         run: npm test -w apps/desktop
 
+      - name: Test (Herd)
+        if: ${{ !cancelled() && steps.npm-ci.outcome == 'success' }}
+        run: npm test -w apps/herd
+
       - name: Test (Server Web)
         if: ${{ !cancelled() && steps.npm-ci.outcome == 'success' }}
         run: npm test -w apps/server-web
 
-      # 兩個前端 production build 都必須在 cargo test 之前完成：desktop 供
+      # 三個前端 production build 都必須在 cargo test 之前完成：desktop 與 herd 供
       # tauri::generate_context! 於編譯期內嵌 frontendDist；server-web 供
       # speclink-server 的 compile-time asset embedding。Rust 的 embedded asset／
       # route 測試才會驗到當次 source 產出的 index 與 manifest，而非過期產物。
       - name: Build desktop frontend (vite → dist)
         if: ${{ !cancelled() && steps.npm-ci.outcome == 'success' }}
         run: npm run build -w apps/desktop
+
+      - name: Build herd frontend (vite → dist)
+        if: ${{ !cancelled() && steps.npm-ci.outcome == 'success' }}
+        run: npm run build -w apps/herd
 
       - name: Build server-web frontend (vite → dist)
         if: ${{ !cancelled() && steps.npm-ci.outcome == 'success' }}

@@ -5,15 +5,17 @@
   "workspaces": [
     "packages/ui",
     "apps/desktop",
+    "apps/herd",
     "apps/server-web"
   ],
   "scripts": {
     "dev": "node scripts/dev/dev.mjs",
     "dev:server": "node scripts/dev/dev.mjs --server",
     "dev:desktop": "node scripts/dev/dev.mjs --desktop",
+    "dev:herd": "npm run -w apps/herd tauri -- dev",
     "dev:reset": "node scripts/dev/dev.mjs --reset",
     "cli": "node scripts/dev/cli.mjs",
     "clean:target": "node scripts/dev/clean-target.mjs",
-    "test:all": "node --test \"scripts/**/*.test.mjs\" && npm test -w packages/ui && npm test -w apps/desktop && npm test -w apps/server-web && npm run build -w apps/server-web && cargo test --workspace && npm --prefix crates/adapters/speclink-node ci && npm --prefix crates/adapters/speclink-node run build && npm --prefix crates/adapters/speclink-node test"
+    "test:all": "node --test \"scripts/**/*.test.mjs\" && npm test -w packages/ui && npm test -w apps/desktop && npm test -w apps/herd && npm test -w apps/server-web && npm run build -w apps/server-web && cargo test --workspace && npm --prefix crates/adapters/speclink-node ci && npm --prefix crates/adapters/speclink-node run build && npm --prefix crates/adapters/speclink-node test"
   }
 }

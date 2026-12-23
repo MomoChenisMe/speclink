@@ -15,6 +15,8 @@ export interface NavItemProps {
   count?: number;
   /** 標籤之後的標記槽（如設定分類項的解析失敗警示點）；不併入無障礙名稱時由呼叫端設 aria-hidden。 */
   badge?: ReactNode;
+  /** 第二行說明，過長時截短。設定時高度隨內容，`badge` 靠右對齊在第一行。 */
+  detail?: string;
   /** 設定時無障礙名稱不被徽章數字污染。 */
   ariaLabel?: string;
   onClick?: () => void;
@@ -33,6 +35,7 @@ export function NavItem({
   active,
   count,
   badge,
+  detail,
   ariaLabel,
   onClick,
   asChild,
@@ -47,16 +50,30 @@ export function NavItem({
       aria-current={active ? "page" : undefined}
       onClick={onClick}
       className={cn(
-        "flex w-full items-center gap-2 rounded-lg text-[13px] transition-colors [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0",
-        variant === "sub" ? "h-7 pl-[34px] pr-2.5" : "h-8 px-2.5",
+        "flex w-full gap-2 rounded-lg text-[13px] transition-colors [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0",
+        detail === undefined ? "items-center" : "items-start py-1.5 text-left leading-5 [&>svg]:mt-0.5",
+        variant === "sub" ? "pl-[34px] pr-2.5" : "px-2.5",
+        detail === undefined && (variant === "sub" ? "h-7" : "h-8"),
         active ? "bg-primary/12 font-medium text-primary" : "text-foreground hover:bg-foreground/5",
         className,
       )}
     >
       {variant === "default" && icon}
       {asChild && <Slottable>{children}</Slottable>}
-      <span className="truncate">{label}</span>
-      {badge}
+      {detail === undefined ? (
+        <>
+          <span className="truncate">{label}</span>
+          {badge}
+        </>
+      ) : (
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex items-center gap-2">
+            <span className="truncate">{label}</span>{" "}
+            {badge && <span className="ml-auto flex">{badge}</span>}
+          </span>{" "}
+          <span className="truncate text-xs font-normal text-muted-foreground">{detail}</span>
+        </span>
+      )}
       {count !== undefined && (
         <span className="ml-auto inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-muted px-1 text-[11px] tabular-nums text-muted-foreground">
           {count}

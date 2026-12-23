@@ -115,12 +115,12 @@ function checkSpawn(result, command, args) {
   }
 }
 
-function run(command, args, options = {}) {
+export function run(command, args, options = {}) {
   const result = spawnSync(command, args, { cwd: ROOT, stdio: 'inherit', ...options });
   checkSpawn(result, command, args);
 }
 
-function capture(command, args) {
+export function capture(command, args) {
   const result = spawnSync(command, args, { cwd: ROOT, encoding: 'utf8' });
   checkSpawn(result, command, args);
   return result.stdout ?? '';
@@ -130,6 +130,33 @@ function capture(command, args) {
 function engineVersionOfBinary(binary) {
   if (!existsSync(binary)) throw new Error(`找不到 CLI：${binary}`);
   return engineVersionOf(capture(binary, ['--version']));
+}
+
+/// 安裝在 /Applications 的 app 是否正在執行。pattern 錨定安裝版的執行檔路徑，避免 argv
+/// 恰含 app 名稱的無關程序（tail、grep）誤攔。pgrep 的 exit code 語意：0＝有符合、
+/// 1＝沒有符合、其餘＝pgrep 本身失敗——失敗不能當成「沒在跑」。
+export function isRunning(app, executable) {
+  const pg = spawnSync('pgrep', ['-f', `${app}/Contents/MacOS/${executable}`]);
+  if (pg.error || (pg.status !== 0 && pg.status !== 1)) {
+    throw new Error(`無法確認 app 是否執行中（pgrep：${pg.error?.message ?? `exit ${pg.status}`}）`);
+  }
+  return pg.status === 0;
+}
+
+/// 覆蓋安裝：先整份拷到暫存路徑，cp 失敗時既有的 app 原封不動；成功後
+/// 才刪舊換新，把「app 消失」的視窗縮到 rm＋rename 兩步。
+export function replaceApp(bundle, app) {
+  const staging = `${app}.new`;
+  rmSync(staging, { recursive: true, force: true });
+  run('cp', ['-R', bundle, staging]);
+  rmSync(app, { recursive: true, force: true });
+  try {
+    renameSync(staging, app);
+  } catch (error) {
+    throw new Error(
+      `舊版已移除但改名失敗（${error.message}）——新版完整保留在 ${staging}，手動改名為 ${app} 即可完成安裝`,
+    );
+  }
 }
 
 function main(argv) {
@@ -185,31 +212,13 @@ function main(argv) {
     return;
   }
 
-  // (5) 執行中的 app 不代關：使用者可能正在裡面工作。pattern 錨定安裝版的
-  // 執行檔路徑，避免 argv 恰含「Speclink.app」的無關程序（tail、grep）誤攔。
-  // pgrep 的 exit code 語意：0＝有符合、1＝沒有符合、其餘＝pgrep 本身失敗——
-  // 失敗不能當成「沒在跑」。
-  const pg = spawnSync('pgrep', ['-f', `${APP}/Contents/MacOS/speclink-desktop`]);
-  if (pg.error || (pg.status !== 0 && pg.status !== 1)) {
-    throw new Error(`無法確認 app 是否執行中（pgrep：${pg.error?.message ?? `exit ${pg.status}`}）`);
-  }
-  if (pg.status === 0) {
+  // (5) 執行中的 app 不代關：使用者可能正在裡面工作。
+  if (isRunning(APP, 'speclink-desktop')) {
     throw new Error('Speclink 正在執行——請先結束 app 再重跑（不代為結束程序）');
   }
 
-  // (6) 覆蓋安裝：先整份拷到暫存路徑，cp 失敗時既有的 app 原封不動；成功後
-  // 才刪舊換新，把「app 消失」的視窗縮到 rm＋rename 兩步。
-  const staging = `${APP}.new`;
-  rmSync(staging, { recursive: true, force: true });
-  run('cp', ['-R', BUNDLE_APP, staging]);
-  rmSync(APP, { recursive: true, force: true });
-  try {
-    renameSync(staging, APP);
-  } catch (error) {
-    throw new Error(
-      `舊版已移除但改名失敗（${error.message}）——新版完整保留在 ${staging}，手動改名為 ${APP} 即可完成安裝`,
-    );
-  }
+  // (6) 覆蓋安裝。
+  replaceApp(BUNDLE_APP, APP);
 
   // (7) 第二道斷言：裝進去的才算數。
   assertSameEngineVersion(

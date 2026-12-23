@@ -2,7 +2,7 @@
 
 **繁體中文** · [English](development.md)
 
-這份文件給 clone 原始碼的開發者。它說明 repo 根目錄的五個一鍵入口、怎麼跑測試、repo 的結構，最後附上下載安裝檔時的未簽章放行步驟。
+這份文件給 clone 原始碼的開發者。它說明 repo 根目錄的六個一鍵入口、怎麼跑測試、repo 的結構，最後附上下載安裝檔時的未簽章放行步驟。
 
 只想在 checkout 之外跑示範用 server，不需要這份文件：用 `npx @speclink/server`，見 [Remote 入門](remote-getting-started.zh-TW.md)。
 
@@ -24,7 +24,7 @@
 
   `speclink-server` 編譯時要求 `apps/server-web/dist` 資料夾存在，開發模式下也直接讀這個資料夾。改了 `apps/server-web` 的程式碼要重建，否則後台顯示的是舊畫面。
 
-- 會開桌面視窗的入口（`npm run dev`、`npm run dev:desktop`）需要 Tauri 的系統依賴：macOS 是 Xcode Command Line Tools；Linux 要裝 GTK 與 WebKit 套件（清單見 `.github/workflows/ci.yml` 的 Install Tauri system dependencies 步驟）；其他情況見 [Tauri 的前置需求說明](https://v2.tauri.app/start/prerequisites/)。
+- 會開桌面視窗的入口（`npm run dev`、`npm run dev:desktop`、`npm run dev:herd`）需要 Tauri 的系統依賴：macOS 是 Xcode Command Line Tools；Linux 要裝 GTK 與 WebKit 套件（清單見 `.github/workflows/ci.yml` 的 Install Tauri system dependencies 步驟）；其他情況見 [Tauri 的前置需求說明](https://v2.tauri.app/start/prerequisites/)。
 
 ## <a id="dev"></a>`npm run dev`：整套開發環境
 
@@ -52,6 +52,22 @@
   1. 先建置 `speclink-cli`，再把它放到桌面 app 需要的位置。這個內附在桌面 app 裡的 CLI 叫做 sidecar。終端會印出 `sidecar 佈署完成（debug）：…`，或內容沒變時印出 `sidecar 內容未變，跳過複製：…`。這一步失敗就以非零結束，不開視窗。
   2. Vite dev server 啟動後開啟桌面視窗。畫面來自目前的原始碼，改前端會就地重載。
   3. 視窗以本機模式運作，可以直接開這個 repo 的 `speclink/` 看板。機器上沒有 server 也能用。
+
+## <a id="dev-herd"></a>`npm run dev:herd`：只跑 Speclink Herd
+
+- **用途**：只啟動 Speclink Herd（tauri dev）。它是另一個桌面 app，把 [herdr-core](https://herdr.dev)（指令 `hc`）在這台電腦上執行的 agent 與終端機，依專案列出來。
+- **前置條件**：Rust、`npm install`、Tauri 系統依賴。不需要 `.env`、server 與 sidecar。沒有安裝 `hc` 時照樣開視窗，畫面會說明怎麼安裝；在 Windows 上會說明這個平台還不支援。
+- **預期可觀察結果**：
+  1. Vite dev server 在 1430 埠啟動後開啟視窗，可以和 `npm run dev:desktop` 同時執行。
+  2. 視窗讀取終端機清單並顯示出來。它不會改變或結束任何終端機，關掉視窗也一樣。
+- **安裝到自己的 Mac**：發布的版本還不包含 Speclink Herd，從這個 checkout 建置：
+
+  ```bash
+  node scripts/desktop/herd-install.mjs             # 只建置，印出 app 的位置
+  node scripts/desktop/herd-install.mjs --install   # 建置後安裝到 /Applications/Speclink Herd.app
+  ```
+
+  用 `--install` 之前先結束 Speclink Herd：腳本不會覆蓋執行中的 app。
 
 ## <a id="dev-reset"></a>`npm run dev:reset`：清掉本機開發狀態
 
@@ -105,17 +121,18 @@ npm run --silent cli -- --version
 
 ## <a id="tests"></a>測試
 
-全新 clone 要先備好三樣建置產物，Rust 測試才編譯得過。順序和 CI 相同：
+全新 clone 要先備好四樣建置產物，Rust 測試才編譯得過。順序和 CI 相同：
 
 ```bash
 npm install
 npm run build -w apps/desktop                              # 桌面 crate 編譯時要 apps/desktop/dist
+npm run build -w apps/herd                                 # Speclink Herd 的 crate 編譯時要 apps/herd/dist
 npm run build -w apps/server-web                           # speclink-server 編譯時要 apps/server-web/dist
 node scripts/desktop/desktop-sidecar.mjs --profile debug   # 桌面 crate 編譯時要 sidecar
 npm run test:all
 ```
 
-`npm run test:all` 依序跑 repo 腳本、三個前端 package、Rust workspace 與 Node SDK（安裝、建置、測試）。它自己會重建 `apps/server-web/dist`，但不建 `apps/desktop/dist`，也不放 sidecar，所以全新 clone 要先跑上面三行。之後只要沒刪掉這些產物，就不必重跑。
+`npm run test:all` 依序跑 repo 腳本、四個前端 package、Rust workspace 與 Node SDK（安裝、建置、測試）。它自己會重建 `apps/server-web/dist`，但不建 `apps/desktop/dist` 與 `apps/herd/dist`，也不放 sidecar，所以全新 clone 要先跑上面那幾行建置。之後只要沒刪掉這些產物，就不必重跑。
 
 只跑其中一塊：
 
@@ -124,8 +141,9 @@ node --test "scripts/**/*.test.mjs"                     # repo 腳本（Node 21 
 node --test scripts/*.test.mjs scripts/*/*.test.mjs     # 同上，Node 20 用這行
 npm test -w packages/ui                                 # 共用 UI
 npm test -w apps/desktop                                # 桌面前端
+npm test -w apps/herd                                   # Speclink Herd 前端
 npm test -w apps/server-web                             # server 網頁後台
-cargo test --workspace                                  # Rust：引擎、CLI、Host、儲存接口的範例、server、桌面 app
+cargo test --workspace                                  # Rust：引擎、CLI、Host、儲存接口的範例、server、兩個桌面 app
 npm --prefix crates/adapters/speclink-node ci           # Node SDK：先安裝依賴
 npm --prefix crates/adapters/speclink-node run build    #           再建置 .node
 npm --prefix crates/adapters/speclink-node test         #           再跑測試
@@ -140,13 +158,14 @@ npm --prefix crates/adapters/speclink-node test         #           再跑測試
 | 路徑 | 內容 |
 | --- | --- |
 | `apps/desktop/` | 桌面 app（Tauri）：`src/` 是前端，`core/` 與 `src-tauri/` 是兩個 Rust crate |
+| `apps/herd/` | Speclink Herd（Tauri），另一個桌面 app：依專案列出 herdr-core 的 agent 與終端機。資料夾的分工和 `apps/desktop/` 相同 |
 | `apps/server-web/` | server 的網頁後台（React），建置後內嵌進 `speclink-server` |
 | `crates/engine/` | 引擎核心：`speclink-core`（動詞、工作流、技能產生）與 `speclink-fs`（讀寫本機 `speclink/`） |
 | `crates/protocol/` | 遠端協定：`speclink-protocol`（client 與 server 共用的資料型別）與 `speclink-remote`（CLI 與桌面 app 用的遠端 client 與登入） |
 | `crates/store/` | 儲存接口：`speclink-store-port`（契約、文件種類與鍵的對照、合格測試、給測試用的記憶體版實作），以及三個範例 `speclink-store-port-sqlite`、`speclink-store-port-postgres`、`speclink-store-port-fs`。見[儲存接口的範例](server-store-drivers.zh-TW.md) |
 | `crates/host/` | `speclink-host`（引擎外面的共用層，CLI、桌面 app、Node SDK 與示範用 server 都用它；宿主套件在這裡：在儲存接口上執行引擎的命令、兩個掛鉤與 HTTP 入口）與 `speclink-server`（官方的示範用 server，儲存後端是三個範例之一） |
 | `crates/adapters/` | 對外入口：`speclink-cli`（`speclink` 指令）與 `speclink-node`（Node SDK `@speclink/engine`）。兩者共用 `speclink-verbs` 來解析指令參數、產生輸出文字 |
-| `packages/ui/` | 桌面 app 與網頁後台共用的 UI 元件 |
+| `packages/ui/` | 兩個桌面 app 與網頁後台共用的 UI 元件 |
 | `packages/cli-npm/`、`packages/server-npm/` | npm 套件 `@speclink/cli` 與 `@speclink/server` 的外殼；各平台的 binary 另外發布 |
 | `integrations/claude-code/` | Claude Code 的 mod（`speclink-skills`：技能列與側邊面板） |
 | `integrations/herdr/` | Herdr 的 mod（`speclink`：面板與技能跳窗），以及 `scripts/herdr/dock-panel.mjs` 放進側欄複製版的檔案 |

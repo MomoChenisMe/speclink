@@ -1,0 +1,282 @@
+use std::fs;
+
+use serde_json::json;
+
+use super::*;
+
+/// 暫存資料夾裡的 `/work`：主資料夾、worktree 與 submodule 都只放 git 會寫的那幾個檔案。
+struct Work {
+    _dir: tempfile::TempDir,
+    root: PathBuf,
+}
+
+impl Work {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let root = real(&dir.path().canonicalize().unwrap());
+        Work { _dir: dir, root }
+    }
+
+    fn at(&self, path: &str) -> PathBuf {
+        path.split('/').fold(self.root.clone(), |at, part| at.join(part))
+    }
+
+    /// 清單檔在還不存在的設定資料夾裡，和第一次打開 app 時相同。
+    fn list_file(&self) -> PathBuf {
+        self.at("settings/projects.json")
+    }
+
+    fn list(&self) -> ProjectList {
+        ProjectList::open(self.list_file()).0
+    }
+
+    fn folder(&self, path: &str) -> PathBuf {
+        let folder = self.at(path);
+        fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    fn repo(&self, path: &str) -> PathBuf {
+        fs::create_dir_all(self.at(path).join(".git")).unwrap();
+        self.at(path)
+    }
+
+    fn worktree(&self, path: &str, main: &str) -> PathBuf {
+        let entry = self.at(main).join(".git").join("worktrees").join("wt");
+        fs::create_dir_all(&entry).unwrap();
+        fs::write(entry.join("commondir"), "../..\n").unwrap();
+        fs::write(self.folder(path).join(".git"), format!("gitdir: {}\n", entry.display())).unwrap();
+        self.at(path)
+    }
+
+    fn submodule(&self, path: &str, parent: &str) -> PathBuf {
+        fs::create_dir_all(self.at(parent).join(".git").join("modules").join("sub")).unwrap();
+        fs::write(self.folder(path).join(".git"), "gitdir: ../.git/modules/sub\n").unwrap();
+        self.at(path)
+    }
+}
+
+fn terminal(address: &str, folder: &Path) -> Terminal {
+    serde_json::from_value(json!({ "address": address, "cwd": folder, "created_ms": 1 })).unwrap()
+}
+
+/// 這個工作資料夾歸到清單上的哪一個專案。
+fn owner(listed: &[PathBuf], folder: &Path) -> Option<PathBuf> {
+    assign(listed, &[terminal("t1", folder)]).into_iter().find(|p| !p.rows.is_empty()).map(|p| p.path)
+}
+
+#[test]
+fn a_terminal_belongs_to_the_longest_project_that_contains_it() {
+    let work = Work::new();
+    let web = work.repo("acme-web");
+    let cli = work.folder("acme-web/tools/cli");
+    work.worktree("wt/bulk-export", "acme-web");
+    let listed = [web.clone(), cli.clone()];
+    for (folder, expected) in [
+        ("acme-web/src", Some(&web)),
+        ("acme-web/tools/cli/src", Some(&cli)),
+        ("wt/bulk-export", Some(&web)),
+        ("wt/bulk-export/tools/cli", Some(&cli)),
+        ("acme-web-old", None),
+    ] {
+        assert_eq!(owner(&listed, &work.folder(folder)).as_ref(), expected, "{folder}");
+    }
+}
+
+#[test]
+fn a_submodule_is_a_project_of_its_own() {
+    let work = Work::new();
+    let web = work.repo("acme-web");
+    let sub = work.submodule("acme-web/vendor", "acme-web");
+    let terminals = [terminal("t1", &sub)];
+    assert_eq!(found(&[web], &terminals, None), [Found { path: sub, name: "vendor".into(), terminals: 1 }]);
+}
+
+#[test]
+fn a_folder_that_no_longer_exists_is_compared_as_written() {
+    let work = Work::new();
+    let gone = work.at("gone");
+    assert_eq!(owner(&[gone.clone()], &gone.join("src")), Some(gone));
+}
+
+#[cfg(unix)]
+#[test]
+fn links_are_resolved_before_comparing() {
+    let work = Work::new();
+    let web = work.repo("acme-web");
+    work.folder("acme-web/src");
+    std::os::unix::fs::symlink(&web, work.at("shortcut")).unwrap();
+    assert_eq!(owner(&[web.clone()], &work.at("shortcut/src")), Some(web.clone()));
+    assert_eq!(owner(&[work.at("shortcut")], &web.join("src")), Some(work.at("shortcut")));
+}
+
+#[test]
+fn projects_keep_their_order_and_mark_missing_folders() {
+    let work = Work::new();
+    let (web, gone, docs) = (work.repo("acme-web"), work.at("gone"), work.folder("docs-site"));
+    let projects = assign(&[web.clone(), gone.clone(), docs.clone()], &[terminal("t2", &web), terminal("t1", &web)]);
+    let summary: Vec<_> =
+        projects.iter().map(|p| (p.path.clone(), p.name.as_str(), p.missing, p.rows.len())).collect();
+    assert_eq!(summary, [(web, "acme-web", false, 2), (gone, "gone", true, 0), (docs, "docs-site", false, 0)]);
+    assert_eq!(projects[0].rows[0].address, "t1", "列也排好了");
+}
+
+#[test]
+fn projects_with_the_same_name_also_show_the_folder_above() {
+    let work = Work::new();
+    let listed = [work.folder("globex/web"), work.folder("acme/web"), work.folder("acme/api")];
+    let names: Vec<String> = assign(&listed, &[]).into_iter().map(|p| p.name).collect();
+    assert_eq!(names, ["web（globex）", "web（acme）", "api"]);
+}
+
+#[test]
+fn found_projects_count_terminals_and_skip_listed_ones_and_the_home_folder() {
+    let work = Work::new();
+    let home = work.repo("home");
+    let web = work.repo("home/acme-web");
+    let api = work.repo("home/acme-api");
+    let terminals = [
+        terminal("t1", &web),
+        terminal("t2", &api),
+        terminal("t3", &work.folder("home/acme-api/src")),
+        // worktree 算在主資料夾上。
+        terminal("t4", &work.worktree("wt/fix", "home/acme-api")),
+        // 家目錄本身是 git 專案也不列。
+        terminal("t5", &work.folder("home/Downloads")),
+        // 不在任何 git 專案裡。
+        terminal("t6", &work.folder("elsewhere")),
+    ];
+    assert_eq!(
+        found(&[web], &terminals, Some(&home)),
+        [Found { path: api, name: "acme-api".into(), terminals: 3 }]
+    );
+}
+
+#[test]
+fn adding_a_worktree_adds_its_main_folder_once() {
+    let work = Work::new();
+    let web = work.repo("acme-web");
+    let worktree = work.worktree("wt/bulk-export", "acme-web");
+    let mut list = work.list();
+    assert_eq!(list.add(&worktree).unwrap(), Added { outcome: AddOutcome::Added, path: web.clone() });
+    assert_eq!(list.add(&web).unwrap(), Added { outcome: AddOutcome::AlreadyListed, path: web.clone() });
+    assert_eq!(list.paths(), [web]);
+}
+
+#[test]
+fn a_folder_that_only_exists_in_the_worktree_adds_the_main_folder() {
+    let work = Work::new();
+    let web = work.repo("acme-web");
+    work.worktree("wt/bulk-export", "acme-web");
+    let only_here = work.folder("wt/bulk-export/new-tool");
+    assert_eq!(work.list().add(&only_here).unwrap().path, web);
+}
+
+#[test]
+fn only_an_existing_folder_can_be_added() {
+    let work = Work::new();
+    fs::write(work.at("notes.txt"), "").unwrap();
+    let mut list = work.list();
+    for path in [work.at("nowhere"), work.at("notes.txt"), PathBuf::from("src"), PathBuf::new()] {
+        assert_eq!(list.add(&path), Err("error.notFolder".to_string()), "{path:?}");
+    }
+    assert!(list.paths().is_empty());
+}
+
+/// 資料夾底下每個檔案的相對路徑與內容。
+fn contents(folder: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut files = Vec::new();
+    let mut folders = vec![folder.to_path_buf()];
+    while let Some(dir) = folders.pop() {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                files.push((path.clone(), fs::read(&path).unwrap()));
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+#[test]
+fn the_list_and_its_order_survive_a_restart() {
+    let work = Work::new();
+    let (web, api) = (work.repo("acme-web"), work.repo("acme-api"));
+    let mut list = work.list();
+    list.add(&web).unwrap();
+    list.add(&api).unwrap();
+    let (reopened, notice) = ProjectList::open(work.list_file());
+    assert_eq!((reopened.paths(), notice), (&[web.clone(), api.clone()][..], None));
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(work.list_file()).unwrap()).unwrap();
+    assert_eq!(saved, json!({ "version": 1, "projects": [{ "path": web }, { "path": api }] }));
+}
+
+#[test]
+fn a_project_whose_folder_is_gone_stays_on_the_list() {
+    let work = Work::new();
+    let web = work.repo("acme-web");
+    work.list().add(&web).unwrap();
+    fs::remove_dir_all(&web).unwrap();
+    let projects = assign(work.list().paths(), &[]);
+    assert_eq!((projects[0].path.as_path(), projects[0].missing), (web.as_path(), true));
+}
+
+#[test]
+fn removing_a_project_changes_only_the_list() {
+    let work = Work::new();
+    let (web, api) = (work.repo("acme-web"), work.repo("acme-api"));
+    fs::write(web.join("README.md"), "acme").unwrap();
+    let before = contents(&web);
+    let mut list = work.list();
+    list.add(&web).unwrap();
+    list.add(&api).unwrap();
+    list.remove(&web).unwrap();
+    assert_eq!(list.paths(), [api.clone()]);
+    assert_eq!(work.list().paths(), [api]);
+    assert_eq!(contents(&web), before);
+    // 之後還能加回來。
+    assert_eq!(list.add(&web).unwrap().outcome, AddOutcome::Added);
+}
+
+#[test]
+fn an_unreadable_list_is_kept_as_a_backup() {
+    for broken in ["{ not json", r#"{ "version": 2, "projects": [] }"#, r#"{ "version": 1 }"#] {
+        let work = Work::new();
+        work.folder("settings");
+        let backup = work.at("settings/projects.json.bak");
+        fs::write(work.list_file(), broken).unwrap();
+        fs::write(&backup, "更早的備份").unwrap();
+        let (list, notice) = ProjectList::open(work.list_file());
+        assert!(list.paths().is_empty());
+        assert_eq!(notice, Some(Notice::ProjectsReset { backup: backup.clone() }), "{broken}");
+        assert_eq!(fs::read_to_string(&backup).unwrap(), broken);
+        assert!(!work.list_file().exists());
+    }
+}
+
+#[test]
+fn a_failed_write_leaves_the_list_as_it_was() {
+    let work = Work::new();
+    let (web, api) = (work.repo("acme-web"), work.repo("acme-api"));
+    let mut list = work.list();
+    list.add(&web).unwrap();
+    let saved = fs::read(work.list_file()).unwrap();
+    // 暫存檔的位置被一個資料夾占住，寫入一定失敗。
+    work.folder("settings/projects.json.tmp");
+    assert!(list.add(&api).is_err());
+    assert!(list.remove(&web).is_err());
+    assert_eq!(list.paths(), [web]);
+    assert_eq!(fs::read(work.list_file()).unwrap(), saved);
+}
+
+#[test]
+fn the_notice_serializes_with_its_kind() {
+    let notice = Notice::ProjectsReset { backup: PathBuf::from("/settings/projects.json.bak") };
+    assert_eq!(
+        serde_json::to_value(notice).unwrap(),
+        json!({ "kind": "projectsReset", "backup": "/settings/projects.json.bak" })
+    );
+}
