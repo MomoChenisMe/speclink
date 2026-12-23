@@ -122,6 +122,11 @@ Speclink Herd 沒有收到圖片內容時（例如圖片送出之後才打開這
 - **WHEN** 使用者先在 Herdr 貼上截圖，再第一次在 Speclink Herd 打開那個終端機
 - **THEN** 外框裡是空白，沒有方框，外框的四邊完整
 
+#### Scenario: 重排畫面時收起再放回
+
+- **WHEN** Claude Code 重排畫面，先把縮圖收起來再放回去，沒有重送圖片內容
+- **THEN** 外框裡仍是那張縮圖
+
 #### Scenario: 移除圖片
 
 - **WHEN** 使用者在 Claude Code 的輸入框刪掉那張圖片

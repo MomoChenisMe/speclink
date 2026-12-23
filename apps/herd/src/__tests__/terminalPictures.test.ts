@@ -127,6 +127,16 @@ describe("顯示 agent 畫的縮圖", () => {
     expect((await drawn()).at).toEqual([]);
   });
 
+  it("程式先把圖片收起來再放回去，不重送內容，圖片還在", async () => {
+    const { print, drawn } = open();
+    await print(upload() + FRAME);
+    // 小寫的 i 只是不顯示，內容要留著；格子上的記號沒有改變。
+    await print(command(`a=d,d=i,i=${ID},q=2`));
+    expect((await drawn()).at).toEqual([]);
+    await print(command(`a=p,U=1,q=2,i=${ID},c=4,r=2,p=1`));
+    expect((await drawn()).at).toEqual([[10, 20, 40, 40]]);
+  });
+
   it("沒收到圖片時（送出之後才接上），那些格子是空白", async () => {
     const { term, print, drawn } = open();
     await print(FRAME);

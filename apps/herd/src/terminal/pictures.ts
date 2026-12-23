@@ -41,6 +41,7 @@ interface Picture {
   cols: number;
   rows: number;
   pixels: number;
+  hidden?: boolean;
   bitmap?: ImageBitmap;
 }
 
@@ -112,7 +113,7 @@ export function showPictures(term: Terminal): Pictures {
         if (!cell || !(row >= 0) || !(col >= 0)) continue;
         const id = cell.getFgColor();
         const picture = pictures.get(id);
-        if (!picture?.bitmap) continue;
+        if (!picture?.bitmap || picture.hidden) continue;
         const key = [id, x - col, y - row].join();
         const place = places.get(key) ?? { picture, x: x - col, y: y - row, cells: [] };
         place.cells.push([x, y]);
@@ -148,15 +149,17 @@ export function showPictures(term: Terminal): Pictures {
       const [header, data = ""] = body.split(";");
       const keys = new Map(header.split(",").map((pair) => pair.split("=") as [string, string]));
       const id = Number(keys.get("i"));
+      const picture = pictures.get(id);
       if (keys.get("a") === "d") {
-        if (keys.get("d")?.toLowerCase() === "i") remove(id);
-        return;
+        // 大寫連內容一起刪；小寫只是收起來，程式重排畫面時會這樣做，再用 a=p 放回來，不重送內容。
+        if (keys.get("d") === "I") remove(id);
+        if (keys.get("d") === "i" && picture) picture.hidden = true;
+        return draw();
       }
       if (keys.get("a") === "p") {
-        const picture = pictures.get(id);
         const [cols, rows] = [Number(keys.get("c")), Number(keys.get("r"))];
-        if (picture && cols > 0 && rows > 0) Object.assign(picture, { cols, rows });
-        return;
+        if (picture && cols > 0 && rows > 0) Object.assign(picture, { cols, rows, hidden: false });
+        return draw();
       }
       if (keys.has("a")) upload = { keys, data: "" };
       if (!upload) return;
