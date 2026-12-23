@@ -77,6 +77,31 @@
         "crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md",
         "crates/engine/speclink-core/tests/golden/pi.snapshot.md"
       ]
+    },
+    {
+      "task_id": "15",
+      "task_desc": "7.1 測試共用工具：依序比對的函式、把一個技能渲染成 claude 與 codex 兩種寫法的函式、以及各工具的 propose 指令寫法，都只在 crates/engine/speclink-core/tests/it/main.rs 有一份，skill_authoring.rs 與 skill_verbization.rs 共用；apply 核對測試的兩處順序比對改用它；skill_authoring.rs 的檔頭寫明四個部分各檢查什麼；依序寫的測試不再斷言從未出現在原稿的字串。驗證：`cargo test -p speclink-core --test it` 全部通過，搜尋不到第二份依序比對的迴圈",
+      "files": [
+        "crates/engine/speclink-core/tests/it/main.rs"
+      ]
+    },
+    {
+      "task_id": "18",
+      "task_desc": "8.1 apply 補強的失敗測試：在 crates/engine/speclink-core/tests/it/skill_verbization.rs 為「apply 開工前核對 delta 規格與正式規格」加上斷言——每次補寫後從 validate 重新核對、沒有 `created` 時一律比對、apply-with-worktree 的這一步讀主 checkout 的正式規格。驗證：`cargo test -p speclink-core --test it skill_verbization` 新斷言失敗，失敗原因是原稿沒有這些規定",
+      "files": [
+        "crates/engine/speclink-core/assets/skills/apply-worktree-pre.md",
+        "crates/engine/speclink-core/assets/skills/improve.md",
+        "crates/engine/speclink-core/assets/skills/cut-waits.md"
+      ]
+    },
+    {
+      "task_id": "22",
+      "task_desc": "9.1 評測題整理：integrations/claude-code/skill-evals/evals/fixtures.sh 提供寫出 src/board.js 的片段，propose-from-discussion 與 propose-writes-all-cuts 兩題都用它，建立出來的檔案內容不變；propose-writes-all-cuts 的保留標記改由獨立的 graders/keeps-hold.md 檢查，keeps-both-links.md 只檢查兩個變更名稱。驗證：兩題的 scaffold.sh 在暫存資料夾執行後，src/board.js 與修改前逐位元組相同；兩個樣式對正確記錄、少一個名稱、少保留標記三種內容的判定正確；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過",
+      "files": [
+        "integrations/claude-code/skill-evals/evals/fixtures.sh",
+        "integrations/claude-code/skill-evals/evals/propose-from-discussion/scaffold.sh",
+        "integrations/claude-code/skill-evals/evals/propose-writes-all-cuts/graders/keeps-hold.md"
+      ]
     }
   ],
   "entries": [
@@ -187,6 +212,43 @@
         "crates/engine/speclink-core/tests/golden/pi.snapshot.md"
       ],
       "recordedAt": "2026-12-23T08:59:54Z"
+    },
+    {
+      "taskId": "tsk_01MAHGAHBBZP2AMMNYKJ0T92TG",
+      "taskDesc": "7.1 測試共用工具：依序比對的函式、把一個技能渲染成 claude 與 codex 兩種寫法的函式、以及各工具的 propose 指令寫法，都只在 crates/engine/speclink-core/tests/it/main.rs 有一份，skill_authoring.rs 與 skill_verbization.rs 共用；apply 核對測試的兩處順序比對改用它；skill_authoring.rs 的檔頭寫明四個部分各檢查什麼；依序寫的測試不再斷言從未出現在原稿的字串。驗證：`cargo test -p speclink-core --test it` 全部通過，搜尋不到第二份依序比對的迴圈",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "04a292f2b288fd37a13c83c2a15dc1298dbc9b5d",
+      "touchedFiles": [
+        "crates/engine/speclink-core/tests/it/main.rs"
+      ],
+      "recordedAt": "2026-12-23T13:11:29Z"
+    },
+    {
+      "taskId": "tsk_01MAHGAHBB6S2ECKYCNEPT3FNV",
+      "taskDesc": "8.1 apply 補強的失敗測試：在 crates/engine/speclink-core/tests/it/skill_verbization.rs 為「apply 開工前核對 delta 規格與正式規格」加上斷言——每次補寫後從 validate 重新核對、沒有 `created` 時一律比對、apply-with-worktree 的這一步讀主 checkout 的正式規格。驗證：`cargo test -p speclink-core --test it skill_verbization` 新斷言失敗，失敗原因是原稿沒有這些規定",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "04a292f2b288fd37a13c83c2a15dc1298dbc9b5d",
+      "touchedFiles": [
+        "crates/engine/speclink-core/assets/skills/apply-worktree-pre.md",
+        "crates/engine/speclink-core/assets/skills/improve.md",
+        "crates/engine/speclink-core/assets/skills/cut-waits.md"
+      ],
+      "recordedAt": "2026-12-23T13:13:40Z"
+    },
+    {
+      "taskId": "tsk_01MAHGAHBB6KFS06W2N7VDZ59E",
+      "taskDesc": "9.1 評測題整理：integrations/claude-code/skill-evals/evals/fixtures.sh 提供寫出 src/board.js 的片段，propose-from-discussion 與 propose-writes-all-cuts 兩題都用它，建立出來的檔案內容不變；propose-writes-all-cuts 的保留標記改由獨立的 graders/keeps-hold.md 檢查，keeps-both-links.md 只檢查兩個變更名稱。驗證：兩題的 scaffold.sh 在暫存資料夾執行後，src/board.js 與修改前逐位元組相同；兩個樣式對正確記錄、少一個名稱、少保留標記三種內容的判定正確；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "04a292f2b288fd37a13c83c2a15dc1298dbc9b5d",
+      "touchedFiles": [
+        "integrations/claude-code/skill-evals/evals/fixtures.sh",
+        "integrations/claude-code/skill-evals/evals/propose-from-discussion/scaffold.sh",
+        "integrations/claude-code/skill-evals/evals/propose-writes-all-cuts/graders/keeps-hold.md"
+      ],
+      "recordedAt": "2026-12-23T13:13:59Z"
     }
   ]
 }

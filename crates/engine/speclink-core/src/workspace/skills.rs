@@ -260,6 +260,11 @@ const ARTIFACT_WRITE_BACK: &str = include_str!("../../assets/skills/artifact-wri
 /// of its own, between the step that creates a change and the step that writes a proposal.
 const PROPOSE_CUTS: &str = include_str!("../../assets/skills/propose-cuts.md");
 
+/// How a conclusion marks a cut that cannot be written yet. discuss and improve both write
+/// conclusions that propose spins out; injected via `{{CUT_WAITS}}` on a line of its own,
+/// so the two copies cannot drift apart.
+const CUT_WAITS: &str = include_str!("../../assets/skills/cut-waits.md");
+
 /// The conversation-language paragraph every rendered product skill opens with
 /// (spec skill-authoring「技能共用的對話語言段落」). Inserted by the renderer rather
 /// than embedded in each body, so `instructions --skill` keeps printing the raw body.
@@ -408,7 +413,8 @@ impl Substitutions<'_> {
             ARTIFACT_WRITE_BACK,
             self.location,
         );
-        with_fragment(&body, "{{PROPOSE_CUTS}}", "propose-cuts.md", PROPOSE_CUTS, self.location)
+        let body = with_fragment(&body, "{{PROPOSE_CUTS}}", "propose-cuts.md", PROPOSE_CUTS, self.location);
+        with_fragment(&body, "{{CUT_WAITS}}", "cut-waits.md", CUT_WAITS, self.location)
             .replace("{{SPEC_DIR}}", &self.spec_dir_slash)
             .replace("{{PLAN_DIR}}", self.plan_dir)
             .replace("{{TOOL}}", self.tool_name)

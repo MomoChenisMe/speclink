@@ -191,6 +191,8 @@ The main checkout stays untouched. Its `speclink list` will show this change wit
 
 The apply body's own step 1 (**Select the change with plan**) is only a re-check here. Its plan query runs inside the worktree, and a plan run there reads only the worktree's own copy: it cannot see the progress of other worktrees, or changes archived on the main branch after this worktree was created. When the re-check's result differs from P2, the main checkout's verdict wins — do not STOP because of the re-check, and continue with the change P2 selected. Step 2 then runs as written, `speclink review prepare` and `speclink in-progress add` included: the review station needs the baseline they record.
 
+Step 3e reads the canonical specs in the main checkout: run its `speclink show <capability> --item-type spec` there. The worktree's own copy stops at the day the worktree was created, so a change archived since then is not in it. The requirement is no longer there → treat it as a target that does not exist. Every other command of step 3e runs in the worktree.
+
 ---
 
 以下為 apply 本體流程，於上述 worktree 資料夾內執行。
@@ -334,7 +336,7 @@ The trigger is guidance only — it does not block apply from proceeding when th
 A change that was archived after this one was written can have changed the same requirements. This change replaces the whole text of a requirement when it is archived, so what its deltas lack would be lost.
 
 1. Run `speclink validate "<name>"`.
-2. It passes → take each requirement under `## MODIFIED Requirements` in the deltas (`speclink artifact cat specs/<capability> --change "<name>"`) and find it in the canonical spec (`speclink show <capability> --item-type spec`). The `updated` date in its `@trace` note is on or after the `created` that step 2 kept, or the requirement has no such note → compare the canonical text with the delta.
+2. It passes → take each requirement under `## MODIFIED Requirements` in the deltas (`speclink artifact cat specs/<capability> --change "<name>"`) and find it in the canonical spec (`speclink show <capability> --item-type spec`). The `updated` date in its `@trace` note is on or after the `created` that step 2 kept, or the requirement has no such note, or the change has no `created` → compare the canonical text with the delta.
 
 | What you find | What to do |
 | --- | --- |
@@ -346,7 +348,7 @@ A change that was archived after this one was written can have changed the same 
 | `validate` reports that the target of a modification, removal or rename does not exist, or that a name to add already exists | show the error word for word, then ask: update the change first with `/speclink-ingest <change-name>`, or stop |
 | `validate` still fails after you added text | show the error word for word and stop. Start no task |
 
-Add text with a write-back (see **Write-back** above the steps). Change only the delta, never the canonical spec, and do not rename a requirement on your own. Text that this change takes out on purpose — its `BEFORE` note, a `REMOVED-SCENARIO` line or the design says so — is not missing. `validate` reports any other error → treat it like a target that does not exist.
+Add text with a write-back (see **Write-back** above the steps), then start this check again from 1, until `validate` passes and the deltas miss nothing: a restored scenario makes `validate` pass while a sentence can still be missing. Change only the delta, never the canonical spec, and do not rename a requirement on your own. Text that this change takes out on purpose — its `BEFORE` note, a `REMOVED-SCENARIO` line or the design says so — is not missing. `validate` reports any other error → treat it like a target that does not exist.
 
 4. **Read context files**
 

@@ -348,7 +348,7 @@ If no argument is provided, the workflow extracts requirements from conversation
 
      If the command fails with a validation error, fix the content and retry.
 
-     A prerequisite change that is not archived also changes a requirement of this delta → write it as step 5b says under **A requirement that a prerequisite also changes**.
+     Before you write a MODIFIED requirement, look for another active change that also changes it, as step 5b says under **A requirement that another change also changes**.
 
      Every later fix in this workflow — the self-review (step 9), the analyze loop (step 10), a failed validation (step 11) — changes an artifact through a write-back (see **Write-back** above the steps).
 

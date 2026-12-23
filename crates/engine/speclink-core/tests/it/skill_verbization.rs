@@ -21,13 +21,10 @@
 //! This file also pins per-skill registry contracts (flags a generated skill
 //! must carry) when a spec requires them — see the quality case below.
 
-use crate::{assert_has, assert_lacks};
+use crate::{assert_has, assert_lacks, out_of_order, render_skill, SPEC_DIR};
 use regex::Regex;
 use speclink_core::config::{CustomTool, Invocation};
 use speclink_core::skills::{self, RenderTarget, SpecLocation, Tool};
-
-/// The spec folder every rendering here uses: `openspec/` then marks a spec-folder path.
-const SPEC_DIR: &str = "openspec";
 
 /// Skills that change an artifact that already exists: each carries the shared
 /// write-back section exactly once.
@@ -686,9 +683,8 @@ fn archive_skill_keeps_folder_steps_for_a_checkout_with_the_spec_folder() {
 /// One skill in the two forms of `rendered`, and as Codex renders it, for one side.
 fn rendered_with_codex(name: &str, location: SpecLocation) -> Vec<Rendering> {
     let mut out = rendered(name, location);
-    let skill = skills::registry().into_iter().find(|s| s.name == name).unwrap_or_else(|| panic!("{name} is not registered"));
-    let content = skills::render_skill_file_for(RenderTarget::Builtin(Tool::Codex), &skill, SPEC_DIR, location);
-    out.push(Rendering { form: "codex", skill: skill.name, location, content });
+    let skill = out[0].skill;
+    out.push(Rendering { form: "codex", skill, location, content: render_skill(name, Tool::Codex, location) });
     out
 }
 
@@ -1168,24 +1164,22 @@ fn quality_resume_can_judge_an_artifact_fix_on_both_sides() {
 /// change-plan「apply 開工前核對 delta 規格與正式規格」: apply and apply-with-worktree
 /// check the deltas after the quality and dormancy checks and before the first task —
 /// `speclink validate` first, then the `updated` date of each `@trace` note against the
-/// change's `created` — and each of the seven findings has its own way on. Nothing is
-/// said when nothing is out of date, and only the delta is written.
+/// change's `created` — and each of the seven findings has its own way on. Added text
+/// starts the check again. Nothing is said when nothing is out of date, and only the delta
+/// is written.
 #[test]
 fn apply_checks_the_deltas_against_the_canonical_specs_before_the_first_task() {
     for skill in ["apply", "apply-with-worktree"] {
         for location in SpecLocation::BOTH {
             for rendering in rendered_with_codex(skill, location) {
-                let content = &rendering.content;
-                let at = |needle: &str| content.find(needle).unwrap_or_else(|| panic!("{rendering}: missing {needle:?}"));
                 let steps = [
                     "3c. **Artifact quality check**",
                     "3d. **Drift dormancy check**",
                     "3e. **Check the delta specs against the canonical specs**",
                     "4. **Read context files**",
                     "7. **Implement tasks (loop until done or blocked)**",
-                ]
-                .map(at);
-                assert!(steps.windows(2).all(|pair| pair[0] < pair[1]), "{rendering}: the check stands between 3d and the first task");
+                ];
+                assert_eq!(out_of_order(&rendering.content, &steps), None, "{rendering}: the check stands between 3d and the first task");
 
                 let step = section(&rendering, "3e. **Check the delta specs against the canonical specs**", "4. **Read context files**");
                 let order = [
@@ -1194,12 +1188,10 @@ fn apply_checks_the_deltas_against_the_canonical_specs_before_the_first_task() {
                     "`speclink artifact cat specs/<capability> --change \"<name>\"`",
                     "`speclink show <capability> --item-type spec`",
                     "`updated` date in its `@trace` note",
-                    "on or after the `created` that step 2 kept, or the requirement has no such note → compare",
+                    "on or after the `created` that step 2 kept, or the requirement has no such note, or the change has no `created` → compare",
+                    "Add text with a write-back (see **Write-back** above the steps), then start this check again from 1, until `validate` passes and the deltas miss nothing",
                 ];
-                let mut from = 0;
-                for needle in order {
-                    from += step[from..].find(needle).unwrap_or_else(|| panic!("{rendering}: missing or out of order: {needle:?}\n{step}")) + needle.len();
-                }
+                assert_eq!(out_of_order(step, &order), None, "{rendering}: validate, then compare\n{step}");
                 assert_has(
                     &rendering,
                     step,
@@ -1212,13 +1204,34 @@ fn apply_checks_the_deltas_against_the_canonical_specs_before_the_first_task() {
                         "| The canonical text contradicts this change | show both wordings and ask the user which one holds. Start no task before the answer |",
                         "| `validate` reports that the target of a modification, removal or rename does not exist, or that a name to add already exists | show the error word for word, then ask: update the change first with",
                         "| `validate` still fails after you added text | show the error word for word and stop. Start no task |",
-                        // How the text is added, and what stays untouched.
-                        "Add text with a write-back (see **Write-back** above the steps).",
+                        // What stays untouched.
                         "Change only the delta, never the canonical spec",
                         "do not rename a requirement on your own",
                     ],
                 );
                 assert_lacks(&rendering, step, &["openspec/", "git log"]);
+            }
+        }
+    }
+}
+
+/// change-plan「apply 開工前核對 delta 規格與正式規格」Scenario「沿用舊的 worktree」: where
+/// the spec folder is in the checkout, a worktree holds the canonical specs of the day it
+/// was created, so that check reads them in the main checkout. Specs on the Server have no
+/// such copy.
+#[test]
+fn apply_with_worktree_reads_the_canonical_specs_in_the_main_checkout() {
+    let rule = "Step 3e reads the canonical specs in the main checkout: run its `speclink show <capability> --item-type spec` there.";
+    for location in SpecLocation::BOTH {
+        for rendering in rendered_with_codex("apply-with-worktree", location) {
+            let inside = section(&rendering, "### P6. Work inside the worktree from here on", "Implement tasks from a Speclink change.");
+            match location {
+                SpecLocation::InCheckout => assert_has(
+                    &rendering,
+                    inside,
+                    &[rule, "stops at the day the worktree was created", "The requirement is no longer there → treat it as a target that does not exist."],
+                ),
+                SpecLocation::Elsewhere => assert_lacks(&rendering, inside, &["Step 3e"]),
             }
         }
     }

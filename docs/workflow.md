@@ -134,6 +134,7 @@ Ask the model to scan the code and suggest candidates for improvement. The resul
 - **Skill**: `/speclink-improve [scope]`
 - **CLI**: `speclink discuss new <topic> --kind improve`. After that, the flow is the same as `discuss`.
 - **Done**: All candidates are listed, you discuss one of them, and the conclusion is written. If you reject all candidates, write a conclusion and archive it too. Then the next scan does not suggest them again.
+- **A conclusion with several cuts**: The mark for a cut that waits follows the same rules as in [`discuss`](#discuss).
 - **Next**: Use `propose` for an accepted candidate. If you reject all of them, archive the discussion.
 - **If something goes wrong**: If the model suggests a rejected candidate again, it names the discussion that rejected it.
 
@@ -151,11 +152,14 @@ Create a change that is ready for the work.
 
 **All cuts of a conclusion in one run**: When the conclusion of a discussion has several cuts, `/speclink-propose --from-discussion <slug>` writes them in one run.
 
+- **Unfinished changes first**: When an earlier run created a change but did not finish its documents, the skill completes it first. It does not create the change again.
 - **Which cuts**: When you name no cut, the skill writes every cut that does not wait, and it does not ask how many to write. When you name cuts, it writes only those. When all the cuts that are left wait, it lists what each one waits for and asks you once which of them can be written now.
 - **How**: The skill first creates the changes one by one, then it writes the documents one cut at a time, in the order of the cuts. When a cut uses a decision of a later cut, the later cut is written first.
-- **The same requirement**: When an earlier change that is not archived yet changes the same requirement, the later change starts from the new text of the earlier one. The archive replaces the whole requirement with the later text, so this keeps the earlier edit.
+- **The earlier cut has no change yet**: When you name only a later cut, the skill still writes its proposal. The closing says that the order between the two is not recorded yet. The run that writes the earlier cut records it.
+- **A cut that cannot be written**: When a necessary fact is missing, or `validate` still fails after a fix, only that cut and the cuts that depend on it stop. The skill writes all the others.
+- **The same requirement**: Before it writes the specs, the skill looks for other changes that are not archived yet and change the same requirement. It also does this when the conclusion has no cuts. When it finds one, it starts from the new text of that change, and records that the other change must be done first. The archive replaces the whole requirement with the later text, so this keeps the earlier edit.
 - **After the writing**: The skill checks that the names and the scopes in the proposals agree. Then it reports a summary of each change, what the waiting cuts wait for, the cuts that are not written and the reason, and at the end the order of the work, one time.
-- **If the run stops early**: Run the skill again for the same discussion. A change that exists but has missing documents is completed, not created again.
+- **If the run stops early**: Run the skill again for the same discussion. It first completes what is not finished.
 
 **What the summary reports**: The closing summary gives the change name and location, the workflow schema, the documents that it created, and the check result. It also gives four more items:
 
@@ -197,7 +201,7 @@ Do the tasks in the task list, and check each task when it is done.
 **The spec check before the work starts**: After a proposal is written, another change can go into the archive first and change the same requirement. Before the first task, the skill runs `speclink validate`. Then it compares the delta specs with each spec requirement that was updated on or after the day the change was created:
 
 - Nothing is out of date: The skill says nothing and starts the work.
-- The specs have new content that the change does not have: The skill adds it to the delta specs of the change, and tells you in one line what it added. The specs do not change.
+- The specs have new content that the change does not have: The skill adds it to the delta specs of the change, and tells you in one line what it added. Then it does the check again from the start. The specs do not change.
 - The two texts contradict each other: The skill shows both and asks you which one is correct. The work does not start before you answer.
 - A requirement to change does not exist now, or a name to add exists already: The skill shows the error, and you choose to run `ingest` first or to stop.
 

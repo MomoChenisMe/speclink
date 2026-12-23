@@ -150,7 +150,7 @@ The trigger is guidance only — it does not block apply from proceeding when th
 A change that was archived after this one was written can have changed the same requirements. This change replaces the whole text of a requirement when it is archived, so what its deltas lack would be lost.
 
 1. Run `speclink validate "<name>"`.
-2. It passes → take each requirement under `## MODIFIED Requirements` in the deltas (`speclink artifact cat specs/<capability> --change "<name>"`) and find it in the canonical spec (`speclink show <capability> --item-type spec`). The `updated` date in its `@trace` note is on or after the `created` that step 2 kept, or the requirement has no such note → compare the canonical text with the delta.
+2. It passes → take each requirement under `## MODIFIED Requirements` in the deltas (`speclink artifact cat specs/<capability> --change "<name>"`) and find it in the canonical spec (`speclink show <capability> --item-type spec`). The `updated` date in its `@trace` note is on or after the `created` that step 2 kept, or the requirement has no such note, or the change has no `created` → compare the canonical text with the delta.
 
 | What you find | What to do |
 | --- | --- |
@@ -162,7 +162,7 @@ A change that was archived after this one was written can have changed the same 
 | `validate` reports that the target of a modification, removal or rename does not exist, or that a name to add already exists | show the error word for word, then ask: update the change first with `/speclink-ingest <change-name>`, or stop |
 | `validate` still fails after you added text | show the error word for word and stop. Start no task |
 
-Add text with a write-back (see **Write-back** above the steps). Change only the delta, never the canonical spec, and do not rename a requirement on your own. Text that this change takes out on purpose — its `BEFORE` note, a `REMOVED-SCENARIO` line or the design says so — is not missing. `validate` reports any other error → treat it like a target that does not exist.
+Add text with a write-back (see **Write-back** above the steps), then start this check again from 1, until `validate` passes and the deltas miss nothing: a restored scenario makes `validate` pass while a sentence can still be missing. Change only the delta, never the canonical spec, and do not rename a requirement on your own. Text that this change takes out on purpose — its `BEFORE` note, a `REMOVED-SCENARIO` line or the design says so — is not missing. `validate` reports any other error → treat it like a target that does not exist.
 
 4. **Read context files**
 

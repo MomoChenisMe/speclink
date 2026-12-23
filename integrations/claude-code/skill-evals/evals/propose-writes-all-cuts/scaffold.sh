@@ -2,15 +2,7 @@
 # 已結論的討論 board-tools 規劃三刀並以 --hold 保留：cut 1 與 cut 2 互不相關，cut 3 標著先等。
 source "$(dirname "$0")/../fixtures.sh"
 eval_init
-mkdir -p src
-cat >src/board.js <<'JS'
-// 看板：依欄位分組顯示卡片。
-function renderBoard(columns) {
-  return columns.map((column) => `${column.title}: ${column.cards.map((card) => card.title).join(', ')}`).join('\n');
-}
-
-module.exports = { renderBoard };
-JS
+eval_board_js
 cat >src/export.js <<'JS'
 // 匯出：把全部卡片寫成 JSON 字串。
 function exportJson(cards) {

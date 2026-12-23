@@ -39,6 +39,19 @@ eval_greeting_artifacts_with_baseline() {
   speclink review prepare add-greeting >/dev/null 2>&1
 }
 
+# 從討論轉提案的題目共用的程式碼：src/board.js 的 renderBoard 把欄位與卡片寫成文字。
+eval_board_js() {
+  mkdir -p src
+  cat >src/board.js <<'JS'
+// 看板：依欄位分組顯示卡片。
+function renderBoard(columns) {
+  return columns.map((column) => `${column.title}: ${column.cards.map((card) => card.title).join(', ')}`).join('\n');
+}
+
+module.exports = { renderBoard };
+JS
+}
+
 # change add-greeting：在 repo 根目錄建立內容為 hello 的 greeting.txt。
 # 參數 manual：多一個 [M] 任務（打開檔案確認內容）。
 eval_greeting_change() {

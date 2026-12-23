@@ -13,7 +13,7 @@
 ## 3. discuss 標出先等的刀
 
 - [x] 3.1 標記的失敗測試：在 crates/engine/speclink-core/tests/it/skill_authoring.rs 為「先等的刀在結論寫明等什麼」新增測試，斷言技能寫明 `**Waits for**` 的寫法與位置、四種要標與三種不標的情況、呈現結論時列出先等的刀、條件成立後以指名接續而不重新下結論，且全文沒有「once A lands」。驗證：`cargo test -p speclink-core --test it skill_authoring` 新測試失敗，失敗原因是技能沒有這些規定 <!-- speclink-task:tsk_01MAH0PMD5HR2CPE8QHYTP6WNY -->
-- [x] 3.2 結論的寫法：修改 crates/engine/speclink-core/assets/skills/discuss.md 的結論寫法說明、結論範本與「Staged cuts」段，讓先等的標記只用在內容寫不出來的刀，並寫明沒有標記的刀會由 propose 一次寫完；--hold 與 --last 的規定不變，檔案不超過 500 行。驗證：`cargo test -p speclink-core --test it skill_authoring` 中 3.1 的測試通過，`cargo test -p speclink-core --test it render_golden` 中既有的分期轉出測試通過 <!-- speclink-task:tsk_01MAH0PMD5DPJAN8ZS1JPF6S2H -->
+- [x] 3.2 結論的寫法：修改 crates/engine/speclink-core/assets/skills/discuss.md 的結論寫法說明、結論範本與「Staged cuts」段，讓先等的標記只用在內容寫不出來的刀，並寫明沒有標記的刀會由 propose 一次寫完；--hold 與 --last 的規定不變，檔案不超過 500 行。驗證：`cargo test -p speclink-core --test it skill_authoring` 中 3.1 的測試通過，同一個測試檔裡分期轉出（`--hold` 與 `--last`）的斷言也通過 <!-- speclink-task:tsk_01MAH0PMD5DPJAN8ZS1JPF6S2H -->
 
 ## 4. apply 開工前核對
 
@@ -45,3 +45,23 @@
 - [x] 6.3 拿掉同時寫：照 D4 與 D5，把 crates/engine/speclink-core/assets/skills/propose-cuts.md 改成主對話依序寫各刀，移除派子代理的條件、說明與界線；同步更新 crates/engine/speclink-core/tests/it/skill_authoring.rs、docs/workflow.md、docs/workflow.zh-TW.md、提案、設計與 propose-skill 的 delta 規格，並重新產生 golden、assets.lock 與本 repo 的技能檔（v1.71.0 還沒 push，不再進版）。驗證：`cargo test -p speclink-core --test it` 全部通過，propose 的渲染結果沒有 `sub-agent`，`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過，propose-writes-all-cuts 與 propose-from-discussion 以新執行檔各重跑 3 次，`node scripts/claude-code/skill-evals.mjs compare` 沒有回報退步 <!-- speclink-task:tsk_01MAH4JSAV5CGR0YJS17TETG6R -->
   - 完成註記：propose-cuts.md 從 84 行減為 55 行。最後的執行檔重跑兩題各 3 場：propose-writes-all-cuts 1.00（54、57、51 秒，1.71 美元）、propose-from-discussion 1.00（54、53、53 秒，1.69 美元），與舊版比較都沒有退步，過程紀錄裡沒有派子代理。discuss 與 apply 的技能內容在 6.2 之後沒有再改，不重跑。評測總花費 38.44 美元。
   - 討論 propose-all-ready-cuts 的結論仍寫著同時寫；重新下結論會把轉出的變更標成待重新反映，所以不改，改變的理由記在設計的 D5。
+
+## 7. 品質關卡後的補強：propose
+
+- [x] 7.1 測試共用工具：依序比對的函式、把一個技能渲染成 claude 與 codex 兩種寫法的函式、以及各工具的 propose 指令寫法，都只在 crates/engine/speclink-core/tests/it/main.rs 有一份，skill_authoring.rs 與 skill_verbization.rs 共用；apply 核對測試的兩處順序比對改用它；skill_authoring.rs 的檔頭寫明四個部分各檢查什麼；依序寫的測試不再斷言從未出現在原稿的字串。驗證：`cargo test -p speclink-core --test it` 全部通過，搜尋不到第二份依序比對的迴圈 <!-- speclink-task:tsk_01MAHGAHBBZP2AMMNYKJ0T92TG -->
+- [x] 7.2 propose 補強的失敗測試：在 crates/engine/speclink-core/tests/it/skill_authoring.rs 為「一次寫完結論規劃的各刀」「主對話逐一建立各刀的變更」「各刀由主對話依序寫」「寫完各刀後核對並統一收尾」「改到同一條需求時以前置變更的內文為底」新增的規則加上斷言——先接著寫完沒寫完的刀、寫完的三個條件、已開工的刀跳過、前置的三種情況與補記、名稱被用掉算建立失敗、互相需要的兩刀、一刀寫不成時其他刀寫完才收尾、「沒寫的刀」清單與原因、核對只看這次的變更且包含兩邊都是 MODIFIED、四種操作的寫法、寫 MODIFIED 之前先查其他變更並記前置、對方已經依賴這個變更時的例外。驗證：`cargo test -p speclink-core --test it skill_authoring` 新斷言失敗，失敗原因是原稿沒有這些規定 <!-- speclink-task:tsk_01MAHGAHBBR0T2J599833P7HBH -->
+- [x] 7.3 propose 補強的規則：照 D3 建立變更集中在主對話逐一執行、D4 各刀由主對話依序寫、D6 寫完後由主對話核對、D7 同一條需求以前置變更的內文為底，修改 crates/engine/speclink-core/assets/skills/propose-cuts.md 與 crates/engine/speclink-core/assets/skills/propose.md，讓 7.2 列出的情況都有寫明的做法；片段不重述步驟 5 與執行順序檢查已經寫過的做法，propose.md 不超過 500 行。驗證：`cargo test -p speclink-core --test it skill_authoring` 全部通過 <!-- speclink-task:tsk_01MAHGAHBBKRRPWWXX1M5X5FK5 -->
+
+## 8. 品質關卡後的補強：apply、discuss 與 improve
+
+- [x] 8.1 apply 補強的失敗測試：在 crates/engine/speclink-core/tests/it/skill_verbization.rs 為「apply 開工前核對 delta 規格與正式規格」加上斷言——每次補寫後從 validate 重新核對、沒有 `created` 時一律比對、apply-with-worktree 的這一步讀主 checkout 的正式規格。驗證：`cargo test -p speclink-core --test it skill_verbization` 新斷言失敗，失敗原因是原稿沒有這些規定 <!-- speclink-task:tsk_01MAHGAHBB6S2ECKYCNEPT3FNV -->
+- [x] 8.2 apply 補強的規則：照 D8 apply 開工前核對放在品質檢查之後，修改 crates/engine/speclink-core/assets/skills/apply.md 的核對步驟與 crates/engine/speclink-core/assets/skills/apply-worktree-pre.md 說明 worktree 限制的段落。驗證：`cargo test -p speclink-core --test it skill_verbization` 全部通過 <!-- speclink-task:tsk_01MAHGAHBB5SGZZYRE78BP24W0 -->
+- [x] 8.3 先等規定共用的失敗測試：在 crates/engine/speclink-core/tests/it/skill_authoring.rs 為「改進結論標出先等的刀」與「先等的刀在結論寫明等什麼」加上斷言——improve 與 discuss 渲染出的先等規定逐字相同、improve 的結論範本有 `**Waits for**` 子項、記錄語言把它列為固定標記、兩個技能的 --hold 說明用同一個條件、improve 沒有「once A lands」。驗證：`cargo test -p speclink-core --test it skill_authoring` 新斷言失敗，失敗原因是 improve 沒有這些規定 <!-- speclink-task:tsk_01MAHGAHBBZ6HVVC9WSPKV529K -->
+- [x] 8.4 先等規定共用一份：照 D9 先等的規定由 discuss 與 improve 共用一份片段，新增 crates/engine/speclink-core/assets/skills/cut-waits.md 並由 crates/engine/speclink-core/src/workspace/skills.rs 以 `{{CUT_WAITS}}` 注入 discuss.md 與 improve.md，同步修改「candidates 以討論記錄承載」的分期說明與兩處 --hold 的條件，片段的強調字上限登記在 skill_authoring.rs。驗證：`cargo test -p speclink-core --test it skill_authoring` 與 `cargo test -p speclink-core --test it render_golden` 中既有的結論範例測試通過 <!-- speclink-task:tsk_01MAHGAHBB5JDS0HZDZTHK5YW4 -->
+
+## 9. 品質關卡後的補強：評測、文件與產物
+
+- [x] 9.1 評測題整理：integrations/claude-code/skill-evals/evals/fixtures.sh 提供寫出 src/board.js 的片段，propose-from-discussion 與 propose-writes-all-cuts 兩題都用它，建立出來的檔案內容不變；propose-writes-all-cuts 的保留標記改由獨立的 graders/keeps-hold.md 檢查，keeps-both-links.md 只檢查兩個變更名稱。驗證：兩題的 scaffold.sh 在暫存資料夾執行後，src/board.js 與修改前逐位元組相同；兩個樣式對正確記錄、少一個名稱、少保留標記三種內容的判定正確；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過 <!-- speclink-task:tsk_01MAHGAHBB6KFS06W2N7VDZ59E -->
+- [x] 9.2 工作流程文件補強：docs/workflow.md 與 docs/workflow.zh-TW.md 寫明先接著寫完上次沒寫完的刀、前置還沒轉出時照樣寫、一刀寫不成時其他刀照常寫完、改到同一條需求時先查其他進行中的變更、開工前核對補寫後會再核對一次、improve 的結論用同一套先等的標記；中英內容一致。驗證：`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過 <!-- speclink-task:tsk_01MAHGAHBBP24YJK727G36YA3E -->
+- [x] 9.3 後續變更的殘留說法：speclink/changes/workflow-stage-chaining/design.md 的 D5 不再說各刀同時寫，改成各刀寫的順序由這個變更的規則決定。驗證：在 speclink/changes 底下未封存的變更搜尋「同時寫」，只剩這個變更自己的紀錄；`speclink validate workflow-stage-chaining` 通過 <!-- speclink-task:tsk_01MAHGAHBBMN2SYXJTVVK7PQ41 -->
+- [x] 9.4 重新產生產物：刻意更新 crates/engine/speclink-core/tests/golden 與 crates/engine/speclink-core/tests/golden/assets.lock，先 `cargo build -p speclink-cli` 再以新建的執行檔重新產生本 repo 的技能檔；v1.71.0 還沒 push，不再進版。驗證：`cargo test -p speclink-core --test it` 不帶更新開關全部通過，和 7.1 開工前相比 golden 的文字差異只落在 propose、discuss、improve、apply、apply-with-worktree 五個技能，再跑一次 `speclink update` 後工作樹沒有新的差異 <!-- speclink-task:tsk_01MAHGAHBBXJGSMQRYDPAY381J -->

@@ -2,15 +2,7 @@
 # 已結論的討論 search-bar，Decision 含一項需要人工驗收的步驟。
 source "$(dirname "$0")/../fixtures.sh"
 eval_init
-mkdir -p src
-cat >src/board.js <<'JS'
-// 看板：依欄位分組顯示卡片。
-function renderBoard(columns) {
-  return columns.map((column) => `${column.title}: ${column.cards.map((card) => card.title).join(', ')}`).join('\n');
-}
-
-module.exports = { renderBoard };
-JS
+eval_board_js
 speclink discuss new "看板搜尋列" --slug search-bar >/dev/null
 speclink discuss context search-bar --stdin >/dev/null <<'CTX'
 使用者要在看板上方加一個搜尋列，依關鍵字即時過濾卡片。沒有需要 grill 的前提；相關程式碼只有 src/board.js 的 renderBoard。
