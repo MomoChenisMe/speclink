@@ -465,7 +465,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
 | What You're Thinking                                          | What You Should Do                                                                    |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| "The requirements are clear enough, no need for discuss"      | Fine when step 1 gave you the goal, the scope and what counts as done. One is missing → ask for it in step 1, before you create the change |
+| "The requirements are clear enough, no need for discuss"      | Fine when step 1 told you what the user wants to build. It did not → ask in step 1, before you create the change |
 | "This artifact isn't needed for this change"                  | Check `applyRequires` — if it's in the dependency chain, create it                    |
 | "The spec doesn't need scenarios, the requirement is obvious" | Obvious to you now. Write scenarios for the implementer who doesn't have your context |
 | "I'll keep the design brief, code will be self-explanatory"   | Design exists so implementers don't reverse-engineer intent. Be specific              |

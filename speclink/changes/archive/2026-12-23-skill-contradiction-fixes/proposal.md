@@ -14,6 +14,11 @@
 - trace 反查提交時只比對主旨裡的變更名。本 repo 已有 29 個變更的名稱只出現在提交內文，其中 16 個沒有證據檔，現在的寫法找不到它們。
 - 宿主宣告沒有 git 或沒有 checkout 時，技能檔開頭的限制段要求「說明略過了哪些步驟」，和 trace 的「讀者看不出紀錄有缺」互相矛盾。
 
+第一輪品質關卡另外找到兩處，同樣是兩份說法不一致：
+
+- `CONTRIBUTING.md` 寫「屬於某個變更的提交」都用 `speclink(<change-name>)`，本 repo 的指引檔只要求封存變更的提交這樣寫。照前者寫的一般提交，會被發版技能當成封存的變更。
+- commit 與 apply-with-worktree 各寫了一份提交訊息的規則，文字已經有小差異，之後改一份容易漏掉另一份。
+
 ## Root Cause
 
 - commit 的格式從引擎第一版就寫死，沒有考慮專案有自己的規範。worktree 技能後來各自寫了一種說法。
@@ -28,7 +33,9 @@
 - **trace**：從別處找到答案時照常回答，不描述答案是怎麼找到的；全部查完仍沒有答案的地方，直接說沒有找到並列出查過哪些地方。禁用字清單拿掉。反查提交改成比對整段訊息。
 - **propose 的 Plan Mode 提醒**：整句刪除。
 - **施壓用語**：改成直接說要檢查什麼。
+- **兩個技能共用同一份規則**：主旨與內文的規則各只有一份來源，渲染進 commit 與 apply-with-worktree，兩邊的文字逐字相同。
 - **本 repo 的指引檔**：寫明封存變更的提交主旨沿用 `speclink(<變更名>): …`，讓發版技能照舊認得封存的變更。
+- **CONTRIBUTING.md**：改成只有封存變更的提交用 `speclink(<change-name>)` 主旨，變更的其他提交照 Conventional Commits。
 - 技能資產版本進一版，golden 與 assets.lock 同批更新；流程說明文件（中英兩版）的 commit 與 trace 兩節補上新的行為。
 
 ### 目標使用者與使用情境
@@ -65,6 +72,8 @@
 - Claude 版的 drift 與 analyze 技能檔寫明在報告結尾列出選項、由主對話問；codex 版的 drift 技能檔除了版號行以外逐字不變。
 - trace 技能檔寫明查遍來源仍沒有答案時列出沒有找到的地方，不含禁用字清單，反查提交時比對整段訊息。
 - 五種內建工具的 propose 技能檔都不含「Codex Plan Mode」；propose 與 apply 不含上述三句施壓用語。
+- 同一個工具的 commit 與 apply-with-worktree 技能檔，主旨規則與內文規則的文字逐字相同。
+- `CONTRIBUTING.md` 與 `AGENTS.md` 對提交主旨的說法一致：只有封存變更的提交用 `speclink(…)`。
 - `cargo test -p speclink-core --test it` 通過，強調字登記上限不調高。
 
 ## Impact
@@ -99,5 +108,6 @@
     - docs/workflow.zh-TW.md
     - .claude/CLAUDE.md
     - AGENTS.md
+    - CONTRIBUTING.md
   - New: (none)
   - Removed: (none)

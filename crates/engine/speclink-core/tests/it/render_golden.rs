@@ -307,7 +307,8 @@ fn trace_skill_looks_a_change_up_in_the_whole_commit_message() {
             &rel,
             step,
             &[
-                "`git log -F --grep=\"<change-name>\" --name-only`",
+                "`git log -F --grep=\"<change-name>\" --name-only --diff-merges=first-parent`",
+                "lists the files of each hit, a merge commit included",
                 "subject and body",
                 "the body's `Change:` line",
                 "Drop a commit that only names another change with a longer name (`add-auth-remote` when you look up `add-auth`)",
@@ -334,10 +335,11 @@ fn trace_skill_never_describes_how_the_answer_was_found() {
                 "identical whether it was assembled from the chain, from git history, or from code archaeology",
             ],
         );
-        let rules = trace_guardrails(&rel, &content);
+        // The rule stands where the answer is written; the closing checklist points to it.
+        let compose = section_between(&rel, &content, "7. **Compose the answer**", "**Output**");
         assert_has(
             &rel,
-            rules,
+            compose,
             &[
                 "The answer does not describe how it was found",
                 "it does not say which record is missing or where you looked instead",
@@ -346,6 +348,9 @@ fn trace_skill_never_describes_how_the_answer_was_found() {
                 "When this file opens with a `## Harness limits` section, that section wins: say which steps you skipped because of it",
             ],
         );
+        let rules = trace_guardrails(&rel, &content);
+        assert_has(&rel, rules, &["The answer does not describe how it was found, and it names the steps that a `## Harness limits` section made you skip (step 7)"]);
+        assert_lacks(&rel, rules, &["natural citations of one story"]);
         // The old wording: a banned-word list, and a rule that hid an open point too.
         assert_lacks(
             &rel,

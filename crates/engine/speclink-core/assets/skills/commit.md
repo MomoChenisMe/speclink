@@ -68,15 +68,13 @@ This is a **utility skill** (not a workflow step). It reads source file tracking
 
    If there are no artifact files AND no tracked source files, inform the user that there is nothing to commit and STOP.
 
-   Run `speclink artifact cat proposal --change "<name>"`. Extract the first sentence from the Why section (or Problem/Summary section if Why is absent): it is the summary.
+   Run `speclink artifact cat proposal --change "<name>"` to read the proposal.
 
-   **Subject**: check the project's instruction files (for example, `CLAUDE.md` or `AGENTS.md`).
-   - They state a commit convention → write the subject in its format and its language, from the summary. When it also sets rules for the body, write a body by them.
-   - They state none, or nothing that says how a subject looks (for example, only "write clear messages") → `speclink(<change-name>): <summary>`.
+   **Subject**: {{COMMIT_SUBJECT}}
 
-   Do not infer a convention from past commits: they can mix formats. The templates below write this subject as `<subject from step 5>`.
+   **Body**: {{COMMIT_BODY}}
 
-   **Body**: Whatever the subject looks like, the body ends with these fixed lines, so a later search for the change finds the commit:
+   The whole message (the templates below write this subject as `<subject from step 5>`):
 
    ```
    <subject>
@@ -86,8 +84,6 @@ This is a **utility skill** (not a workflow step). It reads source file tracking
    Change: <change-name>
    Tasks: <completed>/<total> complete
    ```
-
-   Task progress is the change's `completedTasks` and `totalTasks` in `speclink list --json`.
 
    If step 7a archives the change, the commit message gains an `Archived: yes` line — see step 7a.
 
@@ -159,8 +155,8 @@ This is a **utility skill** (not a workflow step). It reads source file tracking
    If the user selects "Customize":
    - Show a numbered list of all dirty files (included and excluded)
    - Ask which files to add or remove, and whether to adjust the commit message
-   - Commit a message the user changed as the user wrote it, even without the fixed lines of step 5
    - Re-display the updated commit plan and message (step 6), then ask for confirmation again
+   - Leave a message the user changed exactly as the user wrote it through the remaining steps: do not add the fixed lines of step 5 or, after an archive, `Archived: yes`
 
    If the user selects "Archive first, then commit together":
    - Proceed to step 7a (Archive sub-flow) before continuing to step 8
@@ -232,7 +228,7 @@ This is a **utility skill** (not a workflow step). It reads source file tracking
     1. The archive ran on the Server and moved no file in this checkout
     2. The commit set stays as it was: the source files
     {{/SPEC_IN_CHECKOUT}}
-    3. Regenerate the commit message with an `Archived: yes` line appended to the body; a message the user changed keeps the user's wording
+    3. Generate the commit message again by step 5, now for a commit that archives the change: the project's convention can set another subject for such a commit. The archive took the change out of `speclink list --json` and every task is complete now, so the `Tasks:` line is `<total>/<total> complete`, with the `totalTasks` from before the archive. Append an `Archived: yes` line to the body. A message the user changed stays as it is (step 7)
     4. Display an **updated commit plan and message** as one visible message, showing all sections:
 
     ```
@@ -352,7 +348,7 @@ This is a **utility skill** (not a workflow step). It reads source file tracking
 ```
 ## Committed: <change-name>
 
-**Commit:** <short-hash> <subject from step 5>
+**Commit:** <short-hash> <subject from step 5, or the user's own when the user changed it>
 **Files:** <N> files committed (<A> artifacts, <S> source files)
 **Tasks:** <completed>/<total> complete
 **Landing:** reported ✓ — or "left to the worktree merge", "not reported: the change is archived", or the verb's refusal message

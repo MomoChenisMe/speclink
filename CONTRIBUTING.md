@@ -63,7 +63,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 
 - Common types: `feat`, `fix`, `docs`, `refactor`, `test`, `build`, `chore`.
 - The scope is the area that you change, for example `cli`, `desktop`, `server-web`, or `docs`.
-- A commit that belongs to a Speclink change uses the change name as the scope: `speclink(<change-name>): <description>`.
+- The commit that archives a Speclink change has its own subject: `speclink(<change-name>): <description>`. The release process finds the archived changes by this subject. The other commits of a change use the format above.
 - The maintainers write descriptions in Traditional Chinese. English descriptions are welcome too.
 
 ## Send a pull request

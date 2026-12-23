@@ -243,6 +243,13 @@ const SUMMARY_NOT_DOING: &str = "**Not doing**: the scope the change rules out, 
 const SUMMARY_OPEN_QUESTIONS: &str = "**Open questions**: how many the design's Open Questions holds, each listed when there are three or fewer. None → say that there are no open questions.";
 const SUMMARY_EITHER_WORDING: &str = "Report all four with either wording; only how you say them changes.";
 
+/// The commit-message rule that commit and apply-with-worktree share, injected via
+/// `{{COMMIT_SUBJECT}}` and `{{COMMIT_BODY}}` so the two sources cannot drift apart. One
+/// line each: the rule stands inside a numbered step, where a second line would lose its
+/// indentation and leave the step.
+const COMMIT_SUBJECT: &str = "check the project's instruction files (for example, `CLAUDE.md` or `AGENTS.md`). They state a commit convention → write the subject in its format and its language, from the summary: the first sentence of the proposal's Why section (Problem or Summary when Why is absent). They state none, or nothing that says how a subject looks (for example, only \"write clear messages\") → `speclink(<change-name>): <summary>`. Do not infer a convention from past commits: they can mix formats.";
+const COMMIT_BODY: &str = "the body that the convention asks for, if any, then these fixed lines, whatever the subject looks like, so a later search for the change finds the commit: `Change: <change-name>` and `Tasks: <completed>/<total> complete`. Task progress is the change's `completedTasks` and `totalTasks` in `speclink list --json`.";
+
 /// The write-back section every skill that changes an existing artifact shares: how
 /// the artifact is read whole and written back whole. Injected via
 /// `{{ARTIFACT_WRITE_BACK}}` on a line of its own, so the copies cannot drift apart.
@@ -403,6 +410,8 @@ impl Substitutions<'_> {
         .replace("{{SUMMARY_NOT_DOING}}", SUMMARY_NOT_DOING)
         .replace("{{SUMMARY_OPEN_QUESTIONS}}", SUMMARY_OPEN_QUESTIONS)
         .replace("{{SUMMARY_EITHER_WORDING}}", SUMMARY_EITHER_WORDING)
+        .replace("{{COMMIT_SUBJECT}}", COMMIT_SUBJECT)
+        .replace("{{COMMIT_BODY}}", COMMIT_BODY)
         .replace("/speclink:", self.slash_replacement)
     }
 }
@@ -461,17 +470,25 @@ what each answer leads to. Say in the section that the main thread asks the user
 option runs before the user chooses. Keep the section's label as it is written here; the rest \
 of the section is in the report language. No step asks the user to choose → leave the section out.";
 
+/// What analyze's question leads to: its body asks yes or no and names no command.
+const ANALYZE_OPTIONS: &str = " For the question whether to fix the findings before \
+implementing, the options are: fix the findings first → `/speclink-ingest <change-name>` \
+(recommended); implement without fixing them → `/speclink-apply <change-name>`.";
+
 /// Claude-only fork preamble: fork auto-select rules that take
 /// precedence over the shared skill body.
 fn fork_context(skill_name: &str) -> Option<String> {
     let rule = match skill_name {
-        "analyze" | "drift" => format!(
-            "When no change name is provided, run `speclink list --json`. Auto-select only \
+        "analyze" | "drift" => {
+            let options = if skill_name == "analyze" { ANALYZE_OPTIONS } else { "" };
+            format!(
+                "When no change name is provided, run `speclink list --json`. Auto-select only \
 when there is exactly one active change. If there are zero active changes or more than one \
 active change, return the candidate list or empty-state message and ask the main thread to \
 rerun `/speclink-{skill_name} <change-name>`. Do NOT ask an interactive selection question \
-inside the fork.\n\n{FORK_DECISION}"
-        ),
+inside the fork.\n\n{FORK_DECISION}{options}"
+            )
+        }
         "verify" => "When no change name is provided, run `speclink list --json` and \
 consider only active changes with implementation tasks. Auto-select only when exactly one \
 matching active change exists. If there are zero matching active changes or more than one \

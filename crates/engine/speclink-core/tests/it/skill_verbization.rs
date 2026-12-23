@@ -480,7 +480,7 @@ fn discuss_propose_and_ingest_keep_their_pinned_wording() {
 // --- hand-offs: a reference to another skill never reads as a verb
 // (workspace-tools spec「中性渲染目標」) ---
 
-fn harness(invocation: Invocation) -> CustomTool {
+pub(super) fn harness(invocation: Invocation) -> CustomTool {
     CustomTool { invocation, ..tool_call_harness() }
 }
 
@@ -938,8 +938,9 @@ fn worktree_skill_writes_both_commit_messages_by_one_rule() {
                 &[
                     "**Commit message**",
                     "the project's instruction files (for example, `CLAUDE.md` or `AGENTS.md`)",
-                    "They state a commit convention → its format and its language",
-                    "They state none, or nothing that says how a subject looks → `speclink(<change-name>): <summary>`",
+                    "They state a commit convention → write the subject in its format and its language",
+                    "They state none, or nothing that says how a subject looks",
+                    "→ `speclink(<change-name>): <summary>`",
                     "Do not infer a convention from past commits",
                     "`Change: <change-name>`",
                     "`Tasks: <completed>/<total> complete`",
@@ -955,6 +956,29 @@ fn worktree_skill_writes_both_commit_messages_by_one_rule() {
                     assert_has(&rendering, artifacts, &[pointer, "its `Change:` and `Tasks:` lines included"]);
                 }
                 SpecLocation::Elsewhere => assert_lacks(&rendering, content, &[pointer]),
+            }
+        }
+    }
+}
+
+/// worktree-apply-skill「兩個技能的規則逐字相同」: for one tool and one side, commit and
+/// apply-with-worktree carry the subject rule and the body rule in the same words.
+#[test]
+fn commit_and_the_worktree_skill_carry_the_message_rule_in_the_same_words() {
+    let rule = |rendering: &Rendering, step: &str, label: &str| -> String {
+        step.lines()
+            .find_map(|line| line.split_once(label).map(|(_, rule)| rule.trim().to_string()))
+            .unwrap_or_else(|| panic!("{rendering}: no {label} rule in the step that writes the message"))
+    };
+    for location in SpecLocation::BOTH {
+        let commits = rendered_with_codex("commit", location);
+        let worktrees = rendered_with_codex("apply-with-worktree", location);
+        for (commit, worktree) in commits.iter().zip(&worktrees) {
+            assert_eq!(commit.form, worktree.form);
+            let step = section(commit, "5. **Generate commit message**", "6. **Display commit plan and message**");
+            let wrap_up = section(worktree, "### W1. Commit the change in the worktree", "### W2. ");
+            for label in ["**Subject**: ", "**Body**: "] {
+                assert_eq!(rule(commit, step, label), rule(worktree, wrap_up, label), "{commit} / {worktree}: the {label} rule");
             }
         }
     }

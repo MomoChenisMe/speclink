@@ -1242,15 +1242,13 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
    If there are no artifact files AND no tracked source files, inform the user that there is nothing to commit and STOP.
 
-   Run `speclink artifact cat proposal --change "<name>"`. Extract the first sentence from the Why section (or Problem/Summary section if Why is absent): it is the summary.
+   Run `speclink artifact cat proposal --change "<name>"` to read the proposal.
 
-   **Subject**: check the project's instruction files (for example, `CLAUDE.md` or `AGENTS.md`).
-   - They state a commit convention → write the subject in its format and its language, from the summary. When it also sets rules for the body, write a body by them.
-   - They state none, or nothing that says how a subject looks (for example, only "write clear messages") → `speclink(<change-name>): <summary>`.
+   **Subject**: check the project's instruction files (for example, `CLAUDE.md` or `AGENTS.md`). They state a commit convention → write the subject in its format and its language, from the summary: the first sentence of the proposal's Why section (Problem or Summary when Why is absent). They state none, or nothing that says how a subject looks (for example, only "write clear messages") → `speclink(<change-name>): <summary>`. Do not infer a convention from past commits: they can mix formats.
 
-   Do not infer a convention from past commits: they can mix formats. The templates below write this subject as `<subject from step 5>`.
+   **Body**: the body that the convention asks for, if any, then these fixed lines, whatever the subject looks like, so a later search for the change finds the commit: `Change: <change-name>` and `Tasks: <completed>/<total> complete`. Task progress is the change's `completedTasks` and `totalTasks` in `speclink list --json`.
 
-   **Body**: Whatever the subject looks like, the body ends with these fixed lines, so a later search for the change finds the commit:
+   The whole message (the templates below write this subject as `<subject from step 5>`):
 
    ```
    <subject>
@@ -1260,8 +1258,6 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    Change: <change-name>
    Tasks: <completed>/<total> complete
    ```
-
-   Task progress is the change's `completedTasks` and `totalTasks` in `speclink list --json`.
 
    If step 7a archives the change, the commit message gains an `Archived: yes` line — see step 7a.
 
@@ -1318,8 +1314,8 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    If the user selects "Customize":
    - Show a numbered list of all dirty files (included and excluded)
    - Ask which files to add or remove, and whether to adjust the commit message
-   - Commit a message the user changed as the user wrote it, even without the fixed lines of step 5
    - Re-display the updated commit plan and message (step 6), then ask for confirmation again
+   - Leave a message the user changed exactly as the user wrote it through the remaining steps: do not add the fixed lines of step 5 or, after an archive, `Archived: yes`
 
    If the user selects "Archive first, then commit together":
    - Proceed to step 7a (Archive sub-flow) before continuing to step 8
@@ -1385,7 +1381,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
     1. Re-run `git status --porcelain` to capture all file changes produced by the archive (deletions from `speclink/changes/<name>/`, additions in `speclink/changes/archive/`)
     2. Add these archive-related file changes to the commit set
-    3. Regenerate the commit message with an `Archived: yes` line appended to the body; a message the user changed keeps the user's wording
+    3. Generate the commit message again by step 5, now for a commit that archives the change: the project's convention can set another subject for such a commit. The archive took the change out of `speclink list --json` and every task is complete now, so the `Tasks:` line is `<total>/<total> complete`, with the `totalTasks` from before the archive. Append an `Archived: yes` line to the body. A message the user changed stays as it is (step 7)
     4. Display an **updated commit plan and message** as one visible message, showing all sections:
 
     ```
@@ -1488,7 +1484,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 ```
 ## Committed: <change-name>
 
-**Commit:** <short-hash> <subject from step 5>
+**Commit:** <short-hash> <subject from step 5, or the user's own when the user changed it>
 **Files:** <N> files committed (<A> artifacts, <S> source files)
 **Tasks:** <completed>/<total> complete
 **Landing:** reported ✓ — or "left to the worktree merge", "not reported: the change is archived", or the verb's refusal message
@@ -3784,7 +3780,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
 | What You're Thinking                                          | What You Should Do                                                                    |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| "The requirements are clear enough, no need for discuss"      | Fine when step 1 gave you the goal, the scope and what counts as done. One is missing → ask for it in step 1, before you create the change |
+| "The requirements are clear enough, no need for discuss"      | Fine when step 1 told you what the user wants to build. It did not → ask in step 1, before you create the change |
 | "This artifact isn't needed for this change"                  | Check `applyRequires` — if it's in the dependency chain, create it                    |
 | "The spec doesn't need scenarios, the requirement is obvious" | Obvious to you now. Write scenarios for the implementer who doesn't have your context |
 | "I'll keep the design brief, code will be self-explanatory"   | Design exists so implementers don't reverse-engineer intent. Be specific              |
@@ -4343,7 +4339,7 @@ Answer "how did this come to be / why is it designed this way" for a feature: ma
 4. **Locate the touched code**
 
    - `evidence` non-null → the per-task `files` lists name what the change touched; use them as the file set.
-   - `evidence` null → look the change up in version-control history instead: `git log -F --grep="<change-name>" --name-only` searches the whole commit message, subject and body — many commits name their change only in the body's `Change:` line — and lists the files of each hit. Drop a commit that only names another change with a longer name (`add-auth-remote` when you look up `add-auth`). Treat the hits as best-effort leads, not guarantees. Nothing found → answer from the discussion and proposal content; never stop, and never ask the user to supply a missing record.
+   - `evidence` null → look the change up in version-control history instead: `git log -F --grep="<change-name>" --name-only --diff-merges=first-parent` searches the whole commit message, subject and body — many commits name their change only in the body's `Change:` line — and lists the files of each hit, a merge commit included. Drop a commit that only names another change with a longer name (`add-auth-remote` when you look up `add-auth`). Treat the hits as best-effort leads, not guarantees. Nothing found → answer from the discussion and proposal content; never stop, and never ask the user to supply a missing record.
 
 5. **Let live code have the last word**
 
@@ -4361,6 +4357,8 @@ Answer "how did this come to be / why is it designed this way" for a feature: ma
    - alternatives that were considered and rejected (when the records show them)
    - related capabilities that evolved together
    - a source path for every claim — spec path, discussion slug, archived change directory, commit hash, or code file
+
+   The answer does not describe how it was found. When another source gave the answer, it does not say which record is missing or where you looked instead: all sources (discussions, proposals, commits, code) are woven in as natural citations of one story. A word that the question or a source uses stays as it is. When this file opens with a `## Harness limits` section, that section wins: say which steps you skipped because of it.
 
    You searched every source and a point of the question still has no answer (for example, no record says why a behavior was chosen) → put that point in the `**Not found**` section, one line per point, with the places you searched. Do not fill it with a guess. The rest of the answer stays as it is. Every point has an answer → leave the section out. A step you skipped because of a `## Harness limits` section is not a place you searched.
 
@@ -4383,9 +4381,8 @@ Answer "how did this come to be / why is it designed this way" for a feature: ma
 Check these before you answer:
 
 - [ ] Every claim carries a source path; a claim you cannot source is left out, and a point of the question that stays open goes into `**Not found**` (step 7).
-- [ ] The answer does not describe how it was found. When another source gave the answer, it does not say which record is missing or where you looked instead: all sources (discussions, proposals, commits, code) are woven in as natural citations of one story. A word that the question or a source uses stays as it is.
+- [ ] The answer does not describe how it was found, and it names the steps that a `## Harness limits` section made you skip (step 7).
 - [ ] The answer format is identical whether it was assembled from the chain, from git history, or from code archaeology.
-- [ ] When this file opens with a `## Harness limits` section, that section wins: say which steps you skipped because of it.
 - [ ] git commit-message conventions are best-effort leads; when they yield nothing, discussions and proposals carry the answer.
 - [ ] Do not edit any file — this skill only reads and answers.
 

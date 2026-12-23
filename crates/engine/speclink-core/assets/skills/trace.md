@@ -32,7 +32,7 @@ Answer "how did this come to be / why is it designed this way" for a feature: ma
 4. **Locate the touched code**
 
    - `evidence` non-null → the per-task `files` lists name what the change touched; use them as the file set.
-   - `evidence` null → look the change up in version-control history instead: `git log -F --grep="<change-name>" --name-only` searches the whole commit message, subject and body — many commits name their change only in the body's `Change:` line — and lists the files of each hit. Drop a commit that only names another change with a longer name (`add-auth-remote` when you look up `add-auth`). Treat the hits as best-effort leads, not guarantees. Nothing found → answer from the discussion and proposal content; never stop, and never ask the user to supply a missing record.
+   - `evidence` null → look the change up in version-control history instead: `git log -F --grep="<change-name>" --name-only --diff-merges=first-parent` searches the whole commit message, subject and body — many commits name their change only in the body's `Change:` line — and lists the files of each hit, a merge commit included. Drop a commit that only names another change with a longer name (`add-auth-remote` when you look up `add-auth`). Treat the hits as best-effort leads, not guarantees. Nothing found → answer from the discussion and proposal content; never stop, and never ask the user to supply a missing record.
 
 5. **Let live code have the last word**
 
@@ -50,6 +50,8 @@ Answer "how did this come to be / why is it designed this way" for a feature: ma
    - alternatives that were considered and rejected (when the records show them)
    - related capabilities that evolved together
    - a source path for every claim — spec path, discussion slug, archived change directory, commit hash, or code file
+
+   The answer does not describe how it was found. When another source gave the answer, it does not say which record is missing or where you looked instead: all sources (discussions, proposals, commits, code) are woven in as natural citations of one story. A word that the question or a source uses stays as it is. When this file opens with a `## Harness limits` section, that section wins: say which steps you skipped because of it.
 
    You searched every source and a point of the question still has no answer (for example, no record says why a behavior was chosen) → put that point in the `**Not found**` section, one line per point, with the places you searched. Do not fill it with a guess. The rest of the answer stays as it is. Every point has an answer → leave the section out. A step you skipped because of a `## Harness limits` section is not a place you searched.
 
@@ -72,8 +74,7 @@ Answer "how did this come to be / why is it designed this way" for a feature: ma
 Check these before you answer:
 
 - [ ] Every claim carries a source path; a claim you cannot source is left out, and a point of the question that stays open goes into `**Not found**` (step 7).
-- [ ] The answer does not describe how it was found. When another source gave the answer, it does not say which record is missing or where you looked instead: all sources (discussions, proposals, commits, code) are woven in as natural citations of one story. A word that the question or a source uses stays as it is.
+- [ ] The answer does not describe how it was found, and it names the steps that a `## Harness limits` section made you skip (step 7).
 - [ ] The answer format is identical whether it was assembled from the chain, from git history, or from code archaeology.
-- [ ] When this file opens with a `## Harness limits` section, that section wins: say which steps you skipped because of it.
 - [ ] git commit-message conventions are best-effort leads; when they yield nothing, discussions and proposals carry the answer.
 - [ ] Do not edit any file — this skill only reads and answers.

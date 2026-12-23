@@ -80,6 +80,13 @@
         "docs/workflow.md",
         "docs/workflow.zh-TW.md"
       ]
+    },
+    {
+      "task_id": "16",
+      "task_desc": "4.3 CONTRIBUTING.md 的提交規範：照 D7 本 repo 的封存提交沿用 speclink 主旨，CONTRIBUTING.md 寫明只有封存變更的提交用 `speclink(<change-name>): <description>`、發版靠它認出封存的變更，變更的其他提交照 Conventional Commits；同批搜尋 README、docs、.github、.claude/skills/release 與 speclink/specs/release-skill 裡的 `speclink(<`，確認沒有其他地方要求變更的一般提交用這個主旨。驗證：CONTRIBUTING.md 與 AGENTS.md 的說法一致，搜尋的命中逐一標明處置 **完成註記**：`speclink(<` 的命中與處置——CONTRIBUTING.md 的一處已改成只指封存變更的提交；AGENTS.md（與 .claude/CLAUDE.md）是 3.2 寫入的同一個說法；docs/workflow.md 與 docs/workflow.zh-TW.md 是 commit 技能沒有查到規範時的預設格式，不是本 repo 的規定，不修；.claude/skills/release 的策展規則與 speclink/specs/release-skill 用這個主旨認封存的變更，和新說法一致，不修；README 與 .github 沒有命中。",
+      "files": [
+        "CONTRIBUTING.md"
+      ]
     }
   ],
   "entries": [
@@ -197,6 +204,17 @@
         "docs/workflow.zh-TW.md"
       ],
       "recordedAt": "2026-12-23T04:14:59Z"
+    },
+    {
+      "taskId": "tsk_01MAGQ77ZQND416XQVB1D6YGT2",
+      "taskDesc": "4.3 CONTRIBUTING.md 的提交規範：照 D7 本 repo 的封存提交沿用 speclink 主旨，CONTRIBUTING.md 寫明只有封存變更的提交用 `speclink(<change-name>): <description>`、發版靠它認出封存的變更，變更的其他提交照 Conventional Commits；同批搜尋 README、docs、.github、.claude/skills/release 與 speclink/specs/release-skill 裡的 `speclink(<`，確認沒有其他地方要求變更的一般提交用這個主旨。驗證：CONTRIBUTING.md 與 AGENTS.md 的說法一致，搜尋的命中逐一標明處置 **完成註記**：`speclink(<` 的命中與處置——CONTRIBUTING.md 的一處已改成只指封存變更的提交；AGENTS.md（與 .claude/CLAUDE.md）是 3.2 寫入的同一個說法；docs/workflow.md 與 docs/workflow.zh-TW.md 是 commit 技能沒有查到規範時的預設格式，不是本 repo 的規定，不修；.claude/skills/release 的策展規則與 speclink/specs/release-skill 用這個主旨認封存的變更，和新說法一致，不修；README 與 .github 沒有命中。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "5027d10df9862edb7f3ea037010c4bbf484ba034",
+      "touchedFiles": [
+        "CONTRIBUTING.md"
+      ],
+      "recordedAt": "2026-12-23T05:51:57Z"
     }
   ]
 }

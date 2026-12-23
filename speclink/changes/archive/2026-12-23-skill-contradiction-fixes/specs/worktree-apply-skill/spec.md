@@ -8,6 +8,8 @@ apply-with-worktree 技能的兩處提交 SHALL 用和 commit 技能相同的訊
 - 內文：固定含 `Change: <change-name>` 與 `Tasks: <completed>/<total> complete`。
 - 技能 SHALL NOT 指定特定的提交規範，例如 Conventional Commits。
 
+主旨規則與內文規則的文字 SHALL 和同一個工具的 commit 技能檔逐字相同。
+
 完整的規則 SHALL 只在收尾提交的步驟寫一次；規格提交的步驟 SHALL 指向它。規格資料夾位於與不位於這個 checkout 的兩種渲染 SHALL 都含完整的規則。
 
 #### Scenario: 專案寫明提交規範
@@ -19,6 +21,11 @@ apply-with-worktree 技能的兩處提交 SHALL 用和 commit 技能相同的訊
 
 - **WHEN** 專案的指引檔沒有提到提交訊息
 - **THEN** 兩處提交的主旨都是 `speclink(<change-name>): <summary>`，不是 Conventional Commits 格式
+
+#### Scenario: 兩個技能的規則逐字相同
+
+- **WHEN** 檢視為同一個工具產生的 commit 與 apply-with-worktree 技能檔，規格資料夾位於或不位於這個 checkout
+- **THEN** 兩份技能檔的主旨規則逐字相同，內文規則也逐字相同
 
 #### Scenario: 規格不在這個 checkout
 

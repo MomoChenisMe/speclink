@@ -582,8 +582,8 @@ Stage with them the files that `speclink task done` never records and that a fin
 
 **Commit message** — the same rule as in the `/speclink-commit` skill:
 
-- Subject: check the project's instruction files (for example, `CLAUDE.md` or `AGENTS.md`). They state a commit convention → its format and its language. They state none, or nothing that says how a subject looks → `speclink(<change-name>): <summary>`, with the first sentence of the proposal's Why section (Problem or Summary when Why is absent) as the summary. Do not infer a convention from past commits.
-- Body: the body the convention asks for, if any, then two fixed lines: `Change: <change-name>` and `Tasks: <completed>/<total> complete` — the change's `completedTasks` and `totalTasks` in `speclink list --json`.
+- **Subject**: check the project's instruction files (for example, `CLAUDE.md` or `AGENTS.md`). They state a commit convention → write the subject in its format and its language, from the summary: the first sentence of the proposal's Why section (Problem or Summary when Why is absent). They state none, or nothing that says how a subject looks (for example, only "write clear messages") → `speclink(<change-name>): <summary>`. Do not infer a convention from past commits: they can mix formats.
+- **Body**: the body that the convention asks for, if any, then these fixed lines, whatever the subject looks like, so a later search for the change finds the commit: `Change: <change-name>` and `Tasks: <completed>/<total> complete`. Task progress is the change's `completedTasks` and `totalTasks` in `speclink list --json`.
 
 The commit lands on branch `speclink/<change-name>` inside the worktree. Nothing reaches the main branch yet.
 

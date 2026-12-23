@@ -14,7 +14,7 @@
 
 use crate::{assert_has, assert_lacks};
 use regex::Regex;
-use speclink_core::config::{CustomTool, Invocation};
+use speclink_core::config::Invocation;
 use speclink_core::skills::{self, RenderTarget, SpecLocation};
 
 /// The spec every failure message points the reader to.
@@ -605,6 +605,7 @@ fn the_wording_paragraph_states_its_seven_points_in_order() {
 use super::render_golden::{
     read_generated, section_between, skill_for_both_tools, workspace_for, worktree_skill_for_both_tools,
 };
+use super::skill_verbization::harness;
 use speclink_core::skills::Tool;
 
 /// Spellings that only the program knows, found in a piece of conversation: a file path,
@@ -1068,7 +1069,6 @@ fn commit_subject_follows_the_projects_stated_convention_first() {
             &[
                 "the project's instruction files (for example, `CLAUDE.md` or `AGENTS.md`)",
                 "They state a commit convention → write the subject in its format and its language",
-                "When it also sets rules for the body, write a body by them",
                 "They state none, or nothing that says how a subject looks",
                 "`speclink(<change-name>): <summary>`",
                 "Do not infer a convention from past commits",
@@ -1078,10 +1078,19 @@ fn commit_subject_follows_the_projects_stated_convention_first() {
         for (start, end) in [
             ("6. **Display commit plan and message**", "7. **User confirmation**"),
             ("## Updated Commit Plan: <change-name> (with archive)", "Use the **AskUserQuestion tool** again to confirm"),
-            ("**Output On Success**", "**Output On Nothing To Commit**"),
         ] {
             assert_has(format!("{rel} {start}"), section_between(&rel, &content, start, end), &["<subject from step 5>"]);
         }
+        let success = section_between(&rel, &content, "**Output On Success**", "**Output On Nothing To Commit**");
+        assert_has(&rel, success, &["<short-hash> <subject from step 5, or the user's own when the user changed it>"]);
+
+        // The archive runs after step 5: a convention can give an archive commit its own subject.
+        let archived = section_between(&rel, &content, "After archive completes successfully:", "8. **Selective staging**");
+        assert_has(
+            &rel,
+            archived,
+            &["Generate the commit message again by step 5, now for a commit that archives the change: the project's convention can set another subject for such a commit"],
+        );
     }
 }
 
@@ -1094,7 +1103,7 @@ fn commit_body_keeps_the_change_name_and_progress_under_every_subject() {
     let dedent = |text: &str| text.lines().map(str::trim).collect::<Vec<_>>().join("\n");
     for (rel, content) in skill_for_both_tools("commit-body", "commit") {
         let step = section_between(&rel, &content, "5. **Generate commit message**", "6. **Display commit plan and message**");
-        assert_has(&rel, step, &["Whatever the subject looks like, the body ends with these fixed lines"]);
+        assert_has(&rel, step, &["the body that the convention asks for, if any, then these fixed lines, whatever the subject looks like"]);
         assert_has(&rel, &dedent(step), &[&format!("<subject>\n\n<body by the project's convention, when it asks for one>\n\n{fixed}\n```")]);
 
         let plan = section_between(&rel, &content, "6. **Display commit plan and message**", "7. **User confirmation**");
@@ -1102,11 +1111,20 @@ fn commit_body_keeps_the_change_name_and_progress_under_every_subject() {
         assert_lacks(&rel, plan, &["Archived: yes"]);
 
         let confirm = section_between(&rel, &content, "7. **User confirmation**", "7a. **Archive sub-flow**");
-        assert_has(&rel, confirm, &["Commit a message the user changed as the user wrote it, even without the fixed lines of step 5"]);
+        let kept = "Leave a message the user changed exactly as the user wrote it through the remaining steps: do not add the fixed lines of step 5 or, after an archive, `Archived: yes`";
+        assert_eq!(out_of_order(confirm, &["then ask for confirmation again", kept]), None, "{rel}: a changed message is confirmed again, then kept as written");
 
         let archived = section_between(&rel, &content, "After archive completes successfully:", "8. **Selective staging**");
         assert_has(&rel, &dedent(archived), &[&format!("{fixed}\nArchived: yes")]);
-        assert_has(&rel, archived, &["a message the user changed keeps the user's wording"]);
+        assert_has(
+            &rel,
+            archived,
+            &[
+                // Step 5 takes the progress from a list that no longer names the archived change.
+                "The archive took the change out of `speclink list --json` and every task is complete now, so the `Tasks:` line is `<total>/<total> complete`, with the `totalTasks` from before the archive",
+                "A message the user changed stays as it is (step 7)",
+            ],
+        );
     }
 }
 
@@ -1243,7 +1261,9 @@ fn a_fork_skill_that_asks_hands_the_choice_to_the_main_thread() {
         LABEL,
         "When any other step below asks the user to choose, do not ask and do not wait for a reply",
         "This replaces the step's question, its plain-text fallback included",
-        "the recommended one first, each with its full command when the step gives one",
+        "End the report with a `**Decision for the user**` section instead",
+        "list the step's options, the recommended one first, each with its full command when the step gives one",
+        "for a yes-or-no question, list what each answer leads to",
         "the main thread asks the user",
         "no option runs before the user chooses",
         "leave the section out",
@@ -1265,14 +1285,15 @@ fn a_fork_skill_that_asks_hands_the_choice_to_the_main_thread() {
     for name in ["analyze", "drift"] {
         assert!(asking.contains(&name), "{name} is a fork skill that asks the user: {asking:?}");
     }
+    // analyze asks a yes-or-no question and its body names no command for either answer.
+    let analyze = registry.iter().find(|skill| skill.name == "analyze").expect("analyze is registered");
+    assert_has(
+        "claude speclink-analyze",
+        &render(RenderTarget::Builtin(Tool::Claude), analyze),
+        &["fix the findings first → `/speclink-ingest <change-name>` (recommended); implement without fixing them → `/speclink-apply <change-name>`"],
+    );
 
-    let custom = |invocation| CustomTool {
-        name: "xyz-harness".to_string(),
-        skills_dir: ".xyz/skills".to_string(),
-        instructions_file: None,
-        invocation,
-    };
-    let (cli, tool_call) = (custom(Invocation::Cli), custom(Invocation::ToolCall));
+    let (cli, tool_call) = (harness(Invocation::Cli), harness(Invocation::ToolCall));
     let others = Tool::ALL.into_iter().filter(|tool| *tool != Tool::Claude).map(RenderTarget::Builtin);
     let drift = registry.iter().find(|skill| skill.name == "drift").expect("drift is registered");
     for target in others.chain([RenderTarget::Custom(&cli), RenderTarget::Custom(&tool_call)]) {
@@ -1296,7 +1317,7 @@ fn propose_carries_no_plan_mode_reminder_and_no_pressure() {
             &rel,
             &content,
             &[
-                "Fine when step 1 gave you the goal, the scope and what counts as done. One is missing → ask for it in step 1, before you create the change",
+                "Fine when step 1 told you what the user wants to build. It did not → ask in step 1, before you create the change",
                 // Taking the requirement from a plan file stays.
                 "Check if the conversation context mentions a plan file path",
             ],
