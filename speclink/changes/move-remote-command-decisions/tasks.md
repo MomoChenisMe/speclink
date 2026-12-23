@@ -1,0 +1,19 @@
+## 1. 找不到就當成沒有內容
+
+- [ ] 1.1 404 判斷的失敗測試：在 `apps/desktop/src-tauri/src/remote.rs` 新增測試模組 `none_if_missing_tests`，斷言三件事——成功值變成 `Some` 且內容不變；狀態 404 的錯誤變成 `Ok(None)`；狀態 500 與沒有狀態（連不上）的錯誤原樣傳回、`message` 不變。驗證：`cargo test -p speclink-desktop --lib none_if_missing_tests` 因函式不存在而失敗 <!-- speclink-task:tsk_01MAGGBDS51MWP9XF9JD1FZ118 -->
+- [ ] 1.2 404 判斷只剩一份：在 `apps/desktop/src-tauri/src/remote.rs` 新增純函式 `none_if_missing`，既有的 `discussion_document_of` 改用它；`apps/desktop/src-tauri/src/lib.rs` 的 `remote_document`、`remote_spec_document`、`remote_archived_document` 改呼叫它再取 `content`，前端收到的仍是內文字串或 null，其他錯誤仍是同一句訊息。驗證：`cargo test -p speclink-desktop --lib none_if_missing_tests` 與 `cargo test -p speclink-desktop --lib discussion_document_tests` 通過，後者的測試內容不改 <!-- speclink-task:tsk_01MAGGBDS5JWD6ZFCCB4XQY7D2 -->
+
+## 2. 站別與工單
+
+- [ ] 2.1 工單讀取與放棄的失敗測試：在 `apps/desktop/src-tauri/tests/it/remote_data.rs` 新增測試 `live_ticket_json_matches_the_local_parse`（有工單時與 `ticket_json_from_text` 解析同一份原文的結果相同，沒有工單時是 `None`）、`archived_ticket_json_reads_missing_and_broken_text_as_none`（有 verify.md 時與 `ticket_json_from_text` 的結果相同，缺 review.md 的 404 是 `None`，解析不了的原文是 `None`）、`an_unknown_station_sends_no_request`（用沒有任何憑證的 workspace 呼叫，有送出請求就會是憑證錯誤：兩個讀取回 `Ok(None)`，`discard_station` 的錯誤訊息是 `unknown station: quality`）。驗證：`cargo test -p speclink-desktop --test it remote_data::` 因方法不存在而失敗 <!-- speclink-task:tsk_01MAGGBDS5W1DAVSQ1X0Z5M04Z -->
+- [ ] 2.2 站別由遠端模組自己認：在 `apps/desktop/src-tauri/src/remote.rs` 新增 `RemoteWorkspace::live_ticket_json(credentials, change, station)` 與 `RemoteWorkspace::archived_ticket_json(credentials, dated_name, station)`，兩者回傳 `Result<Option<serde_json::Value>, RemoteError>`；`discard_station` 先認站別、再檢查可不可以寫入，並把註解裡的「由呼叫端先認過」改成現況。`apps/desktop/src-tauri/src/lib.rs` 的 `remote_station_ticket`、`remote_archived_station_ticket`、`remote_discard_station` 只呼叫這三個方法並轉換錯誤。依 audit 的 sharp-edges 清單檢查站別參數：任何不認得的字串都不得拼進網址。驗證：`cargo test -p speclink-desktop --test it remote_data::` 通過，其中既有的 `station_ticket_maps_404_to_none_and_200_to_rounds`、`archived_station_ticket_text_parses_into_the_d1_shape`、`discarding_a_remote_ticket_lets_the_archive_go_on` 內容不改 <!-- speclink-task:tsk_01MAGGBDS5ZP36JM2AAM0KDNR2 -->
+
+## 3. 錯誤文字
+
+- [ ] 3.1 兩種錯誤文字的失敗測試：在 `apps/desktop/src-tauri/src/remote.rs` 新增測試模組 `error_text_tests`，斷言——帶守門證據（已勾 1 個任務、檔案 `src/a.rs`）的錯誤經 `revert_error_text` 後解析成 JSON，`kind` 是字串 `revertBlocked`、`checkedTasks` 是數字 1、`touchedFiles` 是陣列且內容相同，並與 `speclink_desktop_core::manage::revert_blocked_error` 的輸出逐字相同；沒有證據時回原訊息；已完成 2 筆、原因為「離線」的 `SetTasksFailure` 轉成字串是「批次寫回中止（已完成 2 筆）：離線」。驗證：`cargo test -p speclink-desktop --lib error_text_tests` 因函式不存在而失敗 <!-- speclink-task:tsk_01MAGGBDS5VYP8FF1ZFYTD0B3W -->
+- [ ] 3.2 錯誤文字由遠端模組組出：在 `apps/desktop/src-tauri/src/remote.rs` 新增純函式 `revert_error_text` 並為 `SetTasksFailure` 實作 `Display`，`revert_change_to_proposed` 的註解改指這個函式；`apps/desktop/src-tauri/src/lib.rs` 的 `remote_revert_change_to_proposed` 與 `remote_set_all_tasks` 改用它們，退回被擋時的對話框資料與批次中止的提示文字逐字不變。驗證：`cargo test -p speclink-desktop --lib error_text_tests` 通過 <!-- speclink-task:tsk_01MAGGBDS5FE9ZDKHZ5HZ0F10R -->
+
+## 4. 收尾
+
+- [ ] 4.1 指令檔只剩接線：`apps/desktop/src-tauri/src/lib.rs` 裡搜尋 `Some(404)`、`station_by_noun`、`revert_blocked_error`、`批次寫回中止` 四個字串都沒有命中；檔頭說明改成現行分工（本機邏輯在 speclink-desktop-core；遠端連線、登入、事件、遠端資料與檔案監看的邏輯在本 crate 不用 Tauri 型別的模組；command 只做接線、不放判斷），執行緒契約那一段不變。驗證：以 grep 逐一搜尋四個字串皆為零筆，並讀一次檔頭確認沒有「單行委派」 <!-- speclink-task:tsk_01MAGGBDS5AQ2YAJ26FYGNVB8W -->
+- [ ] 4.2 行為沒有改變：提案列出的三份正式規格所承諾的遠端讀寫、工單、退回提案中與離線拒寫都和之前相同，既有測試一條都不改就通過；`connection_remove`、`connection_login_start`、`remote_watch` 三個 command 沒有出現在 diff 裡。驗證：`cargo test -p speclink-desktop`、`npm test -w apps/desktop` 與 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 全部通過，並以 git diff 確認 `apps/desktop/src-tauri/tests/it/remote_data.rs` 只有新增的行 <!-- speclink-task:tsk_01MAGGBDS5P34HXQ74JNP0F72R -->
