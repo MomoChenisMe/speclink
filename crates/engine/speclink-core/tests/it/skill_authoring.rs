@@ -41,6 +41,7 @@ const EMPHASIS_CAPS: &[(&str, usize)] = &[
     ("ingest.md", 10),
     ("lookup.md", 1),
     ("manual.md", 5),
+    ("propose-cuts.md", 0),
     ("propose.md", 6),
     ("quality.md", 3),
     ("review-intro.md", 1),
@@ -754,6 +755,7 @@ ROUND_EOF
 - ... (one settled point per line — keep every detail, never trim)
 - **cut N `change-name`**: ... (one bullet per cut when several changes spin out)
   - ... (that cut's details, one item each)
+  - **Waits for**: ... (only for a cut whose content cannot be written yet — what it waits for)
 **Rationale**: ... (the key trade-off that drove it — a single paragraph)
 **Rejected alternatives**:
 - ... — ... (option — why it lost, one per line)
@@ -1366,5 +1368,272 @@ fn review_reporting_contract_sets_no_word_limit() {
         );
         let validation = section_between(&rel, &content, "**Validation (`phase: validation`)", "6. **Present both reports side by side**");
         assert_has(&rel, validation, &["the reporting contract are the same as in discovery"]);
+    }
+}
+
+// --- propose writes every cut of a conclusion in one run ---
+
+/// One skill as Claude and Codex render it, on both sides of "the spec folder is in the
+/// checkout".
+fn claude_and_codex_on_both_sides(name: &str) -> Vec<(String, String)> {
+    let skill = skills::registry().into_iter().find(|skill| skill.name == name).unwrap_or_else(|| panic!("{name} is not registered"));
+    let mut out = Vec::new();
+    for tool in [Tool::Claude, Tool::Codex] {
+        for location in SpecLocation::BOTH {
+            let content = skills::render_skill_file_for(RenderTarget::Builtin(tool), &skill, "openspec", location);
+            out.push((format!("{} speclink-{name} ({location:?})", tool.name()), content));
+        }
+    }
+    out
+}
+
+/// The step that writes several cuts: between the step that creates one change and the
+/// step that writes its proposal.
+fn cuts_step<'a>(rel: &str, content: &'a str) -> &'a str {
+    section_between(rel, content, "5b. **Several cuts: write them all in this run**", "6. **Write the proposal**")
+}
+
+/// propose-skill「一次寫完結論規劃的各刀」: what the user named decides which cuts are
+/// written; the number is never asked; a start order is no reason to stop; a cut that was
+/// created but not written is finished; one cut that cannot be written stops alone; a
+/// conclusion without cuts keeps the one-change flow.
+#[test]
+fn propose_writes_every_cut_that_can_be_written() {
+    for (rel, content) in claude_and_codex_on_both_sides("propose") {
+        let step = cuts_step(&rel, &content);
+        let rows = [
+            "| no cut | at least one has no `**Waits for**` line | every cut without the line |",
+            "| no cut | each of them has the line | none yet: list what each cut waits for and ask once which of them can be written now. The user picks none → end the workflow without creating a change |",
+            "| one or more cuts | any | only the named cuts. A named cut that has the line counts as one whose condition is met |",
+        ];
+        assert_eq!(out_of_order(step, &rows), None, "{rel}: the three ways to choose, in order\n{step}");
+        assert_has(
+            &rel,
+            step,
+            &[
+                "Do not ask how many cuts to write.",
+                "A cut without the line is written now; do not decide on your own that it has to wait.",
+                "The order in which the changes start, a file that two cuts both change and a requirement that two cuts both change are no reason to stop",
+                "Every artifact in `applyRequires` is `done` → skip the cut.",
+                "One is not → write the missing artifacts in this run, without running `speclink new change` for it again.",
+                "stop that cut only, report what is missing, and write the others",
+                "The conclusion plans no cuts",
+                "create one change and go on with step 6",
+            ],
+        );
+        // Step 1 sends the reader here before anything is created, and asks about a
+        // discussion only when the user did not name it.
+        let source = section_between(&rel, &content, "c. **Discussion document available**:", "d. **Plan file available**:");
+        assert_has(
+            &rel,
+            source,
+            &[
+                "The user passed `--from-discussion <slug>` → use that discussion without asking.",
+                "You found the discussion yourself → use the **AskUserQuestion tool** to confirm using it",
+                "The conclusion plans cuts → read step 5b before you create a change",
+            ],
+        );
+    }
+}
+
+/// propose-skill「收尾列出先等的刀」: each waiting cut with its number, its change name and
+/// what it waits for, and the command that continues it; an empty line still waits; no
+/// waiting cut, no list.
+#[test]
+fn propose_closing_lists_the_waiting_cuts() {
+    for (rel, content) in claude_and_codex_on_both_sides("propose") {
+        let step = cuts_step(&rel, &content);
+        let command = if rel.starts_with("claude") { "`/speclink-propose --from-discussion <slug>`" } else { "`$speclink-propose --from-discussion <slug>`" };
+        assert_has(
+            &rel,
+            step,
+            &[
+                "**Waiting cuts**: the number, the change name and what it waits for, for each cut that has the line and is not spun out",
+                &format!("Once the condition is met, the user continues with {command} and names that cut."),
+                "The line names nothing → the cut waits all the same: say that the conclusion does not say what it waits for.",
+                "Leave a list out when it is empty.",
+            ],
+        );
+        let end = section_between(&rel, &content, "12. **End the workflow**", "## Rationalization Table");
+        assert_has(&rel, end, &["This run wrote cuts of a conclusion → close as step 5b says"]);
+    }
+}
+
+/// propose-skill「主對話逐一建立各刀的變更」: every change exists before the first document;
+/// one command at a time, and why; then the prerequisites; a failed creation is reported
+/// word for word and takes only its dependents with it.
+#[test]
+fn propose_creates_the_changes_of_the_cuts_one_at_a_time() {
+    for (rel, content) in claude_and_codex_on_both_sides("propose") {
+        let step = cuts_step(&rel, &content);
+        let order = [
+            "**Create every change first, one at a time.**",
+            "in cut order and before you write any document",
+            "Start a `speclink new change` only after the one before it has ended",
+            "never run two at the same time",
+            "`promoted_to` keeps only one of the changes, and the others stay listed as not spun out",
+            "`speclink change depends <change-name> --on <prerequisite>`, one call per prerequisite",
+        ];
+        assert_eq!(out_of_order(step, &order), None, "{rel}: create, then record the prerequisites\n{step}");
+        assert_has(
+            &rel,
+            step,
+            &["A creation fails → report its error word for word, skip that cut and every cut that depends on it, create the rest, and pass `--last` to none of them."],
+        );
+    }
+}
+
+/// propose-skill「從討論轉出最後一刀時帶 --last」: the last cut is the one that leaves no
+/// planned cut to spin out, whatever its number; while any cut is left — a waiting one
+/// included — the flag is not passed.
+#[test]
+fn propose_last_cut_is_the_one_that_leaves_none_behind() {
+    for (rel, content) in claude_and_codex_on_both_sides("propose") {
+        let rule = section_between(&rel, &content, "**Is this the last cut the conclusion planned?", "5b. **");
+        assert_has(
+            &rel,
+            rule,
+            &[
+                "The last cut is the one that leaves no planned cut to spin out once its change exists; its number does not matter.",
+                "No planned cut is left after this change → pass `--last`:",
+                "--from-discussion <slug> --last",
+                "A planned cut is left, one marked `**Waits for**` included → do not pass it.",
+                "only the last piece of the split gets `--last`, and only when no other cut is left",
+                "The conclusion planned **no staged cuts** (a single change) → do not pass it.",
+                "the engine drops the record's `hold: true` line",
+                "Run `speclink discuss restore <slug>` to move it back",
+            ],
+        );
+        assert_lacks(&rel, &content, &["once A lands", "is the **final cut the conclusion planned**"]);
+    }
+}
+
+/// propose-skill「各刀由主對話依序寫」: one cut after the other in the main conversation,
+/// in cut order unless a cut needs a later one; a cut starts only when its prerequisites
+/// are written and valid.
+#[test]
+fn propose_writes_the_cuts_one_after_the_other() {
+    for (rel, content) in claude_and_codex_on_both_sides("propose") {
+        let step = cuts_step(&rel, &content);
+        let order = [
+            "**Write the documents.**",
+            "Write the cuts yourself in the main conversation, one after the other, in cut order: steps 6 to 11 for one cut, then for the next.",
+            "A cut that needs a later one goes after it",
+            "its prerequisite, or a design decision that it has to use, for example the name of a new command or a data format",
+            "Start a cut only when the documents of its prerequisites are written and pass `speclink validate`.",
+        ];
+        assert_eq!(out_of_order(step, &order), None, "{rel}: one after the other\n{step}");
+        assert_lacks(&rel, step, &["sub-agent", "at the same time: one", "at most 4"]);
+    }
+}
+
+/// propose-skill「寫完各刀後核對並統一收尾」: three checks after everything is written; the
+/// main conversation fixes and validates again; a cut that still fails takes only its
+/// dependents with it; one summary for each change and the order once.
+#[test]
+fn propose_checks_the_cuts_together_before_it_closes() {
+    for (rel, content) in claude_and_codex_on_both_sides("propose") {
+        let step = cuts_step(&rel, &content);
+        let order = [
+            "**Check the cuts against each other.**",
+            "read the documents of each change back with `speclink artifact cat`",
+            "- The same command, field, file or concept has the same name in every proposal.",
+            "- No work is claimed by two changes, and none is left out because each of them points to the other.",
+            "- No entry of `requirementOverlap` in `speclink plan --json` has `conflict` true.",
+            "Fix what does not match yourself, with a write-back, and run `speclink validate` again for each change you fixed.",
+            "**Close once.**",
+            "1. The summary of step 12, once for each change of this run.",
+            "then present the order once",
+        ];
+        assert_eq!(out_of_order(step, &order), None, "{rel}: check, fix, then close\n{step}");
+        assert_has(
+            &rel,
+            step,
+            &["The validation of a cut still fails after your fix → keep the changes that are written, do not write the cuts that depend on it"],
+        );
+    }
+}
+
+/// propose-skill「改到同一條需求時以前置變更的內文為底」: what the prerequisite does to the
+/// requirement decides how it is written, and why; the rule holds for a single change
+/// too, so the step that writes the specs points to it.
+#[test]
+fn propose_builds_on_the_requirement_text_of_a_prerequisite() {
+    for (rel, content) in claude_and_codex_on_both_sides("propose") {
+        let rule = section_between(&rel, cuts_step(&rel, &content), "**A requirement that a prerequisite also changes.**", "**Check the cuts against each other.**");
+        let rows = [
+            "| MODIFIED | copy the whole requirement block from the prerequisite's delta and change that; the `BEFORE` note describes the prerequisite's version |",
+            "| ADDED | leave that requirement alone and write this behavior as an ADDED requirement with another name |",
+            "| ADDED, and this behavior cannot stand as a requirement of its own | stop this cut and report that it waits until the prerequisite is archived |",
+        ];
+        assert_eq!(out_of_order(rule, &rows), None, "{rel}: the three operations\n{rule}");
+        assert_has(
+            &rel,
+            rule,
+            &[
+                "This holds for every change, also when the conclusion plans no cuts.",
+                "At archive, the later change replaces the whole requirement with its own text",
+                "`speclink validate` does not report it",
+                "speclink artifact cat specs/<capability> --change \"<prerequisite>\"",
+            ],
+        );
+        let specs = section_between(&rel, &content, "For **specs** (one command per capability):", "Every later fix in this workflow");
+        assert_has(&rel, specs, &["A prerequisite change that is not archived also changes a requirement of this delta → write it as step 5b says under **A requirement that a prerequisite also changes**"]);
+    }
+}
+
+/// discuss-skill「先等的刀在結論寫明等什麼」: the marker's form and place, the four cases
+/// that get it and the three that do not, what is said when the conclusion is presented,
+/// and how the user continues once the condition is met.
+#[test]
+fn discuss_marks_only_the_cuts_that_cannot_be_written_yet() {
+    for (rel, content) in claude_and_codex_on_both_sides("discuss") {
+        let step = section_between(&rel, &content, "## Step 8: Write the conclusion", "## Step 9: Hand off");
+        let rule = section_between(&rel, step, "**A cut that has to wait.**", "```bash");
+        assert_has(
+            &rel,
+            rule,
+            &[
+                "Mark a cut only when its content cannot be written yet",
+                "an indented sub-point in that cut's details: `- **Waits for**: <what it waits for>`",
+                "`Waits for` stays in English; what follows it is in the language of the record.",
+            ],
+        );
+        let marked = section_between(&rel, rule, "- Mark it when", "- Do not mark it when");
+        for case in [
+            "the result of a measurement that is not made yet",
+            "what the user decides after trying an earlier cut",
+            "the release of an outside package or service",
+            "the user asked to see the proposals of the first cuts before the later ones are written",
+            "name the cuts the user has to see",
+        ] {
+            assert!(marked.contains(case), "{rel}: a marked case lacks {case:?}\n{marked}");
+        }
+        let unmarked = section_between(&rel, rule, "- Do not mark it when", "\n\n");
+        for case in [
+            "it can only start after an earlier cut is finished",
+            "it changes a file that an earlier cut also changes",
+            "it changes a requirement that an earlier cut also changes",
+            "Write that as an ordinary detail of the cut.",
+        ] {
+            assert!(unmarked.contains(case), "{rel}: an unmarked case lacks {case:?}\n{unmarked}");
+        }
+        let command = if rel.starts_with("claude") { "`/speclink-propose --from-discussion <slug>`" } else { "`$speclink-propose --from-discussion <slug>`" };
+        assert_has(
+            &rel,
+            rule,
+            &[
+                "writes every cut without the marker in one run",
+                "When you present the conclusion, list the cuts that wait and what each waits for; no cut waits → do not mention waiting.",
+                &format!("the user runs {command} and names that cut"),
+                "Do not re-conclude the discussion to remove the marker.",
+            ],
+        );
+        let language = section_between(&rel, &content, "**Record language**", "Then fill the Context section once");
+        assert_has(&rel, language, &["the word `none`, `**Waits for**`,"]);
+        // Spinning cuts out in stages is about what can be written, not about what has landed.
+        assert_lacks(&rel, &content, &["once A lands", "cut C after that"]);
+        let staged = section_between(&rel, &content, "**Staged cuts — `--hold`.**", "**Archived by mistake?**");
+        assert_has(&rel, staged, &["run `conclude` with `--hold` **once**", "The **last cut is spun out with `--last`**", "a cut that has to wait"]);
     }
 }

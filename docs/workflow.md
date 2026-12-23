@@ -109,6 +109,17 @@ Talk through a decision round by round, and keep a conclusion with its sources.
 
 **How the skill states assumptions and questions**: Each assumption has three parts: the approach, the evidence, and the result if the guess is wrong. With the `plain` wording (the default), the evidence tells how the product works today, without file paths or function names. With `technical`, the evidence gives the file path. With either wording, the skill writes the exact location into the discussion record. With `plain`, it says the location in the conversation only when you ask where. When a topic adds a new part to the program, the skill still checks where the part goes and whether it only passes calls through, and it writes the answers into the record. With `plain`, the conversation gives only the result: whether a new part appears, what it does, and what goes wrong without it. To change the wording, see [How the skills talk to you](configuration.md#conversation).
 
+**A conclusion with several cuts**: Each cut becomes one change, and `propose` writes them all in one run. A cut waits only when its content cannot be written yet. The skill adds the line `**Waits for**: <what it waits for>` to the details of that cut, and lists it when it shows you the conclusion.
+
+| Situation | Does the cut wait? |
+| --- | --- |
+| The content depends on a measurement that is not made yet, on your decision after you try an earlier cut, or on the release of an outside package or service | Yes |
+| You want to see the proposals of the first cuts before the later ones are written | Yes. The line names the cuts that you want to see |
+| The work can start only after an earlier cut is done | No. The proposal is written now |
+| The cut changes a file or a requirement that an earlier cut also changes | No. The proposal is written now |
+
+When the condition is met, run `/speclink-propose --from-discussion <slug>` and name the cut. Do not conclude the discussion again to remove the line.
+
 On the board in the desktop app, click a discussion to open its detail page. The document tree on the left lists the Conclusion, Rounds, Context, and Promoted changes documents. An old discussion without sections shows one Record document.
 
 ![The detail page of a discussion, with the document tree and the conclusion](assets/screenshots/en/desktop-discussion.png)
@@ -137,6 +148,14 @@ Create a change that is ready for the work.
 - **Done**: `speclink status --change <name>` shows that the documents for the work are complete, and `validate` passes.
 - **Next**: You decide when to `apply`.
 - **If something goes wrong**: If the requirement is not clear, go back to `discuss`.
+
+**All cuts of a conclusion in one run**: When the conclusion of a discussion has several cuts, `/speclink-propose --from-discussion <slug>` writes them in one run.
+
+- **Which cuts**: When you name no cut, the skill writes every cut that does not wait, and it does not ask how many to write. When you name cuts, it writes only those. When all the cuts that are left wait, it lists what each one waits for and asks you once which of them can be written now.
+- **How**: The skill first creates the changes one by one, then it writes the documents one cut at a time, in the order of the cuts. When a cut uses a decision of a later cut, the later cut is written first.
+- **The same requirement**: When an earlier change that is not archived yet changes the same requirement, the later change starts from the new text of the earlier one. The archive replaces the whole requirement with the later text, so this keeps the earlier edit.
+- **After the writing**: The skill checks that the names and the scopes in the proposals agree. Then it reports a summary of each change, what the waiting cuts wait for, the cuts that are not written and the reason, and at the end the order of the work, one time.
+- **If the run stops early**: Run the skill again for the same discussion. A change that exists but has missing documents is completed, not created again.
 
 **What the summary reports**: The closing summary gives the change name and location, the workflow schema, the documents that it created, and the check result. It also gives four more items:
 
@@ -174,6 +193,13 @@ Do the tasks in the task list, and check each task when it is done.
   - A wrong check, or work that you rolled back: `speclink task undone --change <name> <number>`.
   - You started the change by mistake and changed nothing: `speclink in-progress remove <name>` moves it back to Proposed.
   - You do not want the change: `speclink discard <name>`. After the work starts, add `--force`.
+
+**The spec check before the work starts**: After a proposal is written, another change can go into the archive first and change the same requirement. Before the first task, the skill runs `speclink validate`. Then it compares the delta specs with each spec requirement that was updated on or after the day the change was created:
+
+- Nothing is out of date: The skill says nothing and starts the work.
+- The specs have new content that the change does not have: The skill adds it to the delta specs of the change, and tells you in one line what it added. The specs do not change.
+- The two texts contradict each other: The skill shows both and asks you which one is correct. The work does not start before you answer.
+- A requirement to change does not exist now, or a name to add exists already: The skill shows the error, and you choose to run `ingest` first or to stop.
 
 During the work, the detail page of the change is the best view. Its document tree lists the Proposal, Design, Tasks, Specs, and Plan documents. An open review or verify ticket adds a Review or Verify document. The Tasks row under Status shows the result of `speclink task done`.
 
@@ -430,13 +456,14 @@ Put all open changes in an execution order.
 
 | Outcome | When | How | Result | Next step |
 | --- | --- | --- | --- | --- |
-| New change, all documents at once | The conclusion is clear, and you want all documents now | `/speclink-propose --from-discussion <slug>` | Creates and links the change, and writes all documents for the work | After the checks pass, you decide when to `apply` |
+| New change, all documents at once | The conclusion is clear, and you want all documents now | `/speclink-propose --from-discussion <slug>` | Creates and links the change, and writes all documents for the work. When the conclusion has several cuts, each cut gets its own change, [all in one run](#propose) | After the checks pass, you decide when to `apply` |
 | New change, placeholder first | You want the change now and the full proposal later | `speclink discuss promote <slug> [--name <change-name>]` | Creates the change, fills the Why of the proposal from the conclusion (or from the topic when no conclusion exists), and marks the discussion as promoted. **Not ready for the work yet** | Run `propose` on this change to complete the documents |
 | Merge into an existing change | The conclusion corrects an active change | `speclink discuss link <slug> <change>` → `/speclink-ingest <change>` → `speclink discuss seal <slug> <change>` | `link` adds only the source link. `ingest` writes the content into the documents. `seal` marks the discussion as promoted | Go back to `apply` |
 | Do not do it | The discussion has content, but the decision is "no" | `speclink discuss archive <slug>` | Keeps the conclusion and the reasons, and creates no empty change | None |
 
 - A discussion does not have to end before you promote part of it.
-- One discussion can produce several changes. To promote in parts, keep the discussion open with `speclink discuss conclude --hold`. For the last part, add `--last` (`discuss promote`, `new change --from-discussion`, and `discuss seal` accept it).
+- One discussion can produce several changes. When the conclusion has several cuts, keep the discussion open with `speclink discuss conclude --hold`. For the last cut, add `--last` (`discuss promote`, `new change --from-discussion`, and `discuss seal` accept it).
+- The last cut is the one after which no cut is left to promote. Its number does not matter. While a [cut that waits](#discuss) is left, do not add `--last`, and the discussion stays open. When the condition is met, name that cut and run `propose` again.
 - When the discussion has a conclusion and no `hold`, and its last linked change goes into the archive, the discussion goes into the archive too.
 - If a discussion went into the archive by mistake, run `speclink discuss restore <slug>`. The discussion becomes a live record again. When one slug has several archived records, the verb takes the newest one. The content of the record does not change.
 - If a cut that you spun out under other names (a change got another name, or one cut became several changes) is still in the list of cuts that are not spun out, run `speclink discuss set-cut <slug> "<cut>" <change>...` with the names that you really used. Do the same for an older discussion. Do not conclude the discussion again to change a name: a new conclusion gives the flag for a refresh to every change in progress that the discussion spun out.

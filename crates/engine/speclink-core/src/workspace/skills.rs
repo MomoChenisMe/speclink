@@ -255,6 +255,11 @@ const COMMIT_BODY: &str = "the body that the convention asks for, if any, then t
 /// `{{ARTIFACT_WRITE_BACK}}` on a line of its own, so the copies cannot drift apart.
 const ARTIFACT_WRITE_BACK: &str = include_str!("../../assets/skills/artifact-write-back.md");
 
+/// The step of propose that writes every cut of a conclusion in one run. A source of its
+/// own keeps `propose.md` under the line limit; injected via `{{PROPOSE_CUTS}}` on a line
+/// of its own, between the step that creates a change and the step that writes a proposal.
+const PROPOSE_CUTS: &str = include_str!("../../assets/skills/propose-cuts.md");
+
 /// The conversation-language paragraph every rendered product skill opens with
 /// (spec skill-authoring「技能共用的對話語言段落」). Inserted by the renderer rather
 /// than embedded in each body, so `instructions --skill` keeps printing the raw body.
@@ -396,23 +401,24 @@ impl Substitutions<'_> {
         } else {
             body
         };
-        with_fragment(
+        let body = with_fragment(
             &body,
             "{{ARTIFACT_WRITE_BACK}}",
             "artifact-write-back.md",
             ARTIFACT_WRITE_BACK,
             self.location,
-        )
-        .replace("{{SPEC_DIR}}", &self.spec_dir_slash)
-        .replace("{{PLAN_DIR}}", self.plan_dir)
-        .replace("{{TOOL}}", self.tool_name)
-        .replace("{{NEXT_STEPS_LEAD}}", NEXT_STEPS_LEAD)
-        .replace("{{SUMMARY_NOT_DOING}}", SUMMARY_NOT_DOING)
-        .replace("{{SUMMARY_OPEN_QUESTIONS}}", SUMMARY_OPEN_QUESTIONS)
-        .replace("{{SUMMARY_EITHER_WORDING}}", SUMMARY_EITHER_WORDING)
-        .replace("{{COMMIT_SUBJECT}}", COMMIT_SUBJECT)
-        .replace("{{COMMIT_BODY}}", COMMIT_BODY)
-        .replace("/speclink:", self.slash_replacement)
+        );
+        with_fragment(&body, "{{PROPOSE_CUTS}}", "propose-cuts.md", PROPOSE_CUTS, self.location)
+            .replace("{{SPEC_DIR}}", &self.spec_dir_slash)
+            .replace("{{PLAN_DIR}}", self.plan_dir)
+            .replace("{{TOOL}}", self.tool_name)
+            .replace("{{NEXT_STEPS_LEAD}}", NEXT_STEPS_LEAD)
+            .replace("{{SUMMARY_NOT_DOING}}", SUMMARY_NOT_DOING)
+            .replace("{{SUMMARY_OPEN_QUESTIONS}}", SUMMARY_OPEN_QUESTIONS)
+            .replace("{{SUMMARY_EITHER_WORDING}}", SUMMARY_EITHER_WORDING)
+            .replace("{{COMMIT_SUBJECT}}", COMMIT_SUBJECT)
+            .replace("{{COMMIT_BODY}}", COMMIT_BODY)
+            .replace("/speclink:", self.slash_replacement)
     }
 }
 

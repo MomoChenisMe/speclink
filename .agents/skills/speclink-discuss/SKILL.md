@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.70.0"
+  version: "v1.71.0"
   generatedBy: "Speclink"
 ---
 
@@ -301,7 +301,7 @@ speclink discuss new "<topic>" --slug <english-kebab-slug>
 
 Always pass `--slug` with the English kebab-case slug you derived — the slug names the record file; the topic stays in the user's language verbatim. Without `--slug` the filename falls back to deriving from the topic, so non-English topics produce non-English filenames.
 
-**Record language**: run `speclink workflow-config show --json` and write the record's prose — the Context, every round and the conclusion — in the language of its `locale` field (`tw` Traditional Chinese, `ja` Japanese, `en` or null English; English when the command fails). The topic is the exception: it keeps the user's words, as above. These stay in English: the field labels (`**Focus**:`, `**Position**:`, `**Ruled out**:`, `**Open**:` and the conclusion's labels), the fixed markers (`Prior discussions:`, `Source doc:`, the word `none`, the ``**cut N `change-name`**:`` heads, the **Capture to** values), the slug, command lines and code. When you resume an existing record, keep the language it is written in.
+**Record language**: run `speclink workflow-config show --json` and write the record's prose — the Context, every round and the conclusion — in the language of its `locale` field (`tw` Traditional Chinese, `ja` Japanese, `en` or null English; English when the command fails). The topic is the exception: it keeps the user's words, as above. These stay in English: the field labels (`**Focus**:`, `**Position**:`, `**Ruled out**:`, `**Open**:` and the conclusion's labels), the fixed markers (`Prior discussions:`, `Source doc:`, the word `none`, `**Waits for**`, the ``**cut N `change-name`**:`` heads, the **Capture to** values), the slug, command lines and code. When you resume an existing record, keep the language it is written in.
 
 Then fill the Context section once — the framing a future reader (or `propose`) needs before the rounds make sense:
 
@@ -412,12 +412,20 @@ Write the conclusion into the record with `speclink discuss conclude`; it flips 
 
 **Conclusion bullets over prose.** When the Conclusion's Decision, Rejected alternatives or Deferred exceeds one sentence it SHALL be bulleted — `- ` points one per line: the Decision opens with a one-sentence verdict and bullets the rest, while Rejected alternatives and Deferred keep the `**Field**:` header bare and carry one `- ` line per item. Rationale / Capture to / Next stay a single paragraph. The Decision keeps every settled detail — never trim it to shorten the record — and none of its points refers back to a round ("see Round 3"); when the conclusion plans several cuts to spin out, the Decision carries one bullet per cut, headed ``**cut N `change-name`**: one-sentence scope``, with that cut's details as indented sub-points, one item each. When one cut is to spin out as several changes, its bold carries every change name, each in its own backticks (``**cut N `change-a` `change-b`**``) — `speclink plan` and the board count a cut as spun out by whether the names inside its bold are in `promoted_to`. A Rejected alternatives line reads `option — why it lost`; a Deferred line reads `question — why not now`, or the field holds the single word `none`. The rule binds new conclusions only; existing records are not rewritten.
 
+**A cut that has to wait.** `$speclink-propose` writes every cut without the marker in one run. Mark a cut only when its content cannot be written yet, with an indented sub-point in that cut's details: `- **Waits for**: <what it waits for>`. `Waits for` stays in English; what follows it is in the language of the record.
+
+- Mark it when its content depends on the result of a measurement that is not made yet, on what the user decides after trying an earlier cut, or on the release of an outside package or service. Mark it too when the user asked to see the proposals of the first cuts before the later ones are written: name the cuts the user has to see.
+- Do not mark it when it can only start after an earlier cut is finished, when it changes a file that an earlier cut also changes, or when it changes a requirement that an earlier cut also changes. Write that as an ordinary detail of the cut.
+
+When you present the conclusion, list the cuts that wait and what each waits for; no cut waits → do not mention waiting. Once the condition is met, the user runs `$speclink-propose --from-discussion <slug>` and names that cut. Do not re-conclude the discussion to remove the marker.
+
 ```bash
 speclink discuss conclude <slug> --stdin <<'CONCLUSION_EOF'
 **Decision**: ... (a one-sentence verdict; beyond one sentence, bullet it)
 - ... (one settled point per line — keep every detail, never trim)
 - **cut N `change-name`**: ... (one bullet per cut when several changes spin out)
   - ... (that cut's details, one item each)
+  - **Waits for**: ... (only for a cut whose content cannot be written yet — what it waits for)
 **Rationale**: ... (the key trade-off that drove it — a single paragraph)
 **Rejected alternatives**:
 - ... — ... (option — why it lost, one per line)
@@ -467,7 +475,7 @@ In a multi-requirement discussion, one item can be filed the moment it is settle
 
 Never require a conclusion before a mid-discussion promote, and never conclude the whole discussion early just to free one item.
 
-**Staged cuts — `--hold`.** When the conclusion plans further changes to spin out from this same record later (cut A now, cut B once A lands, cut C after that), run `conclude` with `--hold` **once** — an ordinary spin-out never clears the flag, so the single call covers the whole series. The record stays live past its conclusion and past every middle cut's archive. The **last cut is spun out with `--last`** (`$speclink-propose --from-discussion <slug>` decides this from the conclusion's cut list and the record's `promoted_to`; on the raw verbs it is `speclink discuss promote <slug> --last`, `speclink new change <name> --from-discussion <slug> --last`, or `speclink discuss seal <slug> <change> --last`): that spin-out drops the flag in the same write, and when the last spun-out change is archived the record is co-archived automatically — there is nothing to close by hand. Besides `--last`, only a `conclude` without `--hold` or a manual `speclink discuss archive <slug>` releases the flag. Forgot `--last`? The record simply stays live (the board labels it "promoted · on hold"); run `speclink discuss archive <slug>` once to close the series. A cut spun out under names other than the ones in its bold (renamed at propose time, or split into several changes) stays listed as not spun out: run `speclink discuss set-cut <slug> "<cut>" <change>...` to write the names it was really spun out under — an older record is fixed the same way. Do not re-conclude to change a cut's names: a re-conclusion flags every in-flight change this record spun out for re-ingest. Without `--hold` the record is archived along with the last of its changes, and any later cut needs a new discussion.
+**Staged cuts — `--hold`.** When the conclusion plans further changes to spin out from this same record — several cuts, or a cut that has to wait (Step 8) — run `conclude` with `--hold` **once** — an ordinary spin-out never clears the flag, so the single call covers the whole series. The record stays live past its conclusion and past every middle cut's archive. The **last cut is spun out with `--last`** (`$speclink-propose --from-discussion <slug>` decides this from the conclusion's cut list and the record's `promoted_to`; on the raw verbs it is `speclink discuss promote <slug> --last`, `speclink new change <name> --from-discussion <slug> --last`, or `speclink discuss seal <slug> <change> --last`): that spin-out drops the flag in the same write, and when the last spun-out change is archived the record is co-archived automatically — there is nothing to close by hand. Besides `--last`, only a `conclude` without `--hold` or a manual `speclink discuss archive <slug>` releases the flag. Forgot `--last`? The record simply stays live (the board labels it "promoted · on hold"); run `speclink discuss archive <slug>` once to close the series. A cut spun out under names other than the ones in its bold (renamed at propose time, or split into several changes) stays listed as not spun out: run `speclink discuss set-cut <slug> "<cut>" <change>...` to write the names it was really spun out under — an older record is fixed the same way. Do not re-conclude to change a cut's names: a re-conclusion flags every in-flight change this record spun out for re-ingest. Without `--hold` the record is archived along with the last of its changes, and any later cut needs a new discussion.
 
 **Archived by mistake?** (For example, `--last` went on a cut that was not the last one, and the record was co-archived with it.) Run `speclink discuss restore <slug>`: the record is live again with its content unchanged, and every verb works on it. The engine's error for spinning out from an archived record names the same verb. Then do the step that was blocked — spin out the next cut, or continue the discussion.
 

@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.70.0"
+  version: "v1.71.0"
   generatedBy: "Speclink"
 ---
 
@@ -328,6 +328,25 @@ Judge on the entry step 2 kept, not on a fresh one.
 The trigger is guidance only — it does not block apply from proceeding when the user chooses to continue. Hard-blocking on dormancy would punish legitimate "I came back after a long weekend" cases.
 
 (Threshold reasoning: AI-assisted work is daily-cadence. More than 5 days since creation and more than 3 days with no change to the change's documents point to genuine stagnation, not normal pacing. `modifiedAt` is when the documents last changed, not a commit time — read the verdict as a hint.)
+
+3e. **Check the delta specs against the canonical specs**
+
+A change that was archived after this one was written can have changed the same requirements. This change replaces the whole text of a requirement when it is archived, so what its deltas lack would be lost.
+
+1. Run `speclink validate "<name>"`.
+2. It passes → take each requirement under `## MODIFIED Requirements` in the deltas (`speclink artifact cat specs/<capability> --change "<name>"`) and find it in the canonical spec (`speclink show <capability> --item-type spec`). The `updated` date in its `@trace` note is on or after the `created` that step 2 kept, or the requirement has no such note → compare the canonical text with the delta.
+
+| What you find | What to do |
+| --- | --- |
+| The change has no delta specs (its entry in `speclink list --json` has no `deltaCapabilities`) | skip this step and say nothing |
+| It passes, and the deltas miss nothing | continue and say nothing |
+| `validate` reports that a MODIFIED requirement drops a scenario of the canonical spec | copy the scenario into the delta word for word, then report in one line which ones you added |
+| The canonical text has something that the delta lacks and that does not contradict this change | add it to the delta, then report in one line which requirements you completed |
+| The canonical text contradicts this change | show both wordings and ask the user which one holds. Start no task before the answer |
+| `validate` reports that the target of a modification, removal or rename does not exist, or that a name to add already exists | show the error word for word, then ask: update the change first with `$speclink-ingest <change-name>`, or stop |
+| `validate` still fails after you added text | show the error word for word and stop. Start no task |
+
+Add text with a write-back (see **Write-back** above the steps). Change only the delta, never the canonical spec, and do not rename a requirement on your own. Text that this change takes out on purpose — its `BEFORE` note, a `REMOVED-SCENARIO` line or the design says so — is not missing. `validate` reports any other error → treat it like a target that does not exist.
 
 4. **Read context files**
 

@@ -6,7 +6,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.70.0"
+  version: "v1.71.0"
   generatedBy: "Speclink"
 ---
 
@@ -151,6 +151,25 @@ Judge on the entry step 2 kept, not on a fresh one.
 The trigger is guidance only — it does not block apply from proceeding when the user chooses to continue. Hard-blocking on dormancy would punish legitimate "I came back after a long weekend" cases.
 
 (Threshold reasoning: AI-assisted work is daily-cadence. More than 5 days since creation and more than 3 days with no change to the change's documents point to genuine stagnation, not normal pacing. `modifiedAt` is when the documents last changed, not a commit time — read the verdict as a hint.)
+
+3e. **Check the delta specs against the canonical specs**
+
+A change that was archived after this one was written can have changed the same requirements. This change replaces the whole text of a requirement when it is archived, so what its deltas lack would be lost.
+
+1. Run `speclink validate "<name>"`.
+2. It passes → take each requirement under `## MODIFIED Requirements` in the deltas (`speclink artifact cat specs/<capability> --change "<name>"`) and find it in the canonical spec (`speclink show <capability> --item-type spec`). The `updated` date in its `@trace` note is on or after the `created` that step 2 kept, or the requirement has no such note → compare the canonical text with the delta.
+
+| What you find | What to do |
+| --- | --- |
+| The change has no delta specs (its entry in `speclink list --json` has no `deltaCapabilities`) | skip this step and say nothing |
+| It passes, and the deltas miss nothing | continue and say nothing |
+| `validate` reports that a MODIFIED requirement drops a scenario of the canonical spec | copy the scenario into the delta word for word, then report in one line which ones you added |
+| The canonical text has something that the delta lacks and that does not contradict this change | add it to the delta, then report in one line which requirements you completed |
+| The canonical text contradicts this change | show both wordings and ask the user which one holds. Start no task before the answer |
+| `validate` reports that the target of a modification, removal or rename does not exist, or that a name to add already exists | show the error word for word, then ask: update the change first with `speclink-ingest <change-name>`, or stop |
+| `validate` still fails after you added text | show the error word for word and stop. Start no task |
+
+Add text with a write-back (see **Write-back** above the steps). Change only the delta, never the canonical spec, and do not rename a requirement on your own. Text that this change takes out on purpose — its `BEFORE` note, a `REMOVED-SCENARIO` line or the design says so — is not missing. `validate` reports any other error → treat it like a target that does not exist.
 
 4. **Read context files**
 
@@ -371,7 +390,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.70.0"
+  version: "v1.71.0"
   generatedBy: "Speclink"
 ---
 
@@ -762,7 +781,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.70.0"
+  version: "v1.71.0"
   generatedBy: "Speclink"
 ---
 
@@ -1019,7 +1038,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.70.0"
+  version: "v1.71.0"
   generatedBy: "Speclink"
 ---
 
@@ -1159,7 +1178,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.70.0"
+  version: "v1.71.0"
   generatedBy: "Speclink"
 ---
 
@@ -1518,7 +1537,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.70.0"
+  version: "v1.71.0"
   generatedBy: "Speclink"
 ---
 
@@ -1772,7 +1791,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.70.0"
+  version: "v1.71.0"
   generatedBy: "Speclink"
 ---
 
@@ -2074,7 +2093,7 @@ speclink discuss new "<topic>" --slug <english-kebab-slug>
 
 Always pass `--slug` with the English kebab-case slug you derived — the slug names the record file; the topic stays in the user's language verbatim. Without `--slug` the filename falls back to deriving from the topic, so non-English topics produce non-English filenames.
 
-**Record language**: run `speclink workflow-config show --json` and write the record's prose — the Context, every round and the conclusion — in the language of its `locale` field (`tw` Traditional Chinese, `ja` Japanese, `en` or null English; English when the command fails). The topic is the exception: it keeps the user's words, as above. These stay in English: the field labels (`**Focus**:`, `**Position**:`, `**Ruled out**:`, `**Open**:` and the conclusion's labels), the fixed markers (`Prior discussions:`, `Source doc:`, the word `none`, the ``**cut N `change-name`**:`` heads, the **Capture to** values), the slug, command lines and code. When you resume an existing record, keep the language it is written in.
+**Record language**: run `speclink workflow-config show --json` and write the record's prose — the Context, every round and the conclusion — in the language of its `locale` field (`tw` Traditional Chinese, `ja` Japanese, `en` or null English; English when the command fails). The topic is the exception: it keeps the user's words, as above. These stay in English: the field labels (`**Focus**:`, `**Position**:`, `**Ruled out**:`, `**Open**:` and the conclusion's labels), the fixed markers (`Prior discussions:`, `Source doc:`, the word `none`, `**Waits for**`, the ``**cut N `change-name`**:`` heads, the **Capture to** values), the slug, command lines and code. When you resume an existing record, keep the language it is written in.
 
 Then fill the Context section once — the framing a future reader (or `propose`) needs before the rounds make sense:
 
@@ -2185,12 +2204,20 @@ Write the conclusion into the record with `speclink discuss conclude`; it flips 
 
 **Conclusion bullets over prose.** When the Conclusion's Decision, Rejected alternatives or Deferred exceeds one sentence it SHALL be bulleted — `- ` points one per line: the Decision opens with a one-sentence verdict and bullets the rest, while Rejected alternatives and Deferred keep the `**Field**:` header bare and carry one `- ` line per item. Rationale / Capture to / Next stay a single paragraph. The Decision keeps every settled detail — never trim it to shorten the record — and none of its points refers back to a round ("see Round 3"); when the conclusion plans several cuts to spin out, the Decision carries one bullet per cut, headed ``**cut N `change-name`**: one-sentence scope``, with that cut's details as indented sub-points, one item each. When one cut is to spin out as several changes, its bold carries every change name, each in its own backticks (``**cut N `change-a` `change-b`**``) — `speclink plan` and the board count a cut as spun out by whether the names inside its bold are in `promoted_to`. A Rejected alternatives line reads `option — why it lost`; a Deferred line reads `question — why not now`, or the field holds the single word `none`. The rule binds new conclusions only; existing records are not rewritten.
 
+**A cut that has to wait.** `speclink-propose` writes every cut without the marker in one run. Mark a cut only when its content cannot be written yet, with an indented sub-point in that cut's details: `- **Waits for**: <what it waits for>`. `Waits for` stays in English; what follows it is in the language of the record.
+
+- Mark it when its content depends on the result of a measurement that is not made yet, on what the user decides after trying an earlier cut, or on the release of an outside package or service. Mark it too when the user asked to see the proposals of the first cuts before the later ones are written: name the cuts the user has to see.
+- Do not mark it when it can only start after an earlier cut is finished, when it changes a file that an earlier cut also changes, or when it changes a requirement that an earlier cut also changes. Write that as an ordinary detail of the cut.
+
+When you present the conclusion, list the cuts that wait and what each waits for; no cut waits → do not mention waiting. Once the condition is met, the user runs `speclink-propose --from-discussion <slug>` and names that cut. Do not re-conclude the discussion to remove the marker.
+
 ```bash
 speclink discuss conclude <slug> --stdin <<'CONCLUSION_EOF'
 **Decision**: ... (a one-sentence verdict; beyond one sentence, bullet it)
 - ... (one settled point per line — keep every detail, never trim)
 - **cut N `change-name`**: ... (one bullet per cut when several changes spin out)
   - ... (that cut's details, one item each)
+  - **Waits for**: ... (only for a cut whose content cannot be written yet — what it waits for)
 **Rationale**: ... (the key trade-off that drove it — a single paragraph)
 **Rejected alternatives**:
 - ... — ... (option — why it lost, one per line)
@@ -2240,7 +2267,7 @@ In a multi-requirement discussion, one item can be filed the moment it is settle
 
 Never require a conclusion before a mid-discussion promote, and never conclude the whole discussion early just to free one item.
 
-**Staged cuts — `--hold`.** When the conclusion plans further changes to spin out from this same record later (cut A now, cut B once A lands, cut C after that), run `conclude` with `--hold` **once** — an ordinary spin-out never clears the flag, so the single call covers the whole series. The record stays live past its conclusion and past every middle cut's archive. The **last cut is spun out with `--last`** (`speclink-propose --from-discussion <slug>` decides this from the conclusion's cut list and the record's `promoted_to`; on the raw verbs it is `speclink discuss promote <slug> --last`, `speclink new change <name> --from-discussion <slug> --last`, or `speclink discuss seal <slug> <change> --last`): that spin-out drops the flag in the same write, and when the last spun-out change is archived the record is co-archived automatically — there is nothing to close by hand. Besides `--last`, only a `conclude` without `--hold` or a manual `speclink discuss archive <slug>` releases the flag. Forgot `--last`? The record simply stays live (the board labels it "promoted · on hold"); run `speclink discuss archive <slug>` once to close the series. A cut spun out under names other than the ones in its bold (renamed at propose time, or split into several changes) stays listed as not spun out: run `speclink discuss set-cut <slug> "<cut>" <change>...` to write the names it was really spun out under — an older record is fixed the same way. Do not re-conclude to change a cut's names: a re-conclusion flags every in-flight change this record spun out for re-ingest. Without `--hold` the record is archived along with the last of its changes, and any later cut needs a new discussion.
+**Staged cuts — `--hold`.** When the conclusion plans further changes to spin out from this same record — several cuts, or a cut that has to wait (Step 8) — run `conclude` with `--hold` **once** — an ordinary spin-out never clears the flag, so the single call covers the whole series. The record stays live past its conclusion and past every middle cut's archive. The **last cut is spun out with `--last`** (`speclink-propose --from-discussion <slug>` decides this from the conclusion's cut list and the record's `promoted_to`; on the raw verbs it is `speclink discuss promote <slug> --last`, `speclink new change <name> --from-discussion <slug> --last`, or `speclink discuss seal <slug> <change> --last`): that spin-out drops the flag in the same write, and when the last spun-out change is archived the record is co-archived automatically — there is nothing to close by hand. Besides `--last`, only a `conclude` without `--hold` or a manual `speclink discuss archive <slug>` releases the flag. Forgot `--last`? The record simply stays live (the board labels it "promoted · on hold"); run `speclink discuss archive <slug>` once to close the series. A cut spun out under names other than the ones in its bold (renamed at propose time, or split into several changes) stays listed as not spun out: run `speclink discuss set-cut <slug> "<cut>" <change>...` to write the names it was really spun out under — an older record is fixed the same way. Do not re-conclude to change a cut's names: a re-conclusion flags every in-flight change this record spun out for re-ingest. Without `--hold` the record is archived along with the last of its changes, and any later cut needs a new discussion.
 
 **Archived by mistake?** (For example, `--last` went on a cut that was not the last one, and the record was co-archived with it.) Run `speclink discuss restore <slug>`: the record is live again with its content unchanged, and every verb works on it. The engine's error for spinning out from an archived record names the same verb. Then do the step that was blocked — spin out the next cut, or continue the discussion.
 
@@ -2276,7 +2303,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.70.0"
+  version: "v1.71.0"
   generatedBy: "Speclink"
 ---
 
@@ -2418,7 +2445,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.70.0"
+  version: "v1.71.0"
   generatedBy: "Speclink"
 ---
 
@@ -2625,7 +2652,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.70.0"
+  version: "v1.71.0"
   generatedBy: "Speclink"
 ---
 
@@ -2980,7 +3007,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.70.0"
+  version: "v1.71.0"
   generatedBy: "Speclink"
 ---
 
@@ -3092,7 +3119,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.70.0"
+  version: "v1.71.0"
   generatedBy: "Speclink"
 ---
 
@@ -3315,7 +3342,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.70.0"
+  version: "v1.71.0"
   generatedBy: "Speclink"
 ---
 
@@ -3380,9 +3407,10 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
      ```bash
      speclink discuss show <slug> --json
      ```
-   - If a candidate discussion exists, use the **AskUserQuestion tool** to confirm using it (Option 1: this discussion, Option 2: another source). When confirmed, extract from the record — the `content` field of the `speclink discuss show <slug> --json` output:
+   - The user passed `--from-discussion <slug>` → use that discussion without asking. You found the discussion yourself → use the **AskUserQuestion tool** to confirm using it (Option 1: this discussion, Option 2: another source). Then extract from the record — the `content` field of the `speclink discuss show <slug> --json` output:
      - `## Conclusion` → **Decision** becomes the requirement description; **Rationale** becomes the proposal Why; **Capture to** routing guides which artifacts to emphasize.
      - The `## Context` section and the accumulated `### Round N` entries → context for What Changes, Capabilities, and Impact (the rounds' **Ruled out** lines name the alternatives already eliminated — don't re-propose them).
+   - The conclusion plans cuts → read step 5b before you create a change: it decides which cuts this run writes, and it creates all their changes before the first proposal.
    - **Follow the `Source doc:` line.** If the discussion's `## Context` carries a line `Source doc: <path>`, read that original document as well — the record stores only the decision diff, so the underlying plan lives in that file. Synthesize the two with **overlay semantics**: the document is the base layer, the discussion is the winning layer.
      - **Decided in the discussion** → the discussion wins. It is newer and it was stress-tested against the codebase.
      - **Untouched by the discussion** → the document's content carries over into the proposal as-is.
@@ -3477,15 +3505,16 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
    Do not re-conclude the discussion to change a cut's names: a re-conclusion flags every in-flight change this record spun out for re-ingest. A cut that was spun out earlier under other names is fixed the same way — run `speclink discuss set-cut` with the names it was really spun out under. The conclusion plans no cuts → skip this match.
 
-   **Is this the last cut the conclusion planned? Then add `--last`.** A discussion whose conclusion stages several cuts (cut A now, cut B once A lands, …) was concluded with `--hold`, and the engine has no way to tell the final cut from a middle one — you do. Before running the command, read the record's `## Conclusion` **Decision** for the list of planned cuts (刀一／刀二／…, cut A／cut B, or any similar enumeration) and the frontmatter's `promoted_to` for the cuts already spun out — both are in the `content` field of `speclink discuss show <slug> --json` — then decide:
+   **Is this the last cut the conclusion planned? Then add `--last`.** A discussion whose conclusion plans several cuts was concluded with `--hold`, and the engine has no way to tell the last cut from another one — you do. The last cut is the one that leaves no planned cut to spin out once its change exists; its number does not matter. Before running the command, read the record's `## Conclusion` **Decision** for the list of planned cuts (刀一／刀二／…, cut A／cut B, or any similar enumeration) and the frontmatter's `promoted_to` for the cuts already spun out — both are in the `content` field of `speclink discuss show <slug> --json` — then decide:
 
-   - The change you are creating is the **final cut the conclusion planned** → pass `--last`:
+   - No planned cut is left after this change → pass `--last`:
 
      ```bash
      speclink new change "<name>" --schema <chosen> --agent xyz-harness --from-discussion <slug> --last
      ```
 
-   - You are **splitting one planned cut into several changes** at propose time → only the last piece of the split gets `--last`; every earlier piece is spun out without it.
+   - A planned cut is left, one marked `**Waits for**` included → do not pass it. The run that writes the last of them passes it.
+   - You are **splitting one planned cut into several changes** at propose time → only the last piece of the split gets `--last`, and only when no other cut is left; every earlier piece is spun out without it.
    - The conclusion planned **no staged cuts** (a single change) → do not pass it. (The record carries no hold, so the flag would be a harmless no-op — but "not passed" is the rule.)
 
    What `--last` does: the engine drops the record's `hold: true` line in the same write that accumulates `promoted_to`, so when the last spun-out change is archived, the discussion is co-archived automatically — nobody has to remember to close the series. Passing it on a cut that was **not** the last is the one mistake to avoid: the record would be co-archived when the last in-flight change is archived, and spinning out the next cut then needs the record moved back out of the archive.
@@ -3493,6 +3522,62 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    Run `speclink discuss restore <slug>` to move it back: the record is live again with its content unchanged (the engine's error message names the same verb).
 
    Forgetting it is cheap: the record stays live, the board shows it as "promoted · on hold", and one `speclink discuss archive <slug>` closes the series by hand.
+
+5b. **Several cuts: write them all in this run**
+
+The conclusion plans no cuts, there is no discussion, or the user wants a change that belongs to no cut → create one change and go on with step 6. Of this step, only **A requirement that a prerequisite also changes** applies then.
+
+The conclusion plans cuts → this step decides which of them this run writes and in which order. Steps 2 to 4 run for each cut before its change is created, steps 6 to 11 for each change after all of them exist, and step 12 once at the end. The change names are the names in each cut's bold.
+
+**Choose the cuts.** The record's `content` holds both lists: the cuts in the **Decision**, and `promoted_to` with the changes already spun out. A cut waits when its details have a `**Waits for**` line.
+
+| The user named | Cuts not spun out | This run writes |
+| --- | --- | --- |
+| no cut | at least one has no `**Waits for**` line | every cut without the line |
+| no cut | each of them has the line | none yet: list what each cut waits for and ask once which of them can be written now. The user picks none → end the workflow without creating a change |
+| one or more cuts | any | only the named cuts. A named cut that has the line counts as one whose condition is met |
+
+- Do not ask how many cuts to write.
+- A cut without the line is written now; do not decide on your own that it has to wait. The order in which the changes start, a file that two cuts both change and a requirement that two cuts both change are no reason to stop: a prerequisite delays the implementation, not the documents.
+- The changes of a cut are already in `promoted_to` → run `speclink status --change "<name>" --json` for each one that is not archived. Every artifact in `applyRequires` is `done` → skip the cut. One is not → write the missing artifacts in this run, without running `speclink new change` for it again.
+- No cut is left to write → say so and end the workflow.
+- While you write a cut, a fact it needs is missing and neither the code nor the user can give it → stop that cut only, report what is missing, and write the others.
+
+**Create every change first, one at a time.** Do it in the main conversation, in cut order and before you write any document:
+
+1. Create each change with the command of step 5. Start a `speclink new change` only after the one before it has ended: never run two at the same time. When they run at the same time, the record's `promoted_to` keeps only one of the changes, and the others stay listed as not spun out.
+2. When all of them exist, record the prerequisites that the conclusion names: `speclink change depends <change-name> --on <prerequisite>`, one call per prerequisite.
+
+A creation fails → report its error word for word, skip that cut and every cut that depends on it, create the rest, and pass `--last` to none of them.
+
+**Write the documents.** Write the cuts yourself in the main conversation, one after the other, in cut order: steps 6 to 11 for one cut, then for the next. A cut that needs a later one goes after it: the later one is its prerequisite, or a design decision that it has to use, for example the name of a new command or a data format, is made there. Start a cut only when the documents of its prerequisites are written and pass `speclink validate`.
+
+**A requirement that a prerequisite also changes.** This holds for every change, also when the conclusion plans no cuts. A requirement this change needs to modify can be one that a prerequisite change, not archived yet, changes too. Read the prerequisite's delta with `speclink artifact cat specs/<capability> --change "<prerequisite>"` — from its `worktree.path` when its entry in `speclink list --json` has one — and write yours by what the prerequisite does to the requirement:
+
+| The prerequisite's operation | How to write it |
+| --- | --- |
+| MODIFIED | copy the whole requirement block from the prerequisite's delta and change that; the `BEFORE` note describes the prerequisite's version |
+| ADDED | leave that requirement alone and write this behavior as an ADDED requirement with another name |
+| ADDED, and this behavior cannot stand as a requirement of its own | stop this cut and report that it waits until the prerequisite is archived |
+
+At archive, the later change replaces the whole requirement with its own text. A text built on the canonical spec would drop what the prerequisite changed, and `speclink validate` does not report it.
+
+**Check the cuts against each other.** When every cut is written, read the documents of each change back with `speclink artifact cat` and check:
+
+- The same command, field, file or concept has the same name in every proposal.
+- No work is claimed by two changes, and none is left out because each of them points to the other.
+- No entry of `requirementOverlap` in `speclink plan --json` has `conflict` true.
+
+Fix what does not match yourself, with a write-back, and run `speclink validate` again for each change you fixed. The validation of a cut still fails after your fix → keep the changes that are written, do not write the cuts that depend on it, and go on to the closing.
+
+**Close once.** When every cut is written, present in this order:
+
+1. The summary of step 12, once for each change of this run.
+2. **Waiting cuts**: the number, the change name and what it waits for, for each cut that has the line and is not spun out. Once the condition is met, the user continues with `speclink-propose --from-discussion <slug>` and names that cut. The line names nothing → the cut waits all the same: say that the conclusion does not say what it waits for.
+3. **Cuts not written**: each other cut that is not spun out or not finished, and why — the user did not name it, its creation or its validation failed, a fact is missing, or it depends on such a cut.
+4. The landscape check: judge the prerequisites once for each change of this run, then present the order once.
+
+Leave a list out when it is empty.
 
 6. **Write the proposal**
 
@@ -3682,6 +3767,8 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
      If the command fails with a validation error, fix the content and retry.
 
+     A prerequisite change that is not archived also changes a requirement of this delta → write it as step 5b says under **A requirement that a prerequisite also changes**.
+
      Every later fix in this workflow — the self-review (step 9), the analyze loop (step 10), a failed validation (step 11) — changes an artifact through a write-back (see **Write-back** above the steps).
 
      **The `--new` flag declares a new capability.** A capability the canonical specs do not carry yet is refused by default, and the error lists up to three similar existing names with their Purpose lines. Always run the command without `--new` first; only when it refuses AND you have confirmed the suggestion list holds no synonym of your capability, re-run the same command with `--new` appended to declare it as genuinely new. If a suggested name IS the same capability, reuse that exact name instead of declaring a new one.
@@ -3756,7 +3843,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
 12. **End the workflow**
 
-    Show summary:
+    Show the summary below. This run wrote cuts of a conclusion → close as step 5b says, with one summary for each change.
     - Change name and location
     - The chosen schema — show `no-spec-change` as 「不改規格（no-spec-change）」
     - List of artifacts created
@@ -3818,6 +3905,7 @@ Check these before you present the Next steps:
 - [ ] Every manual task carries `[M]` right after the checkbox, before the task number (step 8).
 - [ ] The change was created with the schema step 4 chose, and a case the rules could not decide was asked, not guessed (step 4).
 - [ ] `speclink validate` passed (step 11).
+- [ ] The conclusion plans cuts → every cut this run had to write is written, and the closing names the ones that wait (step 5b).
 - [ ] The landscape check ran when two or more changes are active, and each prerequisite it found was recorded with `speclink change depends`.
 
 ## Next steps
@@ -3836,7 +3924,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.70.0"
+  version: "v1.71.0"
   generatedBy: "Speclink"
 ---
 
@@ -3982,7 +4070,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.70.0"
+  version: "v1.71.0"
   generatedBy: "Speclink"
 ---
 
@@ -4291,7 +4379,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.70.0"
+  version: "v1.71.0"
   generatedBy: "Speclink"
 ---
 
@@ -4394,7 +4482,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.70.0"
+  version: "v1.71.0"
   generatedBy: "Speclink"
 ---
 

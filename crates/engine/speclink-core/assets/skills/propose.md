@@ -41,9 +41,10 @@ If no argument is provided, the workflow extracts requirements from conversation
      ```bash
      speclink discuss show <slug> --json
      ```
-   - If a candidate discussion exists, use the **AskUserQuestion tool** to confirm using it (Option 1: this discussion, Option 2: another source). When confirmed, extract from the record — the `content` field of the `speclink discuss show <slug> --json` output:
+   - The user passed `--from-discussion <slug>` → use that discussion without asking. You found the discussion yourself → use the **AskUserQuestion tool** to confirm using it (Option 1: this discussion, Option 2: another source). Then extract from the record — the `content` field of the `speclink discuss show <slug> --json` output:
      - `## Conclusion` → **Decision** becomes the requirement description; **Rationale** becomes the proposal Why; **Capture to** routing guides which artifacts to emphasize.
      - The `## Context` section and the accumulated `### Round N` entries → context for What Changes, Capabilities, and Impact (the rounds' **Ruled out** lines name the alternatives already eliminated — don't re-propose them).
+   - The conclusion plans cuts → read step 5b before you create a change: it decides which cuts this run writes, and it creates all their changes before the first proposal.
    - **Follow the `Source doc:` line.** If the discussion's `## Context` carries a line `Source doc: <path>`, read that original document as well — the record stores only the decision diff, so the underlying plan lives in that file. Synthesize the two with **overlay semantics**: the document is the base layer, the discussion is the winning layer.
      - **Decided in the discussion** → the discussion wins. It is newer and it was stress-tested against the codebase.
      - **Untouched by the discussion** → the document's content carries over into the proposal as-is.
@@ -139,15 +140,16 @@ If no argument is provided, the workflow extracts requirements from conversation
 
    Do not re-conclude the discussion to change a cut's names: a re-conclusion flags every in-flight change this record spun out for re-ingest. A cut that was spun out earlier under other names is fixed the same way — run `speclink discuss set-cut` with the names it was really spun out under. The conclusion plans no cuts → skip this match.
 
-   **Is this the last cut the conclusion planned? Then add `--last`.** A discussion whose conclusion stages several cuts (cut A now, cut B once A lands, …) was concluded with `--hold`, and the engine has no way to tell the final cut from a middle one — you do. Before running the command, read the record's `## Conclusion` **Decision** for the list of planned cuts (刀一／刀二／…, cut A／cut B, or any similar enumeration) and the frontmatter's `promoted_to` for the cuts already spun out — both are in the `content` field of `speclink discuss show <slug> --json` — then decide:
+   **Is this the last cut the conclusion planned? Then add `--last`.** A discussion whose conclusion plans several cuts was concluded with `--hold`, and the engine has no way to tell the last cut from another one — you do. The last cut is the one that leaves no planned cut to spin out once its change exists; its number does not matter. Before running the command, read the record's `## Conclusion` **Decision** for the list of planned cuts (刀一／刀二／…, cut A／cut B, or any similar enumeration) and the frontmatter's `promoted_to` for the cuts already spun out — both are in the `content` field of `speclink discuss show <slug> --json` — then decide:
 
-   - The change you are creating is the **final cut the conclusion planned** → pass `--last`:
+   - No planned cut is left after this change → pass `--last`:
 
      ```bash
      speclink new change "<name>" --schema <chosen> --agent {{TOOL}} --from-discussion <slug> --last
      ```
 
-   - You are **splitting one planned cut into several changes** at propose time → only the last piece of the split gets `--last`; every earlier piece is spun out without it.
+   - A planned cut is left, one marked `**Waits for**` included → do not pass it. The run that writes the last of them passes it.
+   - You are **splitting one planned cut into several changes** at propose time → only the last piece of the split gets `--last`, and only when no other cut is left; every earlier piece is spun out without it.
    - The conclusion planned **no staged cuts** (a single change) → do not pass it. (The record carries no hold, so the flag would be a harmless no-op — but "not passed" is the rule.)
 
    What `--last` does: the engine drops the record's `hold: true` line in the same write that accumulates `promoted_to`, so when the last spun-out change is archived, the discussion is co-archived automatically — nobody has to remember to close the series. Passing it on a cut that was **not** the last is the one mistake to avoid: the record would be co-archived when the last in-flight change is archived, and spinning out the next cut then needs the record moved back out of the archive.
@@ -155,6 +157,8 @@ If no argument is provided, the workflow extracts requirements from conversation
    Run `speclink discuss restore <slug>` to move it back: the record is live again with its content unchanged (the engine's error message names the same verb).
 
    Forgetting it is cheap: the record stays live, the board shows it as "promoted · on hold", and one `speclink discuss archive <slug>` closes the series by hand.
+
+{{PROPOSE_CUTS}}
 
 6. **Write the proposal**
 
@@ -344,6 +348,8 @@ If no argument is provided, the workflow extracts requirements from conversation
 
      If the command fails with a validation error, fix the content and retry.
 
+     A prerequisite change that is not archived also changes a requirement of this delta → write it as step 5b says under **A requirement that a prerequisite also changes**.
+
      Every later fix in this workflow — the self-review (step 9), the analyze loop (step 10), a failed validation (step 11) — changes an artifact through a write-back (see **Write-back** above the steps).
 
      **The `--new` flag declares a new capability.** A capability the canonical specs do not carry yet is refused by default, and the error lists up to three similar existing names with their Purpose lines. Always run the command without `--new` first; only when it refuses AND you have confirmed the suggestion list holds no synonym of your capability, re-run the same command with `--new` appended to declare it as genuinely new. If a suggested name IS the same capability, reuse that exact name instead of declaring a new one.
@@ -418,7 +424,7 @@ If no argument is provided, the workflow extracts requirements from conversation
 
 12. **End the workflow**
 
-    Show summary:
+    Show the summary below. This run wrote cuts of a conclusion → close as step 5b says, with one summary for each change.
     - Change name and location
     - The chosen schema — show `no-spec-change` as 「不改規格（no-spec-change）」
     - List of artifacts created
@@ -480,6 +486,7 @@ Check these before you present the Next steps:
 - [ ] Every manual task carries `[M]` right after the checkbox, before the task number (step 8).
 - [ ] The change was created with the schema step 4 chose, and a case the rules could not decide was asked, not guessed (step 4).
 - [ ] `speclink validate` passed (step 11).
+- [ ] The conclusion plans cuts → every cut this run had to write is written, and the closing names the ones that wait (step 5b).
 - [ ] The landscape check ran when two or more changes are active, and each prerequisite it found was recorded with `speclink change depends`.
 
 ## Next steps

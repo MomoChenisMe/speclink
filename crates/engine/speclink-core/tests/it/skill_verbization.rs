@@ -1164,3 +1164,62 @@ fn quality_resume_can_judge_an_artifact_fix_on_both_sides() {
         assert_lacks(&rendering, &rendering.content, &["No write-back in this session", "cannot be seen"]);
     }
 }
+
+/// change-plan「apply 開工前核對 delta 規格與正式規格」: apply and apply-with-worktree
+/// check the deltas after the quality and dormancy checks and before the first task —
+/// `speclink validate` first, then the `updated` date of each `@trace` note against the
+/// change's `created` — and each of the seven findings has its own way on. Nothing is
+/// said when nothing is out of date, and only the delta is written.
+#[test]
+fn apply_checks_the_deltas_against_the_canonical_specs_before_the_first_task() {
+    for skill in ["apply", "apply-with-worktree"] {
+        for location in SpecLocation::BOTH {
+            for rendering in rendered_with_codex(skill, location) {
+                let content = &rendering.content;
+                let at = |needle: &str| content.find(needle).unwrap_or_else(|| panic!("{rendering}: missing {needle:?}"));
+                let steps = [
+                    "3c. **Artifact quality check**",
+                    "3d. **Drift dormancy check**",
+                    "3e. **Check the delta specs against the canonical specs**",
+                    "4. **Read context files**",
+                    "7. **Implement tasks (loop until done or blocked)**",
+                ]
+                .map(at);
+                assert!(steps.windows(2).all(|pair| pair[0] < pair[1]), "{rendering}: the check stands between 3d and the first task");
+
+                let step = section(&rendering, "3e. **Check the delta specs against the canonical specs**", "4. **Read context files**");
+                let order = [
+                    "1. Run `speclink validate \"<name>\"`.",
+                    "2. It passes → take each requirement under `## MODIFIED Requirements`",
+                    "`speclink artifact cat specs/<capability> --change \"<name>\"`",
+                    "`speclink show <capability> --item-type spec`",
+                    "`updated` date in its `@trace` note",
+                    "on or after the `created` that step 2 kept, or the requirement has no such note → compare",
+                ];
+                let mut from = 0;
+                for needle in order {
+                    from += step[from..].find(needle).unwrap_or_else(|| panic!("{rendering}: missing or out of order: {needle:?}\n{step}")) + needle.len();
+                }
+                assert_has(
+                    &rendering,
+                    step,
+                    &[
+                        // The seven findings, one row each.
+                        "| The change has no delta specs (its entry in `speclink list --json` has no `deltaCapabilities`) | skip this step and say nothing |",
+                        "| It passes, and the deltas miss nothing | continue and say nothing |",
+                        "| `validate` reports that a MODIFIED requirement drops a scenario of the canonical spec | copy the scenario into the delta word for word, then report in one line which ones you added |",
+                        "| The canonical text has something that the delta lacks and that does not contradict this change | add it to the delta, then report in one line which requirements you completed |",
+                        "| The canonical text contradicts this change | show both wordings and ask the user which one holds. Start no task before the answer |",
+                        "| `validate` reports that the target of a modification, removal or rename does not exist, or that a name to add already exists | show the error word for word, then ask: update the change first with",
+                        "| `validate` still fails after you added text | show the error word for word and stop. Start no task |",
+                        // How the text is added, and what stays untouched.
+                        "Add text with a write-back (see **Write-back** above the steps).",
+                        "Change only the delta, never the canonical spec",
+                        "do not rename a requirement on your own",
+                    ],
+                );
+                assert_lacks(&rendering, step, &["openspec/", "git log"]);
+            }
+        }
+    }
+}
