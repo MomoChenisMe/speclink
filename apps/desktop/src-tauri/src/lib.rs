@@ -7,6 +7,9 @@
 //! - 遠端連線、登入、事件、遠端資料與檔案監看的邏輯在本 crate 不用 Tauri 型別的模組
 //!   （[`connections`]、[`event_manager`]、[`remote`]、`watch`）
 //!
+//! 例外是 `connection_remove`、`connection_login_start` 與 `remote_watch`：步驟順序同時
+//! 牽涉連線、登入與事件三份 app 狀態，搬進單一模組只會多一層轉接，所以留在這裡。
+//!
 //! Rust 側無 current-root 可變全域（workspace-session 決策 4）：所有讀寫
 //! command 逐呼叫收 root，直通 desktop-core 的帶路徑函式；分頁切換不再改寫
 //! 任何全域，前一分頁 in-flight 呼叫以其原 root 結算。
@@ -1461,8 +1464,7 @@ async fn remote_spec_document(
     capability: String,
 ) -> Result<Option<String>, String> {
     with_remote(app, connection_id, project, repo, move |ws, credentials| {
-        remote::none_if_missing(ws.spec_document(credentials, &capability))
-            .map(|found| found.map(|document| document.content))
+        remote::content_if_found(ws.spec_document(credentials, &capability), |document| document.content)
             .map_err(|error| error.message)
     })
     .await
@@ -1496,8 +1498,7 @@ async fn remote_archived_document(
     artifact: String,
 ) -> Result<Option<String>, String> {
     with_remote(app, connection_id, project, repo, move |ws, credentials| {
-        remote::none_if_missing(ws.archived_document(credentials, &dated_name, &artifact))
-            .map(|found| found.map(|document| document.content))
+        remote::content_if_found(ws.archived_document(credentials, &dated_name, &artifact), |document| document.content)
             .map_err(|error| error.message)
     })
     .await
@@ -1546,8 +1547,7 @@ async fn remote_document(
     artifact: String,
 ) -> Result<Option<String>, String> {
     with_remote(app, connection_id, project, repo, move |ws, credentials| {
-        remote::none_if_missing(ws.document(credentials, &change, &artifact))
-            .map(|found| found.map(|document| document.content))
+        remote::content_if_found(ws.document(credentials, &change, &artifact), |document| document.content)
             .map_err(|error| error.message)
     })
     .await

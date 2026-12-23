@@ -1308,7 +1308,7 @@ fn archived_station_ticket_text_parses_into_the_d1_shape() {
 
 #[test]
 fn live_ticket_json_matches_the_local_parse() {
-    // spec desktop-app「詳情抽屜的工單分頁」：遠端活工單的前端資料與本機解析同一份原文
+    // spec desktop-app「詳情頁的工單分頁」：遠端活工單的前端資料與本機解析同一份原文
     // 相同；沒有工單是 None，不是錯誤。
     let h = common::harness();
     common::seed_change(h.store.as_ref(), FOUR_TASKS);
@@ -1316,13 +1316,9 @@ fn live_ticket_json_matches_the_local_parse() {
     let ws = open(&h, &credentials, &manager);
     assert_eq!(ws.live_ticket_json(&credentials, "demo", "review").expect("404 is no ticket"), None);
 
-    let ticket_text = format!(
-        "# Review — demo\n\n## Round 1\n\n**Phase**: discovery\n**Patch**: sha256:{}\n**Rules**: replace\n**Rule**: WARNING 新增的公開 API 要有對應的測試\n**Scope**: src/lib.rs\n\n- [WARNING] src/lib.rs — possible smell\n",
-        "a".repeat(64)
-    );
-    seed_docs(h.store.as_ref(), &[(artifact("demo", "review.md"), ticket_text.as_str())]);
+    seed_docs(h.store.as_ref(), &[(artifact("demo", "review.md"), REVIEW_TICKET)]);
 
-    let local = speclink_desktop_core::query::ticket_json_from_text("review", &ticket_text);
+    let local = speclink_desktop_core::query::ticket_json_from_text("review", REVIEW_TICKET);
     assert!(local.is_some(), "the fixture parses");
     assert_eq!(ws.live_ticket_json(&credentials, "demo", "review").expect("200"), local);
     assert_eq!(
@@ -1362,12 +1358,21 @@ fn archived_ticket_json_reads_missing_and_broken_text_as_none() {
 
 #[test]
 fn an_unknown_station_sends_no_request() {
-    // 這個 workspace 沒有任何憑證：只要送出請求（或先問可不可以寫入）就是憑證錯誤。
+    // 這個 workspace 沒有任何憑證：認得的站別一送請求就是憑證錯誤，兩個讀取都照傳、不讀成
+    // 「沒有工單」。
     let origin = "http://server.test";
     let credentials = MemoryCredentialStore::new();
-    let ws = RemoteWorkspace::at(origin, "demo", "backend", &Arc::new(TokenManager::new(origin)));
-    let refused = ws.live_ticket_json(&credentials, "demo", "review").expect_err("a known station asks the server");
-    assert!(refused.message.contains("重新登入"), "{}", refused.message);
+    let manager = Arc::new(TokenManager::new(origin));
+    let ws = RemoteWorkspace::at(origin, "demo", "backend", &manager);
+    let live = ws.live_ticket_json(&credentials, "demo", "review").expect_err("a known station asks the server");
+    assert!(live.message.contains("重新登入"), "{}", live.message);
+    let archived = ws
+        .archived_ticket_json(&credentials, "2026-07-19-demo", "verify")
+        .expect_err("a known station asks the server");
+    assert!(archived.message.contains("重新登入"), "{}", archived.message);
+    // 上面的呼叫讓連線進入需要重新登入，寫入從此一問就被拒：下面 `discard_station` 回的是
+    // 「不認得的站別」，才證明它先認站別、再檢查可不可以寫入。
+    assert_eq!(manager.connection_state(), remote::ConnectionState::NeedsReauth);
 
     // `quality` 之外的值會拼成別的網址，或只差大小寫：一樣不認得。
     for station in ["quality", "", "Review", "review/../verify"] {

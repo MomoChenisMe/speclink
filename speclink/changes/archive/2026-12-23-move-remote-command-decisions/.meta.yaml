@@ -1,0 +1,43 @@
+schema: no-spec-change
+created: 2026-12-23T11:49:33+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+started_at: 2026-12-23T11:54:51+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/move-remote-command-decisions
+ready_at: 2026-12-23T12:16:43+08:00
+landed_commit: 36d9e8c29bf361e5bc10d87cb3d174013a945863
+landed_at: 2026-12-23T16:16:52+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+reviewed_at: 2026-12-23T16:43:09+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_with: claude
+reviewed_tasks_total: 8
+reviewed_rounds: 2
+reviewed_outstanding: 0
+reviewed_scope:
+  - path: apps/desktop/core/src/query.rs
+    hash: 6154257ad766a65a4bd9a6056c8eb8be7d8acd8681898885c50e48b50f6fc5d1
+  - path: apps/desktop/src-tauri/src/lib.rs
+    hash: 2beb1533877d17eca77bf364e0662c5555533db5f2d05546f4a2cdf0d143c0ec
+  - path: apps/desktop/src-tauri/src/remote.rs
+    hash: afe62a3ee57b8abed11f671dd324e8ecebd7f64f1d3b1f9493525c89dc42557b
+  - path: apps/desktop/src-tauri/tests/it/remote_data.rs
+    hash: d600b3ec24678c6210bd64fa2bfc76d50dde775a5f48f59d28590071ac5ef112
+verified_at: 2026-12-23T16:43:09+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_with: claude
+verified_tasks_total: 8
+verified_rounds: 2
+verified_outstanding: 0
+verified_scope:
+  - path: apps/desktop/core/src/query.rs
+    hash: 6154257ad766a65a4bd9a6056c8eb8be7d8acd8681898885c50e48b50f6fc5d1
+  - path: apps/desktop/src-tauri/src/lib.rs
+    hash: 2beb1533877d17eca77bf364e0662c5555533db5f2d05546f4a2cdf0d143c0ec
+  - path: apps/desktop/src-tauri/src/remote.rs
+    hash: afe62a3ee57b8abed11f671dd324e8ecebd7f64f1d3b1f9493525c89dc42557b
+  - path: apps/desktop/src-tauri/tests/it/remote_data.rs
+    hash: d600b3ec24678c6210bd64fa2bfc76d50dde775a5f48f59d28590071ac5ef112
+archived_at: 2026-12-23T16:43:50+08:00
+archived_by: MomoChen <momochenisme@gmail.com>

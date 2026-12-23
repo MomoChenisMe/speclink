@@ -582,7 +582,7 @@ fn ticket_json_parsed(st: &station::Station, text: &str) -> Option<Value> {
 }
 
 /// 站別的 CLI 詞（`review`／`verify`）→ 站別常數；只認這兩個值。殼層的遠端
-/// 指令也拿它守門：未知站別在拼 URL 或選封存文件名之前就回 `None`。
+/// 模組也拿它守門：未知站別在拼 URL 或選封存文件名之前就擋下。
 pub fn station_by_noun(noun: &str) -> Option<&'static station::Station> {
     [&REVIEW, &VERIFY].into_iter().find(|st| st.noun == noun)
 }

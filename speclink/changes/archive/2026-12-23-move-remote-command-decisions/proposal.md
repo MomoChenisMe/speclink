@@ -16,7 +16,7 @@
 
 | Tauri command | 移走的判斷 | 移到 `remote.rs` 的哪裡 |
 | --- | --- | --- |
-| `remote_document`、`remote_spec_document`、`remote_archived_document` | 404 讀成 null，其他錯誤照傳 | 新的純函式 `none_if_missing`：`Result<T, RemoteError>` → `Result<Option<T>, RemoteError>` |
+| `remote_document`、`remote_spec_document`、`remote_archived_document` | 404 讀成 null，其他錯誤照傳，找到時只取內文 | 新的純函式 `none_if_missing`：`Result<T, RemoteError>` → `Result<Option<T>, RemoteError>`；三個 command 經同模組的 `content_if_found` 呼叫它並取出內文 |
 | `remote_station_ticket` | 不認得的站別不送請求、直接 null；工單轉成前端資料 | 新方法 `RemoteWorkspace::live_ticket_json` |
 | `remote_archived_station_ticket` | 不認得的站別直接 null；404 讀成 null；原文交引擎解析 | 新方法 `RemoteWorkspace::archived_ticket_json` |
 | `remote_discard_station` | 不認得的站別不送請求，回 `unknown station: <站別>` | 既有方法 `RemoteWorkspace::discard_station` 開頭 |
@@ -45,6 +45,7 @@
     - apps/desktop/src-tauri/src/lib.rs
     - apps/desktop/src-tauri/src/remote.rs
     - apps/desktop/src-tauri/tests/it/remote_data.rs
+    - apps/desktop/core/src/query.rs（只改 `station_by_noun` 的一句註解）
   - New: (none)
   - Removed: (none)
-- 影響的 app 與 crate：apps/desktop（crate `speclink-desktop`）。speclink-core、speclink-desktop-core、speclink-remote、speclink-server 與前端不動。
+- 影響的 app 與 crate：apps/desktop（crate `speclink-desktop`）。speclink-desktop-core 只更正一句因搬移而過期的註解，程式不動；speclink-core、speclink-remote、speclink-server 與前端不動。

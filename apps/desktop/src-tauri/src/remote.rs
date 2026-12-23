@@ -1248,6 +1248,15 @@ pub(crate) fn none_if_missing<T>(found: Result<T, RemoteError>) -> Result<Option
     }
 }
 
+/// 讀文件的結果只取內文，404 照 [`none_if_missing`] 讀成 `None`。各端點回的文件型別不同，
+/// 所以由呼叫端給取內文的方式。
+pub(crate) fn content_if_found<T>(
+    found: Result<T, RemoteError>,
+    content: impl FnOnce(T) -> String,
+) -> Result<Option<String>, RemoteError> {
+    Ok(none_if_missing(found)?.map(content))
+}
+
 /// GET /discussions/{slug} 的結果轉成桌面的討論記錄回應（舊 server 缺 `cuts` 時
 /// protocol 已讀作空陣列），404 與本地語意一致為 None。
 pub(crate) fn discussion_document_of(
@@ -3710,7 +3719,7 @@ mod migration_bundle_tests {
 
 #[cfg(test)]
 mod none_if_missing_tests {
-    use super::none_if_missing;
+    use super::{content_if_found, none_if_missing};
     use speclink_remote::RemoteError;
 
     fn error(status: Option<u16>) -> RemoteError {
@@ -3734,6 +3743,14 @@ mod none_if_missing_tests {
             let passed = none_if_missing::<String>(Err(error(status))).unwrap_err();
             assert_eq!((passed.status, passed.message.as_str()), (status, "boom"));
         }
+    }
+
+    #[test]
+    fn a_found_document_gives_its_content_and_the_rest_reads_the_same() {
+        let content = |document: (&str, &str)| document.1.to_string();
+        assert_eq!(content_if_found(Ok(("proposal", "# Proposal\n")), content).unwrap().as_deref(), Some("# Proposal\n"));
+        assert_eq!(content_if_found(Err(error(Some(404))), content).unwrap(), None);
+        assert_eq!(content_if_found(Err(error(Some(500))), content).unwrap_err().message, "boom");
     }
 }
 
