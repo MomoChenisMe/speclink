@@ -1,0 +1,21 @@
+## 1. 評測與基準
+
+- [ ] 1.1 補五題評測：照 D5 先補評測題目，再取舊版基準，在 integrations/claude-code/skill-evals/evals 新增 discuss-document-triage、propose-asks-when-vague、apply-stops-when-blocked、review-refuses-unfinished-tasks、verify-midflight-no-ticket 五個資料夾，各含 prompt.md、case.yaml、scaffold.sh 與 graders，tags 標明對應的技能；scaffold 只依賴 PATH 上的 speclink 與 git。驗證：`node --test scripts/claude-code/skill-evals.test.mjs` 通過；每題以目前的執行檔在 claude-haiku-5-5 各跑 1 次，分數為 0 的查明是題目錯（修正）或技能錯（保留並寫進 description） <!-- speclink-task:tsk_01MAGSYVQHYJDYKFVSW6PBKM25 -->
+- [ ] 1.2 舊版基準：確認前三刀都已封存，執行 `cargo build -p speclink-cli` 並把執行檔複製成 target/skill-evals/speclink-old，記下目前的 commit 作為清單檢查的 `--base`；先向使用者確認 `--max-cost-usd` 金額，再以 claude-opus-5-6 與 claude-haiku-5-5 各跑五個技能的全部題目，每題 3 次。驗證：target/skill-evals 下兩份舊版結果都含這五個技能的全部題目且沒有因花費上限中斷；完成註記記下 commit、八份原稿的行數與字數 <!-- speclink-task:tsk_01MAGSYVQHHGGE665JQ7AF8JSG -->
+
+## 2. 清單檢查
+
+- [ ] 2.1 檢查腳本：照 D1 逐段對照清單，由指令檢查有沒有漏與 D2 可刪的只有三種，其他一律保留，寫 speclink/changes/skill-text-slimming/inventory/check.mjs：切段落、自動判定 `kept`、執行四項檢查、印出統計。驗證：以刻意做壞的四份清單各跑一次——少一段、`merged` 引用不存在的句子、理由不在三種之內、`removed` 指向已不存在的段落——每次都 exit 1 並列出正確的段落編號；原稿沒有改動時 exit 0 且全部是 `kept` <!-- speclink-task:tsk_01MAGSYVQH5KV0FXARG5HJ5NDR -->
+
+## 3. 逐一改寫
+
+- [ ] 3.1 審查與驗證：照 D4 一次一個技能，每個都先過評測與 D3 要動到規則時先問，精簡 crates/engine/speclink-core/assets/skills/review.md、crates/engine/speclink-core/assets/skills/verify.md 與 crates/engine/speclink-core/assets/skills/station-shared.md，清單寫進 inventory 資料夾。12 條 smell 的原文、嚴重度對照與兩站的停下選項逐字保留。驗證：檢查腳本 exit 0；`cargo test -p speclink-core --test it -- skill_authoring skill_verbization` 通過；review 與 verify 的題目在兩個模型上 `node scripts/claude-code/skill-evals.mjs compare` 沒有退步 <!-- speclink-task:tsk_01MAGSYVQHZM2H1MBZ7KDARR59 -->
+- [ ] 3.2 提案：精簡 crates/engine/speclink-core/assets/skills/propose.md 並完成清單；`[M]` 標記位置的說明、綱要選擇規則與執行順序盤點逐條保留。驗證：同 3.1 的檢查與測試通過，propose 的題目沒有退步 <!-- speclink-task:tsk_01MAGSYVQHR08Q273WYQ5EE747 -->
+- [ ] 3.3 討論：精簡 crates/engine/speclink-core/assets/skills/discuss.md 並完成清單；三個記錄模板、四種分類、兩種問題的附證據規則逐條保留。驗證：同 3.1 的檢查與測試通過，discuss 的題目沒有退步 <!-- speclink-task:tsk_01MAGSYVQH90EX276RWX6XSH26 -->
+- [ ] 3.4 實作：精簡 crates/engine/speclink-core/assets/skills/apply.md、crates/engine/speclink-core/assets/skills/apply-worktree-pre.md 與 crates/engine/speclink-core/assets/skills/apply-worktree-post.md 並完成清單；提交訊息規則與 commit 技能仍逐字相同。驗證：同 3.1 的檢查與測試通過，apply 與 apply-with-worktree 的題目沒有退步 <!-- speclink-task:tsk_01MAGSYVQH5QC9N9FJM4TJWFX1 -->
+
+## 4. 確認與升版
+
+- [ ] 4.1 刪除內容總確認：把五個技能清單中全部 `removed` 的段落列成一張表給使用者看（原文摘要、理由、保留在哪），等使用者回答；使用者指出不該刪的，還原並重跑檢查與該技能的題目。驗證：完成註記記下使用者的回答與還原的段落；檢查腳本 exit 0 <!-- speclink-task:tsk_01MAGSYVQHEQVXVP6BSGGD6395 -->
+- [ ] 4.2 資產進版與 golden：crates/engine/speclink-core/src/workspace/init.rs 的 ASSET_VERSION 以開工時的版號為基準進一版，把 crates/engine/speclink-core/tests/it/skill_authoring.rs 登記的強調字上限降到改寫後的實際次數，刻意更新 crates/engine/speclink-core/tests/golden 與 crates/engine/speclink-core/tests/golden/assets.lock；先 `cargo build -p speclink-cli` 再以新建的執行檔重新產生本 repo 的技能檔。驗證：`cargo test -p speclink-core --test it` 不帶更新開關通過，golden 的差異只落在這次改寫的技能（station-shared.md 的內容也出現在哪些技能由差異確認）與版號行 <!-- speclink-task:tsk_01MAGSYVQHHBQ9EKDDSB30XX22 -->
+- [ ] 4.3 收尾驗證：重跑檢查腳本，並回報每個技能的字數變化與三種去向的數量，包含幾乎沒有變短的技能；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過。驗證：檢查腳本 exit 0 的輸出貼進完成註記，node 測試通過 <!-- speclink-task:tsk_01MAGSYVQH947AW8W90ZJT4PET -->

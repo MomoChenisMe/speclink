@@ -1,0 +1,6 @@
+schema: no-spec-change
+created: 2026-12-23T14:37:33+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: sdd-workflow-friction
+depends_on: stamp-survives-merge
