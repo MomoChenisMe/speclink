@@ -23,4 +23,4 @@
 - [x] 4.1 以真正的 WebView 確認輸入法事件：在暫存資料夾用 WKWebView 載入建好的前端，送入選字（拼音或注音）與 Shift 加符號的按鍵，記錄 keydown、input、composition 事件的順序，和 2.3 測試假設的順序比對，不同時修正 apps/herd/src/terminal/ime.ts 與測試。驗證：完成說明列出三種輸入的事件順序與比對結果 <!-- speclink-task:tsk_01MAGSSF3YVWWA5G47JCX9VWSS -->
 - [x] 4.2 銳角檢查與整體驗證：對訊框長度、終端機輸出觸發的動作、貼上內容、`open_url`、圖片大小與檔名套用 audit 清單，逐項寫進設計的「銳角檢查的結論」。驗證：`cargo test -p speclink-herd-core`、`cargo test -p speclink-herd`、`npm test -w apps/herd` 與 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 全部通過 <!-- speclink-task:tsk_01MAGSSF3YPBMFZZHXXKS0DTRG -->
 - [ ] [M] 4.3 實際討論一次：在 Speclink Herd 裡用 Claude Code 做一次討論，全程不切到 Herdr；確認注音輸入、Shift 加符號、Shift+Enter 換行、觸控板捲動、貼上截圖都正常。驗證：五項都正常 <!-- speclink-task:tsk_01MAGSSF3YNATBWB1AV7N4A125 -->
-- [ ] [M] 4.4 和 Herdr 同時開著：同一個 agent 在兩邊都打開，輪流操作，確認大小跟著正在操作的視窗、文字一致；再輸出十萬行，確認視窗仍可操作。驗證：三項都符合 <!-- speclink-task:tsk_01MAGSSF3YZQJH95P70QY7VA8V -->
+- [x] [M] 4.4 和 Herdr 同時開著：同一個 agent 在兩邊都打開，輪流操作，確認大小跟著正在操作的視窗、文字一致；再輸出十萬行，確認視窗仍可操作。驗證：三項都符合 <!-- speclink-task:tsk_01MAGSSF3YZQJH95P70QY7VA8V -->
