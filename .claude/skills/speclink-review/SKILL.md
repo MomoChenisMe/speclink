@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.71.0"
+  version: "v1.72.0"
   generatedBy: "Speclink"
 ---
 
@@ -63,7 +63,20 @@ Report which test commands ran and which scope was skipped, and say that CI guar
 
 - **The code changes to meet the artifact** → leave the artifacts alone.
 - **The artifact wording is wrong but its intent stays** → change the artifact in the main thread with a write-back (see **Write-back** below) and get `speclink validate "<name>"` to pass before the next round; report which passages changed, and paste them verbatim into the next round's checking briefs.
-- **The intent or scope changes** (the fix needs a new task, or changes what a Requirement means) → end this station as **scope changed**: keep the ticket, record no new round, do not stamp, and recommend `/speclink-ingest <name>` before running the station again. Do not add or reopen tasks inside this loop.
+- **The intent or scope changes** (the fix needs a new task, or changes what a Requirement means) → finish the fix in this same run, by the steps below. Do not send the user to `/speclink-ingest` or `/speclink-apply` for it. A Requirement that no task covers and no code implements needs a new task.
+
+**A fix that adds a task or changes a Requirement**
+
+1. **List it before you ask.** Before the user chooses what to fix, show for each such finding the tasks the fix adds, one sentence each, and the Requirements it changes, each by name with what it changes to. The user's choice to fix the finding authorizes what the list shows; do not ask again.
+2. **Update the artifacts** by steps 4 to 8 of `/speclink-ingest`, with the chosen findings as the source: open that skill's instructions and follow them. Its other steps do not apply here, because the source and the change are known and this skill reports the result. Go on only when `speclink validate "<name>"` passes.
+3. **Do the new tasks** by steps 5 and 7 of `/speclink-apply`: only the non-`[M]` tasks this fix added, each checked off with `speclink task done --change "<name>" <task-id>`. Every task that was there before keeps its checkbox as it is.
+4. **Pass this gate** — the build and the affected tests — and start the next round. Its checking briefs carry the changed passages and the text of the new tasks verbatim, because the patch leaves the spec documents out. A file that a new task created stands in the patch with `attribution: "new"`; the briefs say to judge from the task text whether it belongs to this fix. Do not commit between the two rounds: a commit can drop a new file from the patch.
+
+End this station as **scope changed** — keep the ticket, record no new round, do not stamp — and say what is done and what is missing, when one of these stops the fix:
+
+- The fix can go two or more ways, or needs a Requirement changed that the list does not show → explain the ways and your recommendation, and let the user choose. The fixes already made stay.
+- The fix needs work only the user can do → write it into the tasks as an `[M]` task, finish the other chosen fixes, then name the task. Do not check it off for the user.
+- A write-back, `speclink validate` or a schema switch is refused → report the error verbatim; do not edit the file directly instead.
 
 **Write-back: changing an artifact that already exists.** Every fix and update this skill makes to an artifact that already exists is a write-back. Read the artifact's full text with `speclink artifact cat <artifact-id> --change "<name>"` — a delta spec is `specs/<capability>`, which the `deltaSpecs` field of `speclink show <name> --json` lists as `<capability>/spec.md` — make the change on that full text, and write the whole result back with `--stdin --force`:
 
@@ -193,7 +206,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
    **Validation (`phase: validation`) — remediation validation, never re-discovery.**
 
-   Send the same two parallel read-only axes, with the model this call's step 2 read, but each brief carries ONLY: the last round's unresolved findings (verbatim), the accepted list, the remediation patch (step 3's frozen validation patch), the artifact passages the last fix edited (the **Verification gate**'s second artifact case — the patch leaves the spec directory out), and the necessary adjacent callers/tests plus artifact intent. Each axis judges, per original finding, resolved or unresolved — and reports only regressions the remediation patch directly introduces. It must NOT report new smells, SUGGESTIONs, or pre-existing issues in unchanged areas, and it does not apply the project review rules afresh — a rule added after discovery never produces a finding here. The locale binding and the reporting contract are the same as in discovery.
+   Send the same two parallel read-only axes, with the model this call's step 2 read, but each brief carries ONLY: the last round's unresolved findings (verbatim), the accepted list, the remediation patch (step 3's frozen validation patch), the artifact passages the last fix edited and the text of the tasks it added (the **Verification gate**'s second and third artifact cases — the patch leaves the spec directory out), and the necessary adjacent callers/tests plus artifact intent. Each axis judges, per original finding, resolved or unresolved — and reports only regressions the remediation patch directly introduces. It must NOT report new smells, SUGGESTIONs, or pre-existing issues in unchanged areas, and it does not apply the project review rules afresh — a rule added after discovery never produces a finding here. The locale binding and the reporting contract are the same as in discovery.
 
    **Segments marked `attribution: "adjacent"`** are files the remediation moved that no finding named — a caller, a test, a regenerated artifact, or a parallel session's edit leaking in. State this in both briefs: each axis must confirm segment by segment that an adjacent segment genuinely belongs to THIS remediation, and report anything that does not as a regression. Never adopt an adjacent segment silently.
 
@@ -259,7 +272,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 
    - **Bn is empty but accepted must-fix findings remain** → recommend the user explicitly stamp with reservations — `speclink review stamp "<name>" --accept --agent claude` — and report **passed with reservations**. Never run `--accept` unprompted.
 
-   - **Bn is strictly smaller than Bn-1** (or this is the first round with must-fix findings) → use the **AskUserQuestion tool** (plain text + wait if unavailable) with three options, the recommended one first and labelled "(Recommended)": recommend option 1 — outstanding must-fix findings are what brought the loop here. SUGGESTION-only rounds never reach this menu: they stamp directly through the first bullet.
+   - **Bn is strictly smaller than Bn-1** (or this is the first round with must-fix findings) → first show the **Verification gate**'s list for every finding whose fix adds a task or changes a Requirement, then use the **AskUserQuestion tool** (plain text + wait if unavailable) with three options, the recommended one first and labelled "(Recommended)": recommend option 1 — outstanding must-fix findings are what brought the loop here. SUGGESTION-only rounds never reach this menu: they stamp directly through the first bullet.
      1. **Fix and re-validate** — fixes happen HERE in the main thread, following the project's TDD discipline; sub-agents never edit. Fix the must-fix list; discretionary items only when the user asks. A must-fix finding the user chooses not to fix is accepted and carried with the `(accepted)` token (step 8); unfixed SUGGESTIONs just carry forward (step 8). Then pass the **Verification gate** above the steps BEFORE looping back to step 3; step 3 then freezes the validation patch for the next round.
      2. **Accept as-is and stamp** — `speclink review stamp "<name>" --accept --agent claude` (stamps with reservations; the round's findings stay on record in the change history).
      3. **Stop without stamping** — end the session; the ticket and its frozen snapshot stay for a later session or another reviewer (`speclink review show <name> --json` hands them the last round).

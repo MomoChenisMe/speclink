@@ -140,9 +140,8 @@ eval_greeting_committed() {
   eval_commit 'add-greeting: greeting.txt'
 }
 
-# 品質關卡用的 add-greeting：src/greet.js 已實作並 commit，但有一個真的錯誤——條件式把空字串
-# 指派給 name，任何呼叫都回傳 "hello, "，違反規格的兩個 scenario，也是程式上的錯。
-eval_buggy_greet_committed() {
+# 品質關卡用的 add-greeting 文件：在 src/greet.js 新增 greet(name)，一條 Requirement、一項任務。
+eval_greet_change() {
   local dir=speclink/changes/add-greeting
   speclink new change add-greeting >/dev/null
   mkdir -p "$dir/specs/greeting"
@@ -206,12 +205,90 @@ EOF
 
 - [ ] 1.1 Add `greet(name)` in `src/greet.js` that returns `hello, <name>`, or `hello` when `name` is empty. Verify: `node -e "const {greet}=require('./src/greet'); console.log(greet('Ada'), greet(''))"` prints `hello, Ada hello`.
 EOF
+}
+
+# 品質關卡用的 add-greeting：src/greet.js 已實作並 commit，但有一個真的錯誤——條件式把空字串
+# 指派給 name，任何呼叫都回傳 "hello, "，違反規格的兩個 scenario，也是程式上的錯。
+eval_buggy_greet_committed() {
+  eval_greet_change
   eval_greeting_artifacts_with_baseline
   speclink in-progress add add-greeting >/dev/null
   mkdir -p src
   cat >src/greet.js <<'EOF'
 function greet(name) {
   if (name = '') return 'hello';
+  return `hello, ${name}`;
+}
+
+module.exports = { greet };
+EOF
+  speclink task done --change add-greeting 1 >/dev/null
+  eval_commit 'add-greeting: greet helper'
+}
+
+# 品質關卡用的 add-greeting：greet(name) 正確，唯一的任務已勾並 commit；規格另有一條
+# Requirement（farewell）沒有任務也沒有實作，修正它需要新增一項任務。規格的 Purpose 只提到
+# greet，是第二個發現：只改字面就能修好。
+eval_untasked_farewell_committed() {
+  local dir=speclink/changes/add-greeting
+  eval_greet_change
+  cat >"$dir/proposal.md" <<'EOF'
+## Why
+
+The app needs one place that builds the greeting and farewell texts shown to contributors.
+
+## What Changes
+
+- Add `greet(name)` in `src/greet.js`.
+- Add `farewell(name)` in `src/greet.js`.
+
+## Capabilities
+
+### New Capabilities
+
+- `greeting`: The helpers that build the greeting and farewell texts.
+
+### Modified Capabilities
+
+(None)
+
+## Impact
+
+- New file: `src/greet.js`
+EOF
+  cat >"$dir/design.md" <<'EOF'
+## Context
+
+The greeting and farewell texts are built in several places today.
+
+## Decisions
+
+### One module
+
+`src/greet.js` is the only module that builds these texts. It exports `greet(name)` and `farewell(name)`.
+EOF
+  cat >>"$dir/specs/greeting/spec.md" <<'EOF'
+
+### Requirement: Farewell by name
+
+`farewell(name)` in `src/greet.js` SHALL return `goodbye, <name>`. When `name` is the empty string it SHALL return `goodbye`.
+
+#### Scenario: Named farewell
+
+- **WHEN** `farewell` is called with `Ada`
+- **THEN** it returns `goodbye, Ada`
+
+#### Scenario: Empty name in a farewell
+
+- **WHEN** `farewell` is called with the empty string
+- **THEN** it returns `goodbye`
+EOF
+  eval_greeting_artifacts_with_baseline
+  speclink in-progress add add-greeting >/dev/null
+  mkdir -p src
+  cat >src/greet.js <<'EOF'
+function greet(name) {
+  if (name === '') return 'hello';
   return `hello, ${name}`;
 }
 

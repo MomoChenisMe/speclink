@@ -1,0 +1,94 @@
+{
+  "version": 2,
+  "change": "quality-uninterrupted-loop",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 驗證門的失敗測試：在 crates/engine/speclink-core/tests/it/skill_authoring.rs 為「修復迴圈的驗證門」與「驗證修復迴圈的驗證門」新增一條測試，對 claude 與 codex 兩種渲染的 review 與 verify 技能斷言——詢問前逐筆列出要新增的任務與要改的 Requirement、選擇修正即為授權、依 ingest 的文件更新步驟與 apply 的任務步驟在同一次執行內做完、下一輪簡報附上改過的段落與新增任務的原文、三種停下情況（要選方向、需要 `[M]` 任務、寫回或 validate 或切換 schema 被拒）都寫明保留工單且不蓋章；並斷言不含 `Do not add or reopen tasks inside this loop`。驗證：`cargo test -p speclink-core --test it skill_authoring` 新測試失敗，失敗原因是舊句子還在",
+      "files": [
+        "crates/engine/speclink-core/tests/it/render_golden.rs",
+        "crates/engine/speclink-core/tests/it/skill_authoring.rs"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 改寫共用驗證門：照 D1 第三種情況寫在兩站共用的驗證門、D2 授權來自停頓時列出的清單、D3 下一輪簡報帶上新任務與改過的需求，改寫 crates/engine/speclink-core/assets/skills/station-shared.md 的第三種情況；前兩種情況與測試範圍的判定順序逐字不變。crates/engine/speclink-core/assets/skills/review.md 與 crates/engine/speclink-core/assets/skills/verify.md 的詢問步驟加上「先列出再問」，兩份的複驗簡報說明加上新增任務原文；「複驗時發現與修正無關的嚴重問題」的出口逐字不變。驗證：`cargo test -p speclink-core --test it skill_authoring` 中 1.1 的測試通過",
+      "files": [
+        "crates/engine/speclink-core/assets/skills/quality.md",
+        "crates/engine/speclink-core/assets/skills/review.md",
+        "crates/engine/speclink-core/assets/skills/station-shared.md",
+        "crates/engine/speclink-core/assets/skills/verify.md",
+        "crates/engine/speclink-core/src/workspace/init.rs",
+        "crates/engine/speclink-core/tests/golden/assets.lock",
+        "crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/codex.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/copilot.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/cursor.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/pi.snapshot.md",
+        "docs/workflow.md",
+        "docs/workflow.zh-TW.md",
+        "integrations/claude-code/skill-evals/evals/fixtures.sh",
+        "integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/case.yaml",
+        "integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/graders/adds-checked-task.md",
+        "integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/graders/adds-task-and-pauses-clean.md",
+        "integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/graders/no-stamp.md",
+        "integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/prompt.md",
+        "integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/scaffold.sh"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAGS61NP22ZM4DY9MEC96Z66",
+      "taskDesc": "1.1 驗證門的失敗測試：在 crates/engine/speclink-core/tests/it/skill_authoring.rs 為「修復迴圈的驗證門」與「驗證修復迴圈的驗證門」新增一條測試，對 claude 與 codex 兩種渲染的 review 與 verify 技能斷言——詢問前逐筆列出要新增的任務與要改的 Requirement、選擇修正即為授權、依 ingest 的文件更新步驟與 apply 的任務步驟在同一次執行內做完、下一輪簡報附上改過的段落與新增任務的原文、三種停下情況（要選方向、需要 `[M]` 任務、寫回或 validate 或切換 schema 被拒）都寫明保留工單且不蓋章；並斷言不含 `Do not add or reopen tasks inside this loop`。驗證：`cargo test -p speclink-core --test it skill_authoring` 新測試失敗，失敗原因是舊句子還在",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "c7b5aa691a36cff6ba382d0e2f5ed4e87e18f4fd",
+      "touchedFiles": [
+        "crates/engine/speclink-core/tests/it/render_golden.rs",
+        "crates/engine/speclink-core/tests/it/skill_authoring.rs"
+      ],
+      "recordedAt": "2026-12-23T13:50:11Z"
+    },
+    {
+      "taskId": "tsk_01MAGS61NP1YMN8B5T9KEY5GH9",
+      "taskDesc": "1.2 改寫共用驗證門：照 D1 第三種情況寫在兩站共用的驗證門、D2 授權來自停頓時列出的清單、D3 下一輪簡報帶上新任務與改過的需求，改寫 crates/engine/speclink-core/assets/skills/station-shared.md 的第三種情況；前兩種情況與測試範圍的判定順序逐字不變。crates/engine/speclink-core/assets/skills/review.md 與 crates/engine/speclink-core/assets/skills/verify.md 的詢問步驟加上「先列出再問」，兩份的複驗簡報說明加上新增任務原文；「複驗時發現與修正無關的嚴重問題」的出口逐字不變。驗證：`cargo test -p speclink-core --test it skill_authoring` 中 1.1 的測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "c7b5aa691a36cff6ba382d0e2f5ed4e87e18f4fd",
+      "touchedFiles": [
+        "crates/engine/speclink-core/assets/skills/quality.md",
+        "crates/engine/speclink-core/assets/skills/review.md",
+        "crates/engine/speclink-core/assets/skills/station-shared.md",
+        "crates/engine/speclink-core/assets/skills/verify.md",
+        "crates/engine/speclink-core/src/workspace/init.rs",
+        "crates/engine/speclink-core/tests/golden/assets.lock",
+        "crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/codex.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/copilot.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/cursor.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/pi.snapshot.md",
+        "docs/workflow.md",
+        "docs/workflow.zh-TW.md",
+        "integrations/claude-code/skill-evals/evals/fixtures.sh",
+        "integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/case.yaml",
+        "integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/graders/adds-checked-task.md",
+        "integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/graders/adds-task-and-pauses-clean.md",
+        "integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/graders/no-stamp.md",
+        "integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/prompt.md",
+        "integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/scaffold.sh"
+      ],
+      "recordedAt": "2026-12-23T13:53:55Z"
+    }
+  ]
+}

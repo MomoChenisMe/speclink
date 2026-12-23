@@ -10,7 +10,7 @@
 //!
 //! Regenerate goldens deliberately with: UPDATE_GOLDEN=1 cargo test -p speclink-core --test it render_golden::
 
-use crate::{assert_has, assert_lacks};
+use crate::{assert_has, assert_lacks, out_of_order};
 use speclink_core::init;
 use speclink_core::skills::{self, Tool};
 use std::path::{Path, PathBuf};
@@ -2718,6 +2718,100 @@ fn quality_skill_pauses_after_every_round_for_the_user() {
             content.contains("with reservations"),
             "{rel}: the closing path must name the reservation stamp for carried findings"
         );
+    }
+}
+
+/// Spec quality-skill「兩站時序的編排行為」: the pause shows what a fix would change in the
+/// artifacts before the user answers, and the fix round finishes such a fix through the
+/// stations' gate instead of ending the run.
+#[test]
+fn quality_skill_finishes_fixes_that_change_the_artifacts() {
+    for (rel, content) in skill_for_both_tools("quality-artifact-fix", "quality") {
+        let pause = section_between(&rel, &content, "4. **Stop and ask", "5. **Fix exactly what was chosen**");
+        let (listed, options) = pause.split_once("The options:").unwrap_or_else(|| panic!("{rel}: the pause has no options"));
+        assert_has(
+            &rel,
+            listed,
+            &[
+                "the findings whose fix would touch an artifact",
+                "the fix adds a task or changes what a Requirement means",
+                "show under it the tasks to add and the Requirements to change",
+            ],
+        );
+        assert_has(&rel, options, &["every finding from both stations, the listed tasks and Requirement changes included"]);
+
+        let fix = section_between(&rel, &content, "5. **Fix exactly what was chosen**", "6. **Another round, still no stamp**");
+        assert_has(
+            &rel,
+            fix,
+            &[
+                "Then pass both stations' **Verification gate** before moving on",
+                "A fix that adds a task or changes what a Requirement means is finished here as well, by the gate's own steps",
+                "the user runs no other skill for it",
+                "start no new round and go back to step 4's pause",
+                "say what is done and what is missing",
+            ],
+        );
+        assert_lacks(&rel, &content, &["this run ends as **scope changed**"]);
+    }
+}
+
+/// Spec quality-skill「修到乾淨選項」: one answer covers the rounds that follow. The option
+/// needs a must-fix finding, says that artifact changes are included, reports each round
+/// without asking, and comes back to the pause in six cases — with no stamp in any of them.
+#[test]
+fn quality_skill_offers_fix_until_clean() {
+    for (rel, content) in skill_for_both_tools("quality-until-clean", "quality") {
+        // Example「停頓處的選項」: the options stand in the table's column order, and each
+        // carries the condition that decides its cells.
+        let pause = section_between(&rel, &content, "The options:", "**Top-severity findings left unfixed are confirmed here, once.**");
+        let headings = ["- **Fix everything**", "- **Fix until clean**", "- **Fix a selection**", "- **Fix nothing and stop**", "- **Go to the closing stamps**", "Options with nothing to act on"];
+        let option = |index: usize| section_between(&rel, pause, headings[index], headings[index + 1]);
+        assert_has(&rel, option(1), &["offer this option only when the round left at least one must-fix finding"]);
+        assert_has(&rel, option(4), &["offer this option ONLY when both stations' must-fix sets are empty"]);
+        assert_has(&rel, pause, &["a round where both stations found nothing offers the last two"]);
+        assert_has(
+            &rel,
+            option(1),
+            &[
+                "This round and every later round count as a **Fix everything** answer",
+                "fixes that add a task or change what a Requirement means included",
+                "The option's description says so",
+            ],
+        );
+        assert_has(&rel, &content, &["A **fix everything**, **fix until clean** or **fix a selection** answer continues to step 5"]);
+
+        let round = section_between(&rel, &content, "6. **Another round, still no stamp**", "7. **Closing stamps, back to back**");
+        let (_, until_clean) = round.split_once("**While Fix until clean is on**").unwrap_or_else(|| panic!("{rel}: step 6 does not say how the option runs"));
+        assert_has(
+            &rel,
+            until_clean,
+            &[
+                "report a summary after each round instead of asking",
+                "the round's number",
+                "the findings that were fixed",
+                "how many must-fix findings are left",
+                "the artifact passages that changed",
+                "the tasks that were added",
+                "never stamps, archives, commits or pushes",
+            ],
+        );
+        let stops = [
+            "Stop at step 4's pause, and say why, as soon as one of these applies:",
+            "- both stations' must-fix sets are empty",
+            "- a fix can go two or more ways and the user has to choose",
+            "- a fix needs an `[M]` manual task",
+            "- a write-back, `speclink validate` or a schema switch is refused",
+            "- a station still has must-fix findings, and no fewer than in the round before",
+            "- a finding of the top severity cannot be fixed",
+        ];
+        assert_eq!(out_of_order(until_clean, &stops), None, "{rel}: the six stops, in order\n{until_clean}");
+
+        // The rule that every round pauses names the option as its one exception.
+        let why = section_between(&rel, &content, "**Why every round pauses**", "**Entry condition**");
+        assert_has(&rel, why, &["**Fix until clean**", "A clean round is not an exception"]);
+        let guardrails = section_between(&rel, &content, "**Guardrails**", "## Next steps");
+        assert_has(&rel, guardrails, &["only **Fix until clean** skips it"]);
     }
 }
 

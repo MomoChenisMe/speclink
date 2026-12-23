@@ -42,7 +42,20 @@ Report which test commands ran and which scope was skipped, and say that CI guar
 
 - **The code changes to meet the artifact** → leave the artifacts alone.
 - **The artifact wording is wrong but its intent stays** → change the artifact in the main thread with a write-back (see **Write-back** below) and get `speclink validate "<name>"` to pass before the next round; report which passages changed, and paste them verbatim into the next round's checking briefs.
-- **The intent or scope changes** (the fix needs a new task, or changes what a Requirement means) → end this station as **scope changed**: keep the ticket, record no new round, do not stamp, and recommend `/speclink:ingest <name>` before running the station again. Do not add or reopen tasks inside this loop.
+- **The intent or scope changes** (the fix needs a new task, or changes what a Requirement means) → finish the fix in this same run, by the steps below. Do not send the user to `/speclink:ingest` or `/speclink:apply` for it. A Requirement that no task covers and no code implements needs a new task.
+
+**A fix that adds a task or changes a Requirement**
+
+1. **List it before you ask.** Before the user chooses what to fix, show for each such finding the tasks the fix adds, one sentence each, and the Requirements it changes, each by name with what it changes to. The user's choice to fix the finding authorizes what the list shows; do not ask again.
+2. **Update the artifacts** by steps 4 to 8 of `/speclink:ingest`, with the chosen findings as the source: open that skill's instructions and follow them. Its other steps do not apply here, because the source and the change are known and this skill reports the result. Go on only when `speclink validate "<name>"` passes.
+3. **Do the new tasks** by steps 5 and 7 of `/speclink:apply`: only the non-`[M]` tasks this fix added, each checked off with `speclink task done --change "<name>" <task-id>`. Every task that was there before keeps its checkbox as it is.
+4. **Pass this gate** — the build and the affected tests — and start the next round. Its checking briefs carry the changed passages and the text of the new tasks verbatim, because the patch leaves the spec documents out. A file that a new task created stands in the patch with `attribution: "new"`; the briefs say to judge from the task text whether it belongs to this fix. Do not commit between the two rounds: a commit can drop a new file from the patch.
+
+End this station as **scope changed** — keep the ticket, record no new round, do not stamp — and say what is done and what is missing, when one of these stops the fix:
+
+- The fix can go two or more ways, or needs a Requirement changed that the list does not show → explain the ways and your recommendation, and let the user choose. The fixes already made stay.
+- The fix needs work only the user can do → write it into the tasks as an `[M]` task, finish the other chosen fixes, then name the task. Do not check it off for the user.
+- A write-back, `speclink validate` or a schema switch is refused → report the error verbatim; do not edit the file directly instead.
 
 {{ARTIFACT_WRITE_BACK}}
 

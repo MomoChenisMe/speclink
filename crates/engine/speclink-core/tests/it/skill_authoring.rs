@@ -5,7 +5,7 @@
 //! go through the render markers so every tool gets its own spelling), and spec-folder
 //! paths only inside the block that is rendered when the spec folder is in the checkout.
 //!
-//! Four parts follow. The first pins the shared conversation paragraphs. The second checks
+//! Five parts follow. The first pins the shared conversation paragraphs. The second checks
 //! what four skills say to the user — the conversation examples of discuss, and the closing
 //! summaries and asks of propose, ingest and archive. The third checks that a skill's
 //! instructions agree with the engine and with the rest of the same skill. These two read
@@ -13,7 +13,8 @@
 //! that no rendering changes may read the source itself. The fourth checks how the cuts of a
 //! conclusion are marked by discuss and improve and written by propose, on the files that
 //! `render_skill` gives for Claude and Codex on both sides of "the spec folder is in the
-//! checkout".
+//! checkout". The fifth checks, on the same files, how the gate shared by review and verify
+//! finishes a fix that changes the artifacts.
 
 use crate::{assert_has, assert_lacks, out_of_order, propose_reference, render_skill};
 use regex::Regex;
@@ -1679,5 +1680,86 @@ fn improve_marks_the_waiting_cuts_the_way_discuss_does() {
         assert_has(&rel, language, &["the word `none`, `**Waits for**`,"]);
         assert_has(&rel, &content, &["**When the conclusion plans several cuts, or a cut that has to wait**, run `conclude` with `--hold` once"]);
         assert_lacks(&rel, &content, &["once A lands"]);
+    }
+}
+
+// --- fixes that change the artifacts: the gate review and verify share ---
+
+/// review-skill「修復迴圈的驗證門」, verify-skill「驗證修復迴圈的驗證門」: a fix that adds a
+/// task or changes a Requirement is listed before the question, authorized by the answer,
+/// and finished in the same run by the steps of ingest and apply; the next round's briefs
+/// carry the changed passages and the new tasks. Three cases end the station with the
+/// ticket kept and no stamp. Both stations carry the same text.
+#[test]
+fn the_verification_gate_finishes_a_fix_that_changes_the_artifacts() {
+    let gate = |rel: &str, content: &str| section_between(rel, content, "**Verification gate**", "**Write-back: changing an artifact").to_string();
+    for ((rel, content), (verify_rel, verify)) in claude_and_codex_on_both_sides("review").into_iter().zip(claude_and_codex_on_both_sides("verify")) {
+        let gate_text = gate(&rel, &content);
+        assert_eq!(gate_text, gate(&verify_rel, &verify), "{rel}: one gate for both stations");
+        let skill = |name: &str| propose_reference(&rel).replace("propose", name);
+        let ingest = format!("by steps 4 to 8 of `{}`", skill("ingest"));
+        let apply = format!("by steps 5 and 7 of `{}`", skill("apply"));
+        let steps = [
+            "**The intent or scope changes** (the fix needs a new task, or changes what a Requirement means) → finish the fix in this same run",
+            "1. **List it before you ask.**",
+            "the tasks the fix adds, one sentence each",
+            "the Requirements it changes, each by name with what it changes to",
+            "The user's choice to fix the finding authorizes what the list shows; do not ask again.",
+            "2. **Update the artifacts**",
+            &ingest,
+            "Go on only when `speclink validate \"<name>\"` passes.",
+            "3. **Do the new tasks**",
+            &apply,
+            "only the non-`[M]` tasks this fix added",
+            "`speclink task done --change \"<name>\" <task-id>`",
+            "Every task that was there before keeps its checkbox as it is.",
+            "4. **Pass this gate**",
+            "carry the changed passages and the text of the new tasks verbatim",
+            "`attribution: \"new\"`",
+            "Do not commit between the two rounds",
+        ];
+        assert_eq!(out_of_order(&gate_text, &steps), None, "{rel}: list, update, do the tasks, pass the gate\n{gate_text}");
+        let no_errand = format!("Do not send the user to `{}` or `{}`", skill("ingest"), skill("apply"));
+        assert_has(&rel, &gate_text, &[&no_errand, "A Requirement that no task covers and no code implements needs a new task."]);
+
+        let from = gate_text.find("End this station as **scope changed**").unwrap_or_else(|| panic!("{rel}: the gate names no stop\n{gate_text}"));
+        assert_has(
+            &rel,
+            &gate_text[from..],
+            &[
+                "keep the ticket, record no new round, do not stamp",
+                "say what is done and what is missing",
+                "The fix can go two or more ways, or needs a Requirement changed that the list does not show",
+                "The fix needs work only the user can do → write it into the tasks as an `[M]` task, finish the other chosen fixes, then name the task",
+                "Do not check it off for the user.",
+                "A write-back, `speclink validate` or a schema switch is refused → report the error verbatim; do not edit the file directly instead.",
+            ],
+        );
+    }
+
+    let asks = [
+        ("review", "9. **Branch on the blocking set**", "**Validation (`phase: validation`)", "6. **Present both reports side by side**"),
+        ("verify", "13. **Branch on the blocking set**", "**Validation (`phase: validation`)", "7. **Verify Completeness**"),
+    ];
+    for (name, ask, validation, next) in asks {
+        for (rel, content) in claude_and_codex_on_both_sides(name) {
+            assert_lacks(&rel, &content, &["Do not add or reopen tasks inside this loop", "before running the station again"]);
+            let ask = section_between(&rel, &content, ask, "**Guardrails**");
+            let listed_first = [
+                "first show the **Verification gate**'s list for every finding whose fix adds a task or changes a Requirement",
+                "with three options",
+            ];
+            assert_eq!(out_of_order(ask, &listed_first), None, "{rel}: the list stands before the question\n{ask}");
+            let validation = section_between(&rel, &content, validation, next);
+            assert_has(
+                &rel,
+                validation,
+                &[
+                    "the artifact passages the last fix edited and the text of the tasks it added",
+                    // The other way out keeps its wording: a severe finding the fix did not cause.
+                    "end this station as **scope changed / failed**: keep the ticket, do not stamp, and recommend a separate discovery or a spun-off change",
+                ],
+            );
+        }
     }
 }

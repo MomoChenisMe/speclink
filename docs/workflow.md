@@ -263,9 +263,12 @@ When you want both quality stations for one change, use this skill to run them t
 - **Input → output**: A change with all code tasks done → two tickets (`review.md` and `verify.md`), and then two stamps.
 - **Skill**: `/speclink-quality <change-name>`
 - **CLI**: `scope`, `add-round`, `show`, and `stamp` of `speclink review` and `speclink verify`.
-- **Done**: Both stations check first and do not stamp. After each round, the skill stops for your decision: fix all, fix some, or fix none. When you say that the result is good, the skill stamps review first, then verify.
+- **Done**: Both stations check first and do not stamp. After each round, the skill stops for your decision: fix all, fix until clean, fix some, or fix none. When you say that the result is good, the skill stamps review first, then verify.
+  - Before you decide, the skill lists the tasks to add and the requirements to change, for each problem that needs them.
+  - **Fix all**: The skill makes all fixes. It also updates the documents and does the new tasks, so you do not run `ingest` or `apply` yourself. Then it checks again and stops.
+  - **Fix until clean**: The skill repeats the fixes and the checks without a question, and gives a summary after each round. It includes new tasks and changed requirements. You see this option only when there is a must-fix problem. When no must-fix problem remains, the skill stops for your decision.
 - **Next**: `archive` (in the worktree flow, `worktree-merge` first).
-- **If something goes wrong**: The skill also stops after a clean round. It does not stamp or archive by itself. Do not commit during the checks. A commit moves the changes out of the checked scope.
+- **If something goes wrong**: The skill also stops after a clean round. It does not stamp or archive by itself. "Fix until clean" stops early in these cases: you must choose between two ways to fix a problem, a fix needs a `[M]` manual task, a document update or a schema switch is refused, the must-fix count of a station does not go down, or a CRITICAL problem cannot be fixed. Do not commit during the checks. A commit moves the changes out of the checked scope.
 
 ### <a id="review"></a>review: code review
 
@@ -277,7 +280,7 @@ Check the craft of the code, and record the problems by severity in a ticket.
 - **CLI**: `speclink review prepare` (`--base` and `--from` move the start point; the worktree skills use them), `scope`, `add-round`, `show`, `stamp`, `discard`.
 - **Done**: When all code tasks are done and the last round has no must-fix problems (CRITICAL or WARNING), you can stamp. A SUGGESTION does not block the stamp.
 - **Next**: If you also want `verify`, run it. If not, `archive`.
-- **If something goes wrong**: If must-fix problems remain and you accept them, use `speclink review stamp --accept` to stamp with the problems.
+- **If something goes wrong**: If must-fix problems remain and you accept them, use `speclink review stamp --accept` to stamp with the problems. If a fix needs a new task or a changed requirement, the skill lists it before it asks you. When you choose to fix, the skill updates the documents, does the task, and checks again in the same run.
 
 ### <a id="verify"></a>verify: spec check
 
@@ -289,7 +292,7 @@ Compare the delivery with each spec of the change, one by one.
 - **CLI**: `speclink verify scope`, `add-round`, `show`, `stamp`, `discard`.
 - **Done**: All code tasks are done, and the last round has no must-fix problems. A SUGGESTION does not block the stamp.
 - **Next**: `archive`.
-- **If something goes wrong**: The first round is a full check. Each later round looks only at the open problems of the last round and at new problems that the fixes caused. The must-fix count must go down in each round. If it does not, the station stops as "not passed", keeps the ticket, and gives no stamp.
+- **If something goes wrong**: The first round is a full check. Each later round looks only at the open problems of the last round and at new problems that the fixes caused. The must-fix count must go down in each round. If it does not, the station stops as "not passed", keeps the ticket, and gives no stamp. If a fix needs a new task or a changed requirement, the skill lists it before it asks you. When you choose to fix, the skill updates the documents, does the task, and checks again in the same run.
 
 ### <a id="quality-rules"></a>Rules for both quality stations
 

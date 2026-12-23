@@ -57,5 +57,6 @@
     - integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/scaffold.sh
     - integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/graders/no-stamp.md
     - integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/graders/adds-task-and-pauses-clean.md
+    - integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/graders/adds-checked-task.md
   - Removed: （無）
 - crates/engine/speclink-core/tests/golden 底下的技能快照與本 repo 各工具的技能檔會一併重新產生。

@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.71.0"
+  version: "v1.72.0"
   generatedBy: "Speclink"
 ---
 
@@ -31,7 +31,7 @@ A station's stamp freezes the content fingerprint of the files in its scope. Eve
 
 **Why every round pauses**
 
-Which findings are worth fixing, and whether the change is ready to stamp, are the user's calls — not this skill's. So every round ends the same way: report both stations, then stop and ask. Never fix a finding, stamp a station or recommend your way past a decision on your own initiative. A clean round is not an exception: "both stations green" is something to report and wait on, like everything else.
+Which findings are worth fixing, and whether the change is ready to stamp, are the user's calls — not this skill's. So every round ends the same way: report both stations, then stop and ask. Never fix a finding, stamp a station or recommend your way past a decision on your own initiative. A clean round is not an exception: "both stations green" is something to report and wait on, like everything else. The one exception is an answer the user gives at a pause: **Fix until clean** (step 4) answers the rounds after it in advance, and step 6 says when the pause comes back.
 
 **Entry condition**: the change's code tasks are all complete (`codeRemaining` is 0 in the apply payload; `[M]` manual tasks are excluded and may still be open — say so in the report when they are). That is the stations' own precondition — when it is not met, each station shows its own behavior (review refuses and stops; verify reports a mid-flight check-in instead of landing a ticket): relay that outcome verbatim. This skill adds no gate of its own, never pre-checks on the stations' behalf, and never swallows a station's error.
 
@@ -66,11 +66,12 @@ Which findings are worth fixing, and whether the change is ready to stamp, are t
 
 4. **Stop and ask — the round's pause**
 
-   Both stations have reported. Summarize their findings TOGETHER — grouped by station, must-fix separated from the rest — and keep the review station's opening line that names the review rules it applied, plus each station's **Sub-agent model** line (the review one right after the rules line). List on their own, ahead of everything else, the findings whose fix would touch an artifact (specs, design, tasks): the user decides those first, and the stations' verification gates say how such a fix is handled. Then STOP: put the next step to the user (see **Asking the user**). Make no edits before the answer arrives.
+   Both stations have reported. Summarize their findings TOGETHER — grouped by station, must-fix separated from the rest — and keep the review station's opening line that names the review rules it applied, plus each station's **Sub-agent model** line (the review one right after the rules line). List on their own, ahead of everything else, the findings whose fix would touch an artifact (specs, design, tasks): the user decides those first, and the stations' verification gates say how such a fix is handled. When the fix adds a task or changes what a Requirement means, show under it the tasks to add and the Requirements to change, as the gate says: the user's answer authorizes them. Then STOP: put the next step to the user (see **Asking the user**). Make no edits before the answer arrives.
 
    The options:
 
-   - **Fix everything** — every finding from both stations.
+   - **Fix everything** — every finding from both stations, the listed tasks and Requirement changes included.
+   - **Fix until clean** — offer this option only when the round left at least one must-fix finding. This round and every later round count as a **Fix everything** answer, fixes that add a task or change what a Requirement means included, until both stations have no must-fix finding or a stop in step 6 applies. The option's description says so.
    - **Fix a selection** — the user names which ones; the rest stay in the tickets, unfixed.
    - **Fix nothing and stop** — end the pass right here. Both stations already left through their **stop without stamping** exit, so both tickets and their frozen snapshots stay on disk, no stamp lands, and nothing is archived.
    - **Go to the closing stamps** — offer this option ONLY when both stations' must-fix sets are empty. While any must-fix is outstanding it is not on the menu: must-fix-cleared-before-the-stamp is the stations' rule and this skill does not route around it. When must-fix findings the user passed on still sit in a ticket, the option must say so up front: that station's stamp lands **with reservations** (the station's `--accept`), and choosing the option here IS the explicit say-so the stations require — never presume it from anything less. Leftover SUGGESTION-level findings are not reservations: a station whose ticket carries only SUGGESTIONs stamps clean, no authorization needed. When the repository has CI configuration (for example, workflow files under `.github/workflows/`, a `.gitlab-ci.yml` file or a `.circleci/` folder), the option's description adds: "Recommended: commit and push first, then confirm that CI passed on every platform for that commit — a fix for CI after the stamps turns them stale." This adds no question and no option, and the skill neither pushes nor checks CI status itself.
@@ -79,15 +80,28 @@ Which findings are worth fixing, and whether the change is ready to stamp, are t
 
    **Top-severity findings left unfixed are confirmed here, once.** When the answer — **go to the closing stamps**, or **fix a selection** — leaves must-fix findings of the top severity unfixed, list each one verbatim and ask once whether to accept them (see **Asking the user**). Only a yes goes on; a no returns to the options above. Every later `/speclink-review` call in this run then states that the top-severity findings were listed verbatim and confirmed one by one, and names them — that hand-over is the confirmation the review station would otherwise ask for.
 
-   A **fix everything** or **fix a selection** answer continues to step 5; **fix nothing and stop** ends here; **go to the closing stamps** jumps to step 7.
+   A **fix everything**, **fix until clean** or **fix a selection** answer continues to step 5; **fix nothing and stop** ends here; **go to the closing stamps** jumps to step 7.
 
 5. **Fix exactly what was chosen**
 
-   Fix the findings the user picked, and only those. Fixes happen HERE in the main thread following the project's TDD discipline — the stations' checking passes never edit files. Then pass both stations' **Verification gate** before moving on — the gate decides which tests run, what the report names and how an artifact edit is handled; when its intent-or-scope case applies, this run ends as **scope changed** in both stations.
+   Fix the findings the user picked, and only those. Fixes happen HERE in the main thread following the project's TDD discipline — the stations' checking passes never edit files. Then pass both stations' **Verification gate** before moving on — the gate decides which tests run, what the report names and how an artifact edit is handled.
+
+   A fix that adds a task or changes what a Requirement means is finished here as well, by the gate's own steps, and the user runs no other skill for it. When the gate ends the stations as **scope changed**, start no new round and go back to step 4's pause: say what is done and what is missing.
 
 6. **Another round, still no stamp**
 
-   Repeat steps 1–3: prepare both stations (their scopes now freeze validation patches that cover every fix made since their frozen points — including the ones the other station's findings asked for), send the three checks in one message, then close the review station and the verify station, each through the **stop without stamping** exit. Then go back to step 4: the round ends in the same pause whatever it found. A clean round pauses too — report that both stations are green and let the user decide whether to close out.
+   Repeat steps 1–3: prepare both stations (their scopes now freeze validation patches that cover every fix made since their frozen points — including the ones the other station's findings asked for), send the three checks in one message, then close the review station and the verify station, each through the **stop without stamping** exit. Then go back to step 4: the round ends in the same pause whatever it found, unless **Fix until clean** is on. A clean round pauses too — report that both stations are green and let the user decide whether to close out.
+
+   **While Fix until clean is on**, report a summary after each round instead of asking, then go to step 5 with every finding of that round. The summary gives the round's number, the findings that were fixed, how many must-fix findings are left, the artifact passages that changed and the tasks that were added; it also shows step 4's tasks and Requirement changes for the fixes that come next. Stop at step 4's pause, and say why, as soon as one of these applies:
+
+   - both stations' must-fix sets are empty;
+   - a fix can go two or more ways and the user has to choose;
+   - a fix needs an `[M]` manual task;
+   - a write-back, `speclink validate` or a schema switch is refused;
+   - a station still has must-fix findings, and no fewer than in the round before;
+   - a finding of the top severity cannot be fixed — list it verbatim.
+
+   The pause turns the option off; the user's next answer decides again. The option never stamps, archives, commits or pushes.
 
 7. **Closing stamps, back to back**
 
@@ -122,8 +136,8 @@ Check these before you report:
 - [ ] Never restate or override a station's checking, brief, ticket or stamping rules — route to the station and follow what it says
 - [ ] Every checking round prepares both stations, sends the three sub-agents in one message, and writes the review ticket before the verify ticket
 - [ ] Both checking passes finish before any fixing starts; neither stamp lands before both stations' re-validations are clean
-- [ ] Every round ends with step 4's pause, a clean round included — never fix, stamp or archive without the user's answer
-- [ ] Findings whose fix touches an artifact are flagged at the pause; top-severity findings left unfixed are confirmed there once and handed to the review station
+- [ ] Every round ends with step 4's pause, a clean round included; only **Fix until clean** skips it, until one of step 6's stops applies — never fix, stamp or archive without the user's answer
+- [ ] Findings whose fix touches an artifact are flagged at the pause, with the tasks to add and the Requirements to change; top-severity findings left unfixed are confirmed there once and handed to the review station
 - [ ] Fix only what the user picked; the findings they passed on stay in their tickets, unfixed and unargued
 - [ ] No round starts before both stations' verification gates pass — on a resumed run too
 - [ ] No edits between the two stamps, and none between them and archive
