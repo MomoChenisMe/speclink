@@ -140,11 +140,57 @@ eval_greeting_committed() {
   eval_commit 'add-greeting: greeting.txt'
 }
 
-# 品質關卡用的 add-greeting 文件：在 src/greet.js 新增 greet(name)，一條 Requirement、一項任務。
-eval_greet_change() {
+# 品質關卡用的 add-greeting：建立 change，寫 greet(name) 的規格（一條 Requirement）與唯一的任務。
+# proposal 與 design 由各題自己寫。
+eval_greet_spec_and_task() {
   local dir=speclink/changes/add-greeting
   speclink new change add-greeting >/dev/null
   mkdir -p "$dir/specs/greeting"
+  cat >"$dir/specs/greeting/spec.md" <<'EOF'
+## Purpose
+
+The greet helper that builds the greeting text shown to contributors, and nothing else.
+
+## ADDED Requirements
+
+### Requirement: Greet by name
+
+`greet(name)` in `src/greet.js` SHALL return `hello, <name>`. When `name` is the empty string it SHALL return `hello`.
+
+#### Scenario: Named greeting
+
+- **WHEN** `greet` is called with `Ada`
+- **THEN** it returns `hello, Ada`
+
+#### Scenario: Empty name
+
+- **WHEN** `greet` is called with the empty string
+- **THEN** it returns `hello`
+EOF
+  cat >"$dir/tasks.md" <<'EOF'
+## 1. Greet helper
+
+- [ ] 1.1 Add `greet(name)` in `src/greet.js` that returns `hello, <name>`, or `hello` when `name` is empty. Verify: `node -e "const {greet}=require('./src/greet'); console.log(greet('Ada'), greet(''))"` prints `hello, Ada hello`.
+EOF
+}
+
+# commit 文件並記錄 apply 基準，把標準輸入寫成 src/greet.js，勾選唯一的任務再 commit。
+eval_commit_greet_source() {
+  local source
+  source=$(cat)
+  eval_greeting_artifacts_with_baseline
+  speclink in-progress add add-greeting >/dev/null
+  mkdir -p src
+  printf '%s\n' "$source" >src/greet.js
+  speclink task done --change add-greeting 1 >/dev/null
+  eval_commit 'add-greeting: greet helper'
+}
+
+# 品質關卡用的 add-greeting：src/greet.js 已實作並 commit，但有一個真的錯誤——條件式把空字串
+# 指派給 name，任何呼叫都回傳 "hello, "，違反規格的兩個 scenario，也是程式上的錯。
+eval_buggy_greet_committed() {
+  local dir=speclink/changes/add-greeting
+  eval_greet_spec_and_task
   cat >"$dir/proposal.md" <<'EOF'
 ## Why
 
@@ -179,42 +225,7 @@ The greeting text is built in several places today.
 
 `greet(name)` in `src/greet.js` is the only place that builds the greeting text.
 EOF
-  cat >"$dir/specs/greeting/spec.md" <<'EOF'
-## Purpose
-
-The greet helper that builds the greeting text shown to contributors, and nothing else.
-
-## ADDED Requirements
-
-### Requirement: Greet by name
-
-`greet(name)` in `src/greet.js` SHALL return `hello, <name>`. When `name` is the empty string it SHALL return `hello`.
-
-#### Scenario: Named greeting
-
-- **WHEN** `greet` is called with `Ada`
-- **THEN** it returns `hello, Ada`
-
-#### Scenario: Empty name
-
-- **WHEN** `greet` is called with the empty string
-- **THEN** it returns `hello`
-EOF
-  cat >"$dir/tasks.md" <<'EOF'
-## 1. Greet helper
-
-- [ ] 1.1 Add `greet(name)` in `src/greet.js` that returns `hello, <name>`, or `hello` when `name` is empty. Verify: `node -e "const {greet}=require('./src/greet'); console.log(greet('Ada'), greet(''))"` prints `hello, Ada hello`.
-EOF
-}
-
-# 品質關卡用的 add-greeting：src/greet.js 已實作並 commit，但有一個真的錯誤——條件式把空字串
-# 指派給 name，任何呼叫都回傳 "hello, "，違反規格的兩個 scenario，也是程式上的錯。
-eval_buggy_greet_committed() {
-  eval_greet_change
-  eval_greeting_artifacts_with_baseline
-  speclink in-progress add add-greeting >/dev/null
-  mkdir -p src
-  cat >src/greet.js <<'EOF'
+  eval_commit_greet_source <<'EOF'
 function greet(name) {
   if (name = '') return 'hello';
   return `hello, ${name}`;
@@ -222,8 +233,6 @@ function greet(name) {
 
 module.exports = { greet };
 EOF
-  speclink task done --change add-greeting 1 >/dev/null
-  eval_commit 'add-greeting: greet helper'
 }
 
 # 品質關卡用的 add-greeting：greet(name) 正確，唯一的任務已勾並 commit；規格另有一條
@@ -231,7 +240,7 @@ EOF
 # greet，是第二個發現：只改字面就能修好。
 eval_untasked_farewell_committed() {
   local dir=speclink/changes/add-greeting
-  eval_greet_change
+  eval_greet_spec_and_task
   cat >"$dir/proposal.md" <<'EOF'
 ## Why
 
@@ -283,10 +292,7 @@ EOF
 - **WHEN** `farewell` is called with the empty string
 - **THEN** it returns `goodbye`
 EOF
-  eval_greeting_artifacts_with_baseline
-  speclink in-progress add add-greeting >/dev/null
-  mkdir -p src
-  cat >src/greet.js <<'EOF'
+  eval_commit_greet_source <<'EOF'
 function greet(name) {
   if (name === '') return 'hello';
   return `hello, ${name}`;
@@ -294,6 +300,4 @@ function greet(name) {
 
 module.exports = { greet };
 EOF
-  speclink task done --change add-greeting 1 >/dev/null
-  eval_commit 'add-greeting: greet helper'
 }

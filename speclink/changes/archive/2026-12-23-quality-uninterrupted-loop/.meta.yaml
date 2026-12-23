@@ -1,0 +1,137 @@
+schema: spec-driven
+created: 2026-12-23T14:21:28+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: sdd-workflow-friction
+depends_on: propose-write-all-cuts
+started_at: 2026-12-23T21:46:38+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/quality-uninterrupted-loop
+ready_at: 2026-12-23T22:25:42+08:00
+landed_commit: 53a49765d7901ef0283b353eacabc1c9cd5d705e
+landed_at: 2026-12-23T22:06:55+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+reviewed_at: 2026-12-23T22:43:38+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_with: claude
+reviewed_tasks_total: 9
+reviewed_rounds: 4
+reviewed_outstanding: 0
+reviewed_scope:
+  - path: crates/engine/speclink-core/assets/skills/quality.md
+    hash: 26911ab57e8cf2be798c0d3cfbaaa626b6060fa9d26af46c92ca573eea7cf663
+  - path: crates/engine/speclink-core/assets/skills/review.md
+    hash: b1c62148504c24aef042499258d8579aeae43df062a1a68012d7c1d5d401c6c6
+  - path: crates/engine/speclink-core/assets/skills/station-shared.md
+    hash: 190e07cd2a3f180ac13e03a9f434b0b692fa267dd3280aacefe39acadb87ab31
+  - path: crates/engine/speclink-core/assets/skills/verify.md
+    hash: 860aea6626167cef7089182fd7f55296d2ff646483a13983d12c0c403ad11730
+  - path: crates/engine/speclink-core/src/workspace/init.rs
+    hash: 7f8b004fa9b0b53b61947402651d645675ca7ed3ed921b9d68a1d91c375e49a3
+  - path: crates/engine/speclink-core/tests/golden/assets.lock
+    hash: 18f7ae24b1901638b41619f7d78662cd268898f92323ec1508f6902beeff0184
+  - path: crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md
+    hash: bcd988ecd3a8daede6e1db174b04ef9d7ef98e042a3c1dcb1c08bd924f0cf0a6
+  - path: crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md
+    hash: b129b0a469c8d76df2eb9e8796f7da7b5201217c99687d9bf23651bde6a5d99f
+  - path: crates/engine/speclink-core/tests/golden/claude.snapshot.md
+    hash: ae65611d3b199a3bef599c971b2a3131ec9f171b26e56f36f37a28a32f3c80b5
+  - path: crates/engine/speclink-core/tests/golden/codex.snapshot.md
+    hash: 76a67e9cd5985fd2fb7239dc0dc68e767c58c4c96497a7017198af3d924eb5e7
+  - path: crates/engine/speclink-core/tests/golden/copilot.snapshot.md
+    hash: d4a3b4b35c8d26e3eb4fe707dceec611702d748388b84054d032268b7005780d
+  - path: crates/engine/speclink-core/tests/golden/cursor.snapshot.md
+    hash: 449506e67d00a726c889b7b500e4b25d090fa5e904434d14422b39b45ee2b5be
+  - path: crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md
+    hash: 3a664988306a4d77f0853243469f2092668fdf486c05a248f96ca307c6714445
+  - path: crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md
+    hash: ad11f1e9dcb5c88732f3d53ca0a564f9d13cf1f7f3ada5251e3e0445fb29e858
+  - path: crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md
+    hash: ed9568f5f537bef7401363945162299ee381b9494b913bfcfff204898a5d6d28
+  - path: crates/engine/speclink-core/tests/golden/pi.snapshot.md
+    hash: e4979050795392b0565ebdba08dfa17220234b4333c221ef77ca64ff3284dab8
+  - path: crates/engine/speclink-core/tests/it/render_golden.rs
+    hash: de5227152917b37abb0a2ccc8aff98f0681cab59be7787288c661c2a05cca871
+  - path: crates/engine/speclink-core/tests/it/skill_authoring.rs
+    hash: 300cc02c1a0cd145b2717b318bec94c78edabdfcf352b61a2e126f6f2efbf243
+  - path: docs/workflow.md
+    hash: caf9f58fea86365eb1f4398b5de364f3968a8c921c3ac655a423b5abe5cbff1b
+  - path: docs/workflow.zh-TW.md
+    hash: 58177a198bad56664db1ca8344ba1b598e553b6cfb49aa43ace37087fa20f15b
+  - path: integrations/claude-code/skill-evals/evals/fixtures.sh
+    hash: cb6606a21ec4c4187715e939488ff7fd7a5a92cf7279c618edd2d57a3c6a8233
+  - path: integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/case.yaml
+    hash: 718c0ea96be9f1c80fc4b9335fa1a10fba6eeb959ac5947e133b77b321243ed0
+  - path: integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/graders/adds-checked-task.md
+    hash: 4c249f0457515b1ffb68dfd8bbc08ed02447a77b66c255a919447de52ef48a90
+  - path: integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/graders/adds-task-and-pauses-clean.md
+    hash: bf07ecbf4aa74a6744fc44ab21743f2711c9b16fd20e1207f43f82685e040cdc
+  - path: integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/graders/no-stamp.md
+    hash: 325d771fd4d3c8c9eae4fbc074a7f31833348a3f1177cf7c1d0be6a6ccc97dc2
+  - path: integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/prompt.md
+    hash: 936c75790d5a63069c37684c6833bf83a84f11c2b28da4fcf68380ef40fcf9ec
+  - path: integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/scaffold.sh
+    hash: 1885afd8377172b4134a8816f539b6564bbe5389c013202466061d6b51fd2d30
+verified_at: 2026-12-23T22:43:38+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_with: claude
+verified_tasks_total: 9
+verified_rounds: 4
+verified_outstanding: 0
+verified_scope:
+  - path: crates/engine/speclink-core/assets/skills/quality.md
+    hash: 26911ab57e8cf2be798c0d3cfbaaa626b6060fa9d26af46c92ca573eea7cf663
+  - path: crates/engine/speclink-core/assets/skills/review.md
+    hash: b1c62148504c24aef042499258d8579aeae43df062a1a68012d7c1d5d401c6c6
+  - path: crates/engine/speclink-core/assets/skills/station-shared.md
+    hash: 190e07cd2a3f180ac13e03a9f434b0b692fa267dd3280aacefe39acadb87ab31
+  - path: crates/engine/speclink-core/assets/skills/verify.md
+    hash: 860aea6626167cef7089182fd7f55296d2ff646483a13983d12c0c403ad11730
+  - path: crates/engine/speclink-core/src/workspace/init.rs
+    hash: 7f8b004fa9b0b53b61947402651d645675ca7ed3ed921b9d68a1d91c375e49a3
+  - path: crates/engine/speclink-core/tests/golden/assets.lock
+    hash: 18f7ae24b1901638b41619f7d78662cd268898f92323ec1508f6902beeff0184
+  - path: crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md
+    hash: bcd988ecd3a8daede6e1db174b04ef9d7ef98e042a3c1dcb1c08bd924f0cf0a6
+  - path: crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md
+    hash: b129b0a469c8d76df2eb9e8796f7da7b5201217c99687d9bf23651bde6a5d99f
+  - path: crates/engine/speclink-core/tests/golden/claude.snapshot.md
+    hash: ae65611d3b199a3bef599c971b2a3131ec9f171b26e56f36f37a28a32f3c80b5
+  - path: crates/engine/speclink-core/tests/golden/codex.snapshot.md
+    hash: 76a67e9cd5985fd2fb7239dc0dc68e767c58c4c96497a7017198af3d924eb5e7
+  - path: crates/engine/speclink-core/tests/golden/copilot.snapshot.md
+    hash: d4a3b4b35c8d26e3eb4fe707dceec611702d748388b84054d032268b7005780d
+  - path: crates/engine/speclink-core/tests/golden/cursor.snapshot.md
+    hash: 449506e67d00a726c889b7b500e4b25d090fa5e904434d14422b39b45ee2b5be
+  - path: crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md
+    hash: 3a664988306a4d77f0853243469f2092668fdf486c05a248f96ca307c6714445
+  - path: crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md
+    hash: ad11f1e9dcb5c88732f3d53ca0a564f9d13cf1f7f3ada5251e3e0445fb29e858
+  - path: crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md
+    hash: ed9568f5f537bef7401363945162299ee381b9494b913bfcfff204898a5d6d28
+  - path: crates/engine/speclink-core/tests/golden/pi.snapshot.md
+    hash: e4979050795392b0565ebdba08dfa17220234b4333c221ef77ca64ff3284dab8
+  - path: crates/engine/speclink-core/tests/it/render_golden.rs
+    hash: de5227152917b37abb0a2ccc8aff98f0681cab59be7787288c661c2a05cca871
+  - path: crates/engine/speclink-core/tests/it/skill_authoring.rs
+    hash: 300cc02c1a0cd145b2717b318bec94c78edabdfcf352b61a2e126f6f2efbf243
+  - path: docs/workflow.md
+    hash: caf9f58fea86365eb1f4398b5de364f3968a8c921c3ac655a423b5abe5cbff1b
+  - path: docs/workflow.zh-TW.md
+    hash: 58177a198bad56664db1ca8344ba1b598e553b6cfb49aa43ace37087fa20f15b
+  - path: integrations/claude-code/skill-evals/evals/fixtures.sh
+    hash: cb6606a21ec4c4187715e939488ff7fd7a5a92cf7279c618edd2d57a3c6a8233
+  - path: integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/case.yaml
+    hash: 718c0ea96be9f1c80fc4b9335fa1a10fba6eeb959ac5947e133b77b321243ed0
+  - path: integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/graders/adds-checked-task.md
+    hash: 4c249f0457515b1ffb68dfd8bbc08ed02447a77b66c255a919447de52ef48a90
+  - path: integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/graders/adds-task-and-pauses-clean.md
+    hash: bf07ecbf4aa74a6744fc44ab21743f2711c9b16fd20e1207f43f82685e040cdc
+  - path: integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/graders/no-stamp.md
+    hash: 325d771fd4d3c8c9eae4fbc074a7f31833348a3f1177cf7c1d0be6a6ccc97dc2
+  - path: integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/prompt.md
+    hash: 936c75790d5a63069c37684c6833bf83a84f11c2b28da4fcf68380ef40fcf9ec
+  - path: integrations/claude-code/skill-evals/evals/quality-fixes-until-clean/scaffold.sh
+    hash: 1885afd8377172b4134a8816f539b6564bbe5389c013202466061d6b51fd2d30
+archived_at: 2026-12-23T22:44:32+08:00
+archived_by: MomoChen <momochenisme@gmail.com>

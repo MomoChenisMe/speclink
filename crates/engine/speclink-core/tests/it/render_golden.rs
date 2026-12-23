@@ -2693,9 +2693,9 @@ fn quality_skill_pauses_after_every_round_for_the_user() {
             content.contains("**Stop and ask"),
             "{rel}: the round's pause must be a step of its own"
         );
-        // Three exits are always on the menu plus a conditional fourth (the
-        // closing stamps, must-fix sets empty only): the fix-nothing one is
-        // the one a drift back to auto-fixing would drop.
+        // The other exits depend on what the round found or on how the run
+        // stopped; the fix-nothing one is always on the menu, and it is the one
+        // a drift back to auto-fixing would drop.
         assert!(
             content.contains("Fix nothing and stop"),
             "{rel}: the pause must offer the fix-nothing exit"
@@ -2736,6 +2736,7 @@ fn quality_skill_finishes_fixes_that_change_the_artifacts() {
                 "the findings whose fix would touch an artifact",
                 "the fix adds a task or changes what a Requirement means",
                 "show under it the tasks to add and the Requirements to change",
+                "A severe problem that a station left out of its ticket, because the fixes did not cause it, is listed here too",
             ],
         );
         assert_has(&rel, options, &["every finding from both stations, the listed tasks and Requirement changes included"]);
@@ -2750,25 +2751,53 @@ fn quality_skill_finishes_fixes_that_change_the_artifacts() {
                 "the user runs no other skill for it",
                 "start no new round and go back to step 4's pause",
                 "say what is done and what is missing",
+                "the stopped fix goes on from there",
             ],
         );
         assert_lacks(&rel, &content, &["this run ends as **scope changed**"]);
+
+        // After such a stop, the fixes that did land can go to a round of their own.
+        let validate = section_between(&rel, options, "- **Validate what is fixed**", "- **Fix nothing and stop**");
+        assert_has(
+            &rel,
+            validate,
+            &[
+                "offer this option only when a **scope changed** stop led to this pause and chosen fixes are in place",
+                "passes both stations' **Verification gate** on those fixes and goes to step 6",
+                "stays in its ticket, unresolved, and does not count as passed on",
+                "that fix is first handled as the gate says for a fix that stopped halfway, and its `[M]` tasks stay as they are",
+            ],
+        );
+        assert_has(&rel, options, &["**validate what is fixed** goes to step 6"]);
     }
 }
 
 /// Spec quality-skill「修到乾淨選項」: one answer covers the rounds that follow. The option
 /// needs a must-fix finding, says that artifact changes are included, reports each round
-/// without asking, and comes back to the pause in six cases — with no stamp in any of them.
+/// without asking, and comes back to the pause in eight cases — with no stamp in any of them.
+/// A must-fix finding the user passed on earlier counts nowhere here and is not fixed.
 #[test]
 fn quality_skill_offers_fix_until_clean() {
     for (rel, content) in skill_for_both_tools("quality-until-clean", "quality") {
         // Example「停頓處的選項」: the options stand in the table's column order, and each
         // carries the condition that decides its cells.
         let pause = section_between(&rel, &content, "The options:", "**Top-severity findings left unfixed are confirmed here, once.**");
-        let headings = ["- **Fix everything**", "- **Fix until clean**", "- **Fix a selection**", "- **Fix nothing and stop**", "- **Go to the closing stamps**", "Options with nothing to act on"];
+        let headings = ["- **Fix everything**", "- **Fix until clean**", "- **Fix a selection**", "- **Validate what is fixed**", "- **Fix nothing and stop**", "- **Go to the closing stamps**", "Options with nothing to act on"];
         let option = |index: usize| section_between(&rel, pause, headings[index], headings[index + 1]);
         assert_has(&rel, option(1), &["offer this option only when the round left at least one must-fix finding"]);
-        assert_has(&rel, option(4), &["offer this option ONLY when both stations' must-fix sets are empty"]);
+        assert_has(&rel, option(5), &["offer this option ONLY when both stations' must-fix sets are empty"]);
+        for unconditional in [0, 2, 4] {
+            assert_lacks(&rel, option(unconditional), &["offer this option"]);
+        }
+        assert_has(
+            &rel,
+            pause,
+            &[
+                "the must-fix set leaves out the must-fix findings that a ticket carries as `(accepted)`",
+                "**Fix everything** and **Fix until clean** do not touch them",
+                "the user names one under **Fix a selection** to have it fixed after all",
+            ],
+        );
         assert_has(&rel, pause, &["a round where both stations found nothing offers the last two"]);
         assert_has(
             &rel,
@@ -2788,6 +2817,7 @@ fn quality_skill_offers_fix_until_clean() {
             until_clean,
             &[
                 "report a summary after each round instead of asking",
+                "with every finding of that round except those step 4 leaves out",
                 "the round's number",
                 "the findings that were fixed",
                 "how many must-fix findings are left",
@@ -2797,15 +2827,18 @@ fn quality_skill_offers_fix_until_clean() {
             ],
         );
         let stops = [
-            "Stop at step 4's pause, and say why, as soon as one of these applies:",
+            "Stop at step 4's pause, and say why, when one of these applies.",
+            "first finish what the gate says to finish",
             "- both stations' must-fix sets are empty",
             "- a fix can go two or more ways and the user has to choose",
             "- a fix needs an `[M]` manual task",
-            "- a write-back, `speclink validate` or a schema switch is refused",
+            "- a write-back or a schema switch is refused, or `speclink validate` still fails after its errors were corrected",
+            "- the build or an affected test stays red after you tried to fix it",
+            "- a station ended as **scope changed / failed** over a severe problem that the fixes did not cause",
             "- a station still has must-fix findings, and no fewer than in the round before",
             "- a finding of the top severity cannot be fixed",
         ];
-        assert_eq!(out_of_order(until_clean, &stops), None, "{rel}: the six stops, in order\n{until_clean}");
+        assert_eq!(out_of_order(until_clean, &stops), None, "{rel}: the eight stops, in order\n{until_clean}");
 
         // The rule that every round pauses names the option as its one exception.
         let why = section_between(&rel, &content, "**Why every round pauses**", "**Entry condition**");

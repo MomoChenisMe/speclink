@@ -5,7 +5,7 @@
 
 ## 2. quality 的停頓與修到乾淨
 
-- [x] 2.1 停頓與選項的失敗測試：在 crates/engine/speclink-core/tests/it/render_golden.rs 為「兩站時序的編排行為」與「修到乾淨選項」新增測試，對 claude 與 codex 兩種渲染的 quality 技能斷言——停頓處逐筆列出要新增的任務與要改的 Requirement、選項含 `Fix until clean` 且只在有必修 finding 時提供、說明寫明後續每輪視同全修且包含補任務與改需求、每輪只報告摘要不詢問、六種停下情況齊全、乾淨後停下且不蓋章；並斷言第 5 步不再寫整個執行以 scope changed 結束。既有測試 `quality_skill_pauses_after_every_round_for_the_user` 的斷言不刪。驗證：`cargo test -p speclink-core --test it render_golden` 新測試失敗，失敗原因是技能沒有這個選項 <!-- speclink-task:tsk_01MAGS61NP02RFBR1J4K2W2D4S -->
+- [x] 2.1 停頓與選項的失敗測試：在 crates/engine/speclink-core/tests/it/render_golden.rs 為「兩站時序的編排行為」與「修到乾淨選項」新增測試，對 claude 與 codex 兩種渲染的 quality 技能斷言——停頓處逐筆列出要新增的任務與要改的 Requirement、選項含 `Fix until clean` 且只在有必修 finding 時提供、說明寫明後續每輪視同全修且包含補任務與改需求、每輪只報告摘要不詢問、規格列出的停下情況齊全、乾淨後停下且不蓋章；並斷言第 5 步不再寫整個執行以 scope changed 結束。既有測試 `quality_skill_pauses_after_every_round_for_the_user` 的斷言不刪。驗證：`cargo test -p speclink-core --test it render_golden` 新測試失敗，失敗原因是技能沒有這個選項 <!-- speclink-task:tsk_01MAGS61NP02RFBR1J4K2W2D4S -->
 - [x] 2.2 改寫 quality 技能：照 D4 修到乾淨等於每輪都回答全修與 D5 中途停下的情況列成固定清單，修改 crates/engine/speclink-core/assets/skills/quality.md 的「Why every round pauses」、第 4 步的清單與選項、第 5 步的修正規則、第 6 步的複驗與收尾檢查清單；第 1 步的主分支比對、第 7 步的收尾蓋章與「中斷後接續」段落不變，強調字登記上限不調高。驗證：`cargo test -p speclink-core --test it render_golden` 中 2.1 的測試通過，`cargo test -p speclink-core --test it skill_authoring` 通過 <!-- speclink-task:tsk_01MAGS61NP78NYXK8M8YD8QKXK -->
 
 ## 3. 同類位置與文件

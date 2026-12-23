@@ -1689,7 +1689,9 @@ fn improve_marks_the_waiting_cuts_the_way_discuss_does() {
 /// task or changes a Requirement is listed before the question, authorized by the answer,
 /// and finished in the same run by the steps of ingest and apply; the next round's briefs
 /// carry the changed passages and the new tasks. Three cases end the station with the
-/// ticket kept and no stamp. Both stations carry the same text.
+/// ticket kept and no stamp. A fix left half done is withdrawn as a whole when the user
+/// does not want it; an `[M]` task goes only on the user's word. Both stations carry the
+/// same text.
 #[test]
 fn the_verification_gate_finishes_a_fix_that_changes_the_artifacts() {
     let gate = |rel: &str, content: &str| section_between(rel, content, "**Verification gate**", "**Write-back: changing an artifact").to_string();
@@ -1701,40 +1703,80 @@ fn the_verification_gate_finishes_a_fix_that_changes_the_artifacts() {
         let apply = format!("by steps 5 and 7 of `{}`", skill("apply"));
         let steps = [
             "**The intent or scope changes** (the fix needs a new task, or changes what a Requirement means) → finish the fix in this same run",
+            "**One exception, which takes precedence**: a `no-spec-change` change cannot switch its schema while its verify ticket is open",
+            "It ends at the third stop below",
+            "**A fix that adds a task or changes what a Requirement means**",
             "1. **List it before you ask.**",
             "the tasks the fix adds, one sentence each",
             "the Requirements it changes, each by name with what it changes to",
             "The user's choice to fix the finding authorizes what the list shows; do not ask again.",
             "2. **Update the artifacts**",
             &ingest,
+            "do not ask a separate question: that is the first stop below",
+            "In step 7, fix only what this fix brought in",
             "Go on only when `speclink validate \"<name>\"` passes.",
             "3. **Do the new tasks**",
             &apply,
             "only the non-`[M]` tasks this fix added",
             "`speclink task done --change \"<name>\" <task-id>`",
             "Every task that was there before keeps its checkbox as it is.",
+            "After the last one, go on to step 4",
             "4. **Pass this gate**",
             "carry the changed passages and the text of the new tasks verbatim",
-            "`attribution: \"new\"`",
+            "because the patch leaves the spec directory out",
+            "When an earlier session made the fix, find both again",
+            "A file that first changed after the last round stands in the patch with `attribution: \"new\"`",
+            "an existing file that this fix changed for the first time",
             "Do not commit between the two rounds",
         ];
         assert_eq!(out_of_order(&gate_text, &steps), None, "{rel}: list, update, do the tasks, pass the gate\n{gate_text}");
         let no_errand = format!("Do not send the user to `{}` or `{}`", skill("ingest"), skill("apply"));
         assert_has(&rel, &gate_text, &[&no_errand, "A Requirement that no task covers and no code implements needs a new task."]);
+        // The repair order of a no-spec-change change lives in verify's behavior check only.
+        let repair_order = format!("the repair order in the behavior check of `{}` (step 8) applies to it", skill("verify"));
+        assert_has(&rel, &gate_text, &[&repair_order]);
 
-        let from = gate_text.find("End this station as **scope changed**").unwrap_or_else(|| panic!("{rel}: the gate names no stop\n{gate_text}"));
+        // The gate names the steps of the two skills by number: the numbers must still
+        // stand on the steps it means, and the step after each range must stay out of it.
+        let borrowed = |name: &str| {
+            let path = rel.replace("review", name);
+            claude_and_codex_on_both_sides(name).into_iter().find(|(other, _)| *other == path).unwrap_or_else(|| panic!("{path}: not rendered")).1
+        };
+        assert_has(&rel, &borrowed("ingest"), &["\n4. **Select the change**", "\n5. **Update artifacts**", "\n7. **Analyze-Fix Loop**", "\n8. **Validation**", "\n9. **Re-judge soft dependencies**"]);
+        assert_has(&rel, &borrowed("apply"), &["\n5. **Check project preferences**", "\n6. **Show current progress**", "\n7. **Implement tasks", "\n8. **Final check**"]);
+        assert_has(&rel, &verify, &["\n8. **Verify Correctness**\n\n   **Behavior check**"]);
+
+        let stops = section_between(&rel, &gate_text, "End this station as **scope changed**", "**A fix that stopped halfway**");
         assert_has(
             &rel,
-            &gate_text[from..],
+            stops,
             &[
                 "keep the ticket, record no new round, do not stamp",
                 "say what is done and what is missing",
                 "The fix can go two or more ways, or needs a Requirement changed that the list does not show",
                 "The fix needs work only the user can do → write it into the tasks as an `[M]` task, finish the other chosen fixes, then name the task",
+                "When the tasks already hold an `[M]` task for that work, add no second one.",
                 "Do not check it off for the user.",
-                "A write-back, `speclink validate` or a schema switch is refused → report the error verbatim; do not edit the file directly instead.",
+                "A write-back or a schema switch is refused, or `speclink validate` still fails after you corrected what it reports → report the error verbatim",
             ],
         );
+        // The rule against editing the file directly stands once, in the Write-back text.
+        assert_lacks(&rel, &gate_text, &["do not edit the file"]);
+
+        let from = gate_text.find("**A fix that stopped halfway**").unwrap_or_else(|| panic!("{rel}: the gate does not say what happens to a half-done fix\n{gate_text}"));
+        let withdraw = [
+            "its open tasks stay unchecked while the user decides",
+            "**The user says that they do not want the fix, or that they will not do its `[M]` task** → withdraw the whole fix",
+            "1. Put back the code and the artifact passages that only this fix changed.",
+            "2. When the fix added tasks, rewrite the lines of all of them in one write-back, the checked ones and the `[M]` ones included",
+            "open one first with `speclink task undone",
+            "3. Check off the open ones with `speclink task done",
+            "**The user picks a next step that goes on without the fix, and says neither** →",
+            "When only `[M]` tasks of the fix are open, change nothing",
+            "withdraw the fix by the same steps, but leave its `[M]` tasks as they are",
+            "In both cases the finding stays in the ticket.",
+        ];
+        assert_eq!(out_of_order(&gate_text[from..], &withdraw), None, "{rel}: the user's words decide what is withdrawn\n{gate_text}");
     }
 
     let asks = [
@@ -1746,7 +1788,7 @@ fn the_verification_gate_finishes_a_fix_that_changes_the_artifacts() {
             assert_lacks(&rel, &content, &["Do not add or reopen tasks inside this loop", "before running the station again"]);
             let ask = section_between(&rel, &content, ask, "**Guardrails**");
             let listed_first = [
-                "first show the **Verification gate**'s list for every finding whose fix adds a task or changes a Requirement",
+                "first show the **Verification gate**'s list for every finding whose fix adds a task or changes what a Requirement means",
                 "with three options",
             ];
             assert_eq!(out_of_order(ask, &listed_first), None, "{rel}: the list stands before the question\n{ask}");
