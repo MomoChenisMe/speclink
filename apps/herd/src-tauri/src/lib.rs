@@ -5,9 +5,12 @@ use std::path::PathBuf;
 use speclink_herd_core::agents::{AgentKind, Search};
 use speclink_herd_core::guide::files::{Applied, Guide, Status};
 use speclink_herd_core::guide::{Line, EDITION};
+use speclink_herd_core::link::Interrupted;
 use speclink_herd_core::projects::Added;
 use speclink_herd_core::settings::{SettingsFile, View};
-use speclink_herd_core::{Config, Herd, State as HerdState};
+use speclink_herd_core::stream::{Display, Event, Request};
+use speclink_herd_core::{web_address, Config, Herd, State as HerdState};
+use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, IpcResponse};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -57,6 +60,90 @@ async fn open_folder(app: AppHandle, herd: State<'_, Herd>, path: PathBuf) -> Re
         app.opener().open_path(folder.to_string_lossy(), with).map_err(|error| error.to_string())
     })
     .await
+}
+
+/// 打開一個終端機的畫面，回傳畫面的代號。位元組以原始位元組、其他的事以 JSON，依發生的順序送進 `events`。
+#[tauri::command]
+async fn terminal_open(herd: State<'_, Herd>, request: Request, events: Channel<InvokeResponseBody>) -> Result<u32, String> {
+    let herd = herd.inner().clone();
+    background(move || {
+        Ok(herd.open_terminal(&request, move |event| {
+            // `Event` 可序列化，Tauri 對這種型別提供轉成 JSON 內容的 `body`。
+            let body = match event {
+                Event::Output(bytes) => Ok(InvokeResponseBody::Raw(bytes)),
+                event => event.body(),
+            };
+            let _ = body.and_then(|body| events.send(body));
+        }))
+    })
+    .await
+}
+
+// 以下幾個只排進送出的佇列，不會等待。前端等上一個回來才送下一個，順序才固定。
+
+#[tauri::command]
+fn terminal_input(herd: State<'_, Herd>, view: u32, bytes: Vec<u8>) -> Result<(), String> {
+    herd.terminal(view)?.input(&bytes)
+}
+
+#[tauri::command]
+fn terminal_reply(herd: State<'_, Herd>, view: u32, bytes: Vec<u8>) -> Result<(), String> {
+    herd.terminal(view)?.reply(&bytes)
+}
+
+#[tauri::command]
+fn terminal_resize(herd: State<'_, Herd>, view: u32, cols: u16, rows: u16) -> Result<(), String> {
+    herd.terminal(view)?.resize(cols, rows);
+    Ok(())
+}
+
+#[tauri::command]
+fn terminal_focus(herd: State<'_, Herd>, view: u32, focused: bool) -> Result<(), String> {
+    herd.terminal(view)?.focus(focused);
+    Ok(())
+}
+
+#[tauri::command]
+fn terminal_facts(herd: State<'_, Herd>, view: u32, display: Display) -> Result<(), String> {
+    herd.terminal(view)?.facts(&display);
+    Ok(())
+}
+
+#[tauri::command]
+fn terminal_ack(herd: State<'_, Herd>, view: u32, bytes: u32) -> Result<(), String> {
+    herd.terminal(view)?.ack(bytes);
+    Ok(())
+}
+
+#[tauri::command]
+fn terminal_close(herd: State<'_, Herd>, view: u32) {
+    herd.close_terminal(view);
+}
+
+#[tauri::command]
+async fn terminal_interrupt(herd: State<'_, Herd>, address: String) -> Result<Interrupted, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.interrupt(&address)).await
+}
+
+/// 圖片以原始位元組當成整個請求的內容，終端機的編號放在標頭。
+#[tauri::command]
+async fn terminal_put_image(herd: State<'_, Herd>, request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    let address = request.headers().get("terminal").and_then(|value| value.to_str().ok()).unwrap_or_default().to_string();
+    let InvokeBody::Raw(bytes) = request.body() else { return Err("error.notImage".to_string()) };
+    let (herd, bytes) = (herd.inner().clone(), bytes.clone());
+    background(move || herd.put_image(&address, &bytes)).await
+}
+
+#[tauri::command]
+async fn mark_seen(herd: State<'_, Herd>, address: String) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || herd.mark_seen(&address)).await
+}
+
+#[tauri::command]
+fn open_url(app: AppHandle, url: String) -> Result<(), String> {
+    app.opener().open_url(web_address(&url)?, None::<&str>).map_err(|error| error.to_string())
 }
 
 /// 打開資料夾選擇器；使用者取消時回傳 null。
@@ -173,7 +260,19 @@ pub fn run() {
             guide_disable,
             guide_keep_mine,
             guide_restore,
-            guide_diff
+            guide_diff,
+            terminal_open,
+            terminal_input,
+            terminal_reply,
+            terminal_resize,
+            terminal_focus,
+            terminal_facts,
+            terminal_ack,
+            terminal_close,
+            terminal_interrupt,
+            terminal_put_image,
+            mark_seen,
+            open_url
         ])
         .on_window_event(|_window, _event| {
             // macOS 關閉視窗時 app 留在 Dock；其他平台沒有 Dock，關閉視窗就是結束 app。

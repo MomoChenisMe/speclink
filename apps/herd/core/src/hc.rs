@@ -1,5 +1,5 @@
 //! herdr-core 的介面：JSON-RPC 2.0，在 Unix socket 上一行一則訊息，協定版本是 1。
-//! 只用四個方法：`hello`、`terminal.list`、`events.subscribe`、`terminal.read`。
+//! `hello` 帶 `framed: true` 之後改成訊框，見 `stream`。
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -24,6 +24,10 @@ pub struct Terminal {
     pub turn: u64,
     #[serde(default)]
     pub created_ms: u64,
+    #[serde(default)]
+    pub cols: u16,
+    #[serde(default)]
+    pub rows: u16,
 }
 
 impl Terminal {
@@ -111,7 +115,15 @@ mod unix {
     use super::{CallError, Hello, HelloError};
 
     const GENERATION: u32 = 1;
-    const NEEDED: [&str; 3] = ["terminal.list", "events.subscribe", "terminal.read"];
+    const NEEDED: [&str; 7] = [
+        "terminal.list",
+        "events.subscribe",
+        "terminal.read",
+        "terminal.attach",
+        "terminal.interrupt",
+        "terminal.put",
+        "terminal.label",
+    ];
     /// 一則訊息的上限。二十個終端機的清單約 20 KB；超過這個大小就當成連線壞了，不再往記憶體裡讀。
     const MAX_MESSAGE: u64 = 16 << 20;
 
@@ -135,7 +147,17 @@ mod unix {
         }
 
         pub fn hello(&mut self) -> Result<Hello, HelloError> {
-            let answer = match self.call("hello", json!({ "generation": GENERATION })) {
+            self.greet(json!({ "generation": GENERATION }))
+        }
+
+        /// 改用訊框收送；之後這條連線不再是一行一則訊息。
+        pub fn framed(mut self) -> Result<BufReader<UnixStream>, HelloError> {
+            self.greet(json!({ "generation": GENERATION, "framed": true }))?;
+            Ok(self.reader)
+        }
+
+        fn greet(&mut self, params: Value) -> Result<Hello, HelloError> {
+            let answer = match self.call("hello", params) {
                 Ok(answer) => answer,
                 Err(CallError::Broken(_)) => return Err(HelloError::Unreachable),
                 Err(_) => return Err(HelloError::Incompatible { version: None }),

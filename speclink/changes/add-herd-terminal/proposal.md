@@ -23,16 +23,19 @@
 
 ### Modified Capabilities
 
-(none)
+- `herd-app`: 需求「主區顯示選到的 agent 畫面」原本是唯讀的最後 40 行，改成那個終端機；說明已結束、還沒選任何一列與不捲動的情境不變
 
 ## Impact
 
-- Affected specs: 新增 `herd-terminal`；沿用 `add-herd-app-shell` 的 `herd-app` 與 `herd-core-connection`，不改其中的需求
+- Affected specs: 新增 `herd-terminal`；修改 `herd-app` 的一條需求；沿用 `herd-core-connection`，不改其中的需求
 - Affected code:
   - New:
     - apps/herd/core/src/stream.rs
+    - apps/herd/core/src/stream/tests.rs
     - apps/herd/src/components/TerminalCard.tsx
     - apps/herd/src/components/TerminalView.tsx
+    - apps/herd/src/terminal/session.ts
+    - apps/herd/src/terminal/stream.ts
     - apps/herd/src/terminal/keys.ts
     - apps/herd/src/terminal/ime.ts
     - apps/herd/src/terminal/wheel.ts
@@ -41,18 +44,30 @@
     - apps/herd/src/__tests__/terminalKeys.test.ts
     - apps/herd/src/__tests__/terminalIme.test.ts
     - apps/herd/src/__tests__/terminalView.test.tsx
+    - apps/herd/src/__tests__/openTerminal.ts
+    - apps/herd/src/__tests__/fakeTerminals.ts
   - Modified:
     - apps/herd/package.json
     - package-lock.json
+    - Cargo.lock
+    - apps/herd/vitest.setup.ts
+    - apps/herd/core/Cargo.toml
     - apps/herd/core/src/lib.rs
     - apps/herd/core/src/hc.rs
     - apps/herd/core/src/link.rs
+    - apps/herd/core/src/link/fake_core.rs
+    - apps/herd/core/src/link/tests.rs
+    - apps/herd/core/src/tests.rs
     - apps/herd/src-tauri/src/lib.rs
-    - apps/herd/src-tauri/capabilities/default.json
     - apps/herd/src/App.tsx
-    - apps/herd/src/index.css
+    - apps/herd/src/main.tsx
+    - apps/herd/src/herdState.ts
+    - apps/herd/src/components/ConnectionNotice.tsx
+    - apps/herd/src/components/ProjectColumn.tsx
+    - apps/herd/src/components/TerminalRow.tsx
+    - apps/herd/src/__tests__/openApp.tsx
     - apps/herd/src/i18n/messages.ts
   - Removed:
     - apps/herd/src/components/LastLines.tsx
     - apps/herd/src/__tests__/lastLines.test.tsx
-- Affected crates and apps: `speclink-herd-core`、`speclink-herd`、前端 workspace `@speclink/herd`。新增前端相依 `@xterm/xterm`、`@xterm/addon-fit`、`@xterm/addon-webgl`、`@xterm/addon-web-links`（MIT）與 `@fontsource/jetbrains-mono`（OFL-1.1）
+- Affected crates and apps: `speclink-herd-core`、`speclink-herd`、前端 workspace `@speclink/herd`。新增前端相依 `@xterm/xterm`、`@xterm/addon-fit`、`@xterm/addon-webgl`、`@xterm/addon-web-links`（MIT）與 `@fontsource/jetbrains-mono`（OFL-1.1）；`speclink-herd-core` 新增相依 `base64`（MIT 或 Apache-2.0）

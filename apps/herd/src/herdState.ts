@@ -53,13 +53,22 @@ export interface Added {
   path: string;
 }
 
+/** 請 agent 停下來的結果；`unknown` 是看不出來。 */
+export type Interrupted = "stopped" | "exited" | "stillWorking" | "unknown";
+
 /** 失敗時 reject 一行字串：介面字典的鍵，或系統與 hc 的原文；用 t() 顯示。 */
 export const herd = {
   addProject: (path: string) => invoke<Added>("add_project", { path }),
   removeProject: (path: string) => invoke<void>("remove_project", { path }),
   startCore: () => invoke<void>("start_core"),
-  readLastLines: (address: string) => invoke<string>("read_last_lines", { address }),
   openFolder: (path: string) => invoke<void>("open_folder", { path }),
+  interrupt: (address: string) => invoke<Interrupted>("terminal_interrupt", { address }),
+  /** 存到終端機旁邊，回傳檔案的路徑。 */
+  putImage: (address: string, bytes: Uint8Array) =>
+    invoke<string>("terminal_put_image", bytes, { headers: { terminal: address } }),
+  /** 使用者看到了它做完的結果。 */
+  markSeen: (address: string) => invoke<void>("mark_seen", { address }),
+  openUrl: (url: string) => invoke<void>("open_url", { url }),
   /** 使用者取消時是 null。 */
   pickFolder: () => invoke<string | null>("pick_folder"),
 };

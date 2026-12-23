@@ -38,6 +38,7 @@ mod with_a_core {
     use std::sync::{Mutex, MutexGuard};
     use std::time::Instant;
 
+    use base64::prelude::{Engine, BASE64_STANDARD as BASE64};
     use serde_json::json;
 
     use super::super::fake_core::FakeCore;
@@ -324,5 +325,67 @@ mod with_a_core {
         called.sort();
         called.dedup();
         assert_eq!(called, ["events.subscribe", "hello", "terminal.list", "terminal.read"]);
+    }
+
+    #[test]
+    fn interrupting_reports_what_hc_observed() {
+        let outcomes = [
+            ("stopped", Interrupted::Stopped),
+            ("exited", Interrupted::Exited),
+            ("still_working", Interrupted::StillWorking),
+            ("unknown", Interrupted::Unknown),
+            ("a word from a newer core", Interrupted::Unknown),
+        ];
+        for (word, outcome) in outcomes {
+            let core = FakeCore::start();
+            core.answer("terminal.interrupt", json!({ "outcome": word, "key": "esc" }));
+            assert_eq!(interrupt(&target(&core), "t17p"), Ok(outcome), "{word}");
+            assert_eq!(core.calls("terminal.interrupt"), [json!({ "terminal": "t17p", "timeout": 10 })]);
+        }
+        let core = FakeCore::start();
+        core.refuse("terminal.interrupt");
+        assert_eq!(interrupt(&target(&core), "t17p"), Err("not now".to_string()));
+    }
+
+    #[test]
+    fn a_pasted_picture_is_stored_beside_the_terminal() {
+        let pictures: [(&[u8], &str); 4] = [
+            (b"\x89PNG\r\n\x1a\n...", "image.png"),
+            (b"\xff\xd8\xff\xe0...", "image.jpg"),
+            (b"GIF89a...", "image.gif"),
+            (b"RIFF\x24\0\0\0WEBPVP8 ", "image.webp"),
+        ];
+        for (bytes, name) in pictures {
+            let core = FakeCore::start();
+            core.answer("terminal.put", json!({ "path": "/state/files/t17p/image.png", "bytes": 1 }));
+            assert_eq!(put_image(&target(&core), "t17p", bytes), Ok("/state/files/t17p/image.png".to_string()));
+            let sent = &core.calls("terminal.put")[0];
+            assert_eq!((&sent["terminal"], &sent["name"]), (&json!("t17p"), &json!(name)));
+            assert_eq!(BASE64.decode(sent["data"].as_str().unwrap()).unwrap(), bytes);
+        }
+    }
+
+    #[test]
+    fn a_picture_that_cannot_be_stored_says_why() {
+        let png = |length: usize| [&b"\x89PNG\r\n\x1a\n"[..], &vec![0; length - 8]].concat();
+        let core = FakeCore::start();
+        core.refuse("terminal.put");
+        assert_eq!(put_image(&target(&core), "t17p", &png(100)), Err("not now".to_string()));
+        assert_eq!(put_image(&target(&core), "t17p", &png(MAX_IMAGE)), Err("not now".to_string()), "剛好 8 MB 照送");
+        assert_eq!(core.calls("terminal.put").len(), 2);
+        for (bytes, reason) in [(png(MAX_IMAGE + 1), "error.imageTooLarge"), (b"#!/bin/sh".to_vec(), "error.notImage"), (vec![], "error.notImage")] {
+            assert_eq!(put_image(&target(&core), "t17p", &bytes), Err(reason.to_string()));
+        }
+        assert_eq!(core.calls("terminal.put").len(), 2, "沒有交給 hc");
+    }
+
+    #[test]
+    fn marking_as_seen_sets_only_the_flockbell_label() {
+        let core = FakeCore::start();
+        core.answer("terminal.label", json!({ "address": "t18k" }));
+        assert_eq!(mark_seen(&target(&core), "t18k", 12), Ok(()));
+        assert_eq!(core.calls("terminal.label"), [json!({ "terminal": "t18k", "labels": { "flockbell.seen": "12" } })]);
+        core.refuse("terminal.label");
+        assert_eq!(mark_seen(&target(&core), "t18k", 12), Err("not now".to_string()));
     }
 }

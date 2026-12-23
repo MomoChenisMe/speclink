@@ -13,7 +13,7 @@ herdr-core 0.1.23 提供兩種連線模式。左欄用的是一行一則 JSON；
 | 4 | FOCUS | 1 是取得焦點，0 是失去 |
 | 5 | FACTS | JSON：底色、文字色、游標色、每一格的像素大小 |
 | 6 | AUTOMATIC_INPUT | 終端機自動產生的回覆，不算人在打字 |
-| 7 | SIZE_CONTROL | core 送來：目前的欄列數，以及這個視窗是不是決定大小的那一個 |
+| 7 | SIZE_CONTROL | core 送來：目前的欄列數，以及這個視窗是不是決定大小的那一個。0.1.23 還沒有，見 D8 |
 
 2026-12-23 在隔離的核心上實測：不經虛擬終端機也不執行 `hc attach`，直接用 socket 可以收送位元組、改大小，中文有正確回顯。
 
@@ -49,9 +49,11 @@ herdr-core 0.1.23 提供兩種連線模式。左欄用的是一行一則 JSON；
 
 core 收到的位元組經 Tauri 的 `Channel` 以原始位元組送到前端，前端交給 xterm.js 的 `write`；寫完的回呼再通知 core 送出等量的 CREDIT。前端來不及畫時，core 會自動停送，不會把記憶體撐大。
 
+位元組、大小改變與結束共用同一個回呼，照發生的順序交給前端；分開送的話，大小改變可能早於它之前的輸出。
+
 使用者的輸入由前端以位元組送回，每個畫面一條先進先出的佇列，保證順序。尚未接上時不收輸入，所以斷線期間打的字不會在接回後送出。
 
-`write` 解析期間 xterm.js 自己產生的回覆（例如裝置查詢）以 AUTOMATIC_INPUT 送出，其他以 DATA 送出。分開送，hc 才不會把自動回覆當成人在打字，而延後送給 agent 的訊息。
+`write` 解析期間 xterm.js 自己產生的回覆（例如裝置查詢）以 AUTOMATIC_INPUT 送出，其他以 DATA 送出。焦點的回報（`CSI I` 與 `CSI O`）不送：core 收到 FOCUS 時會自己告訴程式，再送就會重複。分開送，hc 才不會把自動回覆當成人在打字，而延後送給 agent 的訊息。
 
 ### D3：xterm.js 加 WebGL，失敗時退回一般繪製
 
@@ -63,17 +65,40 @@ core 收到的位元組經 Tauri 的 `Channel` 以原始位元組送到前端，
 
 ### D4：補上 WebKit 輸入法的三個缺口
 
-- 輸入法開著時按 Shift 加符號，WebKit 先送 keyCode 229 的 keydown，再送 input 事件，xterm.js 會丟掉後者（xterm.js 的 issue 5374 與 5887）。做法：記下 xterm.js 送出的內容，input 事件 30 毫秒後仍沒送出的文字，由我們送出一次
+- 輸入法開著時按 Shift 加符號，WebKit 送出 input 事件與 keyCode 229 的 keydown，xterm.js 會丟掉那個字（xterm.js 的 issue 5374 與 5887）。做法：記下 xterm.js 送出的內容，input 事件 30 毫秒後仍沒送出的文字，由我們送出一次
 - 在長行結尾選字時，選字的文字會超出右緣並把整張卡往左推。做法：觀察選字元素的位置，超出時往左移；外層容器被捲動時立刻歸零
 - 選字期間不攔截任何按鍵，交給輸入法
 
 這三件事放在 `apps/herd/src/terminal/ime.ts`，以模擬事件測試。
 
+2026-12-23 在 macOS 的 WKWebView 上以系統的拼音輸入法實測（當時沒有啟用注音；兩者走同一套選字事件），測試照這個順序模擬：
+
+| 輸入 | 事件順序 |
+| --- | --- |
+| 選字過程的每一鍵 | compositionstart（第一鍵）、compositionupdate、input `insertCompositionText`、keydown 229 |
+| 選定 | input `deleteCompositionText`、input `insertFromComposition`、compositionend、keydown 229 |
+| Shift 加符號 | keydown Shift、input `insertText`、keydown 229 |
+
+三種都是文字先到、keydown 在後，和 issue 裡寫的 keydown 先到不同；兩種順序都有測試。
+
 ### D5：自己追蹤鍵盤模式並編碼組合鍵
 
 xterm.js 6.0.0 不認得 kitty 鍵盤協定（`CSI > 旗標 u`、`CSI < u`、`CSI = 旗標 ; 模式 u`）與 modifyOtherKeys（`CSI > 4 ; 等級 m`），所以 Ctrl+Enter、Shift+Enter 會變成一般的 Enter。做法：註冊這幾個序列的處理器，一般畫面與替代畫面各記一份堆疊；按鍵依目前的模式編碼，`apps/herd/src/terminal/keys.ts` 是「按鍵加模式得到位元組」的純函式。
 
-攔下的按鍵要標記為已處理，否則 macOS 會把 Ctrl+Enter 當成打開選單。Option 當成 Alt。⌘ 開頭的組合鍵不送進程式：⌘C、⌘V 由 app 處理，其他留給選單。
+攔下的按鍵要標記為已處理，否則 macOS 會把 Ctrl+Enter 當成打開選單。Option 當成 Alt。
+
+程式沒有要求延伸模式時，Shift+Enter 與 Ctrl+Enter 也要和一般的 Enter 不同。2026-12-23 在隔離的核心上用 `hc keys` 量到的位元組如下，實作照這張表：
+
+| 按鍵 | 沒有要求 | kitty 模式 |
+| --- | --- | --- |
+| Shift+Enter | `CSI 27;2;13~` | `CSI 13;2u` |
+| Ctrl+Enter | `CSI 27;5;13~` | `CSI 13;5u` |
+| Option+P | `ESC p` | `CSI 112;3u` |
+| Esc | `ESC` | `CSI 27u` |
+
+modifyOtherKeys 等級 1 和沒有要求時相同；等級 2 時 Option+Enter 是 `CSI 27;3;13~`。
+
+⌘ 開頭的組合鍵不送進程式：⌘C、⌘V 由 app 處理，其他留給選單。
 
 ### D6：滾輪以列為單位交給程式
 
@@ -85,11 +110,13 @@ xterm.js 6.0.0 不認得 kitty 鍵盤協定（`CSI > 旗標 u`、`CSI < u`、`CS
 
 貼上事件帶圖片時，前端把位元組交給 core，core 呼叫 `terminal.put`（上限 8 MB），得到路徑後以貼上的形式送進終端機。超過上限時在前端就擋下。檔案由 hc 管理，終端機移除時一起刪除，不寫進專案。
 
-文字一律以貼上標記（`ESC [ 200 ~` 與 `ESC [ 201 ~`）包住送出，只在程式開啟該模式時加；內容裡的結束標記先移除，避免貼上的文字跳出貼上模式。
+文字一律以貼上標記（`ESC [ 200 ~` 與 `ESC [ 201 ~`）包住送出，只在程式開啟該模式時加。內容只留換行與定位字元，其他控制字元先移除：這樣貼上的文字不能自己結束貼上，再當成按鍵執行。
 
 ### D8：保留 8 個，取得焦點才決定大小
 
 前端保留最近 8 個畫面，超過時關掉最久沒看的那一個；只關畫面，不影響程式。切回來時送 FOCUS 1 與目前大小，切走或視窗失去焦點時送 FOCUS 0。收到 SIZE_CONTROL 說大小由別的視窗決定時，畫面改用那個大小顯示，不送 RESIZE。
+
+SIZE_CONTROL 在 herdr-core 0.1.23 還沒有，之後的版本才有。`terminal.attach` 帶 `size_control: true`，回應說支援時照上面的做法。不支援時，比對 `terminal.list` 的欄列數：不是使用者正在操作的畫面發現大小變了，就重新接上，並說明自己不是正在操作的視窗，不搶大小。重新接上時不顯示「正在重新連線」，新的畫面到了才換掉舊的。
 
 ### D9：看過的記錄用 flockbell 的標籤
 
@@ -105,7 +132,7 @@ xterm.js 6.0.0 不認得 kitty 鍵盤協定（`CSI > 旗標 u`、`CSI < u`、`CS
 
 **core 對外**（`speclink-herd-core`，不依賴 Tauri）
 
-- 開啟：輸入終端機編號、欄數、列數、顏色與格子大小、收位元組的回呼、結束的回呼；回傳可以送位元組、送自動回覆、改大小、改焦點、改顏色、還額度、關閉的控制代碼
+- 開啟：輸入終端機編號、欄數、列數、顏色與格子大小、依序收位元組、大小改變與結束的回呼；回傳可以送位元組、送自動回覆、改大小、改焦點、改顏色、還額度、關閉的控制代碼
 - 結束的原因分三種：`ended`（程式結束）、`lost`（連線中斷，會重試）、`failed`（附一行說明）
 - 中斷：呼叫 `terminal.interrupt`，逾時 10 秒，回傳 `stopped`、`exited`、`stillWorking`、`unknown`
 - 存圖片：呼叫 `terminal.put`，回傳路徑
@@ -134,11 +161,21 @@ xterm.js 6.0.0 不認得 kitty 鍵盤協定（`CSI > 旗標 u`、`CSI < u`、`CS
 
 - [jsdom 測不出真正的輸入法、WebGL 與觸控板] → 純函式先測到底，真正的手感列為手動任務，並以本機 WKWebView 實測輸入法事件的順序
 - [xterm.js 升版後缺口可能已修好或改變] → 版本固定；補丁各自獨立成檔，升版時逐一關掉重測
-- [終端機輸出是不可信的內容] → 只開 `http`、`https`；不實作由程式寫入剪貼簿的序列；貼上內容移除結束標記
+- [終端機輸出是不可信的內容] → 只開 `http`、`https`；不實作由程式寫入剪貼簿的序列；貼上內容移除換行與定位以外的控制字元
 - [同一個終端機在兩個視窗開著，大小來回跳] → 只有取得焦點的視窗送 RESIZE，依 SIZE_CONTROL 決定
 - [Windows 與 Linux] → 串流模組以 `cfg(unix)` 包住，訊框編解碼與前端邏輯三個平台都測；⌘ 在其他平台對應 Ctrl+Shift，留到第四步確認
 - [大量輸出時畫面卡住] → 額度機制限制在途位元組；手動任務以連續輸出十萬行確認視窗仍可操作
 - [既有輸出的回歸] → 不碰 `speclink` 的任何輸出、golden 與 CLI 測試
+
+### 銳角檢查的結論
+
+| 項目 | 結論 |
+| --- | --- |
+| 訊框長度 | 先看長度才配置記憶體，超過 16 MB 就中斷並說明；不認得的種類與長度不對的 SIZE_CONTROL 略過；欄數或列數是 0 時不送 |
+| 輸出觸發的動作 | 能觸發的只有自動回覆（走 AUTOMATIC_INPUT）與鍵盤模式（堆疊最多 100 層）。沒有註冊寫入剪貼簿的 OSC 52，視窗操作的序列維持關閉，連結要使用者按住 ⌘ 點 |
+| 貼上內容 | C0 與 C1 控制字元都移除，只留換行與定位；hc 回傳的檔案路徑走同一條路。程式沒有開啟貼上模式時不加標記，多行文字會逐行執行，和一般終端機相同 |
+| `open_url` | 在 Rust 端檢查，只收 `http://` 與 `https://`，含空白或控制字元的拒絕；不經過 shell |
+| 圖片大小與檔名 | 前端與 core 都擋 8 MB；檔名只由檔頭判斷的格式決定，不採用剪貼簿的名稱；不是 PNG、JPEG、GIF、WebP 的拒絕；終端機要在清單上 |
 
 ## Open Questions
 

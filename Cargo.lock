@@ -4781,6 +4781,7 @@ dependencies = [
 name = "speclink-herd-core"
 version = "0.24.0"
 dependencies = [
+ "base64 0.22.1",
  "libc",
  "serde",
  "serde_json",

@@ -8,6 +8,7 @@ use super::*;
 use crate::link::fake_core::FakeCore;
 use crate::link::Timing;
 use crate::projects::AddOutcome;
+use crate::stream::{Display, End, Event, Request};
 
 const WAIT: Duration = Duration::from_secs(5);
 
@@ -265,4 +266,139 @@ fn a_broken_list_file_is_reported() {
     });
     let backup = setup.root.join("settings/projects.json.bak");
     assert_eq!(setup.state().notice, Some(Notice::ProjectsReset { backup }));
+}
+
+fn view(address: &str) -> Request {
+    let display = Display { bg: "#ffffff".into(), fg: "#000000".into(), cursor: "#000000".into(), cell: [8, 18] };
+    Request { address: address.into(), cols: 80, rows: 24, display, active: false }
+}
+
+fn open_view(setup: &Setup, address: &str) -> (u32, Receiver<Event>) {
+    let (tx, rx) = channel();
+    let id = setup.herd.open_terminal(&view(address), move |event| {
+        let _ = tx.send(event);
+    });
+    (id, rx)
+}
+
+fn agent(address: &str, folder: &Path, state: &str, labels: serde_json::Value) -> serde_json::Value {
+    json!({
+        "address": address, "cwd": folder, "created_ms": 1, "turn": 12, "cols": 80, "rows": 24,
+        "status": { "state": state }, "labels": labels,
+    })
+}
+
+#[test]
+fn only_terminals_on_the_list_can_be_opened() {
+    let setup = open(FakeCore::start(), |core, root| core.set_terminals(json!([terminal("t1", root)])));
+    setup.state();
+    assert_eq!(open_view(&setup, "rohan/t7").1.recv_timeout(WAIT), Ok(Event::End(End::Ended)));
+    assert!(setup.core.calls("terminal.attach").is_empty());
+
+    let (id, events) = open_view(&setup, "t1");
+    assert_eq!(events.recv_timeout(WAIT), Ok(Event::Size { cols: 80, rows: 24, leads: false }));
+    setup.herd.terminal(id).unwrap().input(b"1").unwrap();
+    setup.herd.close_terminal(id);
+    assert_eq!(setup.herd.terminal(id).err(), Some("error.terminalGone".to_string()));
+}
+
+#[test]
+fn a_terminal_that_cannot_be_reached_is_tried_again_later() {
+    let setup = open(FakeCore::stopped(), |_, _| ());
+    setup.state();
+    assert_eq!(open_view(&setup, "t1").1.recv_timeout(WAIT), Ok(Event::End(End::Lost)));
+}
+
+#[test]
+fn every_open_view_has_its_own_number() {
+    let setup = open(FakeCore::start(), |core, root| core.set_terminals(json!([terminal("t1", root)])));
+    setup.state();
+    let (first, second) = (open_view(&setup, "t1").0, open_view(&setup, "t1").0);
+    assert_ne!(first, second);
+    setup.herd.close_terminal(first);
+    assert!(setup.herd.terminal(second).is_ok());
+}
+
+#[test]
+fn a_size_changed_by_another_window_reaches_the_open_view() {
+    let setup = open(FakeCore::start(), |core, root| core.set_terminals(json!([agent("t1", root, "idle", json!({}))])));
+    setup.state();
+    let (_id, events) = open_view(&setup, "t1");
+    assert_eq!(events.recv_timeout(WAIT), Ok(Event::Size { cols: 80, rows: 24, leads: false }));
+    let mut resized = agent("t1", &setup.root, "idle", json!({}));
+    resized["cols"] = json!(200);
+    setup.core.set_terminals(json!([resized]));
+    assert_eq!(events.recv_timeout(WAIT), Ok(Event::Stale));
+}
+
+#[test]
+fn only_a_finished_turn_is_marked_as_seen_and_only_once() {
+    let setup = open(FakeCore::start(), |core, root| {
+        core.answer("terminal.label", json!({}));
+        core.set_terminals(json!([
+            agent("t1", root, "working", json!({})),
+            agent("t2", root, "done", json!({ "flockbell.seen": "11", "herdr.seen": "12" })),
+            agent("t3", root, "done", json!({ "flockbell.seen": "12" })),
+        ]));
+    });
+    setup.state();
+    for address in ["t1", "t2", "t3"] {
+        setup.herd.mark_seen(address).unwrap();
+    }
+    let expected = json!({ "terminal": "t2", "labels": { "flockbell.seen": "12" } });
+    assert_eq!(setup.core.calls("terminal.label"), [expected]);
+    assert_eq!(setup.herd.mark_seen("t9"), Err("error.terminalGone".to_string()));
+}
+
+#[test]
+fn interrupting_and_storing_a_picture_need_a_terminal_on_the_list() {
+    let setup = open(FakeCore::start(), |core, root| {
+        core.answer("terminal.interrupt", json!({ "outcome": "stopped" }));
+        core.answer("terminal.put", json!({ "path": "/state/image.png" }));
+        core.set_terminals(json!([terminal("t1", root)]));
+    });
+    setup.state();
+    let png = b"\x89PNG\r\n\x1a\n";
+    assert_eq!(setup.herd.interrupt("t1"), Ok(link::Interrupted::Stopped));
+    assert_eq!(setup.herd.put_image("t1", png), Ok("/state/image.png".to_string()));
+    let gone = Err("error.terminalGone".to_string());
+    assert_eq!(setup.herd.interrupt("rohan/t7").map(|_| ()), gone);
+    assert_eq!(setup.herd.put_image("rohan/t7", png).map(|_| ()), gone);
+}
+
+#[test]
+fn the_folder_a_terminal_works_in_can_be_opened() {
+    let setup = open(FakeCore::start(), |core, root| {
+        let worktree = root.join("acme-web-worktrees/bulk-export");
+        fs::create_dir_all(&worktree).unwrap();
+        listed(root, &[&repo(root, "acme-web")]);
+        let mut agent = terminal("t18k", root);
+        agent["foreground"] = json!({ "name": "claude", "cwd": worktree });
+        core.set_terminals(json!([agent]));
+    });
+    setup.state();
+    let worktree = setup.root.join("acme-web-worktrees/bulk-export");
+    assert_eq!(setup.herd.folder_to_open(&worktree), Ok(worktree.clone()));
+    let parent = worktree.parent().unwrap();
+    assert_eq!(setup.herd.folder_to_open(parent), Err("error.notFolder".to_string()));
+}
+
+#[test]
+fn only_web_addresses_can_be_opened() {
+    for url in ["https://example.com/docs", "http://localhost:1430/?a=1&b=%20#x", "HTTPS://example.com/中文"] {
+        assert_eq!(web_address(url), Ok(url), "{url}");
+    }
+    for url in [
+        "file:///etc/hosts",
+        "javascript:alert(1)",
+        "/Applications/Calculator.app",
+        "-a Calculator",
+        "https:/example.com",
+        "https://",
+        " https://example.com",
+        "https://example.com/\nfile:///etc/hosts",
+        "",
+    ] {
+        assert_eq!(web_address(url), Err("error.notWebAddress".to_string()), "{url}");
+    }
 }

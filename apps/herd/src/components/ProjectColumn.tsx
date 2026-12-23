@@ -14,7 +14,7 @@ import {
 } from "@speclink/ui";
 
 import logo from "../../src-tauri/icons/source.svg";
-import { herd, type Project } from "../herdState";
+import { herd, type Project, type Row } from "../herdState";
 import { TerminalRow } from "./TerminalRow";
 
 export interface ProjectColumnProps {
@@ -26,7 +26,7 @@ export interface ProjectColumnProps {
   selected: string | null;
   /** 主區正在顯示設定頁。 */
   inSettings: boolean;
-  onSelect: (project: Project, address: string) => void;
+  onSelect: (project: Project, row: Row) => void;
   onAdd: () => void;
   onSettings: () => void;
   /** 打開資料夾或移出清單，失敗時由上層說明原因。 */
@@ -98,7 +98,7 @@ export function ProjectColumn(props: ProjectColumnProps) {
                 key={row.address}
                 row={row}
                 active={row.address === selected}
-                onSelect={() => onSelect(project, row.address)}
+                onSelect={() => onSelect(project, row)}
               />
             ))}
             {connected && project.rows.length === 0 && (

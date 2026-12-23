@@ -55,8 +55,22 @@ pub struct Target {
     pub timing: Timing,
 }
 
+/// 送出中斷之後觀察到的結果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Interrupted {
+    Stopped,
+    Exited,
+    StillWorking,
+    /// 程式沒有回報狀態，看不出有沒有停。
+    Unknown,
+}
+
+/// 圖片的大小上限，和 `terminal.put` 相同。
+pub const MAX_IMAGE: usize = 8 << 20;
+
 #[cfg(unix)]
-pub use unix::{last_lines, start, start_core};
+pub use unix::{interrupt, last_lines, mark_seen, put_image, start, start_core};
 
 #[cfg(unix)]
 mod unix {
@@ -65,17 +79,20 @@ mod unix {
     use std::process::{Command, Stdio};
     use std::sync::mpsc::{self, RecvTimeoutError};
     use std::thread;
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
 
+    use base64::prelude::{Engine, BASE64_STANDARD};
     use serde::Deserialize;
     use serde_json::{json, Value};
 
-    use super::{Connection, ConnectionState, Target};
+    use super::{Connection, ConnectionState, Interrupted, Target, MAX_IMAGE};
     use crate::hc::{CallError, Conn, HelloError, Terminal};
     use crate::programs::find_program;
 
-    /// 主區顯示的行數。
+    /// 最後幾行的行數。
     const LAST_LINES: usize = 40;
+    /// 送出中斷後，等多久看它有沒有停。
+    const INTERRUPT_WAIT: Duration = Duration::from_secs(10);
 
     /// 在背景保持連線；每次連線狀態或清單有新結果就呼叫 `publish`。
     pub fn start(target: Target, publish: impl Fn(Connection, Vec<Terminal>) + Send + 'static) {
@@ -96,7 +113,7 @@ mod unix {
             let state = if find_hc(target).is_some() { ConnectionState::NotRunning } else { ConnectionState::NotInstalled };
             Connection { state, version: None }
         };
-        let mut events = open(target).map_err(|_| unreachable())?;
+        let mut events = open(target, target.timing.call).map_err(|_| unreachable())?;
         let version = match events.hello() {
             Ok(hello) => hello.version,
             Err(HelloError::Incompatible { version }) => {
@@ -147,9 +164,9 @@ mod unix {
         message["method"] != "heartbeat" && message["params"]["type"] != "doc"
     }
 
-    fn open(target: &Target) -> Result<Conn, CallError> {
+    fn open(target: &Target, wait: Duration) -> Result<Conn, CallError> {
         let socket = target.socket.as_deref().ok_or_else(|| CallError::Broken("error.hcNoSocket".to_string()))?;
-        Conn::open(socket, target.timing.call).map_err(|error| CallError::Broken(error.to_string()))
+        Conn::open(socket, wait).map_err(|error| CallError::Broken(error.to_string()))
     }
 
     /// 這台電腦上的終端機；其他機器的（位址是 `machine/t7`）不列。
@@ -158,7 +175,7 @@ mod unix {
         struct Answer {
             terminals: Vec<Terminal>,
         }
-        let answer = open(target)?.call("terminal.list", json!({}))?;
+        let answer = open(target, target.timing.call)?.call("terminal.list", json!({}))?;
         let Answer { mut terminals } =
             serde_json::from_value(answer).map_err(|error| CallError::Unreadable(error.to_string()))?;
         terminals.retain(|terminal| !terminal.address.contains('/'));
@@ -168,13 +185,56 @@ mod unix {
     /// 終端機目前畫面的最後幾行。`lines` 固定是 0：大於 0 時核心會捲動全螢幕程式來讀歷史，
     /// 使用者同時在 Herdr 看的畫面就會跳。
     pub fn last_lines(target: &Target, address: &str) -> Result<String, String> {
-        let answer = open(target)
-            .and_then(|mut conn| conn.call("terminal.read", json!({ "terminal": address, "lines": 0 })))
-            .map_err(|error| match error {
-                CallError::Rejected(message) | CallError::Unreadable(message) | CallError::Broken(message) => message,
-            })?;
+        let answer = ask(target, target.timing.call, "terminal.read", json!({ "terminal": address, "lines": 0 }))?;
         let lines: Vec<&str> = answer["text"].as_str().unwrap_or_default().trim_end().lines().collect();
         Ok(lines[lines.len().saturating_sub(LAST_LINES)..].join("\n"))
+    }
+
+    /// 請終端機裡的程式停下來，等到看得出結果或 `INTERRUPT_WAIT` 過去。
+    pub fn interrupt(target: &Target, address: &str) -> Result<Interrupted, String> {
+        let params = json!({ "terminal": address, "timeout": INTERRUPT_WAIT.as_secs() });
+        let answer = ask(target, INTERRUPT_WAIT + target.timing.call, "terminal.interrupt", params)?;
+        Ok(match answer["outcome"].as_str() {
+            Some("stopped") => Interrupted::Stopped,
+            Some("exited") => Interrupted::Exited,
+            Some("still_working") => Interrupted::StillWorking,
+            _ => Interrupted::Unknown,
+        })
+    }
+
+    /// 把貼上的圖片存到終端機旁邊，回傳檔案的路徑。檔案由 hc 管理，終端機移除時一起刪除。
+    pub fn put_image(target: &Target, address: &str, bytes: &[u8]) -> Result<String, String> {
+        let name = image_name(bytes).ok_or("error.notImage")?;
+        if bytes.len() > MAX_IMAGE {
+            return Err("error.imageTooLarge".to_string());
+        }
+        let params = json!({ "terminal": address, "name": name, "data": BASE64_STANDARD.encode(bytes) });
+        let answer = ask(target, target.timing.call, "terminal.put", params)?;
+        Ok(answer["path"].as_str().unwrap_or_default().to_string())
+    }
+
+    /// 檔名只由內容決定，不採用剪貼簿給的名稱。
+    fn image_name(bytes: &[u8]) -> Option<&'static str> {
+        match bytes {
+            [0x89, b'P', b'N', b'G', ..] => Some("image.png"),
+            [0xff, 0xd8, 0xff, ..] => Some("image.jpg"),
+            [b'G', b'I', b'F', b'8', ..] => Some("image.gif"),
+            [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image.webp"),
+            _ => None,
+        }
+    }
+
+    /// 記下使用者看過這一輪的結果。標籤是 flockbell 公開的約定；`herdr.seen` 是 Herdr 自己的，不寫。
+    pub fn mark_seen(target: &Target, address: &str, turn: u64) -> Result<(), String> {
+        let params = json!({ "terminal": address, "labels": { "flockbell.seen": turn.to_string() } });
+        ask(target, target.timing.call, "terminal.label", params).map(|_| ())
+    }
+
+    /// 開一條連線問一件事；失敗時是一行說明。
+    fn ask(target: &Target, wait: Duration, method: &str, params: Value) -> Result<Value, String> {
+        open(target, wait).and_then(|mut conn| conn.call(method, params)).map_err(|error| match error {
+            CallError::Rejected(message) | CallError::Unreadable(message) | CallError::Broken(message) => message,
+        })
     }
 
     /// 啟動已停止的核心。只有使用者按下按鈕才呼叫。
@@ -217,6 +277,21 @@ pub fn start_core(_target: &Target) -> Result<(), String> {
 
 #[cfg(not(unix))]
 pub fn last_lines(_target: &Target, _address: &str) -> Result<String, String> {
+    Err("error.unsupportedPlatform".to_string())
+}
+
+#[cfg(not(unix))]
+pub fn interrupt(_target: &Target, _address: &str) -> Result<Interrupted, String> {
+    Err("error.unsupportedPlatform".to_string())
+}
+
+#[cfg(not(unix))]
+pub fn put_image(_target: &Target, _address: &str, _bytes: &[u8]) -> Result<String, String> {
+    Err("error.unsupportedPlatform".to_string())
+}
+
+#[cfg(not(unix))]
+pub fn mark_seen(_target: &Target, _address: &str, _turn: u64) -> Result<(), String> {
     Err("error.unsupportedPlatform".to_string())
 }
 

@@ -5,7 +5,8 @@ const { localStorage: storage } = new JSDOM("", { url: "http://localhost:3000/" 
 Object.defineProperty(globalThis, "localStorage", { configurable: true, value: storage });
 
 // jsdom 未實作 Pointer Capture、scrollIntoView 與 ResizeObserver，Radix 的選單、對話框與
-// 勾選框會直接呼叫；操作失敗的提示（sonner）會問 matchMedia。缺一即拋錯——環境缺口，補 no-op stub。
+// 勾選框會直接呼叫；操作失敗的提示（sonner）與 xterm.js 會問 matchMedia，xterm.js 還會要畫布。
+// 缺一即拋錯——環境缺口，補 no-op stub。
 const proto = window.Element.prototype as unknown as Record<string, unknown>;
 proto.hasPointerCapture ??= () => false;
 proto.setPointerCapture ??= () => {};
@@ -19,4 +20,25 @@ globalThis.ResizeObserver ??= class {
 } as unknown as typeof ResizeObserver;
 
 window.matchMedia ??= (media) =>
-  ({ media, matches: false, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
+  ({
+    media,
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+  }) as unknown as MediaQueryList;
+
+window.HTMLCanvasElement.prototype.getContext = () => null;
+
+// 終端機要等字型載入；jsdom 沒有字型。
+(document as { fonts?: unknown }).fonts ??= { load: async () => [] };
+
+// jsdom 的 Blob 不能直接讀出內容。
+window.Blob.prototype.arrayBuffer ??= function (this: Blob) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.readAsArrayBuffer(this);
+  });
+};

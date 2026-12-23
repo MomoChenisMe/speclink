@@ -8,7 +8,8 @@ import { herd, type Connection } from "../herdState";
 const INSTALL_COMMAND = "curl -fsSL https://releases.herdr.dev/core/install.sh | sh";
 const UPDATE_COMMAND = "hc update";
 
-function StartButton() {
+/** 啟動 hc 的按鈕；失敗時在下面說明原因。 */
+export function StartButton() {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

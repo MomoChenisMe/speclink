@@ -10,15 +10,18 @@ pub mod projects;
 pub mod rows;
 mod saved;
 pub mod settings;
+pub mod stream;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use serde::Serialize;
 
 use hc::Terminal;
-use link::{Connection, Target, Timing};
+use link::{Connection, ConnectionState, Interrupted, Target, Timing};
 use projects::{Added, Found, Notice, Project, ProjectList};
+use stream::{End, Event, Request, Stream};
 
 /// 前端畫面需要的全部內容，每次有變化就整份送出。
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -62,7 +65,15 @@ struct Inner {
     data: Mutex<Data>,
     /// 有內容可以給前端了。
     known: Condvar,
+    views: Mutex<Views>,
     on_change: Box<dyn Fn(&State) + Send + Sync>,
+}
+
+/// 開著的終端機畫面，以代號區分；同一個終端機可以有好幾個。
+#[derive(Default)]
+struct Views {
+    last: u32,
+    open: HashMap<u32, (String, Arc<Stream>)>,
 }
 
 struct Data {
@@ -116,6 +127,7 @@ impl Herd {
             list: Mutex::new(list),
             data: Mutex::new(data),
             known: Condvar::new(),
+            views: Mutex::default(),
             on_change: Box::new(on_change),
         }));
         let follower = herd.clone();
@@ -124,6 +136,7 @@ impl Herd {
                 data.connection = Some(connection);
                 data.terminals = terminals;
             });
+            follower.tell_sizes();
         });
         herd
     }
@@ -171,18 +184,100 @@ impl Herd {
         Ok(done)
     }
 
-    /// 可以在 Finder 打開的資料夾：只限清單上的專案。
+    /// 可以在 Finder 打開的資料夾：只限清單上的專案，與終端機目前的工作資料夾。
     pub fn folder_to_open(&self, path: &Path) -> Result<PathBuf, String> {
-        let listed = self.data().listed.iter().any(|listed| listed == path);
-        if listed && path.is_dir() { Ok(path.to_path_buf()) } else { Err("error.notFolder".to_string()) }
+        let data = self.data();
+        let project = data.listed.iter().any(|listed| listed == path);
+        let known = project || data.terminals.iter().any(|terminal| Path::new(terminal.folder()) == path);
+        drop(data); // 資料夾可能在斷線的網路磁碟上，不鎖著看
+        if known && path.is_dir() { Ok(path.to_path_buf()) } else { Err("error.notFolder".to_string()) }
     }
 
     /// 終端機目前畫面的最後幾行。
     pub fn last_lines(&self, address: &str) -> Result<String, String> {
-        if !self.data().terminals.iter().any(|terminal| terminal.address == address) {
-            return Err("error.terminalGone".to_string());
-        }
+        self.listed_or_gone(address)?;
         link::last_lines(&self.0.target, address)
+    }
+
+    /// 打開一個終端機的畫面，回傳畫面的代號。接不上時也有代號，原因從 `on_event` 說。
+    pub fn open_terminal(&self, request: &Request, on_event: impl Fn(Event) + Send + Sync + 'static) -> u32 {
+        let view = {
+            let mut views = self.views();
+            views.last += 1;
+            views.last
+        };
+        let on_event = Arc::new(on_event);
+        let listener = on_event.clone();
+        let opened = match self.listed(&request.address) {
+            Some(_) => stream::open(&self.0.target, request, move |event| listener(event)),
+            // 還沒連上核心時，清單是空的不代表終端機結束。
+            None if self.connected() => Err(End::Ended),
+            None => Err(End::Lost),
+        };
+        match opened {
+            Ok(stream) => {
+                self.views().open.insert(view, (request.address.clone(), Arc::new(stream)));
+            }
+            Err(end) => on_event(Event::End(end)),
+        }
+        view
+    }
+
+    /// 開著的畫面。
+    pub fn terminal(&self, view: u32) -> Result<Arc<Stream>, String> {
+        let views = self.views();
+        views.open.get(&view).map(|(_, stream)| stream.clone()).ok_or_else(|| "error.terminalGone".to_string())
+    }
+
+    /// 只關畫面，不影響終端機裡的程式。
+    pub fn close_terminal(&self, view: u32) {
+        self.views().open.remove(&view);
+    }
+
+    /// 請 agent 停下來，等到看得出有沒有停。
+    pub fn interrupt(&self, address: &str) -> Result<Interrupted, String> {
+        self.listed_or_gone(address)?;
+        link::interrupt(&self.0.target, address)
+    }
+
+    /// 把貼上的圖片存到終端機旁邊，回傳檔案的路徑。
+    pub fn put_image(&self, address: &str, bytes: &[u8]) -> Result<String, String> {
+        self.listed_or_gone(address)?;
+        link::put_image(&self.0.target, address, bytes)
+    }
+
+    /// 使用者看到了這個 agent 做完的結果。還沒做完，或這一輪已經記過時不做事。
+    pub fn mark_seen(&self, address: &str) -> Result<(), String> {
+        let terminal = self.listed_or_gone(address)?;
+        let done = terminal.status.is_some_and(|status| status.state == "done");
+        let marked = terminal.labels.get("flockbell.seen") == Some(&terminal.turn.to_string());
+        if done && !marked { link::mark_seen(&self.0.target, address, terminal.turn) } else { Ok(()) }
+    }
+
+    fn connected(&self) -> bool {
+        self.data().connection.as_ref().is_some_and(|connection| connection.state == ConnectionState::Connected)
+    }
+
+    fn listed(&self, address: &str) -> Option<Terminal> {
+        self.data().terminals.iter().find(|terminal| terminal.address == address).cloned()
+    }
+
+    fn listed_or_gone(&self, address: &str) -> Result<Terminal, String> {
+        self.listed(address).ok_or_else(|| "error.terminalGone".to_string())
+    }
+
+    fn views(&self) -> MutexGuard<'_, Views> {
+        self.0.views.lock().unwrap()
+    }
+
+    /// 把清單上的大小告訴開著的畫面。
+    fn tell_sizes(&self) {
+        let open: Vec<_> = self.views().open.values().cloned().collect();
+        for (address, stream) in open {
+            if let Some(terminal) = self.listed(&address) {
+                stream.listed_size(terminal.cols, terminal.rows);
+            }
+        }
     }
 
     /// 啟動已停止的核心；連上之後由背景的連線更新內容。
@@ -224,6 +319,19 @@ impl Herd {
             data.shown = Some(state);
             self.0.known.notify_all();
         }
+    }
+}
+
+/// 可以用瀏覽器打開的網址。終端機的文字不可信，其他種類的連結一律不開。
+pub fn web_address(url: &str) -> Result<&str, String> {
+    let starts_with = |scheme: &str| {
+        url.len() > scheme.len() && url.get(..scheme.len()).is_some_and(|start| start.eq_ignore_ascii_case(scheme))
+    };
+    let web = ["http://", "https://"].into_iter().any(starts_with);
+    if web && !url.contains(|c: char| c.is_whitespace() || c.is_control()) {
+        Ok(url)
+    } else {
+        Err("error.notWebAddress".to_string())
     }
 }
 

@@ -21,13 +21,16 @@ function stateLabel({ state, waiting, seen }: Row): StatusPillLabel | null {
   }
 }
 
-/** 「正在做的事」的文字：有 Speclink 標籤時寫成「做法 · 名稱」。 */
-export function doingText(doing: Doing, t: (key: string) => string): string {
-  if (doing.kind === "text") return doing.text;
-  const key = `skill.${doing.skill}`;
+/** 做法的名稱，例如「實作」。 */
+export function skillText(skill: string, t: (key: string) => string): string {
+  const key = `skill.${skill}`;
   const known = t(key);
-  const skill = known === key ? doing.skill.replace(/^speclink-/, "") : known;
-  return `${skill} · ${doing.name}`;
+  return known === key ? skill.replace(/^speclink-/, "") : known;
+}
+
+/** 「正在做的事」的文字：有 Speclink 標籤時寫成「做法 · 名稱」。 */
+function doingText(doing: Doing, t: (key: string) => string): string {
+  return doing.kind === "text" ? doing.text : `${skillText(doing.skill, t)} · ${doing.name}`;
 }
 
 /** 左欄的一列：圖示、編號、狀態與正在做的事。 */

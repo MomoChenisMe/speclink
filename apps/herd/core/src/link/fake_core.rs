@@ -8,6 +8,11 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
 
+use crate::stream::{encode, read_frame, Frame, Kind};
+
+/// 接上終端機之後，那條 framed 連線上的頻道。
+pub const ATTACHED: u32 = 7;
+
 pub struct FakeCore {
     dir: tempfile::TempDir,
     pub socket: PathBuf,
@@ -24,6 +29,14 @@ struct Shared {
     calls: Vec<(String, Value)>,
     streams: Vec<UnixStream>,
     subscribers: Vec<UnixStream>,
+    /// 接上終端機的 framed 連線；一次只測一條。
+    attached: Option<UnixStream>,
+    /// 頻道 0 以外收到的訊框。
+    frames: Vec<Frame>,
+    refused_attach: Option<&'static str>,
+    announces_size: bool,
+    size: (u16, u16),
+    answers: Vec<(&'static str, Value)>,
 }
 
 impl FakeCore {
@@ -40,13 +53,28 @@ impl FakeCore {
         let shared = Shared {
             running: false,
             another_generation: false,
-            methods: vec!["hello", "terminal.list", "events.subscribe", "terminal.read"],
+            methods: vec![
+                "hello",
+                "terminal.list",
+                "events.subscribe",
+                "terminal.read",
+                "terminal.attach",
+                "terminal.interrupt",
+                "terminal.put",
+                "terminal.label",
+            ],
             refused: Vec::new(),
             terminals: json!([]),
             screen: String::new(),
             calls: Vec::new(),
             streams: Vec::new(),
             subscribers: Vec::new(),
+            attached: None,
+            frames: Vec::new(),
+            refused_attach: None,
+            announces_size: false,
+            size: (80, 24),
+            answers: Vec::new(),
         };
         FakeCore { dir, socket, shared: Arc::new(Mutex::new(shared)) }
     }
@@ -105,6 +133,41 @@ impl FakeCore {
         self.shared.lock().unwrap().screen = text.to_string();
     }
 
+    /// 0.1.23 之後的核心：大小改變時自己通知。
+    pub fn announce_sizes(&self) {
+        self.shared.lock().unwrap().announces_size = true;
+    }
+
+    /// 接上時回報的終端機大小。
+    pub fn set_size(&self, cols: u16, rows: u16) {
+        self.shared.lock().unwrap().size = (cols, rows);
+    }
+
+    pub fn refuse_attach(&self, kind: &'static str) {
+        self.shared.lock().unwrap().refused_attach = Some(kind);
+    }
+
+    /// 某個方法固定回答這個結果。
+    pub fn answer(&self, method: &'static str, result: Value) {
+        self.shared.lock().unwrap().answers.push((method, result));
+    }
+
+    pub fn send_frame(&self, channel: u32, kind: Kind, payload: &[u8]) {
+        self.send_raw(&encode(channel, kind, payload));
+    }
+
+    pub fn send_raw(&self, bytes: &[u8]) {
+        self.shared.lock().unwrap().attached.as_ref().unwrap().write_all(bytes).unwrap();
+    }
+
+    pub fn attached(&self) -> bool {
+        self.shared.lock().unwrap().attached.is_some()
+    }
+
+    pub fn frames(&self) -> Vec<Frame> {
+        self.shared.lock().unwrap().frames.clone()
+    }
+
     /// 送一則通知給每個訂閱者；`kind` 是事件的種類。
     pub fn notify(&self, method: &str, kind: &str) {
         let line = format!("{}\n", json!({ "jsonrpc": "2.0", "method": method, "params": { "seq": 1, "type": kind } }));
@@ -130,38 +193,79 @@ impl FakeCore {
 
 fn serve(stream: UnixStream, shared: Arc<Mutex<Shared>>) {
     shared.lock().unwrap().streams.push(stream.try_clone().unwrap());
-    for line in BufReader::new(stream.try_clone().unwrap()).lines() {
-        let Ok(line) = line else { return };
+    let mut reader = BufReader::new(stream.try_clone().unwrap());
+    let mut line = String::new();
+    while reader.read_line(&mut line).is_ok_and(|read| read > 0) {
         let request: Value = serde_json::from_str(&line).unwrap();
-        let method = request["method"].as_str().unwrap().to_string();
-        let mut state = shared.lock().unwrap();
-        state.calls.push((method.clone(), request["params"].clone()));
-        let answer = match method.as_str() {
-            "hello" if state.another_generation => Err(json!({
-                "code": -32000, "message": "protocol generation 1 not supported",
-                "data": { "kind": "unsupported_generation", "hint": "this core speaks generation 2" },
-            })),
-            refused if state.refused.contains(&refused) => {
-                Err(json!({ "code": -32000, "message": "not now", "data": { "kind": "unavailable" } }))
-            }
-            "hello" => Ok(json!({ "generation": 1, "version": "0.1.23", "methods": state.methods, "features": [] })),
-            // 字串代表整個回應都不是預期的樣子。
-            "terminal.list" if state.terminals.is_string() => Ok(state.terminals.clone()),
-            "terminal.list" => Ok(json!({ "terminals": state.terminals, "machines": [], "hidden_finished": 0 })),
-            "events.subscribe" => {
-                state.subscribers.push(stream.try_clone().unwrap());
-                Ok(json!({ "seq": 1, "terminals": state.terminals }))
-            }
-            "terminal.read" => Ok(json!({ "text": state.screen, "complete": true, "how": "screen" })),
-            _ => Err(json!({ "code": -32601, "message": "method not found" })),
-        };
-        let mut reply = json!({ "jsonrpc": "2.0", "id": request["id"] });
-        match answer {
-            Ok(result) => reply["result"] = result,
-            Err(error) => reply["error"] = error,
-        }
+        line.clear();
+        let reply = answer(&stream, &shared, &request);
         if (&stream).write_all(format!("{reply}\n").as_bytes()).is_err() {
             return;
         }
+        if request["method"] == "hello" && request["params"]["framed"] == true {
+            serve_frames(&mut reader, stream, &shared);
+            return;
+        }
     }
+}
+
+/// `hello` 帶 `framed: true` 之後：頻道 0 照樣回話，其他頻道的訊框記下來。
+fn serve_frames(reader: &mut BufReader<UnixStream>, stream: UnixStream, shared: &Mutex<Shared>) {
+    while let Ok(frame) = read_frame(reader) {
+        if frame.channel != 0 {
+            shared.lock().unwrap().frames.push(frame);
+            continue;
+        }
+        let request: Value = serde_json::from_slice(&frame.payload).unwrap();
+        let reply = answer(&stream, shared, &request).to_string();
+        if (&stream).write_all(&encode(0, Kind::Data, reply.as_bytes())).is_err() {
+            break;
+        }
+    }
+    shared.lock().unwrap().attached = None;
+}
+
+/// 記下一次呼叫，做出回應。
+fn answer(stream: &UnixStream, shared: &Mutex<Shared>, request: &Value) -> Value {
+    let method = request["method"].as_str().unwrap().to_string();
+    let mut state = shared.lock().unwrap();
+    state.calls.push((method.clone(), request["params"].clone()));
+    let prepared = state.answers.iter().find(|(name, _)| *name == method).map(|(_, result)| result.clone());
+    let answer = match method.as_str() {
+        "hello" if state.another_generation => Err(json!({
+            "code": -32000, "message": "protocol generation 1 not supported",
+            "data": { "kind": "unsupported_generation", "hint": "this core speaks generation 2" },
+        })),
+        refused if state.refused.contains(&refused) => {
+            Err(json!({ "code": -32000, "message": "not now", "data": { "kind": "unavailable" } }))
+        }
+        _ if prepared.is_some() => Ok(prepared.unwrap()),
+        "hello" => Ok(json!({ "generation": 1, "version": "0.1.23", "methods": state.methods, "features": [] })),
+        // 字串代表整個回應都不是預期的樣子。
+        "terminal.list" if state.terminals.is_string() => Ok(state.terminals.clone()),
+        "terminal.list" => Ok(json!({ "terminals": state.terminals, "machines": [], "hidden_finished": 0 })),
+        "events.subscribe" => {
+            state.subscribers.push(stream.try_clone().unwrap());
+            Ok(json!({ "seq": 1, "terminals": state.terminals }))
+        }
+        "terminal.read" => Ok(json!({ "text": state.screen, "complete": true, "how": "screen" })),
+        "terminal.attach" => match state.refused_attach {
+            Some(kind) => Err(json!({ "code": -32000, "message": "no", "data": { "kind": kind } })),
+            None => {
+                state.attached = Some(stream.try_clone().unwrap());
+                let (cols, rows) = state.size;
+                Ok(json!({
+                    "channel": ATTACHED, "automatic_input": true, "size_control": state.announces_size,
+                    "terminal": { "address": request["params"]["terminal"], "cols": cols, "rows": rows },
+                }))
+            }
+        },
+        _ => Err(json!({ "code": -32601, "message": "method not found" })),
+    };
+    let mut reply = json!({ "jsonrpc": "2.0", "id": request["id"] });
+    match answer {
+        Ok(result) => reply["result"] = result,
+        Err(error) => reply["error"] = error,
+    }
+    reply
 }

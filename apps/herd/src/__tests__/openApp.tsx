@@ -1,5 +1,6 @@
 // 以假的 Tauri 後端打開整個 app：command 的回應由測試給，狀態用事件送進來。
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
@@ -118,6 +119,10 @@ export function openApp(
     expectAccessible: async () => expect(await axe(document.body)).toHaveNoViolations(),
   };
 }
+
+/** 點左欄的一列。只在左欄裡找文字，畫面上有好幾個終端機時才不會慢。 */
+export const select = async (address: string) =>
+  userEvent.click(await waitFor(() => within(document.querySelector("aside")!).getByText(address)));
 
 /** 把執行環境換成 macOS；測試結束後還原。 */
 export function onMac() {
