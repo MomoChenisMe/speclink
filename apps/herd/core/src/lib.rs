@@ -3,11 +3,15 @@
 
 pub mod agents;
 pub mod branches;
+pub mod close;
+pub mod enable;
 pub mod guide;
 pub mod hc;
+pub mod launch;
 pub mod link;
 mod programs;
 pub mod projects;
+pub mod reopen;
 pub mod rows;
 mod saved;
 pub mod settings;
@@ -20,10 +24,13 @@ use std::thread;
 
 use serde::Serialize;
 
+use agents::Finder;
 use branches::Branch;
 use hc::Terminal;
-use link::{Connection, ConnectionState, Interrupted, Target, Timing};
+use link::{Connection, ConnectionState, Interrupted, SendError, Target, Timing};
 use projects::{Added, Found, Notice, Project, ProjectList};
+use reopen::Last;
+use settings::SettingsFile;
 use stream::{End, Event, Request, Size, Stream};
 
 /// 前端畫面需要的全部內容，每次有變化就整份送出。
@@ -42,18 +49,28 @@ pub struct Config {
     pub projects_file: PathBuf,
     pub home: Option<PathBuf>,
     pub target: Target,
+    pub agents: Finder,
+    pub settings: SettingsFile,
 }
 
 impl Config {
     /// 依目前的環境變數決定連到哪一個核心、到哪裡找 `hc`。
-    pub fn from_env(settings: &Path, home: Option<PathBuf>) -> Self {
+    pub fn from_env(folder: &Path, home: Option<PathBuf>, agents: Finder, settings: SettingsFile) -> Self {
         let target = Target {
             socket: hc::socket_path(|key| std::env::var(key).ok(), home.as_deref()),
             hc_dirs: programs::search_dirs(std::env::var_os("PATH").as_deref(), home.as_deref()),
             timing: Timing::default(),
         };
-        Config { projects_file: settings.join("projects.json"), home, target }
+        Config { projects_file: folder.join("projects.json"), home, target, agents, settings }
     }
+}
+
+/// 專案頁的一格。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Card {
+    pub address: String,
+    /// 目前畫面最後幾行有文字的；讀不到時是 null。
+    pub lines: Option<Vec<String>>,
 }
 
 /// app 的整體狀態。複製的是同一份的把手。
@@ -63,6 +80,8 @@ pub struct Herd(Arc<Inner>);
 struct Inner {
     home: Option<PathBuf>,
     target: Target,
+    agents: Finder,
+    settings: SettingsFile,
     /// 和 `data` 分開鎖：改清單要讀寫檔案，讀目前內容的動作不必等它。
     list: Mutex<ProjectList>,
     data: Mutex<Data>,
@@ -92,6 +111,10 @@ struct Data {
     branches: HashMap<PathBuf, Option<Branch>>,
     /// 使用者最後一次在選擇器選到的資料夾。
     picked: Option<PathBuf>,
+    /// 每個專案最後關掉、還打得開的 agent。
+    last: HashMap<PathBuf, Last>,
+    /// 網址要切換到的 agent，等前端來拿。
+    asked: Option<String>,
     /// 最後一次送給前端的內容。
     shown: Option<State>,
 }
@@ -125,11 +148,15 @@ impl Herd {
             terminals: Vec::new(),
             branches: HashMap::new(),
             picked: None,
+            last: HashMap::new(),
+            asked: None,
             shown: None,
         };
         let herd = Herd(Arc::new(Inner {
             home: config.home,
             target: config.target,
+            agents: config.agents,
+            settings: config.settings,
             list: Mutex::new(list),
             data: Mutex::new(data),
             known: Condvar::new(),
@@ -170,9 +197,7 @@ impl Herd {
                     continue; // 讀的期間移出清單了
                 }
                 data.branches.insert(project.clone(), branch);
-                if let Some(state) = data.shown.clone() {
-                    self.show(&mut data, state);
-                }
+                self.show_again(&mut data);
             }
             read = listed;
         }
@@ -224,6 +249,12 @@ impl Herd {
         Ok(done)
     }
 
+    /// 清單上、而且還在的專案資料夾。
+    fn listed_folder(&self, path: &Path) -> Result<(), String> {
+        let listed = self.data().listed.iter().any(|listed| listed == path);
+        if listed && path.is_dir() { Ok(()) } else { Err("error.notFolder".to_string()) }
+    }
+
     /// 可以在 Finder 打開的資料夾：只限清單上的專案，與終端機目前的工作資料夾。
     pub fn folder_to_open(&self, path: &Path) -> Result<PathBuf, String> {
         let data = self.data();
@@ -233,10 +264,22 @@ impl Herd {
         if known && path.is_dir() { Ok(path.to_path_buf()) } else { Err("error.notFolder".to_string()) }
     }
 
-    /// 終端機目前畫面的最後幾行。
-    pub fn last_lines(&self, address: &str) -> Result<String, String> {
+    /// 終端機目前畫面最後幾行有文字的。
+    pub fn last_lines(&self, address: &str) -> Result<Vec<String>, String> {
         self.listed_or_gone(address)?;
         link::last_lines(&self.0.target, address)
+    }
+
+    /// 專案頁每一格的最後幾行，依序讀。
+    pub fn cards(&self, addresses: &[String]) -> Vec<Card> {
+        let card = |address: &String| Card { address: address.clone(), lines: self.last_lines(address).ok() };
+        addresses.iter().map(card).collect()
+    }
+
+    /// 把一句話交給 agent。
+    pub fn send(&self, address: &str, text: &str) -> Result<(), SendError> {
+        self.listed_or_gone(address)?;
+        link::send(&self.0.target, address, text)
     }
 
     /// 打開一個終端機的畫面，回傳畫面的代號。接不上時也有代號，原因從 `on_event` 說。
@@ -298,6 +341,14 @@ impl Herd {
         self.data().connection.as_ref().is_some_and(|connection| connection.state == ConnectionState::Connected)
     }
 
+    /// 左欄列在這個專案下的終端機。
+    fn terminals_of(&self, project: &Path) -> Vec<Terminal> {
+        let data = self.data();
+        let shown = data.shown.iter().flat_map(|state| &state.projects).find(|shown| shown.path == project);
+        let listed = |terminal: &&Terminal| shown?.rows.iter().find(|row| row.address == terminal.address);
+        data.terminals.iter().filter(|terminal| listed(terminal).is_some()).cloned().collect()
+    }
+
     fn listed(&self, address: &str) -> Option<Terminal> {
         self.data().terminals.iter().find(|terminal| terminal.address == address).cloned()
     }
@@ -352,10 +403,18 @@ impl Herd {
         }
     }
 
-    /// 填上各專案的分支，和上次不同才送出。鎖著送，前端收到的順序才和變化的順序相同。
+    /// 專案與終端機都沒變，只有另外填上的內容變了。
+    fn show_again(&self, data: &mut Data) {
+        if let Some(state) = data.shown.clone() {
+            self.show(data, state);
+        }
+    }
+
+    /// 填上各專案的分支與有沒有剛關掉的，和上次不同才送出。鎖著送，前端收到的順序才和變化的順序相同。
     fn show(&self, data: &mut Data, mut state: State) {
         for project in &mut state.projects {
             project.branch = data.branches.get(&project.path).cloned().flatten();
+            project.reopens = data.last.contains_key(&project.path);
         }
         if data.shown.as_ref() != Some(&state) {
             (self.0.on_change)(&state);

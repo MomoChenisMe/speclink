@@ -2,7 +2,7 @@
 import { Terminal } from "@xterm/xterm";
 import { afterEach, vi } from "vitest";
 
-const opened: Terminal[] = [];
+const opened: { term: Terminal; box: HTMLElement }[] = [];
 const [CELL_WIDTH, CELL_HEIGHT] = [10, 20];
 
 /** jsdom 不排版，xterm.js 會要的幾個尺寸由這裡給：每一格 10×20。沒顯示的元素是 0。 */
@@ -34,7 +34,7 @@ export function openTerminal() {
   const box = document.createElement("div");
   document.body.append(box);
   const term = new Terminal({ allowProposedApi: true, macOptionIsMeta: true });
-  opened.push(term);
+  opened.push({ term, box });
   term.open(box);
   const sent: string[] = [];
   term.onData((text) => sent.push(text));
@@ -69,8 +69,11 @@ function keyOf(code: string): KeyboardEventInit {
 }
 
 afterEach(() => {
-  for (const term of opened.splice(0)) term.dispose();
-  document.body.replaceChildren();
+  for (const { term, box } of opened.splice(0)) {
+    term.dispose();
+    // 只拿走自己放的：app 的選單與對話框也在 body 裡，由 React 自己收。
+    box.remove();
+  }
   document.head.replaceChildren();
   vi.restoreAllMocks();
 });

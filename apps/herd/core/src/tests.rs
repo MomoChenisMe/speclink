@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 use super::*;
+use crate::agents::{Environment, Search};
 use crate::branches::tests::{commit, git, pushed};
 use crate::branches::Branch;
 use crate::link::fake_core::FakeCore;
@@ -14,16 +15,16 @@ use crate::stream::{Display, End, Event, Request, Size};
 
 const WAIT: Duration = Duration::from_secs(5);
 
-struct Setup {
-    core: FakeCore,
-    herd: Herd,
+pub(crate) struct Setup {
+    pub core: FakeCore,
+    pub herd: Herd,
     changes: Receiver<State>,
-    root: PathBuf,
+    pub root: PathBuf,
 }
 
 impl Setup {
     /// 讀完各專案的檔案之後的內容。
-    fn state(&self) -> State {
+    pub fn state(&self) -> State {
         let began = Instant::now();
         loop {
             let state = self.herd.state();
@@ -52,7 +53,7 @@ fn ahead(state: &State) -> Vec<Option<Option<u32>>> {
 }
 
 /// 開一個連到假核心的 app；`prepare` 在打開之前擺好專案與終端機。
-fn open(core: FakeCore, prepare: impl FnOnce(&FakeCore, &Path)) -> Setup {
+pub(crate) fn open(core: FakeCore, prepare: impl FnOnce(&FakeCore, &Path)) -> Setup {
     open_reading_branches_every(Timing::default().branches, core, prepare)
 }
 
@@ -66,10 +67,15 @@ fn open_reading_branches_every(branches: Duration, core: FakeCore, prepare: impl
         branches,
         ..Timing::default()
     };
+    // 登入 shell 固定是 /bin/sh，agent 只在這個資料夾裡找：不受執行測試的電腦影響。
+    let fallback = Environment { path: vec![root.join("bin")], ..Environment::default() };
+    let search = Search { home: Some(root.join("home")), shell: None, timeout: Duration::ZERO, fallback };
     let config = Config {
         projects_file: root.join("settings/projects.json"),
         home: Some(root.join("home")),
         target: Target { socket: Some(core.socket.clone()), hc_dirs: vec![], timing },
+        agents: Finder::new(search),
+        settings: SettingsFile::open(&root.join("settings")),
     };
     let (tx, changes) = channel();
     let herd = Herd::open(config, move |state| {
@@ -78,12 +84,12 @@ fn open_reading_branches_every(branches: Duration, core: FakeCore, prepare: impl
     Setup { core, herd, changes, root }
 }
 
-fn repo(root: &Path, name: &str) -> PathBuf {
+pub(crate) fn repo(root: &Path, name: &str) -> PathBuf {
     fs::create_dir_all(root.join(name).join(".git")).unwrap();
     root.join(name)
 }
 
-fn listed(root: &Path, projects: &[&Path]) {
+pub(crate) fn listed(root: &Path, projects: &[&Path]) {
     let entries: Vec<_> = projects.iter().map(|path| json!({ "path": path })).collect();
     fs::create_dir_all(root.join("settings")).unwrap();
     let list = json!({ "version": 1, "projects": entries });
@@ -114,8 +120,9 @@ fn the_state_has_the_shape_the_window_expects() {
                 "rows": [{
                     "address": "t1", "agent": "terminal", "program": "", "state": null, "waiting": null, "seen": false,
                     "name": { "kind": "text", "text": "dev" }, "step": null,
-                    "folder": setup.root.join("acme-web"), "created": 1,
+                    "folder": setup.root.join("acme-web"), "created": 1, "children": 0,
                 }],
+                "reopens": false,
             }],
             "found": [{ "path": setup.root.join("acme-api"), "name": "acme-api", "terminals": 2 }],
             "notice": null,
@@ -290,7 +297,7 @@ fn a_project_folder_that_hangs_does_not_hold_up_the_rest() {
         std::thread::sleep(Duration::from_millis(100));
         let _ = tx.send((herd.state().projects.len(), herd.last_lines("t1")));
     });
-    assert_eq!(rx.recv_timeout(WAIT).expect("其他動作不該跟著等"), (1, Ok("hello".to_string())));
+    assert_eq!(rx.recv_timeout(WAIT).expect("其他動作不該跟著等"), (1, Ok(vec!["hello".to_string()])));
     drop(never_written);
 }
 
@@ -343,9 +350,16 @@ fn only_terminals_on_the_list_can_be_read() {
         core.set_screen("hello\n");
     });
     setup.state();
-    assert_eq!(setup.herd.last_lines("t1"), Ok("hello".to_string()));
+    assert_eq!(setup.herd.last_lines("t1"), Ok(vec!["hello".to_string()]));
     assert_eq!(setup.herd.last_lines("rohan/t7"), Err("error.terminalGone".to_string()));
-    assert_eq!(setup.core.calls("terminal.read").len(), 1);
+    let cards = setup.herd.cards(&["t1".to_string(), "rohan/t7".to_string()]);
+    assert_eq!(
+        serde_json::to_value(cards).unwrap(),
+        json!([{ "address": "t1", "lines": ["hello"] }, { "address": "rohan/t7", "lines": null }])
+    );
+    let gone = SendError::Failed { reason: "error.terminalGone".to_string() };
+    assert_eq!(setup.herd.send("rohan/t7", "補測試"), Err(gone));
+    assert_eq!(setup.core.calls("terminal.read").len(), 2, "不在清單上的不問");
 }
 
 #[test]

@@ -1,18 +1,21 @@
 // 以假的 Tauri 後端打開整個 app：command 的回應由測試給，狀態用事件送進來。
-import { act, cleanup, render, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { I18nProvider } from "@speclink/ui";
 import { configureAxe, toHaveNoViolations } from "jest-axe";
+import { toast } from "sonner";
 import { afterEach, expect, vi } from "vitest";
 
 import { App } from "../App";
+import type { AgentList, KnownAgent } from "../agents";
 import type { AppSettings } from "../appSettings";
 import type { AgentStatus, GuideStatus, Written } from "../guide";
 import type { AgentId, HerdState, Project, Row } from "../herdState";
 import { APP_MESSAGES } from "../i18n/messages";
+import type { SpeclinkStatus } from "../speclink";
 
 expect.extend(toHaveNoViolations);
 
@@ -33,12 +36,13 @@ export function row(extra: Partial<Row> = {}): Row {
     step: { kind: "text", text: "測試都通過了" },
     folder: "/work/acme-web",
     created: 1,
+    children: 0,
     ...extra,
   };
 }
 
 export function project(name: string, rows: Row[] = [], extra: Partial<Project> = {}): Project {
-  return { path: `/work/${name}`, name, missing: false, branch: null, rows, ...extra };
+  return { path: `/work/${name}`, name, missing: false, branch: null, reopens: false, rows, ...extra };
 }
 
 export function herdState(extra: Partial<HerdState> = {}): HerdState {
@@ -74,11 +78,39 @@ export function guideStatus(agents: AgentStatus[] = [], extra: Partial<GuideStat
   return { version: 2, content: GUIDE_TEXT, certain: true, agents, ...extra };
 }
 
+const KNOWN: KnownAgent[] = [
+  { id: "claude", name: "Claude Code", install: "https://code.claude.com/docs/en/setup", skills: "/speclink-" },
+  { id: "codex", name: "Codex", install: "https://developers.openai.com/codex/cli", skills: "$speclink-" },
+  { id: "pi", name: "Pi", install: "https://pi.dev/docs/latest/quickstart", skills: "/skill:speclink-" },
+  { id: "antigravity", name: "Antigravity", install: "https://antigravity.google/docs/cli", skills: null },
+].map((agent) => ({ ...agent, installed: true, hidden: false }) as KnownAgent);
+
+/** 四種 agent 都裝了，預設是 Claude Code；`changes` 改其中幾種。 */
+export function agentList(changes: Partial<Record<AgentId, Partial<KnownAgent>>> = {}, extra: Partial<AgentList> = {}): AgentList {
+  return { agents: KNOWN.map((agent) => ({ ...agent, ...changes[agent.id] })), custom: [], default: "claude", ...extra };
+}
+
+/** 專案有沒有 Speclink；沒有指定時是已經有了。 */
+export function speclinkStatus(extra: Partial<SpeclinkStatus> = {}): SpeclinkStatus {
+  const tools = [
+    { id: "claude", folder: ".claude/skills" },
+    { id: "codex", folder: ".agents/skills" },
+    { id: "pi", folder: ".pi/skills" },
+  ] as const;
+  return { state: "ready", later: false, command: true, tools: [...tools], ...extra } as SpeclinkStatus;
+}
+
 /** 測試沒有指定時，後端的回應。 */
 const DEFAULTS: Record<string, (args: Args) => unknown> = {
   guide_status: () => guideStatus(),
+  list_agents: () => agentList(),
+  project_speclink: () => speclinkStatus(),
+  read_cards: ({ addresses }) => (addresses as string[]).map((address) => ({ address, lines: [] })),
   "plugin:app|version": () => "0.24.0",
 };
+
+/** 改 agent 的設定，回傳改好的整份清單。 */
+const CHANGES = ["set_default_agent", "set_agent_hidden", "add_custom_agent", "remove_custom_agent"];
 
 /** 登記監聽還要多久。 */
 let registering = Promise.resolve();
@@ -89,11 +121,16 @@ export function openApp(
   settings: AppSettings = { backup: null },
 ) {
   const calls: { command: string; args: Args }[] = [];
+  /** 改過之後的清單；和真正的後端一樣，之後再讀就是這一份。 */
+  let changed: unknown = null;
   mockIPC(
     (command, args) => {
       calls.push({ command, args: args as Args });
       if (command === "herd_state") return initial;
-      return (commands[command] ?? DEFAULTS[command])?.(args as Args) ?? null;
+      if (command === "list_agents" && !commands[command] && changed) return changed;
+      const answer = (commands[command] ?? DEFAULTS[command])?.(args as Args) ?? null;
+      if (CHANGES.includes(command) && !(answer instanceof Promise)) changed = answer;
+      return answer;
     },
     { shouldMockEvents: true },
   );
@@ -113,17 +150,34 @@ export function openApp(
   return {
     /** 後端送出新的一整份狀態。 */
     send: (state: HerdState) => act(() => emit("herd-state", state)),
+    /** 有人打開了指到這個 agent 的網址。 */
+    openAgent: (address: string) => act(() => emit("open-agent", address)),
     /** 後端啟動時自動更新了這些規則檔。 */
     sendUpdated: (files: Written[]) => act(() => emit("guide-updated", files)),
     /** 某個 command 每一次被呼叫的參數。 */
     calls: (command: string) => calls.filter((call) => call.command === command).map((call) => call.args),
-    expectAccessible: async () => {
+    /** `menuOpen`：打開的選單不在任何一個頁面區塊裡，不檢查「內容都要在區塊裡」。 */
+    expectAccessible: async ({ menuOpen = false } = {}) => {
       // 檢查要一點時間，後端的回應可能這時才到。
-      const found = await act(() => axe(document.body));
+      const found = await act(() => axe(document.body, { rules: { region: { enabled: !menuOpen } } }));
       expect(found).toHaveNoViolations();
     },
   };
 }
+
+/** 左欄的一個專案。 */
+export const group = (name: string) => screen.findByRole("region", { name });
+/** 專案底下的列，不含標題列與關閉按鈕。 */
+export const rowsIn = (section: HTMLElement) =>
+  within(section)
+    .queryAllByRole("button")
+    .filter((button) => button.querySelector("[role=img]"));
+
+/** 打開專案的選單。 */
+export const openMenu = async (name: string) => {
+  await userEvent.click(within(await group(name)).getByRole("button", { name: `${name} 的選單` }));
+  return within(await screen.findByRole("menu"));
+};
 
 /** 點左欄的一列。只在左欄裡找文字，畫面上有好幾個終端機時才不會慢。 */
 export const select = async (address: string) =>
@@ -135,5 +189,7 @@ afterEach(async () => {
   await registering;
   await new Promise((done) => setTimeout(done));
   clearMocks();
+  // 提示存在套件自己的全域狀態裡，不清掉會帶到下一條測試。
+  toast.dismiss();
   vi.restoreAllMocks();
 });

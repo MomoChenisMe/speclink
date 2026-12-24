@@ -13,6 +13,12 @@ pub struct Terminal {
     /// 開啟時取的名字。
     #[serde(default)]
     pub name: Option<String>,
+    /// 開啟它的終端機。
+    #[serde(default)]
+    pub parent: Option<String>,
+    /// 開啟它的終端機結束時，跟著結束。
+    #[serde(default)]
+    pub die_with_parent: bool,
     #[serde(default)]
     pub cwd: String,
     #[serde(default)]
@@ -82,12 +88,21 @@ pub fn socket_path(env: impl Fn(&str) -> Option<String>, home: Option<&Path>) ->
 /// 呼叫失敗的三種原因，各附一行說明：介面字典的鍵，或系統與核心的原文。
 #[derive(Debug)]
 pub enum CallError {
-    /// 核心回了錯誤。
-    Rejected(String),
+    /// 核心回了錯誤。`kind` 是它的分類。
+    Rejected { kind: String, message: String },
     /// 有回應，但內容讀不懂。
     Unreadable(String),
     /// 逾時或斷線。
     Broken(String),
+}
+
+impl CallError {
+    /// 一行說明。
+    pub fn message(self) -> String {
+        match self {
+            CallError::Rejected { message, .. } | CallError::Unreadable(message) | CallError::Broken(message) => message,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -118,7 +133,7 @@ mod unix {
     use super::{CallError, Hello, HelloError};
 
     const GENERATION: u32 = 1;
-    const NEEDED: [&str; 7] = [
+    const NEEDED: [&str; 11] = [
         "terminal.list",
         "events.subscribe",
         "terminal.read",
@@ -126,6 +141,10 @@ mod unix {
         "terminal.interrupt",
         "terminal.put",
         "terminal.label",
+        "terminal.run",
+        "terminal.kill",
+        "terminal.rm",
+        "terminal.send",
     ];
     /// 一則訊息的上限。二十個終端機的清單約 20 KB；超過這個大小就當成連線壞了，不再往記憶體裡讀。
     const MAX_MESSAGE: u64 = 16 << 20;
@@ -181,7 +200,10 @@ mod unix {
             loop {
                 let message = self.next_message()?;
                 if message["id"] == self.last_id {
-                    return result_of(message).map_err(|error| CallError::Rejected(message_of(&error)));
+                    return result_of(message).map_err(|error| {
+                        let kind = error["data"]["kind"].as_str().unwrap_or_default().to_string();
+                        CallError::Rejected { kind, message: message_of(&error) }
+                    });
                 }
             }
         }

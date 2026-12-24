@@ -10,7 +10,7 @@ import { agent, guideStatus, herdState, openApp, project, row } from "./openApp"
 const working = herdState({ projects: [project("acme-web", [row()])] });
 
 const openSettings = async () => userEvent.click(await screen.findByRole("button", { name: "設定" }));
-const terminal = () => screen.findByRole("button", { name: /t17p/ });
+const terminal = () => screen.findByRole("button", { name: / t17p / });
 const showsTerminal = () => screen.queryByRole("region", { name: "t17p 的畫面" }) !== null;
 const pageTitle = () => screen.getByRole("heading", { level: 2 }).textContent;
 
@@ -60,7 +60,7 @@ describe("設定依分類分頁", () => {
     const app = openApp(working);
     await openSettings();
     const categories = screen.getByRole("navigation", { name: "設定分類" });
-    expect(within(categories).getAllByRole("button").map((item) => item.textContent)).toEqual(["一般", "Herdr 用法", "關於"]);
+    expect(within(categories).getAllByRole("button").map((item) => item.textContent)).toEqual(["一般", "Agent", "Herdr 用法", "關於"]);
     await userEvent.click(within(categories).getByRole("button", { name: "Herdr 用法" }));
     expect(pageTitle()).toBe("Herdr 用法");
     expect(within(categories).getByRole("button", { current: "page" }).textContent).toBe("Herdr 用法");

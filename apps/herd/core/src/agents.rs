@@ -5,6 +5,7 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -33,8 +34,12 @@ impl AgentKind {
         }
     }
 
+    pub fn with_id(id: &str) -> Option<Self> {
+        AgentKind::ALL.into_iter().find(|kind| kind.id() == id)
+    }
+
     /// 執行檔的名稱。
-    fn program(self) -> &'static str {
+    pub(crate) fn program(self) -> &'static str {
         match self {
             AgentKind::Antigravity => "agy",
             other => other.id(),
@@ -95,6 +100,58 @@ pub struct Agents {
     pub installed: Vec<Installed>,
     /// 環境來自登入 shell。不是的話，規則檔的位置可能和使用者換過的不同。
     pub certain: bool,
+    /// 找執行檔的 `PATH`。
+    pub path: Vec<PathBuf>,
+}
+
+impl Agents {
+    pub fn has(&self, kind: AgentKind) -> bool {
+        self.installed.iter().any(|agent| agent.kind == kind)
+    }
+}
+
+/// 找過一次的結果，大家共用，登入 shell 才不會一再執行。複製的是同一份的把手。
+#[derive(Clone)]
+pub struct Finder(Arc<Finding>);
+
+struct Finding {
+    search: Search,
+    found: Mutex<Option<Agents>>,
+}
+
+impl Finder {
+    pub fn new(search: Search) -> Self {
+        Finder(Arc::new(Finding { search, found: Mutex::default() }))
+    }
+
+    /// 裝了哪些 agent，第一次問的時候才找；`recheck` 時重新找。已經知道確定的位置時，不換成猜的。
+    pub fn find(&self, recheck: bool) -> Agents {
+        let mut found = self.found();
+        match found.take() {
+            Some(known) if !recheck => found.insert(known),
+            Some(known) if known.certain => {
+                let new = self.0.search.run();
+                found.insert(if new.certain { new } else { known })
+            }
+            _ => found.insert(self.0.search.run()),
+        }
+        .clone()
+    }
+
+    /// 使用者的登入 shell；沒有設定時是每台電腦都有的那一個。
+    pub(crate) fn shell(&self) -> &Path {
+        self.0.search.shell.as_deref().unwrap_or(Path::new("/bin/sh"))
+    }
+
+    fn found(&self) -> MutexGuard<'_, Option<Agents>> {
+        self.0.found.lock().unwrap()
+    }
+
+    /// 測試不執行登入 shell，直接說找到了什麼。
+    #[cfg(test)]
+    pub(crate) fn knows(&self, agents: Agents) {
+        *self.found() = Some(agents);
+    }
 }
 
 impl Search {
@@ -114,13 +171,14 @@ impl Search {
         // Windows 沒有登入 shell，app 自己的環境就是使用者的環境。
         let certain = answered.is_some() || cfg!(not(unix));
         let environment = answered.as_ref().unwrap_or(&self.fallback);
-        let Some(home) = &self.home else { return Agents { installed: Vec::new(), certain } };
+        let path = environment.path.clone();
+        let Some(home) = &self.home else { return Agents { installed: Vec::new(), certain, path } };
         let installed = AgentKind::ALL
             .into_iter()
             .filter(|kind| find_program(&environment.path, kind.program()).is_some())
             .map(|kind| Installed { kind, rules: kind.rules(home, environment) })
             .collect();
-        Agents { installed, certain }
+        Agents { installed, certain, path }
     }
 }
 

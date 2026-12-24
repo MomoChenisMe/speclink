@@ -5,3 +5,6 @@ created_with: claude
 from_discussion: speclink-herd-app
 depends_on: add-herd-terminal, add-herd-agent-guide, restyle-herd-left-column
 board_rank: u
+started_at: 2026-12-24T21:33:26+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/add-herd-agent-start

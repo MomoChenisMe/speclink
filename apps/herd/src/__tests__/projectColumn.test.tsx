@@ -1,17 +1,10 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { toast } from "sonner";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { Row } from "../herdState";
 import { onMac } from "./onMac";
-import { herdState, openApp, project, row } from "./openApp";
-
-const group = (name: string) => screen.findByRole("region", { name });
-const rowsIn = (section: HTMLElement) =>
-  within(section)
-    .getAllByRole("button")
-    .filter((button) => !button.hasAttribute("aria-haspopup"));
+import { group, herdState, openApp, openMenu, project, row, rowsIn } from "./openApp";
 
 describe("左欄依專案列出 agent 與終端機", () => {
   it("兩個專案各有 agent：依清單的順序分兩組", async () => {
@@ -85,7 +78,7 @@ describe("每一列顯示編號、狀態與正在做的事", () => {
     expect(within(item).getByText(text).classList).toContain(`text-${color}`);
     expect(dot!.classList).toContain(`bg-${color}`);
     // 圓點在第一行，接在編號後面；狀態文字在第二行，接在正在做的事後面。
-    expect(within(item).getByText("t17p").nextElementSibling).toBe(dot);
+    expect(within(item).getByText("t17p").nextElementSibling!.firstElementChild).toBe(dot);
     expect(within(item).getByText("測試都通過了").nextElementSibling!.textContent).toBe(text);
   });
 
@@ -236,28 +229,18 @@ describe("專案標題列", () => {
 });
 
 describe("專案選單", () => {
-  // 提示存在套件自己的全域狀態裡，不清掉會帶到下一條測試。
-  afterEach(() => {
-    act(() => void toast.dismiss());
-  });
-
-  const openMenu = async (name: string) => {
-    await userEvent.click(within(await group(name)).getByRole("button", { name: `${name} 的選單` }));
-    return screen.findByRole("menu");
-  };
-
   it("macOS：在 Finder 打開專案的主資料夾", async () => {
     onMac();
     const app = openApp(herdState({ projects: [project("acme-web")] }));
-    await userEvent.click(within(await openMenu("acme-web")).getByRole("menuitem", { name: "在 Finder 打開" }));
+    await userEvent.click((await openMenu("acme-web")).getByRole("menuitem", { name: "在 Finder 打開" }));
     expect(app.calls("open_folder")).toEqual([{ path: "/work/acme-web" }]);
   });
 
   it("其他平台寫成打開資料夾", async () => {
     openApp(herdState({ projects: [project("acme-web")] }));
     const menu = await openMenu("acme-web");
-    expect(within(menu).getByRole("menuitem", { name: "打開資料夾" })).toBeTruthy();
-    expect(within(menu).queryByText(/Finder/)).toBeNull();
+    expect(menu.getByRole("menuitem", { name: "打開資料夾" })).toBeTruthy();
+    expect(menu.queryByText(/Finder/)).toBeNull();
   });
 
   it("資料夾不見了：標示找不到資料夾、不能打開，仍可以移出", async () => {
@@ -265,14 +248,14 @@ describe("專案選單", () => {
     const app = openApp(herdState({ projects: [project("acme-web", [], { missing: true })] }));
     expect(within(await group("acme-web")).getByText("找不到資料夾")).toBeTruthy();
     const menu = await openMenu("acme-web");
-    expect(within(menu).getByRole("menuitem", { name: "在 Finder 打開" }).getAttribute("aria-disabled")).toBe("true");
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "移出清單" }));
+    expect(menu.getByRole("menuitem", { name: "在 Finder 打開" }).getAttribute("aria-disabled")).toBe("true");
+    await userEvent.click(menu.getByRole("menuitem", { name: "移出清單" }));
     expect(app.calls("remove_project")).toEqual([{ path: "/work/acme-web" }]);
   });
 
   it("移出清單：只送出移出，左欄照後端的新內容更新", async () => {
     const app = openApp(herdState({ projects: [project("acme-web", [row()]), project("acme-api")] }));
-    await userEvent.click(within(await openMenu("acme-web")).getByRole("menuitem", { name: "移出清單" }));
+    await userEvent.click((await openMenu("acme-web")).getByRole("menuitem", { name: "移出清單" }));
     await app.send(herdState({ projects: [project("acme-api")] }));
     expect(screen.queryByRole("region", { name: "acme-web" })).toBeNull();
     expect(screen.getByRole("region", { name: "acme-api" })).toBeTruthy();
@@ -282,7 +265,7 @@ describe("專案選單", () => {
     openApp(herdState({ projects: [project("acme-web")] }), {
       remove_project: () => Promise.reject("Permission denied (os error 13)"),
     });
-    await userEvent.click(within(await openMenu("acme-web")).getByRole("menuitem", { name: "移出清單" }));
+    await userEvent.click((await openMenu("acme-web")).getByRole("menuitem", { name: "移出清單" }));
     expect(await screen.findByText("Permission denied (os error 13)")).toBeTruthy();
     expect(screen.getByRole("button", { name: "關閉通知" })).toBeTruthy();
   });

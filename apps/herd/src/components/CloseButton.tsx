@@ -1,0 +1,89 @@
+import { useEffect, useState, type Ref } from "react";
+import { X } from "lucide-react";
+import { Button, cn, REVEAL_ON_GROUP_HOVER, SEMANTIC_TONE, useI18n } from "@speclink/ui";
+
+import { agents } from "../agents";
+import type { Row } from "../herdState";
+import { useShowError } from "../showError";
+
+/** 「關閉？」等使用者再按一次的時間。 */
+const CONFIRM_MS = 3000;
+
+export interface CloseButtonProps {
+  row: Row;
+  onClosed: (reopens: boolean) => void;
+  /** 疊在左欄那一列的圓點上，滑鼠移到列上才出現。所在的列要有 `group` 與 `relative`。 */
+  overlay?: boolean;
+  /** 滑鼠停在上面時，寫在名稱後面的按鍵。 */
+  shortcut?: string | null;
+  disabled?: boolean;
+  ref?: Ref<HTMLButtonElement>;
+}
+
+/** 關閉一個終端機。它在忙時先變成「關閉？」，再按一次才關閉；忙不忙由後端決定。 */
+export function CloseButton({ row, onClosed, overlay = false, shortcut, disabled, ref }: CloseButtonProps) {
+  const { t } = useI18n();
+  const showError = useShowError();
+  /** 在等使用者再按一次；`children` 是會一起結束的數量。 */
+  const [asking, setAsking] = useState<{ children: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!asking || busy) return;
+    const timer = setTimeout(() => setAsking(null), CONFIRM_MS);
+    return () => clearTimeout(timer);
+  }, [asking, busy]);
+
+  const press = async () => {
+    setBusy(true);
+    try {
+      const [result] = await agents.close([row], asking !== null);
+      setAsking(null);
+      if (result.outcome === "closed") onClosed(result.reopens);
+      if (result.outcome === "needsConfirm") setAsking({ children: result.children });
+      if (result.outcome === "changed") setAsking({ children: row.children });
+      if (result.outcome === "failed") showError(result.reason);
+    } catch (reason) {
+      setAsking(null);
+      showError(reason);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const label = t("close.label").replace("{address}", row.address);
+  const note = !!asking?.children && (
+    <span
+      role="status"
+      className={cn("shrink-0 text-xs", overlay && "block pb-1 pl-[34px]", SEMANTIC_TONE.warning)}
+    >
+      {t("close.children").replace("{n}", String(asking.children))}
+    </span>
+  );
+  return (
+    <>
+      {!overlay && note}
+      <Button
+        ref={ref}
+        type="button"
+        variant={asking ? "danger" : "subtle"}
+        size={asking ? "sm" : overlay ? "icon-xs" : "icon-sm"}
+        disabled={busy || disabled}
+        data-close={asking ? "asking" : ""}
+        aria-label={asking ? undefined : label}
+        title={asking ? undefined : [label, shortcut].filter(Boolean).join(" ")}
+        onClick={() => void press()}
+        className={cn(
+          "shrink-0",
+          overlay && "absolute right-0 top-1",
+          // 只蓋住第一行的編號與圓點，不蓋到第二行。
+          overlay && asking && "right-1.5 top-1.5 h-5 px-1.5",
+          overlay && !asking && !busy && REVEAL_ON_GROUP_HOVER,
+        )}
+      >
+        {asking ? t("close.confirm") : <X aria-hidden="true" className="h-4 w-4" />}
+      </Button>
+      {overlay && note}
+    </>
+  );
+}

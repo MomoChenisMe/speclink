@@ -61,6 +61,12 @@ export function currentScheme(): Scheme {
   return window.matchMedia(DARK).matches ? "dark" : "light";
 }
 
+/** 告訴核心的顏色，核心用它回答程式的查詢。 */
+export function colors() {
+  const { background: bg, foreground: fg, cursor } = PALETTE[currentScheme()];
+  return { bg, fg, cursor };
+}
+
 /** 外觀可能改變時呼叫 `listener`。回傳停止的函式。 */
 export function onSchemeChange(listener: () => void): () => void {
   const system = window.matchMedia(DARK);

@@ -25,7 +25,7 @@ const SYMBOLS: Record<string, string> = {
 };
 
 /** 沒按修飾鍵時這個鍵打出的字，依使用者的鍵盤配置；配置看不出來時依鍵的位置。 */
-function textOf({ key, code, keyCode, shiftKey, altKey }: KeyboardEvent): string | undefined {
+export function textOf({ key, code, keyCode, shiftKey, altKey }: KeyboardEvent): string | undefined {
   // 輸入法、Shift 與 Option 會換掉 `key`，字母的 `keyCode` 不變。
   if (keyCode >= 65 && keyCode <= 90) return String.fromCharCode(keyCode).toLowerCase();
   if (/^[!-~]$/.test(key) && !shiftKey && !altKey) return key;

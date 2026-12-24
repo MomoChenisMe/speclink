@@ -7,7 +7,7 @@ import { Terminal } from "@xterm/xterm";
 import { shareGlyphs } from "./glyphs";
 import { fixIme } from "./ime";
 import { commandHeld, takeKeys } from "./keys";
-import { currentScheme, onSchemeChange, PALETTE } from "./palette";
+import { colors, currentScheme, onSchemeChange, PALETTE } from "./palette";
 import { takePaste } from "./paste";
 import { showPictures } from "./pictures";
 import { openStream, type Display, type Stream } from "./stream";
@@ -152,10 +152,7 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
       phase = next;
     };
 
-    const display = (): Display => {
-      const { background: bg, foreground: fg, cursor } = PALETTE[currentScheme()];
-      return { bg, fg, cursor, cell };
-    };
+    const display = (): Display => ({ ...colors(), cell });
     const tellDisplay = () => {
       told = display();
       stream.facts(told);

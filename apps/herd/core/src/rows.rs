@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::agents::AgentKind;
 use crate::hc::Terminal;
@@ -24,6 +24,8 @@ pub struct Row {
     pub seen: bool,
     pub folder: String,
     pub created: u64,
+    /// 關閉它時會一起結束的終端機數量。要看整份清單才知道，`row` 先寫 0。
+    pub children: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -37,7 +39,7 @@ pub enum Agent {
     Known(AgentKind),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum RowState {
     Blocked,
@@ -111,6 +113,7 @@ pub fn row(terminal: &Terminal) -> Row {
         program,
         folder: terminal.folder().to_string(),
         created: terminal.created_ms,
+        children: 0,
     }
 }
 

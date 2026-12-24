@@ -10,7 +10,7 @@ use serde::Serialize;
 use speclink_core::util::resolve_symlink_target;
 
 use super::{compare, put, put_back, read, remove, segment, text, Edition, Line, Reading, State, BOM};
-use crate::agents::{AgentKind, Agents, Installed, Search};
+use crate::agents::{AgentKind, Agents, Finder, Installed};
 use crate::link::{Connection, ConnectionState};
 use crate::settings::{real_file, Choice, RulesFile, SettingsFile};
 
@@ -20,7 +20,7 @@ pub struct Guide(Arc<Inner>);
 
 struct Inner {
     edition: Edition,
-    search: Search,
+    agents: Finder,
     settings: SettingsFile,
     /// 一次只做一件事，讀到的狀態才不會是別的動作做到一半的。
     work: Mutex<Work>,
@@ -28,7 +28,6 @@ struct Inner {
 
 #[derive(Default)]
 struct Work {
-    agents: Option<Agents>,
     /// 啟動時的檢查做過了。
     started: bool,
     /// 每種 agent 上一次失敗的動作。
@@ -101,8 +100,8 @@ pub struct Applied {
 }
 
 impl Guide {
-    pub fn open(edition: Edition, search: Search, settings: SettingsFile) -> Self {
-        Guide(Arc::new(Inner { edition, search, settings, work: Mutex::default() }))
+    pub fn open(edition: Edition, agents: Finder, settings: SettingsFile) -> Self {
+        Guide(Arc::new(Inner { edition, agents, settings, work: Mutex::default() }))
     }
 
     /// 啟動時的檢查：第一次連上 herdr-core 時做一次，回傳自動寫好的檔案。
@@ -117,7 +116,7 @@ impl Guide {
         if std::mem::replace(&mut work.started, true) || unknown {
             return Vec::new();
         }
-        let agents = self.agents(&mut work, false);
+        let agents = self.0.agents.find(false);
         let mut written = Vec::new();
         for agent in &agents.installed {
             let done = self.check(&agents, agent);
@@ -167,8 +166,8 @@ impl Guide {
 
     /// 每種 agent 目前的狀態。`recheck` 時重新找一次裝了哪些 agent。
     pub fn status(&self, recheck: bool) -> Status {
-        let mut work = self.work();
-        let agents = self.agents(&mut work, recheck);
+        let work = self.work();
+        let agents = self.0.agents.find(recheck);
         let Edition { version, text } = self.0.edition;
         let describe = |agent| self.describe(&agents, agent, work.failures.get(&agent.kind));
         let described = agents.installed.iter().map(describe).collect();
@@ -198,7 +197,7 @@ impl Guide {
         let mut work = self.work();
         let mut applied = Applied::default();
         for &kind in kinds {
-            let done = self.turn_on(&mut work, kind, replace_edited);
+            let done = self.turn_on(kind, replace_edited);
             match self.note(&mut work, kind, done) {
                 Ok(written) => applied.written.extend(written),
                 Err(reason) => applied.failed.push(Failed { id: kind, reason }),
@@ -207,8 +206,8 @@ impl Guide {
         applied
     }
 
-    fn turn_on(&self, work: &mut Work, kind: AgentKind, replace_edited: bool) -> Result<Option<Written>, String> {
-        let agent = self.installed(work, kind)?;
+    fn turn_on(&self, kind: AgentKind, replace_edited: bool) -> Result<Option<Written>, String> {
+        let agent = self.installed(kind)?;
         let absent = self.reading(&agent).is_ok_and(|reading| reading.state == State::Absent);
         // 先記下使用者同意了：這次寫入失敗的話，下次打開 app 會再試。
         self.0.settings.change(|settings| {
@@ -264,17 +263,17 @@ impl Guide {
     /// 關掉並移除段落；還沒寫過的就只記下不要寫。移除失敗時仍是開著的。
     pub fn disable(&self, kind: AgentKind) -> Result<(), String> {
         let mut work = self.work();
-        let done = self.turn_off(&mut work, kind);
+        let done = self.turn_off(kind);
         self.note(&mut work, kind, done)
     }
 
-    fn turn_off(&self, work: &mut Work, kind: AgentKind) -> Result<(), String> {
-        let agent = self.installed(work, kind)?;
+    fn turn_off(&self, kind: AgentKind) -> Result<(), String> {
+        let agent = self.installed(kind)?;
         // 設定檔讀不到時先停下來，免得段落移除了，開關卻還是開的。
         self.0.settings.reload()?;
         let known = self.known(&agent);
         // 其他 agent 用同一個檔案（連結過去的）時，這一段留給它們。
-        let agents = self.agents(work, false);
+        let agents = self.0.agents.find(false);
         let others = self.others(&agents, &agent);
         let present = self.reading(&agent).is_ok_and(|reading| reading.state != State::Absent);
         // 從來沒寫成功過、又讀不到的檔案沒有東西要移除，開關不能因此卡住。
@@ -306,16 +305,16 @@ impl Guide {
 
     /// 保留使用者改過的內容，app 帶著下一版之前不再問。
     pub fn keep_mine(&self, kind: AgentKind) -> Result<(), String> {
-        let mut work = self.work();
-        let agent = self.installed(&mut work, kind)?;
+        let _work = self.work();
+        let agent = self.installed(kind)?;
         self.skip(&agent)
     }
 
     /// 回到換新之前的內容，app 帶著下一版之前不再換新。
     pub fn restore(&self, kind: AgentKind) -> Result<(), String> {
-        let mut work = self.work();
-        let agent = self.installed(&mut work, kind)?;
-        let agents = self.agents(&mut work, false);
+        let _work = self.work();
+        let agent = self.installed(kind)?;
+        let agents = self.0.agents.find(false);
         let nothing = || "guide.nothingToRestore".to_string();
         let old = self.backup(&agents, &agent).ok_or_else(nothing)?;
         // 換新之後使用者又改過的話，還原會蓋掉那些修改。
@@ -336,9 +335,9 @@ impl Guide {
 
     /// 換新前後的差異；使用者改過或還沒換新時，是檔案裡的內容和 app 帶的這一版的差異。
     pub fn diff(&self, kind: AgentKind) -> Result<Vec<Line>, String> {
-        let mut work = self.work();
-        let agent = self.installed(&mut work, kind)?;
-        let agents = self.agents(&mut work, false);
+        let _work = self.work();
+        let agent = self.installed(kind)?;
+        let agents = self.0.agents.find(false);
         let file = load(&agent.rules)?.unwrap_or_default();
         let old = match read(&file, &self.0.edition).state {
             State::Current => self.backup(&agents, &agent),
@@ -353,21 +352,8 @@ impl Guide {
         self.0.work.lock().unwrap()
     }
 
-    /// 裝了哪些 agent，第一次問的時候才找。已經知道確定的位置時，不換成猜的。
-    fn agents(&self, work: &mut Work, recheck: bool) -> Agents {
-        match work.agents.take() {
-            Some(known) if !recheck => work.agents.insert(known),
-            Some(known) if known.certain => {
-                let found = self.0.search.run();
-                work.agents.insert(if found.certain { found } else { known })
-            }
-            _ => work.agents.insert(self.0.search.run()),
-        }
-        .clone()
-    }
-
-    fn installed(&self, work: &mut Work, kind: AgentKind) -> Result<Installed, String> {
-        let agents = self.agents(work, false).installed;
+    fn installed(&self, kind: AgentKind) -> Result<Installed, String> {
+        let agents = self.0.agents.find(false).installed;
         agents.into_iter().find(|agent| agent.kind == kind).ok_or_else(|| "guide.notInstalled".to_string())
     }
 
@@ -419,7 +405,7 @@ impl Guide {
     /// 記下一個動作的結果，設定頁才能說明上一次為什麼失敗。
     fn note<T>(&self, work: &mut Work, kind: AgentKind, done: Result<T, String>) -> Result<T, String> {
         work.failures.remove(&kind);
-        if let (Err(reason), Ok(agent)) = (&done, self.installed(work, kind)) {
+        if let (Err(reason), Ok(agent)) = (&done, self.installed(kind)) {
             work.failures.insert(kind, Failure { reason: reason.clone(), seen: self.surroundings(&agent) });
         }
         done

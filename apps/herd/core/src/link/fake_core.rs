@@ -24,7 +24,8 @@ struct Shared {
     running: bool,
     another_generation: bool,
     methods: Vec<&'static str>,
-    refused: Vec<&'static str>,
+    /// 拒絕的方法，與錯誤的分類。
+    refused: Vec<(&'static str, &'static str)>,
     terminals: Value,
     screen: String,
     calls: Vec<(String, Value)>,
@@ -38,6 +39,8 @@ struct Shared {
     announces_size: bool,
     size: (u16, u16),
     answers: Vec<(&'static str, Value)>,
+    /// 過一陣子才回答的方法。
+    delays: Vec<(&'static str, Duration)>,
 }
 
 impl FakeCore {
@@ -63,6 +66,10 @@ impl FakeCore {
                 "terminal.interrupt",
                 "terminal.put",
                 "terminal.label",
+                "terminal.run",
+                "terminal.kill",
+                "terminal.rm",
+                "terminal.send",
             ],
             refused: Vec::new(),
             terminals: json!([]),
@@ -76,6 +83,7 @@ impl FakeCore {
             announces_size: false,
             size: (80, 24),
             answers: Vec::new(),
+            delays: Vec::new(),
         };
         FakeCore { dir, socket, shared: Arc::new(Mutex::new(shared)) }
     }
@@ -123,7 +131,12 @@ impl FakeCore {
 
     /// `hello` 照樣說有這個方法，呼叫時卻回錯誤。
     pub fn refuse(&self, method: &'static str) {
-        self.shared.lock().unwrap().refused.push(method);
+        self.refuse_as(method, "unavailable");
+    }
+
+    /// 拒絕，並附上錯誤的分類。
+    pub fn refuse_as(&self, method: &'static str, kind: &'static str) {
+        self.shared.lock().unwrap().refused.push((method, kind));
     }
 
     pub fn set_terminals(&self, terminals: Value) {
@@ -151,6 +164,10 @@ impl FakeCore {
     /// 某個方法固定回答這個結果。
     pub fn answer(&self, method: &'static str, result: Value) {
         self.shared.lock().unwrap().answers.push((method, result));
+    }
+
+    pub fn delay(&self, method: &'static str, by: Duration) {
+        self.shared.lock().unwrap().delays.push((method, by));
     }
 
     pub fn send_frame(&self, channel: u32, kind: Kind, payload: &[u8]) {
@@ -209,6 +226,8 @@ fn serve(stream: UnixStream, shared: Arc<Mutex<Shared>>) {
         let request: Value = serde_json::from_str(&line).unwrap();
         line.clear();
         let reply = answer(&stream, &shared, &request);
+        let wait = shared.lock().unwrap().delays.iter().find(|(name, _)| request["method"] == *name).map(|(_, by)| *by);
+        std::thread::sleep(wait.unwrap_or_default());
         if (&stream).write_all(format!("{reply}\n").as_bytes()).is_err() {
             return;
         }
@@ -241,14 +260,13 @@ fn answer(stream: &UnixStream, shared: &Mutex<Shared>, request: &Value) -> Value
     let mut state = shared.lock().unwrap();
     state.calls.push((method.clone(), request["params"].clone()));
     let prepared = state.answers.iter().find(|(name, _)| *name == method).map(|(_, result)| result.clone());
+    let refused = state.refused.iter().find(|(name, _)| *name == method).map(|(_, kind)| *kind);
     let answer = match method.as_str() {
         "hello" if state.another_generation => Err(json!({
             "code": -32000, "message": "protocol generation 1 not supported",
             "data": { "kind": "unsupported_generation", "hint": "this core speaks generation 2" },
         })),
-        refused if state.refused.contains(&refused) => {
-            Err(json!({ "code": -32000, "message": "not now", "data": { "kind": "unavailable" } }))
-        }
+        _ if refused.is_some() => Err(json!({ "code": -32000, "message": "not now", "data": { "kind": refused } })),
         _ if prepared.is_some() => Ok(prepared.unwrap()),
         "hello" => Ok(json!({ "generation": 1, "version": "0.1.23", "methods": state.methods, "features": [] })),
         // 字串代表整個回應都不是預期的樣子。

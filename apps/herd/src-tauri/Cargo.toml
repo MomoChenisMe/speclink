@@ -16,6 +16,13 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+tauri-plugin-deep-link = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 speclink-herd-core = { path = "../core" }
+# `generate_context!` 展開外掛的設定時會用到。
+serde_json = { workspace = true }
+
+# speclink-herd 網址：Windows、Linux 再次啟動時把網址轉給執行中的 app；macOS 由系統確保單一實例。
+[target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }

@@ -1,0 +1,364 @@
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { fakeTerminals } from "./fakeTerminals";
+import { onMac } from "./onMac";
+import { agentList, group, herdState, openApp, openMenu, project, row, rowsIn } from "./openApp";
+
+const DISPLAY = { bg: "#ffffff", fg: "#1f2328", cursor: "#1f2328", cell: [1, 1] };
+const two = (rows = [row()]) => herdState({ projects: [project("acme-web", rows), project("acme-api")] });
+const plus = (name: string) => screen.findByRole<HTMLButtonElement>("button", { name: `在 ${name} 開新的 agent` });
+/** 選單每一項的文字，依順序。 */
+const items = () => [...document.querySelectorAll("[role^=menuitem]")].map((item) => item.textContent);
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("按「＋」開預設的 agent", () => {
+  it("開好之後選取它，並取得鍵盤焦點；等的時候不能重複按", async () => {
+    const terminals = fakeTerminals();
+    const app = openApp(two(), { ...terminals.commands, start_agent: () => "t18k" });
+    await userEvent.click(await plus("acme-web"));
+    // 沒有寫哪一種：由後端決定預設的是誰。
+    expect(app.calls("start_agent")).toEqual([{ start: { project: "/work/acme-web", display: DISPLAY } }]);
+    expect((await plus("acme-web")).disabled).toBe(true);
+    expect((await plus("acme-web")).getAttribute("aria-busy")).toBe("true");
+    expect((await plus("acme-api")).disabled).toBe(true);
+    await app.expectAccessible();
+
+    await app.send(two([row(), row({ address: "t18k", state: null })]));
+    await terminals.ready("t18k");
+    expect(rowsIn(await group("acme-web"))[1].getAttribute("aria-current")).toBe("page");
+    await waitFor(() => expect(terminals.region("t18k").contains(document.activeElement)).toBe(true));
+    expect((await plus("acme-web")).disabled).toBe(false);
+  });
+
+  it("3 秒還沒出現在清單上：不再等，也不會之後突然切過去", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const app = openApp(two(), { start_agent: () => "t18k" });
+    await userEvent.click(await plus("acme-web"));
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect((await plus("acme-web")).disabled).toBe(false);
+    await app.send(two([row(), row({ address: "t18k" })]));
+    expect(document.querySelector("[aria-current]")).toBeNull();
+  });
+
+  it.each(["還在開", "開好了，還沒出現在清單上"])("%s的時候使用者自己點了別的：不搶走畫面", async (when) => {
+    const terminals = fakeTerminals();
+    let answer = (_: string) => {};
+    const start_agent = () => new Promise((resolve) => (answer = resolve));
+    const app = openApp(two(), { ...terminals.commands, start_agent });
+    await userEvent.click(await plus("acme-web"));
+    if (when !== "還在開") await act(async () => answer("t18k"));
+    await userEvent.click(rowsIn(await group("acme-web"))[0]);
+    await act(async () => answer("t18k"));
+    await app.send(two([row(), row({ address: "t18k" })]));
+    expect(rowsIn(await group("acme-web"))[0].getAttribute("aria-current")).toBe("page");
+  });
+
+  it("沒有安裝任何 agent：列出四種與安裝說明，仍可以開一般終端機", async () => {
+    const none = { installed: false };
+    const app = openApp(two(), {
+      list_agents: () => agentList({ claude: none, codex: none, pi: none, antigravity: none }, { default: null }),
+      start_agent: ({ start }) => ((start as { agent?: string }).agent ? "t18k" : Promise.reject({ kind: "notInstalled" })),
+    });
+    await userEvent.click(await plus("acme-web"));
+    const dialog = within(await screen.findByRole("alertdialog", { name: "還沒安裝可以開的 agent" }));
+    await app.expectAccessible();
+    for (const [name, url] of [
+      ["Claude Code", "https://code.claude.com/docs/en/setup"],
+      ["Codex", "https://developers.openai.com/codex/cli"],
+      ["Pi", "https://pi.dev/docs/latest/quickstart"],
+      ["Antigravity", "https://antigravity.google/docs/cli"],
+    ]) {
+      await userEvent.click(dialog.getByRole("button", { name: `${name} 的安裝說明` }));
+      expect(app.calls("open_url").pop()).toEqual({ url });
+    }
+    await userEvent.click(dialog.getByRole("button", { name: "開終端機" }));
+    expect(app.calls("start_agent").pop()).toEqual({
+      start: { project: "/work/acme-web", agent: "terminal", display: DISPLAY },
+    });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it.each([
+    [{ kind: "folderMissing" }, "找不到這個資料夾"],
+    [{ kind: "notConnected" }, "沒有連上 hc，沒有開啟"],
+    [{ kind: "failed", reason: "too many terminals" }, "too many terminals"],
+  ])("開不起來時說明原因：%j", async (reason, text) => {
+    openApp(two(), { start_agent: () => Promise.reject(reason) });
+    await userEvent.click(await plus("acme-web"));
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect((await plus("acme-web")).disabled).toBe(false);
+    expect(rowsIn(await group("acme-web"))).toHaveLength(1);
+  });
+
+  it("沒有連上 hc 時不能按", async () => {
+    openApp(herdState({ connection: { state: "notRunning", version: null }, projects: [project("acme-web")] }));
+    expect((await plus("acme-web")).disabled).toBe(true);
+  });
+});
+
+describe("選擇要開哪一種", () => {
+  it("列出已安裝、沒有隱藏的，加上自己加的與終端機，並標示預設", async () => {
+    onMac();
+    const reviewer = { id: "custom-1", name: "審查員", command: "claude --model opus" };
+    const app = openApp(two(), {
+      list_agents: () => agentList({ pi: { hidden: true }, antigravity: { installed: false } }, { custom: [reviewer] }),
+    });
+    const menu = await openMenu("acme-web");
+    expect(items()).toEqual([
+      "Claude Code⌘T",
+      "Codex",
+      "審查員",
+      "終端機⌘⇧T",
+      "在 Finder 打開",
+      "移出清單",
+      "Claude Code",
+      "Codex",
+      "審查員",
+    ]);
+    expect(menu.getByRole("group", { name: "按「＋」時開" })).toBeTruthy();
+    expect(menu.getByRole("menuitemradio", { checked: true }).textContent).toBe("Claude Code");
+    await app.expectAccessible({ menuOpen: true });
+  });
+
+  it.each([
+    ["Codex", "codex"],
+    ["審查員", "custom-1"],
+    ["終端機", "terminal"],
+  ])("選「%s」：在那個專案開它，預設不變", async (name, id) => {
+    const custom = [{ id: "custom-1", name: "審查員", command: "claude --model opus" }];
+    const app = openApp(two(), { list_agents: () => agentList({}, { custom }), start_agent: () => "t18k" });
+    await userEvent.click((await openMenu("acme-api")).getByRole("menuitem", { name }));
+    expect(app.calls("start_agent")).toEqual([{ start: { project: "/work/acme-api", agent: id, display: DISPLAY } }]);
+    expect(app.calls("set_default_agent")).toEqual([]);
+  });
+
+  it("改預設：保存起來，每個專案的選單都換成新的", async () => {
+    const app = openApp(two(), { set_default_agent: () => agentList({}, { default: "codex" }) });
+    await userEvent.click((await openMenu("acme-web")).getByRole("menuitemradio", { name: "Codex" }));
+    expect(app.calls("set_default_agent")).toEqual([{ agent: "codex" }]);
+    expect(app.calls("start_agent")).toEqual([]);
+    const menu = await openMenu("acme-api");
+    expect(menu.getByRole("menuitemradio", { checked: true }).textContent).toBe("Codex");
+  });
+
+  it("後來才裝好的：打開選單時換成後端現在知道的清單，不必重開 app", async () => {
+    let codex = false;
+    const app = openApp(two(), { list_agents: () => agentList({ codex: { installed: codex } }) });
+    expect((await openMenu("acme-web")).queryByRole("menuitem", { name: "Codex" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    codex = true;
+    expect(await (await openMenu("acme-web")).findByRole("menuitem", { name: "Codex" })).toBeTruthy();
+    // 不為了打開選單重跑一次使用者的 shell。
+    expect(app.calls("list_agents").every(({ recheck }) => recheck === false)).toBe(true);
+  });
+
+  it("重讀清單比改設定晚回來：留著剛改的", async () => {
+    let slow = false;
+    let late = () => {};
+    openApp(two(), {
+      list_agents: () => (slow ? new Promise((done) => (late = () => done(agentList()))) : agentList()),
+      set_default_agent: () => agentList({}, { default: "codex" }),
+    });
+    await group("acme-web");
+    slow = true;
+    await userEvent.click((await openMenu("acme-web")).getByRole("menuitemradio", { name: "Codex" }));
+    await act(async () => late());
+    expect((await openMenu("acme-api")).getByRole("menuitemradio", { checked: true }).textContent).toBe("Codex");
+  });
+
+  it("設定寫不進去：說明原因，預設不變", async () => {
+    openApp(two(), { set_default_agent: () => Promise.reject("error.settingsUnreadable") });
+    await userEvent.click((await openMenu("acme-web")).getByRole("menuitemradio", { name: "Codex" }));
+    expect(await screen.findByText("設定檔讀不出來，這次沒有更動它")).toBeTruthy();
+    expect((await openMenu("acme-web")).getByRole("menuitemradio", { checked: true }).textContent).toBe("Claude Code");
+  });
+});
+
+describe("每個專案只有一個選單", () => {
+  it("標題列依序是分支、「＋」與小箭頭；兩個做完的 agent 寫出數量", async () => {
+    onMac();
+    const done = [row({ address: "t1", state: "done" }), row({ address: "t2", state: "done" }), row({ address: "t3" })];
+    openApp(herdState({ projects: [project("acme-web", done, { branch: { name: "main", ahead: 0 } })] }));
+    const title = within((await group("acme-web")).firstElementChild as HTMLElement);
+    const [, add, arrow] = title.getAllByRole("button");
+    expect(title.getAllByRole("button")).toHaveLength(3);
+    expect(add).toBe(await plus("acme-web"));
+    expect(arrow.getAttribute("aria-haspopup")).toBe("menu");
+    expect(title.getByText("main").compareDocumentPosition(add)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // 一直看得到，不是滑鼠移上去才出現。
+    for (const one of [add, arrow]) expect(one.className).not.toContain("opacity-0");
+
+    await openMenu("acme-web");
+    expect(items()).toEqual([
+      "Claude Code⌘T",
+      "Codex",
+      "Pi",
+      "Antigravity",
+      "終端機⌘⇧T",
+      "關閉做完的 agent2",
+      "在 Finder 打開",
+      "移出清單",
+      "Claude Code",
+      "Codex",
+      "Pi",
+      "Antigravity",
+    ]);
+  });
+
+  it("專案的資料夾不見了：不能開任何東西，仍可以移出", async () => {
+    onMac();
+    openApp(herdState({ projects: [project("acme-web", [], { missing: true })] }));
+    const menu = await openMenu("acme-web");
+    const disabled = (name: RegExp) => menu.getByRole("menuitem", { name }).getAttribute("aria-disabled") === "true";
+    expect([/^Claude Code/, /^Codex/, /^Pi/, /^Antigravity/, /^終端機/, /^在 Finder 打開/].every(disabled)).toBe(true);
+    expect(disabled(/^移出清單/)).toBe(false);
+  });
+});
+
+const openAgentPage = async () => {
+  await userEvent.click(await screen.findByRole("button", { name: "設定" }));
+  await userEvent.click(within(screen.getByRole("navigation", { name: "設定分類" })).getByRole("button", { name: "Agent" }));
+};
+
+describe("設定的「Agent」", () => {
+  it("列出找到的 agent 與預設值；打開這一頁時重新找一次", async () => {
+    const app = openApp(two(), { list_agents: () => agentList({ codex: { installed: false } }) });
+    await openAgentPage();
+    expect(app.calls("list_agents").pop()).toEqual({ recheck: true });
+    expect(screen.getAllByRole("switch").map((one) => one.getAttribute("aria-label"))).toEqual([
+      "Claude Code",
+      "Pi",
+      "Antigravity",
+    ]);
+    expect(screen.getByRole("combobox", { name: "按「＋」時開" }).textContent).toBe("Claude Code");
+    await app.expectAccessible();
+  });
+
+  it("改預設", async () => {
+    const app = openApp(two(), { set_default_agent: () => agentList({}, { default: "pi" }) });
+    await openAgentPage();
+    await userEvent.click(screen.getByRole("combobox", { name: "按「＋」時開" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Pi" }));
+    expect(app.calls("set_default_agent")).toEqual([{ agent: "pi" }]);
+    expect(screen.getByRole("combobox", { name: "按「＋」時開" }).textContent).toBe("Pi");
+  });
+
+  it("沒有安裝任何 agent：說明沒有找到，不顯示空的下拉選單", async () => {
+    const none = { installed: false };
+    const app = openApp(two(), {
+      list_agents: () => agentList({ claude: none, codex: none, pi: none, antigravity: none }, { default: null }),
+    });
+    await openAgentPage();
+    expect(await screen.findByText("沒有找到已安裝的 agent")).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    await app.expectAccessible();
+  });
+});
+
+describe("自己加一種 agent", () => {
+  const field = (name: string) => screen.getByRole<HTMLInputElement>("textbox", { name });
+  const reviewer = { id: "custom-1", name: "審查員", command: "claude --model opus" };
+
+  it("加入之後列在這一頁與每個專案的選單，輸入框清空", async () => {
+    const app = openApp(two(), { add_custom_agent: () => agentList({}, { custom: [reviewer] }) });
+    await openAgentPage();
+    await userEvent.type(field("名稱"), "審查員");
+    await userEvent.type(field("指令"), "claude --model opus{Enter}");
+    expect(app.calls("add_custom_agent")).toEqual([{ name: "審查員", command: "claude --model opus" }]);
+    expect(await screen.findByText("claude --model opus")).toBeTruthy();
+    expect([field("名稱").value, field("指令").value]).toEqual(["", ""]);
+    await app.expectAccessible();
+    expect((await openMenu("acme-api")).getByRole("menuitem", { name: "審查員" })).toBeTruthy();
+  });
+
+  it.each([
+    ["指令", "名稱", "審查員", "要填指令"],
+    ["名稱", "指令", "claude --model opus", "要填名稱"],
+  ])("沒有填%s：沒有加入，指出要填什麼", async (missing, filled, text, message) => {
+    const app = openApp(two());
+    await openAgentPage();
+    await userEvent.type(field(filled), text);
+    await userEvent.click(screen.getByRole("button", { name: "加入" }));
+    expect(app.calls("add_custom_agent")).toEqual([]);
+    expect(field(missing).getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(field(missing).getAttribute("aria-describedby")!)!.textContent).toBe(message);
+    expect(document.activeElement).toBe(field(missing));
+    expect(field(filled).value).toBe(text);
+    await app.expectAccessible();
+    // 補上之後不再說它沒填。
+    await userEvent.type(field(missing), "x");
+    expect(field(missing).getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("移除", async () => {
+    const app = openApp(two(), {
+      list_agents: () => agentList({}, { custom: [reviewer] }),
+      remove_custom_agent: () => agentList(),
+    });
+    await openAgentPage();
+    await userEvent.click(await screen.findByRole("button", { name: "移除 審查員" }));
+    expect(app.calls("remove_custom_agent")).toEqual([{ agent: "custom-1" }]);
+    expect(screen.queryByText("claude --model opus")).toBeNull();
+  });
+});
+
+describe("把某種 agent 從選單拿掉", () => {
+  it("關掉 Pi：選單沒有它，正在執行的照常列出", async () => {
+    const app = openApp(two([row({ agent: "pi" })]), { set_agent_hidden: () => agentList({ pi: { hidden: true } }) });
+    await openAgentPage();
+    await userEvent.click(await screen.findByRole("switch", { name: "Pi" }));
+    expect(app.calls("set_agent_hidden")).toEqual([{ agent: "pi", hidden: true }]);
+    expect(screen.getByRole("switch", { name: "Pi" }).getAttribute("aria-checked")).toBe("false");
+    expect(rowsIn(await group("acme-web"))).toHaveLength(1);
+    expect((await openMenu("acme-web")).queryByText("Pi")).toBeNull();
+  });
+
+  it("目前的預設不能關，旁邊說明要先換預設", async () => {
+    openApp(two());
+    await openAgentPage();
+    const claude = await screen.findByRole<HTMLButtonElement>("switch", { name: "Claude Code" });
+    expect([claude.disabled, claude.getAttribute("aria-checked")]).toEqual([true, "true"]);
+    expect(screen.getByText("這是目前的預設。要先把預設換成別的，才能關掉。").closest("[role=group]")!.contains(claude)).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("switch", { name: "Codex" }).disabled).toBe(false);
+  });
+});
+
+describe("從網址回到一個 agent", () => {
+  it("app 開著時：切換到它，不開啟或關閉任何東西", async () => {
+    const terminals = fakeTerminals();
+    const app = openApp(two(), terminals.commands);
+    await plus("acme-web");
+    await app.openAgent("t17p");
+    await terminals.ready("t17p");
+    expect(rowsIn(await group("acme-web"))[0].getAttribute("aria-current")).toBe("page");
+    expect(app.calls("start_agent")).toEqual([]);
+    expect(app.calls("close_agents")).toEqual([]);
+  });
+
+  it("app 是被網址打開的：等清單讀完再切換", async () => {
+    const terminals = fakeTerminals();
+    const app = openApp(herdState({ projects: [project("acme-web")], reading: true }), {
+      ...terminals.commands,
+      asked_agent: () => "t17p",
+    });
+    await group("acme-web");
+    expect(screen.queryByText("t17p 已經結束")).toBeNull();
+    await app.send(two());
+    await terminals.ready("t17p");
+  });
+
+  it("那個 agent 已經關掉：說明它已經結束，主區不變", async () => {
+    const app = openApp(two());
+    await plus("acme-web");
+    await app.openAgent("t99z");
+    expect(await screen.findByText("t99z 已經結束")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "從左欄選一個 agent" })).toBeTruthy();
+    expect(app.calls("close_agents")).toEqual([]);
+  });
+});

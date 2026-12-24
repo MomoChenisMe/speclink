@@ -35,6 +35,8 @@ export interface Row {
   seen: boolean;
   folder: string;
   created: number;
+  /** 關閉它時會一起結束的終端機數量。 */
+  children: number;
 }
 
 export interface Project {
@@ -42,6 +44,8 @@ export interface Project {
   name: string;
   missing: boolean;
   branch: Branch | null;
+  /** 有剛關掉、可以重新打開的 agent。 */
+  reopens: boolean;
   rows: Row[];
 }
 

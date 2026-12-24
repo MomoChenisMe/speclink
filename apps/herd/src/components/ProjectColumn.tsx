@@ -1,21 +1,10 @@
-import { FolderOpen, MoreHorizontal, Plus, Settings, X } from "lucide-react";
-import {
-  Button,
-  cn,
-  detectPlatform,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  NavItem,
-  ProjectTile,
-  REVEAL_ON_GROUP_HOVER,
-  SectionHeader,
-  useI18n,
-} from "@speclink/ui";
+import { Plus, Settings } from "lucide-react";
+import { cn, detectPlatform, NavItem, ProjectTile, SectionHeader, useI18n } from "@speclink/ui";
 
 import logo from "../../src-tauri/icons/source.svg";
-import { herd, type Branch, type Project, type Row } from "../herdState";
+import type { AgentActions } from "../agents";
+import type { Branch, Project, Row } from "../herdState";
+import { NewAgentButton } from "./NewAgentButton";
 import { TerminalRow } from "./TerminalRow";
 
 export interface ProjectColumnProps {
@@ -23,15 +12,17 @@ export interface ProjectColumnProps {
   connected: boolean;
   /** 還沒讀完各專案的檔案，不知道裡面有沒有 agent。 */
   reading: boolean;
-  /** 選到的終端機編號。 */
+  /** 主區正在看的終端機編號。 */
   selected: string | null;
+  /** 主區正在顯示哪個專案的專案頁。 */
+  page: string | null;
   /** 主區正在顯示設定頁。 */
   inSettings: boolean;
   onSelect: (project: Project, row: Row) => void;
+  onOpenProject: (project: Project) => void;
   onAdd: () => void;
   onSettings: () => void;
-  /** 打開資料夾或移出清單，失敗時由上層說明原因。 */
-  onAction: (action: Promise<void>) => void;
+  actions: AgentActions;
 }
 
 /** 打開資料夾的動作，照作業系統的說法。 */
@@ -59,7 +50,8 @@ function BranchLabel({ branch: { name, ahead } }: { branch: Branch }) {
 
 /** 左欄：依專案列出 agent 與終端機。 */
 export function ProjectColumn(props: ProjectColumnProps) {
-  const { projects, connected, reading, selected, inSettings, onSelect, onAdd, onSettings, onAction } = props;
+  const { projects, connected, reading, selected, page, inSettings, onSelect, onOpenProject, onAdd, onSettings, actions } =
+    props;
   const { t } = useI18n();
   const isMac = detectPlatform() === "macos";
   return (
@@ -74,11 +66,13 @@ export function ProjectColumn(props: ProjectColumnProps) {
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2">
         {projects.map((project) => (
-          <section key={project.path} aria-label={project.name} className="group flex flex-col gap-0.5">
+          <section key={project.path} aria-label={project.name} className="flex flex-col gap-0.5">
             <SectionHeader
               icon={<ProjectTile name={project.name} />}
               label={project.name}
               title={project.path}
+              onClick={() => onOpenProject(project)}
+              active={project.path === page}
               note={
                 project.missing && (
                   <span className="shrink-0 font-normal text-destructive">{t("column.missing")}</span>
@@ -87,35 +81,7 @@ export function ProjectColumn(props: ProjectColumnProps) {
               action={
                 <>
                   {project.branch && <BranchLabel branch={project.branch} />}
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="subtle"
-                        size="icon-xs"
-                        aria-label={t("column.menu").replace("{name}", project.name)}
-                        className={cn("data-[state=open]:opacity-100", REVEAL_ON_GROUP_HOVER)}
-                      >
-                        <MoreHorizontal className="h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem
-                        disabled={project.missing}
-                        onSelect={() => onAction(herd.openFolder(project.path))}
-                      >
-                        <FolderOpen />
-                        <span>{openFolderLabel(t)}</span>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onSelect={() => onAction(herd.removeProject(project.path))}
-                      >
-                        <X />
-                        <span>{t("column.remove")}</span>
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <NewAgentButton project={project} connected={connected} actions={actions} />
                 </>
               }
               className="h-7 gap-2 pl-2.5 pr-1"
@@ -124,8 +90,9 @@ export function ProjectColumn(props: ProjectColumnProps) {
               <TerminalRow
                 key={row.address}
                 row={row}
-                active={row.address === selected}
+                selected={selected}
                 onSelect={() => onSelect(project, row)}
+                onClosed={(reopens) => actions.closed(project.path, [row], reopens)}
               />
             ))}
             {connected && project.rows.length === 0 && (

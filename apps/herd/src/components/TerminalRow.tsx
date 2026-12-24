@@ -2,6 +2,7 @@ import { NavItem, StatusDot, StatusText, useI18n, type StatusPillLabel } from "@
 
 import { AgentIcon } from "../agentIcons";
 import type { Row } from "../herdState";
+import { CloseButton } from "./CloseButton";
 
 // 名稱、步驟與狀態怎麼寫，左欄和終端機卡用同一份。
 
@@ -48,29 +49,45 @@ export function RowName({ row }: { row: Row }) {
   return row.name.kind === "speclink" ? <span className="font-mono">{text}</span> : text;
 }
 
-/** 左欄的一列。第一行是圖示、名稱、編號與狀態圓點，第二行是正在做的事與狀態文字。 */
-export function TerminalRow({ row, active, onSelect }: { row: Row; active: boolean; onSelect: () => void }) {
+export interface TerminalRowProps {
+  row: Row;
+  /** 主區正在看的終端機編號；換成別的時，還在等的「關閉？」就取消。 */
+  selected: string | null;
+  onSelect: () => void;
+  onClosed: (reopens: boolean) => void;
+}
+
+/** 左欄的一列。第一行是圖示、名稱、編號與狀態圓點，第二行是正在做的事與狀態文字。滑鼠移到列上時，圓點換成關閉按鈕。 */
+export function TerminalRow({ row, selected, onSelect, onClosed }: TerminalRowProps) {
   const { t } = useI18n();
   const state = stateLabel(row);
   return (
-    <NavItem
-      icon={<AgentIcon agent={row.agent} />}
-      label={<RowName row={row} />}
-      title={nameText(row, t)}
-      badge={
-        <>
-          <span className="text-xs font-normal text-muted-foreground">{row.address}</span>
-          {state && <StatusDot tone={state.tone} />}
-        </>
-      }
-      detail={
-        <>
-          <span className="truncate">{stepText(row, t)}</span>{" "}
-          {state && <StatusText tone={state.tone}>{t(state.key)}</StatusText>}
-        </>
-      }
-      active={active}
-      onClick={onSelect}
-    />
+    <div className="group relative">
+      <NavItem
+        icon={<AgentIcon agent={row.agent} />}
+        label={<RowName row={row} />}
+        title={nameText(row, t)}
+        badge={
+          <>
+            <span className="text-xs font-normal text-muted-foreground group-has-data-[close=asking]:invisible">
+              {row.address}
+            </span>
+            {/* 沒有圓點也留位置，關閉按鈕才不會蓋住編號。 */}
+            <span className="flex w-2 group-hover:invisible group-has-data-[close=asking]:invisible group-has-[[data-close]:focus-visible]:invisible">
+              {state && <StatusDot tone={state.tone} />}
+            </span>
+          </>
+        }
+        detail={
+          <>
+            <span className="truncate">{stepText(row, t)}</span>{" "}
+            {state && <StatusText tone={state.tone}>{t(state.key)}</StatusText>}
+          </>
+        }
+        active={row.address === selected}
+        onClick={onSelect}
+      />
+      <CloseButton key={selected} overlay row={row} onClosed={onClosed} />
+    </div>
   );
 }

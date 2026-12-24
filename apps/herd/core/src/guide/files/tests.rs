@@ -6,7 +6,7 @@ use std::time::Duration;
 use serde_json::json;
 
 use super::*;
-use crate::agents::Environment;
+use crate::agents::{Environment, Search};
 use crate::guide::tests::{with_own_line, V1, V2, V3};
 use crate::guide::LineKind;
 use crate::settings::Settings;
@@ -92,7 +92,7 @@ impl Computer {
     /// 打開一次帶著這一版的 app，還沒連上 herdr-core。
     fn open(&self, edition: Edition) -> Guide {
         let guide = self.open_uncertain(edition);
-        guide.0.work.lock().unwrap().agents = Some(self.agents(true));
+        guide.0.agents.knows(self.agents(true));
         guide
     }
 
@@ -100,14 +100,14 @@ impl Computer {
     fn open_uncertain(&self, edition: Edition) -> Guide {
         let fallback = Environment { path: vec![self.at("bin")], ..Environment::default() };
         let search = Search { home: Some(self.at("home")), shell: None, timeout: Duration::ZERO, fallback };
-        let guide = Guide::open(edition, search, self.settings());
-        guide.0.work.lock().unwrap().agents = Some(self.agents(false));
+        let guide = Guide::open(edition, Finder::new(search), self.settings());
+        guide.0.agents.knows(self.agents(false));
         guide
     }
 
     fn agents(&self, certain: bool) -> Agents {
         let installed = self.installed.iter().map(|&kind| Installed { kind, rules: self.rules(kind) }).collect();
-        Agents { installed, certain }
+        Agents { installed, certain, path: vec![self.at("bin")] }
     }
 
     /// 這一次打開 app 時，這幾種的設定資料夾換到別的地方。
@@ -117,7 +117,7 @@ impl Computer {
         for agent in agents.installed.iter_mut().filter(|agent| kinds.contains(&agent.kind)) {
             agent.rules = self.at(file);
         }
-        guide.0.work.lock().unwrap().agents = Some(agents);
+        guide.0.agents.knows(agents);
         let written = guide.start(&connected());
         (guide, written)
     }

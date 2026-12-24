@@ -1,12 +1,14 @@
 //! 和 herdr-core 保持連線：訂閱事件、重讀清單、斷線後接回，以及連不上時分辨原因。
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use base64::prelude::{Engine, BASE64_STANDARD};
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{json, Value};
 
+use crate::hc::CallError;
 #[cfg(not(unix))]
 use crate::hc::Terminal;
 
@@ -37,6 +39,8 @@ pub struct Timing {
     pub branches: Duration,
     pub call: Duration,
     pub silence: Duration,
+    /// 傳一句話：hc 最多等使用者的草稿 60 秒。
+    pub send: Duration,
 }
 
 impl Default for Timing {
@@ -48,6 +52,7 @@ impl Default for Timing {
             branches: Duration::from_secs(10),
             call: Duration::from_secs(10),
             silence: Duration::from_secs(40),
+            send: Duration::from_secs(70),
         }
     }
 }
@@ -74,16 +79,51 @@ pub enum Interrupted {
 /// 圖片的大小上限，和 `terminal.put` 相同。
 pub const MAX_IMAGE: usize = 8 << 20;
 /// 最後幾行的行數。
-const LAST_LINES: usize = 40;
+const LAST_LINES: usize = 6;
 /// 送出中斷後，等多久看它有沒有停。
 const INTERRUPT_WAIT: Duration = Duration::from_secs(10);
 
-/// 終端機目前畫面的最後幾行。`lines` 固定是 0：大於 0 時核心會捲動全螢幕程式來讀歷史，
+/// 終端機目前畫面最後幾行有文字的。`lines` 固定是 0：大於 0 時核心會捲動全螢幕程式來讀歷史，
 /// 使用者同時在 Herdr 看的畫面就會跳。
-pub fn last_lines(target: &Target, address: &str) -> Result<String, String> {
+pub fn last_lines(target: &Target, address: &str) -> Result<Vec<String>, String> {
     let answer = ask(target, target.timing.call, "terminal.read", json!({ "terminal": address, "lines": 0 }))?;
-    let lines: Vec<&str> = answer["text"].as_str().unwrap_or_default().trim_end().lines().collect();
-    Ok(lines[lines.len().saturating_sub(LAST_LINES)..].join("\n"))
+    // 空白與只有框線的不算。
+    let drawn = |c: char| c.is_whitespace() || ('\u{2500}'..='\u{259f}').contains(&c);
+    let lines = answer["text"].as_str().unwrap_or_default().lines().rev();
+    let mut last: Vec<String> =
+        lines.filter(|line| !line.chars().all(drawn)).take(LAST_LINES).map(|line| line.trim_end().to_string()).collect();
+    last.reverse();
+    Ok(last)
+}
+
+/// 沒有送進去的原因。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SendError {
+    /// agent 在等使用者回答，那句話會變成它的答案。
+    Blocked,
+    /// 附一行說明：介面字典的鍵，或核心的原文。
+    Failed { reason: String },
+}
+
+impl From<String> for SendError {
+    fn from(reason: String) -> Self {
+        SendError::Failed { reason }
+    }
+}
+
+/// 把一句話交給 agent。hc 會等使用者打完草稿，再貼上並按 Enter。
+pub fn send(target: &Target, address: &str, text: &str) -> Result<(), SendError> {
+    // 只有空白時，送出去等於替使用者按 Enter。
+    if text.trim().is_empty() {
+        return Err("error.nothingToSend".to_string().into());
+    }
+    let params = json!({ "terminal": address, "text": text });
+    match call(target, target.timing.send, "terminal.send", params) {
+        Ok(_) => Ok(()),
+        Err(CallError::Rejected { kind, .. }) if kind == "blocked" => Err(SendError::Blocked),
+        Err(error) => Err(error.message().into()),
+    }
 }
 
 /// 請終端機裡的程式停下來，等到看得出結果或 `INTERRUPT_WAIT` 過去。
@@ -122,14 +162,31 @@ fn image_name(bytes: &[u8]) -> Option<&'static str> {
 
 /// 記下使用者看過這一輪的結果。標籤是 flockbell 公開的約定；`herdr.seen` 是 Herdr 自己的，不寫。
 pub fn mark_seen(target: &Target, address: &str, turn: u64) -> Result<(), String> {
-    let params = json!({ "terminal": address, "labels": { "flockbell.seen": turn.to_string() } });
-    ask(target, target.timing.call, "terminal.label", params).map(|_| ())
+    label(target, address, &BTreeMap::from([("flockbell.seen".to_string(), turn.to_string())]))
+}
+
+/// 貼上標籤；其他標籤不變。
+pub(crate) fn label(target: &Target, address: &str, labels: &BTreeMap<String, String>) -> Result<(), String> {
+    ask(target, target.timing.call, "terminal.label", json!({ "terminal": address, "labels": labels })).map(|_| ())
+}
+
+/// 結束終端機裡的程式：先請它離開，不理會才強制結束。等到它結束才回來。
+pub(crate) fn kill(target: &Target, address: &str) -> Result<(), String> {
+    ask(target, target.timing.call, "terminal.kill", json!({ "terminal": address })).map(|_| ())
+}
+
+/// 移除已經結束的終端機留下的紀錄。
+pub(crate) fn remove(target: &Target, address: &str) -> Result<(), String> {
+    ask(target, target.timing.call, "terminal.rm", json!({ "terminal": address })).map(|_| ())
+}
+
+/// 開一條連線問一件事；失敗時是一行說明。
+fn ask(target: &Target, wait: Duration, method: &str, params: Value) -> Result<Value, String> {
+    call(target, wait, method, params).map_err(CallError::message)
 }
 
 #[cfg(unix)]
-use unix::ask;
-#[cfg(unix)]
-pub(crate) use unix::open;
+pub(crate) use unix::{call, open, terminals};
 #[cfg(unix)]
 pub use unix::{start, start_core};
 
@@ -182,7 +239,7 @@ mod unix {
             _ => Connection { state: ConnectionState::Incompatible, version: version.clone() },
         };
         events.call("events.subscribe", json!({})).map_err(failed)?;
-        let first = list(target).map_err(failed)?;
+        let first = terminals(target).map_err(failed)?;
         let stream = events.stream().map_err(|_| unreachable())?;
         stream.set_read_timeout(Some(target.timing.silence)).map_err(|_| unreachable())?;
 
@@ -207,7 +264,7 @@ mod unix {
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
             }
-            let Ok(terminals) = list(target) else { break };
+            let Ok(terminals) = terminals(target) else { break };
             publish(connected.clone(), terminals);
         }
         let _ = stream.shutdown(Shutdown::Both); // 讓讀事件的執行緒跟著結束
@@ -225,7 +282,7 @@ mod unix {
     }
 
     /// 這台電腦上的終端機；其他機器的（位址是 `machine/t7`）不列。
-    fn list(target: &Target) -> Result<Vec<Terminal>, CallError> {
+    pub fn terminals(target: &Target) -> Result<Vec<Terminal>, CallError> {
         #[derive(Deserialize)]
         struct Answer {
             terminals: Vec<Terminal>,
@@ -237,11 +294,9 @@ mod unix {
         Ok(terminals)
     }
 
-    /// 開一條連線問一件事；失敗時是一行說明。
-    pub fn ask(target: &Target, wait: Duration, method: &str, params: Value) -> Result<Value, String> {
-        open(target, wait).and_then(|mut conn| conn.call(method, params)).map_err(|error| match error {
-            CallError::Rejected(message) | CallError::Unreadable(message) | CallError::Broken(message) => message,
-        })
+    /// 開一條連線問一件事。
+    pub fn call(target: &Target, wait: Duration, method: &str, params: Value) -> Result<Value, CallError> {
+        open(target, wait)?.call(method, params)
     }
 
     /// 啟動已停止的核心。只有使用者按下按鈕才呼叫。
@@ -283,13 +338,13 @@ pub fn start_core(_target: &Target) -> Result<(), String> {
 }
 
 #[cfg(not(unix))]
-fn ask(
-    _target: &Target,
-    _wait: Duration,
-    _method: &str,
-    _params: serde_json::Value,
-) -> Result<serde_json::Value, String> {
-    Err("error.unsupportedPlatform".to_string())
+pub(crate) fn call(_target: &Target, _wait: Duration, _method: &str, _params: Value) -> Result<Value, CallError> {
+    Err(CallError::Broken("error.unsupportedPlatform".to_string()))
+}
+
+#[cfg(not(unix))]
+pub(crate) fn terminals(_target: &Target) -> Result<Vec<Terminal>, CallError> {
+    Err(CallError::Broken("error.unsupportedPlatform".to_string()))
 }
 
 #[cfg(all(test, unix))]

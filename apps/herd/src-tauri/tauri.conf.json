@@ -26,6 +26,13 @@
       "csp": null
     }
   },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["speclink-herd"]
+      }
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",

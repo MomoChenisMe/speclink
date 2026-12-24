@@ -338,3 +338,39 @@ fn the_notice_serializes_with_its_kind() {
         json!({ "kind": "projectsReset", "backup": "/settings/projects.json.bak" })
     );
 }
+
+/// 開發版與安裝版共用同一個檔案，其中一個可能還不認得這個欄位。
+#[test]
+fn putting_speclink_off_does_not_stop_an_older_app_from_reading_the_list() {
+    #[derive(Deserialize)]
+    struct Old {
+        projects: Vec<OldEntry>,
+    }
+    #[derive(Deserialize)]
+    struct OldEntry {
+        path: PathBuf,
+    }
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("projects.json");
+    let paths = ["acme-web", "docs-site"].map(|name| real(folder.path()).join(name));
+    let (mut list, _) = ProjectList::open(file.clone());
+    for path in &paths {
+        fs::create_dir(path).unwrap();
+        list.add(path).unwrap();
+    }
+    assert!(!list.later(&paths[1]));
+    list.put_off(&paths[1]).unwrap();
+    assert_eq!([list.later(&paths[0]), list.later(&paths[1])], [false, true]);
+    assert_eq!(list.put_off(Path::new("/elsewhere")), Err("error.notFolder".to_string()));
+
+    let old: Old = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    assert_eq!(old.projects.into_iter().map(|project| project.path).collect::<Vec<_>>(), paths);
+    let (reopened, notice) = ProjectList::open(file.clone());
+    assert_eq!((reopened.later(&paths[1]), notice), (true, None));
+
+    // 較新的版本寫了別的，仍讀得懂清單。
+    let newer = fs::read_to_string(&file).unwrap().replace("later", "asked-the-team");
+    fs::write(&file, newer).unwrap();
+    let (reopened, notice) = ProjectList::open(file);
+    assert_eq!((reopened.paths(), reopened.later(&paths[1]), notice), (paths.to_vec(), false, None));
+}

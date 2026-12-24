@@ -2,21 +2,29 @@
 
 use std::path::PathBuf;
 
-use speclink_herd_core::agents::{AgentKind, Search};
+use speclink_herd_core::agents::{AgentKind, Finder, Search};
+use speclink_herd_core::close::{Closed, Closing};
+use speclink_herd_core::enable::Speclink;
 use speclink_herd_core::guide::files::{Applied, Guide, Status};
 use speclink_herd_core::guide::{Line, EDITION};
-use speclink_herd_core::link::Interrupted;
+use speclink_herd_core::launch::{AgentList, Start, StartError};
+use speclink_herd_core::link::{Interrupted, SendError};
 use speclink_herd_core::projects::Added;
 use speclink_herd_core::settings::{SettingsFile, View};
 use speclink_herd_core::stream::{Display, Event, Request, Size};
-use speclink_herd_core::{web_address, Config, Herd, State as HerdState};
+use speclink_herd_core::{web_address, Card, Config, Herd, State as HerdState};
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, IpcResponse};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 /// 讀 socket、讀檔與選擇器都會等待，一律在背景執行緒做，不佔住視窗。
-async fn background<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+async fn background<T, E>(work: impl FnOnce() -> Result<T, E> + Send + 'static) -> Result<T, E>
+where
+    T: Send + 'static,
+    E: From<String> + Send + 'static,
+{
     tauri::async_runtime::spawn_blocking(work).await.map_err(|error| error.to_string())?
 }
 
@@ -45,9 +53,88 @@ async fn start_core(herd: State<'_, Herd>) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn read_last_lines(herd: State<'_, Herd>, address: String) -> Result<String, String> {
+async fn list_agents(herd: State<'_, Herd>, recheck: bool) -> Result<AgentList, String> {
     let herd = herd.inner().clone();
-    background(move || herd.last_lines(&address)).await
+    background(move || Ok(herd.agents(recheck))).await
+}
+
+#[tauri::command]
+async fn set_default_agent(herd: State<'_, Herd>, agent: String) -> Result<AgentList, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.set_default_agent(&agent)).await
+}
+
+#[tauri::command]
+async fn set_agent_hidden(herd: State<'_, Herd>, agent: AgentKind, hidden: bool) -> Result<AgentList, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.set_agent_hidden(agent, hidden)).await
+}
+
+#[tauri::command]
+async fn add_custom_agent(herd: State<'_, Herd>, name: String, command: String) -> Result<AgentList, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.add_custom_agent(&name, &command)).await
+}
+
+#[tauri::command]
+async fn remove_custom_agent(herd: State<'_, Herd>, agent: String) -> Result<AgentList, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.remove_custom_agent(&agent)).await
+}
+
+#[tauri::command]
+async fn start_agent(herd: State<'_, Herd>, start: Start) -> Result<String, StartError> {
+    let herd = herd.inner().clone();
+    background(move || herd.start(&start)).await
+}
+
+#[tauri::command]
+async fn close_agents(herd: State<'_, Herd>, terminals: Vec<Closing>, confirmed: bool) -> Result<Vec<Closed>, String> {
+    let herd = herd.inner().clone();
+    background(move || Ok(herd.close(&terminals, confirmed))).await
+}
+
+#[tauri::command]
+async fn reopen_agent(herd: State<'_, Herd>, project: PathBuf, display: Display) -> Result<String, StartError> {
+    let herd = herd.inner().clone();
+    background(move || herd.reopen(&project, &display)).await
+}
+
+#[tauri::command]
+async fn send_text(herd: State<'_, Herd>, address: String, text: String) -> Result<(), SendError> {
+    let herd = herd.inner().clone();
+    background(move || herd.send(&address, &text)).await
+}
+
+#[tauri::command]
+async fn read_cards(herd: State<'_, Herd>, addresses: Vec<String>) -> Result<Vec<Card>, String> {
+    let herd = herd.inner().clone();
+    background(move || Ok(herd.cards(&addresses))).await
+}
+
+#[tauri::command]
+async fn project_speclink(herd: State<'_, Herd>, project: PathBuf, recheck: bool) -> Result<Speclink, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.speclink(&project, recheck)).await
+}
+
+#[tauri::command]
+async fn enable_speclink(herd: State<'_, Herd>, project: PathBuf, tools: Vec<String>) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || herd.enable_speclink(&project, &tools)).await
+}
+
+#[tauri::command]
+async fn speclink_later(herd: State<'_, Herd>, project: PathBuf) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || herd.speclink_later(&project)).await
+}
+
+/// 網址要切換到的 agent。由前端開始聽 `open-agent` 之後問一次：app 可能就是被那個網址打開的，
+/// 那時的事件沒有人聽到。
+#[tauri::command]
+fn asked_agent(herd: State<'_, Herd>) -> Option<String> {
+    herd.asked()
 }
 
 #[tauri::command]
@@ -230,20 +317,52 @@ fn hide(window: &tauri::Window) {
     });
 }
 
+/// 把視窗帶到最前面；最小化或隱藏時先打開。
+fn bring_to_front(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+/// 有人打開了網址：帶到最前面，請前端切換到那個 agent。其他網址一律忽略。
+fn follow(app: &AppHandle, urls: &[tauri::Url]) {
+    if let Some(agent) = urls.iter().find_map(|url| app.state::<Herd>().ask(url.as_str())) {
+        bring_to_front(app);
+        let _ = app.emit("open-agent", agent);
+    }
+}
+
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // 要排在所有外掛之前。外掛先把網址交給 deep-link，這裡只把視窗帶到最前面。
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _folder| bring_to_front(app)));
+    builder
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let handle = app.handle().clone();
             let (folder, home) = (app.path().app_config_dir()?, app.path().home_dir().ok());
             let settings = SettingsFile::open(&folder);
-            app.manage(Guide::open(EDITION, Search::from_env(home.clone()), settings.clone()));
-            app.manage(settings);
-            let config = Config::from_env(&folder, home);
+            let agents = Finder::new(Search::from_env(home.clone()));
+            app.manage(Guide::open(EDITION, agents.clone(), settings.clone()));
+            app.manage(settings.clone());
+            let config = Config::from_env(&folder, home, agents, settings);
             app.manage(Herd::open(config, move |state| {
                 let _ = handle.emit("herd-state", state);
             }));
+            // Linux 的 AppImage 不經安裝程式，執行時才登記網址；失敗時只是網址開不了。
+            #[cfg(target_os = "linux")]
+            if let Err(error) = app.deep_link().register_all() {
+                eprintln!("speclink-herd: 沒有登記網址：{error}");
+            }
+            let handle = app.handle().clone();
+            app.deep_link().on_open_url(move |event| follow(&handle, &event.urls()));
+            // 被網址打開的 app：Windows 與 Linux 的網址在上一行之前就收到了。
+            follow(app.handle(), &app.deep_link().get_current()?.unwrap_or_default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -251,7 +370,20 @@ pub fn run() {
             add_project,
             remove_project,
             start_core,
-            read_last_lines,
+            list_agents,
+            set_default_agent,
+            set_agent_hidden,
+            add_custom_agent,
+            remove_custom_agent,
+            start_agent,
+            close_agents,
+            reopen_agent,
+            send_text,
+            read_cards,
+            project_speclink,
+            enable_speclink,
+            speclink_later,
+            asked_agent,
             open_folder,
             pick_folder,
             get_settings,
@@ -286,10 +418,8 @@ pub fn run() {
         .expect("Speclink Herd 啟動失敗")
         .run(|_app, _event| {
             #[cfg(target_os = "macos")]
-            if let (tauri::RunEvent::Reopen { .. }, Some(window)) = (_event, _app.get_webview_window("main")) {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                bring_to_front(_app);
             }
         });
 }

@@ -3,6 +3,8 @@ use std::fs;
 use serde_json::{json, Value};
 
 use super::*;
+use crate::agents::Installed;
+use AgentKind::{Claude, Codex, Pi};
 
 fn folder() -> tempfile::TempDir {
     tempfile::tempdir().unwrap()
@@ -42,6 +44,7 @@ fn choices_are_saved_in_the_agreed_format_and_survive_a_restart() {
         "version": 1,
         "guide": { "claude": { "enabled": true } },
         "guideFiles": { path: file },
+        "agents": { "default": "claude", "hidden": [], "custom": [] },
     });
     assert_eq!(saved(&inside), expected);
     let reopened = SettingsFile::open(&inside);
@@ -53,7 +56,7 @@ fn choices_are_saved_in_the_agreed_format_and_survive_a_restart() {
 #[test]
 fn missing_and_unknown_fields_are_not_a_broken_file() {
     let folder = folder();
-    let file = json!({ "version": 1, "agents": { "default": "claude" }, "guide": { "gemini": { "enabled": true } } });
+    let file = json!({ "version": 1, "later": { "default": "claude" }, "guide": { "gemini": { "enabled": true } } });
     fs::write(folder.path().join("settings.json"), file.to_string()).unwrap();
     let settings = SettingsFile::open(folder.path());
     assert_eq!(settings.view(), View { backup: None });
@@ -66,9 +69,10 @@ fn fields_from_a_newer_version_survive_a_save() {
     let folder = folder();
     let mut file = json!({
         "version": 1,
-        "agents": { "default": "claude" },
+        "later": { "default": "claude" },
         "guide": { "claude": { "enabled": true, "later": [1, 2] } },
         "guideFiles": {},
+        "agents": { "default": "claude", "hidden": [], "custom": [], "later": true },
     });
     fs::write(folder.path().join("settings.json"), file.to_string()).unwrap();
     let settings = SettingsFile::open(folder.path());
@@ -77,7 +81,8 @@ fn fields_from_a_newer_version_survive_a_save() {
     assert_eq!(saved(folder.path()), file);
     // 看得懂的內容仍然可以移除。
     settings.change(|settings| settings.guide.clear()).unwrap();
-    assert_eq!(saved(folder.path()), json!({ "version": 1, "agents": { "default": "claude" }, "guide": {}, "guideFiles": {} }));
+    file["guide"] = json!({});
+    assert_eq!(saved(folder.path()), file);
 }
 
 #[test]
@@ -199,4 +204,100 @@ fn a_path_linked_to_another_file_takes_the_record_of_that_file() {
     fs::remove_file(&own).unwrap();
     fs::write(&own, "x").unwrap();
     assert_eq!(settings.file(&own), None, "又是自己的檔案時，重新開始");
+}
+
+/// 裝了這幾種 agent 的電腦。
+fn installed(kinds: &[AgentKind]) -> Agents {
+    let installed = kinds.iter().map(|&kind| Installed { kind, rules: PathBuf::new() }).collect();
+    Agents { installed, certain: true, path: Vec::new() }
+}
+
+fn hidden(ids: &[&str]) -> AgentChoices {
+    AgentChoices { hidden: ids.iter().map(|id| id.to_string()).collect(), ..AgentChoices::default() }
+}
+
+#[test]
+fn settings_from_before_agents_could_be_chosen_open_claude_code() {
+    let folder = folder();
+    fs::write(folder.path().join("settings.json"), json!({ "version": 1, "guide": {} }).to_string()).unwrap();
+    let settings = SettingsFile::open(folder.path());
+    assert_eq!(settings.view(), View { backup: None });
+    let choices = settings.read().agents;
+    assert_eq!(choices, AgentChoices { default: "claude".to_string(), ..hidden(&[]) });
+}
+
+#[test]
+fn the_button_opens_the_default_or_the_first_one_that_is_installed_and_not_hidden() {
+    let own = |choices: AgentChoices| {
+        let custom = vec![CustomAgent { id: "own".into(), name: "審查員".into(), command: "claude --model opus".into() }];
+        AgentChoices { custom, ..choices }
+    };
+    let by_default = |id: &str, choices: AgentChoices| AgentChoices { default: id.to_string(), ..choices };
+    let cases = [
+        (hidden(&[]), vec![Claude, Codex], Some("claude")),
+        (by_default("codex", hidden(&[])), vec![Claude, Codex], Some("codex")),
+        // 預設的沒有安裝。
+        (hidden(&[]), vec![Codex, Pi], Some("codex")),
+        (hidden(&["codex"]), vec![Codex, Pi], Some("pi")),
+        (hidden(&["codex", "pi"]), vec![Codex, Pi], None),
+        (hidden(&[]), vec![], None),
+        // 自己加的不必安裝，排在找到的後面。
+        (by_default("own", own(hidden(&[]))), vec![Claude], Some("own")),
+        (own(hidden(&[])), vec![Pi], Some("pi")),
+        (own(hidden(&[])), vec![], Some("own")),
+        // 預設的已經不在了。
+        (by_default("gone", hidden(&[])), vec![Pi], Some("pi")),
+    ];
+    for (choices, kinds, expected) in cases {
+        assert_eq!(choices.opens(&installed(&kinds)).as_deref(), expected, "{choices:?} {kinds:?}");
+    }
+}
+
+#[test]
+fn any_agent_that_is_known_can_be_the_default() {
+    let mut choices = hidden(&["codex"]);
+    assert_eq!(choices.set_default("codex"), Ok(()));
+    // 預設的一定在選單上。
+    assert_eq!(choices, AgentChoices { default: "codex".into(), ..hidden(&[]) });
+    for unknown in ["", "terminal", "someone"] {
+        assert_eq!(choices.set_default(unknown), Err("error.unknownAgent".to_string()));
+    }
+    assert_eq!(choices.default, "codex");
+}
+
+#[test]
+fn an_agent_can_leave_the_menu_and_come_back_unless_it_is_the_default() {
+    let mut choices = hidden(&[]);
+    let both = installed(&[Claude, Pi]);
+    assert_eq!(choices.hide(Pi, true, &both), Ok(()));
+    assert_eq!(choices, hidden(&["pi"]));
+    assert_eq!(choices.hide(Pi, false, &both), Ok(()));
+    assert_eq!(choices, hidden(&[]));
+
+    assert_eq!(choices.hide(Claude, true, &both), Err("error.defaultStays".to_string()));
+    // 預設的沒有安裝時，實際會開的那一個也不能拿掉。
+    assert_eq!(choices.hide(Pi, true, &installed(&[Pi])), Err("error.defaultStays".to_string()));
+    assert_eq!(choices, hidden(&[]));
+}
+
+#[test]
+fn an_own_agent_needs_a_name_and_a_command() {
+    let mut choices = hidden(&[]);
+    for (name, command, reason) in [("審查員", "  ", "error.commandRequired"), (" ", "claude", "error.nameRequired")] {
+        assert_eq!(choices.add(name, command), Err(reason.to_string()));
+    }
+    assert_eq!(choices, hidden(&[]));
+
+    choices.add(" 審查員 ", " claude --model opus ").unwrap();
+    choices.add("審查員", "codex").unwrap();
+    let [first, second] = &choices.custom[..] else { panic!("{choices:?}") };
+    assert_eq!((&*first.name, &*first.command), ("審查員", "claude --model opus"));
+    assert_ne!(first.id, second.id);
+
+    let id = first.id.clone();
+    choices.set_default(&id).unwrap();
+    choices.remove(&id);
+    assert_eq!(choices.custom.len(), 1);
+    // 預設的被移除後，回到原本的預設。
+    assert_eq!(choices.default, "claude");
 }

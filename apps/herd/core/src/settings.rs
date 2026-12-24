@@ -6,7 +6,9 @@ use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use speclink_core::util::resolve_symlink_target;
+use uuid::Uuid;
 
+use crate::agents::{AgentKind, Agents};
 use crate::projects::real;
 use crate::saved::Saved;
 
@@ -18,6 +20,86 @@ pub struct Settings {
     /// 每個規則檔的紀錄，以連結指到的真正檔案為準。跟著檔案記，因為好幾種 agent 可以連到同一個，
     /// 也可以換到別的。
     pub guide_files: BTreeMap<PathBuf, RulesFile>,
+    pub agents: AgentChoices,
+}
+
+/// 要開哪一種 agent。代號以文字保存：較新的版本多了一種時，這一版仍讀得懂整個檔案。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AgentChoices {
+    /// 按「＋」時開的。
+    pub default: String,
+    /// 使用者從選單拿掉的。
+    pub hidden: BTreeSet<String>,
+    pub custom: Vec<CustomAgent>,
+}
+
+/// 使用者自己加的 agent。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CustomAgent {
+    pub id: String,
+    pub name: String,
+    /// 交給 shell 的一行指令。
+    pub command: String,
+}
+
+impl Default for AgentChoices {
+    fn default() -> Self {
+        AgentChoices { default: AgentKind::Claude.id().to_string(), hidden: BTreeSet::new(), custom: Vec::new() }
+    }
+}
+
+impl AgentChoices {
+    /// 按「＋」時實際會開的：預設的沒有安裝時，是第一個裝了而且沒有拿掉的，再來才是自己加的。
+    pub(crate) fn opens(&self, agents: &Agents) -> Option<String> {
+        let installed = agents.installed.iter().map(|agent| agent.kind.id());
+        let own = || self.custom.iter().map(|agent| &*agent.id);
+        let mut first = installed.clone().filter(|id| !self.hidden.contains(*id));
+        let chosen = installed.chain(own()).find(|id| *id == self.default);
+        chosen.or_else(|| first.next()).or_else(|| own().next()).map(str::to_string)
+    }
+
+    pub(crate) fn set_default(&mut self, id: &str) -> Result<(), String> {
+        if AgentKind::with_id(id).is_none() && !self.custom.iter().any(|agent| agent.id == id) {
+            return Err("error.unknownAgent".to_string());
+        }
+        self.default = id.to_string();
+        self.hidden.remove(id); // 預設的一定在選單上
+        Ok(())
+    }
+
+    /// 從選單拿掉，或放回來。
+    pub(crate) fn hide(&mut self, kind: AgentKind, hidden: bool, agents: &Agents) -> Result<(), String> {
+        let id = kind.id();
+        if !hidden {
+            self.hidden.remove(id);
+        } else if self.default == id || self.opens(agents).as_deref() == Some(id) {
+            return Err("error.defaultStays".to_string());
+        } else {
+            self.hidden.insert(id.to_string());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn add(&mut self, name: &str, command: &str) -> Result<(), String> {
+        let (name, command) = (name.trim(), command.trim());
+        if name.is_empty() {
+            return Err("error.nameRequired".to_string());
+        }
+        if command.is_empty() {
+            return Err("error.commandRequired".to_string());
+        }
+        let id = Uuid::new_v4().to_string();
+        self.custom.push(CustomAgent { id, name: name.to_string(), command: command.to_string() });
+        Ok(())
+    }
+
+    pub(crate) fn remove(&mut self, id: &str) {
+        self.custom.retain(|agent| agent.id != id);
+        if self.default == id {
+            self.default = AgentChoices::default().default;
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Ref } from "react";
 import { CircleStop, FolderOpen, X } from "lucide-react";
 import { Button, Callout, Card, CopyButton, StatusDot, StatusText, useI18n } from "@speclink/ui";
 
 import { AgentIcon } from "../agentIcons";
 import { herd, type Connection, type Row } from "../herdState";
 import { useShowError } from "../showError";
+import { shortcutText } from "../shortcuts";
+import { CloseButton } from "./CloseButton";
 import { StartButton } from "./ConnectionNotice";
 import { openFolderLabel } from "./ProjectColumn";
 import { TerminalView } from "./TerminalView";
@@ -24,10 +26,14 @@ export interface TerminalCardProps {
   /** 使用者點左欄的次數。 */
   picks: number;
   onEnded: (address: string) => void;
+  onClosed: (row: Row, reopens: boolean) => void;
+  /** 關閉按鈕；快捷鍵按的是同一個。 */
+  closeRef: Ref<HTMLButtonElement>;
 }
 
 /** 終端機卡：上方是身分、在做的事與動作，下面是終端機。 */
-export function TerminalCard({ row, kept, connection, focused, picks, onEnded }: TerminalCardProps) {
+export function TerminalCard(props: TerminalCardProps) {
+  const { row, kept, connection, focused, picks, onEnded, onClosed, closeRef } = props;
   const { t } = useI18n();
   const showError = useShowError();
   /** `whileWorking` 是中斷的結果，只在 agent 還在工作時才成立。 */
@@ -111,6 +117,15 @@ export function TerminalCard({ row, kept, connection, focused, picks, onEnded }:
               <StatusText tone={state.tone}>{t(state.key)}</StatusText>
             </span>
           )}
+          {/* 換終端機時重新開始，不沿用上一個的「關閉？」。 */}
+          <CloseButton
+            key={`close ${row.address}`}
+            ref={closeRef}
+            row={row}
+            shortcut={shortcutText("close")}
+            disabled={!connected}
+            onClosed={(reopens) => onClosed(row, reopens)}
+          />
         </div>
       )}
       <div className="relative min-h-0 flex-1">

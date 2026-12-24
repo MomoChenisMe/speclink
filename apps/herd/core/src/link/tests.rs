@@ -18,9 +18,9 @@ fn hc_is_looked_up_on_path_then_in_the_places_a_finder_launch_cannot_see() {
 /// 規格寫明的時限靠這幾個值；其他測試都用縮短的。
 #[test]
 fn the_app_waits_as_long_as_the_specs_say() {
-    let Timing { retry, merge, refresh, branches, call, silence } = Timing::default();
-    let waits = [retry, merge, refresh, branches, call, silence];
-    assert_eq!(waits.map(|wait| wait.as_millis()), [2_000, 200, 10_000, 10_000, 10_000, 40_000]);
+    let Timing { retry, merge, refresh, branches, call, silence, send } = Timing::default();
+    let waits = [retry, merge, refresh, branches, call, silence, send];
+    assert_eq!(waits.map(|wait| wait.as_millis()), [2_000, 200, 10_000, 10_000, 10_000, 40_000, 70_000]);
 }
 
 #[cfg(not(unix))]
@@ -55,6 +55,7 @@ mod with_a_core {
         branches: Duration::from_secs(60),
         call: Duration::from_secs(5),
         silence: Duration::from_secs(60),
+        send: Duration::from_secs(5),
     };
 
     type Published = Receiver<(Connection, Vec<Terminal>)>;
@@ -298,14 +299,16 @@ mod with_a_core {
     }
 
     #[test]
-    fn reading_a_screen_never_asks_for_history_and_keeps_the_last_forty_lines() {
+    fn reading_a_screen_never_asks_for_history_and_keeps_the_last_six_lines_with_text() {
         let core = FakeCore::start();
-        let screen: String = (1..=50).map(|n| format!("line {n}\n")).collect::<String>() + "   \n\n\n";
-        core.set_screen(&screen);
-        let text = last_lines(&target(&core), "t17p").unwrap();
+        let screen = "line 1\nline 2\n\nline 3\r\n  修好了 5 個  \n╭──────╮\n│ > 補測試 │\n╰──────╯\n\t\nline 6\n  ? for shortcuts\n\n\n";
+        core.set_screen(screen);
+        let lines = last_lines(&target(&core), "t17p").unwrap();
         assert_eq!(core.calls("terminal.read"), [json!({ "terminal": "t17p", "lines": 0 })]);
-        let lines: Vec<&str> = text.lines().collect();
-        assert_eq!((lines.len(), lines[0], lines[39]), (40, "line 11", "line 50"));
+        // 空白與只有框線的不算；縮排留著，才看得出層次。
+        assert_eq!(lines, ["line 2", "line 3", "  修好了 5 個", "│ > 補測試 │", "line 6", "  ? for shortcuts"]);
+        core.set_screen("  \n");
+        assert_eq!(last_lines(&target(&core), "t17p").unwrap(), [""; 0]);
     }
 
     #[test]
@@ -381,5 +384,48 @@ mod with_a_core {
         assert_eq!(core.calls("terminal.label"), [json!({ "terminal": "t18k", "labels": { "flockbell.seen": "12" } })]);
         core.refuse("terminal.label");
         assert_eq!(mark_seen(&target(&core), "t18k", 12), Err("not now".to_string()));
+    }
+
+    #[test]
+    fn a_sentence_is_sent_without_forcing_it_into_a_question() {
+        let core = FakeCore::start();
+        core.answer("terminal.send", json!({ "turn": 3, "started": true }));
+        assert_eq!(send(&target(&core), "t18k", "補上空資料的測試"), Ok(()));
+        assert_eq!(core.calls("terminal.send"), [json!({ "terminal": "t18k", "text": "補上空資料的測試" })]);
+    }
+
+    #[test]
+    fn a_sentence_that_was_not_sent_says_why_and_is_not_tried_again() {
+        let failed = |reason: &str| SendError::Failed { reason: reason.to_string() };
+        for (kind, error) in [("blocked", SendError::Blocked), ("finished", failed("not now")), ("cancelled", failed("not now"))] {
+            let core = FakeCore::start();
+            core.refuse_as("terminal.send", kind);
+            assert_eq!(send(&target(&core), "t18k", "補測試"), Err(error), "{kind}");
+            assert_eq!(core.calls("terminal.send").len(), 1);
+        }
+        // 只有空白的話，送出去等於替使用者按 Enter。
+        let core = FakeCore::start();
+        assert_eq!(send(&target(&core), "t18k", " \n"), Err(failed("error.nothingToSend")));
+        assert_eq!(core.calls("terminal.send").len(), 0);
+    }
+
+    /// hc 會等使用者打完草稿，所以比一般的呼叫等得久。
+    #[test]
+    fn a_sentence_waits_longer_than_other_calls() {
+        let core = FakeCore::start();
+        core.delay("terminal.send", Duration::from_millis(300));
+        core.answer("terminal.send", json!({ "turn": 3 }));
+        let timing = |send| Timing { call: Duration::from_millis(100), send, ..Timing::default() };
+        let patient = Target { timing: timing(Duration::from_secs(5)), ..target(&core) };
+        assert_eq!(send(&patient, "t18k", "補測試"), Ok(()));
+        let hasty = Target { timing: timing(Duration::from_millis(100)), ..target(&core) };
+        assert!(matches!(send(&hasty, "t18k", "補測試"), Err(SendError::Failed { .. })));
+    }
+
+    #[test]
+    fn the_failures_have_the_shape_the_window_expects() {
+        let shape = |error: SendError| serde_json::to_value(error).unwrap();
+        assert_eq!(shape(SendError::Blocked), json!({ "kind": "blocked" }));
+        assert_eq!(shape(SendError::Failed { reason: "no".into() }), json!({ "kind": "failed", "reason": "no" }));
     }
 }

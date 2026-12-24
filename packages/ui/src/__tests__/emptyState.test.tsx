@@ -1,6 +1,6 @@
 // 共用空狀態與區段標題（spec desktop-app「共用元件唯一來源」；design D8）。
-import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { Inbox } from "lucide-react";
 
 import { EmptyState } from "../components/EmptyState";
@@ -80,6 +80,22 @@ describe("SectionHeader", () => {
     expect(label.textContent).toBe("acme-web");
     expect(classes(label)).toContain("truncate");
     expect(label.nextElementSibling!.textContent).toBe("找不到資料夾");
+  });
+
+  it("給了 onClick 時標籤是按鈕，選取中的念得出來；圖示與標記不在按鈕裡", () => {
+    const onClick = vi.fn();
+    const props = { icon: <svg />, label: "acme-web", title: "/work/acme-web", note: <span>找不到資料夾</span>, onClick };
+    const { rerender } = render(<SectionHeader {...props} />);
+    const label = screen.getByRole("button", { name: "acme-web" });
+    expect(label.title).toBe("/work/acme-web");
+    expect(label.textContent).toBe("acme-web");
+    expect(classes(label)).toContain("truncate");
+    expect(label.getAttribute("aria-current")).toBeNull();
+    fireEvent.click(label);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    rerender(<SectionHeader {...props} active />);
+    expect(label.getAttribute("aria-current")).toBe("page");
+    expect(classes(label)).toContain("text-primary");
   });
 
   it("action 渲染在列尾", () => {

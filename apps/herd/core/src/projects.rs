@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::branches::Branch;
+use crate::close::children;
 use crate::hc::Terminal;
 use crate::rows::{self, Row};
 use crate::saved::Saved;
@@ -23,6 +24,8 @@ pub struct Project {
     /// 主資料夾目前的分支；不知道時是 null。在另一條執行緒讀，這個檔案裡一律先當成不知道。
     pub branch: Option<Branch>,
     pub rows: Vec<Row>,
+    /// 有剛關掉、可以重新打開的 agent。和分支一樣，這個檔案裡先當成沒有。
+    pub reopens: bool,
 }
 
 /// 「加入專案」裡可以勾選的一項。
@@ -56,7 +59,13 @@ struct Listed {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Entry {
     path: PathBuf,
+    /// 使用者對啟用 Speclink 選過什麼，目前只有 `later`。以文字保存：較新的版本多了一種時仍讀得懂清單。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    speclink: Option<String>,
 }
+
+/// 先不用 Speclink。
+const LATER: &str = "later";
 
 /// 畫面上方要告訴使用者的事。
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -85,6 +94,21 @@ impl ProjectList {
         })
     }
 
+    /// 使用者選過先不用 Speclink。
+    pub fn later(&self, path: &Path) -> bool {
+        let project = self.0.content().projects.iter().find(|project| project.path == path);
+        project.is_some_and(|project| project.speclink.as_deref() == Some(LATER))
+    }
+
+    /// 記下先不用 Speclink。
+    pub fn put_off(&mut self, path: &Path) -> Result<(), String> {
+        self.0.change(|listed| {
+            let project = listed.projects.iter_mut().find(|project| project.path == path);
+            project.ok_or("error.notFolder")?.speclink = Some(LATER.to_string());
+            Ok(())
+        })
+    }
+
     pub fn paths(&self) -> Vec<PathBuf> {
         self.0.content().projects.iter().map(|project| project.path.clone()).collect()
     }
@@ -103,7 +127,7 @@ impl ProjectList {
             if listed.projects.iter().any(|project| real(&project.path) == path) {
                 return Ok(Added { outcome: AddOutcome::AlreadyListed, path });
             }
-            listed.projects.push(Entry { path: path.clone() });
+            listed.projects.push(Entry { path: path.clone(), speclink: None });
             Ok(Added { outcome: AddOutcome::Added, path })
         })
     }
@@ -117,6 +141,7 @@ pub fn unread(listed: &[PathBuf]) -> Vec<Project> {
         missing: false,
         branch: None,
         rows: Vec::new(),
+        reopens: false,
     };
     listed.iter().map(project).collect()
 }
@@ -148,13 +173,14 @@ fn assign(listed: &[PathBuf], located: &[(&Terminal, Place)]) -> Vec<Project> {
     for project in &mut projects {
         project.missing = !project.path.is_dir();
     }
+    let all: Vec<&Terminal> = located.iter().map(|(terminal, _)| *terminal).collect();
     for (terminal, place) in located {
         // 以完整的路徑片段比較；好幾個都包含時取最長的。
         let owner = (0..roots.len())
             .filter(|&index| place.folder.starts_with(&roots[index]))
             .max_by_key(|&index| roots[index].components().count());
         if let Some(index) = owner {
-            projects[index].rows.push(rows::row(terminal));
+            projects[index].rows.push(Row { children: children(&all, &terminal.address), ..rows::row(terminal) });
         }
     }
     for project in &mut projects {

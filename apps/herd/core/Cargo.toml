@@ -11,6 +11,8 @@ serde_json = { workspace = true }
 # 圖片以 base64 交給 hc（terminal.put）；tauri 與 speclink-remote 已經用同一版。
 base64 = "0.22"
 tempfile = "3"
+# 對話的編號（Claude Code 只收 UUID）。
+uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

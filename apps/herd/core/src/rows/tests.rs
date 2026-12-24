@@ -212,6 +212,7 @@ fn a_row_serializes_to_the_shape_the_window_expects() {
             "step": { "kind": "skill", "skill": "speclink-apply" },
             "folder": "/work/acme-web-worktrees/bulk-export",
             "created": 1798005622324u64,
+            "children": 0,
         })
     );
     // 沒有值的欄位仍在，值是 null。
@@ -228,6 +229,7 @@ fn a_row_serializes_to_the_shape_the_window_expects() {
             "step": null,
             "folder": "/work/acme-web",
             "created": 1,
+            "children": 0,
         })
     );
 }

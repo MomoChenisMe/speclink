@@ -5,7 +5,7 @@
 2026-12-23 查證的事實：
 
 - `terminal.run` 接受 `argv`、`cwd`、`env`、`labels`、`name`、`no_parent`、`display`，成功後回傳編號；程式執行的環境是 core 啟動時的環境，不是呼叫者的
-- `terminal.kill` 依序送出掛斷、終止、強制結束，並一律連它開的子終端機一起結束；子終端機在 Herdr 有窗格或帶 `herdr.space` 標籤時除外
+- `terminal.kill` 依序送出掛斷、終止、強制結束，並一律連它開的子終端機一起結束；子終端機在 Herdr 有窗格或帶 `herdr.space` 標籤時除外，以 `--outlive-parent` 開的（清單上的 `die_with_parent` 是 false）也除外（2026-12-24 實測）
 - `terminal.rm` 只接受已經結束的終端機
 - `terminal.send` 會等使用者打完草稿；agent 在等使用者回答時拒絕，回報 `blocked`
 - Herdr 只顯示帶 `herdr.space` 標籤的外來終端機
@@ -67,13 +67,13 @@ core 的環境可能是登入時留下的，沒有使用者在 shell 設定檔�
 | Pi | `pi --session-id <uuid>` | `/skill:speclink-` |
 | Antigravity | `agy` | 沒有 |
 
-Codex 一定要加 `--no-daemon`，否則它的指令會在 hc 之外執行。要帶第一個指令時，接在最後一個參數。
+Codex 一定要加 `--no-daemon`，否則它的指令會在 hc 之外執行。要帶第一個指令時，接在最後一個參數；Antigravity 前面要多一個 `--prompt-interactive`，它不接受直接寫在後面的指令（2026-12-24 以 `agy --help` 查證）。
 
 實作時以當時的 `--help` 重新確認每一列；Pi 的 `--session-id` 在本機的說明是「不存在就建立」。
 
 ### D3：對話編號存成標籤
 
-開 Claude Code 與 Pi 時產生一個 UUID，除了給 agent，也貼成標籤 `speclink-herd.session`。關閉時從標籤讀出，不需要另外的檔案，app 重開後也還在。
+開 Claude Code 與 Pi 時產生一個 UUID，除了給 agent，也貼成標籤 `speclink-herd.session`。關閉時從標籤讀出，不需要另外的檔案，app 重開後也還在。終端機裡執行的程式也能改自己的標籤，所以只收 UUID；其他值當成不知道是哪一段對話，改開 agent 自己的清單。
 
 使用者在 agent 裡清空對話後，agent 會換成新的編號，標籤仍是舊的，重新打開會回到清空前的那一段。這時使用者可以在 agent 裡再開清單。不讀 agent 自己的內部檔案來追蹤，因為格式沒有公開保證。
 
@@ -89,7 +89,7 @@ Codex 一定要加 `--no-daemon`，否則它的指令會在 hc 之外執行。�
 
 ### D6：關閉前在 core 端再確認一次
 
-前端傳「要關閉哪些」與「使用者看到的狀態」。core 重新讀清單：狀態已經從做完或閒置變成其他時，回報 `changed` 而不關閉，除非這次帶著第二次確認。子終端機以 `parent` 欄位往下數，帶 `herdr.space` 的不算，因為 hc 不會結束它們。
+前端傳「要關閉哪些」與「使用者看到的狀態」。core 重新讀清單：狀態已經從做完或閒置變成其他時，回報 `changed` 而不關閉，除非這次帶著第二次確認。子終端機以 `parent` 欄位往下數，帶 `herdr.space` 的與 `die_with_parent` 是 false 的不算，因為 hc 不會結束它們。
 
 順序是 `terminal.kill`，結束後再 `terminal.rm`。`kill` 失敗時保留那一列並顯示原因；`rm` 失敗只寫記錄檔，因為程式已經結束。
 
@@ -146,7 +146,7 @@ core 記住這次執行期間每個專案最後關掉的一個：agent 種類、
 **Tauri command**
 
 - `list_agents`：回傳四種 agent 的 `{ id, name, installed, skills }`、自己加的清單與預設值
-- `start_agent`：`{ project, agent, prompt? }`，成功回傳編號；失敗分 `folderMissing`、`notInstalled`、`notConnected`、`failed`（附一行原因）
+- `start_agent`：`{ project, agent?, prompt? }`，沒有寫 `agent` 時開預設的，成功回傳編號；失敗分 `folderMissing`、`notInstalled`、`notConnected`、`failed`（附一行原因）
 - `close_agents`：`{ terminals: [{ address, seenState }], confirmed }`，回傳每一個的結果：`closed`、`needsConfirm`（附會一起結束的數量）、`changed`、`failed`
 - `reopen_agent`、`send_text`、`read_cards`
 - `project_speclink`：`ready`、`none`、`needsAdopt`、`remote`、`broken`（附原因）
@@ -185,6 +185,24 @@ core 記住這次執行期間每個專案最後關掉的一個：agent 種類、
 - [Windows 與 Linux] → 組 `argv`、決策與解析的函式三個平台都測；Windows 的 shell 與網址註冊留到第四步
 - [引擎相依讓 app 變大、技能版本和使用者的 CLI 不同] → 和 Desktop 相同的取捨；既有的版本檢查會提示使用者執行 `speclink update`
 - [既有輸出的回歸] → 只呼叫引擎既有的函式，golden 與 `--json` 不變
+
+### 銳角檢查的結論
+
+| 項目 | 結論 |
+| --- | --- |
+| `argv` 的組成 | 每個參數各自一格交給 shell 的 `exec "$@"`，不組成一行字，引號、空白與換行都不會被解讀；以真正的 shell 測過參數原樣送達。Codex 一定帶 `--no-daemon`，由測試把關 |
+| 第一個指令 | 只有啟用頁會帶，由固定的技能前綴加上 `discuss` 或 `baseline` 組成，以 `/` 或 `$` 開頭，不會被當成選項；不含使用者或專案的文字 |
+| 重新打開時的對話編號 | 發現一個問題並已修正：編號讀自標籤，終端機裡的程式可以把它改成 `--dangerously-skip-permissions` 之類的參數，重新打開時就會帶進去。現在只收 UUID |
+| 重新打開時的其他標籤 | 只帶回固定的四個鍵，只當成標籤貼回去，不進入 `argv` |
+| 自己加的指令 | 本來就是交給使用者的 shell 執行的一行，等同自己在終端機輸入。只來自設定頁的輸入框，不從專案、標籤或網址取得；設定頁寫明選了會執行。名稱只當文字顯示 |
+| 網址 | 只接受 `speclink-herd://agent/` 後面接 `t` 加 1 到 15 個英數字，其他一律忽略。只把視窗帶到最前面並切換主區，不開啟、關閉或送出任何東西 |
+| 關閉的條件 | 每次重新讀取狀態再決定。讀不到清單就不關；看不出狀態、會連帶結束別的終端機，都要再按一次；使用者按下時已做完、之後又開始工作的不關。略過確認只有一個明確的參數，只在使用者按第二次時帶上 |
+| 啟用時的寫入位置 | 只寫入清單上、而且還在的專案資料夾，由引擎寫入，和 `speclink init` 的結果相同。寫入前重新判斷一次狀態，已經啟用、設定讀不懂或工具名稱不認得時不寫任何東西。打開專案頁與選「先不用」都不寫入專案 |
+| 傳一句話 | 只送使用者輸入的文字，空白不送。不帶 hc 的 `force`，agent 在等使用者回答時由 hc 拒絕，不會被當成答案；失敗不自動重送 |
+| 格子裡的畫面文字 | 由 React 當成文字寫入，沒有直接寫入 HTML 的地方，也不觸發任何動作 |
+| 安裝說明的網址 | 寫死在 agent 的差異表裡，和其他網址一樣經過只接受網頁位址的檢查 |
+| 設定的先後 | 發現一個問題並已修正：較早送出的重讀比改設定晚回來時，畫面會退回舊的預設。現在這種回應不採用 |
+| 測試與使用者的 hc | 測試都連到各自的假核心。2026-12-24 把 `HC_SOCKET` 指到一個只記錄連線的 socket，跑完核心、前端與腳本的全部測試，沒有收到任何連線；對照的一次連線有記到 |
 
 ## Open Questions
 
