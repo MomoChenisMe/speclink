@@ -80,11 +80,11 @@ export function guideStatus(agents: AgentStatus[] = [], extra: Partial<GuideStat
 }
 
 const KNOWN: KnownAgent[] = [
-  { id: "claude", install: "https://code.claude.com/docs/en/setup", skills: "/speclink-" },
-  { id: "codex", install: "https://developers.openai.com/codex/cli", skills: "$speclink-" },
-  { id: "pi", install: "https://pi.dev/docs/latest/quickstart", skills: "/skill:speclink-" },
-  { id: "antigravity", install: "https://antigravity.google/docs/cli", skills: null },
-].map((agent) => ({ ...agent, installed: true, hidden: false }) as KnownAgent);
+  { id: "claude", install: "https://code.claude.com/docs/en/setup", skills: "/speclink-", efforts: ["low", "medium", "high", "xhigh", "max"] },
+  { id: "codex", install: "https://developers.openai.com/codex/cli", skills: "$speclink-", efforts: ["low", "high", "max", "ultra"] },
+  { id: "pi", install: "https://pi.dev/docs/latest/quickstart", skills: "/skill:speclink-", efforts: ["off", "minimal", "high"] },
+  { id: "antigravity", install: "https://antigravity.google/docs/cli", skills: null, efforts: ["none", "high"] },
+].map((agent) => ({ ...agent, installed: true, hidden: false, model: null, effort: null }) as KnownAgent);
 
 /** 四種 agent 都裝了，預設是 Claude Code；`changes` 改其中幾種。 */
 export function agentList(changes: Partial<Record<AgentId, Partial<KnownAgent>>> = {}, extra: Partial<AgentList> = {}): AgentList {
@@ -135,6 +135,7 @@ const DEFAULTS: Record<string, (args: Args) => unknown> = {
   core_update_state: () => coreUpdate({ kind: "upToDate", current: "0.1.24" }),
   guide_status: () => guideStatus(),
   list_agents: () => agentList(),
+  list_models: () => ({ models: [{ id: "opus", name: "opus" }] }),
   // 開好之後的 3 秒還沒過去。
   failed_to_start: () => new Promise(() => {}),
   project_speclink: () => speclinkStatus(),
@@ -144,7 +145,7 @@ const DEFAULTS: Record<string, (args: Args) => unknown> = {
 };
 
 /** 改 agent 的設定，回傳改好的整份清單。 */
-const CHANGES = ["set_default_agent", "set_agent_hidden", "add_custom_agent", "remove_custom_agent"];
+const CHANGES = ["set_default_agent", "set_agent_hidden", "set_agent_model", "add_custom_agent", "remove_custom_agent"];
 
 /** 登記監聽還要多久。 */
 let registering = Promise.resolve();

@@ -11,6 +11,7 @@ use uuid::Uuid;
 use crate::agents::{AgentKind, Agents};
 use crate::hc::{CallError, Terminal};
 use crate::link;
+use crate::models::ModelChoice;
 use crate::programs::find_program;
 use crate::settings::{AgentChoices, CustomAgent};
 use crate::stream::Display;
@@ -52,11 +53,24 @@ struct Differences {
     prompt: Option<&'static str>,
     /// 技能的前綴，後面接技能的名稱。
     skills: Option<&'static str>,
+    /// 選模型的參數，後面接模型的名稱。
+    model: &'static str,
+    effort: Effort,
 }
 
-/// 只有這裡知道各家的差異（2026-12-24 以各自的 `--help` 查證）。
+/// 選思考程度的參數。
+struct Effort {
+    option: &'static str,
+    /// 沒有專用的參數時，是寫在值前面的設定名稱。
+    setting: Option<&'static str>,
+    /// 接受的值，由低到高。
+    values: &'static [&'static str],
+}
+
+/// 只有這裡知道各家的差異（2026-12-25 以各自的 `--help` 查證；Codex 的思考程度取自它回報的模型清單）。
 fn differences(kind: AgentKind) -> Differences {
-    let from = |install| Differences {
+    let effort = |option, values| Effort { option, setting: None, values };
+    let from = |install, effort| Differences {
         install,
         always: &[],
         session: None,
@@ -64,6 +78,8 @@ fn differences(kind: AgentKind) -> Differences {
         list: None,
         prompt: None,
         skills: None,
+        model: "--model",
+        effort,
     };
     match kind {
         AgentKind::Claude => Differences {
@@ -71,41 +87,60 @@ fn differences(kind: AgentKind) -> Differences {
             resume: Some("--resume"),
             list: Some("--resume"),
             skills: Some("/speclink-"),
-            ..from("https://code.claude.com/docs/en/setup")
+            ..from("https://code.claude.com/docs/en/setup", effort("--effort", &["low", "medium", "high", "xhigh", "max"]))
         },
         // 少了 `--no-daemon`，它的指令會在 hc 之外執行。
         AgentKind::Codex => Differences {
             always: &["--no-daemon"],
             list: Some("resume"),
             skills: Some("$speclink-"),
-            ..from("https://developers.openai.com/codex/cli")
+            model: "-m",
+            ..from(
+                "https://developers.openai.com/codex/cli",
+                Effort {
+                    option: "-c",
+                    setting: Some("model_reasoning_effort"),
+                    values: &["low", "medium", "high", "xhigh", "max", "ultra", "persistent"],
+                },
+            )
         },
         AgentKind::Pi => Differences {
             session: Some("--session-id"),
             resume: Some("--session-id"),
             list: Some("--resume"),
             skills: Some("/skill:speclink-"),
-            ..from("https://pi.dev/docs/latest/quickstart")
+            ..from(
+                "https://pi.dev/docs/latest/quickstart",
+                effort("--thinking", &["off", "minimal", "low", "medium", "high", "xhigh", "max"]),
+            )
         },
         AgentKind::Antigravity => Differences {
             prompt: Some("--prompt-interactive"),
-            ..from("https://antigravity.google/docs/cli")
+            ..from(
+                "https://antigravity.google/docs/cli",
+                effort("--effort", &["none", "low", "medium", "high", "xhigh", "max"]),
+            )
         },
     }
 }
 
+/// 這種 agent 接受的思考程度。
+pub(crate) fn efforts(kind: AgentKind) -> &'static [&'static str] {
+    differences(kind).effort.values
+}
+
 /// 交給 hc 執行的程式，以及要另外帶的環境變數。
 #[derive(Debug, Clone, Default, PartialEq)]
-struct Command {
-    argv: Vec<String>,
-    env: BTreeMap<String, String>,
+pub(crate) struct Command {
+    pub(crate) argv: Vec<String>,
+    pub(crate) env: BTreeMap<String, String>,
 }
 
 /// 使用者在終端機裡的環境：登入 shell，以及它查到的 `PATH`。hc 的環境可能是登入時留下的，
 /// 沒有使用者在 shell 設定檔裡加的變數。
-struct Shell<'a> {
-    program: &'a Path,
-    path: &'a [PathBuf],
+pub(crate) struct Shell<'a> {
+    pub(crate) program: &'a Path,
+    pub(crate) path: &'a [PathBuf],
 }
 
 impl Shell<'_> {
@@ -121,7 +156,7 @@ impl Shell<'_> {
     }
 
     /// 參數各自分開交給 shell，不組成一行字，裡面的引號與換行才不會被解讀。
-    fn agent(&self, kind: AgentKind, args: Vec<String>) -> Command {
+    pub(crate) fn agent(&self, kind: AgentKind, args: Vec<String>) -> Command {
         let program = kind.program();
         if let Some(exec) = self.exec() {
             let mut command = self.with(&[&["-lic"], exec, &[program]].concat());
@@ -157,17 +192,51 @@ impl Shell<'_> {
     }
 }
 
+/// 選過的模型與思考程度變成參數；沒選的那一項不帶。
+fn model_args(kind: AgentKind, choice: &ModelChoice) -> Vec<String> {
+    let Differences { model: option, effort, .. } = differences(kind);
+    let choice = choice.usable(kind);
+    let model = choice.model.map(|name| [option.to_string(), name]);
+    let level = choice.effort.map(|level| match effort.setting {
+        Some(setting) => format!("{setting}=\"{level}\""),
+        None => level,
+    });
+    let level = level.map(|level| [effort.option.to_string(), level]);
+    model.into_iter().chain(level).flatten().collect()
+}
+
+/// 從執行過的指令找回模型與思考程度。
+fn model_in(kind: AgentKind, argv: &[String]) -> ModelChoice {
+    let known = differences(kind);
+    // `--model=opus` 和 `--model opus` 相同。
+    let parts: Vec<&str> = argv
+        .iter()
+        .flat_map(|part| match part.split_once('=').filter(|_| part.starts_with("--")) {
+            Some((option, value)) => vec![option, value],
+            None => vec![part.as_str()],
+        })
+        .collect();
+    let level = |value: &str| match known.effort.setting {
+        // 引號可能已經被 shell 拿掉。
+        Some(setting) => Some(value.strip_prefix(setting)?.strip_prefix('=')?.trim_matches('"').to_string()),
+        None => Some(value.to_string()),
+    };
+    let mut models = parts.windows(2).filter(|pair| [known.model, "--model"].contains(&pair[0]));
+    let mut levels = parts.windows(2).filter(|pair| pair[0] == known.effort.option);
+    ModelChoice { model: models.next().map(|pair| pair[1].to_string()), effort: levels.find_map(|pair| level(pair[1])) }
+}
+
 /// 開新的一段對話。
-fn start_args(kind: AgentKind, session: &str, prompt: Option<&str>) -> Vec<String> {
+pub(crate) fn start_args(kind: AgentKind, session: &str, choice: &ModelChoice, prompt: Option<&str>) -> Vec<String> {
     let known = differences(kind);
     let named = known.session.map(|option| [option, session]);
     let first = prompt.into_iter().flat_map(|prompt| known.prompt.into_iter().chain([prompt]));
-    let args = named.into_iter().flatten().chain(known.always.iter().copied()).chain(first);
-    args.map(str::to_string).collect()
+    let fixed = named.into_iter().flatten().chain(known.always.iter().copied()).map(str::to_string);
+    fixed.chain(model_args(kind, choice)).chain(first.map(str::to_string)).collect()
 }
 
 /// 接回之前的對話；不知道編號，或看不出那段對話在不在時，打開 agent 自己的清單。沒有清單的 agent 是 `None`。
-/// `argv` 是它關掉之前執行的指令。`spoken` 是說過話了沒有，看不出來時是 `None`。
+/// `argv` 是它執行過的指令，模型與思考程度取自那裡。`spoken` 是說過話了沒有，看不出來時是 `None`。
 pub(crate) fn resume_args(
     kind: AgentKind,
     session: Option<&str>,
@@ -175,17 +244,19 @@ pub(crate) fn resume_args(
     spoken: Option<bool>,
 ) -> Option<Vec<String>> {
     let known = differences(kind);
+    let choice = model_in(kind, argv);
     let ran = |option: Option<&str>| option.is_some_and(|option| argv.iter().any(|part| part == option));
     // 說過話才會留下對話。接回來的本來就有；Pi 用同一個參數開與接回，不存在時就建立。
     let exists = if ran(known.resume) { Some(true) } else { spoken };
     let args = match (session, exists) {
         // 接不回不存在的對話：用同一個編號重新開。
-        (Some(session), Some(false)) if ran(known.session) => return Some(start_args(kind, session, None)),
+        (Some(session), Some(false)) if ran(known.session) => return Some(start_args(kind, session, &choice, None)),
         (Some(session), Some(true)) => known.resume.map(|option| vec![option, session]),
         _ => None,
     };
     let args = args.or_else(|| known.list.map(|list| vec![list]))?;
-    Some(args.into_iter().chain(known.always.iter().copied()).map(str::to_string).collect())
+    let args = args.into_iter().chain(known.always.iter().copied()).map(str::to_string);
+    Some(args.chain(model_args(kind, &choice)).collect())
 }
 
 pub(crate) fn labels(session: Option<&str>, space: Option<&str>) -> Labels {
@@ -225,6 +296,11 @@ pub struct KnownAgent {
     pub skills: Option<&'static str>,
     /// 使用者從選單拿掉了。
     pub hidden: bool,
+    /// 開的時候用的模型與思考程度；照它自己的預設時是 null。
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    /// 接受的思考程度，由低到高。
+    pub efforts: &'static [&'static str],
 }
 
 /// 要在哪個專案開什麼。
@@ -289,7 +365,8 @@ impl Herd {
         let known = |id: AgentKind| {
             let Differences { install, skills, .. } = differences(id);
             let (installed, hidden) = (agents.has(id), choices.hidden.contains(id.id()));
-            KnownAgent { id, installed, install, skills, hidden }
+            let ModelChoice { model, effort } = choices.model(id);
+            KnownAgent { id, installed, install, skills, hidden, model, effort, efforts: efforts(id) }
         };
         AgentList { agents: AgentKind::ALL.map(known).into(), default: choices.opens(&agents), custom: choices.custom }
     }
@@ -313,7 +390,7 @@ impl Herd {
         })
     }
 
-    fn choose(
+    pub(crate) fn choose(
         &self,
         change: impl FnOnce(&mut AgentChoices, &Agents) -> Result<(), String>,
     ) -> Result<AgentList, String> {
@@ -341,7 +418,7 @@ impl Herd {
         let (project, display) = (&start.project, &start.display);
         let space = self.space_of(project);
         if let Some(kind) = AgentKind::with_id(&wanted) {
-            let args = start_args(kind, &session, start.prompt.as_deref());
+            let args = start_args(kind, &session, &choices.model(kind), start.prompt.as_deref());
             let session = differences(kind).session.map(|_| &*session);
             return self.run_agent(kind, args, project, labels(session, space.as_deref()), display);
         }
@@ -377,7 +454,7 @@ impl Herd {
         self.run(folder, self.shell(&agents).agent(kind, args), labels, display)
     }
 
-    fn shell<'a>(&'a self, agents: &'a Agents) -> Shell<'a> {
+    pub(crate) fn shell<'a>(&'a self, agents: &'a Agents) -> Shell<'a> {
         Shell { program: self.0.agents.shell(), path: &agents.path }
     }
 

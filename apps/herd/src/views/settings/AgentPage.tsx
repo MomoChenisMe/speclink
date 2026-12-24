@@ -11,9 +11,11 @@ import {
 } from "@speclink/ui";
 
 import { agents, offered } from "../../agents";
+import { ModelButton } from "../../components/ModelPicker";
 import type { SettingsPageProps } from "../../settingsCatalog";
 
-export function AgentPage({ agents: { list, refresh, change } }: SettingsPageProps) {
+export function AgentPage({ agents: actions }: SettingsPageProps) {
+  const { list, refresh, change } = actions;
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   // 這段期間可能裝了別的 agent，每次打開這一頁都重新找。
@@ -49,7 +51,8 @@ export function AgentPage({ agents: { list, refresh, change } }: SettingsPagePro
         </SettingsCard>
       )}
       <SettingsCard title={t("agents.found")}>
-        {installed.map(({ id, hidden }) => {
+        {installed.map((agent) => {
+          const { id, hidden } = agent;
           const name = t(`agent.${id}`);
           const isDefault = id === list?.default;
           return (
@@ -58,12 +61,15 @@ export function AgentPage({ agents: { list, refresh, change } }: SettingsPagePro
               label={name}
               description={isDefault ? t("agents.defaultStays") : undefined}
               control={
-                <Switch
-                  aria-label={name}
-                  checked={!hidden}
-                  disabled={busy || isDefault}
-                  onCheckedChange={(on) => void run(agents.setHidden(id, !on))}
-                />
+                <>
+                  <ModelButton agent={agent} actions={actions} />
+                  <Switch
+                    aria-label={name}
+                    checked={!hidden}
+                    disabled={busy || isDefault}
+                    onCheckedChange={(on) => void run(agents.setHidden(id, !on))}
+                  />
+                </>
               }
             />
           );

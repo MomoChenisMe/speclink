@@ -9,6 +9,7 @@ pub mod guide;
 pub mod hc;
 pub mod launch;
 pub mod link;
+pub mod models;
 mod programs;
 pub mod projects;
 pub mod reopen;

@@ -199,7 +199,7 @@ fn ask(_shell: &Path, _timeout: Duration) -> Option<Environment> {
 #[cfg(unix)]
 mod unix {
     use std::ffi::OsString;
-    use std::io::{self, BufRead, BufReader, Read};
+    use std::io::{BufRead, BufReader, Read};
     use std::os::unix::ffi::OsStringExt;
     use std::os::unix::process::CommandExt;
     use std::path::Path;
@@ -209,6 +209,7 @@ mod unix {
     use std::time::Duration;
 
     use super::{folder, Environment};
+    use crate::programs::{apart, give_up};
 
     const BEGIN: &str = "SPECLINK-HERD-BEGIN";
     const END: &str = "SPECLINK-HERD-END";
@@ -234,11 +235,7 @@ mod unix {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        // 放進自己的工作階段。從終端機打開 app 時，互動式的 shell 會把那個終端機搶過去，被強制結束後不會還。
-        // SAFETY: 在子程序執行 shell 之前呼叫，`setsid` 可以安全地在這時使用，也不碰這裡的記憶體。
-        unsafe {
-            command.pre_exec(|| if libc::setsid() == -1 { Err(io::Error::last_os_error()) } else { Ok(()) });
-        }
+        apart(&mut command);
         command
     }
 
@@ -253,9 +250,7 @@ mod unix {
         // 只等到答案出現，不等輸出結束：設定檔開的背景程式會一直佔著它。
         let answer = answer.recv_timeout(timeout).ok().flatten();
         if answer.is_none() {
-            // 連同設定檔正在執行的程式一起結束：卡住的通常是它們，只結束 shell 的話會一直留著。
-            // SAFETY: 只送出訊號。`child` 還沒有被 `wait` 收走，這個編號不會已經換成別的程式。
-            unsafe { libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL) };
+            give_up(&mut child);
         }
         thread::spawn(move || child.wait());
         answer

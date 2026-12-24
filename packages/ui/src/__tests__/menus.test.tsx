@@ -11,6 +11,9 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
 import {
@@ -82,6 +85,40 @@ describe("DropdownMenu", () => {
 
     await user.click(en);
     expect(onValueChange).toHaveBeenCalledWith("en");
+  });
+
+  it("子選單：外觀和選單相同，用方向鍵打開與收起，選了之後整個選單關閉", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    render(
+      <DropdownMenu>
+        <DropdownMenuTrigger>開</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>模型</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuItem onSelect={onSelect}>opus</DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+    await user.click(screen.getByText("開"));
+    const trigger = screen.getByRole("menuitem", { name: "模型" });
+    expect(classes(trigger)).toEqual(expect.arrayContaining(["rounded-lg", "h-8"]));
+    expect(trigger.querySelector("svg")!.getAttribute("aria-hidden")).toBe("true");
+
+    await user.keyboard("{ArrowDown}{ArrowRight}");
+    const sub = screen.getByRole("menu", { name: "模型" });
+    expect(classes(sub)).toEqual(expect.arrayContaining(["rounded-xl", "shadow-lg", "bg-card"]));
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "opus" }));
+    await user.keyboard("{ArrowLeft}");
+    expect(screen.queryByRole("menu", { name: "模型" })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+
+    await user.keyboard("{ArrowRight}{Enter}");
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 });
 

@@ -24,6 +24,9 @@ pub struct Terminal {
     pub die_with_parent: bool,
     #[serde(default)]
     pub cwd: String,
+    /// 開啟時執行的指令。
+    #[serde(default)]
+    pub argv: Vec<String>,
     #[serde(default)]
     pub foreground: Option<Foreground>,
     #[serde(default)]

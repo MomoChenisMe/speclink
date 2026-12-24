@@ -37,11 +37,15 @@
     - apps/herd/core/src/lib.rs
     - apps/herd/core/src/launch.rs
     - apps/herd/core/src/reopen.rs
+    - apps/herd/core/src/hc.rs
+    - apps/herd/core/src/agents.rs
+    - apps/herd/core/src/programs.rs
     - apps/herd/core/src/settings.rs
     - apps/herd/src-tauri/src/lib.rs
     - apps/herd/src/agents.ts
-    - apps/herd/src/appSettings.ts
-    - apps/herd/src/components/NewAgentButton.tsx
+    - apps/herd/src/components/ProjectMenu.tsx
     - apps/herd/src/views/settings/AgentPage.tsx
     - apps/herd/src/i18n/messages.ts
+    - packages/ui/src/components/ui/dropdown-menu.tsx
+    - packages/ui/src/index.ts
   - Removed: (none)

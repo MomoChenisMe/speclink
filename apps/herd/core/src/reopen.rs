@@ -31,7 +31,9 @@ impl Last {
     /// 關掉的是哪一種 agent、怎麼接回。一般終端機、認不出來的，與沒有對話清單的 agent 是 `None`。
     pub(crate) fn of(terminal: &Terminal) -> Option<Last> {
         let Row { agent: Agent::Known(kind), state, .. } = rows::row(terminal) else { return None };
-        let argv = terminal.foreground.as_ref().map_or(&[][..], |program| &program.argv);
+        // 使用者自己加的 agent 開的時候是一行字，看前景程式才拆得開；Pi 會蓋掉自己的參數，只看得到開的時候的。
+        let running = terminal.foreground.iter().flat_map(|program| &program.argv);
+        let argv: Vec<String> = running.chain(&terminal.argv).cloned().collect();
         // 終端機裡的程式也能改標籤。不是編號的當成不知道，才不會變成下一次執行的參數。
         let session = terminal.labels.get(SESSION).map(String::as_str).filter(|id| Uuid::try_parse(id).is_ok());
         let spoken = match (terminal.turn, state) {
@@ -40,7 +42,7 @@ impl Last {
             (0, None | Some(RowState::Blocked)) => None,
             _ => Some(true),
         };
-        let args = resume_args(kind, session, argv, spoken)?;
+        let args = resume_args(kind, session, &argv, spoken)?;
         // 開的是清單時，使用者選的可能是別段對話，不帶著舊的編號。
         let session = session.filter(|id| args.iter().any(|arg| arg == id));
         let mut labels = labels(session, None);

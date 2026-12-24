@@ -1,15 +1,16 @@
 // 開、關、重新打開 agent，讀它的畫面與傳一句話給它。欄位的意義見 apps/herd/core/src 的 launch.rs、close.rs、
 // lib.rs（`CardLines`）與 link.rs（`SendError`）。
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import type { Agent, AgentId, Row } from "./herdState";
+import { useModels, type ModelChoice, type ModelsHandle } from "./models";
 import { useShowError } from "./showError";
 import { colors } from "./terminal/palette";
 
 /** 支援的 agent；名稱在介面字典的 `agent.<id>`。 */
-export interface KnownAgent {
+export interface KnownAgent extends ModelChoice {
   id: AgentId;
   installed: boolean;
   /** 安裝說明的網址。 */
@@ -17,6 +18,8 @@ export interface KnownAgent {
   /** 技能名稱的前綴，例如 `/speclink-`；沒有技能的是 null。 */
   skills: string | null;
   hidden: boolean;
+  /** 接受的思考程度，由低到高。 */
+  efforts: string[];
 }
 
 export interface CustomAgent {
@@ -83,17 +86,20 @@ export const agents = {
   send: (address: string, text: string) => invoke<void>("send_text", { address, text }),
   setDefault: (agent: string) => invoke<AgentList>("set_default_agent", { agent }),
   setHidden: (agent: AgentId, hidden: boolean) => invoke<AgentList>("set_agent_hidden", { agent, hidden }),
+  setModel: (agent: AgentId, choice: ModelChoice) => invoke<AgentList>("set_agent_model", { agent, ...choice }),
   addCustom: (name: string, command: string) => invoke<AgentList>("add_custom_agent", { name, command }),
   removeCustom: (agent: string) => invoke<AgentList>("remove_custom_agent", { agent }),
 };
 
-export interface AgentsHandle {
+export interface AgentsHandle extends ModelsHandle {
   /** 還沒讀到時是 null。 */
   list: AgentList | null;
   /** `recheck` 時重新找一次裝了哪些 agent。 */
   refresh: (recheck: boolean) => void;
   /** 改設定，並換成改過的清單；失敗時說明原因。回傳有沒有成功。 */
   change: (action: Promise<AgentList>) => Promise<boolean>;
+  /** 換這種 agent 的模型與思考程度，之後開的都用它；沒有存好時 reject 原因，並恢復成原本的。 */
+  setModel: (agent: AgentId, choice: ModelChoice) => Promise<void>;
 }
 
 /** 選單列得出來的 agent：裝了、沒有隱藏的，加上自己加的。 */
@@ -124,12 +130,15 @@ export function useAgents(): AgentsHandle {
   const showError = useShowError();
   /** 改過幾次。重讀的回應可能比較晚到，不能蓋掉剛改的。 */
   const changes = useRef(0);
+  const changed = useCallback((next: AgentList) => {
+    changes.current += 1;
+    setList(next);
+  }, []);
   const change = useCallback(
     (action: Promise<AgentList>) =>
       action.then(
         (next) => {
-          changes.current += 1;
-          setList(next);
+          changed(next);
           return true;
         },
         (reason) => {
@@ -137,7 +146,23 @@ export function useAgents(): AgentsHandle {
           return false;
         },
       ),
-    [showError],
+    [changed, showError],
+  );
+  /** 選了、還沒存好的。先當成目前的選擇，才能接著選另一項。 */
+  const [picked, setPicked] = useState<Partial<Record<AgentId, ModelChoice>>>({});
+  /** 一次存一個，最後留下的才會是最後選的。 */
+  const saving = useRef<Promise<void>>(Promise.resolve());
+  const setModel = useCallback(
+    (agent: AgentId, choice: ModelChoice) => {
+      setPicked((all) => ({ ...all, [agent]: choice }));
+      const saved = saving.current
+        .then(() => agents.setModel(agent, choice))
+        .then(changed)
+        .finally(() => setPicked((all) => (all[agent] === choice ? { ...all, [agent]: undefined } : all)));
+      saving.current = saved.catch(() => {});
+      return saved;
+    },
+    [changed],
   );
   const refresh = useCallback(
     (recheck: boolean) => {
@@ -149,7 +174,11 @@ export function useAgents(): AgentsHandle {
     [showError],
   );
   useEffect(() => refresh(false), [refresh]);
-  return { list, refresh, change };
+  const shown = useMemo(
+    () => list && { ...list, agents: list.agents.map((agent) => ({ ...agent, ...picked[agent.id] })) },
+    [list, picked],
+  );
+  return { list: shown, refresh, change, setModel, ...useModels() };
 }
 
 /** 有人打開了指到某個 agent 的網址。 */

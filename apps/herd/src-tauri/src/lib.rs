@@ -9,6 +9,7 @@ use speclink_herd_core::guide::files::{Applied, Guide, Status};
 use speclink_herd_core::guide::{Line, EDITION};
 use speclink_herd_core::launch::{AgentList, Start, StartError};
 use speclink_herd_core::link::{Interrupted, SendError};
+use speclink_herd_core::models::ModelList;
 use speclink_herd_core::projects::{Added, Removed};
 use speclink_herd_core::settings::{SettingsFile, View};
 use speclink_herd_core::stream::{Display, Event, Request, Size};
@@ -87,6 +88,24 @@ async fn add_custom_agent(herd: State<'_, Herd>, name: String, command: String) 
 async fn remove_custom_agent(herd: State<'_, Herd>, agent: String) -> Result<AgentList, String> {
     let herd = herd.inner().clone();
     background(move || herd.remove_custom_agent(&agent)).await
+}
+
+/// 執行那種 agent 來取得清單，可能要等上幾秒。
+#[tauri::command]
+async fn list_models(herd: State<'_, Herd>, agent: AgentKind) -> Result<ModelList, String> {
+    let herd = herd.inner().clone();
+    background(move || Ok(herd.models(agent))).await
+}
+
+#[tauri::command]
+async fn set_agent_model(
+    herd: State<'_, Herd>,
+    agent: AgentKind,
+    model: Option<String>,
+    effort: Option<String>,
+) -> Result<AgentList, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.set_agent_model(agent, model.as_deref(), effort.as_deref())).await
 }
 
 #[tauri::command]
@@ -428,6 +447,8 @@ pub fn run() {
             set_agent_hidden,
             add_custom_agent,
             remove_custom_agent,
+            list_models,
+            set_agent_model,
             start_agent,
             failed_to_start,
             close_agents,

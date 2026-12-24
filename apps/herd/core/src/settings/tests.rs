@@ -49,7 +49,7 @@ fn choices_are_saved_in_the_agreed_format_and_survive_a_restart() {
         "version": 1,
         "guide": { "claude": { "enabled": true } },
         "guideFiles": { path: file },
-        "agents": { "default": "claude", "hidden": [], "custom": [] },
+        "agents": { "default": "claude", "hidden": [], "custom": [], "models": {} },
         "coreUpdate": never_checked(),
     });
     assert_eq!(saved(&inside), expected);
@@ -96,7 +96,7 @@ fn fields_from_a_newer_version_survive_a_save() {
         "later": { "default": "claude" },
         "guide": { "claude": { "enabled": true, "later": [1, 2] } },
         "guideFiles": {},
-        "agents": { "default": "claude", "hidden": [], "custom": [], "later": true },
+        "agents": { "default": "claude", "hidden": [], "custom": [], "models": {}, "later": true },
         "coreUpdate": never_checked(),
     });
     file["coreUpdate"]["later"] = json!(true);

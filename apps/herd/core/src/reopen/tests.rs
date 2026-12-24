@@ -72,7 +72,7 @@ fn each_agent_goes_back_in_its_own_way() {
         ("pi", &["pi"], forged(), Some(vec!["pi", "--resume"])),
         ("codex", &["codex"], json!({}), Some(vec!["codex", "resume", "--no-daemon"])),
         // 使用者自己加的指令，看實際執行的是哪一種。
-        ("claude-code", &["claude", "--model", "opus"], json!({}), Some(vec!["claude", "--resume"])),
+        ("claude-code", &["claude", "--model", "opus"], json!({}), Some(vec!["claude", "--resume", "--model", "opus"])),
         // 沒有清單的，與認不出來的。
         ("antigravity", &["agy"], json!({}), None),
         ("aider", &["aider"], json!({}), None),

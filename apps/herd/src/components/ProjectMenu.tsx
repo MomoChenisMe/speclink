@@ -9,6 +9,9 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   MenuShortcut,
   useI18n,
@@ -18,10 +21,12 @@ import { toast } from "sonner";
 import { AgentIcon } from "../agentIcons";
 import { agents, offered, TERMINAL } from "../agents";
 import { herd, type Agent, type Row } from "../herdState";
+import { isDefaultChoice, modelLabel } from "../models";
 import { openFolderLabel } from "../openFolder";
 import { useShowError } from "../showError";
 import { shortcutText, type ShortcutName } from "../shortcuts";
 import { CloseDoneDialog } from "./CloseDoneDialog";
+import { ChoiceLabel, ModelNameDialog, ModelPicker, MODEL_MENU } from "./ModelPicker";
 import type { NewAgentButtonProps } from "./NewAgentButton";
 
 /** 「放回來」留多久。 */
@@ -35,11 +40,16 @@ export function ProjectMenu({ project, connected, actions }: NewAgentButtonProps
   const { list, starting } = actions;
   /** 使用者正在確認要不要關閉的，是打開對話框那時的樣子。 */
   const [closing, setClosing] = useState<Row[] | null>(null);
+  /** 正在自己填哪一種 agent 的模型。 */
+  const [typing, setTyping] = useState<string | null>(null);
+  const arrow = useRef<HTMLButtonElement>(null);
   /** 剛才從選單開了 agent：焦點要留給它的終端機，不還給小箭頭。 */
   const opened = useRef(false);
 
   const busy = starting !== null;
   const choices = list ? offered(list, t) : [];
+  const knownAgent = (id: string | null) => list?.agents.find((agent) => agent.id === id);
+  const typed = knownAgent(typing);
   const done = rows.filter(({ state, children }) => state === "done" && children === 0);
 
   /** 說明移出了什麼，並提供「放回來」。沒有放回來時換成原因，按鈕留著。 */
@@ -69,6 +79,7 @@ export function ProjectMenu({ project, connected, actions }: NewAgentButtonProps
     <DropdownMenuItem
       key={id}
       disabled={!connected || missing || busy}
+      className="flex-1"
       onSelect={() => open(() => actions.start(path, { agent: id }))}
     >
       <span aria-hidden="true">
@@ -83,7 +94,13 @@ export function ProjectMenu({ project, connected, actions }: NewAgentButtonProps
     <>
       <DropdownMenu onOpenChange={(shown) => shown && actions.refresh(false)}>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="subtle" size="icon-xs" aria-label={t("column.menu").replace("{name}", name)}>
+          <Button
+            ref={arrow}
+            type="button"
+            variant="subtle"
+            size="icon-xs"
+            aria-label={t("column.menu").replace("{name}", name)}
+          >
             <ChevronDown aria-hidden="true" className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>
@@ -95,7 +112,28 @@ export function ProjectMenu({ project, connected, actions }: NewAgentButtonProps
             opened.current = false;
           }}
         >
-          {choices.map((one) => startItem(one.id, one.name, one.kind, one.id === list?.default ? "newAgent" : null))}
+          {choices.map((one) => {
+            const item = startItem(one.id, one.name, one.kind, one.id === list?.default ? "newAgent" : null);
+            const known = knownAgent(one.id);
+            if (!known) return item;
+            return (
+              <div key={one.id} className="flex">
+                {item}
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger aria-label={modelLabel(known, t)}>
+                    {!isDefaultChoice(known) && (
+                      <span className="max-w-40 text-xs text-muted-foreground">
+                        <ChoiceLabel choice={known} />
+                      </span>
+                    )}
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className={MODEL_MENU}>
+                    <ModelPicker agent={known} actions={actions} onType={() => setTyping(known.id)} />
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              </div>
+            );
+          })}
           {startItem(TERMINAL, t("agent.terminal"), "terminal", "newTerminal")}
           {(done.length > 0 || reopens) && <DropdownMenuSeparator />}
           {done.length > 0 && (
@@ -146,6 +184,7 @@ export function ProjectMenu({ project, connected, actions }: NewAgentButtonProps
           onClose={() => setClosing(null)}
         />
       )}
+      {typed && <ModelNameDialog agent={typed} actions={actions} opener={arrow} onClose={() => setTyping(null)} />}
     </>
   );
 }

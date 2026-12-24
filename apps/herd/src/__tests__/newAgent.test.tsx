@@ -9,8 +9,8 @@ import { agentList, group, herdState, openApp, openMenu, project, row, rowsIn } 
 const DISPLAY = { bg: "#ffffff", fg: "#1f2328", cursor: "#1f2328", cell: [1, 1] };
 const two = (rows = [row()]) => herdState({ projects: [project("acme-web", rows), project("acme-api")] });
 const plus = (name: string) => screen.findByRole<HTMLButtonElement>("button", { name: `在 ${name} 開新的 agent` });
-/** 選單每一項的文字，依順序。 */
-const items = () => [...document.querySelectorAll("[role^=menuitem]")].map((item) => item.textContent);
+/** 選單每一項的文字，依順序；不含每種 agent 旁邊選模型的子選單（見 models.test.tsx）。 */
+const items = () => [...document.querySelectorAll("[role^=menuitem]:not([aria-haspopup])")].map((item) => item.textContent);
 
 /** 開好 3 秒之後，後端回答每一個有沒有一開就以錯誤結束。 */
 const opened = {

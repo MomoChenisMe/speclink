@@ -38,7 +38,8 @@ fn every_agent_starts_through_the_shell_of_the_user() {
     for (program, before) in shells {
         for (kind, plain, prompted) in starts() {
             for (prompt, expected) in [(None, plain), (Some(PROMPT), prompted)] {
-                let command = shell(program, &[]).agent(kind, start_args(kind, SESSION, prompt));
+                let command =
+                    shell(program, &[]).agent(kind, start_args(kind, SESSION, &ModelChoice::default(), prompt));
                 let argv = [before.clone(), strings(&expected)].concat();
                 assert_eq!(command, Command { argv, env: BTreeMap::new() }, "{program} {kind:?}");
             }
@@ -49,7 +50,7 @@ fn every_agent_starts_through_the_shell_of_the_user() {
 #[test]
 fn codex_never_leaves_its_commands_to_a_program_outside_hc() {
     for prompt in [None, Some(PROMPT)] {
-        assert!(start_args(Codex, SESSION, prompt).contains(&"--no-daemon".to_string()));
+        assert!(start_args(Codex, SESSION, &ModelChoice::default(), prompt).contains(&"--no-daemon".to_string()));
     }
 }
 
@@ -66,7 +67,8 @@ fn an_unfamiliar_shell_is_not_asked_to_start_the_agent() {
         std::fs::write(&program, "").unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         for (prompt, expected) in [(None, plain), (Some(PROMPT), prompted)] {
-            let command = shell("/opt/homebrew/bin/nu", &path).agent(kind, start_args(kind, SESSION, prompt));
+            let command = shell("/opt/homebrew/bin/nu", &path)
+                .agent(kind, start_args(kind, SESSION, &ModelChoice::default(), prompt));
             let argv = [vec![program.display().to_string()], strings(&expected[1..])].concat();
             let both = format!("{}:{}", path[0].display(), path[1].display());
             assert_eq!(command, Command { argv, env: BTreeMap::from([("PATH".to_string(), both)]) }, "{kind:?}");
@@ -112,7 +114,8 @@ fn a_real_shell_hands_over_every_argument_and_what_the_user_set() {
         if !Path::new(program).exists() {
             continue;
         }
-        let Command { argv, .. } = shell(program, &[]).agent(Pi, start_args(Pi, SESSION, Some(PROMPT)));
+        let Command { argv, .. } =
+            shell(program, &[]).agent(Pi, start_args(Pi, SESSION, &ModelChoice::default(), Some(PROMPT)));
         // 登入 shell 會重設 `PATH`，所以把名稱換成完整的路徑。
         let argv = argv.iter().map(|arg| if arg == "pi" { print.display().to_string() } else { arg.clone() });
         let argv: Vec<String> = argv.collect();
@@ -420,13 +423,21 @@ pub(crate) mod with_a_core {
             json!({
                 "agents": [
                     { "id": "claude", "installed": true, "skills": "/speclink-", "hidden": false,
-                      "install": "https://code.claude.com/docs/en/setup" },
+                      "install": "https://code.claude.com/docs/en/setup",
+                      "model": null, "effort": null,
+                      "efforts": ["low", "medium", "high", "xhigh", "max"] },
                     { "id": "codex", "installed": false, "skills": "$speclink-", "hidden": false,
-                      "install": "https://developers.openai.com/codex/cli" },
+                      "install": "https://developers.openai.com/codex/cli",
+                      "model": null, "effort": null,
+                      "efforts": ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"] },
                     { "id": "pi", "installed": true, "skills": "/skill:speclink-", "hidden": true,
-                      "install": "https://pi.dev/docs/latest/quickstart" },
+                      "install": "https://pi.dev/docs/latest/quickstart",
+                      "model": null, "effort": null,
+                      "efforts": ["off", "minimal", "low", "medium", "high", "xhigh", "max"] },
                     { "id": "antigravity", "installed": true, "skills": null, "hidden": false,
-                      "install": "https://antigravity.google/docs/cli" },
+                      "install": "https://antigravity.google/docs/cli",
+                      "model": null, "effort": null,
+                      "efforts": ["none", "low", "medium", "high", "xhigh", "max"] },
                 ],
                 "custom": [],
                 "default": "claude",

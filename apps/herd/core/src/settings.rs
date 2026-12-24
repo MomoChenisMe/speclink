@@ -10,6 +10,7 @@ use speclink_core::util::resolve_symlink_target;
 use uuid::Uuid;
 
 use crate::agents::{AgentKind, Agents};
+use crate::models::ModelChoice;
 use crate::projects::real;
 use crate::saved::Saved;
 
@@ -35,6 +36,8 @@ pub struct AgentChoices {
     /// 使用者從選單拿掉的。
     pub hidden: BTreeSet<String>,
     pub custom: Vec<CustomAgent>,
+    /// 每種 agent 用哪個模型與思考程度；沒有的就是照它自己的預設。
+    pub models: BTreeMap<String, ModelChoice>,
 }
 
 /// 使用者自己加的 agent。
@@ -48,7 +51,12 @@ pub struct CustomAgent {
 
 impl Default for AgentChoices {
     fn default() -> Self {
-        AgentChoices { default: AgentKind::Claude.id().to_string(), hidden: BTreeSet::new(), custom: Vec::new() }
+        AgentChoices {
+            default: AgentKind::Claude.id().to_string(),
+            hidden: BTreeSet::new(),
+            custom: Vec::new(),
+            models: BTreeMap::new(),
+        }
     }
 }
 
@@ -80,6 +88,35 @@ impl AgentChoices {
             return Err("error.defaultStays".to_string());
         } else {
             self.hidden.insert(id.to_string());
+        }
+        Ok(())
+    }
+
+    /// 開這種 agent 時要用的。
+    pub(crate) fn model(&self, kind: AgentKind) -> ModelChoice {
+        self.models.get(kind.id()).map(|choice| choice.usable(kind)).unwrap_or_default()
+    }
+
+    /// 之後開的都用這個模型與思考程度；沒有的那一項照 agent 的預設，空白的模型名稱也是。
+    pub(crate) fn choose_model(
+        &mut self,
+        kind: AgentKind,
+        model: Option<&str>,
+        effort: Option<&str>,
+    ) -> Result<(), String> {
+        let model = model.filter(|name| !name.trim().is_empty());
+        let choice = ModelChoice { model: model.map(str::to_string), effort: effort.map(str::to_string) };
+        let usable = choice.usable(kind);
+        if usable.model != choice.model {
+            return Err("error.modelName".to_string());
+        }
+        if usable.effort != choice.effort {
+            return Err("error.effort".to_string());
+        }
+        if choice == ModelChoice::default() {
+            self.models.remove(kind.id());
+        } else {
+            self.models.insert(kind.id().to_string(), choice);
         }
         Ok(())
     }
