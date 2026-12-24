@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { Callout, useI18n } from "@speclink/ui";
 
+import { explain, type Refused } from "../dropZone";
 import { herd } from "../herdState";
 import { useShowError } from "../showError";
 import { startSession, type Phase, type Session, type SessionEvents } from "../terminal/session";
 import "@xterm/xterm/css/xterm.css";
+
+export type DropImages = (paths: string[]) => void;
 
 export interface TerminalViewProps {
   address: string;
@@ -16,13 +19,15 @@ export interface TerminalViewProps {
   picks: number;
   /** 正在重新連線時的下一步。 */
   offline: ReactNode;
+  /** 把拖進來的檔案當成圖片貼上。 */
+  dropRef?: Ref<DropImages>;
   onProblem: (address: string, reason: string) => void;
   onEnded: (address: string) => void;
 }
 
 /** 一個終端機的畫面。 */
 export function TerminalView(props: TerminalViewProps) {
-  const { address, shown, focused, picks, offline, onProblem, onEnded } = props;
+  const { address, shown, focused, picks, offline, dropRef, onProblem, onEnded } = props;
   const { t } = useI18n();
   const showError = useShowError();
   const host = useRef<HTMLDivElement>(null);
@@ -55,6 +60,25 @@ export function TerminalView(props: TerminalViewProps) {
   useEffect(() => {
     if (shown) session.current?.focus();
   }, [shown, picks]);
+
+  /** 依序存到終端機旁邊再貼上路徑；沒有貼成的合成一則說明。 */
+  const dropImages = async (paths: string[]) => {
+    if (phase.kind !== "live") return onProblem(address, "terminal.dropOffline");
+    if (paths.length === 0) return onProblem(address, "error.notImage");
+    const refused: Refused[] = [];
+    let space = "";
+    for (const path of paths) {
+      try {
+        const stored = await herd.dropImage(address, path);
+        if (!session.current?.pasteFile(space + stored)) throw "terminal.dropOffline";
+        space = " ";
+      } catch (reason) {
+        refused.push({ path, reason: String(reason) });
+      }
+    }
+    if (refused.length > 0) onProblem(address, explain(refused, t));
+  };
+  useImperativeHandle(dropRef, () => (paths) => void dropImages(paths));
 
   return (
     <div

@@ -15,9 +15,11 @@ import { GuideUpdated } from "./components/GuideUpdated";
 import { InstallAgentDialog } from "./components/InstallAgentDialog";
 import { ProjectColumn } from "./components/ProjectColumn";
 import { TerminalCard } from "./components/TerminalCard";
+import type { DropImages } from "./components/TerminalView";
 import { useCoreUpdate } from "./coreUpdate";
+import { explain, useDropZone } from "./dropZone";
 import { useGuide, type Written } from "./guide";
-import { useHerdState, type HerdState, type Row } from "./herdState";
+import { addProjects, useHerdState, type HerdState, type Row } from "./herdState";
 import { useLauncher } from "./launcher";
 import { useShortcuts } from "./shortcuts";
 import { ProjectView } from "./views/ProjectView";
@@ -148,6 +150,25 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     close: shown ? () => closeButton.current?.click() : undefined,
   });
 
+  /** 加入拖進左欄的資料夾；全部都加入時不必說什麼。 */
+  const addDropped = async (paths: string[]) => {
+    const left = await addProjects(paths);
+    if (paths.length > 0 && left.length === 0) return;
+    const onlyFolders = "add.onlyFolders";
+    const why = (reason: string | null) => (reason === "error.notFolder" ? onlyFolders : (reason ?? "add.listedBefore"));
+    const refused = left.map(({ path, reason }) => ({ path, reason: why(reason) }));
+    toast(t("add.failed"), {
+      // 拖進來的不是檔案時，一個路徑也沒有。
+      description: paths.length > 0 ? explain(refused, t) : t(onlyFolders),
+      descriptionClassName: "whitespace-pre-line",
+    });
+  };
+  const dropImages = useRef<DropImages>(null);
+  const over = useDropZone({
+    projects: (paths) => void addDropped(paths),
+    terminal: (paths) => dropImages.current?.(paths),
+  });
+
   const content = () => {
     if (inSettings) {
       return (
@@ -218,6 +239,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         selected={inSettings ? null : (row?.address ?? null)}
         page={inSettings ? null : page}
         inSettings={inSettings}
+        dropping={over === "projects"}
         coreUpdate={coreUpdate}
         onSelect={(project, next) => select(project.path, next)}
         onOpenProject={({ path }) => go({ project: path, row: null, ended: false })}
@@ -267,6 +289,8 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             onEnded={end}
             onClosed={(closed, reopens) => selected && actions.closed(selected.project, [closed], reopens)}
             closeRef={closeButton}
+            dropping={over === "terminal"}
+            dropRef={dropImages}
           />
         )}
         {!shown && <div className="flex min-h-0 flex-1 flex-col">{content()}</div>}

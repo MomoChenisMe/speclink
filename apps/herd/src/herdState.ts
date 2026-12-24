@@ -74,19 +74,44 @@ export type Interrupted = "stopped" | "exited" | "stillWorking" | "unknown";
 /** 失敗時 reject 一行字串：介面字典的鍵，或系統與 hc 的原文；用 t() 顯示。 */
 export const herd = {
   addProject: (path: string) => invoke<Added>("add_project", { path }),
-  removeProject: (path: string) => invoke<void>("remove_project", { path }),
+  /** `index` 是它在清單上原本的位置。 */
+  removeProject: (path: string) => invoke<{ index: number }>("remove_project", { path }),
+  /** 只能放回這次打開之後移出的。 */
+  restoreProject: (path: string, index: number) => invoke<void>("restore_project", { path, index }),
   startCore: () => invoke<void>("start_core"),
   openFolder: (path: string) => invoke<void>("open_folder", { path }),
   interrupt: (address: string) => invoke<Interrupted>("terminal_interrupt", { address }),
   /** 存到終端機旁邊，回傳檔案的路徑。 */
   putImage: (address: string, bytes: Uint8Array) =>
     invoke<string>("terminal_put_image", bytes, { headers: { terminal: address } }),
+  /** 把剛拖進來的圖片存到終端機旁邊，回傳存好的檔案路徑。 */
+  dropImage: (address: string, path: string) => invoke<string>("drop_image", { address, path }),
   /** 使用者看到了它做完的結果。 */
   markSeen: (address: string) => invoke<void>("mark_seen", { address }),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
   /** 使用者取消時是 null。 */
   pickFolder: () => invoke<string | null>("pick_folder"),
 };
+
+/** 沒有加入的一個專案；`reason` 是 null 時，它本來就在清單上。 */
+export interface NotAdded {
+  path: string;
+  reason: string | null;
+}
+
+/** 一個一個加入專案，有一個失敗時其他的照樣加；回傳沒有加入的。 */
+export async function addProjects(paths: string[]): Promise<NotAdded[]> {
+  const left: NotAdded[] = [];
+  for (const path of paths) {
+    try {
+      const added = await herd.addProject(path);
+      if (added.outcome === "alreadyListed") left.push({ path: added.path, reason: null });
+    } catch (reason) {
+      left.push({ path, reason: String(reason) });
+    }
+  }
+  return left;
+}
 
 /** 目前的狀態；還不知道連不連得上時是 null。 */
 export const useHerdState = () => useBackendState<HerdState>("herd-state", "herd_state");

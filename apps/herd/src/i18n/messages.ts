@@ -11,6 +11,10 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "column.revealInFinder": "在 Finder 打開",
     "column.openFolder": "打開資料夾",
     "column.remove": "移出清單",
+    "column.removed": "已把 {name} 移出清單",
+    "column.removedDesc": "資料夾和裡面的 agent 都沒有動。",
+    "column.restore": "放回來",
+    "column.notRestored": "沒有放回 {name}",
 
     "new.agent": "在 {name} 開新的 agent",
     "start.folderMissing": "找不到這個資料夾",
@@ -131,6 +135,8 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "add.confirm": "加入",
     "add.alreadyListed": "這個專案已經加入了",
     "add.failed": "沒有加入",
+    "add.listedBefore": "已經加入過",
+    "add.onlyFolders": "只能拖資料夾",
 
     "main.noProjects": "先加入一個專案",
     "main.noProjectsDesc": "加入之後，在那個資料夾裡工作的 agent 會列在左欄。",
@@ -148,6 +154,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "terminal.reconnecting": "正在重新連線",
     "terminal.openFailed": "打不開這個終端機",
     "terminal.closeNote": "關閉說明",
+    "terminal.dropOffline": "現在沒有連線，等連線恢復之後再拖一次",
 
     "notice.projectsReset": "專案清單讀不出來，已經從空的清單開始",
     "notice.projectsResetDesc": "清單檔案讀不到，或內容無法解讀。原本的內容保留在 {path}",
@@ -289,7 +296,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "hc.unsupportedPlatformDesc": "Speclink Herd 目前只能在 macOS 與 Linux 上連到 hc。",
 
     "error.notFolder": "找不到這個資料夾",
-    "error.notOffered": "只能加入選到的資料夾，或列出來的專案",
+    "error.notOffered": "只能用剛選到、剛拖進來，或列出來的",
     "error.terminalGone": "這個終端機已經結束",
     "error.speclinkMissing": "找不到 speclink 指令",
     "error.alreadyEnabled": "這個專案已經有 Speclink 了",
@@ -306,7 +313,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "error.hcDisconnected": "hc 中斷了連線",
     "error.hcMessageTooLong": "hc 的訊息過大",
     "error.imageTooLarge": "圖片超過 8 MB，沒有貼上",
-    "error.notImage": "只能貼上 PNG、JPEG、GIF 或 WebP 的圖片",
+    "error.notImage": "只能用 PNG、JPEG、GIF 或 WebP 的圖片",
     "error.notWebAddress": "只能打開 http 與 https 的網址",
     "error.releaseUnreachable": "連不到 herdr-core 的發佈網站，請檢查網路",
     "error.releaseUnavailable": "herdr-core 的發佈網站暫時沒有提供版本資訊",

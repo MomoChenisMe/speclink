@@ -13,14 +13,8 @@ import {
   useI18n,
 } from "@speclink/ui";
 
-import { herd, type Found } from "../herdState";
+import { addProjects, herd, type Found, type NotAdded } from "../herdState";
 import { CheckRow } from "./CheckRow";
-
-/** 沒有加入的一個專案；`reason` 是 null 時，它本來就在清單上。 */
-interface Problem {
-  path: string;
-  reason: string | null;
-}
 
 interface AddProjectDialogProps {
   found: Found[];
@@ -34,24 +28,15 @@ export function AddProjectDialog({ found, reading, onClose }: AddProjectDialogPr
   const { t } = useI18n();
   const [checked, setChecked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [problems, setProblems] = useState<Problem[]>([]);
+  const [problems, setProblems] = useState<NotAdded[]>([]);
   // 終端機結束後專案會從找到的清單消失，只加入還看得到的。
   const chosen = found.filter((item) => checked.includes(item.path));
 
   const alreadyListed = problems.filter((problem) => problem.reason === null);
   const failed = problems.filter((problem) => problem.reason !== null);
 
-  /** 一個一個加入；有一個失敗時其他的照樣加，最後才列出沒加入的。 */
   const add = async (paths: string[]) => {
-    const left: Problem[] = [];
-    for (const path of paths) {
-      try {
-        const added = await herd.addProject(path);
-        if (added.outcome === "alreadyListed") left.push({ path: added.path, reason: null });
-      } catch (reason) {
-        left.push({ path, reason: String(reason) });
-      }
-    }
+    const left = await addProjects(paths);
     setProblems(left);
     if (left.length === 0) onClose();
   };

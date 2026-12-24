@@ -1,0 +1,96 @@
+{
+  "version": 2,
+  "change": "add-herd-drag-and-drop",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 拖放來源的失敗測試：在 apps/herd/core/src/tests.rs 為設計 D2 寫測試：剛拖進來的資料夾可以加入、上一批的被拒、沒有拖過的被拒、四種圖片、副檔名是圖片但內容不是、超過 8 MB 時不讀檔、資料夾、檔案不見、終端機不在清單上。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "files": [
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/core/src/projects.rs",
+        "apps/herd/core/src/projects/tests.rs",
+        "apps/herd/core/src/tests.rs",
+        "apps/herd/src-tauri/src/lib.rs"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "2.1 畫面的失敗測試：在 apps/herd/src/__tests__/dragAndDrop.test.tsx 為需求「把資料夾拖進左欄加入專案」「把圖片拖進終端機」的每個情境，以及設計 D1 的位置換算、經過時的標示、對話框開著時不接受、放到其他地方沒有反應寫測試；在 apps/herd/src/__tests__/projectColumn.test.tsx 為「放回來」寫測試，並加 jest-axe 檢查。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "files": [
+        "apps/herd/src/__tests__/addProject.test.tsx",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/projectColumn.test.tsx",
+        "apps/herd/src/__tests__/dragAndDrop.test.tsx"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "1.4 command：照 Implementation Contract 在 apps/herd/src-tauri/src/lib.rs 接上 `drop_image`、`restore_project`、`remove_project` 的新回應，並在放開的事件發生時把路徑交給 core。驗證：`cargo test -p speclink-herd` 通過",
+      "files": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/components/AddProjectDialog.tsx",
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/components/ProjectMenu.tsx",
+        "apps/herd/src/components/TerminalCard.tsx",
+        "apps/herd/src/components/TerminalView.tsx",
+        "apps/herd/src/herdState.ts",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/terminal/paste.ts",
+        "apps/herd/src/terminal/session.ts",
+        "apps/herd/src/dropZone.ts"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAK2NRDS4X101CQW2X8W8RRB",
+      "taskDesc": "1.1 拖放來源的失敗測試：在 apps/herd/core/src/tests.rs 為設計 D2 寫測試：剛拖進來的資料夾可以加入、上一批的被拒、沒有拖過的被拒、四種圖片、副檔名是圖片但內容不是、超過 8 MB 時不讀檔、資料夾、檔案不見、終端機不在清單上。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "6baff0b2bda449361c0f20dbb9c1d971c164c404",
+      "touchedFiles": [
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/core/src/projects.rs",
+        "apps/herd/core/src/projects/tests.rs",
+        "apps/herd/core/src/tests.rs",
+        "apps/herd/src-tauri/src/lib.rs"
+      ],
+      "recordedAt": "2026-12-24T18:24:18Z"
+    },
+    {
+      "taskId": "tsk_01MAK2NRDSHZTV9E4Q5XSKWBQD",
+      "taskDesc": "2.1 畫面的失敗測試：在 apps/herd/src/__tests__/dragAndDrop.test.tsx 為需求「把資料夾拖進左欄加入專案」「把圖片拖進終端機」的每個情境，以及設計 D1 的位置換算、經過時的標示、對話框開著時不接受、放到其他地方沒有反應寫測試；在 apps/herd/src/__tests__/projectColumn.test.tsx 為「放回來」寫測試，並加 jest-axe 檢查。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "6baff0b2bda449361c0f20dbb9c1d971c164c404",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/addProject.test.tsx",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/projectColumn.test.tsx",
+        "apps/herd/src/__tests__/dragAndDrop.test.tsx"
+      ],
+      "recordedAt": "2026-12-24T18:25:45Z"
+    },
+    {
+      "taskId": "tsk_01MAK2NRDSJ2RG3941B598GERZ",
+      "taskDesc": "1.4 command：照 Implementation Contract 在 apps/herd/src-tauri/src/lib.rs 接上 `drop_image`、`restore_project`、`remove_project` 的新回應，並在放開的事件發生時把路徑交給 core。驗證：`cargo test -p speclink-herd` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "6baff0b2bda449361c0f20dbb9c1d971c164c404",
+      "touchedFiles": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/components/AddProjectDialog.tsx",
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/components/ProjectMenu.tsx",
+        "apps/herd/src/components/TerminalCard.tsx",
+        "apps/herd/src/components/TerminalView.tsx",
+        "apps/herd/src/herdState.ts",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/terminal/paste.ts",
+        "apps/herd/src/terminal/session.ts",
+        "apps/herd/src/dropZone.ts"
+      ],
+      "recordedAt": "2026-12-24T18:32:45Z"
+    }
+  ]
+}

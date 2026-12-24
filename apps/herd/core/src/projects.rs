@@ -50,6 +50,13 @@ pub enum AddOutcome {
     AlreadyListed,
 }
 
+/// 移出清單的結果。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Removed {
+    /// 它在清單上原本的位置，放回來時用。
+    pub index: usize,
+}
+
 /// `projects.json` 的內容。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Listed {
@@ -77,32 +84,57 @@ pub enum Notice {
 
 /// 專案清單，順序就是顯示順序。存在 app 設定資料夾的 `projects.json`。
 #[derive(Debug)]
-pub struct ProjectList(Saved<Listed>);
+pub struct ProjectList {
+    saved: Saved<Listed>,
+    /// 這次執行期間移出的，連同它的設定；只有這些可以放回來。
+    removed: Vec<Entry>,
+}
 
 impl ProjectList {
     /// 讀出保存的清單。內容讀不懂時改名成 `projects.json.bak`，以空清單開始。
     pub fn open(file: PathBuf) -> (Self, Option<Notice>) {
         let (saved, kept) = Saved::open(file, "error.projectsUnreadable");
-        (ProjectList(saved), kept.map(|backup| Notice::ProjectsReset { backup }))
+        (ProjectList { saved, removed: Vec::new() }, kept.map(|backup| Notice::ProjectsReset { backup }))
     }
 
-    /// 移出清單。只改清單，不碰專案的檔案。
-    pub fn remove(&mut self, path: &Path) -> Result<(), String> {
-        self.0.change(|listed| {
+    /// 移出清單，回傳它原本的位置。只改清單，不碰專案的檔案。
+    pub fn remove(&mut self, path: &Path) -> Result<usize, String> {
+        let find = |listed: &Listed| {
+            let index = listed.projects.iter().position(|project| project.path == path)?;
+            Some((index, listed.projects[index].clone()))
+        };
+        // 另一個 app 可能先移出了它，那時用這裡記得的。
+        let known = find(self.saved.content());
+        let (index, entry) = self.saved.change(|listed| {
+            let found = find(listed).or(known).ok_or("error.notFolder")?;
             listed.projects.retain(|project| project.path != path);
+            Ok(found)
+        })?;
+        self.removed.retain(|removed| removed.path != path);
+        self.removed.push(entry);
+        Ok(index)
+    }
+
+    /// 把移出的專案放回 `index`，清單變短時放到最後。已經在清單上時不重複加入；資料夾不見了也放得回來。
+    pub fn restore(&mut self, path: &Path, index: usize) -> Result<(), String> {
+        let entry = self.removed.iter().find(|removed| removed.path == path).ok_or("error.notOffered")?.clone();
+        self.saved.change(|listed| {
+            if !listed.projects.iter().any(|project| real(&project.path) == real(path)) {
+                listed.projects.insert(index.min(listed.projects.len()), entry);
+            }
             Ok(())
         })
     }
 
     /// 使用者選過先不用 Speclink。
     pub fn later(&self, path: &Path) -> bool {
-        let project = self.0.content().projects.iter().find(|project| project.path == path);
+        let project = self.saved.content().projects.iter().find(|project| project.path == path);
         project.is_some_and(|project| project.speclink.as_deref() == Some(LATER))
     }
 
     /// 記下先不用 Speclink。
     pub fn put_off(&mut self, path: &Path) -> Result<(), String> {
-        self.0.change(|listed| {
+        self.saved.change(|listed| {
             let project = listed.projects.iter_mut().find(|project| project.path == path);
             project.ok_or("error.notFolder")?.speclink = Some(LATER.to_string());
             Ok(())
@@ -110,7 +142,7 @@ impl ProjectList {
     }
 
     pub fn paths(&self) -> Vec<PathBuf> {
-        self.0.content().projects.iter().map(|project| project.path.clone()).collect()
+        self.saved.content().projects.iter().map(|project| project.path.clone()).collect()
     }
 
     pub fn add(&mut self, folder: &Path) -> Result<Added, String> {
@@ -123,7 +155,7 @@ impl ProjectList {
             Some(repo) if !place.folder.is_dir() => repo,
             _ => place.folder,
         };
-        self.0.change(|listed| {
+        self.saved.change(|listed| {
             if listed.projects.iter().any(|project| real(&project.path) == path) {
                 return Ok(Added { outcome: AddOutcome::AlreadyListed, path });
             }

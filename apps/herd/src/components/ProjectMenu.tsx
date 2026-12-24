@@ -13,6 +13,7 @@ import {
   MenuShortcut,
   useI18n,
 } from "@speclink/ui";
+import { toast } from "sonner";
 
 import { AgentIcon } from "../agentIcons";
 import { agents, offered, TERMINAL } from "../agents";
@@ -22,6 +23,9 @@ import { useShowError } from "../showError";
 import { shortcutText, type ShortcutName } from "../shortcuts";
 import { CloseDoneDialog } from "./CloseDoneDialog";
 import type { NewAgentButtonProps } from "./NewAgentButton";
+
+/** 「放回來」留多久。 */
+const RESTORE_MS = 10_000;
 
 /** 專案標題列最右邊的小箭頭；它的選單有和這個專案有關的所有動作。 */
 export function ProjectMenu({ project, connected, actions }: NewAgentButtonProps) {
@@ -37,7 +41,26 @@ export function ProjectMenu({ project, connected, actions }: NewAgentButtonProps
   const busy = starting !== null;
   const choices = list ? offered(list, t) : [];
   const done = rows.filter(({ state, children }) => state === "done" && children === 0);
-  const act = (action: Promise<void>) => void action.catch(showError);
+
+  /** 說明移出了什麼，並提供「放回來」。沒有放回來時換成原因，按鈕留著。 */
+  const offerRestore = (index: number, failed?: unknown) => {
+    const id = `removed ${path}`;
+    const restored = () => void toast.dismiss(id);
+    const [show, title] = failed ? [toast.error, "column.notRestored"] : [toast, "column.removed"];
+    show(t(title).replace("{name}", name), {
+      id,
+      duration: RESTORE_MS,
+      description: failed ? t(String(failed)) : t("column.removedDesc"),
+      action: {
+        label: t("column.restore"),
+        onClick: (event) => {
+          event.preventDefault();
+          herd.restoreProject(path, index).then(restored, (reason) => offerRestore(index, reason));
+        },
+      },
+    });
+  };
+  const remove = () => herd.removeProject(path).then(({ index }) => offerRestore(index), showError);
   const open = (work: () => void) => {
     opened.current = true;
     work();
@@ -89,11 +112,11 @@ export function ProjectMenu({ project, connected, actions }: NewAgentButtonProps
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
-          <DropdownMenuItem disabled={missing} onSelect={() => act(herd.openFolder(path))}>
+          <DropdownMenuItem disabled={missing} onSelect={() => void herd.openFolder(path).catch(showError)}>
             <FolderOpen />
             <span>{openFolderLabel(t)}</span>
           </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onSelect={() => act(herd.removeProject(path))}>
+          <DropdownMenuItem variant="destructive" onSelect={() => void remove()}>
             <Trash2 />
             <span>{t("column.remove")}</span>
           </DropdownMenuItem>

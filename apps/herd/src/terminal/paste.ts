@@ -17,16 +17,26 @@ export interface PasteOptions {
   onProblem: (reason: string) => void;
 }
 
-/** 接手 `host` 裡的貼上。回傳停止的函式。 */
-export function takePaste(term: Terminal, host: HTMLElement, { address, isLive, onProblem }: PasteOptions): () => void {
+export interface Paste {
+  /** 貼上存在終端機旁邊的檔案路徑，不送出。現在不收輸入時不貼，回傳 false。 */
+  pasteFile: (path: string) => boolean;
+  stop: () => void;
+}
+
+/** 接手 `host` 裡的貼上。 */
+export function takePaste(term: Terminal, host: HTMLElement, { address, isLive, onProblem }: PasteOptions): Paste {
   let stopped = false;
   const paste = (text: string) => term.paste(withoutControls(text));
+  const pasteFile = (path: string) => {
+    if (stopped || !isLive()) return false;
+    paste(path);
+    return true;
+  };
   const pasteImage = async (image: File) => {
     if (!isLive()) return;
     try {
       if (image.size > MAX_IMAGE) throw "error.imageTooLarge";
-      const path = await herd.putImage(address, new Uint8Array(await image.arrayBuffer()));
-      if (!stopped) paste(path);
+      pasteFile(await herd.putImage(address, new Uint8Array(await image.arrayBuffer())));
     } catch (reason) {
       onProblem(String(reason));
     }
@@ -41,8 +51,11 @@ export function takePaste(term: Terminal, host: HTMLElement, { address, isLive, 
     if (image) void pasteImage(image);
   };
   host.addEventListener("paste", onPaste, true);
-  return () => {
-    stopped = true;
-    host.removeEventListener("paste", onPaste, true);
+  return {
+    pasteFile,
+    stop: () => {
+      stopped = true;
+      host.removeEventListener("paste", onPaste, true);
+    },
   };
 }

@@ -4,3 +4,6 @@ created_by: MomoChen <momochenisme@gmail.com>
 created_with: claude
 from_discussion: speclink-herd-app
 depends_on: restyle-herd-left-column, fix-herd-terminal-garbled-text, add-herd-agent-start
+started_at: 2026-12-25T02:16:20+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/add-herd-drag-and-drop

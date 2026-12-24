@@ -9,13 +9,13 @@ use speclink_herd_core::guide::files::{Applied, Guide, Status};
 use speclink_herd_core::guide::{Line, EDITION};
 use speclink_herd_core::launch::{AgentList, Start, StartError};
 use speclink_herd_core::link::{Interrupted, SendError};
-use speclink_herd_core::projects::Added;
+use speclink_herd_core::projects::{Added, Removed};
 use speclink_herd_core::settings::{SettingsFile, View};
 use speclink_herd_core::stream::{Display, Event, Request, Size};
 use speclink_herd_core::updates::{self, Timing, Updates};
 use speclink_herd_core::{web_address, CardLines, Config, Herd, State as HerdState};
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, IpcResponse};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, WebviewWindow, WindowEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -42,9 +42,15 @@ async fn add_project(herd: State<'_, Herd>, path: PathBuf) -> Result<Added, Stri
 }
 
 #[tauri::command]
-async fn remove_project(herd: State<'_, Herd>, path: PathBuf) -> Result<(), String> {
+async fn remove_project(herd: State<'_, Herd>, path: PathBuf) -> Result<Removed, String> {
     let herd = herd.inner().clone();
     background(move || herd.remove_project(&path)).await
+}
+
+#[tauri::command]
+async fn restore_project(herd: State<'_, Herd>, path: PathBuf, index: usize) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || herd.restore_project(&path, index)).await
 }
 
 #[tauri::command]
@@ -230,6 +236,12 @@ async fn terminal_put_image(herd: State<'_, Herd>, request: tauri::ipc::Request<
 }
 
 #[tauri::command]
+async fn drop_image(herd: State<'_, Herd>, address: String, path: PathBuf) -> Result<String, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.drop_image(&address, &path)).await
+}
+
+#[tauri::command]
 async fn mark_seen(herd: State<'_, Herd>, address: String) -> Result<(), String> {
     let herd = herd.inner().clone();
     background(move || herd.mark_seen(&address)).await
@@ -409,6 +421,7 @@ pub fn run() {
             herd_state,
             add_project,
             remove_project,
+            restore_project,
             start_core,
             list_agents,
             set_default_agent,
@@ -444,6 +457,7 @@ pub fn run() {
             terminal_close,
             terminal_interrupt,
             terminal_put_image,
+            drop_image,
             mark_seen,
             open_url,
             core_update_state,
@@ -451,12 +465,16 @@ pub fn run() {
             skip_core_update,
             update_core
         ])
-        .on_window_event(|_window, _event| {
+        .on_window_event(|window, event| {
+            // 前端也收得到這個事件，但它要求加入或讀取的路徑以這裡記下的為準。
+            if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
+                window.state::<Herd>().dropped(paths);
+            }
             // macOS 關閉視窗時 app 留在 Dock；其他平台沒有 Dock，關閉視窗就是結束 app。
             #[cfg(target_os = "macos")]
-            if let tauri::WindowEvent::CloseRequested { api, .. } = _event {
+            if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                hide(_window);
+                hide(window);
             }
         })
         .build(tauri::generate_context!())

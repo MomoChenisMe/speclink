@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import type { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { I18nProvider } from "@speclink/ui";
 import { configureAxe, toHaveNoViolations } from "jest-axe";
 import { toast } from "sonner";
@@ -138,6 +138,7 @@ const DEFAULTS: Record<string, (args: Args) => unknown> = {
   // 開好之後的 3 秒還沒過去。
   failed_to_start: () => new Promise(() => {}),
   project_speclink: () => speclinkStatus(),
+  remove_project: () => ({ index: 0 }),
   read_cards: ({ addresses }) => (addresses as string[]).map((address) => ({ address, lines: [] })),
   "plugin:app|version": () => "0.24.0",
 };
@@ -167,6 +168,7 @@ export function openApp(
     },
     { shouldMockEvents: true },
   );
+  mockWindows("main");
   // 真正的後端登記監聽要一點時間。假的立刻完成，會看不出「還沒開始聽就去讀」的錯。
   const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: typeof invoke } }).__TAURI_INTERNALS__;
   const answer = internals.invoke;

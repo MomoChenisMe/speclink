@@ -1,10 +1,12 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Row } from "../herdState";
 import { onMac } from "./onMac";
 import { group, herdState, openApp, openMenu, project, row, rowsIn } from "./openApp";
+
+afterEach(() => void vi.useRealTimers());
 
 describe("左欄依專案列出 agent 與終端機", () => {
   it("兩個專案各有 agent：依清單的順序分兩組", async () => {
@@ -268,6 +270,56 @@ describe("專案選單", () => {
     await userEvent.click((await openMenu("acme-web")).getByRole("menuitem", { name: "移出清單" }));
     expect(await screen.findByText("Permission denied (os error 13)")).toBeTruthy();
     expect(screen.getByRole("button", { name: "關閉通知" })).toBeTruthy();
+  });
+});
+
+describe("移出清單後可以放回來", () => {
+  const all = [project("acme-web"), project("acme-api", [row()]), project("docs-site")];
+  /** 移出中間的 `acme-api`，等到說明出現。 */
+  const removeApi = async (commands: Parameters<typeof openApp>[1] = {}) => {
+    const app = openApp(herdState({ projects: all }), { remove_project: () => ({ index: 1 }), ...commands });
+    await userEvent.click((await openMenu("acme-api")).getByRole("menuitem", { name: "移出清單" }));
+    await app.send(herdState({ projects: [all[0], all[2]] }));
+    await screen.findByText("已把 acme-api 移出清單");
+    return app;
+  };
+  const restore = () => userEvent.click(screen.getByRole("button", { name: "放回來" }));
+
+  it("說明資料夾與 agent 都沒有動；按「放回來」就帶著原本的位置放回去", async () => {
+    const app = await removeApi();
+    expect(screen.getByText("資料夾和裡面的 agent 都沒有動。")).toBeTruthy();
+    await app.expectAccessible();
+    await restore();
+    expect(app.calls("restore_project")).toEqual([{ path: "/work/acme-api", index: 1 }]);
+    await app.send(herdState({ projects: all }));
+    expect(rowsIn(await group("acme-api"))).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "放回來" })).toBeNull());
+  });
+
+  it("放不回去：說明原因，可以再按一次", async () => {
+    const answers = [() => Promise.reject("Permission denied (os error 13)"), () => null];
+    const app = await removeApi({ restore_project: () => answers.shift()!() });
+    await restore();
+    expect(await screen.findByText("Permission denied (os error 13)")).toBeTruthy();
+    await restore();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "放回來" })).toBeNull());
+    expect(app.calls("restore_project")).toHaveLength(2);
+  });
+
+  it("10 秒後消失", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await removeApi();
+    await act(() => vi.advanceTimersByTimeAsync(9000));
+    expect(screen.getByRole("button", { name: "放回來" })).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(screen.queryByRole("button", { name: "放回來" })).toBeNull();
+  });
+
+  it("沒有移出成功時，沒有「放回來」", async () => {
+    openApp(herdState({ projects: all }), { remove_project: () => Promise.reject("Permission denied (os error 13)") });
+    await userEvent.click((await openMenu("acme-api")).getByRole("menuitem", { name: "移出清單" }));
+    await screen.findByText("Permission denied (os error 13)");
+    expect(screen.queryByRole("button", { name: "放回來" })).toBeNull();
   });
 });
 

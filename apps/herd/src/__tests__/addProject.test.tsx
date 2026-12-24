@@ -99,7 +99,7 @@ describe("加入專案", () => {
     for (const box of within(dialog).getAllByRole("checkbox")) await userEvent.click(box);
     await userEvent.click(within(dialog).getByRole("button", { name: "加入" }));
     const alert = await within(dialog).findByRole("alert");
-    expect(alert.textContent).toBe("沒有加入/work/docs-site只能加入選到的資料夾，或列出來的專案");
+    expect(alert.textContent).toBe("沒有加入/work/docs-site只能用剛選到、剛拖進來，或列出來的");
     expect(app.calls("add_project").map(({ path }) => path)).toEqual(more.map(({ path }) => path));
     await app.expectAccessible();
   });

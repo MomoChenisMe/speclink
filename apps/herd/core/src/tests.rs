@@ -10,7 +10,7 @@ use crate::branches::tests::{commit, git, pushed};
 use crate::branches::Branch;
 use crate::link::fake_core::FakeCore;
 use crate::link::Timing;
-use crate::projects::AddOutcome;
+use crate::projects::{AddOutcome, Removed};
 use crate::stream::{Display, End, Event, Request, Size};
 
 const WAIT: Duration = Duration::from_secs(5);
@@ -252,6 +252,53 @@ fn only_found_projects_and_the_picked_folder_can_be_added() {
 }
 
 #[test]
+fn only_the_folders_dropped_last_can_be_added() {
+    let setup = open(FakeCore::start(), |_, root| {
+        for name in ["acme-web", "acme-api", "docs-site"] {
+            repo(root, name);
+        }
+    });
+    setup.state();
+    let [web, api, docs] = ["acme-web", "acme-api", "docs-site"].map(|name| setup.root.join(name));
+    let refused = Err("error.notOffered".to_string());
+    assert_eq!(setup.herd.add_project(&web), refused, "還沒有拖過");
+    setup.herd.dropped(&[web.clone(), api.clone()]);
+    assert_eq!(setup.herd.add_project(&web).unwrap().outcome, AddOutcome::Added);
+    setup.herd.dropped(&[docs.clone()]);
+    assert_eq!(setup.herd.add_project(&api), refused, "上一批的");
+    assert_eq!(setup.herd.add_project(&docs).unwrap().outcome, AddOutcome::Added);
+}
+
+#[test]
+fn a_dropped_file_is_not_a_project() {
+    let setup = open(FakeCore::start(), |_, root| fs::write(root.join("notes.txt"), "").unwrap());
+    let file = setup.root.join("notes.txt");
+    setup.herd.dropped(&[file.clone()]);
+    assert_eq!(setup.herd.add_project(&file), Err("error.notFolder".to_string()));
+    assert!(setup.state().projects.is_empty());
+}
+
+#[test]
+fn a_removed_project_comes_back_to_its_place_with_its_agents() {
+    let setup = open(FakeCore::start(), |core, root| {
+        let [web, api, docs] = ["acme-web", "acme-api", "docs-site"].map(|name| repo(root, name));
+        listed(root, &[&web, &api, &docs]);
+        core.set_terminals(json!([terminal("t1", &api)]));
+    });
+    let before = setup.state().projects;
+    let api = setup.root.join("acme-api");
+    assert_eq!(setup.herd.restore_project(&api, 1), Err("error.notOffered".to_string()), "沒有移出過");
+    let removed = setup.herd.remove_project(&api).unwrap();
+    assert_eq!(serde_json::to_value(&removed).unwrap(), json!({ "index": 1 }));
+    assert_eq!(setup.state().projects.len(), 2);
+    setup.herd.restore_project(&api, removed.index).unwrap();
+    let after = setup.state().projects;
+    let shown = |projects: &[Project]| projects.iter().map(|p| (p.path.clone(), p.rows.len())).collect::<Vec<_>>();
+    assert_eq!(shown(&after), shown(&before));
+    assert_eq!(after[1].rows[0].address, "t1");
+}
+
+#[test]
 fn only_listed_folders_that_exist_can_be_opened() {
     let setup = open(FakeCore::start(), |_, root| {
         repo(root, "acme-api");
@@ -328,7 +375,7 @@ fn projects_are_listed_and_can_be_removed_while_a_folder_hangs() {
     assert_eq!(next(), (vec![], 0, true), "前一次移出還在等，也不擋下一次");
 
     drop(never_written);
-    assert_eq!((first.join().unwrap(), second.join().unwrap()), (Ok(()), Ok(())));
+    assert_eq!((first.join().unwrap(), second.join().unwrap()), (Ok(Removed { index: 1 }), Ok(Removed { index: 0 })));
     assert_eq!(next(), (vec![], 0, false));
 }
 
@@ -469,6 +516,84 @@ fn interrupting_and_storing_a_picture_need_a_terminal_on_the_list() {
     let gone = Err("error.terminalGone".to_string());
     assert_eq!(setup.herd.interrupt("rohan/t7").map(|_| ()), gone);
     assert_eq!(setup.herd.put_image("rohan/t7", png).map(|_| ()), gone);
+}
+
+const PICTURES: [(&str, &[u8]); 4] = [
+    ("截圖 1.png", b"\x89PNG\r\n\x1a\n..."),
+    ("photo.jpeg", b"\xff\xd8\xff\xe0..."),
+    ("loop.gif", b"GIF89a..."),
+    ("副檔名不符.txt", b"RIFF\x24\0\0\0WEBPVP8 "),
+];
+
+/// 接受圖片的核心，與它的終端機 `t1`。
+fn open_for_pictures() -> Setup {
+    let setup = open(FakeCore::start(), |core, root| {
+        core.answer("terminal.put", json!({ "path": "/state/image.png" }));
+        core.set_terminals(json!([terminal("t1", root)]));
+    });
+    setup.state();
+    setup
+}
+
+#[test]
+fn a_dropped_picture_is_stored_beside_the_terminal() {
+    let setup = open_for_pictures();
+    let paths = PICTURES.map(|(name, bytes)| {
+        fs::write(setup.root.join(name), bytes).unwrap();
+        setup.root.join(name)
+    });
+    setup.herd.dropped(&paths);
+    for path in &paths {
+        assert_eq!(setup.herd.drop_image("t1", path), Ok("/state/image.png".to_string()), "{path:?}");
+    }
+    let names: Vec<_> = setup.core.calls("terminal.put").iter().map(|sent| sent["name"].clone()).collect();
+    assert_eq!(names, ["image.png", "image.jpg", "image.gif", "image.webp"]);
+}
+
+#[test]
+fn only_the_files_dropped_last_can_be_read() {
+    let setup = open_for_pictures();
+    let [first, second] = ["first.png", "second.png"].map(|name| setup.root.join(name));
+    for path in [&first, &second] {
+        fs::write(path, PICTURES[0].1).unwrap();
+    }
+    let refused = Err("error.notOffered".to_string());
+    assert_eq!(setup.herd.drop_image("t1", &first), refused, "還沒有拖過");
+    setup.herd.dropped(&[first.clone()]);
+    setup.herd.dropped(&[second.clone()]);
+    assert_eq!(setup.herd.drop_image("t1", &first), refused, "上一批的");
+    assert!(setup.herd.drop_image("t1", &second).is_ok());
+    assert_eq!(setup.herd.drop_image("rohan/t7", &second), Err("error.terminalGone".to_string()));
+    assert_eq!(setup.core.calls("terminal.put").len(), 1);
+}
+
+#[test]
+fn a_dropped_file_that_is_not_a_small_picture_says_why() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let setup = open_for_pictures();
+    let at = |name: &str| setup.root.join(name);
+    fs::write(at("report.png"), "%PDF-1.7").unwrap();
+    fs::create_dir(at("folder.png")).unwrap();
+    // 讀不到的檔案仍說太大：大小在讀檔之前就看了。
+    let large = fs::File::create(at("large.png")).unwrap();
+    large.set_len(link::MAX_IMAGE as u64 + 1).unwrap();
+    large.set_permissions(fs::Permissions::from_mode(0o000)).unwrap();
+    let missing = fs::metadata(at("moved.png")).unwrap_err().to_string();
+    // 沒人寫入的管道：打開它會一直等。
+    let pipe = std::process::Command::new("mkfifo").arg(at("pipe.png")).status().unwrap();
+    assert!(pipe.success());
+    for (name, reason) in [
+        ("report.png", "error.notImage"),
+        ("folder.png", "error.notImage"),
+        ("pipe.png", "error.notImage"),
+        ("large.png", "error.imageTooLarge"),
+        ("moved.png", missing.as_str()),
+    ] {
+        setup.herd.dropped(&[at(name)]);
+        assert_eq!(setup.herd.drop_image("t1", &at(name)), Err(reason.to_string()), "{name}");
+    }
+    assert!(setup.core.calls("terminal.put").is_empty(), "沒有交給 hc");
 }
 
 #[test]

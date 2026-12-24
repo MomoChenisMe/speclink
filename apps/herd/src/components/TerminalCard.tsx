@@ -1,14 +1,15 @@
 import { useEffect, useState, type Ref } from "react";
 import { CircleStop, FolderOpen, X } from "lucide-react";
-import { Button, Callout, Card, CopyButton, useI18n } from "@speclink/ui";
+import { Button, Callout, Card, cn, CopyButton, useI18n } from "@speclink/ui";
 
+import { DROP_OUTLINE, dropZone } from "../dropZone";
 import { herd, type Connection, type Row } from "../herdState";
 import { openFolderLabel } from "../openFolder";
 import { useShowError } from "../showError";
 import { shortcutText } from "../shortcuts";
 import { CloseButton } from "./CloseButton";
 import { StartButton } from "./ConnectionNotice";
-import { TerminalView } from "./TerminalView";
+import { TerminalView, type DropImages } from "./TerminalView";
 import { RowState, RowTitle, stepText } from "./TerminalRow";
 
 /** 看多久算看過。 */
@@ -28,11 +29,15 @@ export interface TerminalCardProps {
   onClosed: (row: Row, reopens: boolean) => void;
   /** 關閉按鈕；快捷鍵按的是同一個。 */
   closeRef: Ref<HTMLButtonElement>;
+  /** 正拖著東西經過這張卡。 */
+  dropping: boolean;
+  /** 把拖進來的檔案當成圖片，貼進正在顯示的終端機。 */
+  dropRef: Ref<DropImages>;
 }
 
 /** 終端機卡：上方是身分、在做的事與動作，下面是終端機。 */
 export function TerminalCard(props: TerminalCardProps) {
-  const { row, kept, connection, focused, picks, onEnded, onClosed, closeRef } = props;
+  const { row, kept, connection, focused, picks, onEnded, onClosed, closeRef, dropping, dropRef } = props;
   const { t } = useI18n();
   const showError = useShowError();
   /** `whileWorking` 是中斷的結果，只在 agent 還在工作時才成立。 */
@@ -68,7 +73,12 @@ export function TerminalCard(props: TerminalCardProps) {
 
   const openFolder = openFolderLabel(t);
   return (
-    <Card size="nested" hidden={!row} className="m-2 flex min-h-0 flex-1 flex-col overflow-hidden">
+    <Card
+      {...dropZone("terminal")}
+      size="nested"
+      hidden={!row}
+      className={cn("relative m-2 flex min-h-0 flex-1 flex-col overflow-hidden", dropping && DROP_OUTLINE)}
+    >
       {row && (
         <div
           data-tauri-drag-region="deep"
@@ -133,6 +143,7 @@ export function TerminalCard(props: TerminalCardProps) {
                 </>
               )
             }
+            dropRef={one === address ? dropRef : undefined}
             onProblem={reportProblem}
             onEnded={onEnded}
           />
@@ -145,7 +156,7 @@ export function TerminalCard(props: TerminalCardProps) {
           className="mx-2 mb-2 mt-0 shrink-0"
           title={
             <span className="flex items-center gap-2 text-[13px]">
-              <span className="min-w-0 flex-1">{t(problem.reason)}</span>
+              <span className="min-w-0 flex-1 whitespace-pre-line break-words">{t(problem.reason)}</span>
               <Button
                 type="button"
                 variant="subtle"

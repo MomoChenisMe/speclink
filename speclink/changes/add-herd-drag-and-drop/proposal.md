@@ -44,11 +44,16 @@
     - apps/herd/src/App.tsx
     - apps/herd/src/herdState.ts
     - apps/herd/src/components/ProjectColumn.tsx
+    - apps/herd/src/components/ProjectMenu.tsx
+    - apps/herd/src/components/AddProjectDialog.tsx
     - apps/herd/src/components/TerminalCard.tsx
     - apps/herd/src/components/TerminalView.tsx
     - apps/herd/src/terminal/session.ts
+    - apps/herd/src/terminal/paste.ts
     - apps/herd/src/i18n/messages.ts
     - apps/herd/src/__tests__/projectColumn.test.tsx
+    - apps/herd/src/__tests__/addProject.test.tsx
+    - apps/herd/src/__tests__/openApp.tsx
   - Removed: (none)
 - Affected crates and apps: `speclink-herd-core`、`speclink-herd`、前端 workspace `@speclink/herd`。不新增相依
 - 相依：`restyle-herd-left-column` 也改左欄與終端機卡，`fix-herd-terminal-garbled-text` 也改 `apps/herd/src/terminal/session.ts`；`add-herd-agent-start` 會把「移出清單」搬進新的專案選單，「放回來」要接在那裡。排在三者之後

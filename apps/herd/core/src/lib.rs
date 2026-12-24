@@ -19,6 +19,8 @@ pub mod stream;
 pub mod updates;
 
 use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
@@ -29,7 +31,7 @@ use agents::Finder;
 use branches::Branch;
 use hc::Terminal;
 use link::{Connection, ConnectionState, Interrupted, SendError, Target, Timing};
-use projects::{Added, Found, Notice, Project, ProjectList};
+use projects::{Added, Found, Notice, Project, ProjectList, Removed};
 use reopen::Last;
 use settings::SettingsFile;
 use stream::{End, Event, Request, Size, Stream};
@@ -112,6 +114,8 @@ struct Data {
     branches: HashMap<PathBuf, Option<Branch>>,
     /// 使用者最後一次在選擇器選到的資料夾。
     picked: Option<PathBuf>,
+    /// 使用者最後一次拖進來的檔案與資料夾。
+    dropped: Vec<PathBuf>,
     /// 每個專案最後關掉、還打得開的 agent。
     last: HashMap<PathBuf, Last>,
     /// 網址要切換到的 agent，等前端來拿。
@@ -155,6 +159,7 @@ impl Herd {
             terminals: Vec::new(),
             branches: HashMap::new(),
             picked: None,
+            dropped: Vec::new(),
             last: HashMap::new(),
             asked: None,
             shown: None,
@@ -227,12 +232,17 @@ impl Herd {
         self.data().picked = folder.map(Path::to_path_buf);
     }
 
-    /// 加入專案。只接受 app 找到的專案，或使用者剛在選擇器選到的資料夾。
+    /// 記下剛拖進視窗的路徑，取代上一次的。前端只能要求加入或讀取這一批，不能自己指定路徑。
+    pub fn dropped(&self, paths: &[PathBuf]) {
+        self.data().dropped = paths.to_vec();
+    }
+
+    /// 加入專案。只接受 app 找到的專案，或使用者剛在選擇器選到、剛拖進來的資料夾。
     pub fn add_project(&self, path: &Path) -> Result<Added, String> {
         let offered = {
             let data = self.data();
             let found = data.shown.as_ref().is_some_and(|state| state.found.iter().any(|found| found.path == path));
-            found || data.picked.as_deref() == Some(path)
+            found || data.picked.as_deref() == Some(path) || data.dropped.iter().any(|dropped| dropped == path)
         };
         if !offered {
             return Err("error.notOffered".to_string());
@@ -240,8 +250,13 @@ impl Herd {
         self.change_list(|list| list.add(path))
     }
 
-    pub fn remove_project(&self, path: &Path) -> Result<(), String> {
-        self.change_list(|list| list.remove(path))
+    pub fn remove_project(&self, path: &Path) -> Result<Removed, String> {
+        self.change_list(|list| list.remove(path)).map(|index| Removed { index })
+    }
+
+    /// 把這次執行期間移出的專案放回原本的位置。
+    pub fn restore_project(&self, path: &Path, index: usize) -> Result<(), String> {
+        self.change_list(|list| list.restore(path, index))
     }
 
     fn change_list<T>(&self, change: impl FnOnce(&mut ProjectList) -> Result<T, String>) -> Result<T, String> {
@@ -337,6 +352,14 @@ impl Herd {
         link::put_image(&self.0.target, address, bytes)
     }
 
+    /// 把剛拖進來的圖片存到終端機旁邊，回傳存好的檔案路徑。
+    pub fn drop_image(&self, address: &str, path: &Path) -> Result<String, String> {
+        if !self.data().dropped.iter().any(|dropped| dropped == path) {
+            return Err("error.notOffered".to_string());
+        }
+        self.put_image(address, &read_image(path)?)
+    }
+
     /// 使用者看到了這個 agent 做完的結果。還沒做完，或這一輪已經記過時不做事。
     pub fn mark_seen(&self, address: &str) -> Result<(), String> {
         let terminal = self.listed_or_gone(address)?;
@@ -430,6 +453,23 @@ impl Herd {
             self.0.known.notify_all();
         }
     }
+}
+
+/// 讀出可能是圖片的檔案，是不是圖片由內容決定。資料夾、管道與裝置不讀：讀了可能一直等不到結束。
+fn read_image(path: &Path) -> Result<Vec<u8>, String> {
+    let text = |error: std::io::Error| error.to_string();
+    let file = fs::metadata(path).map_err(text)?;
+    if !file.is_file() {
+        return Err("error.notImage".to_string());
+    }
+    let limit = link::MAX_IMAGE as u64;
+    if file.len() > limit {
+        return Err("error.imageTooLarge".to_string());
+    }
+    let mut bytes = Vec::new();
+    // 檔案可能還在變大，最多只讀到剛好看得出超過上限。
+    File::open(path).and_then(|file| file.take(limit + 1).read_to_end(&mut bytes)).map_err(text)?;
+    Ok(bytes)
 }
 
 /// 可以用瀏覽器打開的網址。終端機的文字不可信，其他種類的連結一律不開。

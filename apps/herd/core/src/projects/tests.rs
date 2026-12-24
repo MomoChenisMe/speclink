@@ -249,6 +249,94 @@ fn removing_a_project_changes_only_the_list() {
     assert_eq!(list.add(&web).unwrap().outcome, AddOutcome::Added);
 }
 
+/// 清單依序是 `acme-web`、`acme-api`、`docs-site`。
+fn three_projects(work: &Work) -> (ProjectList, [PathBuf; 3]) {
+    let paths = ["acme-web", "acme-api", "docs-site"].map(|name| work.repo(name));
+    let mut list = work.list();
+    for path in &paths {
+        list.add(path).unwrap();
+    }
+    (list, paths)
+}
+
+#[test]
+fn a_removed_project_goes_back_to_where_it_was() {
+    for place in 0..3 {
+        let work = Work::new();
+        let (mut list, paths) = three_projects(&work);
+        assert_eq!(list.remove(&paths[place]), Ok(place));
+        list.restore(&paths[place], place).unwrap();
+        assert_eq!(list.paths(), paths, "{place}");
+        assert_eq!(work.list().paths(), paths);
+    }
+}
+
+#[test]
+fn a_removed_project_goes_last_when_the_list_got_shorter() {
+    let work = Work::new();
+    let (mut list, [web, api, docs]) = three_projects(&work);
+    assert_eq!(list.remove(&docs), Ok(2));
+    list.remove(&web).unwrap();
+    list.restore(&docs, 2).unwrap();
+    assert_eq!(list.paths(), [api, docs]);
+}
+
+#[test]
+fn a_project_already_back_on_the_list_is_not_added_twice() {
+    let work = Work::new();
+    let (mut list, [web, api, docs]) = three_projects(&work);
+    list.remove(&web).unwrap();
+    list.add(&web).unwrap();
+    list.restore(&web, 0).unwrap();
+    assert_eq!(list.paths(), [api, docs, web]);
+}
+
+#[test]
+fn only_a_removed_project_can_go_back() {
+    let work = Work::new();
+    let (mut list, paths) = three_projects(&work);
+    let elsewhere = work.repo("elsewhere");
+    assert_eq!(list.remove(&elsewhere), Err("error.notFolder".to_string()));
+    for path in [&elsewhere, &paths[0]] {
+        assert_eq!(list.restore(path, 0), Err("error.notOffered".to_string()), "{path:?}");
+    }
+    list.remove(&paths[0]).unwrap();
+    assert_eq!(work.list().restore(&paths[0], 0), Err("error.notOffered".to_string()), "只算這次執行期間移出的");
+}
+
+#[test]
+fn a_removed_project_goes_back_even_when_its_folder_is_gone() {
+    let work = Work::new();
+    let (mut list, paths) = three_projects(&work);
+    list.remove(&paths[1]).unwrap();
+    fs::remove_dir_all(&paths[1]).unwrap();
+    list.restore(&paths[1], 1).unwrap();
+    let missing: Vec<_> = assign(&list.paths(), &[]).into_iter().map(|project| (project.path, project.missing)).collect();
+    let [web, api, docs] = paths;
+    assert_eq!(missing, [(web, false), (api, true), (docs, false)]);
+}
+
+#[test]
+fn a_restored_project_remembers_that_speclink_was_put_off() {
+    let work = Work::new();
+    let (mut list, [_, api, _]) = three_projects(&work);
+    list.put_off(&api).unwrap();
+    list.remove(&api).unwrap();
+    list.restore(&api, 1).unwrap();
+    assert!(list.later(&api));
+}
+
+/// 開發版與安裝版共用同一個檔案：另一邊先移出了它，這裡的清單還沒跟上。
+#[test]
+fn a_project_the_other_app_removed_first_can_still_go_back() {
+    let work = Work::new();
+    let (mut list, paths) = three_projects(&work);
+    work.list().remove(&paths[1]).unwrap();
+    assert_eq!(list.remove(&paths[1]), Ok(1));
+    list.restore(&paths[1], 1).unwrap();
+    assert_eq!(work.list().paths(), paths);
+}
+
 #[test]
 fn an_unreadable_list_is_kept_as_a_backup() {
     for broken in ["{ not json", r#"{ "version": 2, "projects": [] }"#, r#"{ "version": 1 }"#] {
@@ -326,8 +414,28 @@ fn a_failed_write_leaves_the_list_as_it_was() {
     let (mut list, _) = ProjectList::open(file.clone());
     assert!(list.add(&api).is_err());
     assert!(list.remove(&web).is_err());
+    assert_eq!(list.restore(&web, 0), Err("error.notOffered".to_string()), "沒有移出，就沒有可以放回來的");
     assert_eq!(list.paths(), [web]);
     assert_eq!(fs::read_to_string(&file).unwrap(), saved);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_restore_that_cannot_be_written_can_be_tried_again() {
+    let work = Work::new();
+    let (mut list, paths) = three_projects(&work);
+    list.remove(&paths[1]).unwrap();
+    // 設定資料夾換成檔案：寫入一定失敗，而且 root 也一樣。
+    let aside = work.at("aside");
+    fs::rename(work.at("settings"), &aside).unwrap();
+    fs::write(work.at("settings"), "").unwrap();
+    assert!(list.restore(&paths[1], 1).is_err());
+    assert_eq!(list.paths(), [paths[0].clone(), paths[2].clone()]);
+
+    fs::remove_file(work.at("settings")).unwrap();
+    fs::rename(&aside, work.at("settings")).unwrap();
+    list.restore(&paths[1], 1).unwrap();
+    assert_eq!(list.paths(), paths);
 }
 
 #[test]

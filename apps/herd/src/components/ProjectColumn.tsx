@@ -4,6 +4,7 @@ import { cn, detectPlatform, NavItem, ProjectTile, SectionHeader, useI18n } from
 import logo from "../../src-tauri/icons/source.svg";
 import type { AgentActions } from "../agents";
 import type { CoreUpdateHandle } from "../coreUpdate";
+import { DROP_OUTLINE, dropZone } from "../dropZone";
 import type { Branch, Project, Row } from "../herdState";
 import { CoreUpdateNotice } from "./CoreUpdateNotice";
 import { NewAgentButton } from "./NewAgentButton";
@@ -21,6 +22,8 @@ export interface ProjectColumnProps {
   page: string | null;
   /** 主區正在顯示設定頁。 */
   inSettings: boolean;
+  /** 正拖著東西經過左欄。 */
+  dropping: boolean;
   coreUpdate: CoreUpdateHandle;
   onSelect: (project: Project, row: Row) => void;
   onOpenProject: (project: Project) => void;
@@ -49,12 +52,16 @@ function BranchLabel({ branch: { name, ahead } }: { branch: Branch }) {
 
 /** 左欄：依專案列出 agent 與終端機。 */
 export function ProjectColumn(props: ProjectColumnProps) {
-  const { projects, connected, reading, selected, page, inSettings, coreUpdate } = props;
+  const { projects, connected, reading, selected, page, inSettings, dropping, coreUpdate } = props;
   const { onSelect, onOpenProject, onAdd, onSettings, actions } = props;
   const { t } = useI18n();
   const isMac = detectPlatform() === "macos";
   return (
-    <aside aria-label={t("column.label")} className="flex w-[280px] shrink-0 flex-col border-r border-border bg-sidebar">
+    <aside
+      {...dropZone("projects")}
+      aria-label={t("column.label")}
+      className={cn("relative flex w-[280px] shrink-0 flex-col border-r border-border bg-sidebar", dropping && DROP_OUTLINE)}
+    >
       {/* macOS 的視窗按鈕疊在這一條的左端；整條可以拖曳視窗。 */}
       <div
         data-tauri-drag-region="deep"

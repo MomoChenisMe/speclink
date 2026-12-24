@@ -8,7 +8,7 @@ import { shareGlyphs } from "./glyphs";
 import { fixIme } from "./ime";
 import { commandHeld, takeKeys } from "./keys";
 import { colors, currentScheme, onSchemeChange, PALETTE } from "./palette";
-import { takePaste } from "./paste";
+import { takePaste, type Paste } from "./paste";
 import { showPictures } from "./pictures";
 import { openStream, type Display, type Stream } from "./stream";
 import { pixelMouse, takeWheel } from "./wheel";
@@ -36,6 +36,7 @@ export interface Session {
   /** `shown` 是主區正在顯示它；`active` 是正在顯示，而且使用者正在操作這個視窗。 */
   update: (shown: boolean, active: boolean) => void;
   focus: () => void;
+  pasteFile: Paste["pasteFile"];
   dispose: () => void;
 }
 
@@ -106,7 +107,7 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
   let gone = false;
   let shown = false;
   let active = false;
-  let view: { update: () => void; focus: () => void; dispose: () => void } | undefined;
+  let view: (Omit<Session, "update"> & { update: () => void }) | undefined;
 
   const open = () => {
     const term = new Terminal({
@@ -252,7 +253,7 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
     });
     term.onBinary((text) => send(Uint8Array.from(text, (char) => char.charCodeAt(0))));
 
-    const stopPaste = takePaste(term, host, { address, isLive: () => phase.kind === "live", onProblem: events.onProblem });
+    const paste = takePaste(term, host, { address, isLive: () => phase.kind === "live", onProblem: events.onProblem });
 
     let frame = 0;
     const resized = new ResizeObserver(() => {
@@ -307,13 +308,14 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
     view = {
       update,
       focus: () => term.focus(),
+      pasteFile: paste.pasteFile,
       dispose: () => {
         clearTimeout(retry);
         cancelAnimationFrame(frame);
         resized.disconnect();
         stopScheme();
         stopScale();
-        stopPaste();
+        paste.stop();
         stopIme();
         pictures.dispose();
         stream.close();
@@ -345,6 +347,7 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
       openWhenReady();
     },
     focus: () => view?.focus(),
+    pasteFile: (path) => view?.pasteFile(path) ?? false,
     dispose: () => {
       gone = true;
       view?.dispose();
