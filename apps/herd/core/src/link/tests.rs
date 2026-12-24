@@ -18,8 +18,9 @@ fn hc_is_looked_up_on_path_then_in_the_places_a_finder_launch_cannot_see() {
 /// 規格寫明的時限靠這幾個值；其他測試都用縮短的。
 #[test]
 fn the_app_waits_as_long_as_the_specs_say() {
-    let Timing { retry, merge, refresh, call, silence } = Timing::default();
-    assert_eq!([retry, merge, refresh, call, silence].map(|wait| wait.as_millis()), [2_000, 200, 10_000, 10_000, 40_000]);
+    let Timing { retry, merge, refresh, branches, call, silence } = Timing::default();
+    let waits = [retry, merge, refresh, branches, call, silence];
+    assert_eq!(waits.map(|wait| wait.as_millis()), [2_000, 200, 10_000, 10_000, 10_000, 40_000]);
 }
 
 #[cfg(not(unix))]
@@ -51,6 +52,7 @@ mod with_a_core {
         retry: Duration::from_millis(50),
         merge: Duration::from_millis(200),
         refresh: Duration::from_secs(60),
+        branches: Duration::from_secs(60),
         call: Duration::from_secs(5),
         silence: Duration::from_secs(60),
     };

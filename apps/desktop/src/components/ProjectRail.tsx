@@ -18,6 +18,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
   cn,
+  projectInitial,
   useI18n,
 } from "@speclink/ui";
 
@@ -34,7 +35,7 @@ import {
   type WorkspaceSession,
 } from "../session";
 import { ProjectActionItems, type ProjectActions } from "./ProjectActionsMenu";
-import { ADD_TILE, PROJECT_TILE_ACTIVE, PROJECT_TILE_IDLE, RAIL_SQUARE, projectInitial } from "./projectTile";
+import { ADD_TILE, PROJECT_TILE_ACTIVE, PROJECT_TILE_IDLE, RAIL_SQUARE } from "./projectTile";
 
 export interface ProjectRailProps {
   tabs: ProjectTab[];

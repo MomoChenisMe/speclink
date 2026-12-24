@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Row } from "../herdState";
 import type { Display } from "../terminal/stream";
-import { fakeTerminals, listed, main, openCard } from "./fakeTerminals";
+import { announced, fakeTerminals, listed, main, openCard } from "./fakeTerminals";
 import { onMac } from "./onMac";
 import { row, select } from "./openApp";
 
@@ -454,14 +454,14 @@ describe("連線中斷後接回原本的終端機", () => {
     await terminals.print("t17p", "中斷前");
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await terminals.emit("t17p", { kind: "end", reason: "lost" });
-    expect(main().getByRole("status").textContent).toContain("正在重新連線");
+    expect(announced()).toContain("正在重新連線");
     expect(terminals.text("t17p")).toBe("中斷前");
     await app.expectAccessible();
 
     await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(terminals.opened).toHaveLength(2);
     await terminals.emit("t17p", { kind: "end", reason: "lost" });
-    expect(main().getByRole("status").textContent).toContain("正在重新連線");
+    expect(announced()).toContain("正在重新連線");
 
     await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(terminals.opened).toHaveLength(3);

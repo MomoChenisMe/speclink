@@ -1,4 +1,4 @@
-import { Folder, FolderOpen, MoreHorizontal, Plus, Settings, X } from "lucide-react";
+import { FolderOpen, MoreHorizontal, Plus, Settings, X } from "lucide-react";
 import {
   Button,
   cn,
@@ -8,13 +8,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   NavItem,
+  ProjectTile,
   REVEAL_ON_GROUP_HOVER,
   SectionHeader,
   useI18n,
 } from "@speclink/ui";
 
 import logo from "../../src-tauri/icons/source.svg";
-import { herd, type Project, type Row } from "../herdState";
+import { herd, type Branch, type Project, type Row } from "../herdState";
 import { TerminalRow } from "./TerminalRow";
 
 export interface ProjectColumnProps {
@@ -38,6 +39,24 @@ export function openFolderLabel(t: (key: string) => string): string {
   return t(detectPlatform() === "macos" ? "column.revealInFinder" : "column.openFolder");
 }
 
+/** 主資料夾目前的分支，與還沒推送的提交數。 */
+function BranchLabel({ branch: { name, ahead } }: { branch: Branch }) {
+  const { t } = useI18n();
+  const unpushed = t("column.unpushed").replace("{n}", String(ahead));
+  return (
+    <span className="mr-1 flex items-center gap-1 font-normal">
+      <span title={name} className="max-w-28 truncate">
+        {name}
+      </span>{" "}
+      {!!ahead && (
+        <span role="img" aria-label={unpushed} title={unpushed} className="shrink-0">
+          ↑{ahead}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** 左欄：依專案列出 agent 與終端機。 */
 export function ProjectColumn(props: ProjectColumnProps) {
   const { projects, connected, reading, selected, inSettings, onSelect, onAdd, onSettings, onAction } = props;
@@ -57,7 +76,7 @@ export function ProjectColumn(props: ProjectColumnProps) {
         {projects.map((project) => (
           <section key={project.path} aria-label={project.name} className="group flex flex-col gap-0.5">
             <SectionHeader
-              icon={<Folder aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
+              icon={<ProjectTile name={project.name} />}
               label={project.name}
               title={project.path}
               note={
@@ -66,35 +85,38 @@ export function ProjectColumn(props: ProjectColumnProps) {
                 )
               }
               action={
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="subtle"
-                      size="icon-xs"
-                      aria-label={t("column.menu").replace("{name}", project.name)}
-                      className={cn("data-[state=open]:opacity-100", REVEAL_ON_GROUP_HOVER)}
-                    >
-                      <MoreHorizontal className="h-4 w-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                      disabled={project.missing}
-                      onSelect={() => onAction(herd.openFolder(project.path))}
-                    >
-                      <FolderOpen />
-                      <span>{openFolderLabel(t)}</span>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      variant="destructive"
-                      onSelect={() => onAction(herd.removeProject(project.path))}
-                    >
-                      <X />
-                      <span>{t("column.remove")}</span>
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <>
+                  {project.branch && <BranchLabel branch={project.branch} />}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="subtle"
+                        size="icon-xs"
+                        aria-label={t("column.menu").replace("{name}", project.name)}
+                        className={cn("data-[state=open]:opacity-100", REVEAL_ON_GROUP_HOVER)}
+                      >
+                        <MoreHorizontal className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem
+                        disabled={project.missing}
+                        onSelect={() => onAction(herd.openFolder(project.path))}
+                      >
+                        <FolderOpen />
+                        <span>{openFolderLabel(t)}</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onSelect={() => onAction(herd.removeProject(project.path))}
+                      >
+                        <X />
+                        <span>{t("column.remove")}</span>
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </>
               }
               className="h-7 gap-2 pl-2.5 pr-1"
             />

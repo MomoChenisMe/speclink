@@ -6,7 +6,9 @@ import { cn } from "../lib/utils";
 export interface NavItemProps {
   /** 子項變體不傳。 */
   icon?: ReactNode;
-  label: string;
+  label: ReactNode;
+  /** 標籤的全文，滑鼠停在被截短的標籤上時顯示。 */
+  title?: string;
   /** `sub`：上層分類底下的子項——無圖示、28px 高、文字左緣與預設變體的文字對齊
    *  （左內距 10px＋圖示 16px＋間距 8px＝34px）。 */
   variant?: "default" | "sub";
@@ -15,8 +17,8 @@ export interface NavItemProps {
   count?: number;
   /** 標籤之後的標記槽（如設定分類項的解析失敗警示點）；不併入無障礙名稱時由呼叫端設 aria-hidden。 */
   badge?: ReactNode;
-  /** 第二行說明，過長時截短。設定時高度隨內容，`badge` 靠右對齊在第一行。 */
-  detail?: string;
+  /** 第二行。設定時高度隨內容，第一行的標籤是粗體、`badge` 靠右；第二行哪一段可以截短由呼叫端決定。 */
+  detail?: ReactNode;
   /** 設定時無障礙名稱不被徽章數字污染。 */
   ariaLabel?: string;
   onClick?: () => void;
@@ -31,6 +33,7 @@ export interface NavItemProps {
 export function NavItem({
   icon,
   label,
+  title,
   variant = "default",
   active,
   count,
@@ -62,16 +65,20 @@ export function NavItem({
       {asChild && <Slottable>{children}</Slottable>}
       {detail === undefined ? (
         <>
-          <span className="truncate">{label}</span>
+          <span title={title} className="truncate">
+            {label}
+          </span>
           {badge}
         </>
       ) : (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex items-center gap-2">
-            <span className="truncate">{label}</span>{" "}
-            {badge && <span className="ml-auto flex">{badge}</span>}
+            <span title={title} className="truncate font-semibold">
+              {label}
+            </span>{" "}
+            {badge && <span className="ml-auto flex shrink-0 items-center gap-1.5">{badge}</span>}
           </span>{" "}
-          <span className="truncate text-xs font-normal text-muted-foreground">{detail}</span>
+          <span className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground">{detail}</span>
         </span>
       )}
       {count !== undefined && (

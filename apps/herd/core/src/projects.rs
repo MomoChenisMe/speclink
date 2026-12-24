@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::branches::Branch;
 use crate::hc::Terminal;
 use crate::rows::{self, Row};
 use crate::saved::Saved;
@@ -19,6 +20,8 @@ pub struct Project {
     pub name: String,
     /// 資料夾不見了。
     pub missing: bool,
+    /// 主資料夾目前的分支；不知道時是 null。在另一條執行緒讀，這個檔案裡一律先當成不知道。
+    pub branch: Option<Branch>,
     pub rows: Vec<Row>,
 }
 
@@ -112,6 +115,7 @@ pub fn unread(listed: &[PathBuf]) -> Vec<Project> {
         path: path.clone(),
         name: name_among(listed, path),
         missing: false,
+        branch: None,
         rows: Vec::new(),
     };
     listed.iter().map(project).collect()

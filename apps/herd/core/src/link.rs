@@ -33,6 +33,8 @@ pub struct Timing {
     pub retry: Duration,
     pub merge: Duration,
     pub refresh: Duration,
+    /// 每隔多久讀一次各專案的分支。
+    pub branches: Duration,
     pub call: Duration,
     pub silence: Duration,
 }
@@ -43,6 +45,7 @@ impl Default for Timing {
             retry: Duration::from_secs(2),
             merge: Duration::from_millis(200),
             refresh: Duration::from_secs(10),
+            branches: Duration::from_secs(10),
             call: Duration::from_secs(10),
             silence: Duration::from_secs(40),
         }

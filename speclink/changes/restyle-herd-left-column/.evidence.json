@@ -1,0 +1,212 @@
+{
+  "version": 2,
+  "change": "restyle-herd-left-column",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 名稱與步驟的失敗測試：在 apps/herd/core/src/rows/tests.rs 為需求「名稱優先取變更或討論」的來源表每一列、需求「正在做的事優先取 Speclink 的標籤」的兩份順序（含訊息和名稱相同、訊息只有空白、有做法但沒有變更名稱、一般終端機帶有 `speclink.change` 標籤、hc 沒有給名字）寫測試，並把列的 JSON 形狀改成設計 D1 的 `name` 與 `step`，斷言沒有 `doing`。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "files": [
+        "apps/herd/core/src/rows/tests.rs"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 名稱與步驟：照設計 D1 在 apps/herd/core/src/hc.rs 讀取 hc 的名字，在 apps/herd/core/src/rows.rs 以 `name` 與 `step` 取代 `doing`，並更新 apps/herd/core/src/tests.rs 的狀態形狀。驗證：`cargo test -p speclink-herd-core` 通過",
+      "files": [
+        "apps/herd/core/src/hc.rs",
+        "apps/herd/core/src/rows.rs",
+        "apps/herd/core/src/tests.rs"
+      ]
+    },
+    {
+      "task_id": "3",
+      "task_desc": "1.3 分支的失敗測試：在 apps/herd/core/src/branches/tests.rs 以暫存的 git 專案為需求「專案標題列顯示分支與還沒推送的數量」寫測試：有兩個提交還沒推送、推送之後、沒有對應的遠端分支、還沒有任何提交、沒有停在分支上、不是 git 專案、主資料夾與 worktree 的分支不同；並在 apps/herd/core/src/tests.rs 斷言 `branch` 的 JSON 形狀，以及結果沒變時不重送狀態。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "files": [
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/core/src/branches.rs",
+        "apps/herd/core/src/branches/tests.rs"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "1.4 分支與數量：照設計 D5 完成 apps/herd/core/src/branches.rs，在 apps/herd/core/src/lib.rs 啟動背景執行緒並把結果放進 apps/herd/core/src/projects.rs 的 `Project`；macOS 沒有開發者工具時整次都不執行 git。驗證：`cargo test -p speclink-herd-core` 通過，既有的「資料夾卡住不影響其他專案」測試仍通過",
+      "files": [
+        "apps/herd/core/src/link.rs",
+        "apps/herd/core/src/link/tests.rs",
+        "apps/herd/core/src/projects.rs"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "2.1 共用元件的失敗測試：在 packages/ui/src/__tests__/navItem.test.tsx 為設計 D2（名稱粗體、`title`、第二行放兩段文字、一行排法的樣式類別不變）、packages/ui/src/__tests__/statusPill.test.tsx 為設計 D3（每個色調的圓點與文字、圓點不念出來）、packages/ui/src/__tests__/projectTile.test.tsx 為設計 D4（英文轉大寫、中文、前後空白、空名稱）寫測試。驗證：`npm test -w packages/ui` 的新測試失敗",
+      "files": [
+        "packages/ui/src/__tests__/navItem.test.tsx",
+        "packages/ui/src/__tests__/statusPill.test.tsx",
+        "packages/ui/src/__tests__/projectTile.test.tsx"
+      ]
+    },
+    {
+      "task_id": "7",
+      "task_desc": "3.1 左欄的失敗測試：在 apps/herd/src/__tests__/projectColumn.test.tsx 把需求「每一列顯示編號、狀態與正在做的事」的狀態表每一列改成新的排法，並加上名稱與訊息都很長、agent 什麼都沒說、需求「專案標題列有字母方塊」的兩個專案、分支與數量的四種情況、圓點和文字同色、無障礙名稱的順序與 jest-axe；apps/herd/src/__tests__/openApp.tsx 的範例列改用 `name`、`step` 與 `branch`。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "files": [
+        "apps/desktop/src/components/ProjectRail.tsx",
+        "apps/desktop/src/components/projectTile.ts",
+        "apps/desktop/src/panel/TrayPanel.tsx",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/projectColumn.test.tsx",
+        "packages/ui/src/components/NavItem.tsx",
+        "packages/ui/src/components/ui/status-pill.tsx",
+        "packages/ui/src/index.ts",
+        "packages/ui/src/components/ProjectTile.tsx"
+      ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "2.2 共用元件：完成 packages/ui/src/components/NavItem.tsx 的兩行排法、packages/ui/src/components/ui/status-pill.tsx 的 `StatusDot` 與 `StatusText`、packages/ui/src/components/ProjectTile.tsx，從 packages/ui/src/index.ts 匯出；apps/desktop/src/components/ProjectRail.tsx 與 apps/desktop/src/panel/TrayPanel.tsx 改從 `@speclink/ui` 匯入 `projectInitial`，並從 apps/desktop/src/components/projectTile.ts 移除它。驗證：`npm test -w packages/ui`、`npm test -w apps/desktop`、`npm test -w apps/server-web` 通過，後兩者的測試沒有為此修改",
+      "files": [
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/components/TerminalRow.tsx",
+        "apps/herd/src/herdState.ts",
+        "apps/herd/src/i18n/messages.ts"
+      ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "3.2 左欄的畫面：照設計 D2、D3、D4 完成 apps/herd/src/components/TerminalRow.tsx 與 apps/herd/src/components/ProjectColumn.tsx，更新 apps/herd/src/herdState.ts 的型別與 apps/herd/src/i18n/messages.ts。驗證：`npm test -w apps/herd` 的 projectColumn 測試通過",
+      "files": [
+        "apps/herd/src/__tests__/terminalCard.test.tsx"
+      ]
+    },
+    {
+      "task_id": "9",
+      "task_desc": "3.3 終端機卡上方：先在 apps/herd/src/__tests__/terminalCard.test.tsx 為需求「終端機卡上方和左欄寫同一個名稱」「複製編號」的情境寫失敗測試，再照設計 D6 完成 apps/herd/src/components/TerminalCard.tsx。驗證：`npm test -w apps/herd` 全部通過，輸出不含 `not wrapped in act`",
+      "files": [
+        "apps/herd/src/__tests__/fakeTerminals.ts",
+        "apps/herd/src/__tests__/terminalView.test.tsx",
+        "apps/herd/src/components/TerminalCard.tsx"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAK2G5T4D6HYBTKJ32N1MX6F",
+      "taskDesc": "1.1 名稱與步驟的失敗測試：在 apps/herd/core/src/rows/tests.rs 為需求「名稱優先取變更或討論」的來源表每一列、需求「正在做的事優先取 Speclink 的標籤」的兩份順序（含訊息和名稱相同、訊息只有空白、有做法但沒有變更名稱、一般終端機帶有 `speclink.change` 標籤、hc 沒有給名字）寫測試，並把列的 JSON 形狀改成設計 D1 的 `name` 與 `step`，斷言沒有 `doing`。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8fc45eb2a3c7916c2a4923bfc727e21981948441",
+      "touchedFiles": [
+        "apps/herd/core/src/rows/tests.rs"
+      ],
+      "recordedAt": "2026-12-24T05:17:56Z"
+    },
+    {
+      "taskId": "tsk_01MAK2EPGQDYWX53Q4PB8CZ9FC",
+      "taskDesc": "1.2 名稱與步驟：照設計 D1 在 apps/herd/core/src/hc.rs 讀取 hc 的名字，在 apps/herd/core/src/rows.rs 以 `name` 與 `step` 取代 `doing`，並更新 apps/herd/core/src/tests.rs 的狀態形狀。驗證：`cargo test -p speclink-herd-core` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8fc45eb2a3c7916c2a4923bfc727e21981948441",
+      "touchedFiles": [
+        "apps/herd/core/src/hc.rs",
+        "apps/herd/core/src/rows.rs",
+        "apps/herd/core/src/tests.rs"
+      ],
+      "recordedAt": "2026-12-24T05:18:09Z"
+    },
+    {
+      "taskId": "tsk_01MAK2EPGRTFYM9YFB497AVM07",
+      "taskDesc": "1.3 分支的失敗測試：在 apps/herd/core/src/branches/tests.rs 以暫存的 git 專案為需求「專案標題列顯示分支與還沒推送的數量」寫測試：有兩個提交還沒推送、推送之後、沒有對應的遠端分支、還沒有任何提交、沒有停在分支上、不是 git 專案、主資料夾與 worktree 的分支不同；並在 apps/herd/core/src/tests.rs 斷言 `branch` 的 JSON 形狀，以及結果沒變時不重送狀態。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8fc45eb2a3c7916c2a4923bfc727e21981948441",
+      "touchedFiles": [
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/core/src/branches.rs",
+        "apps/herd/core/src/branches/tests.rs"
+      ],
+      "recordedAt": "2026-12-24T05:19:34Z"
+    },
+    {
+      "taskId": "tsk_01MAK2EPGRKXJ819YN68P0BVGQ",
+      "taskDesc": "1.4 分支與數量：照設計 D5 完成 apps/herd/core/src/branches.rs，在 apps/herd/core/src/lib.rs 啟動背景執行緒並把結果放進 apps/herd/core/src/projects.rs 的 `Project`；macOS 沒有開發者工具時整次都不執行 git。驗證：`cargo test -p speclink-herd-core` 通過，既有的「資料夾卡住不影響其他專案」測試仍通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8fc45eb2a3c7916c2a4923bfc727e21981948441",
+      "touchedFiles": [
+        "apps/herd/core/src/link.rs",
+        "apps/herd/core/src/link/tests.rs",
+        "apps/herd/core/src/projects.rs"
+      ],
+      "recordedAt": "2026-12-24T05:21:16Z"
+    },
+    {
+      "taskId": "tsk_01MAK2EPGR5MFW3NMNDA2MGD9N",
+      "taskDesc": "2.1 共用元件的失敗測試：在 packages/ui/src/__tests__/navItem.test.tsx 為設計 D2（名稱粗體、`title`、第二行放兩段文字、一行排法的樣式類別不變）、packages/ui/src/__tests__/statusPill.test.tsx 為設計 D3（每個色調的圓點與文字、圓點不念出來）、packages/ui/src/__tests__/projectTile.test.tsx 為設計 D4（英文轉大寫、中文、前後空白、空名稱）寫測試。驗證：`npm test -w packages/ui` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8fc45eb2a3c7916c2a4923bfc727e21981948441",
+      "touchedFiles": [
+        "packages/ui/src/__tests__/navItem.test.tsx",
+        "packages/ui/src/__tests__/statusPill.test.tsx",
+        "packages/ui/src/__tests__/projectTile.test.tsx"
+      ],
+      "recordedAt": "2026-12-24T05:21:30Z"
+    },
+    {
+      "taskId": "tsk_01MAK2EPGRN6W68V3ABT8DWC9G",
+      "taskDesc": "3.1 左欄的失敗測試：在 apps/herd/src/__tests__/projectColumn.test.tsx 把需求「每一列顯示編號、狀態與正在做的事」的狀態表每一列改成新的排法，並加上名稱與訊息都很長、agent 什麼都沒說、需求「專案標題列有字母方塊」的兩個專案、分支與數量的四種情況、圓點和文字同色、無障礙名稱的順序與 jest-axe；apps/herd/src/__tests__/openApp.tsx 的範例列改用 `name`、`step` 與 `branch`。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8fc45eb2a3c7916c2a4923bfc727e21981948441",
+      "touchedFiles": [
+        "apps/desktop/src/components/ProjectRail.tsx",
+        "apps/desktop/src/components/projectTile.ts",
+        "apps/desktop/src/panel/TrayPanel.tsx",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/projectColumn.test.tsx",
+        "packages/ui/src/components/NavItem.tsx",
+        "packages/ui/src/components/ui/status-pill.tsx",
+        "packages/ui/src/index.ts",
+        "packages/ui/src/components/ProjectTile.tsx"
+      ],
+      "recordedAt": "2026-12-24T05:25:39Z"
+    },
+    {
+      "taskId": "tsk_01MAK2EPGRVY7NBBF8SB36YJ63",
+      "taskDesc": "2.2 共用元件：完成 packages/ui/src/components/NavItem.tsx 的兩行排法、packages/ui/src/components/ui/status-pill.tsx 的 `StatusDot` 與 `StatusText`、packages/ui/src/components/ProjectTile.tsx，從 packages/ui/src/index.ts 匯出；apps/desktop/src/components/ProjectRail.tsx 與 apps/desktop/src/panel/TrayPanel.tsx 改從 `@speclink/ui` 匯入 `projectInitial`，並從 apps/desktop/src/components/projectTile.ts 移除它。驗證：`npm test -w packages/ui`、`npm test -w apps/desktop`、`npm test -w apps/server-web` 通過，後兩者的測試沒有為此修改",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8fc45eb2a3c7916c2a4923bfc727e21981948441",
+      "touchedFiles": [
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/components/TerminalRow.tsx",
+        "apps/herd/src/herdState.ts",
+        "apps/herd/src/i18n/messages.ts"
+      ],
+      "recordedAt": "2026-12-24T05:26:07Z"
+    },
+    {
+      "taskId": "tsk_01MAK2EPGRQAGPS24J9R2RJ555",
+      "taskDesc": "3.2 左欄的畫面：照設計 D2、D3、D4 完成 apps/herd/src/components/TerminalRow.tsx 與 apps/herd/src/components/ProjectColumn.tsx，更新 apps/herd/src/herdState.ts 的型別與 apps/herd/src/i18n/messages.ts。驗證：`npm test -w apps/herd` 的 projectColumn 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8fc45eb2a3c7916c2a4923bfc727e21981948441",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/terminalCard.test.tsx"
+      ],
+      "recordedAt": "2026-12-24T05:26:39Z"
+    },
+    {
+      "taskId": "tsk_01MAK2EPGR3WKJ86JZKY5K25P5",
+      "taskDesc": "3.3 終端機卡上方：先在 apps/herd/src/__tests__/terminalCard.test.tsx 為需求「終端機卡上方和左欄寫同一個名稱」「複製編號」的情境寫失敗測試，再照設計 D6 完成 apps/herd/src/components/TerminalCard.tsx。驗證：`npm test -w apps/herd` 全部通過，輸出不含 `not wrapped in act`",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8fc45eb2a3c7916c2a4923bfc727e21981948441",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/fakeTerminals.ts",
+        "apps/herd/src/__tests__/terminalView.test.tsx",
+        "apps/herd/src/components/TerminalCard.tsx"
+      ],
+      "recordedAt": "2026-12-24T05:28:49Z"
+    }
+  ]
+}

@@ -13,13 +13,15 @@ pub struct Row {
     pub agent: Agent,
     /// 目前執行的程式名稱。
     pub program: String,
+    pub name: Name,
+    /// 正在做的那一步；說不出來時是 null，前端寫 agent 的種類。
+    pub step: Option<Step>,
     /// 沒有回報時是 null。
     pub state: Option<RowState>,
     /// 在等什麼；不是 `blocked` 或沒說原因時是 null。
     pub waiting: Option<Waiting>,
     /// 使用者在某個 app 看過這一輪的結果。
     pub seen: bool,
-    pub doing: Doing,
     pub folder: String,
     pub created: u64,
 }
@@ -53,11 +55,26 @@ pub enum Waiting {
     Auth,
 }
 
-/// 正在做的事。做法的中文名稱在前端。
+/// 使用者認得出這一列的名稱。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Name {
+    pub kind: NameKind,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NameKind {
+    /// 標籤上的變更或討論。
+    Speclink,
+    Text,
+}
+
+/// 正在做的那一步。做法的中文名稱在前端。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-pub enum Doing {
-    Speclink { skill: String, name: String },
+pub enum Step {
+    Skill { skill: String },
     Text { text: String },
 }
 
@@ -81,13 +98,16 @@ pub fn row(terminal: &Terminal) -> Row {
     let program = program(terminal);
     let reported = status.and_then(|status| AgentKind::named(status.app.as_deref()?));
     let unknown = if status.is_some() { Agent::Other } else { Agent::Terminal };
+    let agent = reported.or_else(|| AgentKind::named(&program)).map_or(unknown, Agent::Known);
+    let name = name(terminal, agent, &program);
     Row {
         address: terminal.address.clone(),
-        agent: reported.or_else(|| AgentKind::named(&program)).map_or(unknown, Agent::Known),
+        agent,
+        step: step(terminal, agent, &program, &name.text),
+        name,
         state,
         waiting,
         seen: ["herdr.seen", "flockbell.seen"].iter().any(|label| terminal.labels.get(*label) == Some(&turn)),
-        doing: doing(terminal, &program),
         program,
         folder: terminal.folder().to_string(),
         created: terminal.created_ms,
@@ -117,24 +137,39 @@ fn program(terminal: &Terminal) -> String {
         .unwrap_or_else(|| foreground.name.clone())
 }
 
-fn doing(terminal: &Terminal, program: &str) -> Doing {
-    let label = |key: &str| terminal.labels.get(key).filter(|value| !value.is_empty());
-    let named = label("speclink.change").or_else(|| label("speclink.discussion"));
-    if let (Some(skill), Some(name)) = (label("speclink.skill"), named) {
-        return Doing::Speclink { skill: skill.clone(), name: name.clone() };
+/// 一般終端機不看標題與標籤：shell 把標題設成路徑或指令，`speclink` 指令會自動貼上變更的標籤，
+/// 兩者都會蓋掉使用者自己取的名字。
+fn name(terminal: &Terminal, agent: Agent, program: &str) -> Name {
+    let given = said(terminal.name.as_deref()).unwrap_or(program);
+    if agent == Agent::Terminal {
+        return Name { kind: NameKind::Text, text: given.to_string() };
     }
-    let status = terminal.status.as_ref();
-    let text = [
-        status.and_then(|status| status.title.as_deref()),
-        status.and_then(|status| status.msg.as_deref()),
-        Some(terminal.title.as_str()),
-    ]
-    .into_iter()
-    .flatten()
-    .map(str::trim)
-    .find(|text| !text.is_empty())
-    .unwrap_or(program);
-    Doing::Text { text: text.to_string() }
+    if let Some(tracked) = label(terminal, "speclink.change").or_else(|| label(terminal, "speclink.discussion")) {
+        return Name { kind: NameKind::Speclink, text: tracked.to_string() };
+    }
+    let reported = terminal.status.as_ref().and_then(|status| said(status.title.as_deref()));
+    let text = reported.or_else(|| said(Some(&terminal.title))).unwrap_or(given);
+    Name { kind: NameKind::Text, text: text.to_string() }
+}
+
+fn step(terminal: &Terminal, agent: Agent, program: &str, name: &str) -> Option<Step> {
+    let text = if agent == Agent::Terminal {
+        said(Some(program))
+    } else if let Some(skill) = label(terminal, "speclink.skill") {
+        return Some(Step::Skill { skill: skill.to_string() });
+    } else {
+        said(terminal.status.as_ref()?.msg.as_deref())
+    };
+    text.filter(|text| *text != name).map(|text| Step::Text { text: text.to_string() })
+}
+
+fn label<'a>(terminal: &'a Terminal, key: &str) -> Option<&'a str> {
+    said(terminal.labels.get(key).map(String::as_str))
+}
+
+/// 去掉頭尾空白；只有空白時算沒有值。
+fn said(text: Option<&str>) -> Option<&str> {
+    text.map(str::trim).filter(|text| !text.is_empty())
 }
 
 #[cfg(test)]

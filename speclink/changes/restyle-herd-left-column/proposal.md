@@ -42,7 +42,8 @@ Speclink Herd 左欄的每一列現在把 hc 編號放在最前面，變更名�
     - apps/herd/core/src/rows.rs
     - apps/herd/core/src/rows/tests.rs
     - apps/herd/core/src/projects.rs
-    - apps/herd/core/src/projects/tests.rs
+    - apps/herd/core/src/link.rs
+    - apps/herd/core/src/link/tests.rs
     - apps/herd/core/src/lib.rs
     - apps/herd/core/src/tests.rs
     - apps/herd/src/herdState.ts
@@ -53,6 +54,8 @@ Speclink Herd 左欄的每一列現在把 hc 編號放在最前面，變更名�
     - apps/herd/src/__tests__/openApp.tsx
     - apps/herd/src/__tests__/projectColumn.test.tsx
     - apps/herd/src/__tests__/terminalCard.test.tsx
+    - apps/herd/src/__tests__/terminalView.test.tsx
+    - apps/herd/src/__tests__/fakeTerminals.ts
     - packages/ui/src/components/NavItem.tsx
     - packages/ui/src/components/ui/status-pill.tsx
     - packages/ui/src/index.ts

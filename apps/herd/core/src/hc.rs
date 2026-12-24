@@ -10,6 +10,9 @@ use serde::Deserialize;
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Terminal {
     pub address: String,
+    /// 開啟時取的名字。
+    #[serde(default)]
+    pub name: Option<String>,
     #[serde(default)]
     pub cwd: String,
     #[serde(default)]

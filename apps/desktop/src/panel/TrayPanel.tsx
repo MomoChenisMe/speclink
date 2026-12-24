@@ -34,6 +34,7 @@ import {
   VERIFY_LABEL_KEY,
   VERIFY_TONE,
   cn,
+  projectInitial,
   SectionHeader,
   useI18n,
   type ChangeItem,
@@ -67,7 +68,6 @@ import {
   PROJECT_TILE_ACTIVE,
   PROJECT_TILE_IDLE,
   RAIL_SQUARE,
-  projectInitial,
 } from "../components/projectTile";
 import { OVERFLOW_LIMIT, tabStatusLabel, type TraySnapshot, type TrayTabSnapshot } from "../tray";
 import type { Platform } from "../platform";

@@ -83,29 +83,110 @@ fn agents_are_recognized_by_what_they_report_then_by_the_program() {
     }
 }
 
+/// 一個正在執行 `program` 的 agent；`extra` 蓋過預設欄位。
+fn agent(program: &str, extra: Value) -> Terminal {
+    let mut base = json!({
+        "foreground": { "name": program, "argv": [program], "cwd": "/work/acme-web" },
+        "status": { "state": "working", "app": "my-bot" },
+    });
+    base.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    terminal(base)
+}
+
 #[test]
-fn doing_takes_the_first_source_that_says_something() {
-    let text = |text: &str| Doing::Text { text: text.to_string() };
-    let speclink = |skill: &str, name: &str| Doing::Speclink { skill: skill.to_string(), name: name.to_string() };
-    let status = json!({ "state": "working", "title": "修正登入頁的錯字", "msg": "讀檔案" });
+fn a_name_comes_from_the_first_source_that_has_one() {
+    let speclink = |text: &str| Name { kind: NameKind::Speclink, text: text.to_string() };
+    let text = |text: &str| Name { kind: NameKind::Text, text: text.to_string() };
+    let titled = |title: &str| json!({ "state": "working", "title": title });
     let cases = [
         (
-            json!({ "labels": { "speclink.skill": "speclink-apply", "speclink.change": "bulk-export" }, "status": status, "title": "zsh" }),
-            speclink("speclink-apply", "bulk-export"),
+            agent("claude", json!({
+                "labels": { "speclink.change": "bulk-export", "speclink.discussion": "export-plan" },
+                "status": titled("匯出改到背景"),
+            })),
+            speclink("bulk-export"),
         ),
         (
-            json!({ "labels": { "speclink.skill": "speclink-discuss", "speclink.discussion": "export-format" }, "status": status }),
-            speclink("speclink-discuss", "export-format"),
+            agent("claude", json!({ "labels": { "speclink.discussion": "export-plan" }, "status": titled("匯出改到背景") })),
+            speclink("export-plan"),
         ),
-        // 只有做法、沒有名稱（或名稱被清空）時，不算 Speclink 的標籤。
-        (json!({ "labels": { "speclink.skill": "speclink-apply", "speclink.change": "" }, "status": status }), text("修正登入頁的錯字")),
-        (json!({ "labels": { "speclink.change": "bulk-export" }, "status": status }), text("修正登入頁的錯字")),
-        (json!({ "status": { "state": "working", "title": " ", "msg": "讀檔案" }, "title": "dev" }), text("讀檔案")),
-        (json!({ "status": { "state": "working" }, "title": "dev server" }), text("dev server")),
-        (json!({}), text("zsh")),
+        // 標籤被清空時不算有值。
+        (
+            agent("claude", json!({
+                "labels": { "speclink.change": "", "speclink.discussion": " " },
+                "status": titled("匯出改到背景"),
+            })),
+            text("匯出改到背景"),
+        ),
+        // agent 回報的標題先於終端機的標題，再來才是 hc 的名字。
+        (
+            agent("claude", json!({ "status": titled("修正登入頁的錯字"), "title": "acme-web", "name": "login" })),
+            text("修正登入頁的錯字"),
+        ),
+        (agent("claude", json!({ "status": titled(" "), "title": " 修正登入頁的錯字 ", "name": "login" })), text("修正登入頁的錯字")),
+        (agent("claude", json!({ "name": "login" })), text("login")),
+        (agent("codex", json!({ "name": null })), text("codex")),
+        // 一般終端機不看標題與標籤。
+        (terminal(json!({ "title": "acme-web — zsh", "name": "dev-server" })), text("dev-server")),
+        (terminal(json!({ "title": "acme-web — zsh" })), text("zsh")),
+        (
+            terminal(json!({
+                "title": "acme-web — zsh",
+                "name": "dev-server",
+                "labels": { "speclink.change": "bulk-export", "speclink.skill": "speclink-apply" },
+            })),
+            text("dev-server"),
+        ),
+        (terminal(json!({ "name": " ", "labels": { "speclink.change": "bulk-export" } })), text("zsh")),
     ];
-    for (extra, doing) in cases {
-        assert_eq!(row(&terminal(extra.clone())).doing, doing, "{extra}");
+    for (terminal, name) in cases {
+        assert_eq!(row(&terminal).name, name, "{terminal:?}");
+    }
+}
+
+#[test]
+fn a_step_comes_from_the_skill_then_from_what_the_agent_says() {
+    let skill = |skill: &str| Some(Step::Skill { skill: skill.to_string() });
+    let text = |text: &str| Some(Step::Text { text: text.to_string() });
+    let says = |msg: &str| json!({ "state": "working", "title": "修正登入頁的錯字", "msg": msg });
+    let cases = [
+        (
+            agent("claude", json!({
+                "labels": { "speclink.skill": "speclink-apply", "speclink.change": "bulk-export" },
+                "status": says("測試都通過了"),
+            })),
+            skill("speclink-apply"),
+        ),
+        // 有做法但沒有變更名稱：做法照樣採用。
+        (
+            agent("claude", json!({ "labels": { "speclink.skill": "speclink-discuss" }, "status": says("測試都通過了") })),
+            skill("speclink-discuss"),
+        ),
+        (agent("claude", json!({ "labels": { "speclink.skill": "" }, "status": says("測試都通過了") })), text("測試都通過了")),
+        (
+            agent("claude", json!({ "labels": { "speclink.change": "bulk-export" }, "status": says("修正登入頁的錯字") })),
+            text("修正登入頁的錯字"),
+        ),
+        // 訊息和名稱相同，或只有空白：沒有步驟，由前端寫 agent 的種類。
+        (agent("claude", json!({ "status": says("修正登入頁的錯字") })), None),
+        (agent("claude", json!({ "status": says(" 修正登入頁的錯字\n") })), None),
+        (agent("claude", json!({ "status": says("  \n") })), None),
+        (agent("claude", json!({})), None),
+        // 一般終端機寫目前執行的程式；和名稱相同時不重複。
+        (terminal(json!({ "name": "dev-server" })), text("zsh")),
+        (terminal(json!({ "name": "zsh" })), None),
+        (terminal(json!({})), None),
+        (terminal(json!({ "foreground": null, "name": "dev-server" })), None),
+        (
+            terminal(json!({
+                "name": "dev-server",
+                "labels": { "speclink.change": "bulk-export", "speclink.skill": "speclink-apply" },
+            })),
+            text("zsh"),
+        ),
+    ];
+    for (terminal, step) in cases {
+        assert_eq!(row(&terminal).step, step, "{terminal:?}");
     }
 }
 
@@ -127,7 +208,8 @@ fn a_row_serializes_to_the_shape_the_window_expects() {
             "state": "blocked",
             "waiting": "permission",
             "seen": false,
-            "doing": { "kind": "speclink", "skill": "speclink-apply", "name": "bulk-export" },
+            "name": { "kind": "speclink", "text": "bulk-export" },
+            "step": { "kind": "skill", "skill": "speclink-apply" },
             "folder": "/work/acme-web-worktrees/bulk-export",
             "created": 1798005622324u64,
         })
@@ -142,7 +224,8 @@ fn a_row_serializes_to_the_shape_the_window_expects() {
             "state": null,
             "waiting": null,
             "seen": false,
-            "doing": { "kind": "text", "text": "zsh" },
+            "name": { "kind": "text", "text": "zsh" },
+            "step": null,
             "folder": "/work/acme-web",
             "created": 1,
         })

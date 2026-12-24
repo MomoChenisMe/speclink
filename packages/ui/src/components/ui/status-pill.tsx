@@ -20,17 +20,17 @@ export interface StatusPillLabel {
   tone: StatusPillTone;
 }
 
-/* tone → token class：12% 淡底＋本色字。色值只在 theme.css，這裡只對照 token。 */
-const TONE_CLASS: Record<StatusPillTone, string> = {
-  neutral: "bg-muted text-muted-foreground",
-  primary: "bg-primary/12 text-primary",
-  progress: "bg-status-progress/12 text-status-progress",
-  success: "bg-status-success/12 text-status-success",
-  warning: "bg-status-warning/12 text-status-warning",
-  destructive: "bg-destructive/12 text-destructive",
-  stamp: "bg-stamp/12 text-stamp",
-  improve: "bg-improve/12 text-improve",
-  manual: "bg-status-manual/12 text-status-manual",
+/* tone → token class：狀態籤是 12% 淡底＋本色字，圓點是本色。色值只在 theme.css，這裡只對照 token。 */
+const TONE_CLASS: Record<StatusPillTone, { tint: string; text: string; dot: string }> = {
+  neutral: { tint: "bg-muted", text: "text-muted-foreground", dot: "bg-muted-foreground" },
+  primary: { tint: "bg-primary/12", text: "text-primary", dot: "bg-primary" },
+  progress: { tint: "bg-status-progress/12", text: "text-status-progress", dot: "bg-status-progress" },
+  success: { tint: "bg-status-success/12", text: "text-status-success", dot: "bg-status-success" },
+  warning: { tint: "bg-status-warning/12", text: "text-status-warning", dot: "bg-status-warning" },
+  destructive: { tint: "bg-destructive/12", text: "text-destructive", dot: "bg-destructive" },
+  stamp: { tint: "bg-stamp/12", text: "text-stamp", dot: "bg-stamp" },
+  improve: { tint: "bg-improve/12", text: "text-improve", dot: "bg-improve" },
+  manual: { tint: "bg-status-manual/12", text: "text-status-manual", dot: "bg-status-manual" },
 };
 
 export interface StatusPillProps extends React.HTMLAttributes<HTMLSpanElement> {
@@ -47,7 +47,8 @@ export const StatusPill = React.forwardRef<HTMLSpanElement, StatusPillProps>(
       ref={ref}
       className={cn(
         "inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-medium whitespace-nowrap",
-        TONE_CLASS[tone],
+        TONE_CLASS[tone].tint,
+        TONE_CLASS[tone].text,
         className,
       )}
       {...props}
@@ -58,3 +59,13 @@ export const StatusPill = React.forwardRef<HTMLSpanElement, StatusPillProps>(
   ),
 );
 StatusPill.displayName = "StatusPill";
+
+/** 狀態圓點：只給眼睛看，旁邊要有 `StatusText`，狀態不能只靠顏色表示。 */
+export function StatusDot({ tone }: { tone: StatusPillTone }) {
+  return <span aria-hidden="true" className={cn("h-2 w-2 shrink-0 rounded-full", TONE_CLASS[tone].dot)} />;
+}
+
+/** 狀態文字：沒有底色，字級跟著所在的那一行；不截短。 */
+export function StatusText({ tone, children }: { tone: StatusPillTone; children: React.ReactNode }) {
+  return <span className={cn("shrink-0 whitespace-nowrap", TONE_CLASS[tone].text)}>{children}</span>;
+}

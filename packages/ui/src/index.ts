@@ -44,7 +44,7 @@ export {
   CardFooter,
 } from "./components/ui/card";
 export { Badge, badgeVariants, type BadgeProps } from "./components/ui/badge";
-export { StatusPill, type StatusPillLabel, type StatusPillTone } from "./components/ui/status-pill";
+export { StatusDot, StatusPill, StatusText, type StatusPillLabel, type StatusPillTone } from "./components/ui/status-pill";
 export { Callout, type CalloutProps, type CalloutTone } from "./components/ui/callout";
 export {
   Table,
@@ -299,6 +299,7 @@ export { SectionHeader, type SectionHeaderProps } from "./components/SectionHead
 export { CommandChip } from "./components/DocParts";
 export { BrandMark, Wordmark } from "./components/Brand";
 export { NavItem, type NavItemProps } from "./components/NavItem";
+export { ProjectTile, projectInitial } from "./components/ProjectTile";
 export { ListRow, type ListRowProps } from "./components/ListRow";
 export { ListCard, type ListCardProps } from "./components/ListCard";
 export {

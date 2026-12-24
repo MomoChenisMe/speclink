@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CircleStop, FolderOpen, X } from "lucide-react";
-import { Button, Callout, Card, useI18n } from "@speclink/ui";
+import { Button, Callout, Card, CopyButton, StatusDot, StatusText, useI18n } from "@speclink/ui";
 
 import { AgentIcon } from "../agentIcons";
 import { herd, type Connection, type Row } from "../herdState";
@@ -8,7 +8,7 @@ import { useShowError } from "../showError";
 import { StartButton } from "./ConnectionNotice";
 import { openFolderLabel } from "./ProjectColumn";
 import { TerminalView } from "./TerminalView";
-import { skillText } from "./TerminalRow";
+import { RowName, stateLabel, stepText } from "./TerminalRow";
 
 /** 看多久算看過。 */
 const SEEN_AFTER_MS = 1000;
@@ -62,28 +62,25 @@ export function TerminalCard({ row, kept, connection, focused, picks, onEnded }:
   };
 
   const openFolder = openFolderLabel(t);
+  const state = row && stateLabel(row);
   return (
     <Card size="nested" hidden={!row} className="m-2 flex min-h-0 flex-1 flex-col overflow-hidden">
       {row && (
         <div
           data-tauri-drag-region="deep"
-          className="flex h-10 shrink-0 select-none items-center gap-2 border-b border-border pl-3 pr-1.5"
+          className="flex h-10 shrink-0 select-none items-center gap-2 border-b border-border px-3"
         >
           <AgentIcon agent={row.agent} />
-          <span className="shrink-0 font-medium">{row.address}</span>
-          {row.doing.kind === "speclink" ? (
-            <>
-              <span className="shrink-0">{skillText(row.doing.skill, t)}</span>
-              <span title={row.doing.name} className="truncate font-mono text-xs">
-                {row.doing.name}
-              </span>
-            </>
-          ) : (
-            <span title={row.doing.text} className="truncate">
-              {row.doing.text}
-            </span>
-          )}
-          <span title={row.folder} className="ml-auto max-w-[40%] shrink-0 truncate text-xs text-muted-foreground">
+          <span title={row.name.text} className="truncate font-semibold">
+            <RowName name={row.name} />
+          </span>
+          <span className="shrink-0 text-xs text-muted-foreground">{row.address}</span>
+          <CopyButton value={row.address} label={t("terminal.copyAddress")} />
+          {/* 只用剩下的寬度：訊息再長，名稱也不會跟著被截短。放不下時資料夾先縮。 */}
+          <span title={stepText(row, t)} className="grow basis-24 truncate">
+            {stepText(row, t)}
+          </span>
+          <span title={row.folder} className="max-w-[40%] shrink-3 truncate text-xs text-muted-foreground">
             {row.folder}
           </span>
           <Button
@@ -106,6 +103,12 @@ export function TerminalCard({ row, kept, connection, focused, picks, onEnded }:
           >
             <FolderOpen aria-hidden="true" className="h-4 w-4" />
           </Button>
+          {state && (
+            <span className="flex shrink-0 items-center gap-1.5 text-xs">
+              <StatusDot tone={state.tone} />
+              <StatusText tone={state.tone}>{t(state.key)}</StatusText>
+            </span>
+          )}
         </div>
       )}
       <div className="relative min-h-0 flex-1">

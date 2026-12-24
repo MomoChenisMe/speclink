@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 
-import { StatusPill, type StatusPillTone } from "../components/ui/status-pill";
+import { StatusDot, StatusPill, StatusText, type StatusPillTone } from "../components/ui/status-pill";
 import { REVIEW_PILL_TONE } from "../components/reviewStyle";
 import { VERIFY_PILL_TONE } from "../components/verifyStyle";
 
@@ -61,6 +61,28 @@ describe("StatusPill", () => {
     const pill = screen.getByText("已刪除");
     expect(pill.className).toContain("line-through");
     expect(pill.className).toContain("rounded-full");
+  });
+});
+
+// restyle-herd-left-column design D3：Speclink Herd 的狀態寫成圓點加文字，色調和狀態籤同一份。
+describe("StatusDot 與 StatusText", () => {
+  it.each(TONE_CLASSES)("tone %s 的圓點和文字與狀態籤的字色相同", (tone, [, text]) => {
+    const { container } = render(
+      <>
+        <StatusDot tone={tone} />
+        <StatusText tone={tone}>工作中</StatusText>
+      </>,
+    );
+    const [dot, label] = [...container.children].map((one) => one.className.split(/\s+/));
+    expect(dot).toEqual(expect.arrayContaining(["h-2", "w-2", "shrink-0", "rounded-full", text.replace(/^text-/, "bg-")]));
+    expect(label).toContain(text);
+    expect(label.filter((name) => name.startsWith("bg-"))).toEqual([]);
+  });
+
+  it("圓點不念出來，狀態只由文字說一次", () => {
+    const { container } = render(<StatusDot tone="progress" />);
+    expect(container.firstElementChild!.getAttribute("aria-hidden")).toBe("true");
+    expect(container.textContent).toBe("");
   });
 });
 

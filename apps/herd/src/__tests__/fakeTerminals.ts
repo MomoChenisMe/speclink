@@ -103,6 +103,8 @@ const typed = (calls: { bytes?: unknown }[]) =>
 
 export const listed = (rows: Row[] = [row()]) => herdState({ projects: [project("acme-web", rows)] });
 export const main = () => within(screen.getByRole("main"));
+/** 主區目前對螢幕閱讀器宣告的事。 */
+export const announced = () => main().getAllByRole("status").map((one) => one.textContent).join();
 
 type Commands = Record<string, (args: Record<string, unknown>) => unknown>;
 

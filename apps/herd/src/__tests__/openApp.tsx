@@ -29,7 +29,8 @@ export function row(extra: Partial<Row> = {}): Row {
     state: "working",
     waiting: null,
     seen: false,
-    doing: { kind: "text", text: "修正登入頁的錯字" },
+    name: { kind: "text", text: "修正登入頁的錯字" },
+    step: { kind: "text", text: "測試都通過了" },
     folder: "/work/acme-web",
     created: 1,
     ...extra,
@@ -37,7 +38,7 @@ export function row(extra: Partial<Row> = {}): Row {
 }
 
 export function project(name: string, rows: Row[] = [], extra: Partial<Project> = {}): Project {
-  return { path: `/work/${name}`, name, missing: false, rows, ...extra };
+  return { path: `/work/${name}`, name, missing: false, branch: null, rows, ...extra };
 }
 
 export function herdState(extra: Partial<HerdState> = {}): HerdState {

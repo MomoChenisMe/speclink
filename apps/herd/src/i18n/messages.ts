@@ -6,6 +6,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "column.noAgents": "沒有執行中的 agent",
     "column.reading": "讀取中…",
     "column.missing": "找不到資料夾",
+    "column.unpushed": "{n} 個提交還沒推送",
     "column.menu": "{name} 的選單",
     "column.revealInFinder": "在 Finder 打開",
     "column.openFolder": "打開資料夾",
@@ -60,6 +61,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "main.screen": "{address} 的畫面",
 
     "terminal.input": "輸入到 {address}",
+    "terminal.copyAddress": "複製編號",
     "terminal.interrupt": "中斷",
     "terminal.stillWorking": "它還沒停下來，可以再按一次中斷。",
     "terminal.interruptUnknown": "看不出有沒有停下來，請看畫面確認。",

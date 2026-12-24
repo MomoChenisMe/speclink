@@ -2,6 +2,7 @@
 //! 不依賴 Tauri；視窗、選擇器與打開資料夾在 `apps/herd/src-tauri`。
 
 pub mod agents;
+pub mod branches;
 pub mod guide;
 pub mod hc;
 pub mod link;
@@ -15,9 +16,11 @@ pub mod stream;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::thread;
 
 use serde::Serialize;
 
+use branches::Branch;
 use hc::Terminal;
 use link::{Connection, ConnectionState, Interrupted, Target, Timing};
 use projects::{Added, Found, Notice, Project, ProjectList};
@@ -63,7 +66,7 @@ struct Inner {
     /// 和 `data` 分開鎖：改清單要讀寫檔案，讀目前內容的動作不必等它。
     list: Mutex<ProjectList>,
     data: Mutex<Data>,
-    /// 有內容可以給前端了。
+    /// 給前端的內容變了，包含第一次有內容可以給。
     known: Condvar,
     views: Mutex<Views>,
     on_change: Box<dyn Fn(&State) + Send + Sync>,
@@ -85,6 +88,8 @@ struct Data {
     /// 第一次連線還沒有結果時是 `None`。
     connection: Option<Connection>,
     terminals: Vec<Terminal>,
+    /// 各專案的分支，由另一條執行緒讀。
+    branches: HashMap<PathBuf, Option<Branch>>,
     /// 使用者最後一次在選擇器選到的資料夾。
     picked: Option<PathBuf>,
     /// 最後一次送給前端的內容。
@@ -118,6 +123,7 @@ impl Herd {
             notice,
             connection: None,
             terminals: Vec::new(),
+            branches: HashMap::new(),
             picked: None,
             shown: None,
         };
@@ -138,7 +144,35 @@ impl Herd {
             });
             follower.tell_sizes();
         });
+        let reader = herd.clone();
+        thread::spawn(move || {
+            if branches::can_read() {
+                reader.follow_branches();
+            }
+        });
         herd
+    }
+
+    /// 定時讀各專案的分支，清單改變時立刻讀。不放進 `update`：它在每個 hc 事件之後都會跑，
+    /// 不能每次都啟動 git，也不能讓卡住的網路磁碟拖住左欄。
+    fn follow_branches(&self) {
+        let mut read = Vec::new();
+        loop {
+            let every = self.0.target.timing.branches;
+            let same_list = |data: &mut Data| data.listed == read;
+            let (data, _) = self.0.known.wait_timeout_while(self.data(), every, same_list).unwrap();
+            let listed = data.listed.clone();
+            drop(data);
+            for project in &listed {
+                let branch = branches::read(project);
+                let mut data = self.data();
+                data.branches.insert(project.clone(), branch);
+                if let Some(state) = data.shown.clone() {
+                    self.show(&mut data, state);
+                }
+            }
+            read = listed;
+        }
     }
 
     /// 目前的內容。剛打開、還不知道連不連得上時，等到有結果才回傳。
@@ -313,7 +347,10 @@ impl Herd {
     }
 
     /// 和上次不同才送出。鎖著送，前端收到的順序才和變化的順序相同。
-    fn show(&self, data: &mut Data, state: State) {
+    fn show(&self, data: &mut Data, mut state: State) {
+        for project in &mut state.projects {
+            project.branch = data.branches.get(&project.path).cloned().flatten();
+        }
         if data.shown.as_ref() != Some(&state) {
             (self.0.on_change)(&state);
             data.shown = Some(state);

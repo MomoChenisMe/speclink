@@ -13,16 +13,26 @@ export type AgentId = "claude" | "codex" | "pi" | "antigravity";
 
 export type Agent = AgentId | "other" | "terminal";
 
-export type Doing = { kind: "speclink"; skill: string; name: string } | { kind: "text"; text: string };
+/** `speclink` 是標籤上的變更或討論。 */
+export type Name = { kind: "speclink" | "text"; text: string };
+
+export type Step = { kind: "skill"; skill: string } | { kind: "text"; text: string };
+
+export interface Branch {
+  name: string;
+  /** 還沒推送的提交數；分支沒有對應的遠端分支時是 null。 */
+  ahead: number | null;
+}
 
 export interface Row {
   address: string;
   agent: Agent;
   program: string;
+  name: Name;
+  step: Step | null;
   state: "blocked" | "working" | "done" | "error" | "idle" | null;
   waiting: "permission" | "question" | "auth" | null;
   seen: boolean;
-  doing: Doing;
   folder: string;
   created: number;
 }
@@ -31,6 +41,7 @@ export interface Project {
   path: string;
   name: string;
   missing: boolean;
+  branch: Branch | null;
   rows: Row[];
 }
 

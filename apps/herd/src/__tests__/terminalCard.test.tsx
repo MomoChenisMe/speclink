@@ -1,37 +1,89 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Connection, Doing, Row } from "../herdState";
-import { fakeTerminals, listed, main, openCard } from "./fakeTerminals";
+import type { Connection, Row } from "../herdState";
+import { announced, fakeTerminals, listed, main, openCard } from "./fakeTerminals";
 import { onMac } from "./onMac";
 import { herdState, openApp, project, row, select } from "./openApp";
 
 const button = (name: string) => main().getByRole<HTMLButtonElement>("button", { name });
-const speclink = (skill: string, name: string): Doing => ({ kind: "speclink", skill, name });
+/** 正在做某個變更的 agent。 */
+const doing = (change: string): Partial<Row> => ({
+  name: { kind: "speclink", text: change },
+  step: { kind: "skill", skill: "speclink-apply" },
+});
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("終端機卡上方顯示身分與在做的變更", () => {
-  it("寫出編號、做法、變更名稱與工作資料夾", async () => {
-    const { app } = await openCard([
-      row({ address: "t18k", agent: "codex", doing: speclink("speclink-apply", "bulk-export") }),
-    ]);
-    expect(main().getByRole("img", { name: "Codex" })).toBeTruthy();
-    for (const text of ["t18k", "實作", "bulk-export", "/work/acme-web"]) expect(main().getByText(text)).toBeTruthy();
-    await app.expectAccessible();
+describe("終端機卡上方和左欄寫同一個名稱", () => {
+  /** 卡片上方，與左欄被選取的那一列。 */
+  const header = () => main().getByRole("button", { name: "中斷" }).parentElement!;
+  const selectedRow = () => document.querySelector<HTMLElement>("[aria-current]")!;
 
-    await app.send(listed([row({ address: "t18k", doing: speclink("speclink-apply", "add-team-invites") })]));
-    expect(main().getByText("add-team-invites")).toBeTruthy();
-    expect(main().queryByText("bulk-export")).toBeNull();
+  it("依序是圖示、名稱、編號、正在做的事，並有狀態圓點與文字，和左欄相同", async () => {
+    const { app } = await openCard([row({ address: "t18k", agent: "codex", ...doing("bulk-export") })]);
+    expect(main().getByRole("img", { name: "Codex" })).toBe(header().firstElementChild);
+    expect(header().textContent).toMatch(/^bulk-export\s*t18k\s*實作\s*\/work\/acme-web\s*中斷\s*工作中$/);
+    for (const text of ["bulk-export", "t18k", "實作", "工作中"]) {
+      expect(within(header()).getByText(text)).toBeTruthy();
+      expect(within(selectedRow()).getByText(text)).toBeTruthy();
+    }
+    expect(header().querySelector(".rounded-full")!.classList).toContain("bg-status-progress");
+    expect(selectedRow().querySelector(".rounded-full")!.classList).toContain("bg-status-progress");
+    expect(within(header()).getByText("bulk-export").closest("[title]")!.classList).toContain("font-semibold");
+    await app.expectAccessible();
+  });
+
+  it("狀態改變時換成新的圓點與文字；換了變更時換成新的名稱，不重新打開終端機", async () => {
+    const { app } = await openCard([row({ address: "t18k", ...doing("bulk-export") })]);
+    const asking: Partial<Row> = { state: "blocked", waiting: "question" };
+    await app.send(listed([row({ address: "t18k", ...doing("bulk-export"), ...asking })]));
+    expect(within(header()).getByText("在問你問題").classList).toContain("text-status-warning");
+    expect(header().querySelector(".rounded-full")!.classList).toContain("bg-status-warning");
+    expect(within(header()).queryByText("工作中")).toBeNull();
+
+    await app.send(listed([row({ address: "t18k", ...doing("add-team-invites"), ...asking })]));
+    expect(within(header()).getByText("add-team-invites")).toBeTruthy();
+    expect(within(header()).queryByText("bulk-export")).toBeNull();
     expect(app.calls("terminal_open")).toHaveLength(1);
   });
 
-  it("沒有標籤時只寫正在做的事", async () => {
-    await openCard();
-    expect(main().getByText("修正登入頁的錯字")).toBeTruthy();
-    expect(main().queryByText("實作")).toBeNull();
+  it("名稱、正在做的事與資料夾可以截短，滑鼠停在上面有全文；編號與狀態文字不會截短", async () => {
+    const [name, message, folder] = ["把匯出改成背景執行".repeat(9), "正在讀程式".repeat(20), `/work/${"很深/".repeat(30)}`];
+    await openCard([row({ name: { kind: "text", text: name }, step: { kind: "text", text: message }, folder })]);
+    for (const text of [name, message, folder]) {
+      const shown = within(header()).getByText(text);
+      expect(shown.classList).toContain("truncate");
+      expect(shown.title).toBe(text);
+    }
+    for (const text of ["t17p", "工作中"]) {
+      expect(within(header()).getByText(text).classList).toContain("shrink-0");
+      expect(within(header()).getByText(text).classList).not.toContain("truncate");
+    }
+  });
+
+  it("一般的終端機：沒有狀態圓點與文字", async () => {
+    const shell: Partial<Row> = { agent: "terminal", state: null, name: { kind: "text", text: "dev-server" } };
+    await openCard([row({ ...shell, step: { kind: "text", text: "zsh" } })]);
+    expect(header().textContent).toMatch(/^dev-server\s*t17p\s*zsh\s*\/work\/acme-web\s*中斷\s*$/);
+    expect(header().querySelector(".rounded-full")).toBeNull();
+  });
+});
+
+describe("複製編號", () => {
+  it("按編號旁的按鈕：剪貼簿是編號，按鈕短暫顯示已複製", async () => {
+    const user = userEvent.setup();
+    const { app } = await openCard([row({ address: "t18k" })]);
+    const copy = button("複製編號");
+    expect(main().getByText("t18k").nextElementSibling).toBe(copy);
+    expect(copy.hasAttribute("data-copied")).toBe(false);
+    await user.click(copy);
+    expect(await navigator.clipboard.readText()).toBe("t18k");
+    expect(copy.hasAttribute("data-copied")).toBe(true);
+    expect(announced()).toContain("已複製");
+    await app.expectAccessible();
   });
 });
 
@@ -146,7 +198,7 @@ describe("主區顯示選到的 agent 畫面", () => {
     await terminals.print("t17p", "最後的畫面");
     await terminals.emit("t17p", { kind: "end", reason: "lost" });
     await app.send(offline("notRunning"));
-    expect(main().getByRole("status").textContent).toContain("正在重新連線");
+    expect(announced()).toContain("正在重新連線");
     expect(terminals.text("t17p")).toBe("最後的畫面");
     expect(main().getByText("修正登入頁的錯字")).toBeTruthy();
     expect(button("中斷").disabled).toBe(true);

@@ -5,6 +5,8 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 use super::*;
+use crate::branches::tests::{commit, git, pushed};
+use crate::branches::Branch;
 use crate::link::fake_core::FakeCore;
 use crate::link::Timing;
 use crate::projects::AddOutcome;
@@ -32,16 +34,30 @@ impl Setup {
             std::thread::sleep(Duration::from_millis(5));
         }
     }
+
+    /// 送給前端的下一份內容裡，各專案還沒推送的數量；不顯示分支時是 `None`。
+    fn next_ahead(&self) -> Vec<Option<Option<u32>>> {
+        ahead(&self.changes.recv_timeout(WAIT).expect("分支一直沒有更新"))
+    }
+}
+
+fn ahead(state: &State) -> Vec<Option<Option<u32>>> {
+    state.projects.iter().map(|project| project.branch.as_ref().map(|branch| branch.ahead)).collect()
 }
 
 /// 開一個連到假核心的 app；`prepare` 在打開之前擺好專案與終端機。
 fn open(core: FakeCore, prepare: impl FnOnce(&FakeCore, &Path)) -> Setup {
+    open_reading_branches_every(Timing::default().branches, core, prepare)
+}
+
+fn open_reading_branches_every(branches: Duration, core: FakeCore, prepare: impl FnOnce(&FakeCore, &Path)) -> Setup {
     let root = core.dir().canonicalize().unwrap();
     prepare(&core, &root);
     let timing = Timing {
         retry: Duration::from_millis(50),
         merge: Duration::from_millis(20),
         refresh: Duration::from_millis(50),
+        branches,
         ..Timing::default()
     };
     let config = Config {
@@ -69,7 +85,7 @@ fn listed(root: &Path, projects: &[&Path]) {
 }
 
 fn terminal(address: &str, folder: &Path) -> serde_json::Value {
-    json!({ "address": address, "cwd": folder, "created_ms": 1, "title": "dev" })
+    json!({ "address": address, "cwd": folder, "created_ms": 1, "name": "dev" })
 }
 
 #[test]
@@ -88,9 +104,11 @@ fn the_state_has_the_shape_the_window_expects() {
                 "path": setup.root.join("acme-web"),
                 "name": "acme-web",
                 "missing": false,
+                "branch": null,
                 "rows": [{
                     "address": "t1", "agent": "terminal", "program": "", "state": null, "waiting": null, "seen": false,
-                    "doing": { "kind": "text", "text": "dev" }, "folder": setup.root.join("acme-web"), "created": 1,
+                    "name": { "kind": "text", "text": "dev" }, "step": null,
+                    "folder": setup.root.join("acme-web"), "created": 1,
                 }],
             }],
             "found": [{ "path": setup.root.join("acme-api"), "name": "acme-api", "terminals": 2 }],
@@ -98,6 +116,54 @@ fn the_state_has_the_shape_the_window_expects() {
             "reading": false,
         })
     );
+}
+
+#[test]
+fn a_project_says_its_branch_and_what_is_not_pushed() {
+    let setup = open(FakeCore::start(), |_, root| {
+        let web = pushed(root, "acme-web");
+        commit(&web);
+        commit(&web);
+        listed(root, &[&web]);
+    });
+    while setup.next_ahead() != [Some(Some(2))] {}
+    let branch = setup.state().projects[0].branch.clone();
+    assert_eq!(serde_json::to_value(branch).unwrap(), json!({ "name": "main", "ahead": 2 }));
+
+    // 終端機有變化時重算左欄，分支不會先消失再出現。
+    setup.core.set_terminals(json!([terminal("t1", &setup.root.join("acme-web"))]));
+    let state = setup.changes.recv_timeout(WAIT).unwrap();
+    assert_eq!((state.projects[0].rows.len(), ahead(&state)), (1, vec![Some(Some(2))]));
+}
+
+#[test]
+fn branches_are_sent_again_only_when_they_change() {
+    let setup = open_reading_branches_every(Duration::from_millis(20), FakeCore::start(), |_, root| {
+        listed(root, &[&pushed(root, "acme-web"), &pushed(root, "acme-api")]);
+    });
+    while setup.next_ahead() != [Some(Some(0)), Some(Some(0))] {}
+    let api = setup.root.join("acme-api");
+    commit(&api);
+    assert_eq!(setup.next_ahead(), [Some(Some(0)), Some(Some(1))], "中間沒有重送相同的內容");
+    git(&api, &["push", "--quiet"]);
+    assert_eq!(setup.next_ahead(), [Some(Some(0)), Some(Some(0))]);
+    git(&api, &["checkout", "--quiet", "-b", "bulk-export"]);
+    // 名稱與數量分兩次讀，剛好在中間換分支時，要到下一輪才兩個都對。
+    let switched = Some(Branch { name: "bulk-export".to_string(), ahead: None });
+    while setup.changes.recv_timeout(WAIT).unwrap().projects[1].branch != switched {}
+}
+
+/// 定時重讀要等 10 秒，比測試願意等的久。
+#[test]
+fn a_new_project_says_its_branch_right_away() {
+    let setup = open(FakeCore::start(), |_, root| {
+        pushed(root, "acme-web");
+    });
+    setup.state();
+    let web = setup.root.join("acme-web");
+    setup.herd.picked(Some(&web));
+    setup.herd.add_project(&web).unwrap();
+    while setup.next_ahead() != [Some(Some(0))] {}
 }
 
 #[test]

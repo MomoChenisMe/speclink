@@ -62,30 +62,71 @@ describe("左欄依專案列出 agent 與終端機", () => {
 });
 
 describe("每一列顯示編號、狀態與正在做的事", () => {
-  const cases: [Partial<Row>, string | null, string][] = [
-    [{ state: "blocked", waiting: "permission" }, "在等你允許", "text-status-warning"],
-    [{ state: "blocked", waiting: "question" }, "在問你問題", "text-status-warning"],
-    [{ state: "blocked", waiting: "auth" }, "在等你登入", "text-status-warning"],
-    [{ state: "blocked" }, "在等你回答", "text-status-warning"],
-    [{ state: "working" }, "工作中", "text-status-progress"],
-    [{ state: "done", seen: false }, "做完了", "text-status-success"],
-    [{ state: "done", seen: true }, "做完了", "text-muted-foreground"],
-    [{ state: "error" }, "出錯了", "text-destructive"],
-    [{ state: "idle" }, "閒著", "text-muted-foreground"],
-    [{ state: null }, null, ""],
-  ];
-  it.each(cases)("%j 寫成 %s", async (extra, text, color) => {
-    openApp(herdState({ projects: [project("acme-web", [row(extra)])] }));
+  /** 只有一列的左欄：那一列，和它的圓點。 */
+  const only = async (extra: Partial<Row> = {}) => {
+    const app = openApp(herdState({ projects: [project("acme-web", [row(extra)])] }));
     const [item] = rowsIn(await group("acme-web"));
-    expect(within(item).getByText("t17p")).toBeTruthy();
-    if (text) expect(within(item).getByText(text).className).toContain(color);
-    else expect(item.textContent).toMatch(/^t17p\s+修正登入頁的錯字$/);
+    return { app, item, dot: item.querySelector(".rounded-full") };
+  };
+
+  const cases: [Partial<Row>, string, string][] = [
+    [{ state: "blocked", waiting: "permission" }, "在等你允許", "status-warning"],
+    [{ state: "blocked", waiting: "question" }, "在問你問題", "status-warning"],
+    [{ state: "blocked", waiting: "auth" }, "在等你登入", "status-warning"],
+    [{ state: "blocked" }, "在等你回答", "status-warning"],
+    [{ state: "working" }, "工作中", "status-progress"],
+    [{ state: "done", seen: false }, "做完了", "status-success"],
+    [{ state: "done", seen: true }, "做完了", "muted-foreground"],
+    [{ state: "error" }, "出錯了", "destructive"],
+    [{ state: "idle" }, "閒著", "muted-foreground"],
+  ];
+  it.each(cases)("%j 寫成 %s，圓點和文字同色", async (extra, text, color) => {
+    const { item, dot } = await only(extra);
+    expect(within(item).getByText(text).classList).toContain(`text-${color}`);
+    expect(dot!.classList).toContain(`bg-${color}`);
+    // 圓點在第一行，接在編號後面；狀態文字在第二行，接在正在做的事後面。
+    expect(within(item).getByText("t17p").nextElementSibling).toBe(dot);
+    expect(within(item).getByText("測試都通過了").nextElementSibling!.textContent).toBe(text);
   });
 
-  it("一般的終端機：用終端機的圖示，寫出目前執行的程式", async () => {
-    const shell = row({ agent: "terminal", program: "zsh", state: null, doing: { kind: "text", text: "zsh" } });
-    openApp(herdState({ projects: [project("acme-web", [shell])] }));
-    expect(within(await group("acme-web")).getByRole("button", { name: "終端機 t17p zsh" })).toBeTruthy();
+  it("沒有回報狀態：沒有狀態文字與圓點", async () => {
+    const { item, dot } = await only({ state: null });
+    expect(dot).toBeNull();
+    expect(item.textContent).toMatch(/^修正登入頁的錯字\s+t17p\s+測試都通過了\s*$/);
+  });
+
+  it("念出來的順序是圖示、名稱、編號、正在做的事、狀態", async () => {
+    const { app, item } = await only({
+      name: { kind: "speclink", text: "bulk-export" },
+      step: { kind: "skill", skill: "speclink-apply" },
+    });
+    expect(screen.getByRole("button", { name: "Claude Code bulk-export t17p 實作 工作中" })).toBe(item);
+    await app.expectAccessible();
+  });
+
+  it("一般的終端機：用終端機的圖示，寫出取的名字與目前執行的程式", async () => {
+    const { item } = await only({
+      agent: "terminal",
+      program: "zsh",
+      state: null,
+      name: { kind: "text", text: "dev-server" },
+      step: { kind: "text", text: "zsh" },
+    });
+    expect(screen.getByRole("button", { name: "終端機 dev-server t17p zsh" })).toBe(item);
+  });
+
+  it("名稱與訊息都很長：兩者可以截短，編號、圓點與狀態文字不會", async () => {
+    const [long, message] = ["把匯出改成背景執行並補上進度".repeat(4), "正在讀匯出的程式".repeat(8)];
+    const { app, item, dot } = await only({ name: { kind: "text", text: long }, step: { kind: "text", text: message } });
+    const name = within(item).getByText(long);
+    expect(name.classList).toContain("truncate");
+    expect(name.title).toBe(long);
+    expect(within(item).getByText(message).classList).toContain("truncate");
+    for (const whole of [within(item).getByText("t17p").parentElement!, dot!, within(item).getByText("工作中")]) {
+      expect(whole.classList).toContain("shrink-0");
+      expect(whole.classList).not.toContain("truncate");
+    }
+    await app.expectAccessible();
   });
 
   it.each([
@@ -95,9 +136,28 @@ describe("每一列顯示編號、狀態與正在做的事", () => {
     ["antigravity", "Antigravity"],
     ["other", "其他 agent"],
     ["terminal", "終端機"],
-  ] as const)("%s 的圖示念作 %s", async (agent, name) => {
-    openApp(herdState({ projects: [project("acme-web", [row({ agent })])] }));
-    expect(within(await group("acme-web")).getByRole("img", { name })).toBeTruthy();
+  ] as const)("%s 的圖示念作 %s；什麼都沒說時，正在做的事也寫它", async (agent, name) => {
+    const { item } = await only({ agent, step: null, state: "idle" });
+    expect(within(item).getByRole("img", { name })).toBeTruthy();
+    expect(within(item).getByText(name).nextElementSibling!.textContent).toBe("閒著");
+  });
+});
+
+describe("名稱優先取變更或討論", () => {
+  it("變更與討論的名稱用等寬字型；標籤換成別的變更時名稱跟著換，編號不變", async () => {
+    const named = (text: string) => row({ address: "t18k", name: { kind: "speclink", text } });
+    const app = openApp(herdState({ projects: [project("acme-web", [named("bulk-export")])] }));
+    expect(within(await group("acme-web")).getByText("bulk-export").classList).toContain("font-mono");
+    await app.send(herdState({ projects: [project("acme-web", [named("add-team-invites")])] }));
+    const [item] = rowsIn(await group("acme-web"));
+    expect(within(item).getByText("add-team-invites")).toBeTruthy();
+    expect(within(item).getByText("t18k")).toBeTruthy();
+    expect(within(item).queryByText("bulk-export")).toBeNull();
+  });
+
+  it("其他的名稱照一般字型", async () => {
+    openApp(herdState({ projects: [project("acme-web", [row()])] }));
+    expect(within(await group("acme-web")).getByText("修正登入頁的錯字").classList).not.toContain("font-mono");
   });
 });
 
@@ -118,9 +178,49 @@ describe("正在做的事優先取 Speclink 的標籤", () => {
     ["speclink-commit", "提交"],
     ["speclink-manual", "manual"],
   ])("%s 寫成 %s", async (skill, name) => {
-    const doing = { kind: "speclink", skill, name: "bulk-export" } as const;
-    openApp(herdState({ projects: [project("acme-web", [row({ doing })])] }));
-    expect(within(await group("acme-web")).getByText(`${name} · bulk-export`)).toBeTruthy();
+    openApp(herdState({ projects: [project("acme-web", [row({ step: { kind: "skill", skill } })])] }));
+    expect(within(await group("acme-web")).getByText(name)).toBeTruthy();
+  });
+});
+
+describe("專案標題列", () => {
+  /** 標題列的文字，不含底下的列。 */
+  const heading = async (name: string) => (await group(name)).firstElementChild as HTMLElement;
+
+  it("以字母方塊開頭，方塊裡是名稱的第一個字", async () => {
+    const app = openApp(herdState({ projects: [project("acme-web"), project("文件站")] }));
+    for (const [name, initial] of [["acme-web", "A"], ["文件站", "文"]]) {
+      expect((await heading(name)).firstElementChild!.textContent).toBe(initial);
+    }
+    await app.expectAccessible();
+  });
+
+  it("有還沒推送的提交：分支後面接數量，念得出是什麼", async () => {
+    const branch = { name: "main", ahead: 2 };
+    const app = openApp(herdState({ projects: [project("acme-web", [], { branch })] }));
+    const title = await heading("acme-web");
+    expect(title.textContent).toMatch(/acme-web\s*main\s*↑2$/);
+    expect(within(title).getByLabelText("2 個提交還沒推送").textContent).toBe("↑2");
+    await app.expectAccessible();
+
+    await app.send(herdState({ projects: [project("acme-web", [], { branch: { name: "main", ahead: 0 } })] }));
+    expect((await heading("acme-web")).textContent).toMatch(/acme-web\s*main\s*$/);
+  });
+
+  it("沒有對應的遠端分支：只寫分支；名稱很長時截短，滑鼠停在上面有全文", async () => {
+    const name = "feature/把匯出改成背景執行並補上進度".repeat(3);
+    openApp(herdState({ projects: [project("acme-web", [], { branch: { name, ahead: null } })] }));
+    const title = await heading("acme-web");
+    const branch = within(title).getByText(name);
+    expect(branch.classList).toContain("truncate");
+    expect(branch.title).toBe(name);
+    expect(title.textContent).not.toContain("↑");
+  });
+
+  it("不是 git 專案：只有方塊與名稱，沒有錯誤", async () => {
+    openApp(herdState({ projects: [project("docs-site")] }));
+    expect((await heading("docs-site")).textContent).toBe("Ddocs-site");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 
