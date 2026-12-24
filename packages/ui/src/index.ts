@@ -30,7 +30,7 @@ export {
   type ThemePreference,
 } from "./theme";
 
-export { detectPlatform, type Platform } from "./platform";
+export { detectPlatform, modKey, type Platform } from "./platform";
 
 // shadcn/ui 設計系統原語（跨桌面/web 共用）
 export { cn } from "./lib/utils";
@@ -345,3 +345,22 @@ export {
 
 // 手冊頁（desktop-manual-page）
 export { ManualPage, type ManualPageProps } from "./components/ManualPage";
+
+// 專案設定：六頁、分類欄與文字編輯器。讀寫由各個 app 以 ProjectSettingsProvider 提供。
+export { ProjectSettingsView, type ProjectSettingsViewProps } from "./project-settings/ProjectSettingsView";
+export { ProjectSettingsColumn } from "./project-settings/ProjectSettingsColumn";
+export {
+  PROJECT_SETTINGS_CATEGORIES,
+  projectSettingsTrail,
+  type ProjectSettingsCategory,
+  type ProjectSettingsSection,
+} from "./project-settings/categories";
+export { CodeEditor, type CodeEditorProps } from "./project-settings/CodeEditor";
+export { BUILTIN_TOOLS, type BuiltinTool } from "./project-settings/builtinTools";
+export type {
+  ProjectSettingsProvider,
+  SchemaEntry,
+  SettingsSnapshot,
+  SubagentModelConfig,
+  WorkflowFields,
+} from "./project-settings/types";

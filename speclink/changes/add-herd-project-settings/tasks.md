@@ -1,8 +1,8 @@
 ## 1. 搬到共用套件
 
-- [ ] 1.1 編輯器與型別：照設計 D1、D2 把 apps/desktop/src/components/CodeEditor.tsx 與測試、apps/desktop/src/builtinTools.ts 與設定的型別移到 packages/ui/src/project-settings，五個編輯器套件的相依從 apps/desktop/package.json 移到 packages/ui/package.json，Desktop 改用新的位置。驗證：`npm test -w packages/ui` 與 `npm test -w apps/desktop` 通過，`npm ls @codemirror/state` 只有一個版本 <!-- speclink-task:tsk_01MAMD9Y9RXTANBHY7J6TA6KTB -->
-- [ ] 1.2 六頁與狀態：把 apps/desktop/src/views/ProjectSettingsView.tsx 與 apps/desktop/src/views/project-settings 的檔案連同測試移到 packages/ui/src/project-settings，內容只改引用；六頁的清單移到 packages/ui/src/project-settings/categories.ts，apps/desktop/src/components/ProjectSettingsColumn.tsx 改用它。驗證：搬過去的測試在 `npm test -w packages/ui` 全部通過，`npm test -w apps/desktop` 通過 <!-- speclink-task:tsk_01MAMD9Y9RWG3WNMRHWGME642N -->
-- [ ] 1.3 字典與建置：照設計 D3 把設定頁用到的鍵移到 packages/ui/src/i18n.tsx。驗證：`npm test -w packages/ui`、`npm test -w apps/desktop` 通過，`npm run build -w apps/desktop` 與 `npm run build -w apps/server-web` 成功，server-web 的產出不含 `codemirror` <!-- speclink-task:tsk_01MAMD9Y9R18D2TR9KBSC310BN -->
+- [x] 1.1 編輯器與型別：照設計 D1、D2 把 apps/desktop/src/components/CodeEditor.tsx 與測試、apps/desktop/src/builtinTools.ts 與設定的型別移到 packages/ui/src/project-settings，五個編輯器套件的相依從 apps/desktop/package.json 移到 packages/ui/package.json，Desktop 改用新的位置。驗證：`npm test -w packages/ui` 與 `npm test -w apps/desktop` 通過，`npm ls @codemirror/state` 只有一個版本 <!-- speclink-task:tsk_01MAMD9Y9RXTANBHY7J6TA6KTB -->
+- [x] 1.2 六頁與狀態：把 apps/desktop/src/views/ProjectSettingsView.tsx 與 apps/desktop/src/views/project-settings 的檔案連同測試移到 packages/ui/src/project-settings，內容只改引用；六頁的清單移到 packages/ui/src/project-settings/categories.ts，apps/desktop/src/components/ProjectSettingsColumn.tsx 連同測試也移過去。驗證：搬過去的測試在 `npm test -w packages/ui` 全部通過，`npm test -w apps/desktop` 通過 <!-- speclink-task:tsk_01MAMD9Y9RWG3WNMRHWGME642N -->
+- [x] 1.3 字典與建置：照設計 D3 把設定頁用到的鍵移到 packages/ui/src/i18n.tsx。驗證：`npm test -w packages/ui`、`npm test -w apps/desktop` 通過，`npm run build -w apps/desktop` 與 `npm run build -w apps/server-web` 成功，server-web 的產出不含 `codemirror` <!-- speclink-task:tsk_01MAMD9Y9R18D2TR9KBSC310BN -->
 
 ## 2. 讀寫
 

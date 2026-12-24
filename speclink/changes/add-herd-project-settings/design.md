@@ -27,7 +27,7 @@
 
 ### D1：整組搬到 packages/ui 的一個資料夾
 
-六頁、共用的零件、狀態與編輯器搬到 `packages/ui/src/project-settings/`，連同測試。介面與型別放在 `types.ts`，名稱改成 `ProjectSettingsProvider`；Desktop 的 `session.ts` 改成引用它。六頁的清單（名稱、圖示、分組）放在 `categories.ts`，Desktop 的左欄與 Speclink Herd 的清單都用它。
+六頁、共用的零件、狀態與編輯器搬到 `packages/ui/src/project-settings/`，連同測試。介面與型別放在 `types.ts`，名稱改成 `ProjectSettingsProvider`；Desktop 的 `session.ts` 改成引用它。六頁的清單（名稱、圖示、分組）放在 `categories.ts`。畫出這份清單的分類欄 `ProjectSettingsColumn` 也搬過去：Speclink Herd 要的是一模一樣的一欄（同樣 200px、同樣有品質關卡的兩層與讀不懂時的警示點），各寫一份就會重複。底部放提示卡的位置只有 Desktop 用。修飾鍵的文字（`modKey`）跟著移到 `packages/ui/src/platform.ts`。
 
 先原樣搬、只改引用，測試全部通過後再接 Speclink Herd，兩步分開提交。
 
@@ -51,7 +51,7 @@
 
 ### D5：放在主區裡
 
-`ProjectSettingsPage` 左邊 200px 是六頁的清單，右邊是目前那一頁；沿用設定頁既有的分類清單樣式。它是主區的一層，和詳情一樣可以回去。
+`ProjectSettingsPage` 左邊是共用的分類欄（200px），右邊是目前那一頁。它是主區的一層，和詳情一樣可以回去。
 
 離開前的詢問只有一個落點：`App.tsx` 換主區內容的那一個函式。結束 app 時，由視窗關閉以外的「結束」選單觸發；關閉視窗只是隱藏，修改還在，不問。
 
@@ -67,7 +67,7 @@
 
 **`@speclink/ui` 新增的匯出**
 
-- `ProjectSettingsView`、`ProjectSettingsProvider`（型別）、`PROJECT_SETTINGS_CATEGORIES`、`BUILTIN_TOOLS`、`CodeEditor`
+- `ProjectSettingsView`、`ProjectSettingsColumn`、`ProjectSettingsProvider`（型別）、`PROJECT_SETTINGS_CATEGORIES`、`projectSettingsTrail`、`BUILTIN_TOOLS`、`CodeEditor`、`modKey`
 - `ProjectSettingsView` 多一個可省略的 `contextAction`，畫在專案說明的標題右邊；Desktop 不給
 
 **Tauri command**（都帶 `project`）
@@ -83,7 +83,7 @@
 
 **怎麼確認完成**
 
-- `npm test -w packages/ui`：搬過來的三組測試全部通過
+- `npm test -w packages/ui`：搬過來的四組測試全部通過
 - `npm test -w apps/desktop`：其餘測試不變；`npm run build -w apps/desktop` 成功
 - `cargo test -p speclink-herd-core`：每一種讀寫、清單外的專案、設定檔讀不懂、註解與其他內容不變
 - `npm test -w apps/herd`：每條需求的情境，加 jest-axe

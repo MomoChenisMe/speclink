@@ -29,12 +29,12 @@
 - Affected specs: 新增 `herd-project-settings`
 - Affected code:
   - New:
-    - packages/ui/src/project-settings/index.ts
     - packages/ui/src/project-settings/types.ts
     - packages/ui/src/project-settings/builtinTools.ts
     - packages/ui/src/project-settings/categories.ts
     - packages/ui/src/project-settings/CodeEditor.tsx
     - packages/ui/src/project-settings/ProjectSettingsView.tsx
+    - packages/ui/src/project-settings/ProjectSettingsColumn.tsx
     - packages/ui/src/project-settings/ContextPage.tsx
     - packages/ui/src/project-settings/RulesPage.tsx
     - packages/ui/src/project-settings/ReviewRulesPage.tsx
@@ -48,6 +48,8 @@
     - packages/ui/src/__tests__/projectSettingsView.test.tsx
     - packages/ui/src/__tests__/codeEditor.test.tsx
     - packages/ui/src/__tests__/subagentModel.test.ts
+    - packages/ui/src/__tests__/projectSettingsColumn.test.tsx
+    - packages/ui/src/__tests__/helpers/codemirror.ts
     - apps/herd/core/src/project_settings.rs
     - apps/herd/core/src/project_settings/tests.rs
     - apps/herd/src/projectSettings.ts
@@ -56,13 +58,20 @@
   - Modified:
     - packages/ui/package.json
     - packages/ui/src/i18n.tsx
+    - packages/ui/src/index.ts
+    - packages/ui/src/platform.ts
+    - packages/ui/vitest.setup.ts
     - apps/desktop/package.json
     - package-lock.json
     - apps/desktop/src/App.tsx
+    - apps/desktop/src/platform.ts
     - apps/desktop/src/session.ts
+    - apps/desktop/src/store.ts
     - apps/desktop/src/settingsCatalog.ts
     - apps/desktop/src/adapter/workspace.ts
-    - apps/desktop/src/components/ProjectSettingsColumn.tsx
+    - apps/desktop/src/components/WorkspaceChooser.tsx
+    - apps/desktop/src/__tests__/App.test.tsx
+    - apps/desktop/src/__tests__/settingsColumn.test.tsx
     - apps/desktop/src/i18n/messages.ts
     - apps/herd/core/src/lib.rs
     - apps/herd/src-tauri/src/lib.rs
@@ -84,7 +93,9 @@
     - apps/desktop/src/views/project-settings/subagentModel.ts
     - apps/desktop/src/views/project-settings/useProjectSettings.ts
     - apps/desktop/src/components/CodeEditor.tsx
+    - apps/desktop/src/components/ProjectSettingsColumn.tsx
     - apps/desktop/src/builtinTools.ts
     - apps/desktop/src/__tests__/projectSettingsView.test.tsx
     - apps/desktop/src/__tests__/codeEditor.test.tsx
     - apps/desktop/src/__tests__/subagentModel.test.ts
+    - apps/desktop/src/__tests__/helpers/codemirror.ts

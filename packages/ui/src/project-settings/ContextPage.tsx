@@ -2,18 +2,13 @@
 // 專案說明與產出規則」）：唯讀為 markdown 渲染全文（自成一頁，不收合）；編輯為 markdown 模式的
 // CodeEditor，頁標題右側「編輯／預覽」切換＋取消＋儲存 ⌘S，預覽渲染草稿、編輯器維持掛載。
 import { useState } from "react";
-import {
-  Card,
-  Markdown,
-  SettingsPageHeader,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-  useI18n,
-} from "@speclink/ui";
+import { Markdown } from "../components/Markdown";
+import { Card } from "../components/ui/card";
+import { SettingsPageHeader } from "../components/ui/settings";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import { useI18n } from "../i18n";
 
-import { CodeEditor } from "../../components/CodeEditor";
+import { CodeEditor } from "./CodeEditor";
 import { CardEditControls, FieldHelp, PageAlerts, PageNote, useSaveShortcut } from "./parts";
 import type { ProjectSettingsState } from "./useProjectSettings";
 

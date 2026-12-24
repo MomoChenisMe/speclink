@@ -2,20 +2,14 @@
 // 說明、頁標題右側的編輯／取消／儲存與 ⌘S、remote revision 衝突對照卡與頁標題下的檔案鍵註記。
 import { useEffect, useRef } from "react";
 import { AlertTriangle } from "lucide-react";
-import {
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  Kbd,
-  SEMANTIC_SURFACE,
-  SEMANTIC_TONE,
-  cn,
-  useI18n,
-} from "@speclink/ui";
+import { Button } from "../components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
+import { Kbd } from "../components/ui/kbd";
+import { useI18n } from "../i18n";
+import { cn } from "../lib/utils";
+import { SEMANTIC_SURFACE, SEMANTIC_TONE } from "../tone";
 
-import { detectPlatform, modKey } from "../../platform";
+import { detectPlatform, modKey } from "../platform";
 import type { PolicyConflict, ProjectSettingsState } from "./useProjectSettings";
 
 const SAVE_KEY = `${modKey(detectPlatform())}S`;
@@ -102,7 +96,7 @@ export function CardEditControls({
             className="text-sm font-normal text-muted-foreground hover:text-foreground"
             onClick={onCancel}
           >
-            {t("app.cancel")}
+            {t("common.cancel")}
           </Button>
           <Button
             type="button"

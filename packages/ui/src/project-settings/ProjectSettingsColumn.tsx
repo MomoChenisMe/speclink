@@ -4,14 +4,18 @@
 // 分類項帶警示點（上層分類沒有自己的頁，不掛）。底部 notice 槽放技能檔提示卡（提示跨頁常駐，專案
 // 設定頁也在）。
 import type { ReactNode } from "react";
-import { NavItem, SEMANTIC_TONE, SettingsGroupHeader, cn, useI18n } from "@speclink/ui";
+import { NavItem } from "../components/NavItem";
+import { SettingsGroupHeader } from "../components/ui/settings";
+import { useI18n } from "../i18n";
+import { cn } from "../lib/utils";
+import { SEMANTIC_TONE } from "../tone";
 
 import {
   PROJECT_SETTINGS_CATEGORIES,
   QUALITY_PARENT,
   type ProjectSettingsCategory,
   type ProjectSettingsSection,
-} from "../settingsCatalog";
+} from "./categories";
 
 /** 分類項的解析失敗警示點。 */
 function WarningDot() {

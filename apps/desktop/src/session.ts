@@ -4,18 +4,11 @@
 // （skip 或 folder 模式）→ remote_open handshake → createRemoteSession。
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { listen as tauriListen } from "@tauri-apps/api/event";
-import type { ReviewRules, SpeclinkDataSource } from "@speclink/ui";
+import type { ProjectSettingsProvider, SpeclinkDataSource } from "@speclink/ui";
 
 import { createRemoteDataSource } from "./adapter/remoteDataSource";
 import { createTauriDataSource } from "./adapter/tauriDataSource";
-import {
-  createRemoteSettings,
-  createWorkspaceSettings,
-  type SchemaEntry,
-  type SettingsSnapshot,
-  type SubagentModelConfig,
-  type WorkflowFields,
-} from "./adapter/workspace";
+import { createRemoteSettings, createWorkspaceSettings } from "./adapter/workspace";
 
 export type WorkspaceLocator =
   | { kind: "local"; root: string }
@@ -41,37 +34,6 @@ export interface WorkspaceDescriptor {
   name: string;
   /** 待收尾數；null＝尚未取得。 */
   badge: number | null;
-}
-
-/** 設定面（design 決策 3）：現 WorkspaceAdapter 設定面的 root 綁定版——
- * 方法不收 root，root 已綁入 session 閉包。 */
-export interface WorkspaceSettingsProvider {
-  kind: "local" | "remote";
-  /** remote 取自 handshake；local 固定為 true。server 仍是最終防線。 */
-  policyWrite: boolean;
-  readSettings(): Promise<SettingsSnapshot>;
-  writeAppTools(tools: string[]): Promise<void>;
-  /** remote 成功回新 revision；local 維持 void。 */
-  writeWorkflowConfig(fields: WorkflowFields): Promise<number | void>;
-  writeWorkflowContext(context: string): Promise<number | void>;
-  writeWorkflowRules(rules: Array<[string, string[]]>): Promise<number | void>;
-  /** 審查規則整塊代換（只寫 review 鍵）；remote 成功回新 revision、local 維持 void。 */
-  writeWorkflowReview(review: ReviewRules): Promise<number | void>;
-  /** 子代理模型整塊代換（只寫 subagent_model 鍵）；remote 成功回新 revision、local 維持 void。 */
-  writeWorkflowSubagentModel(config: SubagentModelConfig): Promise<number | void>;
-  /** 產出流程清單（desktop-schema-panel D2）：local 三層、remote 僅內嵌內建。 */
-  readSchemas(): Promise<SchemaEntry[]>;
-  /** 切換專案 schema；remote 成功回新 revision、local 維持 void。 */
-  writeWorkflowSchema(name: string): Promise<number | void>;
-  /** fork 到專案層（複本名固定為引擎預設 <source>-custom），回新 schema 名稱；
-   * remote 不支援（rejected Promise）。 */
-  forkSchema(source: string): Promise<string>;
-  /** 建立自訂 schema 骨架（D5；引擎預設佈局）；remote 不支援（rejected Promise）。 */
-  createSchema(name: string): Promise<void>;
-  /** 在檔案管理器顯示 schema 目錄（D6；path 來自快照）；remote 不支援。 */
-  revealSchema(path: string): Promise<void>;
-  /** 刪除專案層自訂 schema（D7；使用中拒刪）；remote 不支援。 */
-  deleteSchema(name: string): Promise<void>;
 }
 
 /** 事件面（design 決策 5）：workspace-changed 以自身 locator 過濾後才觸發。 */
@@ -178,7 +140,7 @@ export interface WorkspaceSession {
   locator: WorkspaceLocator;
   descriptor: WorkspaceDescriptor;
   dataSource: SpeclinkDataSource;
-  settings: WorkspaceSettingsProvider;
+  settings: ProjectSettingsProvider;
   events: WorkspaceEvents;
   capabilities: WorkspaceCapabilities;
   /** handshake 原始 capability；offline mask 解除時由此精確還原。 */

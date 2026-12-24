@@ -2,16 +2,17 @@
 // 兩層設定的載入、儲存、remote revision 衝突對照與產出流程的切換／fork／建立／刪除，邏輯不變；
 // 四個分類頁共用同一份狀態，切頁不重載、各頁的編輯態與草稿跨頁保留。
 import { useEffect, useRef, useState } from "react";
-import { REVIEW_LISTS, useI18n, type ReviewBaseline, type ReviewList, type ReviewRules } from "@speclink/ui";
+import { REVIEW_LISTS, type ReviewBaseline, type ReviewList, type ReviewRules } from "../adapter";
+import { useI18n } from "../i18n";
 
 import type {
+  ProjectSettingsProvider,
   SchemaEntry,
   SettingsSnapshot,
   SubagentModelConfig,
   WorkflowFields,
-} from "../../adapter/workspace";
-import type { WorkspaceSettingsProvider } from "../../session";
-import { workflowConfigFile } from "../../settingsCatalog";
+} from "./types";
+import { workflowConfigFile } from "./categories";
 import { entriesToText, keepUnedited } from "./lines";
 import {
   EMPTY_SUBAGENT_MODEL,
@@ -109,7 +110,7 @@ const sameReview = (a: ReviewRules, b: ReviewRules) =>
   REVIEW_LISTS.every((list) => a[list].length === b[list].length && a[list].every((entry, i) => entry === b[list][i]));
 const EMPTY_REVIEW: ReviewRules = { baseline: "extend", critical: [], warning: [], suggestion: [] };
 
-export function useProjectSettings(settings: WorkspaceSettingsProvider) {
+export function useProjectSettings(settings: ProjectSettingsProvider) {
   const { t } = useI18n();
   const [snap, setSnap] = useState<SettingsSnapshot | null>(null);
   const [tools, setTools] = useState<string[]>([]);

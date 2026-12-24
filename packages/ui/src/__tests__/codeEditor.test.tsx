@@ -3,14 +3,13 @@
 import { describe, it, expect, vi } from "vitest";
 import { render as rtlRender, screen, act } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
-import { I18nProvider } from "@speclink/ui";
 
-import { CodeEditor } from "../components/CodeEditor";
-import { APP_MESSAGES } from "../i18n/messages";
+import { I18nProvider } from "../i18n";
+import { CodeEditor } from "../project-settings/CodeEditor";
 import { editorText, editorView, pressSave, typeInEditor } from "./helpers/codemirror";
 
 const zhWrapper = ({ children }: { children: ReactNode }) => (
-  <I18nProvider locale="zh-TW" messages={APP_MESSAGES}>
+  <I18nProvider locale="zh-TW">
     {children}
   </I18nProvider>
 );

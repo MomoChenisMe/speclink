@@ -2,7 +2,7 @@
 // 由現值建草稿、來源判定、存回合併、相同判定、下拉選項組成——頁面與 hook 共用的純函式。
 import { describe, expect, it } from "vitest";
 
-import type { SubagentModelConfig } from "../adapter/workspace";
+import type { SubagentModelConfig } from "../project-settings/types";
 import {
   SUBAGENT_CUSTOM,
   SUBAGENT_INHERIT,
@@ -12,7 +12,7 @@ import {
   modelSource,
   sameSubagentModel,
   toDraft,
-} from "../views/project-settings/subagentModel";
+} from "../project-settings/subagentModel";
 
 const BUILTIN = { claude: ["sonnet", "opus", "haiku", "fable"] };
 const EMPTY: SubagentModelConfig = { review: {}, verify: {}, choices: {} };

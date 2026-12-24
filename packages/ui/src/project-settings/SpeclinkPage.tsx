@@ -1,16 +1,12 @@
 // AI 工具頁（desktop-settings-mode design D8；spec「設定頁圖形化讀寫兩層設定」）：讀寫 .speclink.yaml
 // 的 tools——「AI 工具」卡裡內建工具每個一列附開關，自訂工具描述子為不可編輯列。檔名只在頁標題下
 // 的等寬註記。remote 專案沒有這一頁（tools 屬本機 checkout 概念）。
-import {
-  Button,
-  SettingsCard,
-  SettingsPageHeader,
-  SettingsRow,
-  Switch,
-  useI18n,
-} from "@speclink/ui";
+import { Button } from "../components/ui/button";
+import { SettingsCard, SettingsPageHeader, SettingsRow } from "../components/ui/settings";
+import { Switch } from "../components/ui/switch";
+import { useI18n } from "../i18n";
 
-import { BUILTIN_TOOLS } from "../../builtinTools";
+import { BUILTIN_TOOLS } from "./builtinTools";
 import { PageAlerts } from "./parts";
 import type { ProjectSettingsState } from "./useProjectSettings";
 

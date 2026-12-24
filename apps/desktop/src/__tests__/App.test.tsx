@@ -15,7 +15,7 @@ import { LOCAL_CAPABILITIES, type WorkspaceSession } from "../session";
 import type { FsActionsAdapter } from "../adapter/fsActions";
 import { REMOTE_CHECKOUT, REMOTE_STALE_PROBE, STALE_PROBE } from "./helpers/assetFixtures";
 import { changeList, sharedBoardRequirement } from "./helpers/changeList";
-import { editorText, typeInEditor } from "./helpers/codemirror";
+import { editorText, typeInEditor } from "../../../../packages/ui/src/__tests__/helpers/codemirror";
 import { REMOTE_KEY, fakeRemoteDs, fakeRemoteSession } from "./helpers/remoteFixtures";
 import { expectToolCheckboxes } from "./helpers/toolCheckboxes";
 import { gesture, gestureHandlers } from "./helpers/trackpadGesture";

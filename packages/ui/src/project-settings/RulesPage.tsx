@@ -2,9 +2,11 @@
 // 專案說明與產出規則」）：頁標題右側編輯／取消／儲存 ⌘S；唯讀只列有條目的固定鍵（等寬鍵名＋條數），
 // 編輯為每個固定鍵一張小卡（等寬鍵名＋即時「N 條」＋純文字 CodeEditor）。
 import { FileText } from "lucide-react";
-import { Card, SettingsPageHeader, useI18n } from "@speclink/ui";
+import { Card } from "../components/ui/card";
+import { SettingsPageHeader } from "../components/ui/settings";
+import { useI18n } from "../i18n";
 
-import { CodeEditor } from "../../components/CodeEditor";
+import { CodeEditor } from "./CodeEditor";
 import { CardEditControls, FieldHelp, PageAlerts, PageNote, useSaveShortcut } from "./parts";
 import { textToEntries } from "./lines";
 import type { ProjectSettingsState } from "./useProjectSettings";

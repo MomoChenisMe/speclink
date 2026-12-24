@@ -14,7 +14,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { markdownLanguage } from "@codemirror/lang-markdown";
 import { tags } from "@lezer/highlight";
-import { useI18n } from "@speclink/ui";
+import { useI18n } from "../i18n";
 
 export interface CodeEditorProps {
   value: string;

@@ -3,20 +3,14 @@
 // 編輯／取消／儲存 ⌘S 與純文字 CodeEditor；預設清單是列右側的共用下拉（與產出流程頁同一元件），
 // 展開鈕與產出流程頁的「檢視內容」同一種按鈕。12 條名稱取自快照（引擎提供）。
 import { useState } from "react";
-import {
-  BaselineSmellList,
-  Button,
-  REVIEW_LISTS,
-  SettingsCard,
-  SettingsChoice,
-  SettingsPageHeader,
-  SettingsRow,
-  SeverityTag,
-  useI18n,
-  type ReviewBaseline,
-} from "@speclink/ui";
+import { REVIEW_LISTS, type ReviewBaseline } from "../adapter";
+import { BaselineSmellList } from "../components/BaselineSmellList";
+import { SeverityTag } from "../components/SeverityTag";
+import { Button } from "../components/ui/button";
+import { SettingsCard, SettingsChoice, SettingsPageHeader, SettingsRow } from "../components/ui/settings";
+import { useI18n } from "../i18n";
 
-import { CodeEditor } from "../../components/CodeEditor";
+import { CodeEditor } from "./CodeEditor";
 import { CardEditControls, FieldHelp, PageAlerts, PageNote, useSaveShortcut } from "./parts";
 import { textToEntries } from "./lines";
 import type { ProjectSettingsState } from "./useProjectSettings";

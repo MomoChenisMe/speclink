@@ -6,6 +6,7 @@ import {
   AlertDialogDescription,
   AlertDialogHeader,
   AlertDialogTitle,
+  BUILTIN_TOOLS,
   Button,
   Checkbox,
   Input,
@@ -28,7 +29,6 @@ import { locatorKey } from "../session";
 import type { ConnectionPhase } from "../store";
 import { LoginWaiting, PatLoginInput } from "./connectionLogin";
 import { RecentList, useRecentOpener, type OpenLocal } from "./RecentList";
-import { BUILTIN_TOOLS } from "../builtinTools";
 
 type Step = "source" | "server" | "scopes" | "checkout";
 

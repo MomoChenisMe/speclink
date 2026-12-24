@@ -13,6 +13,7 @@ import type {
   DocumentRef,
   ListView,
   ManualIndex,
+  ProjectSettingsSection,
   SearchHit,
   SpeclinkDataSource,
   UnpromotedCutItem,
@@ -85,7 +86,7 @@ import {
 } from "./core/cliInstall";
 import type { CliInstallAdapter } from "./adapter/cliInstall";
 import type { AppInfo } from "./adapter/appInfo";
-import type { ProjectSettingsSection, SettingsSection } from "./settingsCatalog";
+import type { SettingsSection } from "./settingsCatalog";
 
 const FAILURE_TOAST_ID = "desktop-operation-failure";
 /** 背景遠端分頁的連線檢查間隔（remote-resilience「背景遠端分頁的連線定期檢查」；不開放設定）。 */

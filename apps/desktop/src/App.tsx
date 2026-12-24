@@ -22,11 +22,14 @@ import {
   ReviewArchiveDialog,
   Button,
   Checkbox,
+  BUILTIN_TOOLS,
   ConfirmDialog,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
   I18nProvider,
+  ProjectSettingsColumn,
+  ProjectSettingsView,
   SEMANTIC_SURFACE,
   applyThemePreference,
   readThemePreference,
@@ -35,6 +38,7 @@ import {
   SEMANTIC_TONE,
   Toaster,
   cn,
+  projectSettingsTrail,
   useI18n,
   siblingChangesOf,
   discussionChipStage,
@@ -58,8 +62,7 @@ import { installAppMenu, type AppMenuAction } from "./appMenu";
 import { ProjectRail, tabPathHint } from "./components/ProjectRail";
 import { ProjectColumn } from "./components/ProjectColumn";
 import { SettingsColumn } from "./components/SettingsColumn";
-import { ProjectSettingsColumn } from "./components/ProjectSettingsColumn";
-import { APP_SETTINGS_CATEGORIES, projectSettingsTrail } from "./settingsCatalog";
+import { APP_SETTINGS_CATEGORIES } from "./settingsCatalog";
 import { EmptyWorkspace } from "./components/EmptyWorkspace";
 import { ProjectActionItems, type ProjectActions } from "./components/ProjectActionsMenu";
 import { LeftTitleBar, MainTitleBar } from "./components/TitleBar";
@@ -84,7 +87,6 @@ import { RELEASE_NOTES, type ReleaseNotesEntry } from "./release-notes/release-n
 import type { CliInstallAdapter } from "./adapter/cliInstall";
 import { projectDirOf, type FsActionsAdapter } from "./adapter/fsActions";
 import type { AppInfo } from "./adapter/appInfo";
-import { ProjectSettingsView } from "./views/ProjectSettingsView";
 import type { ConnectionsAdapter } from "./adapter/connections";
 import type { WorkspaceAdapter } from "./adapter/workspace";
 import {
@@ -99,7 +101,6 @@ import {
   type LocalePreference,
 } from "./i18n/locale";
 import { setAppT } from "./i18n/runtime";
-import { BUILTIN_TOOLS } from "./builtinTools";
 
 export interface AppProps {
   /** local session 工廠（root 綁定 dataSource／settings／events；workspace-session 決策 3/6）。 */

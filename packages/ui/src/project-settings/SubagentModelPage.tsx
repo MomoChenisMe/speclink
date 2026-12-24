@@ -1,24 +1,14 @@
 // 子代理模型頁（spec 需求「設定頁編輯子代理模型」）：「各站使用的模型」表格（每列一個內建 AI 工具、
 // 審查與驗證兩欄）與「自訂清單」卡。編輯沿用審查規則頁的頁標題右側編輯／取消／儲存 ⌘S；每格是
 // 共用下拉（與產出流程頁 locale 同一元件），清單是純文字 CodeEditor。內建清單取自快照（引擎提供）。
-import {
-  Badge,
-  Input,
-  SettingsCard,
-  SettingsChoice,
-  SettingsPageHeader,
-  SettingsRow,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  useI18n,
-} from "@speclink/ui";
+import { Badge } from "../components/ui/badge";
+import { Input } from "../components/ui/input";
+import { SettingsCard, SettingsChoice, SettingsPageHeader, SettingsRow } from "../components/ui/settings";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
+import { useI18n } from "../i18n";
 
-import { BUILTIN_TOOLS, BUILTIN_TOOL_NAMES, type BuiltinTool } from "../../builtinTools";
-import { CodeEditor } from "../../components/CodeEditor";
+import { BUILTIN_TOOLS, BUILTIN_TOOL_NAMES, type BuiltinTool } from "./builtinTools";
+import { CodeEditor } from "./CodeEditor";
 import { textToEntries } from "./lines";
 import { CardEditControls, FieldHelp, PageAlerts, PageNote, useSaveShortcut } from "./parts";
 import {

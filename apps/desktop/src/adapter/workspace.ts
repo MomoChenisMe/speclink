@@ -6,9 +6,9 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { ReviewRules } from "@speclink/ui";
+import type { ProjectSettingsProvider, SettingsSnapshot } from "@speclink/ui";
 
-import type { InvokeFn, WorkspaceSettingsProvider } from "../session";
+import type { InvokeFn } from "../session";
 
 /** open_project／init_project／adopt_project 的判定 payload（錯誤走 rejected Promise）。 */
 export type ProjectProbe =
@@ -22,88 +22,6 @@ export type ProjectProbe =
   | { status: "uninitialized"; dir: string }
   /** needsImport：規格資料夾是舊佈局 openspec/，啟用會先改名為 speclink/。 */
   | { status: "unadopted"; root: string; needsImport: boolean };
-
-/** schema 的來源層級（引擎的 resolution 層命名：內建／專案層／user 層）。 */
-export type SchemaSource = "package" | "project" | "user";
-
-/** 產出流程清單一項（read_schemas 的 payload；desktop-schema-panel D1/D2）：
- * error 有值＝該 schema 解析失敗，內容欄位一律空。 */
-export interface SchemaEntry {
-  name: string;
-  source: SchemaSource;
-  /** artifact 圖（引擎顯示序，與產出規則分節固定鍵同源）。 */
-  artifactIds: string[];
-  artifacts: SchemaArtifactDetail[];
-  /** schema 目錄絕對路徑（開啟所在資料夾的把手）；內建為 null。 */
-  path: string | null;
-  error: string | null;
-}
-
-/** 一個 artifact 的唯讀詳情全文。 */
-export interface SchemaArtifactDetail {
-  id: string;
-  description: string;
-  instruction: string | null;
-  template: string | null;
-}
-
-/** config.yaml 的 subagent_model 區塊：兩站各工具的模型與各工具的自訂清單（鍵為工具名稱）。 */
-export interface SubagentModelConfig {
-  review: Record<string, string>;
-  verify: Record<string, string>;
-  choices: Record<string, string[]>;
-}
-
-/** read_settings 的快照 payload（欄位值＋各檔可選的 parseError）。 */
-export interface SettingsSnapshot {
-  /** 規格資料夾的專案根相對路徑（speclink、舊佈局 openspec 或明寫的 spec_dir）；遠端快照不帶。 */
-  specDir?: string;
-  app: { tools: string[]; customTools: string[]; parseError: string | null };
-  workflow: {
-    locale: string | null;
-    specLocale: string | null;
-    tdd: boolean;
-    audit: boolean;
-    /** worktree 政策現值。遠端快照帶的是 server 文件的值，但遠端的設定頁沒有這個開關。 */
-    worktree: boolean;
-    /** 對話用語：設定檔的原始字串（plain／technical，值域外的也原樣帶出）；null＝未設定。 */
-    conversation: string | null;
-    /** 專案說明現值（config.yaml 的 context；null＝未設定）。 */
-    context: string | null;
-    /** 產出規則現值（依 artifact id 分組；條目順序即檔案順序）。 */
-    rules: Record<string, string[]>;
-    /** 審查規則現值（config.yaml 的 review）。 */
-    review: ReviewRules;
-    /** 預設清單的 12 個 smell 名稱——引擎單一提供，前端只顯示、不另存。 */
-    reviewBaselineSmells: string[];
-    /** 子代理模型現值（config.yaml 的 subagent_model；缺席時三個空物件）。 */
-    subagentModel: SubagentModelConfig;
-    /** 引擎的內建子代理模型清單（工具名稱 → 名稱；只有 claude）——前端只顯示、不另存。 */
-    builtinSubagentModels: Record<string, string[]>;
-    /** 活躍 schema 的 artifact id（引擎顯示序）——產出規則分節的固定鍵。 */
-    schemaArtifacts: string[];
-    /** 活躍 schema 名稱（config 的 schema 鍵；缺席預設 spec-driven、壞檔空字串）。 */
-    schemaName: string;
-    /** false＝remote 快照遇非內建 schema 名稱（遠端自訂尚不支援）；其餘恆 true。 */
-    schemaKnown: boolean;
-    parseError: string | null;
-    /** remote policy 的 scope revision；local 快照不帶此欄。 */
-    revision?: number;
-  };
-}
-
-/** write_workflow_config 的完整目標狀態（null/false＝設回預設即移除鍵）。 */
-export interface WorkflowFields {
-  locale: string | null;
-  specLocale: string | null;
-  tdd: boolean;
-  audit: boolean;
-  /** 並行 apply 的 worktree 流程。遠端寫入不看這個值：desktop-core 沿用 server 文件當下的值。 */
-  worktree: boolean;
-  /** 對話用語："technical" 或 null（白話＝未設定，移除鍵）。沒改選的無效值原樣送回，
-   * desktop-core 寫入時改用設定檔當下的值（locale、specLocale 同）。 */
-  conversation: string | null;
-}
 
 /** probe_assets 的回報（引擎 AssetProbe 的 camelCase 序列化）：
  * 五態判定、目前產物層版號、逐工具狀態與將被新建或改寫的受管檔清單。 */
@@ -219,7 +137,7 @@ export function createWorkspaceAdapter(): WorkspaceAdapter {
 export function createWorkspaceSettings(
   root: string,
   invoke: InvokeFn = tauriInvoke as InvokeFn,
-): WorkspaceSettingsProvider {
+): ProjectSettingsProvider {
   return {
     kind: "local",
     policyWrite: true,
@@ -251,7 +169,7 @@ export function createRemoteSettings(
   repo: string,
   policyWrite: boolean,
   invoke: InvokeFn = tauriInvoke as InvokeFn,
-): WorkspaceSettingsProvider {
+): ProjectSettingsProvider {
   const scope = { connectionId, project, repo };
   let revision: number | null = null;
 

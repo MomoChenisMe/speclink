@@ -5,17 +5,16 @@ import { describe, it, expect, vi } from "vitest";
 import { act, render as rtlRender, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ReactElement, type ReactNode } from "react";
-import { I18nProvider, type ReviewRules } from "@speclink/ui";
 
-import { ProjectSettingsView } from "../views/ProjectSettingsView";
-import { APP_MESSAGES } from "../i18n/messages";
-import type { SchemaEntry, SettingsSnapshot, SubagentModelConfig } from "../adapter/workspace";
-import type { WorkspaceSettingsProvider } from "../session";
-import type { ProjectSettingsSection } from "../settingsCatalog";
+import type { ReviewRules } from "../adapter";
+import { I18nProvider } from "../i18n";
+import { ProjectSettingsView } from "../project-settings/ProjectSettingsView";
+import type { ProjectSettingsSection } from "../project-settings/categories";
+import type { ProjectSettingsProvider, SchemaEntry, SettingsSnapshot, SubagentModelConfig } from "../project-settings/types";
 import { editorText, editorView, pressSave, typeInEditor } from "./helpers/codemirror";
 
 const zhWrapper = ({ children }: { children: ReactNode }) => (
-  <I18nProvider locale="zh-TW" messages={APP_MESSAGES}>
+  <I18nProvider locale="zh-TW">
     {children}
   </I18nProvider>
 );
@@ -53,7 +52,7 @@ function snapshot(over: Partial<SettingsSnapshot> = {}): SettingsSnapshot {
 }
 
 /** 活躍 session 的設定面 mock（workspace-session 決策 3：root 已綁定）。 */
-function fakeSettings(snap: SettingsSnapshot): WorkspaceSettingsProvider {
+function fakeSettings(snap: SettingsSnapshot): ProjectSettingsProvider {
   return {
     kind: "local",
     policyWrite: true,
@@ -70,7 +69,7 @@ function fakeSettings(snap: SettingsSnapshot): WorkspaceSettingsProvider {
     createSchema: vi.fn().mockResolvedValue(undefined),
     revealSchema: vi.fn().mockResolvedValue(undefined),
     deleteSchema: vi.fn().mockResolvedValue(undefined),
-  } as unknown as WorkspaceSettingsProvider;
+  } as unknown as ProjectSettingsProvider;
 }
 
 /** 分類欄的替身：所在分類放在 state，goto 切頁（狀態與草稿跨頁保留）。 */
@@ -81,7 +80,7 @@ function Harness({
   onParseErrors,
   onDirtyChange,
 }: {
-  settings: WorkspaceSettingsProvider;
+  settings: ProjectSettingsProvider;
   initial?: ProjectSettingsSection;
   onParseErrors?: (errors: { config: boolean; speclink: boolean }) => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -310,7 +309,7 @@ describe("ProjectSettingsView 寫入", () => {
       createSchema: vi.fn().mockRejectedValue(new Error("遠端工作區尚不支援建立產出流程")),
       revealSchema: vi.fn().mockRejectedValue(new Error("遠端工作區沒有本機檔案可顯示")),
       deleteSchema: vi.fn().mockRejectedValue(new Error("遠端工作區尚不支援刪除產出流程")),
-    } as unknown as WorkspaceSettingsProvider;
+    } as unknown as ProjectSettingsProvider;
     render(<Harness settings={ws} initial="workflow" />);
 
     fireEvent.click(await screen.findByLabelText("audit"));
@@ -353,7 +352,7 @@ describe("ProjectSettingsView 寫入", () => {
 
 /** 遠端專案的假設定 provider：讀回 `snap`，各種寫入成功並回 `nextRevision`；本機專用的
  * 操作一律拒絕。「remote Workflow 設定」與「遠端專案的對話用語」兩組共用。 */
-function remoteSettings(snap: SettingsSnapshot, policyWrite = true, nextRevision = 42): WorkspaceSettingsProvider {
+function remoteSettings(snap: SettingsSnapshot, policyWrite = true, nextRevision = 42): ProjectSettingsProvider {
   return {
     kind: "remote",
     policyWrite,
@@ -368,7 +367,7 @@ function remoteSettings(snap: SettingsSnapshot, policyWrite = true, nextRevision
     createSchema: vi.fn().mockRejectedValue(new Error("遠端工作區尚不支援建立產出流程")),
     revealSchema: vi.fn().mockRejectedValue(new Error("遠端工作區沒有本機檔案可顯示")),
     deleteSchema: vi.fn().mockRejectedValue(new Error("遠端工作區尚不支援刪除產出流程")),
-  } as unknown as WorkspaceSettingsProvider;
+  } as unknown as ProjectSettingsProvider;
 }
 
 /** 在「對話用語」下拉改選名稱為 `name` 的選項（本機與遠端的測試共用）。 */
@@ -405,7 +404,7 @@ describe("產出政策的對話用語選項", () => {
 
   it("英文介面：列標籤 Conversation wording、選項 Plain 與 Technical", async () => {
     rtlRender(
-      <I18nProvider locale="en" messages={APP_MESSAGES}>
+      <I18nProvider locale="en">
         <Harness settings={fakeSettings(conversationSnap(null))} initial="workflow" />
       </I18nProvider>,
     );
@@ -1421,7 +1420,7 @@ describe("產出流程頁（spec「產出流程頁」）", () => {
     snap: SettingsSnapshot,
     schemas: SchemaEntry[] = [BUILTIN_ENTRY, CUSTOM_ENTRY],
     over: Record<string, unknown> = {},
-  ): WorkspaceSettingsProvider {
+  ): ProjectSettingsProvider {
     return {
       kind: "local",
       policyWrite: true,
@@ -1437,7 +1436,7 @@ describe("產出流程頁（spec「產出流程頁」）", () => {
       revealSchema: vi.fn().mockResolvedValue(undefined),
       deleteSchema: vi.fn().mockResolvedValue(undefined),
       ...over,
-    } as unknown as WorkspaceSettingsProvider;
+    } as unknown as ProjectSettingsProvider;
   }
 
   /** 載入後切到產出流程頁。 */
@@ -1953,7 +1952,7 @@ describe("審查規則頁（spec 需求「設定頁編輯審查規則」）", ()
   });
 
   it("遠端專案的審查規則頁同樣可展開 12 條，名稱與本機一致", async () => {
-    const ws = { ...fakeSettings(reviewSnap()), kind: "remote" } as WorkspaceSettingsProvider;
+    const ws = { ...fakeSettings(reviewSnap()), kind: "remote" } as ProjectSettingsProvider;
     render(<Harness settings={ws} initial="review" />);
     const page = await screen.findByTestId("review-page");
     fireEvent.click(within(page).getByRole("button", { name: "查看 12 條" }));
@@ -2090,7 +2089,7 @@ describe("審查規則頁（spec 需求「設定頁編輯審查規則」）", ()
         .fn()
         .mockRejectedValueOnce({ message: "conflict", reason: "revision_conflict", status: 409 })
         .mockResolvedValueOnce(43),
-    } as unknown as WorkspaceSettingsProvider;
+    } as unknown as ProjectSettingsProvider;
     (ws.readSettings as ReturnType<typeof vi.fn>)
       .mockReset()
       .mockResolvedValueOnce(initial)
@@ -2159,7 +2158,7 @@ describe("審查規則頁（spec 需求「設定頁編輯審查規則」）", ()
         .mockRejectedValueOnce({ message: "conflict", reason: "revision_conflict", status: 409 })
         .mockResolvedValueOnce(43),
       writeWorkflowReview: vi.fn().mockResolvedValue(44),
-    } as unknown as WorkspaceSettingsProvider;
+    } as unknown as ProjectSettingsProvider;
     (ws.readSettings as ReturnType<typeof vi.fn>)
       .mockReset()
       .mockResolvedValueOnce(initial)
@@ -2209,12 +2208,12 @@ describe("子代理模型頁（spec 需求「設定頁編輯子代理模型」�
     await user().keyboard("{Escape}");
     return options;
   }
-  async function openPage(ws: WorkspaceSettingsProvider) {
+  async function openPage(ws: ProjectSettingsProvider) {
     render(<Harness settings={ws} initial="subagent" />);
     return screen.findByTestId("subagent-page");
   }
   const cellText = (station: string, tool: string) => screen.getByTestId(`subagent-cell-${station}-${tool}`).textContent;
-  const written = (ws: WorkspaceSettingsProvider) =>
+  const written = (ws: ProjectSettingsProvider) =>
     (ws.writeWorkflowSubagentModel as ReturnType<typeof vi.fn>).mock.calls;
 
   it("唯讀呈現：五列、來源小字、未啟用、pi 說明、自訂清單計數與檔案註記（spec Scenario「唯讀呈現」）", async () => {
@@ -2412,7 +2411,7 @@ describe("子代理模型頁（spec 需求「設定頁編輯子代理模型」�
     const ws = {
       ...fakeSettings(modelSnap()),
       writeWorkflowSubagentModel: vi.fn().mockRejectedValue("speclink/config.yaml: write failed: permission denied"),
-    } as unknown as WorkspaceSettingsProvider;
+    } as unknown as ProjectSettingsProvider;
     const page = await openPage(ws);
     fireEvent.click(within(page).getByTestId("subagent-edit"));
     await choose("Claude Code · 審查", "haiku");
@@ -2433,7 +2432,7 @@ describe("子代理模型頁（spec 需求「設定頁編輯子代理模型」�
       ...fakeSettings(initial),
       kind: "remote",
       writeWorkflowSubagentModel: vi.fn().mockRejectedValueOnce({ message: "conflict", reason: "revision_conflict", status: 409 }),
-    } as unknown as WorkspaceSettingsProvider;
+    } as unknown as ProjectSettingsProvider;
     (ws.readSettings as ReturnType<typeof vi.fn>).mockReset().mockResolvedValueOnce(initial).mockResolvedValueOnce(latest);
     const page = await openPage(ws);
     fireEvent.click(within(page).getByTestId("subagent-edit"));
@@ -2479,7 +2478,7 @@ describe("子代理模型頁（spec 需求「設定頁編輯子代理模型」�
         .fn()
         .mockRejectedValueOnce({ message: "conflict", reason: "revision_conflict", status: 409 })
         .mockResolvedValueOnce(43),
-    } as unknown as WorkspaceSettingsProvider;
+    } as unknown as ProjectSettingsProvider;
     (ws.readSettings as ReturnType<typeof vi.fn>).mockReset().mockResolvedValueOnce(initial).mockResolvedValueOnce(latest);
     const page = await openPage(ws);
     expect(screen.getByTestId("policy-revision").textContent).toContain("41");
@@ -2524,7 +2523,7 @@ describe("編輯中被別的寫入帶到較新的 revision（review R3）", () =
     section: ProjectSettingsSection;
     edit: () => Promise<void>;
     save: string;
-    writer: keyof WorkspaceSettingsProvider;
+    writer: keyof ProjectSettingsProvider;
     row: string;
   };
   const CARDS: Record<string, Card> = {
@@ -2586,7 +2585,7 @@ describe("編輯中被別的寫入帶到較新的 revision（review R3）", () =
       writeWorkflowRules: vi.fn().mockResolvedValue(50),
       writeWorkflowReview: vi.fn().mockResolvedValue(50),
       writeWorkflowSubagentModel: vi.fn().mockResolvedValue(50),
-    } as unknown as WorkspaceSettingsProvider;
+    } as unknown as ProjectSettingsProvider;
     (ws[otherCard.writer] as ReturnType<typeof vi.fn>)
       .mockReset()
       .mockRejectedValueOnce({ message: "conflict", reason: "revision_conflict", status: 409 })

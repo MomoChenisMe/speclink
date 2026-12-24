@@ -2,24 +2,20 @@
 // 對話用語下拉與 tdd、audit、worktree 開關）與產出流程卡（清單、唯讀詳情、切換、fork、建立、刪除——原樣
 // 自原產出流程頁籤搬入）。
 import { AlertTriangle } from "lucide-react";
+import { Button } from "../components/ui/button";
+import { ConfirmDialog } from "../components/ui/confirm-dialog";
+import { Input } from "../components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import {
-  Button,
-  ConfirmDialog,
-  Input,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  SEMANTIC_TONE,
   SettingsCard,
   SettingsChoice,
   type SettingsChoiceOption,
   SettingsPageHeader,
   SettingsRow,
-  Switch,
-  useI18n,
-} from "@speclink/ui";
+} from "../components/ui/settings";
+import { Switch } from "../components/ui/switch";
+import { useI18n } from "../i18n";
+import { SEMANTIC_TONE } from "../tone";
 
 import { FieldHelp, InvalidChoiceHint, PageAlerts, PageNote } from "./parts";
 import {

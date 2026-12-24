@@ -1,9 +1,9 @@
 // 子代理模型的草稿與儲存（desktop-subagent-model-page design「子代理模型的草稿與儲存」）：
 // 頁面與 hook 共用的純函式。草稿只涵蓋內建工具；存回以現值為底，其他工具名稱的格子與清單原樣帶回。
-import { isSettingsChoiceGroup, type SettingsChoiceGroup, type SettingsChoiceOption } from "@speclink/ui";
+import { isSettingsChoiceGroup, type SettingsChoiceGroup, type SettingsChoiceOption } from "../components/ui/settings";
 
-import type { SubagentModelConfig } from "../../adapter/workspace";
-import { BUILTIN_TOOLS, type BuiltinTool } from "../../builtinTools";
+import type { SubagentModelConfig } from "./types";
+import { BUILTIN_TOOLS, type BuiltinTool } from "./builtinTools";
 import { entriesToText, keepUnedited } from "./lines";
 
 export const SUBAGENT_STATIONS = ["review", "verify"] as const;

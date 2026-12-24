@@ -4,19 +4,19 @@
 // 切頁不重載。
 import { useEffect } from "react";
 
-import type { WorkspaceSettingsProvider } from "../session";
-import type { ProjectSettingsSection } from "../settingsCatalog";
-import { ContextPage } from "./project-settings/ContextPage";
-import { ReviewRulesPage } from "./project-settings/ReviewRulesPage";
-import { RulesPage } from "./project-settings/RulesPage";
-import { SpeclinkPage } from "./project-settings/SpeclinkPage";
-import { SubagentModelPage } from "./project-settings/SubagentModelPage";
-import { WorkflowPage } from "./project-settings/WorkflowPage";
-import { useProjectSettings } from "./project-settings/useProjectSettings";
+import type { ProjectSettingsProvider } from "./types";
+import type { ProjectSettingsSection } from "./categories";
+import { ContextPage } from "./ContextPage";
+import { ReviewRulesPage } from "./ReviewRulesPage";
+import { RulesPage } from "./RulesPage";
+import { SpeclinkPage } from "./SpeclinkPage";
+import { SubagentModelPage } from "./SubagentModelPage";
+import { WorkflowPage } from "./WorkflowPage";
+import { useProjectSettings } from "./useProjectSettings";
 
 export interface ProjectSettingsViewProps {
   /** 活躍 session 的設定面（root 已綁定；workspace-session 決策 3）。 */
-  settings: WorkspaceSettingsProvider;
+  settings: ProjectSettingsProvider;
   /** 專案設定分類欄的所在分類（remote 專案的 .speclink.yaml 已由 App 退回專案說明）。 */
   section: ProjectSettingsSection;
   /** 回報兩層設定檔的解析失敗——專案設定分類欄據此掛警示點（desktop-settings-mode design D2）。 */
