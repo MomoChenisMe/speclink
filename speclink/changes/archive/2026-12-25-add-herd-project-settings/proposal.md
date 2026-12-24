@@ -12,7 +12,7 @@
 - 專案說明多一顆「請 agent 更新」
 - Desktop 的六頁與它們用到的文字編輯器移到 `@speclink/ui`，兩個 app 共用
 
-相容性影響：不改任何 `speclink` 指令、`--json` 輸出或技能，也不新增設定欄位；寫入的檔案與格式和 Desktop 相同。Desktop 的外觀與行為不變，只是元件換了位置。沒有新增引擎命令、動詞、文件種類或技能步驟；只支援規格在本機的專案，規格在團隊伺服器上的專案這次不做（已知缺口，屬於公開版那一步）。
+相容性影響：不改任何 `speclink` 指令、`--json` 輸出或技能，也不新增設定欄位；寫入的檔案與格式和 Desktop 相同。Desktop 的外觀與行為不變，只是元件換了位置；唯一的例外是工作流程儲存失敗之後，或還有沒儲存的修改時做完產出流程動作之後，沒改過的欄位會跟著換成檔案現在的內容，不會在下次儲存時寫回舊的。沒有新增引擎命令、動詞、文件種類或技能步驟；只支援規格在本機的專案，規格在團隊伺服器上的專案這次不做（已知缺口，屬於公開版那一步）。
 
 ## Capabilities
 
@@ -22,11 +22,12 @@
 
 ### Modified Capabilities
 
-(none)
+- `herd-app`: 需求「每個專案只有一個選單」的內容多了「專案設定」
+- `herd-settings`: 需求「從左欄下方打開設定」寫明怎麼離開；和專案設定共用同一個 Esc，所以正在輸入文字時按 Esc 不再離開
 
 ## Impact
 
-- Affected specs: 新增 `herd-project-settings`
+- Affected specs: 新增 `herd-project-settings`；`herd-app` 與 `herd-settings` 各修改一條需求
 - Affected code:
   - New:
     - packages/ui/src/project-settings/types.ts
@@ -74,20 +75,29 @@
     - apps/desktop/src/__tests__/App.test.tsx
     - apps/desktop/src/__tests__/settingsColumn.test.tsx
     - apps/desktop/src/i18n/messages.ts
-    - Cargo.lock
     - apps/herd/core/src/lib.rs
     - apps/herd/core/src/board.rs
     - apps/herd/core/src/enable.rs
+    - apps/herd/core/src/work.rs
     - apps/herd/src-tauri/Cargo.toml
     - apps/herd/src-tauri/src/lib.rs
     - apps/herd/vitest.setup.ts
     - apps/herd/src/App.tsx
+    - apps/herd/src/agents.ts
+    - apps/herd/src/board.ts
+    - apps/herd/src/launcher.ts
+    - apps/herd/src/shortcuts.ts
+    - apps/herd/src/components/ProjectHeader.tsx
+    - apps/herd/src/components/SkillsMissing.tsx
+    - apps/herd/src/views/EnableSpeclink.tsx
+    - apps/herd/src/views/SettingsView.tsx
     - apps/herd/src/components/ProjectColumn.tsx
     - apps/herd/src/components/ProjectMenu.tsx
     - apps/herd/src/views/ProjectView.tsx
     - apps/herd/src/__tests__/openApp.tsx
     - apps/herd/src/__tests__/newAgent.test.tsx
     - apps/herd/src/__tests__/projectView.test.tsx
+    - apps/herd/src/__tests__/settings.test.tsx
     - apps/herd/src/i18n/messages.ts
   - Removed:
     - apps/desktop/src/views/ProjectSettingsView.tsx

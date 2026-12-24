@@ -81,7 +81,7 @@ pub(crate) fn can_work_in(project: &Path, folder: &Path) -> bool {
 }
 
 /// 這個資料夾裡有要做的技能。
-fn has_skills(root: &Path, agent: AgentKind, work: &StepWork) -> bool {
+pub(crate) fn has_skills(root: &Path, agent: AgentKind, work: &StepWork) -> bool {
     skills_folder(agent).is_some_and(|folder| {
         let file = |skill| root.join(folder).join(format!("speclink-{skill}")).join("SKILL.md");
         work.skills().all(|skill| file(skill).is_file())

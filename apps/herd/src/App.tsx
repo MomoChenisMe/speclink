@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, CircleCheck, FolderPlus, MousePointerClick } from "lucide-react";
-import { Button, Callout, cn, ConfirmDialog, EmptyState, ProjectTile, Toaster, useI18n } from "@speclink/ui";
+import {
+  Button,
+  Callout,
+  cn,
+  ConfirmDialog,
+  EmptyState,
+  Toaster,
+  useI18n,
+  type ProjectSettingsSection,
+} from "@speclink/ui";
 import { toast } from "sonner";
 
 import { TERMINAL, useAgents, type AgentActions } from "./agents";
@@ -25,7 +34,7 @@ import { useGuide, type Written } from "./guide";
 import { addProjects, herd, nextWaiting, useHerdState, type HerdState, type Project, type Row } from "./herdState";
 import { useLauncher } from "./launcher";
 import { quitApp, useQuitGuard, useSettingsProjects } from "./projectSettings";
-import { useShortcuts } from "./shortcuts";
+import { useEscape, useShortcuts } from "./shortcuts";
 import { UNTIL_CLOSED } from "./showError";
 import { ProjectSettingsPage } from "./views/ProjectSettingsPage";
 import { ProjectView } from "./views/ProjectView";
@@ -41,6 +50,9 @@ interface Selection {
   row: Row | null;
   ended: boolean;
 }
+
+/** 疊在主區原本內容上的一層，離開時才會回到同一個地方：app 的設定，或一個專案的設定。 */
+type Layer = "settings" | { project: Pick<Project, "path" | "name">; section: ProjectSettingsSection };
 
 /** Speclink Herd 是不是使用者正在操作的視窗。 */
 function useWindowFocused(): boolean {
@@ -76,21 +88,21 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const [visits, setVisits] = useState(0);
   const [adding, setAdding] = useState(false);
   const focused = useWindowFocused();
-  const [inSettings, setInSettings] = useState(false);
-  const closeSettings = useCallback(() => setInSettings(false), []);
-  /** 正在設定的專案，疊在主區原本的內容上，回去時才會是同一個地方。 */
-  const [configuring, setConfiguring] = useState<Pick<Project, "path" | "name"> | null>(null);
+  const [layer, setLayer] = useState<Layer | null>(null);
+  const inSettings = layer === "settings";
+  const configuring = inSettings ? null : layer;
   /** 專案設定有沒儲存的修改。 */
   const [unsaved, setUnsaved] = useState(false);
   /** 正在問要不要捨棄修改；選「捨棄」之後做這件事。 */
   const [asking, setAsking] = useState<(() => void) | null>(null);
-  useQuitGuard(
-    unsaved,
-    useCallback(() => setAsking(() => () => void quitApp()), []),
-  );
   const settingsProjects = useSettingsProjects(projects);
   const agentList = useAgents();
-  const launcher = useLauncher(state, agentList);
+  const launcher = useLauncher(state, agentList, (project) => configure(project, "speclink"));
+  useQuitGuard(unsaved, () => {
+    // 正在開的 agent 出現時不再切過去，免得換掉正在問的事。
+    launcher.leave();
+    setAsking(() => () => void quitApp());
+  });
   const work = useWork(state, agentList, launcher);
   const startIn = useStartIn(settings.startIn);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
@@ -113,7 +125,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   // 專案移出清單後，離開它的專案頁；它底下已經結束的也是。
   if (selection && (page || selection.ended) && !isListedProject(selection.project)) setSelection(null);
   // 專案設定也是；有沒儲存的修改時留著，使用者還可以把內容複製出來。
-  if (configuring && !unsaved && !isListedProject(configuring.path)) setConfiguring(null);
+  if (configuring && !unsaved && !isListedProject(configuring.project.path)) setLayer(null);
   const selected = selection?.row && !selection.ended ? { ...selection, row: selection.row } : null;
   const isSelected = (item: Row) => item.address === selected?.row.address;
   const owner = projects.find((project) => project.rows.some(isSelected));
@@ -128,26 +140,25 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   }
 
   // 只是 hc 停了的話，留著最後的畫面等它接回來。設定頁與專案設定開著時先收起來，連線留著。
-  const canShow = !inSettings && !configuring && (connected || connection.state === "notRunning");
+  const canShow = !layer && (connected || connection.state === "notRunning");
   const shown = selected && canShow ? (row ?? selected.row) : null;
   const watching = focused && shown ? shown.address : null;
   useEffect(() => void herd.setWatching(watching).catch(() => {}), [watching]);
   /** 左欄選取的那一列。 */
-  const current = inSettings || configuring ? null : (row?.address ?? null);
+  const current = layer ? null : (row?.address ?? null);
   const isListed = (address: string) => projects.some(({ rows }) => rows.some((item) => item.address === address));
   // 順序固定，換終端機時才不會搬動畫面。
   const kept = recent.filter((address) => !connected || isListed(address)).sort();
 
   /**
-   * 換掉主區的內容；`over` 是疊在上面的設定頁或專案設定，`then` 是換過去之後要做的。
+   * 換掉主區的內容；`above` 是疊在上面的那一層，`then` 是換過去之後要做的。
    * 有沒儲存的修改時先問，選「捨棄」才換。
    */
-  const go = (next: Selection | null, over: "settings" | Project | null = null, then?: () => void) => {
+  const go = (next: Selection | null, above: Layer | null = null, then?: () => void) => {
     launcher.leave();
     const move = () => {
       if (next) setSelection(next);
-      setInSettings(over === "settings");
-      setConfiguring(over === "settings" ? null : over);
+      setLayer(above);
       then?.();
     };
     if (unsaved) setAsking(() => move);
@@ -158,9 +169,13 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
       setPicks(picks + 1);
       setRecent([...recent.filter((address) => address !== next.address && isListed(address)), next.address].slice(-KEEP));
     });
-  const configure = (project: Project) => {
-    if (project.path !== configuring?.path) go(null, project);
+  const configure = (project: Pick<Project, "path" | "name">, section?: ProjectSettingsSection) => {
+    if (project.path !== configuring?.project.path) go(null, { project, section: section ?? "context" });
+    // 已經在設定這個專案：只是換一頁，沒儲存的修改都留著。
+    else if (section) setLayer({ ...configuring, section });
   };
+  const closeSettings = () => setLayer(null);
+  const closeProjectSettings = () => go(null);
   const end = (address: string) => {
     setRecent((now) => now.filter((one) => one !== address));
     setSelection((now) => (now?.row?.address === address ? { ...now, ended: true } : now));
@@ -181,7 +196,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   };
 
   /** 快捷鍵在哪個專案開：主區正在看的，沒有時是清單上的第一個。 */
-  const here = configuring?.path ?? (inSettings ? null : selection?.project) ?? projects[0]?.path;
+  const here = configuring?.project.path ?? (inSettings ? null : selection?.project) ?? projects[0]?.path;
   const canStart = connected && here !== undefined;
   const openSettings = () => go(null, "settings");
   const goToWaiting = () => {
@@ -197,6 +212,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     nextWaiting: connected && !reading ? goToWaiting : undefined,
     settings: openSettings,
   });
+  useEscape(inSettings ? closeSettings : configuring ? closeProjectSettings : undefined);
 
   /** 加入拖進左欄的資料夾；全部都加入時不必說什麼。 */
   const addDropped = async (paths: string[]) => {
@@ -226,15 +242,16 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
           agents={agentList}
           coreUpdate={coreUpdate}
           startIn={startIn}
-          onClose={closeSettings}
         />
       );
     }
     if (configuring) {
       return (
         <ProjectSettingsPage
-          key={configuring.path}
-          project={configuring.path}
+          key={configuring.project.path}
+          project={configuring.project}
+          section={configuring.section}
+          onSection={(section) => setLayer({ ...configuring, section })}
           connected={connected}
           actions={actions}
           unsaved={unsaved}
@@ -302,7 +319,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         connected={connected}
         reading={reading}
         selected={current}
-        page={inSettings ? null : (configuring?.path ?? page)}
+        page={inSettings ? null : (configuring?.project.path ?? page)}
         inSettings={inSettings}
         dropping={over === "projects"}
         coreUpdate={coreUpdate}
@@ -333,16 +350,15 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
                   size="icon-sm"
                   aria-label={t("projectSettings.back")}
                   title={t("projectSettings.back")}
-                  onClick={() => go(null)}
+                  onClick={closeProjectSettings}
                 >
                   <ArrowLeft aria-hidden="true" className="h-4 w-4" />
                 </Button>
-                <ProjectTile name={configuring.name} />
-                <h2 className="shrink-0 font-medium">{configuring.name}</h2>
-                <span className="text-muted-foreground">{t("projectSettings.title")}</span>
+                <span className="shrink-0 text-muted-foreground">{t("projectSettings.title")}</span>
+                <ProjectHeader project={configuring.project} />
               </>
             )}
-            {!inSettings && !configuring && connected && shownProject && (
+            {!layer && connected && shownProject && (
               <ProjectHeader project={shownProject}>
                 {settingsProjects.has(shownProject.path) && (
                   <Button type="button" variant="outline" size="sm" onClick={() => configure(shownProject)}>

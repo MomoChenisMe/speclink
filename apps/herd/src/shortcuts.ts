@@ -1,4 +1,4 @@
-// 快捷鍵只有這一張表，也只有這裡在聽；要顯示按鍵的地方也從這裡取文字。只在 macOS 有作用。
+// 快捷鍵只有這一張表，也只有這裡在聽；要顯示按鍵的地方也從這裡取文字。表上的只在 macOS 有作用，Esc 每個平台都有。
 import { useEffect, useRef } from "react";
 import { detectPlatform } from "@speclink/ui";
 
@@ -47,6 +47,21 @@ export function useShortcuts(actions: Partial<Record<ShortcutName, () => void>>)
       if (!act && !idle) return;
       event.preventDefault();
       if (!idle) act?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+}
+
+/** 按 Esc 離開疊在主區上的一層；沒有給動作時不理會。 */
+export function useEscape(leave: (() => void) | undefined): void {
+  const latest = useRef(leave);
+  latest.current = leave;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      // 對話框與展開的選單先用掉這個 Esc；正在打字時，它是輸入法與編輯器的。
+      const typing = (event.target as Element).closest?.("input, textarea, [contenteditable=true]");
+      if (event.key === "Escape" && !event.defaultPrevented && !typing) latest.current?.();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

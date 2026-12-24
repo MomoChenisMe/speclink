@@ -1,10 +1,10 @@
 // 專案設定的讀寫。欄位的意義見 apps/herd/core/src/project_settings.rs；六頁的畫面在 @speclink/ui。
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { ProjectSettingsProvider, SettingsSnapshot } from "@speclink/ui";
 
-import { board } from "./board";
+import { followProject } from "./board";
 import type { AgentId, Project } from "./herdState";
 import { speclink, type SpeclinkStatus } from "./speclink";
 
@@ -24,38 +24,31 @@ export function settingsOf(
   t: (key: string) => string,
 ): ProjectSettingsProvider {
   let opening: ProjectSettings | null = first;
+  let last: Promise<unknown> = Promise.resolve();
+  /** 讀寫一次只做一件：重讀到一半時存檔，晚到的舊內容才不會蓋掉剛存好的。 */
+  const inTurn = <T,>(act: () => Promise<T>): Promise<T> => {
+    const done = last.then(act);
+    last = done.catch(() => {});
+    return done;
+  };
   // 共用的頁面直接顯示原因，先換成看得懂的字。
   const run = <T,>(command: string, args = {}) =>
-    invoke<T>(command, { project, ...args }).catch((reason) => Promise.reject(t(String(reason))));
+    inTurn(() => invoke<T>(command, { project, ...args })).catch((reason) => Promise.reject(t(String(reason))));
   const write = (command: string, args: object) => run<void>(command, args);
   return {
     kind: "local",
     policyWrite: true,
-    readSettings: async () => {
-      const settings = opening ?? (await readProjectSettings(project));
-      opening = null;
-      onRead(settings);
-      return settings;
-    },
+    readSettings: () =>
+      inTurn(async () => {
+        const settings = opening ?? (await readProjectSettings(project));
+        opening = null;
+        onRead(settings);
+        return settings;
+      }),
     watch: (onChange) => {
-      let live = true;
-      // 先聽、再監看、最後才重讀，中間的改變才不會漏掉。檔案改變之後再監看一次，和看板相同。
-      const follow = async () => {
-        await listening;
-        if (!live) return;
-        // 監看掛不上時照樣能看，只是不會自己更新。
-        await board.watch(project).catch(() => {});
-        if (live) onChange();
-      };
-      const listening = listen<string>("project-changed", ({ payload }) => {
-        if (live && payload === project) void follow();
-      });
-      void follow();
-      return () => {
-        live = false;
-        void listening.then((stop) => stop());
-        void board.watch(null).catch(() => {});
-      };
+      const { follow, stop } = followProject(project, onChange);
+      follow();
+      return stop;
     },
     writeAppTools: (tools) => write("write_tools", { tools }),
     writeWorkflowConfig: (fields) => write("write_workflow_fields", { fields }),
@@ -93,11 +86,13 @@ export function useSettingsProjects(projects: Project[]) {
 
 /** 有沒儲存的修改時，要結束 app 會先收到 `onAsk`；沒有時直接結束。 */
 export function useQuitGuard(unsaved: boolean, onAsk: () => void) {
+  const latest = useRef(onAsk);
+  latest.current = onAsk;
   useEffect(() => void invoke("hold_quit", { hold: unsaved }), [unsaved]);
   useEffect(() => {
-    const listening = listen("quit-asked", onAsk);
+    const listening = listen("quit-asked", () => latest.current());
     return () => void listening.then((stop) => stop());
-  }, [onAsk]);
+  }, []);
 }
 
 export const quitApp = () => invoke<void>("quit_app");

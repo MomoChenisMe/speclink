@@ -78,6 +78,22 @@
         "apps/herd/src/projectSettings.ts",
         "apps/herd/src/views/ProjectSettingsPage.tsx"
       ]
+    },
+    {
+      "task_id": "7",
+      "task_desc": "3.2 沒儲存的修改與請 agent 更新：先為需求「沒有儲存的修改不會不見」「請 agent 更新專案說明」與設計 D4 到 D6 寫失敗測試（點 agent、換專案、結束、六頁之間不問、檔案被別人改變、改到一半時停用、沒有技能），再接上畫面、共用頁面的 `watch` 與 apps/herd/src-tauri/src/quit.rs，文字放進 apps/herd/src/i18n/messages.ts。macOS 的「結束」用隔離的測試 app 實際確認。驗證：`npm test -w apps/herd` 全部通過，輸出不含 `not wrapped in act`。實測（2026-12-25，自己打包的測試版、另開的家目錄、隔離的 hc 核心）：對 app 送系統的結束要求（Dock 的「結束」走同一條；選單的「結束」與 ⌘Q 由同一段程式攔下）：有沒儲存的修改時沒有結束，先問；選「繼續編輯」內容還在；選「捨棄」後才結束，設定檔一個位元組都沒變；沒有修改時直接結束。沒有真的按過 ⌘Q、選單與 Dock，也沒有測登出、關機、Windows 與 Linux",
+      "files": [
+        "apps/herd/core/src/work.rs",
+        "apps/herd/src/__tests__/settings.test.tsx",
+        "apps/herd/src/agents.ts",
+        "apps/herd/src/board.ts",
+        "apps/herd/src/components/ProjectHeader.tsx",
+        "apps/herd/src/components/SkillsMissing.tsx",
+        "apps/herd/src/launcher.ts",
+        "apps/herd/src/shortcuts.ts",
+        "apps/herd/src/views/EnableSpeclink.tsx",
+        "apps/herd/src/views/SettingsView.tsx"
+      ]
     }
   ],
   "entries": [
@@ -169,6 +185,26 @@
         "apps/herd/src/views/ProjectSettingsPage.tsx"
       ],
       "recordedAt": "2026-12-24T20:47:46Z"
+    },
+    {
+      "taskId": "tsk_01MAMD9Y9RNPMD0YB8QGNRBD20",
+      "taskDesc": "3.2 沒儲存的修改與請 agent 更新：先為需求「沒有儲存的修改不會不見」「請 agent 更新專案說明」與設計 D4 到 D6 寫失敗測試（點 agent、換專案、結束、六頁之間不問、檔案被別人改變、改到一半時停用、沒有技能），再接上畫面、共用頁面的 `watch` 與 apps/herd/src-tauri/src/quit.rs，文字放進 apps/herd/src/i18n/messages.ts。macOS 的「結束」用隔離的測試 app 實際確認。驗證：`npm test -w apps/herd` 全部通過，輸出不含 `not wrapped in act`。實測（2026-12-25，自己打包的測試版、另開的家目錄、隔離的 hc 核心）：對 app 送系統的結束要求（Dock 的「結束」走同一條；選單的「結束」與 ⌘Q 由同一段程式攔下）：有沒儲存的修改時沒有結束，先問；選「繼續編輯」內容還在；選「捨棄」後才結束，設定檔一個位元組都沒變；沒有修改時直接結束。沒有真的按過 ⌘Q、選單與 Dock，也沒有測登出、關機、Windows 與 Linux",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "0d4a87ae270897aac1b37b7d11c55893234b621d",
+      "touchedFiles": [
+        "apps/herd/core/src/work.rs",
+        "apps/herd/src/__tests__/settings.test.tsx",
+        "apps/herd/src/agents.ts",
+        "apps/herd/src/board.ts",
+        "apps/herd/src/components/ProjectHeader.tsx",
+        "apps/herd/src/components/SkillsMissing.tsx",
+        "apps/herd/src/launcher.ts",
+        "apps/herd/src/shortcuts.ts",
+        "apps/herd/src/views/EnableSpeclink.tsx",
+        "apps/herd/src/views/SettingsView.tsx"
+      ],
+      "recordedAt": "2026-12-24T22:34:06Z"
     }
   ]
 }

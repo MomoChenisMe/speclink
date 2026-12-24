@@ -4,7 +4,7 @@ import { ProjectTile } from "@speclink/ui";
 import type { Project } from "../herdState";
 
 /** 主區上方的專案名稱與路徑；`children` 排在最右邊。 */
-export function ProjectHeader({ project: { name, path }, children }: { project: Project; children?: ReactNode }) {
+export function ProjectHeader({ project: { name, path }, children }: { project: Pick<Project, "name" | "path">; children?: ReactNode }) {
   return (
     <>
       <ProjectTile name={name} />

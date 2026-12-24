@@ -78,6 +78,29 @@ function onChanged(event: string, project: string, onChange: () => void) {
   return { ready, stop };
 }
 
+/**
+ * 監看一個專案，改變時呼叫 `onChange`；`follow` 再監看一次並呼叫。
+ * 先聽、再監看、最後才呼叫，中間的改變才不會漏掉。
+ */
+export function followProject(project: string, onChange: () => void) {
+  let live = true;
+  // 檔案改變之後再監看一次：可能多了或少了 worktree。
+  const follow = async () => {
+    await changed.ready;
+    if (!live) return;
+    // 監看掛不上時照樣能看，只是不會自己更新。
+    await board.watch(project).catch(() => {});
+    if (live) onChange();
+  };
+  const changed = onChanged("project-changed", project, () => void follow());
+  const stop = () => {
+    live = false;
+    changed.stop();
+    void board.watch(null).catch(() => {});
+  };
+  return { ready: changed.ready, follow: () => void follow(), stop };
+}
+
 /** 專案的看板，檔案改變時自動更新。使用者每次點專案，`visit` 都不同，會重讀一次。 */
 export function useBoard(project: string, visit: number) {
   const [shown, setShown] = useState<Shown>({ data: null, problem: null });
@@ -85,28 +108,15 @@ export function useBoard(project: string, visit: number) {
   const run = useRef({ read: () => {}, catchUp: () => {}, follow: () => {} });
 
   useEffect(() => {
-    let live = true;
-    let first = true;
     // 拖曳中換掉卡片會打斷拖曳。
     const { read, catchUp, stop } = boardReader(project, (next) => setShown((now) => ({ ...now, ...next })), () => dragging.current);
-    // 檔案改變之後再監看一次：可能多了或少了 worktree。
-    const follow = async () => {
-      await changed.ready;
-      if (!live) return;
-      // 剛打開時不等監看，掛好之後再補讀：監看要排隊，上一個專案很慢時會卡住這一個。
-      if (first) void read();
-      first = false;
-      // 監看掛不上時照樣能看，只是不會自己更新。
-      await board.watch(project).catch(() => {});
-      await read();
-    };
-    const changed = onChanged("project-changed", project, () => void follow());
-    run.current = { read: () => void read(), catchUp, follow: () => void follow() };
+    const changes = followProject(project, () => void read());
+    // 剛打開時不等監看，掛好之後再補讀：監看要排隊，上一個專案很慢時會卡住這一個。
+    void changes.ready.then(read);
+    run.current = { read: () => void read(), catchUp, follow: changes.follow };
     return () => {
-      live = false;
       stop();
-      changed.stop();
-      void board.watch(null).catch(() => {});
+      changes.stop();
     };
   }, [project]);
   useEffect(() => run.current.follow(), [project, visit]);

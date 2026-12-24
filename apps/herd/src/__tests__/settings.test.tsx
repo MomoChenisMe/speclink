@@ -54,6 +54,15 @@ describe("從左欄下方打開設定", () => {
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
     expect(pageTitle()).toBe("一般");
   });
+
+  it("正在打字時按 Esc 不離開，打到一半的還在", async () => {
+    openApp(working);
+    await openSettings();
+    await userEvent.click(screen.getByRole("button", { name: "Agent" }));
+    await userEvent.type(await screen.findByRole("textbox", { name: "名稱" }), "審查員{Escape}");
+    expect(pageTitle()).toBe("Agent");
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "名稱" }).value).toBe("審查員");
+  });
 });
 
 describe("設定依分類分頁", () => {

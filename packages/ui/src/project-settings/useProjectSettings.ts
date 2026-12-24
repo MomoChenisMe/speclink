@@ -13,11 +13,12 @@ import type {
   WorkflowFields,
 } from "./types";
 import { workflowConfigFile } from "./categories";
-import { entriesToText, keepUnedited } from "./lines";
+import { entriesToText, keepUnedited, sameEntries } from "./lines";
 import {
   EMPTY_SUBAGENT_MODEL,
   SUBAGENT_STATIONS,
   fromDraft,
+  mergeDraft,
   sameSubagentModel,
   toDraft,
   type SubagentDraft,
@@ -110,9 +111,14 @@ const sameReview = (a: ReviewRules, b: ReviewRules) =>
   REVIEW_LISTS.every((list) => a[list].length === b[list].length && a[list].every((entry, i) => entry === b[list][i]));
 const sameTools = (a: string[], b: string[]) => a.length === b.length && a.every((tool) => b.includes(tool));
 const sameRules = (a: Record<string, string[]>, b: Record<string, string[]>) =>
-  [...Object.keys(a), ...Object.keys(b)].every((id) => entriesToText(a[id] ?? []) === entriesToText(b[id] ?? []));
+  [...Object.keys(a), ...Object.keys(b)].every((id) => sameEntries(a[id] ?? [], b[id] ?? []));
 /** 檔案的值從 `old` 變成 `next`：沒改過的換成新的，使用者改過的留著。 */
-const follow = <T,>(old: T, next: T) => (mine: T) => (mine === old ? next : mine);
+const unlessEdited = <T,>(old: T, next: T) => (mine: T) => (mine === old ? next : mine);
+/** 工具逐個看：使用者開的留著、關掉的不回來，其他的照新的檔案。 */
+const mergeTools = (old: string[], next: string[]) => (mine: string[]) => [
+  ...next.filter((tool) => mine.includes(tool) || !old.includes(tool)),
+  ...mine.filter((tool) => !next.includes(tool) && !old.includes(tool)),
+];
 const EMPTY_REVIEW: ReviewRules = { baseline: "extend", critical: [], warning: [], suggestion: [] };
 
 export function useProjectSettings(settings: ProjectSettingsProvider) {
@@ -126,7 +132,8 @@ export function useProjectSettings(settings: ProjectSettingsProvider) {
   const [worktree, setWorktree] = useState(false);
   const [conversation, setConversation] = useState(PLAIN);
   const [contextText, setContextText] = useState("");
-  /** 產出規則現值：schemaArtifacts 固定鍵 → 條目清單（清單順序即檔案順序）。 */
+  /** 產出規則現值：產出名稱 → 條目清單（清單順序即檔案順序）。檔案裡的都在，包含別的產出
+   * 流程的；沒有規則的產出可能沒有鍵，也可能是空清單。 */
   const [rules, setRules] = useState<Record<string, string[]>>({});
   // 拆卡獨立編輯態（design D2）：專案說明卡與產出規則卡各持 editing 旗標與草稿，
   // 編輯／取消／儲存互不影響；各卡儲存僅寫對應鍵。
@@ -171,6 +178,12 @@ export function useProjectSettings(settings: ProjectSettingsProvider) {
   // 產出流程頁籤（desktop-schema-panel design D4/D5）：清單快照、展開中的項、
   // 建立表單草稿與表單訊息。
   const [schemas, setSchemas] = useState<SchemaEntry[]>([]);
+  /** 清單讀不到的原因，讀到之後就沒有了。 */
+  const [schemasError, setSchemasError] = useState<string | null>(null);
+  const showSchemas = (list: SchemaEntry[]) => {
+    setSchemas(list);
+    setSchemasError(null);
+  };
   const [expandedSchema, setExpandedSchema] = useState<string | null>(null);
   const [schemaMsg, setSchemaMsg] = useState<string | null>(null);
   const [createName, setCreateName] = useState("");
@@ -178,10 +191,11 @@ export function useProjectSettings(settings: ProjectSettingsProvider) {
   const [pendingDeleteSchema, setPendingDeleteSchema] = useState<string | null>(null);
   /** 有沒儲存的修改時，檔案被別人改了。 */
   const [changedOutside, setChangedOutside] = useState(false);
-  /** 換上檔案現在的內容；第一次讀到之前不必做。 */
-  const adoptFile = useRef<(fresh: SettingsSnapshot) => void>(() => {});
+  /** 換上重讀到的檔案內容，沒儲存的修改留著；回傳和畫面上的是不是不同，以及 worktree 現在的值。
+   * 本機的重讀都走這裡，比對基準才不會和畫面脫節。第一次讀到之前是 null。 */
+  const adoptFile = useRef<((fresh: SettingsSnapshot) => { changed: boolean; worktree: boolean }) | null>(null);
   /** 產出流程動作（切換／fork／建立／刪除＋重讀）進行中：所有寫入入口停用。動作完成後
-   * adoptFresh 依按下當時的編輯與未存狀態採納 server 值，等待期間不得再有新改動。 */
+   * 重讀依按下當時的編輯與未存狀態採納新值，等待期間不得再有新改動。 */
   const [schemaBusy, setSchemaBusy] = useState(false);
 
   const hydrate = (next: SettingsSnapshot) => {
@@ -194,10 +208,7 @@ export function useProjectSettings(settings: ProjectSettingsProvider) {
     setWorktree(next.workflow.worktree);
     setConversation(conversationChoice(next.workflow.conversation));
     setContextText(next.workflow.context ?? "");
-    const nextRules = Object.fromEntries(
-      next.workflow.schemaArtifacts.map((id) => [id, next.workflow.rules[id] ?? []]),
-    );
-    setRules(nextRules);
+    setRules(next.workflow.rules);
     setDraftContext(next.workflow.context ?? "");
     setDraftRules(
       Object.fromEntries(
@@ -227,16 +238,21 @@ export function useProjectSettings(settings: ProjectSettingsProvider) {
     });
     void settings.readSchemas().then(
       (list) => {
-        if (!cancelled) setSchemas(list);
+        if (!cancelled) showSchemas(list);
       },
       (e) => {
-        if (!cancelled) setSchemaMsg(errorMessage(e));
+        if (!cancelled) setSchemasError(errorMessage(e));
       },
     );
     // 這次讀不到就維持原樣，下次改變時再讀。
     const reread = () => {
-      void settings.readSettings().then((next) => !cancelled && adoptFile.current(next), () => {});
-      void settings.readSchemas().then((list) => !cancelled && setSchemas(list), () => {});
+      void settings.readSettings().then(
+        (next) => {
+          if (!cancelled && adoptFile.current?.(next).changed) setChangedOutside(true);
+        },
+        () => {},
+      );
+      void settings.readSchemas().then((list) => !cancelled && showSchemas(list), () => {});
     };
     const stop = settings.watch?.(reread);
     return () => {
@@ -279,9 +295,7 @@ export function useProjectSettings(settings: ProjectSettingsProvider) {
       setConversation(conversationChoice(w.conversation));
     }
     if (written !== "context" && !ctxEditing) setContextText(w.context ?? "");
-    if (written !== "rules" && !rulesEditing) {
-      setRules(Object.fromEntries(w.schemaArtifacts.map((id) => [id, w.rules[id] ?? []])));
-    }
+    if (written !== "rules" && !rulesEditing) setRules(w.rules);
     if (written !== "review" && !reviewEditing) setReview(w.review);
     if (written !== "subagentModel" && !subagentEditing) setSubagentModel(w.subagentModel);
     const stale: CardKind[] = [];
@@ -514,12 +528,11 @@ export function useProjectSettings(settings: ProjectSettingsProvider) {
       if (await handleWriteError(e, { kind: "policy", fields })) setWfMsg(null);
       else if (!isRemote) {
         // local 失敗有兩種身分：被拒（例如 worktree 掛著時關不掉，檔案沒變）
-        // 或技能同步失敗（config 已寫入、新值為正典）。重讀檔案現值——開關與
-        // 快照都以檔案為準，才不會在下次儲存時靜默把政策寫回舊值。
+        // 或技能同步失敗（config 已寫入、新值為正典）。重讀檔案現值——開關以檔案為準，
+        // 沒改過的欄位也換成新的，才不會在下次儲存時靜默把政策寫回舊值。
         try {
           const fresh = await settings.readSettings();
-          setSnap(fresh);
-          setWorktree(fresh.workflow.worktree);
+          setWorktree(adoptFile.current!(fresh).worktree);
         } catch {
           setWorktree(snap?.workflow.worktree ?? false);
         }
@@ -705,15 +718,16 @@ export function useProjectSettings(settings: ProjectSettingsProvider) {
     );
 
   /** 切換／fork／建立／刪除成功後的快照局部採納（review R4／N1／N4）：只更新
-   * schema 面與 rules 固定鍵——不走 hydrate，任一卡的編輯態與草稿不得被重設。
-   * 產出規則編輯中時只更新 snap，唯讀顯示值與草稿不動——編輯面凍結在
-   * editingRuleKeys（開編輯當下的鍵集），儲存時換入的新固定鍵規則由非凍結鍵
-   * 兜底保留。重讀失敗不改報成錯誤：寫入已成功，快照留舊值待下次載入補上。 */
+   * schema 面與沒改過的值——不走 hydrate，任一卡的編輯態與草稿不得被重設。
+   * 產出規則編輯中時，編輯面凍結在 editingRuleKeys（開編輯當下的鍵集），儲存時
+   * 換入的新固定鍵規則由非凍結鍵兜底保留。重讀失敗不改報成錯誤：寫入已成功，快照留舊值待下次載入補上。 */
   const refreshSchemaFacts = async () => {
     try {
       const fresh = await settings.readSettings();
-      setSnap(fresh);
-      adoptFresh(fresh, "schema");
+      if (isRemote) {
+        setSnap(fresh);
+        adoptFresh(fresh, "schema");
+      } else adoptFile.current!(fresh);
     } catch {
       /* 寫入已成功；重讀失敗容忍。 */
     }
@@ -743,7 +757,7 @@ export function useProjectSettings(settings: ProjectSettingsProvider) {
     setSchemaBusy(true);
     try {
       await action();
-      setSchemas(await settings.readSchemas());
+      showSchemas(await settings.readSchemas());
       await refreshSchemaFacts();
       setSchemaMsg(t("settings.saved"));
     } catch (e) {
@@ -862,53 +876,61 @@ export function useProjectSettings(settings: ProjectSettingsProvider) {
   /** 編輯中的卡也換上新的現值：草稿另外放，取消後看到的才是檔案現在的內容。自己剛存好的
    * 和畫面上的相同，不算被別人改。 */
   adoptFile.current = (fresh) => {
-    const [w, was] = [fresh.workflow, snap.workflow];
+    const was = snap.workflow;
+    const w = fresh.workflow;
+    // 讀不懂的那一份內容都是預設值，不是檔案真的變成那樣：只記下原因，其他都不動，等修好再換。
+    const app = fresh.app.parseError === null ? fresh.app : { ...snap.app, parseError: fresh.app.parseError };
+    setTools(mergeTools(snap.app.tools, app.tools));
+    // `.speclink.yaml` 讀不懂時連規格在哪個資料夾都不知道，流程設定也一樣。
+    if (app.parseError !== null || w.parseError !== null) {
+      setSnap({ ...snap, app, workflow: { ...was, parseError: w.parseError } });
+      return { changed: !sameTools(app.tools, snap.app.tools), worktree: was.worktree };
+    }
     const context = w.context ?? "";
     const same =
-      sameTools(fresh.app.tools, snap.app.tools) &&
-      context === contextText &&
+      sameTools(app.tools, snap.app.tools) &&
+      context.trim() === contextText.trim() &&
       sameRules(w.rules, rules) &&
-      sameReview(w.review, review) &&
+      w.review.baseline === review.baseline &&
+      REVIEW_LISTS.every((list) => sameEntries(w.review[list], review[list])) &&
       sameSubagentModel(w.subagentModel, subagentModel) &&
-      (["locale", "specLocale", "tdd", "audit", "worktree", "conversation", "schemaName", "parseError"] as const).every(
+      (["locale", "specLocale", "tdd", "audit", "worktree", "conversation", "schemaName"] as const).every(
         (key) => w[key] === was[key],
       );
-    if (!same) setChangedOutside(true);
     setSnap(fresh);
-    setTools((mine) => (sameTools(mine, snap.app.tools) ? fresh.app.tools : mine));
-    setLocale(follow(was.locale ?? "", w.locale ?? ""));
-    setSpecLocale(follow(was.specLocale ?? "", w.specLocale ?? ""));
-    setTdd(follow(was.tdd, w.tdd));
-    setAudit(follow(was.audit, w.audit));
-    setWorktree(follow(was.worktree, w.worktree));
-    setConversation(follow(conversationChoice(was.conversation), conversationChoice(w.conversation)));
+    setLocale(unlessEdited(was.locale ?? "", w.locale ?? ""));
+    setSpecLocale(unlessEdited(was.specLocale ?? "", w.specLocale ?? ""));
+    setTdd(unlessEdited(was.tdd, w.tdd));
+    setAudit(unlessEdited(was.audit, w.audit));
+    setWorktree(unlessEdited(was.worktree, w.worktree));
+    setConversation(unlessEdited(conversationChoice(was.conversation), conversationChoice(w.conversation)));
     setContextText(context);
-    setDraftContext(follow(contextText, context));
+    setDraftContext(unlessEdited(contextText, context));
     setRules(w.rules);
     setDraftRules((mine) =>
       Object.fromEntries(
         Object.entries(mine).map(([id, text]) => [
           id,
-          follow(entriesToText(rules[id] ?? []), entriesToText(w.rules[id] ?? []))(text),
+          unlessEdited(entriesToText(rules[id] ?? []), entriesToText(w.rules[id] ?? []))(text),
         ]),
       ),
     );
     setReview(w.review);
     setDraftReview((mine) => {
       const [old, next] = [reviewToDraft(review), reviewToDraft(w.review)];
-      return {
-        baseline: follow(old.baseline, next.baseline)(mine.baseline),
-        critical: follow(old.critical, next.critical)(mine.critical),
-        warning: follow(old.warning, next.warning)(mine.warning),
-        suggestion: follow(old.suggestion, next.suggestion)(mine.suggestion),
-      };
+      const draft = { ...mine, baseline: unlessEdited(old.baseline, next.baseline)(mine.baseline) };
+      for (const list of REVIEW_LISTS) draft[list] = unlessEdited(old[list], next[list])(mine[list]);
+      return draft;
     });
     setSubagentModel(w.subagentModel);
     setDraftSubagent((mine) =>
-      sameSubagentModel(fromDraft(mine, subagentModel), subagentModel)
-        ? toDraft(w.subagentModel, w.builtinSubagentModels)
-        : mine,
+      mergeDraft(
+        mine,
+        toDraft(subagentModel, was.builtinSubagentModels),
+        toDraft(w.subagentModel, w.builtinSubagentModels),
+      ),
     );
+    return { changed: !same, worktree: w.worktree };
   };
 
   // 頁標題下的 remote 註記：policy revision 與檢視者說明（local 為 null，改顯示檔案鍵）。
@@ -944,7 +966,7 @@ export function useProjectSettings(settings: ProjectSettingsProvider) {
     subagentModel, subagentEditing, setSubagentEditing, draftSubagent, setDraftSubagent, subagentMsg,
     beginSubagentEdit, saveSubagentModel, subagentSaving,
     conflict, reloadServerVersion, retryConflict,
-    schemas, expandedSchema, setExpandedSchema, schemaMsg, setSchemaMsg, createName, setCreateName,
+    schemas, expandedSchema, setExpandedSchema, schemaMsg: schemaMsg ?? schemasError, setSchemaMsg, createName, setCreateName,
     pendingDeleteSchema, setPendingDeleteSchema, schemaSourceLabel, isResolutionHit, switchSchema,
     forkSchemaAction, confirmDeleteSchema, createSchemaAction, selectableSchemaNames,
   };

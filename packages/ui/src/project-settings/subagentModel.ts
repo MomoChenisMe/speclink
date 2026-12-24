@@ -36,6 +36,9 @@ export function modelSource(value: string, builtin: readonly string[], choices: 
   return "custom";
 }
 
+const perTool = <T>(make: (tool: BuiltinTool) => T) =>
+  Object.fromEntries(BUILTIN_TOOLS.map((tool) => [tool, make(tool)])) as Record<BuiltinTool, T>;
+
 export function toDraft(config: SubagentModelConfig, builtin: Record<string, string[]>): SubagentDraft {
   const cell = (station: SubagentStation, tool: BuiltinTool): SubagentCell => {
     const value = config[station][tool];
@@ -43,11 +46,20 @@ export function toDraft(config: SubagentModelConfig, builtin: Record<string, str
     const source = modelSource(value, builtin[tool] ?? [], config.choices[tool] ?? []);
     return { mode: source === "custom" ? "custom" : "pick", value };
   };
-  const perTool = <T>(make: (tool: BuiltinTool) => T) =>
-    Object.fromEntries(BUILTIN_TOOLS.map((tool) => [tool, make(tool)])) as Record<BuiltinTool, T>;
   return {
     cells: { review: perTool((tool) => cell("review", tool)), verify: perTool((tool) => cell("verify", tool)) },
     lists: perTool((tool) => entriesToText(config.choices[tool] ?? [])),
+  };
+}
+
+/** 檔案的草稿從 `old` 變成 `next`：沒改過的格子與清單換成新的，使用者改過的留著。 */
+export function mergeDraft(mine: SubagentDraft, old: SubagentDraft, next: SubagentDraft): SubagentDraft {
+  const isEdited = (a: SubagentCell, b: SubagentCell) => a.mode !== b.mode || cellValue(a) !== cellValue(b);
+  const cells = (station: SubagentStation) =>
+    perTool((tool) => (isEdited(mine.cells[station][tool], old.cells[station][tool]) ? mine : next).cells[station][tool]);
+  return {
+    cells: { review: cells("review"), verify: cells("verify") },
+    lists: perTool((tool) => (mine.lists[tool] !== old.lists[tool] ? mine : next).lists[tool]),
   };
 }
 

@@ -80,7 +80,7 @@ pub(crate) fn skills_folder(kind: AgentKind) -> Option<&'static str> {
 }
 
 /// 能安裝技能的 agent：引擎認得名稱的那幾種。
-pub(crate) fn tools() -> Vec<Tool> {
+fn tools() -> Vec<Tool> {
     let tool = |id: AgentKind| Some(Tool { id, folder: skills_folder(id)? });
     AgentKind::ALL.into_iter().filter_map(tool).collect()
 }

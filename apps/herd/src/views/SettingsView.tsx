@@ -1,21 +1,12 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { NavItem, StatusDot, useI18n } from "@speclink/ui";
 
 import { SETTINGS_CATEGORIES, type SettingsPageProps } from "../settingsCatalog";
 
-/** 設定頁：左側是分類，右側一次顯示一頁。按 Esc 離開；「完成」在 App 的標題列。 */
-export function SettingsView({ onClose, ...page }: SettingsPageProps & { onClose: () => void }) {
+/** 設定頁：左側是分類，右側一次顯示一頁。「完成」與 Esc 在 App。 */
+export function SettingsView(page: SettingsPageProps) {
   const { t } = useI18n();
   const [current, setCurrent] = useState(SETTINGS_CATEGORIES[0]);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      // 對話框與展開的選單先用掉這個 Esc。
-      if (event.key === "Escape" && !event.defaultPrevented) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   return (
     <div className="flex min-h-0 flex-1">

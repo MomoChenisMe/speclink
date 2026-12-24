@@ -2617,8 +2617,8 @@ describe("編輯中被別的寫入帶到較新的 revision（review R3）", () =
 
 describe("檔案在打開期間被別人改變（宿主提供 watch 時）", () => {
   /** 後端目前的檔案；`change` 改掉它並通知畫面。 */
-  async function open(initial: ProjectSettingsSection = "context") {
-    const file = { now: projectSnap() };
+  async function open(initial: ProjectSettingsSection = "context", workflow: Partial<SettingsSnapshot["workflow"]> = {}) {
+    const file = { now: projectSnap(workflow) };
     let tell = () => {};
     const stop = vi.fn();
     const settings = {
@@ -2724,6 +2724,53 @@ describe("檔案在打開期間被別人改變（宿主提供 watch 時）", () 
     expect(screen.getByText(NOTICE)).toBeTruthy();
   });
 
+  it("AI 工具：別人加的和我勾的都留著，儲存時不會拿掉別人加的；我關掉的不會跟著回來", async () => {
+    const { settings, change } = await open("speclink");
+    const isOn = (name: string) => screen.getByLabelText(name).getAttribute("aria-checked") === "true";
+    fireEvent.click(screen.getByLabelText("codex"));
+    fireEvent.click(screen.getByLabelText("claude"));
+    await change({}, { tools: ["claude", "pi"] });
+    expect(["claude", "codex", "pi"].map(isOn)).toEqual([false, true, true]);
+    await change({}, { tools: ["claude"] });
+    expect(["claude", "codex", "pi"].map(isOn)).toEqual([false, true, false]);
+    await change({}, { tools: ["claude", "pi"] });
+    fireEvent.click(screen.getByTestId("save-app"));
+    await waitFor(() => expect(settings.writeAppTools).toHaveBeenCalledWith(["pi", "codex"]));
+  });
+
+  it("子代理模型：檔案沒有變時，打到一半的內容不會被換掉", async () => {
+    const { change } = await open("subagent");
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    await change({ subagentModel: { review: {}, verify: {}, choices: { codex: ["opus"] } } });
+    fireEvent.click(screen.getByTestId("subagent-edit"));
+    const list = () => within(screen.getByTestId("subagent-list-input-codex")).getByRole("textbox").closest<HTMLElement>("section")!;
+    typeInEditor(list(), "\n", { append: true });
+    await user.click(screen.getByRole("combobox", { name: "Codex · 審查" }));
+    await user.click(await screen.findByRole("option", { name: "自行輸入…" }));
+    await change({});
+    expect(editorText(list())).toBe("opus\n");
+    expect(screen.getByRole("textbox", { name: "Codex · 審查 · 模型名稱" })).toBeTruthy();
+  });
+
+  it("子代理模型：我改的那一格留著，別人改的格子與清單換成新的，儲存時不會寫回舊的", async () => {
+    const { settings, change } = await open("subagent");
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    await change({ subagentModel: { review: {}, verify: { codex: "model-a" }, choices: {} } });
+    fireEvent.click(screen.getByTestId("subagent-edit"));
+    await user.click(screen.getByRole("combobox", { name: "Claude Code · 審查" }));
+    await user.click(await screen.findByRole("option", { name: "opus" }));
+    await change({ subagentModel: { review: { claude: "haiku" }, verify: { codex: "model-b" }, choices: { pi: ["model-c"] } } });
+    expect(screen.getByText(NOTICE)).toBeTruthy();
+    fireEvent.click(screen.getByTestId("subagent-save"));
+    await waitFor(() =>
+      expect(settings.writeWorkflowSubagentModel).toHaveBeenCalledWith({
+        review: { claude: "opus" },
+        verify: { codex: "model-b" },
+        choices: { pi: ["model-c"] },
+      }),
+    );
+  });
+
   it("自己存好一頁引起的通知，不會說成別人改的", async () => {
     const { change } = await open();
     fireEvent.click(screen.getByTestId("context-edit"));
@@ -2751,6 +2798,160 @@ describe("檔案在打開期間被別人改變（宿主提供 watch 時）", () 
     expect(editorText(screen.getByTestId("context-input"))).toBe("我的說明");
   });
 
+  it("改到一半時檔案讀不懂又修好：關掉、清空與拿掉的修改都還在", async () => {
+    const { change, onDirtyChange } = await open("workflow");
+    fireEvent.click(screen.getByRole("switch", { name: "tdd" }));
+    goto("context");
+    fireEvent.click(screen.getByTestId("context-edit"));
+    typeInEditor(screen.getByTestId("context-input"), "");
+    goto("speclink");
+    fireEvent.click(screen.getByLabelText("claude"));
+    // 讀不懂時，後端給的都是預設值。
+    const now = projectSnap();
+    await change(
+      { context: null, tdd: false, locale: null, rules: {}, schemaArtifacts: [], schemaName: "", parseError: "少了一個引號" },
+      { tools: [], parseError: "縮排不對" },
+    );
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    await change(now.workflow, now.app);
+    expect(screen.getByLabelText("claude").getAttribute("aria-checked")).toBe("false");
+    goto("context");
+    expect(editorText(screen.getByTestId("context-input"))).toBe("");
+    goto("workflow");
+    expect(screen.getByRole("switch", { name: "tdd" }).getAttribute("aria-checked")).toBe("false");
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
+  it("`.speclink.yaml` 讀不懂時不知道規格在哪個資料夾，流程設定維持原樣", async () => {
+    const { change, onDirtyChange } = await open("workflow");
+    fireEvent.click(screen.getByRole("switch", { name: "tdd" }));
+    await change({ context: null, tdd: false, locale: null, rules: {} }, { tools: [], parseError: "縮排不對" });
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    expect(screen.getByLabelText("locale").textContent).toContain("tw");
+  });
+
+  it("讀不懂時按儲存被擋下：修好之後，工具與政策的修改都還在", async () => {
+    const { settings, change, onDirtyChange } = await open("speclink");
+    fireEvent.click(screen.getByLabelText("claude"));
+    goto("workflow");
+    fireEvent.click(screen.getByRole("switch", { name: "tdd" }));
+    const now = projectSnap();
+    await change({ context: null, tdd: false, locale: null, rules: {} }, { tools: [], parseError: "縮排不對" });
+    vi.mocked(settings.writeWorkflowConfig).mockRejectedValueOnce("設定檔讀不懂");
+    fireEvent.click(screen.getByTestId("save-workflow"));
+    expect(await screen.findByText("設定檔讀不懂")).toBeTruthy();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    await change(now.workflow, now.app);
+    expect(screen.getByRole("switch", { name: "tdd" }).getAttribute("aria-checked")).toBe("false");
+    goto("speclink");
+    expect(screen.getByLabelText("claude").getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("剛存好的內容，不會因為接著讀不懂、儲存被擋下而退回舊的", async () => {
+    // Desktop 存檔之後不會收到通知，這裡也不送。
+    const { settings } = await open("context");
+    fireEvent.click(screen.getByTestId("context-edit"));
+    typeInEditor(screen.getByTestId("context-input"), "剛存好的說明");
+    fireEvent.click(screen.getByTestId("context-save"));
+    await waitFor(() => expect(screen.queryByTestId("context-save")).toBeNull());
+    const broken = projectSnap({ context: null, tdd: false, rules: {} });
+    broken.app = { ...broken.app, tools: [], parseError: "縮排不對" };
+    settings.readSettings.mockResolvedValue(broken);
+    vi.mocked(settings.writeWorkflowConfig).mockRejectedValueOnce("設定檔讀不懂");
+    goto("workflow");
+    fireEvent.click(screen.getByRole("switch", { name: "tdd" }));
+    fireEvent.click(screen.getByTestId("save-workflow"));
+    expect(await screen.findByText("設定檔讀不懂")).toBeTruthy();
+    goto("context");
+    expect(screen.getByTestId("context-readonly").textContent).toContain("剛存好的說明");
+  });
+
+  it.each(["儲存失敗", "建立產出流程"])("%s後的重讀同時讀到別人的修改：沒改過的換成新的，不會被存回舊的", async (action) => {
+    const { settings, change } = await open("speclink");
+    fireEvent.click(screen.getByLabelText("claude"));
+    goto("workflow");
+    fireEvent.click(screen.getByRole("switch", { name: "tdd" }));
+    // 別人加了 pi、打開 audit，通知還沒到。
+    const latest = projectSnap({ audit: true });
+    latest.app.tools = [...latest.app.tools, "pi"];
+    settings.readSettings.mockResolvedValue(latest);
+    if (action === "儲存失敗") {
+      vi.mocked(settings.writeWorkflowConfig).mockRejectedValueOnce("技能同步失敗");
+      fireEvent.click(screen.getByTestId("save-workflow"));
+      await screen.findByText("技能同步失敗");
+    } else {
+      fireEvent.change(screen.getByTestId("schema-create-name"), { target: { value: "mine" } });
+      fireEvent.click(screen.getByTestId("schema-create"));
+      await screen.findByText("已儲存 ✓");
+    }
+    await change({});
+    // 已經換上了，通知到的時候沒有不同，所以不說明。
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    fireEvent.click(screen.getByTestId("save-workflow"));
+    await waitFor(() =>
+      expect(settings.writeWorkflowConfig).toHaveBeenLastCalledWith(expect.objectContaining({ tdd: false, audit: true })),
+    );
+    goto("speclink");
+    fireEvent.click(screen.getByTestId("save-app"));
+    await waitFor(() => expect(settings.writeAppTools).toHaveBeenCalled());
+    expect(vi.mocked(settings.writeAppTools).mock.lastCall![0]).toEqual(["pi"]);
+  });
+
+  it("產出流程清單第一次讀不到的原因，讀到之後就收起；動作的訊息留著", async () => {
+    const base = fakeSettings(projectSnap());
+    let tell = () => {};
+    const settings = {
+      ...base,
+      readSchemas: vi.fn().mockRejectedValueOnce("設定檔讀不懂").mockResolvedValue([]),
+      watch: (onChange: () => void) => ((tell = onChange), () => {}),
+    };
+    render(<Harness settings={settings} initial="workflow" />);
+    expect(await screen.findByText("設定檔讀不懂")).toBeTruthy();
+    await act(async () => tell());
+    expect(screen.queryByText("設定檔讀不懂")).toBeNull();
+    fireEvent.change(screen.getByTestId("schema-create-name"), { target: { value: "mine" } });
+    fireEvent.click(screen.getByTestId("schema-create"));
+    await screen.findByText("已儲存 ✓");
+    await act(async () => tell());
+    expect(screen.getByText("已儲存 ✓")).toBeTruthy();
+  });
+
+  it("自己換產出流程、或存了有多行條目的規則，不會說成別人改的", async () => {
+    // `|` 寫的多行條目結尾有換行，存檔時會去掉；`archive` 是別的流程的規則。
+    const rules = { proposal: ["第一行\n第二行\n"], tasks: ["先寫失敗測試"], archive: ["寫出影響"] };
+    const review: ReviewRules = { baseline: "extend", critical: ["第一行\n第二行\n"], warning: [], suggestion: [] };
+    const { change } = await open("context", { rules, review });
+    fireEvent.click(screen.getByTestId("context-edit"));
+    typeInEditor(screen.getByTestId("context-input"), "我的說明");
+    await change({});
+    expect(screen.queryByText(NOTICE)).toBeNull();
+
+    goto("rules");
+    fireEvent.click(screen.getByTestId("rules-edit"));
+    typeInEditor(screen.getByTestId("rules-input-tasks"), "我的規則");
+    fireEvent.click(screen.getByTestId("rules-save"));
+    await waitFor(() => expect(screen.queryByTestId("rules-save")).toBeNull());
+    goto("review");
+    fireEvent.click(screen.getByTestId("review-edit"));
+    typeInEditor(screen.getByTestId("review-input-warning"), "我的審查規則");
+    fireEvent.click(screen.getByTestId("review-save"));
+    await waitFor(() => expect(screen.queryByTestId("review-save")).toBeNull());
+    await change({
+      rules: { proposal: ["第一行\n第二行"], tasks: ["我的規則"], archive: ["寫出影響"] },
+      review: { baseline: "extend", critical: ["第一行\n第二行"], warning: ["我的審查規則"], suggestion: [] },
+    });
+    expect(screen.queryByText(NOTICE)).toBeNull();
+
+    goto("workflow");
+    fireEvent.change(screen.getByTestId("schema-create-name"), { target: { value: "mine" } });
+    fireEvent.click(screen.getByTestId("schema-create"));
+    await screen.findByText("已儲存 ✓");
+    await change({});
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
   it("這次讀不到時維持原樣，下次通知再讀", async () => {
     const { settings, change } = await open();
     settings.readSettings.mockRejectedValueOnce("讀不到");
@@ -2762,7 +2963,16 @@ describe("檔案在打開期間被別人改變（宿主提供 watch 時）", () 
 });
 
 it("contextAction 畫在專案說明的標題旁，其他頁沒有", async () => {
-  render(<ProjectSettingsView settings={fakeSettings(projectSnap())} section="context" contextAction={<button>更新</button>} />);
+  const settings = fakeSettings(projectSnap());
+  const page = (section: ProjectSettingsSection) => (
+    <ProjectSettingsView settings={settings} section={section} contextAction={<button>更新</button>} />
+  );
+  const { rerender } = render(page("context"));
   const action = await screen.findByRole("button", { name: "更新" });
   expect(action.closest("[data-testid=context-page]")).toBeTruthy();
+  for (const other of ["rules", "review", "subagent", "workflow", "speclink"] as const) {
+    rerender(page(other));
+    expect(screen.queryByTestId("context-page")).toBeNull();
+    expect(screen.queryByRole("button", { name: "更新" }), other).toBeNull();
+  }
 });

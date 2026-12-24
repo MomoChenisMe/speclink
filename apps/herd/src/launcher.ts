@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import { agents, useAskedAgent, type AgentActions, type AgentsHandle, type Start, type StartError } from "./agents";
 import { useShowSkillsMissing } from "./components/SkillsMissing";
-import type { HerdState } from "./herdState";
+import type { HerdState, Project } from "./herdState";
 import { isDefaultChoice } from "./models";
 import { useShowError } from "./showError";
 
@@ -19,7 +19,12 @@ interface Awaited {
   follow: boolean;
 }
 
-export function useLauncher({ connection, projects, reading }: HerdState, { list, modelsSaved }: AgentsHandle) {
+/** `onTools` 打開這個專案的「AI 工具」，在那裡安裝技能。 */
+export function useLauncher(
+  { connection, projects, reading }: HerdState,
+  { list, modelsSaved }: AgentsHandle,
+  onTools: (project: Pick<Project, "path" | "name">) => void,
+) {
   const { t } = useI18n();
   const showError = useShowError();
   const showSkillsMissing = useShowSkillsMissing();
@@ -40,8 +45,8 @@ export function useLauncher({ connection, projects, reading }: HerdState, { list
   }, [address, starting, settled, t]);
 
   // 過一陣子才用到：關掉之後的提示還留在畫面上時，與剛開的 agent 滿 3 秒時，要看那一刻的狀態。
-  const latest = useRef({ starting, settled, list });
-  latest.current = { starting, settled, list };
+  const latest = useRef({ starting, settled, list, onTools });
+  latest.current = { starting, settled, list, onTools };
   /** 在清單上出現過的編號。 */
   const seen = useRef(new Set<string>());
   for (const { rows } of projects) for (const row of rows) seen.current.add(row.address);
@@ -67,7 +72,7 @@ export function useLauncher({ connection, projects, reading }: HerdState, { list
   const explain = (project: string, error: StartError) => {
     const name = projects.find(({ path }) => path === project)?.name ?? project;
     if (error.kind === "notInstalled") setInstalling(project);
-    else if (error.kind === "skillMissing") showSkillsMissing(name, error.agent);
+    else if (error.kind === "skillMissing") showSkillsMissing(name, error.agent, () => latest.current.onTools({ path: project, name }));
     else showError(error.kind === "failed" ? error.reason : `start.${error.kind}`);
   };
 

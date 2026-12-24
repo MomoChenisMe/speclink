@@ -11,7 +11,7 @@ import {
   useI18n,
 } from "@speclink/ui";
 
-import type { AgentActions } from "../agents";
+import { pickAgent, type AgentActions } from "../agents";
 import { CheckRow } from "../components/CheckRow";
 import type { AgentId } from "../herdState";
 import { speclink, type SpeclinkStatus } from "../speclink";
@@ -61,8 +61,7 @@ export function EnableSpeclink({ project, status, command, actions, onRecheck, o
   };
 
   if (enabled) {
-    const first =
-      chosen.find(({ id }) => id === actions.list?.default) ?? chosen.find(({ installed }) => installed) ?? chosen[0];
+    const first = pickAgent(chosen, actions.list?.default ?? null)!;
     return (
       <div className="mx-auto flex max-w-2xl flex-col gap-4">
         <h3 className="text-base font-semibold">{t("speclink.startTitle")}</h3>

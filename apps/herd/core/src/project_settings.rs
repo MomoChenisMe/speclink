@@ -12,7 +12,8 @@ use speclink_desktop_core::settings::{
 pub use speclink_desktop_core::settings::{SchemaEntry, WorkflowPolicyFields};
 
 use crate::agents::AgentKind;
-use crate::enable::{state, tools, SpeclinkState};
+use crate::enable::{state, SpeclinkState};
+use crate::work::{has_skills, StepWork};
 use crate::Herd;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -38,17 +39,16 @@ pub struct Content {
 
 impl Herd {
     pub fn project_settings(&self, project: &Path) -> Result<ProjectSettings, String> {
-        if let Err(reason) = self.local_specs(project) {
-            // `.speclink.yaml` 有語法錯誤時照樣給：原因在內容裡，其他幾頁仍然看得到。
-            let unreadable = matches!(state(project), SpeclinkState::Broken { .. }) && Workspace::discover(project).is_err();
-            if !unreadable || self.listed_folder(project).is_err() {
-                return Err(reason);
-            }
+        self.listed_folder(project)?;
+        // `.speclink.yaml` 有語法錯誤時照樣給：原因在內容裡，其他幾頁仍然看得到。
+        let unreadable = matches!(state(project), SpeclinkState::Broken { .. }) && Workspace::discover(project).is_err();
+        if !unreadable {
+            self.local_specs(project)?;
         }
-        let has_skill = |folder: &str| project.join(folder).join("speclink-config/SKILL.md").is_file();
+        let update = StepWork { skill: "config".to_string(), ..StepWork::default() };
         Ok(ProjectSettings {
             settings: settings::read_settings_at(project)?,
-            config_agents: tools().into_iter().filter(|tool| has_skill(tool.folder)).map(|tool| tool.id).collect(),
+            config_agents: AgentKind::ALL.into_iter().filter(|agent| has_skills(project, *agent, &update)).collect(),
         })
     }
 

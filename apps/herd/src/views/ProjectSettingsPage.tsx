@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { FileWarning } from "lucide-react";
 import {
   Button,
@@ -10,13 +10,16 @@ import {
   type ProjectSettingsSection,
 } from "@speclink/ui";
 
-import type { AgentActions } from "../agents";
-import type { AgentId } from "../herdState";
+import { pickAgent, type AgentActions } from "../agents";
+import { StepNote } from "../components/StepButton";
+import type { AgentId, Project } from "../herdState";
 import { readProjectSettings, settingsOf } from "../projectSettings";
 
 export interface ProjectSettingsPageProps {
-  /** 專案的路徑。 */
-  project: string;
+  project: Pick<Project, "path" | "name">;
+  /** 六頁中目前的那一頁。 */
+  section: ProjectSettingsSection;
+  onSection: (section: ProjectSettingsSection) => void;
   connected: boolean;
   actions: AgentActions;
   /** 有沒儲存的修改。 */
@@ -25,24 +28,24 @@ export interface ProjectSettingsPageProps {
 }
 
 /** 專案設定：左側是六頁的清單，右側一次顯示一頁。換頁時沒儲存的修改都留著。 */
-export function ProjectSettingsPage({ project, unsaved, onUnsaved, ...agent }: ProjectSettingsPageProps) {
+export function ProjectSettingsPage({ project, section, onSection, unsaved, onUnsaved, ...agent }: ProjectSettingsPageProps) {
   const { t } = useI18n();
-  const [section, setSection] = useState<ProjectSettingsSection>("context");
   const [broken, setBroken] = useState({ config: false, speclink: false });
   const [settings, setSettings] = useState<ProjectSettingsProvider | null>(null);
   const [skilled, setSkilled] = useState<AgentId[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
 
+  const { path } = project;
   const load = useCallback(
     () =>
-      void readProjectSettings(project).then(
+      void readProjectSettings(path).then(
         (first) => {
           setProblem(null);
-          setSettings(settingsOf(project, first, ({ configAgents }) => setSkilled(configAgents), t));
+          setSettings(settingsOf(path, first, ({ configAgents }) => setSkilled(configAgents), t));
         },
         (reason) => setProblem(String(reason)),
       ),
-    [project, t],
+    [path, t],
   );
   useEffect(load, [load]);
 
@@ -69,7 +72,7 @@ export function ProjectSettingsPage({ project, unsaved, onUnsaved, ...agent }: P
         remote={false}
         configParseError={broken.config}
         speclinkParseError={broken.speclink}
-        onSelect={setSection}
+        onSelect={onSection}
       />
       <div className="min-w-0 flex-1 overflow-y-auto">
         <ProjectSettingsView
@@ -78,7 +81,7 @@ export function ProjectSettingsPage({ project, unsaved, onUnsaved, ...agent }: P
           onParseErrors={setBroken}
           onDirtyChange={onUnsaved}
           contextAction={
-            <AskAgent project={project} skilled={skilled} unsaved={unsaved} onTools={() => setSection("speclink")} {...agent} />
+            <AskAgent project={project} skilled={skilled} unsaved={unsaved} onTools={() => onSection("speclink")} {...agent} />
           }
         />
       </div>
@@ -96,25 +99,25 @@ interface AskAgentProps extends Pick<ProjectSettingsPageProps, "project" | "conn
 /** 開一個新的 agent 更新專案說明；不能按的時候在旁邊說明原因。 */
 function AskAgent({ project, connected, actions, unsaved, skilled, onTools }: AskAgentProps) {
   const { t } = useI18n();
+  const id = useId();
   const { list, starting, start } = actions;
   if (!list) return null;
-  const capable = list.agents.filter(({ skills }) => skills);
-  const pick = (some: typeof capable) => some.find(({ id }) => id === list.default) ?? some.find(({ installed }) => installed);
-  const agent = pick(capable.filter(({ id, installed }) => installed && skilled.includes(id)));
-  const lacking = pick(capable) ?? capable[0];
-  const why = unsaved
-    ? t("projectSettings.saveFirst")
-    : !agent && t("projectSettings.noSkill").replace("{name}", t(`agent.${lacking.id}`));
+  const usable = list.agents.filter(({ installed, hidden, skills }) => installed && !hidden && skills);
+  const agent = pickAgent(usable.filter((one) => skilled.includes(one.id)), list.default);
+  /** 要先替它安裝技能的那一種。 */
+  const lacking = agent ? undefined : pickAgent(usable, list.default);
+  const reason = () => {
+    if (unsaved) return t("projectSettings.saveFirst");
+    if (lacking) return t("skills.missing").replace("{project}", project.name).replace("{agent}", t(`agent.${lacking.id}`));
+    return agent ? null : t("projectSettings.noAgent");
+  };
+  const why = reason();
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
-      {why && (
-        <span id="ask-agent-why" className="text-xs text-muted-foreground">
-          {why}
-        </span>
-      )}
-      {!agent && !unsaved && (
+    <div className="flex flex-wrap items-center justify-end gap-2 text-xs">
+      {why && <StepNote id={id}>{why}</StepNote>}
+      {lacking && !unsaved && (
         <Button type="button" variant="outline" size="sm" className="text-sm font-normal" onClick={onTools}>
-          {t("projectSettings.installSkill")}
+          {t("skills.toTools")}
         </Button>
       )}
       <Button
@@ -123,10 +126,11 @@ function AskAgent({ project, connected, actions, unsaved, skilled, onTools }: As
         size="sm"
         className="text-sm font-normal"
         disabled={!agent || unsaved || !connected || starting !== null}
-        aria-busy={starting === project}
-        aria-describedby={why ? "ask-agent-why" : undefined}
+        aria-busy={starting === project.path}
+        aria-describedby={why ? id : undefined}
         onClick={() =>
-          agent && start(project, { agent: agent.id, prompt: `${agent.skills}config ${t("projectSettings.askPrompt")}` })
+          agent &&
+          start(project.path, { agent: agent.id, prompt: `${agent.skills}config ${t("projectSettings.askPrompt")}` })
         }
       >
         {t("projectSettings.ask")}

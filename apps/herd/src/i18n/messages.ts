@@ -70,8 +70,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     // 接在技能後面，寫給 agent 看的。
     "projectSettings.askPrompt": "只更新專案說明",
     "projectSettings.saveFirst": "先儲存或捨棄修改",
-    "projectSettings.noSkill": "這個專案還沒有給 {name} 的技能",
-    "projectSettings.installSkill": "到「AI 工具」安裝",
+    "projectSettings.noAgent": "找不到有 speclink 技能的 agent",
 
     "work.current": "標記的變更：{name}",
     "work.unset": "還沒標變更",
@@ -127,7 +126,8 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "all.rest": "還沒開工：{names}",
 
     "skills.missing": "{project} 沒有 {agent} 的 Speclink 技能",
-    "skills.install": "在專案的 .speclink.yaml 的 tools 加上 {agent}，再到專案的資料夾執行這行指令：",
+    "skills.toTools": "到「AI 工具」安裝",
+    "skills.install": "也可以在專案的 .speclink.yaml 的 tools 加上 {agent}，再到專案的資料夾執行這行指令：",
 
     "note.close": "關閉說明",
 

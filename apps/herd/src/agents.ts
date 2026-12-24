@@ -113,6 +113,10 @@ export interface AgentsHandle extends ModelsHandle {
   modelsSaved: () => Promise<void>;
 }
 
+/** 使用者沒有說用哪一種時：預設的，其次是裝了、沒有隱藏的，都沒有時是第一個。 */
+export const pickAgent = <One extends KnownAgent>(some: One[], usual: string | null): One | undefined =>
+  some.find(({ id }) => id === usual) ?? some.find(({ installed, hidden }) => installed && !hidden) ?? some[0];
+
 /** 選單列得出來的 agent：裝了、沒有隱藏的，加上自己加的。 */
 export function offered(
   { agents: known, custom }: AgentList,
