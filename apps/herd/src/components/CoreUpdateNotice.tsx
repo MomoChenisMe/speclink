@@ -1,7 +1,8 @@
 import { useEffect, useRef, type MouseEvent } from "react";
-import { CircleArrowUp } from "lucide-react";
+import { CircleArrowUp, ExternalLink } from "lucide-react";
 import {
   AlertDialog,
+  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -16,7 +17,7 @@ import {
   useI18n,
 } from "@speclink/ui";
 
-import type { CoreUpdateHandle, CoreUpdateState } from "../coreUpdate";
+import { isNew, type CoreUpdateHandle, type CoreUpdateState } from "../coreUpdate";
 import { herd } from "../herdState";
 import { useShowError } from "../showError";
 
@@ -24,8 +25,6 @@ import { useShowError } from "../showError";
 const CHANGELOG_URL = "https://github.com/herdrdev/herdr-core/blob/HEAD/CHANGELOG.md";
 /** 更新說明最多顯示幾個字。 */
 const MAX_NOTES = 20_000;
-/** 有自己說明的安裝方式；其他的寫出 hc 回報的名稱。 */
-const INSTALLERS = ["homebrew", "mise", "nix"];
 
 /** 有新版的那一行字：提示、對話框與設定頁用同一句。 */
 export function newVersionText({ kind, latest }: CoreUpdateState, t: (key: string) => string): string {
@@ -41,7 +40,7 @@ export function CoreUpdateNotice({ update: { state, noticed, show } }: { update:
       icon={<CircleArrowUp className="text-primary" />}
       label={
         <span className="font-semibold text-primary">
-          {state.kind === "updating" ? t("update.busy") : newVersionText(state, t)}
+          {isNew(state) ? newVersionText(state, t) : t("update.busy")}
         </span>
       }
       detail={state.kind === "needsNewerHerd" ? t("update.herdFirst") : undefined}
@@ -55,10 +54,12 @@ export function CoreUpdateAdvice({ state: { kind, installedBy, command } }: { st
   const { t } = useI18n();
   if (kind === "needsNewerHerd") return <p>{t("update.herdFirstDesc")}</p>;
   if (kind !== "managed" || !installedBy) return <p>{t("update.keepsRunning")}</p>;
-  const how = INSTALLERS.includes(installedBy) ? `update.by.${installedBy}` : "update.by.other";
+  const how = `update.by.${installedBy}`;
+  // 字典裡沒有這種安裝方式的說明時，寫出 hc 回報的名稱。
+  const text = t(how) === how ? t("update.by.other").replace("{name}", installedBy) : t(how);
   return (
     <>
-      <p>{t(how).replace("{name}", installedBy)}</p>
+      <p>{text}</p>
       {command && <CommandChip command={command} copyLabel={t("hc.copyUpdate")} />}
     </>
   );
@@ -91,8 +92,9 @@ export function CoreUpdateNotes({ notes }: { notes: string | null }) {
         <Markdown content={notes.slice(0, MAX_NOTES).replace(/!+\[/g, "[")} />
       </div>
       {notes.length > MAX_NOTES && (
-        <Button type="button" variant="link" size="sm" className="self-start" onClick={() => openUrl(CHANGELOG_URL)}>
+        <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => openUrl(CHANGELOG_URL)}>
           {t("update.fullNotes")}
+          <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
         </Button>
       )}
     </>
@@ -111,7 +113,7 @@ export function CoreUpdateDialog({ update }: { update: CoreUpdateHandle }) {
   if (!state) return null;
 
   const { kind, current, latest, notes, skipped } = state;
-  const isNew = kind === "available" || kind === "managed" || kind === "needsNewerHerd";
+  const hasNew = isNew(state);
   return (
     <AlertDialog open onOpenChange={() => !busy && update.close()}>
       <AlertDialogContent
@@ -124,12 +126,14 @@ export function CoreUpdateDialog({ update }: { update: CoreUpdateHandle }) {
         }}
       >
         <AlertDialogHeader>
-          <AlertDialogTitle>{busy || !isNew ? t("update.title") : newVersionText(state, t)}</AlertDialogTitle>
+          <AlertDialogTitle>
+            {busy ? t("update.title") : hasNew ? newVersionText(state, t) : t(kind === "overdue" ? "update.overdue" : "update.title")}
+          </AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="flex flex-col items-start gap-2">
               {busy ? (
                 <p role="status">{t("update.updatingTo").replace("{version}", latest ?? "")}</p>
-              ) : isNew ? (
+              ) : hasNew ? (
                 <>
                   {current && <p>{t("update.current").replace("{version}", current)}</p>}
                   <CoreUpdateAdvice state={state} />
@@ -140,24 +144,23 @@ export function CoreUpdateDialog({ update }: { update: CoreUpdateHandle }) {
             </div>
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {!busy && isNew && <CoreUpdateNotes notes={notes} />}
-        {failure && kind !== "upToDate" && (
-          <Callout
-            role="alert"
-            tone="caution"
-            title={t(failure === "error.updateTooSlow" ? "update.unfinished" : "update.failed")}
-            className="my-0 text-[13px]"
-          >
+        {!busy && hasNew && <CoreUpdateNotes notes={notes} />}
+        {failure && (
+          <Callout role="alert" tone="caution" title={t("update.failed")} className="my-0 text-[13px]">
             {t(failure)}
           </Callout>
         )}
         <AlertDialogFooter>
-          {isNew && !skipped && (
+          {hasNew && !skipped && (
             <Button type="button" variant="ghost" className="mr-auto" disabled={busy} onClick={() => void update.skip()}>
               {t("update.skip")}
             </Button>
           )}
-          <AlertDialogCancel disabled={busy}>{t(isNew || busy ? "update.later" : "update.close")}</AlertDialogCancel>
+          {hasNew || busy ? (
+            <AlertDialogCancel disabled={busy}>{t("update.later")}</AlertDialogCancel>
+          ) : (
+            <AlertDialogAction>{t("update.close")}</AlertDialogAction>
+          )}
           {(kind === "available" || busy) && (
             <Button type="button" disabled={busy} onClick={() => void update.update()}>
               {t(busy ? "update.busyButton" : "update.start")}

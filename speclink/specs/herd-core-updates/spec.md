@@ -1,14 +1,16 @@
+# herd-core-updates Specification
+
 ## Purpose
 
 Speclink Herd 怎麼知道 herdr-core 有新版、怎麼告訴使用者，以及在什麼情況下替使用者更新。邊界在於此 capability 只管 herdr-core，不含 Speclink Herd 自己、Speclink 指令或 Herdr 視窗的更新，也不含第一次安裝。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 自動檢查新版
 
-連上 herdr-core 後，Speclink Herd SHALL 檢查一次官方發佈的最新版，之後每 24 小時一次。檢查 SHALL NOT 送出使用者、專案或電腦的識別資料。
+連上 herdr-core 後，距離上次成功檢查滿 24 小時，或還沒有成功檢查過時，Speclink Herd SHALL 檢查一次官方發佈的最新版。app 一直開著時也一樣，每小時看一次是不是該檢查了。檢查 SHALL NOT 送出使用者、專案或電腦的識別資料。
 
-檢查失敗時 SHALL NOT 跳出提示，下一次照常檢查。
+檢查失敗時 SHALL NOT 跳出提示，一小時後再試一次。
 
 #### Scenario: 打開 app 時檢查
 
@@ -25,6 +27,18 @@ Speclink Herd 怎麼知道 herdr-core 有新版、怎麼告訴使用者，以及
 - **WHEN** 檢查時沒有網路
 - **THEN** 左欄沒有任何變化，設定頁寫出上次成功檢查的時間與這次失敗
 
+#### Scenario: 失敗之後網路恢復
+
+- **WHEN** 上一次檢查失敗，一小時後網路已經恢復，app 還開著
+- **THEN** app 自己再檢查一次，成功之後設定頁不再提上次的失敗
+
+
+<!-- @trace
+source: add-herd-core-updates
+updated: 2026-12-25T02:14:35+08:00
+-->
+
+---
 ### Requirement: 有新版時在左欄下方提示
 
 官方的最新版比執行中的 herdr-core 新時，左欄下方 SHALL 顯示有新版與版本號。按下後 SHALL 顯示目前版本、最新版本與官方的更新說明。
@@ -46,6 +60,13 @@ Speclink Herd 怎麼知道 herdr-core 有新版、怎麼告訴使用者，以及
 - **WHEN** 執行中的和官方最新都是 0.1.24
 - **THEN** 左欄下方沒有提示，設定頁寫「已經是最新」
 
+
+<!-- @trace
+source: add-herd-core-updates
+updated: 2026-12-25T02:14:35+08:00
+-->
+
+---
 ### Requirement: 使用者按了才更新
 
 Speclink Herd SHALL 只在使用者按下「更新」後更新 herdr-core，SHALL NOT 自動更新。更新 SHALL 使用 herdr-core 自己的更新方式，執行中的 agent SHALL NOT 因此中斷。
@@ -67,20 +88,44 @@ Speclink Herd SHALL 只在使用者按下「更新」後更新 herdr-core，SHAL
 - **WHEN** 更新進行中，使用者結束 Speclink Herd
 - **THEN** 更新仍會做完，下次打開 app 時顯示的是實際的版本
 
+#### Scenario: 更新太久
+
+- **WHEN** 按下「更新」10 分鐘後還沒有做完
+- **THEN** 畫面說明更新還在背景進行，使用者可以關閉它繼續工作；更新結束後，畫面顯示新的版本或失敗的原因
+
+
+<!-- @trace
+source: add-herd-core-updates
+updated: 2026-12-25T02:14:35+08:00
+-->
+
+---
 ### Requirement: 用套件管理程式安裝的只給指令
 
-herdr-core 回報自己由套件管理程式安裝時，Speclink Herd SHALL NOT 顯示「更新」按鈕，SHALL 顯示是哪一種，以及更新用的指令和複製按鈕。
+herdr-core 回報自己由套件管理程式安裝時，Speclink Herd SHALL NOT 顯示「更新」按鈕。有新版而且 app 支援它的溝通方式時，SHALL 顯示是哪一種套件管理程式與怎麼更新；那一種有固定的更新指令時，SHALL 附上指令和複製按鈕。
 
 #### Scenario: 用 Homebrew 安裝
 
 - **WHEN** herdr-core 回報由 `homebrew` 安裝，而且有新版
 - **THEN** 畫面說明要用 Homebrew 更新並提供指令，沒有「更新」按鈕
 
+#### Scenario: 用 Nix 安裝
+
+- **WHEN** herdr-core 回報由 `nix` 安裝，而且有新版
+- **THEN** 畫面說明要改自己的 Nix 設定來更新，沒有提供指令，也沒有「更新」按鈕
+
 #### Scenario: 不認得的安裝方式
 
 - **WHEN** herdr-core 回報的安裝方式不在 app 認得的清單裡
 - **THEN** 畫面寫出它回報的名稱，說明用原本的安裝方式更新，沒有提供指令
 
+
+<!-- @trace
+source: add-herd-core-updates
+updated: 2026-12-25T02:14:35+08:00
+-->
+
+---
 ### Requirement: 新版不相容時先更新 Speclink Herd
 
 官方最新版的溝通方式版本比 app 支援的新時，Speclink Herd SHALL NOT 顯示「更新」按鈕，SHALL 說明要先更新 Speclink Herd。
@@ -90,6 +135,13 @@ herdr-core 回報自己由套件管理程式安裝時，Speclink Herd SHALL NOT 
 - **WHEN** app 支援第 1 代，官方最新版是第 2 代
 - **THEN** 提示寫出有新版但要先更新 Speclink Herd，使用者沒有辦法從 app 裡按到更新
 
+
+<!-- @trace
+source: add-herd-core-updates
+updated: 2026-12-25T02:14:35+08:00
+-->
+
+---
 ### Requirement: 有新版時標示設定的「更新」分類
 
 左欄下方正在提示有新版時，設定的「更新」分類旁 SHALL 有一個圓點，螢幕閱讀器 SHALL 念出有新版。使用者略過這一版後 SHALL NOT 顯示圓點。
@@ -104,6 +156,13 @@ herdr-core 回報自己由套件管理程式安裝時，Speclink Herd SHALL NOT 
 - **WHEN** 使用者略過 0.1.24，再打開設定
 - **THEN** 「更新」旁沒有圓點，頁面裡仍看得到有 0.1.24
 
+
+<!-- @trace
+source: add-herd-core-updates
+updated: 2026-12-25T02:14:35+08:00
+-->
+
+---
 ### Requirement: 設定頁顯示版本與檢查時間
 
 設定 SHALL 有「更新」分類，顯示執行中的版本、官方最新版、上次檢查的時間，以及「再檢查一次」。
@@ -117,3 +176,8 @@ herdr-core 回報自己由套件管理程式安裝時，Speclink Herd SHALL NOT 
 
 - **WHEN** herdr-core 沒有在執行，使用者打開「更新」
 - **THEN** 頁面說明連上之後才能比較版本，沒有「更新」按鈕
+
+<!-- @trace
+source: add-herd-core-updates
+updated: 2026-12-25T02:14:35+08:00
+-->

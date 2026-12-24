@@ -4,7 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
 use speclink_core::util::resolve_symlink_target;
 use uuid::Uuid;
 
@@ -21,6 +22,7 @@ pub struct Settings {
     /// 也可以換到別的。
     pub guide_files: BTreeMap<PathBuf, RulesFile>,
     pub agents: AgentChoices,
+    #[serde(deserialize_with = "last_check")]
     pub core_update: CoreUpdate,
 }
 
@@ -114,6 +116,11 @@ pub struct CoreUpdate {
     pub generation: Option<u32>,
     pub notes: Option<String>,
     pub skipped: Option<String>,
+}
+
+/// 檢查的紀錄讀不懂時當成還沒檢查過，不讓整份設定跟著回到預設值。
+fn last_check<'de, D: Deserializer<'de>>(saved: D) -> Result<CoreUpdate, D::Error> {
+    Ok(serde_json::from_value(Value::deserialize(saved)?).unwrap_or_default())
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

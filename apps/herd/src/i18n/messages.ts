@@ -205,8 +205,9 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "update.busyButton": "更新中…",
     "update.updatingTo": "正在更新到 {version}。agent 會繼續執行，畫面會短暫重新連線。",
     "update.done": "hc 已更新到 {version}",
-    "update.failed": "hc 沒有更新",
-    "update.unfinished": "hc 還沒更新完",
+    "update.failed": "更新沒有完成",
+    "update.failedBecause": "更新沒有完成：{reason}",
+    "update.overdue": "hc 還沒更新完",
     "update.running": "執行中的版本",
     "update.latest": "官方最新版",
     "update.neverChecked": "還沒檢查",
@@ -219,6 +220,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "update.kind.notChecked": "檢查之後才知道有沒有新版",
     "update.kind.upToDate": "已經是最新",
     "update.kind.updating": "更新中…",
+    "update.kind.overdue": "過了 10 分鐘還沒做完，不再等待。更新還在背景進行，結束後設定的「更新」會顯示結果。",
 
     "guide.desc": "教 agent 怎麼在 Herdr 裡工作的一段文字，加在各 agent 的個人規則檔裡。打開開關會寫入，關掉會移除。",
     "guide.agents": "寫到哪些 agent",
@@ -313,7 +315,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "error.updateRunning": "上一次的更新還在進行，請稍後再試",
     "error.updateUnavailable": "現在沒有可以直接更新的版本",
     "error.updateNoChange": "更新程式結束了，但執行中的 hc 還是原本的版本",
-    "error.updateTooSlow": "過了 10 分鐘還沒做完，不再等待。它還在背景進行，做完後設定的「更新」會顯示新的版本",
+    "error.updateNotBack": "更新程式結束了，但等不到 hc 回來。連上之後，設定的「更新」會顯示實際的版本",
     "error.unsupportedPlatform": "這個平台還不支援",
   },
 };

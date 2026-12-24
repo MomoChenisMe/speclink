@@ -2,9 +2,10 @@ import { useState } from "react";
 import { Button, cn, SEMANTIC_TONE, SettingsCard, SettingsPageHeader, SettingsRow, useI18n } from "@speclink/ui";
 
 import { CoreUpdateAdvice, CoreUpdateNotes, newVersionText } from "../../components/CoreUpdateNotice";
+import { isNew } from "../../coreUpdate";
 import type { SettingsPageProps } from "../../settingsCatalog";
 
-export function UpdatesPage({ coreUpdate: { state, busy, check, skip, update } }: SettingsPageProps) {
+export function UpdatesPage({ coreUpdate: { state, busy, failure, check, skip, update } }: SettingsPageProps) {
   const { t, locale } = useI18n();
   const [checking, setChecking] = useState(false);
   const checkNow = async () => {
@@ -12,7 +13,9 @@ export function UpdatesPage({ coreUpdate: { state, busy, check, skip, update } }
     await check();
     setChecking(false);
   };
-  const isNew = state?.kind === "available" || state?.kind === "managed" || state?.kind === "needsNewerHerd";
+  const problem = (key: string, reason: string) => (
+    <p className={cn("break-words text-xs", SEMANTIC_TONE.warning)}>{t(key).replace("{reason}", t(reason))}</p>
+  );
   return (
     <>
       <SettingsPageHeader title={t("settings.updates")} description={t("update.desc")} />
@@ -20,9 +23,11 @@ export function UpdatesPage({ coreUpdate: { state, busy, check, skip, update } }
         <SettingsCard title="herdr-core">
           <SettingsRow
             label={t("update.running")}
-            description={!isNew && t(`update.kind.${state.kind}`)}
+            description={!isNew(state) && t(`update.kind.${state.kind}`)}
             control={state.current ?? t("about.notConnected")}
-          />
+          >
+            {failure && problem("update.failedBecause", failure)}
+          </SettingsRow>
           <SettingsRow label={t("update.latest")} control={state.latest ?? t("update.neverChecked")} />
           <SettingsRow
             label={t("update.checkedAt")}
@@ -33,15 +38,11 @@ export function UpdatesPage({ coreUpdate: { state, busy, check, skip, update } }
               </Button>
             }
           >
-            {state.lastError && (
-              <p className={cn("break-words text-xs", SEMANTIC_TONE.warning)}>
-                {t("update.checkFailed").replace("{reason}", t(state.lastError))}
-              </p>
-            )}
+            {state.lastError && problem("update.checkFailed", state.lastError)}
           </SettingsRow>
         </SettingsCard>
       )}
-      {state && isNew && (
+      {state && isNew(state) && (
         <SettingsCard title={newVersionText(state, t)} aside={state.skipped && t("update.skipped")}>
           <div className="flex flex-col items-start gap-3 px-4 py-3 text-[13px]">
             <CoreUpdateAdvice state={state} />

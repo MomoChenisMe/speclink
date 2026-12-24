@@ -13,4 +13,4 @@
 ## 3. 收尾
 
 - [x] 3.1 銳角檢查與整體驗證：對外部的版本檔、更新說明、執行的指令與參數套用 audit 清單，逐項寫下結論。驗證：`cargo test -p speclink-herd-core`、`cargo test -p speclink-herd`、`npm test -w apps/herd` 與 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 全部通過 <!-- speclink-task:tsk_01MAGT5CE9D4ESZ846SEENRRVH -->
-- [ ] [M] 3.2 實際更新一次：等 herdr-core 有新版時，在至少一個 agent 工作中按「更新」。驗證：agent 沒有中斷，左欄恢復連線，設定頁顯示新的版本 <!-- speclink-task:tsk_01MAGT5CE93DK43FZERNF3DVPG -->
+- [x] [M] 3.2 實際更新一次：等 herdr-core 有新版時，在至少一個 agent 工作中按「更新」。驗證：agent 沒有中斷，左欄恢復連線，設定頁顯示新的版本。2026-12-25 由 agent 代測通過：官方最新版就是已安裝的 0.1.23，所以在隔離環境（HOME、XDG_*、HC_SESSION、HC_SOCKET、HC_INSTALL_DIR 都指到暫存資料夾）用官方安裝程式裝 0.1.22，以 main e5b56583 打包的 app 連上，讓 Claude Code 寫 1 到 700 行，寫到約 220 行時按「更新」。結果：核心由 0.1.22 換成 0.1.23；agent 是同一個程序，700 行依序完整；另一個每 0.1 秒寫一次時間的程式最大間隔 0.11 秒；更新中對話框一直蓋著「啟動 hc」，左欄約 2 秒後恢復；設定頁兩個版本都是 0.1.23、已經是最新。使用者自己的 hc 測試前後相同 <!-- speclink-task:tsk_01MAGT5CE93DK43FZERNF3DVPG -->

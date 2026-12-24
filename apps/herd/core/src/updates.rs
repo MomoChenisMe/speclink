@@ -1,7 +1,7 @@
 //! herdr-core 的新版：讀官方的版本檔、判斷使用者能不能更新，以及按下之後的更新。
 
 use std::io::Read;
-use std::sync::{mpsc, Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -14,7 +14,7 @@ use crate::link::{self, Connection, ConnectionState, CoreStatus, Target};
 use crate::settings::{CoreUpdate, SettingsFile};
 
 /// 官方的版本檔。
-const LATEST: &str = "https://releases.herdr.dev/core/latest.json";
+pub const LATEST: &str = "https://releases.herdr.dev/core/latest.json";
 /// 版本檔的大小上限。
 const MAX_SIZE: u64 = 256 << 10;
 /// 同一個網站內最多轉幾次。
@@ -22,12 +22,11 @@ const MAX_REDIRECTS: usize = 3;
 /// 隔多久檢查一次，毫秒。
 const EVERY: u64 = 24 * 60 * 60 * 1000;
 
-/// 到哪裡讀版本檔，以及各段等待的長度。測試會換掉，app 一律用預設值。
-#[derive(Debug, Clone)]
-pub struct Source {
-    pub url: String,
+/// 各段等待的長度。測試會縮短，app 一律用預設值。
+#[derive(Debug, Clone, Copy)]
+pub struct Timing {
     /// 讀版本檔最多等多久。
-    pub wait: Duration,
+    pub fetch: Duration,
     /// 每隔多久看一次是不是該檢查了。
     pub tick: Duration,
     /// 更新最多等多久。
@@ -36,11 +35,10 @@ pub struct Source {
     pub settle: Duration,
 }
 
-impl Default for Source {
+impl Default for Timing {
     fn default() -> Self {
-        Source {
-            url: LATEST.to_string(),
-            wait: Duration::from_secs(10),
+        Timing {
+            fetch: Duration::from_secs(10),
             tick: Duration::from_secs(60 * 60),
             update: Duration::from_secs(10 * 60),
             settle: Duration::from_secs(10),
@@ -70,6 +68,8 @@ pub enum Kind {
     Managed,
     Available,
     Updating,
+    /// 等太久，不再擋住畫面；更新的程序還在執行。
+    Overdue,
 }
 
 /// 前端看到的內容。
@@ -100,10 +100,12 @@ pub struct Updates(Arc<Inner>);
 struct Inner {
     target: Target,
     settings: SettingsFile,
-    source: Source,
+    /// 版本檔的網址。
+    url: String,
+    timing: Timing,
     data: Mutex<Data>,
-    /// 連上並問到執行中的版本了。
-    known: Condvar,
+    /// 給前端看的內容變了。
+    changed: Condvar,
     on_change: Box<dyn Fn(&State) + Send + Sync>,
 }
 
@@ -124,7 +126,7 @@ enum Progress {
     #[default]
     Idle,
     Updating,
-    /// 等太久，不再擋住畫面；那個程序還在執行，不能再開始一次。
+    /// 見 `Kind::Overdue`。
     Overdue,
 }
 
@@ -133,15 +135,17 @@ impl Updates {
     pub fn open(
         target: Target,
         settings: SettingsFile,
-        source: Source,
+        url: &str,
+        timing: Timing,
         on_change: impl Fn(&State) + Send + Sync + 'static,
     ) -> Self {
         let updates = Updates(Arc::new(Inner {
             target,
             settings,
-            source,
+            url: url.to_string(),
+            timing,
             data: Mutex::default(),
-            known: Condvar::new(),
+            changed: Condvar::new(),
             on_change: Box::new(on_change),
         }));
         let checker = updates.clone();
@@ -152,15 +156,17 @@ impl Updates {
     /// 每隔一段時間看一次是不是滿一天了，而不是睡滿一天：電腦睡眠的時間不算在等待裡。
     fn keep_checking(&self) {
         loop {
-            drop(self.0.known.wait_while(self.data(), |data| data.running.is_none()).unwrap());
+            drop(self.0.changed.wait_while(self.data(), |data| data.running.is_none()).unwrap());
             if is_due(self.0.settings.read().core_update.checked_at, now()) {
                 self.check();
+            } else {
+                self.show(&mut self.data()); // 開發版與安裝版共用設定檔，另一邊可能剛查過
             }
-            thread::sleep(self.0.source.tick);
+            thread::sleep(self.0.timing.tick);
         }
     }
 
-    /// 和核心的連線現在是這樣。馬上返回，問版本在背景做。
+    /// 和核心的連線現在是這樣。馬上返回，問版本在背景做；問不到時隔一會兒再問。
     pub fn connection(&self, connection: &Connection) {
         let mut data = self.data();
         if data.connection.as_ref() == Some(connection) {
@@ -168,24 +174,32 @@ impl Updates {
         }
         data.connection = Some(connection.clone());
         data.changes += 1;
+        if connection.state != ConnectionState::Connected {
+            data.running = None;
+            self.show(&mut data);
+            return;
+        }
+        let changes = data.changes;
         drop(data);
         let updates = self.clone();
-        thread::spawn(move || updates.ask_running());
+        thread::spawn(move || {
+            while updates.data().changes == changes && updates.ask_running().is_none() {
+                thread::sleep(updates.0.target.timing.retry);
+            }
+        });
     }
 
-    /// 重新問執行中的是哪一版；沒連上時就是不知道。
-    fn ask_running(&self) {
-        let data = self.data();
-        let changes = data.changes;
-        let connected = data.connection.as_ref().is_some_and(|now| now.state == ConnectionState::Connected);
-        drop(data);
-        let running = if connected { link::core_status(&self.0.target).ok() } else { None };
+    /// 問執行中的是哪一版並記下來。問不到時，記得的不變。
+    fn ask_running(&self) -> Option<CoreStatus> {
+        let changes = self.data().changes;
+        let running = link::core_status(&self.0.target).ok()?;
         let mut data = self.data();
-        // 這段期間連線又變了時，由那一次的來填。
+        // 這段期間連線又變了時，由那一次的來記。
         if data.changes == changes {
-            data.running = running;
+            data.running = Some(running.clone());
             self.show(&mut data);
         }
+        Some(running)
     }
 
     pub fn state(&self) -> State {
@@ -194,30 +208,35 @@ impl Updates {
 
     /// 立刻檢查一次。失敗時留著上次的結果，原因寫在回傳的內容裡。
     pub fn check(&self) -> State {
-        self.ask_running();
-        let checked = fetch(&self.0.source.url, self.0.source.wait).and_then(|latest| {
+        let found = fetch(&self.0.url, self.0.timing.fetch);
+        let mut data = self.data();
+        let saved = found.and_then(|latest| {
             self.0.settings.change(|settings| {
-                let known = &mut settings.core_update;
-                known.checked_at = now();
-                known.version = Some(latest.version);
-                known.generation = Some(latest.generation);
-                known.notes = latest.notes;
+                let last = &mut settings.core_update;
+                last.checked_at = now();
+                last.version = Some(latest.version);
+                last.generation = Some(latest.generation);
+                last.notes = latest.notes;
             })
         });
-        let mut data = self.data();
-        data.last_error = checked.err();
+        data.last_error = saved.err();
         self.show(&mut data)
     }
 
-    /// 不再提示目前的最新版。
-    pub fn skip(&self) -> Result<(), String> {
-        self.0.settings.change(|settings| settings.core_update.skipped = settings.core_update.version.clone())?;
+    /// 不再提示畫面上的這一版。這時已經查到更新的一版時，使用者還沒看過那一版，不略過。
+    pub fn skip(&self, version: &str) -> Result<(), String> {
+        self.0.settings.change(|settings| {
+            let last = &mut settings.core_update;
+            if last.version.as_deref() == Some(version) {
+                last.skipped = last.version.clone();
+            }
+        })?;
         self.show(&mut self.data());
         Ok(())
     }
 
-    /// 更新 herdr-core，等到有結果。只有使用者按下「更新」才呼叫。
-    pub fn update(&self) -> Result<(), String> {
+    /// 更新 herdr-core，等到有結果，回傳換成了哪一版。只有使用者按下「更新」才呼叫。
+    pub fn update(&self) -> Result<String, String> {
         let mut data = self.data();
         if data.progress != Progress::Idle {
             return Err("error.updateRunning".to_string());
@@ -230,62 +249,69 @@ impl Updates {
         self.show(&mut data);
         drop(data);
 
-        let (tell, told) = mpsc::channel();
         let updates = self.clone();
-        thread::spawn(move || {
-            let (running, done) = updates.settle(&wanted, wait());
-            let mut data = updates.data();
-            data.running = running;
-            data.progress = Progress::Idle;
-            updates.show(&mut data);
-            let _ = tell.send(done); // 等太久時已經沒有人在聽
-        });
-        if let Ok(done) = told.recv_timeout(self.0.source.update) {
-            return done;
-        }
+        thread::spawn(move || updates.stop_blocking_when_overdue());
+        let done = self.settle(&wanted, wait());
         let mut data = self.data();
-        // 剛好在這時做完的，照它的結果。
-        told.try_recv().unwrap_or_else(|_| {
+        data.progress = Progress::Idle;
+        self.show(&mut data);
+        drop(data);
+        // 上次檢查之後官方又出了一版，裝的是它：記得的最新版也要跟上。
+        if done.as_ref().is_ok_and(|version| is_newer(version, &wanted)) {
+            let updates = self.clone();
+            thread::spawn(move || updates.check());
+        }
+        done
+    }
+
+    /// 更新太久時不再擋住畫面。更新的程序繼續做，`update` 也繼續等它的結果。
+    fn stop_blocking_when_overdue(&self) {
+        let updating = |data: &mut Data| data.progress == Progress::Updating;
+        let (mut data, waited) =
+            self.0.changed.wait_timeout_while(self.data(), self.0.timing.update, updating).unwrap();
+        if waited.timed_out() {
             data.progress = Progress::Overdue;
             self.show(&mut data);
-            Err("error.updateTooSlow".to_string())
-        })
+        }
     }
 
     /// `hc update` 結束之後，以執行中的版本判斷有沒有換成 `wanted`；換了就等左欄也接回新的核心。
-    fn settle(&self, wanted: &str, said: Result<(), String>) -> (Option<CoreStatus>, Result<(), String>) {
-        let deadline = Instant::now() + self.0.source.settle;
+    fn settle(&self, wanted: &str, said: Result<(), String>) -> Result<String, String> {
+        let deadline = Instant::now() + self.0.timing.settle;
         loop {
-            let running = link::core_status(&self.0.target).ok();
-            let updated = running.as_ref().is_some_and(|running| !is_newer(wanted, &running.version));
+            let running = self.ask_running().map(|running| running.version);
+            let updated = running.as_ref().is_some_and(|running| !is_newer(wanted, running));
             let refused = said.is_err() && running.is_some() && !updated;
-            let expected = running.as_ref().map(|running| Connection {
-                state: ConnectionState::Connected,
-                version: Some(running.version.clone()),
-            });
-            let back = updated && self.data().connection == expected;
+            let expected = Connection { state: ConnectionState::Connected, version: running.clone() };
+            let back = updated && self.data().connection == Some(expected);
             if back || refused || Instant::now() >= deadline {
-                let no_change = || Err("error.updateNoChange".to_string());
-                let done = if updated { Ok(()) } else { said.and_then(|()| no_change()) };
-                return (running, done);
+                return match running {
+                    Some(version) if updated => Ok(version),
+                    Some(_) => said.and(Err("error.updateNoChange".to_string())),
+                    None => said.and(Err("error.updateNotBack".to_string())),
+                };
             }
             thread::sleep(Duration::from_millis(50));
         }
     }
 
     fn state_of(&self, data: &Data) -> State {
-        let known = self.0.settings.read().core_update;
+        let last = self.0.settings.read().core_update;
         let running = data.running.as_ref();
         let installed_by = running.and_then(|running| running.installed_by.clone());
         State {
-            kind: if data.progress == Progress::Updating { Kind::Updating } else { decide(running, &known) },
+            kind: match data.progress {
+                Progress::Idle => decide(running, &last),
+                Progress::Updating => Kind::Updating,
+                Progress::Overdue => Kind::Overdue,
+            },
             current: running.map(|running| running.version.clone()),
             command: installed_by.as_deref().and_then(update_command),
             installed_by,
-            skipped: is_skipped(&known),
-            latest: known.version,
-            notes: known.notes,
-            checked_at: known.checked_at,
+            skipped: is_skipped(&last),
+            latest: last.version,
+            notes: last.notes,
+            checked_at: last.checked_at,
             last_error: data.last_error.clone(),
         }
     }
@@ -296,7 +322,7 @@ impl Updates {
         if data.shown.as_ref() != Some(&state) {
             (self.0.on_change)(&state);
             data.shown = Some(state.clone());
-            self.0.known.notify_all();
+            self.0.changed.notify_all();
         }
         state
     }
@@ -352,12 +378,12 @@ fn read(answer: ureq::Response) -> Result<Latest, String> {
 }
 
 /// 沒有在更新時，由執行中的核心與上次檢查的結果決定。
-fn decide(running: Option<&CoreStatus>, known: &CoreUpdate) -> Kind {
+fn decide(running: Option<&CoreStatus>, last: &CoreUpdate) -> Kind {
     let Some(running) = running else { return Kind::NotConnected };
-    let Some(latest) = &known.version else { return Kind::NotChecked };
+    let Some(latest) = &last.version else { return Kind::NotChecked };
     if !is_newer(latest, &running.version) {
         Kind::UpToDate
-    } else if known.generation.is_some_and(|generation| generation > GENERATION) {
+    } else if last.generation.is_some_and(|generation| generation > GENERATION) {
         Kind::NeedsNewerHerd
     } else if running.installed_by.is_some() {
         Kind::Managed
@@ -375,8 +401,8 @@ fn is_newer(version: &str, than: &str) -> bool {
 }
 
 /// 使用者略過了目前的最新版。
-fn is_skipped(known: &CoreUpdate) -> bool {
-    known.version.is_some() && known.skipped == known.version
+fn is_skipped(last: &CoreUpdate) -> bool {
+    last.version.is_some() && last.skipped == last.version
 }
 
 /// 套件管理程式更新 herdr-core 的指令，和 `hc update` 拒絕時給的說明相同；沒有固定指令時是 null。

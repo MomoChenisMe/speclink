@@ -1,5 +1,5 @@
 // herdr-core（hc）新版的狀態與動作。欄位的意義見 apps/herd/core/src/updates.rs。
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "@speclink/ui";
 import { toast } from "sonner";
@@ -8,7 +8,7 @@ import { useBackendState } from "./herdState";
 import { useShowError } from "./showError";
 
 export interface CoreUpdateState {
-  kind: "notConnected" | "notChecked" | "upToDate" | "needsNewerHerd" | "managed" | "available" | "updating";
+  kind: "notConnected" | "notChecked" | "upToDate" | "needsNewerHerd" | "managed" | "available" | "updating" | "overdue";
   current: string | null;
   latest: string | null;
   notes: string | null;
@@ -18,6 +18,9 @@ export interface CoreUpdateState {
   lastError: string | null;
   skipped: boolean;
 }
+
+/** 有新版，還沒開始更新。 */
+export const isNew = ({ kind }: CoreUpdateState) => kind === "available" || kind === "managed" || kind === "needsNewerHerd";
 
 export interface CoreUpdateHandle {
   /** 還沒讀到時是 null。 */
@@ -38,8 +41,6 @@ export interface CoreUpdateHandle {
   update: () => Promise<void>;
 }
 
-const NOTICED: CoreUpdateState["kind"][] = ["available", "managed", "needsNewerHerd", "updating"];
-
 export function useCoreUpdate(): CoreUpdateHandle {
   const { t } = useI18n();
   const showError = useShowError();
@@ -47,7 +48,17 @@ export function useCoreUpdate(): CoreUpdateHandle {
   const [open, setOpen] = useState(false);
   const [started, setStarted] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const overdue = state?.kind === "overdue";
   const busy = started || state?.kind === "updating";
+  // 等太久時後端不再擋住畫面，但 `update_core` 要等到有結果才回傳。
+  useEffect(() => {
+    if (overdue) setStarted(false);
+  }, [overdue]);
+  // 已經是最新時，上一次的失敗不再成立；不清掉的話，下一次出新版時會又冒出來。
+  const upToDate = state?.kind === "upToDate";
+  useEffect(() => {
+    if (upToDate) setFailure(null);
+  }, [upToDate, failure]);
 
   const close = () => {
     setOpen(false);
@@ -55,21 +66,20 @@ export function useCoreUpdate(): CoreUpdateHandle {
   };
   return {
     state,
-    noticed: state !== null && !state.skipped && NOTICED.includes(state.kind),
+    noticed: state !== null && !state.skipped && (isNew(state) || state.kind === "updating" || overdue),
     open: open || busy,
     busy,
     failure,
     show: () => setOpen(true),
     close,
     check: async () => void (await invoke("check_core_update").catch(showError)),
-    skip: () => invoke<void>("skip_core_update").then(close, showError),
+    skip: () => invoke<void>("skip_core_update", { version: state?.latest }).then(close, showError),
     update: async () => {
-      const version = state?.latest ?? "";
       setOpen(true);
       setStarted(true);
       setFailure(null);
       try {
-        await invoke("update_core");
+        const version = await invoke<string>("update_core");
         close();
         toast.success(t("update.done").replace("{version}", version));
       } catch (reason) {

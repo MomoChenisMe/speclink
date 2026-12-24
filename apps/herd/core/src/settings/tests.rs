@@ -69,6 +69,24 @@ fn missing_and_unknown_fields_are_not_a_broken_file() {
     assert_eq!(settings.read().guide["gemini"], Choice { enabled: true });
 }
 
+/// 檢查的紀錄只是方便，讀不懂時當成還沒檢查過，其他設定照舊。
+#[test]
+fn an_unreadable_check_does_not_reset_the_other_settings() {
+    for broken in [json!(null), json!("0.1.24"), json!({ "checkedAt": -1 }), json!({ "checkedAt": 5, "version": 24 })] {
+        let folder = folder();
+        let file = json!({ "version": 1, "guide": { "claude": { "enabled": true } }, "coreUpdate": broken });
+        fs::write(folder.path().join("settings.json"), file.to_string()).unwrap();
+        let settings = SettingsFile::open(folder.path());
+        assert_eq!(settings.view(), View { backup: None }, "{broken}");
+        assert_eq!(settings.read().core_update, CoreUpdate::default(), "{broken}");
+        assert_eq!(settings.read().guide["claude"], Choice { enabled: true }, "{broken}");
+        // 之後的檢查照常存得進去。
+        let found = CoreUpdate { checked_at: 7, version: Some("0.1.24".into()), ..CoreUpdate::default() };
+        settings.change(|settings| settings.core_update = found.clone()).unwrap();
+        assert_eq!(SettingsFile::open(folder.path()).read().core_update, found, "{broken}");
+    }
+}
+
 /// 開發版與安裝版共用同一個檔案，較舊的那一個保存時不能弄丟較新的那一個寫的欄位。
 #[test]
 fn fields_from_a_newer_version_survive_a_save() {

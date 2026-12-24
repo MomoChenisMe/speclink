@@ -343,8 +343,8 @@ mod unix {
 
     /// 開始 `hc update`，回傳等它結束的動作。只有使用者按下按鈕才呼叫。
     ///
-    /// app 先結束時它要能做完，所以放在自己的程序群組，輸出寫到檔案：寫進管線的話，
-    /// app 一結束管線就斷，它會停在換到一半。
+    /// app 先結束時它要能做完，所以放在自己的程序群組，錯誤的說明寫到檔案、其他輸出丟掉：
+    /// 寫進管線的話，app 一結束管線就斷，它會停在換到一半。
     pub fn start_update(target: &Target) -> Result<impl FnOnce() -> Result<(), String> + Send + 'static, String> {
         let text = |error: std::io::Error| error.to_string();
         let hc = find_hc(target).ok_or("error.hcMissing")?;

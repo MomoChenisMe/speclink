@@ -12,7 +12,7 @@ use speclink_herd_core::link::{Interrupted, SendError};
 use speclink_herd_core::projects::Added;
 use speclink_herd_core::settings::{SettingsFile, View};
 use speclink_herd_core::stream::{Display, Event, Request, Size};
-use speclink_herd_core::updates::{self, Source, Updates};
+use speclink_herd_core::updates::{self, Timing, Updates};
 use speclink_herd_core::{web_address, CardLines, Config, Herd, State as HerdState};
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, IpcResponse};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
@@ -322,14 +322,14 @@ async fn check_core_update(updates: State<'_, Updates>) -> Result<updates::State
 }
 
 #[tauri::command]
-async fn skip_core_update(updates: State<'_, Updates>) -> Result<(), String> {
+async fn skip_core_update(updates: State<'_, Updates>, version: String) -> Result<(), String> {
     let updates = updates.inner().clone();
-    background(move || updates.skip()).await
+    background(move || updates.skip(&version)).await
 }
 
-/// 等到更新有結果才回傳，最多十分鐘。
+/// 等到更新有結果才回傳換成了哪一版，可能要很久。
 #[tauri::command]
-async fn update_core(updates: State<'_, Updates>) -> Result<(), String> {
+async fn update_core(updates: State<'_, Updates>) -> Result<String, String> {
     let updates = updates.inner().clone();
     background(move || updates.update()).await
 }
@@ -383,7 +383,7 @@ pub fn run() {
             app.manage(Guide::open(EDITION, agents.clone(), settings.clone()));
             app.manage(settings.clone());
             let config = Config::from_env(&folder, home, agents, settings.clone());
-            let updates = Updates::open(config.target.clone(), settings, Source::default(), {
+            let updates = Updates::open(config.target.clone(), settings, updates::LATEST, Timing::default(), {
                 let handle = handle.clone();
                 move |state| {
                     let _ = handle.emit("core-update-state", state);

@@ -271,9 +271,9 @@ fn only_the_same_encrypted_site_counts_as_the_same_site() {
 /// 規格寫明的時限靠這幾個值；其他測試都用縮短的。
 #[test]
 fn the_app_waits_as_long_as_the_specs_say() {
-    let Source { url, wait, tick, update, settle } = Source::default();
-    assert_eq!(url, "https://releases.herdr.dev/core/latest.json");
-    assert_eq!([wait, tick, update, settle].map(|wait| wait.as_secs()), [10, 60 * 60, 10 * 60, 10]);
+    let Timing { fetch, tick, update, settle } = Timing::default();
+    assert_eq!(LATEST, "https://releases.herdr.dev/core/latest.json");
+    assert_eq!([fetch, tick, update, settle].map(|wait| wait.as_secs()), [10, 60 * 60, 10 * 60, 10]);
 }
 
 #[test]
@@ -299,7 +299,6 @@ mod with_a_core {
 
     use super::*;
     use crate::link::fake_core::{eventually, fake_hc, one_at_a_time, FakeCore};
-    use crate::link::ConnectionState;
 
     struct Setup {
         core: FakeCore,
@@ -332,12 +331,18 @@ mod with_a_core {
         json!({ "version": version, "installed_by": null, "pid": 565, "live": 20 })
     }
 
+    /// 只有第一次會檢查；更新結束後很快就不等了。
+    const TIMING: Timing =
+        Timing { fetch: WAIT, tick: Duration::from_secs(60), update: WAIT, settle: Duration::from_millis(300) };
+    /// 一直在看是不是該檢查了。
+    const LOOKING: Timing = Timing { tick: Duration::from_millis(20), ..TIMING };
+
     /// 執行中的是 0.1.23，官方最新是 0.1.24；`before` 是上次檢查的結果。還沒連上。
     fn setup(before: CoreUpdate) -> Setup {
-        setup_with(Duration::from_secs(60), WAIT, before)
+        setup_with(TIMING, before)
     }
 
-    fn setup_with(tick: Duration, update: Duration, before: CoreUpdate) -> Setup {
+    fn setup_with(timing: Timing, before: CoreUpdate) -> Setup {
         let core = FakeCore::start();
         core.answer("server.status", status("0.1.23"));
         let site = FakeSite::publishing(&release("0.1.24"));
@@ -345,11 +350,13 @@ mod with_a_core {
         settings.change(|settings| settings.core_update = before).unwrap();
         let sent: Arc<Mutex<Vec<State>>> = Arc::default();
         let log = sent.clone();
-        let hc_dirs = vec![core.dir().join("bin")];
-        let target = Target { socket: Some(core.socket.clone()), hc_dirs, ..Target::default() };
-        let settle = Duration::from_millis(300);
-        let source = Source { url: site.url(), wait: WAIT, tick, update, settle };
-        let updates = Updates::open(target, settings.clone(), source, move |state| log.lock().unwrap().push(state.clone()));
+        let target = Target {
+            socket: Some(core.socket.clone()),
+            hc_dirs: vec![core.dir().join("bin")],
+            timing: link::Timing { retry: Duration::from_millis(20), ..link::Timing::default() },
+        };
+        let on_change = move |state: &State| log.lock().unwrap().push(state.clone());
+        let updates = Updates::open(target, settings.clone(), &site.url(), timing, on_change);
         Setup { core, site, settings, updates, sent }
     }
 
@@ -412,7 +419,7 @@ mod with_a_core {
     /// 電腦睡過頭，或 app 開了好幾天。
     #[test]
     fn an_app_left_open_checks_again_when_a_day_has_passed() {
-        let setup = setup_with(Duration::from_millis(20), WAIT, checked(2));
+        let setup = setup_with(LOOKING, checked(2));
         setup.connect();
         eventually("連上", || setup.updates.state().kind == Kind::UpToDate);
         setup.settings.change(|settings| settings.core_update.checked_at -= 22 * HOUR).unwrap();
@@ -456,12 +463,63 @@ mod with_a_core {
         eventually("換了版本", || setup.shown().is_some_and(|state| state.kind == Kind::UpToDate));
     }
 
+    /// 核心正在重新啟動或太忙，第一次問不到。
+    #[test]
+    fn a_core_that_does_not_answer_at_first_is_asked_again() {
+        let setup = setup(checked(30));
+        setup.core.stop();
+        setup.connect();
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(setup.updates.state().kind, Kind::NotConnected);
+        setup.core.listen();
+        eventually("問到了，也檢查了", || setup.updates.state().kind == Kind::Available);
+    }
+
+    #[test]
+    fn a_core_that_is_busy_during_a_check_does_not_look_disconnected() {
+        let setup = setup(checked(2));
+        setup.connect();
+        eventually("連上", || setup.updates.state().kind == Kind::UpToDate);
+        setup.core.stop();
+        let state = setup.updates.check();
+        assert_eq!((state.kind, state.current.as_deref()), (Kind::Available, Some("0.1.23")));
+    }
+
+    #[test]
+    fn a_failed_check_is_tried_again_at_the_next_look() {
+        let setup = setup_with(LOOKING, checked(30));
+        *setup.site.answers.lock().unwrap() = vec![page("maintenance"), page(&release("0.1.24").to_string())];
+        setup.connect();
+        eventually("這次成功了", || setup.updates.state().kind == Kind::Available);
+        assert_eq!(setup.updates.state().last_error, None);
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(setup.site.requests().len(), 2, "成功之後不再查");
+    }
+
+    /// 開發版與安裝版共用設定檔。
+    #[test]
+    fn a_version_found_by_the_other_app_is_shown_too() {
+        let setup = setup_with(LOOKING, checked(2));
+        setup.connect();
+        eventually("連上", || setup.shown().is_some_and(|state| state.kind == Kind::UpToDate));
+        let other = SettingsFile::open(&setup.core.dir().join("settings"));
+        other.change(|settings| settings.core_update = CoreUpdate { checked_at: now(), ..latest("0.1.24") }).unwrap();
+        eventually("看得到", || setup.shown().is_some_and(|state| state.kind == Kind::Available));
+        assert_eq!(setup.site.requests().len(), 0);
+
+        // 畫面上還是 0.1.24 時，那一邊又查到 0.1.25：略過的是看到的那一版，不是沒看過的。
+        other.change(|settings| settings.core_update.version = Some("0.1.25".into())).unwrap();
+        setup.updates.skip("0.1.24").unwrap();
+        let state = setup.updates.state();
+        assert_eq!((state.latest.as_deref(), state.skipped), (Some("0.1.25"), false));
+    }
+
     #[test]
     fn a_skipped_version_stays_visible_and_the_next_one_is_not_skipped() {
         let setup = setup(CoreUpdate::default());
         setup.connect();
         eventually("檢查完", || setup.updates.state().kind == Kind::Available);
-        setup.updates.skip().unwrap();
+        setup.updates.skip("0.1.24").unwrap();
         let state = setup.shown().unwrap();
         assert_eq!((state.kind, state.latest.as_deref(), state.skipped), (Kind::Available, Some("0.1.24"), true));
         setup.site.answer(page(&release("0.1.25").to_string()));
@@ -470,8 +528,8 @@ mod with_a_core {
     }
 
     /// 連上，而且有 0.1.24 可以更新。`hc` 被執行時做 `body` 的事，第二個值是它收到的參數。
-    fn ready_to_update(update: Duration, body: &str) -> (Setup, PathBuf) {
-        let setup = setup_with(Duration::from_secs(60), update, CoreUpdate { version: Some("0.1.24".into()), ..checked(2) });
+    fn ready_to_update(timing: Timing, body: &str) -> (Setup, PathBuf) {
+        let setup = setup_with(timing, CoreUpdate { version: Some("0.1.24".into()), ..checked(2) });
         let (_, log) = fake_hc(&setup.core, body);
         setup.connect();
         eventually("可以更新", || setup.updates.state().kind == Kind::Available);
@@ -479,10 +537,11 @@ mod with_a_core {
     }
 
     /// 在另一條執行緒按下「更新」，等到開始為止。
-    fn press_update(setup: &Setup) -> std::thread::JoinHandle<Result<(), String>> {
+    fn press_update(setup: &Setup) -> std::thread::JoinHandle<Result<String, String>> {
         let updates = setup.updates.clone();
         let pressed = std::thread::spawn(move || updates.update());
-        eventually("開始更新", || setup.updates.state().kind == Kind::Updating);
+        // 看送出過的，不看現在的：很快就不等的那幾條，可能已經換成下一種情況。
+        eventually("開始更新", || setup.sent.lock().unwrap().iter().any(|state| state.kind == Kind::Updating));
         pressed
     }
 
@@ -502,7 +561,8 @@ mod with_a_core {
     #[test]
     fn updating_runs_hc_once_and_ends_when_the_window_is_connected_again() {
         let _alone = one_at_a_time();
-        let (setup, log) = ready_to_update(WAIT, &until("go"));
+        // 左欄多久才接回由測試決定，所以等久一點。
+        let (setup, log) = ready_to_update(Timing { settle: WAIT, ..TIMING }, &until("go"));
         let pressed = press_update(&setup);
         assert_eq!(setup.updates.update(), Err("error.updateRunning".to_string()), "重複按");
 
@@ -513,7 +573,7 @@ mod with_a_core {
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(setup.updates.state().kind, Kind::Updating, "左欄還沒接回");
         setup.updates.connection(&connected("0.1.24"));
-        assert_eq!(pressed.join().unwrap(), Ok(()));
+        assert_eq!(pressed.join().unwrap(), Ok("0.1.24".to_string()));
         let state = setup.shown().unwrap();
         assert_eq!((state.kind, state.current.as_deref()), (Kind::UpToDate, Some("0.1.24")));
         assert_eq!(arguments(&log), "update --json\n", "只執行一次，沒有 --force");
@@ -523,7 +583,7 @@ mod with_a_core {
     fn a_failed_update_says_why_and_can_be_tried_again() {
         let _alone = one_at_a_time();
         let failing = r#"echo '{"error":{"kind":"unavailable","message":"download interrupted"}}' >&2; exit 5"#;
-        let (setup, log) = ready_to_update(WAIT, failing);
+        let (setup, log) = ready_to_update(TIMING, failing);
         for _ in 0..2 {
             assert_eq!(setup.updates.update(), Err("download interrupted".to_string()));
             let state = setup.shown().unwrap();
@@ -535,33 +595,83 @@ mod with_a_core {
     #[test]
     fn the_running_version_decides_not_the_exit_code() {
         let _alone = one_at_a_time();
-        let (setup, _) = ready_to_update(WAIT, "exit 0");
+        let (setup, _) = ready_to_update(TIMING, "exit 0");
         assert_eq!(setup.updates.update(), Err("error.updateNoChange".to_string()));
         assert_eq!(setup.updates.state().kind, Kind::Available);
 
-        let (setup, _) = ready_to_update(WAIT, &format!("{}; exit 1", until("go")));
+        let (setup, _) = ready_to_update(TIMING, &format!("{}; exit 1", until("go")));
         let pressed = press_update(&setup);
         setup.core.answer("server.status", status("0.1.24"));
         setup.updates.connection(&connected("0.1.24"));
         let_go(&setup, "go");
-        assert_eq!(pressed.join().unwrap(), Ok(()));
+        assert_eq!(pressed.join().unwrap(), Ok("0.1.24".to_string()));
         assert_eq!(setup.updates.state().kind, Kind::UpToDate);
     }
+
+    /// 上次檢查之後官方又出了一版，`hc update` 裝的是它。
+    #[test]
+    fn the_result_names_the_version_that_was_installed() {
+        let _alone = one_at_a_time();
+        let (setup, _) = ready_to_update(TIMING, &until("go"));
+        let pressed = press_update(&setup);
+        setup.site.answer(page(&release("0.1.25").to_string()));
+        setup.core.answer("server.status", status("0.1.25"));
+        setup.updates.connection(&connected("0.1.25"));
+        let_go(&setup, "go");
+        assert_eq!(pressed.join().unwrap(), Ok("0.1.25".to_string()));
+        eventually("官方最新版也跟上", || setup.updates.state().latest.as_deref() == Some("0.1.25"));
+        assert_eq!(setup.updates.state().kind, Kind::UpToDate);
+    }
+
+    /// 還不知道換了沒有，不能說還是原本的版本。
+    #[test]
+    fn a_core_that_does_not_come_back_is_not_called_unchanged() {
+        let _alone = one_at_a_time();
+        for (body, reason) in [("exit 0", "error.updateNotBack"), ("echo 'no space left' >&2; exit 1", "no space left")] {
+            let (setup, _) = ready_to_update(TIMING, &format!("{}; {body}", until("go")));
+            let pressed = press_update(&setup);
+            setup.updates.connection(&not_running());
+            setup.core.stop();
+            let_go(&setup, "go");
+            assert_eq!(pressed.join().unwrap(), Err(reason.to_string()));
+            assert_eq!(setup.updates.state().kind, Kind::NotConnected);
+
+            // 之後才回來的，顯示實際的版本。
+            setup.core.answer("server.status", status("0.1.24"));
+            setup.core.listen();
+            setup.updates.connection(&connected("0.1.24"));
+            eventually("回來了", || setup.shown().is_some_and(|state| state.kind == Kind::UpToDate));
+        }
+    }
+
+    const IMPATIENT: Timing = Timing { update: Duration::from_millis(100), ..TIMING };
 
     #[test]
     fn an_update_that_takes_too_long_is_left_running() {
         let _alone = one_at_a_time();
         let body = format!("{}; touch \"$(dirname \"$0\")/finished\"", until("go"));
-        let (setup, log) = ready_to_update(Duration::from_millis(100), &body);
-        assert_eq!(setup.updates.update(), Err("error.updateTooSlow".to_string()));
-        assert_eq!(setup.updates.state().kind, Kind::Available, "不再擋住畫面");
+        let (setup, log) = ready_to_update(IMPATIENT, &body);
+        let pressed = press_update(&setup);
+        eventually("不再擋住畫面", || setup.shown().is_some_and(|state| state.kind == Kind::Overdue));
         assert_eq!(setup.updates.update(), Err("error.updateRunning".to_string()), "前一個還沒結束");
 
         setup.core.answer("server.status", status("0.1.24"));
         let_go(&setup, "go");
-        eventually("它自己做完", || setup.core.dir().join("bin/finished").exists());
-        eventually("結束後看得到實際的版本", || setup.shown().is_some_and(|state| state.kind == Kind::UpToDate));
+        assert_eq!(pressed.join().unwrap(), Ok("0.1.24".to_string()), "仍然等得到結果");
+        assert!(setup.core.dir().join("bin/finished").exists(), "它自己做完");
+        assert_eq!(setup.shown().unwrap().kind, Kind::UpToDate);
         assert_eq!(arguments(&log), "update --json\n");
+    }
+
+    #[test]
+    fn an_update_that_fails_after_taking_too_long_still_says_why() {
+        let _alone = one_at_a_time();
+        let (setup, _) = ready_to_update(IMPATIENT, &format!("{}; echo 'download interrupted' >&2; exit 5", until("go")));
+        let pressed = press_update(&setup);
+        eventually("不再擋住畫面", || setup.shown().is_some_and(|state| state.kind == Kind::Overdue));
+        let_go(&setup, "go");
+        assert_eq!(pressed.join().unwrap(), Err("download interrupted".to_string()));
+        assert_eq!(setup.shown().unwrap().kind, Kind::Available, "可以再試一次");
     }
 
     /// app 先結束時，更新仍會做完：不在同一個程序群組，也不寫進會跟著關掉的管線。
@@ -572,7 +682,7 @@ mod with_a_core {
 ps -o pgid= -p $$ | grep -qw $$ && echo own-group > "$facts"
 for out in 1 2; do [ -p /dev/fd/$out ] && echo pipe >> "$facts"; done
 exit 1"#;
-        let (setup, _) = ready_to_update(WAIT, body);
+        let (setup, _) = ready_to_update(TIMING, body);
         setup.updates.update().unwrap_err();
         assert_eq!(fs::read_to_string(setup.core.dir().join("bin/facts")).unwrap(), "own-group\n");
     }
@@ -584,11 +694,13 @@ exit 1"#;
         let homebrew = json!({ "version": "0.1.23", "installed_by": "homebrew" });
         for (kind, known, status) in [
             (Kind::NotConnected, newest.clone(), None),
+            (Kind::NotChecked, CoreUpdate::default(), Some(status("0.1.23"))),
             (Kind::UpToDate, checked(2), Some(status("0.1.23"))),
             (Kind::NeedsNewerHerd, CoreUpdate { generation: Some(2), ..newest.clone() }, Some(status("0.1.23"))),
             (Kind::Managed, newest, Some(homebrew)),
         ] {
             let setup = setup(known);
+            setup.site.answer(page("maintenance")); // 還沒檢查過的，檢查也不會成功
             let (_, log) = fake_hc(&setup.core, "");
             if let Some(status) = status {
                 setup.core.answer("server.status", status);

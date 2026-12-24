@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -35,11 +35,11 @@ async function openPage() {
   return categories.nextElementSibling as HTMLElement;
 }
 
-/** 還沒有結果的動作：測試決定它什麼時候完成。 */
+/** 還沒有結果的動作：測試決定它什麼時候完成。更新完成時的結果是換成了哪一版。 */
 function pending() {
-  let done!: () => void;
+  let done!: (version?: string) => void;
   let fail!: (reason: string) => void;
-  const promise = new Promise<void>((resolve, reject) => ([done, fail] = [resolve, reject]));
+  const promise = new Promise<string | undefined>((resolve, reject) => ([done, fail] = [resolve, reject]));
   return { promise, done, fail };
 }
 
@@ -48,6 +48,7 @@ describe("有新版時在左欄下方提示", () => {
     ["可以直接更新", coreUpdate(), /^hc 0\.1\.24 可以更新$/],
     ["由套件管理程式安裝", managedBy("homebrew", "brew upgrade herdr-core"), /^hc 0\.1\.24 可以更新$/],
     ["新版不相容", nextGeneration, /^hc 0\.2\.0 推出了\s+要先更新 Speclink Herd$/],
+    ["等太久，還在背景更新", coreUpdate({ kind: "overdue" }), /^hc 更新中…$/],
   ])("%s：在設定的下面多一行", async (_, state, name) => {
     const app = openWith(state);
     await notice(name);
@@ -55,6 +56,13 @@ describe("有新版時在左欄下方提示", () => {
     expect(names[names.length - 2]).toBe("設定");
     expect(names[names.length - 1]).toMatch(name);
     await app.expectAccessible();
+  });
+
+  // 更新中的對話框蓋在前面，後面的左欄讀不到，只能直接看文字。
+  it("更新中：這一行說正在更新", async () => {
+    openWith(coreUpdate({ kind: "updating" }));
+    await dialog();
+    expect(screen.getByRole("complementary", { hidden: true }).textContent).toMatch(/設定\s*hc 更新中…$/);
   });
 
   it.each([
@@ -89,7 +97,7 @@ describe("有新版時在左欄下方提示", () => {
     const app = openWith(coreUpdate());
     await userEvent.click(button("略過這一版", await openNotice())!);
     await noDialog();
-    expect(app.calls("skip_core_update")).toHaveLength(1);
+    expect(app.calls("skip_core_update")).toEqual([{ version: "0.1.24" }]);
     await app.sendUpdate(coreUpdate({ skipped: true }));
     expect(button("hc 0.1.24 可以更新", await column())).toBeNull();
     const page = await openPage();
@@ -133,10 +141,11 @@ describe("使用者按了才更新", () => {
     expect(app.calls("start_core")).toEqual([]);
 
     await app.send(working);
-    await app.sendUpdate(coreUpdate({ kind: "upToDate", current: "0.1.24" }));
-    updating.done();
+    // 上次檢查之後官方又出了一版，裝的是它。
+    await app.sendUpdate(coreUpdate({ kind: "upToDate", current: "0.1.25" }));
+    updating.done("0.1.25");
     await noDialog();
-    await screen.findByText("hc 已更新到 0.1.24");
+    await screen.findByText("hc 已更新到 0.1.25");
     expect(app.calls("update_core")).toHaveLength(1);
   });
 
@@ -158,22 +167,82 @@ describe("使用者按了才更新", () => {
     expect(within(await openNotice()).queryByRole("alert")).toBeNull();
   });
 
-  it("等太久：說明它還在進行，不說沒有更新；對話框可以關閉", async () => {
-    openWith(coreUpdate(), { update_core: () => Promise.reject("error.updateTooSlow") });
+  /** 按了「更新」，等太久，對話框不再擋住畫面。 */
+  async function overdue() {
+    const updating = pending();
+    const app = openWith(coreUpdate(), { update_core: () => updating.promise });
     const opened = await openNotice();
     await userEvent.click(button("更新", opened)!);
-    const alert = await within(opened).findByRole("alert");
-    expect(alert.textContent).toContain("hc 還沒更新完");
-    expect(alert.textContent).toContain("還在背景進行");
-    await userEvent.keyboard("{Escape}");
+    await app.sendUpdate(coreUpdate({ kind: "updating" }));
+    await app.sendUpdate(coreUpdate({ kind: "overdue" }));
+    return { app, updating, opened };
+  }
+
+  it("等太久：說明它還在進行，不說沒有完成；對話框可以關閉", async () => {
+    const { app, opened } = await overdue();
+    expect(within(opened).getByRole("heading").textContent).toBe("hc 還沒更新完");
+    expect(opened.textContent).toContain("還在背景進行");
+    expect(within(opened).queryByRole("alert")).toBeNull();
+    expect(within(opened).getAllByRole("button").map((item) => item.textContent)).toEqual(["關閉"]);
+    await app.expectAccessible();
+    await userEvent.click(button("關閉", opened)!);
+    await noDialog();
+    await userEvent.click(await notice("hc 更新中…"));
+    expect((await dialog()).textContent).toContain("還在背景進行");
+  });
+
+  it("等太久之後它自己做完：對話框關閉，說出換成了哪一版", async () => {
+    const { app, updating } = await overdue();
+    await app.sendUpdate(coreUpdate({ kind: "upToDate", current: "0.1.24" }));
+    updating.done("0.1.24");
+    await screen.findByText("hc 已更新到 0.1.24");
     await noDialog();
   });
 
-  it("等太久之後它自己做完：不再留著失敗的說明", async () => {
-    const app = openWith(coreUpdate(), { update_core: () => Promise.reject("error.updateTooSlow") });
+  it("等太久之後才失敗：開著的對話框換成真正的原因，可以再試一次", async () => {
+    const { app, updating, opened } = await overdue();
+    await app.sendUpdate(coreUpdate());
+    updating.fail("download interrupted");
+    expect((await within(opened).findByRole("alert")).textContent).toContain("download interrupted");
+    expect(opened.textContent).not.toContain("還在背景進行");
+    expect(button("更新", opened)?.disabled).toBe(false);
+  });
+
+  it("等太久、關掉之後才失敗：設定頁與再打開的對話框都寫出原因", async () => {
+    const { app, updating, opened } = await overdue();
+    await userEvent.click(button("關閉", opened)!);
+    await noDialog();
+    await app.sendUpdate(coreUpdate());
+    updating.fail("download interrupted");
+    const page = await openPage();
+    await within(page).findByText(/更新沒有完成：download interrupted/);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await app.expectAccessible();
+    await userEvent.click(screen.getByRole("button", { name: "完成" }));
+    expect(within(await openNotice()).getByRole("alert").textContent).toContain("download interrupted");
+  });
+
+  it("失敗之後自己在終端機更新了：下一次出新版時，不再提上一次的失敗", async () => {
+    const { app, updating, opened } = await overdue();
+    await userEvent.click(button("關閉", opened)!);
+    await noDialog();
+    await app.sendUpdate(coreUpdate());
+    updating.fail("download interrupted");
+    const page = await openPage();
+    await within(page).findByText(/更新沒有完成/);
+    await app.sendUpdate(coreUpdate({ kind: "upToDate", current: "0.1.24" }));
+    await app.sendUpdate(coreUpdate({ current: "0.1.24", latest: "0.1.25" }));
+    expect(page.textContent).toContain("hc 0.1.25 可以更新");
+    expect(page.textContent).not.toContain("更新沒有完成");
+  });
+
+  it("更新程式結束了但 hc 還沒回來：不說沒有換；回來之後不再留著這段說明", async () => {
+    const app = openWith(coreUpdate(), { update_core: () => Promise.reject("error.updateNotBack") });
     const opened = await openNotice();
     await userEvent.click(button("更新", opened)!);
-    await within(opened).findByRole("alert");
+    const alert = await within(opened).findByRole("alert");
+    expect(alert.textContent).toContain("等不到 hc 回來");
+    expect(alert.textContent).not.toContain("原本的版本");
     await app.sendUpdate(coreUpdate({ kind: "upToDate", current: "0.1.24" }));
     expect(within(opened).queryByRole("alert")).toBeNull();
     expect(opened.textContent).toContain("已經是最新");
@@ -254,10 +323,25 @@ describe("有新版時標示設定的「更新」分類", () => {
     ["有新版：只有「更新」有圓點", coreUpdate(), ["更新"]],
     ["略過之後：沒有圓點", coreUpdate({ skipped: true }), []],
     ["已經是最新：沒有圓點", coreUpdate({ kind: "upToDate" }), []],
+    ["還在背景更新：有圓點", coreUpdate({ kind: "overdue" }), ["更新"]],
   ])("%s", async (_, state, expected) => {
     const app = openWith(state);
     expect(await marked()).toEqual(expected);
     await app.expectAccessible();
+  });
+});
+
+describe("更新中的設定頁", () => {
+  it("分類旁有圓點，頁面寫更新中，沒有「更新」按鈕", async () => {
+    const app = openWith(coreUpdate());
+    const page = await openPage();
+    await app.sendUpdate(coreUpdate({ kind: "updating" }));
+    // 對話框蓋在前面，後面的內容要連隱藏的一起找。
+    await dialog();
+    const categories = screen.getByRole("navigation", { name: "設定分類", hidden: true });
+    expect(within(categories).getAllByRole("img", { name: "有新版", hidden: true })).toHaveLength(1);
+    expect(within(page).getByRole("group", { name: "執行中的版本", hidden: true }).textContent).toContain("更新中…");
+    expect(within(page).queryByRole("button", { name: "更新", hidden: true })).toBeNull();
   });
 });
 
@@ -333,10 +417,17 @@ describe("更新說明是不可信的內容", () => {
       "[安全](https://herdr.dev/core/) [不加密](http://herdr.dev/) [信箱](mailto:a@example.com) [相對](notes.md) [協定](javascript:steal())",
     );
     for (const name of ["不加密", "信箱", "相對", "協定", "安全"]) {
-      const link = within(region).queryByText(name);
-      if (link) await userEvent.click(link);
+      const link = within(region).queryByText(name)?.closest("a");
+      // 事件都要攔下來：放過去的話，視窗會自己換頁，或由外掛交給系統打開。
+      if (link) expect(fireEvent.click(link), name).toBe(false);
     }
     expect(app.calls("open_url")).toEqual([{ url: "https://herdr.dev/core/" }]);
+  });
+
+  it("連結上沒有右鍵選單，它的「打開連結」會讓視窗自己換頁；一般文字照常", async () => {
+    const { region } = await notesOf("前文 [安全](https://herdr.dev/core/)");
+    expect(fireEvent.contextMenu(within(region).getByText("安全"))).toBe(false);
+    expect(fireEvent.contextMenu(within(region).getByText(/前文/))).toBe(true);
   });
 
   it("太長時截斷，附上官方的完整紀錄", async () => {
