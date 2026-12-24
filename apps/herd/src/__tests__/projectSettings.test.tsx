@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { emit } from "@tauri-apps/api/event";
 import { EditorView } from "@codemirror/view";
@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ProjectSettings } from "../projectSettings";
 import type { HerdState, Project } from "../herdState";
 import { fakeTerminals, main } from "./fakeTerminals";
-import { onMac } from "./onMac";
+import { onMac, press } from "./onMac";
 import { agentList, group, herdState, openApp, openMenu, project, row, select, speclinkStatus } from "./openApp";
 
 type Commands = Parameters<typeof openApp>[1];
@@ -189,7 +189,7 @@ describe("打開專案設定", () => {
     await openPage();
     await openFromMenu("acme-api");
     await heading("專案說明");
-    fireEvent.keyDown(document.body, { key: "t", code: "KeyT", keyCode: 84, metaKey: true });
+    await act(async () => void press("t"));
     await waitFor(() => expect(app.calls("start_agent")).toHaveLength(1));
     expect(app.calls("start_agent")[0]).toMatchObject({ start: { project: "/work/acme-api" } });
   });
@@ -326,6 +326,26 @@ describe("沒有儲存的修改", () => {
     await answer("捨棄");
     await waitFor(() => expect(main().queryByText("我的說明")).toBeNull());
     expect(asked()).toBeNull();
+  });
+
+  it.each(["j", ","] as const)("按 ⌘%s 之前先問；正在問的時候再按沒有作用", async (key) => {
+    onMac();
+    const state = projects();
+    state.projects[1].rows = [row({ address: "t18k", state: "blocked", waiting: "permission" })];
+    const { terminals } = await open({}, projectSettings(), state);
+    await edit();
+    const again = () => act(async () => void press(key));
+    await again();
+    await question();
+    await again();
+    await answer("繼續編輯");
+    expect(editor().state.doc.toString()).toBe("我的說明");
+    expect(terminals.opened).toEqual([]);
+    await again();
+    await answer("捨棄");
+    await waitFor(() => expect(main().queryByRole("heading", { name: "專案說明" })).toBeNull());
+    if (key === "j") await terminals.ready("t18k");
+    else expect(button("完成")).toBeTruthy();
   });
 
   it("六頁之間切換不問，修改留著；存好之後離開也不問", async () => {
