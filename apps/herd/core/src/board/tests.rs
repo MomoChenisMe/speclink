@@ -123,6 +123,11 @@ fn a_cut_that_has_to_wait_says_what_for() {
         concluded(web, "bulk-export-plan", "  - **Waits for**: 使用者試過 `add-export-page`\n");
         concluded(web, "other-colon", "\t- **Waits for**：試用之後\n");
         concluded(web, "no-reason", "  - **Waits for**:\n");
+        concluded(web, "colon-in-bold", "  - **Waits for:** 試用之後\n");
+        concluded(web, "star", "  * **Waits for**: 試用之後\n");
+        concluded(web, "no-bullet", "  **Waits for**: 試用之後\n");
+        concluded(web, "list-below", "  - **Waits for**:\n    - 試用之後\n\n    - 兩週後\n");
+        concluded(web, "list-beside", "  - **Waits for**:\n  - 要能篩選\n");
         concluded(web, "no-condition", "");
         discussion(web, "still-open");
     });
@@ -135,6 +140,11 @@ fn a_cut_that_has_to_wait_says_what_for() {
     for (slug, cut) in [("bulk-export-plan", "cut 1"), ("bulk-export-plan", "cut 3"), ("no-condition", "cut 2")] {
         assert_eq!(waits(slug, cut), Ok(None), "{slug} {cut}");
     }
+    // 結論由 agent 寫，不一定照範本。
+    for (slug, wait) in [("colon-in-bold", "試用之後"), ("star", "試用之後"), ("no-bullet", "試用之後"), ("list-below", "試用之後；兩週後")] {
+        assert_eq!(waits(slug, "cut 2"), Ok(Some(wait.to_string())), "{slug}");
+    }
+    assert_eq!(waits("list-beside", "cut 2"), Ok(Some(String::new())));
     // 看板讀過之後，結論可能又改了。
     assert_eq!(waits("bulk-export-plan", "cut 9"), Ok(None));
     assert_eq!(waits("still-open", "cut 1"), Ok(None));

@@ -30,6 +30,7 @@
 - Affected code:
   - New:
     - apps/herd/src/views/RoadmapPage.tsx
+    - apps/herd/src/components/WriteCut.tsx
     - apps/herd/src/__tests__/roadmap.test.tsx
   - Modified:
     - apps/herd/core/src/board.rs
@@ -42,6 +43,10 @@
     - apps/herd/src/work.ts
     - apps/herd/src/panelRules.ts
     - apps/herd/src/views/BoardView.tsx
+    - apps/herd/src/components/CardAgent.tsx
+    - apps/herd/src/components/NextStep.tsx
     - apps/herd/src/__tests__/panelRules.test.ts
+    - apps/herd/src/__tests__/board.test.tsx
+    - apps/herd/src/__tests__/projectView.test.tsx
     - apps/herd/src/i18n/messages.ts
   - Removed: (none)

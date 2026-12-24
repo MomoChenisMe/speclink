@@ -8,7 +8,7 @@ import { agents, type AgentsHandle, type SendError, type SkillMissing, type Star
 import type { Board } from "./board";
 import type { HerdState, Row } from "./herdState";
 import type { useLauncher } from "./launcher";
-import type { About, NewPlan, Plan, StepWork, WorkRules } from "./panelRules";
+import { isBusy, type About, type NewPlan, type Plan, type StepWork, type WorkRules } from "./panelRules";
 
 type Translate = (key: string) => string;
 type SendPlan = Extract<Plan, { kind: "send" }>;
@@ -94,8 +94,9 @@ export function useWork(
   const [sent, setSent] = useState<string[]>([]);
   /** 以專案為鍵；停下來的留著，讓使用者看原因。 */
   const [batches, setBatches] = useState<Record<string, Batch | undefined>>({});
-  /** 每場討論最後一次交出去的是哪一刀；交出去的是整場討論時沒有。 */
+  /** 每場討論正在寫的是哪一刀；沒有在寫，或交出去的是整場討論時沒有。 */
   const [cuts, setCuts] = useState<Record<string, GivenCut | undefined>>({});
+  const setCut = (key: string, given?: GivenCut) => setCuts((all) => ({ ...all, [key]: given }));
   /** 已經按下的。畫面還沒更新時，使用者可能又按了一次。 */
   const held = useRef(new Set<string>());
   /** 左欄是最新的。斷線時清單是空的，不能拿來判斷什麼不見了。 */
@@ -116,6 +117,17 @@ export function useWork(
   });
   useEffect(() => {
     if (!isLive) return;
+    // 它停下來或結束之後就不再算數：同一個 agent 再開始寫時，不一定是同一刀。
+    for (const [key, given] of Object.entries(cuts)) {
+      if (!given?.address || openings.some(({ address }) => address === given.address)) continue;
+      const row = rowOf(given.address);
+      // agent 結束而終端機還在時，那一列變成一般終端機。
+      const isOn = row && row.agent !== "terminal" && (row.state === null || isBusy(row) || sent.includes(row.address));
+      if (!isOn) setCut(key);
+    }
+  });
+  useEffect(() => {
+    if (!isLive) return;
     // 移出清單的專案不再開後面的：隔很久再加回來時，不能自己接著開。
     for (const [project, batch] of Object.entries(batches)) {
       if (batch && !batch.stopped && !projects.some(({ path }) => path === project)) stopAll(project, "byUser");
@@ -128,8 +140,7 @@ export function useWork(
     if (held.current.has(key)) return null;
     held.current.add(key);
     setOpenings((all) => [...all, { key, project, work, address: null, checked: false }]);
-    const give = (address: string | null) => setCuts((all) => ({ ...all, [key]: cut ? { cut, address } : undefined }));
-    give(null);
+    if (cut) setCut(key, { cut, address: null });
     const update = (change: Partial<Opening>) =>
       setOpenings((all) => all.map((one) => (one.key === key ? { ...one, ...change } : one)));
     const wanted: Start = { agent, prompt: text, folder, work };
@@ -137,12 +148,13 @@ export function useWork(
       await modelsSaved();
       const address = await agents.start(project, wanted);
       update({ address });
-      give(address);
+      if (cut) setCut(key, { cut, address });
       void watch(address, wanted).then(() => update({ checked: true }));
       return address;
     } catch (error) {
       held.current.delete(key);
       setOpenings((all) => all.filter((one) => one.key !== key));
+      if (cut) setCut(key);
       explain(project, error as StartError);
       return null;
     }
@@ -168,10 +180,11 @@ export function useWork(
 
   /** 送給正在做的 agent；`label` 是使用者按的那一項，`cut` 是只寫這一刀。 */
   const send = async (project: string, { address, text, work }: SendPlan, label: string, cut?: string) => {
+    const key = keyOf(project, work);
     if (held.current.has(address)) return;
     held.current.add(address);
     setSent((all) => [...all, address]);
-    setCuts((all) => ({ ...all, [keyOf(project, work)]: cut ? { cut, address } : undefined }));
+    if (cut) setCut(key, { cut, address });
     const release = () => {
       held.current.delete(address);
       setSent((all) => all.filter((one) => one !== address));
@@ -181,6 +194,7 @@ export function useWork(
       setTimeout(release, STARTS_WITHIN_MS);
     } catch (reason) {
       release();
+      if (cut) setCut(key);
       const error = reason as WorkError;
       if (error.kind === "skillMissing") return explain(project, error);
       const why = error.kind === "failed" ? error.reason : error.kind === "blocked" ? "card.waiting" : "work.becameBusy";
@@ -206,11 +220,8 @@ export function useWork(
       change !== undefined && queued(project, 1).some((work) => work.change === change),
     /** 剛送出，還不知道它有沒有開始做。 */
     isSent: (address: string) => sent.includes(address),
-    /** `address` 在寫這場討論的哪一刀，null 是正在開的那一個；不知道時是 null。 */
-    writingCut: (project: string, discussion: string, address: string | null): string | null => {
-      const given = cuts[keyOf(project, { discussion })];
-      return given && (address === null || given.address === address) ? given.cut : null;
-    },
+    /** 這場討論正在寫哪一刀、交給了誰；沒有在寫，或不知道是哪一刀時是 null。 */
+    givenCut: (project: string, discussion: string): GivenCut | null => cuts[keyOf(project, { discussion })] ?? null,
     /** `cut` 是只寫這一刀的提案。 */
     run: (project: string, plan: Plan, label: string, cut?: string) => {
       if (plan.kind === "new") void start(project, plan, cut);

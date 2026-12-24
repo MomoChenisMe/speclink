@@ -175,6 +175,8 @@ function asRow(change: ChangeItem) {
 const APPLY = ["apply", "apply-with-worktree"];
 const isApply = ({ skill }: { skill: string }) => APPLY.includes(skill);
 const isFree = ({ state }: Row) => state === "idle" || state === "done";
+/** 正在做，或做到一半在等使用者。 */
+export const isBusy = ({ state }: Row) => state === "working" || state === "blocked";
 
 /** 刀的變更名稱是結論裡的自由文字：控制字元會被終端機當成按鍵，`-` 開頭會被技能當成參數。 */
 const isTypable = (name: string) => /^[^-\p{Cc}]\P{Cc}*$/u.test(name);
@@ -301,9 +303,7 @@ export function workRules(board: Board, { path: root, rows }: Pick<Project, "pat
     },
     /** 正在寫這場討論的提案的 agent。 */
     writer: (slug: string): Row | null =>
-      discussionAgents({ slug }, rows).find(
-        ({ state, work }) => work.skill === "speclink-propose" && (state === "working" || state === "blocked"),
-      ) ?? null,
+      discussionAgents({ slug }, rows).find((row) => row.work.skill === "speclink-propose" && isBusy(row)) ?? null,
     /** 開始一場新的討論。 */
     discuss: (): Plan => planOf(panel.planDelivery({ ...context, skill: "discuss", args: "" }), [], {}),
   };

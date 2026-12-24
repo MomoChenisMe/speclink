@@ -4,10 +4,11 @@ import { ConfirmDialog, useI18n, type UnpromotedCutItem } from "@speclink/ui";
 import type { StartIn } from "../appSettings";
 import { board } from "../board";
 import type { Project, Row } from "../herdState";
-import type { Plan, WorkRules } from "../panelRules";
+import { isBusy, type Plan, type WorkRules } from "../panelRules";
+import { useShowError } from "../showError";
 import type { WorkHandle } from "../work";
 import { AgentLine } from "./CardAgent";
-import { busyText, NextStep } from "./NextStep";
+import { NextStep } from "./NextStep";
 import { StepButton, StepNote } from "./StepButton";
 
 export interface WriteCutProps {
@@ -25,29 +26,24 @@ export function WriteCut(props: WriteCutProps) {
   const { path, rows } = project;
   const { discussion } = cut;
   const { t } = useI18n();
-  const plan = rules.cut(cut);
-  const writer = rules.writer(discussion);
-  const opening = !writer && work.opening(path, { discussion }) !== null;
-  /** 在寫的，或剛收到、還沒開始寫的。 */
-  const address = writer?.address ?? (plan.kind === "send" && work.isSent(plan.address) ? plan.address : null);
-  /** 正在寫哪一刀；沒有在寫，或不知道是哪一刀時是 null。 */
-  const writing = address || opening ? work.writingCut(path, discussion, address) : null;
+  const given = work.givenCut(path, discussion);
+  if (given && given.cut !== cut.cut) return <Later note={t("work.writing").replace("{name}", given.cut)} />;
 
-  if (writing && writing !== cut.cut) return <Later note={t("work.writing").replace("{name}", writing)} />;
-  if (opening) return <Write {...props} plan={plan} />;
+  const plan = rules.cut(cut);
+  /** 在寫的 agent。交出去時記住了就看那一筆，剛開始做時它的標記還沒換；沒有記住時不知道它在寫哪一刀。 */
+  const writer = given ? rows.find((row) => row.address === given.address && isBusy(row)) : rules.writer(discussion);
   const busy = writer ?? (plan.kind === "busy" && rows.find((row) => row.address === plan.address));
   if (!busy) return <Write {...props} plan={plan} />;
   return (
     <div className="flex flex-col gap-1.5">
       <AgentLine row={busy} onOpen={() => onOpen(busy)} />
-      {!writing && (
-        <Later note={writer ? t("work.writing").replace("{name}", writer.address) : busyText(busy.address, rows, t)} />
-      )}
+      {!writer && <Write {...props} plan={plan} />}
+      {writer && !given && <Later note={t("work.writing").replace("{name}", writer.address)} />}
     </div>
   );
 }
 
-/** 現在不能寫，寫出原因。 */
+/** 同一場討論有別的在寫，寫出在等誰。 */
 function Later({ note }: { note: string }) {
   const { t } = useI18n();
   const id = useId();
@@ -64,16 +60,21 @@ function Later({ note }: { note: string }) {
 /** 「寫提案」。結論註明要先等什麼的，確認之後才交出去。 */
 function Write({ project, work, startIn, cut: { discussion, cut }, plan }: WriteCutProps & { plan: Plan }) {
   const { t } = useI18n();
+  const showError = useShowError();
   /** 要等的條件；沒有在問時是 null。 */
   const [waits, setWaits] = useState<string | null>(null);
   const label = t("step.propose");
   const write = () => work.run(project.path, plan, label, cut);
 
-  /** 讀不到結論時照常交出去，技能自己會再確認。 */
+  /** 讀不到結論時不交出去：指名了要寫的刀，技能就當成條件已經滿足，不會再問。 */
   const ask = async () => {
-    const found = await board.cutWaits(project.path, discussion, cut).catch(() => null);
-    if (found === null) write();
-    else setWaits(found);
+    try {
+      const found = await board.cutWaits(project.path, discussion, cut);
+      if (found === null) write();
+      else setWaits(found);
+    } catch (reason) {
+      showError(reason);
+    }
   };
 
   return (

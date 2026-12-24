@@ -61,16 +61,33 @@ fn plain_name(name: &str) -> Result<(), String> {
     if query::is_single_segment(name) { Ok(()) } else { Err("error.badName".to_string()) }
 }
 
-/// 結論裡 `cut` 這一刀的條目底下，`- **Waits for**:` 那一行寫的條件。
+/// 結論裡 `cut` 這一刀的條目底下，`- **Waits for**:` 寫的條件；列在下一層時接成一句。
+/// 結論由 agent 寫，不一定照範本。漏掉的話沒有別的地方會再確認，所以相近的寫法都認。
 fn waits_for(conclusion: &str, cut: &str) -> Option<String> {
+    const COLONS: [char; 2] = [':', '：'];
     let first = parse_cuts(conclusion).into_iter().find(|one| one.id == cut)?.line;
-    conclusion
+    let mut lines = conclusion
         .lines()
         .skip_while(|line| line.strip_prefix("- ").map(str::trim) != Some(&first))
         .skip(1)
-        .take_while(|line| line.is_empty() || line.starts_with(char::is_whitespace))
-        .find_map(|line| line.trim().strip_prefix("- **Waits for**"))
-        .map(|waits| waits.trim_start_matches([':', '：']).trim().to_string())
+        .take_while(|line| line.is_empty() || line.starts_with(char::is_whitespace));
+    let depth = |line: &str| line.len() - line.trim_start().len();
+    let (at, waits) = lines.by_ref().find_map(|line| {
+        // 冒號在粗體裡面或外面都可以。
+        let waits = item_text(line).strip_prefix("**Waits for")?.trim_start_matches(COLONS).strip_prefix("**")?;
+        Some((depth(line), waits.trim_start_matches(COLONS).trim()))
+    })?;
+    if !waits.is_empty() {
+        return Some(waits.to_string());
+    }
+    let below = lines.take_while(|line| line.trim().is_empty() || depth(line) > at).map(item_text);
+    Some(below.filter(|text| !text.is_empty()).collect::<Vec<_>>().join("；"))
+}
+
+/// 一行的內容，不含縮排與列點。
+fn item_text(line: &str) -> &str {
+    let line = line.trim();
+    line.strip_prefix("- ").or(line.strip_prefix("* ")).unwrap_or(line).trim_start()
 }
 
 impl Herd {

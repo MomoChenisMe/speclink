@@ -559,6 +559,12 @@ export function RoadmapView({
     setHovered,
     setFocused,
   };
+  // 有焦點的按鈕被拿掉時瀏覽器不發 blur（按了列上的動作，按鈕換成一行字），所以重畫後要自己看焦點
+  // 還在不在那一列，不然路線會一直亮著。
+  useEffect(() => {
+    const row = focused && stationEls.current.get(focused)?.closest("[data-roadmap-row]");
+    if (row && !row.contains(document.activeElement)) setFocused(null);
+  });
   const layoutKey = JSON.stringify([waves.map((w) => w.stations.map((s) => s.name)), model.edges, unpromotedCuts.length]);
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -711,14 +717,10 @@ export function RoadmapView({
         title={title}
         description={description}
         actions={
-          headerAction ? (
-            <>
-              {headerAction}
-              {viewSwitch}
-            </>
-          ) : (
-            viewSwitch
-          )
+          <>
+            {headerAction}
+            {viewSwitch}
+          </>
         }
       />
       {unplaced.length > 0 && (

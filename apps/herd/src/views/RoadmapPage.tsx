@@ -60,8 +60,9 @@ export function RoadmapPage({
             work={work}
             startIn={startIn}
             about={{ change: name }}
-            steps={{ ...rules!.steps(change), others: [] }}
+            steps={rules!.steps(change)}
             start={rules!.start(change)}
+            hideMenu
           />
         )}
       </div>

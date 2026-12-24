@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Row } from "../herdState";
 import { main } from "./fakeTerminals";
 import { board, herdState, project, row, work } from "./openApp";
-import { cardOf, cardsIn, change, coded, column, flow, openBoard, openProject, ROOT, started, talk } from "./openBoard";
+import { cardOf, cardsIn, change, coded, column, COPY, flow, openBoard, openProject, ROOT, started, talk } from "./openBoard";
 
 const [QUEUE, STORAGE, PAGE] = ["add-export-queue", "add-export-storage", "add-export-page"];
 
@@ -240,6 +240,19 @@ describe("從路線圖開工與跑下一步", () => {
     expect(app.calls("start_agent")).toEqual([]);
   });
 
+  it("在看板的選單送出一步，再切到路線圖：要開新 agent 的「合併」也停用", async () => {
+    const built = started("bulk-export", 7, { ...coded, worktree: COPY });
+    const { app } = await openBoard(flow([built]), [doing("bulk-export", "t18k", { state: "done", folder: COPY.path })]);
+    await userEvent.click(within(cardOf("bulk-export")).getByRole("button", { name: "bulk-export 的選單" }));
+    await userEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: /^審查/ }));
+    expect(app.calls("send_work")).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await userEvent.click(tab("路線圖"));
+    expect(line("bulk-export").getByRole<HTMLButtonElement>("button", { name: /合併$/ }).disabled).toBe(true);
+    expect(line("bulk-export").getByText("剛送出，等 t18k 開始")).toBeTruthy();
+    expect(line("bulk-export").queryByRole("button", { name: "bulk-export 的選單" })).toBeNull();
+  });
+
   it("主資料夾有人在做：寫出是哪一個，和看板相同", async () => {
     await openRoadmap(board([started("improve-search-ranking"), change(QUEUE)]), [doing("improve-search-ranking", "t17p")]);
     expect(line(QUEUE).getByRole<HTMLButtonElement>("button", { name: /開工$/ }).disabled).toBe(true);
@@ -305,6 +318,22 @@ describe("從路線圖寫提案", () => {
   const write = (id: string) => cutLine(id).getByRole<HTMLButtonElement>("button", { name: /寫提案$/ });
   const pressWrite = (id: string) => userEvent.click(write(id));
   const dialog = () => screen.findByRole("alertdialog");
+  /** 不知道在寫哪一刀：每一刀都寫出是 `address` 在寫，都不能按。 */
+  const expectUnknownCut = (address: string) => {
+    for (const id of ["cut 4", "cut 5"]) {
+      expect(cutLine(id).getByRole("group", { name: address })).toBeTruthy();
+      expect(write(id).disabled).toBe(true);
+      expect(cutLine(id).getByText(`要等 ${address} 寫完`)).toBeTruthy();
+    }
+  };
+  /** `address` 在寫 cut 4：那一列寫出它，沒有按鈕；cut 5 要等。 */
+  const expectWritingFirst = (address: string) => {
+    expect(cutLine("cut 4").getByRole("group", { name: address })).toBeTruthy();
+    expect(cutLine("cut 4").queryByRole("button", { name: /寫提案$/ })).toBeNull();
+    expect(cutLine("cut 5").queryByRole("group")).toBeNull();
+    expect(write("cut 5").disabled).toBe(true);
+    expect(cutLine("cut 5").getByText("要等 cut 4 寫完")).toBeTruthy();
+  };
 
   it("寫其中一刀：送給當初討論的 agent，只帶那一刀；寫的時候別的刀不能按，寫好後移到所屬的波次", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -361,19 +390,29 @@ describe("從路線圖寫提案", () => {
     expect(cutLine("cut 5").getByText("要等 cut 4 寫完")).toBeTruthy();
   });
 
-  it("寫到一半停下來：那一刀留著，「寫提案」可以再按", async () => {
+  it.each([
+    ["終端機也關了", []],
+    ["自己在終端機裡開的，終端機還在", [agent({ agent: "terminal", state: null, step: null })]],
+  ])("寫到一半停下來（%s）：那一刀留著，「寫提案」可以再按", async (_, left) => {
     const { app, setRows } = await openRoadmap(planned(), [agent()], { start_agent: () => "t21c" });
     await pressWrite("cut 4");
     await waitFor(() => expect(app.calls("send_work")).toHaveLength(1));
     await setRows([writing()]);
-    await setRows([]);
+    await setRows(left);
     expect([write("cut 4").disabled, write("cut 5").disabled]).toEqual([false, false]);
     await pressWrite("cut 4");
     await waitFor(() => expect(app.calls("start_agent")).toHaveLength(1));
   });
 
+  it("打開 app 時已經在寫：不知道是哪一刀，每一刀都寫出是哪個 agent，都不能按", async () => {
+    const { terminals } = await openRoadmap(planned(), [writing({ state: "blocked" })]);
+    expectUnknownCut("t20b");
+    await userEvent.click(cutLine("cut 5").getByRole("button", { name: /t20b/ }));
+    await terminals.ready("t20b");
+  });
+
   it.each([
-    ["打開 app 時已經在寫", async () => {}],
+    ["使用者自己叫它接著寫", async () => {}],
     [
       "從看板的討論卡送出整場討論",
       async () => {
@@ -382,17 +421,36 @@ describe("從路線圖寫提案", () => {
         await userEvent.click(tab("路線圖"));
       },
     ],
-  ])("不知道在寫哪一刀（%s）：每一刀都寫出是哪個 agent，都不能按", async (_, before) => {
-    const { terminals, setRows } = await openRoadmap(planned(), [agent()]);
-    await before();
-    await setRows([writing({ state: "blocked" })]);
-    for (const id of ["cut 4", "cut 5"]) {
-      expect(cutLine(id).getByRole("group", { name: "t20b" })).toBeTruthy();
-      expect(write(id).disabled).toBe(true);
-      expect(cutLine(id).getByText("要等 t20b 寫完")).toBeTruthy();
-    }
-    await userEvent.click(cutLine("cut 5").getByRole("button", { name: /t20b/ }));
-    await terminals.ready("t20b");
+  ])("寫完 cut 4 之後又開始寫（%s）：不再說是 cut 4", async (_, again) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { app, setRows } = await openRoadmap(planned(), [agent()]);
+    await pressWrite("cut 4");
+    await waitFor(() => expect(app.calls("send_work")).toHaveLength(1));
+    await setRows([writing()]);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expectWritingFirst("t20b");
+    await setRows([writing({ state: "done" })]);
+    await again();
+    await setRows([writing()]);
+    expectUnknownCut("t20b");
+  });
+
+  it("已經開始寫、標記還沒換：也認得出是在寫 cut 4", async () => {
+    const { app, setRows } = await openRoadmap(planned(), [agent()]);
+    await pressWrite("cut 4");
+    await waitFor(() => expect(app.calls("send_work")).toHaveLength(1));
+    await setRows([agent({ state: "working" })]);
+    expectWritingFirst("t20b");
+  });
+
+  it("談這場討論的有兩個 agent：一個收下之後，不會再交給另一個", async () => {
+    const both = ["t20b", "t33x"];
+    const { app, setRows } = await openRoadmap(planned(), both.map((address) => agent({ address })));
+    await pressWrite("cut 4");
+    await waitFor(() => expect(app.calls("send_work")).toHaveLength(1));
+    const taken = app.calls("send_work")[0].address as string;
+    await setRows(both.map((address) => agent({ address, state: address === taken ? "working" : "idle" })));
+    expectWritingFirst(taken);
   });
 
   it("送出之後，換成別的 agent 在寫：不說是原本那一刀", async () => {
@@ -400,21 +458,32 @@ describe("從路線圖寫提案", () => {
     await pressWrite("cut 4");
     await waitFor(() => expect(app.calls("send_work")).toHaveLength(1));
     await setRows([writing({ address: "t33x" })]);
-    for (const id of ["cut 4", "cut 5"]) expect(cutLine(id).getByText("要等 t33x 寫完")).toBeTruthy();
+    expectUnknownCut("t33x");
   });
 
-  it("還在討論：寫出那個 agent，這時不能按", async () => {
+  it("還在討論：寫出那個 agent，沒有按鈕，和看板的討論卡相同", async () => {
     await openRoadmap(planned(), [agent({ state: "working" })]);
     expect(cutLine("cut 4").getByRole("group", { name: "t20b" }).textContent).toBe("t20b討論 工作中");
-    expect(write("cut 4").disabled).toBe(true);
-    expect(cutLine("cut 4").getByText("t20b 還在做事")).toBeTruthy();
+    expect(cutLine("cut 4").queryByRole("button", { name: /寫提案$/ })).toBeNull();
+    for (const place of [cutLine("cut 4"), within(cardOf(PLAN))]) expect(place.getByText("停下來之後才有下一步")).toBeTruthy();
   });
 
-  it("沒有送到：說明原因，兩刀都恢復原狀", async () => {
-    await openRoadmap(planned(), [agent()], { send_work: () => Promise.reject({ kind: "blocked" }) });
+  it("沒有送到：說明原因，兩刀都恢復原狀；之後它自己開始寫，不說是 cut 4", async () => {
+    const { setRows } = await openRoadmap(planned(), [agent()], { send_work: () => Promise.reject({ kind: "blocked" }) });
     await pressWrite("cut 4");
     expect(await screen.findByText("t20b 沒有收到「寫提案」")).toBeTruthy();
     expect([write("cut 4").disabled, write("cut 5").disabled]).toEqual([false, false]);
+    await setRows([writing()]);
+    expectUnknownCut("t20b");
+  });
+
+  it("沒有開起來：說明原因，兩刀都恢復原狀；之後有別的 agent 在寫，不說是 cut 4", async () => {
+    const { setRows } = await openRoadmap(planned(), [], { start_agent: () => Promise.reject({ kind: "folderMissing" }) });
+    await pressWrite("cut 4");
+    expect(await screen.findByText("找不到這個資料夾")).toBeTruthy();
+    expect([write("cut 4").disabled, write("cut 5").disabled]).toEqual([false, false]);
+    await setRows([writing()]);
+    expectUnknownCut("t20b");
   });
 
   it("要等條件的刀：先說明在等什麼，取消就不送，確認後才送出", async () => {
@@ -463,10 +532,12 @@ describe("從路線圖寫提案", () => {
     expect(cutLine("cut 5").getByText("要等 cut 4 寫完")).toBeTruthy();
   });
 
-  it("讀不到結論：照常送出，由技能自己確認", async () => {
+  it("讀不到結論，不知道要不要先等什麼：說明原因，不送出，可以再按", async () => {
     const { app } = await openRoadmap(planned(), [agent()], { cut_waits: () => Promise.reject("error.discussionGone") });
     await pressWrite("cut 4");
-    await waitFor(() => expect(app.calls("send_work")).toHaveLength(1));
+    expect(await screen.findByText("找不到這場討論，它可能剛封存或刪除")).toBeTruthy();
+    expect(app.calls("send_work")).toEqual([]);
+    expect(write("cut 4").disabled).toBe(false);
   });
 
   it("點討論的名稱進入正在談它的 agent；沒有 agent 時不能點", async () => {

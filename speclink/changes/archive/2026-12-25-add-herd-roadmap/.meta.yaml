@@ -1,0 +1,105 @@
+schema: spec-driven
+created: 2026-12-25T00:00:20+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: speclink-herd-steps-2-to-4
+depends_on: add-herd-start-work
+started_at: 2026-12-25T05:50:13+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/add-herd-roadmap
+landed_commit: 6327dd821698696a80aafdd1486a9605e45a3155
+landed_at: 2026-12-25T06:58:12+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+ready_at: 2026-12-25T07:06:53+08:00
+reviewed_at: 2026-12-25T07:35:29+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_with: claude
+reviewed_tasks_total: 8
+reviewed_rounds: 3
+reviewed_outstanding: 0
+reviewed_scope:
+  - path: apps/herd/core/src/board.rs
+    hash: a073ec76044b6fe1fbe13e7c300dba4d590e64adc6f82187a83cba649f9f251c
+  - path: apps/herd/core/src/board/tests.rs
+    hash: 178cb8d92ab6fa1e4ae6cb3bb00c7340936767aaeb67877cad1cc478bf813a98
+  - path: apps/herd/src-tauri/src/lib.rs
+    hash: 37757262f893aa9ab679fdf750fc000fc6f3fb807bc496a6f4e1bdce758e4781
+  - path: apps/herd/src/App.tsx
+    hash: c985eb07222818457995747e6e9ba1ab2f5b26b5d775bf63180781a4e29b1aae
+  - path: apps/herd/src/__tests__/board.test.tsx
+    hash: 9524e1a3a8b0e4939d1d8dbac25dfdb69bef6a6ff5cd27b8490534a25c2e30f8
+  - path: apps/herd/src/__tests__/panelRules.test.ts
+    hash: 63f4772562b7147e9420f70572843d62c7d3e6991326608ebe8fba61acfc5893
+  - path: apps/herd/src/__tests__/projectView.test.tsx
+    hash: 5a9265da74cf6ce0a0b3ef46c2715eced8e3a243c0a4516789e33bef15399d31
+  - path: apps/herd/src/__tests__/roadmap.test.tsx
+    hash: 8537b5125bda9def557914e8caeb3aeb9aa7a63c986704c90a7a04e21e264a21
+  - path: apps/herd/src/board.ts
+    hash: 8cd679733f465a18be30e84cb058a60fd3aee2b2fcc1b17d29b77d0150990838
+  - path: apps/herd/src/components/CardAgent.tsx
+    hash: 0ef1b98af7fcf611338195823e4907713727c54a0f923cd82de4aa0eeabab7e5
+  - path: apps/herd/src/components/NextStep.tsx
+    hash: 2475c6d152b8595ded05a1652bf27b9af7d247b5c5ff13aa249264960df2450d
+  - path: apps/herd/src/components/WriteCut.tsx
+    hash: 90cde723c89ada4b3d43ce88f560f116fbc4a89e34817871b684f7c161393268
+  - path: apps/herd/src/i18n/messages.ts
+    hash: 98c91919f117e4c0c7cc7c36ce75120f021d3056c0190caad8972d4cc987fcd8
+  - path: apps/herd/src/panelRules.ts
+    hash: 426d0fbd625e2f4f8c93e3f688d1691e323ef0a8ba0b8fafa9ac3d85260cae30
+  - path: apps/herd/src/views/BoardView.tsx
+    hash: 106a238541a6258a85f75cadc1ec82dcb358a88923cfa3bf12bbb07d32ba9ec7
+  - path: apps/herd/src/views/RoadmapPage.tsx
+    hash: e154ca6bb25fb999ad44e42ebd240b071d71779f263aeb06735e429f2b20ab3c
+  - path: apps/herd/src/work.ts
+    hash: ffae78ec5790118999aa438456754405a48cea7b255776a4a1472150291b8f44
+  - path: packages/ui/src/__tests__/roadmapView.test.tsx
+    hash: e14399cff2c0ef3bb51bc6683b52eb461c0186210170745bf6d95944dfca9c5b
+  - path: packages/ui/src/components/RoadmapView.tsx
+    hash: 62e0aaf29841249bec2b7dd89097ca608f754ade1535e6ab82fe8e6d1aa5a989
+verified_at: 2026-12-25T07:35:29+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_with: claude
+verified_tasks_total: 8
+verified_rounds: 3
+verified_outstanding: 0
+verified_scope:
+  - path: apps/herd/core/src/board.rs
+    hash: a073ec76044b6fe1fbe13e7c300dba4d590e64adc6f82187a83cba649f9f251c
+  - path: apps/herd/core/src/board/tests.rs
+    hash: 178cb8d92ab6fa1e4ae6cb3bb00c7340936767aaeb67877cad1cc478bf813a98
+  - path: apps/herd/src-tauri/src/lib.rs
+    hash: 37757262f893aa9ab679fdf750fc000fc6f3fb807bc496a6f4e1bdce758e4781
+  - path: apps/herd/src/App.tsx
+    hash: c985eb07222818457995747e6e9ba1ab2f5b26b5d775bf63180781a4e29b1aae
+  - path: apps/herd/src/__tests__/board.test.tsx
+    hash: 9524e1a3a8b0e4939d1d8dbac25dfdb69bef6a6ff5cd27b8490534a25c2e30f8
+  - path: apps/herd/src/__tests__/panelRules.test.ts
+    hash: 63f4772562b7147e9420f70572843d62c7d3e6991326608ebe8fba61acfc5893
+  - path: apps/herd/src/__tests__/projectView.test.tsx
+    hash: 5a9265da74cf6ce0a0b3ef46c2715eced8e3a243c0a4516789e33bef15399d31
+  - path: apps/herd/src/__tests__/roadmap.test.tsx
+    hash: 8537b5125bda9def557914e8caeb3aeb9aa7a63c986704c90a7a04e21e264a21
+  - path: apps/herd/src/board.ts
+    hash: 8cd679733f465a18be30e84cb058a60fd3aee2b2fcc1b17d29b77d0150990838
+  - path: apps/herd/src/components/CardAgent.tsx
+    hash: 0ef1b98af7fcf611338195823e4907713727c54a0f923cd82de4aa0eeabab7e5
+  - path: apps/herd/src/components/NextStep.tsx
+    hash: 2475c6d152b8595ded05a1652bf27b9af7d247b5c5ff13aa249264960df2450d
+  - path: apps/herd/src/components/WriteCut.tsx
+    hash: 90cde723c89ada4b3d43ce88f560f116fbc4a89e34817871b684f7c161393268
+  - path: apps/herd/src/i18n/messages.ts
+    hash: 98c91919f117e4c0c7cc7c36ce75120f021d3056c0190caad8972d4cc987fcd8
+  - path: apps/herd/src/panelRules.ts
+    hash: 426d0fbd625e2f4f8c93e3f688d1691e323ef0a8ba0b8fafa9ac3d85260cae30
+  - path: apps/herd/src/views/BoardView.tsx
+    hash: 106a238541a6258a85f75cadc1ec82dcb358a88923cfa3bf12bbb07d32ba9ec7
+  - path: apps/herd/src/views/RoadmapPage.tsx
+    hash: e154ca6bb25fb999ad44e42ebd240b071d71779f263aeb06735e429f2b20ab3c
+  - path: apps/herd/src/work.ts
+    hash: ffae78ec5790118999aa438456754405a48cea7b255776a4a1472150291b8f44
+  - path: packages/ui/src/__tests__/roadmapView.test.tsx
+    hash: e14399cff2c0ef3bb51bc6683b52eb461c0186210170745bf6d95944dfca9c5b
+  - path: packages/ui/src/components/RoadmapView.tsx
+    hash: 62e0aaf29841249bec2b7dd89097ca608f754ade1535e6ab82fe8e6d1aa5a989
+archived_at: 2026-12-25T07:35:41+08:00
+archived_by: MomoChen <momochenisme@gmail.com>

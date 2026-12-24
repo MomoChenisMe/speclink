@@ -78,6 +78,11 @@ interface ViewProps {
   loadFailed?: boolean;
 }
 
+/** 變淡的站：路線外的。 */
+function dimmedStations(): string[] {
+  return [...document.querySelectorAll("[data-station][data-dimmed]")].map((s) => s.getAttribute("data-station")!);
+}
+
 function view({
   changes = TWO_WAVES,
   next = "add-a",
@@ -383,10 +388,6 @@ describe("RoadmapView 依賴線與路線高亮（需求「路線圖畫出依賴�
     return document.querySelector(`[data-roadmap-edge="${key}"]`);
   }
 
-  function dimmedStations(): string[] {
-    return [...document.querySelectorAll("[data-station][data-dimmed]")].map((s) => s.getAttribute("data-station")!);
-  }
-
   function expectRouteOfAddB() {
     expect(dimmedStations().sort()).toEqual(["add-x", "add-y", "add-z"]);
     for (const key of ["add-a→add-b", "add-b→add-c"]) {
@@ -590,15 +591,39 @@ describe("RoadmapView 列上的動作（renderStationAction、renderCutAction、
 
   it("停在動作上、焦點在動作上：亮起那一列的路線；按下之後仍然亮著", async () => {
     withActions();
-    const dimmed = () => [...document.querySelectorAll("[data-station][data-dimmed]")].map((s) => s.getAttribute("data-station"));
     const start = screen.getByRole("button", { name: "開工 add-b" });
     await userEvent.hover(start);
-    expect(dimmed()).toEqual(["add-c"]);
+    expect(dimmedStations()).toEqual(["add-c"]);
     await userEvent.click(start);
     await userEvent.unhover(start);
-    expect(dimmed()).toEqual(["add-c"]);
+    expect(dimmedStations()).toEqual(["add-c"]);
     act(() => start.blur());
-    expect(dimmed()).toEqual([]);
+    expect(dimmedStations()).toEqual([]);
+  });
+
+  it("有焦點的動作被換掉（按了開工，按鈕變成一行字）：瀏覽器不發 blur，路線也恢復", async () => {
+    const rowsWhen = (started: boolean) => (
+      <RoadmapView
+        title="變更"
+        description="說明"
+        changes={TWO_WAVES}
+        next={null}
+        unpromotedCuts={[]}
+        planError={null}
+        discussions={PANEL_DISCUSSIONS}
+        onOpenChange={vi.fn()}
+        onOpenDiscussion={vi.fn()}
+        viewSwitch={null}
+        renderStationAction={(name) => (started && name === "add-b" ? <span>t1</span> : <button>{`開工 ${name}`}</button>)}
+      />
+    );
+    const { rerender } = render(rowsWhen(false));
+    act(() => screen.getByRole("button", { name: "開工 add-b" }).focus());
+    expect(dimmedStations()).toEqual(["add-c"]);
+    rerender(rowsWhen(false));
+    expect(dimmedStations()).toEqual(["add-c"]);
+    rerender(rowsWhen(true));
+    expect(dimmedStations()).toEqual([]);
   });
 
   it("給了刀的動作時，那一列不再顯示要複製的指令；其他內容不變", () => {
@@ -615,6 +640,31 @@ describe("RoadmapView 列上的動作（renderStationAction、renderCutAction、
     const all = screen.getByRole("button", { name: "全部開工" });
     expect(all.compareDocumentPosition(screen.getByTestId("view-switch")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(all.closest("[data-page-header]")).not.toBeNull();
+  });
+
+  it("headerAction 出現或消失：切換鈕是同一個，鍵盤焦點不會掉", () => {
+    const withHeader = (headerAction: ReactNode) => (
+      <RoadmapView
+        title="變更"
+        description="說明"
+        changes={TWO_WAVES}
+        next={null}
+        unpromotedCuts={[]}
+        planError={null}
+        discussions={PANEL_DISCUSSIONS}
+        onOpenChange={vi.fn()}
+        onOpenDiscussion={vi.fn()}
+        viewSwitch={<button>路線圖</button>}
+        headerAction={headerAction}
+      />
+    );
+    const { rerender } = render(withHeader(false));
+    const focused = () => document.activeElement!.textContent;
+    act(() => screen.getByRole("button", { name: "路線圖" }).focus());
+    rerender(withHeader(<button>全部開工</button>));
+    expect(focused()).toBe("路線圖");
+    rerender(withHeader(false));
+    expect(focused()).toBe("路線圖");
   });
 
   it("一列變高、另一列變矮，整張表一樣高時，線也重新量測", () => {
