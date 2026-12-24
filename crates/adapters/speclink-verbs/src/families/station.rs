@@ -66,6 +66,18 @@ pub enum ReviewCommands {
     },
     /// Discard the review ticket without stamping
     Discard { change: String },
+    /// After a rebase, update the review and verify stamps whose files still hold what was checked
+    Carry {
+        change: String,
+        /// The main branch's commit the branch now sits on (an ancestor of HEAD)
+        #[arg(long)]
+        base: String,
+        /// The branch's commit from before the rebase, with the stamped content
+        #[arg(long)]
+        stamped: String,
+        #[arg(long)]
+        json: bool,
+    },
 }
 #[derive(Args, Debug)]
 pub struct VerifyArgs {
@@ -209,8 +221,8 @@ impl Station {
 }
 
 /// The subcommands both stations share, read off either station's clap
-/// value. `prepare` (review only) and `scope` work on the checkout's git
-/// state and snapshots, so they have no engine command.
+/// value. `prepare`, `carry` (both review only) and `scope` work on the
+/// checkout's git state and snapshots, so they have no engine command.
 enum StationSub<'a> {
     LocalOnly,
     AddRound { change: &'a str, stdin: bool },
@@ -288,6 +300,7 @@ impl ReviewArgs {
             ReviewCommands::Show { .. } => "review show",
             ReviewCommands::Stamp { .. } => "review stamp",
             ReviewCommands::Discard { .. } => "review discard",
+            ReviewCommands::Carry { .. } => "review carry",
         }
     }
 
@@ -303,7 +316,9 @@ impl ReviewArgs {
 
     fn sub(&self) -> StationSub<'_> {
         match &self.command {
-            ReviewCommands::Prepare { .. } | ReviewCommands::Scope { .. } => StationSub::LocalOnly,
+            ReviewCommands::Prepare { .. } | ReviewCommands::Scope { .. } | ReviewCommands::Carry { .. } => {
+                StationSub::LocalOnly
+            }
             ReviewCommands::AddRound { change, stdin } => StationSub::AddRound { change, stdin: *stdin },
             ReviewCommands::Show { change, .. } => StationSub::Show { change },
             ReviewCommands::Stamp { change, accept, agent } => StationSub::Stamp { change, accept: *accept, agent },
@@ -505,10 +520,34 @@ mod tests {
     }
 
     #[test]
-    fn scope_and_prepare_are_local_only() {
+    fn scope_prepare_and_carry_are_local_only() {
         assert_eq!(local_only_of(&["review", "prepare", "demo"]), Some("review prepare"));
+        let carry = &["review", "carry", "demo", "--base", "M", "--stamped", "S"];
+        assert_eq!(local_only_of(carry), Some("review carry"));
+        assert_eq!(policy_of(carry), StdinPolicy::Never);
         assert_eq!(local_only_of(&["review", "scope", "demo", "--json"]), Some("review scope"));
         assert_eq!(local_only_of(&["verify", "scope", "demo"]), Some("verify scope"));
+    }
+
+    /// spec change-diff-scope「review carry 的指令契約」：兩個 commit 都必填，指令只在
+    /// review 家族，兩站共用。
+    #[test]
+    fn carry_needs_both_commits_and_is_a_review_verb() {
+        for argv in [
+            &["review", "carry", "demo"][..],
+            &["review", "carry", "demo", "--base", "M"],
+            &["review", "carry", "demo", "--stamped", "S"],
+            &["review", "carry", "--base", "M", "--stamped", "S"],
+            &["verify", "carry", "demo", "--base", "M", "--stamped", "S"],
+            &["review", "carry", "demo", "--base", "M", "--stamped", "S", "--stdin"],
+        ] {
+            let argv: Vec<String> = argv.iter().map(|word| word.to_string()).collect();
+            assert!(crate::parse::parse(&argv).is_err(), "{argv:?}");
+        }
+        assert_eq!(
+            local_only_of(&["review", "carry", "demo", "--base", "M", "--stamped", "S", "--json"]),
+            Some("review carry")
+        );
     }
 
     #[test]

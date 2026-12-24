@@ -13,7 +13,7 @@ quality 技能 SHALL 在兩條會讓章失效的情境上，於事前提醒使�
 
 #### Scenario: 主分支改過本變更的檔時先停下
 
-- **WHEN** 在 worktree 分支上對變更執行 `/speclink-quality`，主分支在分岔點之後改過 `crates/engine/speclink-core/src/util.rs`，而本分支也改過這個檔
+- **WHEN** 在功能分支上對變更執行 `/speclink-quality`，主分支在分岔點之後改過 `crates/engine/speclink-core/src/util.rs`，而本分支也改過這個檔
 - **THEN** 技能在凍結第一輪範圍之前停下，列出 `crates/engine/speclink-core/src/util.rs`，建議先 rebase 主分支並說明原因；使用者回答前沒有任何工單或範圍被建立
 
 #### Scenario: 使用者 rebase 後先確認 commit 再重設起點

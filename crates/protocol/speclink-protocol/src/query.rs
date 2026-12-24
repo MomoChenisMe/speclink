@@ -438,6 +438,11 @@ pub struct StationState {
     /// The scope paths that were gone when the stamp landed. Single change only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missing: Vec<String>,
+    /// When a merge carried the stamp over (RFC 3339): its fingerprints and
+    /// its commit are from then, every other field is from the check itself.
+    /// Absent for a stamp that was never carried.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carried_at: Option<String>,
 }
 
 /// Where a quality station is: no ticket and no stamp, an open ticket, or a
@@ -2458,6 +2463,13 @@ mod tests {
         assert_eq!(stamped.missing, ["src/old.rs"]);
         let back = serde_json::to_value(&stamped).unwrap();
         assert_eq!(back, serde_json::from_str::<serde_json::Value>(text).unwrap(), "round trip in camelCase");
+
+        // client-protocol「線上關卡欄位帶沿用時間」：同一條規則，沒有記錄就沒有鍵。
+        assert_eq!(stamped.carried_at, None);
+        let text = r#"{"state":"stamped","stampedAt":"2026-11-30","carriedAt":"2026-12-24T10:00:00+08:00"}"#;
+        let carried: StationState = serde_json::from_str(text).unwrap();
+        assert_eq!(carried.carried_at.as_deref(), Some("2026-12-24T10:00:00+08:00"));
+        assert_eq!(serde_json::to_value(&carried).unwrap(), serde_json::from_str::<serde_json::Value>(text).unwrap());
 
         // Scenario「新版用戶端解析舊回應」：三個欄位讀作沒有記錄，也不序列化回去。
         let old_text = r#"{"state":"stamped","stampedAt":"2026-11-02","rounds":3,"tasksTotal":12}"#;

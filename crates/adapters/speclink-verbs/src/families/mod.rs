@@ -231,6 +231,7 @@ mod tests {
         let rows: &[(&[&str], LocalOnlyReason)] = &[
             (&["drift", "demo"], NeedsCheckout),
             (&["review", "prepare", "demo"], NeedsCheckout),
+            (&["review", "carry", "demo", "--base", "M", "--stamped", "S"], NeedsCheckout),
             (&["review", "scope", "demo"], NeedsCheckout),
             (&["verify", "scope", "demo"], NeedsCheckout),
             (&["instructions", "--skill", "tdd"], CliSkillText),

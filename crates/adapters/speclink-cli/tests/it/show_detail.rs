@@ -159,6 +159,30 @@ fn the_recorded_facts_of_a_stamp_print_alike_in_both_modes() {
 }
 
 #[test]
+fn a_carried_stamp_prints_its_time_alike_in_both_modes() {
+    // verb-contract「已蓋章關卡的沿用時間」：show 帶不帶 --detail、list --detail 都有。
+    let mut docs = stamped_docs();
+    docs[0].1.push_str("reviewed_carried_at: 2026-12-24T10:00:00+08:00\n");
+    let refs: Vec<(&str, &str)> = docs.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let p = pair("show-carried", &refs);
+    let commands = [&["show", "demo", "--json"][..], &["show", "demo", "--json", "--detail"], &["list", "--json", "--detail"]];
+    for args in commands {
+        for project in [&p.fs, &p.remote] {
+            let out = project.run(args);
+            assert!(out.status.success(), "{args:?}: {}", stderr_of(&out));
+            let value = json_of(&out);
+            let demo = match value.get("changes") {
+                Some(changes) => changes.as_array().unwrap().iter().find(|c| c["name"] == "demo").expect("listed"),
+                None => &value,
+            };
+            assert_eq!(demo["review"]["carriedAt"], "2026-12-24T10:00:00+08:00", "{args:?}: {demo}");
+            assert_eq!(demo["review"]["stampedAt"], "2026-11-02", "{args:?}: {demo}");
+            assert!(demo["verify"].get("carriedAt").is_none(), "{args:?}: {demo}");
+        }
+    }
+}
+
+#[test]
 fn show_detail_without_json_is_a_usage_error_in_both_modes() {
     let p = stamped_pair("show-detail-usage");
     let out = p.same(&["show", "demo", "--detail"]);
@@ -228,7 +252,7 @@ fn remote_show_detail_against_a_server_without_the_recorded_facts_leaves_their_k
     let review = json_of(&out)["review"].clone();
     assert_eq!(review["state"], "stamped", "{review}");
     assert_eq!(review["scope"], serde_json::json!([{ "path": "src/a.rs", "hash": "aa" }]), "{review}");
-    for key in ["outstanding", "stampedAtTime", "missing"] {
+    for key in ["outstanding", "stampedAtTime", "missing", "carriedAt"] {
         assert!(review.get(key).is_none(), "{key}: {review}");
     }
 }

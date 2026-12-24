@@ -100,7 +100,7 @@ await engine.dispatch(
 
 **行為變更：** 以前要求說明文字會以 `invalid_argv` 拒絕，`message` 是說明文字。如果你的程式在 `catch` 裡從錯誤取說明文字，現在改讀結果的 `output`。
 
-有引擎命令的動詞全部能用，工作流設定的動詞（`workflow-config`）也在內。`workflow-config set` 的值給空字串（`['workflow-config', 'set', 'locale', '']`）時，把 `locale`、`spec_locale` 或 `conversation` 設回未設定；`tdd`、`audit`、`worktree` 給空字串則以 `invalid_argv` 拒絕。`['workflow-config', 'conversation']` 回傳對話用語的有效值，例如 `{ conversation: 'plain' }`。`createEngine` 套用 Node 程序的 `SPECLINK_CONVERSATION`；宿主套件不讀環境變數，所以 `host.dispatch` 回傳範圍的設定值。需要 checkout 的動詞以 `invalid_argv` 拒絕：`drift`、`review prepare`、`review scope`、`verify scope`、`instructions --skill`。一次 `archive` 只封存一個變更。
+有引擎命令的動詞全部能用，工作流設定的動詞（`workflow-config`）也在內。`workflow-config set` 的值給空字串（`['workflow-config', 'set', 'locale', '']`）時，把 `locale`、`spec_locale` 或 `conversation` 設回未設定；`tdd`、`audit`、`worktree` 給空字串則以 `invalid_argv` 拒絕。`['workflow-config', 'conversation']` 回傳對話用語的有效值，例如 `{ conversation: 'plain' }`。`createEngine` 套用 Node 程序的 `SPECLINK_CONVERSATION`；宿主套件不讀環境變數，所以 `host.dispatch` 回傳範圍的設定值。需要 checkout 的動詞以 `invalid_argv` 拒絕：`drift`、`review prepare`、`review scope`、`verify scope`、`review carry`、`instructions --skill`。一次 `archive` 只封存一個變更。
 
 失敗時 Promise 以 `Error` 拒絕。`message` 和 CLI 印出的訊息相同，可以直接交給使用者或 Agent；`code` 是分類：
 
@@ -523,7 +523,7 @@ async function beforeCommand({ command, params }, { read }) {
 - **`scope` 是蓋章時記下的內容。** 這個輸出不判斷檔案在蓋章後有沒有改過，比對由你自己做。
 - **`commit` 只在含有蓋章的內容時出現。** 章有 `commit` 時，那個 commit 上 Scope 聯集的檔就是蓋章時的內容。章沒有 `commit`，代表蓋章的內容當時沒有對應的 commit：例如先跑品質關卡、之後才 commit，蓋章時的內容和 HEAD 不同。這時照上面的做法比對 `scope` 的指紋，判斷正式分支上有沒有這些檔。
 - **這條規則之前蓋的章，`commit` 可能不含蓋章的內容。** 它的 `commit` 是當時 checkout 的 HEAD，不看工作目錄。有 `outstanding` 的章一定是照上面的規則蓋的。要確定時，比對 `scope` 的指紋。
-- **用 `outstanding` 決定帶保留的章算不算通過。** `review.outstanding` 與 `verify.outstanding` 是蓋章時最後一輪還留著的必須修的發現數（CRITICAL／WARNING），大於 0 代表這個章是帶 `--accept` 蓋的。要拒絕這種章，值大於 0 時回 `{ allow: false, reason }`。兩個關卡的章哪一個比較新，比對 `stampedAtTime`（RFC 3339、到秒）；`stampedAt` 只有日期。
+- **用 `outstanding` 決定帶保留的章算不算通過。** `review.outstanding` 與 `verify.outstanding` 是蓋章時最後一輪還留著的必須修的發現數（CRITICAL／WARNING），大於 0 代表這個章是帶 `--accept` 蓋的。要拒絕這種章，值大於 0 時回 `{ allow: false, reason }`。兩個關卡的章哪一個比較新，比對 `stampedAtTime`（RFC 3339、到秒）；`stampedAt` 只有日期。章在合併時沿用過的話另有 `carriedAt`（RFC 3339），它是沿用的時間，`stampedAtTime` 仍是當初蓋章的時間。
 - **宿主自己蓋章時，只在那個 commit 含有蓋章的內容時才給 `headCommit`。** 也就是 `scope` 的每個檔在那個 commit 上的內容相同，`missing` 的檔都不在它上面。不符合時不要給：章就沒有 `commit`，這才是事實。
 - **`change landed` 記下的 commit 是回報的人給的值。** 引擎不檢查那個 commit 含有哪些內容。要確定時，照上面的做法比對檔案的內容。
 

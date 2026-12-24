@@ -48,6 +48,7 @@ mod schema_commands;
 mod show_detail;
 mod spec_dir_layout;
 mod spec_dir_migration;
+mod stamp_carry;
 mod task_done_stamps;
 mod task_stable_id;
 mod task_undone;

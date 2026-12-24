@@ -337,7 +337,8 @@ describe('skills.render — harness limits', () => {
     const omitted = skills.render('trace', base)
     expect(skills.render('trace', { ...base, gitHistory: true })).toBe(omitted)
     expect(skills.render('trace', { ...base, checkout: true, gitHistory: true })).toBe(omitted)
-    expect(omitted).not.toContain('## Harness limits')
+    // The heading line only: the skill's own checklist names the section.
+    expect(omitted).not.toMatch(/^## Harness limits$/m)
   })
 
   it('leaves the specInCheckout default alone', () => {

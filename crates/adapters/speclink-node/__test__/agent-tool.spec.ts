@@ -6,7 +6,7 @@ import { agentTool, agentToolDescription, createHost } from '../index.js'
 import { memoryPort } from './memory-port'
 
 const ALICE = { id: 'u_1', displayName: 'Alice' }
-const NEEDS_CHECKOUT = ['drift', 'review prepare', 'review scope', 'verify scope']
+const NEEDS_CHECKOUT = ['drift', 'review prepare', 'review carry', 'review scope', 'verify scope']
 
 /** The usage of each line of the verb list: `- <usage>: <help>`. */
 function verbLines(description: string = agentTool.description): string[] {

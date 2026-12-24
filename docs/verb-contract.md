@@ -28,12 +28,12 @@ All verbs work in local projects and in remote projects, except the "Local only"
 
 | Assignment | Verbs | In the unsupported mode |
 | --- | --- | --- |
-| Local only | `demo` | Remote mode refuses with a non-zero exit code. The CLI sends no request, and it refuses offline too. |
+| Local only | `demo`, `review carry` | Remote mode refuses with a non-zero exit code. The CLI sends no request, and it refuses offline too. |
 | Remote only | `claim` (also with `--release`) | Local mode refuses with a non-zero exit code. stderr says that the verb needs a remote project. |
-| Both modes | `list`, `show`, `validate`, `analyze`, `drift`, `trace`, `plan` (also with `--strict-overlap`), `change` (`depends`, `schema`, `rank`, `landed`, `field`), `archive`, `discard`, `artifact`, `evidence`, `language`, `status`, `instructions`, `new`, `workflow-config`, `task`, `in-progress`, `discuss`, `review`, `verify` | Not applicable. Remote mode reads and writes only the Server. It never falls back to local files. |
+| Both modes | `list`, `show`, `validate`, `analyze`, `drift`, `trace`, `plan` (also with `--strict-overlap`), `change` (`depends`, `schema`, `rank`, `landed`, `field`), `archive`, `discard`, `artifact`, `evidence`, `language`, `status`, `instructions`, `new`, `workflow-config`, `task`, `in-progress`, `discuss`, `review` (except `carry`), `verify` | Not applicable. Remote mode reads and writes only the Server. It never falls back to local files. |
 | Mode-free | `init`, `update`, `link`, `unlink`, `auth`, `schemas`, `templates`, `feedback`, `schema`, `config`, `completion` | Not applicable. These verbs do not read or write spec documents. |
 
-`demo` is local only, because it writes a demo change into the local spec folder. `claim` is remote only: a claim records who on the team works on a change, and a local project has no such state.
+`demo` is local only, because it writes a demo change into the local spec folder. `review carry` is local only, because the archive of a remote project compares no file content: a merge does not make a stamp stale, and there is nothing to carry over. `claim` is remote only: a claim records who on the team works on a change, and a local project has no such state.
 
 In a remote project, the Server runs `trace`, `change rank`, and `plan --strict-overlap`. The output is the same as in a local project:
 
@@ -43,7 +43,7 @@ In a remote project, the Server runs `trace`, `change rank`, and `plan --strict-
 
 With an older Server that does not have these routes, all three stop with a non-zero exit code. `trace` and `change rank` get 404. The response to `plan --strict-overlap` has no `strictOverlap` mark, so the CLI says that this Server does not support it. It does not print the plain plan as the strict-overlap plan.
 
-Four subcommands read git and the working tree on your machine: `drift`, `review prepare`, `review scope`, and `verify scope`. The CLI runs them in the checkout of a remote project as usual. A host without a checkout refuses them when a call comes through the call entry point (`host.dispatch`). `instructions` with `--skill` prints skill text that is built into the CLI, and the call entry point refuses it too. Thus the entry point refuses five in total. See [Known gaps](product-status.md#known-gaps) in Product status.
+Five subcommands read git and the working tree on your machine: `drift`, `review prepare`, `review scope`, `verify scope`, and `review carry`. In the checkout of a remote project, the CLI runs the first four as usual and refuses `review carry`. A host without a checkout refuses them when a call comes through the call entry point (`host.dispatch`). `instructions` with `--skill` prints skill text that is built into the CLI, and the call entry point refuses it too. Thus the entry point refuses six in total. See [Known gaps](product-status.md#known-gaps) in Product status.
 
 ## <a id="output-differences"></a>Output differences between modes
 
@@ -169,6 +169,39 @@ It reports the commit that the code of the change landed on.
 - `--json` prints `{"change":"add-login","commit":"<sha>","branch":"speclink/add-login"}`. `branch` appears only when this call has `--branch`.
 
 The `commit` and `worktree-merge` skills run it for you after a commit or a merge. See [the workflow](workflow.md#commit).
+
+### <a id="review-carry"></a>`speclink review carry <change>`
+
+After a branch catches up with the main branch (a rebase), it checks whether the stamps of the two quality stations still hold. If they can carry over, it updates them. The review station and the verify station share this one command.
+
+- Usage: `speclink review carry <change> --base <rev> --stamped <rev> [--json]`. It does not read stdin. `--base` is the commit of the main branch before the merge. `--stamped` is the commit of the branch before the rebase. Both are required.
+- Run it on the branch after the rebase. `--base` must be an ancestor of HEAD, and the files that the stamps cover must be committed.
+- Each file that a stamp covers gets one of four results:
+
+  | `status` | Meaning |
+  | --- | --- |
+  | `unchanged` | The content is the same as at the stamp |
+  | `rechecked` | The content changed, and the open ticket of this station checked the file |
+  | `sameEdit` | The content changed, but each line that this change adds or removes in the file is the same as at the stamp. Only the part of the main branch is different |
+  | `changed` | The content changed in another way. Check the file again first |
+
+- `state` gives the result:
+
+  | `state` | Exit code | What it writes |
+  | --- | --- | --- |
+  | `unchanged` | 0 | Nothing |
+  | `carried` | 0 | One write updates each station with a stamp: the stamp records the current content, the commit, and the time. The open ticket is used up, and its rounds are added to the stamp. The time of the stamp and the person who stamped stay the same |
+  | `needsRecheck` | 1 | Nothing. stderr lists the files to check again, station by station |
+
+- `--json` prints the object below. `stations` has only the stations with a stamp, review first. With `needsRecheck`, the same JSON still goes to stdout:
+
+  ```json
+  { "change": "add-login", "state": "carried", "stations": [{ "station": "review", "files": [{ "path": "src/login.rs", "status": "sameEdit" }] }] }
+  ```
+
+- The verb refuses, writes nothing, and ends non-zero in these cases: the change does not exist; neither station has a stamp; a code task is not done, or the number of tasks is not the same as at the stamp; the last round of an open ticket still has a must-fix finding; the content at the `--stamped` commit is not the stamped content; a file that a stamp covers is not committed; the project root is not a git checkout. The message goes to stderr.
+
+The `worktree-merge` skill runs it for you before the merge. See [the stamps after a merge](workflow.md#stamps-after-merge).
 
 ### Free fields: `change field` and `discuss field`
 
@@ -299,7 +332,7 @@ Each key below except `stage` appears only when the change has that record:
 | `startedAt` | The metadata recorded the start | The start date, `YYYY-MM-DD` |
 | `createdById` | The metadata recorded the creator's identifier | As recorded. A change created through the host kit records the caller's identifier; a change created by the local CLI has none. Each person who can read the project can see it, so a host must not use a secret value as the identifier. |
 | `readyAt` | The metadata recorded a ready time, and the change now has at least one task and every task is checked | The date every task got checked, `YYYY-MM-DD`. `task done` records it when it checks the last task, and it records the time before it writes the task list back: when the time cannot be recorded, the task stays unchecked, and a retry records it again. Unchecking a task does not remove the record, but the key then does not appear. Checking every task by editing tasks.md records nothing. |
-| `review`, `verify` | The station has an open ticket or a stamp | The same object as in `show --json` below: a stamped station has `outstanding` and `stampedAtTime` when the stamp recorded them, and it has no `scope` and no `missing`. An open station (`inProgress`) also has `rounds`: the number of rounds in its ticket. |
+| `review`, `verify` | The station has an open ticket or a stamp | The same object as in `show --json` below: a stamped station has `outstanding`, `stampedAtTime`, and `carriedAt` when the stamp recorded them, and it has no `scope` and no `missing`. An open station (`inProgress`) also has `rounds`: the number of rounds in its ticket. |
 | `claimed` | A person holds the change | The same object as in `show --json` below: `by`, plus `byId` and `at` when the claim recorded them |
 | `branch` | The start marker or the landing report recorded a branch | The branch name |
 | `landed` | A landing report exists | `commit` only. For the report time and the reporter, use `show --json`. |
@@ -442,7 +475,7 @@ A host screen that lists the specs can then show these facts, and it does not re
 
 | Field | Content |
 | --- | --- |
-| `review`, `verify` | The state of the review station and of the verify station. `state` is `inProgress` (an open ticket) or `stamped`. A stamped station also has `stampedAt` (the date of the stamp, `YYYY-MM-DD`), `rounds`, and `tasksTotal`. `stampedBy`, `stampedWith`, `commit`, `outstanding`, and `stampedAtTime` appear only when the stamp recorded them. `outstanding` is the number of must-fix findings (CRITICAL or WARNING) that the last round still had at the stamp: above 0 means that the stamp was made with `--accept`. `stampedAtTime` is the time of the stamp, RFC 3339 with the time zone, to the second. `commit` is the HEAD of the checkout at the stamp. The CLI records it only when each file in the Scope union of the ticket has the same content on HEAD as in the working tree, so a stamp made before its files were committed has no `commit`. A stamp from before these records has no `outstanding`, and a stamp time recorded as a date only gives no `stampedAtTime`. `missing` (the files that were gone at the stamp) appears only with `--detail`: see [below](#show-detail). A station with no ticket and no stamp has no key. |
+| `review`, `verify` | The state of the review station and of the verify station. `state` is `inProgress` (an open ticket) or `stamped`. A stamped station also has `stampedAt` (the date of the stamp, `YYYY-MM-DD`), `rounds`, and `tasksTotal`. `stampedBy`, `stampedWith`, `commit`, `outstanding`, `stampedAtTime`, and `carriedAt` appear only when the stamp recorded them. `outstanding` is the number of must-fix findings (CRITICAL or WARNING) that the last round still had at the stamp: above 0 means that the stamp was made with `--accept`. `stampedAtTime` is the time of the stamp, RFC 3339 with the time zone, to the second. `carriedAt` is the time when a merge carried the stamp over (see [`review carry`](#review-carry)), RFC 3339 with the time zone. It does not appear when no merge did that, and `stampedAt` and `stampedAtTime` keep the time of the stamp. `commit` is the HEAD of the checkout at the stamp, or at the carry-over when there was one. The CLI records it only when each file in the Scope union of the ticket has the same content on HEAD as in the working tree, so a stamp made before its files were committed has no `commit`. A stamp from before these records has no `outstanding`, and a stamp time recorded as a date only gives no `stampedAtTime`. `missing` (the files that were gone at the stamp) appears only with `--detail`: see [below](#show-detail). A station with no ticket and no stamp has no key. |
 | `branch` | The branch that the start marker recorded, or the branch from the landing report |
 | `landed` | The landing record: `commit` and `at` (the report time, RFC 3339). `by` appears only when the report has a reporter. |
 | `claimed` | The claim record: `by` (the holder). `byId` (the identifier of the holder) and `at` (the time of the claim, as the change data records it) appear only when the claim recorded them. A change with no claim has no key. An older Server that does not send the identifier and the time gives `by` only. |
@@ -487,7 +520,7 @@ The example leaves out the fields that existed before, such as `schema`, `propos
 - A stamped station also has `missing` when the stamp recorded at least one file that was gone from the working tree at the stamp: an array of paths from the repo root, with forward slashes, in the order of the record. Without such a file, the key does not appear: the output never has an empty `missing`. `show --json` without `--detail` and `list --json --detail` have no `missing`, as for `scope`.
 - `scope` appears only in a stamped station. A station with an open ticket has `rounds` instead: the number of rounds in its ticket, as in `{ "state": "inProgress", "rounds": 2 }`. The key does not appear when the ticket does not parse, or when an older Server does not send it. A station with no record has no key, as without `--detail`.
 - Without `--detail`, `show --json` has none of the keys above: `--detail` adds only `scope`, `missing`, and the `rounds` of an open ticket. `list --json --detail` has no `scope`. For a spec (`--item-type spec`, or a name that is a spec), the output is the same with and without `--detail`.
-- The same data gives the same `review` and `verify` in a local project, in a remote project, and through `host.dispatch`. In a remote project, the CLI takes `scope`, `missing`, and `rounds` from the one response of `GET /changes/{name}` and sends no other request. An older Server that does not send the stations gives no `review` and no `verify`, and the command does not fail. An older Server that does not send `outstanding`, `stampedAtTime`, or `missing` gives a station without that key, and the command does not fail.
+- The same data gives the same `review` and `verify` in a local project, in a remote project, and through `host.dispatch`. In a remote project, the CLI takes `scope`, `missing`, and `rounds` from the one response of `GET /changes/{name}` and sends no other request. An older Server that does not send the stations gives no `review` and no `verify`, and the command does not fail. An older Server that does not send `outstanding`, `stampedAtTime`, `carriedAt`, or `missing` gives a station without that key, and the command does not fail.
 - `scope` is what the stamp recorded. The output does not tell whether a file changed after the stamp. A file that was gone at the stamp is not in `scope`: it is in `missing`. For the fingerprint function and a hook that compares the files, see [the Node SDK](sdk-node.md#stamp-scope).
 
 ```json
@@ -1238,6 +1271,7 @@ CLI `show` in remote mode and the detail page of the desktop app use these field
 | `state` | `none` (no ticket and no stamp), `inProgress` (an open ticket), or `stamped`. Treat an unknown value as "no data". |
 | `stampedAt`, `stampedBy`, `stampedWith` | The date of the stamp (`YYYY-MM-DD`), the person, and the agent. They appear only for a stamped station. |
 | `stampedAtTime` | The time of the stamp as the change data records it: RFC 3339 with the time zone, to the second. It does not appear when the data records a date only. |
+| `carriedAt` | The time when a merge in a local project carried the stamp over, as the change data records it: RFC 3339 with the time zone. It does not appear when no merge did that. |
 | `rounds` | For a stamped station, the number of ticket rounds before the stamp. For an open ticket, the number of rounds in the ticket; it does not appear when the ticket does not parse. |
 | `tasksTotal` | The total number of tasks at the stamp |
 | `outstanding` | The number of must-fix findings (CRITICAL or WARNING) that the last round still had at the stamp. Above 0 means a stamp with `accept: true`. A stamp from before this record has none. |
@@ -1251,7 +1285,7 @@ CLI `show` in remote mode and the detail page of the desktop app use these field
 
 - The Server reports facts only. A client with a checkout decides whether files changed after the stamp: it compares the fingerprints in `scope` with the working tree, and `tasksTotal` with the current number of tasks.
 - When the metadata of the change is corrupt, or when the Server does not report station states yet, the `review` and `verify` keys do not appear. A client treats both cases as "no data".
-- An older Server does not send `outstanding`, `stampedAtTime`, and `missing`. A client reads an absent key as "no record".
+- An older Server does not send `outstanding`, `stampedAtTime`, `carriedAt`, and `missing`. A client reads an absent key as "no record".
 
 ### <a id="archived-items"></a>Each item of `GET /archived`
 

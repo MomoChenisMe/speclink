@@ -49,6 +49,7 @@ pub(crate) fn station_state(status: &StationStatus, single_change: bool) -> Stat
         outstanding: status.outstanding,
         stamped_at_time: status.stamped_at_time.clone(),
         missing,
+        carried_at: status.carried_at.clone(),
     }
 }
 

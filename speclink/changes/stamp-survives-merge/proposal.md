@@ -55,7 +55,7 @@
   - speclink-protocol、speclink-remote：線上欄位 `carriedAt`。
   - speclink-server、桌面 app 不改行為。
 - CLI 指令：`speclink review carry <change> --base <rev> --stamped <rev> [--json]`，不讀 stdin。exit 0 是已沿用或不需要更新；非零是需要複查、參數錯誤或沒有章。
-- 影響的技能：speclink-worktree-merge、speclink-quality、speclink-review、speclink-verify，所有產生技能檔的工具都適用；`speclink update` 後生效。speclink-worktree-merge 只在 worktree 設定開啟時產生。
+- 影響的技能：speclink-worktree-merge、speclink-quality、speclink-review、speclink-verify，所有產生技能檔的工具都適用；`speclink update` 後生效。speclink-worktree-merge 只在 worktree 設定開啟時產生。speclink-apply-with-worktree 只改一句說明（合併時的衝突不再是使用者處理），步驟不變。
 - 三種形態：
   - 本機 repo：全部可用。
   - 連到遠端的 checkout：衝突由代理解決可用；`review carry` 這次不做，指令以非零結束並說明原因。遠端專案封存時沒有工作目錄可讀，不比對檔案內容，合併不會讓封存被擋，所以沒有這個斷點。已知缺口：封存前自行比對指紋的宿主仍會看到內容不同。
@@ -79,6 +79,8 @@
     - crates/engine/speclink-core/src/lifecycle/model.rs
     - crates/engine/speclink-core/src/workspace/init.rs
     - crates/engine/speclink-core/assets/skills/worktree-merge.md
+    - crates/engine/speclink-core/assets/skills/apply-worktree-post.md
+    - crates/engine/speclink-core/src/workspace/skills.rs
     - crates/engine/speclink-core/assets/skills/quality.md
     - crates/engine/speclink-core/assets/skills/review.md
     - crates/engine/speclink-core/assets/skills/verify.md

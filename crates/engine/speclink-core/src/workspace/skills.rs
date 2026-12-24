@@ -208,9 +208,10 @@ pub fn registry() -> Vec<Skill> {
         // structured 工單、互動詢問三選項並在本地依 TDD 修正；檢查段本身仍以
         // 單一唯讀 sub-agent 隔離。codex 變體以純文字詢問，兩工具同步生成。
         Skill { name: "verify", description: "Use when an implementation should be checked against its artifacts before archiving — confirms the specs and tasks are actually satisfied, recorded to a verify ticket.", fork: false, disallow_edit: false, claude_only: false, worktree_gated: false, body: B_VERIFY },
-        // Runs git commands only — a conflict stops the flow for the user to
-        // resolve, so the agent never edits a file: Edit/Write stay disallowed.
-        Skill { name: "worktree-merge", description: "Use when a worktree change is committed and ready to land — merges the branch back into the main branch, then cleans the worktree up.", fork: false, disallow_edit: true, claude_only: false, worktree_gated: true, body: B_WORKTREE_MERGE },
+        // Resolves a rebase conflict inside the worktree and calls the quality stations
+        // for a merge recheck, whose fixes edit files: Edit/Write stay allowed. Not a
+        // fork skill — it asks the user when the two sides contradict each other.
+        Skill { name: "worktree-merge", description: "Use when a worktree change is committed and ready to land — merges the branch back into the main branch, then cleans the worktree up.", fork: false, disallow_edit: false, claude_only: false, worktree_gated: true, body: B_WORKTREE_MERGE },
     ]
 }
 

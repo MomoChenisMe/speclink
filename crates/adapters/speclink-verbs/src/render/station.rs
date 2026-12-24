@@ -2,7 +2,7 @@
 //! every output; the station's own words come from its constants.
 
 use serde_json::{json, Value};
-use speclink_core::station::{Round, Station, Ticket};
+use speclink_core::station::{CarryFile, CarryState, CarryStatus, Round, Station, Ticket};
 
 use super::{JsonForm, Paint, RenderOptions, Rendered, Text};
 
@@ -110,6 +110,79 @@ pub fn ticket_text(doc: &str, options: RenderOptions) -> Rendered {
     Rendered::of(options, None, |_| ticket_text_human(doc))
 }
 
+/// `review carry --json`: every file of every stamped station with its verdict.
+fn carry_json(change: &str, state: CarryState, stations: &[(&Station, &[CarryFile])]) -> Value {
+    let files = |files: &[CarryFile]| {
+        files.iter().map(|f| json!({ "path": f.path, "status": f.status.as_str() })).collect::<Vec<_>>()
+    };
+    json!({
+        "change": change,
+        "state": state.as_str(),
+        "stations": stations
+            .iter()
+            .map(|(st, list)| json!({ "station": st.noun, "files": files(list) }))
+            .collect::<Vec<_>>(),
+    })
+}
+
+fn carry_human(change: &str, state: CarryState, stations: &[(&Station, &[CarryFile])], paint: &Paint) -> Text {
+    let mut t = Text::default();
+    match state {
+        CarryState::Unchanged => {
+            outln!(t, "{} The stamps of change '{change}' still hold — no stamped file changed", paint.green("✓"));
+        }
+        CarryState::Carried => {
+            let nouns: Vec<&str> = stations.iter().map(|(st, _)| st.noun).collect();
+            // A file both stations cover is one file.
+            let updated: std::collections::BTreeSet<&str> = stations
+                .iter()
+                .flat_map(|(_, files)| files.iter())
+                .filter(|f| f.status != CarryStatus::Unchanged)
+                .map(|f| f.path.as_str())
+                .collect();
+            outln!(
+                t,
+                "{} Carried the {} stamp{} of change '{change}' over — {} file{} updated",
+                paint.green("✓"),
+                nouns.join(" and "),
+                if nouns.len() == 1 { "" } else { "s" },
+                updated.len(),
+                if updated.len() == 1 { "" } else { "s" }
+            );
+        }
+        CarryState::NeedsRecheck => {
+            errln!(t, "the merge changed stamped content of change '{change}' — recheck these files first:");
+            for (st, files) in stations {
+                let changed: Vec<&str> =
+                    files.iter().filter(|f| f.status == CarryStatus::Changed).map(|f| f.path.as_str()).collect();
+                if !changed.is_empty() {
+                    errln!(t, "  {}: {}", st.noun, changed.join(", "));
+                }
+            }
+            errln!(
+                t,
+                "nothing was written — record a round over them on each station above, commit, and run this again"
+            );
+        }
+    }
+    t
+}
+
+/// `review carry`: what became of the stamps of the stations that have one.
+/// The files that need a recheck go to stderr with `--json` too: the caller
+/// reports that result as a failure.
+pub fn carry(
+    change: &str,
+    state: CarryState,
+    stations: &[(&Station, &[CarryFile])],
+    options: RenderOptions,
+) -> Rendered {
+    let json = JsonForm::pretty(&carry_json(change, state, stations));
+    let text = carry_human(change, state, stations, &Paint::new(options.color));
+    let stderr = text.stderr.clone();
+    Rendered { stderr, ..Rendered::of(options, Some(json), |_| text) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -150,6 +223,83 @@ mod tests {
         let discarded = action(&REVIEW, StationAction::Discard, "beta", JSON);
         assert_eq!(discarded.stdout, "✓ Discarded review ticket for change 'beta'\n");
         assert_eq!(discarded.json, None);
+    }
+
+    /// 兩站的判定：`a.rs` 沒變，`app.txt` 在兩站的判定由呼叫端給。
+    fn verdicts(review: CarryStatus, verify: CarryStatus) -> [Vec<CarryFile>; 2] {
+        [review, verify].map(|status| {
+            [("a.rs", CarryStatus::Unchanged), ("app.txt", status)]
+                .map(|(path, status)| CarryFile { path: path.into(), status, hash: None })
+                .to_vec()
+        })
+    }
+
+    fn carried(state: CarryState, files: &[Vec<CarryFile>; 2], options: RenderOptions) -> Rendered {
+        carry("demo", state, &[(&REVIEW, &files[0]), (&VERIFY, &files[1])], options)
+    }
+
+    #[test]
+    fn carry_json_lists_every_file_of_every_stamped_station() {
+        // spec change-diff-scope「review carry 的指令契約」：`change`／`state`／`stations`
+        // 與每站的 `files`（`path`、`status`）。
+        let files = verdicts(CarryStatus::Rechecked, CarryStatus::SameEdit);
+        let out = carried(CarryState::Carried, &files, JSON);
+        assert_eq!(
+            out.json,
+            Some(json!({
+                "change": "demo",
+                "state": "carried",
+                "stations": [
+                    { "station": "review", "files": [
+                        { "path": "a.rs", "status": "unchanged" }, { "path": "app.txt", "status": "rechecked" }] },
+                    { "station": "verify", "files": [
+                        { "path": "a.rs", "status": "unchanged" }, { "path": "app.txt", "status": "sameEdit" }] },
+                ],
+            }))
+        );
+        assert!(out.stdout.starts_with("{\n  \"change\": \"demo\",\n  \"state\": \"carried\",\n"), "{}", out.stdout);
+        assert_eq!(out.stderr, "");
+        for state in [CarryState::Unchanged, CarryState::NeedsRecheck] {
+            let files = verdicts(CarryStatus::Changed, CarryStatus::Unchanged);
+            let out = carried(state, &files, JSON);
+            assert_eq!(out.json.as_ref().unwrap()["state"], state.as_str());
+            assert_eq!(serde_json::from_str::<Value>(&out.stdout).ok(), out.json);
+        }
+    }
+
+    #[test]
+    fn carry_human_is_one_line_when_the_stamps_stand() {
+        let plain = RenderOptions::default();
+        let files = verdicts(CarryStatus::Unchanged, CarryStatus::Unchanged);
+        let out = carried(CarryState::Unchanged, &files, plain);
+        assert_eq!(out.stdout, "✓ The stamps of change 'demo' still hold — no stamped file changed\n");
+        assert_eq!(out.stderr, "");
+        // 兩站涵蓋同一個檔只算一次。
+        let files = verdicts(CarryStatus::Rechecked, CarryStatus::SameEdit);
+        let out = carried(CarryState::Carried, &files, plain);
+        assert_eq!(out.stdout, "✓ Carried the review and verify stamps of change 'demo' over — 1 file updated\n");
+        assert_eq!(out.stderr, "");
+        let color = carried(CarryState::Carried, &files, RenderOptions { json: false, color: true });
+        assert!(color.stdout.starts_with("\x1b[32m✓\x1b[0m Carried"), "{:?}", color.stdout);
+        // 只有一站有章；工單消耗掉而每個檔都沒變。
+        let one = carry("demo", CarryState::Carried, &[(&VERIFY, &files[0][..1])], plain);
+        assert_eq!(one.stdout, "✓ Carried the verify stamp of change 'demo' over — 0 files updated\n");
+    }
+
+    #[test]
+    fn carry_that_needs_a_recheck_names_the_files_of_each_station_on_stderr() {
+        let files = verdicts(CarryStatus::Changed, CarryStatus::Changed);
+        for (options, stdout_is_empty) in [(RenderOptions::default(), true), (JSON, false)] {
+            let out = carried(CarryState::NeedsRecheck, &files, options);
+            assert_eq!(out.stdout.is_empty(), stdout_is_empty, "{}", out.stdout);
+            assert!(out.stderr.contains("\n  review: app.txt\n  verify: app.txt\n"), "{}", out.stderr);
+            assert!(out.stderr.contains("'demo'") && out.stderr.contains("nothing was written"), "{}", out.stderr);
+            assert!(!out.stderr.contains("a.rs"), "{}", out.stderr);
+        }
+        // 只點名要複查的那一站。
+        let files = verdicts(CarryStatus::Rechecked, CarryStatus::Changed);
+        let out = carried(CarryState::NeedsRecheck, &files, RenderOptions::default());
+        assert!(!out.stderr.contains("  review:") && out.stderr.contains("  verify: app.txt"), "{}", out.stderr);
     }
 
     fn ticket() -> Ticket {

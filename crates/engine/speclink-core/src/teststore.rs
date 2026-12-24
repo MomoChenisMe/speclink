@@ -49,6 +49,9 @@ pub(crate) struct TestStore {
     /// When set to a change name, `write_change_meta` fails for it — lets rank
     /// tests probe a write that fails midway through a column stamp.
     pub fail_meta_write: RefCell<Option<String>>,
+    /// When set to an artifact name, `delete_artifact` fails for it — lets the
+    /// stamp tests probe "the ticket stays, so nothing else is written".
+    pub fail_artifact_delete: RefCell<Option<String>>,
     /// Number of `write_artifact` calls (no-write assertions).
     pub artifact_writes: RefCell<u32>,
     /// Every `read_artifact` call as (change, artifact), in order (read-count
@@ -237,6 +240,9 @@ impl Store for TestStore {
     fn delete_artifact(&self, change: &str, artifact: &str) -> Result<()> {
         // Faithful delete（review discard/stamp 的活面）：移除紀錄；缺席為
         // no-op——引擎在呼叫前守存在性，與 fs 端冪等刪除一致。
+        if self.fail_artifact_delete.borrow().as_deref() == Some(artifact) {
+            anyhow::bail!("simulated delete failure for {artifact}");
+        }
         self.artifacts
             .borrow_mut()
             .remove(&(change.to_string(), artifact.to_string()));

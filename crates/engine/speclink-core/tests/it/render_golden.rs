@@ -2922,10 +2922,10 @@ fn quality_skill_warns_before_stale_stamps() {
     }
 }
 
-/// Spec「worktree-merge 技能的生成」＋「收尾流程指示」: a standalone template whose
-/// preflight, conflict and cleanup stop points are all stated.
+/// Spec「worktree-merge 技能的生成」＋「收尾流程指示」: a standalone template that
+/// states its preflight, the one way it lands on the main branch, and the cleanup.
 #[test]
-fn worktree_merge_skill_states_preflight_conflict_and_cleanup() {
+fn worktree_merge_skill_states_preflight_landing_and_cleanup() {
     for (rel, content) in worktree_skill_for_both_tools("wt-merge", "worktree-merge") {
         // preflight: both trees clean, and never acting on the user's behalf
         assert!(
@@ -2947,57 +2947,48 @@ fn worktree_merge_skill_states_preflight_conflict_and_cleanup() {
             content.contains("Do **NOT** commit on their behalf"),
             "{rel}: must forbid committing for the user"
         );
-        // merge ladder: rebase the branch onto the verified target inside the
-        // worktree first, then land it as a fast-forward so the graph stays a
-        // straight line instead of collecting a merge node per parallel change.
-        assert!(
-            content.contains("rebase \"<target-branch>\""),
-            "{rel}: the ladder must rebase the branch onto the verified merge target"
-        );
-        assert!(
-            content.contains("merge --ff-only"),
-            "{rel}: a successful rebase must land as a fast-forward"
-        );
-        // the rebase runs inside the worktree, so the prerequisite must not
-        // claim otherwise — a reader who believes it stops or rebases in the
-        // wrong tree.
+        // the branch is rebased onto the verified target inside the worktree, then
+        // lands as a fast-forward: no merge node, whatever happened on the way.
+        assert_has(&rel, &content, &["rebase \"<target-branch>\"", "merge --ff-only"]);
+        assert_lacks(&rel, &content, &["plain merge", "fall back", "merge --abort"]);
         assert!(
             !content.contains("not in the worktree"),
-            "{rel}: the prerequisite contradicts step 3, which rebases inside the worktree"
+            "{rel}: the prerequisite contradicts step 4, which rebases inside the worktree"
         );
-        // a fast-forward can be refused when the target moved on mid-flight —
-        // with parallel worktrees that is a live race, and leaving it unstated
-        // strands the agent on a mutating step.
-        assert!(
-            content.contains("If the fast-forward is refused"),
-            "{rel}: a refused fast-forward must have a stated exit"
+        // both starting points are recorded before anything moves, and everything that
+        // can fail comes before the fast-forward.
+        let steps = [
+            "**Record both starting points**",
+            "**Rebase inside the worktree**",
+            "**Check the stamps before the merge**",
+            "**Fast-forward the main branch**",
+            "**Report the landing, carry the quality baseline over, then clean up**",
+            "**Confirm and hand off**",
+        ];
+        assert_eq!(out_of_order(&content, &steps), None, "{rel}: the steps, in order");
+        // a refused fast-forward has an exit: one redo with a new pre-merge HEAD, then stop.
+        let land = section_between(&rel, &content, "**Fast-forward the main branch**", "**Report the landing, carry");
+        assert_has(
+            &rel,
+            land,
+            &[
+                "go back to step 3 with a new pre-merge HEAD",
+                "The second refusal",
+                "update-ref \"refs/speclink/pre-merge/<change-name>\"",
+                "leaves no merge node",
+            ],
         );
-        // ladder fallback: a rebase conflict restores the branch untouched and
-        // drops back to the plain merge, so the worst case equals the old flow.
-        assert!(
-            content.contains("rebase --abort") && content.contains("fall back to a plain merge"),
-            "{rel}: a rebase conflict must restore the branch and fall back to the plain merge"
+        let guardrails = section_between(&rel, &content, "**Guardrails**", "## Next steps");
+        assert_has(
+            &rel,
+            guardrails,
+            &[
+                "The branch landed as a fast-forward only",
+                "The main checkout was not touched before the check of the stamps and the tests passed",
+                "Never force-remove a worktree that still has uncommitted work",
+            ],
         );
-        // conflict: abort, report, never edit
-        assert!(
-            content.contains("merge --abort"),
-            "{rel}: a conflict must abort rather than leave a half-merge"
-        );
-        assert!(
-            content.contains("do **NOT** commit a partial merge"),
-            "{rel}: must forbid committing a partial merge"
-        );
-        // the guardrail list must carry the rebase red line too, not just merge
-        assert!(
-            content.contains("Never resolve rebase conflicts"),
-            "{rel}: the guardrails must forbid resolving rebase conflicts"
-        );
-        // both ladder exits reach the success output, so it has to say which
-        // one was taken — a merge node the user was not told about is a surprise
-        assert!(
-            content.contains("Landed as"),
-            "{rel}: the success output must state whether it landed as a fast-forward"
-        );
+        assert_lacks(&rel, guardrails, &["Never resolve"]);
         // cleanup and hand-off
         assert!(
             content.contains("worktree remove") && content.contains("branch -d"),

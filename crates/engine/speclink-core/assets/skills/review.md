@@ -31,6 +31,10 @@
    Keep its `subagentModel.review.{{TOOL}}` cell as well: it sets the model of the review sub-agents, by the **Sub-agent model** rules above the steps.
 
 3. **Check the ticket, then resolve the frozen scope**
+   {{#SPEC_IN_CHECKOUT}}
+
+   A merge recheck call, or a ticket that one left behind → the **Merge recheck** section above the steps says what is different.
+   {{/SPEC_IN_CHECKOUT}}
 
    ```bash
    speclink review show "<name>" --json

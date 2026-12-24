@@ -19,6 +19,7 @@
 - 只比較加入與刪除的行與它們的順序；行號、上下文與行尾的 CR SHALL NOT 影響結果。
 - 使用者的 git 設定（差異演算法、外部差異工具、顏色）SHALL NOT 影響結果。
 - 二進位檔的指紋不同時 SHALL NOT 判為 `sameEdit`。
+- 檔已不在工作目錄時 SHALL NOT 判為 `sameEdit`：沒有內容可以記下新的指紋。
 
 核對 SHALL NOT 寫入任何檔案，也 SHALL NOT 改動 git 的狀態。
 

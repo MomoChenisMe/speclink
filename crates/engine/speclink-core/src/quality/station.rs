@@ -81,11 +81,11 @@ pub const VERIFY: Station = Station {
 };
 
 impl Station {
-    /// 一枚章的八個欄位：`<prefix>_at`、`_by`、`_with`、`_tasks_total`、`_scope`、
-    /// `_commit`、`_outstanding`、`_missing`——清章就是清這一組。回合數
+    /// 一枚章的九個欄位：`<prefix>_at`、`_by`、`_with`、`_tasks_total`、`_scope`、
+    /// `_commit`、`_outstanding`、`_missing`、`_carried_at`——清章就是清這一組。回合數
     /// （[`Station::rounds_key`]）不在內：它是流程成本，清章時保留。
-    pub fn stamp_keys(&self) -> [String; 8] {
-        ["at", "by", "with", "tasks_total", "scope", "commit", "outstanding", "missing"]
+    pub fn stamp_keys(&self) -> [String; 9] {
+        ["at", "by", "with", "tasks_total", "scope", "commit", "outstanding", "missing", "carried_at"]
             .map(|suffix| format!("{}_{suffix}", self.meta_prefix))
     }
 
@@ -169,6 +169,11 @@ pub struct Round {
 }
 
 impl Round {
+    /// 還沒解決的必修（CRITICAL／WARNING）發現數；標為 `(accepted)` 的也算。
+    fn outstanding(&self) -> usize {
+        self.findings.iter().filter(|f| f.severity != Severity::Suggestion).count()
+    }
+
     /// 一輪的 JSON 形狀——CLI `<station> show --json` 的 `rounds` 項與桌面工單分頁
     /// 共用這一份（欄位集合與 null 語意是對外契約）：camelCase，legacy 輪的
     /// `phase`／`patchHash` 與沒有規則記錄的 `rules` 為明確 null。server 的
@@ -272,6 +277,8 @@ pub struct Stamp<'a> {
     pub outstanding: Option<u64>,
     /// 蓋章時已不在的檔。判定不看它。
     pub missing: &'a [String],
+    /// 這枚章在合併時沿用的時間（[`carry`]）；沒有沿用過就沒有。判定不看它。
+    pub carried_at: Option<&'a str>,
 }
 
 impl<'a> Stamp<'a> {
@@ -366,6 +373,8 @@ pub struct StationStatus {
     pub stamped_at_time: Option<String>,
     /// 蓋章時已不在的檔。和 `scope` 同一條規則：只有 `show --json --detail` 帶它。
     pub missing: Vec<String>,
+    /// 這枚章在合併時沿用的時間（[`carry`]），metadata 的原樣；沒有沿用過就沒有。
+    pub carried_at: Option<String>,
 }
 
 impl StationStatus {
@@ -383,6 +392,7 @@ impl StationStatus {
             outstanding: None,
             stamped_at_time: None,
             missing: Vec::new(),
+            carried_at: None,
         }
     }
 
@@ -413,8 +423,8 @@ impl StationStatus {
     }
 
     /// `show --json` 的形狀：`state`，蓋章後另有 `stampedAt`、`rounds`、`tasksTotal` 與
-    /// 有值才出現的 `stampedBy`、`stampedWith`、`commit`、`outstanding`、`stampedAtTime`。
-    /// 不含 scope 與 missing。
+    /// 有值才出現的 `stampedBy`、`stampedWith`、`commit`、`outstanding`、`stampedAtTime`、
+    /// `carriedAt`。不含 scope 與 missing。
     pub fn to_json(&self) -> serde_json::Value {
         let mut json = serde_json::json!({ "state": self.progress.as_str() });
         if self.progress != StationProgress::Stamped {
@@ -428,6 +438,7 @@ impl StationStatus {
             ("stampedWith", &self.stamped_with),
             ("commit", &self.commit),
             ("stampedAtTime", &self.stamped_at_time),
+            ("carriedAt", &self.carried_at),
         ] {
             if let Some(value) = value {
                 json[key] = serde_json::json!(value);
@@ -502,6 +513,7 @@ pub fn status(st: &Station, meta: &ChangeMeta, ticket: Option<OpenTicket>) -> St
         outstanding: stamp.outstanding,
         stamped_at_time: stamp.at_time.map(str::to_string),
         missing: stamp.missing.to_vec(),
+        carried_at: stamp.carried_at.map(str::to_string),
     }
 }
 
@@ -930,12 +942,7 @@ fn stamp_gate(
     // 守門 (2)：末輪零待處理必修（CRITICAL／WARNING）findings；SUGGESTION 不擋章；
     // `--accept` 僅豁免此條。計數含帶 `(accepted)` 的必修行（design D2：接受不豁免
     // 守門，只改走 `--accept`），故訊息用 outstanding 而非 unresolved。
-    let outstanding = ticket
-        .last_round()
-        .findings
-        .iter()
-        .filter(|f| f.severity != Severity::Suggestion)
-        .count();
+    let outstanding = ticket.last_round().outstanding();
     if outstanding > 0 && !accept {
         bail!(crate::command::Refusal(format!(
             "the last round has {outstanding} outstanding must-fix finding(s) (CRITICAL/WARNING) \
@@ -967,8 +974,7 @@ fn write_stamp(
     // 讀過並驗過，且「先刪工單再寫章」要求寫入前插一步刪除）：先移除既有站別
     // 鍵組與回合數（重蓋不留重複鍵、章永遠落在檔尾），再寫新章；其餘欄位逐位元組保留。
     let stamp_keys = st.stamp_keys();
-    let [at_key, by_key, with_key, tasks_total_key, scope_key, commit_key, outstanding_key, missing_key] =
-        &stamp_keys;
+    let [at_key, by_key, with_key, tasks_total_key, _, commit_key, outstanding_key, ..] = &stamp_keys;
     let rounds_key = &st.rounds_key();
     let mut m = KeyLines::whole(&gate.raw_meta);
     for key in stamp_keys.iter().chain([rounds_key]) {
@@ -990,6 +996,14 @@ fn write_stamp(
     if let Some(commit) = &gate.commit {
         m.set(commit_key, &crate::util::yaml_roundtrip_scalar(commit))?;
     }
+    set_stamped_files(&mut m, st, entries, gone)?;
+    settle_tickets(store, change, &[st], &m)
+}
+
+/// 章涵蓋的檔與蓋章時已不在的檔：兩個區塊整組改寫。已不在的檔依聯集正規化之後的
+/// 順序；沒有就不寫那個鍵。
+fn set_stamped_files(m: &mut KeyLines, st: &Station, entries: &[(String, String)], gone: &[String]) -> Result<()> {
+    let [_, _, _, _, scope_key, _, _, missing_key, _] = &st.stamp_keys();
     let body: Vec<String> = entries
         .iter()
         .flat_map(|(path, hash)| {
@@ -1000,19 +1014,24 @@ fn write_stamp(
         })
         .collect();
     m.set_block(scope_key, &body)?;
-    // 蓋章時已不在的檔：順序是聯集正規化之後的順序；沒有就不寫這個鍵。
+    m.remove(missing_key);
     if !gone.is_empty() {
         let body: Vec<String> =
             gone.iter().map(|path| format!("  - {}", crate::util::yaml_scalar(path))).collect();
         m.set_block(missing_key, &body)?;
     }
+    Ok(())
+}
 
-    // 同一原子寫入（design D3）：remote 走 bridge 的 staged commit 天然原子；
-    // 本地順序為先刪工單再寫章——中斷時寧可退回「未檢查」，也不得出現
-    // 「章已寫而工單仍在」的半套狀態（spec 明文禁止的唯一中間態）。
-    //
-    // 寫出的章要先讀得回來：YAML 帶不了的路徑（例如開頭是 `]`）會讓整份 meta 解析
-    // 失敗，而工單在下一步就刪除、無從回復——讀不回來就零寫入。
+/// 章的寫入收尾：消耗 `tickets` 各站的工單，再寫 metadata。
+///
+/// 同一原子寫入（design D3）：remote 走 bridge 的 staged commit 天然原子；
+/// 本地順序為先刪工單再寫章——中斷時寧可退回「未檢查」，也不得出現
+/// 「章已寫而工單仍在」的半套狀態（spec 明文禁止的唯一中間態）。
+///
+/// 寫出的章要先讀得回來：YAML 帶不了的路徑（例如開頭是 `]`）會讓整份 meta 解析
+/// 失敗，而工單在下一步就刪除、無從回復——讀不回來就零寫入。
+fn settle_tickets(store: &dyn Store, change: &str, tickets: &[&Station], m: &KeyLines) -> Result<()> {
     let text = m.text();
     if let Err(reason) = ChangeMeta::from_text(Some(&text)) {
         bail!(crate::command::Refusal(format!(
@@ -1020,9 +1039,202 @@ fn write_stamp(
              ({reason}) — rename that file or discard the ticket"
         )));
     }
-    store.delete_artifact(change, st.doc)?;
-    store.write_change_meta(change, &text)?;
-    Ok(())
+    for st in tickets {
+        store.delete_artifact(change, st.doc)?;
+    }
+    store.write_change_meta(change, &text)
+}
+
+/// 合併時核對章內一個檔的判定（stamp-survives-merge D4）。由上而下，先符合者為準。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CarryStatus {
+    /// 內容和章記下的相同。
+    Unchanged,
+    /// 內容不同，但這一站的未結工單已經檢查過它。
+    Rechecked,
+    /// 內容不同，但這個變更在該檔加入與刪除的行和蓋章時相同。
+    SameEdit,
+    /// 以上皆非：要先複查。
+    Changed,
+}
+
+impl CarryStatus {
+    /// `review carry --json` 的 `status`。
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            CarryStatus::Unchanged => "unchanged",
+            CarryStatus::Rechecked => "rechecked",
+            CarryStatus::SameEdit => "sameEdit",
+            CarryStatus::Changed => "changed",
+        }
+    }
+}
+
+/// 核對過的一個檔。`hash` 是目前內容的指紋；檔已不在工作目錄時是 None。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CarryFile {
+    pub path: String,
+    pub status: CarryStatus,
+    pub hash: Option<String>,
+}
+
+/// 一個有章的站在合併核對裡的原料：章記下的檔，以及未結的複查工單。
+pub struct CarryStation {
+    pub station: &'static Station,
+    pub scope: Vec<ReviewedScopeEntry>,
+    pub ticket: Option<CarryTicket>,
+}
+
+/// 未結的複查工單：檢查過的檔（各輪 Scope 的聯集）與輪數。
+pub struct CarryTicket {
+    pub paths: Vec<String>,
+    pub rounds: u64,
+}
+
+/// 一次沿用的結果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CarryState {
+    /// 每個檔都沒變，也沒有工單要消耗：章照舊有效，什麼都沒寫。
+    Unchanged,
+    /// 章已更新，工單已消耗。
+    Carried,
+    /// 有檔要先複查：什麼都沒寫。
+    NeedsRecheck,
+}
+
+impl CarryState {
+    /// `review carry --json` 的 `state`。
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            CarryState::Unchanged => "unchanged",
+            CarryState::Carried => "carried",
+            CarryState::NeedsRecheck => "needsRecheck",
+        }
+    }
+}
+
+/// 沿用前的守門結果：有章的站與它們的原料。只由 [`carry_gate`] 產生。
+pub struct CarryGate {
+    change: String,
+    raw_meta: String,
+    pub stations: Vec<CarryStation>,
+}
+
+/// 合併時沿用章的守門（spec「review carry 的指令契約」中不需要 git 的部分）：變更存在、
+/// 至少一站有章；有章的每一站，寫碼任務全部完成、任務總數和章記下的相同，未結工單的
+/// 末輪沒有必修 finding——標為 `(accepted)` 的也算有，沿用不接受保留。
+pub fn carry_gate(store: &dyn Store, change: &str) -> Result<CarryGate> {
+    ensure_single_segment(change)?;
+    if !store.change_exists(change) {
+        bail!(NotFound(format!("change not found: {change}")));
+    }
+    let raw_meta = store.read_change_meta(change).unwrap_or_default();
+    let meta = crate::model::check_meta_text(store, change, Some(&raw_meta))?;
+    let counts = crate::tasks::counts_for(store, change);
+    let mut stations = Vec::new();
+    for station in [&REVIEW, &VERIFY] {
+        let stamp = meta.stamp(station);
+        if !is_stamped(stamp.anchors()) {
+            continue;
+        }
+        let noun = station.noun;
+        if !counts.code_done() {
+            bail!(crate::command::Refusal(format!(
+                "change '{change}' has {}/{} code tasks complete — the {noun} stamp holds only \
+                 while every code task is done",
+                counts.code_complete, counts.code_total
+            )));
+        }
+        let stamped_total = stamp.tasks_total.unwrap_or_default();
+        if counts.total != stamped_total {
+            bail!(crate::command::Refusal(format!(
+                "the {noun} stamp of change '{change}' covers {stamped_total} task(s) and the \
+                 change now has {} — run the {} again",
+                counts.total, station.noun_phrase
+            )));
+        }
+        let ticket = match store.read_artifact(change, station.doc) {
+            None => None,
+            Some(text) => {
+                let ticket = parse_ticket(station, &text)?;
+                let outstanding = ticket.last_round().outstanding();
+                if outstanding > 0 {
+                    bail!(crate::command::Refusal(format!(
+                        "the last round of the open {noun} ticket has {outstanding} outstanding \
+                         must-fix finding(s) (CRITICAL/WARNING) — fix and {}; a carried stamp \
+                         takes no reservations",
+                        station.recheck
+                    )));
+                }
+                let scopes = ticket.rounds.iter().flat_map(|r| r.scope.iter().map(String::as_str));
+                Some(CarryTicket { paths: scope_union(scopes), rounds: ticket.rounds.len() as u64 })
+            }
+        };
+        stations.push(CarryStation { station, scope: stamp.scope.to_vec(), ticket });
+    }
+    if stations.is_empty() {
+        bail!(crate::command::Refusal(format!(
+            "change '{change}' has no quality stamp to carry — run the review and verify \
+             stations instead"
+        )));
+    }
+    Ok(CarryGate { change: change.to_string(), raw_meta, stations })
+}
+
+/// 合併時沿用章（spec「審查章於合併時沿用」「驗證章於合併時沿用」）：依每一站的判定
+/// 更新兩站的章，一次寫入。`verdicts` 與 [`CarryGate::stations`] 同序，每一份是該站全部
+/// 檔的判定；`head_commit` 是判定當時的 HEAD。這裡不讀 git，也不讀工作目錄。
+///
+/// 有任何一個檔要複查就零寫入；每個檔都沒變而且沒有工單時也不寫。否則章記下目前的
+/// 指紋、commit 與沿用的時間，工單的輪數加進章裡，工單消耗掉。蓋章的時間、人、工具、
+/// 任務總數與殘留數不變——它們描述的是當初那次檢查。
+pub fn carry(
+    store: &dyn Store,
+    gate: &CarryGate,
+    verdicts: &[Vec<CarryFile>],
+    head_commit: &str,
+) -> Result<CarryState> {
+    let any = |wanted: fn(CarryStatus) -> bool| verdicts.iter().flatten().any(|f| wanted(f.status));
+    if any(|s| s == CarryStatus::Changed) {
+        return Ok(CarryState::NeedsRecheck);
+    }
+    if !any(|s| s != CarryStatus::Unchanged) && gate.stations.iter().all(|s| s.ticket.is_none()) {
+        return Ok(CarryState::Unchanged);
+    }
+    let commit = crate::util::yaml_roundtrip_scalar(&crate::model::checked_commit(head_commit)?);
+    let now = crate::util::now_rfc3339();
+    let meta = crate::model::check_meta_text(store, &gate.change, Some(&gate.raw_meta))?;
+    let mut m = KeyLines::whole(&gate.raw_meta);
+    let mut tickets = Vec::new();
+    for (CarryStation { station, ticket, .. }, files) in gate.stations.iter().zip(verdicts) {
+        let stamp = meta.stamp(station);
+        // 已不在的檔：章原本記下的，加上這次複查過而不在的，扣掉又出現的。
+        let mut gone: std::collections::BTreeSet<&str> = stamp.missing.iter().map(String::as_str).collect();
+        let mut entries = Vec::new();
+        for file in files {
+            match &file.hash {
+                Some(hash) => {
+                    gone.remove(file.path.as_str());
+                    entries.push((file.path.clone(), hash.clone()));
+                }
+                None => {
+                    gone.insert(&file.path);
+                }
+            }
+        }
+        let gone: Vec<String> = gone.into_iter().map(str::to_string).collect();
+        ensure_scope_remainder(&entries.iter().map(|(p, _)| p).collect::<Vec<_>>(), &gone)?;
+        let [_, _, _, _, _, commit_key, _, _, carried_at_key] = &station.stamp_keys();
+        m.set(commit_key, &commit)?;
+        m.set(carried_at_key, &now)?;
+        if let Some(ticket) = ticket {
+            m.set(&station.rounds_key(), &stamp.rounds.unwrap_or(0).saturating_add(ticket.rounds).to_string())?;
+            tickets.push(*station);
+        }
+        set_stamped_files(&mut m, station, &entries, &gone)?;
+    }
+    settle_tickets(store, &gate.change, &tickets, &m)?;
+    Ok(CarryState::Carried)
 }
 
 /// 文字指紋規則：CRLF→LF 正規化後的 SHA-256（spec「內容指紋錨與失效判定」）。

@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.73.0"
+  version: "v1.74.0"
   generatedBy: "Speclink"
 ---
 
@@ -50,6 +50,22 @@ Every checking round shows one model line in the station's presentation, at the 
 - `Sub-agent model: not applied — this harness cannot spawn sub-agents, so the checks ran in the main conversation`
 
 The model line belongs to the presentation only; it never enters the ticket.
+
+**Merge recheck**
+
+`$speclink-worktree-merge` can have this station check again the files that a merge changed. Such a call says that it is a merge recheck and gives a list of files, and when its first round starts, this station has a stamp and no ticket. The steps below hold for it, with these differences:
+
+- **Only the listed files are checked.** Freeze the scope as usual, then use only the hunks of the listed files: the briefs and the round's `**Scope**:` line hold the listed files only. The other files of the frozen patch are not something to check, and the presentation names them as left out.
+- **A round with no must-fix finding ends the call.** Record it, take the **stop without stamping** exit, ask nothing, and return to the caller. The ticket stays: the caller uses it up.
+- **A round with a must-fix finding stops and asks as usual**, but leave out the option to accept as-is and stamp, and no finding gets the `(accepted)` token: a stamp that is carried over a merge takes no reservations.
+- **A later round checks the listed files and the files that the fixes touched**, and nothing else.
+- The scope reports `needsInput`, or a command fails → report it verbatim and stop, as the station's steps say.
+
+**A ticket that a merge recheck left behind.** Such a ticket covers a few files, so a stamp made from it would cover a few files too. A call that is not a merge recheck does not go on with it. Look once, before the first round of the call: this station has a ticket, `git rev-parse --verify --quiet "refs/speclink/pre-merge/<name>"` prints a commit, and the station had its stamp when that merge began.
+
+The stamp stands in the data file of the change on the last commit: `git show "HEAD:./speclink/changes/<name>/.meta.yaml"` has the line `reviewed_at:` for the review station, `verified_at:` for the verify station.
+
+All three hold → stop: record no round and do not stamp. Say that a merge stopped halfway, and recommend `$speclink-worktree-merge <name>`, which clears the ticket and goes on. One of them does not hold → this section does not apply, and the station works as its steps say.
 
 **Verification gate**
 
@@ -143,6 +159,8 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    Keep its `subagentModel.verify.codex` cell: it sets the model of the checking sub-agent, by the **Sub-agent model** rules above the steps. Always read the workflow config through this command, never from the config file — in remote mode the same command returns the server's config. If the command fails (for example, the config does not parse), report its error verbatim and stop: do not send the sub-agent and do not write the ticket.
 
 4. **Branch on the call: mid-flight check-in, closing stamp re-entry, or finished-work verification**
+
+   A merge recheck call, or a ticket that one left behind → the **Merge recheck** section above the steps says what is different.
 
    **Not every code task is done (`codeRemaining > 0`) → mid-flight progress check-in.** Run the three dimensions as a conversation report only (steps 6–9 below, reading whatever artifacts and code you need). Do not run `speclink verify scope`, do not run `speclink verify add-round`, and do NOT stamp. The verify ticket records the verification of finished work — a check-in round landing in it would make "open ticket" stop meaning "the product's verification is unfinished" and would trip the archive gate for nothing. Report and STOP after step 9.
 

@@ -6,7 +6,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.73.0"
+  version: "v1.74.0"
   generatedBy: "Speclink"
 ---
 
@@ -390,7 +390,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.73.0"
+  version: "v1.74.0"
   generatedBy: "Speclink"
 ---
 
@@ -728,7 +728,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.73.0"
+  version: "v1.74.0"
   generatedBy: "Speclink"
 ---
 
@@ -985,7 +985,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.73.0"
+  version: "v1.74.0"
   generatedBy: "Speclink"
 ---
 
@@ -1129,7 +1129,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.73.0"
+  version: "v1.74.0"
   generatedBy: "Speclink"
 ---
 
@@ -1474,7 +1474,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.73.0"
+  version: "v1.74.0"
   generatedBy: "Speclink"
 ---
 
@@ -1728,7 +1728,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.73.0"
+  version: "v1.74.0"
   generatedBy: "Speclink"
 ---
 
@@ -2245,7 +2245,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.73.0"
+  version: "v1.74.0"
   generatedBy: "Speclink"
 ---
 
@@ -2387,7 +2387,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.73.0"
+  version: "v1.74.0"
   generatedBy: "Speclink"
 ---
 
@@ -2602,7 +2602,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.73.0"
+  version: "v1.74.0"
   generatedBy: "Speclink"
 ---
 
@@ -2957,7 +2957,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.73.0"
+  version: "v1.74.0"
   generatedBy: "Speclink"
 ---
 
@@ -3069,7 +3069,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.73.0"
+  version: "v1.74.0"
   generatedBy: "Speclink"
 ---
 
@@ -3294,7 +3294,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.73.0"
+  version: "v1.74.0"
   generatedBy: "Speclink"
 ---
 
@@ -3895,7 +3895,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.73.0"
+  version: "v1.74.0"
   generatedBy: "Speclink"
 ---
 
@@ -3941,7 +3941,9 @@ Which findings are worth fixing, and whether the change is ready to stamp, are t
    - The current branch (`git branch --show-current`) is the main branch, or no main branch can be found → continue without a pause.
    - Otherwise find the fork point with `git merge-base HEAD <main>`, then make two lists: the files the main branch changed since it (`git diff --name-only --no-renames <fork-point> <main>`), and the files this branch changed since it — committed and uncommitted changes to tracked files (`git diff --name-only --no-renames <fork-point>`) plus new files that git does not track yet (`git ls-files --others --exclude-standard`).
    - The two lists share no file → continue without a pause.
-   - They share files → pause before any station runs: list the shared files, say that a rebase after the stamps would turn them stale and that a new stamp re-runs both stations from a first round, and recommend rebasing onto the main branch (or merging it in) first, with the change's files committed beforehand (new files included). Wait for the user's answer (see **Asking the user**) before you continue.
+   - They share files, on the `speclink/<change-name>` branch of a linked worktree → list the shared files and continue without a question.
+     Say in one sentence that the archive runs on the Server and compares no file content, so the merge does not cost the stamps.
+   - They share files, on any other branch → pause before any station runs: list the shared files, say that a rebase after the stamps would turn them stale and that a new stamp re-runs both stations from a first round, and recommend rebasing onto the main branch (or merging it in) first, with the change's files committed beforehand (new files included). Wait for the user's answer (see **Asking the user**) before you continue.
    - The user rebased or merged → before you run `speclink review prepare`, make sure the change's files, new files included, are committed: it records every uncommitted file as dirty at start, and the first round would then stop with `needsInput` on the change's own files. Files still uncommitted → ask the user to commit them, or commit them on the user's say-so. Then find the new fork point with `git merge-base HEAD <the-branch-rebased-onto-or-merged>` and move the stations' starting point to it with `speclink review prepare "<change-name>" --base "<new-fork-point>"` — otherwise the first round counts the main branch's own changes as this change's. If it fails, report its error and the fork point, and run that line again once the cause is cleared, before any station runs.
 
    This skill compares and recommends: it never rebases, merges or pushes on its own. After the user rebases or merges, its only follow-ups are the commit check and the starting-point reset above.
@@ -4106,7 +4108,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.73.0"
+  version: "v1.74.0"
   generatedBy: "Speclink"
 ---
 
@@ -4440,7 +4442,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.73.0"
+  version: "v1.74.0"
   generatedBy: "Speclink"
 ---
 
@@ -4543,7 +4545,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.73.0"
+  version: "v1.74.0"
   generatedBy: "Speclink"
 ---
 

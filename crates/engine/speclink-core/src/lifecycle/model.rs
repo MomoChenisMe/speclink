@@ -106,6 +106,9 @@ pub struct ChangeMeta {
     /// 蓋章時已不在的檔（缺席讀作空）。章的凍結判定不看它。
     #[serde(default)]
     pub reviewed_missing: Vec<String>,
+    /// 這枚章在合併時沿用的時間（stamp-survives-merge D5），原樣保留。只供回報。
+    #[serde(default)]
+    pub reviewed_carried_at: Option<String>,
     /// `reviewed_at` 收斂成日期之前的原樣：寫的是帶時間的時戳時才有。
     #[serde(skip)]
     pub reviewed_at_time: Option<String>,
@@ -136,6 +139,9 @@ pub struct ChangeMeta {
     /// 驗證蓋章時已不在的檔；與 `reviewed_missing` 同規則。
     #[serde(default)]
     pub verified_missing: Vec<String>,
+    /// 驗證章在合併時沿用的時間；與 `reviewed_carried_at` 同規則。
+    #[serde(default)]
+    pub verified_carried_at: Option<String>,
     /// `verified_at` 收斂成日期之前的原樣；與 `reviewed_at_time` 同規則。
     #[serde(skip)]
     pub verified_at_time: Option<String>,
@@ -254,6 +260,7 @@ impl ChangeMeta {
                 at_time: self.reviewed_at_time.as_deref(),
                 outstanding: self.reviewed_outstanding,
                 missing: &self.reviewed_missing,
+                carried_at: self.reviewed_carried_at.as_deref(),
             },
             StationId::Verify => Stamp {
                 at: self.verified_at.as_deref(),
@@ -266,6 +273,7 @@ impl ChangeMeta {
                 at_time: self.verified_at_time.as_deref(),
                 outstanding: self.verified_outstanding,
                 missing: &self.verified_missing,
+                carried_at: self.verified_carried_at.as_deref(),
             },
         }
     }

@@ -37,6 +37,7 @@ pub fn station_status(s: &speclink_protocol::query::StationState) -> Option<spec
         outstanding: s.outstanding,
         stamped_at_time: s.stamped_at_time.clone(),
         missing: s.missing.clone(),
+        carried_at: s.carried_at.clone(),
     })
 }
 

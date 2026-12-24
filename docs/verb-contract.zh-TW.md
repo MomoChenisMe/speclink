@@ -28,12 +28,12 @@
 
 | 歸屬 | 動詞 | 在不支援的模式下執行 |
 | --- | --- | --- |
-| 只限本機 | `demo` | 遠端模式直接拒絕、非零結束，連一個請求都不送（離線也一樣拒絕） |
+| 只限本機 | `demo`、`review carry` | 遠端模式直接拒絕、非零結束，連一個請求都不送（離線也一樣拒絕） |
 | 只限遠端 | `claim`（含 `--release`） | 本機模式直接拒絕、非零結束，stderr 說明這個動詞需要遠端專案 |
-| 兩種模式都可用 | `list`、`show`、`validate`、`analyze`、`drift`、`trace`、`plan`（含 `--strict-overlap`）、`change`（`depends`、`schema`、`rank`、`landed`、`field`）、`archive`、`discard`、`artifact`、`evidence`、`language`、`status`、`instructions`、`new`、`workflow-config`、`task`、`in-progress`、`discuss`、`review`、`verify` | 不適用。遠端模式只讀寫 Server，不會偷偷改用本機檔案 |
+| 兩種模式都可用 | `list`、`show`、`validate`、`analyze`、`drift`、`trace`、`plan`（含 `--strict-overlap`）、`change`（`depends`、`schema`、`rank`、`landed`、`field`）、`archive`、`discard`、`artifact`、`evidence`、`language`、`status`、`instructions`、`new`、`workflow-config`、`task`、`in-progress`、`discuss`、`review`（`carry` 除外）、`verify` | 不適用。遠端模式只讀寫 Server，不會偷偷改用本機檔案 |
 | 不分模式 | `init`、`update`、`link`、`unlink`、`auth`、`schemas`、`templates`、`feedback`、`schema`、`config`、`completion` | 不適用。這些動詞不讀寫規格文件 |
 
-`demo` 只限本機，因為它把示範變更寫進本機的規格資料夾。`claim` 只限遠端，因為「認領」記錄的是團隊裡誰在做這個變更，本機專案沒有這個狀態。
+`demo` 只限本機，因為它把示範變更寫進本機的規格資料夾。`review carry` 只限本機，因為遠端專案封存時不比對檔案內容，合併不會讓章失效，沒有東西要沿用。`claim` 只限遠端，因為「認領」記錄的是團隊裡誰在做這個變更，本機專案沒有這個狀態。
 
 `trace`、`change rank` 與 `plan --strict-overlap` 在遠端專案由 Server 執行，輸出和本機相同：
 
@@ -43,7 +43,7 @@
 
 連到還沒有這些路由的舊版 Server 時，三者都以非零結束。`trace` 與 `change rank` 得到 404。`plan --strict-overlap` 的回應少了 `strictOverlap` 標記，CLI 會說明這台 Server 不支援，不會把一般的計畫當成嚴格重疊的計畫印出來。
 
-有四個子指令要讀你電腦上的 git 與工作目錄：`drift`、`review prepare`、`review scope`、`verify scope`。用 CLI 在遠端專案的 checkout 裡執行，它們照常可用。沒有 checkout 的宿主經呼叫入口（`host.dispatch`）執行它們會被拒絕。帶 `--skill` 的 `instructions` 印的是 CLI 內建的技能文字，經呼叫入口同樣被拒絕，所以被拒絕的一共五個。見專案能力狀態的[已知缺口](product-status.zh-TW.md#known-gaps)。
+有五個子指令要讀你電腦上的 git 與工作目錄：`drift`、`review prepare`、`review scope`、`verify scope`、`review carry`。用 CLI 在遠端專案的 checkout 裡執行，前四個照常可用，`review carry` 會被拒絕。沒有 checkout 的宿主經呼叫入口（`host.dispatch`）執行它們會被拒絕。帶 `--skill` 的 `instructions` 印的是 CLI 內建的技能文字，經呼叫入口同樣被拒絕，所以被拒絕的一共六個。見專案能力狀態的[已知缺口](product-status.zh-TW.md#known-gaps)。
 
 ## <a id="output-differences"></a>兩種模式的輸出差異
 
@@ -169,6 +169,39 @@
 - `--json` 輸出 `{"change":"add-login","commit":"<sha>","branch":"speclink/add-login"}`；`branch` 只在這次有帶 `--branch` 時出現。
 
 `commit` 與 `worktree-merge` 兩支技能會在提交或合併之後替你執行它，見[工作流](workflow.zh-TW.md#commit)。
+
+### <a id="review-carry"></a>`speclink review carry <變更>`
+
+分支追上主分支（rebase）之後，核對兩道品質關卡的章還算不算數，能沿用就更新章。審查與驗證共用這一個指令。
+
+- 用法：`speclink review carry <變更> --base <rev> --stamped <rev> [--json]`。不讀 stdin。`--base` 是主分支在合併前的 commit，`--stamped` 是分支在 rebase 前的 commit，兩個都必填。
+- 在 rebase 之後的分支上執行。`--base` 要是 HEAD 的祖先，章涵蓋的檔都要已經提交。
+- 章涵蓋的每個檔得到四種判定之一：
+
+  | `status` | 意思 |
+  | --- | --- |
+  | `unchanged` | 內容和蓋章時相同 |
+  | `rechecked` | 內容變了，而這一站未結的工單檢查過這個檔 |
+  | `sameEdit` | 內容變了，但這個變更對這個檔增刪的每一行都和蓋章時相同，變的是主分支的部分 |
+  | `changed` | 內容變了，而且不屬於上面兩種，要先複查 |
+
+- 結果看 `state`：
+
+  | `state` | exit code | 寫入 |
+  | --- | --- | --- |
+  | `unchanged` | 0 | 不寫任何東西 |
+  | `carried` | 0 | 有章的站一次更新：章記下目前的內容、commit 與沿用的時間，未結的工單用掉、輪數加進章裡。蓋章的時間與蓋章的人不變 |
+  | `needsRecheck` | 1 | 不寫任何東西。stderr 逐站列出要複查的檔 |
+
+- `--json` 輸出如下。`stations` 只列有章的站，順序是審查在前；`needsRecheck` 時同一份 JSON 仍印在 stdout：
+
+  ```json
+  { "change": "add-login", "state": "carried", "stations": [{ "station": "review", "files": [{ "path": "src/login.rs", "status": "sameEdit" }] }] }
+  ```
+
+- 以下情況拒絕、什麼都不寫，以非零結束，訊息走 stderr：變更不存在；兩站都沒有章；還有程式任務沒做完，或任務總數和蓋章時不同；未結的工單最後一輪還有必須修的發現；`--stamped` 那個 commit 上的內容不是蓋章的內容；章涵蓋的檔還沒提交；專案根目錄不是 git checkout。
+
+`worktree-merge` 技能在合併前替你執行它，見[合併後章還算不算數](workflow.zh-TW.md#stamps-after-merge)。
 
 ### 自由欄位：`change field` 與 `discuss field`
 
@@ -299,7 +332,7 @@ speclink discuss new "看板搜尋列" --field owner=alice
 | `startedAt` | metadata 記下了開工 | 開工日期，格式 `YYYY-MM-DD` |
 | `createdById` | metadata 記下了建立者的識別 | 原樣。經宿主套件建立的變更記著呼叫者的識別；本機 CLI 建立的變更沒有。讀得到專案的人都看得到它，所以宿主不要拿機密的值當識別 |
 | `readyAt` | metadata 記下了就緒時間，而且這個變更目前至少有一個任務、全部勾完 | 任務全部完成的日期，格式 `YYYY-MM-DD`。`task done` 勾完最後一個任務時記下，而且先記下時間、再寫回任務清單：記不下來時任務不會被勾上，重試會再記一次。取消勾選不清掉記錄，但這時鍵不出現。直接編輯 tasks.md 勾完不會記下 |
-| `review`、`verify` | 這個關卡有未結的工單，或已經蓋章 | 和下面 `show --json` 的同名物件相同：已蓋章的關卡在章有記錄時帶 `outstanding` 與 `stampedAtTime`，不帶 `scope` 與 `missing`。進行中的關卡（`inProgress`）另有 `rounds`：工單目前的輪數 |
+| `review`、`verify` | 這個關卡有未結的工單，或已經蓋章 | 和下面 `show --json` 的同名物件相同：已蓋章的關卡在章有記錄時帶 `outstanding`、`stampedAtTime` 與 `carriedAt`，不帶 `scope` 與 `missing`。進行中的關卡（`inProgress`）另有 `rounds`：工單目前的輪數 |
 | `claimed` | 有人認領了這個變更 | 和下面 `show --json` 的同名物件相同：`by`，以及認領時有記下才出現的 `byId` 與 `at` |
 | `branch` | 開工或落地回報時記下了分支 | 分支名稱 |
 | `landed` | 有落地回報 | 只有 `commit`。要看回報時間與回報的人，請用 `show --json` |
@@ -442,7 +475,7 @@ speclink discuss new "看板搜尋列" --field owner=alice
 
 | 欄位 | 內容 |
 | --- | --- |
-| `review`、`verify` | 審查站與驗證站的狀態。`state` 是 `inProgress`（有未結的工單）或 `stamped`（已蓋章）。已蓋章時另有 `stampedAt`（蓋章的日期，`YYYY-MM-DD`）、`rounds`、`tasksTotal`，以及章有記錄才出現的 `stampedBy`、`stampedWith`、`commit`、`outstanding`、`stampedAtTime`。`outstanding` 是蓋章時最後一輪還留著的必須修的發現數（CRITICAL／WARNING），大於 0 代表這個章是帶 `--accept` 蓋的。`stampedAtTime` 是蓋章的時間，RFC 3339、帶時區、到秒。`commit` 是蓋章時 checkout 的 HEAD；CLI 只在工單 Scope 聯集的每個檔在 HEAD 上的內容都和工作目錄相同時才記下它，所以先蓋章、之後才 commit 的章沒有 `commit`。這些記錄之前蓋的章沒有 `outstanding`；蓋章時間只記了日期時沒有 `stampedAtTime`。`missing`（蓋章時已不在的檔）只在帶 `--detail` 時出現，見[下方](#show-detail)。沒有工單也沒有章的站，整個鍵不出現 |
+| `review`、`verify` | 審查站與驗證站的狀態。`state` 是 `inProgress`（有未結的工單）或 `stamped`（已蓋章）。已蓋章時另有 `stampedAt`（蓋章的日期，`YYYY-MM-DD`）、`rounds`、`tasksTotal`，以及章有記錄才出現的 `stampedBy`、`stampedWith`、`commit`、`outstanding`、`stampedAtTime`、`carriedAt`。`outstanding` 是蓋章時最後一輪還留著的必須修的發現數（CRITICAL／WARNING），大於 0 代表這個章是帶 `--accept` 蓋的。`stampedAtTime` 是蓋章的時間，RFC 3339、帶時區、到秒。`carriedAt` 是章在合併時沿用的時間（見 [`review carry`](#review-carry)），RFC 3339、帶時區；沒有沿用過就不出現，`stampedAt` 與 `stampedAtTime` 仍是當初蓋章的時間。`commit` 是蓋章時 checkout 的 HEAD，沿用時改記沿用當下的 HEAD；CLI 只在工單 Scope 聯集的每個檔在 HEAD 上的內容都和工作目錄相同時才記下它，所以先蓋章、之後才 commit 的章沒有 `commit`。這些記錄之前蓋的章沒有 `outstanding`；蓋章時間只記了日期時沒有 `stampedAtTime`。`missing`（蓋章時已不在的檔）只在帶 `--detail` 時出現，見[下方](#show-detail)。沒有工單也沒有章的站，整個鍵不出現 |
 | `branch` | 開工時記下的分支，或落地回報給的分支 |
 | `landed` | 落地記錄：`commit`、`at`（回報時間，RFC 3339），以及有回報人時才出現的 `by` |
 | `claimed` | 認領記錄：`by`（認領的人），以及有記錄才出現的 `byId`（認領人的識別）與 `at`（認領的時間，照變更資料記的原樣）。沒有被認領的變更，整個鍵不出現。連到不提供識別與時間的舊版 Server 時，只有 `by` |
@@ -487,7 +520,7 @@ speclink discuss new "看板搜尋列" --field owner=alice
 - 已蓋章的關卡在章記下至少一個蓋章時已不在工作目錄的檔時，另有 `missing`：相對 repo 根目錄、以正斜線分隔的路徑陣列，順序照記錄的順序。沒有這種檔時不出現這個鍵，不會輸出空的 `missing`。不帶 `--detail` 的 `show --json` 與 `list --json --detail` 不帶 `missing`，和 `scope` 同一條規則。
 - `scope` 只在已蓋章的關卡出現。有未結工單的關卡改帶 `rounds`：工單目前的輪數，例如 `{ "state": "inProgress", "rounds": 2 }`；工單解析不了、或舊版 Server 沒有送時不出現這個鍵。沒有記錄的關卡不出現，和不帶 `--detail` 時相同。
 - 不帶 `--detail` 時，`show --json` 沒有上面這些鍵：`--detail` 只多出 `scope`、`missing` 與未結工單的 `rounds`。`list --json --detail` 不帶 `scope`。對象是正式規格時（`--item-type spec`，或名稱是正式規格），帶不帶 `--detail` 輸出都相同。
-- 相同的資料在本機專案、遠端專案與 `host.dispatch` 得到相同的 `review` 與 `verify`。遠端專案的 CLI 從 `GET /changes/{name}` 的那一次回應取得 `scope`、`missing` 與 `rounds`，不另外發請求。不回報關卡的舊版 Server 不給 `review` 與 `verify`，指令不失敗。不送 `outstanding`、`stampedAtTime` 或 `missing` 的舊版 Server，給出的關卡就沒有那個鍵，指令不失敗。
+- 相同的資料在本機專案、遠端專案與 `host.dispatch` 得到相同的 `review` 與 `verify`。遠端專案的 CLI 從 `GET /changes/{name}` 的那一次回應取得 `scope`、`missing` 與 `rounds`，不另外發請求。不回報關卡的舊版 Server 不給 `review` 與 `verify`，指令不失敗。不送 `outstanding`、`stampedAtTime`、`carriedAt` 或 `missing` 的舊版 Server，給出的關卡就沒有那個鍵，指令不失敗。
 - `scope` 是蓋章時記下的內容。這個輸出不判斷檔案在蓋章後有沒有改過。蓋章時已不在的檔不在 `scope` 裡，而在 `missing`。算指紋的函式與比對檔案的掛鉤，見 [Node SDK](sdk-node.zh-TW.md#stamp-scope)。
 
 ```json
@@ -1238,6 +1271,7 @@ CLI 遠端模式的 `show` 與桌面 app 的詳情頁都靠這些欄位。
 | `state` | `none`（沒有工單也沒有章）、`inProgress`（有未結的工單）或 `stamped`（已蓋章）。遇到不認得的值，當成沒有資料 |
 | `stampedAt`、`stampedBy`、`stampedWith` | 蓋章的日期（`YYYY-MM-DD`）、蓋章的人與使用的 agent；只在已蓋章時出現 |
 | `stampedAtTime` | 變更資料記下的蓋章時間：RFC 3339、帶時區、到秒。資料只記了日期時不出現 |
+| `carriedAt` | 變更資料記下的沿用時間：章在本機專案合併時沿用過才有，RFC 3339、帶時區。沒有沿用過就不出現 |
 | `rounds` | 已蓋章：蓋章前工單走了幾輪。有未結的工單：工單目前的輪數；工單解析不了時不出現 |
 | `tasksTotal` | 蓋章時的任務總數 |
 | `outstanding` | 蓋章時最後一輪還留著的必須修的發現數（CRITICAL／WARNING）。大於 0 代表蓋章時帶了 `accept: true`。這個記錄之前蓋的章沒有 |
@@ -1251,7 +1285,7 @@ CLI 遠端模式的 `show` 與桌面 app 的詳情頁都靠這些欄位。
 
 - Server 只回報事實。「蓋章後檔案有沒有變」要由有 checkout 的用戶端自己判斷：拿 `scope` 的指紋比對工作目錄，再比對 `tasksTotal` 與目前的任務總數。
 - 變更的 metadata 壞掉時，或 Server 還不回報關卡狀態時，`review` 與 `verify` 兩個鍵都不出現。用戶端把這兩種情況都當成沒有資料。
-- 舊版 Server 不送 `outstanding`、`stampedAtTime` 與 `missing`；用戶端把沒有的鍵讀作沒有記錄。
+- 舊版 Server 不送 `outstanding`、`stampedAtTime`、`carriedAt` 與 `missing`；用戶端把沒有的鍵讀作沒有記錄。
 
 ### <a id="archived-items"></a>`GET /archived` 的每一項
 

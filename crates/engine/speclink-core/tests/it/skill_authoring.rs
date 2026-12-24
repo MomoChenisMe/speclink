@@ -60,7 +60,7 @@ const EMPHASIS_CAPS: &[(&str, usize)] = &[
     ("trace.md", 3),
     ("verify-intro.md", 1),
     ("verify.md", 20),
-    ("worktree-merge.md", 18),
+    ("worktree-merge.md", 13),
 ];
 
 /// The internal skills: taken through `instructions --skill`, never rendered into a

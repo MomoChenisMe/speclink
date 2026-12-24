@@ -5,3 +5,7 @@ created_with: claude
 from_discussion: sdd-workflow-friction
 depends_on: workflow-stage-chaining
 board_rank: i
+started_at: 2026-12-24T21:33:29+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/stamp-survives-merge
+ready_at: 2026-12-24T22:09:35+08:00

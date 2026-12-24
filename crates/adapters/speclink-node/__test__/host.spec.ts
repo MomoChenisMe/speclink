@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { commandNames, createEngine, createHost, eventNames, eventResource, StoreConflictError } from '../index.js'
+import { agentTool, commandNames, createEngine, createHost, eventNames, eventResource, StoreConflictError } from '../index.js'
 import { cliJson, rejection, repoRoot } from './helpers'
 import { memoryPort, type PortCommit } from './memory-port'
 
@@ -438,6 +438,20 @@ describe('createHost and host.dispatch', () => {
     const err = await rejection(host.dispatch({ identity: ALICE, scope: 's1', argv: ['drift', 'demo'] }))
     expect(err.code).toBe('invalid_argv')
     expect(totalCalls(port)).toBe(before)
+  })
+
+  it('refuses review carry and leaves it out of the tool text', async () => {
+    // node-sdk「dispatch 的輸入輸出契約」: carry reads git, and a host has no checkout.
+    const port = portWithDemo()
+    const host = createHost({ store: port.store })
+    const before = totalCalls(port)
+    const argv = ['review', 'carry', 'demo', '--base', 'main', '--stamped', 'work', '--json']
+    const err = await rejection(host.dispatch({ identity: ALICE, scope: 's1', argv }))
+    expect(err.code).toBe('invalid_argv')
+    expect(err.message).toBe("'review carry' only runs where a checkout exists — dispatch has none")
+    expect(totalCalls(port)).toBe(before)
+    expect(agentTool.description).toContain('- review stamp ')
+    expect(agentTool.description).not.toContain('review carry')
   })
 
   it('refuses an empty identity or scope', async () => {

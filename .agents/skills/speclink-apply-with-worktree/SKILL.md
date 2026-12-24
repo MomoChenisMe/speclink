@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.73.0"
+  version: "v1.74.0"
   generatedBy: "Speclink"
 ---
 
@@ -655,7 +655,7 @@ This skill's job ends at the commit. Explicitly:
 - **Do NOT** run `git worktree remove`, and do NOT delete the branch.
 - **Do NOT** switch the main checkout to another branch or touch it in any way.
 
-Merging is a separate, human-triggered step: it needs a clean main tree, and a conflict there is the user's call, not yours. Leaving the worktree in place also means the main checkout's `speclink list` keeps showing this change with its `[worktree]` marker until the merge happens.
+Merging is a separate, human-triggered step: it needs a clean main tree, and `$speclink-worktree-merge` resolves its conflicts and checks the stamps. Leaving the worktree in place also means the main checkout's `speclink list` keeps showing this change with its `[worktree]` marker until the merge happens.
 
 ### W4. Hand off
 

@@ -209,7 +209,7 @@ pub fn prepare_at(
 
 /// `git merge-base --is-ancestor`: exit 0 = ancestor, 1 = not; anything else
 /// is git failing, not an answer.
-fn is_ancestor_of_head(ws: &Workspace, sha: &str) -> Result<bool> {
+pub(crate) fn is_ancestor_of_head(ws: &Workspace, sha: &str) -> Result<bool> {
     let out = std::process::Command::new("git")
         .arg("-C")
         .arg(&ws.root)
@@ -422,11 +422,17 @@ fn resolve_worktree_candidate(ws: &Workspace, base_commit: &str) -> Result<Candi
 }
 
 fn verify_base(ws: &Workspace, base_commit: &str) -> Result<String> {
+    resolve_rev(ws, "base commit", base_commit)
+}
+
+/// The full SHA of the commit `rev` names; `label` says in the error which
+/// input it came from.
+pub(crate) fn resolve_rev(ws: &Workspace, label: &str, rev: &str) -> Result<String> {
     Ok(String::from_utf8_lossy(&git_bytes(
         &ws.root,
-        &["rev-parse", "--verify", &format!("{base_commit}^{{commit}}")],
+        &["rev-parse", "--verify", &format!("{rev}^{{commit}}")],
     )
-    .map_err(|e| anyhow::anyhow!("cannot resolve base commit '{base_commit}': {e}"))?)
+    .map_err(|e| anyhow::anyhow!("cannot resolve {label} '{rev}': {e}"))?)
     .trim()
     .to_string())
 }
@@ -1415,7 +1421,7 @@ pub fn clear_snapshots(ws: &Workspace, change: &str, ns: StationNs) -> std::io::
 /// This is the contract, not a census of call sites — anything needing a
 /// different one (a tolerated non-zero exit, or core's HEAD and dirty-listing
 /// helpers) necessarily invokes git for itself.
-fn git_bytes(root: &std::path::Path, args: &[&str]) -> Result<Vec<u8>> {
+pub(crate) fn git_bytes(root: &std::path::Path, args: &[&str]) -> Result<Vec<u8>> {
     let out = std::process::Command::new("git")
         .arg("-C")
         .arg(root)

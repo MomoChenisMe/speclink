@@ -2,7 +2,7 @@
 
 ## Purpose
 
-/speclink-worktree-merge 技能的內容：技能檔的生成，以及收尾流程的指示——確認主樹乾淨、把 worktree 分支合併回主分支，成功後移除 worktree 並刪掉分支。本 capability 保證合併是使用者顯式觸發的一步，衝突時停下來交回給人判斷而不自行裁決。
+/speclink-worktree-merge 技能的內容：技能檔的生成，以及收尾流程的指示——確認主樹乾淨、在 worktree 內讓分支追上主分支並核對品質章、把分支以 fast-forward 併回主分支，成功後移除 worktree 並刪掉分支。本 capability 保證合併是使用者顯式觸發的一步；衝突由代理在 worktree 內解決並逐檔說明，只有兩邊對同一行為要求相反時才交給使用者決定；主分支在核對與測試通過前不變動。
 
 ## Requirements
 

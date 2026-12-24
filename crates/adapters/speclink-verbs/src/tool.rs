@@ -272,7 +272,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     /// The leaf verbs that need a checkout: the CLI runs them, a host cannot.
-    const NEEDS_CHECKOUT: &[&str] = &["drift", "review prepare", "review scope", "verify scope"];
+    const NEEDS_CHECKOUT: &[&str] = &["drift", "review prepare", "review scope", "review carry", "verify scope"];
 
     /// Every leaf verb of the clap tree, as its words (`discuss add-round`).
     fn leaves() -> BTreeSet<String> {
@@ -631,6 +631,7 @@ mod tests {
             ("drift", &["drift", "demo"][..]),
             ("review prepare", &["review", "prepare", "demo"][..]),
             ("review scope", &["review", "scope", "demo"][..]),
+            ("review carry", &["review", "carry", "demo", "--base", "M", "--stamped", "S"][..]),
             ("verify scope", &["verify", "scope", "demo"][..]),
         ] {
             assert_eq!(local_only_of(argv), Some(verb), "{argv:?}");

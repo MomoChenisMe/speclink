@@ -41,7 +41,7 @@
 
 兩份差異以零行上下文產生，只取加入與刪除的行（去掉行尾的 CR），忽略行號。兩個序列完全相同，就是「這個變更的修改原封不動，只是周圍被主分支改過」。任何不同都視為需要複查，寧可多查也不放過。
 
-git 參數固定為 `diff --unified=0 --no-renames --no-ext-diff --no-textconv --no-color --diff-algorithm=myers`，不受使用者的 git 設定影響；路徑以 `--literal-pathspecs` 傳入。二進位檔沒有可比的行，指紋不同就需要複查。
+git 參數固定為 `diff --unified=0 --no-renames --no-ext-diff --no-textconv --no-color --diff-algorithm=myers --indent-heuristic`，不受使用者的 git 設定影響；路徑以 `--literal-pathspecs` 傳入。二進位檔沒有可比的行，指紋不同就需要複查。檔已不在工作目錄時也一樣：沒有內容可以記下新的指紋。
 
 替代方案：`git patch-id`——會把上下文算進去，主分支只改鄰近的行就不相等，不採用。替代方案：章改記「行」而不是「檔」——會改變所有既有章的意義與封存守門，範圍太大，不採用。
 

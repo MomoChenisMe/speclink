@@ -78,7 +78,8 @@
 
 | 缺口 | 影響誰 | 目前的替代做法 |
 | --- | --- | --- |
-| 沒有本機規格檔的內嵌宿主不能用需要 checkout 的動詞：`drift`、`review prepare`、`review scope`、`verify scope`，以及帶 `--skill` 的 `instructions`。技能裡「讀使用者給的檔案路徑」這種輸入，也只在 Agent 有檔案系統時可用。 | 經 `host.dispatch` 執行動詞的宿主與它的 Agent 工具。這幾個動詞會被拒絕，錯誤碼是 `invalid_argv`。 | 由工程師在連到這個遠端專案的 checkout 用 CLI 執行這幾個動詞。Agent 沒有檔案系統時，請使用者把文件內容直接貼進對話。 |
+| 沒有本機規格檔的內嵌宿主不能用需要 checkout 的動詞：`drift`、`review prepare`、`review scope`、`verify scope`、`review carry`，以及帶 `--skill` 的 `instructions`。技能裡「讀使用者給的檔案路徑」這種輸入，也只在 Agent 有檔案系統時可用。 | 經 `host.dispatch` 執行動詞的宿主與它的 Agent 工具。這幾個動詞會被拒絕，錯誤碼是 `invalid_argv`。 | 由工程師在連到這個遠端專案的 checkout 用 CLI 執行這幾個動詞。`review carry` 例外：遠端專案不沿用章，見下一列。Agent 沒有檔案系統時，請使用者把文件內容直接貼進對話。 |
+| 遠端專案不沿用章：把變更的分支併回主分支之後，章記錄的檔案指紋不會更新。`review carry` 只在本機專案可用。 | 封存前自行拿指紋比對工作目錄的宿主：主分支改到同一個檔時，會看到章的內容和目前的不同。Server 的封存不比對檔案內容，不受影響。 | 這種宿主看到不同時，請使用者重跑品質關卡再蓋章，或在自己的檢查裡接受合併造成的差異。 |
 | `task done` 不替宿主收集改了哪些檔；蓋章與開工標記也不替宿主讀 commit 與分支。宿主套件不讀 git。 | 經 `host.dispatch` 勾任務、蓋章或標記開工的宿主。任務照常勾選，但 evidence 不記檔案、repo 與 commit。 | 需要 evidence 時，由工程師在 checkout 用 CLI 執行 `speclink task done`，CLI 會收集。蓋章的 commit 由宿主放進 `--stdin` 的 JSON（`headCommit`）。落地的 commit 與分支用 `speclink change landed <名稱> --commit <sha> --branch <分支>` 回報。 |
 | 用 Node 內嵌的宿主沒有現成的推送事件。 | 連到這種宿主的 Speclink Desktop 與其他用戶端：畫面靠定時詢問更新，不是即時。 | 不用設定，用戶端會自己輪詢。要即時更新的宿主自己提供 SSE 串流，並用 `createHost` 的 `pushTransports` 宣告網址。Speclink Desktop 連握手宣告的第一個 SSE 網址（要和宿主同一個 origin）。 |
 | 串流正常時 Speclink Desktop 不另外輪詢。宿主自己提供的串流沒有在使用者失去權限時關閉的話，Speclink Desktop 不會顯示「沒有存取權限」。 | 自己提供串流的宿主，以及連到它的 Speclink Desktop 使用者：畫面停在舊內容，要等使用者送出請求或串流中斷才知道原因。 | 宿主在使用者被停用或被移出專案時結束他的串流，見 [Node SDK](sdk-node.zh-TW.md#http-entry) 的「推送事件」。只用輪詢的宿主不受影響，最長 30 秒內顯示。示範用 server 每個心跳間隔確認一次。 |

@@ -1111,8 +1111,8 @@ fn commit_skill_reports_the_landing_after_the_commit() {
 }
 
 /// worktree-merge-skill「合併後回報落地」: the report follows a successful merge and
-/// names the change's branch; the conflict stop has no report; a refusal never reverts
-/// the merge and the wrap-up goes on.
+/// names the change's branch; no step before the merge has a report; a refusal never
+/// reverts the merge and the wrap-up goes on.
 #[test]
 fn worktree_merge_skill_reports_the_landing_after_a_successful_merge() {
     for location in SpecLocation::BOTH {
@@ -1131,8 +1131,8 @@ fn worktree_merge_skill_reports_the_landing_after_a_successful_merge() {
             );
             let (report, prepare) = (step.find("speclink change landed").unwrap(), step.find("speclink review prepare").unwrap());
             assert!(report < prepare, "{}: the report comes first in the step", rendering.label());
-            let conflict = section(&rendering, "**Conflict — stop immediately**", "**Report the landing, carry");
-            assert_lacks(&rendering, conflict, &["change landed"]);
+            let before = section(&rendering, "**Identify the worktree**", "**Report the landing, carry");
+            assert_lacks(&rendering, before, &["speclink change landed"]);
             assert_has(&rendering, &rendering.content, &["**Landing reported:** ✓"]);
         }
     }
@@ -1142,6 +1142,215 @@ fn worktree_merge_skill_reports_the_landing_after_a_successful_merge() {
     }
     for rendering in rendered("worktree-merge", SpecLocation::Elsewhere) {
         assert_lacks(&rendering, &rendering.content, &data_file_note);
+    }
+}
+
+/// worktree-merge-skill「合併衝突由代理在 worktree 內解決」, on both sides: the agent
+/// resolves a conflict in the worktree by fixed rules, asks only when the two sides
+/// contradict each other, and leaves the main checkout alone until the tests pass. The
+/// skill edits files, so its frontmatter does not forbid it.
+#[test]
+fn worktree_merge_skill_resolves_conflicts_inside_the_worktree() {
+    let skill = skills::registry().into_iter().find(|s| s.name == "worktree-merge").expect("registered");
+    assert!(!skill.disallow_edit, "resolving a conflict edits files");
+    for location in SpecLocation::BOTH {
+        for rendering in rendered_with_codex("worktree-merge", location) {
+            let step = section(&rendering, "**Rebase inside the worktree**", "**Check the stamps before the merge**");
+            let rules = [
+                "Learn what each side wants",
+                "`speclink artifact cat proposal --change \"<change-name>\"`",
+                "Both edits can stand → keep both in full",
+                "A file that a command generates",
+                "do not join it by hand",
+                "a name that one side renamed or removed while the other side still uses it",
+                "a function whose parameters changed",
+                "a definition that is there twice",
+                "a version number that both sides raised",
+                "git -C <worktree-path> -c core.editor=true rebase --continue",
+                "Build the project and run the affected tests",
+                "**Verification gate**",
+                "file by file, what each side wanted and how you resolved it",
+            ];
+            assert_eq!(out_of_order(step, &rules), None, "{rendering}: the rules, in order\n{step}");
+            assert_has(
+                &rendering,
+                step,
+                &[
+                    "opposite things of the same behavior",
+                    "show what each side asks for and the way you recommend",
+                    "git -C <worktree-path> rebase --abort",
+                    "You cannot get the build or a test green → stop",
+                    "the failing command, the files and the stamped commit",
+                    "Do not resolve a conflict in the main checkout",
+                ],
+            );
+        }
+    }
+}
+
+/// worktree-merge-skill「合併前核對章」: with the spec folder in the checkout, the tests
+/// run when both sides changed a file, the recheck takes the conflicted and the repaired
+/// files, `review carry` decides, and every answer it can give has its way on.
+#[test]
+fn worktree_merge_skill_checks_the_stamps_before_the_merge() {
+    for rendering in rendered_with_codex("worktree-merge", SpecLocation::InCheckout) {
+        let step = section(&rendering, "**Check the stamps before the merge**", "**Fast-forward the main branch**");
+        assert_has(
+            &rendering,
+            step,
+            &[
+                "No station has a stamp → skip this step",
+                "The rebase had no conflict, and a file is on both lists of step 3",
+                "every file that had a conflict and every file you changed to get the tests green",
+                "Both stations have a stamp →",
+                "Only one station has a stamp →",
+                "as a **merge recheck**",
+                "This call is a step of this skill, not a hand-off",
+                "speclink review carry \"<change-name>\" --base \"<pre-merge-HEAD>\" --stamped \"<stamped-commit>\" --json",
+                "**`needsRecheck`**",
+                "**`carried`**",
+                "**`unchanged`**",
+                "commit the change of the stamps",
+                "It names a file that is not committed",
+                "take the stamps as no longer valid and go on with the merge",
+                "list every must-fix finding that is left",
+                "`speclink review discard \"<change-name>\"`",
+                "The stamps stay as they were",
+            ],
+        );
+        let lists = section(&rendering, "**Record both starting points**", "**Rebase inside the worktree**");
+        assert_has(&rendering, lists, &["git -C <worktree-path> diff --name-only --no-renames"]);
+        let hand_off = section(&rendering, "**Confirm and hand off**", "**Output On Success**");
+        assert_has(&rendering, hand_off, &["章仍然有效", "章沒有沿用"]);
+    }
+    for rendering in rendered_with_codex("worktree-merge", SpecLocation::Elsewhere) {
+        assert_lacks(&rendering, &rendering.content, &["review carry", "merge recheck", "Merge recheck"]);
+        let step = section(&rendering, "**Check the stamps before the merge**", "**Fast-forward the main branch**");
+        assert_has(&rendering, step, &["The archive runs on the Server and compares no file content"]);
+        let hand_off = section(&rendering, "**Confirm and hand off**", "**Output On Success**");
+        assert_has(&rendering, hand_off, &["有衝突的檔"]);
+    }
+}
+
+/// worktree-merge-skill「合併中途停下後的接續」: the stamped commit is kept in a local ref
+/// that a rerun picks up and never overwrites; a rerun rechecks every file both sides
+/// changed, discards an interrupted recheck's ticket, and moves the ref once when the
+/// stamps are newer than it. The ref goes with the worktree.
+#[test]
+fn worktree_merge_skill_picks_up_a_merge_that_stopped_halfway() {
+    let ref_name = "refs/speclink/pre-merge/<change-name>";
+    for location in SpecLocation::BOTH {
+        for rendering in rendered_with_codex("worktree-merge", location) {
+            let step = section(&rendering, "**Record both starting points**", "**Rebase inside the worktree**");
+            assert_has(
+                &rendering,
+                step,
+                &[
+                    ref_name,
+                    "The ref is not there",
+                    "The ref is there already",
+                    "do not overwrite it",
+                    "never push it",
+                ],
+            );
+            let cleanup = section(&rendering, "**Report the landing, carry", "**Confirm and hand off**");
+            let order = ["worktree remove \"<worktree-path>\"", "update-ref -d \"refs/speclink/pre-merge/<change-name>\""];
+            assert_eq!(out_of_order(cleanup, &order), None, "{rendering}: the ref goes after the worktree");
+        }
+    }
+    for rendering in rendered_with_codex("worktree-merge", SpecLocation::InCheckout) {
+        let step = section(&rendering, "**Record both starting points**", "**Rebase inside the worktree**");
+        assert_has(
+            &rendering,
+            step,
+            &[
+                "the recheck list starts with every file on both lists",
+                "The ref was there → an interrupted recheck left the ticket",
+                "The ref was not there → stop",
+            ],
+        );
+        let check = section(&rendering, "**Check the stamps before the merge**", "**Fast-forward the main branch**");
+        assert_has(&rendering, check, &["The ref was there when this run started", "and run the command once more"]);
+        let preflight = section(&rendering, "**Preflight", "**Record both starting points**");
+        assert_has(&rendering, preflight, &["the two tickets"]);
+    }
+}
+
+/// review-skill「審查的合併複查呼叫」and verify-skill「驗證的合併複查呼叫」: the two
+/// stations share one section — only the listed files, no question and no stamp on a
+/// clean round, no reservations — and an ordinary call does not continue a ticket that a
+/// merge recheck left. It is about stamps that compare file content, so it is rendered
+/// only where the spec folder is in the checkout.
+#[test]
+fn both_stations_take_a_merge_recheck_call_and_guard_its_ticket() {
+    for skill in ["review", "verify"] {
+        for rendering in rendered_with_codex(skill, SpecLocation::InCheckout) {
+            let part = section(&rendering, "**Merge recheck**", "**Verification gate**");
+            assert_has(
+                &rendering,
+                part,
+                &[
+                    "this station has a stamp and no ticket",
+                    "`**Scope**:` line hold the listed files only",
+                    "take the **stop without stamping** exit",
+                    "ask nothing",
+                    "leave out the option to accept as-is and stamp",
+                    "no finding gets the `(accepted)` token",
+                    "the listed files and the files that the fixes touched",
+                    "refs/speclink/pre-merge/<name>",
+                    "worktree-merge",
+                    "record no round and do not stamp",
+                ],
+            );
+            assert_eq!(rendering.content.matches("**Merge recheck** section above the steps").count(), 1, "{rendering}");
+        }
+        for rendering in rendered_with_codex(skill, SpecLocation::Elsewhere) {
+            assert_lacks(&rendering, &rendering.content, &["erge recheck", "refs/speclink"]);
+        }
+    }
+}
+
+/// quality-skill「合併複查的編排」: the reset of the starting point comes first and the
+/// main-branch comparison is skipped; a clean round goes back to the merge with both
+/// tickets kept; a must-fix finding pauses without any closing option.
+#[test]
+fn quality_skill_runs_a_merge_recheck_for_worktree_merge() {
+    for rendering in rendered_with_codex("quality", SpecLocation::InCheckout) {
+        let part = section(&rendering, "**Merge recheck**", "**Resuming after an interrupted session**");
+        let order = [
+            "both stations have a stamp and neither has a ticket",
+            "`speclink review prepare \"<change-name>\" --base \"<pre-merge-HEAD>\"`",
+            "send no sub-agent",
+            "Skip step 1's main-branch comparison",
+            "the review ticket before the verify ticket",
+            "do not pause and do not stamp",
+            "Both tickets stay",
+            "no closing option",
+        ];
+        assert_eq!(out_of_order(part, &order), None, "{rendering}: the recheck, in order\n{part}");
+        let guardrails = section(&rendering, "**Guardrails**", "## Next steps");
+        assert_has(&rendering, guardrails, &["A merge recheck"]);
+    }
+    for rendering in rendered_with_codex("quality", SpecLocation::Elsewhere) {
+        assert_lacks(&rendering, &rendering.content, &["erge recheck", "review carry"]);
+    }
+}
+
+/// quality-skill「蓋章前的預防提醒」「worktree 內不停下」: on the change's own branch of a
+/// linked worktree the shared files are listed and the run goes on; every other branch
+/// still pauses.
+#[test]
+fn quality_skill_does_not_pause_for_shared_files_in_the_changes_worktree() {
+    for location in SpecLocation::BOTH {
+        for rendering in rendered_with_codex("quality", location) {
+            let check = section(&rendering, "**Compare with the main branch first", "steps 1–4 (choose the change");
+            let order = [
+                "They share files, on the `speclink/<change-name>` branch of a linked worktree",
+                "continue without a question",
+                "They share files, on any other branch → pause before any station runs",
+            ];
+            assert_eq!(out_of_order(check, &order), None, "{rendering}: {check}");
+        }
     }
 }
 

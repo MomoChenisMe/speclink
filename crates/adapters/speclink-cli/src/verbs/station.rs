@@ -9,7 +9,7 @@ use speclink_core as core;
 
 use crate::color;
 use crate::common::{emit, open_project, print_json, read_stdin_content, render_options};
-use crate::dual;
+use crate::{dual, fs_only};
 use crate::remote_base::RemoteCtx;
 use core::store::Store;
 use speclink_verbs::families::station::{ReviewArgs, ReviewCommands, VerifyArgs, VerifyCommands};
@@ -74,6 +74,10 @@ pub(crate) fn cmd_review(a: ReviewArgs) -> Result<()> {
             StationVerb::Stamp { change, accept, agent }
         }
         ReviewCommands::Discard { change } => StationVerb::Discard { change },
+        // carry：兩站共用的一次沿用（verify 無此子指令）；只在本機專案執行。
+        ReviewCommands::Carry { change, base, stamped, json } => {
+            return fs_only(CARRY_REMOTE_REFUSAL, || review_carry(&change, &base, &stamped, json));
+        }
     };
     station_dual(&REVIEW_CLI, verb)
 }
@@ -115,6 +119,34 @@ fn review_prepare_fs(req: PrepareReq) -> Result<()> {
         .map_err(|e| anyhow::anyhow!(e))?;
     let ticket_open = |st: &core::station::Station| Ok(store.artifact_exists(&req.change, st.doc));
     run_review_prepare(&ws, &req, meta.started_at.is_some(), ticket_open)
+}
+const CARRY_REMOTE_REFUSAL: &str =
+    "review carry is not available in remote mode — the archive of a remote project does not \
+     compare file content, so a merge leaves its stamps valid and there is nothing to carry over";
+/// `review carry`：合併（rebase）後沿用兩站的章。守門與寫入在引擎，讀 git 與工作目錄的
+/// 核對在 host，這裡只把兩邊接起來。
+fn review_carry(change: &str, base: &str, stamped: &str, json: bool) -> Result<()> {
+    use core::station::CarryState;
+    let (ws, store) = open_project()?;
+    let gate = core::station::carry_gate(&store, change)?;
+    let checked = speclink_host::stamp_carry::assess(&ws, base, stamped, &gate.stations)?;
+    let state = core::station::carry(&store, &gate, &checked.files, &checked.head)?;
+    let stations: Vec<_> =
+        gate.stations.iter().zip(&checked.files).map(|(s, files)| (s.station, files.as_slice())).collect();
+    let rendered = render::carry(change, state, &stations, render_options(json));
+    if state == CarryState::NeedsRecheck {
+        // The files to recheck are the failure's own message.
+        print!("{}", rendered.stdout);
+        bail!("{}", rendered.stderr.trim_end());
+    }
+    emit(rendered);
+    // A consumed ticket ends its station's loop, the same as a stamp does.
+    for cli in [&REVIEW_CLI, &VERIFY_CLI] {
+        if gate.stations.iter().any(|s| s.station.noun == cli.station.noun && s.ticket.is_some()) {
+            clear_snapshots_warning(&ws, cli.station, cli.ns, change);
+        }
+    }
+    Ok(())
 }
 fn station_fs(cli: &StationCli, verb: StationVerb) -> Result<()> {
     let (ws, store) = open_project()?;

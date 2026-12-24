@@ -170,15 +170,30 @@ fn a_list_item_carries_no_missing_files() {
 }
 
 #[test]
-fn a_stamp_without_the_records_sends_none_of_the_three() {
+fn a_stamp_without_the_records_sends_none_of_them() {
     // Scenario「沒有記錄的章不送新欄位」：這些記錄之前蓋的章，時間只有日期。
     let door = door();
     let old = "reviewed_at: 2026-11-02\nreviewed_tasks_total: 1\nreviewed_scope:\n  - path: src/a.rs\n    hash: aa\n";
     seed(&door, &[("changes/demo/.meta.yaml", &meta_with(&[old]))]);
     for review in [get(&door, "changes/demo")["review"].clone(), listed(&door, "demo")["review"].clone()] {
         assert_eq!(review["state"], "stamped", "{review}");
-        for key in ["outstanding", "stampedAtTime", "missing"] {
+        for key in ["outstanding", "stampedAtTime", "missing", "carriedAt"] {
             assert!(!keys(&review).contains(&key), "{key}: {review}");
+        }
+    }
+}
+
+#[test]
+fn a_carried_stamp_goes_out_with_its_time_in_the_list_and_the_single_change() {
+    // client-protocol「線上關卡欄位帶沿用時間」，兩個關卡。
+    for (station, key) in [("review", "reviewed"), ("verify", "verified")] {
+        let stamp = REVIEW_STAMP.replace("reviewed_", &format!("{key}_"));
+        let carried = format!("{key}_carried_at: 2026-12-24T10:00:00+08:00\n");
+        let door = door();
+        seed(&door, &[("changes/demo/.meta.yaml", &meta_with(&[&stamp, &carried]))]);
+        for sent in [get(&door, "changes/demo")[station].clone(), listed(&door, "demo")[station].clone()] {
+            assert_eq!(sent["carriedAt"], "2026-12-24T10:00:00+08:00", "{sent}");
+            assert_eq!(sent["stampedAt"], "2026-11-02", "{sent}");
         }
     }
 }

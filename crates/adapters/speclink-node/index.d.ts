@@ -54,9 +54,10 @@ export interface Engine {
    * (shell argv without the program name, e.g. `['list', '--json']`).
    *
    * Every verb that has an engine command runs. The verbs that need a
-   * checkout (`drift`, `review prepare`, `review scope`, `verify scope`,
-   * `instructions --skill`) reject with `invalid_argv`. `claim` rejects as it
-   * does in the CLI on a local project: it needs a remote store.
+   * checkout (`drift`, `review prepare`, `review carry`, `review scope`,
+   * `verify scope`, `instructions --skill`) reject with `invalid_argv`.
+   * `claim` rejects as it does in the CLI on a local project: it needs a
+   * remote store.
    *
    * Resolves to the same structured object the CLI prints with `--json`
    * (camelCase); verbs without a `--json` form resolve to `{ output: string }`,
