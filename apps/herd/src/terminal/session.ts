@@ -4,6 +4,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 
+import { shareGlyphs } from "./glyphs";
 import { fixIme } from "./ime";
 import { commandHeld, takeKeys } from "./keys";
 import { currentScheme, onSchemeChange, PALETTE } from "./palette";
@@ -52,10 +53,11 @@ function loadFont(): Promise<unknown> {
 
 /**
  * 用顯示卡繪製；拿不到或中途失去時，xterm.js 會改用一般繪製，內容不變。
- * 回傳調整字距的函式，螢幕的縮放倍率改變後要再呼叫一次。
+ * `space` 調整字距，螢幕的縮放倍率改變後要再呼叫一次；`stop` 在關掉終端機之前呼叫。
  */
-function drawWithGpu(term: Terminal, onCellChange: () => void): () => void {
+function drawWithGpu(term: Terminal, onCellChange: () => void): { space: () => void; stop: () => void } {
   let drawing = false;
+  let stop = () => {};
   const space = () => {
     // 它把字寬捨去成整數像素，字會擠在一起；捨去超過一半時補回一個像素。
     const pen = drawing ? document.createElement("canvas").getContext("2d") : null;
@@ -67,6 +69,7 @@ function drawWithGpu(term: Terminal, onCellChange: () => void): () => void {
   try {
     const gpu = new WebglAddon();
     gpu.onContextLoss(() => {
+      stop();
       gpu.dispose();
       drawing = false;
       term.options.letterSpacing = 0;
@@ -75,10 +78,11 @@ function drawWithGpu(term: Terminal, onCellChange: () => void): () => void {
     term.loadAddon(gpu);
     drawing = true;
     space();
+    stop = shareGlyphs(term, gpu);
   } catch {
     // 沒有 WebGL2。
   }
-  return space;
+  return { space, stop: () => stop() };
 }
 
 /** 視窗移到縮放倍率不同的螢幕時呼叫 `listener`。回傳停止的函式。 */
@@ -129,7 +133,7 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
     const mouse = pixelMouse(term);
     const stopIme = fixIme(term, host);
     const pictures = showPictures(term);
-    const space = drawWithGpu(term, () => onCellChange());
+    const gpu = drawWithGpu(term, () => onCellChange());
 
     let stream: Stream;
     let phase: Phase = { kind: "live" };
@@ -271,7 +275,7 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
       // xterm.js 也在聽同一個變化，等它量好新的字寬。
       requestAnimationFrame(() => {
         if (gone) return;
-        space();
+        gpu.space();
         onCellChange();
       });
     });
@@ -316,6 +320,7 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
         stopIme();
         pictures.dispose();
         stream.close();
+        gpu.stop();
         term.dispose();
       },
     };

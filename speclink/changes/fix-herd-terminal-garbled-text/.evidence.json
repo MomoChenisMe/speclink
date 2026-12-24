@@ -1,0 +1,80 @@
+{
+  "version": 2,
+  "change": "fix-herd-terminal-garbled-text",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 換貼圖的失敗測試：在 apps/herd/src/__tests__/terminalGlyphs.test.ts 用假的終端機與假的 WebGL 外掛（只有設定、同步輸出狀態與兩個貼圖事件），照設計 D1、D2、D3 寫測試：7 頁不換、第 8 頁時全部的終端機在下一個工作一起換；同一頁由好幾個終端機回報只算一次；再滿 8 頁時換回原本的寫法；之後才加入的終端機用目前的寫法；收到合併的事件立刻換；同步輸出途中不換、結束後才換、一直不結束時約 0.3 秒後照樣換；等待期間不重複排；離開的終端機不再被更改；最後一個離開後重新計數。驗證：`npm test -w apps/herd` 的新測試失敗，原因是模組不存在",
+      "files": [
+        "apps/herd/src/__tests__/terminalGlyphs.test.ts"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 換貼圖的模組：照設計 D1、D2、D3 完成 apps/herd/src/terminal/glyphs.ts，一個函式讓終端機加入共用並回傳離開的函式；檔案開頭照設計 D4 寫明原因、上游的四個修正，以及升級到包含它們的正式版時要刪掉這個檔並重跑 D5 的比對。驗證：`npm test -w apps/herd` 的 terminalGlyphs 測試全部通過",
+      "files": [
+        "apps/herd/src/terminal/glyphs.ts"
+      ]
+    },
+    {
+      "task_id": "3",
+      "task_desc": "2.1 接法的失敗測試：在 apps/herd/src/__tests__/terminalGpu.test.tsx 以真正的 xterm.js 與假的 WebGL 外掛打開 app 的兩個終端機，為需求「維持文字正確時不影響使用者」寫測試：貼圖到 8 頁時兩個都換，包含沒顯示的那一個；換的前後捲動位置、選取的文字與鍵盤焦點不變，後端沒有收到輸入、回覆或大小改變；關掉其中一個之後再滿 8 頁，另一個照常換、沒有錯誤；其中一個失去顯示卡繪製後不再被更改，另一個照常換。驗證：`npm test -w apps/herd` 的新測試失敗，既有測試仍通過",
+      "files": [
+        "apps/herd/src/__tests__/terminalGpu.test.tsx"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "2.2 接上終端機：照設計的 Implementation Contract 修改 apps/herd/src/terminal/session.ts，載入 WebGL 外掛後加入共用，失去顯示卡繪製與關掉終端機時先離開；沒有 WebGL2 時維持現在的一般繪製。驗證：`npm test -w apps/herd` 全部通過，輸出不含 `not wrapped in act`；`npm run build -w apps/herd` 通過",
+      "files": [
+        "apps/herd/src/terminal/session.ts"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAJRK24WD8NAXDFMDE42DQYZ",
+      "taskDesc": "1.1 換貼圖的失敗測試：在 apps/herd/src/__tests__/terminalGlyphs.test.ts 用假的終端機與假的 WebGL 外掛（只有設定、同步輸出狀態與兩個貼圖事件），照設計 D1、D2、D3 寫測試：7 頁不換、第 8 頁時全部的終端機在下一個工作一起換；同一頁由好幾個終端機回報只算一次；再滿 8 頁時換回原本的寫法；之後才加入的終端機用目前的寫法；收到合併的事件立刻換；同步輸出途中不換、結束後才換、一直不結束時約 0.3 秒後照樣換；等待期間不重複排；離開的終端機不再被更改；最後一個離開後重新計數。驗證：`npm test -w apps/herd` 的新測試失敗，原因是模組不存在",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8fc45eb2a3c7916c2a4923bfc727e21981948441",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/terminalGlyphs.test.ts"
+      ],
+      "recordedAt": "2026-12-24T05:17:08Z"
+    },
+    {
+      "taskId": "tsk_01MAJRK24WB59BYREVP415VSK5",
+      "taskDesc": "1.2 換貼圖的模組：照設計 D1、D2、D3 完成 apps/herd/src/terminal/glyphs.ts，一個函式讓終端機加入共用並回傳離開的函式；檔案開頭照設計 D4 寫明原因、上游的四個修正，以及升級到包含它們的正式版時要刪掉這個檔並重跑 D5 的比對。驗證：`npm test -w apps/herd` 的 terminalGlyphs 測試全部通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8fc45eb2a3c7916c2a4923bfc727e21981948441",
+      "touchedFiles": [
+        "apps/herd/src/terminal/glyphs.ts"
+      ],
+      "recordedAt": "2026-12-24T05:17:22Z"
+    },
+    {
+      "taskId": "tsk_01MAJRK24WX32ZSR978FM81C65",
+      "taskDesc": "2.1 接法的失敗測試：在 apps/herd/src/__tests__/terminalGpu.test.tsx 以真正的 xterm.js 與假的 WebGL 外掛打開 app 的兩個終端機，為需求「維持文字正確時不影響使用者」寫測試：貼圖到 8 頁時兩個都換，包含沒顯示的那一個；換的前後捲動位置、選取的文字與鍵盤焦點不變，後端沒有收到輸入、回覆或大小改變；關掉其中一個之後再滿 8 頁，另一個照常換、沒有錯誤；其中一個失去顯示卡繪製後不再被更改，另一個照常換。驗證：`npm test -w apps/herd` 的新測試失敗，既有測試仍通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8fc45eb2a3c7916c2a4923bfc727e21981948441",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/terminalGpu.test.tsx"
+      ],
+      "recordedAt": "2026-12-24T05:18:45Z"
+    },
+    {
+      "taskId": "tsk_01MAJRK24WFQ4H3TR4SF673HA6",
+      "taskDesc": "2.2 接上終端機：照設計的 Implementation Contract 修改 apps/herd/src/terminal/session.ts，載入 WebGL 外掛後加入共用，失去顯示卡繪製與關掉終端機時先離開；沒有 WebGL2 時維持現在的一般繪製。驗證：`npm test -w apps/herd` 全部通過，輸出不含 `not wrapped in act`；`npm run build -w apps/herd` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8fc45eb2a3c7916c2a4923bfc727e21981948441",
+      "touchedFiles": [
+        "apps/herd/src/terminal/session.ts"
+      ],
+      "recordedAt": "2026-12-24T05:20:59Z"
+    }
+  ]
+}
