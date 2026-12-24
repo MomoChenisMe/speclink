@@ -18,14 +18,14 @@ use crate::{link, Data, Herd};
 /// 名稱的後半和 agent 身上 `flockbell.source` 的標籤相同。
 const DOCUMENT: &str = "flockbell-speclink-herd";
 const COLOR: &str = "#4ab9b2";
-/// 寫進去之後多久失效。app 當掉時，舊的進度與按鈕不會一直留著。
-const LASTS: Duration = Duration::from_secs(60);
+/// 寫進去之後多久失效。app 當掉時，舊的進度與按鈕要在一分鐘內消失，而 flockbell 每 7 秒才看一次有沒有過期。
+const LASTS: Duration = Duration::from_secs(50);
 /// 讀寫一次最多等多久。app 結束前也要等它。
 const WAIT: Duration = Duration::from_secs(2);
 
 /// 卡片上的那一顆下一步，與算出它時變更的樣子。
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-pub struct Step {
+pub struct OfferedStep {
     pub address: String,
     pub change: String,
     pub stage: String,
@@ -42,8 +42,17 @@ pub struct Step {
 pub(crate) struct Document {
     /// 最後一次寫進去的每一筆，不含失效的時間；沒有寫過、清掉了或沒寫成功時是空的。
     items: Vec<Value>,
+    /// 寫進去的那一份什麼時候失效；沒有寫過或清掉了時是 `None`。
+    until: Option<Instant>,
     /// app 要結束了，不再寫。
     closed: bool,
+}
+
+impl Document {
+    /// flockbell 現在還看得到寫過的內容。
+    fn is_shown(&self) -> bool {
+        self.until.is_some_and(|until| Instant::now() < until)
+    }
 }
 
 /// 標記了變更的 agent。
@@ -65,7 +74,7 @@ fn marked(data: &Data) -> Vec<Marked> {
 }
 
 /// 一個 agent 的那一筆。`change` 是看板資料裡的變更，已經封存或刪除時是 `None`。
-fn item(Marked { address, change: name, .. }: &Marked, change: Option<&Value>, steps: &[Step]) -> Value {
+fn item(Marked { address, change: name, .. }: &Marked, change: Option<&Value>, steps: &[OfferedStep]) -> Value {
     let mut item = json!({ "id": address, "terminal": address, "title": name });
     let Some(change) = change else { return item };
     let count = |key: &str| change[key].as_u64().unwrap_or_default();
@@ -74,11 +83,11 @@ fn item(Marked { address, change: name, .. }: &Marked, change: Option<&Value>, s
         item["progress"] = json!(completed * 100 / total);
     }
     // 算出那一步之後又做完了任務，或換了階段：它可能已經不對，等前端給新的。
-    let fits = |step: &&Step| {
+    let fits = |step: &&OfferedStep| {
         let same = (step.completed, step.total) == (completed, total) && change["stage"] == *step.stage;
         same && step.address == *address && step.change == *name
     };
-    if let Some(Step { label, text, .. }) = steps.iter().find(fits) {
+    if let Some(OfferedStep { label, text, .. }) = steps.iter().find(fits) {
         item["actions"] = json!([{ "label": label, "send": text }]);
     }
     item
@@ -92,7 +101,7 @@ impl Herd {
     }
 
     /// 這個專案每張卡片上的下一步，取代上一次給的。
-    pub fn offer_steps(&self, project: &Path, steps: Vec<Step>) {
+    pub fn offer_steps(&self, project: &Path, steps: Vec<OfferedStep>) {
         self.data().steps.insert(project.to_path_buf(), steps);
         self.recount();
     }
@@ -101,7 +110,7 @@ impl Herd {
     pub fn stop_sharing(&self) {
         let mut document = self.0.document.lock().unwrap();
         document.closed = true;
-        if !document.items.is_empty() {
+        if document.is_shown() {
             let _ = self.write(&Value::Null);
         }
     }
@@ -117,9 +126,10 @@ impl Herd {
         let mut watched: BTreeMap<PathBuf, WatchSlot> = BTreeMap::new();
         let mut last = Vec::new();
         let mut shared = Instant::now();
+        let mut wait = every;
         loop {
             let nothing_new = |data: &mut Data| !data.recount && marked(data) == last;
-            let left = every.saturating_sub(shared.elapsed());
+            let left = wait.saturating_sub(shared.elapsed());
             let (mut data, _) = self.0.known.wait_timeout_while(self.data(), left, nothing_new).unwrap();
             data.recount = false;
             let (agents, steps) = (marked(&data), data.steps.clone());
@@ -148,22 +158,23 @@ impl Herd {
             };
             let steps_of = |agent: &Marked| steps.get(&agent.project).map(Vec::as_slice).unwrap_or_default();
             let items = agents.iter().map(|agent| item(agent, find(agent), steps_of(agent))).collect();
-            if self.share(items, shared.elapsed() >= every) {
-                shared = Instant::now();
+            if let Some(again) = self.share(items, shared.elapsed() >= wait) {
+                (shared, wait) = (Instant::now(), again);
             }
             last = agents;
         }
     }
 
-    /// 內容不同了，或該續的時候才寫。回傳有沒有輪到它，不論寫不寫得成。
-    fn share(&self, items: Vec<Value>, due: bool) -> bool {
+    /// 內容不同了，或該續的時候才寫。回傳多久之後要再寫一次；還沒輪到時是 `None`。
+    fn share(&self, items: Vec<Value>, due: bool) -> Option<Duration> {
+        let every = self.0.target.timing.progress;
         // 鎖著寫：app 結束時清掉之後，這裡不會再寫回去。
         let mut document = self.0.document.lock().unwrap();
         if document.closed || (document.items == items && !due) {
-            return due;
+            return due.then_some(every);
         }
-        if document.items.is_empty() && items.is_empty() {
-            return true;
+        if !document.is_shown() && items.is_empty() {
+            return Some(every);
         }
         let until = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default() + LASTS;
         let dated = items.iter().cloned().map(|mut item| {
@@ -175,8 +186,14 @@ impl Herd {
             dated => json!({ "name": "Speclink Herd", "color": COLOR, "items": dated }),
         };
         // 舊版的 hc 沒有共用文件，斷線時也寫不進去：下一次再試，不影響其他功能。
-        document.items = if self.write(&value).is_ok() { items } else { Vec::new() };
-        true
+        if self.write(&value).is_err() {
+            document.items = Vec::new();
+            // 舊的那一份還在時早一點再試，不讓它先失效。
+            return Some(if document.is_shown() { every / 6 } else { every });
+        }
+        document.until = (!items.is_empty()).then(|| Instant::now() + LASTS);
+        document.items = items;
+        Some(every)
     }
 
     /// 換掉整份文件。讀完之後被別的程式搶先寫了，就重讀一次再寫。

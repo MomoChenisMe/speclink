@@ -4,7 +4,7 @@ import { Button, Callout, cn, EmptyState, Toaster, useI18n } from "@speclink/ui"
 import { toast } from "sonner";
 
 import { TERMINAL, useAgents, type AgentActions } from "./agents";
-import type { AppSettings } from "./appSettings";
+import { useStartIn, type AppSettings } from "./appSettings";
 import { AddProjectDialog } from "./components/AddProjectDialog";
 import { ConnectionNotice } from "./components/ConnectionNotice";
 import { CoreUpdateDialog } from "./components/CoreUpdateNotice";
@@ -25,6 +25,7 @@ import { useGuide, type Written } from "./guide";
 import { addProjects, herd, nextWaiting, useHerdState, type HerdState, type Row } from "./herdState";
 import { useLauncher } from "./launcher";
 import { useShortcuts } from "./shortcuts";
+import { UNTIL_CLOSED } from "./showError";
 import { ProjectView } from "./views/ProjectView";
 import { SettingsView } from "./views/SettingsView";
 import { isMarked, useWork } from "./work";
@@ -77,7 +78,8 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const closeSettings = useCallback(() => setInSettings(false), []);
   const agentList = useAgents();
   const launcher = useLauncher(state, agentList);
-  const work = useWork(state, agentList, launcher, settings.startIn);
+  const work = useWork(state, agentList, launcher);
+  const startIn = useStartIn(settings.startIn);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const closeButton = useRef<HTMLButtonElement>(null);
   /** 這次打開已經問過要不要寫入「Herdr 用法」。設定檔壞掉時不知道使用者以前怎麼選，這次就不問。 */
@@ -88,9 +90,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     if (updated.length === 0) return;
     toast(t("updated.title"), {
       id: "guide-updated",
-      duration: Infinity,
-      // 不會自己消失，對話框開著時先藏起來，免得蓋住對話框的按鈕。
-      className: "[body:has([role=alertdialog])_&]:invisible",
+      ...UNTIL_CLOSED,
       description: <GuideUpdated files={updated} onCompare={setComparing} onRestored={() => void refresh()} />,
     });
   }, [updated, refresh, t]);
@@ -197,7 +197,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
           guide={guide}
           agents={agentList}
           coreUpdate={coreUpdate}
-          work={work}
+          startIn={startIn}
           onClose={closeSettings}
         />
       );
@@ -227,6 +227,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
           reading={reading}
           actions={actions}
           work={work}
+          startIn={startIn.value}
           drafts={drafts}
           onDraft={(address, draft) => setDrafts((now) => ({ ...now, [address]: draft }))}
           onOpen={(next) => select(shownProject.path, next)}

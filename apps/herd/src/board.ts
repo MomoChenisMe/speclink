@@ -39,40 +39,59 @@ interface Shown {
   problem: string | null;
 }
 
+/**
+ * 讀一個專案的看板。一次只讀一份：讀的時候又要讀，就讀完再讀一次，舊的回應才不會蓋掉新的。
+ * `isHeld` 成立時先不讀也不換掉畫面，放開之後呼叫 `catchUp`。
+ */
+function boardReader(project: string, show: (next: Partial<Shown>) => void, isHeld = () => false) {
+  let live = true;
+  let reading = false;
+  let stale = false;
+  const read = async () => {
+    stale = true;
+    if (reading) return;
+    reading = true;
+    while (live && stale && !isHeld()) {
+      stale = false;
+      const next = await board.read(project).then(
+        (data): Partial<Shown> => ({ data, problem: null }),
+        (reason): Partial<Shown> => ({ problem: String(reason) }),
+      );
+      if (isHeld()) stale = true;
+      else if (live) show(next);
+    }
+    reading = false;
+  };
+  return { read, catchUp: () => void (stale && read()), stop: () => void (live = false) };
+}
+
+/** 後端以 `event` 說這個專案改變時呼叫 `onChange`。`ready` 是開始聽了：先聽才讀，中間的改變才不會漏掉。 */
+function onChanged(event: string, project: string, onChange: () => void) {
+  let live = true;
+  const ready = listen<string>(event, ({ payload }) => {
+    if (live && payload === project) onChange();
+  });
+  const stop = () => {
+    live = false;
+    void ready.then((unlisten) => unlisten());
+  };
+  return { ready, stop };
+}
+
 /** 專案的看板，檔案改變時自動更新。使用者每次點專案，`visit` 都不同，會重讀一次。 */
 export function useBoard(project: string, visit: number) {
   const [shown, setShown] = useState<Shown>({ data: null, problem: null });
   const dragging = useRef(false);
-  /** 有還沒讀進來的改變。 */
-  const stale = useRef(false);
-  const run = useRef({ read: () => {}, follow: () => {} });
+  const run = useRef({ read: () => {}, catchUp: () => {}, follow: () => {} });
 
   useEffect(() => {
     let live = true;
-    let reading = false;
     let first = true;
-    const read = async () => {
-      stale.current = true;
-      if (reading) return;
-      reading = true;
-      while (live && stale.current && !dragging.current) {
-        stale.current = false;
-        const next = await board.read(project).then(
-          (data): Shown => ({ data, problem: null }),
-          (reason): Partial<Shown> => ({ problem: String(reason) }),
-        );
-        // 讀的時候開始拖曳了：這時換掉卡片會打斷拖曳，放開之後再讀。
-        if (dragging.current) stale.current = true;
-        else if (live) setShown((now) => ({ ...now, ...next }));
-      }
-      reading = false;
-    };
-    const listening = listen<string>("project-changed", ({ payload }) => {
-      if (live && payload === project) void follow();
-    });
-    // 先聽、再監看、最後才讀，中間的改變才不會漏掉。檔案改變之後再監看一次：可能多了或少了 worktree。
+    // 拖曳中換掉卡片會打斷拖曳。
+    const { read, catchUp, stop } = boardReader(project, (next) => setShown((now) => ({ ...now, ...next })), () => dragging.current);
+    // 檔案改變之後再監看一次：可能多了或少了 worktree。
     const follow = async () => {
-      await listening;
+      await changed.ready;
       if (!live) return;
       // 剛打開時不等監看，掛好之後再補讀：監看要排隊，上一個專案很慢時會卡住這一個。
       if (first) void read();
@@ -81,10 +100,12 @@ export function useBoard(project: string, visit: number) {
       await board.watch(project).catch(() => {});
       await read();
     };
-    run.current = { read: () => void read(), follow: () => void follow() };
+    const changed = onChanged("project-changed", project, () => void follow());
+    run.current = { read: () => void read(), catchUp, follow: () => void follow() };
     return () => {
       live = false;
-      void listening.then((stop) => stop());
+      stop();
+      changed.stop();
       void board.watch(null).catch(() => {});
     };
   }, [project]);
@@ -94,34 +115,21 @@ export function useBoard(project: string, visit: number) {
   /** 拖曳中先不更新，放開之後再補。 */
   const hold = useCallback((active: boolean) => {
     dragging.current = active;
-    if (!active && stale.current) run.current.read();
+    if (!active) run.current.catchUp();
   }, []);
   return { ...shown, refresh, hold };
 }
 
-/** 不一定在主區的專案的看板；裡面有 agent 標記了變更時，後端會通知改變。還沒讀到時是 null。 */
+/** 不一定在主區的專案的看板；裡面有 agent 標記了變更時，後端會通知改變。還沒讀到時是 null，讀不到時留著上一次的。 */
 export function useFollowedBoard(project: string): Board | null {
   const [data, setData] = useState<Board | null>(null);
   useEffect(() => {
-    let live = true;
-    let asked = 0;
-    let shown = 0;
-    const read = async () => {
-      if (!live) return;
-      const turn = ++asked;
-      // 讀不到時留著上一次的。
-      const next = await board.read(project).catch(() => null);
-      // 先問的可能比較晚回來，不能蓋掉新的。
-      if (!live || !next || turn < shown) return;
-      shown = turn;
-      setData(next);
-    };
-    const listening = listen<string>("work-changed", ({ payload }) => void (payload === project && read()));
-    // 先聽才讀，中間的改變才不會漏掉。
-    void listening.then(read);
+    const { read, stop } = boardReader(project, ({ data }) => data && setData(data));
+    const changed = onChanged("work-changed", project, () => void read());
+    void changed.ready.then(read);
     return () => {
-      live = false;
-      void listening.then((stop) => stop());
+      stop();
+      changed.stop();
     };
   }, [project]);
   return data;

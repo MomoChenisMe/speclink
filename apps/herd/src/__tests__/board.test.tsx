@@ -548,7 +548,6 @@ describe("卡片上的 agent 選單", () => {
       "中斷",
       "打開資料夾",
       "複製編號",
-      "退回提案中",
     ]);
     await app.expectAccessible({ menuOpen: true });
     await userEvent.click(menu.getByRole("menuitem", { name: "中斷" }));
@@ -613,7 +612,7 @@ describe("從卡片退回提案中", () => {
     await openBoard(board([started("bulk-export", 3)]), [row({ work: applying("bulk-export") })], {
       revert_change: () => Promise.reject(refused),
     });
-    await userEvent.click((await openCardMenu("bulk-export", "t17p")).getByRole("menuitem", { name: "退回提案中" }));
+    await userEvent.click((await openCardMenu("bulk-export", "bulk-export")).getByRole("menuitem", { name: "退回提案中" }));
     await userEvent.click(await screen.findByRole("button", { name: "退回" }));
     const dialog = within(await screen.findByRole("alertdialog", { name: "無法退回提案中" }));
     expect(dialog.getByText("已勾任務 3 個")).toBeTruthy();
@@ -623,7 +622,7 @@ describe("從卡片退回提案中", () => {
 
   it("只有進行中的卡片可以退回", async () => {
     await openBoard(board([change("add-team-invites")]), [row({ work: applying("add-team-invites") })]);
-    const menu = await openCardMenu("add-team-invites", "t17p");
+    const menu = await openCardMenu("add-team-invites", "add-team-invites");
     expect(menu.queryByRole("menuitem", { name: "退回提案中" })).toBeNull();
   });
 });

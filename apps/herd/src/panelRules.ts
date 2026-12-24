@@ -7,12 +7,16 @@ import type { Board } from "./board";
 import type { AgentId, Project, Row } from "./herdState";
 
 /** 面板算出來的一種做法，只列用得到的欄位。 */
-interface PanelPlan {
-  kind: string;
-  where?: string;
-  reason?: string;
-  agent?: { address: string; key: string };
-  key?: AgentId;
+type PanelPlan =
+  | { kind: "send"; where: string; agent: { address: string }; skill: string; text: string }
+  | { kind: "busy"; agent: { address: string; key: string }; skill: string }
+  | PanelStart
+  | { kind: "none"; reason: string };
+
+/** 開新的 agent；`tab` 是面板開在新分頁裡的。 */
+interface PanelStart {
+  kind: "tab" | "new";
+  key: AgentId;
   skill: string;
   text: string;
   folder: string;
@@ -34,7 +38,7 @@ const panel = model as unknown as {
   changeActions: (change: unknown, context: unknown) => PanelAction[];
   discussionActions: (discussion: unknown, context: unknown) => PanelAction[];
   startChoices: (change: unknown, context: unknown) => { plan: PanelPlan }[] | null;
-  waveToStart: (stages: unknown, context: unknown) => { plans: (PanelPlan & { change: string })[] } | null;
+  waveToStart: (stages: unknown, context: unknown) => { plans: (PanelStart & { change: string })[] } | null;
   planDelivery: (context: unknown) => PanelPlan;
   commandText: (agent: string, skill: string, args: string) => string;
   inside: (path: string, folder: string | undefined) => boolean;
@@ -86,6 +90,9 @@ export interface StepWork {
   skill: string;
 }
 
+/** 哪個變更或討論。 */
+export type About = Omit<StepWork, "skill">;
+
 /** 不能做的原因：介面字典的鍵，裡面的 `{name}` 換成 `name`。 */
 export interface Reason {
   key: string;
@@ -119,22 +126,12 @@ export interface Steps {
   others: Action[];
 }
 
-type NewPlan = Extract<Plan, { kind: "new" }>;
+export type NewPlan = Extract<Plan, { kind: "new" }>;
 
-/** 面板以一句中文說明的原因，換成介面字典的鍵；沒有列到的照原文顯示。 */
-const REASONS: [RegExp, string][] = [
-  [/^(.+) 的 apply 還沒做完$/, "work.occupied"],
-  [/^還在確認可用的 agent$/, "work.checking"],
-  [/^找不到有 speclink 技能的 agent$/, "work.noAgent"],
-  [/^這個專案沒開 worktree 流程$/, "work.noWorktree"],
-];
-
+/** 面板的原因是一句中文，照原文顯示；只有這一句換掉，這裡的按鈕上沒有 apply 這個字。 */
 function reasonOf(text: string): Reason {
-  for (const [pattern, key] of REASONS) {
-    const [found, name] = text.match(pattern) ?? [];
-    if (found) return name === undefined ? { key } : { key, name };
-  }
-  return { key: text };
+  const [, name] = text.match(/^(.+) 的 apply 還沒做完$/) ?? [];
+  return name ? { key: "work.occupied", name } : { key: text };
 }
 
 /** 清單上的章，換成面板的說法。 */
@@ -172,21 +169,37 @@ const APPLY = ["apply", "apply-with-worktree"];
 const isApply = ({ skill }: { skill: string }) => APPLY.includes(skill);
 const isFree = ({ state }: Row) => state === "idle" || state === "done";
 
+/** 已經有人要做、左欄還看不到 agent 的，當成有一個在忙的：這個變更不能再開工，在主資料夾實作的也擋住別的變更。 */
+const asComing = ({ change, discussion, skill }: StepWork) => ({
+  status: "working",
+  labels: { "speclink.change": change, "speclink.discussion": discussion, "speclink.skill": `speclink-${skill}` },
+});
+
 /**
- * 一個專案這時的開工與下一步。`starting` 是正在開、還沒出現在左欄的變更。
+ * 一個專案這時的開工與下一步。`coming` 是正在開、還看不到 agent 的，與整批裡排著的。
  * 這裡只決定要做什麼；真正開與送之前，後端會再確認一次。
  */
-export function workRules(board: Board, { path: root, rows }: Pick<Project, "path" | "rows">, list: AgentList | null, starting: ReadonlySet<string>) {
+export function workRules(board: Board, { path: root, rows }: Pick<Project, "path" | "rows">, list: AgentList | null, coming: StepWork[]) {
   const items = new Map(board.changes.map((change) => [change.name, asRow(change)]));
   const stages: Record<string, ReturnType<typeof asRow>[]> = { proposed: [], "in-progress": [], ready: [] };
   for (const item of items.values()) stages[item.stage].push(item);
 
   const elsewhere = ({ folder, work }: Row) =>
     [...items.values()].some(({ name, worktree }) => work.change && work.change !== name && panel.inside(folder, worktree?.path));
+  const inWorktree = ({ folder, work }: Row) => panel.inside(folder, items.get(work.change ?? "")?.worktree?.path);
+  const asAgent = (row: Row) => {
+    const agent = asPanel(row);
+    // 和 `changeAgents` 相同：標記了別的變更的 agent，不因為資料夾在這個 worktree 裡就算在做它。
+    if (elsewhere(row)) return { ...agent, cwd: "" };
+    // 面板只看標籤判斷主資料夾有沒有人在實作，在 worktree 裡的不算。
+    if (row.work.skill === "speclink-apply" && inWorktree(row)) {
+      return { ...agent, labels: { ...agent.labels, "speclink.skill": "speclink-apply-with-worktree" } };
+    }
+    return agent;
+  };
   const context = {
     root,
-    // 和 `changeAgents` 相同：標記了別的變更的 agent，不因為資料夾在這個 worktree 裡就算在做它。
-    agents: rows.filter(({ agent }) => agent !== "terminal").map((row) => ({ ...asPanel(row), ...(elsewhere(row) && { cwd: "" }) })),
+    agents: [...rows.filter(({ agent }) => agent !== "terminal").map(asAgent), ...coming.map(asComing)],
     // 和每個 agent 的 `tab` 都不相同，面板才不會退而求其次，送給「目前分頁」裡不相干的 agent。
     focus: { tab: null, terminal: null },
     known: list?.agents
@@ -195,39 +208,41 @@ export function workRules(board: Board, { path: root, rows }: Pick<Project, "pat
     preferred: list?.default,
     worktreePolicy: board.worktree,
     board: { stages },
-    starting,
   };
 
   /** `mine` 是在做這件事的 agent；`about` 是哪個變更或討論。 */
-  const planOf = (plan: PanelPlan, mine: Row[], about: Omit<StepWork, "skill">, args = ""): Plan => {
-    const work = { ...about, skill: plan.skill };
-    // 沒有技能的 agent 收不到這一步，但它在忙時也不能再開一個來做同一件事。
-    const occupied = mine.find((row) => !isFree(row));
+  const planOf = (plan: PanelPlan, mine: Row[], about: About, args = ""): Plan => {
     switch (plan.kind) {
       case "send":
         // 只送給在做這件事的。面板多了別種對象時，寧可不送。
-        if (!["change", "discussion"].includes(plan.where!)) break;
-        return { kind: "send", address: plan.agent!.address, text: plan.text, work };
+        if (!["change", "discussion"].includes(plan.where)) return { kind: "none", reason: { key: "work.unknown" } };
+        return { kind: "send", address: plan.agent.address, text: plan.text, work: { ...about, skill: plan.skill } };
       case "busy":
-        return { kind: "busy", address: plan.agent!.address, text: panel.commandText(plan.agent!.key, plan.skill, args) };
+        return { kind: "busy", address: plan.agent.address, text: panel.commandText(plan.agent.key, plan.skill, args) };
       case "tab":
-      case "new":
+      case "new": {
+        // 沒有技能的 agent 收不到這一步，但它在忙時也不能再開一個來做同一件事。
+        const occupied = mine.find((row) => !isFree(row));
         if (occupied) return { kind: "busy", address: occupied.address, text: null };
-        return { kind: "new", agent: plan.key!, text: plan.text, folder: plan.folder, work };
+        return { kind: "new", agent: plan.key, text: plan.text, folder: plan.folder, work: { ...about, skill: plan.skill } };
+      }
       case "none":
-        return { kind: "none", reason: reasonOf(plan.reason!) };
+        return { kind: "none", reason: reasonOf(plan.reason) };
     }
-    return { kind: "none", reason: { key: "work.unknown" } };
   };
 
-  const actionOf = ({ skill, args, waitingFor, delivery }: PanelAction, mine: Row[], about: Omit<StepWork, "skill">): Action =>
-    delivery
-      ? { skill: delivery.skill ?? skill, plan: planOf(delivery, mine, about, args) }
-      : { skill, plan: { kind: "none", reason: { key: "work.waitsFor", name: waitingFor?.join("、") } } };
+  /** 面板列出的動作，分成建議的那一顆與其他的。 */
+  const stepsOf = (all: PanelAction[], mine: Row[], about: About): Steps => {
+    const asAction = ({ skill, args, waitingFor, delivery }: PanelAction): Action => {
+      if (!delivery) return { skill, plan: { kind: "none", reason: { key: "work.waitsFor", name: waitingFor?.join("、") } } };
+      return { skill: delivery.kind === "none" ? skill : delivery.skill, plan: planOf(delivery, mine, about, args) };
+    };
+    const primary = all.find((action) => action.primary);
+    return { next: primary ? asAction(primary) : null, others: all.filter((action) => action !== primary).map(asAction) };
+  };
 
   const start = (change: ChangeItem): StartChoice[] | null => {
     const item = items.get(change.name);
-    // 排不出順序時，不知道前面有沒有變更要等；實作的技能自己也會停下來。
     if (!item || item.wave === null) return null;
     const choices = panel.startChoices(item, context);
     if (!choices) return null;
@@ -244,7 +259,9 @@ export function workRules(board: Board, { path: root, rows }: Pick<Project, "pat
     start,
     /** 現在能一起開工的，依看板的順序；不到兩個時是空的。 */
     batch: (): NewPlan[] => {
-      const plans = panel.waveToStart(stages, context)?.plans ?? [];
+      // 資料讀不出來的變更沒有順序，留著的話面板會找不到最前面的那一波。
+      const ordered = Object.values(stages).map((some) => some.filter(({ wave }) => wave !== null));
+      const plans = panel.waveToStart(ordered, context)?.plans ?? [];
       return plans
         .map((plan) => planOf(plan, [], { change: plan.change }))
         .filter((plan): plan is NewPlan => plan.kind === "new");
@@ -252,22 +269,18 @@ export function workRules(board: Board, { path: root, rows }: Pick<Project, "pat
     steps: (change: ChangeItem): Steps => {
       const item = items.get(change.name);
       if (!item) return { next: null, others: [] };
-      const mine = changeAgents(change, rows);
-      const all = panel.changeActions(item, context);
+      let all = panel.changeActions(item, context);
       // 可以開工時，實作由「開工」負責。
-      const usable = item.wave === null || start(change) ? all.filter((action) => !isApply(action)) : all;
-      const primary = usable.find((action) => action.primary);
-      const asAction = (action: PanelAction) => actionOf(action, mine, { change: change.name });
-      return { next: primary ? asAction(primary) : null, others: usable.filter((action) => action !== primary).map(asAction) };
+      if (start(change)) all = all.filter((action) => !isApply(action));
+      // 排不出順序時，不知道前面有沒有變更要等；實作的技能自己也會停下來。
+      const unordered = { primary: false, delivery: { kind: "none", reason: "work.noOrder" } } as const;
+      if (item.wave === null) all = all.map((action) => (isApply(action) ? { ...action, ...unordered } : action));
+      return stepsOf(all, changeAgents(change, rows), { change: change.name });
     },
     discussion: (discussion: DiscussionItem): Steps => {
       const { slug, status } = discussion;
       const cuts = board.unpromotedCuts.filter((cut) => cut.discussion === slug).flatMap(({ unpromoted }) => unpromoted);
-      const mine = discussionAgents(discussion, rows);
-      const all = panel.discussionActions({ slug, status, cuts }, context);
-      const primary = all.find((action) => action.primary);
-      const asAction = (action: PanelAction) => actionOf(action, mine, { discussion: slug });
-      return { next: primary ? asAction(primary) : null, others: all.filter((action) => action !== primary).map(asAction) };
+      return stepsOf(panel.discussionActions({ slug, status, cuts }, context), discussionAgents(discussion, rows), { discussion: slug });
     },
     /** 開始一場新的討論。 */
     discuss: (): Plan => planOf(panel.planDelivery({ ...context, skill: "discuss", args: "" }), [], {}),

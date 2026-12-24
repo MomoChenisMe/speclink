@@ -1,11 +1,13 @@
-import { useId, useRef, useState, type ReactNode } from "react";
-import { Button, DropdownMenuItem, DropdownMenuSeparator, useI18n } from "@speclink/ui";
+import { useId, type ReactNode } from "react";
+import { DropdownMenuItem, DropdownMenuSeparator, useI18n } from "@speclink/ui";
 
-import { AgentIcon } from "../agentIcons";
+import type { StartIn } from "../appSettings";
 import type { Project } from "../herdState";
-import type { Plan, Reason, StartChoice, Steps } from "../panelRules";
-import type { About, WorkHandle } from "../work";
+import type { About, Plan, StartChoice, Steps } from "../panelRules";
+import type { WorkHandle } from "../work";
 import { CardMenu } from "./CardMenu";
+import { StartWork } from "./StartWork";
+import { reasonText, StepButton, StepNote } from "./StepButton";
 
 /** 選單裡的說法和左欄的技能名稱不同的。 */
 const IN_MENU: Record<string, string> = {
@@ -14,11 +16,13 @@ const IN_MENU: Record<string, string> = {
   discuss: "step.discuss",
 };
 
-export const reasonText = ({ key, name }: Reason, t: (key: string) => string) => t(key).replace("{name}", name ?? "");
+/** 不能收的 agent 在做什麼；列出來的停下來之後，就會有下一步。 */
+const BUSY: Partial<Record<string, string>> = { working: "work.busy", blocked: "work.asking" };
 
 export interface NextStepProps {
   project: Project;
   work: WorkHandle;
+  startIn: StartIn;
   /** 這張卡片是哪個變更或討論。 */
   about: About;
   steps: Steps;
@@ -31,13 +35,10 @@ export interface NextStepProps {
 }
 
 /** 卡片上建議的那一顆、會交給誰，以及放其他技能的「⋯」。 */
-export function NextStep({ project, work, about, steps: { next, others }, start, waiting, children }: NextStepProps) {
+export function NextStep({ project, work, startIn, about, steps: { next, others }, start, waiting, children }: NextStepProps) {
   const { path, rows } = project;
   const { t } = useI18n();
   const id = useId();
-  /** 按了「開工」，正在選要在哪裡做。 */
-  const [choosing, setChoosing] = useState(false);
-  const cancelled = useRef(false);
   const opening = work.opening(path, about);
   /** 正在開，或排著等開工時的說明；這時不能再開別的來做它。 */
   const pending =
@@ -45,133 +46,80 @@ export function NextStep({ project, work, about, steps: { next, others }, start,
       ? t(opening.startsWith("apply") ? "work.starting" : "work.opening")
       : work.isQueued(path, about) && t("work.queued");
 
+  /** 剛收到一步、還沒開始的 agent；這時也不能開別的來做它。 */
+  const justSent = [next, ...others]
+    .flatMap((action) => (action?.plan.kind === "send" ? [action.plan.address] : []))
+    .find(work.isSent);
+  const justSentText = justSent && t("work.justSent").replace("{address}", justSent);
+
+  const stateOf = (address: string) => rows.find((row) => row.address === address)?.state ?? "";
   /** 會交給誰，或為什麼不能做。 */
   const whereText = (plan: Plan) => {
     switch (plan.kind) {
       case "send":
-        return t("work.sendTo").replace("{address}", plan.address);
+        return justSentText || t("work.sendTo").replace("{address}", plan.address);
       case "new":
-        return pending || t("work.openNew");
+        return pending || justSentText || t("work.openNew");
       case "none":
         return reasonText(plan.reason, t);
       case "busy": {
-        const waits = rows.some(({ address, state }) => address === plan.address && state === "blocked");
-        return t(waits ? "work.asking" : "work.busy").replace("{address}", plan.address);
+        const state = stateOf(plan.address);
+        return t(BUSY[state] ?? (state === "error" ? "work.stuck" : "work.unclear")).replace("{address}", plan.address);
       }
     }
   };
-  const canRun = (plan: Plan) => (plan.kind === "new" && !pending) || (plan.kind === "send" && !work.isSent(plan.address));
-  const run = (plan: Plan, label: string) => {
-    cancelled.current = false;
-    setChoosing(false);
-    work.run(path, plan, label);
-  };
-  const close = () => {
-    cancelled.current = true;
-    setChoosing(false);
-  };
+  const canRun = ({ kind }: Plan) => !justSent && (kind === "send" || (kind === "new" && !pending));
+  const run = (plan: Plan, label: string) => work.run(path, plan, label);
 
-  const button = (plan: Plan, label: string, { icon = true, autoFocus = false, onClick = () => run(plan, label) } = {}) => (
-    <Button
-      type="button"
-      variant="secondary"
-      size="sm"
-      className="gap-1.5"
-      disabled={!canRun(plan)}
-      aria-describedby={plan.kind === "none" ? id : undefined}
-      autoFocus={autoFocus}
-      onClick={onClick}
-    >
-      {icon && plan.kind === "new" && (
-        <>
-          <AgentIcon agent={plan.agent} />{" "}
-        </>
-      )}
-      {label}
-    </Button>
-  );
-  const note = (text: string) => (
-    <span id={id} className="text-muted-foreground">
-      {text}
-    </span>
-  );
-
-  const isChoosing = choosing && !pending && Boolean(start && start.length > 1);
   const main = () => {
     if (pending) {
       return (
-        <Button type="button" variant="secondary" size="sm" disabled aria-busy={opening !== null}>
+        <StepButton disabled aria-busy={opening !== null}>
           {pending}
-        </Button>
+        </StepButton>
       );
     }
-    if (start) {
-      const usable = start.find(({ plan }) => canRun(plan));
-      // 只有一種做法時不用問；設定選好的那一種現在不能做時，要問能做的。
-      const wanted = start.length === 1 ? usable : start.find(({ where, plan }) => where === work.startIn && canRun(plan));
-      if (!isChoosing) {
-        const { plan } = usable ?? start[0];
-        const label = t("work.start");
-        return (
-          <>
-            {button(plan, label, {
-              autoFocus: cancelled.current,
-              onClick: () => (wanted ? run(wanted.plan, label) : setChoosing(true)),
-            })}
-            {plan.kind === "none" && note(whereText(plan))}
-          </>
-        );
-      }
-      const refused = start.find(({ plan }) => plan.kind === "none");
-      return (
-        <>
-          <span role="group" aria-label={t("work.where")} className="flex flex-wrap gap-1.5">
-            {start.map(({ where, plan }) => (
-              <span key={where} className="contents">
-                {button(plan, t(`work.in.${where}`), { icon: false, autoFocus: plan === usable?.plan })}
-              </span>
-            ))}
-            <Button type="button" variant="ghost" size="sm" onClick={close}>
-              {t("common.cancel")}
-            </Button>
-          </span>
-          {refused && note(whereText(refused.plan))}
-        </>
-      );
-    }
+    // 做法不同了就重新問。
+    if (start) return <StartWork key={start.length} choices={start} startIn={startIn} onStart={run} />;
     if (!next) return null;
-    if (next.plan.kind === "busy") return note(t("work.later"));
+    const { plan } = next;
+    if (plan.kind === "busy") return <StepNote>{BUSY[stateOf(plan.address)] ? t("work.later") : whereText(plan)}</StepNote>;
+    const label = t(`step.${next.skill}`);
     return (
       <>
-        {button(next.plan, t(`step.${next.skill}`))}
-        {note(whereText(next.plan))}
+        <StepButton plan={plan} disabled={!canRun(plan)} aria-describedby={plan.kind === "none" ? id : undefined} onClick={() => run(plan, label)}>
+          {label}
+        </StepButton>
+        <StepNote id={id}>{whereText(plan)}</StepNote>
       </>
     );
   };
 
   const step = main();
-  // 三個選項要放得進一行，選的時候先收起選單。
-  const hasMenu = !isChoosing && (others.length > 0 || children);
+  const hasMenu = others.length > 0 || children;
   if (!step && !waiting && !hasMenu) return null;
   return (
     <div className="flex flex-col gap-1.5 text-xs">
       {step && waiting}
-      <div className="flex items-center gap-2">
+      <div className="group/step flex items-center gap-2">
         <div className="flex min-h-6 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">{step ?? waiting}</div>
         {hasMenu && (
-          <CardMenu name={(about.change ?? about.discussion)!}>
-            {others.map(({ skill, plan }) => {
-              const label = t(IN_MENU[skill] ?? `skill.speclink-${skill}`);
-              return (
-                <DropdownMenuItem key={skill} disabled={!canRun(plan)} onSelect={() => run(plan, label)}>
-                  <span className="shrink-0">{label}</span>
-                  <span className="ml-auto max-w-52 pl-3 text-right text-xs text-muted-foreground">{whereText(plan)}</span>
-                </DropdownMenuItem>
-              );
-            })}
-            {others.length > 0 && children && <DropdownMenuSeparator />}
-            {children}
-          </CardMenu>
+          // 開工的三個選項要放得進一行，選的時候先收起選單。
+          <span className="flex group-has-data-choosing/step:hidden">
+            <CardMenu name={(about.change ?? about.discussion)!}>
+              {others.map(({ skill, plan }) => {
+                const label = t(IN_MENU[skill] ?? `skill.speclink-${skill}`);
+                return (
+                  <DropdownMenuItem key={skill} disabled={!canRun(plan)} onSelect={() => run(plan, label)}>
+                    <span className="shrink-0">{label}</span>
+                    <span className="ml-auto max-w-52 pl-3 text-right text-xs text-muted-foreground">{whereText(plan)}</span>
+                  </DropdownMenuItem>
+                );
+              })}
+              {others.length > 0 && children && <DropdownMenuSeparator />}
+              {children}
+            </CardMenu>
+          </span>
         )}
       </div>
     </div>

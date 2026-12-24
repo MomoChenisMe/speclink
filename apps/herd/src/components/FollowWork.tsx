@@ -21,7 +21,7 @@ export function FollowWork({ project, list, work }: FollowWorkProps) {
   const { path, rows } = project;
   const { t } = useI18n();
   const data = useFollowedBoard(path);
-  const steps = data && stepsToOffer(data, rows, workRules(data, project, list, work.starting(path)), t);
+  const steps = data && stepsToOffer(data, rows, workRules(data, project, list, work.coming(path)), t);
 
   // 左欄一直在更新，下一步不同了才再給一次。
   const offered = JSON.stringify(steps);
@@ -39,7 +39,8 @@ export function FollowWork({ project, list, work }: FollowWorkProps) {
   const settled = useRef<string | null>(null);
   useEffect(() => {
     const isOver = isBuilt || (address !== null && work.hasEnded(address));
-    if (address === null || settled.current === address || !isOver) return;
+    // 斷線時開不了下一個，接回來再算。
+    if (address === null || settled.current === address || !isOver || !work.isLive) return;
     settled.current = address;
     const isTaken = (name: string) => {
       const change = find(name);
@@ -50,7 +51,8 @@ export function FollowWork({ project, list, work }: FollowWorkProps) {
   });
 
   const isAsking = rows.some((row) => row.address === address && row.state === "blocked");
-  useDeadline(address, isAsking, () => work.stopAll(path, "late"));
+  // 斷線時看不出它是不是在等使用者。
+  useDeadline(address, isAsking || !work.isLive, () => work.stopAll(path, "late"));
   return null;
 }
 
@@ -63,11 +65,12 @@ function useDeadline(key: string | null, paused: boolean, onPass: () => void) {
   useEffect(() => {
     if (key === null || paused) return;
     const clock = left.current;
-    const began = Date.now();
+    // 不看時刻：電腦睡著的時間不算。
+    const began = performance.now();
     const timer = setTimeout(() => latest.current(), clock.ms);
     return () => {
       clearTimeout(timer);
-      clock.ms -= Date.now() - began;
+      clock.ms -= performance.now() - began;
     };
   }, [key, paused]);
 }

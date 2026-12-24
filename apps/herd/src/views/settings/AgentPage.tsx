@@ -17,7 +17,7 @@ import type { SettingsPageProps } from "../../settingsCatalog";
 
 const START_IN: StartIn[] = ["ask", "worktree", "main"];
 
-export function AgentPage({ agents: actions, work }: SettingsPageProps) {
+export function AgentPage({ agents: actions, startIn }: SettingsPageProps) {
   const { list, refresh, change } = actions;
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
@@ -60,9 +60,10 @@ export function AgentPage({ agents: actions, work }: SettingsPageProps) {
           control={
             <SettingsChoice
               ariaLabel={t("startIn.label")}
-              value={work.startIn}
+              value={startIn.value}
               options={START_IN.map((value) => ({ value, label: t(`startIn.${value}`) }))}
-              onChange={(value) => void work.chooseStartIn(value as StartIn)}
+              disabled={startIn.busy}
+              onChange={(value) => void startIn.choose(value as StartIn)}
             />
           }
         />

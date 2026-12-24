@@ -269,6 +269,12 @@ fn locate(folder: &Path) -> Place {
     }
 }
 
+/// `folder` 所在的那一份 `project`：在它的 worktree 裡時是 worktree 裡對應的資料夾，其他時候是專案本身。
+pub(crate) fn copy_of(project: &Path, folder: &Path) -> PathBuf {
+    let depth = locate(folder).folder.strip_prefix(project).ok().map(|inside| inside.components().count());
+    depth.and_then(|depth| real(folder).ancestors().nth(depth).map(Path::to_path_buf)).unwrap_or_else(|| project.into())
+}
+
 /// worktree 的主資料夾；`top` 不是 worktree 時是 `None`。worktree 的 `.git` 是檔案，指到的
 /// 資料夾裡有 `commondir`；submodule 的 `.git` 也是檔案，但沒有 `commondir`。
 fn main_folder(top: &Path) -> Option<PathBuf> {

@@ -9,7 +9,7 @@ use speclink_herd_core::agents::{AgentKind, Finder, Search};
 use speclink_herd_core::board::Board;
 use speclink_herd_core::close::{Closed, Closing};
 use speclink_herd_core::enable::Speclink;
-use speclink_herd_core::flockbell::Step;
+use speclink_herd_core::flockbell::OfferedStep;
 use speclink_herd_core::guide::files::{Applied, Guide, Status};
 use speclink_herd_core::guide::{Line, EDITION};
 use speclink_herd_core::launch::{url_of, AgentList, Start, StartError};
@@ -19,7 +19,7 @@ use speclink_herd_core::projects::{Added, Removed};
 use speclink_herd_core::settings::{NotifyKind, SettingsFile, StartIn, View};
 use speclink_herd_core::stream::{Display, Event, Request, Size};
 use speclink_herd_core::updates::{self, Timing, Updates};
-use speclink_herd_core::work::{Work, WorkError};
+use speclink_herd_core::work::{StepWork, WorkError};
 use speclink_herd_core::{web_address, CardLines, Config, Herd, State as HerdState};
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, IpcResponse};
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, RunEvent, State, WebviewWindow, WindowEvent};
@@ -151,7 +151,7 @@ async fn send_work(
     project: PathBuf,
     address: String,
     text: String,
-    work: Work,
+    work: StepWork,
 ) -> Result<(), WorkError> {
     let herd = herd.inner().clone();
     background(move || herd.send_work(&project, &address, &text, &work)).await
@@ -159,7 +159,7 @@ async fn send_work(
 
 /// 這個專案的卡片上現在的下一步，flockbell 也會顯示。
 #[tauri::command]
-fn offer_steps(herd: State<'_, Herd>, project: PathBuf, steps: Vec<Step>) {
+fn offer_steps(herd: State<'_, Herd>, project: PathBuf, steps: Vec<OfferedStep>) {
     herd.offer_steps(&project, steps);
 }
 

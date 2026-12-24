@@ -78,13 +78,14 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "work.busy": "{address} 還在做事",
     "work.later": "停下來之後才有下一步",
     "work.asking": "{address} 在等你回答",
+    "work.stuck": "{address} 遇到錯誤停下來了，請進入終端機處理。",
+    "work.unclear": "看不出 {address} 在做什麼，請進入終端機看看。",
+    "work.justSent": "剛送出，等 {address} 開始",
     "work.notSent": "{address} 沒有收到「{step}」",
     "work.becameBusy": "它剛開始做別的事。等它做完再按一次。",
     "work.occupied": "{name} 還沒做完",
     "work.waitsFor": "要等 {name} 封存",
-    "work.checking": "還在確認有哪些 agent",
-    "work.noAgent": "沒有可以執行 Speclink 技能的 agent",
-    "work.noWorktree": "這個專案沒有開 worktree 流程",
+    "work.noOrder": "排不出先後順序，要先修正前面的變更",
     "work.unknown": "現在不能做這一步",
 
     // 按鈕上的說法；左欄與選單裡的技能名稱在 `skill.`。
@@ -112,10 +113,11 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "all.stopped.late": "{name} 沒有建好 worktree",
     "all.stopped.lateDesc": "等了 5 分鐘。它的 agent 還開著，可以進去看看。",
     "all.rest": "還沒開工：{names}",
-    "all.dismiss": "知道了",
 
     "skills.missing": "{project} 沒有 {agent} 的 Speclink 技能",
     "skills.install": "在專案的 .speclink.yaml 的 tools 加上 {agent}，再到專案的資料夾執行這行指令：",
+
+    "note.close": "關閉說明",
 
     "card.unreadable": "讀不到它的畫面",
     "card.sendTo": "傳給 {address}",
@@ -252,7 +254,6 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "terminal.interruptUnknown": "看不出有沒有停下來，請看畫面確認。",
     "terminal.reconnecting": "正在重新連線",
     "terminal.openFailed": "打不開這個終端機",
-    "terminal.closeNote": "關閉說明",
     "terminal.dropOffline": "現在沒有連線，等連線恢復之後再拖一次",
 
     "notice.projectsReset": "專案清單讀不出來，已經從空的清單開始",
@@ -408,6 +409,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "hc.unsupportedPlatform": "這個平台還不支援",
     "hc.unsupportedPlatformDesc": "Speclink Herd 目前只能在 macOS 與 Linux 上連到 hc。",
 
+    "error.worktreeSkills": "這個變更的 worktree 裡沒有 Speclink 技能。到那個 worktree 的資料夾執行 speclink update，再試一次。",
     "error.notFolder": "找不到這個資料夾",
     "error.notOffered": "只能用剛選到、剛拖進來，或列出來的",
     "error.terminalGone": "這個終端機已經結束",

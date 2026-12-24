@@ -18,7 +18,7 @@ import { AgentIcon } from "../agentIcons";
 import { herd, INTERRUPT_NOTE } from "../herdState";
 import { openFolderLabel } from "../openFolder";
 import { useShowError } from "../showError";
-import { CardMenu, RevertItem } from "./CardMenu";
+import { CardMenu } from "./CardMenu";
 import { CloseButton } from "./CloseButton";
 import { LastLines, useLines } from "./LastLines";
 import { Say, type SayProps } from "./Say";
@@ -32,13 +32,11 @@ export interface CardAgentProps extends SayProps {
   onExpand: (expanded: boolean) => void;
   onOpen: () => void;
   onClosed: (reopens: boolean) => void;
-  /** 沒有給時不能退回提案中。 */
-  onRevert?: () => void;
 }
 
 /** 看板卡片上的一個 agent。點它進入它的終端機；展開後看得到最後幾行，並可以傳一句話。 */
 export function CardAgent(props: CardAgentProps) {
-  const { row, changes, draft, onDraft, expanded, onExpand, onOpen, onClosed, onRevert } = props;
+  const { row, changes, draft, onDraft, expanded, onExpand, onOpen, onClosed } = props;
   const { address, folder } = row;
   const { t } = useI18n();
   const id = useId();
@@ -97,7 +95,6 @@ export function CardAgent(props: CardAgentProps) {
               <Copy />
               <span>{t("terminal.copyAddress")}</span>
             </DropdownMenuItem>
-            {onRevert && <RevertItem onSelect={onRevert} />}
             <DropdownMenuSeparator />
             <WorkChoices row={row} changes={changes} />
           </CardMenu>

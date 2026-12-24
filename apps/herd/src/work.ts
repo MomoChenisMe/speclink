@@ -1,22 +1,17 @@
 // 從看板把工作交給 agent。要做什麼、交給誰由 panelRules.ts 決定；欄位的意義見 apps/herd/core/src 的 work.rs 與 flockbell.rs。
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { changeStage, useI18n } from "@speclink/ui";
 import { toast } from "sonner";
 
 import { agents, type AgentsHandle, type SendError, type SkillMissing, type Start, type StartError } from "./agents";
-import { setStartIn as saveStartIn, type StartIn } from "./appSettings";
 import type { Board } from "./board";
 import type { HerdState, Row } from "./herdState";
 import type { useLauncher } from "./launcher";
-import type { Plan, StepWork, WorkRules } from "./panelRules";
-import { useShowError } from "./showError";
+import type { About, NewPlan, Plan, StepWork, WorkRules } from "./panelRules";
 
 type Translate = (key: string) => string;
-export type NewPlan = Extract<Plan, { kind: "new" }>;
 type SendPlan = Extract<Plan, { kind: "send" }>;
-/** 哪個變更或討論。 */
-export type About = Omit<StepWork, "skill">;
 
 /** 下一步沒有送出的原因；`busy` 是它開始做別的事了。 */
 type WorkError = SendError | SkillMissing | { kind: "busy" };
@@ -63,6 +58,8 @@ interface Opening {
   work: StepWork;
   /** 還沒開好時是 null。 */
   address: string | null;
+  /** 開好滿 3 秒，已經看過它有沒有一開就結束。 */
+  checked: boolean;
 }
 
 /** 整批開工停下來的原因：使用者按了「停止」、輪到的沒有開起來、還沒建好就結束了、等太久。 */
@@ -84,11 +81,8 @@ export function useWork(
   { projects, connection, reading }: HerdState,
   { modelsSaved }: AgentsHandle,
   { watch, explain }: Pick<ReturnType<typeof useLauncher>, "watch" | "explain">,
-  saved: StartIn,
 ) {
   const { t } = useI18n();
-  const showError = useShowError();
-  const [startIn, setStartIn] = useState(saved);
   const [openings, setOpenings] = useState<Opening[]>([]);
   /** 剛送出下一步的 agent。 */
   const [sent, setSent] = useState<string[]>([]);
@@ -96,28 +90,48 @@ export function useWork(
   const [batches, setBatches] = useState<Record<string, Batch | undefined>>({});
   /** 已經按下的。畫面還沒更新時，使用者可能又按了一次。 */
   const held = useRef(new Set<string>());
-  const isListed = (address: string | null) =>
-    projects.some(({ rows }) => rows.some((row) => row.address === address));
+  /** 左欄是最新的。斷線時清單是空的，不能拿來判斷什麼不見了。 */
+  const isLive = connection.state === "connected" && !reading;
+  const rowOf = (address: string | null) => projects.flatMap(({ rows }) => rows).find((row) => row.address === address);
+  /** 左欄認得出是 agent 了；登入的 shell 載入完之前還是一般終端機。剛起來還沒回報狀態時再等一下，不急著說看不出來。 */
+  const hasArrived = ({ address, checked }: Opening) => {
+    const row = rowOf(address);
+    return row !== undefined && row.agent !== "terminal" && (row.state !== null || checked);
+  };
+
+  useEffect(() => {
+    // 出現了，或已經結束的，才能再開一次。
+    const over = openings.filter((one) => one.checked && (hasArrived(one) || (isLive && !rowOf(one.address))));
+    if (over.length === 0) return;
+    for (const { key } of over) held.current.delete(key);
+    setOpenings((all) => all.filter((one) => !over.includes(one)));
+  });
+  useEffect(() => {
+    if (!isLive) return;
+    // 移出清單的專案不再開後面的：隔很久再加回來時，不能自己接著開。
+    for (const [project, batch] of Object.entries(batches)) {
+      if (batch && !batch.stopped && !projects.some(({ path }) => path === project)) stopAll(project, "byUser");
+    }
+  });
 
   /** 開一個做這件事的 agent，主區不換。回傳它的編號；沒有開起來時說明原因，回傳 null。 */
   const start = async (project: string, { agent, text, folder, work }: NewPlan): Promise<string | null> => {
     const key = keyOf(project, work);
     if (held.current.has(key)) return null;
     held.current.add(key);
-    setOpenings((all) => [...all, { key, project, work, address: null }]);
-    const release = () => {
-      held.current.delete(key);
-      setOpenings((all) => all.filter((one) => one.key !== key));
-    };
+    setOpenings((all) => [...all, { key, project, work, address: null, checked: false }]);
+    const update = (change: Partial<Opening>) =>
+      setOpenings((all) => all.map((one) => (one.key === key ? { ...one, ...change } : one)));
     const wanted: Start = { agent, prompt: text, folder, work };
     try {
       await modelsSaved();
       const address = await agents.start(project, wanted);
-      setOpenings((all) => all.map((one) => (one.key === key ? { ...one, address } : one)));
-      void watch(address, wanted).then(release);
+      update({ address });
+      void watch(address, wanted).then(() => update({ checked: true }));
       return address;
     } catch (error) {
-      release();
+      held.current.delete(key);
+      setOpenings((all) => all.filter((one) => one.key !== key));
       explain(project, error as StartError);
       return null;
     }
@@ -131,11 +145,15 @@ export function useWork(
     // 開的時候使用者可能按了「停止」。
     setBatches((all) => (all[project] === batch ? { ...all, [project]: next } : all));
   };
-  /** 還沒停下來的那一批裡，從 `from` 個之後的變更。 */
-  const queued = (project: string, from: number) => {
+  /** 還沒停下來的那一批裡，從 `from` 個之後的。 */
+  const queued = (project: string, from: number): StepWork[] => {
     const batch = batches[project];
-    return batch && !batch.stopped ? batch.plans.slice(batch.at + from).flatMap(({ work }) => work.change ?? []) : [];
+    return batch && !batch.stopped ? batch.plans.slice(batch.at + from).map(({ work }) => work) : [];
   };
+
+  /** 不再開後面的；已經開的不關。 */
+  const stopAll = (project: string, stopped: StopReason) =>
+    setBatches((all) => ({ ...all, [project]: all[project] && { ...all[project], stopped } }));
 
   /** 送給正在做的 agent；`label` 是使用者按的那一項。 */
   const send = async (project: string, { address, text, work }: SendPlan, label: string) => {
@@ -161,28 +179,19 @@ export function useWork(
   };
 
   return {
-    startIn,
-    chooseStartIn: async (value: StartIn) => {
-      setStartIn(value);
-      try {
-        await saveStartIn(value);
-      } catch (reason) {
-        setStartIn((now) => (now === value ? startIn : now));
-        showError(reason);
-      }
+    /** 這個專案裡已經有人要做、左欄還看不到 agent 的：正在開的，與整批裡排著的。 */
+    coming: (project: string): StepWork[] => {
+      const opening = openings.filter((one) => one.project === project && !hasArrived(one));
+      return [...opening.map(({ work }) => work), ...queued(project, 0)];
     },
-    /** 這個專案裡正在開 agent 來做的變更，和整批裡排著的，不能再開工一次。 */
-    starting: (project: string): ReadonlySet<string> => {
-      const here = openings.filter((one) => one.project === project);
-      return new Set([...here.flatMap(({ work }) => work.change ?? []), ...queued(project, 0)]);
-    },
-    /** 正在開的 agent 要做的技能；沒有在開，或已經出現在清單上時是 null。 */
+    /** 正在開的 agent 要做的技能；沒有在開，或已經出現在左欄時是 null。 */
     opening: (project: string, about: About): string | null => {
       const key = keyOf(project, about);
-      return openings.find((one) => one.key === key && !isListed(one.address))?.work.skill ?? null;
+      return openings.find((one) => one.key === key && !hasArrived(one))?.work.skill ?? null;
     },
     /** 排在整批裡，還沒輪到它。 */
-    isQueued: (project: string, { change }: About) => change !== undefined && queued(project, 1).includes(change),
+    isQueued: (project: string, { change }: About) =>
+      change !== undefined && queued(project, 1).some((work) => work.change === change),
     /** 剛送出，還不知道它有沒有開始做。 */
     isSent: (address: string) => sent.includes(address),
     run: (project: string, plan: Plan, label: string) => {
@@ -198,17 +207,12 @@ export function useWork(
       if (at < 0) setBatches((all) => ({ ...all, [project]: undefined }));
       else void open(project, { ...batch, at, address: null });
     },
-    /** 不再開後面的；已經開的不關。 */
-    stopAll: (project: string, stopped: StopReason) =>
-      setBatches((all) => ({ ...all, [project]: all[project] && { ...all[project], stopped } })),
+    stopAll,
     /** 收起停下來的說明。 */
     dismissAll: (project: string) => setBatches((all) => ({ ...all, [project]: undefined })),
-    /** 出現過，現在不在清單上。斷線時清單是空的，不算。 */
-    hasEnded: (address: string) =>
-      connection.state === "connected" &&
-      !reading &&
-      !isListed(address) &&
-      !openings.some((one) => one.address === address),
+    isLive,
+    /** 出現過，現在不在左欄。 */
+    hasEnded: (address: string) => isLive && !rowOf(address) && !openings.some((one) => one.address === address),
   };
 }
 

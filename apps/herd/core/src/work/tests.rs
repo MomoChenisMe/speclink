@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
@@ -15,12 +16,12 @@ fn skill(project: &Path, folder: &str, name: &str) {
     write(project, &format!("{folder}/speclink-{name}/SKILL.md"), "---\n---\n");
 }
 
-fn on_change(name: &str, skill: &str) -> Work {
-    Work { change: Some(name.to_string()), skill: skill.to_string(), ..Work::default() }
+fn on_change(name: &str, skill: &str) -> StepWork {
+    StepWork { change: Some(name.to_string()), skill: skill.to_string(), ..StepWork::default() }
 }
 
-fn on_discussion(slug: &str, skill: &str) -> Work {
-    Work { discussion: Some(slug.to_string()), skill: skill.to_string(), ..Work::default() }
+fn on_discussion(slug: &str, skill: &str) -> StepWork {
+    StepWork { discussion: Some(slug.to_string()), skill: skill.to_string(), ..StepWork::default() }
 }
 
 /// 一個 Claude Code。
@@ -54,7 +55,7 @@ fn ready(prepare: impl FnOnce(&FakeCore, &Path)) -> (Setup, PathBuf) {
     (setup, web)
 }
 
-fn start_with(setup: &Setup, agent: &str, folder: Option<&Path>, work: Work) -> Result<String, StartError> {
+fn start_with(setup: &Setup, agent: &str, folder: Option<&Path>, work: StepWork) -> Result<String, StartError> {
     setup.herd.start(&Start {
         project: setup.root.join("acme-web"),
         agent: Some(agent.to_string()),
@@ -140,7 +141,7 @@ fn only_the_project_and_its_own_worktrees_can_be_worked_in() {
 #[test]
 fn work_that_is_not_in_the_project_is_not_started() {
     let (setup, _) = ready(|_, web| write(web, "speclink/changes/archive/2026-06-30-cleanup/.meta.yaml", "schema: spec-driven\n"));
-    let refused = |work: Work| start_with(&setup, "claude", None, work).unwrap_err();
+    let refused = |work: StepWork| start_with(&setup, "claude", None, work).unwrap_err();
     for name in ["cleanup", "archive/2026-06-30-cleanup", "../acme-api", ""] {
         assert_eq!(refused(on_change(name, "apply")), failed("error.changeGone"), "{name}");
         assert_eq!(refused(on_discussion(name, "propose")), failed("error.discussionGone"), "{name}");
@@ -168,6 +169,42 @@ fn an_agent_without_the_skills_is_not_started() {
     assert_eq!(setup.core.calls("terminal.run")[0]["labels"]["speclink.skill"], "speclink-archive");
 }
 
+#[test]
+fn an_empty_skill_and_agents_without_skills_are_refused() {
+    let (setup, _) = ready(|_, _| {});
+    let custom = setup.herd.add_custom_agent("我的", "my-agent").unwrap().custom[0].id.clone();
+    let refused = |agent: &str, skill: &str| start_with(&setup, agent, None, on_change("bulk-export", skill)).unwrap_err();
+    assert_eq!(refused("claude", ""), StartError::SkillMissing { agent: AgentKind::Claude });
+    for agent in ["terminal", &custom] {
+        assert_eq!(refused(agent, "apply"), failed("error.unknownAgent"), "{agent}");
+    }
+    assert!(setup.core.calls("terminal.run").is_empty());
+}
+
+#[test]
+fn an_agent_in_a_worktree_needs_the_skills_there() {
+    let (setup, web) = ready(|core, web| {
+        write(web, ".gitignore", ".claude/\n");
+        git(web, &["init", "--quiet"]);
+        git(web, &["add", "."]);
+        commit(web);
+        git(web, &["worktree", "add", "--quiet", "-b", "copy", "../acme-web.worktrees/bulk-export"]);
+        let copy = web.with_file_name("acme-web.worktrees").join("bulk-export");
+        fs::create_dir(copy.join("src")).unwrap();
+        core.set_terminals(json!([agent("t1", &copy.join("src"), "idle", json!({ "speclink.change": "bulk-export" }))]));
+    });
+    let copy = setup.root.join("acme-web.worktrees/bulk-export");
+    let start = || start_with(&setup, "claude", Some(&copy), on_change("bulk-export", "quality"));
+    // 技能沒有提交進 git：專案裡有，worktree 裡沒有。
+    assert_eq!(start(), Err(failed("error.worktreeSkills")));
+    assert_eq!(quality(&setup, &web), Err(failed("error.worktreeSkills")));
+    assert!(setup.core.calls("terminal.run").is_empty() && setup.core.calls("terminal.send").is_empty());
+
+    skill(&copy, ".claude/skills", "quality");
+    assert!(start().is_ok());
+    assert_eq!(quality(&setup, &web), Ok(()));
+}
+
 /// 正在做 `bulk-export` 的 `t1`，與它現在的狀態。
 fn working_on_export(state: &str) -> (Setup, PathBuf) {
     let labels = json!({ "speclink.change": "bulk-export", "speclink.skill": "speclink-apply" });
@@ -181,7 +218,12 @@ fn quality(setup: &Setup, web: &Path) -> Result<(), WorkError> {
 #[test]
 fn the_next_step_is_sent_first_and_then_labelled() {
     let (setup, web) = working_on_export("idle");
+    // hc 要一陣子才回答時，標籤緊接在它回答之後。
+    let slow = Duration::from_millis(300);
+    setup.core.delay("terminal.send", slow);
+    let began = Instant::now();
     assert_eq!(quality(&setup, &web), Ok(()));
+    assert!(began.elapsed() < slow + Duration::from_secs(1), "送出之後過了 {:?} 才換好標籤", began.elapsed());
     let sent = json!({ "terminal": "t1", "text": "/speclink-quality bulk-export", "if": "idle" });
     assert_eq!(setup.core.calls("terminal.send"), [sent]);
     let labels = json!({ "speclink.change": "bulk-export", "speclink.discussion": "", "speclink.skill": "speclink-quality" });
@@ -211,7 +253,13 @@ fn a_discussion_replaces_the_change_on_the_label() {
 
 #[test]
 fn an_agent_that_just_became_busy_gets_nothing() {
-    for (state, error) in [("working", WorkError::Busy), ("error", WorkError::Busy), ("blocked", WorkError::Blocked)] {
+    let cases = [
+        ("working", WorkError::Busy),
+        ("blocked", WorkError::Blocked),
+        ("error", failed("work.stuck")),
+        ("something-new", failed("work.unclear")),
+    ];
+    for (state, error) in cases {
         let (setup, web) = working_on_export("idle");
         setup.core.set_terminals(json!([agent("t1", &web, state, json!({ "speclink.change": "bulk-export" }))]));
         assert_eq!(quality(&setup, &web), Err(error), "{state}");

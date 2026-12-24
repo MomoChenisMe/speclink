@@ -42,21 +42,27 @@
 
 不採用的做法：在 `model.js` 加一個開關。面板沒有這個需求，多一個分支要兩邊都測。
 
+面板只看已經開著的 agent。按下「開工」到左欄認得出它之前，以及整批裡排著的，`workRules` 收在 `coming`，當成一個在忙的 agent 交給面板：同一個變更不會再開一次，在主資料夾實作的也擋住別的變更。它們沒有種類，所以不會被選成送出的對象。
+
+面板只看標籤判斷主資料夾有沒有人在實作。工作資料夾在自己那個變更的 worktree 裡的 agent，標籤也可能是 `speclink-apply`，交給面板之前換成 `speclink-apply-with-worktree`，才不會誤擋別的變更。
+
+排不出先後順序的變更（前置互相等待，或資料讀不出來）沒有波次。它們沒有「開工」與「接著做」，選單裡的實作停用並寫出原因；算整批開工時先拿掉，否則面板找不到最前面的那一波。
+
 ### D3：開工沿用開 agent 的同一條路
 
 `start_agent` 的參數多兩個可省略的欄位：`folder` 與 `work`（`{ change?, discussion?, skill }`）。沒有給時和以前相同。core 在開之前確認：
 
 - `folder` 是這個專案的主資料夾，或 git 登記在這個專案底下的 worktree
 - `work` 的變更或討論存在於這個專案
-- 專案裡有這種 agent 的 Speclink 技能：`<技能資料夾>/speclink-<技能>/SKILL.md`，資料夾取自 `speclink-core` 的 `Tool::skills_dir`；「封存並提交」兩個技能都要有
+- agent 工作的那一份資料夾（主資料夾，或變更的 worktree）裡有這種 agent 的 Speclink 技能；專案裡有、worktree 裡沒有時另外說明。檔案是 `<技能資料夾>/speclink-<技能>/SKILL.md`，資料夾取自 `speclink-core` 的 `Tool::skills_dir`；「封存並提交」兩個技能都要有
 
 標籤放在 `terminal.run` 裡一次給，不分兩次，左欄一出現就是對的。hc 的名稱取變更名稱的前 32 個字，已經被佔用時不取，和面板相同。
 
-按下後到 agent 出現在清單之前，卡片顯示「開工中」並停用按鈕。這段時間開的 agent 不搶走主區。
+按下後到左欄認得出它是 agent 之前，卡片顯示「開工中」並停用按鈕。終端機先出現、登入的 shell 還在載入時，左欄列的是一般終端機，這時還不算出現；認得出是 agent 而還沒回報狀態時，頭 3 秒也是。這段時間開的 agent 不搶走主區。
 
 ### D4：送下一步前在 core 再確認一次
 
-新的 command `send_work` 先重新讀清單，狀態不是做完或閒置時回報 `busy`，不送出；閒置時另外帶上和 `hc send --if idle` 相同的條件，由 hc 再擋一次。`terminal.send` 不帶 `force`，在等使用者時由 hc 回報 `blocked`。
+新的 command `send_work` 先重新讀清單，在等使用者時回報 `blocked`，在工作時回報 `busy`，出錯或看不出狀態時以 `failed` 附上原因，都不送出；閒置時另外帶上和 `hc send --if idle` 相同的條件，由 hc 再擋一次。`terminal.send` 不帶 `force`，重讀之後才開始等使用者的，由 hc 回報 `blocked`。
 
 順序是先送出、成功後再貼標籤。標籤失敗時 agent 仍在做事，只是左欄還是舊的技能，寫進記錄檔。
 
@@ -66,13 +72,13 @@
 
 整批開工的狀態放在 `App.tsx` 這一層，離開看板也會繼續。每開一個，就等看板資料裡那個變更出現 worktree，再開下一個；同時建立 worktree 會互相搶 git 的鎖。
 
-停下來的條件：那個 agent 結束、5 分鐘內沒有建好、使用者按「停止」。agent 在等使用者回答時不計時。停下來時寫出哪一個沒建好、哪些還沒開工；已經開的不關。
+停下來的條件：那個 agent 結束、5 分鐘內沒有建好、使用者按「停止」。agent 在等使用者回答、hc 斷線或電腦睡眠時不計時。hc 斷線時也不開下一個，接回來再繼續。專案移出清單時當成使用者按了「停止」。停下來時寫出哪一個沒建好、哪些還沒開工；已經開的不關。
 
 不採用的做法：固定間隔幾秒開一個。大型專案建 worktree 可能要更久。
 
 ### D6：進度由 core 寫，按鈕由前端給
 
-`flockbell.rs` 每次任務檔案或 agent 清單改變時，重新算每個標記了變更的 agent 的進度，寫進 `flockbell-speclink-herd`。`until_ms` 是一分鐘後，每 30 秒續一次。監看的範圍從「主區的專案」擴大到「有 agent 標記了變更的專案」。
+`flockbell.rs` 每次任務檔案或 agent 清單改變時，重新算每個標記了變更的 agent 的進度，寫進 `flockbell-speclink-herd`。`until_ms` 是 50 秒後，每 30 秒續一次：flockbell 每 7 秒才檢查一次過期，寫滿一分鐘的話，app 當掉後最久要 67 秒才消失。續寫失敗而舊的那一份還在時，每 5 秒再試一次，不讓它先失效。監看的範圍從「主區的專案」擴大到「有 agent 標記了變更的專案」。
 
 「下一步」的文字由前端用 `offer_steps` 交給 core，附上當時的階段與任務數；core 寫入時，任務數或階段已經不同就不放按鈕。視窗隱藏時前端更新得慢，這樣不會留下過期的按鈕。
 
@@ -82,7 +88,7 @@
 
 ### D7：欄標題多一個位置
 
-`BoardColumn` 多一個可省略的 `action`，畫在計數左邊；`KanbanBoard` 多一個可省略的 `columnActions`，以欄位名稱對應。Desktop 沒有給，畫面不變。沿用 `Button`、`DropdownMenu`、`Tooltip`、`Callout`、`CopyButton`，不新增 `@speclink/ui` 元件。
+`BoardColumn` 多一個可省略的 `action`，畫在計數左邊；`KanbanBoard` 多一個可省略的 `columnActions`，以欄位名稱對應。Desktop 沒有給，畫面不變。沿用 `Button`、`DropdownMenu`、`Callout`、`CommandChip`、`SettingsChoice`，不新增 `@speclink/ui` 元件。
 
 ## Implementation Contract
 
@@ -90,6 +96,7 @@
 
 - `start_agent`：參數多 `folder?` 與 `work?`；失敗多一種 `skillMissing`，附 agent 的代號。畫面說明在專案的 `.speclink.yaml` 的 `tools` 加上這個代號，再執行可以複製的 `speclink update`。不寫 `speclink init --tools <名稱>`：已經啟用的專案會拒絕它，加上 `--force` 則會移除其他 agent 的技能、把設定改回預設（2026-12-25 實測）
 - `send_work`：`{ project, address, text, work }`；失敗分 `busy`、`blocked`、`skillMissing`、`failed`（附原因）
+- 兩者在 worktree 裡沒有技能、專案裡有時，都以 `failed` 附上 `error.worktreeSkills`
 - `offer_steps`：`{ project, steps: [{ address, change, stage, completed, total, label, text }] }`，整份取代這個專案上一次給的
 - `set_start_in`：`{ value: "ask" | "worktree" | "main" }`
 - `get_settings` 的回應多 `startIn`
@@ -121,11 +128,11 @@
 ## 銳角檢查的結論
 
 - `start_agent` 的 `folder`：只接受專案的主資料夾，或 git 登記在它底下、現在還在的 worktree，兩邊都換成實際路徑再比，不比字串前綴。別的專案、不存在的資料夾與一般的子資料夾都回報 `folderMissing`。問不到 git 時只剩主資料夾可以用。沒有給時是主資料夾，和以前相同
-- `start_agent` 的 `work`：變更或討論要真的在這個專案而且還沒封存，所以這兩個標籤的值不會是任意文字。技能名稱只拿來確認 `speclink-<技能>/SKILL.md` 在不在，不讀也不執行；空字串與沒有安裝的名稱回報 `skillMissing`，不會開。自己加的 agent 與一般終端機帶了 `work` 時拒絕，不會安靜地少貼標籤
+- `start_agent` 的 `work`：變更或討論要真的在這個專案而且還沒封存，所以這兩個標籤的值不會是任意文字。技能名稱只拿來確認 agent 工作的那一份資料夾裡有沒有 `speclink-<技能>/SKILL.md`，不讀也不執行；空字串與沒有安裝的名稱回報 `skillMissing`，不會開。自己加的 agent 與一般終端機帶了 `work` 時拒絕，不會安靜地少貼標籤
 - `send_work` 的對象：要在清單上、列在這個專案底下，而且是認得的 agent。不接受一般終端機，否則下一步會變成 shell 指令。這只擋得住別的專案的；同一個專案裡該送給誰由 D2 的規則決定，測試釘住閒置的不會被選到
-- `send_work` 的時機：送之前重讀清單，不是閒置或做完就不送；閒置時 hc 再擋一次。狀態是做完時，hc 沒有對應的條件，重讀到送出之間仍有很短的空隙，那句話會排在它正在做的事後面。在等使用者時由 hc 拒絕，不會變成答案
+- `send_work` 的時機：送之前重讀清單，不是閒置或做完就不送；閒置時 hc 再擋一次。狀態是做完時，hc 沒有對應的條件，重讀到送出之間仍有很短的空隙，那句話會排在它正在做的事後面。在等使用者時不送，重讀之後才開始等的由 hc 拒絕，那句話不會變成答案
 - `send_work` 的文字：只有空白時不送，否則等於替使用者按 Enter。內容由前端組成，後端不解讀；裡面的名稱來自專案的檔案，只當作給 agent 的一句話，不經過 shell
-- `offer_steps`：只存在記憶體。每一筆要和 agent 目前標記的變更、階段、任務數都相同才寫進共用文件，寫錯編號或過期的不會出現在別的 agent 上。文件只有變更名稱、進度、按鈕的字與那一行指令，沒有路徑與檔案內容；一分鐘後失效
+- `offer_steps`：只存在記憶體。每一筆要和 agent 目前標記的變更、階段、任務數都相同才寫進共用文件，寫錯編號或過期的不會出現在別的 agent 上。文件只有變更名稱、進度、按鈕的字與那一行指令，沒有路徑與檔案內容；app 當掉時一分鐘內從 flockbell 消失
 - 共用文件：帶著讀到的 `version` 寫，衝突時只重讀一次。只寫自己的那一份，結束時只清自己的。寫不進去時不影響看板與開工
 - 安裝指令：固定是 `speclink update`，沒有任何內容來自專案或使用者；要加進 `tools` 的代號是程式裡的四種之一
 - `set_start_in`：只接受三個值，其他的在進到核心之前就被拒絕。設定檔裡不認得的值當成每次問，不會自己選一種

@@ -39,5 +39,17 @@ export function useNotifySettings() {
   return { notify, busy, set };
 }
 
-/** 沒有存好時 reject 一行字串。 */
-export const setStartIn = (value: StartIn) => invoke<void>("set_start_in", { value });
+/** 按「開工」時在哪裡做。`choose` 存好之後才換，失敗時說明原因。`busy` 是還在存。 */
+export function useStartIn(saved: StartIn) {
+  const [value, setValue] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  const showError = useShowError();
+  const choose = async (next: StartIn) => {
+    setBusy(true);
+    await invoke<void>("set_start_in", { value: next }).then(() => setValue(next), showError);
+    setBusy(false);
+  };
+  return { value, busy, choose };
+}
+
+export type StartInHandle = ReturnType<typeof useStartIn>;

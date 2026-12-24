@@ -6,30 +6,24 @@ import { describe, expect, it } from "vitest";
 import type { AgentList } from "../agents";
 import type { Board } from "../board";
 import type { Row } from "../herdState";
-import { workRules, type Action } from "../panelRules";
+import { workRules, type Action, type StepWork } from "../panelRules";
 import { agentList, board, project, row, work } from "./openApp";
-import { change, started, talk } from "./openBoard";
+import { change, coded, COPY, ready, ROOT, stamped, started, talk } from "./openBoard";
 
 interface Given {
   rows?: Row[];
   list?: AgentList | null;
-  starting?: string[];
+  coming?: StepWork[];
   worktree?: boolean;
   extra?: Partial<Board>;
 }
 
 /** acme-web 這時的規則；沒有指定時專案開著 worktree 流程。 */
-const rules = (changes: ChangeItem[], { rows = [], list = agentList(), starting = [], worktree = true, extra }: Given = {}) =>
-  workRules(board(changes, { worktree, ...extra }), project("acme-web", rows), list, new Set(starting));
+const rules = (changes: ChangeItem[], { rows = [], list = agentList(), coming = [], worktree = true, extra }: Given = {}) =>
+  workRules(board(changes, { worktree, ...extra }), project("acme-web", rows), list, coming);
 
-const ROOT = "/work/acme-web";
-const COPY = { branch: "speclink/bulk-export", path: "/work/acme-web.worktrees/bulk-export" };
 const applying = (name: string) => work({ change: name, skill: "speclink-apply" });
 const idle = (extra: Partial<Row> = {}) => row({ state: "idle", ...extra });
-/** 程式任務都做完了，還剩手動任務。 */
-const coded = { completedTasks: 7, codeTotal: 7, codeComplete: 7, codeRemaining: 0 };
-const ready = { stage: "ready", completedTasks: 8, codeComplete: 8, codeRemaining: 0 } as const;
-const stamped = { reviewStatus: "reviewed", verifyStatus: "verified" } as const;
 
 /** 卡片上建議的那一顆：技能與怎麼送。 */
 const next = (item: ChangeItem, given?: Given) => rules([item], given).steps(item).next;
@@ -80,10 +74,15 @@ describe("能不能開工", () => {
     ["程式任務都做完了", started("bulk-export", 7, coded), {}],
     ["討論重新定案，文件還沒更新", change("bulk-export", { restaleFrom: ["export-format"] }), {}],
     ["已經有 agent 在做", change("bulk-export"), { rows: [idle({ work: applying("bulk-export") })] }],
-    ["正在開", change("bulk-export"), { starting: ["bulk-export"] }],
+    ["正在開", change("bulk-export"), { coming: [{ change: "bulk-export", skill: "apply" }] }],
     ["排不出順序", change("bulk-export", { wave: undefined, blockedBy: undefined }), {}],
   ])("%s：不能開工", (_, item, given) => {
     expect(choices(item, given)).toBeNull();
+  });
+
+  it("已經有 worktree、後來關掉 worktree 流程：不能按，寫出原因", () => {
+    const found = choices(started("bulk-export", 5, { codeRemaining: 3, worktree: COPY }), { worktree: false });
+    expect(found).toEqual([{ where: "worktree", plan: { kind: "none", reason: { key: "這個專案沒開 worktree 流程" } } }]);
   });
 
   it("寫完提案停下來的 agent 不算在做", () => {
@@ -100,6 +99,33 @@ describe("能不能開工", () => {
       reason: { key: "work.occupied", name: "improve-search-ranking" },
     });
     expect(main(started("improve-search-ranking", 8, ready))?.kind).toBe("new");
+  });
+
+  it("在 worktree 裡實作的 agent 不擋主資料夾", () => {
+    const mine = change("add-export-queue");
+    const inside = started("bulk-export", 3, { codeRemaining: 5, worktree: COPY });
+    const main = (folder: string) =>
+      rules([mine, inside], { rows: [row({ folder, work: applying("bulk-export") })] }).start(mine)?.find(({ where }) => where === "main")?.plan;
+    expect(main(COPY.path)?.kind).toBe("new");
+    expect(main(ROOT)?.kind).toBe("none");
+  });
+});
+
+describe("正在開、左欄還看不到 agent 的", () => {
+  const items = [change("bulk-export"), change("add-sso-login")];
+  const main = (coming: StepWork[]) => rules(items, { coming }).start(items[1])?.find(({ where }) => where === "main")?.plan;
+
+  it("要在主資料夾實作：別的變更不能再用主資料夾", () => {
+    expect(main([{ change: "bulk-export", skill: "apply" }])).toEqual({
+      kind: "none",
+      reason: { key: "work.occupied", name: "bulk-export" },
+    });
+  });
+
+  it("用 worktree 的，或不是要實作的：不擋", () => {
+    expect(main([{ change: "bulk-export", skill: "apply-with-worktree" }])?.kind).toBe("new");
+    expect(main([{ change: "bulk-export", skill: "quality" }])?.kind).toBe("new");
+    expect(main([{ discussion: "bulk-export", skill: "propose" }])?.kind).toBe("new");
   });
 });
 
@@ -128,8 +154,8 @@ describe("會開哪一種 agent", () => {
 
   it("一個都沒有，或還不知道裝了哪些：說明原因", () => {
     const none = agentList({ claude: { installed: false }, codex: { hidden: true }, pi: { installed: false } });
-    expect(opens(none)).toEqual({ kind: "none", reason: { key: "work.noAgent" } });
-    expect(opens(null)).toEqual({ kind: "none", reason: { key: "work.checking" } });
+    expect(opens(none)).toEqual({ kind: "none", reason: { key: "找不到有 speclink 技能的 agent" } });
+    expect(opens(null)).toEqual({ kind: "none", reason: { key: "還在確認可用的 agent" } });
   });
 });
 
@@ -142,6 +168,11 @@ describe("整批開工", () => {
     expect(batch([page, queue, storage])).toEqual(["add-export-queue", "add-export-storage"]);
     expect(rules([queue, storage]).batch().map(({ work: { skill } }) => skill)).toEqual(Array(2).fill("apply-with-worktree"));
     expect(batch([queue, storage, change("later", { wave: 2 })])).toHaveLength(2);
+  });
+
+  it("資料讀不出來、沒有順序的變更不影響其他的", () => {
+    const broken = change("add-team-invites", { wave: undefined, blockedBy: undefined, stage: undefined });
+    expect(batch([change("add-export-queue"), broken, change("add-export-storage")])).toEqual(["add-export-queue", "add-export-storage"]);
   });
 
   it("只有一個能開，或沒有開 worktree 流程：沒有", () => {
@@ -161,6 +192,7 @@ describe("建議的下一步", () => {
     ["有 worktree，任務都做完", started("bulk-export", 8, { ...ready, worktree: COPY }), "worktree-merge"],
     ["沒有 worktree，只剩手動任務", started("bulk-export", 7, coded), "quality"],
     ["沒有 worktree，任務都做完，沒有章", started("bulk-export", 8, ready), "quality"],
+    ["兩個章都有效，只剩手動任務", started("bulk-export", 7, { ...coded, ...stamped }), "apply"],
     ["兩個章都有效，任務都做完", started("bulk-export", 8, { ...ready, ...stamped }), "archive+commit"],
   ])("%s", (_, item, skill) => {
     expect(next(item, { rows: [mine()] })).toMatchObject({ skill, plan: { kind: "send", address: "t17p" } });
@@ -190,6 +222,16 @@ describe("建議的下一步", () => {
     const item = started("bulk-export", 3, { codeRemaining: 5, worktree: COPY });
     expect(next(item, { rows: [mine()] })).toMatchObject({ skill: "apply-with-worktree" });
     expect(next(item, { rows: [mine({ folder: COPY.path })] })).toMatchObject({ skill: "apply" });
+  });
+
+  it("排不出順序：不建議接著做，選單裡的實作停用並寫出原因", () => {
+    const item = started("bulk-export", 3, { wave: undefined, blockedBy: undefined });
+    const steps = rules([item], { rows: [idle({ work: applying("bulk-export") })] }).steps(item);
+    expect(steps.next).toBeNull();
+    const implement = steps.others.filter(({ skill }) => skill.startsWith("apply"));
+    expect(implement.length).toBeGreaterThan(0);
+    for (const { plan } of implement) expect(plan).toEqual({ kind: "none", reason: { key: "work.noOrder" } });
+    expect(steps.others.find(({ skill }) => skill === "analyze")?.plan.kind).toBe("send");
   });
 
   it("被前面的變更擋住時沒有建議", () => {

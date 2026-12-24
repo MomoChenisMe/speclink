@@ -93,6 +93,23 @@
         "apps/herd/src/components/StartAll.tsx",
         "apps/herd/src/work.ts"
       ]
+    },
+    {
+      "task_id": "12",
+      "task_desc": "4.1 銳角檢查與整體驗證：對 `start_agent` 的 `folder` 與 `work`、`send_work` 的對象與文字、`offer_steps` 寫進共用文件的內容、安裝指令的組成套用 audit 清單，逐項寫下結論；並確認測試沒有連使用者的 hc。驗證：`cargo test -p speclink-herd-core`、`cargo test -p speclink-herd`、`npm test -w apps/herd` 與 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 全部通過",
+      "files": [
+        "apps/herd/core/src/projects.rs",
+        "apps/herd/src/__tests__/board.test.tsx",
+        "apps/herd/src/components/CardAgent.tsx",
+        "apps/herd/src/components/CardMenu.tsx",
+        "apps/herd/src/components/NewAgentButton.tsx",
+        "apps/herd/src/components/TerminalCard.tsx",
+        "apps/herd/src/showError.ts",
+        "apps/herd/src/components/NoteTitle.tsx",
+        "apps/herd/src/components/PlusButton.tsx",
+        "apps/herd/src/components/StartWork.tsx",
+        "apps/herd/src/components/StepButton.tsx"
+      ]
     }
   ],
   "entries": [
@@ -219,6 +236,27 @@
         "apps/herd/src/work.ts"
       ],
       "recordedAt": "2026-12-24T20:54:34Z"
+    },
+    {
+      "taskId": "tsk_01MAMCVE2CY0PJY76S1F50T1QW",
+      "taskDesc": "4.1 銳角檢查與整體驗證：對 `start_agent` 的 `folder` 與 `work`、`send_work` 的對象與文字、`offer_steps` 寫進共用文件的內容、安裝指令的組成套用 audit 清單，逐項寫下結論；並確認測試沒有連使用者的 hc。驗證：`cargo test -p speclink-herd-core`、`cargo test -p speclink-herd`、`npm test -w apps/herd` 與 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 全部通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "b5e27fd073f3fe3479bfee332095ca55127d848a",
+      "touchedFiles": [
+        "apps/herd/core/src/projects.rs",
+        "apps/herd/src/__tests__/board.test.tsx",
+        "apps/herd/src/components/CardAgent.tsx",
+        "apps/herd/src/components/CardMenu.tsx",
+        "apps/herd/src/components/NewAgentButton.tsx",
+        "apps/herd/src/components/TerminalCard.tsx",
+        "apps/herd/src/showError.ts",
+        "apps/herd/src/components/NoteTitle.tsx",
+        "apps/herd/src/components/PlusButton.tsx",
+        "apps/herd/src/components/StartWork.tsx",
+        "apps/herd/src/components/StepButton.tsx"
+      ],
+      "recordedAt": "2026-12-24T21:32:37Z"
     }
   ]
 }

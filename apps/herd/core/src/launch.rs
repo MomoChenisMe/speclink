@@ -15,7 +15,7 @@ use crate::models::ModelChoice;
 use crate::programs::find_program;
 use crate::settings::{AgentChoices, CustomAgent};
 use crate::stream::Display;
-use crate::work::{can_work_in, has_skills, Work};
+use crate::work::{can_work_in, check_skills, StepWork};
 use crate::Herd;
 
 pub(crate) type Labels = BTreeMap<String, String>;
@@ -331,7 +331,7 @@ pub struct Start {
     /// 在哪裡開；沒有寫時是專案的主資料夾。
     pub folder: Option<PathBuf>,
     /// 交給它的工作；沒有寫時不貼工作的標籤。
-    pub work: Option<Work>,
+    pub work: Option<StepWork>,
     pub display: Display,
 }
 
@@ -454,13 +454,13 @@ impl Herd {
             let args = start_args(kind, &session, &choices.model(kind), start.prompt.as_deref());
             let session = differences(kind).session.map(|_| &*session);
             let mut labels = labels(session, space.as_deref());
-            let Some(work) = &start.work else { return self.run_agent(kind, args, folder, labels, display) };
-            if !has_skills(project, kind, work) {
-                return Err(StartError::SkillMissing { agent: kind });
+            if let Some(work) = &start.work {
+                check_skills(project, folder, kind, work, StartError::SkillMissing { agent: kind })?;
+                // 標籤一次給：分兩次貼的話，左欄會先閃過沒有名稱的一列。
+                labels.extend(work.labels().into_iter().filter(|(_, value)| !value.is_empty()));
             }
-            // 標籤一次給：分兩次貼的話，左欄會先閃過沒有名稱的一列。
-            labels.extend(work.labels().into_iter().filter(|(_, value)| !value.is_empty()));
-            let name = work.change.as_deref().map(|change| change.chars().take(LONGEST_NAME).collect::<String>());
+            let change = start.work.as_ref().and_then(|work| work.change.as_deref());
+            let name = change.map(|change| change.chars().take(LONGEST_NAME).collect::<String>());
             return self.run(folder, self.shell(&agents).agent(kind, args), labels, name.as_deref(), display);
         }
         if start.work.is_some() {

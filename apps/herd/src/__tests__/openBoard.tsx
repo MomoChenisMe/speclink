@@ -30,6 +30,16 @@ export function change(name: string, extra: Partial<ChangeItem> = {}): ChangeIte
 export const started = (name: string, done = 3, extra: Partial<ChangeItem> = {}) =>
   change(name, { stage: "in-progress", startedAt: "2026-12-20", completedTasks: done, ...extra });
 
+export const ROOT = "/work/acme-web";
+export const COPY = { branch: "speclink/bulk-export", path: "/work/acme-web.worktrees/bulk-export" };
+/** 程式任務都做完了，還剩手動任務。 */
+export const coded = { completedTasks: 7, codeTotal: 7, codeComplete: 7, codeRemaining: 0 };
+export const ready = { stage: "ready", completedTasks: 8, codeComplete: 8, codeRemaining: 0 } as const;
+export const stamped = { reviewStatus: "reviewed", verifyStatus: "verified" } as const;
+
+/** 開著 worktree 流程的專案。 */
+export const flow = (changes: ChangeItem[], extra: Partial<Board> = {}) => board(changes, { worktree: true, ...extra });
+
 export function talk(slug: string, extra: Partial<DiscussionItem> = {}): DiscussionItem {
   return { slug, topic: `談 ${slug}`, status: "open", rounds: 1, created: "2026-12-20", promotedTo: [], ...extra };
 }

@@ -1,20 +1,18 @@
 // 「全部開工」：一個接一個開，前一個建好 worktree 才開下一個。
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ChangeItem } from "@speclink/ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Row } from "../herdState";
 import { main } from "./fakeTerminals";
-import { board, group, herdState, row, work } from "./openApp";
-import { cardOf, change, column, openBoard, openProject, started } from "./openBoard";
+import { board, group, herdState, project, row, work } from "./openApp";
+import { cardOf, change, column, flow, openBoard, openProject, started } from "./openBoard";
 
 const [QUEUE, STORAGE, PAGE] = ["add-export-queue", "add-export-storage", "add-export-page"];
 const ADDRESSES: Record<string, string> = { [QUEUE]: "t18k", [STORAGE]: "t19a", [PAGE]: "t20b" };
 /** 建好 worktree、開始做的變更。 */
 const built = (name: string) =>
   started(name, 0, { worktree: { branch: `speclink/${name}`, path: `/work/acme-web.worktrees/${name}` } });
-const flow = (changes: ChangeItem[]) => board(changes, { worktree: true });
 const agentOf = (name: string, extra: Partial<Row> = {}) =>
   row({ address: ADDRESSES[name], work: work({ change: name, skill: "speclink-apply-with-worktree" }), ...extra });
 
@@ -26,14 +24,14 @@ const progress = (text: string) => main().findByText(text);
 const stopped = () => main().findByRole("alert");
 
 /** 三個都能開工，按下「全部開工」。 */
-async function startThree(commands: Parameters<typeof openBoard>[2] = {}) {
+async function startThree(commands: Parameters<typeof openBoard>[2] = {}, settings: Parameters<typeof openBoard>[3] = {}) {
   /** 開好 3 秒之後，後端才回答它有沒有一開就以錯誤結束。 */
   const answers: ((failed: boolean) => void)[] = [];
   const opened = await openBoard(flow([QUEUE, STORAGE, PAGE].map((name) => change(name))), [], {
     failed_to_start: () => new Promise((done) => answers.push(done)),
     start_agent: ({ start }) => ADDRESSES[(start as { work: { change: string } }).work.change],
     ...commands,
-  });
+  }, settings);
   const { app, backend, setRows } = opened;
   await userEvent.click(all(3));
   return {
@@ -80,7 +78,7 @@ describe("「提案中」標題的「全部開工」", () => {
 
 describe("一個接一個開", () => {
   it("前一個的 worktree 出現才開下一個，不理會固定用主資料夾的設定；全部建好就收起說明", async () => {
-    const { app, begun, now } = await startThree();
+    const { app, begun, now } = await startThree({}, { startIn: "main" });
     expect(begun()).toEqual([apply(QUEUE)]);
     expect((await progress("正在開第 1 個，共 3 個")).closest("[role=status]")).toBeTruthy();
     noAll();
@@ -135,7 +133,7 @@ describe("停下來", () => {
     expect(text).toContain(`還沒開工：${PAGE}`);
     expect(begun()).toHaveLength(2);
     await app.expectAccessible();
-    await userEvent.click(main().getByRole("button", { name: "知道了" }));
+    await userEvent.click(main().getByRole("button", { name: "關閉說明" }));
     expect(main().queryByRole("alert")).toBeNull();
     // 沒開成的可以再按。
     expect(within(cardOf(PAGE)).getByRole<HTMLButtonElement>("button", { name: /開工$/ }).disabled).toBe(false);
@@ -157,6 +155,45 @@ describe("停下來", () => {
     await app.send(herdState({ connection: { state: "notRunning" } as never, projects: [] }));
     await now([agentOf(QUEUE)], [QUEUE]);
     await waitFor(() => expect(begun()).toEqual([apply(QUEUE), apply(STORAGE)]));
+  });
+
+  it("斷線的時候 worktree 建好了：接回來才開下一個，不會以開不起來停下", async () => {
+    const { app, backend, begun, now } = await startThree();
+    await now([agentOf(QUEUE)]);
+    const projects = [project("acme-web")];
+    await app.send(herdState({ connection: { state: "notRunning", version: null }, projects }));
+    backend.board = flow([built(QUEUE), change(STORAGE), change(PAGE)]);
+    await app.sendWorkChanged("acme-web");
+    await act(async () => {});
+    expect(begun()).toHaveLength(1);
+    await now([agentOf(QUEUE)], [QUEUE]);
+    await waitFor(() => expect(begun()).toEqual([apply(QUEUE), apply(STORAGE)]));
+  });
+
+  it("斷線與電腦睡眠的時間不算在 5 分鐘裡", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { app, now } = await startThree();
+    await now([agentOf(QUEUE)]);
+    await app.send(herdState({ connection: { state: "notRunning", version: null }, projects: [project("acme-web")] }));
+    await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
+    await now([agentOf(QUEUE)]);
+    expect(main().queryByRole("alert")).toBeNull();
+    // 睡著時計時器與單調時鐘都停著，只有時刻往前跳。
+    vi.setSystemTime(Date.now() + 60 * 60_000);
+    await now([agentOf(QUEUE, { state: "blocked", waiting: "question" })]);
+    await now([agentOf(QUEUE)]);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(main().queryByRole("alert")).toBeNull();
+  });
+
+  it("專案移出清單：停下來；之後再加回來，不會自己接著開", async () => {
+    const { app, begun, now } = await startThree();
+    await now([agentOf(QUEUE)]);
+    await app.send(herdState({ projects: [] }));
+    await now([agentOf(QUEUE)], [QUEUE]);
+    await openProject();
+    expect((await stopped()).textContent).toContain(`還沒開工：${STORAGE}、${PAGE}`);
+    expect(begun()).toHaveLength(1);
   });
 
   it("5 分鐘沒有建好：停下來，已經開的不關；等使用者回答的時間不算", async () => {

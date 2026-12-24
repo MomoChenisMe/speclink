@@ -35,7 +35,7 @@ use serde::Serialize;
 use agents::Finder;
 use board::Watching;
 use branches::Branch;
-use flockbell::{Document, Step};
+use flockbell::{Document, OfferedStep};
 use hc::Terminal;
 use link::{Connection, ConnectionState, Interrupted, SendError, Target, Timing};
 use projects::{Added, Found, Notice, Project, ProjectList, Removed};
@@ -131,7 +131,7 @@ struct Data {
     /// 網址要切換到的 agent，等前端來拿。
     asked: Option<String>,
     /// 各專案的卡片上現在的下一步，由前端給。
-    steps: HashMap<PathBuf, Vec<Step>>,
+    steps: HashMap<PathBuf, Vec<OfferedStep>>,
     /// 給 flockbell 的進度要重算。
     recount: bool,
     /// 最後一次送給前端的內容。

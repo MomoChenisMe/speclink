@@ -8,21 +8,13 @@ import type { Board } from "../board";
 import type { Row } from "../herdState";
 import { main } from "./fakeTerminals";
 import { agentList, board, group, herdState, project, row, work } from "./openApp";
-import { agentsOn, cardOf, change, column, openBoard, started, talk } from "./openBoard";
+import { agentsOn, cardOf, change, coded, column, COPY, flow, openBoard, ready, ROOT, stamped, started, talk } from "./openBoard";
 
-const ROOT = "/work/acme-web";
 const DISPLAY = { bg: "#ffffff", fg: "#1f2328", cursor: "#1f2328", cell: [1, 1] };
-const COPY = { branch: "speclink/bulk-export", path: "/work/acme-web.worktrees/bulk-export" };
-/** 程式任務都做完了，還剩手動任務。 */
-const coded = { completedTasks: 7, codeTotal: 7, codeComplete: 7, codeRemaining: 0 };
-const ready = { stage: "ready", completedTasks: 8, codeComplete: 8, codeRemaining: 0 } as const;
-const stamped = { reviewStatus: "reviewed", verifyStatus: "verified" } as const;
 
 /** 正在做 `name` 的 agent；沒有指定時做完了。 */
 const doing = (name: string, address = "t18k", extra: Partial<Row> = {}) =>
   row({ address, state: "done", work: work({ change: name, skill: "speclink-apply" }), ...extra });
-/** 開著 worktree 流程的專案。 */
-const flow = (changes: ChangeItem[], extra: Partial<Board> = {}) => board(changes, { worktree: true, ...extra });
 
 const card = (name: string) => within(cardOf(name));
 /** 卡片上的按鈕；名稱前面可能有 agent 的種類。 */
@@ -129,6 +121,43 @@ describe("從卡片開工", () => {
     expect(app.calls("start_agent")).toHaveLength(2);
   });
 
+  it("主資料夾正在開一個：別張卡片的「主資料夾」不能按，不用等它出現在左欄", async () => {
+    const { app } = await openBoard(board([change("bulk-export"), change("add-sso-login")]), [], { start_agent: () => "t18k" });
+    await press("bulk-export", "開工");
+    expect(button("add-sso-login", "開工").disabled).toBe(true);
+    expect(card("add-sso-login").getByText("bulk-export 還沒做完")).toBeTruthy();
+    await userEvent.click(button("add-sso-login", "開工"));
+    expect(app.calls("start_agent")).toHaveLength(1);
+  });
+
+  it("認得出 agent、還沒回報狀態：頭 3 秒仍是「開工中」，之後才說看不出來", async () => {
+    const late = after3s();
+    const { setRows } = await openBoard(board([change("bulk-export")]), [], { start_agent: () => "t18k", failed_to_start: late.wait });
+    await press("bulk-export", "開工");
+    await setRows([doing("bulk-export", "t18k", { state: null })]);
+    expect(button("bulk-export", "開工中").disabled).toBe(true);
+    await late.say(false);
+    noButton("bulk-export", "開工中");
+    expect(card("bulk-export").getByText("看不出 t18k 在做什麼，請進入終端機看看。")).toBeTruthy();
+  });
+
+  it("終端機開了、agent 還沒起來：一直是「開工中」；滿 3 秒也一樣，直到認得出它", async () => {
+    const late = after3s();
+    const { setRows } = await openBoard(board([change("bulk-export")]), [], { start_agent: () => "t18k", failed_to_start: late.wait });
+    await press("bulk-export", "開工");
+    const shell = doing("bulk-export", "t18k", { agent: "terminal", state: null, program: "zsh" });
+    await setRows([shell]);
+    expect(button("bulk-export", "開工中").disabled).toBe(true);
+    noButton("bulk-export", "接著做");
+    await late.say(false);
+    expect(button("bulk-export", "開工中").disabled).toBe(true);
+    await setRows([doing("bulk-export", "t18k", { state: "working" })]);
+    noButton("bulk-export", "開工中");
+    // 它結束之後可以再開一個。
+    await setRows([]);
+    expect(button("bulk-export", "開工").disabled).toBe(false);
+  });
+
   it("一開就結束了：說明沒有開起來，可以再按一次", async () => {
     const late = after3s();
     await openBoard(board([change("bulk-export")]), [], { start_agent: () => "t18k", failed_to_start: late.wait });
@@ -171,6 +200,16 @@ describe("開工前選擇在哪裡做", () => {
     await press("bulk-export", "取消");
     expect(document.activeElement).toBe(button("bulk-export", "開工"));
     expect(app.calls("start_agent")).toEqual([]);
+  });
+
+  it("選到一半有 agent 接手、之後又結束：回到「開工」，不自己跳出選項", async () => {
+    const { setRows } = await openBoard(flow([change("bulk-export")]));
+    await press("bulk-export", "開工");
+    await setRows([doing("bulk-export")]);
+    noButton("bulk-export", "用 worktree");
+    await setRows([]);
+    expect(button("bulk-export", "開工").disabled).toBe(false);
+    noButton("bulk-export", "用 worktree");
   });
 
   it("已經有 worktree：不問，直接接續它", async () => {
@@ -353,6 +392,18 @@ describe("卡片上的下一步", () => {
     expect(button("bulk-export", "品質關卡").disabled).toBe(false);
   });
 
+  it.each<[string, Partial<Row>, string]>([
+    ["出錯停下來", { state: "error" }, "t18k 遇到錯誤停下來了，請進入終端機處理。"],
+    ["沒有回報狀態", { state: null }, "看不出 t18k 在做什麼，請進入終端機看看。"],
+  ])("那個 agent %s：沒有按鈕，寫出原因", async (_, extra, why) => {
+    await openBoard(board([started("bulk-export", 7, coded)]), [doing("bulk-export", "t18k", extra)]);
+    noButton("bulk-export", "品質關卡");
+    expect(card("bulk-export").getByText(why)).toBeTruthy();
+    for (const one of (await menuOf("bulk-export")).getAllByRole("menuitem")) {
+      if (one.textContent !== "退回提案中") expect(one.textContent).toContain(why);
+    }
+  });
+
   it("送出之後、狀態改變之前不能再按；它一直沒有開始時恢復", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { app } = await openBoard(board([started("bulk-export", 7, coded)]), [doing("bulk-export")]);
@@ -370,7 +421,7 @@ describe("卡片上的下一步", () => {
   it("沒有可以開的 agent：不能按，寫出原因", async () => {
     await openBoard(board([started("bulk-export", 7, coded)]), [], { list_agents: () => agentList({}, { agents: [] }) });
     await waitFor(() => expect(button("bulk-export", "品質關卡").disabled).toBe(true));
-    expect(card("bulk-export").getByText("沒有可以執行 Speclink 技能的 agent")).toBeTruthy();
+    expect(card("bulk-export").getByText("找不到有 speclink 技能的 agent")).toBeTruthy();
   });
 });
 
@@ -399,12 +450,47 @@ describe("其他技能放在卡片選單", () => {
     [{ state: "blocked", waiting: "question" }, "t18k 在等你回答"],
   ])("正在做的 agent 不能收：每一項都停用並寫出原因", async (extra, why) => {
     await openBoard(board([started("bulk-export")]), [doing("bulk-export", "t18k", extra)]);
-    const items = (await menuOf("bulk-export")).getAllByRole("menuitem");
+    // 「退回提案中」不必交給 agent。
+    const items = (await menuOf("bulk-export")).getAllByRole("menuitem").filter((one) => one.textContent !== "退回提案中");
     expect(items.length).toBeGreaterThan(3);
     for (const one of items) {
       expect(one.getAttribute("aria-disabled")).toBe("true");
       expect(one.textContent).toContain(why);
     }
+  });
+});
+
+it("剛送出一步：選單裡的每一項都停用，寫出在等它開始", async () => {
+  await openBoard(board([started("bulk-export", 7, coded)]), [doing("bulk-export")]);
+  await press("bulk-export", "品質關卡");
+  const menu = await menuOf("bulk-export");
+  expect(item(menu, "審查").getAttribute("aria-disabled")).toBe("true");
+  expect(item(menu, "審查").textContent).toContain("剛送出，等 t18k 開始");
+});
+
+describe("agent 在 worktree 裡", () => {
+  const open = () =>
+    openBoard(board([started("bulk-export", 7, { ...coded, worktree: COPY })]), [doing("bulk-export", "t18k", { folder: COPY.path })], {
+      start_agent: () => "t20b",
+    });
+
+  it("按「合併」：在主資料夾開新的，不送給它", async () => {
+    const { app } = await open();
+    await press("bulk-export", "合併");
+    expect(app.calls("start_agent")[0].start).toMatchObject({
+      folder: ROOT,
+      prompt: "/speclink-worktree-merge bulk-export",
+      work: { change: "bulk-export", skill: "worktree-merge" },
+    });
+    expect(app.calls("send_work")).toEqual([]);
+  });
+
+  it("剛送出一步：要開新的「合併」也停用", async () => {
+    const { app } = await open();
+    await userEvent.click(item(await menuOf("bulk-export"), "審查"));
+    expect(app.calls("send_work")).toHaveLength(1);
+    expect(button("bulk-export", "合併").disabled).toBe(true);
+    expect(card("bulk-export").getByText("剛送出，等 t18k 開始")).toBeTruthy();
   });
 });
 
@@ -420,7 +506,7 @@ describe("從看板開始討論", () => {
       folder: ROOT,
       work: { skill: "discuss" },
     });
-    expect(discuss().disabled).toBe(true);
+    expect([discuss().disabled, discuss().getAttribute("aria-busy")]).toEqual([true, "true"]);
     await setRows([row({ address: "t20b", work: work({ skill: "speclink-discuss" }) })]);
     await terminals.ready("t20b");
   });
@@ -439,7 +525,7 @@ describe("從看板開始討論", () => {
     await userEvent.click(await main().findByRole("button", { name: "Agent" }));
     await userEvent.click(within(await group("acme-web")).getByRole("button", { name: "acme-web" }));
     await userEvent.click(await waitFor(discuss));
-    expect(await screen.findByText("沒有可以執行 Speclink 技能的 agent")).toBeTruthy();
+    expect(await screen.findByText("找不到有 speclink 技能的 agent")).toBeTruthy();
     expect(app.calls("start_agent")).toHaveLength(1);
   });
 });
@@ -474,6 +560,16 @@ describe("從討論寫提案", () => {
     await setRows([talking({ address: "t22d", state: "working" })]);
     expect(agentsOn("bulk-export-plan")).toEqual(["t22d"]);
     expect(terminals.opened).toHaveLength(0);
+  });
+
+  it("保留在途、還有刀沒轉出：卡片上有「寫提案」", async () => {
+    const kept = { status: "promoted", hold: true, promotedTo: ["add-export-queue"] } as const;
+    const { app } = await openBoard({
+      ...plan(kept),
+      unpromotedCuts: [{ discussion: "bulk-export-plan", unpromoted: ["add-export-page"] }] as unknown as Board["unpromotedCuts"],
+    }, [], { start_agent: () => "t22d" });
+    await press("bulk-export-plan", "寫提案");
+    expect(app.calls("start_agent")[0].start).toMatchObject({ prompt: "/speclink-propose --from-discussion bulk-export-plan" });
   });
 
   it("還在談的是「繼續討論」；那個 agent 在忙時沒有按鈕", async () => {

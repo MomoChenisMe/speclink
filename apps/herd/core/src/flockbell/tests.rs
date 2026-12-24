@@ -56,8 +56,8 @@ fn actions(setup: &Setup) -> Value {
     document(setup)["items"][0]["actions"].clone()
 }
 
-fn step(completed: u64, label: &str) -> Step {
-    Step {
+fn step(completed: u64, label: &str) -> OfferedStep {
+    OfferedStep {
         address: "t17p".into(),
         change: "bulk-export".into(),
         stage: "in-progress".into(),
@@ -74,7 +74,8 @@ fn an_agent_with_a_change_shows_its_name_and_progress() {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64;
     let mut shown = document(&setup);
     let until = shown["items"][0].as_object_mut().unwrap().remove("until_ms").unwrap().as_u64().unwrap();
-    assert!((now + 50_000..=now + 60_000).contains(&until), "{until} 不是大約一分鐘後（現在是 {now}）");
+    // flockbell 每 7 秒才看一次有沒有過期，加起來也要在一分鐘內消失。
+    assert!((now + 40_000..=now + 50_000).contains(&until), "{until} 不是大約 50 秒後（現在是 {now}）");
     assert!(shown["color"].as_str().is_some_and(|color| color.len() == 7 && color.starts_with('#')));
     shown.as_object_mut().unwrap().remove("color");
     let item = json!({ "id": "t17p", "terminal": "t17p", "title": "bulk-export", "progress": 37 });
@@ -121,9 +122,9 @@ fn a_step_that_no_longer_fits_has_no_button() {
     setup.herd.offer_steps(&web, vec![step(4, "接著做")]);
     eventually("有新的按鈕", || actions(&setup) == json!([{ "label": "接著做", "send": "/speclink-4" }]));
 
-    let ready = Step { stage: "ready".into(), ..step(4, "合併") };
-    let another = Step { address: "t1".into(), ..step(4, "合併") };
-    let elsewhere = Step { change: "add-team-invites".into(), ..step(4, "合併") };
+    let ready = OfferedStep { stage: "ready".into(), ..step(4, "合併") };
+    let another = OfferedStep { address: "t1".into(), ..step(4, "合併") };
+    let elsewhere = OfferedStep { change: "add-team-invites".into(), ..step(4, "合併") };
     for (steps, why) in [(vec![ready], "階段不同"), (vec![another, elsewhere], "不是它的"), (vec![], "整份取代")] {
         setup.herd.offer_steps(&web, vec![step(4, "接著做")]);
         eventually("有按鈕", || !actions(&setup).is_null());
@@ -140,6 +141,20 @@ fn the_document_is_renewed_before_it_runs_out() {
     eventually("續了一次", || until() > first);
     let written = setup.core.calls("doc.set").len();
     assert!(written < 10, "內容沒有改變，卻寫了 {written} 次");
+}
+
+#[test]
+fn a_renewal_that_fails_is_tried_again_before_the_old_one_runs_out() {
+    let (setup, ..) = exporting();
+    let before = setup.core.calls("doc.set").len();
+    setup.core.refuse("doc.set");
+    // 每 500 毫秒續一次；只等下一輪的話，這段時間最多試四次。
+    std::thread::sleep(Duration::from_millis(2000));
+    let tried = setup.core.calls("doc.set").len() - before;
+    assert!(tried > 8, "只試了 {tried} 次");
+    // flockbell 上還有舊的那一份，結束時仍然要清。
+    setup.herd.stop_sharing();
+    assert!(setup.core.calls("doc.set").last().unwrap()["value"].is_null());
 }
 
 #[test]

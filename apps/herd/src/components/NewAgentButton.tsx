@@ -1,9 +1,9 @@
-import { Loader2, Plus } from "lucide-react";
-import { Button, useI18n } from "@speclink/ui";
+import { useI18n } from "@speclink/ui";
 
 import type { AgentActions } from "../agents";
 import type { Project } from "../herdState";
 import { shortcutText } from "../shortcuts";
+import { PlusButton } from "./PlusButton";
 
 export interface NewAgentButtonProps {
   project: Project;
@@ -15,23 +15,15 @@ export interface NewAgentButtonProps {
 export function NewAgentButton({ project: { path, name }, connected, actions }: NewAgentButtonProps) {
   const { t } = useI18n();
   const { starting } = actions;
+  const label = t("new.agent").replace("{name}", name);
   return (
-    <Button
-      type="button"
-      variant="subtle"
-      size="icon-xs"
+    <PlusButton
+      label={label}
+      title={[label, shortcutText("newAgent")].filter(Boolean).join(" ")}
+      busy={starting === path}
       // 資料夾不見了也能按，按了才說得出原因。
       disabled={!connected || starting !== null}
-      aria-busy={starting === path}
-      aria-label={t("new.agent").replace("{name}", name)}
-      title={[t("new.agent").replace("{name}", name), shortcutText("newAgent")].filter(Boolean).join(" ")}
       onClick={() => actions.start(path)}
-    >
-      {starting === path ? (
-        <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />
-      ) : (
-        <Plus aria-hidden="true" className="h-4 w-4" />
-      )}
-    </Button>
+    />
   );
 }

@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { Hand, Lock, Plus } from "lucide-react";
+import { Hand, Lock } from "lucide-react";
 import {
   awaitingManualCount,
-  Button,
   Callout,
   changeStage,
   ConfirmDialog,
@@ -19,12 +18,15 @@ import {
 } from "@speclink/ui";
 
 import type { AgentActions } from "../agents";
+import type { StartIn } from "../appSettings";
 import { board, useBoard, useSearch } from "../board";
 import { CardAgent } from "../components/CardAgent";
 import { RevertItem } from "../components/CardMenu";
-import { NextStep, reasonText } from "../components/NextStep";
+import { NextStep } from "../components/NextStep";
+import { PlusButton } from "../components/PlusButton";
 import type { Draft } from "../components/Say";
 import { StartAllButton, StartAllNotice } from "../components/StartAll";
+import { reasonText } from "../components/StepButton";
 import type { Project, Row } from "../herdState";
 import { changeAgents, discussionAgents, workRules } from "../panelRules";
 import { useShowError } from "../showError";
@@ -36,6 +38,7 @@ export interface BoardViewProps {
   visit: number;
   actions: AgentActions;
   work: WorkHandle;
+  startIn: StartIn;
   /** 還沒送出的話，以終端機編號為鍵。 */
   drafts: Record<string, Draft>;
   onDraft: (address: string, draft: Draft) => void;
@@ -43,7 +46,7 @@ export interface BoardViewProps {
 }
 
 /** 看板：變更與討論分四欄，卡片寫出誰在做、做到哪一步。 */
-export function BoardView({ project, visit, actions, work, drafts, onDraft, onOpen }: BoardViewProps) {
+export function BoardView({ project, visit, actions, work, startIn, drafts, onDraft, onOpen }: BoardViewProps) {
   const { path, rows } = project;
   const { t } = useI18n();
   const showError = useShowError();
@@ -57,7 +60,7 @@ export function BoardView({ project, visit, actions, work, drafts, onDraft, onOp
   const [refused, setRefused] = useState<RevertBlockedInfo | null>(null);
   const changes = data?.changes ?? [];
   const discussions = data?.discussions ?? { active: [], archived: [] };
-  const rules = data && workRules(data, project, actions.list, work.starting(path));
+  const rules = data && workRules(data, project, actions.list, work.coming(path));
   const batch = work.batch(path);
   /** 能一起開工的；一批還在開時不再開另一批。 */
   const startable = batch && !batch.stopped ? [] : (rules?.batch() ?? []);
@@ -92,7 +95,7 @@ export function BoardView({ project, visit, actions, work, drafts, onDraft, onOp
     }
   };
 
-  const agentRows = (agents: Row[], onRevert?: () => void) => (
+  const agentRows = (agents: Row[]) => (
     <div className="flex flex-col gap-1.5">
       {agents.map((row) => {
         const { address } = row;
@@ -109,7 +112,6 @@ export function BoardView({ project, visit, actions, work, drafts, onDraft, onOp
             }
             onOpen={() => onOpen(row)}
             onClosed={(reopens) => actions.closed(path, [row], reopens)}
-            onRevert={onRevert}
           />
         );
       })}
@@ -117,20 +119,20 @@ export function BoardView({ project, visit, actions, work, drafts, onDraft, onOp
   );
   const changeFooter = (change: ChangeItem) => {
     const agents = changeAgents(change, rows);
-    const onRevert = changeStage(change) === "in-progress" ? () => setReverting(change.name) : undefined;
     const isAlone = agents.length === 0;
     return (
       <div className="flex flex-col gap-1.5">
-        {!isAlone && agentRows(agents, onRevert)}
+        {!isAlone && agentRows(agents)}
         <NextStep
           project={project}
           work={work}
+          startIn={startIn}
           about={{ change: change.name }}
           steps={rules!.steps(change)}
           start={rules!.start(change)}
           waiting={isAlone && waitingFor(change, t)}
         >
-          {isAlone && onRevert && <RevertItem onSelect={onRevert} />}
+          {changeStage(change) === "in-progress" && <RevertItem onSelect={() => setReverting(change.name)} />}
         </NextStep>
       </div>
     );
@@ -175,6 +177,7 @@ export function BoardView({ project, visit, actions, work, drafts, onDraft, onOp
               <NextStep
                 project={project}
                 work={work}
+                startIn={startIn}
                 about={{ discussion: discussion.slug }}
                 steps={rules!.discussion(discussion)}
               />
@@ -183,17 +186,12 @@ export function BoardView({ project, visit, actions, work, drafts, onDraft, onOp
         }}
         columnActions={{
           discussions: rules && (
-            <Button
-              type="button"
-              variant="subtle"
-              size="icon-xs"
-              aria-label={t("board.discuss")}
-              title={t("board.discuss")}
+            <PlusButton
+              label={t("board.discuss")}
+              busy={actions.starting === path}
               disabled={actions.starting !== null}
               onClick={discuss}
-            >
-              <Plus aria-hidden="true" className="h-4 w-4" />
-            </Button>
+            />
           ),
           proposed: startable.length > 0 && (
             <StartAllButton count={startable.length} onClick={() => work.startAll(path, startable)} />

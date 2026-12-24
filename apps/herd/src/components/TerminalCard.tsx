@@ -1,5 +1,5 @@
 import { useEffect, useState, type Ref } from "react";
-import { CircleStop, FolderOpen, X } from "lucide-react";
+import { CircleStop, FolderOpen } from "lucide-react";
 import { Button, Callout, Card, cn, CopyButton, useI18n } from "@speclink/ui";
 
 import { DROP_OUTLINE, dropZone } from "../dropZone";
@@ -9,6 +9,7 @@ import { useShowError } from "../showError";
 import { shortcutText } from "../shortcuts";
 import { CloseButton } from "./CloseButton";
 import { StartButton } from "./ConnectionNotice";
+import { NoteTitle } from "./NoteTitle";
 import { TerminalView, type DropImages } from "./TerminalView";
 import { RowState, RowTitle, stepText } from "./TerminalRow";
 import { WorkMenu } from "./WorkMenu";
@@ -159,20 +160,7 @@ export function TerminalCard(props: TerminalCardProps) {
           role="alert"
           tone="warning"
           className="mx-2 mb-2 mt-0 shrink-0"
-          title={
-            <span className="flex items-center gap-2 text-[13px]">
-              <span className="min-w-0 flex-1 whitespace-pre-line break-words">{t(problem.reason)}</span>
-              <Button
-                type="button"
-                variant="subtle"
-                size="icon-xs"
-                aria-label={t("terminal.closeNote")}
-                onClick={() => setProblem(null)}
-              >
-                <X aria-hidden="true" className="h-3.5 w-3.5" />
-              </Button>
-            </span>
-          }
+          title={<NoteTitle onClose={() => setProblem(null)}>{t(problem.reason)}</NoteTitle>}
         />
       )}
     </Card>

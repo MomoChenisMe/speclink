@@ -39,6 +39,10 @@
     - apps/herd/core/src/flockbell/tests.rs
     - apps/herd/src/work.ts
     - apps/herd/src/components/NextStep.tsx
+    - apps/herd/src/components/StartWork.tsx
+    - apps/herd/src/components/StepButton.tsx
+    - apps/herd/src/components/NoteTitle.tsx
+    - apps/herd/src/components/PlusButton.tsx
     - apps/herd/src/components/StartAll.tsx
     - apps/herd/src/components/FollowWork.tsx
     - apps/herd/src/components/SkillsMissing.tsx
@@ -52,17 +56,35 @@
     - apps/herd/core/src/board.rs
     - apps/herd/core/src/enable.rs
     - apps/herd/core/src/settings.rs
+    - apps/herd/core/src/projects.rs
+    - apps/herd/core/src/link/fake_core.rs
+    - apps/herd/core/src/tests.rs
+    - apps/herd/core/src/board/tests.rs
+    - apps/herd/core/src/launch/tests.rs
+    - apps/herd/core/src/link/tests.rs
+    - apps/herd/core/src/models/tests.rs
+    - apps/herd/core/src/settings/tests.rs
     - apps/herd/src-tauri/src/lib.rs
     - apps/herd/src/App.tsx
     - apps/herd/src/agents.ts
     - apps/herd/src/appSettings.ts
     - apps/herd/src/panelRules.ts
+    - apps/herd/src/showError.ts
+    - apps/herd/src/components/CardAgent.tsx
+    - apps/herd/src/components/CardMenu.tsx
+    - apps/herd/src/components/NewAgentButton.tsx
+    - apps/herd/src/components/TerminalCard.tsx
     - apps/herd/src/views/BoardView.tsx
     - apps/herd/src/board.ts
     - apps/herd/src/launcher.ts
     - apps/herd/src/settingsCatalog.ts
     - apps/herd/src/views/settings/AgentPage.tsx
     - apps/herd/src/i18n/messages.ts
+    - apps/herd/src/__tests__/openApp.tsx
+    - apps/herd/src/__tests__/openBoard.tsx
+    - apps/herd/src/__tests__/board.test.tsx
+    - apps/herd/src/__tests__/newAgent.test.tsx
+    - apps/herd/src/__tests__/settings.test.tsx
     - packages/ui/src/components/KanbanBoard.tsx
     - packages/ui/src/components/BoardColumn.tsx
     - packages/ui/src/components/DiscussionColumn.tsx
