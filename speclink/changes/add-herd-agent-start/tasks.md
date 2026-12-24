@@ -26,5 +26,5 @@
 ## 5. 收尾
 
 - [x] 5.1 銳角檢查與整體驗證：對 `argv` 的組成、網址、關閉的條件、啟用時的寫入位置、自己加的指令套用 audit 清單，逐項寫下結論；並確認測試沒有連使用者的 hc。驗證：`cargo test -p speclink-herd-core`、`cargo test -p speclink-herd`、`npm test -w apps/herd` 與 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 全部通過 <!-- speclink-task:tsk_01MAGT5C6DJPS5B7HCFMC2XQJM -->
-- [ ] [M] 5.2 開、關、重新打開四種 agent：各開一次、說一句話、關掉、重新打開，其中一次用 ⌘T 與 ⌘W，再從 flockbell 點回來。驗證：⌘W 只關 agent、視窗還在；Claude Code 與 Pi 直接回到原本的對話，Codex 出現清單，Antigravity 沒有「重新打開」；從 flockbell 能回到正確的 agent <!-- speclink-task:tsk_01MAGT5C6D8N36B28P7AZQM7T7 -->
-- [ ] [M] 5.3 在一個沒有 Speclink 的專案試用：先選「先不用」開 agent 工作，再回來啟用並開一個討論。驗證：啟用前 `git status` 沒有多出檔案，啟用後討論正常開始 <!-- speclink-task:tsk_01MAGT5C6DS2ADP9S44A7TYKEY -->
+- [x] [M] 5.2 開、關、重新打開四種 agent：各開一次、說一句話、關掉、重新打開，其中一次用 ⌘T 與 ⌘W，再從 flockbell 點回來。驗證：⌘W 只關 agent、視窗還在；Claude Code 與 Pi 直接回到原本的對話，Codex 出現清單，Antigravity 沒有「重新打開」；從 flockbell 能回到正確的 agent <!-- speclink-task:tsk_01MAGT5C6D8N36B28P7AZQM7T7 -->
+- [x] [M] 5.3 在一個沒有 Speclink 的專案試用：先選「先不用」開 agent 工作，再回來啟用並開一個討論。驗證：啟用前 `git status` 沒有多出檔案，啟用後討論正常開始 <!-- speclink-task:tsk_01MAGT5C6DS2ADP9S44A7TYKEY -->
