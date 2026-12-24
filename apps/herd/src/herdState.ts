@@ -13,6 +13,15 @@ export type AgentId = "claude" | "codex" | "pi" | "antigravity";
 
 export type Agent = AgentId | "other" | "terminal";
 
+/** 標籤上寫的、正在做的東西。 */
+export interface Work {
+  change: string | null;
+  discussion: string | null;
+  skill: string | null;
+  /** `speclink` 指令最後一次碰到的變更。 */
+  focus: string | null;
+}
+
 /** `speclink` 是標籤上的變更或討論。 */
 export type Name = { kind: "speclink" | "text"; text: string };
 
@@ -37,6 +46,7 @@ export interface Row {
   created: number;
   /** 關閉它時會一起結束的終端機數量。 */
   children: number;
+  work: Work;
 }
 
 export interface Project {

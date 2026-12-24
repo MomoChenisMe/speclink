@@ -8,10 +8,11 @@ import { agentList, answering, group, herdState, openApp, project, row, rowsIn, 
 
 type Commands = Parameters<typeof openApp>[1];
 
-/** 打開 app 並點專案名稱。 */
+/** 打開 app 並點專案名稱。沒有指定時規格在團隊的伺服器上：主區是 agent 的格子，沒有看板。 */
 async function openPage(state: HerdState, commands: Commands = {}) {
   const terminals = fakeTerminals();
-  const app = openApp(state, { ...terminals.commands, ...commands });
+  const remote = () => speclinkStatus({ state: "remote" });
+  const app = openApp(state, { ...terminals.commands, project_speclink: remote, ...commands });
   const { name } = state.projects[0];
   await userEvent.click(within(await group(name)).getByRole("button", { name }));
   await main().findByRole("heading", { name });
@@ -225,11 +226,23 @@ describe("沒有 Speclink 的專案可以先只開 agent", () => {
     expect(button("啟用").disabled).toBe(false);
   });
 
-  it.each(["ready", "remote"])("已經有 Speclink（%s）：沒有這一頁，直接是 agent", async (state) => {
-    const { app } = await openPage(docs([row()]), { project_speclink: () => speclinkStatus({ state } as never) });
-    await waitFor(() => expect(app.calls("project_speclink")).toEqual([{ project: "/work/docs-site", recheck: false }]));
+  it("切到「Agent」之後再點一次專案：留在「Agent」", async () => {
+    const { app } = await openPage(docs([row()]), without());
+    await waitFor(() => expect(tab("Speclink").getAttribute("aria-selected")).toBe("true"));
+    await userEvent.click(tab("Agent"));
+    await userEvent.click(within(await group("docs-site")).getByRole("button", { name: "docs-site" }));
+    await waitFor(() => expect(app.calls("project_speclink")).toHaveLength(2));
+    expect(tab("Agent").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("規格在團隊的伺服器上：沒有這一頁，說明還不能顯示看板，agent 照常列出", async () => {
+    const { app } = await openPage(docs([row()]));
+    expect(await main().findByText("這個專案的規格在團隊的伺服器上")).toBeTruthy();
+    expect(app.calls("project_speclink")).toEqual([{ project: "/work/docs-site", recheck: false }]);
     expect(card("t17p")).toBeTruthy();
     expect(main().queryByRole("tab")).toBeNull();
+    expect(app.calls("read_board")).toEqual([]);
+    await app.expectAccessible();
   });
 
   it("設定檔讀不懂：說明原因，agent 照常列出", async () => {
@@ -338,14 +351,14 @@ describe("在專案裡啟用 Speclink", () => {
     ]);
   });
 
-  it("之後再說：回到只有 agent 的專案頁", async () => {
+  it("之後再說：換成看板", async () => {
     const answers = [speclinkStatus({ state: "none" } as never), speclinkStatus()];
     await openPage(docs([row()]), { project_speclink: () => answers.shift() });
     await waitFor(() => expect(tab("Speclink")).toBeTruthy());
     await enable();
     await userEvent.click(await main().findByRole("button", { name: "之後再說" }));
-    await waitFor(() => expect(main().queryByRole("tab")).toBeNull());
-    expect(card("t17p")).toBeTruthy();
+    expect(await main().findByRole("heading", { name: "提案中" })).toBeTruthy();
+    expect(main().queryByRole("tab")).toBeNull();
   });
 
   it("還沒安裝 speclink 指令：說明並提供安裝指令，重新檢查找到之前不能啟用", async () => {

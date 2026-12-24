@@ -14,6 +14,9 @@ export function cardDndId(kind: CardKind, id: string): string {
   return kind === "change" ? `chg:${id}` : `disc:${id}`;
 }
 
+/** 可拖曳卡片外層的角色：卡片裡還有按鈕，外層不能也是按鈕（dnd-kit 的預設）。 */
+export const SORTABLE_CARD = { role: "group" };
+
 /** 自 dnd id 還原種類與識別碼；非卡片 id（欄容器、封存落點）回 null。 */
 export function parseCardDndId(dndId: string): { kind: CardKind; id: string } | null {
   if (dndId.startsWith("chg:")) return { kind: "change", id: dndId.slice(4) };

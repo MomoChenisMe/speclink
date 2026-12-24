@@ -22,6 +22,7 @@ pub(crate) mod testfixture;
 pub mod trackpad_gesture;
 pub mod tray_panel;
 pub mod verbs;
+pub mod watch;
 
 /// 桌面 app 對單一本地 openspec/ 專案的執行語境：探索到的 workspace ＋ 其 fs store。
 pub struct ProjectContext {

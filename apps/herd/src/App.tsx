@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CircleCheck, FolderPlus, MousePointerClick } from "lucide-react";
-import { Button, Callout, cn, EmptyState, ProjectTile, Toaster, useI18n } from "@speclink/ui";
+import { Button, Callout, cn, EmptyState, Toaster, useI18n } from "@speclink/ui";
 import { toast } from "sonner";
 
 import { TERMINAL, useAgents, type AgentActions } from "./agents";
 import type { AppSettings } from "./appSettings";
 import { AddProjectDialog } from "./components/AddProjectDialog";
-import type { Draft } from "./components/AgentCard";
 import { ConnectionNotice } from "./components/ConnectionNotice";
 import { CoreUpdateDialog } from "./components/CoreUpdateNotice";
 import { GuideConsentDialog } from "./components/GuideConsentDialog";
@@ -14,6 +13,8 @@ import { GuideDiffDialog } from "./components/GuideDiffDialog";
 import { GuideUpdated } from "./components/GuideUpdated";
 import { InstallAgentDialog } from "./components/InstallAgentDialog";
 import { ProjectColumn } from "./components/ProjectColumn";
+import { ProjectHeader } from "./components/ProjectHeader";
+import type { Draft } from "./components/Say";
 import { TerminalCard } from "./components/TerminalCard";
 import type { DropImages } from "./components/TerminalView";
 import { useCoreUpdate } from "./coreUpdate";
@@ -65,6 +66,8 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   /** 最近看過的終端機，最後一個是最近的。 */
   const [recent, setRecent] = useState<string[]>([]);
   const [picks, setPicks] = useState(0);
+  /** 使用者點專案名稱的次數。再點一次同一個專案時，它的頁面會重讀。 */
+  const [visits, setVisits] = useState(0);
   const [adding, setAdding] = useState(false);
   const focused = useWindowFocused();
   const [inSettings, setInSettings] = useState(false);
@@ -202,6 +205,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         <ProjectView
           key={shownProject.path}
           project={shownProject}
+          visit={visits}
           reading={reading}
           actions={actions}
           drafts={drafts}
@@ -242,7 +246,10 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         dropping={over === "projects"}
         coreUpdate={coreUpdate}
         onSelect={(project, next) => select(project.path, next)}
-        onOpenProject={({ path }) => go({ project: path, row: null, ended: false })}
+        onOpenProject={({ path }) => {
+          go({ project: path, row: null, ended: false });
+          setVisits(visits + 1);
+        }}
         onAdd={() => setAdding(true)}
         onSettings={() => go(null, true)}
         actions={actions}
@@ -258,15 +265,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
                 </Button>
               </>
             )}
-            {!inSettings && connected && shownProject && (
-              <>
-                <ProjectTile name={shownProject.name} />
-                <h2 className="shrink-0 font-medium">{shownProject.name}</h2>
-                <span title={shownProject.path} className="truncate text-xs text-muted-foreground">
-                  {shownProject.path}
-                </span>
-              </>
-            )}
+            {!inSettings && connected && shownProject && <ProjectHeader project={shownProject} />}
           </div>
         )}
         {notice && (
@@ -282,6 +281,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         {kept.length > 0 && (
           <TerminalCard
             row={shown}
+            project={selected?.project ?? null}
             kept={kept}
             connection={connection}
             focused={focused}

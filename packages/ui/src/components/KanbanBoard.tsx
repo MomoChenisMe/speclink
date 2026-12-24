@@ -13,13 +13,14 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-
 import { CSS } from "@dnd-kit/utilities";
 import { Archive, CircleCheckBig, Hammer, Lightbulb } from "lucide-react";
 
-import type { ArchivedItem, CardKind, ChangeItem, DiscussionLists, SearchHit } from "../adapter";
+import type { ArchivedItem, CardKind, ChangeItem, DiscussionItem, DiscussionLists, SearchHit } from "../adapter";
 import {
   archiveZoneVisible,
   cardDndId,
   parseCardDndId,
   invalidDropTargets,
   resolveCardDrop,
+  SORTABLE_CARD,
   type ColumnCards,
 } from "../boardDnd";
 import { useI18n } from "../i18n";
@@ -77,7 +78,7 @@ const STAGE_STYLE: Record<Stage, ColumnTone> = {
 interface KanbanBoardBaseProps {
   changes: ChangeItem[];
   onOpenChange?: (name: string) => void;
-  /** 封存請求：ready 卡的封存鈕與拖曳落點皆經此觸發（app 端接確認流程）。 */
+  /** 封存請求：ready 卡的封存鈕與拖曳落點皆經此觸發（app 端接確認流程）；未提供時兩者都不出現。 */
   onArchive?: (name: string) => void;
   /** 退回提案中請求：派生進行中卡的退回鈕經此觸發（app 端接確認流程）。 */
   onRevert?: (name: string) => void;
@@ -86,8 +87,11 @@ interface KanbanBoardBaseProps {
   /** 已封存 change 清單（衍生樹細列的已封存態派生）。 */
   archivedChanges?: ArchivedItem[];
   onOpenDiscussion?: (slug: string) => void;
-  /** concluded 討論卡的歸檔動詞（app 端接確認流程）。轉為變更已自 GUI 撤除。 */
+  /** concluded 討論卡的歸檔動詞（app 端接確認流程）；未提供時沒有封存鈕。轉為變更已自 GUI 撤除。 */
   onArchiveDiscussion?: (slug: string) => void;
+  /** 變更卡與討論卡最下面由宿主提供的內容；在裡面按下與點擊不會拖曳或打開卡片。 */
+  renderChangeFooter?: (change: ChangeItem) => ReactNode;
+  renderDiscussionFooter?: (discussion: DiscussionItem) => ReactNode;
   /** 看板搜尋字串（選配，與 onQuery 成對提供時渲染搜尋輸入並過濾卡片）。 */
   query?: string;
   onQuery?: (q: string) => void;
@@ -170,11 +174,13 @@ function SortableCard({
   hit?: SearchHit;
   /** 拖動中此卡為不合法落點（會跨越宣告依賴）：降透明度並標 data-drop-invalid。 */
   invalidTarget?: boolean;
+  footer?: ReactNode;
 } & Pick<KanbanBoardProps, "onOpenChange" | "onArchive" | "onRevert">) {
   const { t } = useI18n();
   // 拖曳時原卡片留在原位變淡；移動的視覺由 DragOverlay 呈現（不受欄位 overflow 裁切）。
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: cardDndId("change", change.name),
+    attributes: SORTABLE_CARD,
   });
   return (
     <div
@@ -197,6 +203,7 @@ function SortableCard({
         onOpen={rest.onOpenChange}
         onArchive={rest.onArchive}
         onRevert={rest.onRevert}
+        footer={rest.footer}
       />
     </div>
   );
@@ -226,6 +233,8 @@ export function KanbanBoard({
   archivedChanges,
   onOpenDiscussion,
   onArchiveDiscussion,
+  renderChangeFooter,
+  renderDiscussionFooter,
   query,
   onQuery,
   fulltextHits,
@@ -520,6 +529,7 @@ export function KanbanBoard({
             archived={archivedChanges ?? []}
             onOpenDiscussion={onOpenDiscussion}
             onArchiveDiscussion={onArchiveDiscussion}
+            renderDiscussionFooter={renderDiscussionFooter}
             sortable={!!onReorder}
             highlight={q}
             fulltextHits={fulltextHits}
@@ -562,6 +572,7 @@ export function KanbanBoard({
                     onOpenChange={onOpenChange}
                     onArchive={onArchive}
                     onRevert={onRevert}
+                    footer={renderChangeFooter?.(c)}
                   />
                 ))}
               </SortableContext>
@@ -576,15 +587,16 @@ export function KanbanBoard({
                   onOpen={onOpenChange}
                   onArchive={onArchive}
                   onRevert={onRevert}
+                  footer={renderChangeFooter?.(c)}
                 />
               ))
             )}
           </BoardColumn>
         ))}
       </div>
-      {/* 僅拖曳已就緒變更卡時浮現（archiveZoneVisible）：非就緒卡＝純排序、
+      {/* 僅能封存、且拖曳已就緒變更卡時浮現（archiveZoneVisible）：非就緒卡＝純排序、
           討論卡不可封存，皆不得造成佈局變動。 */}
-      {dragging && archiveZoneVisible(activeId, readyIds) && <ArchiveDropZone />}
+      {onArchive && dragging && archiveZoneVisible(activeId, readyIds) && <ArchiveDropZone />}
       </div>
       </div>
       {/* 拖曳浮動複本：渲染在最上層，不受欄位 overflow 裁切 */}

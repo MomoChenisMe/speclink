@@ -1,0 +1,178 @@
+{
+  "version": 2,
+  "change": "add-herd-board",
+  "touched": [
+    {
+      "task_id": "3",
+      "task_desc": "1.3 共用看板的失敗測試：在 packages/ui/src/__tests__/kanban.test.tsx 為設計 D3 與需求「看板不提供直接封存」寫測試：沒有給 `onArchive` 時已就緒的卡片沒有封存鈕、拖曳時沒有封存落點，討論卡相同；給了時和以前相同；兩個底部欄位畫在卡片裡，在裡面按下與點擊不會開始拖曳或打開卡片。驗證：`npm test -w packages/ui` 的新測試失敗",
+      "files": [
+        "Cargo.lock",
+        "apps/desktop/core/Cargo.toml",
+        "apps/desktop/core/src/lib.rs",
+        "apps/desktop/core/src/watch.rs",
+        "apps/desktop/src-tauri/Cargo.toml",
+        "apps/desktop/src-tauri/src/lib.rs",
+        "packages/ui/src/__tests__/kanban.test.tsx"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 檔案監看搬家：照設計 D2 把 apps/desktop/src-tauri/src/watch.rs 連同測試移到 apps/desktop/core/src/watch.rs，相依跟著移，Desktop 改用新的位置，並用 `speclink workflow-config rules design --stdin` 改寫 speclink/config.yaml 裡寫明監看歸屬的那一條。驗證：`cargo test -p speclink-desktop-core` 與 `cargo test -p speclink-desktop` 通過，`speclink workflow-config show` 印出改過的規則",
+      "files": [
+        "apps/herd/core/Cargo.toml",
+        "apps/herd/core/src/lib.rs",
+        "packages/ui/src/boardDnd.ts",
+        "packages/ui/src/components/ChangeCard.tsx",
+        "packages/ui/src/components/DiscussionColumn.tsx",
+        "packages/ui/src/components/KanbanBoard.tsx",
+        "packages/ui/src/index.ts",
+        "apps/herd/core/src/board.rs",
+        "apps/herd/core/src/board/tests.rs",
+        "packages/ui/src/components/CardFooterSlot.tsx"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "2.1 看板資料的失敗測試：在 apps/herd/core/src/board/tests.rs 為設計 D1 寫測試：`read_board` 的欄位和 Desktop 的清單逐一相同、有 worktree 時讀到副本的任務數、清單外的專案被拒、設定檔讀不懂時回報原因、拖曳與退回的成功和失敗、含路徑分隔的名稱被拒。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "files": [
+        "apps/herd/core/src/enable.rs"
+      ]
+    },
+    {
+      "task_id": "7",
+      "task_desc": "2.3 標籤：先寫失敗測試再擴充 apps/herd/core/src/rows.rs 的 `work` 欄位，並照設計 D6 完成換變更（貼上、清掉討論、全部清掉、變更不存在、終端機不屬於任何專案）。驗證：`cargo test -p speclink-herd-core` 通過",
+      "files": [
+        "apps/herd/core/src/rows.rs",
+        "apps/herd/core/src/rows/tests.rs",
+        "apps/herd/core/src/tests.rs",
+        "apps/herd/src-tauri/src/lib.rs"
+      ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "2.4 command：照設計的 Implementation Contract 在 apps/herd/src-tauri/src/lib.rs 接上五個 command 與 `project-changed` 事件。驗證：`cargo test -p speclink-herd` 通過",
+      "files": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/projectView.test.tsx",
+        "apps/herd/src/__tests__/terminalCard.test.tsx",
+        "apps/herd/src/components/AgentCard.tsx",
+        "apps/herd/src/components/TerminalCard.tsx",
+        "apps/herd/src/herdState.ts",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/views/ProjectView.tsx",
+        "apps/herd/tsconfig.json",
+        "packages/ui/src/components/ImproveStamp.tsx",
+        "apps/herd/src/__tests__/board.test.tsx",
+        "apps/herd/src/__tests__/openBoard.tsx",
+        "apps/herd/src/__tests__/workMenu.test.tsx",
+        "apps/herd/src/board.ts",
+        "apps/herd/src/components/CardAgent.tsx",
+        "apps/herd/src/components/CardMenu.tsx",
+        "apps/herd/src/components/LastLines.tsx",
+        "apps/herd/src/components/ProjectHeader.tsx",
+        "apps/herd/src/components/Say.tsx",
+        "apps/herd/src/components/WorkMenu.tsx",
+        "apps/herd/src/panelRules.ts",
+        "apps/herd/src/views/BoardView.tsx"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAMCR1TR9QM8QEPZG605G8WP",
+      "taskDesc": "1.3 共用看板的失敗測試：在 packages/ui/src/__tests__/kanban.test.tsx 為設計 D3 與需求「看板不提供直接封存」寫測試：沒有給 `onArchive` 時已就緒的卡片沒有封存鈕、拖曳時沒有封存落點，討論卡相同；給了時和以前相同；兩個底部欄位畫在卡片裡，在裡面按下與點擊不會開始拖曳或打開卡片。驗證：`npm test -w packages/ui` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "6baff0b2bda449361c0f20dbb9c1d971c164c404",
+      "touchedFiles": [
+        "Cargo.lock",
+        "apps/desktop/core/Cargo.toml",
+        "apps/desktop/core/src/lib.rs",
+        "apps/desktop/core/src/watch.rs",
+        "apps/desktop/src-tauri/Cargo.toml",
+        "apps/desktop/src-tauri/src/lib.rs",
+        "packages/ui/src/__tests__/kanban.test.tsx"
+      ],
+      "recordedAt": "2026-12-24T18:22:34Z"
+    },
+    {
+      "taskId": "tsk_01MAMCR1TR92NTBX6JYCXTNWG4",
+      "taskDesc": "1.2 檔案監看搬家：照設計 D2 把 apps/desktop/src-tauri/src/watch.rs 連同測試移到 apps/desktop/core/src/watch.rs，相依跟著移，Desktop 改用新的位置，並用 `speclink workflow-config rules design --stdin` 改寫 speclink/config.yaml 裡寫明監看歸屬的那一條。驗證：`cargo test -p speclink-desktop-core` 與 `cargo test -p speclink-desktop` 通過，`speclink workflow-config show` 印出改過的規則",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "6baff0b2bda449361c0f20dbb9c1d971c164c404",
+      "touchedFiles": [
+        "apps/herd/core/Cargo.toml",
+        "apps/herd/core/src/lib.rs",
+        "packages/ui/src/boardDnd.ts",
+        "packages/ui/src/components/ChangeCard.tsx",
+        "packages/ui/src/components/DiscussionColumn.tsx",
+        "packages/ui/src/components/KanbanBoard.tsx",
+        "packages/ui/src/index.ts",
+        "apps/herd/core/src/board.rs",
+        "apps/herd/core/src/board/tests.rs",
+        "packages/ui/src/components/CardFooterSlot.tsx"
+      ],
+      "recordedAt": "2026-12-24T18:31:59Z"
+    },
+    {
+      "taskId": "tsk_01MAMCR1TRB8S22JTYSXJP2X33",
+      "taskDesc": "2.1 看板資料的失敗測試：在 apps/herd/core/src/board/tests.rs 為設計 D1 寫測試：`read_board` 的欄位和 Desktop 的清單逐一相同、有 worktree 時讀到副本的任務數、清單外的專案被拒、設定檔讀不懂時回報原因、拖曳與退回的成功和失敗、含路徑分隔的名稱被拒。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "6baff0b2bda449361c0f20dbb9c1d971c164c404",
+      "touchedFiles": [
+        "apps/herd/core/src/enable.rs"
+      ],
+      "recordedAt": "2026-12-24T18:35:21Z"
+    },
+    {
+      "taskId": "tsk_01MAMCR1TR3JP5GN4T647K5S5M",
+      "taskDesc": "2.3 標籤：先寫失敗測試再擴充 apps/herd/core/src/rows.rs 的 `work` 欄位，並照設計 D6 完成換變更（貼上、清掉討論、全部清掉、變更不存在、終端機不屬於任何專案）。驗證：`cargo test -p speclink-herd-core` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "6baff0b2bda449361c0f20dbb9c1d971c164c404",
+      "touchedFiles": [
+        "apps/herd/core/src/rows.rs",
+        "apps/herd/core/src/rows/tests.rs",
+        "apps/herd/core/src/tests.rs",
+        "apps/herd/src-tauri/src/lib.rs"
+      ],
+      "recordedAt": "2026-12-24T18:38:31Z"
+    },
+    {
+      "taskId": "tsk_01MAMCR1TRQZB5QS7REA5RPPA7",
+      "taskDesc": "2.4 command：照設計的 Implementation Contract 在 apps/herd/src-tauri/src/lib.rs 接上五個 command 與 `project-changed` 事件。驗證：`cargo test -p speclink-herd` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "6baff0b2bda449361c0f20dbb9c1d971c164c404",
+      "touchedFiles": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/projectView.test.tsx",
+        "apps/herd/src/__tests__/terminalCard.test.tsx",
+        "apps/herd/src/components/AgentCard.tsx",
+        "apps/herd/src/components/TerminalCard.tsx",
+        "apps/herd/src/herdState.ts",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/views/ProjectView.tsx",
+        "apps/herd/tsconfig.json",
+        "packages/ui/src/components/ImproveStamp.tsx",
+        "apps/herd/src/__tests__/board.test.tsx",
+        "apps/herd/src/__tests__/openBoard.tsx",
+        "apps/herd/src/__tests__/workMenu.test.tsx",
+        "apps/herd/src/board.ts",
+        "apps/herd/src/components/CardAgent.tsx",
+        "apps/herd/src/components/CardMenu.tsx",
+        "apps/herd/src/components/LastLines.tsx",
+        "apps/herd/src/components/ProjectHeader.tsx",
+        "apps/herd/src/components/Say.tsx",
+        "apps/herd/src/components/WorkMenu.tsx",
+        "apps/herd/src/panelRules.ts",
+        "apps/herd/src/views/BoardView.tsx"
+      ],
+      "recordedAt": "2026-12-24T18:52:46Z"
+    }
+  ]
+}

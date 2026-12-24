@@ -38,7 +38,11 @@
 
 `watch.rs` 整個檔案連同測試移到 `apps/desktop/core/src/watch.rs`，`notify-debouncer-mini` 的相依跟著移。Desktop 改用新的位置，行為不變。`speclink/config.yaml` 的設計規則寫明監看歸 `apps/desktop/src-tauri`，同一批用 `speclink workflow-config rules` 改成歸 `speclink-desktop-core`。
 
-Speclink Herd 每個專案一個監看槽（既有的 `WatchSlot`）。這一刀只監看主區正在顯示的專案。
+這一刀只監看主區正在顯示的專案，用兩個監看槽（既有的 `WatchSlot`）：規格資料夾與各個 worktree 的副本一個，專案的 `.speclink.yaml` 一個。`.speclink.yaml` 不在規格資料夾裡，讀不懂時規格資料夾的監看也掛不起來，要靠第二個才知道它壞了或修好了。
+
+`WatchSlot` 多一個 `stop(ticket)`：離開看板時停止監看，比較舊的序號不會停掉後來掛上的。
+
+前端每次先聽事件、再監看、最後才讀取，中間的改變才不會漏掉；收到 `project-changed` 時照同樣的順序再做一次，worktree 增減時監看才會跟著換。
 
 不採用的做法：Speclink Herd 定時重讀。worktree 裡的檔案也要看，多個專案時每次重讀都要呼叫 git。
 
@@ -47,8 +51,9 @@ Speclink Herd 每個專案一個監看槽（既有的 `WatchSlot`）。這一刀
 - `KanbanBoard` 多兩個可省略的函式 `renderChangeFooter`、`renderDiscussionFooter`，畫在卡片內容的最下面
 - 沒有給 `onArchive` 時不畫封存鈕，也不出現封存落點；`onArchiveDiscussion` 相同。Desktop 兩個都有給，畫面不變
 - 卡片底部的容器攔下 `pointerdown` 與 `click`，在輸入框裡選字才不會變成拖曳卡片，也不會打開卡片
+- 卡片裡有了按鈕與輸入框，可拖曳的外層由 `role="button"` 改成 `role="group"`；只有圖示的小章補上 `role="img"`。兩個 app 都適用，畫面與操作不變
 
-沿用 `@speclink/ui` 的 `KanbanBoard`、`StatusDot`、`StatusText`、`Input`、`Button`、`DropdownMenu`、`CopyButton`、`AlertDialog`、`RevertBlockedDialog`。不新增 `@speclink/ui` 元件。
+沿用 `@speclink/ui` 的 `KanbanBoard`、`StatusDot`、`StatusText`、`Input`、`Button`、`DropdownMenu`、`CopyButton`、`ConfirmDialog`、`RevertBlockedDialog`、`Callout`。不新增 `@speclink/ui` 元件。
 
 ### D4：agent 和卡片的配對用 Herdr 面板那一份規則
 
@@ -60,7 +65,9 @@ Speclink Herd 每個專案一個監看槽（既有的 `WatchSlot`）。這一刀
 
 ### D5：卡片上的 agent 沿用專案頁的元件
 
-`AgentCard` 裡的輸入框與最後幾行抽成 `Say` 與 `LastLines`，`CardAgent.tsx` 與 `AgentCard.tsx` 共用。讀取沿用 `read_cards`，只傳展開的編號，每 3 秒一次，視窗在背景或離開看板時停止。
+`AgentCard` 裡的輸入框與最後幾行抽成 `Say` 與 `LastLines`，`CardAgent.tsx` 與 `AgentCard.tsx` 共用。讀取沿用 `read_cards` 與專案頁的間隔（2.5 秒，3 秒內看得到新的輸出）。每個展開的 agent 自己讀，沒有畫出來就不讀；視窗在背景或離開看板時停止。
+
+卡片上的 agent 和左欄同樣分兩行：第一行是圖示、編號、狀態圓點與按鈕，第二行是正在做的那一步與狀態文字。欄位窄時也寫得下在等什麼。
 
 展開的狀態記在看板，更新資料時不重新掛載。
 
@@ -68,7 +75,7 @@ Speclink Herd 每個專案一個監看槽（既有的 `WatchSlot`）。這一刀
 
 新的 command `set_work_change` 經既有的 `terminal.label` 貼 `speclink.change`，並清掉 `speclink.discussion`；`null` 時兩個都清掉。`speclink.skill` 不動，因為 agent 正在做的事沒有改變。
 
-貼之前確認編號是清單上某個專案的終端機，而且變更在那個專案存在。終端機卡與卡片的選單用同一個元件 `WorkMenu`。
+貼之前確認編號是清單上某個專案的終端機，而且變更在那個專案存在。終端機卡與卡片的選單用 `WorkMenu.tsx` 的同一段選項，列出還沒封存的變更，包含提案中與已就緒的：寫提案與跑品質關卡的 agent 也要能標記。終端機卡只在讀得到這個專案的變更時才有選單。
 
 ### D7：專案的抬頭抽成一個元件
 

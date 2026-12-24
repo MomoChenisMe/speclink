@@ -14,7 +14,7 @@ export function ImproveStamp() {
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
-          <span aria-label={label} className={`shrink-0 ${IMPROVE_TONE}`}>
+          <span role="img" aria-label={label} className={`shrink-0 ${IMPROVE_TONE}`}>
             <ImproveIcon className="h-3.5 w-3.5" />
           </span>
         </TooltipTrigger>

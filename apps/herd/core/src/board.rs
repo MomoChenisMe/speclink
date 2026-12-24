@@ -1,0 +1,150 @@
+//! 看板的資料。讀寫都由 speclink-desktop-core 做，和 Speclink Desktop 的看板相同；
+//! 這裡只確認專案在清單上，把幾份清單合成一份。
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use serde::Serialize;
+use serde_json::{json, Value};
+use speclink_core::config::WorkflowConfig;
+use speclink_core::store::Store;
+use speclink_desktop_core::watch::WatchSlot;
+use speclink_desktop_core::{cache, discussions, init_core_context, manage, query};
+
+use crate::enable::{state, SpeclinkState};
+use crate::{link, Herd};
+
+/// 一次存檔會連著動好幾個檔案，等它們都寫完才通知一次。
+const SETTLE: Duration = Duration::from_millis(400);
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Board {
+    /// `changes`、`planError`、`next` 與 `unpromotedCuts`。
+    #[serde(flatten)]
+    changes: Value,
+    /// `active` 與 `archived`。
+    discussions: Value,
+    archived_changes: Value,
+    /// 規格資料夾的名稱。
+    spec_dir: Value,
+    /// 專案開著 worktree 流程。
+    worktree: bool,
+}
+
+/// 主區正在顯示的專案的檔案監看，同一時間最多一個專案。
+pub(crate) struct Watching {
+    tickets: AtomicU64,
+    slots: Mutex<Slots>,
+}
+
+struct Slots {
+    /// 規格資料夾，與每個 worktree 裡的那一份。
+    specs: WatchSlot,
+    /// `.speclink.yaml`，不在規格資料夾裡。它讀不懂時規格掛不起來，要靠這一個知道修好了。
+    settings: WatchSlot,
+}
+
+impl Default for Watching {
+    fn default() -> Self {
+        let slots = Slots { specs: WatchSlot::new(), settings: WatchSlot::new() };
+        Watching { tickets: AtomicU64::new(0), slots: Mutex::new(slots) }
+    }
+}
+
+/// 變更與討論的名稱：不能指到別的資料夾。
+fn plain_name(name: &str) -> Result<(), String> {
+    if name.is_empty() || name.contains(['/', '\\']) { Err("error.badName".to_string()) } else { Ok(()) }
+}
+
+impl Herd {
+    /// 清單上的專案，而且規格在本機、讀得懂。每次讀寫都重新確認。
+    fn local_specs(&self, project: &Path) -> Result<(), String> {
+        self.listed_folder(project)?;
+        match state(project) {
+            SpeclinkState::Ready => Ok(()),
+            SpeclinkState::Broken { reason } => Err(reason),
+            _ => Err("error.noSpecs".to_string()),
+        }
+    }
+
+    pub fn board(&self, project: &Path) -> Result<Board, String> {
+        self.local_specs(project)?;
+        let mut discussions = discussions::list_discussions_at(project);
+        let config = init_core_context(project).and_then(|context| context.store.read_workflow_config());
+        Ok(Board {
+            changes: query::list_changes_at(project),
+            archived_changes: cache::archived_changes_at(project)["archived"].take(),
+            spec_dir: discussions["specDir"].take(),
+            discussions: json!({ "active": discussions["active"].take(), "archived": discussions["archived"].take() }),
+            worktree: WorkflowConfig::from_text(config.as_deref()).is_ok_and(|config| config.worktree == Some(true)),
+        })
+    }
+
+    /// 把卡片移到同一欄的 `prev` 與 `next` 之間；沒有的那一邊是欄頂或欄底。
+    pub fn reorder_card(
+        &self,
+        project: &Path,
+        kind: &str,
+        id: &str,
+        prev: Option<&str>,
+        next: Option<&str>,
+    ) -> Result<(), String> {
+        self.local_specs(project)?;
+        [Some(id), prev, next].into_iter().flatten().try_for_each(plain_name)?;
+        manage::reorder_card_at(project, kind, id, prev, next)
+    }
+
+    /// 把進行中的變更退回提案中。已經有做過的痕跡時，錯誤是和 Desktop 相同的 `revertBlocked` JSON。
+    pub fn revert_change(&self, project: &Path, change: &str) -> Result<(), String> {
+        self.local_specs(project)?;
+        plain_name(change)?;
+        manage::revert_change_to_proposed_at(project, change)
+    }
+
+    /// 換掉 agent 標記的變更；`None` 是不標記。只改標籤，不碰檔案，也不影響它正在做的事。
+    pub fn set_work_change(&self, address: &str, change: Option<&str>) -> Result<(), String> {
+        let project = self.project_of(address).ok_or("error.terminalGone")?;
+        if let Some(change) = change {
+            self.local_specs(&project)?;
+            let context = init_core_context(&project).ok_or("error.changeGone")?;
+            if !context.store.list_changes().iter().any(|active| active.name == change) {
+                return Err("error.changeGone".to_string());
+            }
+        }
+        // 空字串是清掉標籤；做法的標籤不動，它正在做的事沒有變。
+        let labels = [("speclink.change", change.unwrap_or_default()), ("speclink.discussion", "")];
+        let labels = labels.map(|(key, value)| (key.to_string(), value.to_string()));
+        link::label(&self.0.target, address, &BTreeMap::from(labels))
+    }
+
+    /// 給 [`Herd::watch_board`] 的號碼。進背景之前先拿：很快換了兩次專案時，慢的那一次不會蓋掉最後一次。
+    pub fn watch_ticket(&self) -> u64 {
+        self.0.watching.tickets.fetch_add(1, Ordering::Relaxed)
+    }
+
+    /// 改成監看這個專案的規格與設定檔，改變時呼叫 `on_change`；`None` 時不再監看。
+    /// 再監看一次同一個專案時，只有 worktree 或設定檔不同了才會重掛。
+    pub fn watch_board(
+        &self,
+        ticket: u64,
+        project: Option<&Path>,
+        on_change: impl Fn() + Clone + Send + 'static,
+    ) -> Result<(), String> {
+        let listed = project.map(|project| self.listed_folder(project).map(|()| project)).transpose();
+        let mut slots = self.0.watching.slots.lock().unwrap();
+        let Ok(Some(project)) = listed else {
+            slots.specs.stop(ticket);
+            slots.settings.stop(ticket);
+            return listed.map(|_| ());
+        };
+        let settings = slots.settings.rearm_checkout(ticket, project, SETTLE, on_change.clone());
+        slots.specs.rearm(ticket, project, SETTLE, on_change).and(settings).map(|_| ())
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests;

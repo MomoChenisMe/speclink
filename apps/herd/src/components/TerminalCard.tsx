@@ -11,6 +11,7 @@ import { CloseButton } from "./CloseButton";
 import { StartButton } from "./ConnectionNotice";
 import { TerminalView, type DropImages } from "./TerminalView";
 import { RowState, RowTitle, stepText } from "./TerminalRow";
+import { WorkMenu } from "./WorkMenu";
 
 /** 看多久算看過。 */
 const SEEN_AFTER_MS = 1000;
@@ -18,6 +19,8 @@ const SEEN_AFTER_MS = 1000;
 export interface TerminalCardProps {
   /** 主區要顯示的終端機；null 時整張卡收起來，但留著各個終端機的連線。 */
   row: Row | null;
+  /** 它所在的專案。 */
+  project: string | null;
   /** 保持連線的終端機編號。 */
   kept: string[];
   connection: Connection;
@@ -37,7 +40,7 @@ export interface TerminalCardProps {
 
 /** 終端機卡：上方是身分、在做的事與動作，下面是終端機。 */
 export function TerminalCard(props: TerminalCardProps) {
-  const { row, kept, connection, focused, picks, onEnded, onClosed, closeRef, dropping, dropRef } = props;
+  const { row, project, kept, connection, focused, picks, onEnded, onClosed, closeRef, dropping, dropRef } = props;
   const { t } = useI18n();
   const showError = useShowError();
   /** `whileWorking` 是中斷的結果，只在 agent 還在工作時才成立。 */
@@ -87,6 +90,9 @@ export function TerminalCard(props: TerminalCardProps) {
           <RowTitle row={row} />
           {/* 換終端機時重新開始，不沿用上一個的「已複製」。 */}
           <CopyButton key={row.address} value={row.address} label={t("terminal.copyAddress")} />
+          {project && row.agent !== "terminal" && (
+            <WorkMenu key={project} project={project} row={row} disabled={!connected} />
+          )}
           {/* 只用剩下的寬度：訊息再長，名稱也不會跟著被截短。放不下時資料夾先縮。 */}
           <span title={stepText(row, t)} className="grow basis-24 truncate">
             {stepText(row, t)}

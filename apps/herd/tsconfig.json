@@ -7,6 +7,7 @@
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
+    "allowJs": true,
     "lib": ["ES2020", "DOM", "DOM.Iterable"],
     "types": ["vitest/globals"]
   },

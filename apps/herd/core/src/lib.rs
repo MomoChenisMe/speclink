@@ -2,6 +2,7 @@
 //! 不依賴 Tauri；視窗、選擇器與打開資料夾在 `apps/herd/src-tauri`。
 
 pub mod agents;
+pub mod board;
 pub mod branches;
 pub mod close;
 pub mod enable;
@@ -29,6 +30,7 @@ use std::thread;
 use serde::Serialize;
 
 use agents::Finder;
+use board::Watching;
 use branches::Branch;
 use hc::Terminal;
 use link::{Connection, ConnectionState, Interrupted, SendError, Target, Timing};
@@ -92,6 +94,7 @@ struct Inner {
     /// 給前端的內容變了，包含第一次有內容可以給。
     known: Condvar,
     views: Mutex<Views>,
+    watching: Watching,
     on_change: Box<dyn Fn(&State) + Send + Sync>,
 }
 
@@ -174,6 +177,7 @@ impl Herd {
             data: Mutex::new(data),
             known: Condvar::new(),
             views: Mutex::default(),
+            watching: Watching::default(),
             on_change: Box::new(on_change),
         }));
         let follower = herd.clone();

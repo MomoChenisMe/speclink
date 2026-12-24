@@ -213,6 +213,7 @@ fn a_row_serializes_to_the_shape_the_window_expects() {
             "folder": "/work/acme-web-worktrees/bulk-export",
             "created": 1798005622324u64,
             "children": 0,
+            "work": { "change": "bulk-export", "discussion": null, "skill": "speclink-apply", "focus": null },
         })
     );
     // 沒有值的欄位仍在，值是 null。
@@ -230,6 +231,7 @@ fn a_row_serializes_to_the_shape_the_window_expects() {
             "folder": "/work/acme-web",
             "created": 1,
             "children": 0,
+            "work": { "change": null, "discussion": null, "skill": null, "focus": null },
         })
     );
 }
@@ -256,4 +258,17 @@ fn rows_created_together_are_ordered_by_address() {
         ["t10", "t9", "t1a"].map(|address| row(&terminal(json!({ "address": address, "created_ms": 5 })))).into();
     sort(&mut rows);
     assert_eq!(rows.iter().map(|r| r.address.as_str()).collect::<Vec<_>>(), ["t9", "t10", "t1a"]);
+}
+
+#[test]
+fn labels_say_what_the_agent_is_working_on() {
+    let labels = json!({
+        "speclink.change": "bulk-export", "speclink.discussion": " ", "speclink.skill": "speclink-apply",
+        "speclink.focus": "bulk-export", "speclink.other": "x",
+    });
+    let agent = terminal(json!({ "status": { "state": "working" }, "labels": labels }));
+    assert_eq!(
+        serde_json::to_value(row(&agent)).unwrap()["work"],
+        json!({ "change": "bulk-export", "discussion": null, "skill": "speclink-apply", "focus": "bulk-export" })
+    );
 }

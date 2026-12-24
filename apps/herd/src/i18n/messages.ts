@@ -48,6 +48,22 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "project.noAgents": "還沒有 agent",
     "project.noAgentsDesc": "開一個 agent，它會在這個專案的資料夾裡工作。",
     "project.open": "開 {name}",
+    "project.remote": "這個專案的規格在團隊的伺服器上",
+    "project.remoteDesc": "這裡還不能顯示它的看板。",
+
+    "board.unreadable": "讀不到這個專案的規格",
+    "board.blocked": "等前面 {n} 個封存",
+    "board.manual": "{n} 個手動項目，可以試了",
+    "board.revertTitle": "退回提案中？",
+    "board.revertDesc": "{name} 會回到提案中。已經做了一部分時不會退回，並說明原因。",
+    "board.revertConfirm": "退回",
+    // 共用的說法提到任務分頁，這裡沒有那一頁。
+    "revert.blockedCheckedHint": "要退回時，先請 agent 取消這些勾選，再試一次。",
+
+    "work.current": "標記的變更：{name}",
+    "work.unset": "還沒標變更",
+    "work.choose": "換成別的變更",
+    "work.none": "不標記",
 
     "card.unreadable": "讀不到它的畫面",
     "card.sendTo": "傳給 {address}",
@@ -56,6 +72,8 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "card.sending": "送出中",
     "card.notSent": "{address} 沒有收到你傳的話",
     "card.waiting": "{address} 在等你回答，請進入終端機回答。",
+    "card.peek": "看 {address} 的最後幾行",
+    "card.interrupted": "中斷 {address}",
 
     "speclink.broken": "讀不懂這個專案的 Speclink 設定",
     "speclink.title": "這個專案還沒有 Speclink",
@@ -321,6 +339,9 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "error.notFolder": "找不到這個資料夾",
     "error.notOffered": "只能用剛選到、剛拖進來，或列出來的",
     "error.terminalGone": "這個終端機已經結束",
+    "error.noSpecs": "這個專案的資料夾裡沒有規格",
+    "error.badName": "名稱不能有斜線",
+    "error.changeGone": "找不到這個變更，它可能剛封存或刪除",
     "error.speclinkMissing": "找不到 speclink 指令",
     "error.alreadyEnabled": "這個專案已經有 Speclink 了",
     "error.nothingToReopen": "沒有可以重新打開的",

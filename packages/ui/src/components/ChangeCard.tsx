@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { AlertTriangle, Archive, FileText, GitBranch, Hand, MessageSquareText, RefreshCw, Undo2 } from "lucide-react";
 
 import type { ChangeItem, SearchHit } from "../adapter";
@@ -14,6 +15,7 @@ import {
 import { SEMANTIC_TONE } from "../tone";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardHeader } from "./ui/card";
+import { CardFooterSlot } from "./CardFooterSlot";
 import { CardNameRow } from "./CardNameRow";
 import { HighlightText } from "./HighlightText";
 import { LastUpdated } from "./LastUpdated";
@@ -24,7 +26,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/t
 export interface ChangeCardProps {
   change: ChangeItem;
   onOpen?: (name: string) => void;
-  /** 封存請求（僅「已就緒」階段的卡片顯示封存鈕）。 */
+  /** 封存請求（僅「已就緒」階段的卡片顯示封存鈕；未提供時不渲染）。 */
   onArchive?: (name: string) => void;
   /** 退回提案中請求（僅派生「進行中」的卡片顯示退回鈕；未提供時不渲染）。 */
   onRevert?: (name: string) => void;
@@ -36,6 +38,8 @@ export interface ChangeCardProps {
   hit?: SearchHit;
   /** 拖曳時浮起的複本：不顯示最後更新。 */
   floating?: boolean;
+  /** 卡片最下面由宿主提供的內容。 */
+  footer?: ReactNode;
 }
 
 /** 看板卡片（極簡）：名稱＋複製鈕＋進度。點卡片開詳情頁；動作歸詳情頁，僅 ready 卡有封存。 */
@@ -48,6 +52,7 @@ export function ChangeCard({
   highlight,
   hit,
   floating,
+  footer,
 }: ChangeCardProps) {
   const { t } = useI18n();
   const pct =
@@ -77,6 +82,7 @@ export function ChangeCard({
           <Tooltip>
             <TooltipTrigger asChild>
               <span
+                role="img"
                 aria-label={change.createdBy}
                 className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-muted text-[9px] font-bold text-muted-foreground"
               >
@@ -92,6 +98,7 @@ export function ChangeCard({
           <Tooltip>
             <TooltipTrigger asChild>
               <span
+                role="img"
                 aria-label={t("card.claimedBy").replace("{name}", change.claimedBy)}
                 className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[9px] font-bold text-primary"
               >
@@ -111,7 +118,7 @@ export function ChangeCard({
           return (
             <Tooltip>
               <TooltipTrigger asChild>
-                <span aria-label={t(labelKey)} className={`shrink-0 ${REVIEW_TONE[status]}`}>
+                <span role="img" aria-label={t(labelKey)} className={`shrink-0 ${REVIEW_TONE[status]}`}>
                   {REVIEW_ICON[status]}
                 </span>
               </TooltipTrigger>
@@ -127,7 +134,7 @@ export function ChangeCard({
           return (
             <Tooltip>
               <TooltipTrigger asChild>
-                <span aria-label={t(labelKey)} className={`shrink-0 ${VERIFY_TONE[status]}`}>
+                <span role="img" aria-label={t(labelKey)} className={`shrink-0 ${VERIFY_TONE[status]}`}>
                   {VERIFY_ICON[status]}
                 </span>
               </TooltipTrigger>
@@ -143,6 +150,7 @@ export function ChangeCard({
           <Tooltip>
             <TooltipTrigger asChild>
               <span
+                role="img"
                 aria-label={t("card.awaitingManual")}
                 className={`shrink-0 ${SEMANTIC_TONE.manual}`}
               >
@@ -157,7 +165,7 @@ export function ChangeCard({
         {(change.fromDiscussions ?? []).length > 0 && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <span aria-label={t("card.fromDiscussion")} className="shrink-0 text-primary/60">
+              <span role="img" aria-label={t("card.fromDiscussion")} className="shrink-0 text-primary/60">
                 <MessageSquareText className="h-3.5 w-3.5" />
               </span>
             </TooltipTrigger>
@@ -171,6 +179,7 @@ export function ChangeCard({
             <TooltipTrigger asChild>
               {/* worktree 掛著＝工作正於副本進行中，屬狀態非靜態 metadata。 */}
               <span
+                role="img"
                 aria-label={t("card.worktree")}
                 className={`shrink-0 ${SEMANTIC_TONE.inProgress}`}
               >
@@ -185,7 +194,7 @@ export function ChangeCard({
         {(change.restaleFrom ?? []).length > 0 && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <span aria-label={t("card.restale")} className={`shrink-0 ${SEMANTIC_TONE.warning}`}>
+              <span role="img" aria-label={t("card.restale")} className={`shrink-0 ${SEMANTIC_TONE.warning}`}>
                 <RefreshCw className="h-3.5 w-3.5" />
               </span>
             </TooltipTrigger>
@@ -199,7 +208,7 @@ export function ChangeCard({
         {change.metaError && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <span aria-label={t("card.invalidMeta")} className="shrink-0 text-destructive">
+              <span role="img" aria-label={t("card.invalidMeta")} className="shrink-0 text-destructive">
                 <AlertTriangle className="h-3.5 w-3.5" />
               </span>
             </TooltipTrigger>
@@ -223,6 +232,7 @@ export function ChangeCard({
             <Tooltip>
               <TooltipTrigger asChild>
                 <span
+                  role="img"
                   aria-label={waveLabel}
                   className={`inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none ${STAGE_BADGE[stage]}`}
                 >
@@ -241,7 +251,7 @@ export function ChangeCard({
           {!floating && <LastUpdated at={change.modifiedAt} className="text-xs text-muted-foreground" />}
         </div>
         {/* stopPropagation 掛在按鈕自身而非整列：鈕旁空白仍冒泡開卡片詳情。 */}
-        {stage === "ready" && (
+        {stage === "ready" && onArchive && (
           <div>
             <Button
               variant="outline"
@@ -249,7 +259,7 @@ export function ChangeCard({
               className="h-6 gap-1 px-2 text-xs"
               onClick={(e) => {
                 e.stopPropagation();
-                onArchive?.(change.name);
+                onArchive(change.name);
               }}
             >
               <Archive className="h-3 w-3" /> {t("common.archive")}
@@ -286,6 +296,7 @@ export function ChangeCard({
             </span>
           </div>
         )}
+        <CardFooterSlot>{footer}</CardFooterSlot>
       </CardContent>
     </Card>
     </TooltipProvider>

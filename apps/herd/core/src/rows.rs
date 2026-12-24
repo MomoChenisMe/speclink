@@ -26,6 +26,17 @@ pub struct Row {
     pub created: u64,
     /// 關閉它時會一起結束的終端機數量。要看整份清單才知道，`row` 先寫 0。
     pub children: usize,
+    pub work: Work,
+}
+
+/// 標籤上寫的、正在做的東西。看板用它把 agent 放到卡片上。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Work {
+    pub change: Option<String>,
+    pub discussion: Option<String>,
+    pub skill: Option<String>,
+    /// `speclink` 指令最後一次碰到的變更。
+    pub focus: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -114,6 +125,7 @@ pub fn row(terminal: &Terminal) -> Row {
         folder: terminal.folder().to_string(),
         created: terminal.created_ms,
         children: 0,
+        work: work(terminal),
     }
 }
 
@@ -164,6 +176,16 @@ fn step(terminal: &Terminal, agent: Agent, program: &str, name: &str) -> Option<
         non_blank(terminal.status.as_ref()?.msg.as_deref())
     };
     text.filter(|text| *text != name).map(|text| Step::Text { text: text.to_string() })
+}
+
+fn work(terminal: &Terminal) -> Work {
+    let text = |key| label(terminal, key).map(str::to_string);
+    Work {
+        change: text("speclink.change"),
+        discussion: text("speclink.discussion"),
+        skill: text("speclink.skill"),
+        focus: text("speclink.focus"),
+    }
 }
 
 fn label<'a>(terminal: &'a Terminal, key: &str) -> Option<&'a str> {

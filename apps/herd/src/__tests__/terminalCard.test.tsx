@@ -23,7 +23,10 @@ describe("終端機卡上方和左欄寫同一個名稱", () => {
   const selectedRow = () => document.querySelector<HTMLElement>("[aria-current]")!;
 
   it("依序是圖示、名稱、編號、正在做的事，並有狀態圓點與文字，和左欄相同", async () => {
-    const { app } = await openCard([row({ address: "t18k", agent: "codex", ...doing("bulk-export") })]);
+    // 還沒有 Speclink 的專案，上方沒有換變更的選單。
+    const { app } = await openCard([row({ address: "t18k", agent: "codex", ...doing("bulk-export") })], {
+      read_board: () => Promise.reject("error.noSpecs"),
+    });
     expect(main().getByRole("img", { name: "Codex" })).toBe(header().firstElementChild);
     expect(header().textContent).toMatch(/^bulk-export\s*t18k\s*實作\s*\/work\/acme-web\s*中斷\s*工作中$/);
     for (const text of ["bulk-export", "t18k", "實作", "工作中"]) {

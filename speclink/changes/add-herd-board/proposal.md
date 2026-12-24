@@ -14,7 +14,7 @@ Speclink Herd 現在點專案名稱只看得到 agent 的格子，看不到有�
 - 終端機卡上方的變更名稱變成選單，可以換成這個專案別的變更或清掉
 - 變更、討論或任務的檔案一改，看板自動更新
 
-這會改寫 `add-herd-agent-start` 的需求「專案頁列出每個 agent」。那條需求還沒進正式規格，所以這裡先以新的需求寫看板；開工前先封存 `add-herd-agent-start`，再把改寫補進 `herd-project-page` 的 delta（任務 1.1）。
+這會改寫 `herd-project-page` 的需求「專案頁列出每個 agent」：專案頁只留給沒有 Speclink、規格在伺服器上或設定檔讀不懂的專案。那條需求已隨 `add-herd-agent-start` 封存進正式規格，改寫寫在這個變更的 delta 裡（任務 1.1）。
 
 相容性影響：不改任何 `speclink` 指令、`--json` 輸出、設定欄位或技能。Desktop 的看板、卡片與檔案監看行為不變，只是監看的程式碼換了位置。沒有新增引擎命令、動詞、文件種類或技能步驟；看板只支援規格在本機的專案，規格在團隊伺服器上的專案這次不做（已知缺口，屬於公開版那一步），維持 agent 的格子。
 
@@ -27,10 +27,11 @@ Speclink Herd 現在點專案名稱只看得到 agent 的格子，看不到有�
 ### Modified Capabilities
 
 - `herd-terminal`: 新增一條需求，從終端機卡換掉 agent 標記的變更。原有的需求不改
+- `herd-project-page`: 「專案頁列出每個 agent」限定在沒有 Speclink、只有規格資料夾、規格在伺服器上或設定檔讀不懂的專案；規格在本機的專案改顯示看板
 
 ## Impact
 
-- Affected specs: 新增 `herd-board`；`herd-terminal` 新增一條需求；開工前補上 `herd-project-page` 的改寫
+- Affected specs: 新增 `herd-board`；`herd-terminal` 新增一條需求；改寫 `herd-project-page` 的「專案頁列出每個 agent」
 - Affected code:
   - New:
     - apps/herd/core/src/board.rs

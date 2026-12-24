@@ -60,7 +60,7 @@ rules:
   - 同一對外契約同時落本機、遠端連線與內嵌宿主（CLI／server／desktop／Node SDK）路徑時，必須指明唯一實作落點與各端共用方式，不得平行實作兩套（回歸對照：crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs）；新增的引擎功能若需要本機事實（改了哪些檔、檔案指紋、commit），由呼叫端收集後當成輸入，不在引擎內直接讀 checkout 或呼叫 git，文件讀寫一律經儲存介面
   - 以文字手術改寫 YAML（.meta.yaml、speclink/config.yaml）的設計，純量寫出必須走 crates/engine/speclink-core/src/util.rs 的 yaml_scalar 跳脫，不得手拼未跳脫純量
   - 動詞觸發多筆寫入或刪除時，必須敘明寫入順序與任一步失敗後的可觀察狀態（不得留下半套狀態，或明確記載接受哪種半套及其理由）
-  - 桌面的本機邏輯與測試歸 speclink-desktop-core（不依賴 Tauri、可獨立 cargo test）；遠端連線、登入、事件、遠端資料與檔案監看的邏輯歸 apps/desktop/src-tauri 的對應模組，不得使用 Tauri 型別，並須附測試
+  - 桌面的本機邏輯、檔案監看與測試歸 speclink-desktop-core（不依賴 Tauri、可獨立 cargo test）；遠端連線、登入、事件與遠端資料的邏輯歸 apps/desktop/src-tauri 的對應模組，不得使用 Tauri 型別，並須附測試
   - Tauri command 只做接線（取 app 狀態、丟背景執行緒、轉換錯誤、送事件），不放判斷；需要判斷時移到上一條所列的 crate 或模組並補測試
   - CLI 子指令用 kebab-case 或空白分隔動詞（new change、task done、discuss add-round）；模組檔 snake_case.rs
   - 旗標 kebab-case（--no-color、--strict、--all、--json）

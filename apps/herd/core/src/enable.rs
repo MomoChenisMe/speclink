@@ -44,7 +44,7 @@ pub enum SpeclinkState {
 }
 
 /// 只看這個資料夾本身，上層資料夾的 Speclink 不算。不寫入任何東西。
-fn state(project: &Path) -> SpeclinkState {
+pub(crate) fn state(project: &Path) -> SpeclinkState {
     // 先看它是不是專案的根：引擎會往上層找，找到的可能是別人的。
     if !is_project_root(project) {
         return SpeclinkState::None;

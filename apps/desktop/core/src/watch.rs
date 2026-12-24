@@ -50,7 +50,7 @@ fn relative_under(roots: &[PathBuf], event: &Path) -> Option<PathBuf> {
 /// 探索不到專案時回傳可記錄的 `Err`（含起點路徑）——呼叫端記錄後照常運作，
 /// 僅失去自動刷新。
 pub fn resolve_watch_targets(start: &Path) -> Result<Vec<PathBuf>, String> {
-    let targets = speclink_desktop_core::query::watch_targets_at(start);
+    let targets = crate::query::watch_targets_at(start);
     if targets.is_empty() {
         return Err(format!("no speclink project found from {}", start.display()));
     }
@@ -198,7 +198,7 @@ impl WatchSlot {
             return Ok(false);
         }
         self.last_ticket = ticket;
-        let targets = speclink_desktop_core::project::skill_watch_targets_at(checkout);
+        let targets = crate::project::skill_watch_targets_at(checkout);
         let mounted: Vec<PathBuf> = targets.mounts.iter().map(|mount| mount.path.clone()).collect();
         if matches!(&self.current, Some((prev, _)) if *prev == mounted) {
             return Ok(false);
@@ -224,6 +224,14 @@ impl WatchSlot {
                 self.current = None;
                 Err(e)
             }
+        }
+    }
+
+    /// 不再監看任何專案；陳舊序號略過。之後的重掛照常生效。
+    pub fn stop(&mut self, ticket: u64) {
+        if ticket >= self.last_ticket {
+            self.last_ticket = ticket;
+            self.current = None;
         }
     }
 
@@ -504,6 +512,19 @@ mod tests {
             .rearm(3, &root_new.0, Duration::from_millis(200), || {})
             .expect("re-rearm on the current root");
         assert!(!unchanged, "槽位必須仍監看較新的 root");
+    }
+
+    #[test]
+    fn a_stopped_slot_is_empty_until_the_next_rearm_and_a_stale_stop_does_nothing() {
+        let root = TempRoot::new("stopped");
+        let mut slot = WatchSlot::new();
+        let rearm = |slot: &mut WatchSlot, ticket| slot.rearm(ticket, &root.0, Duration::from_millis(200), || {}).unwrap();
+        assert!(rearm(&mut slot, 2));
+        slot.stop(1);
+        assert!(!rearm(&mut slot, 3), "陳舊序號不得停掉較新的監看");
+        slot.stop(4);
+        assert!(!rearm(&mut slot, 3), "停止之後，較早取號的重掛略過");
+        assert!(rearm(&mut slot, 5), "停止之後再掛是重建");
     }
 
     #[test]

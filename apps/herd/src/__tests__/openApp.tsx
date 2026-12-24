@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import { I18nProvider } from "@speclink/ui";
+import { I18nProvider, type ChangeItem } from "@speclink/ui";
 import { configureAxe, toHaveNoViolations } from "jest-axe";
 import { toast } from "sonner";
 import { afterEach, expect, vi } from "vitest";
@@ -12,6 +12,7 @@ import { afterEach, expect, vi } from "vitest";
 import { App } from "../App";
 import type { AgentList, Closed, KnownAgent } from "../agents";
 import type { AppSettings } from "../appSettings";
+import type { Board } from "../board";
 import type { CoreUpdateState } from "../coreUpdate";
 import type { AgentStatus, GuideStatus, Written } from "../guide";
 import type { AgentId, HerdState, Project, Row } from "../herdState";
@@ -38,8 +39,14 @@ export function row(extra: Partial<Row> = {}): Row {
     folder: "/work/acme-web",
     created: 1,
     children: 0,
+    work: work(),
     ...extra,
   };
+}
+
+/** 標籤上寫的、正在做的東西。 */
+export function work(extra: Partial<Row["work"]> = {}): Row["work"] {
+  return { change: null, discussion: null, skill: null, focus: null, ...extra };
 }
 
 export function project(name: string, rows: Row[] = [], extra: Partial<Project> = {}): Project {
@@ -101,6 +108,21 @@ export function speclinkStatus(extra: Partial<SpeclinkStatus> = {}): SpeclinkSta
   return { state: "ready", later: false, command: true, tools: [...tools], ...extra } as SpeclinkStatus;
 }
 
+/** 看板的資料；沒有指定時是空的。 */
+export function board(changes: ChangeItem[] = [], extra: Partial<Board> = {}): Board {
+  return {
+    changes,
+    planError: null,
+    next: null,
+    unpromotedCuts: [],
+    discussions: { active: [], archived: [] },
+    archivedChanges: [],
+    specDir: "speclink",
+    worktree: false,
+    ...extra,
+  };
+}
+
 type WithoutAddress<One> = One extends Closed ? Omit<One, "address"> : never;
 
 /** 它在忙，要再按一次才關閉。 */
@@ -140,6 +162,8 @@ const DEFAULTS: Record<string, (args: Args) => unknown> = {
   failed_to_start: () => new Promise(() => {}),
   project_speclink: () => speclinkStatus(),
   remove_project: () => ({ index: 0 }),
+  read_board: () => board(),
+  watch_board: () => null,
   read_cards: ({ addresses }) => (addresses as string[]).map((address) => ({ address, lines: [] })),
   "plugin:app|version": () => "0.24.0",
 };
@@ -190,6 +214,8 @@ export function openApp(
     openAgent: (address: string) => act(() => emit("open-agent", address)),
     /** 後端啟動時自動更新了這些規則檔。 */
     sendUpdated: (files: Written[]) => act(() => emit("guide-updated", files)),
+    /** 這個專案的檔案改變了。 */
+    sendChanged: (name: string) => act(() => emit("project-changed", `/work/${name}`)),
     /** 新版的狀態變了。 */
     sendUpdate: (state: CoreUpdateState) => act(() => emit("core-update-state", state)),
     /** 某個 command 每一次被呼叫的參數。 */

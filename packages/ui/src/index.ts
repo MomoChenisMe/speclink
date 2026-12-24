@@ -134,6 +134,7 @@ export { SEMANTIC_TONE, SEMANTIC_SURFACE, type SemanticTone } from "./tone";
 
 // 看板
 export {
+  awaitingManualCount,
   changeStage,
   DISCUSSION_TONE,
   planArchiveAfter,

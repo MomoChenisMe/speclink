@@ -122,6 +122,7 @@ fn the_state_has_the_shape_the_window_expects() {
                     "address": "t1", "agent": "terminal", "program": "", "state": null, "waiting": null, "seen": false,
                     "name": { "kind": "text", "text": "dev" }, "step": null,
                     "folder": setup.root.join("acme-web"), "created": 1, "children": 0,
+                    "work": { "change": null, "discussion": null, "skill": null, "focus": null },
                 }],
                 "reopens": false,
             }],

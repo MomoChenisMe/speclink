@@ -4712,7 +4712,6 @@ dependencies = [
  "axum",
  "block2",
  "chrono",
- "notify-debouncer-mini",
  "objc2",
  "objc2-app-kit",
  "percent-encoding",
@@ -4748,6 +4747,7 @@ name = "speclink-desktop-core"
 version = "0.24.0"
 dependencies = [
  "chrono",
+ "notify-debouncer-mini",
  "regex",
  "rusqlite",
  "serde",
@@ -4790,6 +4790,7 @@ dependencies = [
  "serde",
  "serde_json",
  "speclink-core",
+ "speclink-desktop-core",
  "tempfile",
  "ureq",
  "url",

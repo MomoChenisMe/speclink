@@ -3,9 +3,9 @@
 //! #[tauri::command] 只做接線：取 app 狀態、丟背景執行緒、轉換錯誤、送事件，
 //! 不放判斷——這個檔案沒有測試模組，判斷要放在測得到的地方：
 //!
-//! - 本機邏輯在 speclink-desktop-core（不依賴 Tauri）
-//! - 遠端連線、登入、事件、遠端資料與檔案監看的邏輯在本 crate 不用 Tauri 型別的模組
-//!   （[`connections`]、[`event_manager`]、[`remote`]、`watch`）
+//! - 本機邏輯與檔案監看在 speclink-desktop-core（不依賴 Tauri）
+//! - 遠端連線、登入、事件與遠端資料的邏輯在本 crate 不用 Tauri 型別的模組
+//!   （[`connections`]、[`event_manager`]、[`remote`]）
 //!
 //! 例外是 `connection_remove`、`connection_login_start` 與 `remote_watch`：步驟順序同時
 //! 牽涉連線、登入與事件三份 app 狀態，搬進單一模組只會多一層轉接，所以留在這裡。
@@ -40,7 +40,6 @@ pub mod event_manager;
 mod fs_actions;
 pub mod remote;
 pub mod tray;
-mod watch;
 mod panel;
 #[cfg(target_os = "macos")]
 mod trackpad_gesture;
@@ -48,6 +47,7 @@ mod trackpad_gesture;
 use std::path::PathBuf;
 
 use serde_json::Value;
+use speclink_desktop_core::watch;
 use tauri::{Emitter, Manager};
 
 /// 關於頁的版本資訊（desktop-about-page design D1）：app 版號由殼帶入，其餘由 desktop-core 回齊。

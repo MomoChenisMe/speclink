@@ -1334,3 +1334,110 @@ describe("KanbanBoard 頁首的檢視切換", () => {
     expect(screen.getByPlaceholderText("搜尋看板卡片…")).toBeTruthy();
   });
 });
+
+// 規格 herd-board「看板不提供直接封存」、design D3：封存由宿主給回呼才有；卡片最下面的內容由宿主提供。
+describe("宿主沒有提供的動作不出現，底部內容由宿主提供", () => {
+  const discussions: DiscussionLists = {
+    active: [
+      { slug: "talk-done", topic: "談完了", status: "concluded", rounds: 2, created: "2026-07-01", promotedTo: [] },
+    ],
+    archived: [],
+  };
+  const card = (name: string) => document.querySelector(`[data-change="${name}"]`) as HTMLElement;
+  const talk = () => document.querySelector('[data-discussion="talk-done"]') as HTMLElement;
+  const startDrag = (id: string) => act(() => captured.dnd.onDragStart({ active: { id } }));
+
+  it("沒有給 onArchive 時已就緒的卡片沒有封存鈕，拖曳時也沒有封存落點", () => {
+    render(<KanbanBoard changes={changes} discussions={discussions} onReorder={vi.fn()} />);
+    expect(within(card("ready-z")).queryByRole("button", { name: /封存/ })).toBeNull();
+    startDrag(cardDndId("change", "ready-z"));
+    expect(column("archived")).toBeNull();
+  });
+
+  it("沒有給 onArchiveDiscussion 時已有結論的討論卡沒有封存鈕；給了就有", () => {
+    const { rerender } = render(<KanbanBoard changes={changes} discussions={discussions} />);
+    expect(within(talk()).queryByRole("button", { name: /封存/ })).toBeNull();
+    const onArchiveDiscussion = vi.fn();
+    rerender(<KanbanBoard changes={changes} discussions={discussions} onArchiveDiscussion={onArchiveDiscussion} />);
+    fireEvent.click(within(talk()).getByRole("button", { name: /封存/ }));
+    expect(onArchiveDiscussion).toHaveBeenCalledWith("talk-done");
+  });
+
+  it.each([
+    ["可以拖曳", vi.fn()],
+    ["不能拖曳", undefined],
+  ])("底部內容畫在卡片裡，沒有內容時不留空白（%s）", (_, onReorder) => {
+    render(
+      <KanbanBoard
+        changes={changes}
+        discussions={discussions}
+        onReorder={onReorder}
+        renderChangeFooter={(c) => (c.name === "working-y" ? <p>做 {c.name} 的人</p> : null)}
+        renderDiscussionFooter={(d) => <p>談 {d.slug} 的人</p>}
+      />,
+    );
+    expect(within(card("working-y")).getByText("做 working-y 的人")).toBeTruthy();
+    expect(within(talk()).getByText("談 talk-done 的人")).toBeTruthy();
+    expect(card("ready-z").querySelector("[data-card-footer]")).toBeNull();
+  });
+
+  it("在底部內容裡按下與點擊，不會開始拖曳，也不會打開卡片", () => {
+    const onOpenChange = vi.fn();
+    const onOpenDiscussion = vi.fn();
+    const pressed = vi.fn();
+    render(
+      <div onPointerDown={pressed}>
+        <KanbanBoard
+          changes={changes}
+          discussions={discussions}
+          onReorder={vi.fn()}
+          onOpenChange={onOpenChange}
+          onOpenDiscussion={onOpenDiscussion}
+          renderChangeFooter={() => <input aria-label="傳話" />}
+          renderDiscussionFooter={() => <input aria-label="傳話" />}
+        />
+      </div>,
+    );
+    for (const one of [card("working-y"), talk()]) {
+      const input = within(one).getByLabelText("傳話");
+      fireEvent.pointerDown(input);
+      fireEvent.click(input);
+    }
+    // 拖曳的監聽掛在卡片外層：事件沒有往外傳，就不會開始拖曳。
+    expect(pressed).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(onOpenDiscussion).not.toHaveBeenCalled();
+    fireEvent.click(card("working-y"));
+    expect(onOpenChange).toHaveBeenCalledWith("working-y");
+  });
+
+  it("只有圖示的小章都有角色，螢幕閱讀器才念得出名稱", () => {
+    const badges: Partial<ChangeItem> = {
+      createdBy: "Mei <mei@example.com>",
+      claimedBy: "Ken <ken@example.com>",
+      reviewStatus: "reviewed",
+      verifyStatus: "verified",
+      codeTotal: 2,
+      codeRemaining: 0,
+      completedTasks: 2,
+      totalTasks: 3,
+      wave: 1,
+      worktree: { branch: "speclink/x", path: "/x" },
+      fromDiscussions: ["talk"],
+      restaleFrom: ["talk"],
+      metaError: "壞了",
+    };
+    const talks = { active: [{ ...discussions.active[0], kind: "improve", createdBy: "Mei <mei@example.com>" }], archived: [] };
+    render(<KanbanBoard changes={[{ ...changes[0], ...badges }]} discussions={talks} />);
+    const labelled = [...document.querySelectorAll("[data-change] span[aria-label], [data-discussion] span[aria-label]")];
+    expect(labelled).toHaveLength(12);
+    expect(labelled.filter((one) => one.getAttribute("role") !== "img")).toEqual([]);
+  });
+
+  it("可拖曳的外層不是按鈕：裡面還有按鈕與輸入框", () => {
+    render(<KanbanBoard changes={changes} discussions={discussions} onReorder={vi.fn()} />);
+    for (const wrapper of document.querySelectorAll('[aria-roledescription="sortable"]')) {
+      expect(wrapper.getAttribute("role")).toBe("group");
+    }
+  });
+});

@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use speclink_herd_core::agents::{AgentKind, Finder, Search};
+use speclink_herd_core::board::Board;
 use speclink_herd_core::close::{Closed, Closing};
 use speclink_herd_core::enable::Speclink;
 use speclink_herd_core::guide::files::{Applied, Guide, Status};
@@ -160,6 +161,56 @@ async fn enable_speclink(herd: State<'_, Herd>, project: PathBuf, tools: Vec<Str
 async fn speclink_later(herd: State<'_, Herd>, project: PathBuf) -> Result<(), String> {
     let herd = herd.inner().clone();
     background(move || herd.speclink_later(&project)).await
+}
+
+#[tauri::command]
+async fn read_board(herd: State<'_, Herd>, project: PathBuf) -> Result<Board, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.board(&project)).await
+}
+
+/// 監看主區正在顯示的專案，檔案改變時以 `project-changed` 送出它的路徑；null 時停止。
+/// 掛不起來只寫記錄：看板照樣能用，只是不會自己更新。
+#[tauri::command]
+async fn watch_board(app: AppHandle, herd: State<'_, Herd>, project: Option<PathBuf>) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    let ticket = herd.watch_ticket();
+    background(move || {
+        let changed = project.clone();
+        let watched = herd.watch_board(ticket, project.as_deref(), move || {
+            let _ = app.emit("project-changed", &changed);
+        });
+        if let Err(error) = watched {
+            eprintln!("speclink-herd: 沒有監看專案的檔案：{error}");
+        }
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn reorder_card(
+    herd: State<'_, Herd>,
+    project: PathBuf,
+    kind: String,
+    id: String,
+    prev: Option<String>,
+    next: Option<String>,
+) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || herd.reorder_card(&project, &kind, &id, prev.as_deref(), next.as_deref())).await
+}
+
+#[tauri::command]
+async fn revert_change(herd: State<'_, Herd>, project: PathBuf, change: String) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || herd.revert_change(&project, &change)).await
+}
+
+#[tauri::command]
+async fn set_work_change(herd: State<'_, Herd>, address: String, change: Option<String>) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || herd.set_work_change(&address, change.as_deref())).await
 }
 
 /// 網址要切換到的 agent。由前端開始聽 `open-agent` 之後問一次：app 可能就是被那個網址打開的，
@@ -458,6 +509,11 @@ pub fn run() {
             project_speclink,
             enable_speclink,
             speclink_later,
+            read_board,
+            watch_board,
+            reorder_card,
+            revert_change,
+            set_work_change,
             asked_agent,
             open_folder,
             pick_folder,

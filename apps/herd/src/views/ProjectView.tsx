@@ -1,48 +1,21 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { SquareTerminal } from "lucide-react";
 import { Button, Callout, EmptyState, Tabs, TabsContent, TabsList, TabsTrigger, useI18n } from "@speclink/ui";
 
-import { agents, offered, type AgentActions } from "../agents";
-import { AgentCard, type Draft } from "../components/AgentCard";
+import { offered, type AgentActions } from "../agents";
+import { AgentCard } from "../components/AgentCard";
+import { useLines } from "../components/LastLines";
+import type { Draft } from "../components/Say";
 import type { Project, Row } from "../herdState";
 import { useShowError } from "../showError";
 import { speclink, type SpeclinkStatus } from "../speclink";
+import { BoardView } from "./BoardView";
 import { EnableSpeclink } from "./EnableSpeclink";
-
-/** 每一格的畫面多久重讀一次。3 秒內要看得到新的輸出，留一點時間給讀取。 */
-const READ_MS = 2500;
-
-/** 每個終端機目前畫面的最後幾行。視窗看不到時不讀。 */
-function useLines(addresses: string[]): Record<string, string[] | null> {
-  const [lines, setLines] = useState<Record<string, string[] | null>>({});
-  const wanted = addresses.join();
-  useEffect(() => {
-    if (!wanted) return;
-    let live = true;
-    let reading = false;
-    const read = async () => {
-      if (reading || document.visibilityState === "hidden") return;
-      reading = true;
-      // 讀不到時留著上一次的，下一次再試。
-      const cards = await agents.cards(wanted.split(",")).catch(() => null);
-      reading = false;
-      if (live && cards) setLines(Object.fromEntries(cards.map((card) => [card.address, card.lines])));
-    };
-    void read();
-    const timer = setInterval(() => void read(), READ_MS);
-    const onVisible = () => void read();
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      live = false;
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [wanted]);
-  return lines;
-}
 
 export interface ProjectViewProps {
   project: Project;
+  /** 使用者每次點專案都不同，要重新確認它有沒有 Speclink。 */
+  visit: number;
   /** 還沒讀完各專案的檔案，不知道裡面有沒有 agent。 */
   reading: boolean;
   actions: AgentActions;
@@ -52,13 +25,17 @@ export interface ProjectViewProps {
   onOpen: (row: Row) => void;
 }
 
-/** 專案頁：每個 agent 一格。還沒有 Speclink 的專案多一頁，可以在那裡啟用。 */
+/** 專案頁：規格在本機的是看板，其他的是每個 agent 一格。還沒有 Speclink 的專案多一頁，可以在那裡啟用。 */
 export function ProjectView(props: ProjectViewProps) {
-  const { path, missing } = props.project;
+  const { project, visit } = props;
+  const { path, missing } = project;
   const { t } = useI18n();
   const showError = useShowError();
   const [status, setStatus] = useState<SpeclinkStatus | null>(null);
+  /** 還不知道要顯示看板還是格子。 */
+  const [checking, setChecking] = useState(!missing);
   const [tab, setTab] = useState("agents");
+  const opened = useRef(false);
 
   const check = useCallback(
     async (recheck: boolean) => {
@@ -75,10 +52,13 @@ export function ProjectView(props: ProjectViewProps) {
   );
   useEffect(() => {
     if (missing) return;
-    void check(false).then((first) => {
-      if (first && !first.later) setTab("speclink");
+    void check(false).then((next) => {
+      setChecking(false);
+      // 只有剛打開時決定停在哪一頁；再點一次專案時留在使用者選的那一頁。
+      if (!opened.current && next && !next.later) setTab("speclink");
+      opened.current = true;
     });
-  }, [check, missing]);
+  }, [check, missing, visit]);
 
   const later = async () => {
     setTab("agents");
@@ -90,6 +70,8 @@ export function ProjectView(props: ProjectViewProps) {
     }
   };
 
+  if (checking) return <p className="px-4 text-muted-foreground">{t("column.reading")}</p>;
+  if (status?.state === "ready") return <BoardView {...props} />;
   const grid = <Agents {...props} />;
   if (status?.state !== "none" && status?.state !== "needsAdopt") {
     return (
@@ -97,6 +79,11 @@ export function ProjectView(props: ProjectViewProps) {
         {status?.state === "broken" && (
           <Callout tone="warning" title={t("speclink.broken")} className="my-0">
             {status.reason}
+          </Callout>
+        )}
+        {status?.state === "remote" && (
+          <Callout tone="note" title={t("project.remote")} className="my-0">
+            {t("project.remoteDesc")}
           </Callout>
         )}
         {grid}

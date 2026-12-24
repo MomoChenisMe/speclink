@@ -2,7 +2,7 @@
 
 ### Requirement: 從終端機卡換掉標記的變更
 
-agent 的終端機卡上方 SHALL 有選單，列出這個專案進行中的變更與「不標記」，並勾選目前的。選擇後 SHALL 只改這個 agent 的標籤，SHALL NOT 改變任何檔案，也 SHALL NOT 影響 agent 正在做的事。
+agent 的終端機卡上方 SHALL 有選單，列出這個專案還沒封存的變更與「不標記」，並勾選目前的。選擇後 SHALL 只改這個 agent 的標籤，SHALL NOT 改變任何檔案，也 SHALL NOT 影響 agent 正在做的事。
 
 標記了討論的 agent 換成變更時，SHALL 清掉討論的標籤。
 
