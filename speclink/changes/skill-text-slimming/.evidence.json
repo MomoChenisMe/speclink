@@ -52,6 +52,13 @@
       "files": [
         "crates/engine/speclink-core/assets/skills/propose.md"
       ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "3.3 討論：精簡 crates/engine/speclink-core/assets/skills/discuss.md 並完成清單；三個記錄模板、四種分類、兩種問題的附證據規則逐條保留。驗證：同 3.1 的檢查與測試通過，discuss 的題目沒有退步",
+      "files": [
+        "crates/engine/speclink-core/assets/skills/discuss.md"
+      ]
     }
   ],
   "entries": [
@@ -117,6 +124,17 @@
         "crates/engine/speclink-core/assets/skills/propose.md"
       ],
       "recordedAt": "2026-12-24T18:35:44Z"
+    },
+    {
+      "taskId": "tsk_01MAGSYVQH90EX276RWX6XSH26",
+      "taskDesc": "3.3 討論：精簡 crates/engine/speclink-core/assets/skills/discuss.md 並完成清單；三個記錄模板、四種分類、兩種問題的附證據規則逐條保留。驗證：同 3.1 的檢查與測試通過，discuss 的題目沒有退步",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "6d550b1cdba08b0bf31b5e1e8d6019bc173c910f",
+      "touchedFiles": [
+        "crates/engine/speclink-core/assets/skills/discuss.md"
+      ],
+      "recordedAt": "2026-12-24T18:35:45Z"
     }
   ]
 }
