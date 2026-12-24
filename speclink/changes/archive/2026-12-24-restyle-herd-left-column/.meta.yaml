@@ -1,0 +1,149 @@
+schema: spec-driven
+created: 2026-12-24T11:41:58+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: speclink-herd-app
+depends_on: add-herd-terminal
+started_at: 2026-12-24T13:15:21+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/restyle-herd-left-column
+landed_commit: 4a49470c25f2d88def88c160a4dc913d074993f8
+landed_at: 2026-12-24T19:43:55+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+reviewed_at: 2026-12-24T21:23:13+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_with: claude
+reviewed_tasks_total: 15
+reviewed_rounds: 6
+reviewed_outstanding: 0
+reviewed_scope:
+  - path: apps/desktop/src/components/ProjectRail.tsx
+    hash: a12c02c280ab9e831b97ae6761c02b4be844281a8975c7e54351b4275316b6cd
+  - path: apps/desktop/src/components/projectTile.ts
+    hash: 1e9ae9466fcd4c0ae7c874bd817399b79622ef0d4b5beb61b477e8a7f7845f3e
+  - path: apps/desktop/src/panel/TrayPanel.tsx
+    hash: b7f2d1fa90ccd01f49eeec387627f19e15adcda29ab36919dae346f063827cc4
+  - path: apps/herd/core/src/branches.rs
+    hash: b5c0d557c0c11dea205774c6329ba426908f807273765c2777e656fe1928e5d2
+  - path: apps/herd/core/src/branches/tests.rs
+    hash: 1bb7ab7c528d0f46cb12c13fd664773262249fa2d5766432a8ffa30603a486ba
+  - path: apps/herd/core/src/hc.rs
+    hash: e3e74f058ab4b14cec08e2a40d19f20aa71dd48368540cc6f82fe17bc89a0362
+  - path: apps/herd/core/src/lib.rs
+    hash: 0b4adc3eb88f82e0a8815929924a8acf94ba77700a3fbee543d10a38041d7093
+  - path: apps/herd/core/src/link.rs
+    hash: 87011614a04fa3ae176c46bd1b85acbcb81a2490dcf6120b2f1f82389d2725f2
+  - path: apps/herd/core/src/link/tests.rs
+    hash: 9845725e54d4ef0591db59db259437bee00115a5df1f0b93d02263f2040bf756
+  - path: apps/herd/core/src/projects.rs
+    hash: f4b7cbfdf749d1d0249102bb8da6aa4745f1851aa91265e3906afa195c517e90
+  - path: apps/herd/core/src/rows.rs
+    hash: e39ac1d4bd89eed5f079fe33abf23bc36db6f6f75030ab1738d82b9f0ac203c1
+  - path: apps/herd/core/src/rows/tests.rs
+    hash: decc9942671a6c241242af3a1917998d64c2a070cab279afddbfbcef8f7a524a
+  - path: apps/herd/core/src/tests.rs
+    hash: 3c5ea6132401db5c916d06d2747c644ee5754e01457a4ecade64793cdfc4fc27
+  - path: apps/herd/src/__tests__/fakeTerminals.ts
+    hash: 95f707b87e6571210cb8ffacdeb3e61f08ae4e6afed384c08c269ca9192a676a
+  - path: apps/herd/src/__tests__/openApp.tsx
+    hash: 86e57af9b4198d51fa519530f90f0d9d699433248bf54e342e39e46f216dceaa
+  - path: apps/herd/src/__tests__/projectColumn.test.tsx
+    hash: 4cffa9a144e7cb9e2d67aadd55dcdbffda592fc6091520e8ebcf3c175e2d0fe9
+  - path: apps/herd/src/__tests__/terminalCard.test.tsx
+    hash: fa9c38b17a9b616c75b54930b08089d15099a659ce0e9df310b54a663e5aea15
+  - path: apps/herd/src/__tests__/terminalView.test.tsx
+    hash: 3e41445bc711337c381d42a14c4f9b0f0f953d505ee49298449d50c885985ef1
+  - path: apps/herd/src/components/ProjectColumn.tsx
+    hash: 42a24ba06f3f2adf39ee23100dd9fc4047f60adfb86a6a129e8de0538ac591f1
+  - path: apps/herd/src/components/TerminalCard.tsx
+    hash: 86ed199cacd9dd8a93397c7c1714b323e7a896bfee4409188f569db7e9907b82
+  - path: apps/herd/src/components/TerminalRow.tsx
+    hash: 959dd6737f19d81cd0aabcb1ab13dc4bdb8199225adc41ddcf022b1597cc8669
+  - path: apps/herd/src/herdState.ts
+    hash: 7583845407577f0a3d3b9275b93fff3d0ebfab66f7a2f21accaf436d01e12743
+  - path: apps/herd/src/i18n/messages.ts
+    hash: 80baec946f0b1d86ce67fbea0651e85975447a62b116ad7aaf97e0e5e1973fdd
+  - path: packages/ui/src/__tests__/navItem.test.tsx
+    hash: 375111ea9240dda60618f0646b89862fff2f657961ea2105ff45152ea8fe33cd
+  - path: packages/ui/src/__tests__/projectTile.test.tsx
+    hash: ec9d0bc5547910d445d903590188dab038a8e321422525f51a2e9281095e7e0a
+  - path: packages/ui/src/__tests__/statusPill.test.tsx
+    hash: b9829230d66eac871f030adbc9173c0afc7a5750481dcc1d511f62b65b37a391
+  - path: packages/ui/src/components/NavItem.tsx
+    hash: 353891c8ce71f06a6d72a8d263030e3bfa28acdf496a319204a0b929f5137b1d
+  - path: packages/ui/src/components/ProjectTile.tsx
+    hash: daf612858908430aad660d4ea32cd87ed67aff2bc61fc366805ae98bf3dc352f
+  - path: packages/ui/src/components/ui/status-pill.tsx
+    hash: c12390ba8b31062be4afa748c7da00e4cdf04306c843cc84e363c2b714a7ac21
+  - path: packages/ui/src/index.ts
+    hash: 88380302851fe0e215496d8392d26eb61fa584f6a641bcca51d2d9f37837e585
+verified_at: 2026-12-24T21:23:13+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_with: claude
+verified_tasks_total: 15
+verified_rounds: 6
+verified_outstanding: 0
+verified_scope:
+  - path: apps/desktop/src/components/ProjectRail.tsx
+    hash: a12c02c280ab9e831b97ae6761c02b4be844281a8975c7e54351b4275316b6cd
+  - path: apps/desktop/src/components/projectTile.ts
+    hash: 1e9ae9466fcd4c0ae7c874bd817399b79622ef0d4b5beb61b477e8a7f7845f3e
+  - path: apps/desktop/src/panel/TrayPanel.tsx
+    hash: b7f2d1fa90ccd01f49eeec387627f19e15adcda29ab36919dae346f063827cc4
+  - path: apps/herd/core/src/branches.rs
+    hash: b5c0d557c0c11dea205774c6329ba426908f807273765c2777e656fe1928e5d2
+  - path: apps/herd/core/src/branches/tests.rs
+    hash: 1bb7ab7c528d0f46cb12c13fd664773262249fa2d5766432a8ffa30603a486ba
+  - path: apps/herd/core/src/hc.rs
+    hash: e3e74f058ab4b14cec08e2a40d19f20aa71dd48368540cc6f82fe17bc89a0362
+  - path: apps/herd/core/src/lib.rs
+    hash: 0b4adc3eb88f82e0a8815929924a8acf94ba77700a3fbee543d10a38041d7093
+  - path: apps/herd/core/src/link.rs
+    hash: 87011614a04fa3ae176c46bd1b85acbcb81a2490dcf6120b2f1f82389d2725f2
+  - path: apps/herd/core/src/link/tests.rs
+    hash: 9845725e54d4ef0591db59db259437bee00115a5df1f0b93d02263f2040bf756
+  - path: apps/herd/core/src/projects.rs
+    hash: f4b7cbfdf749d1d0249102bb8da6aa4745f1851aa91265e3906afa195c517e90
+  - path: apps/herd/core/src/rows.rs
+    hash: e39ac1d4bd89eed5f079fe33abf23bc36db6f6f75030ab1738d82b9f0ac203c1
+  - path: apps/herd/core/src/rows/tests.rs
+    hash: decc9942671a6c241242af3a1917998d64c2a070cab279afddbfbcef8f7a524a
+  - path: apps/herd/core/src/tests.rs
+    hash: 3c5ea6132401db5c916d06d2747c644ee5754e01457a4ecade64793cdfc4fc27
+  - path: apps/herd/src/__tests__/fakeTerminals.ts
+    hash: 95f707b87e6571210cb8ffacdeb3e61f08ae4e6afed384c08c269ca9192a676a
+  - path: apps/herd/src/__tests__/openApp.tsx
+    hash: 86e57af9b4198d51fa519530f90f0d9d699433248bf54e342e39e46f216dceaa
+  - path: apps/herd/src/__tests__/projectColumn.test.tsx
+    hash: 4cffa9a144e7cb9e2d67aadd55dcdbffda592fc6091520e8ebcf3c175e2d0fe9
+  - path: apps/herd/src/__tests__/terminalCard.test.tsx
+    hash: fa9c38b17a9b616c75b54930b08089d15099a659ce0e9df310b54a663e5aea15
+  - path: apps/herd/src/__tests__/terminalView.test.tsx
+    hash: 3e41445bc711337c381d42a14c4f9b0f0f953d505ee49298449d50c885985ef1
+  - path: apps/herd/src/components/ProjectColumn.tsx
+    hash: 42a24ba06f3f2adf39ee23100dd9fc4047f60adfb86a6a129e8de0538ac591f1
+  - path: apps/herd/src/components/TerminalCard.tsx
+    hash: 86ed199cacd9dd8a93397c7c1714b323e7a896bfee4409188f569db7e9907b82
+  - path: apps/herd/src/components/TerminalRow.tsx
+    hash: 959dd6737f19d81cd0aabcb1ab13dc4bdb8199225adc41ddcf022b1597cc8669
+  - path: apps/herd/src/herdState.ts
+    hash: 7583845407577f0a3d3b9275b93fff3d0ebfab66f7a2f21accaf436d01e12743
+  - path: apps/herd/src/i18n/messages.ts
+    hash: 80baec946f0b1d86ce67fbea0651e85975447a62b116ad7aaf97e0e5e1973fdd
+  - path: packages/ui/src/__tests__/navItem.test.tsx
+    hash: 375111ea9240dda60618f0646b89862fff2f657961ea2105ff45152ea8fe33cd
+  - path: packages/ui/src/__tests__/projectTile.test.tsx
+    hash: ec9d0bc5547910d445d903590188dab038a8e321422525f51a2e9281095e7e0a
+  - path: packages/ui/src/__tests__/statusPill.test.tsx
+    hash: b9829230d66eac871f030adbc9173c0afc7a5750481dcc1d511f62b65b37a391
+  - path: packages/ui/src/components/NavItem.tsx
+    hash: 353891c8ce71f06a6d72a8d263030e3bfa28acdf496a319204a0b929f5137b1d
+  - path: packages/ui/src/components/ProjectTile.tsx
+    hash: daf612858908430aad660d4ea32cd87ed67aff2bc61fc366805ae98bf3dc352f
+  - path: packages/ui/src/components/ui/status-pill.tsx
+    hash: c12390ba8b31062be4afa748c7da00e4cdf04306c843cc84e363c2b714a7ac21
+  - path: packages/ui/src/index.ts
+    hash: 88380302851fe0e215496d8392d26eb61fa584f6a641bcca51d2d9f37837e585
+ready_at: 2026-12-24T21:28:43+08:00
+archived_at: 2026-12-24T21:29:21+08:00
+archived_by: MomoChen <momochenisme@gmail.com>

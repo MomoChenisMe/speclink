@@ -114,6 +114,13 @@ agent：
 1. 開啟時取的 hc 名字
 2. 目前執行的程式名稱
 
+上面都沒有值時，名稱 SHALL 寫種類：agent 寫它的種類，例如「Claude Code」；一般終端機寫「終端機」。
+
+#### Scenario: 剛打開、還不知道程式名稱
+
+- **WHEN** 一般終端機 `t25a` 沒有取名，herdr-core 還沒有回報它目前執行的程式
+- **THEN** 它那一列的名稱是「終端機」，不是空白
+
 #### Scenario: 標籤換成別的變更
 
 - **WHEN** `t18k` 的標籤從 `speclink.change=bulk-export` 換成 `speclink.change=add-team-invites`
@@ -144,9 +151,14 @@ agent：
 
 專案標題列的右邊 SHALL 顯示主資料夾目前的 git 分支。分支有提交還沒推送時，後面 SHALL 接 `↑` 與數量。
 
+數量 SHALL 是比下列第一個存在的分支多出來的提交數：
+
+1. 同名的遠端分支，不論在哪一個遠端。有好幾個時，已經在其中任何一個裡的提交 SHALL 算推送過
+2. git 設定的上游，而且它是遠端分支
+
 數量 SHALL 以本機記得的遠端分支計算，SHALL NOT 為此連到網路。分支或數量改變後，左欄 SHALL 在 15 秒內更新。
 
-下列情況 SHALL NOT 顯示數量：沒有還沒推送的提交、分支沒有對應的遠端分支。
+下列情況 SHALL NOT 顯示數量：沒有還沒推送的提交、上面兩個分支都不存在。
 
 下列情況 SHALL NOT 顯示分支，也 SHALL NOT 顯示錯誤：資料夾不是 git 專案、沒有停在任何分支上、讀不到 git 的資料。
 
@@ -159,6 +171,21 @@ agent：
 
 - **WHEN** 使用者在終端機裡把那兩個提交推送出去
 - **THEN** 15 秒內標題列變成 `main`，沒有數量
+
+#### Scenario: 功能分支推送到同名的遠端分支
+
+- **WHEN** `acme-web` 停在從 `origin/main` 開出來的 `bulk-export`，有一個提交，使用者以 `git push origin bulk-export` 推送，上游仍是 `origin/main`
+- **THEN** 15 秒內標題列是 `bulk-export`，沒有數量
+
+#### Scenario: 功能分支推送到自己的 fork
+
+- **WHEN** `acme-web` 有原專案與自己的 fork 兩個遠端，停在從原專案的 `main` 開出來的 `bulk-export`，有一個提交，使用者把它推送到 fork
+- **THEN** 15 秒內標題列是 `bulk-export`，沒有數量
+
+#### Scenario: 上游是本機分支
+
+- **WHEN** `acme-web` 停在 `bulk-export`，它的上游是本機的 `main`，比 `main` 多一個提交，而且從來沒有推送過
+- **THEN** 標題列是 `bulk-export`，沒有數量
 
 #### Scenario: worktree 裡的 agent 在別的分支
 

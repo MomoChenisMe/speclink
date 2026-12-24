@@ -1,6 +1,7 @@
 import * as React from "react";
 
 import { cn } from "../../lib/utils";
+import { SEMANTIC_TONE } from "../../tone";
 
 /** 狀態籤的語意色鍵：每個 tone 對應一個 theme token，neutral 走中性灰。 */
 export type StatusPillTone =
@@ -14,7 +15,7 @@ export type StatusPillTone =
   | "improve"
   | "manual";
 
-/** 以 i18n 鍵描述的狀態籤內容：狀態對照函式回傳它，呈現端以 t(key) 填進 StatusPill。 */
+/** 以 i18n 鍵描述的狀態：狀態對照函式回傳它，呈現端以 t(key) 填進 StatusPill，或 StatusDot 與 StatusText。 */
 export interface StatusPillLabel {
   key: string;
   tone: StatusPillTone;
@@ -24,13 +25,13 @@ export interface StatusPillLabel {
 const TONE_CLASS: Record<StatusPillTone, { tint: string; text: string; dot: string }> = {
   neutral: { tint: "bg-muted", text: "text-muted-foreground", dot: "bg-muted-foreground" },
   primary: { tint: "bg-primary/12", text: "text-primary", dot: "bg-primary" },
-  progress: { tint: "bg-status-progress/12", text: "text-status-progress", dot: "bg-status-progress" },
-  success: { tint: "bg-status-success/12", text: "text-status-success", dot: "bg-status-success" },
-  warning: { tint: "bg-status-warning/12", text: "text-status-warning", dot: "bg-status-warning" },
-  destructive: { tint: "bg-destructive/12", text: "text-destructive", dot: "bg-destructive" },
+  progress: { tint: "bg-status-progress/12", text: SEMANTIC_TONE.inProgress, dot: "bg-status-progress" },
+  success: { tint: "bg-status-success/12", text: SEMANTIC_TONE.success, dot: "bg-status-success" },
+  warning: { tint: "bg-status-warning/12", text: SEMANTIC_TONE.warning, dot: "bg-status-warning" },
+  destructive: { tint: "bg-destructive/12", text: SEMANTIC_TONE.danger, dot: "bg-destructive" },
   stamp: { tint: "bg-stamp/12", text: "text-stamp", dot: "bg-stamp" },
   improve: { tint: "bg-improve/12", text: "text-improve", dot: "bg-improve" },
-  manual: { tint: "bg-status-manual/12", text: "text-status-manual", dot: "bg-status-manual" },
+  manual: { tint: "bg-status-manual/12", text: SEMANTIC_TONE.manual, dot: "bg-status-manual" },
 };
 
 export interface StatusPillProps extends React.HTMLAttributes<HTMLSpanElement> {

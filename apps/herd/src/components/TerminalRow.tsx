@@ -1,7 +1,7 @@
 import { NavItem, StatusDot, StatusText, useI18n, type StatusPillLabel } from "@speclink/ui";
 
 import { AgentIcon } from "../agentIcons";
-import type { Name, Row } from "../herdState";
+import type { Row } from "../herdState";
 
 // 名稱、步驟與狀態怎麼寫，左欄和終端機卡用同一份。
 
@@ -36,9 +36,16 @@ export function stepText({ step, agent }: Row, t: (key: string) => string): stri
   return step.kind === "skill" ? skillText(step.skill, t) : step.text;
 }
 
+/** 這一列的名稱；還不知道叫什麼時寫 agent 的種類。 */
+export function nameText({ name, agent }: Row, t: (key: string) => string): string {
+  return name.text || t(`agent.${agent}`);
+}
+
 /** 變更與討論的名稱是代號，用等寬字型。 */
-export function RowName({ name }: { name: Name }) {
-  return name.kind === "speclink" ? <span className="font-mono">{name.text}</span> : name.text;
+export function RowName({ row }: { row: Row }) {
+  const { t } = useI18n();
+  const text = nameText(row, t);
+  return row.name.kind === "speclink" ? <span className="font-mono">{text}</span> : text;
 }
 
 /** 左欄的一列。第一行是圖示、名稱、編號與狀態圓點，第二行是正在做的事與狀態文字。 */
@@ -48,8 +55,8 @@ export function TerminalRow({ row, active, onSelect }: { row: Row; active: boole
   return (
     <NavItem
       icon={<AgentIcon agent={row.agent} />}
-      label={<RowName name={row.name} />}
-      title={row.name.text}
+      label={<RowName row={row} />}
+      title={nameText(row, t)}
       badge={
         <>
           <span className="text-xs font-normal text-muted-foreground">{row.address}</span>

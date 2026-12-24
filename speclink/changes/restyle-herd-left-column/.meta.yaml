@@ -1,9 +1,0 @@
-schema: spec-driven
-created: 2026-12-24T11:41:58+08:00
-created_by: MomoChen <momochenisme@gmail.com>
-created_with: claude
-from_discussion: speclink-herd-app
-depends_on: add-herd-terminal
-started_at: 2026-12-24T13:15:21+08:00
-started_by: MomoChen <momochenisme@gmail.com>
-branch: speclink/restyle-herd-left-column

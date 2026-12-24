@@ -36,8 +36,14 @@ impl Setup {
     }
 
     /// 送給前端的下一份內容裡，各專案還沒推送的數量；不顯示分支時是 `None`。
+    /// 略過還在讀專案檔案的內容：分支可能比它們先讀好。
     fn next_ahead(&self) -> Vec<Option<Option<u32>>> {
-        ahead(&self.changes.recv_timeout(WAIT).expect("分支一直沒有更新"))
+        loop {
+            let state = self.changes.recv_timeout(WAIT).expect("分支一直沒有更新");
+            if !state.reading {
+                return ahead(&state);
+            }
+        }
     }
 }
 
@@ -164,6 +170,24 @@ fn a_new_project_says_its_branch_right_away() {
     setup.herd.picked(Some(&web));
     setup.herd.add_project(&web).unwrap();
     while setup.next_ahead() != [Some(Some(0))] {}
+}
+
+#[test]
+fn a_project_that_comes_back_does_not_show_its_old_branch() {
+    let setup = open(FakeCore::start(), |_, root| listed(root, &[&pushed(root, "acme-web")]));
+    while setup.next_ahead() != [Some(Some(0))] {}
+    let web = setup.root.join("acme-web");
+    setup.herd.remove_project(&web).unwrap();
+    commit(&web);
+    setup.herd.picked(Some(&web));
+    setup.herd.add_project(&web).unwrap();
+    loop {
+        let ahead = setup.next_ahead();
+        assert_ne!(ahead, [Some(Some(0))], "移出之前的數量");
+        if ahead == [Some(Some(1))] {
+            break;
+        }
+    }
 }
 
 #[test]

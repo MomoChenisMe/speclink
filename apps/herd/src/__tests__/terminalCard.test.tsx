@@ -62,6 +62,14 @@ describe("終端機卡上方和左欄寫同一個名稱", () => {
       expect(within(header()).getByText(text).classList).toContain("shrink-0");
       expect(within(header()).getByText(text).classList).not.toContain("truncate");
     }
+    expect(button("打開資料夾").classList).toContain("shrink-0");
+  });
+
+  it("還不知道叫什麼：名稱寫種類，和左欄相同", async () => {
+    await openCard([row({ agent: "terminal", state: null, name: { kind: "text", text: "" }, step: null })]);
+    const [name] = within(header()).getAllByText("終端機");
+    expect(name.title).toBe("終端機");
+    expect(name.classList).toContain("font-semibold");
   });
 
   it("一般的終端機：沒有狀態圓點與文字", async () => {
@@ -84,6 +92,16 @@ describe("複製編號", () => {
     expect(copy.hasAttribute("data-copied")).toBe(true);
     expect(announced()).toContain("已複製");
     await app.expectAccessible();
+  });
+
+  it("換到別的終端機：那邊的按鈕不會顯示已複製", async () => {
+    const user = userEvent.setup();
+    await openCard([row({ address: "t17p" }), row({ address: "t18k" })]);
+    await user.click(button("複製編號"));
+    expect(button("複製編號").hasAttribute("data-copied")).toBe(true);
+    await select("t18k");
+    expect(button("複製編號").previousElementSibling!.textContent).toBe("t18k");
+    expect(button("複製編號").hasAttribute("data-copied")).toBe(false);
   });
 });
 

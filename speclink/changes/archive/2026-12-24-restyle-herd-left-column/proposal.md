@@ -26,11 +26,11 @@ Speclink Herd 左欄的每一列現在把 hc 編號放在最前面，變更名�
 ### Modified Capabilities
 
 - `herd-app`: 列的排法與名稱的來源；專案標題列的字母方塊、分支與還沒推送的數量
-- `herd-terminal`: 只新增需求，規範終端機卡上方的名稱、狀態與複製編號。`herd-terminal` 由還沒封存的 `add-herd-terminal` 新增，這裡不改它寫的需求
+- `herd-terminal`: 新增終端機卡上方的名稱、狀態與複製編號；既有的「終端機卡上方顯示身分與在做的變更」改成只有 agent 依標籤顯示變更或討論的名稱，一般終端機不看標籤
 
 ## Impact
 
-- Affected specs: `herd-app`（修改兩條、新增三條）、`herd-terminal`（只新增兩條）
+- Affected specs: `herd-app`（修改兩條、新增三條）、`herd-terminal`（修改一條、新增兩條）
 - Affected code:
   - New:
     - apps/herd/core/src/branches.rs

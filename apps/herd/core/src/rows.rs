@@ -140,35 +140,35 @@ fn program(terminal: &Terminal) -> String {
 /// 一般終端機不看標題與標籤：shell 把標題設成路徑或指令，`speclink` 指令會自動貼上變更的標籤，
 /// 兩者都會蓋掉使用者自己取的名字。
 fn name(terminal: &Terminal, agent: Agent, program: &str) -> Name {
-    let given = said(terminal.name.as_deref()).unwrap_or(program);
+    let given = non_blank(terminal.name.as_deref()).unwrap_or(program);
     if agent == Agent::Terminal {
         return Name { kind: NameKind::Text, text: given.to_string() };
     }
     if let Some(tracked) = label(terminal, "speclink.change").or_else(|| label(terminal, "speclink.discussion")) {
         return Name { kind: NameKind::Speclink, text: tracked.to_string() };
     }
-    let reported = terminal.status.as_ref().and_then(|status| said(status.title.as_deref()));
-    let text = reported.or_else(|| said(Some(&terminal.title))).unwrap_or(given);
+    let reported = terminal.status.as_ref().and_then(|status| non_blank(status.title.as_deref()));
+    let text = reported.or_else(|| non_blank(Some(&terminal.title))).unwrap_or(given);
     Name { kind: NameKind::Text, text: text.to_string() }
 }
 
 fn step(terminal: &Terminal, agent: Agent, program: &str, name: &str) -> Option<Step> {
     let text = if agent == Agent::Terminal {
-        said(Some(program))
+        non_blank(Some(program))
     } else if let Some(skill) = label(terminal, "speclink.skill") {
         return Some(Step::Skill { skill: skill.to_string() });
     } else {
-        said(terminal.status.as_ref()?.msg.as_deref())
+        non_blank(terminal.status.as_ref()?.msg.as_deref())
     };
     text.filter(|text| *text != name).map(|text| Step::Text { text: text.to_string() })
 }
 
 fn label<'a>(terminal: &'a Terminal, key: &str) -> Option<&'a str> {
-    said(terminal.labels.get(key).map(String::as_str))
+    non_blank(terminal.labels.get(key).map(String::as_str))
 }
 
 /// 去掉頭尾空白；只有空白時算沒有值。
-fn said(text: Option<&str>) -> Option<&str> {
+fn non_blank(text: Option<&str>) -> Option<&str> {
     text.map(str::trim).filter(|text| !text.is_empty())
 }
 

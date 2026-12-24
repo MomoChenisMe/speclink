@@ -166,6 +166,9 @@ impl Herd {
             for project in &listed {
                 let branch = branches::read(project);
                 let mut data = self.data();
+                if !data.listed.contains(project) {
+                    continue; // 讀的期間移出清單了
+                }
                 data.branches.insert(project.clone(), branch);
                 if let Some(state) = data.shown.clone() {
                     self.show(&mut data, state);
@@ -213,6 +216,9 @@ impl Herd {
         let done = change(&mut list)?;
         self.update(move |data| {
             data.listed = list.paths();
+            // 移出的專案再加回來時，不先顯示以前的分支。
+            let Data { listed, branches, .. } = data;
+            branches.retain(|project, _| listed.contains(project));
             drop(list); // 重算可能要等很久，不讓下一次改清單跟著等
         });
         Ok(done)
@@ -346,7 +352,7 @@ impl Herd {
         }
     }
 
-    /// 和上次不同才送出。鎖著送，前端收到的順序才和變化的順序相同。
+    /// 填上各專案的分支，和上次不同才送出。鎖著送，前端收到的順序才和變化的順序相同。
     fn show(&self, data: &mut Data, mut state: State) {
         for project in &mut state.projects {
             project.branch = data.branches.get(&project.path).cloned().flatten();

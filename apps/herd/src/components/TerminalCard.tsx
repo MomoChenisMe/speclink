@@ -8,7 +8,7 @@ import { useShowError } from "../showError";
 import { StartButton } from "./ConnectionNotice";
 import { openFolderLabel } from "./ProjectColumn";
 import { TerminalView } from "./TerminalView";
-import { RowName, stateLabel, stepText } from "./TerminalRow";
+import { nameText, RowName, stateLabel, stepText } from "./TerminalRow";
 
 /** 看多久算看過。 */
 const SEEN_AFTER_MS = 1000;
@@ -71,11 +71,12 @@ export function TerminalCard({ row, kept, connection, focused, picks, onEnded }:
           className="flex h-10 shrink-0 select-none items-center gap-2 border-b border-border px-3"
         >
           <AgentIcon agent={row.agent} />
-          <span title={row.name.text} className="truncate font-semibold">
-            <RowName name={row.name} />
+          <span title={nameText(row, t)} className="truncate font-semibold">
+            <RowName row={row} />
           </span>
           <span className="shrink-0 text-xs text-muted-foreground">{row.address}</span>
-          <CopyButton value={row.address} label={t("terminal.copyAddress")} />
+          {/* 換終端機時重新開始，不沿用上一個的「已複製」。 */}
+          <CopyButton key={row.address} value={row.address} label={t("terminal.copyAddress")} />
           {/* 只用剩下的寬度：訊息再長，名稱也不會跟著被截短。放不下時資料夾先縮。 */}
           <span title={stepText(row, t)} className="grow basis-24 truncate">
             {stepText(row, t)}
@@ -97,6 +98,7 @@ export function TerminalCard({ row, kept, connection, focused, picks, onEnded }:
             type="button"
             variant="subtle"
             size="icon-sm"
+            className="shrink-0"
             aria-label={openFolder}
             title={openFolder}
             onClick={() => void herd.openFolder(row.folder).catch(showError)}

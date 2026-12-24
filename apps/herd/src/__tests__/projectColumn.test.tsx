@@ -155,6 +155,17 @@ describe("名稱優先取變更或討論", () => {
     expect(within(item).queryByText("bulk-export")).toBeNull();
   });
 
+  it.each([
+    ["terminal", "終端機"],
+    ["claude", "Claude Code"],
+  ] as const)("%s 還不知道叫什麼：名稱寫「%s」，不是空白", async (agent, kind) => {
+    openApp(herdState({ projects: [project("acme-web", [row({ agent, name: { kind: "text", text: "" }, step: null })])] }));
+    const [item] = rowsIn(await group("acme-web"));
+    const [name] = within(item).getAllByText(kind);
+    expect(name.title).toBe(kind);
+    expect(name.classList).toContain("font-semibold");
+  });
+
   it("其他的名稱照一般字型", async () => {
     openApp(herdState({ projects: [project("acme-web", [row()])] }));
     expect(within(await group("acme-web")).getByText("修正登入頁的錯字").classList).not.toContain("font-mono");
