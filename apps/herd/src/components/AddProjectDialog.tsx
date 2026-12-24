@@ -10,11 +10,11 @@ import {
   AlertDialogTitle,
   Button,
   Callout,
-  Checkbox,
   useI18n,
 } from "@speclink/ui";
 
 import { herd, type Found } from "../herdState";
+import { CheckRow } from "./CheckRow";
 
 /** 沒有加入的一個專案；`reason` 是 null 時，它本來就在清單上。 */
 interface Problem {
@@ -84,15 +84,14 @@ export function AddProjectDialog({ found, reading, onClose }: AddProjectDialogPr
           <ul className="flex max-h-72 flex-col overflow-y-auto">
             {found.map(({ path, name, terminals }) => (
               <li key={path}>
-                <label className="flex items-center gap-3 rounded-lg px-2 py-1.5 text-[13px] hover:bg-foreground/5">
-                  <Checkbox
-                    aria-label={name}
-                    checked={checked.includes(path)}
-                    disabled={busy}
-                    onCheckedChange={(on) =>
-                      setChecked((paths) => (on === true ? [...paths, path] : paths.filter((other) => other !== path)))
-                    }
-                  />
+                <CheckRow
+                  label={name}
+                  checked={checked.includes(path)}
+                  disabled={busy}
+                  onChange={(on) =>
+                    setChecked((paths) => (on ? [...paths, path] : paths.filter((other) => other !== path)))
+                  }
+                >
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate">{name}</span>
                     <span title={path} className="truncate text-xs text-muted-foreground">
@@ -102,7 +101,7 @@ export function AddProjectDialog({ found, reading, onClose }: AddProjectDialogPr
                   <span className="shrink-0 text-xs text-muted-foreground">
                     {t("add.terminals").replace("{n}", String(terminals))}
                   </span>
-                </label>
+                </CheckRow>
               </li>
             ))}
           </ul>

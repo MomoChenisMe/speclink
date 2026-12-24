@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { afterEach, expect, vi } from "vitest";
 
 import { App } from "../App";
-import type { AgentList, KnownAgent } from "../agents";
+import type { AgentList, Closed, KnownAgent } from "../agents";
 import type { AppSettings } from "../appSettings";
 import type { AgentStatus, GuideStatus, Written } from "../guide";
 import type { AgentId, HerdState, Project, Row } from "../herdState";
@@ -79,10 +79,10 @@ export function guideStatus(agents: AgentStatus[] = [], extra: Partial<GuideStat
 }
 
 const KNOWN: KnownAgent[] = [
-  { id: "claude", name: "Claude Code", install: "https://code.claude.com/docs/en/setup", skills: "/speclink-" },
-  { id: "codex", name: "Codex", install: "https://developers.openai.com/codex/cli", skills: "$speclink-" },
-  { id: "pi", name: "Pi", install: "https://pi.dev/docs/latest/quickstart", skills: "/skill:speclink-" },
-  { id: "antigravity", name: "Antigravity", install: "https://antigravity.google/docs/cli", skills: null },
+  { id: "claude", install: "https://code.claude.com/docs/en/setup", skills: "/speclink-" },
+  { id: "codex", install: "https://developers.openai.com/codex/cli", skills: "$speclink-" },
+  { id: "pi", install: "https://pi.dev/docs/latest/quickstart", skills: "/skill:speclink-" },
+  { id: "antigravity", install: "https://antigravity.google/docs/cli", skills: null },
 ].map((agent) => ({ ...agent, installed: true, hidden: false }) as KnownAgent);
 
 /** 四種 agent 都裝了，預設是 Claude Code；`changes` 改其中幾種。 */
@@ -100,10 +100,25 @@ export function speclinkStatus(extra: Partial<SpeclinkStatus> = {}): SpeclinkSta
   return { state: "ready", later: false, command: true, tools: [...tools], ...extra } as SpeclinkStatus;
 }
 
+type WithoutAddress<One> = One extends Closed ? Omit<One, "address"> : never;
+
+/** 它在忙，要再按一次才關閉。 */
+export const NEEDS_CONFIRM = { outcome: "needsConfirm", children: 0 } as const;
+
+/** 每次關閉依序的回應；用完之後都是關掉了。 */
+export const answering = (...outcomes: WithoutAddress<Closed>[]) => ({
+  close_agents: ({ terminals }: Args) => {
+    const outcome = outcomes.shift() ?? { outcome: "closed", reopens: true };
+    return (terminals as { address: string }[]).map(({ address }) => ({ address, ...outcome }));
+  },
+});
+
 /** 測試沒有指定時，後端的回應。 */
 const DEFAULTS: Record<string, (args: Args) => unknown> = {
   guide_status: () => guideStatus(),
   list_agents: () => agentList(),
+  // 開好之後的 3 秒還沒過去。
+  failed_to_start: () => new Promise(() => {}),
   project_speclink: () => speclinkStatus(),
   read_cards: ({ addresses }) => (addresses as string[]).map((address) => ({ address, lines: [] })),
   "plugin:app|version": () => "0.24.0",

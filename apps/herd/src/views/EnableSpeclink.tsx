@@ -1,7 +1,18 @@
 import { useState } from "react";
-import { Button, Callout, Card, Checkbox, CommandChip, SettingsCard, useI18n } from "@speclink/ui";
+import {
+  Button,
+  Callout,
+  Card,
+  cn,
+  CommandChip,
+  NESTED_CARD_BUTTON,
+  SettingsCard,
+  SettingsRow,
+  useI18n,
+} from "@speclink/ui";
 
 import type { AgentActions } from "../agents";
+import { CheckRow } from "../components/CheckRow";
 import type { AgentId } from "../herdState";
 import { speclink, type SpeclinkStatus } from "../speclink";
 
@@ -25,7 +36,9 @@ export interface EnableSpeclinkProps {
 export function EnableSpeclink({ project, status, actions, onRecheck, onLater, onDone }: EnableSpeclinkProps) {
   const { t } = useI18n();
   const known = actions.list?.agents ?? [];
-  const tools = status.tools.flatMap(({ id, folder }) => known.filter((one) => one.id === id).map((one) => ({ ...one, folder })));
+  const tools = status.tools.flatMap(({ id, folder }) =>
+    known.filter((one) => one.id === id).map((one) => ({ ...one, name: t(`agent.${id}`), folder })),
+  );
   /** 使用者改過的勾選；還沒改時是已安裝的。 */
   const [picked, setPicked] = useState<AgentId[] | null>(null);
   const chosen = tools.filter(({ id, installed }) => (picked ? picked.includes(id) : installed));
@@ -52,10 +65,11 @@ export function EnableSpeclink({ project, status, actions, onRecheck, onLater, o
       <div className="mx-auto flex max-w-2xl flex-col gap-4">
         <h3 className="text-base font-semibold">{t("speclink.startTitle")}</h3>
         {STARTS.map((skill) => (
-          <Card key={skill} size="nested" interactive>
+          <Card key={skill} size="nested" interactive className="relative">
             <button
               type="button"
-              className="flex w-full flex-col gap-0.5 rounded-xl px-4 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              disabled={actions.starting !== null}
+              className={cn("flex w-full flex-col gap-0.5 px-4 py-3 text-left disabled:opacity-50", NESTED_CARD_BUTTON)}
               onClick={() => {
                 actions.start(project, { agent: first.id, prompt: `${first.skills}${skill}` });
                 onDone();
@@ -104,37 +118,39 @@ export function EnableSpeclink({ project, status, actions, onRecheck, onLater, o
         </Callout>
       )}
       <SettingsCard title={t("speclink.tools")}>
-        {tools.map(({ id, name, installed }) => {
-          const checked = chosen.some((one) => one.id === id);
-          return (
-            <label key={id} className="flex items-center gap-3 px-4 py-2.5">
-              <Checkbox
-                aria-label={name}
-                checked={checked}
-                disabled={busy}
-                onCheckedChange={(on) => {
-                  const others = chosen.map((one) => one.id).filter((one) => one !== id);
-                  setPicked(on === true ? [...others, id] : others);
-                }}
-              />
+        <div className="p-2">
+          {tools.map(({ id, name, installed }) => (
+            <CheckRow
+              key={id}
+              label={name}
+              checked={chosen.some((one) => one.id === id)}
+              disabled={busy}
+              onChange={(on) => {
+                const others = chosen.map((one) => one.id).filter((one) => one !== id);
+                setPicked(on ? [...others, id] : others);
+              }}
+            >
               <span>{name}</span>
               {!installed && <span className="text-xs text-muted-foreground">{t("speclink.notInstalled")}</span>}
-            </label>
-          );
-        })}
-        {known.some(({ installed, skills }) => installed && !skills) && (
-          <p className="px-4 py-2.5 text-xs text-muted-foreground">{t("speclink.antigravity")}</p>
-        )}
+            </CheckRow>
+          ))}
+        </div>
+        {known
+          .filter(({ installed, skills }) => installed && !skills)
+          .map(({ id }) => (
+            <p key={id} className="px-4 py-2.5 text-xs text-muted-foreground">
+              {t("speclink.noSkills").replace("{name}", t(`agent.${id}`))}
+            </p>
+          ))}
       </SettingsCard>
       <SettingsCard title={t("speclink.files")}>
-        <ul className="divide-y divide-border">
-          {files.map(({ path, note }) => (
-            <li key={path} className="flex items-baseline gap-3 px-4 py-2.5">
-              <span className="shrink-0 font-mono text-xs">{path}</span>
-              <span className="ml-auto text-right text-xs text-muted-foreground">{note}</span>
-            </li>
-          ))}
-        </ul>
+        {files.map(({ path, note }) => (
+          <SettingsRow
+            key={path}
+            label={<span className="font-mono text-xs">{path}</span>}
+            control={<span className="text-xs text-muted-foreground">{note}</span>}
+          />
+        ))}
       </SettingsCard>
       {error && (
         <Callout role="alert" tone="caution" title={t("speclink.failed")} className="my-0">

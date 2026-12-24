@@ -23,6 +23,8 @@ pub(crate) struct Last {
     /// 執行檔之後的參數。
     args: Vec<String>,
     labels: Labels,
+    /// 重新打開後的編號。它出現在清單上之後，這一筆才算用掉：還沒出現就結束的還可以再試一次。
+    pub(crate) reopened: Option<String>,
 }
 
 impl Last {
@@ -32,22 +34,33 @@ impl Last {
         let argv = terminal.foreground.as_ref().map_or(&[][..], |program| &program.argv);
         // 終端機裡的程式也能改標籤。不是編號的當成不知道，才不會變成下一次執行的參數。
         let session = terminal.labels.get(SESSION).map(String::as_str).filter(|id| Uuid::try_parse(id).is_ok());
-        let unused = terminal.turn == 0 && state == Some(RowState::Idle);
-        let args = resume_args(kind, session, argv, unused)?;
+        let spoken = match (terminal.turn, state) {
+            (0, Some(RowState::Idle)) => Some(false),
+            // 停在「信任這個資料夾？」也是在等使用者，那時還沒有對話。
+            (0, None | Some(RowState::Blocked)) => None,
+            _ => Some(true),
+        };
+        let args = resume_args(kind, session, argv, spoken)?;
+        // 開的是清單時，使用者選的可能是別段對話，不帶著舊的編號。
+        let session = session.filter(|id| args.iter().any(|arg| arg == id));
         let mut labels = labels(session, None);
         let kept = KEPT.iter().filter_map(|key| terminal.labels.get_key_value(*key));
         labels.extend(kept.map(|(key, value)| (key.clone(), value.clone())));
-        Some(Last { kind, folder: PathBuf::from(terminal.folder()), args, labels })
+        Some(Last { kind, folder: PathBuf::from(terminal.folder()), args, labels, reopened: None })
     }
 }
 
 impl Herd {
-    /// 記下剛關掉的這一個，回傳能不能重新打開。
-    pub(crate) fn remember(&self, terminal: &Terminal) -> bool {
+    /// 左欄把這個終端機列在哪個專案底下。
+    pub(crate) fn project_of(&self, address: &str) -> Option<PathBuf> {
+        let holds = |project: &&Project| project.rows.iter().any(|row| row.address == address);
+        self.data().shown.iter().flat_map(|state| &state.projects).find(holds).map(|found| found.path.clone())
+    }
+
+    /// 記下這個專案剛關掉的，回傳能不能重新打開。不能的不記，更早關掉的那一個還留著。
+    pub(crate) fn remember(&self, project: PathBuf, terminal: &Terminal) -> bool {
+        let Some(last) = Last::of(terminal) else { return false };
         let mut data = self.data();
-        let holds = |project: &&Project| project.rows.iter().any(|row| row.address == terminal.address);
-        let project = data.shown.iter().flat_map(|state| &state.projects).find(holds).map(|found| found.path.clone());
-        let Some((project, last)) = project.zip(Last::of(terminal)) else { return false };
         data.last.insert(project, last);
         self.show_again(&mut data);
         true
@@ -57,7 +70,7 @@ impl Herd {
     pub fn reopen(&self, project: &Path, display: &Display) -> Result<String, StartError> {
         let last = self.data().last.get(project).cloned();
         let nothing = || StartError::Failed { reason: "error.nothingToReopen".to_string() };
-        let Last { kind, folder, args, mut labels } = last.clone().ok_or_else(nothing)?;
+        let Last { kind, folder, args, mut labels, .. } = last.clone().ok_or_else(nothing)?;
         if !folder.is_dir() {
             return Err(StartError::FolderMissing);
         }
@@ -66,10 +79,11 @@ impl Herd {
         }
         let address = self.run_agent(kind, args, &folder, labels, display)?;
         let mut data = self.data();
-        // 開的期間又關掉了另一個時，留著那一個。
-        if data.last.get(project) == last.as_ref() {
-            data.last.remove(project);
+        // 開的期間又關掉了另一個時，不動那一個。
+        if let Some(now) = data.last.get_mut(project).filter(|now| Some(&**now) == last.as_ref()) {
+            now.reopened = Some(address.clone());
         }
+        data.forget_reopened();
         self.show_again(&mut data);
         Ok(address)
     }

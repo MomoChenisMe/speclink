@@ -34,13 +34,18 @@
 - **WHEN** 使用者送出時，`t18k` 剛好開始問使用者問題
 - **THEN** 那句話沒有送進去，輸入框保留原本的文字，並說明 `t18k` 在等使用者回答
 
+#### Scenario: 送出中離開專案頁
+
+- **WHEN** 使用者送出一句話後馬上離開專案頁，那句話最後沒有送進去
+- **THEN** 畫面以提示說明 `t18k` 沒有收到與原因；回到專案頁時，輸入框仍有原本的文字
+
 ### Requirement: 沒有 Speclink 的專案可以先只開 agent
 
 專案沒有 Speclink 時，專案頁 SHALL 有「Agent」與「Speclink」兩頁，使用者可以隨時來回。第一次打開 SHALL 停在「Speclink」；使用者選「先不用」後，之後 SHALL 停在「Agent」。
 
 使用者啟用之前，Speclink Herd SHALL NOT 在專案裡建立或修改任何檔案。
 
-已經有 Speclink 的專案 SHALL NOT 顯示「Speclink」這一頁。
+已經有 Speclink 的專案 SHALL NOT 顯示「Speclink」這一頁；剛在這一頁啟用、還沒選從哪裡開始時除外。
 
 #### Scenario: 先只開 agent
 
@@ -56,12 +61,17 @@
 
 「Speclink」頁 SHALL 先列出會建立的檔案，並讓使用者勾選要安裝技能的 agent，預設勾選已安裝而且 Speclink 支援的。使用者按「啟用」後才 SHALL 寫入，寫入的內容 SHALL 和 `speclink init` 相同。
 
-啟用後 SHALL 問使用者要從哪裡開始：開一個討論，或請 agent 從現有的程式寫出規格。
+啟用後 SHALL 問使用者要從哪裡開始：開一個討論，或請 agent 從現有的程式寫出規格。使用者選擇之前切到「Agent」再切回來，SHALL 仍然是這個問題，SHALL NOT 再要使用者啟用一次。
 
 #### Scenario: 啟用並開始討論
 
 - **WHEN** 使用者在 `docs-site` 勾選 Claude Code、按「啟用」，再選「開一個討論」
 - **THEN** 專案多了規格資料夾、`.speclink.yaml` 與 Claude Code 的技能；開了一個新的 agent 並執行討論的技能，主區是它的終端機
+
+#### Scenario: 啟用後先看一眼 Agent
+
+- **WHEN** 使用者按「啟用」後切到「Agent」，再切回「Speclink」
+- **THEN** 頁面仍然問從哪裡開始，沒有「啟用」按鈕
 
 #### Scenario: 還沒安裝 speclink 指令
 

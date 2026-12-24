@@ -78,41 +78,37 @@ fn busy(terminal: &Terminal) -> bool {
 impl Herd {
     /// 關閉這些終端機，逐一回報結果。`confirmed` 是使用者已經看過提醒、又按了一次。
     pub fn close(&self, terminals: &[Closing], confirmed: bool) -> Vec<Closed> {
-        // 畫面上的狀態可能慢一步，所以重新讀一次。
-        let now = link::terminals(&self.0.target).map_err(CallError::message);
         let close = |closing: &Closing| {
-            let address = closing.address.clone();
-            let outcome = match &now {
-                Ok(now) => self.close_one(now, closing, confirmed),
-                Err(reason) => Outcome::Failed { reason: reason.clone() },
-            };
-            Closed { address, outcome }
+            let outcome = self.close_one(closing, confirmed).unwrap_or_else(|reason| Outcome::Failed { reason });
+            Closed { address: closing.address.clone(), outcome }
         };
         terminals.iter().map(close).collect()
     }
 
-    fn close_one(&self, now: &[Terminal], closing: &Closing, confirmed: bool) -> Outcome {
+    fn close_one(&self, closing: &Closing, confirmed: bool) -> Result<Outcome, String> {
         let address = &closing.address;
+        // 畫面上的狀態可能慢一步；關前一個的時候也可能又變了。所以每一個都重新讀一次。
+        let now = link::terminals(&self.0.target).map_err(CallError::message)?;
         let Some(terminal) = now.iter().find(|terminal| terminal.address == *address) else {
-            return Outcome::Closed { reopens: false }; // 已經自己結束了
+            return Ok(Outcome::Closed { reopens: false }); // 已經自己結束了
         };
         if !confirmed {
             if settled(closing.seen_state) && !settled(rows::row(terminal).state) {
-                return Outcome::Changed;
+                return Ok(Outcome::Changed);
             }
             let children = children(&now.iter().collect::<Vec<_>>(), address);
             if busy(terminal) || children > 0 {
-                return Outcome::NeedsConfirm { children };
+                return Ok(Outcome::NeedsConfirm { children });
             }
         }
-        if let Err(reason) = link::kill(&self.0.target, address) {
-            return Outcome::Failed { reason };
-        }
+        // 結束之後，左欄可能馬上就拿掉它，到時候就不知道它是哪個專案的。
+        let project = self.project_of(address);
+        link::kill(&self.0.target, address)?;
         // 程式已經結束，留下的只是 hc 的紀錄。
         if let Err(reason) = link::remove(&self.0.target, address) {
             eprintln!("speclink-herd: {address} 結束了，但沒有移除：{reason}");
         }
-        Outcome::Closed { reopens: self.remember(terminal) }
+        Ok(Outcome::Closed { reopens: project.is_some_and(|project| self.remember(project, terminal)) })
     }
 }
 

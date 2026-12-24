@@ -42,6 +42,7 @@ export {
   CardTitle,
   CardContent,
   CardFooter,
+  NESTED_CARD_BUTTON,
 } from "./components/ui/card";
 export { Badge, badgeVariants, type BadgeProps } from "./components/ui/badge";
 export { StatusDot, StatusPill, StatusText, type StatusPillLabel, type StatusPillTone } from "./components/ui/status-pill";

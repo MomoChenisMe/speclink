@@ -5,6 +5,7 @@ import logo from "../../src-tauri/icons/source.svg";
 import type { AgentActions } from "../agents";
 import type { Branch, Project, Row } from "../herdState";
 import { NewAgentButton } from "./NewAgentButton";
+import { ProjectMenu } from "./ProjectMenu";
 import { TerminalRow } from "./TerminalRow";
 
 export interface ProjectColumnProps {
@@ -23,11 +24,6 @@ export interface ProjectColumnProps {
   onAdd: () => void;
   onSettings: () => void;
   actions: AgentActions;
-}
-
-/** 打開資料夾的動作，照作業系統的說法。 */
-export function openFolderLabel(t: (key: string) => string): string {
-  return t(detectPlatform() === "macos" ? "column.revealInFinder" : "column.openFolder");
 }
 
 /** 主資料夾目前的分支，與還沒推送的提交數。 */
@@ -82,6 +78,7 @@ export function ProjectColumn(props: ProjectColumnProps) {
                 <>
                   {project.branch && <BranchLabel branch={project.branch} />}
                   <NewAgentButton project={project} connected={connected} actions={actions} />
+                  <ProjectMenu project={project} connected={connected} actions={actions} />
                 </>
               }
               className="h-7 gap-2 pl-2.5 pr-1"

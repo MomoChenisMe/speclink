@@ -1,15 +1,5 @@
 import { ExternalLink } from "lucide-react";
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  Button,
-  useI18n,
-} from "@speclink/ui";
+import { Button, ConfirmDialog, useI18n } from "@speclink/ui";
 
 import { AgentIcon } from "../agentIcons";
 import type { KnownAgent } from "../agents";
@@ -27,40 +17,35 @@ export function InstallAgentDialog({ agents, onTerminal, onClose }: InstallAgent
   const { t } = useI18n();
   const showError = useShowError();
   return (
-    <AlertDialog open onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t("install.title")}</AlertDialogTitle>
-          <AlertDialogDescription>{t("install.desc")}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <ul className="flex flex-col">
-          {agents.map(({ id, name, install }) => (
-            <li key={id} className="flex items-center gap-2.5 py-1 text-[13px]">
-              <span aria-hidden="true">
-                <AgentIcon agent={id} />
-              </span>
-              {name}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="ml-auto"
-                aria-label={t("install.guideOf").replace("{name}", name)}
-                onClick={() => void herd.openUrl(install).catch(showError)}
-              >
-                {t("install.guide")}
-                <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
-              </Button>
-            </li>
-          ))}
-        </ul>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
-          <Button type="button" onClick={onTerminal}>
-            {t("install.terminal")}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={t("install.title")}
+      description={t("install.desc")}
+      confirmLabel={t("install.terminal")}
+      onConfirm={onTerminal}
+    >
+      <ul className="flex flex-col">
+        {agents.map(({ id, install }) => (
+          <li key={id} className="flex items-center gap-2.5 py-1 text-[13px]">
+            <span aria-hidden="true">
+              <AgentIcon agent={id} />
+            </span>
+            {t(`agent.${id}`)}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="ml-auto"
+              aria-label={t("install.guideOf").replace("{name}", t(`agent.${id}`))}
+              onClick={() => void herd.openUrl(install).catch(showError)}
+            >
+              {t("install.guide")}
+              <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </ConfirmDialog>
   );
 }

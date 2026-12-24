@@ -65,6 +65,7 @@ fn open_reading_branches_every(branches: Duration, core: FakeCore, prepare: impl
         merge: Duration::from_millis(20),
         refresh: Duration::from_millis(50),
         branches,
+        start: Duration::from_millis(100),
         ..Timing::default()
     };
     // 登入 shell 固定是 /bin/sh，agent 只在這個資料夾裡找：不受執行測試的電腦影響。

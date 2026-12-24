@@ -12,7 +12,7 @@ use speclink_herd_core::link::{Interrupted, SendError};
 use speclink_herd_core::projects::Added;
 use speclink_herd_core::settings::{SettingsFile, View};
 use speclink_herd_core::stream::{Display, Event, Request, Size};
-use speclink_herd_core::{web_address, Card, Config, Herd, State as HerdState};
+use speclink_herd_core::{web_address, CardLines, Config, Herd, State as HerdState};
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, IpcResponse};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_deep_link::DeepLinkExt;
@@ -89,6 +89,12 @@ async fn start_agent(herd: State<'_, Herd>, start: Start) -> Result<String, Star
 }
 
 #[tauri::command]
+async fn failed_to_start(herd: State<'_, Herd>, address: String) -> Result<bool, String> {
+    let herd = herd.inner().clone();
+    background(move || Ok(herd.failed_to_start(&address))).await
+}
+
+#[tauri::command]
 async fn close_agents(herd: State<'_, Herd>, terminals: Vec<Closing>, confirmed: bool) -> Result<Vec<Closed>, String> {
     let herd = herd.inner().clone();
     background(move || Ok(herd.close(&terminals, confirmed))).await
@@ -107,7 +113,7 @@ async fn send_text(herd: State<'_, Herd>, address: String, text: String) -> Resu
 }
 
 #[tauri::command]
-async fn read_cards(herd: State<'_, Herd>, addresses: Vec<String>) -> Result<Vec<Card>, String> {
+async fn read_cards(herd: State<'_, Herd>, addresses: Vec<String>) -> Result<Vec<CardLines>, String> {
     let herd = herd.inner().clone();
     background(move || Ok(herd.cards(&addresses))).await
 }
@@ -376,6 +382,7 @@ pub fn run() {
             add_custom_agent,
             remove_custom_agent,
             start_agent,
+            failed_to_start,
             close_agents,
             reopen_agent,
             send_text,

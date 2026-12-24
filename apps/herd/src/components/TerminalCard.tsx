@@ -1,16 +1,15 @@
 import { useEffect, useState, type Ref } from "react";
 import { CircleStop, FolderOpen, X } from "lucide-react";
-import { Button, Callout, Card, CopyButton, StatusDot, StatusText, useI18n } from "@speclink/ui";
+import { Button, Callout, Card, CopyButton, useI18n } from "@speclink/ui";
 
-import { AgentIcon } from "../agentIcons";
 import { herd, type Connection, type Row } from "../herdState";
+import { openFolderLabel } from "../openFolder";
 import { useShowError } from "../showError";
 import { shortcutText } from "../shortcuts";
 import { CloseButton } from "./CloseButton";
 import { StartButton } from "./ConnectionNotice";
-import { openFolderLabel } from "./ProjectColumn";
 import { TerminalView } from "./TerminalView";
-import { nameText, RowName, stateLabel, stepText } from "./TerminalRow";
+import { RowState, RowTitle, stepText } from "./TerminalRow";
 
 /** 看多久算看過。 */
 const SEEN_AFTER_MS = 1000;
@@ -68,7 +67,6 @@ export function TerminalCard(props: TerminalCardProps) {
   };
 
   const openFolder = openFolderLabel(t);
-  const state = row && stateLabel(row);
   return (
     <Card size="nested" hidden={!row} className="m-2 flex min-h-0 flex-1 flex-col overflow-hidden">
       {row && (
@@ -76,11 +74,7 @@ export function TerminalCard(props: TerminalCardProps) {
           data-tauri-drag-region="deep"
           className="flex h-10 shrink-0 select-none items-center gap-2 border-b border-border px-3"
         >
-          <AgentIcon agent={row.agent} />
-          <span title={nameText(row, t)} className="truncate font-semibold">
-            <RowName row={row} />
-          </span>
-          <span className="shrink-0 text-xs text-muted-foreground">{row.address}</span>
+          <RowTitle row={row} />
           {/* 換終端機時重新開始，不沿用上一個的「已複製」。 */}
           <CopyButton key={row.address} value={row.address} label={t("terminal.copyAddress")} />
           {/* 只用剩下的寬度：訊息再長，名稱也不會跟著被截短。放不下時資料夾先縮。 */}
@@ -111,12 +105,7 @@ export function TerminalCard(props: TerminalCardProps) {
           >
             <FolderOpen aria-hidden="true" className="h-4 w-4" />
           </Button>
-          {state && (
-            <span className="flex shrink-0 items-center gap-1.5 text-xs">
-              <StatusDot tone={state.tone} />
-              <StatusText tone={state.tone}>{t(state.key)}</StatusText>
-            </span>
-          )}
+          <RowState row={row} />
           {/* 換終端機時重新開始，不沿用上一個的「關閉？」。 */}
           <CloseButton
             key={`close ${row.address}`}

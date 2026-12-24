@@ -1,48 +1,52 @@
-import { useId, useState, type FormEvent } from "react";
-import { Button, Card, cn, Input, SEMANTIC_TONE, StatusDot, StatusText, useI18n } from "@speclink/ui";
+import { useEffect, useId, useRef, type FormEvent } from "react";
+import { Button, Card, cn, Input, NESTED_CARD_BUTTON, SEMANTIC_TONE, useI18n } from "@speclink/ui";
+import { toast } from "sonner";
 
-import { AgentIcon } from "../agentIcons";
 import { agents, type SendError } from "../agents";
 import type { Row } from "../herdState";
 import { CloseButton } from "./CloseButton";
-import { nameText, RowName, stateLabel, stepText } from "./TerminalRow";
+import { RowState, RowTitle, stepText } from "./TerminalRow";
+
+/** 在一格裡打的一句話。 */
+export interface Draft {
+  text: string;
+  sending?: boolean;
+  /** 上次沒有送出的原因。 */
+  problem?: string;
+}
+
+const BLANK: Draft = { text: "" };
 
 export interface AgentCardProps {
   row: Row;
   /** 目前畫面的最後幾行；讀不到時是 null，還沒讀時沒有。 */
   lines: string[] | null | undefined;
+  /** 由外面保管：送出可能要等一分鐘，這段時間使用者會離開專案頁。 */
+  draft: Draft | undefined;
+  onDraft: (draft: Draft) => void;
   onOpen: () => void;
   onClosed: (reopens: boolean) => void;
 }
 
 /** 專案頁的一格：和左欄同一份名稱與狀態、最後幾行，以及傳一句話。點一格進入它的終端機。 */
-export function AgentCard({ row, lines, onOpen, onClosed }: AgentCardProps) {
+export function AgentCard({ row, lines, draft = BLANK, onDraft, onOpen, onClosed }: AgentCardProps) {
   const { t } = useI18n();
   const id = useId();
-  const state = stateLabel(row);
   return (
     <Card size="nested" interactive role="group" aria-labelledby={id} className="relative flex flex-col gap-2 p-3">
       <div className="flex items-start gap-2">
-        {/* 按鈕的範圍撐滿整格；格子裡其他可以按的疊在它上面。 */}
         <button
           type="button"
           id={id}
           data-card-title
           onClick={onOpen}
-          className="flex min-w-0 flex-1 flex-col gap-0.5 text-left outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
+          className={cn("flex min-w-0 flex-1 flex-col gap-0.5 text-left", NESTED_CARD_BUTTON)}
         >
           <span className="flex h-7 items-center gap-2">
-            <AgentIcon agent={row.agent} />
-            <span title={nameText(row, t)} className="truncate font-semibold">
-              <RowName row={row} />
-            </span>{" "}
-            <span className="shrink-0 text-xs text-muted-foreground">{row.address}</span>{" "}
-            {state && (
-              <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs">
-                <StatusDot tone={state.tone} />
-                <StatusText tone={state.tone}>{t(state.key)}</StatusText>
-              </span>
-            )}
+            <RowTitle row={row} />{" "}
+            <span className="ml-auto shrink-0">
+              <RowState row={row} />
+            </span>
           </span>{" "}
           <span className="truncate text-xs text-muted-foreground">{stepText(row, t)}</span>
         </button>
@@ -61,34 +65,37 @@ export function AgentCard({ row, lines, onOpen, onClosed }: AgentCardProps) {
           <p>{t(lines === null ? "card.unreadable" : "column.reading")}</p>
         )}
       </div>
-      {row.agent !== "terminal" && <Say row={row} />}
+      {row.agent !== "terminal" && <Say row={row} draft={draft} onDraft={onDraft} />}
     </Card>
   );
 }
 
 /** 不進入終端機就傳一句話。 */
-function Say({ row: { address, state } }: { row: Row }) {
+function Say({ row: { address, state }, draft, onDraft }: Pick<AgentCardProps, "row" | "onDraft"> & { draft: Draft }) {
   const { t } = useI18n();
   const id = useId();
-  const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const { text, sending = false, problem } = draft;
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    return () => void (shown.current = false);
+  }, []);
   const waiting = t("card.waiting").replace("{address}", address);
   const blocked = state === "blocked";
   const note = blocked ? waiting : problem;
 
   const send = async (event: FormEvent) => {
     event.preventDefault();
-    setSending(true);
-    setProblem(null);
+    onDraft({ text, sending: true });
     try {
       await agents.send(address, text);
-      setText("");
+      onDraft(BLANK);
     } catch (reason) {
       const error = reason as SendError;
-      setProblem(error.kind === "blocked" ? waiting : t(error.reason));
-    } finally {
-      setSending(false);
+      const why = error.kind === "blocked" ? waiting : t(error.reason);
+      onDraft({ text, problem: why });
+      // 使用者已經離開這一格，看不到裡面的說明。
+      if (!shown.current) toast.error(t("card.notSent").replace("{address}", address), { description: why });
     }
   };
 
@@ -102,10 +109,7 @@ function Say({ row: { address, state } }: { row: Row }) {
           value={text}
           autoComplete="off"
           disabled={blocked || sending}
-          onChange={({ target }) => {
-            setText(target.value);
-            setProblem(null);
-          }}
+          onChange={({ target }) => onDraft({ text: target.value })}
         />
         <Button type="submit" variant="outline" size="toolbar" disabled={blocked || sending || !text.trim()}>
           {t(sending ? "card.sending" : "card.send")}

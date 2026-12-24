@@ -296,8 +296,9 @@ fn an_own_agent_needs_a_name_and_a_command() {
 
     let id = first.id.clone();
     choices.set_default(&id).unwrap();
+    // 不是預設的時候可以拿掉；移除後它又成為預設，要回到選單上。
+    choices.hide(Claude, true, &installed(&[Claude])).unwrap();
     choices.remove(&id);
     assert_eq!(choices.custom.len(), 1);
-    // 預設的被移除後，回到原本的預設。
-    assert_eq!(choices.default, "claude");
+    assert_eq!((&*choices.default, choices.hidden.len()), ("claude", 0));
 }

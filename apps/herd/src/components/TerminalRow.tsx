@@ -4,7 +4,7 @@ import { AgentIcon } from "../agentIcons";
 import type { Row } from "../herdState";
 import { CloseButton } from "./CloseButton";
 
-// 名稱、步驟與狀態怎麼寫，左欄和終端機卡用同一份。
+// 名稱、步驟與狀態怎麼寫，左欄、專案頁和終端機卡用同一份。
 
 /** 狀態的文字與顏色；沒有回報過狀態時是 null。 */
 export function stateLabel({ state, waiting, seen }: Row): StatusPillLabel | null {
@@ -47,6 +47,34 @@ export function RowName({ row }: { row: Row }) {
   const { t } = useI18n();
   const text = nameText(row, t);
   return row.name.kind === "speclink" ? <span className="font-mono">{text}</span> : text;
+}
+
+/** 圖示、名稱與編號；專案頁的一格與終端機卡用。 */
+export function RowTitle({ row }: { row: Row }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <AgentIcon agent={row.agent} />
+      <span title={nameText(row, t)} className="truncate font-semibold">
+        <RowName row={row} />
+      </span>{" "}
+      <span className="shrink-0 text-xs text-muted-foreground">{row.address}</span>
+    </>
+  );
+}
+
+/** 狀態的圓點與文字；專案頁的一格與終端機卡用。 */
+export function RowState({ row }: { row: Row }) {
+  const { t } = useI18n();
+  const state = stateLabel(row);
+  return (
+    state && (
+      <span className="flex shrink-0 items-center gap-1.5 text-xs">
+        <StatusDot tone={state.tone} />
+        <StatusText tone={state.tone}>{t(state.key)}</StatusText>
+      </span>
+    )
+  );
 }
 
 export interface TerminalRowProps {

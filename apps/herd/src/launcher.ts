@@ -1,0 +1,114 @@
+// 開 agent、等它出現在清單上，以及關掉之後的提示。
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useI18n } from "@speclink/ui";
+import { toast } from "sonner";
+
+import { agents, useAskedAgent, type AgentActions, type Start, type StartError } from "./agents";
+import type { HerdState } from "./herdState";
+import { useShowError } from "./showError";
+
+/** 在等它出現在清單上的 agent。 */
+interface Awaited {
+  /** 在哪個專案開的；由網址指定的是 null，它不在清單上就是已經結束了。 */
+  project: string | null;
+  /** 還在開的時候是 null。 */
+  address: string | null;
+  /** 出現時切換過去。使用者去了別的地方就不切換，免得搶走畫面。 */
+  follow: boolean;
+}
+
+export function useLauncher({ connection, projects, reading }: HerdState) {
+  const { t } = useI18n();
+  const showError = useShowError();
+  const [awaited, setAwaited] = useState<Awaited | null>(null);
+  /** 要在這個專案開 agent，但沒有安裝。 */
+  const [installing, setInstalling] = useState<string | null>(null);
+  useAskedAgent(useCallback((address) => setAwaited({ project: null, address, follow: true }), []));
+
+  const { address = null, project: starting = null } = awaited ?? {};
+  const home = projects.find(({ rows }) => rows.some((item) => item.address === address));
+  if (home && !awaited?.follow) setAwaited(null);
+
+  const settled = connection.state === "connected" && !reading;
+  useEffect(() => {
+    if (!address || starting || !settled) return;
+    setAwaited(null);
+    toast(t("main.ended").replace("{address}", address), { description: t("main.endedDesc") });
+  }, [address, starting, settled, t]);
+
+  // 過一陣子才用到：關掉之後的提示還留在畫面上時，與剛開的 agent 滿 3 秒時，要看那一刻的狀態。
+  const latest = useRef({ starting, settled });
+  latest.current = { starting, settled };
+  /** 在清單上出現過的編號。 */
+  const seen = useRef(new Set<string>());
+  for (const { rows } of projects) for (const row of rows) seen.current.add(row.address);
+
+  /** 等 3 秒，說明它有沒有開起來。出現在清單上之後才結束的，看它是不是以錯誤結束。 */
+  const watch = async (opened: string) => {
+    const failed = await agents.failedToStart(opened).catch(() => false);
+    setAwaited((now) => (now?.address === opened ? null : now));
+    const missing = latest.current.settled && !seen.current.has(opened);
+    if (failed || missing) toast.error(t("start.gone"), { description: t("start.goneDesc") });
+  };
+
+  /** 正在開別的時候不開；回傳有沒有開。 */
+  const open = (project: string, run: () => Promise<string>): boolean => {
+    if (latest.current.starting) return false;
+    setAwaited({ project, address: null, follow: true });
+    const settle = (address: string | null) =>
+      setAwaited((now) => {
+        if (now?.project !== project || now.address) return now;
+        return address ? { ...now, address } : null;
+      });
+    const opened = (address: string) => {
+      settle(address);
+      void watch(address);
+    };
+    run().then(opened, (error: StartError) => {
+      settle(null);
+      if (error.kind === "notInstalled") setInstalling(project);
+      else showError(error.kind === "failed" ? error.reason : `start.${error.kind}`);
+    });
+    return true;
+  };
+  const reopen = (project: string) => open(project, () => agents.reopen(project));
+
+  /** 說明關掉了什麼，能重新打開時附上按鈕。 */
+  const announceClosed: AgentActions["closed"] = (project, rows, reopens, note) => {
+    const keeper = !reopens && rows.find(({ agent }) => agent !== "other" && agent !== "terminal");
+    if (!reopens && !keeper && !note) return;
+    const title = {
+      0: t("close.none"),
+      1: t("close.closed").replace("{address}", rows[0]?.address),
+    }[rows.length];
+    toast(title ?? t("close.closedMany").replace("{n}", String(rows.length)), {
+      // 同一個專案只能重新打開最後關掉的，舊的提示就換掉。
+      id: `closed ${project}`,
+      description: [note, keeper && t("close.kept").replace("{name}", t(`agent.${keeper.agent}`))].filter(Boolean).join(" "),
+      action: reopens
+        ? {
+            label: t("close.reopen"),
+            // 現在不能開的話，留著提示讓使用者再按。
+            onClick: (event) => {
+              if (!reopen(project)) event.preventDefault();
+            },
+          }
+        : null,
+    });
+  };
+
+  return {
+    /** 正在哪個專案開；開好之前不能再開別的。 */
+    starting,
+    start: (project: string, start: Start = {}) => void open(project, () => agents.start(project, start)),
+    reopen,
+    announceClosed,
+    /** 出現了，要切換過去的 agent。 */
+    arrived:
+      home && awaited?.follow ? { project: home.path, row: home.rows.find((item) => item.address === address)! } : null,
+    /** 使用者去了別的地方。 */
+    leave: () => setAwaited((now) => (now?.project ? { ...now, follow: false } : null)),
+    installing,
+    dismissInstall: () => setInstalling(null),
+  };
+}

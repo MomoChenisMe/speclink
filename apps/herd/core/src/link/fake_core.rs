@@ -70,6 +70,7 @@ impl FakeCore {
                 "terminal.kill",
                 "terminal.rm",
                 "terminal.send",
+                "terminal.get",
             ],
             refused: Vec::new(),
             terminals: json!([]),

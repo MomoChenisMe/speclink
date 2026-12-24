@@ -72,7 +72,8 @@ export function CloseButton({ row, onClosed, overlay = false, shortcut, disabled
         data-close={asking ? "asking" : ""}
         aria-label={asking ? undefined : label}
         title={asking ? undefined : [label, shortcut].filter(Boolean).join(" ")}
-        onClick={() => void press()}
+        // 連按兩下的第二下不算：「關閉？」就出現在滑鼠底下，會變成一次就關掉。
+        onClick={({ detail }) => detail < 2 && void press()}
         className={cn(
           "shrink-0",
           overlay && "absolute right-0 top-1",

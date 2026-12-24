@@ -36,12 +36,25 @@
 - Affected code:
   - New:
     - apps/herd/core/src/launch.rs
+    - apps/herd/core/src/launch/tests.rs
     - apps/herd/core/src/close.rs
+    - apps/herd/core/src/close/tests.rs
+    - apps/herd/core/src/reopen.rs
+    - apps/herd/core/src/reopen/tests.rs
     - apps/herd/core/src/enable.rs
-    - apps/herd/src/components/NewAgentButton.tsx
-    - apps/herd/src/components/CloseButton.tsx
-    - apps/herd/src/components/AgentCard.tsx
+    - apps/herd/core/src/enable/tests.rs
+    - apps/herd/src/agents.ts
+    - apps/herd/src/launcher.ts
+    - apps/herd/src/speclink.ts
     - apps/herd/src/shortcuts.ts
+    - apps/herd/src/openFolder.ts
+    - apps/herd/src/components/NewAgentButton.tsx
+    - apps/herd/src/components/ProjectMenu.tsx
+    - apps/herd/src/components/InstallAgentDialog.tsx
+    - apps/herd/src/components/CloseButton.tsx
+    - apps/herd/src/components/CloseDoneDialog.tsx
+    - apps/herd/src/components/AgentCard.tsx
+    - apps/herd/src/components/CheckRow.tsx
     - apps/herd/src/views/ProjectView.tsx
     - apps/herd/src/views/EnableSpeclink.tsx
     - apps/herd/src/views/settings/AgentPage.tsx
@@ -50,24 +63,46 @@
     - apps/herd/src/__tests__/projectView.test.tsx
     - apps/herd/src/__tests__/shortcuts.test.tsx
   - Modified:
-    - apps/herd/core/Cargo.toml
-    - apps/herd/src-tauri/Cargo.toml
     - Cargo.lock
+    - apps/herd/core/Cargo.toml
+    - apps/herd/core/src/agents.rs
+    - apps/herd/core/src/guide/files.rs
+    - apps/herd/core/src/guide/files/tests.rs
+    - apps/herd/core/src/hc.rs
     - apps/herd/core/src/lib.rs
     - apps/herd/core/src/link.rs
+    - apps/herd/core/src/link/fake_core.rs
+    - apps/herd/core/src/link/tests.rs
+    - apps/herd/core/src/projects.rs
+    - apps/herd/core/src/projects/tests.rs
+    - apps/herd/core/src/rows.rs
+    - apps/herd/core/src/rows/tests.rs
     - apps/herd/core/src/settings.rs
+    - apps/herd/core/src/settings/tests.rs
+    - apps/herd/core/src/tests.rs
+    - apps/herd/src-tauri/Cargo.toml
     - apps/herd/src-tauri/src/lib.rs
     - apps/herd/src-tauri/tauri.conf.json
-    - apps/herd/src-tauri/capabilities/default.json
-    - apps/herd/package.json
-    - package-lock.json
     - apps/herd/src/App.tsx
-    - apps/herd/src/components/ProjectColumn.tsx
-    - apps/herd/src/components/TerminalRow.tsx
-    - apps/herd/src/components/TerminalCard.tsx
-    - apps/herd/src/__tests__/projectColumn.test.tsx
+    - apps/herd/src/herdState.ts
     - apps/herd/src/settingsCatalog.ts
     - apps/herd/src/i18n/messages.ts
+    - apps/herd/src/terminal/keys.ts
+    - apps/herd/src/terminal/palette.ts
+    - apps/herd/src/terminal/session.ts
+    - apps/herd/src/components/AddProjectDialog.tsx
+    - apps/herd/src/components/GuideConsentDialog.tsx
+    - apps/herd/src/components/ProjectColumn.tsx
+    - apps/herd/src/components/TerminalCard.tsx
+    - apps/herd/src/components/TerminalRow.tsx
+    - apps/herd/src/__tests__/openApp.tsx
+    - apps/herd/src/__tests__/openTerminal.ts
+    - apps/herd/src/__tests__/projectColumn.test.tsx
+    - apps/herd/src/__tests__/settings.test.tsx
+    - packages/ui/src/index.ts
+    - packages/ui/src/components/SectionHeader.tsx
+    - packages/ui/src/components/ui/card.tsx
+    - packages/ui/src/__tests__/emptyState.test.tsx
   - Removed: (none)
-- Affected crates and apps: `speclink-herd-core`（新增對 `speclink-core` 的相依，只呼叫既有函式）、`speclink-herd`（新增 `tauri-plugin-deep-link` 與 `tauri-plugin-single-instance`，Desktop 已在使用）、前端 workspace `@speclink/herd`
+- Affected crates and apps: `speclink-herd-core`（新增對 `uuid` 的相依，用來產生對話編號；啟用時只呼叫 `speclink-core` 既有的函式）、`speclink-herd`（新增 `tauri-plugin-deep-link` 與 `tauri-plugin-single-instance`，Desktop 已在使用）、前端 workspace `@speclink/herd`、共用元件 `@speclink/ui`（專案標題列可以點、小卡整格可按的樣式）
 - 相依：`restyle-herd-left-column` 先把左欄的列改成名稱在前、狀態圓點在右，並提供 `name` 與 `step`；這裡的關閉按鈕疊在那顆圓點的位置，專案頁的格子也沿用同一份名稱，所以排在它之後

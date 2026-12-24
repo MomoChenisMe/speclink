@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 use super::*;
 use crate::close::{Closing, Outcome};
 use crate::launch::tests::with_a_core::{display, ready};
+use crate::link::fake_core::eventually;
 use crate::rows::RowState;
 use crate::tests::Setup;
 
@@ -41,9 +42,14 @@ fn reopened(terminal: impl Fn(&Path) -> Value) -> Option<Value> {
         return None;
     }
     assert_eq!(reopen(&setup), Ok("t9".to_string()));
-    // 打開了就不再是「剛關掉的」。
-    assert!(!setup.state().projects[0].reopens);
+    appear(&setup);
     Some(setup.core.calls("terminal.run").remove(0))
+}
+
+/// 重新打開的那一個出現在清單上；之後它就不再是「剛關掉的」。
+fn appear(setup: &Setup) {
+    setup.core.set_terminals(json!([{ "address": "t9", "cwd": setup.root.join("acme-web") }]));
+    eventually("不再是剛關掉的", || !setup.state().projects[0].reopens);
 }
 
 /// `exec "$@"` 之後的部分。
@@ -82,22 +88,83 @@ fn a_terminal_is_not_reopened() {
     assert_eq!(reopened(|root| json!({ "address": "t18k", "cwd": root.join("acme-web") })), None);
 }
 
-/// 還沒說過話的對話不存在，Claude Code 接不回來；用同一個編號重新開。
+/// 還沒說過話的對話不存在，Claude Code 接不回來：確定沒說過時用同一個編號重新開，看不出來時打開它的清單。
 #[test]
-fn an_agent_that_never_worked_starts_over_with_the_same_number() {
-    let unused = |argv: &'static [&'static str]| {
-        move |root: &Path| {
-            let mut terminal = done(root, "claude-code", argv, json!({ "speclink-herd.session": SESSION }));
+fn a_conversation_is_resumed_only_when_it_is_known_to_exist() {
+    let (new, again) = (["claude", "--session-id", SESSION], ["claude", "--resume", SESSION]);
+    let list = ["claude", "--resume"];
+    let cases: [(&[&str], Value, &[&str]); 9] = [
+        (&new, json!("idle"), &new),
+        // 第一輪還沒做完。
+        (&new, json!("working"), &again),
+        (&new, json!("error"), &again),
+        // 停在「信任這個資料夾？」，或第一輪就在問使用者。
+        (&new, json!("blocked"), &list),
+        // 剛開還沒回報狀態，或沒有裝 hc 的整合。
+        (&new, Value::Null, &list),
+        // 接回來之後還沒說話就關掉的，對話是有的。
+        (&again, json!("idle"), &again),
+        (&again, Value::Null, &again),
+        // 看不出它是怎麼開的。
+        (&["claude"], json!("idle"), &list),
+        (&["claude"], json!("working"), &again),
+    ];
+    for (program, state, expected) in cases {
+        let run = reopened(|root| {
+            let mut terminal = done(root, "claude-code", program, json!({ "speclink-herd.session": SESSION }));
             terminal["turn"] = json!(0);
-            terminal["status"]["state"] = json!("idle");
+            terminal["status"] = if state.is_null() { Value::Null } else { json!({ "state": state, "app": "claude-code" }) };
             terminal
-        }
-    };
-    let run = reopened(unused(&["claude", "--session-id", SESSION])).unwrap();
-    assert_eq!(argv(&run), ["claude", "--session-id", SESSION]);
-    // 接回來之後還沒說話就關掉的，對話是有的。
-    let run = reopened(unused(&["claude", "--resume", SESSION])).unwrap();
-    assert_eq!(argv(&run), ["claude", "--resume", SESSION]);
+        });
+        assert_eq!(argv(&run.unwrap()), expected, "{program:?} {state}");
+    }
+    // Pi 的編號不存在時就建立，不必分辨。
+    let run = reopened(|root| {
+        let mut terminal = done(root, "pi", &["pi", "--session-id", SESSION], json!({ "speclink-herd.session": SESSION }));
+        (terminal["turn"], terminal["status"]) = (json!(0), Value::Null);
+        terminal
+    });
+    assert_eq!(argv(&run.unwrap()), ["pi", "--session-id", SESSION]);
+}
+
+/// 打開清單之後，使用者選的可能是別段對話：不再帶著舊的編號，再關掉時才不會當成那一段。
+#[test]
+fn the_old_conversation_is_forgotten_once_its_list_is_opened() {
+    let setup = ready(|root| {
+        let labels = json!({ "speclink-herd.session": SESSION });
+        let mut terminal = done(root, "claude-code", &["claude", "--session-id", SESSION], labels);
+        (terminal["turn"], terminal["status"]) = (json!(0), json!({ "state": "blocked", "app": "claude-code" }));
+        json!([terminal])
+    });
+    close(&setup);
+    reopen(&setup).unwrap();
+    let first = setup.core.calls("terminal.run").remove(0);
+    assert_eq!(argv(&first), ["claude", "--resume"]);
+    // 選了一段對話、說過話之後又關掉。
+    setup.core.set_terminals(json!([done(&setup.root, "claude-code", &["claude", "--resume"], first["labels"].clone())]));
+    eventually("在清單上", || setup.state().projects[0].rows.iter().any(|row| row.state == Some(RowState::Done)));
+    close(&setup);
+    reopen(&setup).unwrap();
+    assert_eq!(argv(&setup.core.calls("terminal.run")[1]), ["claude", "--resume"]);
+}
+
+/// 關掉沒有清單的 agent 或一般終端機，不影響更早關掉、還打得開的那一個。
+#[test]
+fn closing_one_that_cannot_come_back_keeps_the_one_before_it() {
+    let setup = ready(|root| {
+        let folder = root.join("acme-web");
+        let mut agy = done(root, "antigravity", &["agy"], json!({}));
+        agy["address"] = json!("t18m");
+        json!([done(root, "codex", &["codex"], json!({})), agy, { "address": "t18n", "cwd": folder }])
+    });
+    assert_eq!(close(&setup), Outcome::Closed { reopens: true });
+    for address in ["t18m", "t18n"] {
+        let closing = Closing { address: address.to_string(), seen_state: None };
+        assert_eq!(setup.herd.close(&[closing], true)[0].outcome, Outcome::Closed { reopens: false });
+    }
+    assert!(setup.state().projects[0].reopens);
+    reopen(&setup).unwrap();
+    assert_eq!(argv(&setup.core.calls("terminal.run")[0])[0], "codex");
 }
 
 #[test]
@@ -136,6 +203,7 @@ fn it_goes_back_to_its_own_folder_or_says_the_folder_is_gone() {
     assert_eq!(reopen(&setup), Ok("t9".to_string()));
     assert_eq!(setup.core.calls("terminal.run")[0]["cwd"], json!(folder));
     // 每個專案只記最後一個，用過就沒有了。
+    appear(&setup);
     assert_eq!(reopen(&setup), Err(StartError::Failed { reason: "error.nothingToReopen".to_string() }));
 }
 
@@ -143,6 +211,9 @@ fn it_goes_back_to_its_own_folder_or_says_the_folder_is_gone() {
 fn an_agent_that_did_not_come_back_can_be_tried_again() {
     let setup = ready(|root| json!([done(root, "codex", &["codex"], json!({}))]));
     close(&setup);
+    // 開了，但馬上就結束，沒有出現在清單上。
+    assert_eq!(reopen(&setup), Ok("t9".to_string()));
+    assert!(setup.state().projects[0].reopens);
     setup.core.refuse("terminal.run");
     assert!(reopen(&setup).is_err());
     assert!(setup.state().projects[0].reopens);

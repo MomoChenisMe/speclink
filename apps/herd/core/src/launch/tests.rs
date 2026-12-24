@@ -76,37 +76,56 @@ fn an_unfamiliar_shell_is_not_asked_to_start_the_agent() {
 
 #[test]
 fn a_terminal_is_the_login_shell_and_an_own_agent_is_one_line_in_it() {
-    let shell = shell("/bin/zsh", &[]);
-    assert_eq!(shell.terminal().argv, ["/bin/zsh", "-l"]);
-    assert_eq!(shell.line("claude --model opus").argv, ["/bin/zsh", "-lic", "claude --model opus"]);
+    let zsh = shell("/bin/zsh", &[]);
+    assert_eq!(zsh.terminal().argv, ["/bin/zsh", "-l"]);
+    assert_eq!(zsh.line("claude --model opus").argv, ["/bin/zsh", "-lic", "claude --model opus"]);
+    // csh 與 tcsh 的 `-l` 不能和別的參數一起用，其他的不知道接受什麼。
+    let path = [PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/bin")];
+    let env = BTreeMap::from([("PATH".to_string(), "/opt/homebrew/bin:/usr/bin".to_string())]);
+    for program in ["/bin/csh", "/bin/tcsh", "/opt/homebrew/bin/nu"] {
+        let argv = strings(&["/bin/sh", "-c", "claude --model opus"]);
+        assert_eq!(shell(program, &path).line("claude --model opus"), Command { argv, env: env.clone() }, "{program}");
+        assert_eq!(shell(program, &path).terminal().argv, [program, "-l"]);
+    }
 }
 
-/// 真的交給電腦上的 shell 執行，看程式收到什麼。
+/// 真的交給電腦上的 shell 執行，看程式收到什麼：參數原樣，以及只寫在 shell 設定檔裡的變數。
 #[cfg(unix)]
 #[test]
-fn a_real_shell_hands_over_every_argument_untouched() {
+fn a_real_shell_hands_over_every_argument_and_what_the_user_set() {
     use std::os::unix::process::CommandExt;
     use std::process::Stdio;
     let home = tempfile::tempdir().unwrap();
-    let print = home.path().join("claude");
-    std::fs::write(&print, "#!/bin/sh\nprintf '[%s]' \"$@\"\n").unwrap();
+    let print = home.path().join("pi");
+    std::fs::write(&print, "#!/bin/sh\nprintf '[%s]' \"$PI_TOKEN\" \"$@\"\n").unwrap();
     std::fs::set_permissions(&print, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    std::fs::create_dir_all(home.path().join(".config/fish")).unwrap();
+    for (file, line) in [
+        (".zshrc", "export PI_TOKEN=from-home"),
+        (".profile", "export PI_TOKEN=from-home"),
+        (".config/fish/config.fish", "set -gx PI_TOKEN from-home"),
+    ] {
+        std::fs::write(home.path().join(file), line).unwrap();
+    }
     let mut tried = 0;
     for program in ["/bin/sh", "/bin/bash", "/bin/zsh", "/bin/ksh", "/usr/bin/fish", "/opt/homebrew/bin/fish"] {
         if !Path::new(program).exists() {
             continue;
         }
-        let Command { argv, .. } = shell(program, &[]).agent(Claude, start_args(Claude, SESSION, Some(PROMPT)));
+        let Command { argv, .. } = shell(program, &[]).agent(Pi, start_args(Pi, SESSION, Some(PROMPT)));
         // 登入 shell 會重設 `PATH`，所以把名稱換成完整的路徑。
-        let argv = argv.iter().map(|arg| if arg == "claude" { print.display().to_string() } else { arg.clone() });
+        let argv = argv.iter().map(|arg| if arg == "pi" { print.display().to_string() } else { arg.clone() });
         let argv: Vec<String> = argv.collect();
         let mut command = std::process::Command::new(&argv[0]);
         command.args(&argv[1..]).env("HOME", home.path()).stdin(Stdio::null()).stderr(Stdio::null());
+        for one in ["PI_TOKEN", "ZDOTDIR", "XDG_CONFIG_HOME", "ENV", "BASH_ENV"] {
+            command.env_remove(one); // 執行測試的人自己設的，不能影響結果
+        }
         // 互動式的 shell 會搶走執行測試的終端機，放進自己的工作階段。
         // SAFETY: 在子程序執行 shell 之前呼叫，`setsid` 可以安全地在這時使用，也不碰這裡的記憶體。
         unsafe { command.pre_exec(|| if libc::setsid() == -1 { Err(std::io::Error::last_os_error()) } else { Ok(()) }) };
         let printed = String::from_utf8(command.output().unwrap().stdout).unwrap();
-        assert!(printed.ends_with(&format!("[--session-id][{SESSION}][{PROMPT}]")), "{program}: {printed}");
+        assert!(printed.ends_with(&format!("[from-home][--session-id][{SESSION}][{PROMPT}]")), "{program}: {printed}");
         tried += 1;
     }
     assert!(tried > 0);
@@ -364,6 +383,30 @@ pub(crate) mod with_a_core {
         }
     }
 
+    /// 看的是它怎麼結束的，不是在不在左欄：移出專案、使用者關掉或自己離開的，都不是沒有開起來。
+    #[test]
+    fn only_a_program_that_ended_with_an_error_failed_to_start() {
+        let cases = [
+            (json!({ "state": "finished", "reason": "exited", "exit_code": 127 }), true),
+            (json!({ "state": "finished", "reason": "exited", "exit_code": 0 }), false),
+            (json!({ "state": "finished", "reason": "killed", "exit_code": 129 }), false),
+            (json!({ "state": "finished", "reason": "server_stop", "exit_code": null }), false),
+            (json!({ "state": "live", "reason": null, "exit_code": null }), false),
+        ];
+        for (terminal, failed) in cases {
+            let setup = ready(|_| json!([]));
+            setup.core.answer("terminal.get", terminal.clone());
+            let began = std::time::Instant::now();
+            assert_eq!(setup.herd.failed_to_start("t18k"), failed, "{terminal}");
+            assert!(began.elapsed().as_millis() >= 100, "要等一下才看得出來");
+            assert_eq!(setup.core.calls("terminal.get"), [json!({ "terminal": "t18k" })]);
+        }
+        // 已經從 hc 移除。
+        let setup = ready(|_| json!([]));
+        setup.core.refuse_as("terminal.get", "not_found");
+        assert!(!setup.herd.failed_to_start("t18k"));
+    }
+
     #[test]
     fn the_list_has_the_shape_the_window_expects() {
         let setup = ready(|root| {
@@ -376,13 +419,13 @@ pub(crate) mod with_a_core {
             serde_json::to_value(list).unwrap(),
             json!({
                 "agents": [
-                    { "id": "claude", "name": "Claude Code", "installed": true, "skills": "/speclink-", "hidden": false,
+                    { "id": "claude", "installed": true, "skills": "/speclink-", "hidden": false,
                       "install": "https://code.claude.com/docs/en/setup" },
-                    { "id": "codex", "name": "Codex", "installed": false, "skills": "$speclink-", "hidden": false,
+                    { "id": "codex", "installed": false, "skills": "$speclink-", "hidden": false,
                       "install": "https://developers.openai.com/codex/cli" },
-                    { "id": "pi", "name": "Pi", "installed": true, "skills": "/skill:speclink-", "hidden": true,
+                    { "id": "pi", "installed": true, "skills": "/skill:speclink-", "hidden": true,
                       "install": "https://pi.dev/docs/latest/quickstart" },
-                    { "id": "antigravity", "name": "Antigravity", "installed": true, "skills": null, "hidden": false,
+                    { "id": "antigravity", "installed": true, "skills": null, "hidden": false,
                       "install": "https://antigravity.google/docs/cli" },
                 ],
                 "custom": [],

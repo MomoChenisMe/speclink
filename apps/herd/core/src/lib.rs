@@ -65,9 +65,9 @@ impl Config {
     }
 }
 
-/// 專案頁的一格。
+/// 專案頁的一格裡，終端機目前的畫面。
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Card {
+pub struct CardLines {
     pub address: String,
     /// 目前畫面最後幾行有文字的；讀不到時是 null。
     pub lines: Option<Vec<String>>,
@@ -134,6 +134,12 @@ impl Data {
         state.projects = projects::keep_listed(state.projects, &self.listed);
         state
     }
+
+    /// 重新打開的已經出現在清單上，就不再是「剛關掉的」。
+    fn forget_reopened(&mut self) {
+        let Data { last, terminals, .. } = self;
+        last.retain(|_, last| !terminals.iter().any(|terminal| Some(&terminal.address) == last.reopened.as_ref()));
+    }
 }
 
 impl Herd {
@@ -168,6 +174,7 @@ impl Herd {
             follower.update(|data| {
                 data.connection = Some(connection);
                 data.terminals = terminals;
+                data.forget_reopened();
             });
             follower.tell_sizes();
         });
@@ -271,8 +278,8 @@ impl Herd {
     }
 
     /// 專案頁每一格的最後幾行，依序讀。
-    pub fn cards(&self, addresses: &[String]) -> Vec<Card> {
-        let card = |address: &String| Card { address: address.clone(), lines: self.last_lines(address).ok() };
+    pub fn cards(&self, addresses: &[String]) -> Vec<CardLines> {
+        let card = |address: &String| CardLines { address: address.clone(), lines: self.last_lines(address).ok() };
         addresses.iter().map(card).collect()
     }
 

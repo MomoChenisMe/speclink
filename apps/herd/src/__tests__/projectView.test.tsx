@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { HerdState, Row } from "../herdState";
 import { fakeTerminals, listed, main } from "./fakeTerminals";
-import { agentList, group, herdState, openApp, project, row, rowsIn, speclinkStatus } from "./openApp";
+import { agentList, answering, group, herdState, openApp, project, row, rowsIn, speclinkStatus } from "./openApp";
 
 type Commands = Parameters<typeof openApp>[1];
 
@@ -60,14 +60,15 @@ describe("專案頁列出每個 agent", () => {
     await app.expectAccessible();
   });
 
-  it("每 3 秒重讀一次；視窗看不到時停止，回來時立刻重讀；離開專案頁後不再讀", async () => {
+  // 規格是 3 秒內要看到新的輸出，留一點時間給讀取。
+  it("每 2.5 秒重讀一次；視窗看不到時停止，回來時立刻重讀；離開專案頁後不再讀", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let count = 0;
     const { app } = await openPage(listed(), {
       read_cards: () => [{ address: "t17p", lines: [`第 ${++count} 次`] }],
     });
     expect(await main().findByText("第 1 次")).toBeTruthy();
-    await act(() => vi.advanceTimersByTimeAsync(3000));
+    await act(() => vi.advanceTimersByTimeAsync(2500));
     expect(main().getByText("第 2 次")).toBeTruthy();
 
     act(() => setHidden(true));
@@ -97,8 +98,7 @@ describe("專案頁列出每個 agent", () => {
   });
 
   it("可以從格子關閉；正在工作的要再按一次，仍停在專案頁", async () => {
-    const answers = [{ outcome: "needsConfirm", children: 2 }, { outcome: "closed", reopens: true }];
-    const { app } = await openPage(listed(), { close_agents: () => [{ address: "t17p", ...answers.shift() }] });
+    const { app } = await openPage(listed(), answering({ outcome: "needsConfirm", children: 2 }));
     await userEvent.click(card("t17p").getByRole("button", { name: "關閉 t17p" }));
     expect(card("t17p").getByText("會一起結束 2 個")).toBeTruthy();
     await app.expectAccessible();
@@ -173,6 +173,27 @@ describe("不進入終端機就傳一句話", () => {
     expect(card("t18k").queryByRole("alert")).toBeNull();
   });
 
+  it("送出中離開專案頁：沒有送成功時通知；回來時文字與說明都在", async () => {
+    let fail = (_: unknown) => {};
+    const { app } = await openPage(listed([row({ address: "t18k", state: "done" })]), {
+      send_text: () => new Promise((_, reject) => (fail = reject)),
+    });
+    const back = async () => userEvent.click(within(await group("acme-web")).getByRole("button", { name: "acme-web" }));
+    await userEvent.type(input("t18k"), "補測試{Enter}");
+    await userEvent.click(screen.getByRole("button", { name: "設定" }));
+    await back();
+    // 還在送：不能再送一次。
+    expect([input("t18k").disabled, input("t18k").value]).toEqual([true, "補測試"]);
+    await userEvent.click(screen.getByRole("button", { name: "設定" }));
+    await act(async () => fail({ kind: "blocked" }));
+    expect(await screen.findByText("t18k 沒有收到你傳的話")).toBeTruthy();
+    expect(screen.getByText("t18k 在等你回答，請進入終端機回答。")).toBeTruthy();
+    await back();
+    expect([input("t18k").disabled, input("t18k").value]).toEqual([false, "補測試"]);
+    expect(card("t18k").getByRole("alert").textContent).toBe("t18k 在等你回答，請進入終端機回答。");
+    expect(app.calls("send_text")).toHaveLength(1);
+  });
+
   it("沒有內容時不能送出；一般終端機沒有輸入框", async () => {
     const { app } = await openPage(listed([row(), row({ address: "t19m", agent: "terminal", state: null })]));
     expect(card("t17p").getByRole<HTMLButtonElement>("button", { name: "送出" }).disabled).toBe(true);
@@ -231,7 +252,7 @@ describe("沒有 Speclink 的專案可以先只開 agent", () => {
 describe("在專案裡啟用 Speclink", () => {
   const check = (name: string) => main().getByRole("checkbox", { name });
   const checked = () => main().getAllByRole("checkbox", { checked: true }).map((one) => one.getAttribute("aria-label"));
-  const files = () => within(main().getByRole("region", { name: "會建立的檔案" })).getAllByRole("listitem").map((one) => one.textContent);
+  const files = () => within(main().getByRole("region", { name: "會建立的檔案" })).getAllByRole("group").map((one) => one.textContent);
   const enable = async () => {
     await waitFor(() => expect(button("啟用").disabled).toBe(false));
     await userEvent.click(button("啟用"));
@@ -270,6 +291,37 @@ describe("在專案裡啟用 Speclink", () => {
     ]);
     await app.send(docs([row({ address: "t18k" })]));
     await terminals.ready("t18k");
+  });
+
+  it.each(["寫入完成後", "還在寫入時"])("%s切到「Agent」再切回來：仍然問從哪裡開始", async (when) => {
+    let written = (_: null) => {};
+    const { app } = await openPage(docs([row()]), {
+      ...without(),
+      enable_speclink: () => (when === "寫入完成後" ? null : new Promise((done) => (written = done))),
+    });
+    await waitFor(() => expect(checked()).toHaveLength(3));
+    await enable();
+    await userEvent.click(tab("Agent"));
+    expect(card("t17p")).toBeTruthy();
+    expect(main().queryByRole("tabpanel", { name: "Speclink" })).toBeNull();
+    await app.expectAccessible();
+    await act(async () => written(null));
+    await userEvent.click(tab("Speclink"));
+    expect(main().getByRole("heading", { name: "已經啟用，從哪裡開始？" })).toBeTruthy();
+    expect(main().queryByRole("button", { name: "啟用" })).toBeNull();
+    expect(app.calls("enable_speclink")).toHaveLength(1);
+  });
+
+  it("正在開別的 agent 時還不能選從哪裡開始，等它開好", async () => {
+    const { app } = await openPage(docs(), { ...without(), start_agent: () => "t18k" });
+    await waitFor(() => expect(checked()).toHaveLength(3));
+    await enable();
+    await main().findByRole("heading", { name: "已經啟用，從哪裡開始？" });
+    await userEvent.click(within(await group("docs-site")).getByRole("button", { name: "在 docs-site 開新的 agent" }));
+    expect(button(/^開一個討論/).disabled).toBe(true);
+    await userEvent.click(button(/^開一個討論/));
+    expect(app.calls("start_agent")).toHaveLength(1);
+    expect(main().getByRole("heading", { name: "已經啟用，從哪裡開始？" })).toBeTruthy();
   });
 
   it("從現有的程式寫出規格；預設的 agent 沒有技能時，用第一個已勾選的", async () => {

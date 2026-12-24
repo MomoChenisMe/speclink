@@ -17,6 +17,11 @@ const cardVariants = cva("border border-border bg-card text-card-foreground", {
   defaultVariants: { size: "default", interactive: false, attached: "none" },
 });
 
+/** 整格都可以按的小卡：加在卡裡的按鈕上，按的範圍與焦點框撐滿整格。卡要是 `size="nested"`（圓角和它相同）
+ *  並加 `relative`；卡裡其他可以按的東西要疊在上面（`relative z-10`）。 */
+export const NESTED_CARD_BUTTON =
+  "outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring";
+
 export interface CardProps
   extends React.HTMLAttributes<HTMLDivElement>,
     VariantProps<typeof cardVariants> {}

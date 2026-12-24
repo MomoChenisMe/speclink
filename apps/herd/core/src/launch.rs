@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::thread;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -28,7 +29,7 @@ const ADDRESS: &str = "speclink-herd://agent/";
 const LONGEST: usize = 15;
 
 /// 網址要切換到哪個 agent；不是這種網址時是 `None`。任何網頁都能打開網址，所以只接受 `t` 加英數字。
-pub fn agent_at(url: &str) -> Option<&str> {
+fn agent_at(url: &str) -> Option<&str> {
     let agent = url.strip_prefix(ADDRESS)?;
     let number = agent.strip_prefix('t')?;
     let known = (1..=LONGEST).contains(&number.len()) && number.bytes().all(|byte| byte.is_ascii_alphanumeric());
@@ -37,8 +38,6 @@ pub fn agent_at(url: &str) -> Option<&str> {
 
 /// 一種 agent 和別種不同的地方。
 struct Differences {
-    /// 畫面上的名稱。
-    name: &'static str,
     /// 安裝說明。
     install: &'static str,
     /// 每次都要帶的參數。
@@ -57,8 +56,7 @@ struct Differences {
 
 /// 只有這裡知道各家的差異（2026-12-24 以各自的 `--help` 查證）。
 fn differences(kind: AgentKind) -> Differences {
-    let named = |name, install| Differences {
-        name,
+    let from = |install| Differences {
         install,
         always: &[],
         session: None,
@@ -73,25 +71,25 @@ fn differences(kind: AgentKind) -> Differences {
             resume: Some("--resume"),
             list: Some("--resume"),
             skills: Some("/speclink-"),
-            ..named("Claude Code", "https://code.claude.com/docs/en/setup")
+            ..from("https://code.claude.com/docs/en/setup")
         },
         // 少了 `--no-daemon`，它的指令會在 hc 之外執行。
         AgentKind::Codex => Differences {
             always: &["--no-daemon"],
             list: Some("resume"),
             skills: Some("$speclink-"),
-            ..named("Codex", "https://developers.openai.com/codex/cli")
+            ..from("https://developers.openai.com/codex/cli")
         },
         AgentKind::Pi => Differences {
             session: Some("--session-id"),
             resume: Some("--session-id"),
             list: Some("--resume"),
             skills: Some("/skill:speclink-"),
-            ..named("Pi", "https://pi.dev/docs/latest/quickstart")
+            ..from("https://pi.dev/docs/latest/quickstart")
         },
         AgentKind::Antigravity => Differences {
             prompt: Some("--prompt-interactive"),
-            ..named("Antigravity", "https://antigravity.google/docs/cli")
+            ..from("https://antigravity.google/docs/cli")
         },
     }
 }
@@ -111,30 +109,36 @@ struct Shell<'a> {
 }
 
 impl Shell<'_> {
+    /// 接在 `-lic` 後面、讓 shell 換成後面那個程式的寫法。`exec` 讓 agent 取代 shell：agent 結束時
+    /// 終端機也結束，不會留下空的 shell。csh 與 tcsh 的 `-l` 不能和別的參數一起用，其他的 shell 不知道
+    /// 接受什麼，這些是 `None`：不經過它，只帶它查到的 `PATH`。
+    fn exec(&self) -> Option<&'static [&'static str]> {
+        match &*self.program.file_name()?.to_string_lossy() {
+            "zsh" | "bash" | "sh" | "ksh" => Some(&["exec \"$@\"", "speclink-herd"]),
+            "fish" => Some(&["exec $argv"]),
+            _ => None,
+        }
+    }
+
     /// 參數各自分開交給 shell，不組成一行字，裡面的引號與換行才不會被解讀。
     fn agent(&self, kind: AgentKind, args: Vec<String>) -> Command {
-        let shell = self.program.to_string_lossy();
-        let name = self.program.file_name().unwrap_or_default().to_string_lossy();
-        // `exec` 讓 agent 取代 shell：agent 結束時終端機也結束，不會留下空的 shell。
-        let (before, program): (&[&str], _) = match &*name {
-            "zsh" | "bash" | "sh" | "ksh" => {
-                (&[&shell, "-lic", "exec \"$@\"", "speclink-herd"], kind.program().to_string())
-            }
-            "fish" => (&[&shell, "-lic", "exec $argv"], kind.program().to_string()),
-            _ => {
-                let found = find_program(self.path, kind.program());
-                (&[], found.map_or(kind.program().to_string(), |found| found.to_string_lossy().into_owned()))
-            }
-        };
-        let argv = before.iter().map(|part| part.to_string()).chain([program]).chain(args).collect();
-        let path = std::env::join_paths(self.path).ok().filter(|_| before.is_empty());
-        let env = path.map(|path| ("PATH".to_string(), path.to_string_lossy().into_owned())).into_iter().collect();
-        Command { argv, env }
+        let program = kind.program();
+        if let Some(exec) = self.exec() {
+            let mut command = self.with(&[&["-lic"], exec, &[program]].concat());
+            command.argv.extend(args);
+            return command;
+        }
+        let found = find_program(self.path, program);
+        let program = found.map_or(program.to_string(), |found| found.to_string_lossy().into_owned());
+        self.without([program].into_iter().chain(args).collect())
     }
 
     /// 使用者自己寫的一行指令。
     fn line(&self, line: &str) -> Command {
-        self.with(&["-lic", line])
+        match self.exec() {
+            Some(_) => self.with(&["-lic", line]),
+            None => self.without(["/bin/sh", "-c", line].map(str::to_string).into()),
+        }
     }
 
     fn terminal(&self) -> Command {
@@ -144,6 +148,12 @@ impl Shell<'_> {
     fn with(&self, args: &[&str]) -> Command {
         let argv = [&*self.program.to_string_lossy()].iter().chain(args).map(|part| part.to_string()).collect();
         Command { argv, ..Command::default() }
+    }
+
+    fn without(&self, argv: Vec<String>) -> Command {
+        let path = std::env::join_paths(self.path).ok();
+        let env = path.map(|path| ("PATH".to_string(), path.to_string_lossy().into_owned())).into_iter().collect();
+        Command { argv, env }
     }
 }
 
@@ -156,17 +166,25 @@ fn start_args(kind: AgentKind, session: &str, prompt: Option<&str>) -> Vec<Strin
     args.map(str::to_string).collect()
 }
 
-/// 接回之前的對話：知道編號時直接接回，不知道時打開 agent 自己的清單。沒有清單的 agent 是 `None`。
-/// `argv` 是它關掉之前執行的指令，`unused` 是還沒說過話。
-pub(crate) fn resume_args(kind: AgentKind, session: Option<&str>, argv: &[String], unused: bool) -> Option<Vec<String>> {
+/// 接回之前的對話；不知道編號，或看不出那段對話在不在時，打開 agent 自己的清單。沒有清單的 agent 是 `None`。
+/// `argv` 是它關掉之前執行的指令。`spoken` 是說過話了沒有，看不出來時是 `None`。
+pub(crate) fn resume_args(
+    kind: AgentKind,
+    session: Option<&str>,
+    argv: &[String],
+    spoken: Option<bool>,
+) -> Option<Vec<String>> {
     let known = differences(kind);
-    // 還沒說過話的對話不存在，接不回來：用同一個編號重新開。
-    let created = |option: &str| argv.iter().any(|part| part == option);
-    if let Some(session) = session.filter(|_| unused && known.session.is_some_and(created)) {
-        return Some(start_args(kind, session, None));
-    }
-    let known_one = known.resume.zip(session).map(|(option, session)| vec![option, session]);
-    let args = known_one.or_else(|| known.list.map(|list| vec![list]))?;
+    let ran = |option: Option<&str>| option.is_some_and(|option| argv.iter().any(|part| part == option));
+    // 說過話才會留下對話。接回來的本來就有；Pi 用同一個參數開與接回，不存在時就建立。
+    let exists = if ran(known.resume) { Some(true) } else { spoken };
+    let args = match (session, exists) {
+        // 接不回不存在的對話：用同一個編號重新開。
+        (Some(session), Some(false)) if ran(known.session) => return Some(start_args(kind, session, None)),
+        (Some(session), Some(true)) => known.resume.map(|option| vec![option, session]),
+        _ => None,
+    };
+    let args = args.or_else(|| known.list.map(|list| vec![list]))?;
     Some(args.into_iter().chain(known.always.iter().copied()).map(str::to_string).collect())
 }
 
@@ -200,7 +218,6 @@ pub struct AgentList {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct KnownAgent {
     pub id: AgentKind,
-    pub name: &'static str,
     pub installed: bool,
     /// 安裝說明的網址。
     pub install: &'static str,
@@ -270,8 +287,9 @@ impl Herd {
         let agents = self.0.agents.find(recheck);
         let choices = self.0.settings.read().agents;
         let known = |id: AgentKind| {
-            let Differences { name, install, skills, .. } = differences(id);
-            KnownAgent { id, name, installed: agents.has(id), install, skills, hidden: choices.hidden.contains(id.id()) }
+            let Differences { install, skills, .. } = differences(id);
+            let (installed, hidden) = (agents.has(id), choices.hidden.contains(id.id()));
+            KnownAgent { id, installed, install, skills, hidden }
         };
         AgentList { agents: AgentKind::ALL.map(known).into(), default: choices.opens(&agents), custom: choices.custom }
     }
@@ -327,7 +345,7 @@ impl Herd {
             let session = differences(kind).session.map(|_| &*session);
             return self.run_agent(kind, args, project, labels(session, space.as_deref()), display);
         }
-        let shell = Shell { program: self.0.agents.shell(), path: &agents.path };
+        let shell = self.shell(&agents);
         let command = if wanted == TERMINAL {
             shell.terminal()
         } else {
@@ -335,6 +353,12 @@ impl Herd {
             shell.line(&own.command)
         };
         self.run(project, command, labels(None, space.as_deref()), display)
+    }
+
+    /// 剛開好的是不是一開就以錯誤結束了，例如指令打錯字。等一下才看得出來；問不到時當成不是。
+    pub fn failed_to_start(&self, address: &str) -> bool {
+        thread::sleep(self.0.target.timing.start);
+        link::failed(&self.0.target, address).unwrap_or(false)
     }
 
     /// 在資料夾裡開這種 agent，`args` 是執行檔之後的參數。
@@ -350,8 +374,11 @@ impl Herd {
         if !agents.has(kind) {
             return Err(StartError::NotInstalled);
         }
-        let shell = Shell { program: self.0.agents.shell(), path: &agents.path };
-        self.run(folder, shell.agent(kind, args), labels, display)
+        self.run(folder, self.shell(&agents).agent(kind, args), labels, display)
+    }
+
+    fn shell<'a>(&'a self, agents: &'a Agents) -> Shell<'a> {
+        Shell { program: self.0.agents.shell(), path: &agents.path }
     }
 
     /// 專案在 Herdr 的哪個空間。

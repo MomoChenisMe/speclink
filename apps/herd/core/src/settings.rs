@@ -98,6 +98,7 @@ impl AgentChoices {
         self.custom.retain(|agent| agent.id != id);
         if self.default == id {
             self.default = AgentChoices::default().default;
+            self.hidden.remove(&self.default); // 預設的一定在選單上
         }
     }
 }

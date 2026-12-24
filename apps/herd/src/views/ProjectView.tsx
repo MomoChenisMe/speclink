@@ -3,14 +3,14 @@ import { SquareTerminal } from "lucide-react";
 import { Button, Callout, EmptyState, Tabs, TabsContent, TabsList, TabsTrigger, useI18n } from "@speclink/ui";
 
 import { agents, offered, type AgentActions } from "../agents";
-import { AgentCard } from "../components/AgentCard";
+import { AgentCard, type Draft } from "../components/AgentCard";
 import type { Project, Row } from "../herdState";
 import { useShowError } from "../showError";
 import { speclink, type SpeclinkStatus } from "../speclink";
 import { EnableSpeclink } from "./EnableSpeclink";
 
-/** 每一格的畫面多久重讀一次。 */
-const READ_MS = 3000;
+/** 每一格的畫面多久重讀一次。3 秒內要看得到新的輸出，留一點時間給讀取。 */
+const READ_MS = 2500;
 
 /** 每個終端機目前畫面的最後幾行。視窗看不到時不讀。 */
 function useLines(addresses: string[]): Record<string, string[] | null> {
@@ -46,6 +46,9 @@ export interface ProjectViewProps {
   /** 還沒讀完各專案的檔案，不知道裡面有沒有 agent。 */
   reading: boolean;
   actions: AgentActions;
+  /** 還沒送出的話，以終端機編號為鍵。 */
+  drafts: Record<string, Draft>;
+  onDraft: (address: string, draft: Draft) => void;
   onOpen: (row: Row) => void;
 }
 
@@ -109,7 +112,13 @@ export function ProjectView(props: ProjectViewProps) {
       <TabsContent value="agents" className="min-h-0 flex-1 overflow-y-auto p-4">
         {grid}
       </TabsContent>
-      <TabsContent value="speclink" className="min-h-0 flex-1 overflow-y-auto p-4">
+      {/* 切走時只藏起來：剛啟用、還沒選從哪裡開始時，切回來才會是同一個畫面。 */}
+      <TabsContent
+        value="speclink"
+        forceMount
+        hidden={tab !== "speclink"}
+        className="min-h-0 flex-1 overflow-y-auto p-4"
+      >
         <EnableSpeclink
           project={path}
           status={status}
@@ -127,13 +136,13 @@ export function ProjectView(props: ProjectViewProps) {
   );
 }
 
-function Agents({ project: { path, rows }, reading, actions, onOpen }: ProjectViewProps) {
+function Agents({ project: { path, rows }, reading, actions, drafts, onDraft, onOpen }: ProjectViewProps) {
   const { t } = useI18n();
   const lines = useLines(rows.map(({ address }) => address));
   if (rows.length === 0) {
     if (reading) return <p className="text-muted-foreground">{t("column.reading")}</p>;
     const { list, starting, start } = actions;
-    const first = list && offered(list).find(({ id }) => id === list.default);
+    const first = list && offered(list, t).find(({ id }) => id === list.default);
     return (
       <EmptyState
         icon={SquareTerminal}
@@ -154,6 +163,8 @@ function Agents({ project: { path, rows }, reading, actions, onOpen }: ProjectVi
           key={row.address}
           row={row}
           lines={lines[row.address]}
+          draft={drafts[row.address]}
+          onDraft={(draft) => onDraft(row.address, draft)}
           onOpen={() => onOpen(row)}
           onClosed={(reopens) => actions.closed(path, [row], reopens)}
         />

@@ -41,6 +41,8 @@ pub struct Timing {
     pub silence: Duration,
     /// 傳一句話：hc 最多等使用者的草稿 60 秒。
     pub send: Duration,
+    /// 開好多久之後，看它是不是一開就結束了。
+    pub start: Duration,
 }
 
 impl Default for Timing {
@@ -53,6 +55,7 @@ impl Default for Timing {
             call: Duration::from_secs(10),
             silence: Duration::from_secs(40),
             send: Duration::from_secs(70),
+            start: Duration::from_secs(3),
         }
     }
 }
@@ -82,6 +85,8 @@ pub const MAX_IMAGE: usize = 8 << 20;
 const LAST_LINES: usize = 6;
 /// 送出中斷後，等多久看它有沒有停。
 const INTERRUPT_WAIT: Duration = Duration::from_secs(10);
+/// 結束一個程式最多等多久。不理會的程式，hc 約 1 秒後強制結束（0.1.23 實測），電腦很忙時更久。
+const KILL_WAIT: Duration = Duration::from_secs(30);
 
 /// 終端機目前畫面最後幾行有文字的。`lines` 固定是 0：大於 0 時核心會捲動全螢幕程式來讀歷史，
 /// 使用者同時在 Herdr 看的畫面就會跳。
@@ -172,12 +177,18 @@ pub(crate) fn label(target: &Target, address: &str, labels: &BTreeMap<String, St
 
 /// 結束終端機裡的程式：先請它離開，不理會才強制結束。等到它結束才回來。
 pub(crate) fn kill(target: &Target, address: &str) -> Result<(), String> {
-    ask(target, target.timing.call, "terminal.kill", json!({ "terminal": address })).map(|_| ())
+    ask(target, KILL_WAIT, "terminal.kill", json!({ "terminal": address })).map(|_| ())
 }
 
 /// 移除已經結束的終端機留下的紀錄。
 pub(crate) fn remove(target: &Target, address: &str) -> Result<(), String> {
     ask(target, target.timing.call, "terminal.rm", json!({ "terminal": address })).map(|_| ())
+}
+
+/// 終端機裡的程式自己以錯誤結束了；被關掉的不算。
+pub(crate) fn failed(target: &Target, address: &str) -> Result<bool, String> {
+    let terminal = ask(target, target.timing.call, "terminal.get", json!({ "terminal": address }))?;
+    Ok(terminal["reason"] == "exited" && terminal["exit_code"] != 0)
 }
 
 /// 開一條連線問一件事；失敗時是一行說明。

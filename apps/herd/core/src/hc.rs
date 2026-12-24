@@ -133,7 +133,7 @@ mod unix {
     use super::{CallError, Hello, HelloError};
 
     const GENERATION: u32 = 1;
-    const NEEDED: [&str; 11] = [
+    const NEEDED: [&str; 12] = [
         "terminal.list",
         "events.subscribe",
         "terminal.read",
@@ -145,6 +145,7 @@ mod unix {
         "terminal.kill",
         "terminal.rm",
         "terminal.send",
+        "terminal.get",
     ];
     /// 一則訊息的上限。二十個終端機的清單約 20 KB；超過這個大小就當成連線壞了，不再往記憶體裡讀。
     const MAX_MESSAGE: u64 = 16 << 20;

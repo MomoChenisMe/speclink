@@ -1,14 +1,16 @@
-// 開、關 agent 與替專案啟用 Speclink。欄位的意義見 apps/herd/core/src 的 launch.rs、close.rs 與 enable.rs。
+// 開、關、重新打開 agent，讀它的畫面與傳一句話給它。欄位的意義見 apps/herd/core/src 的 launch.rs、close.rs、
+// lib.rs（`CardLines`）與 link.rs（`SendError`）。
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 import type { Agent, AgentId, Row } from "./herdState";
 import { useShowError } from "./showError";
 import { colors } from "./terminal/palette";
 
+/** 支援的 agent；名稱在介面字典的 `agent.<id>`。 */
 export interface KnownAgent {
   id: AgentId;
-  name: string;
   installed: boolean;
   /** 安裝說明的網址。 */
   install: string;
@@ -52,7 +54,7 @@ export type Closed = { address: string } & (
 );
 
 /** 一個終端機目前畫面的最後幾行；讀不到時是 null。 */
-export interface ScreenLines {
+export interface CardLines {
   address: string;
   lines: string[] | null;
 }
@@ -68,13 +70,15 @@ export const agents = {
   start: (project: string, start: Start) =>
     invoke<string>("start_agent", { start: { project, ...start, display: display() } }),
   reopen: (project: string) => invoke<string>("reopen_agent", { project, display: display() }),
+  /** 剛開好的是不是一開就以錯誤結束了；3 秒後才回答。 */
+  failedToStart: (address: string) => invoke<boolean>("failed_to_start", { address }),
   /** `confirmed` 是使用者看過提醒、又按了一次。 */
   close: (rows: Row[], confirmed: boolean) =>
     invoke<Closed[]>("close_agents", {
       terminals: rows.map(({ address, state }) => ({ address, seenState: state })),
       confirmed,
     }),
-  cards: (addresses: string[]) => invoke<ScreenLines[]>("read_cards", { addresses }),
+  cards: (addresses: string[]) => invoke<CardLines[]>("read_cards", { addresses }),
   /** 傳一句話。使用者正在那裡打字時，hc 會等他打完，最久一分鐘。 */
   send: (address: string, text: string) => invoke<void>("send_text", { address, text }),
   setDefault: (agent: string) => invoke<AgentList>("set_default_agent", { agent }),
@@ -93,9 +97,14 @@ export interface AgentsHandle {
 }
 
 /** 選單列得出來的 agent：裝了、沒有隱藏的，加上自己加的。 */
-export function offered({ agents: known, custom }: AgentList): (Pick<CustomAgent, "id" | "name"> & { kind: Agent })[] {
+export function offered(
+  { agents: known, custom }: AgentList,
+  t: (key: string) => string,
+): (Pick<CustomAgent, "id" | "name"> & { kind: Agent })[] {
   return [
-    ...known.filter(({ installed, hidden }) => installed && !hidden).map(({ id, name }) => ({ id, name, kind: id })),
+    ...known
+      .filter(({ installed, hidden }) => installed && !hidden)
+      .map(({ id }) => ({ id, name: t(`agent.${id}`), kind: id })),
     ...custom.map(({ id, name }) => ({ id, name, kind: "other" as const })),
   ];
 }
@@ -141,4 +150,25 @@ export function useAgents(): AgentsHandle {
   );
   useEffect(() => refresh(false), [refresh]);
   return { list, refresh, change };
+}
+
+/** 有人打開了指到某個 agent 的網址。 */
+export function useAskedAgent(onAsk: (address: string) => void) {
+  useEffect(() => {
+    let live = true;
+    const ask = (address: string | null) => {
+      if (live && address) onAsk(address);
+    };
+    const listening = listen<string>("open-agent", ({ payload }) => {
+      ask(payload);
+      // 後端也記了同一個，領走才不會留到下次。
+      void invoke("asked_agent");
+    });
+    // app 就是被那個網址打開的時候，事件比這裡開始聽還早。
+    void listening.then(() => invoke<string | null>("asked_agent")).then(ask);
+    return () => {
+      live = false;
+      void listening.then((stop) => stop());
+    };
+  }, [onAsk]);
 }

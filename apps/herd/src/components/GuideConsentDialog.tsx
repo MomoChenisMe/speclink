@@ -10,13 +10,13 @@ import {
   AlertDialogTitle,
   Button,
   Callout,
-  Checkbox,
   useI18n,
 } from "@speclink/ui";
 
 import { guide, reasonText, type AgentStatus, type Applied } from "../guide";
 import type { AgentId } from "../herdState";
 import { useShowError } from "../showError";
+import { CheckRow } from "./CheckRow";
 
 interface GuideConsentDialogProps {
   agents: AgentStatus[];
@@ -78,20 +78,17 @@ export function GuideConsentDialog({ agents, content, onClose }: GuideConsentDia
         <ul className="flex flex-col">
           {left.map(({ id, path }) => (
             <li key={id}>
-              <label className="flex items-center gap-3 rounded-lg px-2 py-1.5 text-[13px] hover:bg-foreground/5">
-                <Checkbox
-                  aria-label={t(`agent.${id}`)}
-                  checked={!unchecked.includes(id)}
-                  disabled={busy}
-                  onCheckedChange={(on) =>
-                    setUnchecked((ids) => (on === true ? ids.filter((other) => other !== id) : [...ids, id]))
-                  }
-                />
+              <CheckRow
+                label={t(`agent.${id}`)}
+                checked={!unchecked.includes(id)}
+                disabled={busy}
+                onChange={(on) => setUnchecked((ids) => (on ? ids.filter((other) => other !== id) : [...ids, id]))}
+              >
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span>{t(`agent.${id}`)}</span>
                   <span className="break-all text-xs text-muted-foreground">{path}</span>
                 </span>
-              </label>
+              </CheckRow>
             </li>
           ))}
         </ul>

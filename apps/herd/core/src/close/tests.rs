@@ -74,8 +74,10 @@ fn children_are_counted_only_when_they_end_together() {
 
 #[cfg(unix)]
 mod with_a_core {
+    use std::time::Duration;
+
     use super::*;
-    use crate::link::fake_core::FakeCore;
+    use crate::link::fake_core::{eventually, FakeCore};
     use crate::tests::{listed, open, repo, Setup};
 
     fn ready(terminals: impl FnOnce(&std::path::Path) -> Value) -> Setup {
@@ -96,9 +98,22 @@ mod with_a_core {
     }
 
     fn close(setup: &Setup, seen: &[(&str, RowState)], confirmed: bool) -> Vec<(String, Outcome)> {
+        close_with(&setup.herd, seen, confirmed)
+    }
+
+    fn close_with(herd: &Herd, seen: &[(&str, RowState)], confirmed: bool) -> Vec<(String, Outcome)> {
         let closing = |&(address, state): &(&str, RowState)| Closing { address: address.into(), seen_state: Some(state) };
         let closing: Vec<_> = seen.iter().map(closing).collect();
-        setup.herd.close(&closing, confirmed).into_iter().map(|closed| (closed.address, closed.outcome)).collect()
+        herd.close(&closing, confirmed).into_iter().map(|closed| (closed.address, closed.outcome)).collect()
+    }
+
+    /// 在另一條執行緒關閉做完的這幾個；它等核心的時候，由 `meanwhile` 改變清單。
+    fn close_while(setup: &Setup, addresses: &'static [&str], meanwhile: impl FnOnce()) -> Vec<(String, Outcome)> {
+        let herd = setup.herd.clone();
+        let seen: Vec<_> = addresses.iter().map(|&address| (address, RowState::Done)).collect();
+        let closing = std::thread::spawn(move || close_with(&herd, &seen, false));
+        meanwhile();
+        closing.join().unwrap()
     }
 
     /// 送出的結束與移除，依順序。
@@ -163,6 +178,37 @@ mod with_a_core {
         let killed: Vec<_> = setup.core.calls("terminal.kill").iter().map(|call| call["terminal"].clone()).collect();
         assert_eq!(killed, ["t1", "t3"]);
         assert_eq!(close(&setup, &[("t2", RowState::Done)], true), [("t2".to_string(), Outcome::Closed { reopens: true })]);
+    }
+
+    /// 結束一個要等它的程式離開，排在後面的這段時間可能又開始工作。
+    #[test]
+    fn each_one_is_looked_at_again_right_before_it_closes() {
+        let done = |root: &std::path::Path, second: &str| {
+            let web = root.join("acme-web");
+            json!([agent("t1", &web, "done"), agent("t2", &web, second)])
+        };
+        let setup = ready(|root| done(root, "done"));
+        setup.core.delay("terminal.kill", Duration::from_millis(200));
+        let outcomes = close_while(&setup, &["t1", "t2"], || {
+            eventually("開始結束第一個", || !setup.core.calls("terminal.kill").is_empty());
+            setup.core.set_terminals(done(&setup.root, "working"));
+        });
+        assert_eq!(outcomes[1], ("t2".to_string(), Outcome::Changed));
+        assert_eq!(setup.core.calls("terminal.kill"), [json!({ "terminal": "t1" })]);
+    }
+
+    /// 左欄可能在結束它的途中就把它拿掉了。
+    #[test]
+    fn it_can_be_reopened_even_when_the_list_moves_on_first() {
+        let setup = ready(|root| json!([agent("t1", &root.join("acme-web"), "done")]));
+        setup.core.delay("terminal.rm", Duration::from_millis(300));
+        let outcomes = close_while(&setup, &["t1"], || {
+            eventually("程式已經結束", || !setup.core.calls("terminal.rm").is_empty());
+            setup.core.set_terminals(json!([]));
+            eventually("左欄先拿掉它", || setup.state().projects[0].rows.is_empty());
+        });
+        assert_eq!(outcomes, [("t1".to_string(), Outcome::Closed { reopens: true })]);
+        assert!(setup.state().projects[0].reopens);
     }
 
     #[test]

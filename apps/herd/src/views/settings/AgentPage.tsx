@@ -26,7 +26,7 @@ export function AgentPage({ agents: { list, refresh, change } }: SettingsPagePro
     return changed;
   };
 
-  const choices = list ? offered(list) : [];
+  const choices = list ? offered(list, t) : [];
   const installed = list?.agents.filter((agent) => agent.installed) ?? [];
   return (
     <>
@@ -49,7 +49,8 @@ export function AgentPage({ agents: { list, refresh, change } }: SettingsPagePro
         </SettingsCard>
       )}
       <SettingsCard title={t("agents.found")}>
-        {installed.map(({ id, name, hidden }) => {
+        {installed.map(({ id, hidden }) => {
+          const name = t(`agent.${id}`);
           const isDefault = id === list?.default;
           return (
             <SettingsRow

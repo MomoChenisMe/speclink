@@ -18,9 +18,9 @@ fn hc_is_looked_up_on_path_then_in_the_places_a_finder_launch_cannot_see() {
 /// 規格寫明的時限靠這幾個值；其他測試都用縮短的。
 #[test]
 fn the_app_waits_as_long_as_the_specs_say() {
-    let Timing { retry, merge, refresh, branches, call, silence, send } = Timing::default();
-    let waits = [retry, merge, refresh, branches, call, silence, send];
-    assert_eq!(waits.map(|wait| wait.as_millis()), [2_000, 200, 10_000, 10_000, 10_000, 40_000, 70_000]);
+    let Timing { retry, merge, refresh, branches, call, silence, send, start } = Timing::default();
+    let waits = [retry, merge, refresh, branches, call, silence, send, start];
+    assert_eq!(waits.map(|wait| wait.as_millis()), [2_000, 200, 10_000, 10_000, 10_000, 40_000, 70_000, 3_000]);
 }
 
 #[cfg(not(unix))]
@@ -56,6 +56,7 @@ mod with_a_core {
         call: Duration::from_secs(5),
         silence: Duration::from_secs(60),
         send: Duration::from_secs(5),
+        start: Duration::ZERO,
     };
 
     type Published = Receiver<(Connection, Vec<Terminal>)>;
@@ -407,6 +408,16 @@ mod with_a_core {
         let core = FakeCore::start();
         assert_eq!(send(&target(&core), "t18k", " \n"), Err(failed("error.nothingToSend")));
         assert_eq!(core.calls("terminal.send").len(), 0);
+    }
+
+    /// hc 要等程式結束才回答。先放棄的話，會說沒有關掉，程式之後卻還是結束了。
+    #[test]
+    fn ending_a_program_waits_longer_than_other_calls() {
+        let core = FakeCore::start();
+        core.delay("terminal.kill", Duration::from_millis(300));
+        core.answer("terminal.kill", json!({}));
+        let timing = Timing { call: Duration::from_millis(100), ..Timing::default() };
+        assert_eq!(kill(&Target { timing, ..target(&core) }, "t18k"), Ok(()));
     }
 
     /// hc 會等使用者打完草稿，所以比一般的呼叫等得久。

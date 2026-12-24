@@ -2,19 +2,10 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Closed } from "../agents";
 import type { Project, Row } from "../herdState";
 import { fakeTerminals, listed, main, openCard } from "./fakeTerminals";
-import { group, herdState, openApp, openMenu, project, row, rowsIn } from "./openApp";
+import { answering, group, herdState, NEEDS_CONFIRM, openApp, openMenu, project, row, rowsIn } from "./openApp";
 
-/** 後端每次的回應，依序；用完之後都是關掉了。 */
-const answering = (...outcomes: Omit<Closed, "address">[]) => ({
-  close_agents: ({ terminals }: Record<string, unknown>) => {
-    const outcome = outcomes.shift() ?? { outcome: "closed", reopens: true };
-    return (terminals as { address: string }[]).map(({ address }) => ({ address, ...outcome }));
-  },
-});
-const CONFIRM = { outcome: "needsConfirm", children: 0 } as Omit<Closed, "address">;
 const only = (extra: Partial<Row>, more: Partial<Project> = {}) =>
   herdState({ projects: [project("acme-web", [row(extra)], more)] });
 const column = async () => within(await group("acme-web"));
@@ -62,7 +53,7 @@ describe("從左欄關閉", () => {
 
   it("正在工作的：第一次變成「關閉？」，3 秒沒有再按就恢復", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const app = openApp(only({}), answering(CONFIRM));
+    const app = openApp(only({}), answering(NEEDS_CONFIRM));
     await press("關閉 t17p");
     const asking = (await column()).getByRole("button", { name: "關閉？" });
     // 變成「關閉？」之後，滑鼠移開也看得到。
@@ -74,14 +65,21 @@ describe("從左欄關閉", () => {
   });
 
   it("3 秒內再按一次才關閉", async () => {
-    const app = openApp(only({}), answering(CONFIRM));
+    const app = openApp(only({}), answering(NEEDS_CONFIRM));
     await press("關閉 t17p");
     await press("關閉？");
     expect(app.calls("close_agents").map(({ confirmed }) => confirmed)).toEqual([false, true]);
   });
 
+  it("連按兩下只算一次：第二下不會變成確認", async () => {
+    const app = openApp(only({}), answering(NEEDS_CONFIRM));
+    await userEvent.dblClick((await column()).getByRole("button", { name: "關閉 t17p" }));
+    expect((await column()).getByRole("button", { name: "關閉？" })).toBeTruthy();
+    expect(app.calls("close_agents")).toHaveLength(1);
+  });
+
   it("會一起結束其他的：寫出幾個", async () => {
-    const app = openApp(only({ state: "done", children: 2 }), answering({ outcome: "needsConfirm", children: 2 } as never));
+    const app = openApp(only({ state: "done", children: 2 }), answering({ outcome: "needsConfirm", children: 2 }));
     await press("關閉 t17p");
     expect((await column()).getByRole("button", { name: "關閉？" })).toBeTruthy();
     expect((await column()).getByText("會一起結束 2 個")).toBeTruthy();
@@ -96,21 +94,27 @@ describe("從左欄關閉", () => {
 
   it("切換到別的列時取消", async () => {
     const terminals = fakeTerminals();
-    openApp(listed([row(), row({ address: "t18k" })]), { ...terminals.commands, ...answering(CONFIRM) });
+    openApp(listed([row(), row({ address: "t18k" })]), { ...terminals.commands, ...answering(NEEDS_CONFIRM) });
     await press("關閉 t17p");
     await userEvent.click(rowsIn(await group("acme-web"))[1]);
     expect((await column()).queryByRole("button", { name: "關閉？" })).toBeNull();
   });
 
   it("關不掉時說明原因，那一列還在", async () => {
-    openApp(only({ state: "done" }), answering({ outcome: "failed", reason: "error.hcDisconnected" } as never));
+    openApp(only({ state: "done" }), answering({ outcome: "failed", reason: "error.hcDisconnected" }));
     await press("關閉 t17p");
     expect(await screen.findByText("hc 中斷了連線")).toBeTruthy();
     expect((await column()).getByRole("button", { name: "關閉 t17p" })).toBeTruthy();
   });
 
-  it("Antigravity：沒有「重新打開」，說明對話還在", async () => {
-    openApp(only({ agent: "antigravity", state: "done" }), answering({ outcome: "closed", reopens: false } as never));
+  it.each([
+    ["讀到", {}],
+    ["還沒讀到", { list_agents: () => new Promise(() => {}) }],
+  ])("Antigravity，agent 的清單%s：沒有「重新打開」，說明對話還在", async (_, list) => {
+    openApp(only({ agent: "antigravity", state: "done" }), {
+      ...answering({ outcome: "closed", reopens: false }),
+      ...list,
+    });
     await press("關閉 t17p");
     expect(await screen.findByText("已關閉 t17p")).toBeTruthy();
     expect(screen.getByText("對話仍保存在 Antigravity 裡。")).toBeTruthy();
@@ -129,7 +133,7 @@ describe("從終端機卡關閉", () => {
   });
 
   it("正在工作的要再按一次；換到別的終端機時不會留著", async () => {
-    const { app } = await openCard([row(), row({ address: "t18k" })], answering({ outcome: "needsConfirm", children: 2 } as never));
+    const { app } = await openCard([row(), row({ address: "t18k" })], answering({ outcome: "needsConfirm", children: 2 }));
     await userEvent.click(main().getByRole("button", { name: "關閉 t17p" }));
     expect(main().getByRole("button", { name: "關閉？" })).toBeTruthy();
     expect(main().getByText("會一起結束 2 個")).toBeTruthy();
@@ -220,6 +224,25 @@ describe("重新打開剛關掉的 agent", () => {
     await app.send(listed([row({ address: "t19m" })]));
     await terminals.ready("t19m");
     await waitFor(() => expect(document.querySelector("[aria-current]")!.textContent).toContain("t19m"));
+  });
+
+  it("關閉時正在開別的：等它開好之後，提示上的「重新打開」仍然有用", async () => {
+    const terminals = fakeTerminals();
+    const app = openApp(listed([row({ state: "done" })]), {
+      ...terminals.commands,
+      ...answering(),
+      start_agent: () => "t18k",
+      reopen_agent: () => "t19m",
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "在 acme-web 開新的 agent" }));
+    await userEvent.click((await column()).getByRole("button", { name: "關閉 t17p" }));
+    // 還在等 t18k：現在不能再開，提示要留著。
+    await userEvent.click(await screen.findByRole("button", { name: "重新打開" }));
+    expect(app.calls("reopen_agent")).toEqual([]);
+    await app.send(listed([row({ address: "t18k" })]));
+    await terminals.ready("t18k");
+    await userEvent.click(screen.getByRole("button", { name: "重新打開" }));
+    expect(app.calls("reopen_agent")).toHaveLength(1);
   });
 
   it("沒有可以重新打開的：選單沒有這一項", async () => {

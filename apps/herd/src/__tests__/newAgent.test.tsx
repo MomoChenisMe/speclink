@@ -12,9 +12,15 @@ const plus = (name: string) => screen.findByRole<HTMLButtonElement>("button", { 
 /** 選單每一項的文字，依順序。 */
 const items = () => [...document.querySelectorAll("[role^=menuitem]")].map((item) => item.textContent);
 
+/** 開好 3 秒之後，後端回答每一個有沒有一開就以錯誤結束。 */
+const opened = {
+  answers: new Map<unknown, (failed: boolean) => void>(),
+  wait: ({ address }: Record<string, unknown>) => new Promise((resolve) => opened.answers.set(address, resolve)),
+  after3s: (address: string, failed: boolean) => act(async () => opened.answers.get(address)!(failed)),
+};
+
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.useRealTimers();
 });
 
 describe("按「＋」開預設的 agent", () => {
@@ -36,14 +42,78 @@ describe("按「＋」開預設的 agent", () => {
     expect((await plus("acme-web")).disabled).toBe(false);
   });
 
-  it("3 秒還沒出現在清單上：不再等，也不會之後突然切過去", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const app = openApp(two(), { start_agent: () => "t18k" });
+  it.each([
+    ["留在原本的畫面", []],
+    ["去了別的地方", ["acme-api", "設定"]],
+  ])("開了 3 秒還沒出現在清單上，使用者%s：說明沒有開起來，也不會之後突然切過去", async (_, places) => {
+    const app = openApp(two(), { start_agent: () => "t18k", failed_to_start: opened.wait });
     await userEvent.click(await plus("acme-web"));
-    await act(() => vi.advanceTimersByTimeAsync(3000));
+    for (const name of places) await userEvent.click(screen.getByRole("button", { name }));
+    // 開好之前不能再開別的。
+    expect((await plus("acme-web")).disabled).toBe(true);
+    expect(app.calls("failed_to_start")).toEqual([{ address: "t18k" }]);
+    await opened.after3s("t18k", false);
     expect((await plus("acme-web")).disabled).toBe(false);
+    expect(await screen.findByText("沒有開起來")).toBeTruthy();
+    expect(screen.getByText("它可能一開就結束了。可以開一個終端機自己執行看看，原因會印在上面。")).toBeTruthy();
     await app.send(two([row(), row({ address: "t18k" })]));
-    expect(document.querySelector("[aria-current]")).toBeNull();
+    expect(rowsIn(await group("acme-web")).filter((one) => one.hasAttribute("aria-current"))).toEqual([]);
+  });
+
+  // 指令打錯字時要等 shell 讀完設定檔才會結束，左欄可能先看到它。
+  it.each([
+    ["以錯誤結束", true],
+    ["是使用者關掉、自己離開或移出專案的", false],
+  ])("先出現在清單上，3 秒內又不見了，%s：失敗時才說沒有開起來", async (_, failed) => {
+    const app = openApp(two(), { ...fakeTerminals().commands, start_agent: () => "t18k", failed_to_start: opened.wait });
+    await userEvent.click(await plus("acme-web"));
+    await app.send(two([row(), row({ address: "t18k", state: null })]));
+    // 出現之後就可以再開別的。
+    expect((await plus("acme-web")).disabled).toBe(false);
+    await app.send(two());
+    await opened.after3s("t18k", failed);
+    if (failed) expect(await screen.findByText("沒有開起來")).toBeTruthy();
+    else expect(screen.queryByText("沒有開起來")).toBeNull();
+  });
+
+  it("3 秒內又開了另一個：前一個沒有開起來時照樣說明，後一個照樣切換過去", async () => {
+    const addresses = ["t18k", "t18m"];
+    const app = openApp(two(), {
+      ...fakeTerminals().commands,
+      start_agent: () => addresses.shift(),
+      failed_to_start: opened.wait,
+    });
+    await userEvent.click(await plus("acme-web"));
+    await app.send(two([row(), row({ address: "t18k" })]));
+    await userEvent.click(await plus("acme-web"));
+    await app.send(two());
+    await opened.after3s("t18k", true);
+    expect(await screen.findByText("沒有開起來")).toBeTruthy();
+    expect((await plus("acme-web")).disabled).toBe(true);
+    await app.send(two([row(), row({ address: "t18m" })]));
+    expect(rowsIn(await group("acme-web"))[1].getAttribute("aria-current")).toBe("page");
+  });
+
+  it("等的時候點了別的 agent 的網址：從沒出現過的照樣說明沒有開起來", async () => {
+    const terminals = fakeTerminals();
+    const app = openApp(two(), { ...terminals.commands, start_agent: () => "t18k", failed_to_start: opened.wait });
+    await userEvent.click(await plus("acme-web"));
+    await app.openAgent("t17p");
+    await terminals.ready("t17p");
+    // 正常結束，但左欄來不及看到它。
+    await opened.after3s("t18k", false);
+    expect(await screen.findByText("沒有開起來")).toBeTruthy();
+    expect(rowsIn(await group("acme-web"))[0].getAttribute("aria-current")).toBe("page");
+  });
+
+  it("等的時候 hc 停了：不說沒有開起來，接回來之後可以再開", async () => {
+    const app = openApp(two(), { start_agent: () => "t18k", failed_to_start: opened.wait });
+    await userEvent.click(await plus("acme-web"));
+    await app.send(herdState({ connection: { state: "notRunning", version: null }, projects: [project("acme-web")] }));
+    await opened.after3s("t18k", false);
+    await app.send(two());
+    expect(screen.queryByText("沒有開起來")).toBeNull();
+    expect((await plus("acme-web")).disabled).toBe(false);
   });
 
   it.each(["還在開", "開好了，還沒出現在清單上"])("%s的時候使用者自己點了別的：不搶走畫面", async (when) => {
