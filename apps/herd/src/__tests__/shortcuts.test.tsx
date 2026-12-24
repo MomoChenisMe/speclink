@@ -1,21 +1,11 @@
-import { act, createEvent, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Row } from "../herdState";
 import { fakeTerminals, listed, main, openCard } from "./fakeTerminals";
-import { onMac } from "./onMac";
+import { onMac, press } from "./onMac";
 import { answering, group, herdState, NEEDS_CONFIRM, openApp, project, row } from "./openApp";
-
-const CODES = { t: 84, w: 87 };
-
-/** 按下 ⌘ 加一個字母；回傳有沒有攔截，沒有攔截的會交給系統。 */
-function press(letter: keyof typeof CODES, extra: KeyboardEventInit = {}, on: Element = document.activeElement ?? document.body) {
-  const init = { key: letter, code: `Key${letter.toUpperCase()}`, keyCode: CODES[letter], metaKey: true, ...extra };
-  const event = createEvent.keyDown(on, init);
-  fireEvent(on, event);
-  return event.defaultPrevented;
-}
 
 const opened = (project: string, agent?: string) => ({
   start: { project: `/work/${project}`, ...(agent && { agent }), display: expect.anything() },
@@ -147,7 +137,9 @@ it("對話框開著時：都沒有作用，⌘W 也不會關閉視窗", async ()
   const { app } = await openCard();
   await userEvent.click(screen.getByRole("button", { name: "加入專案" }));
   await screen.findByRole("alertdialog");
-  expect([press("t"), press("t", { shiftKey: true }), press("w")]).toEqual([true, true, true]);
+  const handled = [press("t"), press("t", { shiftKey: true }), press("w"), press("j"), press(",")];
+  expect(handled).toEqual([true, true, true, true, true]);
+  expect(screen.queryByRole("button", { name: "完成" })).toBeNull();
   expect([app.calls("start_agent"), app.calls("close_agents")]).toEqual([[], []]);
 });
 

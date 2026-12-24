@@ -32,7 +32,7 @@ fn chosen(settings: &SettingsFile) -> Vec<String> {
 fn the_first_time_everything_has_its_default_and_no_file_is_written() {
     let folder = folder();
     let settings = SettingsFile::open(folder.path());
-    assert_eq!(settings.view(), View { backup: None });
+    assert_eq!(settings.view().backup, None);
     assert_eq!(settings.read(), Settings::default());
     assert!(!folder.path().join("settings.json").exists());
 }
@@ -51,10 +51,11 @@ fn choices_are_saved_in_the_agreed_format_and_survive_a_restart() {
         "guideFiles": { path: file },
         "agents": { "default": "claude", "hidden": [], "custom": [], "models": {} },
         "coreUpdate": never_checked(),
+        "notify": { "waiting": true, "done": true },
     });
     assert_eq!(saved(&inside), expected);
     let reopened = SettingsFile::open(&inside);
-    assert_eq!(reopened.view(), View { backup: None });
+    assert_eq!(reopened.view().backup, None);
     assert_eq!(reopened.read(), settings.read());
 }
 
@@ -65,7 +66,7 @@ fn missing_and_unknown_fields_are_not_a_broken_file() {
     let file = json!({ "version": 1, "later": { "default": "claude" }, "guide": { "gemini": { "enabled": true } } });
     fs::write(folder.path().join("settings.json"), file.to_string()).unwrap();
     let settings = SettingsFile::open(folder.path());
-    assert_eq!(settings.view(), View { backup: None });
+    assert_eq!(settings.view().backup, None);
     assert_eq!(settings.read().guide["gemini"], Choice { enabled: true });
 }
 
@@ -77,7 +78,7 @@ fn an_unreadable_check_does_not_reset_the_other_settings() {
         let file = json!({ "version": 1, "guide": { "claude": { "enabled": true } }, "coreUpdate": broken });
         fs::write(folder.path().join("settings.json"), file.to_string()).unwrap();
         let settings = SettingsFile::open(folder.path());
-        assert_eq!(settings.view(), View { backup: None }, "{broken}");
+        assert_eq!(settings.view().backup, None, "{broken}");
         assert_eq!(settings.read().core_update, CoreUpdate::default(), "{broken}");
         assert_eq!(settings.read().guide["claude"], Choice { enabled: true }, "{broken}");
         // 之後的檢查照常存得進去。
@@ -98,6 +99,7 @@ fn fields_from_a_newer_version_survive_a_save() {
         "guideFiles": {},
         "agents": { "default": "claude", "hidden": [], "custom": [], "models": {}, "later": true },
         "coreUpdate": never_checked(),
+        "notify": { "waiting": true, "done": true },
     });
     file["coreUpdate"]["later"] = json!(true);
     fs::write(folder.path().join("settings.json"), file.to_string()).unwrap();
@@ -119,7 +121,7 @@ fn a_broken_file_is_backed_up_and_reported() {
         fs::write(&file, broken).unwrap();
         let settings = SettingsFile::open(folder.path());
         let backup = folder.path().join("settings.json.bak");
-        assert_eq!(settings.view(), View { backup: Some(backup.clone()) }, "{broken}");
+        assert_eq!(settings.view().backup, Some(backup.clone()), "{broken}");
         assert_eq!(fs::read_to_string(backup).unwrap(), broken);
         // 之後照常可以保存。
         turn_on(&settings, "claude").unwrap();
@@ -247,7 +249,7 @@ fn settings_from_before_agents_could_be_chosen_open_claude_code() {
     let folder = folder();
     fs::write(folder.path().join("settings.json"), json!({ "version": 1, "guide": {} }).to_string()).unwrap();
     let settings = SettingsFile::open(folder.path());
-    assert_eq!(settings.view(), View { backup: None });
+    assert_eq!(settings.view().backup, None);
     let choices = settings.read().agents;
     assert_eq!(choices, AgentChoices { default: "claude".to_string(), ..hidden(&[]) });
 }
@@ -327,4 +329,55 @@ fn an_own_agent_needs_a_name_and_a_command() {
     choices.remove(&id);
     assert_eq!(choices.custom.len(), 1);
     assert_eq!((&*choices.default, choices.hidden.len()), ("claude", 0));
+}
+
+/// 從沒有通知設定的版本更新上來，或只寫了其中一項。
+#[test]
+fn both_kinds_of_notifications_are_on_until_they_are_turned_off() {
+    for (saved, expected) in [
+        (json!({ "version": 1 }), Notify { waiting: true, done: true }),
+        (json!({ "version": 1, "notify": {} }), Notify { waiting: true, done: true }),
+        (json!({ "version": 1, "notify": { "done": false } }), Notify { waiting: true, done: false }),
+        (json!({ "version": 1, "notify": { "waiting": false } }), Notify { waiting: false, done: true }),
+    ] {
+        let folder = folder();
+        fs::write(folder.path().join("settings.json"), saved.to_string()).unwrap();
+        let view = SettingsFile::open(folder.path()).view();
+        assert_eq!(view, View { backup: None, notify: expected }, "{saved}");
+    }
+}
+
+#[test]
+fn turning_off_one_kind_is_kept_and_changes_nothing_else() {
+    let folder = folder();
+    let settings = SettingsFile::open(folder.path());
+    turn_on(&settings, "claude").unwrap();
+    let mut file = saved(folder.path());
+    for (kind, on, expected) in [
+        (NotifyKind::Done, false, json!({ "waiting": true, "done": false })),
+        (NotifyKind::Waiting, false, json!({ "waiting": false, "done": false })),
+        (NotifyKind::Done, true, json!({ "waiting": false, "done": true })),
+    ] {
+        settings.set_notify(kind, on).unwrap();
+        file["notify"] = expected;
+        assert_eq!(saved(folder.path()), file);
+        assert_eq!(SettingsFile::open(folder.path()).view(), settings.view(), "重開之後");
+    }
+}
+
+#[test]
+fn a_notification_choice_that_cannot_be_saved_is_not_taken() {
+    let folder = folder();
+    let settings = SettingsFile::open(folder.path());
+    // 檔案的位置是一個資料夾，寫不進去。
+    fs::create_dir(folder.path().join("settings.json")).unwrap();
+    assert!(settings.set_notify(NotifyKind::Waiting, false).is_err());
+    assert_eq!(settings.view().notify, Notify::default());
+}
+
+/// 前端送來的兩種代號。
+#[test]
+fn the_kinds_have_the_names_the_window_sends() {
+    let kind = |name: &str| serde_json::from_value::<NotifyKind>(json!(name)).ok();
+    assert_eq!([kind("waiting"), kind("done"), kind("error")], [Some(NotifyKind::Waiting), Some(NotifyKind::Done), None]);
 }

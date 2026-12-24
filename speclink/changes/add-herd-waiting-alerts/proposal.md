@@ -38,9 +38,12 @@ agent 問使用者問題或做完時，Speclink Herd 只會把左欄那一列變
     - apps/herd/core/src/alerts.rs
     - apps/herd/core/src/alerts/tests.rs
     - apps/herd/src-tauri/src/alerts.rs
+    - apps/herd/src-tauri/src/alerts/tests.rs
     - apps/herd/src/components/ShortcutHints.tsx
     - apps/herd/src/__tests__/waiting.test.tsx
   - Modified:
+    - apps/herd/core/src/launch.rs
+    - apps/herd/core/src/launch/tests.rs
     - apps/herd/core/src/lib.rs
     - apps/herd/core/src/settings.rs
     - apps/herd/core/src/settings/tests.rs
@@ -51,10 +54,13 @@ agent 問使用者問題或做完時，Speclink Herd 只會把左欄那一列變
     - apps/herd/src/appSettings.ts
     - apps/herd/src/herdState.ts
     - apps/herd/src/shortcuts.ts
+    - apps/herd/src/terminal/session.ts
     - apps/herd/src/views/settings/GeneralPage.tsx
     - apps/herd/src/i18n/messages.ts
     - apps/herd/src/__tests__/openApp.tsx
     - apps/herd/src/__tests__/settings.test.tsx
+    - apps/herd/src/__tests__/shortcuts.test.tsx
+    - apps/herd/src/__tests__/onMac.ts
   - Removed: (none)
-- Affected crates and apps: `speclink-herd-core`、`speclink-herd`（macOS 新增相依 `notify-rust`，MIT 或 Apache-2.0；`objc2-app-kit` 已在 Cargo.lock 裡）、前端 workspace `@speclink/herd`
+- Affected crates and apps: `speclink-herd-core`、`speclink-herd`（macOS 直接相依 `objc2`、`objc2-foundation` 與 `objc2-app-kit`，都是 Cargo.lock 裡已經有的套件與版本，不影響 Speclink Desktop）、前端 workspace `@speclink/herd`
 - 相依：快捷鍵的唯一落點與「從外面切換到某個 agent」都由 `add-herd-agent-start` 建立，排在它之後

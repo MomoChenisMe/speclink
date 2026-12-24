@@ -24,10 +24,15 @@ pub(crate) const SESSION: &str = "speclink-herd.session";
 /// 標籤：Herdr 的空間。Herdr 只顯示帶著它的外來終端機。
 pub(crate) const SPACE: &str = "herdr.space";
 
-/// 能回到這個 agent 的網址，後面接編號。
+/// 指到 agent 的網址，後面接編號。
 const ADDRESS: &str = "speclink-herd://agent/";
 /// 編號在 `t` 之後最多幾個字。
 const LONGEST: usize = 15;
+
+/// 能回到這個 agent 的網址。
+pub fn url_of(agent: &str) -> String {
+    format!("{ADDRESS}{agent}")
+}
 
 /// 網址要切換到哪個 agent；不是這種網址時是 `None`。任何網頁都能打開網址，所以只接受 `t` 加英數字。
 fn agent_at(url: &str) -> Option<&str> {
@@ -484,7 +489,7 @@ impl Herd {
         let answer = link::call(target, target.timing.call, "terminal.run", params)?;
         let address = answer["address"].as_str().unwrap_or_default().to_string();
         // 網址裡有編號，所以要等開好才貼得上。貼不上只是從 flockbell 點不回來，agent 照常執行。
-        let labels = Labels::from([("flockbell.open".to_string(), format!("{ADDRESS}{address}"))]);
+        let labels = Labels::from([("flockbell.open".to_string(), url_of(&address))]);
         if let Err(reason) = link::label(target, &address, &labels) {
             eprintln!("speclink-herd: {address} 沒有貼上網址：{reason}");
         }

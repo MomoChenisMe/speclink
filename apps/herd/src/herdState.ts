@@ -104,6 +104,8 @@ export const herd = {
   dropImage: (address: string, path: string) => invoke<string>("drop_image", { address, path }),
   /** 使用者看到了它做完的結果。 */
   markSeen: (address: string) => invoke<void>("mark_seen", { address }),
+  /** 使用者正在看的終端機；沒有在看任何一個時是 null。 */
+  setWatching: (address: string | null) => invoke<void>("set_watching", { address }),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
   /** 使用者取消時是 null。 */
   pickFolder: () => invoke<string | null>("pick_folder"),
@@ -127,6 +129,14 @@ export async function addProjects(paths: string[]): Promise<NotAdded[]> {
     }
   }
   return left;
+}
+
+/** 左欄上排在 `after` 之後、下一個在等使用者的，到底後從頭繼續。 */
+export function nextWaiting(projects: Project[], after: string | null) {
+  const rows = projects.flatMap(({ path, rows }) => rows.map((row) => ({ project: path, row })));
+  // 找不到時是 -1，就從第一列開始。
+  const from = rows.findIndex(({ row }) => row.address === after) + 1;
+  return [...rows.slice(from), ...rows.slice(0, from)].find(({ row }) => row.state === "blocked");
 }
 
 /** 目前的狀態；還不知道連不連得上時是 null。 */

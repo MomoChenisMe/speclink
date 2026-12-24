@@ -8,9 +8,12 @@ const SHORTCUTS = {
   newAgent: { letter: "t", shift: false },
   newTerminal: { letter: "t", shift: true },
   close: { letter: "w", shift: false },
+  nextWaiting: { letter: "j", shift: false },
+  settings: { letter: ",", shift: false },
 };
 
 export type ShortcutName = keyof typeof SHORTCUTS;
+export const SHORTCUT_NAMES = Object.keys(SHORTCUTS) as ShortcutName[];
 
 /** 顯示給使用者看的按鍵；這個平台沒有快捷鍵時是 null。 */
 export function shortcutText(name: ShortcutName): string | null {
@@ -22,8 +25,7 @@ export function shortcutText(name: ShortcutName): string | null {
 function pressed(event: KeyboardEvent): ShortcutName | undefined {
   if (!event.metaKey || event.ctrlKey || event.altKey) return undefined;
   const letter = textOf(event);
-  const names = Object.keys(SHORTCUTS) as ShortcutName[];
-  return names.find((name) => SHORTCUTS[name].letter === letter && SHORTCUTS[name].shift === event.shiftKey);
+  return SHORTCUT_NAMES.find((name) => SHORTCUTS[name].letter === letter && SHORTCUTS[name].shift === event.shiftKey);
 }
 
 /** 沒有給動作的快捷鍵不攔截，留給系統：例如 ⌘W 就是關閉視窗。 */

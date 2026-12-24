@@ -552,6 +552,7 @@ pub(crate) mod with_a_core {
 fn an_address_leads_to_one_agent_and_nothing_else() {
     for (url, agent) in [("speclink-herd://agent/t17p", "t17p"), ("speclink-herd://agent/t9", "t9")] {
         assert_eq!(agent_at(url), Some(agent), "{url}");
+        assert_eq!(url_of(agent), url);
     }
     for url in [
         "speclink-herd://agent/",

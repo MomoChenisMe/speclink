@@ -46,14 +46,29 @@
 
 不採用的做法：在前端判斷。視窗隱藏時，系統會放慢或停掉網頁的執行，通知會晚到。
 
-### D2：直接用 notify-rust，不用官方外掛
+### D2：直接接 macOS 的通知中心，不加通知套件
 
-`speclink-herd` 在 macOS 加入 `notify-rust` 4.18 以上，每則通知用一條執行緒顯示並等使用者點它；點了就走 `open-agent` 同一條路：視窗打開、到最前面、切到那個編號。同時等待的通知最多 20 則，超過時新的照樣顯示，但點了只會打開 app。
+`speclink-herd` 在 macOS 用 Cargo.lock 裡已經有的 `objc2-foundation` 呼叫通知中心（`NSUserNotificationCenter`），把 agent 的編號記在通知裡。使用者點了通知，系統把那則通知交回來，就走 `open-agent` 同一條路：視窗打開、到最前面、切到那個編號。沒有等待的執行緒，也沒有數量上限。同一個 agent 只留最新的一則。Speclink Herd 在最前面、但使用者看的是別的 agent 時，照樣跳橫幅。
 
-編譯只在 macOS 納入；其他平台這個模組不做事。
+編譯只在 macOS 納入；其他平台這個模組不做事。沒有打包的開發版沒有識別碼，系統不收它的通知：寫進記錄檔就好，要用打包版確認。
+
+app 已經結束後才點舊的通知時，系統只會打開 app，不會告訴它點了哪一則。
+
+2026-12-25 用獨立的小程式在 macOS 26 實測，才從原本的 `notify-rust` 改成這樣：
+
+| 做法 | 20 則沒有點的通知，閒置時的 CPU | app 在最前面時 | Dock 數字 |
+| --- | --- | --- | --- |
+| 直接接 `NSUserNotificationCenter` | 26 秒內沒有增加 | 跳橫幅 | 正常 |
+| `notify-rust` 4.19，預設的後端 | 約 0.5% | 不跳 | 正常 |
+| `notify-rust` 4.19，新的後端 | 約 7.8% | 跳橫幅 | 不見了 |
+
+選 `NSUserNotificationCenter` 而不是 `UNUserNotificationCenter`：Apple 把前者標為過時，但 macOS 26 仍然可用。後者要先向使用者要求權限，連 Dock 數字的權限也要一起要，只收簽章過的打包版，而且 `objc2-user-notifications` 不在 Cargo.lock 裡。這個變更用不到它多出來的功能。
+
+Apple 之後拿掉 `NSUserNotificationCenter` 時，換成 `objc2-user-notifications` 的 `UNUserNotificationCenter`：啟動時要求提示、聲音與標記三種權限，編號放在通知請求的識別碼，由 delegate 的 `didReceiveNotificationResponse` 取回。只有 apps/herd/src-tauri/src/alerts.rs 裡 macOS 的那一段要改，core 與佇列不變。
 
 不採用的做法：
 
+- `notify-rust`：每則通知要一條執行緒等點擊，所以要有上限；使用者不清通知中心就會滿，之後點通知到不了那個 agent。Cargo.lock 會多 8 個套件，還會升級 Desktop 在 Linux 用到的 `futures-lite`
 - 升級 tauri 來用官方外掛：會連 Desktop 一起升級，它的系統匣面板用了釘住版本的原生套件，風險和這個變更不成比例
 - 用舊版外掛、不處理點擊：使用者點了通知還要自己找是哪一個
 
@@ -91,21 +106,21 @@ core 的 `on_change` 是鎖著狀態呼叫的，不能在裡面做會等待的�
 
 **畫面**
 
-- 「一般」：在「介面」之後多「通知」（兩個 `Switch`；flockbell 開著時多一行說明）與「快捷鍵」兩張卡片
+- 「一般」：在「介面」之後多「通知」（兩個 `Switch` 與一行說明：平常寫收不到時要到系統設定允許 Speclink Herd，flockbell 開著時寫目前由它通知）與「快捷鍵」兩張卡片。macOS 以外還沒有通知與快捷鍵，兩張都不顯示
 - 終端機卡下方：一行小字，高度約 24px，跟著終端機卡出現與消失
 
 **失敗時**
 
-- 使用者在系統設定裡關掉 Speclink Herd 的通知：系統不顯示，app 不出聲，Dock 數字照常
-- 通知送不出去：寫進記錄檔，不影響左欄
+- 使用者在系統設定裡關掉 Speclink Herd 的通知：系統不顯示通知，macOS 26 會連 Dock 數字一起藏掉，app 改不了；app 不另外提醒，左欄照常
+- 沒有打包的版本：啟動時在記錄寫一行說明收不到通知，其他照常。系統不回報一則通知有沒有顯示，所以送出之後不另外記錄
 - 點了已經結束的 agent：和從 flockbell 點回來時相同，說明它已經結束
 
 **怎麼確認完成**
 
 - `cargo test -p speclink-herd-core`：通知的每一條規則、Dock 數字、設定的預設值與舊檔
-- `cargo test -p speclink-herd`：通知文字的組成、佇列的順序
+- `cargo test -p speclink-herd`：通知文字的組成、佇列的順序、通知帶回的編號
 - `npm test -w apps/herd`：⌘J 的順序、⌘,、`set_watching` 送出的時機、兩個開關、快捷鍵列表、提示列，加 jest-axe
-- 使用者安裝後實際收到並點開通知；開發版的通知會掛在「終端機」名下，要用安裝版確認
+- 用打包版實際收到並點開通知；沒有打包的開發版收不到通知
 
 **範圍**
 
@@ -115,7 +130,8 @@ core 的 `on_change` 是鎖著狀態呼叫的，不能在裡面做會等待的�
 ## Risks / Trade-offs
 
 - [通知太多] → 只有三種狀態會通知，正在看著的不通知，兩個開關可以關
-- [等待點擊的執行緒越積越多] → 上限 20 則；實作時量一次閒置時的 CPU，確認等待中的通知沒有持續耗電
+- [Apple 拿掉 `NSUserNotificationCenter`] → 換法寫在 D2，只動一個檔的 macOS 那一段
+- [沒有點的通知越積越多] → 沒有等待的執行緒，同一個 agent 只留最新一則；實作後量一次有 20 則時的閒置 CPU
 - [flockbell 開著，但使用者在它裡面隱藏了某個來源] → 那些 agent 兩邊都不通知；這是使用者在 flockbell 的選擇，設定頁會說明目前由它通知
 - [Windows 與 Linux] → 判斷與快捷鍵的純函式三個平台都測；通知、Dock 與 flockbell 的查詢只在 macOS 編譯，留到第四步
 - [既有輸出的回歸] → 不碰 `speclink` 的輸出、golden 與 CLI 測試

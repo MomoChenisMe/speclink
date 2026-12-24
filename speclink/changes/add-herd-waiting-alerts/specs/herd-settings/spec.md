@@ -2,12 +2,12 @@
 
 ### Requirement: 選擇要收到哪些通知
 
-「一般」SHALL 有兩個開關，預設都打開，選擇 SHALL 立刻生效並在重開後保留：
+在 macOS 上，「一般」SHALL 有兩個開關，預設都打開，選擇 SHALL 立刻生效並在重開後保留：
 
 - agent 在等使用者時：管系統通知與 Dock 數字
 - agent 做完或出錯時：只管系統通知
 
-flockbell 正在執行時，這兩個開關旁 SHALL 說明目前由它通知；開關 SHALL 仍可以調整。
+flockbell 正在執行時，這兩個開關旁 SHALL 說明目前由它通知；開關 SHALL 仍可以調整。其他平台還沒有系統通知，SHALL NOT 顯示這兩個開關。
 
 #### Scenario: 關掉做完的通知
 

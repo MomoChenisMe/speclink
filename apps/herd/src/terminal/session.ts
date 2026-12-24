@@ -301,6 +301,8 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
         term.refresh(0, term.rows - 1);
         term.focus();
       }
+      // 用快捷鍵離開時沒有點任何地方，不放開的話會繼續收到按鍵。
+      if (!shown && wasShown) term.blur();
       wasShown = shown;
     };
     update();

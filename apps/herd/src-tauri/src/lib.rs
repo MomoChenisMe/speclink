@@ -1,5 +1,7 @@
 //! Speclink Herd 的 Tauri 殼：只接線，判斷都在 `speclink-herd-core`。
 
+mod alerts;
+
 use std::path::PathBuf;
 
 use serde_json::Value;
@@ -9,14 +11,15 @@ use speclink_herd_core::close::{Closed, Closing};
 use speclink_herd_core::enable::Speclink;
 use speclink_herd_core::guide::files::{Applied, Guide, Status};
 use speclink_herd_core::guide::{Line, EDITION};
-use speclink_herd_core::launch::{AgentList, Start, StartError};
+use speclink_herd_core::launch::{url_of, AgentList, Start, StartError};
 use speclink_herd_core::link::{Interrupted, SendError};
 use speclink_herd_core::models::{ModelChoice, ModelList};
 use speclink_herd_core::projects::{Added, Removed};
-use speclink_herd_core::settings::{SettingsFile, View};
+use speclink_herd_core::settings::{NotifyKind, SettingsFile, View};
 use speclink_herd_core::stream::{Display, Event, Request, Size};
 use speclink_herd_core::updates::{self, Timing, Updates};
 use speclink_herd_core::{web_address, CardLines, Config, Herd, State as HerdState};
+use serde::Serialize;
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, IpcResponse};
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, WebviewWindow, WindowEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
@@ -348,10 +351,40 @@ async fn pick_folder(window: WebviewWindow, herd: State<'_, Herd>) -> Result<Opt
     .await
 }
 
+#[derive(Serialize)]
+struct Settings {
+    #[serde(flatten)]
+    view: View,
+    /// flockbell 正在執行，由它通知。
+    flockbell: bool,
+}
+
 #[tauri::command]
-async fn get_settings(settings: State<'_, SettingsFile>) -> Result<View, String> {
+async fn get_settings(settings: State<'_, SettingsFile>) -> Result<Settings, String> {
     let settings = settings.inner().clone();
-    background(move || Ok(settings.view())).await
+    background(move || Ok(Settings { view: settings.view(), flockbell: alerts::flockbell() })).await
+}
+
+#[tauri::command]
+async fn set_notify(
+    settings: State<'_, SettingsFile>,
+    alerts: State<'_, alerts::Queue>,
+    kind: NotifyKind,
+    on: bool,
+) -> Result<(), String> {
+    let (settings, alerts) = (settings.inner().clone(), alerts.inner().clone());
+    background(move || {
+        settings.set_notify(kind, on)?;
+        alerts.recount();
+        Ok(())
+    })
+    .await
+}
+
+/// 使用者正在看的終端機；沒有在看任何一個時是 null。
+#[tauri::command]
+fn set_watching(alerts: State<'_, alerts::Queue>, address: Option<String>) {
+    alerts.watching(address);
 }
 
 /// 連上 herdr-core 之後第一次呼叫時，先做啟動時的檢查，自動寫好的檔案以 `guide-updated` 送出。
@@ -453,9 +486,9 @@ fn bring_to_front(app: &AppHandle) {
     }
 }
 
-/// 有人打開了網址：帶到最前面，請前端切換到那個 agent。其他網址一律忽略。
-fn follow(app: &AppHandle, urls: &[tauri::Url]) {
-    if let Some(agent) = urls.iter().find_map(|url| app.state::<Herd>().ask(url.as_str())) {
+/// 有人打開了網址，或點了通知：帶到最前面，請前端切換到那個 agent。其他網址一律忽略。
+fn follow<'a>(app: &AppHandle, urls: impl IntoIterator<Item = &'a str>) {
+    if let Some(agent) = urls.into_iter().find_map(|url| app.state::<Herd>().ask(url)) {
         bring_to_front(app);
         let _ = app.emit("open-agent", agent);
     }
@@ -485,9 +518,15 @@ pub fn run() {
                 }
             });
             app.manage(updates.clone());
+            let alerts = alerts::open(handle.clone(), app.state::<SettingsFile>().inner().clone(), {
+                let handle = handle.clone();
+                move |agent| follow(&handle, [url_of(agent).as_str()])
+            });
+            app.manage(alerts.clone());
             app.manage(Herd::open(config, move |state| {
                 let _ = handle.emit("herd-state", state);
                 updates.connection(&state.connection);
+                alerts.state(state);
             }));
             // Linux 的 AppImage 不經安裝程式，執行時才登記網址；失敗時只是網址開不了。
             #[cfg(target_os = "linux")]
@@ -495,9 +534,10 @@ pub fn run() {
                 eprintln!("speclink-herd: 沒有登記網址：{error}");
             }
             let handle = app.handle().clone();
-            app.deep_link().on_open_url(move |event| follow(&handle, &event.urls()));
+            app.deep_link().on_open_url(move |event| follow(&handle, event.urls().iter().map(tauri::Url::as_str)));
             // 被網址打開的 app：Windows 與 Linux 的網址在上一行之前就收到了。
-            follow(app.handle(), &app.deep_link().get_current()?.unwrap_or_default());
+            let urls = app.deep_link().get_current()?.unwrap_or_default();
+            follow(app.handle(), urls.iter().map(tauri::Url::as_str));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -533,6 +573,8 @@ pub fn run() {
             open_folder,
             pick_folder,
             get_settings,
+            set_notify,
+            set_watching,
             guide_status,
             guide_apply,
             guide_disable,

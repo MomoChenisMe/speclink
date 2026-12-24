@@ -160,6 +160,7 @@ const DEFAULTS: Record<string, (args: Args) => unknown> = {
   list_models: () => ({ models: [{ id: "opus", name: "opus" }] }),
   // 開好之後的 3 秒還沒過去。
   failed_to_start: () => new Promise(() => {}),
+  get_settings: () => ({ backup: null, notify: { waiting: true, done: true }, flockbell: false }),
   project_speclink: () => speclinkStatus(),
   speclink_command: () => true,
   remove_project: () => ({ index: 0 }),

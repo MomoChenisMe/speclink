@@ -15,12 +15,13 @@ import { InstallAgentDialog } from "./components/InstallAgentDialog";
 import { ProjectColumn } from "./components/ProjectColumn";
 import { ProjectHeader } from "./components/ProjectHeader";
 import type { Draft } from "./components/Say";
+import { ShortcutHints } from "./components/ShortcutHints";
 import { TerminalCard } from "./components/TerminalCard";
 import type { DropImages } from "./components/TerminalView";
 import { useCoreUpdate } from "./coreUpdate";
 import { explain, useDropZone } from "./dropZone";
 import { useGuide, type Written } from "./guide";
-import { addProjects, useHerdState, type HerdState, type Row } from "./herdState";
+import { addProjects, herd, nextWaiting, useHerdState, type HerdState, type Row } from "./herdState";
 import { useLauncher } from "./launcher";
 import { useShortcuts } from "./shortcuts";
 import { ProjectView } from "./views/ProjectView";
@@ -111,6 +112,10 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   // 只是 hc 停了的話，留著最後的畫面等它接回來。設定頁開著時先收起來，連線留著。
   const canShow = !inSettings && (connected || connection.state === "notRunning");
   const shown = selected && canShow ? (row ?? selected.row) : null;
+  const watching = focused && shown ? shown.address : null;
+  useEffect(() => void herd.setWatching(watching).catch(() => {}), [watching]);
+  /** 左欄選取的那一列。 */
+  const current = inSettings ? null : (row?.address ?? null);
   const isListed = (address: string) => projects.some(({ rows }) => rows.some((item) => item.address === address));
   // 順序固定，換終端機時才不會搬動畫面。
   const kept = recent.filter((address) => !connected || isListed(address)).sort();
@@ -147,10 +152,19 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   /** 快捷鍵在哪個專案開：主區正在看的，沒有時是清單上的第一個。 */
   const here = (inSettings ? null : selection?.project) ?? projects[0]?.path;
   const canStart = connected && here !== undefined;
+  const openSettings = () => go(null, true);
+  const goToWaiting = () => {
+    const next = nextWaiting(projects, current);
+    if (next) select(next.project, next.row);
+    else toast(t("main.nobodyWaiting"), { id: "nobody-waiting" });
+  };
   useShortcuts({
     newAgent: canStart ? () => actions.start(here) : undefined,
     newTerminal: canStart ? () => actions.start(here, { agent: TERMINAL }) : undefined,
     close: shown ? () => closeButton.current?.click() : undefined,
+    // 還沒讀到清單時，不知道有沒有人在等。
+    nextWaiting: connected && !reading ? goToWaiting : undefined,
+    settings: openSettings,
   });
 
   /** 加入拖進左欄的資料夾；全部都加入時不必說什麼。 */
@@ -240,7 +254,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         projects={projects}
         connected={connected}
         reading={reading}
-        selected={inSettings ? null : (row?.address ?? null)}
+        selected={current}
         page={inSettings ? null : page}
         inSettings={inSettings}
         dropping={over === "projects"}
@@ -251,7 +265,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
           setVisits(visits + 1);
         }}
         onAdd={() => setAdding(true)}
-        onSettings={() => go(null, true)}
+        onSettings={openSettings}
         actions={actions}
       />
       <main className="flex min-w-0 flex-1 flex-col">
@@ -293,6 +307,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             dropRef={dropImages}
           />
         )}
+        {shown && <ShortcutHints />}
         {!shown && <div className="flex min-h-0 flex-1 flex-col">{content()}</div>}
       </main>
       {launcher.installing && agentList.list && (

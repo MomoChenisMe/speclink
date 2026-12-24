@@ -20,9 +20,17 @@ tauri-plugin-deep-link = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 speclink-herd-core = { path = "../core" }
+serde = { workspace = true }
 # `generate_context!` 展開外掛的設定時會用到。
 serde_json = { workspace = true }
 
 # speclink-herd 網址：Windows、Linux 再次啟動時把網址轉給執行中的 app；macOS 由系統確保單一實例。
 [target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+
+# 系統通知（NSUserNotificationCenter）與看 flockbell 有沒有在執行（NSRunningApplication）。
+# 版本對齊 tauri 已帶入的，不得引入第二個版本。
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSRunningApplication"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSString", "NSUserNotification"] }

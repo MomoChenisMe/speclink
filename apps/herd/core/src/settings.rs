@@ -25,6 +25,31 @@ pub struct Settings {
     pub agents: AgentChoices,
     #[serde(deserialize_with = "last_check")]
     pub core_update: CoreUpdate,
+    pub notify: Notify,
+}
+
+/// 要收到哪些通知。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Notify {
+    /// agent 在等使用者時；也管 Dock 圖示的數字。
+    pub waiting: bool,
+    /// agent 做完或出錯時。
+    pub done: bool,
+}
+
+impl Default for Notify {
+    fn default() -> Self {
+        Notify { waiting: true, done: true }
+    }
+}
+
+/// `Notify` 的其中一個開關。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NotifyKind {
+    Waiting,
+    Done,
 }
 
 /// 要開哪一種 agent。代號以文字保存：較新的版本多了一種時，這一版仍讀得懂整個檔案。
@@ -243,6 +268,7 @@ pub(crate) fn real_file(path: &Path) -> PathBuf {
 pub struct View {
     /// 這次打開時設定檔讀不出來、以預設值開始：原本的內容留在哪裡。
     pub backup: Option<PathBuf>,
+    pub notify: Notify,
 }
 
 /// 設定檔。複製的是同一份的把手。
@@ -261,7 +287,14 @@ impl SettingsFile {
     }
 
     pub fn view(&self) -> View {
-        View { backup: self.0.backup.clone() }
+        View { backup: self.0.backup.clone(), notify: self.read().notify }
+    }
+
+    pub fn set_notify(&self, kind: NotifyKind, on: bool) -> Result<(), String> {
+        self.change(|settings| match kind {
+            NotifyKind::Waiting => settings.notify.waiting = on,
+            NotifyKind::Done => settings.notify.done = on,
+        })
     }
 
     /// 重讀設定檔：開發版與安裝版共用它，另一邊可能剛改過。讀不出來時回傳原因，記得的內容不變。

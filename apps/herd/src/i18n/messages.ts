@@ -186,6 +186,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "main.ended": "{address} 已經結束",
     "main.endedDesc": "如果它還在執行，可能是換到了清單以外的資料夾。",
     "main.screen": "{address} 的畫面",
+    "main.nobodyWaiting": "沒有 agent 在等你",
 
     "terminal.input": "輸入到 {address}",
     "terminal.copyAddress": "複製編號",
@@ -220,6 +221,20 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "general.appearance.system": "跟隨系統",
     "general.appearance.light": "亮色",
     "general.appearance.dark": "深色",
+    "general.notify": "通知",
+    "general.notify.waiting": "agent 在等使用者時",
+    "general.notify.waitingDesc": "跳出系統通知，Dock 圖示也寫出有幾個在等。",
+    "general.notify.done": "agent 做完或出錯時",
+    "general.notify.doneDesc": "只跳出系統通知。",
+    "general.notify.system": "都沒有出現時，到系統設定的「通知」允許 Speclink Herd。",
+    "general.notify.flockbell": "flockbell 開著，目前由它通知。它結束後，這裡的設定才會生效。",
+
+    "shortcut.title": "快捷鍵",
+    "shortcut.newAgent": "開 agent",
+    "shortcut.newTerminal": "開終端機",
+    "shortcut.close": "關閉",
+    "shortcut.nextWaiting": "跳到下一個在等的",
+    "shortcut.settings": "設定",
 
     "about.versions": "版本與授權",
     "about.copyVersions": "複製版本資訊",

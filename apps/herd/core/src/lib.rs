@@ -2,6 +2,7 @@
 //! 不依賴 Tauri；視窗、選擇器與打開資料夾在 `apps/herd/src-tauri`。
 
 pub mod agents;
+pub mod alerts;
 pub mod board;
 pub mod branches;
 pub mod close;

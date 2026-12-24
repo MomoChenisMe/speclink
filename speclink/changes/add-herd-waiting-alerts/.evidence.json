@@ -1,0 +1,122 @@
+{
+  "version": 2,
+  "change": "add-herd-waiting-alerts",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 通知規則的失敗測試：在 apps/herd/core/src/alerts/tests.rs 為需求「agent 開始等使用者時通知」「agent 做完或出錯時通知」「不重複打擾」「Dock 圖示寫出幾個在等」與設計 D1 的每條規則寫測試：三種等待原因、做完但已看過、出錯、回答後又再問、正在看著、打開 app 時已在等、加入專案、已知專案裡新開的 agent 馬上問問題、斷線接回狀態相同與不同、還沒讀完檔案的狀態被略過、兩個開關、flockbell 開著時不通知而且結束後不補發。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "files": [
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/core/src/settings.rs",
+        "apps/herd/core/src/alerts.rs",
+        "apps/herd/core/src/alerts/tests.rs"
+      ]
+    },
+    {
+      "task_id": "3",
+      "task_desc": "1.3 通知的設定：先在 apps/herd/core/src/settings/tests.rs 寫失敗測試（沒有欄位、只有其中一項、關掉後重開仍是關的、不影響其他設定），再擴充 apps/herd/core/src/settings.rs。驗證：`cargo test -p speclink-herd-core` 通過",
+      "files": [
+        "apps/herd/core/src/settings/tests.rs"
+      ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "3.1 畫面的失敗測試：在 apps/herd/src/__tests__/waiting.test.tsx 為需求「跳到下一個在等使用者的 agent」（依序、從頭繼續、只有自己在等、沒有人在等、連按不疊通知）「用快捷鍵打開設定」「終端機卡下方提示快捷鍵」與 `set_watching` 的四種時機（切換 agent、離開視窗、打開設定、沒有選取）寫測試；在 apps/herd/src/__tests__/settings.test.tsx 為需求「選擇要收到哪些通知」「列出快捷鍵」寫測試，含保存失敗、flockbell 開著的說明、macOS 以外不列出快捷鍵與 jest-axe。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "files": [
+        "Cargo.lock",
+        "apps/herd/core/src/launch.rs",
+        "apps/herd/core/src/launch/tests.rs",
+        "apps/herd/src-tauri/Cargo.toml",
+        "apps/herd/src-tauri/src/lib.rs",
+        "apps/herd/src/__tests__/onMac.ts",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/settings.test.tsx",
+        "apps/herd/src/__tests__/shortcuts.test.tsx",
+        "apps/herd/src-tauri/src/alerts.rs",
+        "apps/herd/src-tauri/src/alerts/tests.rs",
+        "apps/herd/src/__tests__/waiting.test.tsx"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "2.1 通知與 Dock：照設計 D2、D3、D4 完成 apps/herd/src-tauri/src/alerts.rs，在 apps/herd/src-tauri/Cargo.toml 只為 macOS 加入 `objc2`、`objc2-foundation`（通知中心）與 `objc2-app-kit`（`NSRunningApplication`）需要的功能，符合需求「點通知到那個 agent」「flockbell 開著時由它通知」；通知文字的組成、佇列的順序與通知帶回的編號先寫失敗測試。驗證：`cargo test -p speclink-herd` 通過，Cargo.lock 沒有新增套件，也沒有改變任何套件的版本",
+      "files": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/appSettings.ts",
+        "apps/herd/src/herdState.ts",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/shortcuts.ts",
+        "apps/herd/src/terminal/session.ts",
+        "apps/herd/src/views/settings/GeneralPage.tsx",
+        "apps/herd/src/components/ShortcutHints.tsx"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAK2MG78FPFV76733XA3EEQ5",
+      "taskDesc": "1.1 通知規則的失敗測試：在 apps/herd/core/src/alerts/tests.rs 為需求「agent 開始等使用者時通知」「agent 做完或出錯時通知」「不重複打擾」「Dock 圖示寫出幾個在等」與設計 D1 的每條規則寫測試：三種等待原因、做完但已看過、出錯、回答後又再問、正在看著、打開 app 時已在等、加入專案、已知專案裡新開的 agent 馬上問問題、斷線接回狀態相同與不同、還沒讀完檔案的狀態被略過、兩個開關、flockbell 開著時不通知而且結束後不補發。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "6baff0b2bda449361c0f20dbb9c1d971c164c404",
+      "touchedFiles": [
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/core/src/settings.rs",
+        "apps/herd/core/src/alerts.rs",
+        "apps/herd/core/src/alerts/tests.rs"
+      ],
+      "recordedAt": "2026-12-24T18:20:40Z"
+    },
+    {
+      "taskId": "tsk_01MAK2MG78FZA0K9PGB6WESRQP",
+      "taskDesc": "1.3 通知的設定：先在 apps/herd/core/src/settings/tests.rs 寫失敗測試（沒有欄位、只有其中一項、關掉後重開仍是關的、不影響其他設定），再擴充 apps/herd/core/src/settings.rs。驗證：`cargo test -p speclink-herd-core` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "6baff0b2bda449361c0f20dbb9c1d971c164c404",
+      "touchedFiles": [
+        "apps/herd/core/src/settings/tests.rs"
+      ],
+      "recordedAt": "2026-12-24T18:21:42Z"
+    },
+    {
+      "taskId": "tsk_01MAK2MG78F1FYHEWSRM4WPVGA",
+      "taskDesc": "3.1 畫面的失敗測試：在 apps/herd/src/__tests__/waiting.test.tsx 為需求「跳到下一個在等使用者的 agent」（依序、從頭繼續、只有自己在等、沒有人在等、連按不疊通知）「用快捷鍵打開設定」「終端機卡下方提示快捷鍵」與 `set_watching` 的四種時機（切換 agent、離開視窗、打開設定、沒有選取）寫測試；在 apps/herd/src/__tests__/settings.test.tsx 為需求「選擇要收到哪些通知」「列出快捷鍵」寫測試，含保存失敗、flockbell 開著的說明、macOS 以外不列出快捷鍵與 jest-axe。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "6baff0b2bda449361c0f20dbb9c1d971c164c404",
+      "touchedFiles": [
+        "Cargo.lock",
+        "apps/herd/core/src/launch.rs",
+        "apps/herd/core/src/launch/tests.rs",
+        "apps/herd/src-tauri/Cargo.toml",
+        "apps/herd/src-tauri/src/lib.rs",
+        "apps/herd/src/__tests__/onMac.ts",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/settings.test.tsx",
+        "apps/herd/src/__tests__/shortcuts.test.tsx",
+        "apps/herd/src-tauri/src/alerts.rs",
+        "apps/herd/src-tauri/src/alerts/tests.rs",
+        "apps/herd/src/__tests__/waiting.test.tsx"
+      ],
+      "recordedAt": "2026-12-24T18:44:30Z"
+    },
+    {
+      "taskId": "tsk_01MAK2MG783AQ465WBRBSHFP6M",
+      "taskDesc": "2.1 通知與 Dock：照設計 D2、D3、D4 完成 apps/herd/src-tauri/src/alerts.rs，在 apps/herd/src-tauri/Cargo.toml 只為 macOS 加入 `objc2`、`objc2-foundation`（通知中心）與 `objc2-app-kit`（`NSRunningApplication`）需要的功能，符合需求「點通知到那個 agent」「flockbell 開著時由它通知」；通知文字的組成、佇列的順序與通知帶回的編號先寫失敗測試。驗證：`cargo test -p speclink-herd` 通過，Cargo.lock 沒有新增套件，也沒有改變任何套件的版本",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "6baff0b2bda449361c0f20dbb9c1d971c164c404",
+      "touchedFiles": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/appSettings.ts",
+        "apps/herd/src/herdState.ts",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/shortcuts.ts",
+        "apps/herd/src/terminal/session.ts",
+        "apps/herd/src/views/settings/GeneralPage.tsx",
+        "apps/herd/src/components/ShortcutHints.tsx"
+      ],
+      "recordedAt": "2026-12-24T18:45:50Z"
+    }
+  ]
+}

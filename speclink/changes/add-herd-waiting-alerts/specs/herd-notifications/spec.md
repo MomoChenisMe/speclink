@@ -57,6 +57,8 @@ Speclink Herd 在視窗以外提醒使用者的方式：什麼時候跳系統通
 
 點通知時，Speclink Herd SHALL 到最前面，主區換成那個 agent 的終端機。視窗關著時 SHALL 先打開視窗。
 
+Speclink Herd 已經結束時，點舊的通知只會打開它，不會換到那個 agent。
+
 #### Scenario: 點下通知
 
 - **WHEN** 使用者關掉了 Speclink Herd 的視窗，但 app 還在執行，點 `bulk-export` 的通知
@@ -70,6 +72,8 @@ Speclink Herd 在視窗以外提醒使用者的方式：什麼時候跳系統通
 ### Requirement: Dock 圖示寫出幾個在等
 
 macOS 的 Dock 圖示 SHALL 顯示清單上的專案裡有幾個 agent 在等使用者。沒有任何一個在等時 SHALL NOT 顯示數字。
+
+使用者在系統設定裡不允許 Speclink Herd 的通知時，macOS 會把這個數字一起藏起來，不在這條需求的保證內。
 
 #### Scenario: 兩個在等
 

@@ -1,10 +1,11 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readThemePreference, writeThemePreference } from "@speclink/ui";
 
 import { loadSettings } from "../appSettings";
+import { onMac } from "./onMac";
 import { agent, guideStatus, herdState, openApp, project, row } from "./openApp";
 
 const working = herdState({ projects: [project("acme-web", [row()])] });
@@ -119,6 +120,101 @@ describe("選擇外觀", () => {
     await openSettings();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     await app.expectAccessible();
+  });
+});
+
+describe("選擇要收到哪些通知", () => {
+  const settings = (flockbell = false, notify = { waiting: true, done: true }) => ({ backup: null, notify, flockbell });
+  const toggle = (name: string) => screen.findByRole("switch", { name });
+  const isOn = async (name: string) => (await toggle(name)).getAttribute("aria-checked") === "true";
+  const WAITING = "agent 在等使用者時";
+  const DONE = "agent 做完或出錯時";
+
+  beforeEach(onMac);
+
+  it("預設都打開；關掉其中一個只保存那一個", async () => {
+    const app = openApp(working, { set_notify: () => null });
+    await openSettings();
+    expect([await isOn(WAITING), await isOn(DONE)]).toEqual([true, true]);
+    expect(screen.queryByText(/flockbell/)).toBeNull();
+    await app.expectAccessible();
+    await userEvent.click(await toggle(DONE));
+    expect([await isOn(WAITING), await isOn(DONE)]).toEqual([true, false]);
+    expect(app.calls("set_notify")).toEqual([{ kind: "done", on: false }]);
+    await userEvent.click(await toggle(DONE));
+    expect(await isOn(DONE)).toBe(true);
+    expect(app.calls("set_notify")[1]).toEqual({ kind: "done", on: true });
+  });
+
+  it("每次打開都重讀：另一個視窗可能改過", async () => {
+    let now = settings();
+    openApp(working, { get_settings: () => now });
+    await openSettings();
+    expect(await isOn(WAITING)).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    now = settings(false, { waiting: false, done: true });
+    await openSettings();
+    expect(await isOn(WAITING)).toBe(false);
+  });
+
+  it("保存失敗：開關維持原本的位置並說明原因", async () => {
+    openApp(working, { set_notify: () => Promise.reject("磁碟滿了") });
+    await openSettings();
+    await userEvent.click(await toggle(WAITING));
+    expect(await screen.findByText("磁碟滿了")).toBeTruthy();
+    expect(await isOn(WAITING)).toBe(true);
+  });
+
+  it("重讀的回應比較晚到，不會蓋掉剛改的", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const late: ((value: unknown) => void)[] = [];
+    openApp(working, { get_settings: () => (late.length ? new Promise((done) => late.push(done)) : (late.push(() => {}), settings())) });
+    await openSettings();
+    await toggle(DONE);
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    await userEvent.click(await toggle(DONE));
+    await act(async () => late[1](settings()));
+    expect(await isOn(DONE)).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("flockbell 開著：說明目前由它通知，開關仍可以調整；它結束後說明就消失", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let now = settings(true);
+    const app = openApp(working, { get_settings: () => now });
+    await openSettings();
+    expect(await screen.findByText(/flockbell 開著，目前由它通知/)).toBeTruthy();
+    expect(((await toggle(WAITING)) as HTMLButtonElement).disabled).toBe(false);
+    await app.expectAccessible();
+    now = settings(false);
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(screen.queryByText(/flockbell/)).toBeNull();
+    vi.useRealTimers();
+  });
+});
+
+describe("列出快捷鍵", () => {
+  it("在 macOS 上列出每一個可以用的", async () => {
+    onMac();
+    openApp(working);
+    await openSettings();
+    const card = within(screen.getByRole("region", { name: "快捷鍵" }));
+    const listed = card.getAllByRole("group").map((line) => [line.textContent, line.querySelector("kbd")!.textContent]);
+    expect(listed).toEqual([
+      ["開 agent⌘T", "⌘T"],
+      ["開終端機⌘⇧T", "⌘⇧T"],
+      ["關閉⌘W", "⌘W"],
+      ["跳到下一個在等的⌘J", "⌘J"],
+      ["設定⌘,", "⌘,"],
+    ]);
+  });
+
+  it("macOS 以外還沒有通知與快捷鍵：兩張卡片都不列出", async () => {
+    openApp(working);
+    await openSettings();
+    expect(screen.getByRole("region", { name: "介面" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "通知" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "快捷鍵" })).toBeNull();
   });
 });
 
