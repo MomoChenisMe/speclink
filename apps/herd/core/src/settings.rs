@@ -21,6 +21,7 @@ pub struct Settings {
     /// 也可以換到別的。
     pub guide_files: BTreeMap<PathBuf, RulesFile>,
     pub agents: AgentChoices,
+    pub core_update: CoreUpdate,
 }
 
 /// 要開哪一種 agent。代號以文字保存：較新的版本多了一種時，這一版仍讀得懂整個檔案。
@@ -101,6 +102,18 @@ impl AgentChoices {
             self.hidden.remove(&self.default); // 預設的一定在選單上
         }
     }
+}
+
+/// 上次成功讀到的 herdr-core 最新版，與使用者略過的版本。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CoreUpdate {
+    /// 系統時間，1970 年起的毫秒數；0 是還沒檢查過。
+    pub checked_at: u64,
+    pub version: Option<String>,
+    pub generation: Option<u32>,
+    pub notes: Option<String>,
+    pub skipped: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

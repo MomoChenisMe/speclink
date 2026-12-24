@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use base64::prelude::{Engine, BASE64_STANDARD};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::hc::CallError;
@@ -68,6 +68,15 @@ pub struct Target {
     pub timing: Timing,
 }
 
+/// 執行中的核心，取自 `server.status`。
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct CoreStatus {
+    pub version: String,
+    /// 套件管理程式的名稱；一般安裝時是 null。
+    #[serde(default)]
+    pub installed_by: Option<String>,
+}
+
 /// 送出中斷之後觀察到的結果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -77,6 +86,12 @@ pub enum Interrupted {
     StillWorking,
     /// 程式沒有回報狀態，看不出有沒有停。
     Unknown,
+}
+
+/// 問執行中的核心是哪一版、怎麼安裝的。執行檔可能已經換新，所以不執行 `hc --version`。
+pub fn core_status(target: &Target) -> Result<CoreStatus, String> {
+    let answer = ask(target, target.timing.call, "server.status", json!({}))?;
+    serde_json::from_value(answer).map_err(|error| error.to_string())
 }
 
 /// 圖片的大小上限，和 `terminal.put` 相同。
@@ -199,13 +214,15 @@ fn ask(target: &Target, wait: Duration, method: &str, params: Value) -> Result<V
 #[cfg(unix)]
 pub(crate) use unix::{call, open, terminals};
 #[cfg(unix)]
-pub use unix::{start, start_core};
+pub use unix::{start, start_core, start_update};
 
 #[cfg(unix)]
 mod unix {
+    use std::io::{Read, Seek};
     use std::net::Shutdown;
+    use std::os::unix::process::CommandExt;
     use std::path::PathBuf;
-    use std::process::{Command, Stdio};
+    use std::process::{Command, ExitStatus, Stdio};
     use std::sync::mpsc::{self, RecvTimeoutError};
     use std::thread;
     use std::time::{Duration, Instant};
@@ -321,12 +338,41 @@ mod unix {
             .stdin(Stdio::null())
             .output()
             .map_err(|error| error.to_string())?;
-        if output.status.success() {
+        outcome(output.status, &output.stderr)
+    }
+
+    /// 開始 `hc update`，回傳等它結束的動作。只有使用者按下按鈕才呼叫。
+    ///
+    /// app 先結束時它要能做完，所以放在自己的程序群組，輸出寫到檔案：寫進管線的話，
+    /// app 一結束管線就斷，它會停在換到一半。
+    pub fn start_update(target: &Target) -> Result<impl FnOnce() -> Result<(), String> + Send + 'static, String> {
+        let text = |error: std::io::Error| error.to_string();
+        let hc = find_hc(target).ok_or("error.hcMissing")?;
+        let mut stderr = tempfile::tempfile().map_err(text)?;
+        let mut child = Command::new(hc)
+            .args(["update", "--json"])
+            .process_group(0)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(stderr.try_clone().map_err(text)?)
+            .spawn()
+            .map_err(text)?;
+        Ok(move || {
+            let status = child.wait().map_err(text)?;
+            let mut said = Vec::new();
+            stderr.rewind().and_then(|()| stderr.read_to_end(&mut said)).map_err(text)?;
+            outcome(status, &said)
+        })
+    }
+
+    /// 一次 hc 指令的結果；失敗時是它寫的原因。
+    fn outcome(status: ExitStatus, stderr: &[u8]) -> Result<(), String> {
+        if status.success() {
             return Ok(());
         }
-        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stderr = String::from_utf8_lossy(stderr);
         // 什麼都沒寫時（例如被系統強制結束），至少說出是怎麼結束的。
-        let Some(line) = stderr.lines().find(|line| !line.trim().is_empty()) else { return Err(output.status.to_string()) };
+        let Some(line) = stderr.lines().find(|line| !line.trim().is_empty()) else { return Err(status.to_string()) };
         // 輸出不是終端機時，hc 把錯誤寫成一行 JSON。
         let message = serde_json::from_str::<Value>(line).ok().and_then(|v| v["error"]["message"].as_str().map(str::to_string));
         Err(message.unwrap_or_else(|| line.to_string()))
@@ -345,6 +391,11 @@ pub fn start(_target: Target, publish: impl Fn(Connection, Vec<Terminal>) + Send
 
 #[cfg(not(unix))]
 pub fn start_core(_target: &Target) -> Result<(), String> {
+    Err("error.unsupportedPlatform".to_string())
+}
+
+#[cfg(not(unix))]
+pub fn start_update(_target: &Target) -> Result<fn() -> Result<(), String>, String> {
     Err("error.unsupportedPlatform".to_string())
 }
 

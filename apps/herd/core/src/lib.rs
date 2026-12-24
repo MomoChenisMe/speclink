@@ -16,6 +16,7 @@ pub mod rows;
 mod saved;
 pub mod settings;
 pub mod stream;
+pub mod updates;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

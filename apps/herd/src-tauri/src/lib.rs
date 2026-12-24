@@ -12,6 +12,7 @@ use speclink_herd_core::link::{Interrupted, SendError};
 use speclink_herd_core::projects::Added;
 use speclink_herd_core::settings::{SettingsFile, View};
 use speclink_herd_core::stream::{Display, Event, Request, Size};
+use speclink_herd_core::updates::{self, Source, Updates};
 use speclink_herd_core::{web_address, CardLines, Config, Herd, State as HerdState};
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, IpcResponse};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
@@ -308,6 +309,31 @@ async fn guide_diff(guide: State<'_, Guide>, agent: AgentKind) -> Result<Vec<Lin
     background(move || guide.diff(agent)).await
 }
 
+#[tauri::command]
+async fn core_update_state(updates: State<'_, Updates>) -> Result<updates::State, String> {
+    let updates = updates.inner().clone();
+    background(move || Ok(updates.state())).await
+}
+
+#[tauri::command]
+async fn check_core_update(updates: State<'_, Updates>) -> Result<updates::State, String> {
+    let updates = updates.inner().clone();
+    background(move || Ok(updates.check())).await
+}
+
+#[tauri::command]
+async fn skip_core_update(updates: State<'_, Updates>) -> Result<(), String> {
+    let updates = updates.inner().clone();
+    background(move || updates.skip()).await
+}
+
+/// 等到更新有結果才回傳，最多十分鐘。
+#[tauri::command]
+async fn update_core(updates: State<'_, Updates>) -> Result<(), String> {
+    let updates = updates.inner().clone();
+    background(move || updates.update()).await
+}
+
 /// 全螢幕時直接隱藏，會留下一片黑的桌面空間：先離開全螢幕，等動畫（約 0.6 秒）跑完再隱藏。
 #[cfg(target_os = "macos")]
 fn hide(window: &tauri::Window) {
@@ -356,9 +382,17 @@ pub fn run() {
             let agents = Finder::new(Search::from_env(home.clone()));
             app.manage(Guide::open(EDITION, agents.clone(), settings.clone()));
             app.manage(settings.clone());
-            let config = Config::from_env(&folder, home, agents, settings);
+            let config = Config::from_env(&folder, home, agents, settings.clone());
+            let updates = Updates::open(config.target.clone(), settings, Source::default(), {
+                let handle = handle.clone();
+                move |state| {
+                    let _ = handle.emit("core-update-state", state);
+                }
+            });
+            app.manage(updates.clone());
             app.manage(Herd::open(config, move |state| {
                 let _ = handle.emit("herd-state", state);
+                updates.connection(&state.connection);
             }));
             // Linux 的 AppImage 不經安裝程式，執行時才登記網址；失敗時只是網址開不了。
             #[cfg(target_os = "linux")]
@@ -411,7 +445,11 @@ pub fn run() {
             terminal_interrupt,
             terminal_put_image,
             mark_seen,
-            open_url
+            open_url,
+            core_update_state,
+            check_core_update,
+            skip_core_update,
+            update_core
         ])
         .on_window_event(|_window, _event| {
             // macOS 關閉視窗時 app 留在 Dock；其他平台沒有 Dock，關閉視窗就是結束 app。

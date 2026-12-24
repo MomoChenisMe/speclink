@@ -60,7 +60,7 @@ describe("設定依分類分頁", () => {
     const app = openApp(working);
     await openSettings();
     const categories = screen.getByRole("navigation", { name: "設定分類" });
-    expect(within(categories).getAllByRole("button").map((item) => item.textContent)).toEqual(["一般", "Agent", "Herdr 用法", "關於"]);
+    expect(within(categories).getAllByRole("button").map((item) => item.textContent)).toEqual(["一般", "Agent", "Herdr 用法", "更新", "關於"]);
     await userEvent.click(within(categories).getByRole("button", { name: "Herdr 用法" }));
     expect(pageTitle()).toBe("Herdr 用法");
     expect(within(categories).getByRole("button", { current: "page" }).textContent).toBe("Herdr 用法");

@@ -4786,10 +4786,13 @@ version = "0.24.0"
 dependencies = [
  "base64 0.22.1",
  "libc",
+ "semver",
  "serde",
  "serde_json",
  "speclink-core",
  "tempfile",
+ "ureq",
+ "url",
  "uuid",
 ]
 

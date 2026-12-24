@@ -31,6 +31,8 @@ Speclink Herd 的每個動作都靠 herdr-core（指令 `hc`），而它更新�
 - Affected code:
   - New:
     - apps/herd/core/src/updates.rs
+    - apps/herd/core/src/updates/tests.rs
+    - apps/herd/src/coreUpdate.ts
     - apps/herd/src/components/CoreUpdateNotice.tsx
     - apps/herd/src/views/settings/UpdatesPage.tsx
     - apps/herd/src/__tests__/coreUpdates.test.tsx
@@ -38,14 +40,21 @@ Speclink Herd 的每個動作都靠 herdr-core（指令 `hc`），而它更新�
     - apps/herd/core/Cargo.toml
     - Cargo.lock
     - apps/herd/core/src/lib.rs
+    - apps/herd/core/src/hc.rs
     - apps/herd/core/src/link.rs
+    - apps/herd/core/src/link/fake_core.rs
+    - apps/herd/core/src/link/tests.rs
     - apps/herd/core/src/settings.rs
+    - apps/herd/core/src/settings/tests.rs
     - apps/herd/src-tauri/src/lib.rs
     - apps/herd/src/App.tsx
     - apps/herd/src/components/ProjectColumn.tsx
     - apps/herd/src/settingsCatalog.ts
     - apps/herd/src/views/SettingsView.tsx
+    - apps/herd/src/herdState.ts
     - apps/herd/src/i18n/messages.ts
+    - apps/herd/src/__tests__/openApp.tsx
+    - apps/herd/src/__tests__/settings.test.tsx
   - Removed: (none)
-- Affected crates and apps: `speclink-herd-core`（新增 HTTP 用戶端與版本比較的相依，都已在 Cargo.lock 裡）、`speclink-herd`、前端 workspace `@speclink/herd`
+- Affected crates and apps: `speclink-herd-core`（新增 HTTP 用戶端、網址與版本比較的相依，都已在 Cargo.lock 裡）、`speclink-herd`、前端 workspace `@speclink/herd`
 - 相依：分類旁的圓點用 `restyle-herd-left-column` 在 `@speclink/ui` 新增的元件，兩者也都改到左欄，所以排在它之後

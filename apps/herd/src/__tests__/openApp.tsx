@@ -12,6 +12,7 @@ import { afterEach, expect, vi } from "vitest";
 import { App } from "../App";
 import type { AgentList, Closed, KnownAgent } from "../agents";
 import type { AppSettings } from "../appSettings";
+import type { CoreUpdateState } from "../coreUpdate";
 import type { AgentStatus, GuideStatus, Written } from "../guide";
 import type { AgentId, HerdState, Project, Row } from "../herdState";
 import { APP_MESSAGES } from "../i18n/messages";
@@ -113,8 +114,25 @@ export const answering = (...outcomes: WithoutAddress<Closed>[]) => ({
   },
 });
 
+/** 執行中的是 0.1.23，官方最新是 0.1.24，可以直接更新。 */
+export function coreUpdate(extra: Partial<CoreUpdateState> = {}): CoreUpdateState {
+  return {
+    kind: "available",
+    current: "0.1.23",
+    latest: "0.1.24",
+    notes: "**更快了。** (#429)",
+    installedBy: null,
+    command: null,
+    checkedAt: Date.parse("2026-12-24T09:30:00"),
+    lastError: null,
+    skipped: false,
+    ...extra,
+  };
+}
+
 /** 測試沒有指定時，後端的回應。 */
 const DEFAULTS: Record<string, (args: Args) => unknown> = {
+  core_update_state: () => coreUpdate({ kind: "upToDate", current: "0.1.24" }),
   guide_status: () => guideStatus(),
   list_agents: () => agentList(),
   // 開好之後的 3 秒還沒過去。
@@ -169,6 +187,8 @@ export function openApp(
     openAgent: (address: string) => act(() => emit("open-agent", address)),
     /** 後端啟動時自動更新了這些規則檔。 */
     sendUpdated: (files: Written[]) => act(() => emit("guide-updated", files)),
+    /** 新版的狀態變了。 */
+    sendUpdate: (state: CoreUpdateState) => act(() => emit("core-update-state", state)),
     /** 某個 command 每一次被呼叫的參數。 */
     calls: (command: string) => calls.filter((call) => call.command === command).map((call) => call.args),
     /** `menuOpen`：打開的選單不在任何一個頁面區塊裡，不檢查「內容都要在區塊裡」。 */

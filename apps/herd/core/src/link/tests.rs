@@ -34,15 +34,13 @@ fn windows_reports_an_unsupported_platform() {
 #[cfg(unix)]
 mod with_a_core {
     use std::ffi::OsStr;
-    use std::os::unix::fs::PermissionsExt;
     use std::sync::mpsc::{channel, Receiver};
-    use std::sync::{Mutex, MutexGuard};
     use std::time::Instant;
 
     use base64::prelude::{Engine, BASE64_STANDARD as BASE64};
     use serde_json::json;
 
-    use super::super::fake_core::{eventually, FakeCore};
+    use super::super::fake_core::{eventually, fake_hc, one_at_a_time, FakeCore};
     use super::super::*;
     use crate::hc::Terminal;
     use crate::programs::search_dirs;
@@ -91,24 +89,6 @@ mod with_a_core {
 
     fn addresses(terminals: &[Terminal]) -> Vec<&str> {
         terminals.iter().map(|t| t.address.as_str()).collect()
-    }
-
-    /// 會執行假 hc 的測試一次只跑一條。Linux 不能執行還有人開著寫入的檔案，而一條測試正在寫腳本時，
-    /// 另一條開的子程序會短暫繼承那個寫入代號。
-    fn one_at_a_time() -> MutexGuard<'static, ()> {
-        static RUNNING: Mutex<()> = Mutex::new(());
-        RUNNING.lock().unwrap_or_else(|failed| failed.into_inner())
-    }
-
-    /// 在暫存資料夾放一支假的 hc：把參數寫進記錄檔，再做 `body` 的事。
-    fn fake_hc(core: &FakeCore, body: &str) -> (PathBuf, PathBuf) {
-        let bin = core.dir().join("bin");
-        std::fs::create_dir_all(&bin).unwrap();
-        let log = core.dir().join("hc.log");
-        let hc = bin.join("hc");
-        std::fs::write(&hc, format!("#!/bin/sh\necho \"$@\" >> '{}'\n{body}\n", log.display())).unwrap();
-        std::fs::set_permissions(&hc, std::fs::Permissions::from_mode(0o755)).unwrap();
-        (bin, log)
     }
 
     #[test]

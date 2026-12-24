@@ -13,6 +13,10 @@ base64 = "0.22"
 tempfile = "3"
 # 對話的編號（Claude Code 只收 UUID）。
 uuid = { version = "1", features = ["v4"] }
+# 讀 herdr-core 官方的版本檔與比較版本；三個都已經在 lock 檔裡。
+semver = "1"
+ureq = "2"
+url = "2"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

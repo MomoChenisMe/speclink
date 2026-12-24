@@ -3,7 +3,9 @@ import { cn, detectPlatform, NavItem, ProjectTile, SectionHeader, useI18n } from
 
 import logo from "../../src-tauri/icons/source.svg";
 import type { AgentActions } from "../agents";
+import type { CoreUpdateHandle } from "../coreUpdate";
 import type { Branch, Project, Row } from "../herdState";
+import { CoreUpdateNotice } from "./CoreUpdateNotice";
 import { NewAgentButton } from "./NewAgentButton";
 import { ProjectMenu } from "./ProjectMenu";
 import { TerminalRow } from "./TerminalRow";
@@ -19,6 +21,7 @@ export interface ProjectColumnProps {
   page: string | null;
   /** 主區正在顯示設定頁。 */
   inSettings: boolean;
+  coreUpdate: CoreUpdateHandle;
   onSelect: (project: Project, row: Row) => void;
   onOpenProject: (project: Project) => void;
   onAdd: () => void;
@@ -46,8 +49,8 @@ function BranchLabel({ branch: { name, ahead } }: { branch: Branch }) {
 
 /** 左欄：依專案列出 agent 與終端機。 */
 export function ProjectColumn(props: ProjectColumnProps) {
-  const { projects, connected, reading, selected, page, inSettings, onSelect, onOpenProject, onAdd, onSettings, actions } =
-    props;
+  const { projects, connected, reading, selected, page, inSettings, coreUpdate } = props;
+  const { onSelect, onOpenProject, onAdd, onSettings, actions } = props;
   const { t } = useI18n();
   const isMac = detectPlatform() === "macos";
   return (
@@ -101,6 +104,7 @@ export function ProjectColumn(props: ProjectColumnProps) {
       <div className="p-2 pb-3">
         <NavItem icon={<Plus />} label={t("add.title")} onClick={onAdd} />
         <NavItem icon={<Settings />} label={t("settings.title")} active={inSettings} onClick={onSettings} />
+        <CoreUpdateNotice update={coreUpdate} />
       </div>
     </aside>
   );

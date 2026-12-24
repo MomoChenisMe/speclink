@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+/// app 支援的溝通方式是第幾代。
+pub const GENERATION: u32 = 1;
+
 /// `terminal.list` 的一筆，只取用得到的欄位。
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Terminal {
@@ -130,9 +133,8 @@ mod unix {
 
     use serde_json::{json, Value};
 
-    use super::{CallError, Hello, HelloError};
+    use super::{CallError, Hello, HelloError, GENERATION};
 
-    const GENERATION: u32 = 1;
     const NEEDED: [&str; 12] = [
         "terminal.list",
         "events.subscribe",

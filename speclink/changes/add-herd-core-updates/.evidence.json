@@ -1,0 +1,120 @@
+{
+  "version": 2,
+  "change": "add-herd-core-updates",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 判斷的失敗測試：在 apps/herd/core/src/updates.rs 的測試模組，為需求「有新版時在左欄下方提示」「用套件管理程式安裝的只給指令」「新版不相容時先更新 Speclink Herd」與設計 D2、D3 的決策表每一列、版本比較（含預先發佈版與讀不懂的版本）、略過後遇到更新的版本寫測試。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "files": [
+        "Cargo.lock",
+        "apps/herd/core/Cargo.toml",
+        "apps/herd/core/src/hc.rs",
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/core/src/link.rs",
+        "apps/herd/core/src/settings.rs",
+        "apps/herd/core/src/updates.rs",
+        "apps/herd/core/src/updates/tests.rs"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 判斷：完成 apps/herd/core/src/updates.rs 的決策函式；設計 D3 的三種安裝方式各有一個測試，固定顯示的說明。驗證：`cargo test -p speclink-herd-core` 通過 1.1 的測試",
+      "files": [
+        "apps/herd/core/src/link/fake_core.rs",
+        "apps/herd/core/src/settings/tests.rs"
+      ]
+    },
+    {
+      "task_id": "3",
+      "task_desc": "1.3 讀版本檔與排程：照設計 D1、D5 先以本機的假伺服器為需求「自動檢查新版」寫失敗測試（正常、逾時、過大、不是 JSON、少欄位、導向別的網域、滿 24 小時與未滿、時鐘往回、失敗時保留上次結果、請求沒有識別資料），再完成實作與 apps/herd/core/src/settings.rs 的欄位。驗證：`cargo test -p speclink-herd-core` 通過",
+      "files": [
+        "apps/herd/core/src/link/tests.rs"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "2.1 command：照設計的 Implementation Contract 在 apps/herd/src-tauri/src/lib.rs 接上四個 command 與 `core-update-state` 事件，連上後開始排程。驗證：`cargo test -p speclink-herd` 通過",
+      "files": [
+        "apps/herd/src-tauri/src/lib.rs",
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/settings.test.tsx",
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/herdState.ts",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/settingsCatalog.ts",
+        "apps/herd/src/views/SettingsView.tsx",
+        "apps/herd/src/__tests__/coreUpdates.test.tsx",
+        "apps/herd/src/components/CoreUpdateNotice.tsx",
+        "apps/herd/src/coreUpdate.ts",
+        "apps/herd/src/views/settings/UpdatesPage.tsx"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAGT5CE9V6FYYT66YCZ61B73",
+      "taskDesc": "1.1 判斷的失敗測試：在 apps/herd/core/src/updates.rs 的測試模組，為需求「有新版時在左欄下方提示」「用套件管理程式安裝的只給指令」「新版不相容時先更新 Speclink Herd」與設計 D2、D3 的決策表每一列、版本比較（含預先發佈版與讀不懂的版本）、略過後遇到更新的版本寫測試。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8c844206f7ae18a67b60b7e148a9319d4296ebd1",
+      "touchedFiles": [
+        "Cargo.lock",
+        "apps/herd/core/Cargo.toml",
+        "apps/herd/core/src/hc.rs",
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/core/src/link.rs",
+        "apps/herd/core/src/settings.rs",
+        "apps/herd/core/src/updates.rs",
+        "apps/herd/core/src/updates/tests.rs"
+      ],
+      "recordedAt": "2026-12-24T13:38:58Z"
+    },
+    {
+      "taskId": "tsk_01MAGT5CE9S2R47DTTMBH69VE9",
+      "taskDesc": "1.2 判斷：完成 apps/herd/core/src/updates.rs 的決策函式；設計 D3 的三種安裝方式各有一個測試，固定顯示的說明。驗證：`cargo test -p speclink-herd-core` 通過 1.1 的測試",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8c844206f7ae18a67b60b7e148a9319d4296ebd1",
+      "touchedFiles": [
+        "apps/herd/core/src/link/fake_core.rs",
+        "apps/herd/core/src/settings/tests.rs"
+      ],
+      "recordedAt": "2026-12-24T13:40:43Z"
+    },
+    {
+      "taskId": "tsk_01MAGT5CE91R6VYAFFQB92ZXSF",
+      "taskDesc": "1.3 讀版本檔與排程：照設計 D1、D5 先以本機的假伺服器為需求「自動檢查新版」寫失敗測試（正常、逾時、過大、不是 JSON、少欄位、導向別的網域、滿 24 小時與未滿、時鐘往回、失敗時保留上次結果、請求沒有識別資料），再完成實作與 apps/herd/core/src/settings.rs 的欄位。驗證：`cargo test -p speclink-herd-core` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8c844206f7ae18a67b60b7e148a9319d4296ebd1",
+      "touchedFiles": [
+        "apps/herd/core/src/link/tests.rs"
+      ],
+      "recordedAt": "2026-12-24T13:43:12Z"
+    },
+    {
+      "taskId": "tsk_01MAGT5CE9SCXH6GWGACXVNWER",
+      "taskDesc": "2.1 command：照設計的 Implementation Contract 在 apps/herd/src-tauri/src/lib.rs 接上四個 command 與 `core-update-state` 事件，連上後開始排程。驗證：`cargo test -p speclink-herd` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8c844206f7ae18a67b60b7e148a9319d4296ebd1",
+      "touchedFiles": [
+        "apps/herd/src-tauri/src/lib.rs",
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/settings.test.tsx",
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/herdState.ts",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/settingsCatalog.ts",
+        "apps/herd/src/views/SettingsView.tsx",
+        "apps/herd/src/__tests__/coreUpdates.test.tsx",
+        "apps/herd/src/components/CoreUpdateNotice.tsx",
+        "apps/herd/src/coreUpdate.ts",
+        "apps/herd/src/views/settings/UpdatesPage.tsx"
+      ],
+      "recordedAt": "2026-12-24T13:48:29Z"
+    }
+  ]
+}

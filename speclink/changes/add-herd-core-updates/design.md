@@ -33,7 +33,9 @@ app 支援的溝通方式是第 1 代（`add-herd-app-shell`）。
 
 不採用的做法：執行 `hc update` 看結果。它沒有「只檢查」的選項，執行了就會更新。
 
-HTTP 用戶端用 workspace 已經有的 `ureq`，版本比較用 `semver`。重新導向只接受同一個網域的 HTTPS。
+HTTP 用戶端用 workspace 已經有的 `ureq`，版本比較用 `semver`，比較網域用 `url`。重新導向只接受同一個網域的 HTTPS，最多轉 3 次；`ureq` 自己不跟，由 `updates.rs` 看過要轉到哪裡再跟。
+
+版本比較不看加號後面的建置資訊。官方的版本讀不懂時當成這次檢查失敗；執行中的版本讀不懂時比不出新舊，不說有新版。
 
 ### D2：比較的是執行中的版本
 
@@ -60,9 +62,11 @@ HTTP 用戶端用 workspace 已經有的 `ureq`，版本比較用 `semver`。重
 
 按下後執行 `hc update --json`，`hc` 用 `add-herd-app-shell` 找到的那一個。程序放在自己的程序群組，app 結束時不會被一起結束。不加 `--force`。
 
-更新期間連線會中斷一次，左欄既有的自動接回會處理。更新的對話框這時維持開啟、不能關閉並顯示進行中，蓋住後面「hc 沒有在執行」的說明，所以使用者按不到「啟動 hc」；從設定頁按更新也是打開同一個對話框。結束後重讀 `server.status`，以實際的版本判斷成功或失敗，不只看結束碼。
+更新期間連線會中斷一次，左欄既有的自動接回會處理。更新的對話框這時維持開啟、不能關閉並顯示進行中，蓋住後面「hc 沒有在執行」的說明，所以使用者按不到「啟動 hc」；從設定頁按更新也是打開同一個對話框。結束後重讀 `server.status`，以實際的版本判斷成功或失敗，不只看結束碼。換成新版之後，最多再等 10 秒讓左欄也接回來才算結束，否則對話框一關，使用者會短暫看到「啟動 hc」。
 
-逾時 10 分鐘。逾時只是停止等待、讓對話框可以關閉並說明，不結束那個程序，因為換檔換到一半被結束更危險。
+`hc` 的輸出寫到暫存檔，不用管線：app 先結束時管線會斷，更新會停在換到一半。
+
+逾時 10 分鐘。逾時只是停止等待、讓對話框可以關閉並說明，不結束那個程序，因為換檔換到一半被結束更危險。那個程序還在執行時不能再開始一次，它結束後畫面會換成實際的版本。
 
 ### D5：檢查結果存在設定檔
 
@@ -72,13 +76,15 @@ app 開著時每小時看一次是否已滿 24 小時，所以電腦睡眠後也
 
 ### D6：更新說明是不可信的內容
 
-`notes` 是外部來源的 Markdown，用 `@speclink/ui` 既有的 `Markdown` 元件顯示：不執行 HTML、不載入圖片，連結只接受 `https`，以預設瀏覽器打開。超過 20,000 字時截斷並附上官方頁面的連結。
+`notes` 是外部來源的 Markdown，用 `@speclink/ui` 既有的 `Markdown` 元件顯示：不執行 HTML、不載入圖片，連結只接受 `https`，以預設瀏覽器打開。超過 20,000 字時截斷並附上官方更新紀錄（herdr-core 儲存庫的 `CHANGELOG.md`）的連結。
+
+`Markdown` 元件會載入圖片，所以交給它之前先把圖片的寫法改成連結。連結的點擊由外層攔下，只有 `https` 開頭的交給預設瀏覽器，其他的不做事；連結上的右鍵選單也關掉，它的「打開連結」會讓視窗自己換頁。
 
 ## Implementation Contract
 
 **Tauri command**
 
-- `core_update_state`：`{ kind, current, latest, notes, installedBy, command, checkedAt, lastError, skipped }`，`kind` 是 `notConnected`、`notChecked`、`upToDate`、`needsNewerHerd`、`managed`、`available`、`updating` 之一
+- `core_update_state`：`{ kind, current, latest, notes, installedBy, command, checkedAt, lastError, skipped }`，`kind` 是 `notConnected`、`notChecked`、`upToDate`、`needsNewerHerd`、`managed`、`available`、`updating` 之一。`checkedAt` 是毫秒，0 是還沒有成功檢查過；`skipped` 是有沒有略過目前的最新版
 - `check_core_update`：立刻檢查一次，回傳同樣的內容
 - `skip_core_update`：略過目前的最新版
 - `update_core`：只在 `kind` 是 `available` 時執行，其他情況回傳錯誤；同時只能有一個
@@ -101,6 +107,19 @@ app 開著時每小時看一次是否已滿 24 小時，所以電腦睡眠後也
 
 - 範圍內：檢查、提示、更新 herdr-core、設定的「更新」分類
 - 範圍外：第一次安裝、Speclink Herd 自己的更新
+
+## 銳角檢查的結論
+
+- 外部的版本檔：最多讀 256 KB（解壓縮之後），讀到第 256 KB 加一個位元組就放棄；整個檢查最多 10 秒。解不開、少欄位、版本讀不懂都算檢查失敗，留著上次的結果。系統查網域名稱的時間不受 10 秒限制，但檢查在背景做，不影響畫面
+- 轉址：比對通訊協定、網域與連接埠三者，不能從 HTTPS 換成 HTTP，也不能轉到別的網站
+- 送出的資料：請求只有固定的 User-Agent，沒有查詢參數；測試比對整個請求的標頭
+- 更新說明：HTML 丟掉、圖片改成連結、只有 `https` 能打開。版本號要能解析才會顯示
+- 執行的指令：參數固定是 `update --json`，沒有任何內容來自版本檔或前端。`hc` 只從 `PATH` 的絕對路徑與固定的幾個位置找
+- 什麼時候能執行：`update_core` 自己重新判斷是不是 `available`，不相信前端；已經有一個在執行時拒絕
+- 失敗不會安靜地過去：找不到 `hc`、結束碼不是 0、結束碼是 0 但版本沒變、等太久，各有自己的說明
+- 設定檔被改壞或手動改過：最多讓提示出現或不出現。下載哪一版由 `hc update` 決定，它也不會換到另一代
+- 時鐘：上次檢查的時間在未來時當成需要檢查，不會因為往回調就永遠不查
+- 已知的限制：HTTPS 的憑證用 `ureq` 內建的清單，公司網路若以自己的憑證攔截連線，檢查會失敗，設定頁寫出連不到發佈網站；其他功能不受影響
 
 ## Risks / Trade-offs
 

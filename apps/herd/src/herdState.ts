@@ -89,18 +89,21 @@ export const herd = {
 };
 
 /** 目前的狀態；還不知道連不連得上時是 null。 */
-export function useHerdState(): HerdState | null {
-  const [state, setState] = useState<HerdState | null>(null);
+export const useHerdState = () => useBackendState<HerdState>("herd-state", "herd_state");
+
+/** 後端的一份狀態：用 `command` 取第一份，之後每次變化從 `event` 收到一整份。還沒讀到時是 null。 */
+export function useBackendState<T>(event: string, command: string): T | null {
+  const [state, setState] = useState<T | null>(null);
   useEffect(() => {
     let live = true;
     let received = false;
     // 先聽再取：反過來的話，兩者之間的變化會漏掉。
-    const listening = listen<HerdState>("herd-state", (event) => {
+    const listening = listen<T>(event, ({ payload }) => {
       received = true;
-      if (live) setState(event.payload);
+      if (live) setState(payload);
     });
     void listening
-      .then(() => invoke<HerdState>("herd_state"))
+      .then(() => invoke<T>(command))
       .then((initial) => {
         // 已經收到事件時，這一份比較舊。
         if (live && !received) setState(initial);
@@ -109,6 +112,6 @@ export function useHerdState(): HerdState | null {
       live = false;
       void listening.then((stop) => stop());
     };
-  }, []);
+  }, [event, command]);
   return state;
 }

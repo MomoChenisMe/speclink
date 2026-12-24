@@ -2,9 +2,10 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::Shutdown;
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -162,7 +163,7 @@ impl FakeCore {
         self.shared.lock().unwrap().refused_attach = Some(kind);
     }
 
-    /// 某個方法固定回答這個結果。
+    /// 某個方法從現在起固定回答這個結果。
     pub fn answer(&self, method: &'static str, result: Value) {
         self.shared.lock().unwrap().answers.push((method, result));
     }
@@ -219,6 +220,24 @@ pub fn eventually(what: &str, done: impl Fn() -> bool) {
     }
 }
 
+/// 會執行假 hc 的測試一次只跑一條。Linux 不能執行還有人開著寫入的檔案，而一條測試正在寫腳本時，
+/// 另一條開的子程序會短暫繼承那個寫入代號。
+pub fn one_at_a_time() -> MutexGuard<'static, ()> {
+    static RUNNING: Mutex<()> = Mutex::new(());
+    RUNNING.lock().unwrap_or_else(|failed| failed.into_inner())
+}
+
+/// 在暫存資料夾放一支假的 hc：把參數寫進記錄檔，再做 `body` 的事。
+pub fn fake_hc(core: &FakeCore, body: &str) -> (PathBuf, PathBuf) {
+    let bin = core.dir().join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let log = core.dir().join("hc.log");
+    let hc = bin.join("hc");
+    std::fs::write(&hc, format!("#!/bin/sh\necho \"$@\" >> '{}'\n{body}\n", log.display())).unwrap();
+    std::fs::set_permissions(&hc, std::fs::Permissions::from_mode(0o755)).unwrap();
+    (bin, log)
+}
+
 fn serve(stream: UnixStream, shared: Arc<Mutex<Shared>>) {
     shared.lock().unwrap().streams.push(stream.try_clone().unwrap());
     let mut reader = BufReader::new(stream.try_clone().unwrap());
@@ -260,7 +279,7 @@ fn answer(stream: &UnixStream, shared: &Mutex<Shared>, request: &Value) -> Value
     let method = request["method"].as_str().unwrap().to_string();
     let mut state = shared.lock().unwrap();
     state.calls.push((method.clone(), request["params"].clone()));
-    let prepared = state.answers.iter().find(|(name, _)| *name == method).map(|(_, result)| result.clone());
+    let prepared = state.answers.iter().rev().find(|(name, _)| *name == method).map(|(_, result)| result.clone());
     let refused = state.refused.iter().find(|(name, _)| *name == method).map(|(_, kind)| *kind);
     let answer = match method.as_str() {
         "hello" if state.another_generation => Err(json!({

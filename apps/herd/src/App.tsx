@@ -8,12 +8,14 @@ import type { AppSettings } from "./appSettings";
 import { AddProjectDialog } from "./components/AddProjectDialog";
 import type { Draft } from "./components/AgentCard";
 import { ConnectionNotice } from "./components/ConnectionNotice";
+import { CoreUpdateDialog } from "./components/CoreUpdateNotice";
 import { GuideConsentDialog } from "./components/GuideConsentDialog";
 import { GuideDiffDialog } from "./components/GuideDiffDialog";
 import { GuideUpdated } from "./components/GuideUpdated";
 import { InstallAgentDialog } from "./components/InstallAgentDialog";
 import { ProjectColumn } from "./components/ProjectColumn";
 import { TerminalCard } from "./components/TerminalCard";
+import { useCoreUpdate } from "./coreUpdate";
 import { useGuide, type Written } from "./guide";
 import { useHerdState, type HerdState, type Row } from "./herdState";
 import { useLauncher } from "./launcher";
@@ -56,6 +58,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const { connection, projects, found, notice, reading } = state;
   const connected = connection.state === "connected";
   const guide = useGuide(connected);
+  const coreUpdate = useCoreUpdate();
   const [selection, setSelection] = useState<Selection | null>(null);
   /** 最近看過的終端機，最後一個是最近的。 */
   const [recent, setRecent] = useState<string[]>([]);
@@ -147,7 +150,15 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
 
   const content = () => {
     if (inSettings) {
-      return <SettingsView connection={connection} guide={guide} agents={agentList} onClose={closeSettings} />;
+      return (
+        <SettingsView
+          connection={connection}
+          guide={guide}
+          agents={agentList}
+          coreUpdate={coreUpdate}
+          onClose={closeSettings}
+        />
+      );
     }
     if (!connected) return <ConnectionNotice connection={connection} />;
     if (projects.length === 0) {
@@ -207,6 +218,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         selected={inSettings ? null : (row?.address ?? null)}
         page={inSettings ? null : page}
         inSettings={inSettings}
+        coreUpdate={coreUpdate}
         onSelect={(project, next) => select(project.path, next)}
         onOpenProject={({ path }) => go({ project: path, row: null, ended: false })}
         onAdd={() => setAdding(true)}
@@ -267,7 +279,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         />
       )}
       {adding && <AddProjectDialog found={found} reading={reading} onClose={() => setAdding(false)} />}
-      {guide.status && guide.asking.length > 0 && !asked && !adding && (
+      {guide.status && guide.asking.length > 0 && !asked && !adding && !coreUpdate.open && (
         <GuideConsentDialog
           agents={guide.asking}
           content={guide.status.content}
@@ -277,6 +289,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
           }}
         />
       )}
+      {coreUpdate.open && <CoreUpdateDialog update={coreUpdate} />}
       {comparing && <GuideDiffDialog agent={comparing} onClose={() => setComparing(null)} />}
       <Toaster />
     </div>

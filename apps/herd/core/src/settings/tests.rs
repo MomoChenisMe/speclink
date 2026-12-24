@@ -14,6 +14,11 @@ fn saved(folder: &Path) -> Value {
     serde_json::from_slice(&fs::read(folder.join("settings.json")).unwrap()).unwrap()
 }
 
+/// 還沒檢查過 herdr-core 的新版時，檔案裡的樣子。
+fn never_checked() -> Value {
+    json!({ "checkedAt": 0, "version": null, "generation": null, "notes": null, "skipped": null })
+}
+
 /// 記下使用者打開了這種 agent。
 fn turn_on(settings: &SettingsFile, agent: &str) -> Result<(), String> {
     settings.change(|settings| settings.guide.entry(agent.to_string()).or_default().enabled = true)
@@ -45,6 +50,7 @@ fn choices_are_saved_in_the_agreed_format_and_survive_a_restart() {
         "guide": { "claude": { "enabled": true } },
         "guideFiles": { path: file },
         "agents": { "default": "claude", "hidden": [], "custom": [] },
+        "coreUpdate": never_checked(),
     });
     assert_eq!(saved(&inside), expected);
     let reopened = SettingsFile::open(&inside);
@@ -73,7 +79,9 @@ fn fields_from_a_newer_version_survive_a_save() {
         "guide": { "claude": { "enabled": true, "later": [1, 2] } },
         "guideFiles": {},
         "agents": { "default": "claude", "hidden": [], "custom": [], "later": true },
+        "coreUpdate": never_checked(),
     });
+    file["coreUpdate"]["later"] = json!(true);
     fs::write(folder.path().join("settings.json"), file.to_string()).unwrap();
     let settings = SettingsFile::open(folder.path());
     settings.change(|settings| settings.guide.get_mut("claude").unwrap().enabled = false).unwrap();

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NavItem, useI18n } from "@speclink/ui";
+import { NavItem, StatusDot, useI18n } from "@speclink/ui";
 
 import { SETTINGS_CATEGORIES, type SettingsPageProps } from "../settingsCatalog";
 
@@ -25,6 +25,13 @@ export function SettingsView({ onClose, ...page }: SettingsPageProps & { onClose
             key={category.label}
             icon={<category.icon />}
             label={t(category.label)}
+            badge={
+              category.hasNews?.(page) && (
+                <span role="img" aria-label={t("settings.hasNews")} title={t("settings.hasNews")} className="ml-auto flex">
+                  <StatusDot tone="warning" />
+                </span>
+              )
+            }
             active={category === current}
             onClick={() => setCurrent(category)}
           />
