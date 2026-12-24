@@ -6,7 +6,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 
@@ -442,7 +442,11 @@ CONCLUSION_EOF
 
 Pick the exit that matches the conclusion:
 
-- **The conclusion warrants its own change** → hand off through propose: "Ready to formalize this? `/speclink-propose --from-discussion <slug>`" — propose seeds the proposal from the recorded Decision and rounds and builds every artifact in one pass; it is the single next step once the conclusion is written.
+- **The conclusion warrants its own change** → hand off through `/speclink-propose --from-discussion <slug>`: propose seeds the proposal from the recorded Decision and rounds and builds every artifact in one pass; it is the single next step once the conclusion is written. Everything is settled when the conclusion is written and the last round's Open is `none` or has no line. A question that stands only under the conclusion's **Deferred** does not count as open. Then ask with the **AskUserQuestion tool** (not available → ask the same question with the same options as plain text and wait):
+  - **Open the proposals** — run `/speclink-propose --from-discussion <slug>` now, in this conversation. The description names the changes it writes in one run: every cut without a `**Waits for**` line. A cut that waits is named as well, with what it waits for.
+  - **Stop here** — the record stays as it is; the user runs the command when ready.
+
+  The user picks **Open the proposals** → load that skill and follow it to its end. It writes documents; no implementation starts after it. A question is still open → do not offer **Open the proposals**: list the open questions, and name the command for later.
 - **The conclusion belongs in a change already in flight** (its **Capture to** points at an existing change) → run link first, then hand off to ingest:
 
   ```bash
@@ -494,10 +498,11 @@ Check these before you end each turn:
 - [ ] Facts were verified with Grep/Read, not asked or guessed ("How to discuss").
 - [ ] A recommendation was given — the user can disagree ("Be direct").
 - [ ] The conclusion follows the Step 8 shape, and an abandoned discussion was discarded instead of left `open` (Step 9).
+- [ ] **Open the proposals** was offered only when everything was settled, and propose ran only on the user's choice (Step 9).
 
 ## Next steps
 
-Suggestions only. This skill NEVER invokes any of them — report where things stand and stop; the user decides what runs next.
+Suggestions only. This skill NEVER invokes any of them — report where things stand and stop; the user decides what runs next. The one exception is **Open the proposals** (Step 9): the user's choice runs propose in this conversation, and nothing after it.
 
 - The conclusion warrants its own change → `/speclink-propose --from-discussion <slug>` — one pass from the recorded conclusion to a full artifact set
 - It belongs in a change that already exists → `speclink discuss link <slug> <change>`, then `/speclink-ingest <change>` to fold it in and seal

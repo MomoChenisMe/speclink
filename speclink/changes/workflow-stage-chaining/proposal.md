@@ -49,15 +49,16 @@
     - crates/engine/speclink-core/assets/skills/commit.md
     - crates/engine/speclink-core/assets/skills/discuss.md
     - crates/engine/speclink-core/assets/skills/propose.md
+    - crates/engine/speclink-core/assets/skills/propose-cuts.md
     - crates/engine/speclink-core/src/workspace/skills.rs
     - crates/engine/speclink-core/src/workspace/init.rs
     - crates/engine/speclink-core/tests/it/skill_authoring.rs
     - crates/engine/speclink-core/tests/it/skill_verbization.rs
-    - crates/engine/speclink-core/tests/it/render_golden.rs
     - crates/engine/speclink-core/tests/golden/assets.lock
     - docs/workflow.md
     - docs/workflow.zh-TW.md
-  - New: （無）
+  - New:
+    - crates/engine/speclink-core/assets/skills/propose-commit.md
   - Removed: （無）
 - crates/engine/speclink-core/tests/golden 底下的技能快照與本 repo 各工具的技能檔會一併重新產生。
 - 前置變更：propose-write-all-cuts 讓 propose 一次寫完結論規劃的各刀，本變更的「開提案」選項直接用它；原本規劃在這裡的「一次開完各刀」已移到該變更（討論 propose-all-ready-cuts）。

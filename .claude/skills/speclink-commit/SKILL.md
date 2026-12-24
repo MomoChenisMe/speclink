@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 
@@ -160,6 +160,8 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    If the user selects "Archive first, then commit together":
    - Proceed to step 7a (Archive sub-flow) before continuing to step 8
 
+   **A confirmation handed over by `/speclink-quality`.** Its closing options show the full plan and message before the question, so the user's choice of **Stamp, archive and commit** or **Stamp and commit** is the confirmation of this step. Do not ask again. **Stamp, archive and commit** counts as "Archive first, then commit together": go to step 7a. **Stamp and commit** goes to step 8. Before anything is staged, compare the uncommitted files and the message's subject with what was shown there: a file more, a file less or another subject → display the updated plan and message (step 6) and ask for confirmation. The user started this skill directly → nothing was handed over, and the question above is asked.
+
 7a. **Archive sub-flow** (only when the user selected "Archive first, then commit together")
 
     This sub-flow runs its steps in sequence before returning to the main commit flow.
@@ -254,7 +256,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
     Archived: yes
     ```
 
-    5. Use the **AskUserQuestion tool** again to confirm the updated plan and message (the archive option is no longer offered). Only continue to step 8 after this re-confirmation.
+    5. Use the **AskUserQuestion tool** again to confirm the updated plan and message (the archive option is no longer offered). Only continue to step 8 after this re-confirmation. A confirmation handed over by `/speclink-quality` (step 7) stands in for this question when the files and the subject are the ones shown there; when they are not, ask.
 
     6. Close the sub-flow with the reminders below. Print them once, wherever the flow ends: after the step 10 result, or right where the user stops at the re-confirmation above — the archive has already run either way, and after a stop its file moves are still uncommitted, so also remind the user to commit them with a plain git commit:
 
@@ -345,7 +347,7 @@ No dirty files found for this change (no modified artifacts, no tracked source f
 Check these before you commit:
 
 - [ ] Every file was staged individually with `git add <file>` — no `git add .` or `git add -A` (step 8).
-- [ ] The user confirmed the exact file list; nothing unconfirmed was committed, and nothing was staged silently (step 7).
+- [ ] The user confirmed the exact file list; nothing unconfirmed was committed, and nothing was staged silently (step 7). A confirmation handed over by `/speclink-quality` counted only for the files and the subject shown there.
 - [ ] **NEVER ask for confirmation before the commit plan and the full commit message have been output as visible message text** — the confirmation question must not reference content that was never displayed in the conversation (e.g., "the plan above" when no plan was shown). This applies equally to the plain-text fallback: display first, then ask.
 - [ ] A missing evidence record produced a warning, not a block — artifact-only commits are valid (step 6).
 - [ ] The "Unrelated Changes" section stayed informational; those files were excluded by default (step 6).

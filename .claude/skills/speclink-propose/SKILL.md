@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 
@@ -251,6 +251,7 @@ Fix what does not match yourself, with a write-back, and run `speclink validate`
 2. **Waiting cuts**: the number, the change name and what it waits for, for each cut that has the line and is not spun out. Once the condition is met, the user continues with `/speclink-propose --from-discussion <slug>` and names that cut. The line names nothing → the cut waits all the same: say that the conclusion does not say what it waits for.
 3. **Cuts not written**: each other cut that is not spun out or not finished, and why — the user did not name it, its creation or its validation failed, a fact is missing, or it depends on such a cut.
 4. The landscape check: judge the prerequisites once for each change of this run, then present the order once. Name each prerequisite that is not recorded because its cut is not spun out.
+5. The question whether to commit the documents (step 12), once for all changes of this run.
 
 Leave a list out when it is empty.
 
@@ -535,6 +536,17 @@ Leave a list out when it is empty.
     The propose workflow ENDS here. Do not invoke `/speclink-apply`, and do not call **AskUserQuestion** to ask whether to apply. This behavior is identical across Auto Mode, interactive mode, and any other agent mode.
 
     After the summary, run the **Pending-change landscape check** below before presenting Next steps.
+
+    **Then ask once whether to commit the documents**, after the landscape check and before the Next steps. One question covers every change of this run. The workspace has no git, or nothing of this run is uncommitted → skip it.
+
+    1. Sort the uncommitted files (`git status --porcelain --untracked-files=all`). To commit: the documents of the changes this run finished, and the record of the source discussion. Not included, and shown as such: the documents of a change that is not finished, every other discussion record and every other file.
+    2. Output both lists and the full commit message as visible text before you ask.
+       - **Subject**: check the project's instruction files (for example, `CLAUDE.md` or `AGENTS.md`). They state a commit convention → write the subject in its format and its language, from the summary: the first sentence of the proposal's Why section (Problem or Summary when Why is absent). They state none, or nothing that says how a subject looks (for example, only "write clear messages") → `speclink(<change-name>): <summary>`. Do not infer a convention from past commits: they can mix formats. Several changes → the summary says in one sentence what they do together, and the subject without a convention is `speclink(<discussion-slug>): <summary>`.
+       - **Body**: the body that the convention asks for, if any, then one `Change: <change-name>` line for each change.
+    3. Ask with the **AskUserQuestion tool** (not available → as plain text, and wait): **Commit the documents**, or **Leave them uncommitted**.
+    4. The user picks the commit → `git add` each listed file on its own, then commit those files alone with `git commit -m "<message>" -- <the listed files>`, and show the commit. Do not push, and do not run `speclink change landed`: no code landed. The commit fails → report git's message word for word; the documents stay in the workspace.
+
+    After either answer, present the Next steps. Do not ask whether to start the implementation.
 
 ---
 

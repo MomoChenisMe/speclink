@@ -46,6 +46,7 @@ const EMPHASIS_CAPS: &[(&str, usize)] = &[
     ("ingest.md", 10),
     ("lookup.md", 1),
     ("manual.md", 5),
+    ("propose-commit.md", 0),
     ("propose-cuts.md", 0),
     ("propose.md", 6),
     ("quality.md", 3),
@@ -1802,6 +1803,120 @@ fn the_verification_gate_finishes_a_fix_that_changes_the_artifacts() {
                     "end this station as **scope changed / failed**: keep the ticket, do not stamp, and recommend a separate discovery or a spun-off change",
                 ],
             );
+        }
+    }
+}
+
+// --- one answer that goes on: discuss opens the proposals, propose commits its documents ---
+
+/// discuss-skill「結論後交棒單推 propose 入口」: with everything settled the hand-off is a
+/// question with two options, and the first runs propose in the same conversation; an open
+/// question takes the option away and is named. The other exits and the staged cuts stay.
+#[test]
+fn discuss_offers_to_open_the_proposals_when_everything_is_settled() {
+    for (rel, content) in claude_and_codex_on_both_sides("discuss") {
+        let command = format!("`{} --from-discussion <slug>`", propose_reference(&rel));
+        let exit = section_between(&rel, &content, "- **The conclusion warrants its own change**", "- **The conclusion belongs in a change already in flight**");
+        let offer = [
+            &command,
+            "it is the single next step once the conclusion is written",
+            "Everything is settled when the conclusion is written and the last round's Open is `none` or has no line",
+            "A question that stands only under the conclusion's **Deferred** does not count as open",
+            "ask with the **AskUserQuestion tool**",
+            "as plain text and wait",
+            "- **Open the proposals** — run",
+            "now, in this conversation",
+            "names the changes it writes in one run: every cut without a `**Waits for**` line",
+            "with what it waits for",
+            "- **Stop here** —",
+            "no implementation starts after it",
+            "A question is still open → do not offer **Open the proposals**: list the open questions",
+        ];
+        assert_eq!(out_of_order(exit, &offer), None, "{rel}: when it is offered, the two options, and when it is not\n{exit}");
+        assert_lacks(&rel, exit, &["promote"]);
+        // "Don't do this" and the other exits offer nothing.
+        let others = section_between(&rel, &content, "- **The conclusion belongs in a change already in flight**", "### Mid-discussion spin-out");
+        assert_lacks(&rel, others, &["Open the proposals"]);
+        assert_has(&rel, others, &["- **The conclusion is \"don't do this\"** (a valid outcome) → conclude anyway (Step 8), then close the record out"]);
+
+        // What this option leaves as it was.
+        assert_has(
+            &rel,
+            &content,
+            &[
+                "**Discuss mode is for thinking, not implementing.** You may read files, search code, and investigate the codebase, but you NEVER write application code or implement features.",
+                "In a multi-requirement discussion, one item can be filed the moment it is settled, while the record is still open; don't hold it hostage to the rest:",
+                "Never require a conclusion before a mid-discussion promote, and never conclude the whole discussion early just to free one item.",
+                "**Staged cuts — `--hold`.** When the conclusion plans several cuts, or a cut that has to wait (Step 8), run `conclude` with `--hold` **once**",
+            ],
+        );
+        let guardrails = section_between(&rel, &content, "## Guardrails", "## Next steps");
+        assert_has(&rel, guardrails, &["**Open the proposals** was offered only when everything was settled"]);
+        let next = &content[content.find("## Next steps").unwrap()..];
+        assert_has(&rel, next, &["The one exception is **Open the proposals** (Step 9)", &format!("The conclusion warrants its own change → {command}")]);
+    }
+}
+
+/// propose-skill「提案寫完後問一次要不要提交文件」: one question for every change of the run,
+/// after the landscape check; the lists and the message are on screen first; an unfinished
+/// change and any other file stay out; no push, no landing report, no question about
+/// starting. Specs that are not in the checkout leave nothing to commit and no question.
+#[test]
+fn propose_asks_once_whether_to_commit_the_documents() {
+    for tool in [Tool::Claude, Tool::Codex] {
+        let rel = format!("{} speclink-propose", tool.name());
+        let content = render_skill("propose", tool, SpecLocation::InCheckout);
+        let end = section_between(&rel, &content, "12. **End the workflow**", "## Rationalization Table");
+        let steps = [
+            "run the **Pending-change landscape check** below",
+            "**Then ask once whether to commit the documents**, after the landscape check and before the Next steps",
+            "One question covers every change of this run",
+            "The workspace has no git, or nothing of this run is uncommitted → skip it",
+            "To commit: the documents of the changes this run finished, and the record of the source discussion",
+            "Not included, and shown as such: the documents of a change that is not finished, every other discussion record and every other file",
+            "Output both lists and the full commit message as visible text before you ask",
+            "They state a commit convention → write the subject in its format and its language",
+            "→ `speclink(<change-name>): <summary>`",
+            "Several changes →",
+            "`speclink(<discussion-slug>): <summary>`",
+            "one `Change: <change-name>` line for each change",
+            "**Commit the documents**",
+            "**Leave them uncommitted**",
+            "`git add` each listed file on its own",
+            "commit those files alone",
+            "Do not push, and do not run `speclink change landed`",
+            "The commit fails → report git's message word for word; the documents stay in the workspace",
+            "After either answer, present the Next steps. Do not ask whether to start the implementation.",
+        ];
+        assert_eq!(out_of_order(end, &steps), None, "{rel}: sort, show, ask once, commit\n{end}");
+        assert_eq!(content.matches("ask once whether to commit the documents").count(), 1, "{rel}: the question stands once");
+        assert_has(&rel, cuts_step(&rel, &content), &["5. The question whether to commit the documents (step 12), once for all changes of this run."]);
+        // The rule that the workflow never starts the implementation stays.
+        assert_has(&rel, end, &["do not call **AskUserQuestion** to ask whether to apply"]);
+
+        let remote = render_skill("propose", tool, SpecLocation::Elsewhere);
+        assert_lacks(&rel, &remote, &["whether to commit the documents", "**Commit the documents**", "git commit", "git status"]);
+        assert_has(&rel, &remote, &["The documents are on the Server, not in this checkout: there is nothing to commit, so do not offer it."]);
+    }
+}
+
+/// skill-routing「出口交棒由技能結尾承載」: every flow skill ends with suggestions only. The
+/// user's choice goes on in exactly two of them — the closing options of quality and "Open
+/// the proposals" of discuss.
+#[test]
+fn only_quality_and_discuss_go_on_from_an_option() {
+    let suggestions_only = "Suggestions only. This skill NEVER invokes any of them";
+    let going_on = ["Open the proposals", "Stamp, archive and commit", "Stamp and commit", "The one exception is"];
+    let flow = ["propose", "apply", "apply-with-worktree", "worktree-merge", "drift", "ingest", "review", "verify", "quality", "baseline", "discuss", "improve"];
+    for name in flow {
+        for (rel, content) in claude_and_codex_on_both_sides(name) {
+            let next = &content[content.rfind("## Next steps").unwrap_or_else(|| panic!("{rel}: no Next steps"))..];
+            assert_has(&rel, next, &[suggestions_only]);
+            match name {
+                "quality" => assert_has(&rel, next, &["The one exception is an option of step 4 that commits: the user's choice runs the steps that option names, and nothing after them."]),
+                "discuss" => assert_has(&rel, next, &["The one exception is **Open the proposals** (Step 9): the user's choice runs propose in this conversation, and nothing after it."]),
+                _ => assert_lacks(&rel, &content, &going_on),
+            }
         }
     }
 }

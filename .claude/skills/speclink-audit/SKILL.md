@@ -6,7 +6,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 

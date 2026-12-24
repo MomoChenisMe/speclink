@@ -104,7 +104,7 @@ Talk through a decision round by round, and keep a conclusion with its sources.
 - **Skill**: `/speclink-discuss <topic or document path>`. At the start, it searches old discussions so that it does not bring back a rejected idea.
 - **CLI**: `speclink discuss new`, `context`, `add-round`, `conclude`, `search`.
 - **Done**: The conclusion states the decision, the reasons, the rejected options, the deferred items, and the next step.
-- **Next**: See [Discussion outcomes](#discussion-outcomes).
+- **Next**: When everything is settled, the skill asks you whether to open the proposals now. See "Open the proposals" below. For the other ways, see [Discussion outcomes](#discussion-outcomes).
 - **If something goes wrong**: If a discussion has content, write a conclusion and archive it. Use `speclink discuss discard` only when the discussion has no content yet.
 
 **How the skill states assumptions and questions**: Each assumption has three parts: the approach, the evidence, and the result if the guess is wrong. With the `plain` wording (the default), the evidence tells how the product works today, without file paths or function names. With `technical`, the evidence gives the file path. With either wording, the skill writes the exact location into the discussion record. With `plain`, it says the location in the conversation only when you ask where. When a topic adds a new part to the program, the skill still checks where the part goes and whether it only passes calls through, and it writes the answers into the record. With `plain`, the conversation gives only the result: whether a new part appears, what it does, and what goes wrong without it. To change the wording, see [How the skills talk to you](configuration.md#conversation).
@@ -119,6 +119,13 @@ Talk through a decision round by round, and keep a conclusion with its sources.
 | The cut changes a file or a requirement that an earlier cut also changes | No. The proposal is written now |
 
 When the condition is met, run `/speclink-propose --from-discussion <slug>` and name the cut. Do not conclude the discussion again to remove the line.
+
+**Open the proposals**: When the conclusion is written and the last round has no open question, the skill gives you two options. An item that the conclusion defers is not an open question.
+
+- **Open the proposals**: The skill runs `propose` in the same conversation, and writes all planned proposals of the discussion in one run. The option lists the changes that it will write, and what each waiting cut waits for. The skill stops after the proposals. It does not start the work.
+- **Stop here**: The discussion stays as it is. You run `propose` later.
+
+When a question is still open, the skill does not offer "Open the proposals". It only lists the open questions. It also does not offer it when the decision is "no", or when the conclusion goes into an existing change.
 
 On the board in the desktop app, click a discussion to open its detail page. The document tree on the left lists the Conclusion, Rounds, Context, and Promoted changes documents. An old discussion without sections shows one Record document.
 
@@ -147,7 +154,7 @@ Create a change that is ready for the work.
 - **Skill**: `/speclink-propose <change-name>`. After it writes the documents, it runs `analyze` and fixes the problems (two rounds at most). Then it runs `validate`. At the end, it uses `speclink change depends` to record the changes that must come first.
 - **CLI**: `speclink new change`, `instructions`, `new artifact`, `analyze`, `validate`, `change depends`.
 - **Done**: `speclink status --change <name>` shows that the documents for the work are complete, and `validate` passes.
-- **Next**: You decide when to `apply`.
+- **Next**: The skill asks you one time whether to commit the documents of this run. Then you decide when to `apply`.
 - **If something goes wrong**: If the requirement is not clear, go back to `discuss`.
 
 **All cuts of a conclusion in one run**: When the conclusion of a discussion has several cuts, `/speclink-propose --from-discussion <slug>` writes them in one run.
@@ -169,6 +176,13 @@ Create a change that is ready for the work.
 - Work for you to do by hand: what each task with `[M]` asks you to do.
 
 The skill takes these items from the documents that it wrote. When an item is empty, the summary says so and does not leave it out. Both `plain` and `technical` give the four items; only the wording changes.
+
+**One question about the commit**: After all proposals are written, the skill asks you one time whether to commit the documents of this run. The number of changes does not matter.
+
+- Before the question, the skill shows the file list and the full commit message. The list has only the documents of the changes that this run finished, and the record of the source discussion. A change that is not finished and all other uncommitted files are shown as not included.
+- The subject follows the commit convention of the project. Without a convention, one change uses `speclink(<change-name>): <summary>`. Several changes use the name of the discussion instead.
+- When you agree, the skill makes one commit. It does not push, and it does not report a landing. When you do not want the commit, the documents stay in the workspace.
+- When the specs are on the Server, or the workspace has no Git, the skill does not ask, because there are no documents to commit.
 
 **How to write specs**: When propose and ingest write specs, the instructions from `speclink instructions specs` give four writing rules:
 
@@ -268,8 +282,25 @@ When you want both quality stations for one change, use this skill to run them t
   - **Fix all**: The skill makes all fixes. It also updates the documents and does the new tasks, so you do not run `ingest` or `apply` yourself. Then it checks again and stops.
   - **Fix until clean**: The skill repeats the fixes and the checks without a question, and gives a summary after each round. It includes new tasks and changed requirements. You see this option only when there is a must-fix problem. Problems that you decided not to fix do not count, and the skill does not fix them. When no must-fix problem remains, the skill stops for your decision.
   - **Validate what is fixed**: You see this option only when a fix stops in the middle: for example, you must choose a way, you must do a step yourself, or a document update is refused. The skill checks the fixes that are done. The open problem stays in the ticket.
-- **Next**: `archive` (in the worktree flow, `worktree-merge` first).
+- **Closing**: When neither station has a must-fix problem, one answer can do the stamps, the archive, and the commit. See "The closing in one answer" below.
+- **Next**: After the stamps only, `archive` (in the worktree flow, `worktree-merge` first).
 - **If something goes wrong**: The skill also stops after a clean round. It does not stamp or archive by itself. "Fix until clean" stops early in these cases: you must choose between two ways to fix a problem, a fix needs a `[M]` manual task, a document update or a schema switch is refused, the check of the change documents continues to fail, the build or a test continues to fail, a station finds a severe problem that the fixes did not cause, the must-fix count of a station does not go down, or a CRITICAL problem cannot be fixed. If you say that you do not want a fix that is not finished, or that you will not do its manual task, the skill puts back its edits, marks all tasks that it added as withdrawn, and checks them off. The other fixes can then continue to the check and the stamps. If you do not say so, a `[M]` task stays unchecked. Do not commit during the checks. A commit moves the changes out of the checked scope.
+
+**The closing in one answer**: When neither station has a must-fix problem, the skill offers these closing options.
+
+| Where | `[M]` tasks that are not checked | The checks before the archive have a question for you | Closing options |
+| --- | --- | --- | --- |
+| Main checkout | None | No | "Stamp, archive and commit", or stamps only |
+| Main checkout | None | Yes | Stamps only |
+| Main checkout | Some | Yes or no | Stamps only |
+| Worktree | None | Not checked | "Stamp and commit", or stamps only. The archive comes after the merge |
+| Worktree | Some | Not checked | Stamps only |
+
+- **The checks come before the question**: There are three checks before the archive: tasks that are not done, spec changes that cannot go into the canonical specs, and other changes that must go into the archive first. When only the stamps are offered, the skill gives the reason in one sentence.
+- **You see the list before you answer**: For an option with a commit, the skill first shows the full file list and the commit message. The list includes the files that the stamps and the archive will change. After your answer, the skill does not ask again.
+- **A difference brings the question back**: When the files or the subject after the archive are not the same as in the list, the skill shows the new content and waits for your answer before it commits.
+- **A failure stops the closing**: When a stamp, the archive, or the commit fails, the skill reports the reason and stops. It does not do the later steps, and it does not undo the steps that are done.
+- **No automatic push**: At the end, the skill tells you that the commit is not pushed. If you want to wait for CI before the stamps, do not choose an option with a commit. Commit and push first, and stamp after CI passes.
 
 ### <a id="review"></a>review: code review
 
@@ -382,8 +413,9 @@ Commit only the files that belong to one change.
 
 - **When to use**: You want a commit that holds only one change. **Skip**: You have your own commit method. A change does not have to go through this stage.
 - **Input → output**: The change name, the Git status, and the task evidence → a file list that you approve, and one commit.
-- **Skill**: `/speclink-commit <change-name>`. It also supports "archive first, then commit both".
+- **Skill**: `/speclink-commit <change-name>`. It also supports "archive first, then commit both". The skill only commits. It does not push.
 - **Commit message**: The subject follows the commit convention that the instruction files of the project state (for example, `CLAUDE.md` or `AGENTS.md`). If they state none, the subject is `speclink(<change-name>): <summary>`. The skill does not infer a convention from past commits. The body always has `Change: <change-name>` and `Tasks: <completed>/<total> complete`. It also has `Archived: yes` when the archive ran first. Thus you can find the commit later by the change name. If you change the message when you confirm, the skill commits your message.
+- **No second question after the quality stations**: When you choose a closing option with a commit in [`quality`](#quality), you already saw the full list and the message there, so the commit does not ask again. It asks only when the files or the subject are different. When you run this skill yourself, it asks as usual.
 - **CLI**: The skill uses `speclink list --json`, `speclink evidence show <name> --json`, `speclink artifact cat`, `speclink plan`, and Git to find the files. It does not use `git add .`.
 - **A commit in a remote project holds only code**: The spec changes are not in the checkout. The Server keeps the documents and the evidence of the change, and each edit is on the Server at once. Thus the commit holds only code files. A commit in a local project holds the code and also the documents under `speclink/changes/<name>/`.
 - **The landing report after a commit**: After the commit succeeds, the skill runs `speclink change landed <name> --commit <commit>`. It records the commit that the code of the change landed on. In the worktree flow, a commit on the branch is not the landing yet. `/speclink-worktree-merge` reports it after the merge, and it also records the branch with `--branch`. The verb only records. It checks nothing: it does not check that the commit is on the main branch, and it does not block a later step.
@@ -464,7 +496,7 @@ Put all open changes in an execution order.
 
 | Outcome | When | How | Result | Next step |
 | --- | --- | --- | --- | --- |
-| New change, all documents at once | The conclusion is clear, and you want all documents now | `/speclink-propose --from-discussion <slug>` | Creates and links the change, and writes all documents for the work. When the conclusion has several cuts, each cut gets its own change, [all in one run](#propose) | After the checks pass, you decide when to `apply` |
+| New change, all documents at once | The conclusion is clear, and you want all documents now | `/speclink-propose --from-discussion <slug>` | Creates and links the change, and writes all documents for the work. When the conclusion has several cuts, each cut gets its own change, [all in one run](#propose) | After the checks pass, you decide when to `apply`. When everything is settled, `discuss` [offers this as an option](#discuss) |
 | New change, placeholder first | You want the change now and the full proposal later | `speclink discuss promote <slug> [--name <change-name>]` | Creates the change, fills the Why of the proposal from the conclusion (or from the topic when no conclusion exists), and marks the discussion as promoted. **Not ready for the work yet** | Run `propose` on this change to complete the documents |
 | Merge into an existing change | The conclusion corrects an active change | `speclink discuss link <slug> <change>` → `/speclink-ingest <change>` → `speclink discuss seal <slug> <change>` | `link` adds only the source link. `ingest` writes the content into the documents. `seal` marks the discussion as promoted | Go back to `apply` |
 | Do not do it | The discussion has content, but the decision is "no" | `speclink discuss archive <slug>` | Keeps the conclusion and the reasons, and creates no empty change | None |

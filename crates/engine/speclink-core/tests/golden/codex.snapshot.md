@@ -6,7 +6,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 
@@ -384,7 +384,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 
@@ -769,7 +769,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 
@@ -1020,7 +1020,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 
@@ -1154,7 +1154,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 
@@ -1309,6 +1309,8 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
    If the user selects "Archive first, then commit together":
    - Proceed to step 7a (Archive sub-flow) before continuing to step 8
 
+   **A confirmation handed over by `$speclink-quality`.** Its closing options show the full plan and message before the question, so the user's choice of **Stamp, archive and commit** or **Stamp and commit** is the confirmation of this step. Do not ask again. **Stamp, archive and commit** counts as "Archive first, then commit together": go to step 7a. **Stamp and commit** goes to step 8. Before anything is staged, compare the uncommitted files and the message's subject with what was shown there: a file more, a file less or another subject → display the updated plan and message (step 6) and ask for confirmation. The user started this skill directly → nothing was handed over, and the question above is asked.
+
 7a. **Archive sub-flow** (only when the user selected "Archive first, then commit together")
 
     This sub-flow runs its steps in sequence before returning to the main commit flow.
@@ -1403,7 +1405,7 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
     Archived: yes
     ```
 
-    5. Use the **AskUserQuestion tool** again to confirm the updated plan and message (the archive option is no longer offered). Only continue to step 8 after this re-confirmation.
+    5. Use the **AskUserQuestion tool** again to confirm the updated plan and message (the archive option is no longer offered). Only continue to step 8 after this re-confirmation. A confirmation handed over by `$speclink-quality` (step 7) stands in for this question when the files and the subject are the ones shown there; when they are not, ask.
 
     6. Close the sub-flow with the reminders below. Print them once, wherever the flow ends: after the step 10 result, or right where the user stops at the re-confirmation above — the archive has already run either way, and after a stop its file moves are still uncommitted, so also remind the user to commit them with a plain git commit:
 
@@ -1494,7 +1496,7 @@ No dirty files found for this change (no modified artifacts, no tracked source f
 Check these before you commit:
 
 - [ ] Every file was staged individually with `git add <file>` — no `git add .` or `git add -A` (step 8).
-- [ ] The user confirmed the exact file list; nothing unconfirmed was committed, and nothing was staged silently (step 7).
+- [ ] The user confirmed the exact file list; nothing unconfirmed was committed, and nothing was staged silently (step 7). A confirmation handed over by `$speclink-quality` counted only for the files and the subject shown there.
 - [ ] **NEVER ask for confirmation before the commit plan and the full commit message have been output as visible message text** — the confirmation question must not reference content that was never displayed in the conversation (e.g., "the plan above" when no plan was shown). This applies equally to the plain-text fallback: display first, then ask.
 - [ ] A missing evidence record produced a warning, not a block — artifact-only commits are valid (step 6).
 - [ ] The "Unrelated Changes" section stayed informational; those files were excluded by default (step 6).
@@ -1507,7 +1509,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 
@@ -1755,7 +1757,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 
@@ -2191,7 +2193,11 @@ CONCLUSION_EOF
 
 Pick the exit that matches the conclusion:
 
-- **The conclusion warrants its own change** → hand off through propose: "Ready to formalize this? `$speclink-propose --from-discussion <slug>`" — propose seeds the proposal from the recorded Decision and rounds and builds every artifact in one pass; it is the single next step once the conclusion is written.
+- **The conclusion warrants its own change** → hand off through `$speclink-propose --from-discussion <slug>`: propose seeds the proposal from the recorded Decision and rounds and builds every artifact in one pass; it is the single next step once the conclusion is written. Everything is settled when the conclusion is written and the last round's Open is `none` or has no line. A question that stands only under the conclusion's **Deferred** does not count as open. Then ask with the **AskUserQuestion tool** (not available → ask the same question with the same options as plain text and wait):
+  - **Open the proposals** — run `$speclink-propose --from-discussion <slug>` now, in this conversation. The description names the changes it writes in one run: every cut without a `**Waits for**` line. A cut that waits is named as well, with what it waits for.
+  - **Stop here** — the record stays as it is; the user runs the command when ready.
+
+  The user picks **Open the proposals** → load that skill and follow it to its end. It writes documents; no implementation starts after it. A question is still open → do not offer **Open the proposals**: list the open questions, and name the command for later.
 - **The conclusion belongs in a change already in flight** (its **Capture to** points at an existing change) → run link first, then hand off to ingest:
 
   ```bash
@@ -2243,10 +2249,11 @@ Check these before you end each turn:
 - [ ] Facts were verified with Grep/Read, not asked or guessed ("How to discuss").
 - [ ] A recommendation was given — the user can disagree ("Be direct").
 - [ ] The conclusion follows the Step 8 shape, and an abandoned discussion was discarded instead of left `open` (Step 9).
+- [ ] **Open the proposals** was offered only when everything was settled, and propose ran only on the user's choice (Step 9).
 
 ## Next steps
 
-Suggestions only. This skill NEVER invokes any of them — report where things stand and stop; the user decides what runs next.
+Suggestions only. This skill NEVER invokes any of them — report where things stand and stop; the user decides what runs next. The one exception is **Open the proposals** (Step 9): the user's choice runs propose in this conversation, and nothing after it.
 
 - The conclusion warrants its own change → `$speclink-propose --from-discussion <slug>` — one pass from the recorded conclusion to a full artifact set
 - It belongs in a change that already exists → `speclink discuss link <slug> <change>`, then `$speclink-ingest <change>` to fold it in and seal
@@ -2261,7 +2268,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 
@@ -2397,7 +2404,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 
@@ -2606,7 +2613,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 
@@ -2956,7 +2963,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 
@@ -3062,7 +3069,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 
@@ -3279,7 +3286,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 
@@ -3525,6 +3532,7 @@ Fix what does not match yourself, with a write-back, and run `speclink validate`
 2. **Waiting cuts**: the number, the change name and what it waits for, for each cut that has the line and is not spun out. Once the condition is met, the user continues with `$speclink-propose --from-discussion <slug>` and names that cut. The line names nothing → the cut waits all the same: say that the conclusion does not say what it waits for.
 3. **Cuts not written**: each other cut that is not spun out or not finished, and why — the user did not name it, its creation or its validation failed, a fact is missing, or it depends on such a cut.
 4. The landscape check: judge the prerequisites once for each change of this run, then present the order once. Name each prerequisite that is not recorded because its cut is not spun out.
+5. The question whether to commit the documents (step 12), once for all changes of this run.
 
 Leave a list out when it is empty.
 
@@ -3810,6 +3818,17 @@ Leave a list out when it is empty.
 
     After the summary, run the **Pending-change landscape check** below before presenting Next steps.
 
+    **Then ask once whether to commit the documents**, after the landscape check and before the Next steps. One question covers every change of this run. The workspace has no git, or nothing of this run is uncommitted → skip it.
+
+    1. Sort the uncommitted files (`git status --porcelain --untracked-files=all`). To commit: the documents of the changes this run finished, and the record of the source discussion. Not included, and shown as such: the documents of a change that is not finished, every other discussion record and every other file.
+    2. Output both lists and the full commit message as visible text before you ask.
+       - **Subject**: check the project's instruction files (for example, `CLAUDE.md` or `AGENTS.md`). They state a commit convention → write the subject in its format and its language, from the summary: the first sentence of the proposal's Why section (Problem or Summary when Why is absent). They state none, or nothing that says how a subject looks (for example, only "write clear messages") → `speclink(<change-name>): <summary>`. Do not infer a convention from past commits: they can mix formats. Several changes → the summary says in one sentence what they do together, and the subject without a convention is `speclink(<discussion-slug>): <summary>`.
+       - **Body**: the body that the convention asks for, if any, then one `Change: <change-name>` line for each change.
+    3. Ask with the **AskUserQuestion tool** (not available → as plain text, and wait): **Commit the documents**, or **Leave them uncommitted**.
+    4. The user picks the commit → `git add` each listed file on its own, then commit those files alone with `git commit -m "<message>" -- <the listed files>`, and show the commit. Do not push, and do not run `speclink change landed`: no code landed. The commit fails → report git's message word for word; the documents stay in the workspace.
+
+    After either answer, present the Next steps. Do not ask whether to start the implementation.
+
 ---
 
 ## Rationalization Table
@@ -3873,7 +3892,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 
@@ -3881,7 +3900,7 @@ metadata:
 
 **Conversation wording**: before your first message to the user, run `speclink workflow-config conversation` once; it prints `plain` or `technical`. If the command fails, use `plain` and carry on. When the user tells you how they want you to speak (for example "be more technical"), that wins for this conversation and changes no setting. With `plain`, talk as one person to another: say what a thing does and what changes for the user, and leave out names from inside the program — function, type, hook and callback names, file paths, and markup or tag syntax. Keep a name when the user has to type it (a command), when it is on screen (a button, a menu), when the user said it first, or when it is a file the user has to open themselves; say in a few words what it is. With `technical`, use the program's names. This governs only what you say to the user. Documents, records, tickets and artifacts are written as their steps say, with the exact names. With `plain`, the names you leave out of what you say still go into them: wherever a step asks for evidence or a location, write the file path, the function name or the line, even when you told the user the same thing in plain words. `plain` never drops a question or a reported fact: it changes how you say it.
 
-Run both quality stations over one change as a single pass that pauses after every round: `$speclink-review` and `$speclink-verify` each do their checking WITHOUT stamping, then this skill reports both stations' findings together and STOPS for the user's call on what to fix, when to stamp, and whether to archive. Nothing is fixed, stamped or archived without their answer. Use this when both stations are known up front to be in play. Running only one station does not go through this skill — call that station directly and let it keep its own stamp-when-clean default and its own way of sending sub-agents.
+Run both quality stations over one change as a single pass that pauses after every round: `$speclink-review` and `$speclink-verify` each do their checking WITHOUT stamping, then this skill reports both stations' findings together and STOPS for the user's call on what to fix, when to stamp, and whether to archive and commit. Nothing is fixed, stamped, archived or committed without their answer. Use this when both stations are known up front to be in play. Running only one station does not go through this skill — call that station directly and let it keep its own stamp-when-clean default and its own way of sending sub-agents.
 
 **Input**: Optionally specify a change name after `$speclink-quality` (e.g., `$speclink-quality add-auth`). If omitted, check if it can be inferred from conversation context. If vague or ambiguous, resolve it BEFORE step 1: run `speclink list --json` and prompt with the available changes, then pass the same name to every station call.
 
@@ -3891,7 +3910,7 @@ Run both quality stations over one change as a single pass that pauses after eve
 
 **What this skill owns**
 
-The ORDER of the two stations, the moment their sub-agents go out, the pause that ends every round, and the main-branch comparison before the first round (step 1) — nothing else. What each station checks, how it freezes its scope, what its briefs say, how it records its ticket, how it triages findings and what its stamp means all belong to `$speclink-review` and `$speclink-verify` — this document never restates them, and when it appears to disagree with a station's own instructions, the station wins. Follow each station's skill as written; this skill only decides when each step of a station runs, when the sub-agents are sent, which exit a station takes, and when to hand the decision back to the user.
+The ORDER of the two stations, the moment their sub-agents go out, the pause that ends every round, and the main-branch comparison before the first round (step 1) — nothing else. What each station checks, how it freezes its scope, what its briefs say, how it records its ticket, how it triages findings and what its stamp means all belong to `$speclink-review` and `$speclink-verify` — this document never restates them, and when it appears to disagree with a station's own instructions, the station wins. Follow each station's skill as written; this skill only decides when each step of a station runs, when the sub-agents are sent, which exit a station takes, and when to hand the decision back to the user. A closing option that archives or commits (step 4) runs the steps of `$speclink-commit` the same way: as written there, not restated here.
 
 **Why the order matters**
 
@@ -3947,11 +3966,31 @@ Which findings are worth fixing, and whether the change is ready to stamp, are t
 
    Options with nothing to act on simply do not appear — a round where both stations found nothing offers the last two.
 
+   **One answer for the whole closing.** When **Go to the closing stamps** is on the menu, an option that also commits can stand before it. The table decides; a linked worktree is any checkout that is not the first entry of `git worktree list --porcelain`. Without a git checkout of the code there is nothing to commit: offer neither option.
+
+   | Where the run is | Unchecked `[M]` tasks | The pre-archive checks have a question | Closing options |
+   | --- | --- | --- | --- |
+   | main checkout | none | no | **Stamp, archive and commit**; **Go to the closing stamps** |
+   | main checkout | none | yes | **Go to the closing stamps** only |
+   | main checkout | some | either | **Go to the closing stamps** only |
+   | linked worktree | none | not run | **Stamp and commit**; **Go to the closing stamps** |
+   | linked worktree | some | not run | **Go to the closing stamps** only |
+
+   Do this before the question:
+
+   1. In the main checkout, run the three checks of step 7a in `$speclink-commit`: **7a-i. Incomplete task handling**, **7a-ii. Delta spec completeness check** and **7a-ii-b. Plan order hint**. Here they only find out whether there is something to ask: put none of their questions to the user.
+   2. The table leaves **Go to the closing stamps** alone → say why in one sentence: name the open `[M]` tasks, or what a check found, for example the changes that have to be archived first.
+   3. The table has an option that commits → build the commit plan and the commit message by steps 2 to 6 of `$speclink-commit`, and output both in full as visible text. Files that the fixes of this run changed belong to the change, also when the evidence record does not hold them. Show the plan and the message as they will be after the closing:
+      - The stamps change the change's data file and delete its two tickets.
+      - An archive adds more: the change folder moves into the archive, the canonical spec of each name in `deltaCapabilities` changes, and the record of the source discussion moves along when its conclusion is written, no hold keeps it live and no other change of its `promoted_to` is still active. The message is then the one of step 7a-iii, with its `Archived: yes` line.
+
+   **Stamp, archive and commit** stamps both stations, archives the change and commits the files shown. **Stamp and commit** leaves the archive out: it waits for the merge. The description of either option says that nothing is asked in between unless the files or the subject come out different, and that nothing is pushed; the reservation note and the CI note of **Go to the closing stamps** stand in it as well.
+
    **Findings the user passed on earlier.** In this step and in step 6, the must-fix set leaves out the must-fix findings that a ticket carries as `(accepted)`. **Fix everything** and **Fix until clean** do not touch them; the user names one under **Fix a selection** to have it fixed after all.
 
-   **Top-severity findings left unfixed are confirmed here, once.** When the answer — **go to the closing stamps**, or **fix a selection** — leaves must-fix findings of the top severity unfixed, list each one verbatim and ask once whether to accept them (see **Asking the user**). Only a yes goes on; a no returns to the options above. Every later `$speclink-review` call in this run then states that the top-severity findings were listed verbatim and confirmed one by one, and names them — that hand-over is the confirmation the review station would otherwise ask for.
+   **Top-severity findings left unfixed are confirmed here, once.** When the answer — **go to the closing stamps**, an option that commits, or **fix a selection** — leaves must-fix findings of the top severity unfixed, list each one verbatim and ask once whether to accept them (see **Asking the user**). Only a yes goes on; a no returns to the options above. Every later `$speclink-review` call in this run then states that the top-severity findings were listed verbatim and confirmed one by one, and names them — that hand-over is the confirmation the review station would otherwise ask for.
 
-   A **fix everything**, **fix until clean** or **fix a selection** answer continues to step 5; **validate what is fixed** goes to step 6; **fix nothing and stop** ends here; **go to the closing stamps** jumps to step 7.
+   A **fix everything**, **fix until clean** or **fix a selection** answer continues to step 5; **validate what is fixed** goes to step 6; **fix nothing and stop** ends here; **go to the closing stamps**, **stamp, archive and commit** and **stamp and commit** jump to step 7.
 
 5. **Fix exactly what was chosen**
 
@@ -3980,9 +4019,21 @@ Which findings are worth fixing, and whether the change is ready to stamp, are t
 
    Only on the user's say-so. Re-enter review, then verify, telling each station explicitly that this is the quality timeline's **closing stamp call** — that phrase switches off their defer-the-stamp exception for this one call. Where a ticket still carries must-fix findings the user chose to leave, relay their step-4 answer as the explicit authorization to stamp **with reservations** (the station's `--accept`) — and, for the review station, the step-4 hand-over of the top-severity findings; a reservation stamp never lands unannounced. A ticket left with only SUGGESTION-level findings stamps clean without `--accept`. Each station's own rules then decide the mechanics: an untouched last round whose must-fix set is empty stamps directly; content that moved since gets one validation pass in the same call, and the cleared round stamps immediately. Do NOT edit anything from here to archive — with zero edits between them, both stamps stay green.
 
-8. **Archive — a recommendation**
+8. **After the stamps**
 
-   Both stamps are green: recommend `$speclink-archive` and leave the run to the user. When the change still carries unchecked `[M]` manual tasks, the recommendation says so: the manual work has to be completed and those tasks checked off before archive will let the change through.
+   The answer was **Go to the closing stamps** → both stamps are green: recommend `$speclink-archive` and leave the run to the user. When the change still carries unchecked `[M]` manual tasks, the recommendation says so: the manual work has to be completed and those tasks checked off before archive will let the change through.
+
+   The answer was an option that commits → go on without another question. The user confirmed the plan and the message in step 4, and this skill hands that confirmation over to step 7 of `$speclink-commit`:
+
+   1. **Stamp, archive and commit** → archive the change by step 7a of `$speclink-commit`. **Stamp and commit** → skip this step.
+   2. Compare every uncommitted file, and the subject of the message, with what step 4 showed. The same → stage and commit by steps 8 to 10 of `$speclink-commit`. A file more, a file less or another subject → output the updated plan and message and ask again; commit only after the answer.
+   3. Show the commit, and say that it is not pushed. This skill does not push.
+
+   A step fails → stop there: report the message word for word, run none of the steps after it, and undo nothing that is done.
+
+   - A stamp is refused → no archive and no commit.
+   - The archive is refused → no commit; the stamps stay. Say which ways on the message names.
+   - The commit fails after the archive, for example in a pre-commit hook → the archive stays. List the files that are not committed yet: once the cause is fixed, the user commits them with a plain `git commit`.
 
 **Resuming after an interrupted session**
 
@@ -4009,19 +4060,23 @@ Check these before you report:
 - [ ] Never restate or override a station's checking, brief, ticket or stamping rules — route to the station and follow what it says
 - [ ] Every checking round prepares both stations, sends the three sub-agents in one message, and writes the review ticket before the verify ticket
 - [ ] Both checking passes finish before any fixing starts; neither stamp lands before both stations' re-validations are clean
-- [ ] Every round ends with step 4's pause, a clean round included; only **Fix until clean** skips it, until one of step 6's stops applies — never fix, stamp or archive without the user's answer
+- [ ] Every round ends with step 4's pause, a clean round included; only **Fix until clean** skips it, until one of step 6's stops applies — never fix, stamp, archive or commit without the user's answer
 - [ ] Findings whose fix touches an artifact are flagged at the pause, with the tasks to add and the Requirements to change; top-severity findings left unfixed are confirmed there once and handed to the review station
 - [ ] Fix only what the user picked; the findings they passed on stay in their tickets, unfixed and unargued
 - [ ] No round starts before both stations' verification gates pass — on a resumed run too
 - [ ] No edits between the two stamps, and none between them and archive
+- [ ] An option that commits stood on the menu only where step 4's table has it, with the full plan and message on screen first; files or a subject that came out different went back to the user (step 8)
+- [ ] A step that failed ended the closing with nothing undone, and nothing was pushed (step 8)
 - [ ] A station's refusal or error stops this flow and is reported as-is — do not work around it
 
 ## Next steps
 
-Suggestions only. This skill NEVER invokes any of them — report where things stand and stop; the user decides what runs next.
+Suggestions only. This skill NEVER invokes any of them — report where things stand and stop; the user decides what runs next. The one exception is an option of step 4 that commits: the user's choice runs the steps that option names, and nothing after them.
 
 - Both stamps landed and the work is in the main checkout → `$speclink-archive <change-name>`
 - Both stamps landed inside a worktree → `$speclink-worktree-merge <change-name>` first; archive runs only from the main checkout
+- **Stamp, archive and commit** ran → the change is archived and committed; remind the user that the commit is not pushed
+- **Stamp and commit** ran → `$speclink-worktree-merge <change-name>`; the archive follows in the main checkout, and the commit is not pushed
 - The round ended without stamping → nothing downstream is suggested; the round's pause is where this skill stops
 
 === .agents/skills/speclink-review/SKILL.md ===
@@ -4032,7 +4087,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 
@@ -4360,7 +4415,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 
@@ -4457,7 +4512,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.72.0"
+  version: "v1.73.0"
   generatedBy: "Speclink"
 ---
 

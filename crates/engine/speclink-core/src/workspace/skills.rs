@@ -244,9 +244,9 @@ const SUMMARY_OPEN_QUESTIONS: &str = "**Open questions**: how many the design's 
 const SUMMARY_EITHER_WORDING: &str = "Report all four with either wording; only how you say them changes.";
 
 /// The commit-message rule that commit and apply-with-worktree share, injected via
-/// `{{COMMIT_SUBJECT}}` and `{{COMMIT_BODY}}` so the two sources cannot drift apart. One
-/// line each: the rule stands inside a numbered step, where a second line would lose its
-/// indentation and leave the step.
+/// `{{COMMIT_SUBJECT}}` and `{{COMMIT_BODY}}` so the sources cannot drift apart; propose
+/// takes the subject rule for the commit of its documents. One line each: the rule stands
+/// inside a numbered step, where a second line would lose its indentation and leave the step.
 const COMMIT_SUBJECT: &str = "check the project's instruction files (for example, `CLAUDE.md` or `AGENTS.md`). They state a commit convention → write the subject in its format and its language, from the summary: the first sentence of the proposal's Why section (Problem or Summary when Why is absent). They state none, or nothing that says how a subject looks (for example, only \"write clear messages\") → `speclink(<change-name>): <summary>`. Do not infer a convention from past commits: they can mix formats.";
 const COMMIT_BODY: &str = "the body that the convention asks for, if any, then these fixed lines, whatever the subject looks like, so a later search for the change finds the commit: `Change: <change-name>` and `Tasks: <completed>/<total> complete`. Task progress is the change's `completedTasks` and `totalTasks` in `speclink list --json`.";
 
@@ -259,6 +259,11 @@ const ARTIFACT_WRITE_BACK: &str = include_str!("../../assets/skills/artifact-wri
 /// own keeps `propose.md` under the line limit; injected via `{{PROPOSE_CUTS}}` on a line
 /// of its own, between the step that creates a change and the step that writes a proposal.
 const PROPOSE_CUTS: &str = include_str!("../../assets/skills/propose-cuts.md");
+
+/// The end of propose's last step: one question whether to commit the documents of the run.
+/// A source of its own for the same reason; injected via `{{PROPOSE_COMMIT}}` on a line of
+/// its own. It carries `{{COMMIT_SUBJECT}}`, so it goes in before that one is replaced.
+const PROPOSE_COMMIT: &str = include_str!("../../assets/skills/propose-commit.md");
 
 /// How a conclusion marks a cut that cannot be written yet. discuss and improve both write
 /// conclusions that propose spins out; injected via `{{CUT_WAITS}}` on a line of its own,
@@ -414,6 +419,7 @@ impl Substitutions<'_> {
             self.location,
         );
         let body = with_fragment(&body, "{{PROPOSE_CUTS}}", "propose-cuts.md", PROPOSE_CUTS, self.location);
+        let body = with_fragment(&body, "{{PROPOSE_COMMIT}}", "propose-commit.md", PROPOSE_COMMIT, self.location);
         with_fragment(&body, "{{CUT_WAITS}}", "cut-waits.md", CUT_WAITS, self.location)
             .replace("{{SPEC_DIR}}", &self.spec_dir_slash)
             .replace("{{PLAN_DIR}}", self.plan_dir)

@@ -1236,3 +1236,188 @@ fn apply_with_worktree_reads_the_canonical_specs_in_the_main_checkout() {
         }
     }
 }
+
+// --- one answer for the closing: quality stamps, archives and commits ---
+
+/// The step of quality that ends a round with the question, its options included.
+fn quality_pause(rendering: &Rendering) -> &str {
+    section(rendering, "4. **Stop and ask", "5. **Fix exactly what was chosen**")
+}
+
+/// quality-skill「收尾一次做完蓋章、封存與提交」: the table decides which closing options a
+/// clean round offers; before the question the main checkout runs the three pre-archive
+/// checks without asking their questions, one sentence says why an option is missing, and
+/// the plan and the message are on screen as they will be after the closing.
+#[test]
+fn quality_offers_one_answer_for_the_closing() {
+    let rows = [
+        "| main checkout | none | no | **Stamp, archive and commit**; **Go to the closing stamps** |",
+        "| main checkout | none | yes | **Go to the closing stamps** only |",
+        "| main checkout | some | either | **Go to the closing stamps** only |",
+        "| linked worktree | none | not run | **Stamp and commit**; **Go to the closing stamps** |",
+        "| linked worktree | some | not run | **Go to the closing stamps** only |",
+    ];
+    for location in SpecLocation::BOTH {
+        for rendering in rendered_with_codex("quality", location) {
+            let pause = quality_pause(&rendering);
+            let closing = pause.find("**One answer for the whole closing.**").unwrap_or_else(|| panic!("{rendering}: the pause has no one-answer closing\n{pause}"));
+            let closing = &pause[closing..];
+            assert_eq!(out_of_order(closing, &rows), None, "{rendering}: the five cases, in order\n{closing}");
+            let before_the_question = [
+                "Do this before the question:",
+                "In the main checkout, run the three checks of step 7a in",
+                "**7a-i. Incomplete task handling**",
+                "**7a-ii. Delta spec completeness check**",
+                "**7a-ii-b. Plan order hint**",
+                "put none of their questions to the user",
+                "say why in one sentence: name the open `[M]` tasks, or what a check found",
+                "output both in full as visible text",
+                "as they will be after the closing",
+            ];
+            assert_eq!(out_of_order(closing, &before_the_question), None, "{rendering}: check, give the reason, show the plan\n{closing}");
+            assert_has(
+                &rendering,
+                closing,
+                &[
+                    "Files that the fixes of this run changed belong to the change",
+                    "nothing is asked in between unless the files or the subject come out different",
+                    "nothing is pushed",
+                    // What the stamps-only option says about reservations and CI goes for these too.
+                    "the reservation note and the CI note of **Go to the closing stamps**",
+                ],
+            );
+            // The option keeps its meaning: only the stamps.
+            assert_has(&rendering, pause, &["- **Go to the closing stamps** — offer this option ONLY when both stations' must-fix sets are empty"]);
+            assert_has(&rendering, pause, &["**go to the closing stamps**, **stamp, archive and commit** and **stamp and commit** jump to step 7"]);
+
+            let folder = ["delete its two tickets", "the change folder moves into the archive", "each name in `deltaCapabilities`", "the record of the source discussion moves along"];
+            let server = ["The stamps and the archive happen on the Server", "the plan lists code files only and says so"];
+            let (has, lacks): (&[&str], &[&str]) = match location {
+                SpecLocation::InCheckout => (&folder, &server),
+                SpecLocation::Elsewhere => (&server, &folder),
+            };
+            assert_has(&rendering, closing, has);
+            assert_lacks(&rendering, closing, lacks);
+        }
+    }
+}
+
+/// Same requirement, the steps after the answer: the stamps-only answer keeps its
+/// recommendation; the others archive (main checkout only), compare what is uncommitted
+/// with what was shown, and commit or ask again. A failure ends the closing with nothing
+/// undone, and nothing is pushed.
+#[test]
+fn quality_closes_with_the_steps_of_the_chosen_option() {
+    for location in SpecLocation::BOTH {
+        for rendering in rendered_with_codex("quality", location) {
+            let step = section(&rendering, "8. **After the stamps**", "**Resuming after an interrupted session**");
+            let stamps_only = section(&rendering, "The answer was **Go to the closing stamps**", "The answer was an option that commits");
+            assert_has(&rendering, stamps_only, &["recommend", "leave the run to the user", "When the change still carries unchecked `[M]` manual tasks, the recommendation says so"]);
+            let chain = [
+                "The answer was an option that commits → go on without another question",
+                "hands that confirmation over",
+                "**Stamp, archive and commit** → archive the change by step 7a",
+                "**Stamp and commit** → skip this step",
+                "Compare every uncommitted file, and the subject of the message, with what step 4 showed",
+                "The same → stage and commit by steps 8 to 10",
+                "A file more, a file less or another subject → output the updated plan and message and ask again; commit only after the answer",
+                "say that it is not pushed",
+                "report the message word for word, run none of the steps after it, and undo nothing that is done",
+                "- A stamp is refused → no archive and no commit",
+                "- The archive is refused → no commit; the stamps stay",
+                "the archive stays. List the files that are not committed yet",
+            ];
+            assert_eq!(out_of_order(step, &chain), None, "{rendering}: archive, compare, commit, and what a failure stops\n{step}");
+
+            let guardrails = section(&rendering, "**Guardrails**", "## Next steps");
+            assert_has(&rendering, guardrails, &["only where step 4's table has it", "went back to the user (step 8)", "nothing was pushed"]);
+            let next = &rendering.content[rendering.content.find("## Next steps").unwrap()..];
+            assert_has(
+                &rendering,
+                next,
+                &["The one exception is an option of step 4 that commits", "**Stamp, archive and commit** ran →", "not pushed", "**Stamp and commit** ran →"],
+            );
+        }
+    }
+}
+
+/// commit-skill「commit 確認閘門所見即所簽」Scenario「品質關卡轉交的確認」「轉交後內容不同」:
+/// a confirmation handed over by quality is not asked for again; other files or another
+/// subject bring the question back. Run directly, the skill keeps its options and its
+/// second confirmation word for word.
+#[test]
+fn commit_takes_a_confirmation_handed_over_by_quality() {
+    for location in SpecLocation::BOTH {
+        for rendering in rendered_with_codex("commit", location) {
+            let step = section(&rendering, "7. **User confirmation**", "7a. **Archive sub-flow**");
+            let from = step.find("**A confirmation handed over by").unwrap_or_else(|| panic!("{rendering}: step 7 takes no handed-over confirmation\n{step}"));
+            let (direct, handed_over) = step.split_at(from);
+            assert_has(
+                &rendering,
+                handed_over,
+                &[
+                    "the user's choice of **Stamp, archive and commit** or **Stamp and commit** is the confirmation of this step. Do not ask again.",
+                    "counts as \"Archive first, then commit together\": go to step 7a",
+                    "**Stamp and commit** goes to step 8",
+                    "a file more, a file less or another subject → display the updated plan and message (step 6) and ask for confirmation",
+                    "The user started this skill directly → nothing was handed over, and the question above is asked",
+                ],
+            );
+            let options = [
+                "Only after the commit plan and commit message from step 6 are visible in the conversation, use the **AskUserQuestion tool** to ask the user how to proceed.",
+                "- **Commit as shown**: Proceed with the displayed files and the displayed commit message",
+                "- **Include all dirty files**: Add all unrelated files to the commit as well",
+                "- **Customize**: Let the user add or remove specific files from the commit set, or edit the commit message",
+                "- **Archive first, then commit together**: Run archive before committing",
+                "- Proceed to step 7a (Archive sub-flow) before continuing to step 8",
+            ];
+            assert_eq!(out_of_order(direct, &options), None, "{rendering}: the direct run keeps its question\n{direct}");
+
+            let archive = section(&rendering, "**7a-iii. Archive execution, re-display, and re-confirmation**", "8. **Selective staging**");
+            assert_has(
+                &rendering,
+                archive,
+                &[
+                    "5. Use the **AskUserQuestion tool** again to confirm the updated plan and message (the archive option is no longer offered). Only continue to step 8 after this re-confirmation.",
+                    "stands in for this question when the files and the subject are the ones shown there; when they are not, ask.",
+                ],
+            );
+            let guardrails = &rendering.content[rendering.content.rfind("**Guardrails**").unwrap()..];
+            assert_has(&rendering, guardrails, &["counted only for the files and the subject shown there"]);
+        }
+    }
+}
+
+/// quality names the steps of commit by number and title, and commit names quality's
+/// options: each name must stand in both files, so an edit to one cannot leave the other
+/// pointing at nothing.
+#[test]
+fn quality_and_commit_name_each_others_steps_and_options() {
+    for location in SpecLocation::BOTH {
+        let pairs = rendered_with_codex("quality", location).into_iter().zip(rendered_with_codex("commit", location));
+        for (quality, commit) in pairs {
+            for title in ["**7a-i. Incomplete task handling**", "**7a-ii. Delta spec completeness check**", "**7a-ii-b. Plan order hint**"] {
+                assert_has(&quality, &quality.content, &[title]);
+                assert_has(&commit, &commit.content, &[title]);
+            }
+            // "steps 2 to 6", "step 7a" and "steps 8 to 10" of the closing.
+            assert_has(&quality, &quality.content, &["by steps 2 to 6 of", "by step 7a of", "by steps 8 to 10 of"]);
+            let steps = [
+                "\n2. **Read the evidence record**",
+                "\n5. **Generate commit message**",
+                "\n6. **Display commit plan and message**",
+                "\n7. **User confirmation**",
+                "\n7a. **Archive sub-flow**",
+                "**7a-iii. Archive execution",
+                "\n8. **Selective staging**",
+                "\n9. **Commit**",
+                "\n10. **Show result**",
+            ];
+            assert_eq!(out_of_order(&commit.content, &steps), None, "{commit}: the steps quality points at");
+            for option in ["**Stamp, archive and commit**", "**Stamp and commit**"] {
+                assert_has(&quality, quality_pause(&quality), &[option]);
+                assert_has(&commit, &commit.content, &[option]);
+            }
+        }
+    }
+}

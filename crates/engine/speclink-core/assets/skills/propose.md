@@ -442,6 +442,8 @@ If no argument is provided, the workflow extracts requirements from conversation
 
     After the summary, run the **Pending-change landscape check** below before presenting Next steps.
 
+{{PROPOSE_COMMIT}}
+
 ---
 
 ## Rationalization Table

@@ -68,5 +68,8 @@ Fix what does not match yourself, with a write-back, and run `speclink validate`
 2. **Waiting cuts**: the number, the change name and what it waits for, for each cut that has the line and is not spun out. Once the condition is met, the user continues with `/speclink:propose --from-discussion <slug>` and names that cut. The line names nothing → the cut waits all the same: say that the conclusion does not say what it waits for.
 3. **Cuts not written**: each other cut that is not spun out or not finished, and why — the user did not name it, its creation or its validation failed, a fact is missing, or it depends on such a cut.
 4. The landscape check: judge the prerequisites once for each change of this run, then present the order once. Name each prerequisite that is not recorded because its cut is not spun out.
+{{#SPEC_IN_CHECKOUT}}
+5. The question whether to commit the documents (step 12), once for all changes of this run.
+{{/SPEC_IN_CHECKOUT}}
 
 Leave a list out when it is empty.
