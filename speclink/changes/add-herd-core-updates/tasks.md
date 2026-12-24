@@ -8,7 +8,7 @@
 ## 2. 畫面
 
 - [ ] 2.1 command：照設計的 Implementation Contract 在 apps/herd/src-tauri/src/lib.rs 接上四個 command 與 `core-update-state` 事件，連上後開始排程。驗證：`cargo test -p speclink-herd` 通過 <!-- speclink-task:tsk_01MAGT5CE9SCXH6GWGACXVNWER -->
-- [ ] 2.2 提示、對話框與「更新」頁：先在 apps/herd/src/__tests__/coreUpdates.test.tsx 為每一種 `kind`、略過、更新中對話框不能關閉而且按不到「啟動 hc」、需求「設定頁顯示版本與檢查時間」的兩個情境、更新說明裡的 HTML 與非 `https` 連結不生效（設計 D6）寫失敗測試並加 jest-axe 檢查，再完成 apps/herd/src/components/CoreUpdateNotice.tsx 與 apps/herd/src/views/settings/UpdatesPage.tsx，在 apps/herd/src/settingsCatalog.ts 加入「更新」。驗證：`npm test -w apps/herd` 全部通過，輸出不含 `not wrapped in act` <!-- speclink-task:tsk_01MAGT5CE9K8NTAZVSRGSV146S -->
+- [ ] 2.2 提示、對話框與「更新」頁：先在 apps/herd/src/__tests__/coreUpdates.test.tsx 為每一種 `kind`、略過、更新中對話框不能關閉而且按不到「啟動 hc」、需求「設定頁顯示版本與檢查時間」與「有新版時標示設定的「更新」分類」的情境、更新說明裡的 HTML 與非 `https` 連結不生效（設計 D6）寫失敗測試並加 jest-axe 檢查，再完成 apps/herd/src/components/CoreUpdateNotice.tsx 與 apps/herd/src/views/settings/UpdatesPage.tsx，在 apps/herd/src/settingsCatalog.ts 加入「更新」，由 apps/herd/src/views/SettingsView.tsx 顯示分類旁的圓點。驗證：`npm test -w apps/herd` 全部通過，輸出不含 `not wrapped in act` <!-- speclink-task:tsk_01MAGT5CE9K8NTAZVSRGSV146S -->
 
 ## 3. 收尾
 

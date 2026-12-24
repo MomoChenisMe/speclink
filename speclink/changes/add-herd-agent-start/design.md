@@ -33,6 +33,9 @@
 - 看板與文件頁：第二步；已經有 Speclink 的專案，專案頁先只有 agent 的格子
 - 連到團隊的伺服器、在其他機器上開 agent：第四步
 - hc 的範本（`hc templates`）、模型與思考程度的選項：自己加的指令已經能帶參數
+- 「關閉做完的 agent」一併關掉閒著的、不列清單就關：設計頁這樣畫，使用者在 2026-12-24 確認維持先列出、只關回報做完的，避免關掉剛開、還沒開始用的
+- ⌘J、⌘,、設定頁的快捷鍵列表與終端機卡下方的提示：`add-herd-waiting-alerts`
+- macOS 以外的快捷鍵：第四步和 Windows、Linux 的按鍵一起決定
 - 電腦重開後自動接回 agent：agent 沒有向 hc 回報接續指令，hc 只能換成一個 shell
 
 ## Decisions
@@ -116,6 +119,28 @@ core 記住這次執行期間每個專案最後關掉的一個：agent 種類、
 
 「先不用」存在 `projects.json` 的那一個專案上（`"speclink": "later"`），讀不認得的欄位時略過，所以舊版 app 仍讀得懂。
 
+### D10：每個專案只有一個選單
+
+現有的「⋯」選單併進小箭頭打開的選單，標題列右邊是分支、「＋」與小箭頭。由上到下：可以開的 agent、「終端機」、「關閉做完的 agent」與「重新打開剛關掉的」、「在 Finder 打開」與「移出清單」、改預設。沒有可以關閉或重新打開的時，那一項不出現。
+
+「＋」、小箭頭和分支一樣一直顯示；現有的「⋯」只在滑鼠移上去時出現，但「＋」是最常用的動作，不該藏起來。
+
+不採用的做法：保留「⋯」，另外放小箭頭。同一行有兩個選單，使用者要記住哪個動作在哪一個裡，設計頁也只有一個。
+
+### D11：快捷鍵只有一個落點
+
+`apps/herd/src/shortcuts.ts` 有一張表（按鍵、動作的名稱）與一個 hook。hook 在視窗層只登記一個 `keydown` 監聽，由 `App.tsx` 呼叫並傳入每個動作的函式；沒有傳入的動作不攔截，按鍵留給系統。其他元件不自己聽快捷鍵，要顯示按鍵時從同一張表取文字，用 `@speclink/ui` 的 `Kbd` 與 `MenuShortcut`。
+
+終端機已經把 ⌘ 開頭的按鍵留給 app（`add-herd-terminal` 的 D5），所以焦點在終端機時，事件也會到視窗層。攔截時呼叫 `preventDefault`，系統選單就不會再收到，⌘W 才不會同時關掉視窗。長按造成的重複事件一律略過，才不會按住 ⌘T 就開出好幾個。
+
+⌘W 呼叫的是終端機卡關閉按鈕的同一個動作，二次確認與倒數都在那裡，不另外寫一份。
+
+只在 macOS 啟用。其他平台的 app 組合鍵是 Ctrl+Shift，⌘T 與 ⌘⇧T 會變成同一組按鍵，留到第四步決定。
+
+### D12：左欄的關閉按鈕疊在列上
+
+`NavItem` 的整列是一個按鈕，裡面不能再放按鈕。關閉按鈕是它的兄弟元素，疊在圓點的位置；滑鼠移到列上或焦點在按鈕上時，圓點隱藏、按鈕出現。變成「關閉？」時按鈕變寬，蓋住編號，不蓋住名稱與第二行。
+
 ## Implementation Contract
 
 **Tauri command**
@@ -126,10 +151,10 @@ core 記住這次執行期間每個專案最後關掉的一個：agent 種類、
 - `reopen_agent`、`send_text`、`read_cards`
 - `project_speclink`：`ready`、`none`、`needsAdopt`、`remote`、`broken`（附原因）
 - `enable_speclink`：`{ project, tools }`
-- `set_default_agent`、`add_custom_agent`、`remove_custom_agent`
+- `set_default_agent`、`set_agent_hidden`、`add_custom_agent`、`remove_custom_agent`；隱藏目前的預設時回傳錯誤，設定不變
 - 事件 `open-agent`：網址要求切換到哪個 agent
 
-`settings.json` 多出 `agents: { "default": "claude", "custom": [{ "id", "name", "command" }] }`。
+`settings.json` 多出 `agents: { "default": "claude", "hidden": [], "custom": [{ "id", "name", "command" }] }`。`list_agents` 的每一筆多一個 `hidden`。預設的 agent 沒有安裝、要改開第一個已安裝的時，略過隱藏的。
 
 **行為**
 
@@ -142,7 +167,7 @@ core 記住這次執行期間每個專案最後關掉的一個：agent 種類、
 
 - `cargo test -p speclink-herd-core`：每種 agent 與每種 shell 的 `argv`、標籤、空間的選擇、關閉的決策、子終端機的計算、重新打開的四種 agent、網址解析、啟用前後的檔案和 `init` 相同、專案狀態五種
 - 以假的 hc 伺服器確認送出的方法與順序，不連使用者的 hc
-- `npm test -w apps/herd`：選單、二次確認與倒數、專案頁、啟用頁、設定的「Agent」
+- `npm test -w apps/herd`：選單、快捷鍵、二次確認與倒數、專案頁、啟用頁、設定的「Agent」
 
 **範圍**
 
@@ -152,6 +177,7 @@ core 記住這次執行期間每個專案最後關掉的一個：agent 種類、
 ## Risks / Trade-offs
 
 - [誤關正在工作的 agent] → 前端二次確認，core 端再讀一次狀態；關掉後可以重新打開
+- [⌘W 誤關] → 和按鈕走同一個二次確認；在忙的要按兩次，做完的可以重新打開
 - [關閉時連帶結束子終端機] → 關閉前計算並寫出數量，不讓使用者事後才發現
 - [shell 設定檔很慢，agent 晚出現] → 先切到終端機卡並顯示啟動中，不凍結畫面
 - [agent 改了參數] → 差異集中在一張表，有測試；開不起來時顯示 agent 印出的錯誤，因為終端機看得到

@@ -11,7 +11,7 @@ Speclink Herd 的每個動作都靠 herdr-core（指令 `hc`），而它更新�
 - 按「更新」才會更新，執行中的 agent 不中斷
 - 用 Homebrew 等套件管理程式安裝的，只告訴使用者有新版與要打的指令
 - 新版換了溝通方式時，提示先更新 Speclink Herd，不提供更新按鈕
-- 設定頁多一個分類「更新」，顯示目前版本、最新版本與上次檢查的時間
+- 設定頁多一個分類「更新」，顯示目前版本、最新版本與上次檢查的時間；有新版時分類旁有一個圓點
 
 相容性影響：不改任何 `speclink` 指令、`--json` 輸出、設定欄位、技能或 Speclink Desktop 的行為。app 會連到 herdr-core 的官方發佈網址讀取版本資訊，不送出任何使用者或專案的資料。沒有新增引擎命令、動詞、文件種類或技能步驟，沒有本機、遠端、內嵌宿主三種形態的差別。
 
@@ -44,6 +44,8 @@ Speclink Herd 的每個動作都靠 herdr-core（指令 `hc`），而它更新�
     - apps/herd/src/App.tsx
     - apps/herd/src/components/ProjectColumn.tsx
     - apps/herd/src/settingsCatalog.ts
+    - apps/herd/src/views/SettingsView.tsx
     - apps/herd/src/i18n/messages.ts
   - Removed: (none)
 - Affected crates and apps: `speclink-herd-core`（新增 HTTP 用戶端與版本比較的相依，都已在 Cargo.lock 裡）、`speclink-herd`、前端 workspace `@speclink/herd`
+- 相依：分類旁的圓點用 `restyle-herd-left-column` 在 `@speclink/ui` 新增的元件，兩者也都改到左欄，所以排在它之後

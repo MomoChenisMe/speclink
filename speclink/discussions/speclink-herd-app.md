@@ -4,7 +4,7 @@ slug: speclink-herd-app
 status: promoted
 created: 2026-12-23
 created_by: MomoChen <momochenisme@gmail.com>
-promoted_to: add-herd-app-shell, add-herd-terminal, add-herd-agent-guide, add-herd-agent-start, add-herd-core-updates
+promoted_to: add-herd-app-shell, add-herd-terminal, add-herd-agent-guide, add-herd-agent-start, add-herd-core-updates, restyle-herd-left-column, add-herd-waiting-alerts, add-herd-drag-and-drop
 ---
 
 # Discussion: 我想要自己製作一個 app，把 speclink 的功能鑲嵌到裡面，左側要有工作區和執行中的 agent

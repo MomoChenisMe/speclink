@@ -27,7 +27,7 @@
 
 ### Requirement: 選擇要開哪一種
 
-「＋」旁的小箭頭 SHALL 列出已安裝的 agent、使用者自己加的，以及「終端機」，並標示目前的預設。使用者 SHALL 能在同一個選單改預設。
+「＋」旁的小箭頭 SHALL 列出已安裝而且沒有被隱藏的 agent、使用者自己加的，以及「終端機」，並標示目前的預設。使用者 SHALL 能在同一個選單改預設。
 
 支援的 agent 是 Claude Code、Codex、Antigravity 與 Pi。
 
@@ -59,6 +59,51 @@
 
 - **WHEN** 使用者沒有填指令就按「加入」
 - **THEN** 沒有加入任何項目，畫面指出要填指令
+
+### Requirement: 把某種 agent 從選單拿掉
+
+設定的「Agent」分類裡，每個找到的 agent SHALL 有一個開關，預設打開。關掉後，它 SHALL NOT 再出現在任何專案的選單。
+
+已經在執行的 agent SHALL NOT 受影響。使用者 SHALL NOT 能關掉目前的預設，要先換預設。
+
+#### Scenario: 不用 Pi
+
+- **WHEN** 使用者關掉 Pi 的開關，這時有一個 Pi 正在執行
+- **THEN** 每個專案的選單都沒有 Pi，正在執行的那一個照常列在左欄
+
+#### Scenario: 關掉預設的 agent
+
+- **WHEN** 預設是 Claude Code，使用者打開設定的「Agent」
+- **THEN** Claude Code 的開關不能關，旁邊說明要先把預設換成別的
+
+### Requirement: 用快捷鍵開啟與關閉
+
+在 macOS 上，下列快捷鍵 SHALL 有作用，不論鍵盤焦點在終端機或其他地方：
+
+| 按鍵 | 動作 |
+| --- | --- |
+| ⌘T | 在目前的專案開預設的 agent，和按「＋」相同 |
+| ⌘⇧T | 在目前的專案開一般終端機 |
+| ⌘W | 關閉主區正在看的 agent 或終端機，和按它的關閉按鈕相同 |
+
+目前的專案是主區正在顯示的 agent 或專案頁所屬的專案；兩個都沒有時，是清單上的第一個。
+
+對話框開著時，這些快捷鍵 SHALL NOT 有作用。主區沒有終端機時，⌘W SHALL 維持 macOS 原本的行為，也就是關閉視窗。
+
+#### Scenario: 在終端機裡按 ⌘T
+
+- **WHEN** 使用者正在 `acme-web` 的 `t17p` 裡打字，按 ⌘T
+- **THEN** `acme-web` 多一個預設的 agent，主區換成它，`t17p` 沒有收到任何按鍵
+
+#### Scenario: ⌘W 遇到正在工作的
+
+- **WHEN** 主區是正在工作的 `t17p`，使用者按一次 ⌘W
+- **THEN** 終端機卡的關閉按鈕變成「關閉？」，3 秒內再按一次 ⌘W 才關閉
+
+#### Scenario: 主區是設定頁
+
+- **WHEN** 使用者打開設定，按 ⌘W
+- **THEN** 視窗關閉，沒有任何 agent 被關閉
 
 ### Requirement: agent 使用和終端機相同的環境
 
@@ -97,7 +142,7 @@ Speclink Herd 開的 agent 與終端機 SHALL 帶上標籤 `flockbell.source=spe
 
 ### Requirement: 關閉 agent 前先確認它不忙
 
-左欄的每一列與終端機卡 SHALL 有關閉按鈕。agent 做完或閒置時，按一次就關閉。
+左欄的每一列、專案頁的每一格與終端機卡 SHALL 有關閉按鈕。左欄的關閉按鈕 SHALL 在滑鼠移到那一列或鍵盤焦點在它上面時，出現在狀態圓點的位置；狀態文字 SHALL 維持可見。agent 做完或閒置時，按一次就關閉。
 
 有下列任一情況時，按鈕 SHALL 先變成「關閉？」，使用者在 3 秒內再按一次才關閉：
 
@@ -109,6 +154,11 @@ Speclink Herd 開的 agent 與終端機 SHALL 帶上標籤 `flockbell.source=spe
 
 - **WHEN** `t18k` 做完了，使用者按它的關閉按鈕
 - **THEN** `t18k` 從左欄消失，它改過的檔案與 worktree 都還在
+
+#### Scenario: 滑鼠移到一列上
+
+- **WHEN** 滑鼠移到 `t17p` 那一列
+- **THEN** 圓點的位置換成關閉按鈕，名稱、編號與「工作中」都還看得到；滑鼠移開後變回圓點
 
 #### Scenario: 按到正在工作的
 

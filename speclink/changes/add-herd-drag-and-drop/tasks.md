@@ -1,0 +1,17 @@
+## 1. 後端
+
+- [ ] 1.1 拖放來源的失敗測試：在 apps/herd/core/src/tests.rs 為設計 D2 寫測試：剛拖進來的資料夾可以加入、上一批的被拒、沒有拖過的被拒、四種圖片、副檔名是圖片但內容不是、超過 8 MB 時不讀檔、資料夾、檔案不見、終端機不在清單上。驗證：`cargo test -p speclink-herd-core` 的新測試失敗 <!-- speclink-task:tsk_01MAK2NRDS4X101CQW2X8W8RRB -->
+- [ ] 1.2 拖放來源：照設計 D2 擴充 apps/herd/core/src/lib.rs，記下最近一次拖進來的路徑，`add_project` 與存圖片都以它為準。驗證：`cargo test -p speclink-herd-core` 通過 <!-- speclink-task:tsk_01MAK2NRDSTFJH8XMB2DQEZ2A4 -->
+- [ ] 1.3 放回來：先在 apps/herd/core/src/projects/tests.rs 為需求「移出清單後可以放回來」與設計 D4 的五種位置、資料夾已經不見、寫入失敗時清單不變寫失敗測試，再完成 apps/herd/core/src/projects.rs。驗證：`cargo test -p speclink-herd-core` 通過 <!-- speclink-task:tsk_01MAK2NRDSDZR6BK5B77SGA5B8 -->
+- [ ] 1.4 command：照 Implementation Contract 在 apps/herd/src-tauri/src/lib.rs 接上 `drop_image`、`restore_project`、`remove_project` 的新回應，並在放開的事件發生時把路徑交給 core。驗證：`cargo test -p speclink-herd` 通過 <!-- speclink-task:tsk_01MAK2NRDSJ2RG3941B598GERZ -->
+
+## 2. 畫面
+
+- [ ] 2.1 畫面的失敗測試：在 apps/herd/src/__tests__/dragAndDrop.test.tsx 為需求「把資料夾拖進左欄加入專案」「把圖片拖進終端機」的每個情境，以及設計 D1 的位置換算、經過時的標示、對話框開著時不接受、放到其他地方沒有反應寫測試；在 apps/herd/src/__tests__/projectColumn.test.tsx 為「放回來」寫測試，並加 jest-axe 檢查。驗證：`npm test -w apps/herd` 的新測試失敗 <!-- speclink-task:tsk_01MAK2NRDSHZTV9E4Q5XSKWBQD -->
+- [ ] 2.2 拖資料夾與放回來：照設計 D1、D4 完成 apps/herd/src/dropZone.ts，接上 apps/herd/src/App.tsx 與 apps/herd/src/components/ProjectColumn.tsx，更新 apps/herd/src/herdState.ts 與 apps/herd/src/i18n/messages.ts。驗證：`npm test -w apps/herd` 的資料夾與放回來測試通過 <!-- speclink-task:tsk_01MAK2NRDSMCQV7QVYQ35V0832 -->
+- [ ] 2.3 拖圖片：照設計 D3 在 apps/herd/src/terminal/session.ts 抽出貼上檔案路徑的部分，貼上圖片與拖圖片共用，再接上 apps/herd/src/components/TerminalCard.tsx 與 apps/herd/src/components/TerminalView.tsx。驗證：`npm test -w apps/herd` 全部通過，既有的貼上圖片測試沒有修改，輸出不含 `not wrapped in act` <!-- speclink-task:tsk_01MAK2NRDSFS3AAPAHRKXN51V0 -->
+
+## 3. 收尾
+
+- [ ] 3.1 銳角檢查與整體驗證：對拖進來的路徑、讀檔的大小與種類、`restore_project` 的路徑與位置套用 audit 清單，逐項寫下結論。驗證：`cargo test -p speclink-herd-core`、`cargo test -p speclink-herd`、`npm test -w apps/herd` 與 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 全部通過 <!-- speclink-task:tsk_01MAK2NRDS383DB1PZQSSAWKCW -->
+- [ ] [M] 3.2 實際拖一次：把螢幕角落的截圖縮圖、Finder 裡的圖片各拖進 Claude Code，把兩個資料夾一起拖進左欄，再移出其中一個並放回來。驗證：agent 讀得到圖片，縮圖消失後也讀得到；專案回到原本的位置 <!-- speclink-task:tsk_01MAK2NRDST8MC92D4Z2WZXYQ6 -->

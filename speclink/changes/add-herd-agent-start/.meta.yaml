@@ -3,5 +3,5 @@ created: 2026-12-23T14:32:50+08:00
 created_by: MomoChen <momochenisme@gmail.com>
 created_with: claude
 from_discussion: speclink-herd-app
-depends_on: add-herd-terminal, add-herd-agent-guide
+depends_on: add-herd-terminal, add-herd-agent-guide, restyle-herd-left-column
 board_rank: u

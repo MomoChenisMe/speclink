@@ -87,8 +87,9 @@ app 開著時每小時看一次是否已滿 24 小時，所以電腦睡眠後也
 **畫面**
 
 - 左欄下方：只在 `available`、`managed`、`needsNewerHerd`、`updating`，而且沒有略過時出現
+- 設定的分類「更新」：和左欄下方同一個條件時，旁邊有圓點。用 `NavItem` 的 `badge` 放 `StatusDot`，另有給螢幕閱讀器的文字；`settingsCatalog.ts` 的分類多一個選填的判斷，由 `SettingsView` 決定要不要顯示，不寫死分類名稱
 - 按下後打開對話框（沿用 `AlertDialog` 的外框），設定的「更新」頁用同一份內容
-- 沿用 `SettingsCard`、`SettingsRow`、`Callout`、`CopyButton`、`Button`、`Markdown`，不加新元件到 `@speclink/ui`
+- 沿用 `SettingsCard`、`SettingsRow`、`Callout`、`CopyButton`、`Button`、`Markdown`、`StatusDot`，不加新元件到 `@speclink/ui`
 
 **怎麼確認完成**
 

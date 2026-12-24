@@ -1,0 +1,125 @@
+## Context
+
+`add-herd-app-shell` 的 core 在清單有任何變化時，把整份狀態交給 `speclink-herd` 轉送給前端。`add-herd-agent-start` 會加上快捷鍵的唯一落點 `apps/herd/src/shortcuts.ts`，以及「從外面切換到某個 agent」的事件 `open-agent`（從 flockbell 點回來時用）。
+
+2026-12-24 查證的事實：
+
+- 目前的 Cargo.lock 是 tauri 2.11.5。官方的 `tauri-plugin-notification` 從 2.6.0 起才會回報使用者點了通知，但它需要 tauri 2.12 以上；Desktop 用同一份 Cargo.lock，會一起被升級
+- 那個外掛在 macOS 上是用 `notify-rust` 4.18 顯示通知，在自己的執行緒等使用者點它
+- `WebviewWindow::set_badge_count` 在 tauri 2.11.5 就有，macOS 上是 Dock 圖示的數字
+- flockbell 沒有對外宣告自己在執行；它的識別碼是 `dev.momochenisme.flockbell`
+
+設計頁寫明：沒有開 flockbell 時，Speclink Herd 用系統通知和 Dock 的數字；有開就交給它。
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- 人在別的視窗時，知道哪個 agent 在等、點一下就到
+- 不重複：正在看著的、早就知道的、flockbell 會說的，都不再說一次
+- Desktop 不受影響
+
+**Non-Goals:**
+
+- 通知的聲音：設計頁的設定沒有這個開關，需要時再加
+- 從通知直接回答問題或同意權限：討論已經決定不替使用者回答
+- 每個 agent 或每個專案各自的通知開關
+- 把任務進度送給 flockbell：要先讀得到變更的任務數，和看板一起放在第二步
+- Windows 與 Linux 的通知、Dock 數字與快捷鍵：第四步
+- 終端機卡下方的 agent 數量：使用者在 2026-12-24 確認不放，討論已經排除「N 個等你」
+
+## Decisions
+
+### D1：要不要通知由 core 的純函式決定
+
+`apps/herd/core/src/alerts.rs` 的 `Alerts` 記得每個 agent 上一次的狀態。輸入是新的整份狀態、使用者正在看的編號與兩個開關，輸出是要跳的通知。Dock 數字直接由狀態算出：清單上的專案裡 `blocked` 的列數。
+
+規則：
+
+- 只看已連上、而且已經讀完各專案檔案的狀態；其他的整份略過，記得的內容不變。斷線接回後狀態相同，就不會再通知一次
+- 專案第一次出現時，裡面的 agent 只記下，不通知。打開 app 與加入專案都走這一條
+- 已經知道的專案裡新出現的 agent，視為從「沒有狀態」開始，所以開了就馬上問問題的也會通知
+- 變成 `blocked` 是「在等使用者」；變成 `done`（還沒看過）或 `error` 是「做完或出錯」
+- 開關關著、使用者正在看著、或 flockbell 開著時不通知，但仍記下狀態，之後不補發
+
+通知的文字由 `speclink-herd` 組成：標題是列的名稱，內容是專案名稱與狀態文字，和左欄相同。不放 agent 的訊息，因為鎖定畫面上也看得到。
+
+不採用的做法：在前端判斷。視窗隱藏時，系統會放慢或停掉網頁的執行，通知會晚到。
+
+### D2：直接用 notify-rust，不用官方外掛
+
+`speclink-herd` 在 macOS 加入 `notify-rust` 4.18 以上，每則通知用一條執行緒顯示並等使用者點它；點了就走 `open-agent` 同一條路：視窗打開、到最前面、切到那個編號。同時等待的通知最多 20 則，超過時新的照樣顯示，但點了只會打開 app。
+
+編譯只在 macOS 納入；其他平台這個模組不做事。
+
+不採用的做法：
+
+- 升級 tauri 來用官方外掛：會連 Desktop 一起升級，它的系統匣面板用了釘住版本的原生套件，風險和這個變更不成比例
+- 用舊版外掛、不處理點擊：使用者點了通知還要自己找是哪一個
+
+### D3：用識別碼看 flockbell 有沒有在執行
+
+macOS 用 `NSRunningApplication` 以識別碼 `dev.momochenisme.flockbell` 查詢，不列出其他程式。每次狀態改變時查一次，另外每 10 秒查一次，才能在 flockbell 開啟或結束後更新 Dock 數字。
+
+不採用的做法：請 flockbell 在 hc 裡寫下自己在執行。要先改另一個 repo，而且它當掉時記錄會留著。
+
+### D4：通知在自己的執行緒處理
+
+core 的 `on_change` 是鎖著狀態呼叫的，不能在裡面做會等待的事。`speclink-herd` 把狀態送進一條佇列，由一條執行緒依序做：查 flockbell、算通知、跳通知、設定 Dock 數字。佇列等 10 秒沒有新狀態時，用上一份狀態重算 Dock 數字。
+
+### D5：前端告訴後端正在看哪一個
+
+新的 command `set_watching` 帶編號或 null：Speclink Herd 是正在操作的視窗、主區是某個終端機時送編號，其他時候送 null。沿用 `App.tsx` 既有的視窗焦點狀態。
+
+### D6：⌘J 與 ⌘, 加進同一張快捷鍵表
+
+`shortcuts.ts` 的表多兩列，行為由 `App.tsx` 傳入。「下一個在等的」是一個純函式，輸入各專案的列與目前選取的編號。沒有人在等時用既有的 `sonner` 通知說明，固定同一個代號，連按不會疊出好幾則。
+
+「一般」的快捷鍵列表與終端機卡下方的提示都從這張表產生，所以列出來的一定是有作用的。提示列用 `@speclink/ui` 的 `Kbd`，列表用 `SettingsCard` 與 `SettingsRow`；不新增 `@speclink/ui` 元件。macOS 以外這兩處都不顯示。
+
+## Implementation Contract
+
+**Tauri command**
+
+- `set_watching`：`{ address: string | null }`
+- `get_settings` 的回應多出 `notify: { "waiting": true, "done": true }` 與 `flockbell: true | false`
+- `set_notify`：`{ kind: "waiting" | "done", on: boolean }`，保存失敗時回傳原因，開關回到原本的位置
+
+**設定檔**
+
+`settings.json` 多出 `notify: { "waiting": true, "done": true }`。整個欄位或其中一項不在時當成 `true`。
+
+**畫面**
+
+- 「一般」：在「介面」之後多「通知」（兩個 `Switch`；flockbell 開著時多一行說明）與「快捷鍵」兩張卡片
+- 終端機卡下方：一行小字，高度約 24px，跟著終端機卡出現與消失
+
+**失敗時**
+
+- 使用者在系統設定裡關掉 Speclink Herd 的通知：系統不顯示，app 不出聲，Dock 數字照常
+- 通知送不出去：寫進記錄檔，不影響左欄
+- 點了已經結束的 agent：和從 flockbell 點回來時相同，說明它已經結束
+
+**怎麼確認完成**
+
+- `cargo test -p speclink-herd-core`：通知的每一條規則、Dock 數字、設定的預設值與舊檔
+- `cargo test -p speclink-herd`：通知文字的組成、佇列的順序
+- `npm test -w apps/herd`：⌘J 的順序、⌘,、`set_watching` 送出的時機、兩個開關、快捷鍵列表、提示列，加 jest-axe
+- 使用者安裝後實際收到並點開通知；開發版的通知會掛在「終端機」名下，要用安裝版確認
+
+**範圍**
+
+- 範圍內：系統通知、Dock 數字、讓給 flockbell、⌘J、⌘,、「一般」的兩張卡片、終端機卡下方的提示
+- 範圍外：flockbell 的任何改動、`@speclink/ui`、Desktop
+
+## Risks / Trade-offs
+
+- [通知太多] → 只有三種狀態會通知，正在看著的不通知，兩個開關可以關
+- [等待點擊的執行緒越積越多] → 上限 20 則；實作時量一次閒置時的 CPU，確認等待中的通知沒有持續耗電
+- [flockbell 開著，但使用者在它裡面隱藏了某個來源] → 那些 agent 兩邊都不通知；這是使用者在 flockbell 的選擇，設定頁會說明目前由它通知
+- [Windows 與 Linux] → 判斷與快捷鍵的純函式三個平台都測；通知、Dock 與 flockbell 的查詢只在 macOS 編譯，留到第四步
+- [既有輸出的回歸] → 不碰 `speclink` 的輸出、golden 與 CLI 測試
+
+## Open Questions
+
+沒有未決的問題。
