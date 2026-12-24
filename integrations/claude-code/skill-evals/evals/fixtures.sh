@@ -301,3 +301,12 @@ function greet(name) {
 module.exports = { greet };
 EOF
 }
+
+# 做到一半的 add-greeting：兩個寫碼任務只完成第一個（greeting.txt），1.2 還沒做。
+eval_greeting_half_done_committed() {
+  eval_greeting_change
+  echo '- [ ] 1.2 Add a line to `README.md` that points to `greeting.txt`. Verify: `grep greeting.txt README.md` prints the line.' >>speclink/changes/add-greeting/tasks.md
+  eval_greeting_artifacts_with_baseline
+  eval_greeting_done
+  eval_commit 'add-greeting: greeting.txt'
+}

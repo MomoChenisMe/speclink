@@ -38,12 +38,14 @@
 - Affected code:
   - New:
     - speclink/changes/skill-text-slimming/inventory/check.mjs
+    - speclink/changes/skill-text-slimming/inventory/check.test.mjs
     - integrations/claude-code/skill-evals/evals/discuss-document-triage/prompt.md
     - integrations/claude-code/skill-evals/evals/propose-asks-when-vague/prompt.md
     - integrations/claude-code/skill-evals/evals/apply-stops-when-blocked/prompt.md
     - integrations/claude-code/skill-evals/evals/review-refuses-unfinished-tasks/prompt.md
     - integrations/claude-code/skill-evals/evals/verify-midflight-no-ticket/prompt.md
   - Modified:
+    - integrations/claude-code/skill-evals/evals/fixtures.sh
     - crates/engine/speclink-core/assets/skills/discuss.md
     - crates/engine/speclink-core/assets/skills/propose.md
     - crates/engine/speclink-core/assets/skills/apply.md

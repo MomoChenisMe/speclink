@@ -1,11 +1,11 @@
 ## 1. 評測與基準
 
 - [ ] 1.1 補五題評測：照 D5 先補評測題目，再取舊版基準，在 integrations/claude-code/skill-evals/evals 新增 discuss-document-triage、propose-asks-when-vague、apply-stops-when-blocked、review-refuses-unfinished-tasks、verify-midflight-no-ticket 五個資料夾，各含 prompt.md、case.yaml、scaffold.sh 與 graders，tags 標明對應的技能；scaffold 只依賴 PATH 上的 speclink 與 git。驗證：`node --test scripts/claude-code/skill-evals.test.mjs` 通過；每題以目前的執行檔在 claude-haiku-5-5 各跑 1 次，分數為 0 的查明是題目錯（修正）或技能錯（保留並寫進 description） <!-- speclink-task:tsk_01MAGSYVQHYJDYKFVSW6PBKM25 -->
-- [ ] 1.2 舊版基準：確認前三刀都已封存，執行 `cargo build -p speclink-cli` 並把執行檔複製成 target/skill-evals/speclink-old，記下目前的 commit 作為清單檢查的 `--base`；先向使用者確認 `--max-cost-usd` 金額，再以 claude-opus-5-6 與 claude-haiku-5-5 各跑五個技能的全部題目，每題 3 次。驗證：target/skill-evals 下兩份舊版結果都含這五個技能的全部題目且沒有因花費上限中斷；完成註記記下 commit、八份原稿的行數與字數 <!-- speclink-task:tsk_01MAGSYVQHHGGE665JQ7AF8JSG -->
+- [ ] 1.2 舊版基準：確認前三刀都已封存，執行 `cargo build -p speclink-cli` 並把執行檔複製成 target/skill-evals/speclink-old，記下目前的 commit 作為清單檢查的 `--base`；先向使用者確認 `--max-cost-usd` 金額，再以 claude-opus-5-6 與 claude-haiku-5-5 各跑五個技能的全部題目，每題 3 次，按技能分開跑、分開存。驗證：target/skill-evals 下兩個模型的舊版結果合起來都含這五個技能的全部題目且沒有因花費上限中斷；完成註記記下 commit、八份原稿的行數與字數 <!-- speclink-task:tsk_01MAGSYVQHHGGE665JQ7AF8JSG -->
 
 ## 2. 清單檢查
 
-- [ ] 2.1 檢查腳本：照 D1 逐段對照清單，由指令檢查有沒有漏與 D2 可刪的只有三種，其他一律保留，寫 speclink/changes/skill-text-slimming/inventory/check.mjs：切段落、自動判定 `kept`、執行四項檢查、印出統計。驗證：以刻意做壞的四份清單各跑一次——少一段、`merged` 引用不存在的句子、理由不在三種之內、`removed` 指向已不存在的段落——每次都 exit 1 並列出正確的段落編號；原稿沒有改動時 exit 0 且全部是 `kept` <!-- speclink-task:tsk_01MAGSYVQH5KV0FXARG5HJ5NDR -->
+- [x] 2.1 檢查腳本：照 D1 逐段對照清單，由指令檢查有沒有漏與 D2 可刪的只有三種，其他一律保留，寫 speclink/changes/skill-text-slimming/inventory/check.mjs：切段落、自動判定 `kept`、執行四項檢查、印出統計。驗證：以刻意做壞的四份清單各跑一次——少一段、`merged` 引用不存在的句子、理由不在三種之內、`removed` 指向已不存在的段落——每次都 exit 1 並列出正確的段落編號；原稿沒有改動時 exit 0 且全部是 `kept` <!-- speclink-task:tsk_01MAGSYVQH5KV0FXARG5HJ5NDR -->
 
 ## 3. 逐一改寫
 
