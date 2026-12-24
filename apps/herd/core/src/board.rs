@@ -18,7 +18,7 @@ use crate::enable::{state, SpeclinkState};
 use crate::{link, Herd};
 
 /// 一次存檔會連著動好幾個檔案，等它們都寫完才通知一次。
-const SETTLE: Duration = Duration::from_millis(400);
+pub(crate) const SETTLE: Duration = Duration::from_millis(400);
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -71,6 +71,22 @@ impl Herd {
         }
     }
 
+    /// 專案裡有這個還沒封存的變更。
+    pub(crate) fn active_change(&self, project: &Path, change: &str) -> Result<(), String> {
+        self.local_specs(project)?;
+        let context = init_core_context(project);
+        let found = context.is_some_and(|context| context.store.list_changes().iter().any(|active| active.name == change));
+        if found { Ok(()) } else { Err("error.changeGone".to_string()) }
+    }
+
+    /// 專案裡有這場還沒封存的討論。
+    pub(crate) fn live_discussion(&self, project: &Path, slug: &str) -> Result<(), String> {
+        self.local_specs(project)?;
+        let context = init_core_context(project);
+        let found = context.is_some_and(|context| context.store.list_live_discussions().iter().any(|live| live.slug == slug));
+        if found { Ok(()) } else { Err("error.discussionGone".to_string()) }
+    }
+
     pub fn board(&self, project: &Path) -> Result<Board, String> {
         self.local_specs(project)?;
         let mut discussions = discussions::list_discussions_at(project);
@@ -115,11 +131,7 @@ impl Herd {
     pub fn set_work_change(&self, address: &str, change: Option<&str>) -> Result<(), String> {
         let project = self.project_of(address).ok_or("error.terminalGone")?;
         if let Some(change) = change {
-            self.local_specs(&project)?;
-            let context = init_core_context(&project).ok_or("error.changeGone")?;
-            if !context.store.list_changes().iter().any(|active| active.name == change) {
-                return Err("error.changeGone".to_string());
-            }
+            self.active_change(&project, change)?;
         }
         // 空字串是清掉標籤；做法的標籤不動，它正在做的事沒有變。
         let mut labels = BTreeMap::from([("speclink.change", change.unwrap_or_default()), ("speclink.discussion", "")]);
@@ -157,4 +169,4 @@ impl Herd {
 }
 
 #[cfg(all(test, unix))]
-mod tests;
+pub(crate) mod tests;

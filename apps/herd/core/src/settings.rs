@@ -28,6 +28,8 @@ pub struct Settings {
     pub core_update: CoreUpdate,
     #[serde(deserialize_with = "or_default")]
     pub notify: Notify,
+    #[serde(deserialize_with = "or_default")]
+    pub start_in: StartIn,
 }
 
 /// 要收到哪些通知。
@@ -52,6 +54,16 @@ impl Default for Notify {
 pub enum NotifyKind {
     Waiting,
     Done,
+}
+
+/// 按「開工」時在哪裡做。專案沒有開 worktree 流程時，一律是主資料夾。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StartIn {
+    #[default]
+    Ask,
+    Worktree,
+    Main,
 }
 
 /// 要開哪一種 agent。代號以文字保存：較新的版本多了一種時，這一版仍讀得懂整個檔案。
@@ -267,10 +279,12 @@ pub(crate) fn real_file(path: &Path) -> PathBuf {
 
 /// 前端看到的設定。
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct View {
     /// 這次打開時設定檔讀不出來、以預設值開始：原本的內容留在哪裡。
     pub backup: Option<PathBuf>,
     pub notify: Notify,
+    pub start_in: StartIn,
 }
 
 /// 設定檔。複製的是同一份的把手。
@@ -289,7 +303,8 @@ impl SettingsFile {
     }
 
     pub fn view(&self) -> View {
-        View { backup: self.0.backup.clone(), notify: self.read().notify }
+        let settings = self.read();
+        View { backup: self.0.backup.clone(), notify: settings.notify, start_in: settings.start_in }
     }
 
     pub fn set_notify(&self, kind: NotifyKind, on: bool) -> Result<(), String> {
@@ -297,6 +312,10 @@ impl SettingsFile {
             NotifyKind::Waiting => settings.notify.waiting = on,
             NotifyKind::Done => settings.notify.done = on,
         })
+    }
+
+    pub fn set_start_in(&self, start_in: StartIn) -> Result<(), String> {
+        self.change(|settings| settings.start_in = start_in)
     }
 
     /// 重讀設定檔：開發版與安裝版共用它，另一邊可能剛改過。讀不出來時回傳原因，記得的內容不變。

@@ -20,6 +20,8 @@ export function change(name: string, extra: Partial<ChangeItem> = {}): ChangeIte
     codeTotal: 8,
     codeComplete: 0,
     codeRemaining: 8,
+    wave: 1,
+    blockedBy: [],
     ...extra,
   };
 }
@@ -39,14 +41,23 @@ export interface Backend {
 }
 
 /** 點左欄的 acme-web，等到看板畫出來。 */
-export async function openBoard(first: Board = board(), rows: Row[] = [], commands: Parameters<typeof openApp>[1] = {}) {
+export async function openBoard(
+  first: Board = board(),
+  rows: Row[] = [],
+  commands: Parameters<typeof openApp>[1] = {},
+  settings: Parameters<typeof openApp>[2] = {},
+) {
   const terminals = fakeTerminals();
   const backend: Backend = { board: first, failure: null };
-  const app = openApp(listed(rows), {
-    ...terminals.commands,
-    read_board: () => (backend.failure === null ? backend.board : Promise.reject(backend.failure)),
-    ...commands,
-  });
+  const app = openApp(
+    listed(rows),
+    {
+      ...terminals.commands,
+      read_board: () => (backend.failure === null ? backend.board : Promise.reject(backend.failure)),
+      ...commands,
+    },
+    settings,
+  );
   await openProject();
   await waitFor(() => expect(column("proposed")).toBeTruthy());
   // 啟動時的讀取都做完：很短的測試結束前才不會又來一次更新。

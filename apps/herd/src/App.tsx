@@ -8,6 +8,7 @@ import type { AppSettings } from "./appSettings";
 import { AddProjectDialog } from "./components/AddProjectDialog";
 import { ConnectionNotice } from "./components/ConnectionNotice";
 import { CoreUpdateDialog } from "./components/CoreUpdateNotice";
+import { FollowWork } from "./components/FollowWork";
 import { GuideConsentDialog } from "./components/GuideConsentDialog";
 import { GuideDiffDialog } from "./components/GuideDiffDialog";
 import { GuideUpdated } from "./components/GuideUpdated";
@@ -26,6 +27,7 @@ import { useLauncher } from "./launcher";
 import { useShortcuts } from "./shortcuts";
 import { ProjectView } from "./views/ProjectView";
 import { SettingsView } from "./views/SettingsView";
+import { isMarked, useWork } from "./work";
 
 /** 保持連線的終端機數量。 */
 const KEEP = 8;
@@ -75,6 +77,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const closeSettings = useCallback(() => setInSettings(false), []);
   const agentList = useAgents();
   const launcher = useLauncher(state, agentList);
+  const work = useWork(state, agentList, launcher, settings.startIn);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const closeButton = useRef<HTMLButtonElement>(null);
   /** 這次打開已經問過要不要寫入「Herdr 用法」。設定檔壞掉時不知道使用者以前怎麼選，這次就不問。 */
@@ -194,6 +197,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
           guide={guide}
           agents={agentList}
           coreUpdate={coreUpdate}
+          work={work}
           onClose={closeSettings}
         />
       );
@@ -222,6 +226,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
           visit={visits}
           reading={reading}
           actions={actions}
+          work={work}
           drafts={drafts}
           onDraft={(address, draft) => setDrafts((now) => ({ ...now, [address]: draft }))}
           onOpen={(next) => select(shownProject.path, next)}
@@ -310,6 +315,11 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         {shown && <ShortcutHints />}
         {!shown && <div className="flex min-h-0 flex-1 flex-col">{content()}</div>}
       </main>
+      {projects
+        .filter(({ path, rows }) => rows.some(isMarked) || work.batch(path))
+        .map((project) => (
+          <FollowWork key={project.path} project={project} list={agentList.list} work={work} />
+        ))}
       {launcher.installing && agentList.list && (
         <InstallAgentDialog
           agents={agentList.list.agents}

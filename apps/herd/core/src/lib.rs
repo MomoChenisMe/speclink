@@ -7,6 +7,7 @@ pub mod board;
 pub mod branches;
 pub mod close;
 pub mod enable;
+pub mod flockbell;
 pub mod guide;
 pub mod hc;
 pub mod launch;
@@ -20,6 +21,7 @@ mod saved;
 pub mod settings;
 pub mod stream;
 pub mod updates;
+pub mod work;
 
 use std::collections::HashMap;
 use std::fs::{self, File};
@@ -33,6 +35,7 @@ use serde::Serialize;
 use agents::Finder;
 use board::Watching;
 use branches::Branch;
+use flockbell::{Document, Step};
 use hc::Terminal;
 use link::{Connection, ConnectionState, Interrupted, SendError, Target, Timing};
 use projects::{Added, Found, Notice, Project, ProjectList, Removed};
@@ -96,6 +99,8 @@ struct Inner {
     known: Condvar,
     views: Mutex<Views>,
     watching: Watching,
+    /// 寫給 flockbell 的內容。
+    document: Mutex<Document>,
     on_change: Box<dyn Fn(&State) + Send + Sync>,
 }
 
@@ -125,6 +130,10 @@ struct Data {
     last: HashMap<PathBuf, Last>,
     /// 網址要切換到的 agent，等前端來拿。
     asked: Option<String>,
+    /// 各專案的卡片上現在的下一步，由前端給。
+    steps: HashMap<PathBuf, Vec<Step>>,
+    /// 給 flockbell 的進度要重算。
+    recount: bool,
     /// 最後一次送給前端的內容。
     shown: Option<State>,
 }
@@ -167,6 +176,8 @@ impl Herd {
             dropped: Vec::new(),
             last: HashMap::new(),
             asked: None,
+            steps: HashMap::new(),
+            recount: false,
             shown: None,
         };
         let herd = Herd(Arc::new(Inner {
@@ -179,6 +190,7 @@ impl Herd {
             known: Condvar::new(),
             views: Mutex::default(),
             watching: Watching::default(),
+            document: Mutex::default(),
             on_change: Box::new(on_change),
         }));
         let follower = herd.clone();
@@ -308,7 +320,7 @@ impl Herd {
     /// 把一句話交給 agent。
     pub fn send(&self, address: &str, text: &str) -> Result<(), SendError> {
         self.listed_or_gone(address)?;
-        link::send(&self.0.target, address, text)
+        link::send(&self.0.target, address, text, None)
     }
 
     /// 打開一個終端機的畫面，回傳畫面的代號。接不上時也有代號，原因從 `on_event` 說。

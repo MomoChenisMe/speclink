@@ -43,6 +43,8 @@ pub struct Timing {
     pub send: Duration,
     /// 開好多久之後，看它是不是一開就結束了。
     pub start: Duration,
+    /// 內容沒有改變時，每隔多久重寫一次給 flockbell 的進度。
+    pub progress: Duration,
 }
 
 impl Default for Timing {
@@ -56,6 +58,7 @@ impl Default for Timing {
             silence: Duration::from_secs(40),
             send: Duration::from_secs(70),
             start: Duration::from_secs(3),
+            progress: Duration::from_secs(30),
         }
     }
 }
@@ -122,6 +125,8 @@ pub fn last_lines(target: &Target, address: &str) -> Result<Vec<String>, String>
 pub enum SendError {
     /// agent 在等使用者回答，那句話會變成它的答案。
     Blocked,
+    /// 不是指定的狀態。沒有指定時不會發生。
+    Busy,
     /// 附一行說明：介面字典的鍵，或核心的原文。
     Failed { reason: String },
 }
@@ -132,16 +137,20 @@ impl From<String> for SendError {
     }
 }
 
-/// 把一句話交給 agent。hc 會等使用者打完草稿，再貼上並按 Enter。
-pub fn send(target: &Target, address: &str, text: &str) -> Result<(), SendError> {
+/// 把一句話交給 agent。hc 會等使用者打完草稿，再貼上並按 Enter。有 `only_if` 時，狀態不同就不送。
+pub fn send(target: &Target, address: &str, text: &str, only_if: Option<&str>) -> Result<(), SendError> {
     // 只有空白時，送出去等於替使用者按 Enter。
     if text.trim().is_empty() {
         return Err("error.nothingToSend".to_string().into());
     }
-    let params = json!({ "terminal": address, "text": text });
+    let mut params = json!({ "terminal": address, "text": text });
+    if let Some(state) = only_if {
+        params["if"] = json!(state);
+    }
     match call(target, target.timing.send, "terminal.send", params) {
         Ok(_) => Ok(()),
         Err(CallError::Rejected { kind, .. }) if kind == "blocked" => Err(SendError::Blocked),
+        Err(CallError::Rejected { kind, .. }) if kind == "status_mismatch" => Err(SendError::Busy),
         Err(error) => Err(error.message().into()),
     }
 }

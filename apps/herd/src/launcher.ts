@@ -4,6 +4,7 @@ import { useI18n } from "@speclink/ui";
 import { toast } from "sonner";
 
 import { agents, useAskedAgent, type AgentActions, type AgentsHandle, type Start, type StartError } from "./agents";
+import { useShowSkillsMissing } from "./components/SkillsMissing";
 import type { HerdState } from "./herdState";
 import { isDefaultChoice } from "./models";
 import { useShowError } from "./showError";
@@ -21,6 +22,7 @@ interface Awaited {
 export function useLauncher({ connection, projects, reading }: HerdState, { list, modelsSaved }: AgentsHandle) {
   const { t } = useI18n();
   const showError = useShowError();
+  const showSkillsMissing = useShowSkillsMissing();
   const [awaited, setAwaited] = useState<Awaited | null>(null);
   /** 要在這個專案開 agent，但沒有安裝。 */
   const [installing, setInstalling] = useState<string | null>(null);
@@ -61,6 +63,14 @@ export function useLauncher({ connection, projects, reading }: HerdState, { list
     toast.error(t("start.gone"), { description: t("start.goneDesc") + (chosen ? t("start.goneModel") : "") });
   };
 
+  /** 說明為什麼開不了。 */
+  const explain = (project: string, error: StartError) => {
+    const name = projects.find(({ path }) => path === project)?.name ?? project;
+    if (error.kind === "notInstalled") setInstalling(project);
+    else if (error.kind === "skillMissing") showSkillsMissing(name, error.agent);
+    else showError(error.kind === "failed" ? error.reason : `start.${error.kind}`);
+  };
+
   /** 正在開別的時候不開；回傳有沒有開。 */
   const open = (project: string, run: () => Promise<string>, start?: Start): boolean => {
     if (latest.current.starting) return false;
@@ -76,8 +86,7 @@ export function useLauncher({ connection, projects, reading }: HerdState, { list
     };
     run().then(opened, (error: StartError) => {
       settle(null);
-      if (error.kind === "notInstalled") setInstalling(project);
-      else showError(error.kind === "failed" ? error.reason : `start.${error.kind}`);
+      explain(project, error);
     });
     return true;
   };
@@ -114,6 +123,8 @@ export function useLauncher({ connection, projects, reading }: HerdState, { list
       void open(project, () => modelsSaved().then(() => agents.start(project, start)), start),
     reopen,
     announceClosed,
+    watch,
+    explain,
     /** 出現了，要切換過去的 agent。 */
     arrived:
       home && awaited?.follow ? { project: home.path, row: home.rows.find((item) => item.address === address)! } : null,

@@ -95,16 +95,16 @@ describe("選擇外觀", () => {
   });
 
   it("重開後在畫面出現前就套用保存的外觀，不必等設定檔讀完", async () => {
-    mockIPC(() => ({ backup: null }));
+    mockIPC(() => ({ backup: null, startIn: "worktree" }));
     writeThemePreference("light");
     const loading = loadSettings();
     expect(theme()).toBe("light");
-    expect(await loading).toEqual({ backup: null });
+    expect(await loading).toEqual({ backup: null, startIn: "worktree" });
   });
 
   it("讀不到設定時以預設值打開", async () => {
     mockIPC(() => Promise.reject("壞了"));
-    expect(await loadSettings()).toEqual({ backup: null });
+    expect(await loadSettings()).toEqual({ backup: null, startIn: "ask" });
     expect(theme()).toBeNull();
   });
 

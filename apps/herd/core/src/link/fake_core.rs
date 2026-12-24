@@ -1,5 +1,6 @@
 //! 測試用的假核心：在暫存資料夾裡開 socket，照 herdr-core 的格式回話並記下收到的呼叫。
 
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::Shutdown;
 use std::os::unix::fs::PermissionsExt;
@@ -40,6 +41,12 @@ struct Shared {
     announces_size: bool,
     size: (u16, u16),
     answers: Vec<(&'static str, Value)>,
+    /// 別的終端機已經用掉的名稱。
+    names: Vec<String>,
+    /// 共用文件的內容與版本，以名稱為鍵；不支援共用文件的核心是 `None`。
+    documents: Option<HashMap<String, (u64, Value)>>,
+    /// 接下來幾次讀完文件之後，別的程式搶先寫了一次。
+    races: usize,
     /// 過一陣子才回答的方法。
     delays: Vec<(&'static str, Duration)>,
 }
@@ -85,6 +92,9 @@ impl FakeCore {
             announces_size: false,
             size: (80, 24),
             answers: Vec::new(),
+            names: Vec::new(),
+            documents: None,
+            races: 0,
             delays: Vec::new(),
         };
         FakeCore { dir, socket, shared: Arc::new(Mutex::new(shared)) }
@@ -166,6 +176,28 @@ impl FakeCore {
     /// 某個方法從現在起固定回答這個結果。
     pub fn answer(&self, method: &'static str, result: Value) {
         self.shared.lock().unwrap().answers.push((method, result));
+    }
+
+    /// 有別的終端機用了這個名稱。
+    pub fn take_name(&self, name: &str) {
+        self.shared.lock().unwrap().names.push(name.to_string());
+    }
+
+    /// 有共用文件的核心。
+    pub fn keep_documents(&self) {
+        self.shared.lock().unwrap().documents = Some(HashMap::new());
+    }
+
+    /// 接下來 `times` 次讀完文件之後，別的程式搶先寫了一次。
+    pub fn race_documents(&self, times: usize) {
+        self.shared.lock().unwrap().races = times;
+    }
+
+    /// 共用文件現在的內容；沒有寫過是 null。
+    pub fn document(&self, name: &str) -> Value {
+        let shared = self.shared.lock().unwrap();
+        let known = shared.documents.as_ref().and_then(|documents| documents.get(name));
+        known.map_or(Value::Null, |(_, value)| value.clone())
     }
 
     pub fn delay(&self, method: &'static str, by: Duration) {
@@ -286,6 +318,9 @@ fn answer(stream: &UnixStream, shared: &Mutex<Shared>, request: &Value) -> Value
             "code": -32000, "message": "protocol generation 1 not supported",
             "data": { "kind": "unsupported_generation", "hint": "this core speaks generation 2" },
         })),
+        "terminal.run" if state.names.iter().any(|name| request["params"]["name"] == **name) => {
+            Err(json!({ "code": -32000, "message": "taken", "data": { "kind": "name_taken" } }))
+        }
         _ if refused.is_some() => Err(json!({ "code": -32000, "message": "not now", "data": { "kind": refused } })),
         _ if prepared.is_some() => Ok(prepared.unwrap()),
         "hello" => Ok(json!({ "generation": 1, "version": "0.1.23", "methods": state.methods, "features": [] })),
@@ -308,6 +343,22 @@ fn answer(stream: &UnixStream, shared: &Mutex<Shared>, request: &Value) -> Value
                 }))
             }
         },
+        "doc.get" | "doc.set" if state.documents.is_some() => {
+            let raced = method == "doc.get" && state.races > 0;
+            state.races -= usize::from(raced);
+            let documents = state.documents.as_mut().unwrap();
+            let (version, value) = documents.entry(request["params"]["name"].as_str().unwrap().to_string()).or_default();
+            let read = json!({ "value": value, "version": version });
+            *version += u64::from(raced);
+            if method == "doc.get" {
+                Ok(read)
+            } else if request["params"]["version"] == *version {
+                (*version, *value) = (*version + 1, request["params"]["value"].clone());
+                Ok(json!({ "version": version }))
+            } else {
+                Err(json!({ "code": -32000, "message": "stale", "data": { "kind": "conflict" } }))
+            }
+        }
         _ => Err(json!({ "code": -32601, "message": "method not found" })),
     };
     let mut reply = json!({ "jsonrpc": "2.0", "id": request["id"] });

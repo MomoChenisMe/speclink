@@ -1,0 +1,224 @@
+{
+  "version": 2,
+  "change": "add-herd-start-work",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 規則的失敗測試：在 apps/herd/src/__tests__/panelRules.test.ts 為設計 D1、D2 寫測試：看板資料轉成面板的列（四種章的狀態、worktree、重新定案）、能不能開工的每一種情況、建議的下一步逐列對照需求「卡片上的下一步」的表、閒置而且沒有標籤的 agent 永遠不會成為對象、預設的 agent 沒有技能時換成哪一個、隱藏的 agent 不會被選。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "files": [
+        "apps/herd/src/__tests__/openBoard.tsx",
+        "apps/herd/src/__tests__/panelRules.test.ts"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 規則的轉接：擴充 apps/herd/src/panelRules.ts，並在 speclink/LANGUAGE.md 用 `speclink language replace --stdin` 新增「開工」與「下一步」。驗證：`npm test -w apps/herd` 的 panelRules 測試通過，`speclink language show` 印出兩個新詞條",
+      "files": [
+        "apps/herd/src/panelRules.ts"
+      ]
+    },
+    {
+      "task_id": "3",
+      "task_desc": "2.1 開工與送出的失敗測試：在 apps/herd/core/src/work/tests.rs 為需求「沒有技能時不送出」「自動貼上工作的標籤」「下一步送給正在做的 agent」與設計 D3、D4 寫測試：資料夾是主資料夾、worktree、別的專案、不存在；變更不存在；技能缺一個；標籤在開的時候一次給；名稱被佔用；送出前變成工作中、在等使用者；先送再貼；標籤失敗。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "files": [
+        "apps/herd/core/src/board.rs",
+        "apps/herd/core/src/board/tests.rs",
+        "apps/herd/core/src/enable.rs",
+        "apps/herd/core/src/launch.rs",
+        "apps/herd/core/src/launch/tests.rs",
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/core/src/link/fake_core.rs",
+        "apps/herd/core/src/models/tests.rs",
+        "apps/herd/core/src/work.rs",
+        "apps/herd/core/src/work/tests.rs"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "2.2 開工與送出：完成 apps/herd/core/src/work.rs，擴充 apps/herd/core/src/launch.rs 與 apps/herd/core/src/link.rs。驗證：`cargo test -p speclink-herd-core` 通過，既有的開 agent 測試不變",
+      "files": [
+        "apps/herd/core/src/link.rs",
+        "apps/herd/core/src/link/tests.rs"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "2.3 設定：先寫失敗測試再擴充 apps/herd/core/src/settings.rs 的 `startIn`（沒有欄位、不認得的值、重開後保留、不影響其他設定）。驗證：`cargo test -p speclink-herd-core` 通過",
+      "files": [
+        "apps/herd/core/src/settings.rs",
+        "apps/herd/core/src/settings/tests.rs"
+      ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "2.4 交給 flockbell：照設計 D6 先在 apps/herd/core/src/flockbell/tests.rs 為需求「把進度交給 flockbell」寫失敗測試（進度的計算、沒有任務、過期的按鈕、版本衝突、沒有 `doc.set` 的 hc、結束時清掉、監看的專案跟著標籤增減），再完成 apps/herd/core/src/flockbell.rs。驗證：`cargo test -p speclink-herd-core` 通過",
+      "files": [
+        "apps/herd/core/src/tests.rs",
+        "apps/herd/core/src/flockbell.rs",
+        "apps/herd/core/src/flockbell/tests.rs"
+      ]
+    },
+    {
+      "task_id": "7",
+      "task_desc": "2.5 command：照設計的 Implementation Contract 在 apps/herd/src-tauri/src/lib.rs 接上 `send_work`、`offer_steps`、`set_start_in` 與擴充的 `start_agent`、`get_settings`。驗證：`cargo test -p speclink-herd` 通過",
+      "files": [
+        "apps/herd/src-tauri/src/lib.rs",
+        "packages/ui/src/__tests__/kanban.test.tsx",
+        "packages/ui/src/components/BoardColumn.tsx",
+        "packages/ui/src/components/DiscussionColumn.tsx",
+        "packages/ui/src/components/KanbanBoard.tsx"
+      ]
+    },
+    {
+      "task_id": "9",
+      "task_desc": "3.2 開工的畫面：先在 apps/herd/src/__tests__/startWork.test.tsx 為需求「從卡片開工」「開工前選擇在哪裡做」「主資料夾一次只做一個變更」「選擇按開工時在哪裡做」寫失敗測試，再完成 apps/herd/src/work.ts、apps/herd/src/components/NextStep.tsx 與 apps/herd/src/views/settings/AgentPage.tsx 的新設定。驗證：`npm test -w apps/herd` 的 startWork 與 settings 測試通過",
+      "files": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/newAgent.test.tsx",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/settings.test.tsx",
+        "apps/herd/src/agents.ts",
+        "apps/herd/src/appSettings.ts",
+        "apps/herd/src/board.ts",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/launcher.ts",
+        "apps/herd/src/settingsCatalog.ts",
+        "apps/herd/src/views/BoardView.tsx",
+        "apps/herd/src/views/settings/AgentPage.tsx",
+        "apps/herd/src/__tests__/startAll.test.tsx",
+        "apps/herd/src/__tests__/startWork.test.tsx",
+        "apps/herd/src/components/FollowWork.tsx",
+        "apps/herd/src/components/NextStep.tsx",
+        "apps/herd/src/components/SkillsMissing.tsx",
+        "apps/herd/src/components/StartAll.tsx",
+        "apps/herd/src/work.ts"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAMCVE2CA4RW74X8GC7W9431",
+      "taskDesc": "1.1 規則的失敗測試：在 apps/herd/src/__tests__/panelRules.test.ts 為設計 D1、D2 寫測試：看板資料轉成面板的列（四種章的狀態、worktree、重新定案）、能不能開工的每一種情況、建議的下一步逐列對照需求「卡片上的下一步」的表、閒置而且沒有標籤的 agent 永遠不會成為對象、預設的 agent 沒有技能時換成哪一個、隱藏的 agent 不會被選。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "f14e538c2ef2b07e766171f94a728e5b05e2b578",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/openBoard.tsx",
+        "apps/herd/src/__tests__/panelRules.test.ts"
+      ],
+      "recordedAt": "2026-12-24T20:25:44Z"
+    },
+    {
+      "taskId": "tsk_01MAMCVE2C8R32EZZKYACEQWA0",
+      "taskDesc": "1.2 規則的轉接：擴充 apps/herd/src/panelRules.ts，並在 speclink/LANGUAGE.md 用 `speclink language replace --stdin` 新增「開工」與「下一步」。驗證：`npm test -w apps/herd` 的 panelRules 測試通過，`speclink language show` 印出兩個新詞條",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "f14e538c2ef2b07e766171f94a728e5b05e2b578",
+      "touchedFiles": [
+        "apps/herd/src/panelRules.ts"
+      ],
+      "recordedAt": "2026-12-24T20:26:55Z"
+    },
+    {
+      "taskId": "tsk_01MAMCVE2CDCA85CAVENZSTQVZ",
+      "taskDesc": "2.1 開工與送出的失敗測試：在 apps/herd/core/src/work/tests.rs 為需求「沒有技能時不送出」「自動貼上工作的標籤」「下一步送給正在做的 agent」與設計 D3、D4 寫測試：資料夾是主資料夾、worktree、別的專案、不存在；變更不存在；技能缺一個；標籤在開的時候一次給；名稱被佔用；送出前變成工作中、在等使用者；先送再貼；標籤失敗。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "f14e538c2ef2b07e766171f94a728e5b05e2b578",
+      "touchedFiles": [
+        "apps/herd/core/src/board.rs",
+        "apps/herd/core/src/board/tests.rs",
+        "apps/herd/core/src/enable.rs",
+        "apps/herd/core/src/launch.rs",
+        "apps/herd/core/src/launch/tests.rs",
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/core/src/link/fake_core.rs",
+        "apps/herd/core/src/models/tests.rs",
+        "apps/herd/core/src/work.rs",
+        "apps/herd/core/src/work/tests.rs"
+      ],
+      "recordedAt": "2026-12-24T20:32:09Z"
+    },
+    {
+      "taskId": "tsk_01MAMCVE2C7JDRQ1T9RJ8HWQDH",
+      "taskDesc": "2.2 開工與送出：完成 apps/herd/core/src/work.rs，擴充 apps/herd/core/src/launch.rs 與 apps/herd/core/src/link.rs。驗證：`cargo test -p speclink-herd-core` 通過，既有的開 agent 測試不變",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "f14e538c2ef2b07e766171f94a728e5b05e2b578",
+      "touchedFiles": [
+        "apps/herd/core/src/link.rs",
+        "apps/herd/core/src/link/tests.rs"
+      ],
+      "recordedAt": "2026-12-24T20:32:51Z"
+    },
+    {
+      "taskId": "tsk_01MAMCVE2CBK2HZH2GBC95RMRE",
+      "taskDesc": "2.3 設定：先寫失敗測試再擴充 apps/herd/core/src/settings.rs 的 `startIn`（沒有欄位、不認得的值、重開後保留、不影響其他設定）。驗證：`cargo test -p speclink-herd-core` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "f14e538c2ef2b07e766171f94a728e5b05e2b578",
+      "touchedFiles": [
+        "apps/herd/core/src/settings.rs",
+        "apps/herd/core/src/settings/tests.rs"
+      ],
+      "recordedAt": "2026-12-24T20:33:23Z"
+    },
+    {
+      "taskId": "tsk_01MAMCVE2C2CREEN2MEXMTWW83",
+      "taskDesc": "2.4 交給 flockbell：照設計 D6 先在 apps/herd/core/src/flockbell/tests.rs 為需求「把進度交給 flockbell」寫失敗測試（進度的計算、沒有任務、過期的按鈕、版本衝突、沒有 `doc.set` 的 hc、結束時清掉、監看的專案跟著標籤增減），再完成 apps/herd/core/src/flockbell.rs。驗證：`cargo test -p speclink-herd-core` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "f14e538c2ef2b07e766171f94a728e5b05e2b578",
+      "touchedFiles": [
+        "apps/herd/core/src/tests.rs",
+        "apps/herd/core/src/flockbell.rs",
+        "apps/herd/core/src/flockbell/tests.rs"
+      ],
+      "recordedAt": "2026-12-24T20:37:09Z"
+    },
+    {
+      "taskId": "tsk_01MAMCVE2CRGG4YJC8A2496T59",
+      "taskDesc": "2.5 command：照設計的 Implementation Contract 在 apps/herd/src-tauri/src/lib.rs 接上 `send_work`、`offer_steps`、`set_start_in` 與擴充的 `start_agent`、`get_settings`。驗證：`cargo test -p speclink-herd` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "f14e538c2ef2b07e766171f94a728e5b05e2b578",
+      "touchedFiles": [
+        "apps/herd/src-tauri/src/lib.rs",
+        "packages/ui/src/__tests__/kanban.test.tsx",
+        "packages/ui/src/components/BoardColumn.tsx",
+        "packages/ui/src/components/DiscussionColumn.tsx",
+        "packages/ui/src/components/KanbanBoard.tsx"
+      ],
+      "recordedAt": "2026-12-24T20:40:11Z"
+    },
+    {
+      "taskId": "tsk_01MAMCVE2C4F1R76WQPXJM9N3K",
+      "taskDesc": "3.2 開工的畫面：先在 apps/herd/src/__tests__/startWork.test.tsx 為需求「從卡片開工」「開工前選擇在哪裡做」「主資料夾一次只做一個變更」「選擇按開工時在哪裡做」寫失敗測試，再完成 apps/herd/src/work.ts、apps/herd/src/components/NextStep.tsx 與 apps/herd/src/views/settings/AgentPage.tsx 的新設定。驗證：`npm test -w apps/herd` 的 startWork 與 settings 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "f14e538c2ef2b07e766171f94a728e5b05e2b578",
+      "touchedFiles": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/newAgent.test.tsx",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/settings.test.tsx",
+        "apps/herd/src/agents.ts",
+        "apps/herd/src/appSettings.ts",
+        "apps/herd/src/board.ts",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/launcher.ts",
+        "apps/herd/src/settingsCatalog.ts",
+        "apps/herd/src/views/BoardView.tsx",
+        "apps/herd/src/views/settings/AgentPage.tsx",
+        "apps/herd/src/__tests__/startAll.test.tsx",
+        "apps/herd/src/__tests__/startWork.test.tsx",
+        "apps/herd/src/components/FollowWork.tsx",
+        "apps/herd/src/components/NextStep.tsx",
+        "apps/herd/src/components/SkillsMissing.tsx",
+        "apps/herd/src/components/StartAll.tsx",
+        "apps/herd/src/work.ts"
+      ],
+      "recordedAt": "2026-12-24T20:54:34Z"
+    }
+  ]
+}

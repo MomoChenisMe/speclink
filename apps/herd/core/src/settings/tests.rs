@@ -52,6 +52,7 @@ fn choices_are_saved_in_the_agreed_format_and_survive_a_restart() {
         "agents": { "default": "claude", "hidden": [], "custom": [], "models": {} },
         "coreUpdate": never_checked(),
         "notify": { "waiting": true, "done": true },
+        "startIn": "ask",
     });
     assert_eq!(saved(&inside), expected);
     let reopened = SettingsFile::open(&inside);
@@ -88,6 +89,40 @@ fn an_unreadable_check_does_not_reset_the_other_settings() {
     }
 }
 
+#[test]
+fn where_to_start_is_asked_until_the_user_chooses() {
+    let folder = folder();
+    let settings = SettingsFile::open(folder.path());
+    let shown = json!({ "backup": null, "notify": { "waiting": true, "done": true }, "startIn": "ask" });
+    assert_eq!(serde_json::to_value(settings.view()).unwrap(), shown);
+    turn_on(&settings, "claude").unwrap();
+    for (choice, text) in [(StartIn::Worktree, "worktree"), (StartIn::Main, "main"), (StartIn::Ask, "ask")] {
+        settings.set_start_in(choice).unwrap();
+        assert_eq!(settings.view().start_in, choice);
+        assert_eq!(saved(folder.path())["startIn"], text);
+        let reopened = SettingsFile::open(folder.path());
+        assert_eq!(reopened.view().start_in, choice);
+        assert_eq!(reopened.read().guide["claude"], Choice { enabled: true });
+    }
+}
+
+/// 沒有這個欄位，或是較新的版本才有的選項時，照預設詢問，其他設定照舊。
+#[test]
+fn an_unknown_place_to_start_is_asked_about() {
+    for unknown in [None, Some(json!(null)), Some(json!("elsewhere")), Some(json!(1)), Some(json!({ "main": true }))] {
+        let folder = folder();
+        let mut file = json!({ "version": 1, "guide": { "claude": { "enabled": true } } });
+        if let Some(unknown) = &unknown {
+            file["startIn"] = unknown.clone();
+        }
+        fs::write(folder.path().join("settings.json"), file.to_string()).unwrap();
+        let settings = SettingsFile::open(folder.path());
+        assert_eq!(settings.view().start_in, StartIn::Ask, "{unknown:?}");
+        assert_eq!(settings.view().backup, None, "{unknown:?}");
+        assert_eq!(settings.read().guide["claude"], Choice { enabled: true }, "{unknown:?}");
+    }
+}
+
 /// 開發版與安裝版共用同一個檔案，較舊的那一個保存時不能弄丟較新的那一個寫的欄位。
 #[test]
 fn fields_from_a_newer_version_survive_a_save() {
@@ -100,6 +135,7 @@ fn fields_from_a_newer_version_survive_a_save() {
         "agents": { "default": "claude", "hidden": [], "custom": [], "models": {}, "later": true },
         "coreUpdate": never_checked(),
         "notify": { "waiting": true, "done": true },
+        "startIn": "main",
     });
     file["coreUpdate"]["later"] = json!(true);
     fs::write(folder.path().join("settings.json"), file.to_string()).unwrap();
@@ -343,7 +379,7 @@ fn both_kinds_of_notifications_are_on_until_they_are_turned_off() {
         let folder = folder();
         fs::write(folder.path().join("settings.json"), saved.to_string()).unwrap();
         let view = SettingsFile::open(folder.path()).view();
-        assert_eq!(view, View { backup: None, notify: expected }, "{saved}");
+        assert_eq!(view, View { backup: None, notify: expected, start_in: StartIn::Ask }, "{saved}");
     }
 }
 
@@ -396,7 +432,7 @@ fn unreadable_notification_choices_do_not_reset_the_other_settings() {
         let file = json!({ "version": 1, "guide": { "claude": { "enabled": true } }, "notify": broken });
         fs::write(folder.path().join("settings.json"), file.to_string()).unwrap();
         let settings = SettingsFile::open(folder.path());
-        assert_eq!(settings.view(), View { backup: None, notify: Notify::default() }, "{broken}");
+        assert_eq!(settings.view(), View { backup: None, notify: Notify::default(), start_in: StartIn::Ask }, "{broken}");
         assert_eq!(settings.read().guide["claude"], Choice { enabled: true }, "{broken}");
         // 之後的選擇照常存得進去。
         settings.set_notify(NotifyKind::Done, false).unwrap();

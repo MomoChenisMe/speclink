@@ -9,18 +9,20 @@ use speclink_herd_core::agents::{AgentKind, Finder, Search};
 use speclink_herd_core::board::Board;
 use speclink_herd_core::close::{Closed, Closing};
 use speclink_herd_core::enable::Speclink;
+use speclink_herd_core::flockbell::Step;
 use speclink_herd_core::guide::files::{Applied, Guide, Status};
 use speclink_herd_core::guide::{Line, EDITION};
 use speclink_herd_core::launch::{url_of, AgentList, Start, StartError};
 use speclink_herd_core::link::{Interrupted, SendError};
 use speclink_herd_core::models::{ModelChoice, ModelList};
 use speclink_herd_core::projects::{Added, Removed};
-use speclink_herd_core::settings::{NotifyKind, SettingsFile, View};
+use speclink_herd_core::settings::{NotifyKind, SettingsFile, StartIn, View};
 use speclink_herd_core::stream::{Display, Event, Request, Size};
 use speclink_herd_core::updates::{self, Timing, Updates};
+use speclink_herd_core::work::{Work, WorkError};
 use speclink_herd_core::{web_address, CardLines, Config, Herd, State as HerdState};
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, IpcResponse};
-use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, WebviewWindow, WindowEvent};
+use tauri::{AppHandle, DragDropEvent, Emitter, Manager, RunEvent, State, WebviewWindow, WindowEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -140,6 +142,25 @@ async fn reopen_agent(herd: State<'_, Herd>, project: PathBuf, display: Display)
 async fn send_text(herd: State<'_, Herd>, address: String, text: String) -> Result<(), SendError> {
     let herd = herd.inner().clone();
     background(move || herd.send(&address, &text)).await
+}
+
+/// 送出後才換標籤；沒有送出時標籤不變。
+#[tauri::command]
+async fn send_work(
+    herd: State<'_, Herd>,
+    project: PathBuf,
+    address: String,
+    text: String,
+    work: Work,
+) -> Result<(), WorkError> {
+    let herd = herd.inner().clone();
+    background(move || herd.send_work(&project, &address, &text, &work)).await
+}
+
+/// 這個專案的卡片上現在的下一步，flockbell 也會顯示。
+#[tauri::command]
+fn offer_steps(herd: State<'_, Herd>, project: PathBuf, steps: Vec<Step>) {
+    herd.offer_steps(&project, steps);
 }
 
 #[tauri::command]
@@ -384,6 +405,12 @@ fn set_watching(alerts: State<'_, alerts::Queue>, address: Option<String>) {
     alerts.watching(address);
 }
 
+#[tauri::command]
+async fn set_start_in(settings: State<'_, SettingsFile>, value: StartIn) -> Result<(), String> {
+    let settings = settings.inner().clone();
+    background(move || settings.set_start_in(value)).await
+}
+
 /// 連上 herdr-core 之後第一次呼叫時，先做啟動時的檢查，自動寫好的檔案以 `guide-updated` 送出。
 /// 由前端開始聽事件之後呼叫，而不是一連上就自己檢查：那時視窗可能還沒準備好，通知會漏掉。
 #[tauri::command]
@@ -520,11 +547,17 @@ pub fn run() {
                 move |agent| follow(&handle, [url_of(agent).as_str()])
             });
             app.manage(alerts.clone());
-            app.manage(Herd::open(config, move |state| {
+            let herd = Herd::open(config, move |state| {
                 let _ = handle.emit("herd-state", state);
                 updates.connection(&state.connection);
                 alerts.state(state);
-            }));
+            });
+            let handle = app.handle().clone();
+            // 有 agent 標記了變更的專案，不在主區也會監看。
+            herd.share_progress(move |project| {
+                let _ = handle.emit("work-changed", project);
+            });
+            app.manage(herd);
             // Linux 的 AppImage 不經安裝程式，執行時才登記網址；失敗時只是網址開不了。
             #[cfg(target_os = "linux")]
             if let Err(error) = app.deep_link().register_all() {
@@ -555,6 +588,8 @@ pub fn run() {
             close_agents,
             reopen_agent,
             send_text,
+            send_work,
+            offer_steps,
             read_cards,
             project_speclink,
             speclink_command,
@@ -573,6 +608,7 @@ pub fn run() {
             set_notify,
             flockbell_running,
             set_watching,
+            set_start_in,
             guide_status,
             guide_apply,
             guide_disable,
@@ -611,10 +647,10 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("Speclink Herd 啟動失敗")
-        .run(|_app, _event| {
+        .run(|app, event| match event {
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Reopen { .. } = _event {
-                bring_to_front(_app);
-            }
+            RunEvent::Reopen { .. } => bring_to_front(app),
+            RunEvent::Exit => app.state::<Herd>().stop_sharing(),
+            _ => {}
         });
 }

@@ -99,6 +99,34 @@ export function useBoard(project: string, visit: number) {
   return { ...shown, refresh, hold };
 }
 
+/** 不一定在主區的專案的看板；裡面有 agent 標記了變更時，後端會通知改變。還沒讀到時是 null。 */
+export function useFollowedBoard(project: string): Board | null {
+  const [data, setData] = useState<Board | null>(null);
+  useEffect(() => {
+    let live = true;
+    let asked = 0;
+    let shown = 0;
+    const read = async () => {
+      if (!live) return;
+      const turn = ++asked;
+      // 讀不到時留著上一次的。
+      const next = await board.read(project).catch(() => null);
+      // 先問的可能比較晚回來，不能蓋掉新的。
+      if (!live || !next || turn < shown) return;
+      shown = turn;
+      setData(next);
+    };
+    const listening = listen<string>("work-changed", ({ payload }) => void (payload === project && read()));
+    // 先聽才讀，中間的改變才不會漏掉。
+    void listening.then(read);
+    return () => {
+      live = false;
+      void listening.then((stop) => stop());
+    };
+  }, [project]);
+  return data;
+}
+
 /** 文件的全文裡找得到 `query` 的卡片。查不到或失敗時是空的，看板仍然比對名稱與描述。 */
 export function useSearch(project: string, query: string): SearchHit[] {
   const [hits, setHits] = useState<SearchHit[]>([]);

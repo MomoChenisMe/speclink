@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Hand, Lock } from "lucide-react";
+import { Hand, Lock, Plus } from "lucide-react";
 import {
   awaitingManualCount,
+  Button,
   Callout,
   changeStage,
   ConfirmDialog,
@@ -20,17 +21,21 @@ import {
 import type { AgentActions } from "../agents";
 import { board, useBoard, useSearch } from "../board";
 import { CardAgent } from "../components/CardAgent";
-import { CardMenu, RevertItem } from "../components/CardMenu";
+import { RevertItem } from "../components/CardMenu";
+import { NextStep, reasonText } from "../components/NextStep";
 import type { Draft } from "../components/Say";
+import { StartAllButton, StartAllNotice } from "../components/StartAll";
 import type { Project, Row } from "../herdState";
-import { changeAgents, discussionAgents } from "../panelRules";
+import { changeAgents, discussionAgents, workRules } from "../panelRules";
 import { useShowError } from "../showError";
+import type { WorkHandle } from "../work";
 
 export interface BoardViewProps {
   project: Project;
   /** 使用者每次點專案都不同。 */
   visit: number;
   actions: AgentActions;
+  work: WorkHandle;
   /** 還沒送出的話，以終端機編號為鍵。 */
   drafts: Record<string, Draft>;
   onDraft: (address: string, draft: Draft) => void;
@@ -38,7 +43,8 @@ export interface BoardViewProps {
 }
 
 /** 看板：變更與討論分四欄，卡片寫出誰在做、做到哪一步。 */
-export function BoardView({ project: { path, rows }, visit, actions, drafts, onDraft, onOpen }: BoardViewProps) {
+export function BoardView({ project, visit, actions, work, drafts, onDraft, onOpen }: BoardViewProps) {
+  const { path, rows } = project;
   const { t } = useI18n();
   const showError = useShowError();
   const { data, problem, refresh, hold } = useBoard(path, visit);
@@ -51,6 +57,10 @@ export function BoardView({ project: { path, rows }, visit, actions, drafts, onD
   const [refused, setRefused] = useState<RevertBlockedInfo | null>(null);
   const changes = data?.changes ?? [];
   const discussions = data?.discussions ?? { active: [], archived: [] };
+  const rules = data && workRules(data, project, actions.list, work.starting(path));
+  const batch = work.batch(path);
+  /** 能一起開工的；一批還在開時不再開另一批。 */
+  const startable = batch && !batch.stopped ? [] : (rules?.batch() ?? []);
 
   /** 點卡片：在等使用者的那一個，都沒有在等時是最早開的。 */
   const enter = (agents: Row[]) => {
@@ -70,6 +80,16 @@ export function BoardView({ project: { path, rows }, visit, actions, drafts, onD
       }
     }
     refresh();
+  };
+
+  /** 開始一場新的討論；接下來要由使用者說明題目，所以主區換成它。 */
+  const discuss = () => {
+    const plan = rules!.discuss();
+    if (plan.kind === "new") {
+      actions.start(path, { agent: plan.agent, prompt: plan.text, folder: plan.folder, work: plan.work });
+    } else if (plan.kind === "none") {
+      showError(reasonText(plan.reason, t));
+    }
   };
 
   const agentRows = (agents: Row[], onRevert?: () => void) => (
@@ -98,19 +118,20 @@ export function BoardView({ project: { path, rows }, visit, actions, drafts, onD
   const changeFooter = (change: ChangeItem) => {
     const agents = changeAgents(change, rows);
     const onRevert = changeStage(change) === "in-progress" ? () => setReverting(change.name) : undefined;
-    if (agents.length > 0) return agentRows(agents, onRevert);
-    const waiting = waitingFor(change, t);
-    if (!waiting && !onRevert) return null;
+    const isAlone = agents.length === 0;
     return (
-      <div className="flex items-center gap-2 text-xs">
-        {waiting}
-        {onRevert && (
-          <span className="ml-auto">
-            <CardMenu name={change.name}>
-              <RevertItem onSelect={onRevert} />
-            </CardMenu>
-          </span>
-        )}
+      <div className="flex flex-col gap-1.5">
+        {!isAlone && agentRows(agents, onRevert)}
+        <NextStep
+          project={project}
+          work={work}
+          about={{ change: change.name }}
+          steps={rules!.steps(change)}
+          start={rules!.start(change)}
+          waiting={isAlone && waitingFor(change, t)}
+        >
+          {isAlone && onRevert && <RevertItem onSelect={onRevert} />}
+        </NextStep>
       </div>
     );
   };
@@ -121,6 +142,13 @@ export function BoardView({ project: { path, rows }, visit, actions, drafts, onD
         <Callout role="alert" tone="warning" title={t("board.unreadable")} className="my-0">
           {t(problem)}
         </Callout>
+      )}
+      {batch && (
+        <StartAllNotice
+          batch={batch}
+          onStop={() => work.stopAll(path, "byUser")}
+          onDismiss={() => work.dismissAll(path)}
+        />
       )}
       <KanbanBoard
         changes={changes}
@@ -141,7 +169,35 @@ export function BoardView({ project: { path, rows }, visit, actions, drafts, onD
         renderChangeFooter={changeFooter}
         renderDiscussionFooter={(discussion) => {
           const agents = discussionAgents(discussion, rows);
-          return agents.length > 0 && agentRows(agents);
+          return (
+            <div className="flex flex-col gap-1.5">
+              {agents.length > 0 && agentRows(agents)}
+              <NextStep
+                project={project}
+                work={work}
+                about={{ discussion: discussion.slug }}
+                steps={rules!.discussion(discussion)}
+              />
+            </div>
+          );
+        }}
+        columnActions={{
+          discussions: rules && (
+            <Button
+              type="button"
+              variant="subtle"
+              size="icon-xs"
+              aria-label={t("board.discuss")}
+              title={t("board.discuss")}
+              disabled={actions.starting !== null}
+              onClick={discuss}
+            >
+              <Plus aria-hidden="true" className="h-4 w-4" />
+            </Button>
+          ),
+          proposed: startable.length > 0 && (
+            <StartAllButton count={startable.length} onClick={() => work.startAll(path, startable)} />
+          ),
         }}
       />
       <ConfirmDialog

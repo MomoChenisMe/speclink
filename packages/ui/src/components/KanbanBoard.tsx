@@ -92,6 +92,8 @@ interface KanbanBoardBaseProps {
   /** 變更卡與討論卡最下面由宿主提供的內容；在裡面按下與點擊不會拖曳或打開卡片。 */
   renderChangeFooter?: (change: ChangeItem) => ReactNode;
   renderDiscussionFooter?: (discussion: DiscussionItem) => ReactNode;
+  /** 各欄標題上、計數左邊的動作；沒有給的欄不變。 */
+  columnActions?: Partial<Record<Stage | "discussions", ReactNode>>;
   /** 看板搜尋字串（選配，與 onQuery 成對提供時渲染搜尋輸入並過濾卡片）。 */
   query?: string;
   onQuery?: (q: string) => void;
@@ -235,6 +237,7 @@ export function KanbanBoard({
   onArchiveDiscussion,
   renderChangeFooter,
   renderDiscussionFooter,
+  columnActions,
   query,
   onQuery,
   fulltextHits,
@@ -529,6 +532,7 @@ export function KanbanBoard({
             archived={archivedChanges ?? []}
             onOpenDiscussion={onOpenDiscussion}
             onArchiveDiscussion={onArchiveDiscussion}
+            action={columnActions?.discussions}
             renderDiscussionFooter={renderDiscussionFooter}
             sortable={!!onReorder}
             highlight={q}
@@ -545,6 +549,7 @@ export function KanbanBoard({
             title={t(`stage.${stage}`)}
             tone={STAGE_STYLE[stage]}
             count={loading || failed ? null : byStage[stage].length}
+            action={columnActions?.[stage]}
             // 空欄（過濾後零卡且非載入中／失敗）：置中灰字；搜尋無命中時同樣顯示。
             empty={
               !loading && !failed && byStage[stage].length === 0

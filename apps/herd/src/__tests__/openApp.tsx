@@ -181,7 +181,7 @@ let registering = Promise.resolve();
 export function openApp(
   initial: HerdState,
   commands: Record<string, (args: Args) => unknown> = {},
-  settings: AppSettings = { backup: null },
+  settings: Partial<AppSettings> = {},
 ) {
   const calls: { command: string; args: Args }[] = [];
   /** 改過之後的清單；和真正的後端一樣，之後再讀就是這一份。 */
@@ -208,7 +208,7 @@ export function openApp(
   };
   render(
     <I18nProvider locale="zh-TW" messages={APP_MESSAGES}>
-      <App settings={settings} />
+      <App settings={{ backup: null, startIn: "ask", ...settings }} />
     </I18nProvider>,
   );
   return {
@@ -220,6 +220,8 @@ export function openApp(
     sendUpdated: (files: Written[]) => act(() => emit("guide-updated", files)),
     /** 這個專案的檔案改變了。 */
     sendChanged: (name: string) => act(() => emit("project-changed", `/work/${name}`)),
+    /** 有 agent 標記了變更的專案，檔案改變了；它不一定在主區。 */
+    sendWorkChanged: (name: string) => act(() => emit("work-changed", `/work/${name}`)),
     /** 新版的狀態變了。 */
     sendUpdate: (state: CoreUpdateState) => act(() => emit("core-update-state", state)),
     /** flockbell 開了或結束了。 */

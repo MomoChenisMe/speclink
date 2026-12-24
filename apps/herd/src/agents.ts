@@ -6,6 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 
 import type { Agent, AgentId, Row } from "./herdState";
 import { useModels, type ModelChoice, type ModelsHandle } from "./models";
+import type { StepWork } from "./panelRules";
 import { useShowError } from "./showError";
 import { colors } from "./terminal/palette";
 
@@ -43,10 +44,18 @@ export interface Start {
   agent?: string;
   /** 第一個指令。 */
   prompt?: string;
+  /** 在哪裡開；沒有寫時是專案的主資料夾。 */
+  folder?: string;
+  /** 交給它的工作，開的時候就貼上標籤。 */
+  work?: StepWork;
 }
+
+/** 專案裡沒有這種 agent 的 Speclink 技能。 */
+export type SkillMissing = { kind: "skillMissing"; agent: AgentId };
 
 export type StartError =
   | { kind: "folderMissing" | "notInstalled" | "notConnected" }
+  | SkillMissing
   | { kind: "failed"; reason: string };
 
 export type Closed = { address: string } & (

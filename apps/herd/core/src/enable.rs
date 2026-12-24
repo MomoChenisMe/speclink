@@ -74,12 +74,14 @@ fn enable(project: &Path, tools: &[String]) -> Result<(), String> {
     done.map_err(|error| error.to_string())
 }
 
+/// 這種 agent 的技能在專案的哪個資料夾；不能安裝技能的是 `None`。
+pub(crate) fn skills_folder(kind: AgentKind) -> Option<&'static str> {
+    Some(parse_tool_names(&[kind.id()]).ok()?.first()?.skills_dir())
+}
+
 /// 能安裝技能的 agent：引擎認得名稱的那幾種。
 fn tools() -> Vec<Tool> {
-    let tool = |id: AgentKind| {
-        let known = parse_tool_names(&[id.id()]).ok()?;
-        Some(Tool { id, folder: known.first()?.skills_dir() })
-    };
+    let tool = |id: AgentKind| Some(Tool { id, folder: skills_folder(id)? });
     AgentKind::ALL.into_iter().filter_map(tool).collect()
 }
 

@@ -22,6 +22,7 @@ export function BoardColumn({
   title,
   tone,
   count,
+  action,
   empty,
   footer,
   children,
@@ -32,6 +33,8 @@ export function BoardColumn({
   tone: ColumnTone;
   /** 計數徽章；null＝計數未知（首訪載入中或失敗），顯示 0 會謊報空，徽章整個不出。 */
   count: number | null;
+  /** 標題列上、計數左邊的動作；沒有給時標題列不變。 */
+  action?: ReactNode;
   /** 卡片區頂端的置中灰字空文案；null＝不顯示。 */
   empty: string | null;
   /** 欄底固定區（討論欄的已轉出展開區與收合列），不隨卡片區捲動。 */
@@ -49,6 +52,8 @@ export function BoardColumn({
         <Icon className={`h-3.5 w-3.5 ${tone.iconCls}`} />
         <h2 className="text-xs font-semibold text-foreground">{title}</h2>
         <div className="flex-1" />
+        {/* 負邊界：按鈕比標題高，但各欄的標題列要一樣高。 */}
+        {action && <div className="-my-1 flex items-center">{action}</div>}
         {count !== null && (
           <span
             data-testid="column-count"

@@ -1,0 +1,134 @@
+//! 把看板上的工作交給 agent：開之前與送之前的檢查，以及要貼的標籤。
+
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use speclink_core::util::git;
+
+use crate::agents::AgentKind;
+use crate::enable::skills_folder;
+use crate::hc::CallError;
+use crate::launch::Labels;
+use crate::link::{self, SendError};
+use crate::projects::real;
+use crate::rows::{self, Agent, Row, RowState};
+use crate::Herd;
+
+/// 交給 agent 的工作：哪個變更或討論，與要做的技能。
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Work {
+    pub change: Option<String>,
+    pub discussion: Option<String>,
+    /// 不含前綴的名稱，例如 `apply`；接著做兩個時以 `+` 相連。
+    pub skill: String,
+}
+
+/// 下一步沒有送出的原因。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum WorkError {
+    /// 它開始做別的事了。
+    Busy,
+    /// 它在等使用者回答，那句話會變成它的答案。
+    Blocked,
+    /// 專案裡沒有這種 agent 的 Speclink 技能。
+    SkillMissing { agent: AgentKind },
+    /// 附一行說明：介面字典的鍵，或核心的原文。
+    Failed { reason: String },
+}
+
+impl From<String> for WorkError {
+    fn from(reason: String) -> Self {
+        WorkError::Failed { reason }
+    }
+}
+
+impl From<SendError> for WorkError {
+    fn from(error: SendError) -> Self {
+        match error {
+            SendError::Busy => WorkError::Busy,
+            SendError::Blocked => WorkError::Blocked,
+            SendError::Failed { reason } => WorkError::Failed { reason },
+        }
+    }
+}
+
+impl Work {
+    fn skills(&self) -> impl Iterator<Item = &str> {
+        self.skill.split('+')
+    }
+
+    /// 要貼的標籤，和 Herdr 面板相同：接著做兩個技能時寫第一個。空字串是清掉以前的。
+    pub(crate) fn labels(&self) -> Labels {
+        let (change, discussion) = match &self.change {
+            Some(change) => (change.as_str(), ""),
+            None => ("", self.discussion.as_deref().unwrap_or_default()),
+        };
+        let skill = format!("speclink-{}", self.skills().next().unwrap_or_default());
+        let all = [("speclink.change", change), ("speclink.discussion", discussion), ("speclink.skill", &skill)];
+        all.map(|(key, value)| (key.to_string(), value.to_string())).into()
+    }
+}
+
+/// 專案的主資料夾，或 git 登記在它底下的 worktree，而且還在。
+pub(crate) fn can_work_in(project: &Path, folder: &Path) -> bool {
+    let is_copy = || {
+        let copies = git(project, &["worktree", "list", "--porcelain"]).unwrap_or_default();
+        let mut paths = copies.lines().filter_map(|line| line.strip_prefix("worktree "));
+        paths.any(|path| real(Path::new(path)) == real(folder))
+    };
+    folder.is_dir() && (folder == project || is_copy())
+}
+
+/// 要做的技能都裝在專案裡。
+pub(crate) fn has_skills(project: &Path, agent: AgentKind, work: &Work) -> bool {
+    skills_folder(agent).is_some_and(|folder| {
+        let file = |skill| project.join(folder).join(format!("speclink-{skill}")).join("SKILL.md");
+        work.skills().all(|skill| file(skill).is_file())
+    })
+}
+
+impl Herd {
+    /// 要做的變更或討論還在這個專案裡。
+    pub(crate) fn check_work(&self, project: &Path, work: &Work) -> Result<(), String> {
+        if let Some(change) = &work.change {
+            self.active_change(project, change)?;
+        }
+        if let Some(discussion) = &work.discussion {
+            self.live_discussion(project, discussion)?;
+        }
+        Ok(())
+    }
+
+    /// 把下一步交給正在做的 agent，送出後才換它的標籤：送不出去時，左欄不能說它在做一件沒有開始的事。
+    pub fn send_work(&self, project: &Path, address: &str, text: &str, work: &Work) -> Result<(), WorkError> {
+        self.listed_folder(project)?;
+        let gone = || "error.terminalGone".to_string();
+        if self.project_of(address).as_deref() != Some(project) {
+            return Err(gone().into());
+        }
+        self.check_work(project, work)?;
+        // 使用者按下之後，它可能已經在做別的事。
+        let terminals = link::terminals(&self.0.target).map_err(CallError::message)?;
+        let terminal = terminals.iter().find(|terminal| terminal.address == address).ok_or_else(gone)?;
+        let Row { agent: Agent::Known(agent), state, .. } = rows::row(terminal) else { return Err(gone().into()) };
+        if !has_skills(project, agent, work) {
+            return Err(WorkError::SkillMissing { agent });
+        }
+        let only_if = match state {
+            Some(RowState::Idle) => Some("idle"),
+            // hc 的條件分不出「做完」，帶了會被拒絕。
+            Some(RowState::Done) => None,
+            Some(RowState::Blocked) => return Err(WorkError::Blocked),
+            _ => return Err(WorkError::Busy),
+        };
+        link::send(&self.0.target, address, text, only_if)?;
+        if let Err(reason) = link::label(&self.0.target, address, &work.labels()) {
+            eprintln!("speclink-herd: {address} 沒有換成新的標籤：{reason}");
+        }
+        Ok(())
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests;

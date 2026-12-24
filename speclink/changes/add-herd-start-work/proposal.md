@@ -40,6 +40,8 @@
     - apps/herd/src/work.ts
     - apps/herd/src/components/NextStep.tsx
     - apps/herd/src/components/StartAll.tsx
+    - apps/herd/src/components/FollowWork.tsx
+    - apps/herd/src/components/SkillsMissing.tsx
     - apps/herd/src/__tests__/startWork.test.tsx
     - apps/herd/src/__tests__/startAll.test.tsx
     - apps/herd/src/__tests__/panelRules.test.ts
@@ -48,6 +50,7 @@
     - apps/herd/core/src/launch.rs
     - apps/herd/core/src/link.rs
     - apps/herd/core/src/board.rs
+    - apps/herd/core/src/enable.rs
     - apps/herd/core/src/settings.rs
     - apps/herd/src-tauri/src/lib.rs
     - apps/herd/src/App.tsx
@@ -55,7 +58,9 @@
     - apps/herd/src/appSettings.ts
     - apps/herd/src/panelRules.ts
     - apps/herd/src/views/BoardView.tsx
-    - apps/herd/src/components/CardAgent.tsx
+    - apps/herd/src/board.ts
+    - apps/herd/src/launcher.ts
+    - apps/herd/src/settingsCatalog.ts
     - apps/herd/src/views/settings/AgentPage.tsx
     - apps/herd/src/i18n/messages.ts
     - packages/ui/src/components/KanbanBoard.tsx

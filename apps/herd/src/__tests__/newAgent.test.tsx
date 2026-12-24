@@ -326,7 +326,7 @@ describe("設定的「Agent」", () => {
     });
     await openAgentPage();
     expect(await screen.findByText("沒有找到已安裝的 agent")).toBeTruthy();
-    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "按「＋」時開" })).toBeNull();
     await app.expectAccessible();
   });
 });

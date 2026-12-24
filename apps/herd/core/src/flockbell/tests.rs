@@ -1,0 +1,219 @@
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{channel, Receiver};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use serde_json::{json, Value};
+
+use super::*;
+use crate::board::tests::{change, project};
+use crate::link::fake_core::{eventually, FakeCore};
+use crate::tests::{listed, open, Setup};
+
+fn agent(address: &str, folder: &Path, change: &str) -> Value {
+    json!({
+        "address": address, "cwd": folder, "created_ms": 1, "labels": { "speclink.change": change },
+        "status": { "state": "working", "app": "claude" },
+    })
+}
+
+/// `done` 項任務做完、`left` 項還沒。
+fn tasks(done: usize, left: usize) -> Vec<bool> {
+    [vec![true; done], vec![false; left]].concat()
+}
+
+/// 清單上有 `acme-web` 與 `acme-api`，並開始把進度交給 flockbell。第三個值是監看到改變的專案。
+fn sharing(prepare: impl FnOnce(&FakeCore, &Path)) -> (Setup, PathBuf, Receiver<PathBuf>) {
+    let setup = open(FakeCore::start(), |core, root| {
+        let web = project(root, "acme-web");
+        listed(root, &[&web, &project(root, "acme-api")]);
+        core.keep_documents();
+        prepare(core, &web);
+    });
+    setup.state();
+    let (told, heard) = channel();
+    setup.herd.share_progress(move |project| {
+        let _ = told.send(project.to_path_buf());
+    });
+    let web = setup.root.join("acme-web");
+    (setup, web, heard)
+}
+
+/// `bulk-export` 的 8 項任務做完 3 項，由 `t17p` 在做。
+fn exporting() -> (Setup, PathBuf, Receiver<PathBuf>) {
+    let (setup, web, heard) = sharing(|core, web| {
+        change(web, "bulk-export", "", &tasks(3, 5));
+        core.set_terminals(json!([agent("t17p", web, "bulk-export")]));
+    });
+    eventually("有進度", || document(&setup)["items"][0]["progress"] == 37);
+    (setup, web, heard)
+}
+
+fn document(setup: &Setup) -> Value {
+    setup.core.document("flockbell-speclink-herd")
+}
+
+fn actions(setup: &Setup) -> Value {
+    document(setup)["items"][0]["actions"].clone()
+}
+
+fn step(completed: u64, label: &str) -> Step {
+    Step {
+        address: "t17p".into(),
+        change: "bulk-export".into(),
+        stage: "in-progress".into(),
+        completed,
+        total: 8,
+        label: label.into(),
+        text: format!("/speclink-{completed}"),
+    }
+}
+
+#[test]
+fn an_agent_with_a_change_shows_its_name_and_progress() {
+    let (setup, web, _) = exporting();
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64;
+    let mut shown = document(&setup);
+    let until = shown["items"][0].as_object_mut().unwrap().remove("until_ms").unwrap().as_u64().unwrap();
+    assert!((now + 50_000..=now + 60_000).contains(&until), "{until} 不是大約一分鐘後（現在是 {now}）");
+    assert!(shown["color"].as_str().is_some_and(|color| color.len() == 7 && color.starts_with('#')));
+    shown.as_object_mut().unwrap().remove("color");
+    let item = json!({ "id": "t17p", "terminal": "t17p", "title": "bulk-export", "progress": 37 });
+    assert_eq!(shown, json!({ "name": "Speclink Herd", "items": [item] }));
+
+    // 完成第 4 項之後，5 秒內跟著改變。
+    change(&web, "bulk-export", "", &tasks(4, 4));
+    eventually("進度變成一半", || document(&setup)["items"][0]["progress"] == 50);
+}
+
+#[test]
+fn only_agents_that_carry_a_change_are_shown() {
+    let (setup, ..) = sharing(|core, web| {
+        change(web, "bulk-export", "", &tasks(1, 0));
+        change(web, "add-team-invites", "", &[]);
+        let shell = json!({ "address": "t2", "cwd": web, "created_ms": 1, "labels": { "speclink.change": "bulk-export" } });
+        let elsewhere = web.with_file_name("not-listed");
+        core.set_terminals(json!([
+            agent("t1", web, "bulk-export"),
+            shell,
+            agent("t3", web, ""),
+            agent("t4", &elsewhere, "bulk-export"),
+            agent("t5", web, "add-team-invites"),
+            agent("t6", web, "already-archived"),
+        ]));
+    });
+    eventually("寫好", || !document(&setup).is_null());
+    let shown = document(&setup);
+    let shown: Vec<_> = shown["items"].as_array().unwrap().iter().map(|item| (&item["id"], &item["progress"])).collect();
+    // 還沒有任務的，與已經不在的變更，只有名稱。
+    assert_eq!(shown, [(&json!("t1"), &json!(100)), (&json!("t5"), &json!(null)), (&json!("t6"), &json!(null))]);
+}
+
+#[test]
+fn a_step_that_no_longer_fits_has_no_button() {
+    let (setup, web, _) = exporting();
+    assert_eq!(actions(&setup), json!(null));
+    setup.herd.offer_steps(&web, vec![step(3, "接著做")]);
+    eventually("有按鈕", || actions(&setup) == json!([{ "label": "接著做", "send": "/speclink-3" }]));
+
+    change(&web, "bulk-export", "", &tasks(4, 4));
+    eventually("進度變成一半", || document(&setup)["items"][0]["progress"] == 50);
+    assert_eq!(actions(&setup), json!(null), "任務數不同了");
+    setup.herd.offer_steps(&web, vec![step(4, "接著做")]);
+    eventually("有新的按鈕", || actions(&setup) == json!([{ "label": "接著做", "send": "/speclink-4" }]));
+
+    let ready = Step { stage: "ready".into(), ..step(4, "合併") };
+    let another = Step { address: "t1".into(), ..step(4, "合併") };
+    let elsewhere = Step { change: "add-team-invites".into(), ..step(4, "合併") };
+    for (steps, why) in [(vec![ready], "階段不同"), (vec![another, elsewhere], "不是它的"), (vec![], "整份取代")] {
+        setup.herd.offer_steps(&web, vec![step(4, "接著做")]);
+        eventually("有按鈕", || !actions(&setup).is_null());
+        setup.herd.offer_steps(&web, steps);
+        eventually(why, || actions(&setup).is_null());
+    }
+}
+
+#[test]
+fn the_document_is_renewed_before_it_runs_out() {
+    let (setup, ..) = exporting();
+    let until = || document(&setup)["items"][0]["until_ms"].as_u64().unwrap();
+    let first = until();
+    eventually("續了一次", || until() > first);
+    let written = setup.core.calls("doc.set").len();
+    assert!(written < 10, "內容沒有改變，卻寫了 {written} 次");
+}
+
+#[test]
+fn a_document_someone_else_just_wrote_is_read_again() {
+    let (setup, web, _) = exporting();
+    setup.core.race_documents(1);
+    change(&web, "bulk-export", "", &tasks(4, 4));
+    eventually("重讀之後寫進去", || document(&setup)["items"][0]["progress"] == 50);
+    // 又撞上一次時不一直搶，等下一次再寫。
+    setup.core.race_documents(2);
+    change(&web, "bulk-export", "", &tasks(6, 2));
+    eventually("下一次寫進去", || document(&setup)["items"][0]["progress"] == 75);
+}
+
+#[test]
+fn a_core_without_documents_still_does_everything_else() {
+    let setup = open(FakeCore::start(), |core, root| {
+        let web = project(root, "acme-web");
+        change(&web, "bulk-export", "", &tasks(3, 5));
+        listed(root, &[&web]);
+        core.set_terminals(json!([agent("t17p", &web, "bulk-export")]));
+    });
+    setup.herd.share_progress(|_| {});
+    let asked = || setup.core.methods_called().iter().any(|method| method == "doc.get");
+    eventually("問過一次", asked);
+    assert_eq!(setup.state().projects[0].rows.len(), 1);
+    assert!(setup.herd.board(&setup.root.join("acme-web")).is_ok());
+    // hc 更新之後就有了。
+    setup.core.keep_documents();
+    eventually("寫進去", || !document(&setup).is_null());
+}
+
+#[test]
+fn nothing_is_left_when_the_app_quits() {
+    let (setup, web, _) = exporting();
+    setup.herd.stop_sharing();
+    assert_eq!(document(&setup), Value::Null);
+    let written = setup.core.calls("doc.set").len();
+    change(&web, "bulk-export", "", &tasks(4, 4));
+    std::thread::sleep(Duration::from_millis(1200));
+    assert_eq!(setup.core.calls("doc.set").len(), written);
+
+    let (untouched, ..) = sharing(|_, _| {});
+    std::thread::sleep(Duration::from_millis(700));
+    untouched.herd.stop_sharing();
+    assert!(untouched.core.calls("doc.set").is_empty(), "沒有寫過，不必清");
+}
+
+#[test]
+fn the_projects_watched_follow_the_labels() {
+    let (setup, web, heard) = exporting();
+    let api = setup.root.join("acme-api");
+    // 剛寫好的檔案，系統可能在開始監看之後才說。
+    let settle = || while heard.recv_timeout(Duration::from_millis(600)).is_ok() {};
+    let next = || heard.recv_timeout(Duration::from_secs(5));
+    // 剛開始監看時說一次：之前的改變沒有人看到。
+    assert_eq!(next(), Ok(web.clone()));
+    settle();
+    change(&api, "add-sso-login", "", &tasks(0, 1));
+    change(&web, "bulk-export", "", &tasks(4, 4));
+    assert_eq!(next(), Ok(web.clone()));
+
+    settle();
+    setup.core.set_terminals(json!([agent("t17p", &api, "add-sso-login")]));
+    assert_eq!(next(), Ok(api.clone()));
+    eventually("換成另一個專案的", || document(&setup)["items"][0]["title"] == "add-sso-login");
+    settle();
+    change(&web, "bulk-export", "", &tasks(5, 3));
+    change(&api, "add-sso-login", "", &tasks(1, 0));
+    assert_eq!(next(), Ok(api.clone()));
+
+    setup.core.set_terminals(json!([agent("t17p", &api, "")]));
+    eventually("清掉", || document(&setup).is_null());
+    settle();
+    change(&api, "add-sso-login", "", &tasks(1, 1));
+    assert!(heard.recv_timeout(Duration::from_millis(1200)).is_err());
+}

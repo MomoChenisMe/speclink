@@ -1,0 +1,264 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde_json::{json, Value};
+
+use super::*;
+use crate::board::tests::{change, discussion, project, write};
+use crate::branches::tests::{commit, git};
+use crate::launch::tests::with_a_core::{display, install};
+use crate::launch::{Start, StartError};
+use crate::link::fake_core::FakeCore;
+use crate::tests::{listed, open, Setup};
+
+fn skill(project: &Path, folder: &str, name: &str) {
+    write(project, &format!("{folder}/speclink-{name}/SKILL.md"), "---\n---\n");
+}
+
+fn on_change(name: &str, skill: &str) -> Work {
+    Work { change: Some(name.to_string()), skill: skill.to_string(), ..Work::default() }
+}
+
+fn on_discussion(slug: &str, skill: &str) -> Work {
+    Work { discussion: Some(slug.to_string()), skill: skill.to_string(), ..Work::default() }
+}
+
+/// 一個 Claude Code。
+fn agent(address: &str, folder: &Path, state: &str, labels: Value) -> Value {
+    json!({
+        "address": address, "cwd": folder, "created_ms": 1, "labels": labels,
+        "status": { "state": state, "app": "claude" },
+    })
+}
+
+/// 清單上有 `acme-web`（兩個變更、一場討論、Claude Code 的三個技能）與 `acme-api`；開的終端機一律叫 `t9`。
+fn ready(prepare: impl FnOnce(&FakeCore, &Path)) -> (Setup, PathBuf) {
+    let setup = open(FakeCore::start(), |core, root| {
+        let web = project(root, "acme-web");
+        change(&web, "bulk-export", "", &[false]);
+        change(&web, "add-team-invites", "", &[false]);
+        discussion(&web, "export-format");
+        for name in ["apply", "quality", "archive", "propose"] {
+            skill(&web, ".claude/skills", name);
+        }
+        listed(root, &[&web, &project(root, "acme-api")]);
+        install(root, "claude");
+        install(root, "codex");
+        core.answer("terminal.run", json!({ "address": "t9" }));
+        core.answer("terminal.label", json!({}));
+        core.answer("terminal.send", json!({}));
+        prepare(core, &web);
+    });
+    setup.state();
+    let web = setup.root.join("acme-web");
+    (setup, web)
+}
+
+fn start_with(setup: &Setup, agent: &str, folder: Option<&Path>, work: Work) -> Result<String, StartError> {
+    setup.herd.start(&Start {
+        project: setup.root.join("acme-web"),
+        agent: Some(agent.to_string()),
+        prompt: Some("/speclink-apply bulk-export".to_string()),
+        folder: folder.map(Path::to_path_buf),
+        work: Some(work),
+        display: display(),
+    })
+}
+
+fn failed<T: From<String>>(reason: &str) -> T {
+    reason.to_string().into()
+}
+
+#[test]
+fn a_new_agent_has_its_labels_and_its_name_from_the_start() {
+    let (setup, web) = ready(|_, _| {});
+    assert_eq!(start_with(&setup, "claude", None, on_change("bulk-export", "apply")), Ok("t9".to_string()));
+    let runs = setup.core.calls("terminal.run");
+    assert_eq!(runs.len(), 1);
+    let run = &runs[0];
+    assert_eq!((&run["cwd"], &run["name"]), (&json!(web), &json!("bulk-export")));
+    assert_eq!(run["argv"].as_array().unwrap().last().unwrap(), "/speclink-apply bulk-export");
+    let label = |key: &str| run["labels"][key].clone();
+    assert_eq!(
+        [label("speclink.change"), label("speclink.discussion"), label("speclink.skill"), label("flockbell.source")],
+        [json!("bulk-export"), json!(null), json!("speclink-apply"), json!("speclink-herd")]
+    );
+    // 之後只補回得來的網址，工作的標籤沒有分兩次貼。
+    let later = setup.core.calls("terminal.label");
+    assert_eq!(later, [json!({ "terminal": "t9", "labels": { "flockbell.open": "speclink-herd://agent/t9" } })]);
+}
+
+#[test]
+fn work_on_a_discussion_is_labelled_too() {
+    let (setup, _) = ready(|_, _| {});
+    start_with(&setup, "claude", None, on_discussion("export-format", "propose")).unwrap();
+    let run = &setup.core.calls("terminal.run")[0];
+    assert_eq!(run["labels"]["speclink.discussion"], "export-format");
+    assert_eq!(run["labels"]["speclink.skill"], "speclink-propose");
+    assert_eq!([&run["labels"]["speclink.change"], &run["name"]], [&json!(null), &json!(null)]);
+}
+
+#[test]
+fn a_name_that_cannot_be_used_is_left_out() {
+    let long = "add-a-change-whose-name-is-longer-than-hc-accepts";
+    let (setup, _) = ready(|core, web| {
+        change(web, long, "", &[false]);
+        core.take_name("bulk-export");
+    });
+    start_with(&setup, "claude", None, on_change("bulk-export", "apply")).unwrap();
+    start_with(&setup, "claude", None, on_change(long, "apply")).unwrap();
+    let names: Vec<_> = setup.core.calls("terminal.run").iter().map(|run| run["name"].clone()).collect();
+    assert_eq!(names, [json!("bulk-export"), json!(null), json!("add-a-change-whose-name-is-longe")]);
+}
+
+#[test]
+fn only_the_project_and_its_own_worktrees_can_be_worked_in() {
+    let copies = "acme-web.worktrees/bulk-export";
+    let (setup, web) = ready(|_, web| {
+        git(web, &["init", "--quiet"]);
+        git(web, &["add", "."]);
+        commit(web);
+        for name in ["bulk-export", "gone"] {
+            git(web, &["worktree", "add", "--quiet", "-b", name, &format!("../acme-web.worktrees/{name}")]);
+        }
+        fs::remove_dir_all(web.with_file_name("acme-web.worktrees").join("gone")).unwrap();
+        fs::create_dir(web.join("src")).unwrap();
+    });
+    let work = || on_change("bulk-export", "apply");
+    for folder in [web.clone(), setup.root.join(copies)] {
+        assert!(start_with(&setup, "claude", Some(&folder), work()).is_ok(), "{folder:?}");
+        assert_eq!(setup.core.calls("terminal.run").last().unwrap()["cwd"], json!(folder));
+    }
+    let opened = setup.core.calls("terminal.run").len();
+    for folder in ["acme-api", "acme-web/src", "acme-web.worktrees/gone", "acme-web.worktrees", "nowhere"] {
+        let refused = start_with(&setup, "claude", Some(&setup.root.join(folder)), work());
+        assert_eq!(refused, Err(StartError::FolderMissing), "{folder}");
+    }
+    assert_eq!(setup.core.calls("terminal.run").len(), opened);
+}
+
+#[test]
+fn work_that_is_not_in_the_project_is_not_started() {
+    let (setup, _) = ready(|_, web| write(web, "speclink/changes/archive/2026-06-30-cleanup/.meta.yaml", "schema: spec-driven\n"));
+    let refused = |work: Work| start_with(&setup, "claude", None, work).unwrap_err();
+    for name in ["cleanup", "archive/2026-06-30-cleanup", "../acme-api", ""] {
+        assert_eq!(refused(on_change(name, "apply")), failed("error.changeGone"), "{name}");
+        assert_eq!(refused(on_discussion(name, "propose")), failed("error.discussionGone"), "{name}");
+    }
+    assert!(setup.core.calls("terminal.run").is_empty());
+}
+
+#[test]
+fn an_agent_without_the_skills_is_not_started() {
+    let (setup, web) = ready(|_, _| {});
+    let refused = |agent: &str, skill: &str| start_with(&setup, agent, None, on_change("bulk-export", skill)).unwrap_err();
+    let error = refused("codex", "apply");
+    assert_eq!(serde_json::to_value(error).unwrap(), json!({ "kind": "skillMissing", "agent": "codex" }));
+    let claude = StartError::SkillMissing { agent: AgentKind::Claude };
+    assert_eq!(refused("claude", "review"), claude);
+    // 接著做兩個技能時，兩個都要有。
+    assert_eq!(refused("claude", "archive+commit"), claude);
+    assert!(setup.core.calls("terminal.run").is_empty());
+
+    skill(&web, ".claude/skills", "commit");
+    skill(&web, ".agents/skills", "apply");
+    start_with(&setup, "claude", None, on_change("bulk-export", "archive+commit")).unwrap();
+    start_with(&setup, "codex", None, on_change("bulk-export", "apply")).unwrap();
+    // 標籤和 Herdr 面板相同，寫第一個技能。
+    assert_eq!(setup.core.calls("terminal.run")[0]["labels"]["speclink.skill"], "speclink-archive");
+}
+
+/// 正在做 `bulk-export` 的 `t1`，與它現在的狀態。
+fn working_on_export(state: &str) -> (Setup, PathBuf) {
+    let labels = json!({ "speclink.change": "bulk-export", "speclink.skill": "speclink-apply" });
+    ready(|core, web| core.set_terminals(json!([agent("t1", web, state, labels)])))
+}
+
+fn quality(setup: &Setup, web: &Path) -> Result<(), WorkError> {
+    setup.herd.send_work(web, "t1", "/speclink-quality bulk-export", &on_change("bulk-export", "quality"))
+}
+
+#[test]
+fn the_next_step_is_sent_first_and_then_labelled() {
+    let (setup, web) = working_on_export("idle");
+    assert_eq!(quality(&setup, &web), Ok(()));
+    let sent = json!({ "terminal": "t1", "text": "/speclink-quality bulk-export", "if": "idle" });
+    assert_eq!(setup.core.calls("terminal.send"), [sent]);
+    let labels = json!({ "speclink.change": "bulk-export", "speclink.discussion": "", "speclink.skill": "speclink-quality" });
+    assert_eq!(setup.core.calls("terminal.label"), [json!({ "terminal": "t1", "labels": labels })]);
+    let order = setup.core.methods_called();
+    let at = |method: &str| order.iter().position(|called| called == method).unwrap();
+    assert!(at("terminal.send") < at("terminal.label"));
+}
+
+#[test]
+fn an_agent_that_is_done_also_gets_the_next_step() {
+    let (setup, web) = working_on_export("done");
+    assert_eq!(quality(&setup, &web), Ok(()));
+    // `if` 只認得閒置與工作中，做完的帶了會被拒絕。
+    let sent = json!({ "terminal": "t1", "text": "/speclink-quality bulk-export" });
+    assert_eq!(setup.core.calls("terminal.send"), [sent]);
+}
+
+#[test]
+fn a_discussion_replaces_the_change_on_the_label() {
+    let (setup, web) = working_on_export("idle");
+    let work = on_discussion("export-format", "propose");
+    setup.herd.send_work(&web, "t1", "/speclink-propose --from-discussion export-format", &work).unwrap();
+    let labels = json!({ "speclink.change": "", "speclink.discussion": "export-format", "speclink.skill": "speclink-propose" });
+    assert_eq!(setup.core.calls("terminal.label")[0]["labels"], labels);
+}
+
+#[test]
+fn an_agent_that_just_became_busy_gets_nothing() {
+    for (state, error) in [("working", WorkError::Busy), ("error", WorkError::Busy), ("blocked", WorkError::Blocked)] {
+        let (setup, web) = working_on_export("idle");
+        setup.core.set_terminals(json!([agent("t1", &web, state, json!({ "speclink.change": "bulk-export" }))]));
+        assert_eq!(quality(&setup, &web), Err(error), "{state}");
+        assert!(setup.core.calls("terminal.send").is_empty(), "{state}");
+        assert!(setup.core.calls("terminal.label").is_empty(), "{state}");
+    }
+}
+
+#[test]
+fn a_step_the_core_refuses_changes_no_label() {
+    let cases = [("status_mismatch", WorkError::Busy), ("blocked", WorkError::Blocked), ("finished", failed("not now"))];
+    for (kind, error) in cases {
+        let (setup, web) = working_on_export("idle");
+        setup.core.refuse_as("terminal.send", kind);
+        assert_eq!(quality(&setup, &web), Err(error), "{kind}");
+        assert!(setup.core.calls("terminal.label").is_empty(), "{kind}");
+    }
+}
+
+#[test]
+fn a_label_that_does_not_stick_does_not_undo_the_step() {
+    let (setup, web) = working_on_export("idle");
+    setup.core.refuse("terminal.label");
+    assert_eq!(quality(&setup, &web), Ok(()));
+    assert_eq!(setup.core.calls("terminal.send").len(), 1);
+}
+
+#[test]
+fn only_agents_of_the_project_with_the_skills_get_the_next_step() {
+    let (setup, web) = ready(|core, web| {
+        let codex = json!({
+            "address": "t2", "cwd": web, "created_ms": 1, "labels": {}, "status": { "state": "idle", "app": "codex" },
+        });
+        let shell = json!({ "address": "t3", "cwd": web, "created_ms": 1 });
+        let elsewhere = web.with_file_name("acme-api");
+        core.set_terminals(json!([agent("t1", web, "idle", json!({})), codex, shell, agent("t4", &elsewhere, "idle", json!({}))]));
+    });
+    let send = |address: &str, change: &str, skill: &str| {
+        setup.herd.send_work(&web, address, "/speclink-quality bulk-export", &on_change(change, skill)).unwrap_err()
+    };
+    assert_eq!(serde_json::to_value(send("t2", "bulk-export", "quality")).unwrap(), json!({ "kind": "skillMissing", "agent": "codex" }));
+    assert_eq!(send("t1", "bulk-export", "verify"), WorkError::SkillMissing { agent: AgentKind::Claude });
+    assert_eq!(send("t1", "cleanup", "quality"), failed("error.changeGone"));
+    for address in ["t3", "t4", "t5"] {
+        assert_eq!(send(address, "bulk-export", "quality"), failed("error.terminalGone"), "{address}");
+    }
+    let elsewhere = setup.herd.send_work(&setup.root, "t1", "x", &on_change("bulk-export", "quality"));
+    assert_eq!(elsewhere, Err(failed("error.notFolder")));
+    assert!(setup.core.calls("terminal.send").is_empty());
+}

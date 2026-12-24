@@ -400,6 +400,41 @@ describe("KanbanBoard", () => {
   });
 });
 
+describe("KanbanBoard 欄標題的動作位置", () => {
+  const discussions: DiscussionLists = {
+    active: [{ slug: "export-format", topic: "匯出格式", status: "open", rounds: 1, created: "2026-07-01", promotedTo: [] }],
+    archived: [],
+  };
+  const header = (id: string) => within(column(id)).getByRole("heading").parentElement!;
+
+  it("有給的欄把動作畫在計數左邊，沒給的欄和以前相同", () => {
+    const plain = render(<KanbanBoard changes={changes} discussions={discussions} />);
+    const before = ["discussions", "proposed", "in-progress", "ready"].map((id) => header(id).innerHTML);
+    plain.unmount();
+
+    render(
+      <KanbanBoard
+        changes={changes}
+        discussions={discussions}
+        columnActions={{ proposed: <button>全部開工</button>, discussions: <button>開始討論</button> }}
+      />,
+    );
+    for (const [id, name] of [["proposed", "全部開工"], ["discussions", "開始討論"]]) {
+      const action = within(header(id)).getByRole("button", { name });
+      const count = within(header(id)).getByTestId("column-count");
+      expect(action.compareDocumentPosition(count) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect([header("in-progress").innerHTML, header("ready").innerHTML]).toEqual(before.slice(2));
+  });
+
+  it("載入中沒有計數時，動作仍在", () => {
+    const columnActions = { discussions: <button>開始討論</button> };
+    render(<KanbanBoard changes={[]} discussions={{ active: [], archived: [] }} loading columnActions={columnActions} />);
+    expect(within(header("discussions")).queryByRole("button", { name: "開始討論" })).not.toBeNull();
+    expect(within(header("discussions")).queryByTestId("column-count")).toBeNull();
+  });
+});
+
 describe("KanbanBoard search（看板搜尋過濾卡片）", () => {
   // GIVEN 對齊 delta spec 的 Example 表：提案中欄兩張變更卡＋討論欄一張卡。
   const searchChanges: ChangeItem[] = [

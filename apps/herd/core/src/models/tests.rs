@@ -101,7 +101,7 @@ mod with_a_core {
     fn start(setup: &Setup, agent: Option<&str>, prompt: Option<&str>) -> Vec<String> {
         let (agent, prompt) = (agent.map(str::to_string), prompt.map(str::to_string));
         let project = setup.root.join("acme-web");
-        setup.herd.start(&Start { project, agent, prompt, display: display() }).unwrap();
+        setup.herd.start(&Start { project, agent, prompt, folder: None, work: None, display: display() }).unwrap();
         last_argv(setup)
     }
 

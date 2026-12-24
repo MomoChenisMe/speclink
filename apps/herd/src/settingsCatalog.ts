@@ -11,6 +11,7 @@ import { AgentPage } from "./views/settings/AgentPage";
 import { GeneralPage } from "./views/settings/GeneralPage";
 import { GuidePage } from "./views/settings/GuidePage";
 import { UpdatesPage } from "./views/settings/UpdatesPage";
+import type { WorkHandle } from "./work";
 
 /** 每一頁都拿到同一份資料，各取所需。 */
 export interface SettingsPageProps {
@@ -18,6 +19,7 @@ export interface SettingsPageProps {
   guide: GuideHandle;
   agents: AgentsHandle;
   coreUpdate: CoreUpdateHandle;
+  work: Pick<WorkHandle, "startIn" | "chooseStartIn">;
 }
 
 export interface SettingsCategory {

@@ -296,7 +296,7 @@ pub(crate) mod with_a_core {
     fn start(setup: &Setup, agent: &str, prompt: Option<&str>) -> Result<String, StartError> {
         let agent = Some(agent.to_string());
         let (project, prompt) = (setup.root.join("acme-web"), prompt.map(str::to_string));
-        setup.herd.start(&Start { project, agent, prompt, display: display() })
+        setup.herd.start(&Start { project, agent, prompt, folder: None, work: None, display: display() })
     }
 
     pub(crate) fn install(root: &Path, program: &str) {
@@ -384,7 +384,7 @@ pub(crate) mod with_a_core {
         // 不在清單上的資料夾，不替任何人開。
         std::fs::create_dir(setup.root.join("other")).unwrap();
         let (project, agent) = (setup.root.join("other"), Some("terminal".to_string()));
-        let other = Start { project, agent, prompt: None, display: display() };
+        let other = Start { project, agent, prompt: None, folder: None, work: None, display: display() };
         assert_eq!(setup.herd.start(&other), Err(StartError::FolderMissing));
 
         // 沒有安裝，或不認得的 agent。
@@ -427,7 +427,7 @@ pub(crate) mod with_a_core {
 
     fn default(setup: &Setup) -> Result<String, StartError> {
         let project = setup.root.join("acme-web");
-        setup.herd.start(&Start { project, agent: None, prompt: None, display: display() })
+        setup.herd.start(&Start { project, agent: None, prompt: None, folder: None, work: None, display: display() })
     }
 
     fn last_argv(setup: &Setup) -> Value {

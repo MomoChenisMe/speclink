@@ -10,14 +10,14 @@ use crate::branches::tests::{commit, git};
 use crate::link::fake_core::FakeCore;
 use crate::tests::{listed, open, Setup};
 
-fn write(project: &Path, path: &str, text: &str) {
+pub(crate) fn write(project: &Path, path: &str, text: &str) {
     let path = project.join(path);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, text).unwrap();
 }
 
 /// 規格在本機、開著 worktree 流程的專案。
-fn project(root: &Path, name: &str) -> PathBuf {
+pub(crate) fn project(root: &Path, name: &str) -> PathBuf {
     let project = root.join(name);
     write(&project, ".speclink.yaml", "tools:\n  - claude\n");
     write(&project, "speclink/config.yaml", "schema: spec-driven\nworktree: true\n");
@@ -25,7 +25,7 @@ fn project(root: &Path, name: &str) -> PathBuf {
 }
 
 /// `done` 是每一項任務有沒有做完。
-fn change(project: &Path, name: &str, meta: &str, done: &[bool]) {
+pub(crate) fn change(project: &Path, name: &str, meta: &str, done: &[bool]) {
     let tasks: String = (1..).zip(done).map(|(n, done)| format!("- [{}] 1.{n} 任務\n", if *done { "x" } else { " " })).collect();
     let folder = format!("speclink/changes/{name}");
     write(project, &format!("{folder}/.meta.yaml"), &format!("schema: spec-driven\ncreated: 2026-07-01\n{meta}"));
@@ -33,7 +33,7 @@ fn change(project: &Path, name: &str, meta: &str, done: &[bool]) {
     write(project, &format!("{folder}/tasks.md"), &format!("## 1. 匯出\n\n{tasks}"));
 }
 
-fn discussion(project: &Path, slug: &str) {
+pub(crate) fn discussion(project: &Path, slug: &str) {
     let head = format!("---\ntopic: 匯出\nslug: {slug}\nstatus: open\ncreated: 2026-07-01\n---\n");
     write(project, &format!("speclink/discussions/{slug}.md"), &head);
 }

@@ -15,6 +15,7 @@ use crate::models::ModelChoice;
 use crate::programs::find_program;
 use crate::settings::{AgentChoices, CustomAgent};
 use crate::stream::Display;
+use crate::work::{can_work_in, has_skills, Work};
 use crate::Herd;
 
 pub(crate) type Labels = BTreeMap<String, String>;
@@ -327,8 +328,15 @@ pub struct Start {
     pub agent: Option<String>,
     /// 開起來之後的第一個指令。
     pub prompt: Option<String>,
+    /// 在哪裡開；沒有寫時是專案的主資料夾。
+    pub folder: Option<PathBuf>,
+    /// 交給它的工作；沒有寫時不貼工作的標籤。
+    pub work: Option<Work>,
     pub display: Display,
 }
+
+/// 終端機在 hc 裡的名稱最多幾個字。
+const LONGEST_NAME: usize = 32;
 
 /// 一般終端機的代號。
 const TERMINAL: &str = "terminal";
@@ -342,6 +350,8 @@ pub enum StartError {
     /// 沒有安裝這種 agent；要開預設的時，是什麼都沒裝。
     NotInstalled,
     NotConnected,
+    /// 專案裡沒有這種 agent 的 Speclink 技能。
+    SkillMissing { agent: AgentKind },
     /// 附一行說明：介面字典的鍵，或核心的原文。
     Failed { reason: String },
 }
@@ -415,9 +425,16 @@ impl Herd {
         Ok(self.agents(false))
     }
 
-    /// 在專案的主資料夾開 agent 或終端機，回傳它的編號。
+    /// 在專案裡開 agent 或終端機，回傳它的編號。
     pub fn start(&self, start: &Start) -> Result<String, StartError> {
-        self.listed_folder(&start.project).map_err(|_| StartError::FolderMissing)?;
+        let project = &start.project;
+        let folder = start.folder.as_ref().unwrap_or(project);
+        if self.listed_folder(project).is_err() || !can_work_in(project, folder) {
+            return Err(StartError::FolderMissing);
+        }
+        if let Some(work) = &start.work {
+            self.check_work(project, work)?;
+        }
         let choices = self.0.settings.read().agents;
         // 要開的那一種裝了沒有；沒有指定時，是有沒有可以開的。
         let wanted = |agents: &Agents| match &start.agent {
@@ -431,12 +448,23 @@ impl Herd {
         }
         let wanted = wanted(&agents).ok_or(StartError::NotInstalled)?;
         let session = Uuid::new_v4().to_string();
-        let (project, display) = (&start.project, &start.display);
+        let display = &start.display;
         let space = self.space_of(project);
         if let Some(kind) = AgentKind::with_id(&wanted) {
             let args = start_args(kind, &session, &choices.model(kind), start.prompt.as_deref());
             let session = differences(kind).session.map(|_| &*session);
-            return self.run_agent(kind, args, project, labels(session, space.as_deref()), display);
+            let mut labels = labels(session, space.as_deref());
+            let Some(work) = &start.work else { return self.run_agent(kind, args, folder, labels, display) };
+            if !has_skills(project, kind, work) {
+                return Err(StartError::SkillMissing { agent: kind });
+            }
+            // 標籤一次給：分兩次貼的話，左欄會先閃過沒有名稱的一列。
+            labels.extend(work.labels().into_iter().filter(|(_, value)| !value.is_empty()));
+            let name = work.change.as_deref().map(|change| change.chars().take(LONGEST_NAME).collect::<String>());
+            return self.run(folder, self.shell(&agents).agent(kind, args), labels, name.as_deref(), display);
+        }
+        if start.work.is_some() {
+            return Err("error.unknownAgent".to_string().into()); // 只有認得的 agent 有技能
         }
         let shell = self.shell(&agents);
         let command = if wanted == TERMINAL {
@@ -445,7 +473,7 @@ impl Herd {
             let own = choices.custom.iter().find(|agent| agent.id == wanted).ok_or(StartError::NotInstalled)?;
             shell.line(&own.command)
         };
-        self.run(project, command, labels(None, space.as_deref()), display)
+        self.run(folder, command, labels(None, space.as_deref()), None, display)
     }
 
     /// 剛開好的是不是一開就以錯誤結束了，例如指令打錯字。等一下才看得出來；問不到時當成不是。
@@ -467,7 +495,7 @@ impl Herd {
         if !agents.has(kind) {
             return Err(StartError::NotInstalled);
         }
-        self.run(folder, self.shell(&agents).agent(kind, args), labels, display)
+        self.run(folder, self.shell(&agents).agent(kind, args), labels, None, display)
     }
 
     pub(crate) fn shell<'a>(&'a self, agents: &'a Agents) -> Shell<'a> {
@@ -479,14 +507,32 @@ impl Herd {
         space(&self.terminals_of(project)).map(str::to_string)
     }
 
-    /// 開一個終端機，再貼上能回到它的網址。
-    fn run(&self, folder: &Path, command: Command, labels: Labels, display: &Display) -> Result<String, StartError> {
+    /// 開一個終端機，再貼上能回到它的網址。`name` 是在 hc 裡的名稱，不能用時不取。
+    fn run(
+        &self,
+        folder: &Path,
+        command: Command,
+        labels: Labels,
+        name: Option<&str>,
+        display: &Display,
+    ) -> Result<String, StartError> {
         let target = &self.0.target;
         let Command { argv, env } = command;
-        let params = json!({
-            "argv": argv, "env": env, "cwd": folder, "labels": labels, "no_parent": true, "display": display,
-        });
-        let answer = link::call(target, target.timing.call, "terminal.run", params)?;
+        let open = |name: Option<&str>| {
+            let mut params = json!({
+                "argv": argv, "env": env, "cwd": folder, "labels": labels, "no_parent": true, "display": display,
+            });
+            if let Some(name) = name {
+                params["name"] = json!(name);
+            }
+            link::call(target, target.timing.call, "terminal.run", params)
+        };
+        // 別的終端機用了這個名稱，或 hc 不接受它。
+        let unusable = |kind: &str| name.is_some() && ["name_taken", "invalid_params"].contains(&kind);
+        let answer = match open(name) {
+            Err(CallError::Rejected { kind, .. }) if unusable(&kind) => open(None),
+            answer => answer,
+        }?;
         let address = answer["address"].as_str().unwrap_or_default().to_string();
         // 網址裡有編號，所以要等開好才貼得上。貼不上只是從 flockbell 點不回來，agent 照常執行。
         let labels = Labels::from([("flockbell.open".to_string(), url_of(&address))]);

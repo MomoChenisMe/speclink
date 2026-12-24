@@ -18,9 +18,9 @@ fn hc_is_looked_up_on_path_then_in_the_places_a_finder_launch_cannot_see() {
 /// 規格寫明的時限靠這幾個值；其他測試都用縮短的。
 #[test]
 fn the_app_waits_as_long_as_the_specs_say() {
-    let Timing { retry, merge, refresh, branches, call, silence, send, start } = Timing::default();
-    let waits = [retry, merge, refresh, branches, call, silence, send, start];
-    assert_eq!(waits.map(|wait| wait.as_millis()), [2_000, 200, 10_000, 10_000, 10_000, 40_000, 70_000, 3_000]);
+    let Timing { retry, merge, refresh, branches, call, silence, send, start, progress } = Timing::default();
+    let waits = [retry, merge, refresh, branches, call, silence, send, start, progress];
+    assert_eq!(waits.map(|wait| wait.as_millis()), [2_000, 200, 10_000, 10_000, 10_000, 40_000, 70_000, 3_000, 30_000]);
 }
 
 #[cfg(not(unix))]
@@ -55,6 +55,7 @@ mod with_a_core {
         silence: Duration::from_secs(60),
         send: Duration::from_secs(5),
         start: Duration::ZERO,
+        progress: Duration::ZERO,
     };
 
     type Published = Receiver<(Connection, Vec<Terminal>)>;
@@ -371,7 +372,7 @@ mod with_a_core {
     fn a_sentence_is_sent_without_forcing_it_into_a_question() {
         let core = FakeCore::start();
         core.answer("terminal.send", json!({ "turn": 3, "started": true }));
-        assert_eq!(send(&target(&core), "t18k", "補上空資料的測試"), Ok(()));
+        assert_eq!(send(&target(&core), "t18k", "補上空資料的測試", None), Ok(()));
         assert_eq!(core.calls("terminal.send"), [json!({ "terminal": "t18k", "text": "補上空資料的測試" })]);
     }
 
@@ -381,12 +382,12 @@ mod with_a_core {
         for (kind, error) in [("blocked", SendError::Blocked), ("finished", failed("not now")), ("cancelled", failed("not now"))] {
             let core = FakeCore::start();
             core.refuse_as("terminal.send", kind);
-            assert_eq!(send(&target(&core), "t18k", "補測試"), Err(error), "{kind}");
+            assert_eq!(send(&target(&core), "t18k", "補測試", None), Err(error), "{kind}");
             assert_eq!(core.calls("terminal.send").len(), 1);
         }
         // 只有空白的話，送出去等於替使用者按 Enter。
         let core = FakeCore::start();
-        assert_eq!(send(&target(&core), "t18k", " \n"), Err(failed("error.nothingToSend")));
+        assert_eq!(send(&target(&core), "t18k", " \n", None), Err(failed("error.nothingToSend")));
         assert_eq!(core.calls("terminal.send").len(), 0);
     }
 
@@ -408,9 +409,9 @@ mod with_a_core {
         core.answer("terminal.send", json!({ "turn": 3 }));
         let timing = |send| Timing { call: Duration::from_millis(100), send, ..Timing::default() };
         let patient = Target { timing: timing(Duration::from_secs(5)), ..target(&core) };
-        assert_eq!(send(&patient, "t18k", "補測試"), Ok(()));
+        assert_eq!(send(&patient, "t18k", "補測試", None), Ok(()));
         let hasty = Target { timing: timing(Duration::from_millis(100)), ..target(&core) };
-        assert!(matches!(send(&hasty, "t18k", "補測試"), Err(SendError::Failed { .. })));
+        assert!(matches!(send(&hasty, "t18k", "補測試", None), Err(SendError::Failed { .. })));
     }
 
     #[test]

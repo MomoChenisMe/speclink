@@ -88,11 +88,15 @@
 
 **Tauri command**
 
-- `start_agent`：參數多 `folder?` 與 `work?`；失敗多一種 `skillMissing`，附 agent 名稱與安裝指令 `speclink init --tools <名稱>`
+- `start_agent`：參數多 `folder?` 與 `work?`；失敗多一種 `skillMissing`，附 agent 的代號。畫面說明在專案的 `.speclink.yaml` 的 `tools` 加上這個代號，再執行可以複製的 `speclink update`。不寫 `speclink init --tools <名稱>`：已經啟用的專案會拒絕它，加上 `--force` 則會移除其他 agent 的技能、把設定改回預設（2026-12-25 實測）
 - `send_work`：`{ project, address, text, work }`；失敗分 `busy`、`blocked`、`skillMissing`、`failed`（附原因）
 - `offer_steps`：`{ project, steps: [{ address, change, stage, completed, total, label, text }] }`，整份取代這個專案上一次給的
 - `set_start_in`：`{ value: "ask" | "worktree" | "main" }`
 - `get_settings` 的回應多 `startIn`
+
+**事件**
+
+- `work-changed`：有 agent 標記了變更的專案，檔案改變時送出，內容是專案的路徑；開始監看時也送一次。前端以它重讀不在主區的看板，重新算下一步，並等整批開工的 worktree 出現。主區的看板仍然用 `project-changed`
 
 **設定檔**
 
@@ -113,6 +117,20 @@
 
 - 範圍內：看板上的開工、整批開工、下一步、討論、標籤、flockbell 的文件
 - 範圍外：`model.js` 的規則內容、技能的內容、flockbell 的任何改動、引擎與 CLI
+
+## 銳角檢查的結論
+
+- `start_agent` 的 `folder`：只接受專案的主資料夾，或 git 登記在它底下、現在還在的 worktree，兩邊都換成實際路徑再比，不比字串前綴。別的專案、不存在的資料夾與一般的子資料夾都回報 `folderMissing`。問不到 git 時只剩主資料夾可以用。沒有給時是主資料夾，和以前相同
+- `start_agent` 的 `work`：變更或討論要真的在這個專案而且還沒封存，所以這兩個標籤的值不會是任意文字。技能名稱只拿來確認 `speclink-<技能>/SKILL.md` 在不在，不讀也不執行；空字串與沒有安裝的名稱回報 `skillMissing`，不會開。自己加的 agent 與一般終端機帶了 `work` 時拒絕，不會安靜地少貼標籤
+- `send_work` 的對象：要在清單上、列在這個專案底下，而且是認得的 agent。不接受一般終端機，否則下一步會變成 shell 指令。這只擋得住別的專案的；同一個專案裡該送給誰由 D2 的規則決定，測試釘住閒置的不會被選到
+- `send_work` 的時機：送之前重讀清單，不是閒置或做完就不送；閒置時 hc 再擋一次。狀態是做完時，hc 沒有對應的條件，重讀到送出之間仍有很短的空隙，那句話會排在它正在做的事後面。在等使用者時由 hc 拒絕，不會變成答案
+- `send_work` 的文字：只有空白時不送，否則等於替使用者按 Enter。內容由前端組成，後端不解讀；裡面的名稱來自專案的檔案，只當作給 agent 的一句話，不經過 shell
+- `offer_steps`：只存在記憶體。每一筆要和 agent 目前標記的變更、階段、任務數都相同才寫進共用文件，寫錯編號或過期的不會出現在別的 agent 上。文件只有變更名稱、進度、按鈕的字與那一行指令，沒有路徑與檔案內容；一分鐘後失效
+- 共用文件：帶著讀到的 `version` 寫，衝突時只重讀一次。只寫自己的那一份，結束時只清自己的。寫不進去時不影響看板與開工
+- 安裝指令：固定是 `speclink update`，沒有任何內容來自專案或使用者；要加進 `tools` 的代號是程式裡的四種之一
+- `set_start_in`：只接受三個值，其他的在進到核心之前就被拒絕。設定檔裡不認得的值當成每次問，不會自己選一種
+- 失敗不會安靜地過去：開不起來、沒送出、沒有技能、整批停下來都有說明。例外是標籤貼不上（已經送出，寫進記錄檔）與寫不進 flockbell 的文件
+- 測試不連使用者的 hc：後端每一條都用 `FakeCore` 在暫存資料夾開的 socket，前端沒有真正的後端
 
 ## Risks / Trade-offs
 

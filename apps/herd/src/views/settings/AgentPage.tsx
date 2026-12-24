@@ -10,11 +10,14 @@ import {
 } from "@speclink/ui";
 
 import { agents, offered } from "../../agents";
+import type { StartIn } from "../../appSettings";
 import { ExactInput } from "../../components/ExactInput";
 import { ModelButton } from "../../components/ModelPicker";
 import type { SettingsPageProps } from "../../settingsCatalog";
 
-export function AgentPage({ agents: actions }: SettingsPageProps) {
+const START_IN: StartIn[] = ["ask", "worktree", "main"];
+
+export function AgentPage({ agents: actions, work }: SettingsPageProps) {
   const { list, refresh, change } = actions;
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
@@ -50,6 +53,20 @@ export function AgentPage({ agents: actions }: SettingsPageProps) {
           />
         </SettingsCard>
       )}
+      <SettingsCard title={t("work.start")}>
+        <SettingsRow
+          label={t("startIn.label")}
+          description={t("startIn.desc")}
+          control={
+            <SettingsChoice
+              ariaLabel={t("startIn.label")}
+              value={work.startIn}
+              options={START_IN.map((value) => ({ value, label: t(`startIn.${value}`) }))}
+              onChange={(value) => void work.chooseStartIn(value as StartIn)}
+            />
+          }
+        />
+      </SettingsCard>
       <SettingsCard title={t("agents.found")}>
         {installed.map((agent) => {
           const { id, hidden } = agent;
