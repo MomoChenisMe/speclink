@@ -38,6 +38,19 @@ pub(crate) fn discussion(project: &Path, slug: &str) {
     write(project, &format!("speclink/discussions/{slug}.md"), &head);
 }
 
+/// 有結論的討論；`waits` 是第二刀的條目裡，註明它在等什麼的那一行。
+fn concluded(project: &Path, slug: &str, waits: &str) {
+    discussion(project, slug);
+    let record = project.join(format!("speclink/discussions/{slug}.md"));
+    let head = fs::read_to_string(&record).unwrap();
+    let rounds = "## Rounds\n\n- **cut 1 `add-export-page`**\n  - **Waits for**: 還在談的時候寫的\n";
+    let cuts = format!(
+        "- **cut 1 `add-export-page`**：匯出頁\n  - 放在設定裡\n- **cut 2 `add-export-history`**：匯出紀錄\n  - 留 30 天\n\n{waits}  - 可以刪除\n- **cut 3 `add-export-mail`**：寄出\n"
+    );
+    let conclusion = format!("## Conclusion\n\n**Decision**: 分三刀。\n{cuts}**Rationale**: 先有頁面。\n");
+    fs::write(record, format!("{head}\n{rounds}\n{conclusion}")).unwrap();
+}
+
 /// 清單上有 `acme-web` 的 app；`prepare` 在打開之前擺好它的檔案。
 fn with_web(prepare: impl FnOnce(&FakeCore, &Path)) -> (Setup, PathBuf) {
     let setup = open(FakeCore::start(), |core, root| {
@@ -102,6 +115,43 @@ fn a_search_finds_what_the_desktop_board_finds() {
     assert_eq!(setup.herd.search_board(&web, "  "), Ok(json!([])));
     let elsewhere = setup.herd.search_board(&setup.root.join("not-listed"), "csv");
     assert_eq!(elsewhere, Err("error.notFolder".to_string()));
+}
+
+#[test]
+fn a_cut_that_has_to_wait_says_what_for() {
+    let (setup, web) = with_web(|_, web| {
+        concluded(web, "bulk-export-plan", "  - **Waits for**: 使用者試過 `add-export-page`\n");
+        concluded(web, "other-colon", "\t- **Waits for**：試用之後\n");
+        concluded(web, "no-reason", "  - **Waits for**:\n");
+        concluded(web, "no-condition", "");
+        discussion(web, "still-open");
+    });
+    let waits = |slug: &str, cut: &str| setup.herd.cut_waits(&web, slug, cut);
+    assert_eq!(waits("bulk-export-plan", "cut 2"), Ok(Some("使用者試過 `add-export-page`".to_string())));
+    assert_eq!(waits("other-colon", "cut 2"), Ok(Some("試用之後".to_string())));
+    // 註明了要等，只是沒有寫等什麼。
+    assert_eq!(waits("no-reason", "cut 2"), Ok(Some(String::new())));
+    // 別刀的條件，與討論當時寫的，都不算這一刀的。
+    for (slug, cut) in [("bulk-export-plan", "cut 1"), ("bulk-export-plan", "cut 3"), ("no-condition", "cut 2")] {
+        assert_eq!(waits(slug, cut), Ok(None), "{slug} {cut}");
+    }
+    // 看板讀過之後，結論可能又改了。
+    assert_eq!(waits("bulk-export-plan", "cut 9"), Ok(None));
+    assert_eq!(waits("still-open", "cut 1"), Ok(None));
+}
+
+#[test]
+fn only_a_live_discussion_of_a_listed_project_can_be_read() {
+    let (setup, web) = with_web(|_, web| {
+        let away = project(web.parent().unwrap(), "not-listed");
+        concluded(&away, "bulk-export-plan", "  - **Waits for**: 試用\n");
+        write(web, "secret.md", "## Conclusion\n\n**Decision**: x\n- **cut 2 `a`**\n  - **Waits for**: 密碼\n");
+    });
+    let away = setup.root.join("not-listed");
+    assert_eq!(setup.herd.cut_waits(&away, "bulk-export-plan", "cut 2"), Err("error.notFolder".to_string()));
+    for slug in ["gone", "../../secret", ""] {
+        assert_eq!(setup.herd.cut_waits(&web, slug, "cut 2"), Err("error.discussionGone".to_string()), "{slug}");
+    }
 }
 
 #[test]

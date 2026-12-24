@@ -51,6 +51,8 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "project.remote": "這個專案的規格在團隊的伺服器上",
     "project.remoteDesc": "這裡還不能顯示它的看板。",
 
+    "board.title": "變更",
+    "board.desc": "依進度分欄；拖曳調整順序，點卡片進入正在做它的 agent。",
     "board.unreadable": "讀不到這個專案的規格",
     "board.blocked": "等前面 {n} 個封存",
     "board.manual": "{n} 個手動任務，可以試了",
@@ -96,6 +98,10 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "work.becameBusy": "它剛開始做別的事。等它做完再按一次。",
     "work.occupied": "{name} 還沒做完",
     "work.waitsFor": "要等 {name} 封存",
+    "work.writing": "要等 {name} 寫完",
+    "work.badCutName": "結論裡的變更名稱不能用，請先修正討論",
+    "work.cutWaitsTitle": "現在就寫這一刀的提案？",
+    "work.cutWaits": "討論的結論註明這一刀要先等：{waits}",
     "work.noOrder": "排不出先後順序，要先修正前面的變更",
     "work.unknown": "現在不能做這一步",
 

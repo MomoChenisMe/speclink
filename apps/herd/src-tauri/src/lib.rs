@@ -227,6 +227,17 @@ async fn search_board(herd: State<'_, Herd>, project: PathBuf, query: String) ->
 }
 
 #[tauri::command]
+async fn cut_waits(
+    herd: State<'_, Herd>,
+    project: PathBuf,
+    discussion: String,
+    cut: String,
+) -> Result<Option<String>, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.cut_waits(&project, &discussion, &cut)).await
+}
+
+#[tauri::command]
 async fn reorder_card(
     herd: State<'_, Herd>,
     project: PathBuf,
@@ -671,6 +682,7 @@ pub fn run() {
             read_board,
             watch_board,
             search_board,
+            cut_waits,
             reorder_card,
             revert_change,
             set_work_change,

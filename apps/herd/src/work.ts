@@ -75,6 +75,12 @@ export interface Batch {
   stopped: StopReason | null;
 }
 
+/** 交給 agent 寫的那一刀；開好之前 `address` 是 null。 */
+interface GivenCut {
+  cut: string;
+  address: string | null;
+}
+
 const keyOf = (project: string, { change, discussion }: About) => JSON.stringify([project, change, discussion]);
 
 export function useWork(
@@ -88,6 +94,8 @@ export function useWork(
   const [sent, setSent] = useState<string[]>([]);
   /** 以專案為鍵；停下來的留著，讓使用者看原因。 */
   const [batches, setBatches] = useState<Record<string, Batch | undefined>>({});
+  /** 每場討論最後一次交出去的是哪一刀；交出去的是整場討論時沒有。 */
+  const [cuts, setCuts] = useState<Record<string, GivenCut | undefined>>({});
   /** 已經按下的。畫面還沒更新時，使用者可能又按了一次。 */
   const held = useRef(new Set<string>());
   /** 左欄是最新的。斷線時清單是空的，不能拿來判斷什麼不見了。 */
@@ -114,12 +122,14 @@ export function useWork(
     }
   });
 
-  /** 開一個做這件事的 agent，主區不換。回傳它的編號；沒有開起來時說明原因，回傳 null。 */
-  const start = async (project: string, { agent, text, folder, work }: NewPlan): Promise<string | null> => {
+  /** 開一個做這件事的 agent，主區不換；`cut` 是只寫這一刀。回傳它的編號；沒有開起來時說明原因，回傳 null。 */
+  const start = async (project: string, { agent, text, folder, work }: NewPlan, cut?: string): Promise<string | null> => {
     const key = keyOf(project, work);
     if (held.current.has(key)) return null;
     held.current.add(key);
     setOpenings((all) => [...all, { key, project, work, address: null, checked: false }]);
+    const give = (address: string | null) => setCuts((all) => ({ ...all, [key]: cut ? { cut, address } : undefined }));
+    give(null);
     const update = (change: Partial<Opening>) =>
       setOpenings((all) => all.map((one) => (one.key === key ? { ...one, ...change } : one)));
     const wanted: Start = { agent, prompt: text, folder, work };
@@ -127,6 +137,7 @@ export function useWork(
       await modelsSaved();
       const address = await agents.start(project, wanted);
       update({ address });
+      give(address);
       void watch(address, wanted).then(() => update({ checked: true }));
       return address;
     } catch (error) {
@@ -155,11 +166,12 @@ export function useWork(
   const stopAll = (project: string, stopped: StopReason) =>
     setBatches((all) => ({ ...all, [project]: all[project] && { ...all[project], stopped } }));
 
-  /** 送給正在做的 agent；`label` 是使用者按的那一項。 */
-  const send = async (project: string, { address, text, work }: SendPlan, label: string) => {
+  /** 送給正在做的 agent；`label` 是使用者按的那一項，`cut` 是只寫這一刀。 */
+  const send = async (project: string, { address, text, work }: SendPlan, label: string, cut?: string) => {
     if (held.current.has(address)) return;
     held.current.add(address);
     setSent((all) => [...all, address]);
+    setCuts((all) => ({ ...all, [keyOf(project, work)]: cut ? { cut, address } : undefined }));
     const release = () => {
       held.current.delete(address);
       setSent((all) => all.filter((one) => one !== address));
@@ -194,9 +206,15 @@ export function useWork(
       change !== undefined && queued(project, 1).some((work) => work.change === change),
     /** 剛送出，還不知道它有沒有開始做。 */
     isSent: (address: string) => sent.includes(address),
-    run: (project: string, plan: Plan, label: string) => {
-      if (plan.kind === "new") void start(project, plan);
-      if (plan.kind === "send") void send(project, plan, label);
+    /** `address` 在寫這場討論的哪一刀，null 是正在開的那一個；不知道時是 null。 */
+    writingCut: (project: string, discussion: string, address: string | null): string | null => {
+      const given = cuts[keyOf(project, { discussion })];
+      return given && (address === null || given.address === address) ? given.cut : null;
+    },
+    /** `cut` 是只寫這一刀的提案。 */
+    run: (project: string, plan: Plan, label: string, cut?: string) => {
+      if (plan.kind === "new") void start(project, plan, cut);
+      if (plan.kind === "send") void send(project, plan, label, cut);
     },
     batch: (project: string): Batch | null => batches[project] ?? null,
     startAll: (project: string, plans: NewPlan[]) => void open(project, { plans, at: 0, address: null, stopped: null }),

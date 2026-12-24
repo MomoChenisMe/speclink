@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { Hand, Lock } from "lucide-react";
 import {
   awaitingManualCount,
+  BoardViewSwitch,
   Callout,
   changeStage,
   ConfirmDialog,
@@ -13,6 +15,7 @@ import {
   SEMANTIC_TONE,
   toRevertError,
   useI18n,
+  type BoardMode,
   type ChangeItem,
   type RevertBlockedInfo,
 } from "@speclink/ui";
@@ -31,11 +34,15 @@ import type { Project, Row } from "../herdState";
 import { changeAgents, discussionAgents, workRules } from "../panelRules";
 import { useShowError } from "../showError";
 import type { WorkHandle } from "../work";
+import { RoadmapPage } from "./RoadmapPage";
 
 export interface BoardViewProps {
   project: Project;
   /** 使用者每次點專案都不同。 */
   visit: number;
+  /** 顯示看板還是路線圖。 */
+  mode: BoardMode;
+  onMode: (mode: BoardMode) => void;
   actions: AgentActions;
   work: WorkHandle;
   startIn: StartIn;
@@ -45,8 +52,9 @@ export interface BoardViewProps {
   onOpen: (row: Row) => void;
 }
 
-/** 看板：變更與討論分四欄，卡片寫出誰在做、做到哪一步。 */
-export function BoardView({ project, visit, actions, work, startIn, drafts, onDraft, onOpen }: BoardViewProps) {
+/** 「變更」頁：看板把變更與討論分四欄，卡片寫出誰在做、做到哪一步；路線圖依波次排列同一份資料。 */
+export function BoardView(props: BoardViewProps) {
+  const { project, visit, mode, onMode, actions, work, startIn, drafts, onDraft, onOpen } = props;
   const { path, rows } = project;
   const { t } = useI18n();
   const showError = useShowError();
@@ -69,6 +77,15 @@ export function BoardView({ project, visit, actions, work, startIn, drafts, onDr
   const enter = (agents: Row[]) => {
     const next = agents.find(({ state }) => state === "blocked") ?? agents[0];
     if (next) onOpen(next);
+  };
+  const openChange = (name: string) =>
+    enter(changes.filter((one) => one.name === name).flatMap((one) => changeAgents(one, rows)));
+  const openDiscussion = (slug: string) =>
+    enter(discussions.active.filter((one) => one.slug === slug).flatMap((one) => discussionAgents(one, rows)));
+  /** 在路線圖按搜尋的快捷鍵：先換回看板，藏著的搜尋框不能聚焦。 */
+  const revealSearch = () => {
+    flushSync(() => onMode("cards"));
+    window.dispatchEvent(new Event("speclink:focus-search"));
   };
 
   const revert = async (change: string) => {
@@ -138,6 +155,18 @@ export function BoardView({ project, visit, actions, work, startIn, drafts, onDr
     );
   };
 
+  const loading = !data && !problem;
+  const viewSwitch = <BoardViewSwitch value={mode} onChange={onMode} />;
+  const startAll = startable.length > 0 && (
+    <StartAllButton count={startable.length} onClick={() => work.startAll(path, startable)} />
+  );
+  /** 兩種看法都留在畫面上、只藏起一種，搜尋與捲動位置才會留著。 */
+  const only = (one: BoardMode) => ({
+    hidden: mode !== one,
+    inert: mode !== one,
+    className: "flex min-h-0 flex-1 flex-col",
+  });
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4">
       {problem && (
@@ -152,52 +181,69 @@ export function BoardView({ project, visit, actions, work, startIn, drafts, onDr
           onDismiss={() => work.dismissAll(path)}
         />
       )}
-      <KanbanBoard
-        changes={changes}
-        discussions={discussions}
-        archivedChanges={data?.archivedChanges}
-        planError={data?.planError}
-        loading={!data && !problem}
-        loadFailed={!data}
-        query={query}
-        onQuery={setQuery}
-        fulltextHits={hits}
-        onOpenChange={(name) => enter(changes.filter((one) => one.name === name).flatMap((one) => changeAgents(one, rows)))}
-        onOpenDiscussion={(slug) =>
-          enter(discussions.active.filter((one) => one.slug === slug).flatMap((one) => discussionAgents(one, rows)))
-        }
-        onReorder={(...move) => void board.reorder(path, ...move).catch(showError).then(refresh)}
-        onDragActiveChange={hold}
-        renderChangeFooter={changeFooter}
-        renderDiscussionFooter={(discussion) => {
-          const agents = discussionAgents(discussion, rows);
-          return (
-            <div className="flex flex-col gap-1.5">
-              {agents.length > 0 && agentRows(agents)}
-              <NextStep
-                project={project}
-                work={work}
-                startIn={startIn}
-                about={{ discussion: discussion.slug }}
-                steps={rules!.discussion(discussion)}
+      <div {...only("cards")}>
+        <KanbanBoard
+          title={t("board.title")}
+          description={t("board.desc")}
+          viewSwitch={viewSwitch}
+          changes={changes}
+          discussions={discussions}
+          archivedChanges={data?.archivedChanges}
+          planError={data?.planError}
+          loading={loading}
+          loadFailed={!data}
+          query={query}
+          onQuery={setQuery}
+          fulltextHits={hits}
+          onRevealSearch={mode === "cards" ? undefined : revealSearch}
+          onOpenChange={openChange}
+          onOpenDiscussion={openDiscussion}
+          onReorder={(...move) => void board.reorder(path, ...move).catch(showError).then(refresh)}
+          onDragActiveChange={hold}
+          renderChangeFooter={changeFooter}
+          renderDiscussionFooter={(discussion) => {
+            const agents = discussionAgents(discussion, rows);
+            return (
+              <div className="flex flex-col gap-1.5">
+                {agents.length > 0 && agentRows(agents)}
+                <NextStep
+                  project={project}
+                  work={work}
+                  startIn={startIn}
+                  about={{ discussion: discussion.slug }}
+                  steps={rules!.discussion(discussion)}
+                />
+              </div>
+            );
+          }}
+          columnActions={{
+            discussions: rules && (
+              <PlusButton
+                label={t("board.discuss")}
+                busy={actions.starting === path}
+                disabled={actions.starting !== null}
+                onClick={discuss}
               />
-            </div>
-          );
-        }}
-        columnActions={{
-          discussions: rules && (
-            <PlusButton
-              label={t("board.discuss")}
-              busy={actions.starting === path}
-              disabled={actions.starting !== null}
-              onClick={discuss}
-            />
-          ),
-          proposed: startable.length > 0 && (
-            <StartAllButton count={startable.length} onClick={() => work.startAll(path, startable)} />
-          ),
-        }}
-      />
+            ),
+            proposed: startAll,
+          }}
+        />
+      </div>
+      <div {...only("roadmap")}>
+        <RoadmapPage
+          project={project}
+          data={data}
+          loading={loading}
+          rules={rules}
+          work={work}
+          startIn={startIn}
+          viewSwitch={viewSwitch}
+          startAll={startAll}
+          onOpen={onOpen}
+          onOpenChange={openChange}
+          onOpenDiscussion={openDiscussion}
+        />
+      </div>
       <ConfirmDialog
         open={reverting !== null}
         onOpenChange={(open) => !open && setReverting(null)}

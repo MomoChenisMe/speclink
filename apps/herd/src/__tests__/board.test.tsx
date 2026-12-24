@@ -39,6 +39,7 @@ describe("點有 Speclink 的專案顯示看板", () => {
     expect(app.calls("read_board")[0]).toEqual({ project: "/work/acme-web" });
     expect(main().getAllByRole("heading", { level: 2 }).map((one) => one.textContent)).toEqual([
       "acme-web",
+      "變更",
       "討論",
       "提案中",
       "進行中",
@@ -65,9 +66,10 @@ describe("點有 Speclink 的專案顯示看板", () => {
     await userEvent.click(enable);
     await main().findByRole("heading", { name: "已經啟用，從哪裡開始？" });
     await openProject("docs-site");
-    for (const empty of ["尚無討論", "沒有提案中的變更", "沒有進行中的變更", "沒有已就緒的變更"]) {
-      expect(await main().findByText(empty)).toBeTruthy();
-    }
+    await main().findByText("尚無討論");
+    expect(within(column("proposed")).getByText("沒有提案中的變更")).toBeTruthy();
+    expect(within(column("in-progress")).getByText("沒有進行中的變更")).toBeTruthy();
+    expect(within(column("ready")).getByText("沒有已就緒的變更")).toBeTruthy();
   });
 
   it("沒在做變更的 agent 不在看板上，左欄照常列出它", async () => {

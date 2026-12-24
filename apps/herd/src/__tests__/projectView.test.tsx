@@ -363,7 +363,7 @@ describe("在專案裡啟用 Speclink", () => {
     await enable();
     await userEvent.click(await main().findByRole("button", { name: "之後再說" }));
     expect(await main().findByRole("heading", { name: "提案中" })).toBeTruthy();
-    expect(main().queryByRole("tab")).toBeNull();
+    expect(main().queryByRole("tab", { name: "Speclink" })).toBeNull();
     expect(button("專案設定")).toBeTruthy();
   });
 

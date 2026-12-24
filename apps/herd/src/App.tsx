@@ -8,6 +8,7 @@ import {
   EmptyState,
   Toaster,
   useI18n,
+  type BoardMode,
   type ProjectSettingsSection,
 } from "@speclink/ui";
 import { toast } from "sonner";
@@ -86,6 +87,8 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const [picks, setPicks] = useState(0);
   /** 使用者點專案名稱的次數。再點一次同一個專案時，它的頁面會重讀。 */
   const [visits, setVisits] = useState(0);
+  /** 「變更」頁目前的看法，所有專案共用。 */
+  const [boardMode, setBoardMode] = useState<BoardMode>("cards");
   const [adding, setAdding] = useState(false);
   const focused = useWindowFocused();
   const [layer, setLayer] = useState<Layer | null>(null);
@@ -281,6 +284,8 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
           key={shownProject.path}
           project={shownProject}
           visit={visits}
+          mode={boardMode}
+          onMode={setBoardMode}
           reading={reading}
           actions={actions}
           work={work}

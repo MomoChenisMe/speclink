@@ -2,7 +2,7 @@ import { useId, type ReactNode } from "react";
 import { DropdownMenuItem, DropdownMenuSeparator, useI18n } from "@speclink/ui";
 
 import type { StartIn } from "../appSettings";
-import type { Project } from "../herdState";
+import type { Project, Row } from "../herdState";
 import type { About, Plan, StartChoice, Steps } from "../panelRules";
 import type { WorkHandle } from "../work";
 import { CardMenu } from "./CardMenu";
@@ -19,6 +19,14 @@ const IN_MENU: Record<string, string> = {
 /** 不能收的 agent 在做什麼；列出來的停下來之後，就會有下一步。 */
 const BUSY: Partial<Record<string, string>> = { working: "work.busy", blocked: "work.asking" };
 
+/** 該收到的 agent 現在為什麼不能收。 */
+export function busyText(address: string, rows: Row[], t: (key: string) => string) {
+  const state = stateOf(address, rows);
+  return t(BUSY[state] ?? (state === "error" ? "work.stuck" : "work.unclear")).replace("{address}", address);
+}
+
+const stateOf = (address: string, rows: Row[]) => rows.find((row) => row.address === address)?.state ?? "";
+
 export interface NextStepProps {
   project: Project;
   work: WorkHandle;
@@ -32,10 +40,14 @@ export interface NextStepProps {
   waiting?: ReactNode;
   /** 選單裡技能以外的項目。 */
   children?: ReactNode;
+  /** 按下之後做什麼；沒有給時直接交出去。 */
+  onRun?: (plan: Plan, label: string) => void;
 }
 
 /** 卡片上建議的那一顆、會交給誰，以及放其他技能的「⋯」。 */
-export function NextStep({ project, work, startIn, about, steps: { next, others }, start, waiting, children }: NextStepProps) {
+export function NextStep(props: NextStepProps) {
+  const { project, work, startIn, about, steps, start, waiting, children } = props;
+  const { next, others } = steps;
   const { path, rows } = project;
   const { t } = useI18n();
   const id = useId();
@@ -52,7 +64,6 @@ export function NextStep({ project, work, startIn, about, steps: { next, others 
     .find(work.isSent);
   const justSentText = justSent && t("work.justSent").replace("{address}", justSent);
 
-  const stateOf = (address: string) => rows.find((row) => row.address === address)?.state ?? "";
   /** 會交給誰，或為什麼不能做。 */
   const whereText = (plan: Plan) => {
     switch (plan.kind) {
@@ -62,14 +73,12 @@ export function NextStep({ project, work, startIn, about, steps: { next, others 
         return pending || justSentText || t("work.openNew");
       case "none":
         return reasonText(plan.reason, t);
-      case "busy": {
-        const state = stateOf(plan.address);
-        return t(BUSY[state] ?? (state === "error" ? "work.stuck" : "work.unclear")).replace("{address}", plan.address);
-      }
+      case "busy":
+        return busyText(plan.address, rows, t);
     }
   };
   const canRun = ({ kind }: Plan) => !justSent && (kind === "send" || (kind === "new" && !pending));
-  const run = (plan: Plan, label: string) => work.run(path, plan, label);
+  const run = props.onRun ?? ((plan: Plan, label: string) => work.run(path, plan, label));
 
   const main = () => {
     if (pending) {
@@ -83,7 +92,7 @@ export function NextStep({ project, work, startIn, about, steps: { next, others 
     if (start) return <StartWork key={start.length} choices={start} startIn={startIn} onStart={run} />;
     if (!next) return null;
     const { plan } = next;
-    if (plan.kind === "busy") return <StepNote>{BUSY[stateOf(plan.address)] ? t("work.later") : whereText(plan)}</StepNote>;
+    if (plan.kind === "busy") return <StepNote>{BUSY[stateOf(plan.address, rows)] ? t("work.later") : whereText(plan)}</StepNote>;
     const label = t(`step.${next.skill}`);
     return (
       <>

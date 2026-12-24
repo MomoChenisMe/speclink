@@ -1,0 +1,110 @@
+{
+  "version": 2,
+  "change": "add-herd-roadmap",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 路線圖新位置的失敗測試：在 packages/ui/src/__tests__/roadmapView.test.tsx 為設計 D1 寫測試：三個欄位都沒有給時 DOM 和以前相同；有給時動作在列的按鈕外面、點動作不會開啟那一列、停在動作上時路線亮起、刀的指令被動作取代、列變高後線重新量測。驗證：`npm test -w packages/ui` 的新測試失敗",
+      "files": [
+        "packages/ui/src/__tests__/roadmapView.test.tsx"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 路線圖的新位置：照設計 D1 修改 packages/ui/src/components/RoadmapView.tsx。驗證：`npm test -w packages/ui` 與 `npm test -w apps/desktop` 通過",
+      "files": [
+        "packages/ui/src/components/RoadmapView.tsx"
+      ]
+    },
+    {
+      "task_id": "3",
+      "task_desc": "2.1 切換與內容：先在 apps/herd/src/__tests__/roadmap.test.tsx 為需求「在看板與路線圖之間切換」「路線圖的內容照 Desktop」寫失敗測試（切換後搜尋與捲動不變、從終端機回來、成環、空的），再照設計 D2 完成 apps/herd/src/views/RoadmapPage.tsx 並接上 apps/herd/src/App.tsx 與 apps/herd/src/views/BoardView.tsx。驗證：`npm test -w apps/herd` 的 roadmap 測試通過",
+      "files": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/board.test.tsx",
+        "apps/herd/src/__tests__/projectView.test.tsx",
+        "apps/herd/src/components/CardAgent.tsx",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/views/BoardView.tsx",
+        "apps/herd/src/__tests__/roadmap.test.tsx",
+        "apps/herd/src/views/RoadmapPage.tsx"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "2.3 等待的條件：先在 apps/herd/core/src/board/tests.rs 為設計 D3 的 `cut_waits` 寫失敗測試（有那一行、沒有、找不到那一刀、討論不存在、清單外的專案），再擴充 apps/herd/core/src/board.rs 並接上 apps/herd/src-tauri/src/lib.rs。驗證：`cargo test -p speclink-herd-core` 與 `cargo test -p speclink-herd` 通過",
+      "files": [
+        "apps/herd/core/src/board.rs",
+        "apps/herd/core/src/board/tests.rs",
+        "apps/herd/src-tauri/src/lib.rs",
+        "apps/herd/src/__tests__/panelRules.test.ts",
+        "apps/herd/src/board.ts",
+        "apps/herd/src/components/NextStep.tsx",
+        "apps/herd/src/panelRules.ts",
+        "apps/herd/src/work.ts",
+        "apps/herd/src/components/WriteCut.tsx"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAMCYDTXJEXD37YCYY2SCSY3",
+      "taskDesc": "1.1 路線圖新位置的失敗測試：在 packages/ui/src/__tests__/roadmapView.test.tsx 為設計 D1 寫測試：三個欄位都沒有給時 DOM 和以前相同；有給時動作在列的按鈕外面、點動作不會開啟那一列、停在動作上時路線亮起、刀的指令被動作取代、列變高後線重新量測。驗證：`npm test -w packages/ui` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "59f3433b32e14fe51a470c1d9f88409125a702f5",
+      "touchedFiles": [
+        "packages/ui/src/__tests__/roadmapView.test.tsx"
+      ],
+      "recordedAt": "2026-12-24T21:55:30Z"
+    },
+    {
+      "taskId": "tsk_01MAMCYDTX4VGPZ7RADY60678G",
+      "taskDesc": "1.2 路線圖的新位置：照設計 D1 修改 packages/ui/src/components/RoadmapView.tsx。驗證：`npm test -w packages/ui` 與 `npm test -w apps/desktop` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "59f3433b32e14fe51a470c1d9f88409125a702f5",
+      "touchedFiles": [
+        "packages/ui/src/components/RoadmapView.tsx"
+      ],
+      "recordedAt": "2026-12-24T21:58:02Z"
+    },
+    {
+      "taskId": "tsk_01MAMCYDTX0M2ERZJQ9WYVBXGZ",
+      "taskDesc": "2.1 切換與內容：先在 apps/herd/src/__tests__/roadmap.test.tsx 為需求「在看板與路線圖之間切換」「路線圖的內容照 Desktop」寫失敗測試（切換後搜尋與捲動不變、從終端機回來、成環、空的），再照設計 D2 完成 apps/herd/src/views/RoadmapPage.tsx 並接上 apps/herd/src/App.tsx 與 apps/herd/src/views/BoardView.tsx。驗證：`npm test -w apps/herd` 的 roadmap 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "59f3433b32e14fe51a470c1d9f88409125a702f5",
+      "touchedFiles": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/board.test.tsx",
+        "apps/herd/src/__tests__/projectView.test.tsx",
+        "apps/herd/src/components/CardAgent.tsx",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/views/BoardView.tsx",
+        "apps/herd/src/__tests__/roadmap.test.tsx",
+        "apps/herd/src/views/RoadmapPage.tsx"
+      ],
+      "recordedAt": "2026-12-24T22:01:22Z"
+    },
+    {
+      "taskId": "tsk_01MAMD21E1FCD9VD4SMT0T8DRY",
+      "taskDesc": "2.3 等待的條件：先在 apps/herd/core/src/board/tests.rs 為設計 D3 的 `cut_waits` 寫失敗測試（有那一行、沒有、找不到那一刀、討論不存在、清單外的專案），再擴充 apps/herd/core/src/board.rs 並接上 apps/herd/src-tauri/src/lib.rs。驗證：`cargo test -p speclink-herd-core` 與 `cargo test -p speclink-herd` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "59f3433b32e14fe51a470c1d9f88409125a702f5",
+      "touchedFiles": [
+        "apps/herd/core/src/board.rs",
+        "apps/herd/core/src/board/tests.rs",
+        "apps/herd/src-tauri/src/lib.rs",
+        "apps/herd/src/__tests__/panelRules.test.ts",
+        "apps/herd/src/board.ts",
+        "apps/herd/src/components/NextStep.tsx",
+        "apps/herd/src/panelRules.ts",
+        "apps/herd/src/work.ts",
+        "apps/herd/src/components/WriteCut.tsx"
+      ],
+      "recordedAt": "2026-12-24T22:06:08Z"
+    }
+  ]
+}

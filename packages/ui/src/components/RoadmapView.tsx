@@ -52,8 +52,13 @@ export function BoardViewSwitch({ value, onChange }: { value: BoardMode; onChang
       className="flex h-8 items-center"
     >
       <TabsList variant="segmented" aria-label={t("roadmap.viewSwitch")}>
-        <TabsTrigger value="cards">{t("roadmap.view.cards")}</TabsTrigger>
-        <TabsTrigger value="roadmap">{t("roadmap.view.roadmap")}</TabsTrigger>
+        {/* 兩種檢視由宿主自己畫，沒有 TabsContent 可以指。 */}
+        <TabsTrigger value="cards" aria-controls={undefined}>
+          {t("roadmap.view.cards")}
+        </TabsTrigger>
+        <TabsTrigger value="roadmap" aria-controls={undefined}>
+          {t("roadmap.view.roadmap")}
+        </TabsTrigger>
       </TabsList>
     </Tabs>
   );
@@ -76,6 +81,12 @@ export interface RoadmapViewProps {
   onOpenDiscussion: (slug: string) => void;
   /** 頁首右側的「看板｜路線圖」切換（宿主給 BoardViewSwitch）。 */
   viewSwitch?: ReactNode;
+  /** 頁首右側、切換左邊的動作。 */
+  headerAction?: ReactNode;
+  /** 列上的動作，畫在表最右邊多出來的一欄；沒有東西可以做的列回傳 null。兩個都省略時沒有這一欄。 */
+  renderStationAction?: (name: string) => ReactNode;
+  /** 尚未轉出的刀的動作；給了就不再顯示要複製的指令。 */
+  renderCutAction?: (cut: UnpromotedCutItem) => ReactNode;
   /** 與卡片檢視相同的載入狀態：首訪載入中畫佔位卡、首訪失敗畫失敗提示。 */
   loading?: boolean;
   loadFailed?: boolean;
@@ -174,24 +185,26 @@ interface StationWiring {
   setFocused: (name: string | null) => void;
 }
 
-/* 表的欄寬：變更欄至少 200px 並吃掉剩餘寬度，每個波次欄 88px，尚未轉出欄 80px。波次再多也只是
-   往右加窄欄；變更再多只是往下長。 */
+/* 表的欄寬：變更欄至少 200px 並吃掉剩餘寬度，每個波次欄 88px，尚未轉出欄 80px，動作欄 220px。
+   波次再多也只是往右加窄欄；變更再多只是往下長。 */
 const NAME_COL_MIN = 200;
 const WAVE_COL = 88;
 const CUT_COL = 80;
+const ACTION_COL = 220;
 
-/** 表的欄位：各列共用的波次編號、有沒有尚未轉出欄，以及由兩者算出的 grid 欄寬。 */
+/** 表的欄位：各列共用的波次編號、有沒有尚未轉出欄與動作欄，以及算出的 grid 欄寬（不含動作欄）。 */
 interface TableLayout {
   waves: number[];
   withCuts: boolean;
+  withActions: boolean;
   columns: string;
 }
 
-function tableLayout(waves: number[], withCuts: boolean): TableLayout {
+function tableLayout(waves: number[], withCuts: boolean, withActions: boolean): TableLayout {
   const cols = [`minmax(${NAME_COL_MIN}px, 1fr)`];
   if (waves.length > 0) cols.push(`repeat(${waves.length}, ${WAVE_COL}px)`);
   if (withCuts) cols.push(`${CUT_COL}px`);
-  return { waves, withCuts, columns: cols.join(" ") };
+  return { waves, withCuts, withActions, columns: cols.join(" ") };
 }
 
 /* 波次欄的格子：第 1 波（現在就能開工）帶主色淡底，之後各波為中性底；停在列上時跟著列的 hover
@@ -206,6 +219,17 @@ const CUT_CELL_CLS = "flex items-center justify-center border-l border-border bg
 /** 尚未轉出的虛線方塊：與討論詳情頁「尚未轉出」的刀卡同一組語意色。 */
 const CUT_MARKER_CLS = `h-[18px] w-[18px] rounded-[5px] border-[1.5px] border-dashed ${SEMANTIC_SURFACE.manual}`;
 const HEAD_CELL_CLS = "border-l border-border px-1 py-2 text-center leading-snug";
+/** 動作欄：表橫向捲動時固定在右邊，蓋在圓點與依賴線之上，所以要有不透明的底色。 */
+const ACTION_COL_CLS = "sticky right-0 z-[3] border-l border-border bg-card";
+
+/** 列的最右邊那一格。內層跟著列的 hover 底色變，外層的底色才能一直不透明。 */
+function ActionCell({ children }: { children: ReactNode }) {
+  return (
+    <div data-roadmap-action style={{ width: ACTION_COL }} className={cn("shrink-0", ACTION_COL_CLS)}>
+      <div className="flex h-full flex-col justify-center px-2 py-2 group-hover:bg-accent/40">{children}</div>
+    </div>
+  );
+}
 
 function StationRow({
   station,
@@ -215,6 +239,7 @@ function StationRow({
   dimmed,
   wiring,
   onOpen,
+  action,
 }: {
   station: RoadmapStation;
   wave: number;
@@ -223,6 +248,7 @@ function StationRow({
   dimmed: boolean;
   wiring: StationWiring;
   onOpen: (name: string) => void;
+  action: ReactNode;
 }) {
   const { t } = useI18n();
   const blocked = station.blockedBy.length > 0;
@@ -240,7 +266,14 @@ function StationRow({
   }
   // 被擋與路線外的站變淡：只淡圓點與字，格子底色不變。
   const fade = cn("transition-opacity", blocked && "opacity-55", dimmed && "opacity-25");
-  return (
+  const line = waveStart ? "border-border" : "border-border/60";
+  const route = {
+    onMouseEnter: () => wiring.setHovered(station.name),
+    onMouseLeave: () => wiring.setHovered(null),
+    onFocus: () => wiring.setFocused(station.name),
+    onBlur: () => wiring.setFocused(null),
+  };
+  const row = (
     <button
       type="button"
       data-station={station.name}
@@ -249,14 +282,12 @@ function StationRow({
       data-blocked={blocked ? "" : undefined}
       data-dimmed={dimmed ? "" : undefined}
       onClick={() => onOpen(station.name)}
-      onMouseEnter={() => wiring.setHovered(station.name)}
-      onMouseLeave={() => wiring.setHovered(null)}
-      onFocus={() => wiring.setFocused(station.name)}
-      onBlur={() => wiring.setFocused(null)}
+      {...(layout.withActions ? undefined : route)}
       style={{ gridTemplateColumns: layout.columns }}
       className={cn(
-        "group grid w-full border-t text-left hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-        waveStart ? "border-border" : "border-border/60",
+        layout.withActions ? "grid min-w-0 flex-1 text-left" : "group grid w-full border-t text-left hover:bg-accent/40",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        !layout.withActions && line,
       )}
     >
       <span className="flex min-w-0 flex-col gap-0.5 px-3 py-2">
@@ -279,6 +310,14 @@ function StationRow({
       {layout.withCuts && <span data-cut-cell className={CUT_CELL_CLS} />}
     </button>
   );
+  if (!layout.withActions) return row;
+  // 按鈕裡不能再放按鈕，所以動作放在它外面；停在動作上也算停在這一列。
+  return (
+    <div data-roadmap-row {...route} className={cn("group flex border-t hover:bg-accent/40", line)}>
+      {row}
+      <ActionCell>{action}</ActionCell>
+    </div>
+  );
 }
 
 function CutRow({
@@ -287,19 +326,22 @@ function CutRow({
   first,
   canOpen,
   onOpenDiscussion,
+  renderAction,
 }: {
   cut: UnpromotedCutItem;
   layout: TableLayout;
   first: boolean;
   canOpen: boolean;
   onOpenDiscussion: (slug: string) => void;
+  renderAction?: (cut: UnpromotedCutItem) => ReactNode;
 }) {
   const { t } = useI18n();
-  return (
+  const line = first ? "border-border" : "border-border/60";
+  const row = (
     <div
       data-roadmap-cut
       style={{ gridTemplateColumns: layout.columns }}
-      className={cn("grid border-t", first ? "border-border" : "border-border/60")}
+      className={layout.withActions ? "grid min-w-0 flex-1" : cn("grid border-t", line)}
     >
       <span className="flex min-w-0 flex-col gap-0.5 px-3 py-2">
         {/* 範圍句只在停留時以提示呈現，列上不寫。 */}
@@ -325,9 +367,11 @@ function CutRow({
           {` · ${cut.cut}`}
         </span>
         {/* 轉出指令與討論詳情頁同一個指令籤；欄窄時指令在籤內折行。 */}
-        <span className="mt-1 block min-w-0 [overflow-wrap:anywhere]">
-          <CommandChip command={`/speclink-propose --from-discussion ${cut.discussion}`} />
-        </span>
+        {!renderAction && (
+          <span className="mt-1 block min-w-0 [overflow-wrap:anywhere]">
+            <CommandChip command={`/speclink-propose --from-discussion ${cut.discussion}`} />
+          </span>
+        )}
       </span>
       {layout.waves.map((w) => (
         <span key={w} data-wave-cell={w} className={waveCellCls(w)} />
@@ -335,6 +379,13 @@ function CutRow({
       <span data-cut-cell className={CUT_CELL_CLS}>
         <i data-cut-marker aria-hidden="true" className={CUT_MARKER_CLS} />
       </span>
+    </div>
+  );
+  if (!layout.withActions) return row;
+  return (
+    <div data-roadmap-row className={cn("flex border-t", line)}>
+      {row}
+      <ActionCell>{renderAction?.(cut)}</ActionCell>
     </div>
   );
 }
@@ -461,8 +512,8 @@ function RoadmapLegend() {
 
 /**
  * 看板頁的路線圖檢視（spec desktop-roadmap）：一張表，每個變更一列、每一波一個窄欄，圓點落在所屬
- * 的波次欄；最右一欄與最後幾列是尚未轉出的刀。只看不寫——點站開變更詳情、點討論 slug 開討論詳情，
- * 其餘都在詳情頁。
+ * 的波次欄；最右一欄與最後幾列是尚未轉出的刀。本身只看不寫——點站開變更詳情、點討論 slug 開討論
+ * 詳情；要能在列上做事的宿主自己給動作（spec herd-roadmap）。
  */
 export function RoadmapView({
   title,
@@ -475,6 +526,9 @@ export function RoadmapView({
   onOpenChange,
   onOpenDiscussion,
   viewSwitch,
+  headerAction,
+  renderStationAction,
+  renderCutAction,
   loading,
   loadFailed,
 }: RoadmapViewProps) {
@@ -528,6 +582,8 @@ export function RoadmapView({
     // 排程才更新，第一格畫面會在左上角閃出幾條短線。
     const observer = new ResizeObserver(() => flushSync(measure));
     observer.observe(canvas);
+    // 一列變高、另一列剛好變矮時畫布的大小不變，所以每一列也要看。
+    for (const el of stationEls.current.values()) observer.observe(el.closest("[data-wave-cell]")!);
     return () => observer.disconnect();
     // 畫布只在載入結束後掛上：載入狀態一變就重新接上量測。
   }, [layoutKey, loading, loadFailed]);
@@ -558,14 +614,24 @@ export function RoadmapView({
     const layout = tableLayout(
       waves.map((w) => w.wave),
       unpromotedCuts.length > 0,
+      renderStationAction !== undefined || renderCutAction !== undefined,
     );
-    const minWidth = NAME_COL_MIN + layout.waves.length * WAVE_COL + (layout.withCuts ? CUT_COL : 0) + 2;
+    const minWidth =
+      NAME_COL_MIN +
+      layout.waves.length * WAVE_COL +
+      (layout.withCuts ? CUT_COL : 0) +
+      (layout.withActions ? ACTION_COL : 0) +
+      2;
     body = (
       <div ref={canvasRef} className="relative" style={{ minWidth }}>
-        <div data-roadmap-table className="overflow-hidden rounded-xl border border-border bg-card">
+        {/* overflow-hidden 會讓表自己成為捲動的容器，動作欄就固定不住，所以改用 overflow-clip。 */}
+        <div
+          data-roadmap-table
+          className={cn(layout.withActions ? "overflow-clip" : "overflow-hidden", "rounded-xl border border-border bg-card")}
+        >
           <div
             data-roadmap-head
-            style={{ gridTemplateColumns: layout.columns }}
+            style={{ gridTemplateColumns: layout.withActions ? `${layout.columns} ${ACTION_COL}px` : layout.columns }}
             className="grid border-b border-border text-xs text-muted-foreground"
           >
             <div className="px-3 py-2">{t("roadmap.colChange")}</div>
@@ -595,6 +661,7 @@ export function RoadmapView({
                 </span>
               </div>
             )}
+            {layout.withActions && <div data-roadmap-action-head className={ACTION_COL_CLS} />}
           </div>
           {waves.flatMap((wave) =>
             wave.stations.map((station, i) => (
@@ -607,6 +674,7 @@ export function RoadmapView({
                 dimmed={route !== null && !route.stations.has(station.name)}
                 wiring={wiring}
                 onOpen={onOpenChange}
+                action={renderStationAction?.(station.name)}
               />
             )),
           )}
@@ -618,6 +686,7 @@ export function RoadmapView({
               first={i === 0 && waves.length > 0}
               canOpen={openable.has(cut.discussion)}
               onOpenDiscussion={onOpenDiscussion}
+              renderAction={renderCutAction}
             />
           ))}
         </div>
@@ -638,7 +707,20 @@ export function RoadmapView({
   return (
     <div data-roadmap className="flex h-full min-h-0 flex-col gap-3">
       {planError && <PlanCycleNote planError={planError} />}
-      <PageHeader title={title} description={description} actions={viewSwitch} />
+      <PageHeader
+        title={title}
+        description={description}
+        actions={
+          headerAction ? (
+            <>
+              {headerAction}
+              {viewSwitch}
+            </>
+          ) : (
+            viewSwitch
+          )
+        }
+      />
       {unplaced.length > 0 && (
         <p data-roadmap-unplaced className="text-xs text-muted-foreground">
           {tn("roadmap.unplaced", unplaced.length)}

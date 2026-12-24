@@ -10,6 +10,7 @@ use std::time::Duration;
 use serde::Serialize;
 use serde_json::{json, Value};
 use speclink_core::config::WorkflowConfig;
+use speclink_core::discuss::{conclusion_text, cuts::parse_cuts};
 use speclink_core::store::Store;
 use speclink_desktop_core::watch::WatchSlot;
 use speclink_desktop_core::{cache, discussions, init_core_context, manage, query, search};
@@ -60,6 +61,18 @@ fn plain_name(name: &str) -> Result<(), String> {
     if query::is_single_segment(name) { Ok(()) } else { Err("error.badName".to_string()) }
 }
 
+/// 結論裡 `cut` 這一刀的條目底下，`- **Waits for**:` 那一行寫的條件。
+fn waits_for(conclusion: &str, cut: &str) -> Option<String> {
+    let first = parse_cuts(conclusion).into_iter().find(|one| one.id == cut)?.line;
+    conclusion
+        .lines()
+        .skip_while(|line| line.strip_prefix("- ").map(str::trim) != Some(&first))
+        .skip(1)
+        .take_while(|line| line.is_empty() || line.starts_with(char::is_whitespace))
+        .find_map(|line| line.trim().strip_prefix("- **Waits for**"))
+        .map(|waits| waits.trim_start_matches([':', '：']).trim().to_string())
+}
+
 impl Herd {
     /// 清單上的專案，而且規格在本機、讀得懂。每次讀寫都重新確認。
     pub(crate) fn local_specs(&self, project: &Path) -> Result<(), String> {
@@ -104,6 +117,13 @@ impl Herd {
     pub fn search_board(&self, project: &Path, text: &str) -> Result<Value, String> {
         self.local_specs(project)?;
         Ok(search::search_workspace_at(project, text)["hits"].take())
+    }
+
+    /// 結論註明這一刀的提案要先等什麼；沒有註明，或結論裡已經沒有這一刀時是 `None`。
+    pub fn cut_waits(&self, project: &Path, discussion: &str, cut: &str) -> Result<Option<String>, String> {
+        self.live_discussion(project, discussion)?;
+        let conclusion = init_core_context(project).and_then(|context| conclusion_text(&context.store, discussion));
+        Ok(conclusion.and_then(|conclusion| waits_for(&conclusion, cut)))
     }
 
     /// 把卡片移到同一欄的 `prev` 與 `next` 之間；沒有的那一邊是欄頂或欄底。

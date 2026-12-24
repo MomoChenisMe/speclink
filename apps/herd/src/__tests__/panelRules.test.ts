@@ -362,6 +362,34 @@ describe("討論", () => {
     expect(of({ status: "concluded" }, { rows: [row({ work: talking })] })?.plan.kind).toBe("busy");
   });
 
+  it("只寫一刀：指令帶上那一刀還沒轉出的變更名稱，有好幾個時全部列上", () => {
+    const two = { ...cut, unpromoted: ["add-export-page", "add-export-history"] };
+    const command = "/speclink-propose --from-discussion export-format add-export-page";
+    const wrote = { discussion: "export-format", skill: "propose" };
+    expect(rules([]).cut(cut)).toEqual({ kind: "new", agent: "claude", folder: ROOT, text: command, work: wrote });
+    expect(rules([]).cut(two)).toMatchObject({ text: `${command} add-export-history` });
+    const talked = idle({ address: "t20b", work: work({ discussion: "export-format", skill: "speclink-discuss" }) });
+    expect(rules([], { rows: [talked] }).cut(cut)).toEqual({ kind: "send", address: "t20b", text: command, work: wrote });
+    expect(rules([], { rows: [{ ...talked, state: "working" }] }).cut(cut)).toEqual({ kind: "busy", address: "t20b", text: command });
+  });
+
+  it.each(["add-\u001b[201~x", "add\u009bx", "--last"])("名稱是結論裡的自由文字；不能打進終端機的不送：%j", (name) => {
+    const plan = rules([]).cut({ ...cut, unpromoted: ["add-export-page", name] });
+    expect(plan).toEqual({ kind: "none", reason: { key: "work.badCutName" } });
+  });
+
+  it("正在寫這場討論的提案的：工作中或在等使用者，停下來的、在討論的與別場的不算", () => {
+    const writing = (extra: Partial<Row> = {}) =>
+      row({ address: "t20b", work: work({ discussion: "export-format", skill: "speclink-propose" }), ...extra });
+    const writer = (...rows: Row[]) => rules([], { rows }).writer("export-format")?.address ?? null;
+    expect(writer(writing())).toBe("t20b");
+    expect(writer(writing({ state: "blocked" }))).toBe("t20b");
+    expect(writer(row({ work: work({ discussion: "export-format", skill: "speclink-discuss" }) }), writing())).toBe("t20b");
+    for (const state of ["idle", "done", "error", null] as const) expect(writer(writing({ state })), String(state)).toBeNull();
+    expect(writer(writing({ work: work({ discussion: "export-format", skill: "speclink-discuss" }) }))).toBeNull();
+    expect(writer(writing({ work: work({ discussion: "other", skill: "speclink-propose" }) }))).toBeNull();
+  });
+
   it("開始新的討論：開新的 agent，只帶技能的標籤", () => {
     expect(rules([]).discuss()).toEqual({
       kind: "new",

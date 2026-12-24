@@ -1,5 +1,12 @@
 // 哪個 agent 在做哪張卡片、能不能開工、下一步是什麼與送給誰，都用 Herdr 面板的規則。前端只有這個檔案引用面板的程式。
-import { changeStage, planBlockedBy, planWave, type ChangeItem, type DiscussionItem } from "@speclink/ui";
+import {
+  changeStage,
+  planBlockedBy,
+  planWave,
+  type ChangeItem,
+  type DiscussionItem,
+  type UnpromotedCutItem,
+} from "@speclink/ui";
 
 import * as model from "../../../integrations/herdr/mods/speclink/model.js";
 import type { AgentList } from "./agents";
@@ -80,7 +87,7 @@ export const changeAgents = (change: ChangeItem, rows: Row[]) =>
   );
 
 /** 在談這個討論的 agent。 */
-export const discussionAgents = (discussion: DiscussionItem, rows: Row[]) =>
+export const discussionAgents = (discussion: Pick<DiscussionItem, "slug">, rows: Row[]) =>
   pick(rows, (agents) => panel.discussionAgents(discussion, agents));
 
 /** 交給 agent 的工作，也是要貼在它身上的標籤。`skill` 是面板的名稱，例如 `apply`、`archive+commit`。 */
@@ -168,6 +175,9 @@ function asRow(change: ChangeItem) {
 const APPLY = ["apply", "apply-with-worktree"];
 const isApply = ({ skill }: { skill: string }) => APPLY.includes(skill);
 const isFree = ({ state }: Row) => state === "idle" || state === "done";
+
+/** 刀的變更名稱是結論裡的自由文字：控制字元會被終端機當成按鍵，`-` 開頭會被技能當成參數。 */
+const isTypable = (name: string) => /^[^-\p{Cc}]\P{Cc}*$/u.test(name);
 
 /** 已經有人要做、左欄還看不到 agent 的，當成有一個在忙的：這個變更不能再開工，在主資料夾實作的也擋住別的變更。 */
 const asComing = ({ change, discussion, skill }: StepWork) => ({
@@ -282,6 +292,18 @@ export function workRules(board: Board, { path: root, rows }: Pick<Project, "pat
       const cuts = board.unpromotedCuts.filter((cut) => cut.discussion === slug).flatMap(({ unpromoted }) => unpromoted);
       return stepsOf(panel.discussionActions({ slug, status, cuts }, context), discussionAgents(discussion, rows), { discussion: slug });
     },
+    /** 只寫這一刀的提案；和討論卡上的「寫提案」送給同一個。 */
+    cut: ({ discussion: slug, unpromoted }: UnpromotedCutItem): Plan => {
+      if (!unpromoted.every(isTypable)) return { kind: "none", reason: { key: "work.badCutName" } };
+      const args = ["--from-discussion", slug, ...unpromoted].join(" ");
+      const plan = panel.planDelivery({ ...context, skill: "propose", discussion: { slug }, args });
+      return planOf(plan, discussionAgents({ slug }, rows), { discussion: slug }, args);
+    },
+    /** 正在寫這場討論的提案的 agent。 */
+    writer: (slug: string): Row | null =>
+      discussionAgents({ slug }, rows).find(
+        ({ state, work }) => work.skill === "speclink-propose" && (state === "working" || state === "blocked"),
+      ) ?? null,
     /** 開始一場新的討論。 */
     discuss: (): Plan => planOf(panel.planDelivery({ ...context, skill: "discuss", args: "" }), [], {}),
   };

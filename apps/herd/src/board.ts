@@ -20,6 +20,9 @@ export const board = {
   watch: (project: string | null) => invoke<void>("watch_board", { project }),
   /** 文件的全文裡找得到 `query` 的卡片。 */
   search: (project: string, query: string) => invoke<SearchHit[]>("search_board", { project, query }),
+  /** 結論註明這一刀的提案要先等什麼；沒有註明時是 null。 */
+  cutWaits: (project: string, discussion: string, cut: string) =>
+    invoke<string | null>("cut_waits", { project, discussion, cut }),
   /** 移到同一欄的 `prev` 與 `next` 之間；null 是欄頂或欄底。 */
   reorder: (project: string, kind: CardKind, id: string, prev: string | null, next: string | null) =>
     invoke<void>("reorder_card", { project, kind, id, prev, next }),
