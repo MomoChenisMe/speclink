@@ -1,6 +1,8 @@
 //! 系統通知與 Dock 數字：什麼時候通知由 core 決定，這裡排隊送給系統。只在 macOS 有作用。
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -9,7 +11,7 @@ use speclink_herd_core::alerts::{waiting, Alert, Alerts, Now};
 use speclink_herd_core::rows::{Agent, Row, RowState, Waiting};
 use speclink_herd_core::settings::{Notify, SettingsFile};
 use speclink_herd_core::State;
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 
 /// 沒有新狀態時，多久看一次 flockbell 是不是開了或結束了。
 const RECHECK: Duration = Duration::from_secs(10);
@@ -18,6 +20,8 @@ const RECHECK: Duration = Duration::from_secs(10);
 trait System: Send + 'static {
     fn notify(&self) -> Notify;
     fn flockbell(&self) -> bool;
+    /// flockbell 開了或結束了。
+    fn flockbell_changed(&self, running: bool);
     fn show(&self, alert: &Alert);
     fn badge(&self, count: usize);
 }
@@ -30,11 +34,17 @@ enum Message {
 
 /// 由一條執行緒依序處理。core 是鎖著狀態時告訴我們的，那時只排進佇列，不會等待。
 #[derive(Clone)]
-pub struct Queue(Sender<Message>);
+pub struct Queue {
+    sender: Sender<Message>,
+    /// 最後一次看的時候，flockbell 是不是正在執行。
+    flockbell: Arc<AtomicBool>,
+}
 
 impl Queue {
     fn open(system: impl System, recheck: Duration) -> Self {
         let (sender, messages) = channel();
+        let flockbell = Arc::new(AtomicBool::new(false));
+        let seen = flockbell.clone();
         thread::spawn(move || {
             let (mut alerts, mut last, mut watching) = (Alerts::default(), None, None);
             // 剛打開的 app 沒有數字。
@@ -46,8 +56,12 @@ impl Queue {
                     Ok(Message::Recount) | Err(RecvTimeoutError::Timeout) => {}
                     Err(RecvTimeoutError::Disconnected) => return,
                 }
+                let running = system.flockbell();
+                if seen.swap(running, Ordering::Relaxed) != running {
+                    system.flockbell_changed(running);
+                }
                 let Some(state) = &last else { continue };
-                let now = Now { watching: watching.as_deref(), notify: system.notify(), flockbell: system.flockbell() };
+                let now = Now { watching: watching.as_deref(), notify: system.notify(), flockbell: running };
                 alerts.next(state, now).iter().for_each(|alert| system.show(alert));
                 let count = waiting(state, now);
                 if count != badge {
@@ -56,7 +70,7 @@ impl Queue {
                 }
             }
         });
-        Queue(sender)
+        Queue { sender, flockbell }
     }
 
     pub fn state(&self, state: &State) {
@@ -73,8 +87,13 @@ impl Queue {
         self.send(Message::Recount);
     }
 
+    /// flockbell 正在執行，由它通知。
+    pub fn flockbell(&self) -> bool {
+        self.flockbell.load(Ordering::Relaxed)
+    }
+
     fn send(&self, message: Message) {
-        let _ = self.0.send(message);
+        let _ = self.sender.send(message);
     }
 }
 
@@ -82,11 +101,6 @@ impl Queue {
 pub fn open(app: AppHandle, settings: SettingsFile, on_click: impl Fn(&str) + 'static) -> Queue {
     platform::listen(on_click);
     Queue::open(Computer { app, settings }, RECHECK)
-}
-
-/// flockbell 正在執行，由它提醒使用者。
-pub fn flockbell() -> bool {
-    platform::is_running("dev.momochenisme.flockbell")
 }
 
 /// 真正的系統。
@@ -101,7 +115,11 @@ impl System for Computer {
     }
 
     fn flockbell(&self) -> bool {
-        flockbell()
+        platform::is_running("dev.momochenisme.flockbell")
+    }
+
+    fn flockbell_changed(&self, running: bool) {
+        let _ = self.app.emit("flockbell-running", running);
     }
 
     fn show(&self, alert: &Alert) {

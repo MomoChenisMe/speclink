@@ -98,6 +98,7 @@ fn a_notification_remembers_its_agent() {
 #[derive(Debug, PartialEq)]
 enum Call {
     Flockbell,
+    Running(bool),
     Show(String),
     Badge(usize),
 }
@@ -116,6 +117,9 @@ impl System for Fake {
     fn flockbell(&self) -> bool {
         let _ = self.calls.send(Call::Flockbell);
         *self.flockbell.lock().unwrap()
+    }
+    fn flockbell_changed(&self, running: bool) {
+        let _ = self.calls.send(Call::Running(running));
     }
     fn show(&self, alert: &Alert) {
         let _ = self.calls.send(Call::Show(alert.row.address.clone()));
@@ -197,6 +201,20 @@ fn the_badge_follows_flockbell_without_a_new_state() {
     assert_eq!(setup.next(), Call::Badge(1));
     for (running, badge) in [(true, 0), (false, 1)] {
         *setup.flockbell.lock().unwrap() = running;
-        assert_eq!(setup.next(), Call::Badge(badge));
+        assert_eq!([setup.next(), setup.next()], [Call::Running(running), Call::Badge(badge)]);
     }
+}
+
+/// 設定頁要說明目前由誰通知，還沒連上 herdr-core 時也是。
+#[test]
+fn the_window_is_told_once_when_flockbell_starts_or_quits() {
+    let setup = Setup::new(SOON);
+    assert!(!setup.queue.flockbell());
+    for running in [true, false] {
+        *setup.flockbell.lock().unwrap() = running;
+        assert_eq!(setup.next(), Call::Running(running));
+        assert_eq!(setup.queue.flockbell(), running);
+    }
+    let checks = setup.calls.iter().take(3).collect::<Vec<_>>();
+    assert_eq!(checks, [Call::Flockbell, Call::Flockbell, Call::Flockbell], "沒有變化時不再說");
 }

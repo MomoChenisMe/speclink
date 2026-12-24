@@ -365,14 +365,44 @@ fn turning_off_one_kind_is_kept_and_changes_nothing_else() {
     }
 }
 
+/// 檔案讀得到，但是寫不進去。
+#[cfg(unix)]
 #[test]
 fn a_notification_choice_that_cannot_be_saved_is_not_taken() {
+    use std::os::unix::fs::PermissionsExt;
     let folder = folder();
     let settings = SettingsFile::open(folder.path());
-    // 檔案的位置是一個資料夾，寫不進去。
-    fs::create_dir(folder.path().join("settings.json")).unwrap();
-    assert!(settings.set_notify(NotifyKind::Waiting, false).is_err());
-    assert_eq!(settings.view().notify, Notify::default());
+    settings.set_notify(NotifyKind::Done, false).unwrap();
+    let allow = |file, inside| {
+        let mode = fs::Permissions::from_mode;
+        fs::set_permissions(folder.path().join("settings.json"), mode(file)).unwrap();
+        fs::set_permissions(folder.path(), mode(inside)).unwrap();
+    };
+    allow(0o444, 0o555);
+    let refused = settings.set_notify(NotifyKind::Waiting, false);
+    // 直接看記得的內容：`view` 會重讀檔案。
+    let kept = settings.0.saved.lock().unwrap().content().notify;
+    allow(0o644, 0o755);
+    assert!(refused.is_err());
+    let expected = Notify { waiting: true, done: false };
+    assert_eq!([kept, settings.view().notify], [expected; 2]);
+}
+
+/// 一個讀不懂的通知開關，不能讓其他設定跟著回到預設值。
+#[test]
+fn unreadable_notification_choices_do_not_reset_the_other_settings() {
+    for broken in [json!(null), json!(true), json!({ "waiting": "yes", "done": false })] {
+        let folder = folder();
+        let file = json!({ "version": 1, "guide": { "claude": { "enabled": true } }, "notify": broken });
+        fs::write(folder.path().join("settings.json"), file.to_string()).unwrap();
+        let settings = SettingsFile::open(folder.path());
+        assert_eq!(settings.view(), View { backup: None, notify: Notify::default() }, "{broken}");
+        assert_eq!(settings.read().guide["claude"], Choice { enabled: true }, "{broken}");
+        // 之後的選擇照常存得進去。
+        settings.set_notify(NotifyKind::Done, false).unwrap();
+        let expected = Notify { waiting: true, done: false };
+        assert_eq!(SettingsFile::open(folder.path()).view().notify, expected, "{broken}");
+    }
 }
 
 /// 前端送來的兩種代號。

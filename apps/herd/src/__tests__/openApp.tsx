@@ -160,7 +160,8 @@ const DEFAULTS: Record<string, (args: Args) => unknown> = {
   list_models: () => ({ models: [{ id: "opus", name: "opus" }] }),
   // 開好之後的 3 秒還沒過去。
   failed_to_start: () => new Promise(() => {}),
-  get_settings: () => ({ backup: null, notify: { waiting: true, done: true }, flockbell: false }),
+  get_settings: () => ({ backup: null, notify: { waiting: true, done: true } }),
+  flockbell_running: () => false,
   project_speclink: () => speclinkStatus(),
   speclink_command: () => true,
   remove_project: () => ({ index: 0 }),
@@ -221,6 +222,8 @@ export function openApp(
     sendChanged: (name: string) => act(() => emit("project-changed", `/work/${name}`)),
     /** 新版的狀態變了。 */
     sendUpdate: (state: CoreUpdateState) => act(() => emit("core-update-state", state)),
+    /** flockbell 開了或結束了。 */
+    sendFlockbell: (running: boolean) => act(() => emit("flockbell-running", running)),
     /** 某個 command 每一次被呼叫的參數。 */
     calls: (command: string) => calls.filter((call) => call.command === command).map((call) => call.args),
     /** `menuOpen`：打開的選單不在任何一個頁面區塊裡，不檢查「內容都要在區塊裡」。 */

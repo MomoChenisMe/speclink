@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Row } from "../herdState";
 import { fakeTerminals, listed, main, openCard } from "./fakeTerminals";
 import { onMac, press } from "./onMac";
-import { answering, group, herdState, NEEDS_CONFIRM, openApp, project, row } from "./openApp";
+import { answering, group, herdState, NEEDS_CONFIRM, openApp, openMenu, project, row } from "./openApp";
 
 const opened = (project: string, agent?: string) => ({
   start: { project: `/work/${project}`, ...(agent && { agent }), display: expect.anything() },
@@ -133,13 +133,24 @@ describe("⌘W", () => {
   });
 });
 
-it("對話框開著時：都沒有作用，⌘W 也不會關閉視窗", async () => {
-  const { app } = await openCard();
-  await userEvent.click(screen.getByRole("button", { name: "加入專案" }));
-  await screen.findByRole("alertdialog");
+it.each([
+  {
+    what: "對話框",
+    role: "alertdialog",
+    open: () => userEvent.click(screen.getByRole("button", { name: "加入專案" })),
+  },
+  { what: "選單", role: "menu", open: () => openMenu("acme-web") },
+])("$what 開著時：都沒有作用，⌘W 也不會關閉視窗", async ({ role, open }) => {
+  const { app } = await openCard([row(), row({ address: "t11", state: "blocked", waiting: "question" })]);
+  await open();
+  await screen.findByRole(role);
   const handled = [press("t"), press("t", { shiftKey: true }), press("w"), press("j"), press(",")];
   expect(handled).toEqual([true, true, true, true, true]);
-  expect(screen.queryByRole("button", { name: "完成" })).toBeNull();
+  // 真的有動作的話，開 agent 會晚一拍才送出。
+  await act(() => new Promise((done) => setTimeout(done)));
+  expect(screen.getByRole(role)).toBeTruthy();
+  // 主區沒有換成在等的 `t11`，也沒有換成設定頁。
+  expect(document.querySelector("aside [aria-current]")?.textContent).toContain("t17p");
   expect([app.calls("start_agent"), app.calls("close_agents")]).toEqual([[], []]);
 });
 

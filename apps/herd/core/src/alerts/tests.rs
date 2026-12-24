@@ -178,6 +178,32 @@ fn an_agent_that_moves_to_another_project_is_not_new() {
     assert_eq!(after(&[split(&agent, &[]), split(&[], &agent)]), []);
 }
 
+/// 把裡層的資料夾加成專案時，agent 改列在它底下，剛好也開始等使用者。
+#[test]
+fn a_change_is_told_even_when_the_agent_moves_to_a_project_that_was_just_added() {
+    let outer = project("acme-web", &[row("t1", Some(Working))]);
+    let inner = project("acme-web/api", &[row("t1", Some(Blocked)), row("t2", Some(Blocked))]);
+    // 加入之前沒列過的 `t2` 早就在等，不說。
+    let added = state(&[project("acme-web", &[]), inner]);
+    assert_eq!(after(&[state(&[outer]), added]), one("t1", Blocked));
+}
+
+/// 它在清單以外就開始等了，加入那個專案時不算剛開始。
+#[test]
+fn an_agent_that_left_the_list_is_not_told_when_its_new_folder_is_added() {
+    let web = |rows: &[Row]| project("acme-web", rows);
+    let added = state(&[web(&[]), project("acme-api", &[row("t1", Some(Blocked))])]);
+    assert_eq!(after(&[state(&[web(&[row("t1", Some(Working))])]), state(&[web(&[])]), added]), []);
+}
+
+/// 有一次問不到它的資料夾時，它會暫時不在清單上。
+#[test]
+fn an_agent_that_leaves_the_list_for_a_moment_is_not_told_again() {
+    let waiting = web(&[("t1", Blocked)]);
+    assert_eq!(after(&[waiting.clone(), web(&[]), waiting.clone()]), []);
+    assert_eq!(after(&[web(&[("t1", Working)]), web(&[]), waiting]), one("t1", Blocked), "不在的期間變的仍然要說");
+}
+
 #[test]
 fn agents_that_are_still_the_same_after_a_reconnect_are_not_told() {
     let before = web(&[("t1", Blocked), ("t2", Working)]);

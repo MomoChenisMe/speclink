@@ -5,27 +5,30 @@ import { detectPlatform } from "@speclink/ui";
 import { textOf } from "./terminal/keys";
 
 const SHORTCUTS = {
-  newAgent: { letter: "t", shift: false },
-  newTerminal: { letter: "t", shift: true },
-  close: { letter: "w", shift: false },
-  nextWaiting: { letter: "j", shift: false },
-  settings: { letter: ",", shift: false },
+  newAgent: { key: "t", shift: false },
+  newTerminal: { key: "t", shift: true },
+  close: { key: "w", shift: false },
+  nextWaiting: { key: "j", shift: false },
+  settings: { key: ",", shift: false },
 };
 
 export type ShortcutName = keyof typeof SHORTCUTS;
 export const SHORTCUT_NAMES = Object.keys(SHORTCUTS) as ShortcutName[];
 
+/** 這個平台有沒有快捷鍵。 */
+export const hasShortcuts = () => detectPlatform() === "macos";
+
 /** 顯示給使用者看的按鍵；這個平台沒有快捷鍵時是 null。 */
 export function shortcutText(name: ShortcutName): string | null {
-  if (detectPlatform() !== "macos") return null;
-  const { letter, shift } = SHORTCUTS[name];
-  return `⌘${shift ? "⇧" : ""}${letter.toUpperCase()}`;
+  if (!hasShortcuts()) return null;
+  const { key, shift } = SHORTCUTS[name];
+  return `⌘${shift ? "⇧" : ""}${key.toUpperCase()}`;
 }
 
 function pressed(event: KeyboardEvent): ShortcutName | undefined {
   if (!event.metaKey || event.ctrlKey || event.altKey) return undefined;
-  const letter = textOf(event);
-  return SHORTCUT_NAMES.find((name) => SHORTCUTS[name].letter === letter && SHORTCUTS[name].shift === event.shiftKey);
+  const key = textOf(event);
+  return SHORTCUT_NAMES.find((name) => SHORTCUTS[name].key === key && SHORTCUTS[name].shift === event.shiftKey);
 }
 
 /** 沒有給動作的快捷鍵不攔截，留給系統：例如 ⌘W 就是關閉視窗。 */
@@ -33,13 +36,14 @@ export function useShortcuts(actions: Partial<Record<ShortcutName, () => void>>)
   const latest = useRef(actions);
   latest.current = actions;
   useEffect(() => {
-    if (detectPlatform() !== "macos") return;
+    if (!hasShortcuts()) return;
     const onKey = (event: KeyboardEvent) => {
       const name = pressed(event);
       if (!name) return;
       const act = latest.current[name];
       // 按住 ⌘W 時，第一下關掉 agent 之後就沒有動作了，後面重複的不能變成關閉視窗。
-      const idle = event.repeat || document.querySelector("[role=alertdialog], [role=dialog]") !== null;
+      // 對話框與選單開著時鍵盤焦點留在裡面，換掉主區的話，接著打的字會被它們收走。
+      const idle = event.repeat || document.querySelector("[role=alertdialog], [role=dialog], [role=menu]") !== null;
       if (!act && !idle) return;
       event.preventDefault();
       if (!idle) act?.();

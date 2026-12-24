@@ -1,5 +1,5 @@
 // app 自己的設定。欄位的意義見 apps/herd/core/src/settings.rs。
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { applyThemePreference, readThemePreference } from "@speclink/ui";
 
@@ -17,37 +17,20 @@ export function loadSettings(): Promise<AppSettings> {
 }
 
 export type NotifyKind = "waiting" | "done";
+export type NotifySettings = Record<NotifyKind, boolean>;
 
-export interface NotifySettings {
-  notify: Record<NotifyKind, boolean>;
-  /** flockbell 正在執行，由它通知。 */
-  flockbell: boolean;
-}
-
-/** 多久看一次 flockbell 是不是開了或結束了。 */
-const RECHECK_MS = 10_000;
-
-/** 通知的設定；還沒讀到時是 null。`set` 失敗時說明原因，設定不變。 */
+/** 要收到哪些通知；還沒讀到時 `notify` 是 null。`set` 存好之後才換，失敗時說明原因。`busy` 是還在存。 */
 export function useNotifySettings() {
-  const [settings, setSettings] = useState<NotifySettings | null>(null);
+  const [notify, setNotify] = useState<NotifySettings | null>(null);
+  const [busy, setBusy] = useState(false);
   const showError = useShowError();
-  /** 改過幾次。重讀的回應可能比較晚到，不能蓋掉剛改的。 */
-  const changes = useRef(0);
   useEffect(() => {
-    const read = () => {
-      const before = changes.current;
-      invoke<NotifySettings>("get_settings").then((next) => {
-        if (changes.current === before) setSettings(next);
-      }, showError);
-    };
-    read();
-    const timer = setInterval(read, RECHECK_MS);
-    return () => clearInterval(timer);
+    invoke<{ notify: NotifySettings }>("get_settings").then((settings) => setNotify(settings.notify), showError);
   }, [showError]);
-  const set = (kind: NotifyKind, on: boolean) =>
-    invoke<void>("set_notify", { kind, on }).then(() => {
-      changes.current += 1;
-      setSettings((now) => now && { ...now, notify: { ...now.notify, [kind]: on } });
-    }, showError);
-  return { settings, set };
+  const set = async (kind: NotifyKind, on: boolean) => {
+    setBusy(true);
+    await invoke<void>("set_notify", { kind, on }).then(() => setNotify((now) => now && { ...now, [kind]: on }), showError);
+    setBusy(false);
+  };
+  return { notify, busy, set };
 }

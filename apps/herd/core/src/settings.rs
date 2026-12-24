@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use speclink_core::util::resolve_symlink_target;
@@ -23,8 +24,9 @@ pub struct Settings {
     /// 也可以換到別的。
     pub guide_files: BTreeMap<PathBuf, RulesFile>,
     pub agents: AgentChoices,
-    #[serde(deserialize_with = "last_check")]
+    #[serde(deserialize_with = "or_default")]
     pub core_update: CoreUpdate,
+    #[serde(deserialize_with = "or_default")]
     pub notify: Notify,
 }
 
@@ -181,8 +183,8 @@ pub struct CoreUpdate {
     pub skipped: Option<String>,
 }
 
-/// 檢查的紀錄讀不懂時當成還沒檢查過，不讓整份設定跟著回到預設值。
-fn last_check<'de, D: Deserializer<'de>>(saved: D) -> Result<CoreUpdate, D::Error> {
+/// 讀不懂的欄位只有它自己回到預設值，不讓整份設定跟著回去。
+fn or_default<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(saved: D) -> Result<T, D::Error> {
     Ok(serde_json::from_value(Value::deserialize(saved)?).unwrap_or_default())
 }
 

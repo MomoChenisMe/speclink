@@ -19,7 +19,6 @@ use speclink_herd_core::settings::{NotifyKind, SettingsFile, View};
 use speclink_herd_core::stream::{Display, Event, Request, Size};
 use speclink_herd_core::updates::{self, Timing, Updates};
 use speclink_herd_core::{web_address, CardLines, Config, Herd, State as HerdState};
-use serde::Serialize;
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, IpcResponse};
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, WebviewWindow, WindowEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
@@ -351,18 +350,10 @@ async fn pick_folder(window: WebviewWindow, herd: State<'_, Herd>) -> Result<Opt
     .await
 }
 
-#[derive(Serialize)]
-struct Settings {
-    #[serde(flatten)]
-    view: View,
-    /// flockbell 正在執行，由它通知。
-    flockbell: bool,
-}
-
 #[tauri::command]
-async fn get_settings(settings: State<'_, SettingsFile>) -> Result<Settings, String> {
+async fn get_settings(settings: State<'_, SettingsFile>) -> Result<View, String> {
     let settings = settings.inner().clone();
-    background(move || Ok(Settings { view: settings.view(), flockbell: alerts::flockbell() })).await
+    background(move || Ok(settings.view())).await
 }
 
 #[tauri::command]
@@ -379,6 +370,12 @@ async fn set_notify(
         Ok(())
     })
     .await
+}
+
+/// flockbell 是不是正在執行、由它通知；之後的變化以 `flockbell-running` 送出。
+#[tauri::command]
+fn flockbell_running(alerts: State<'_, alerts::Queue>) -> bool {
+    alerts.flockbell()
 }
 
 /// 使用者正在看的終端機；沒有在看任何一個時是 null。
@@ -574,6 +571,7 @@ pub fn run() {
             pick_folder,
             get_settings,
             set_notify,
+            flockbell_running,
             set_watching,
             guide_status,
             guide_apply,

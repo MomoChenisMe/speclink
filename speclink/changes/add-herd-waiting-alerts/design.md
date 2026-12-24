@@ -32,17 +32,18 @@
 
 ### D1：要不要通知由 core 的純函式決定
 
-`apps/herd/core/src/alerts.rs` 的 `Alerts` 記得每個 agent 上一次的狀態。輸入是新的整份狀態、使用者正在看的編號與兩個開關，輸出是要跳的通知。Dock 數字直接由狀態算出：清單上的專案裡 `blocked` 的列數。
+`apps/herd/core/src/alerts.rs` 的 `Alerts` 記得每個 agent 上一次的狀態與所屬的專案。輸入是新的整份狀態、使用者正在看的編號與兩個開關，輸出是要跳的通知。Dock 數字直接由狀態算出：清單上的專案裡 `blocked` 的列數。
 
 規則：
 
 - 只看已連上、而且已經讀完各專案檔案的狀態；其他的整份略過，記得的內容不變。斷線接回後狀態相同，就不會再通知一次
-- 專案第一次出現時，裡面的 agent 只記下，不通知。打開 app 與加入專案都走這一條
+- 專案第一次出現時，裡面的 agent 只記下，不通知。打開 app 與加入專案都走這一條。例外是上一份清單上就有的 agent：它改列到新加入的專案時，照常比對
+- 專案還在、agent 一時不在清單上時，記得的狀態留著，回到已經知道的專案時沒有變就不通知。專案移出清單時一起忘掉
 - 已經知道的專案裡新出現的 agent，視為從「沒有狀態」開始，所以開了就馬上問問題的也會通知
 - 變成 `blocked` 是「在等使用者」；變成 `done`（還沒看過）或 `error` 是「做完或出錯」
 - 開關關著、使用者正在看著、或 flockbell 開著時不通知，但仍記下狀態，之後不補發
 
-通知的文字由 `speclink-herd` 組成：標題是列的名稱，內容是專案名稱與狀態文字，和左欄相同。不放 agent 的訊息，因為鎖定畫面上也看得到。
+通知的文字由 `speclink-herd` 組成：標題是列的名稱，內容是專案名稱與狀態文字，和左欄相同。不放 agent 的訊息，因為鎖定畫面上也看得到；沒有 Speclink 標籤的 agent，名稱是它自己取的標題，和左欄相同。文字因此在 Rust 與前端的 `messages.ts` 各有一份，由 `speclink-herd` 的測試逐句比對，改了一邊沒改另一邊就會失敗。
 
 不採用的做法：在前端判斷。視窗隱藏時，系統會放慢或停掉網頁的執行，通知會晚到。
 
@@ -74,13 +75,13 @@ Apple 之後拿掉 `NSUserNotificationCenter` 時，換成 `objc2-user-notificat
 
 ### D3：用識別碼看 flockbell 有沒有在執行
 
-macOS 用 `NSRunningApplication` 以識別碼 `dev.momochenisme.flockbell` 查詢，不列出其他程式。每次狀態改變時查一次，另外每 10 秒查一次，才能在 flockbell 開啟或結束後更新 Dock 數字。
+macOS 用 `NSRunningApplication` 以識別碼 `dev.momochenisme.flockbell` 查詢，不列出其他程式。每次狀態改變時查一次，另外每 10 秒查一次，才能在 flockbell 開啟或結束後更新 Dock 數字。只有後端查：和上一次不同時送出事件 `flockbell-running`，設定頁的說明跟著它變，前端不另外輪詢。
 
 不採用的做法：請 flockbell 在 hc 裡寫下自己在執行。要先改另一個 repo，而且它當掉時記錄會留著。
 
 ### D4：通知在自己的執行緒處理
 
-core 的 `on_change` 是鎖著狀態呼叫的，不能在裡面做會等待的事。`speclink-herd` 把狀態送進一條佇列，由一條執行緒依序做：查 flockbell、算通知、跳通知、設定 Dock 數字。佇列等 10 秒沒有新狀態時，用上一份狀態重算 Dock 數字。
+core 的 `on_change` 是鎖著狀態呼叫的，不能在裡面做會等待的事。`speclink-herd` 把狀態送進一條佇列，由一條執行緒依序做：查 flockbell、算通知、跳通知、設定 Dock 數字。佇列等 10 秒沒有新狀態時，再查一次 flockbell，用上一份狀態重算 Dock 數字。還沒有任何狀態時也查 flockbell，設定頁才說得出目前由誰通知。
 
 ### D5：前端告訴後端正在看哪一個
 
@@ -88,7 +89,9 @@ core 的 `on_change` 是鎖著狀態呼叫的，不能在裡面做會等待的�
 
 ### D6：⌘J 與 ⌘, 加進同一張快捷鍵表
 
-`shortcuts.ts` 的表多兩列，行為由 `App.tsx` 傳入。「下一個在等的」是一個純函式，輸入各專案的列與目前選取的編號。沒有人在等時用既有的 `sonner` 通知說明，固定同一個代號，連按不會疊出好幾則。
+`shortcuts.ts` 的表多兩列，行為由 `App.tsx` 傳入。「下一個在等的」是一個純函式，輸入各專案的列與目前選取的編號。沒有人在等時用既有的 `sonner` 通知說明，固定同一個代號，連按不會疊出好幾則。還沒連上或還沒讀完清單時不知道有沒有人在等，⌘J 不攔截。
+
+整張表在對話框或選單開著時都不作用，但仍然攔截，⌘W 才不會關掉視窗。兩者都把鍵盤焦點留在自己裡面，換掉主區的話，接著打的字與 Enter 會被它們收走。
 
 「一般」的快捷鍵列表與終端機卡下方的提示都從這張表產生，所以列出來的一定是有作用的。提示列用 `@speclink/ui` 的 `Kbd`，列表用 `SettingsCard` 與 `SettingsRow`；不新增 `@speclink/ui` 元件。macOS 以外這兩處都不顯示。
 
@@ -97,12 +100,13 @@ core 的 `on_change` 是鎖著狀態呼叫的，不能在裡面做會等待的�
 **Tauri command**
 
 - `set_watching`：`{ address: string | null }`
-- `get_settings` 的回應多出 `notify: { "waiting": true, "done": true }` 與 `flockbell: true | false`
-- `set_notify`：`{ kind: "waiting" | "done", on: boolean }`，保存失敗時回傳原因，開關回到原本的位置
+- `get_settings` 的回應多出 `notify: { "waiting": true, "done": true }`
+- `flockbell_running`：沒有參數，回傳最後一次查到的 `true | false`；之後的變化以事件 `flockbell-running` 送出，內容相同
+- `set_notify`：`{ kind: "waiting" | "done", on: boolean }`，保存失敗時回傳原因，開關回到原本的位置。保存期間兩個開關都停用，和設定的其他頁相同
 
 **設定檔**
 
-`settings.json` 多出 `notify: { "waiting": true, "done": true }`。整個欄位或其中一項不在時當成 `true`。
+`settings.json` 多出 `notify: { "waiting": true, "done": true }`。整個欄位或其中一項不在時當成 `true`。內容讀不懂時兩項都當成 `true`，其他設定不受影響。
 
 **畫面**
 
@@ -111,14 +115,14 @@ core 的 `on_change` 是鎖著狀態呼叫的，不能在裡面做會等待的�
 
 **失敗時**
 
-- 使用者在系統設定裡關掉 Speclink Herd 的通知：系統不顯示通知，macOS 26 會連 Dock 數字一起藏掉，app 改不了；app 不另外提醒，左欄照常
+- 使用者還沒允許、或在系統設定裡關掉 Speclink Herd 的通知：系統不顯示通知，macOS 26 會連 Dock 數字一起藏掉，app 改不了；app 不另外提醒，左欄照常
 - 沒有打包的版本：啟動時在記錄寫一行說明收不到通知，其他照常。系統不回報一則通知有沒有顯示，所以送出之後不另外記錄
 - 點了已經結束的 agent：和從 flockbell 點回來時相同，說明它已經結束
 
 **怎麼確認完成**
 
 - `cargo test -p speclink-herd-core`：通知的每一條規則、Dock 數字、設定的預設值與舊檔
-- `cargo test -p speclink-herd`：通知文字的組成、佇列的順序、通知帶回的編號
+- `cargo test -p speclink-herd`：通知文字的組成、佇列的順序、通知帶回的編號、flockbell 開啟與結束各說一次
 - `npm test -w apps/herd`：⌘J 的順序、⌘,、`set_watching` 送出的時機、兩個開關、快捷鍵列表、提示列，加 jest-axe
 - 用打包版實際收到並點開通知；沒有打包的開發版收不到通知
 

@@ -1,13 +1,13 @@
 import { Kbd, useI18n } from "@speclink/ui";
 
-import { shortcutText, type ShortcutName } from "../shortcuts";
+import { hasShortcuts, shortcutText, type ShortcutName } from "../shortcuts";
 
 const HINTS: ShortcutName[] = ["newAgent", "newTerminal", "close", "nextWaiting"];
 
 /** 終端機卡下方的一行小字；這個平台沒有快捷鍵時不顯示。 */
 export function ShortcutHints() {
   const { t } = useI18n();
-  if (!shortcutText("newAgent")) return null;
+  if (!hasShortcuts()) return null;
   return (
     <ul
       aria-label={t("shortcut.title")}

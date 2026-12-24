@@ -8,7 +8,7 @@ Speclink Herd 在視窗以外提醒使用者的方式：什麼時候跳系統通
 
 清單上某個專案的 agent 開始等使用者時，Speclink Herd SHALL 跳出一則系統通知，寫出那一列的名稱、專案，以及在等什麼。
 
-通知 SHALL NOT 包含 agent 說的話或終端機的內容，因為鎖定畫面上也看得到。
+名稱和左欄相同，可能是 agent 自己取的標題。除此之外，通知 SHALL NOT 包含 agent 說的話或終端機的內容，因為鎖定畫面上也看得到。
 
 #### Scenario: 人在瀏覽器時
 
@@ -22,7 +22,7 @@ Speclink Herd 在視窗以外提醒使用者的方式：什麼時候跳系統通
 
 ### Requirement: agent 做完或出錯時通知
 
-清單上某個專案的 agent 從其他狀態變成做完或出錯時，Speclink Herd SHALL 跳出一則系統通知，寫出那一列的名稱、專案與狀態。使用者已經在別的 app 看過這次結果時 SHALL NOT 通知。
+清單上某個專案的 agent 從其他狀態變成做完或出錯時，Speclink Herd SHALL 跳出一則系統通知，寫出那一列的名稱、專案與狀態。做完的結果，使用者已經在別的 app 看過時 SHALL NOT 通知；出錯不看有沒有看過。
 
 #### Scenario: 做完
 
@@ -36,6 +36,7 @@ Speclink Herd 在視窗以外提醒使用者的方式：什麼時候跳系統通
 - 使用者正在看著那個 agent：Speclink Herd 是正在操作的視窗，而且主區是它的終端機
 - 打開 app 或加入專案時，agent 早就在那個狀態
 - 和 herdr-core 斷線後接回，agent 的狀態和斷線前相同
+- agent 一時不在清單上，回來時的狀態和離開前相同
 - agent 不屬於清單上的任何專案
 
 #### Scenario: 正在看著它
@@ -51,6 +52,11 @@ Speclink Herd 在視窗以外提醒使用者的方式：什麼時候跳系統通
 #### Scenario: 斷線後接回
 
 - **WHEN** `bulk-export` 在等使用者，herdr-core 重新啟動，10 秒後接回，它仍在等
+- **THEN** 沒有第二則通知
+
+#### Scenario: 一時不在清單上
+
+- **WHEN** `bulk-export` 在等使用者，它從左欄消失後又出現，仍在等
 - **THEN** 沒有第二則通知
 
 ### Requirement: 點通知到那個 agent
@@ -73,7 +79,7 @@ Speclink Herd 已經結束時，點舊的通知只會打開它，不會換到那
 
 macOS 的 Dock 圖示 SHALL 顯示清單上的專案裡有幾個 agent 在等使用者。沒有任何一個在等時 SHALL NOT 顯示數字。
 
-使用者在系統設定裡不允許 Speclink Herd 的通知時，macOS 會把這個數字一起藏起來，不在這條需求的保證內。
+使用者還沒允許、或在系統設定裡不允許 Speclink Herd 的通知時，macOS 會把這個數字一起藏起來，不在這條需求的保證內。
 
 #### Scenario: 兩個在等
 

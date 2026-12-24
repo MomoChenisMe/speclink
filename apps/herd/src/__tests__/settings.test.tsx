@@ -124,7 +124,6 @@ describe("選擇外觀", () => {
 });
 
 describe("選擇要收到哪些通知", () => {
-  const settings = (flockbell = false, notify = { waiting: true, done: true }) => ({ backup: null, notify, flockbell });
   const toggle = (name: string) => screen.findByRole("switch", { name });
   const isOn = async (name: string) => (await toggle(name)).getAttribute("aria-checked") === "true";
   const WAITING = "agent 在等使用者時";
@@ -147,12 +146,12 @@ describe("選擇要收到哪些通知", () => {
   });
 
   it("每次打開都重讀：另一個視窗可能改過", async () => {
-    let now = settings();
-    openApp(working, { get_settings: () => now });
+    let notify = { waiting: true, done: true };
+    openApp(working, { get_settings: () => ({ backup: null, notify }) });
     await openSettings();
     expect(await isOn(WAITING)).toBe(true);
     await userEvent.keyboard("{Escape}");
-    now = settings(false, { waiting: false, done: true });
+    notify = { waiting: false, done: true };
     await openSettings();
     expect(await isOn(WAITING)).toBe(false);
   });
@@ -165,31 +164,29 @@ describe("選擇要收到哪些通知", () => {
     expect(await isOn(WAITING)).toBe(true);
   });
 
-  it("重讀的回應比較晚到，不會蓋掉剛改的", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const late: ((value: unknown) => void)[] = [];
-    openApp(working, { get_settings: () => (late.length ? new Promise((done) => late.push(done)) : (late.push(() => {}), settings())) });
+  it("還在存的時候兩個開關都不能按，存好之後才換", async () => {
+    let done = () => {};
+    openApp(working, { set_notify: () => new Promise<void>((resolve) => (done = resolve)) });
     await openSettings();
-    await toggle(DONE);
-    await act(() => vi.advanceTimersByTimeAsync(10_000));
-    await userEvent.click(await toggle(DONE));
-    await act(async () => late[1](settings()));
-    expect(await isOn(DONE)).toBe(false);
-    vi.useRealTimers();
+    const switches = [await toggle(WAITING), await toggle(DONE)] as HTMLButtonElement[];
+    await userEvent.click(switches[0]);
+    expect(switches.map(({ disabled }) => disabled)).toEqual([true, true]);
+    expect(await isOn(WAITING)).toBe(true);
+    await act(async () => done());
+    expect(switches.map(({ disabled }) => disabled)).toEqual([false, false]);
+    expect(await isOn(WAITING)).toBe(false);
   });
 
   it("flockbell 開著：說明目前由它通知，開關仍可以調整；它結束後說明就消失", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    let now = settings(true);
-    const app = openApp(working, { get_settings: () => now });
+    const app = openApp(working, { flockbell_running: () => true });
     await openSettings();
     expect(await screen.findByText(/flockbell 開著，目前由它通知/)).toBeTruthy();
     expect(((await toggle(WAITING)) as HTMLButtonElement).disabled).toBe(false);
     await app.expectAccessible();
-    now = settings(false);
-    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    await app.sendFlockbell(false);
     expect(screen.queryByText(/flockbell/)).toBeNull();
-    vi.useRealTimers();
+    await app.sendFlockbell(true);
+    expect(screen.getByText(/flockbell 開著，目前由它通知/)).toBeTruthy();
   });
 });
 

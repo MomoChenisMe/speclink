@@ -7,7 +7,7 @@
 - agent 在等使用者時：管系統通知與 Dock 數字
 - agent 做完或出錯時：只管系統通知
 
-flockbell 正在執行時，這兩個開關旁 SHALL 說明目前由它通知；開關 SHALL 仍可以調整。其他平台還沒有系統通知，SHALL NOT 顯示這兩個開關。
+flockbell 正在執行時，這兩個開關旁 SHALL 說明目前由它通知；開關 SHALL 仍可以調整。頁面開著時 flockbell 開啟或結束，說明 SHALL 在 15 秒內跟著改變。其他平台還沒有系統通知，SHALL NOT 顯示這兩個開關。
 
 #### Scenario: 關掉做完的通知
 
@@ -26,7 +26,7 @@ flockbell 正在執行時，這兩個開關旁 SHALL 說明目前由它通知；
 
 ### Requirement: 列出快捷鍵
 
-在 macOS 上，「一般」SHALL 列出所有可以用的快捷鍵與用途。還沒有做的功能 SHALL NOT 列出。
+在 macOS 上，「一般」SHALL 列出 Speclink Herd 自己的五個快捷鍵與用途：開 agent、開終端機、關閉、跳到下一個在等的、設定。還沒有做的功能 SHALL NOT 列出。
 
 #### Scenario: 查快捷鍵
 

@@ -15,7 +15,8 @@ import {
 } from "@speclink/ui";
 
 import { useNotifySettings, type NotifyKind } from "../../appSettings";
-import { SHORTCUT_NAMES, shortcutText } from "../../shortcuts";
+import { useBackendState } from "../../herdState";
+import { hasShortcuts, SHORTCUT_NAMES, shortcutText } from "../../shortcuts";
 
 const APPEARANCES = ["system", "light", "dark"];
 const NOTIFY_KINDS: NotifyKind[] = ["waiting", "done"];
@@ -47,15 +48,13 @@ export function GeneralPage() {
           }
         />
       </SettingsCard>
-      {detectPlatform() === "macos" && (
-        <>
-          <NotifyCard />
-          <SettingsCard title={t("shortcut.title")}>
-            {SHORTCUT_NAMES.map((name) => (
-              <SettingsRow key={name} label={t(`shortcut.${name}`)} control={<Kbd>{shortcutText(name)}</Kbd>} />
-            ))}
-          </SettingsCard>
-        </>
+      {detectPlatform() === "macos" && <NotifyCard />}
+      {hasShortcuts() && (
+        <SettingsCard title={t("shortcut.title")}>
+          {SHORTCUT_NAMES.map((name) => (
+            <SettingsRow key={name} label={t(`shortcut.${name}`)} control={<Kbd>{shortcutText(name)}</Kbd>} />
+          ))}
+        </SettingsCard>
       )}
     </>
   );
@@ -63,8 +62,10 @@ export function GeneralPage() {
 
 function NotifyCard() {
   const { t } = useI18n();
-  const { settings, set } = useNotifySettings();
-  if (!settings) return null;
+  const { notify, busy, set } = useNotifySettings();
+  /** flockbell 正在執行，由它通知。 */
+  const flockbell = useBackendState<boolean>("flockbell-running", "flockbell_running");
+  if (!notify || flockbell === null) return null;
   return (
     <SettingsCard title={t("general.notify")}>
       {NOTIFY_KINDS.map((kind) => (
@@ -75,14 +76,15 @@ function NotifyCard() {
           control={
             <Switch
               aria-label={t(`general.notify.${kind}`)}
-              checked={settings.notify[kind]}
+              checked={notify[kind]}
+              disabled={busy}
               onCheckedChange={(on) => void set(kind, on)}
             />
           }
         />
       ))}
       <p role="status" className="px-4 py-3 text-xs text-muted-foreground">
-        {t(settings.flockbell ? "general.notify.flockbell" : "general.notify.system")}
+        {t(flockbell ? "general.notify.flockbell" : "general.notify.system")}
       </p>
     </SettingsCard>
   );

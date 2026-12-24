@@ -31,7 +31,16 @@ pub struct Now<'a> {
 pub struct Alerts {
     projects: HashSet<PathBuf>,
     /// 以編號區分，不分專案：移出裡層的專案後，agent 會改列在外層的專案底下。
-    last: HashMap<String, Option<RowState>>,
+    last: HashMap<String, Seen>,
+}
+
+/// 一個 agent 最後一次在清單上的樣子。
+#[derive(Debug)]
+struct Seen {
+    project: PathBuf,
+    state: Option<RowState>,
+    /// 上一份清單上還有它。
+    listed: bool,
 }
 
 impl Alerts {
@@ -42,14 +51,24 @@ impl Alerts {
             return Vec::new();
         }
         let mut alerts = Vec::new();
-        for project in state.projects.iter().filter(|project| self.projects.contains(&project.path)) {
-            let changed = |row: &&Row| self.last.get(&row.address).copied().flatten() != row.state;
+        for project in &state.projects {
+            let known = self.projects.contains(&project.path);
+            let changed = |row: &&Row| match self.last.get(&row.address) {
+                Some(seen) if known || seen.listed => seen.state != row.state,
+                // 剛加入的專案裡，原本不在清單上的 agent 早就在那個狀態。
+                _ => known,
+            };
             let told = project.rows.iter().filter(changed).filter(|row| tells(row, now));
             alerts.extend(told.map(|row| Alert { project: project.name.clone(), row: row.clone() }));
         }
         self.projects = state.projects.iter().map(|project| project.path.clone()).collect();
-        let rows = state.projects.iter().flat_map(|project| &project.rows);
-        self.last = rows.map(|row| (row.address.clone(), row.state)).collect();
+        // 專案還在、agent 卻不在清單上，可能只是一時問不到它的資料夾：留著，回來時才不會再說一次。
+        self.last.retain(|_, seen| self.projects.contains(&seen.project));
+        self.last.values_mut().for_each(|seen| seen.listed = false);
+        for project in &state.projects {
+            let seen = |row: &Row| Seen { project: project.path.clone(), state: row.state, listed: true };
+            self.last.extend(project.rows.iter().map(|row| (row.address.clone(), seen(row))));
+        }
         alerts
     }
 }
