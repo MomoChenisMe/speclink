@@ -2614,3 +2614,155 @@ describe("編輯中被別的寫入帶到較新的 revision（review R3）", () =
     await waitFor(() => expect(screen.queryByTestId("policy-conflict-panel")).toBeNull());
   });
 });
+
+describe("檔案在打開期間被別人改變（宿主提供 watch 時）", () => {
+  /** 後端目前的檔案；`change` 改掉它並通知畫面。 */
+  async function open(initial: ProjectSettingsSection = "context") {
+    const file = { now: projectSnap() };
+    let tell = () => {};
+    const stop = vi.fn();
+    const settings = {
+      ...fakeSettings(file.now),
+      readSettings: vi.fn(() => Promise.resolve(file.now)),
+      watch: (onChange: () => void) => {
+        tell = onChange;
+        return stop;
+      },
+    };
+    const onDirtyChange = vi.fn();
+    const view = render(<Harness settings={settings} initial={initial} onDirtyChange={onDirtyChange} />);
+    await waitFor(() => expect(settings.readSettings).toHaveBeenCalled());
+    await act(async () => {});
+    const change = async (over: Partial<SettingsSnapshot["workflow"]>, app: Partial<SettingsSnapshot["app"]> = {}) => {
+      file.now = { ...file.now, app: { ...file.now.app, ...app }, workflow: { ...file.now.workflow, ...over } };
+      await act(async () => tell());
+    };
+    return { settings, change, stop, onDirtyChange, unmount: view.unmount };
+  }
+  const NOTICE = "設定檔剛剛被改過";
+
+  it("沒有修改時換成新的內容，不說明；離開後不再聽", async () => {
+    const { change, stop, unmount } = await open();
+    await change({ context: "agent 寫的說明" });
+    expect(screen.getByTestId("context-readonly").textContent).toContain("agent 寫的說明");
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    expect(stop).not.toHaveBeenCalled();
+    unmount();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("改到一半：說明檔案改變了、修改留著；儲存只寫專案說明，說明隨即收起", async () => {
+    const { settings, change } = await open();
+    fireEvent.click(screen.getByTestId("context-edit"));
+    typeInEditor(screen.getByTestId("context-input"), "我的說明");
+    await change({ context: "agent 寫的說明", rules: { tasks: ["agent 加的規則"] } });
+    expect(screen.getByRole("status").textContent).toContain(NOTICE);
+    expect(editorText(screen.getByTestId("context-input"))).toBe("我的說明");
+    goto("rules");
+    expect(screen.getByText("agent 加的規則")).toBeTruthy();
+    goto("context");
+    fireEvent.click(screen.getByTestId("context-save"));
+    await waitFor(() => expect(settings.writeWorkflowContext).toHaveBeenCalledWith("我的說明"));
+    await waitFor(() => expect(screen.queryByText(NOTICE)).toBeNull());
+    expect(settings.writeWorkflowRules).not.toHaveBeenCalled();
+    expect(settings.writeWorkflowConfig).not.toHaveBeenCalled();
+  });
+
+  it("取消後看到的是檔案現在的內容", async () => {
+    const { change } = await open();
+    fireEvent.click(screen.getByTestId("context-edit"));
+    typeInEditor(screen.getByTestId("context-input"), "我的說明");
+    await change({ context: "agent 寫的說明" });
+    fireEvent.click(screen.getByTestId("context-cancel"));
+    expect(screen.getByTestId("context-readonly").textContent).toContain("agent 寫的說明");
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
+  it("打開編輯還沒改字時，編輯中的內容跟著換，不算有修改", async () => {
+    const { change, onDirtyChange } = await open("rules");
+    fireEvent.click(screen.getByTestId("rules-edit"));
+    goto("context");
+    fireEvent.click(screen.getByTestId("context-edit"));
+    goto("review");
+    fireEvent.click(screen.getByTestId("review-edit"));
+    goto("subagent");
+    fireEvent.click(screen.getByTestId("subagent-edit"));
+    await change({
+      context: "agent 寫的說明",
+      rules: { proposal: ["提案必須列出影響的 crates"], tasks: ["agent 加的規則"] },
+      review: { baseline: "replace", critical: ["agent 加的審查規則"], warning: [], suggestion: [] },
+      subagentModel: { review: { claude: "opus" }, verify: {}, choices: {} },
+    });
+    goto("context");
+    expect(editorText(screen.getByTestId("context-input"))).toBe("agent 寫的說明");
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    expect(onDirtyChange).not.toHaveBeenCalledWith(true);
+  });
+
+  it("產出流程的表單：我改的欄位留著，其他欄位換成檔案現在的值，儲存時不會寫回舊的", async () => {
+    const { settings, change } = await open("workflow");
+    fireEvent.click(screen.getByRole("switch", { name: "audit" }));
+    await change({ tdd: false, locale: "ja" });
+    expect(screen.getByRole("switch", { name: "audit" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("switch", { name: "tdd" }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByText(NOTICE)).toBeTruthy();
+    fireEvent.click(screen.getByTestId("save-workflow"));
+    await waitFor(() =>
+      expect(settings.writeWorkflowConfig).toHaveBeenCalledWith(
+        expect.objectContaining({ audit: true, tdd: false, locale: "ja" }),
+      ),
+    );
+  });
+
+  it("AI 工具：沒勾選過時跟著換，勾到一半時留著", async () => {
+    const { change } = await open("speclink");
+    await change({}, { tools: ["claude", "pi"] });
+    expect(screen.getByLabelText("pi").getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByLabelText("codex"));
+    await change({}, { tools: ["claude"] });
+    expect(screen.getByLabelText("codex").getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText(NOTICE)).toBeTruthy();
+  });
+
+  it("自己存好一頁引起的通知，不會說成別人改的", async () => {
+    const { change } = await open();
+    fireEvent.click(screen.getByTestId("context-edit"));
+    typeInEditor(screen.getByTestId("context-input"), "我的說明");
+    goto("rules");
+    fireEvent.click(screen.getByTestId("rules-edit"));
+    typeInEditor(screen.getByTestId("rules-input-tasks"), "  我的規則  ");
+    fireEvent.click(screen.getByTestId("rules-save"));
+    await waitFor(() => expect(screen.queryByTestId("rules-save")).toBeNull());
+    await change({ rules: { proposal: ["提案必須列出影響的 crates"], tasks: ["我的規則"] } });
+    goto("context");
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    expect(editorText(screen.getByTestId("context-input"))).toBe("我的說明");
+  });
+
+  it("改到一半時檔案變成讀不懂：說明原因、不能儲存；修好後可以接著存", async () => {
+    const { change } = await open();
+    fireEvent.click(screen.getByTestId("context-edit"));
+    typeInEditor(screen.getByTestId("context-input"), "我的說明");
+    await change({ context: null, parseError: "少了一個引號" });
+    expect(screen.getByRole("alert").textContent).toContain("少了一個引號");
+    expect(screen.getByTestId<HTMLButtonElement>("context-save").disabled).toBe(true);
+    await change({ context: "修好的說明", parseError: null });
+    expect(screen.getByTestId<HTMLButtonElement>("context-save").disabled).toBe(false);
+    expect(editorText(screen.getByTestId("context-input"))).toBe("我的說明");
+  });
+
+  it("這次讀不到時維持原樣，下次通知再讀", async () => {
+    const { settings, change } = await open();
+    settings.readSettings.mockRejectedValueOnce("讀不到");
+    await change({ context: "agent 寫的說明" });
+    expect(screen.getByTestId("context-readonly").textContent).toContain("這是一段說明");
+    await change({});
+    expect(screen.getByTestId("context-readonly").textContent).toContain("agent 寫的說明");
+  });
+});
+
+it("contextAction 畫在專案說明的標題旁，其他頁沒有", async () => {
+  render(<ProjectSettingsView settings={fakeSettings(projectSnap())} section="context" contextAction={<button>更新</button>} />);
+  const action = await screen.findByRole("button", { name: "更新" });
+  expect(action.closest("[data-testid=context-page]")).toBeTruthy();
+});

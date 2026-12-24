@@ -61,6 +61,18 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     // 共用的說法提到任務分頁，這裡沒有那一頁。
     "revert.blockedCheckedHint": "要退回時，先請 agent 取消這些勾選，再試一次。",
 
+    "projectSettings.title": "專案設定",
+    "projectSettings.back": "回到原本的畫面",
+    "projectSettings.keepEditing": "繼續編輯",
+    "projectSettings.unreadable": "讀不到這個專案的設定",
+    "projectSettings.retry": "再試一次",
+    "projectSettings.ask": "請 agent 更新",
+    // 接在技能後面，寫給 agent 看的。
+    "projectSettings.askPrompt": "只更新專案說明",
+    "projectSettings.saveFirst": "先儲存或捨棄修改",
+    "projectSettings.noSkill": "這個專案還沒有給 {name} 的技能",
+    "projectSettings.installSkill": "到「AI 工具」安裝",
+
     "work.current": "標記的變更：{name}",
     "work.unset": "還沒標變更",
     "work.choose": "換成別的變更",

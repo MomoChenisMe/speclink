@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { AlertTriangle } from "lucide-react";
 import { Button } from "../components/ui/button";
+import { Callout } from "../components/ui/callout";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Kbd } from "../components/ui/kbd";
 import { useI18n } from "../i18n";
@@ -237,11 +238,17 @@ export function PageNote({
   );
 }
 
-/** 頁頂：衝突對照卡＋該頁所掛設定檔的解析失敗說明。 */
+/** 頁頂：衝突對照卡、檔案在編輯期間被別人改變，與該頁所掛設定檔的解析失敗說明。 */
 export function PageAlerts({ ps, parseError }: { ps: ProjectSettingsState; parseError: string | null }) {
+  const { t } = useI18n();
   return (
     <>
       <ConflictPanel conflict={ps.conflict} onReload={ps.reloadServerVersion} onRetry={ps.retryConflict} />
+      {ps.changedOutside && (
+        <Callout role="status" tone="note" title={t("settings.changedOutside")} className="my-0">
+          {t("settings.changedOutsideHint")}
+        </Callout>
+      )}
       {parseError !== null && <ParseErrorBanner message={parseError} />}
     </>
   );

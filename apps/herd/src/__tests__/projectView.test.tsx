@@ -230,15 +230,15 @@ describe("沒有 Speclink 的專案可以先只開 agent", () => {
     const { app } = await openPage(docs([row()]), without());
     await waitFor(() => expect(tab("Speclink").getAttribute("aria-selected")).toBe("true"));
     await userEvent.click(tab("Agent"));
+    const before = app.calls("project_speclink").length;
     await userEvent.click(within(await group("docs-site")).getByRole("button", { name: "docs-site" }));
-    await waitFor(() => expect(app.calls("project_speclink")).toHaveLength(2));
+    await waitFor(() => expect(app.calls("project_speclink")).toHaveLength(before + 1));
     expect(tab("Agent").getAttribute("aria-selected")).toBe("true");
   });
 
   it("規格在團隊的伺服器上：沒有這一頁，說明還不能顯示看板，agent 照常列出", async () => {
     const { app } = await openPage(docs([row()]));
     expect(await main().findByText("這個專案的規格在團隊的伺服器上")).toBeTruthy();
-    expect(app.calls("project_speclink")).toEqual([{ project: "/work/docs-site" }]);
     // 用不到的事不問：要執行登入 shell，可能要等好幾秒。
     expect(app.calls("speclink_command")).toEqual([]);
     expect(card("t17p")).toBeTruthy();
@@ -354,13 +354,17 @@ describe("在專案裡啟用 Speclink", () => {
   });
 
   it("之後再說：換成看板", async () => {
-    const answers = [speclinkStatus({ state: "none" } as never), speclinkStatus()];
-    await openPage(docs([row()]), { project_speclink: () => answers.shift() });
+    let state = "none";
+    await openPage(docs([row()]), {
+      project_speclink: () => speclinkStatus({ state } as never),
+      enable_speclink: () => void (state = "ready"),
+    });
     await waitFor(() => expect(tab("Speclink")).toBeTruthy());
     await enable();
     await userEvent.click(await main().findByRole("button", { name: "之後再說" }));
     expect(await main().findByRole("heading", { name: "提案中" })).toBeTruthy();
     expect(main().queryByRole("tab")).toBeNull();
+    expect(button("專案設定")).toBeTruthy();
   });
 
   it("還沒安裝 speclink 指令：說明並提供安裝指令，重新檢查找到之前不能啟用", async () => {

@@ -23,6 +23,10 @@ speclink-herd-core = { path = "../core" }
 # `generate_context!` 展開外掛的設定時會用到。
 serde_json = { workspace = true }
 
+# 結束 app 之前先問沒儲存的修改。版本對齊 tauri 已帶入的 objc2 0.6.4，不引入第二個版本。
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+
 # speclink-herd 網址：Windows、Linux 再次啟動時把網址轉給執行中的 app；macOS 由系統確保單一實例。
 [target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }

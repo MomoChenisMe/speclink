@@ -14,6 +14,7 @@ pub mod launch;
 pub mod link;
 pub mod models;
 mod programs;
+pub mod project_settings;
 pub mod projects;
 pub mod reopen;
 pub mod rows;

@@ -6,6 +6,7 @@ import type { AgentActions } from "../agents";
 import type { CoreUpdateHandle } from "../coreUpdate";
 import { DROP_OUTLINE, dropZone } from "../dropZone";
 import type { Branch, Project, Row } from "../herdState";
+import type { useSettingsProjects } from "../projectSettings";
 import { CoreUpdateNotice } from "./CoreUpdateNotice";
 import { NewAgentButton } from "./NewAgentButton";
 import { ProjectMenu } from "./ProjectMenu";
@@ -27,6 +28,9 @@ export interface ProjectColumnProps {
   coreUpdate: CoreUpdateHandle;
   onSelect: (project: Project, row: Row) => void;
   onOpenProject: (project: Project) => void;
+  /** 哪些專案可以打開專案設定。 */
+  settingsProjects: ReturnType<typeof useSettingsProjects>;
+  onProjectSettings: (project: Project) => void;
   onAdd: () => void;
   onSettings: () => void;
   actions: AgentActions;
@@ -53,7 +57,7 @@ function BranchLabel({ branch: { name, ahead } }: { branch: Branch }) {
 /** 左欄：依專案列出 agent 與終端機。 */
 export function ProjectColumn(props: ProjectColumnProps) {
   const { projects, connected, reading, selected, page, inSettings, dropping, coreUpdate } = props;
-  const { onSelect, onOpenProject, onAdd, onSettings, actions } = props;
+  const { onSelect, onOpenProject, settingsProjects, onProjectSettings, onAdd, onSettings, actions } = props;
   const { t } = useI18n();
   const isMac = detectPlatform() === "macos";
   return (
@@ -88,7 +92,13 @@ export function ProjectColumn(props: ProjectColumnProps) {
                 <>
                   {project.branch && <BranchLabel branch={project.branch} />}
                   <NewAgentButton project={project} connected={connected} actions={actions} />
-                  <ProjectMenu project={project} connected={connected} actions={actions} />
+                  <ProjectMenu
+                    project={project}
+                    connected={connected}
+                    actions={actions}
+                    onOpen={() => settingsProjects.check(project.path)}
+                    onSettings={settingsProjects.has(project.path) ? () => onProjectSettings(project) : undefined}
+                  />
                 </>
               }
               className="h-7 gap-2 pl-2.5 pr-1"

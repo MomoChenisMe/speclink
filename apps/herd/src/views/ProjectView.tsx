@@ -14,11 +14,13 @@ import { EnableSpeclink } from "./EnableSpeclink";
 export interface ProjectViewProps extends BoardViewProps {
   /** 還沒讀完各專案的檔案，不知道裡面有沒有 agent。 */
   reading: boolean;
+  /** 問到了這個專案有沒有 Speclink。 */
+  onStatus: (project: string, status: SpeclinkStatus) => void;
 }
 
 /** 專案頁：規格在本機的是看板，其他的是每個 agent 一格。還沒有 Speclink 的專案多一頁，可以在那裡啟用。 */
 export function ProjectView(props: ProjectViewProps) {
-  const { project, visit } = props;
+  const { project, visit, onStatus } = props;
   const { path, missing } = project;
   const { t } = useI18n();
   const showError = useShowError();
@@ -34,12 +36,13 @@ export function ProjectView(props: ProjectViewProps) {
     try {
       const next = await speclink.status(path);
       setStatus(next);
+      onStatus(path, next);
       return next;
     } catch (reason) {
       showError(reason);
       return null;
     }
-  }, [path, showError]);
+  }, [path, showError, onStatus]);
   const findCommand = useCallback(
     (recheck: boolean) => speclink.command(recheck).then(setCommand, showError),
     [showError],

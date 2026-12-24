@@ -45,6 +45,39 @@
         "packages/ui/src/project-settings/categories.ts",
         "packages/ui/src/project-settings/types.ts"
       ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "2.1 設定讀寫的失敗測試：在 apps/herd/core/src/project_settings/tests.rs 為設計 D4 寫測試：讀取的欄位和 Desktop 相同、每一種寫入只改該改的鍵並保留註解、設定檔讀不懂時拒絕寫入、哪些 agent 有更新設定的技能、清單外的專案、顯示沒有回傳過的資料夾被拒。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "files": [
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/core/src/project_settings.rs",
+        "apps/herd/core/src/project_settings/tests.rs"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "2.2 設定讀寫與 command：完成 apps/herd/core/src/project_settings.rs，並在 apps/herd/src-tauri/src/lib.rs 接上 command。驗證：`cargo test -p speclink-herd-core` 與 `cargo test -p speclink-herd` 通過",
+      "files": [
+        "Cargo.lock",
+        "apps/herd/core/src/board.rs",
+        "apps/herd/core/src/enable.rs",
+        "apps/herd/src-tauri/Cargo.toml",
+        "apps/herd/src-tauri/src/lib.rs",
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/newAgent.test.tsx",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/projectView.test.tsx",
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/components/ProjectMenu.tsx",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/views/ProjectView.tsx",
+        "apps/herd/vitest.setup.ts",
+        "apps/herd/src-tauri/src/quit.rs",
+        "apps/herd/src/__tests__/projectSettings.test.tsx",
+        "apps/herd/src/projectSettings.ts",
+        "apps/herd/src/views/ProjectSettingsPage.tsx"
+      ]
     }
   ],
   "entries": [
@@ -95,6 +128,47 @@
         "packages/ui/src/project-settings/types.ts"
       ],
       "recordedAt": "2026-12-24T20:24:23Z"
+    },
+    {
+      "taskId": "tsk_01MAMD9Y9RFJD7VZXE5FGRJ9MS",
+      "taskDesc": "2.1 設定讀寫的失敗測試：在 apps/herd/core/src/project_settings/tests.rs 為設計 D4 寫測試：讀取的欄位和 Desktop 相同、每一種寫入只改該改的鍵並保留註解、設定檔讀不懂時拒絕寫入、哪些 agent 有更新設定的技能、清單外的專案、顯示沒有回傳過的資料夾被拒。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "40a8463d26c7bf71b6961e3c146473800297da90",
+      "touchedFiles": [
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/core/src/project_settings.rs",
+        "apps/herd/core/src/project_settings/tests.rs"
+      ],
+      "recordedAt": "2026-12-24T20:26:56Z"
+    },
+    {
+      "taskId": "tsk_01MAMD9Y9R3AMF9T3TSPQ2BRNP",
+      "taskDesc": "2.2 設定讀寫與 command：完成 apps/herd/core/src/project_settings.rs，並在 apps/herd/src-tauri/src/lib.rs 接上 command。驗證：`cargo test -p speclink-herd-core` 與 `cargo test -p speclink-herd` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "40a8463d26c7bf71b6961e3c146473800297da90",
+      "touchedFiles": [
+        "Cargo.lock",
+        "apps/herd/core/src/board.rs",
+        "apps/herd/core/src/enable.rs",
+        "apps/herd/src-tauri/Cargo.toml",
+        "apps/herd/src-tauri/src/lib.rs",
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/newAgent.test.tsx",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/projectView.test.tsx",
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/components/ProjectMenu.tsx",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/views/ProjectView.tsx",
+        "apps/herd/vitest.setup.ts",
+        "apps/herd/src-tauri/src/quit.rs",
+        "apps/herd/src/__tests__/projectSettings.test.tsx",
+        "apps/herd/src/projectSettings.ts",
+        "apps/herd/src/views/ProjectSettingsPage.tsx"
+      ],
+      "recordedAt": "2026-12-24T20:47:46Z"
     }
   ]
 }

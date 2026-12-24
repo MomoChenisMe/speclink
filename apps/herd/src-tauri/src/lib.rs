@@ -1,6 +1,7 @@
 //! Speclink Herd 的 Tauri 殼：只接線，判斷都在 `speclink-herd-core`。
 
 mod alerts;
+mod quit;
 
 use std::path::PathBuf;
 
@@ -15,6 +16,7 @@ use speclink_herd_core::guide::{Line, EDITION};
 use speclink_herd_core::launch::{url_of, AgentList, Start, StartError};
 use speclink_herd_core::link::{Interrupted, SendError};
 use speclink_herd_core::models::{ModelChoice, ModelList};
+use speclink_herd_core::project_settings::{Content, ProjectSettings, SchemaEntry, WorkflowPolicyFields};
 use speclink_herd_core::projects::{Added, Removed};
 use speclink_herd_core::settings::{NotifyKind, SettingsFile, StartIn, View};
 use speclink_herd_core::stream::{Display, Event, Request, Size};
@@ -247,6 +249,74 @@ async fn revert_change(herd: State<'_, Herd>, project: PathBuf, change: String) 
 async fn set_work_change(herd: State<'_, Herd>, address: String, change: Option<String>) -> Result<(), String> {
     let herd = herd.inner().clone();
     background(move || herd.set_work_change(&address, change.as_deref())).await
+}
+
+#[tauri::command]
+async fn read_project_settings(herd: State<'_, Herd>, project: PathBuf) -> Result<ProjectSettings, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.project_settings(&project)).await
+}
+
+#[tauri::command]
+async fn read_schemas(herd: State<'_, Herd>, project: PathBuf) -> Result<Vec<SchemaEntry>, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.schemas(&project)).await
+}
+
+#[tauri::command]
+async fn write_workflow_fields(
+    herd: State<'_, Herd>,
+    project: PathBuf,
+    fields: WorkflowPolicyFields,
+) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || herd.write_workflow_fields(&project, &fields)).await
+}
+
+#[tauri::command]
+async fn write_workflow_content(herd: State<'_, Herd>, project: PathBuf, content: Content) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || herd.write_workflow_content(&project, &content)).await
+}
+
+#[tauri::command]
+async fn write_tools(herd: State<'_, Herd>, project: PathBuf, tools: Vec<String>) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || herd.write_tools(&project, &tools)).await
+}
+
+#[tauri::command]
+async fn write_schema(herd: State<'_, Herd>, project: PathBuf, name: String) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || herd.write_schema(&project, &name)).await
+}
+
+#[tauri::command]
+async fn fork_schema(herd: State<'_, Herd>, project: PathBuf, source: String) -> Result<String, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.fork_schema(&project, &source)).await
+}
+
+#[tauri::command]
+async fn create_schema(herd: State<'_, Herd>, project: PathBuf, name: String) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || herd.create_schema(&project, &name)).await
+}
+
+#[tauri::command]
+async fn delete_schema(herd: State<'_, Herd>, project: PathBuf, name: String) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || herd.delete_schema(&project, &name)).await
+}
+
+#[tauri::command]
+async fn reveal_schema(app: AppHandle, herd: State<'_, Herd>, project: PathBuf, path: PathBuf) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || {
+        let folder = herd.schema_folder(&project, &path)?;
+        app.opener().reveal_item_in_dir(folder).map_err(|error| error.to_string())
+    })
+    .await
 }
 
 /// 網址要切換到的 agent。由前端開始聽 `open-agent` 之後問一次：app 可能就是被那個網址打開的，
@@ -534,6 +604,9 @@ pub fn run() {
             let agents = Finder::new(Search::from_env(home.clone()));
             app.manage(Guide::open(EDITION, agents.clone(), settings.clone()));
             app.manage(settings.clone());
+            app.manage(quit::Unsaved::default());
+            #[cfg(target_os = "macos")]
+            quit::answer_macos(&handle);
             let config = Config::from_env(&folder, home, agents, settings.clone());
             let updates = Updates::open(config.target.clone(), settings, updates::LATEST, Timing::default(), {
                 let handle = handle.clone();
@@ -601,6 +674,18 @@ pub fn run() {
             reorder_card,
             revert_change,
             set_work_change,
+            read_project_settings,
+            read_schemas,
+            write_workflow_fields,
+            write_workflow_content,
+            write_tools,
+            write_schema,
+            fork_schema,
+            create_schema,
+            delete_schema,
+            reveal_schema,
+            quit::hold_quit,
+            quit::quit_app,
             asked_agent,
             open_folder,
             pick_folder,
@@ -643,6 +728,12 @@ pub fn run() {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 hide(window);
+            }
+            #[cfg(not(target_os = "macos"))]
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if !quit::may_quit(window.app_handle()) {
+                    api.prevent_close();
+                }
             }
         })
         .build(tauri::generate_context!())

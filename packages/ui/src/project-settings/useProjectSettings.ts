@@ -108,6 +108,11 @@ const draftToReview = (draft: ReviewDraft, current: ReviewRules): ReviewRules =>
 const sameReview = (a: ReviewRules, b: ReviewRules) =>
   a.baseline === b.baseline &&
   REVIEW_LISTS.every((list) => a[list].length === b[list].length && a[list].every((entry, i) => entry === b[list][i]));
+const sameTools = (a: string[], b: string[]) => a.length === b.length && a.every((tool) => b.includes(tool));
+const sameRules = (a: Record<string, string[]>, b: Record<string, string[]>) =>
+  [...Object.keys(a), ...Object.keys(b)].every((id) => entriesToText(a[id] ?? []) === entriesToText(b[id] ?? []));
+/** 檔案的值從 `old` 變成 `next`：沒改過的換成新的，使用者改過的留著。 */
+const follow = <T,>(old: T, next: T) => (mine: T) => (mine === old ? next : mine);
 const EMPTY_REVIEW: ReviewRules = { baseline: "extend", critical: [], warning: [], suggestion: [] };
 
 export function useProjectSettings(settings: ProjectSettingsProvider) {
@@ -171,6 +176,10 @@ export function useProjectSettings(settings: ProjectSettingsProvider) {
   const [createName, setCreateName] = useState("");
   /** 待確認刪除的專案層 schema 名稱（確認框開關；D7 確認後才執行）。 */
   const [pendingDeleteSchema, setPendingDeleteSchema] = useState<string | null>(null);
+  /** 有沒儲存的修改時，檔案被別人改了。 */
+  const [changedOutside, setChangedOutside] = useState(false);
+  /** 換上檔案現在的內容；第一次讀到之前不必做。 */
+  const adoptFile = useRef<(fresh: SettingsSnapshot) => void>(() => {});
   /** 產出流程動作（切換／fork／建立／刪除＋重讀）進行中：所有寫入入口停用。動作完成後
    * adoptFresh 依按下當時的編輯與未存狀態採納 server 值，等待期間不得再有新改動。 */
   const [schemaBusy, setSchemaBusy] = useState(false);
@@ -224,8 +233,15 @@ export function useProjectSettings(settings: ProjectSettingsProvider) {
         if (!cancelled) setSchemaMsg(errorMessage(e));
       },
     );
+    // 這次讀不到就維持原樣，下次改變時再讀。
+    const reread = () => {
+      void settings.readSettings().then((next) => !cancelled && adoptFile.current(next), () => {});
+      void settings.readSchemas().then((list) => !cancelled && setSchemas(list), () => {});
+    };
+    const stop = settings.watch?.(reread);
     return () => {
       cancelled = true;
+      stop?.();
     };
   }, [settings]);
 
@@ -835,13 +851,66 @@ export function useProjectSettings(settings: ProjectSettingsProvider) {
 
   // 未存修改（App 的返回據此先問要不要捨棄）：表單值對照快照，兩張文字卡只看編輯中的草稿。
   const dirty =
-    tools.length !== snap.app.tools.length ||
-    tools.some((tool) => !snap.app.tools.includes(tool)) ||
+    !sameTools(tools, snap.app.tools) ||
     policyDirty ||
     (ctxEditing && draftContext !== contextText) ||
     (rulesEditing && editingRuleKeys.some((id) => (draftRules[id] ?? "") !== entriesToText(rules[id] ?? []))) ||
     (reviewEditing && !sameReview(draftToReview(draftReview, review), review)) ||
     (subagentEditing && !sameSubagentModel(fromDraft(draftSubagent, subagentModel), subagentModel));
+  if (changedOutside && !dirty) setChangedOutside(false);
+
+  /** 編輯中的卡也換上新的現值：草稿另外放，取消後看到的才是檔案現在的內容。自己剛存好的
+   * 和畫面上的相同，不算被別人改。 */
+  adoptFile.current = (fresh) => {
+    const [w, was] = [fresh.workflow, snap.workflow];
+    const context = w.context ?? "";
+    const same =
+      sameTools(fresh.app.tools, snap.app.tools) &&
+      context === contextText &&
+      sameRules(w.rules, rules) &&
+      sameReview(w.review, review) &&
+      sameSubagentModel(w.subagentModel, subagentModel) &&
+      (["locale", "specLocale", "tdd", "audit", "worktree", "conversation", "schemaName", "parseError"] as const).every(
+        (key) => w[key] === was[key],
+      );
+    if (!same) setChangedOutside(true);
+    setSnap(fresh);
+    setTools((mine) => (sameTools(mine, snap.app.tools) ? fresh.app.tools : mine));
+    setLocale(follow(was.locale ?? "", w.locale ?? ""));
+    setSpecLocale(follow(was.specLocale ?? "", w.specLocale ?? ""));
+    setTdd(follow(was.tdd, w.tdd));
+    setAudit(follow(was.audit, w.audit));
+    setWorktree(follow(was.worktree, w.worktree));
+    setConversation(follow(conversationChoice(was.conversation), conversationChoice(w.conversation)));
+    setContextText(context);
+    setDraftContext(follow(contextText, context));
+    setRules(w.rules);
+    setDraftRules((mine) =>
+      Object.fromEntries(
+        Object.entries(mine).map(([id, text]) => [
+          id,
+          follow(entriesToText(rules[id] ?? []), entriesToText(w.rules[id] ?? []))(text),
+        ]),
+      ),
+    );
+    setReview(w.review);
+    setDraftReview((mine) => {
+      const [old, next] = [reviewToDraft(review), reviewToDraft(w.review)];
+      return {
+        baseline: follow(old.baseline, next.baseline)(mine.baseline),
+        critical: follow(old.critical, next.critical)(mine.critical),
+        warning: follow(old.warning, next.warning)(mine.warning),
+        suggestion: follow(old.suggestion, next.suggestion)(mine.suggestion),
+      };
+    });
+    setSubagentModel(w.subagentModel);
+    setDraftSubagent((mine) =>
+      sameSubagentModel(fromDraft(mine, subagentModel), subagentModel)
+        ? toDraft(w.subagentModel, w.builtinSubagentModels)
+        : mine,
+    );
+  };
+
   // 頁標題下的 remote 註記：policy revision 與檢視者說明（local 為 null，改顯示檔案鍵）。
   const remoteNote = isRemote
     ? { revision: snap.workflow.revision ?? null, reader: !settings.policyWrite }
@@ -862,7 +931,7 @@ export function useProjectSettings(settings: ProjectSettingsProvider) {
   const configFile = workflowConfigFile(snap.specDir);
 
   return {
-    settings, snap, isRemote, appDisabled, wfDisabled, dirty, remoteNote, configFile,
+    settings, snap, isRemote, appDisabled, wfDisabled, dirty, changedOutside, remoteNote, configFile,
     tools, toggleTool, saveApp, appMsg,
     locale, setLocale, specLocale, setSpecLocale, tdd, setTdd, audit, setAudit, worktree, setWorktree,
     conversation, setConversation,

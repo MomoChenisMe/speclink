@@ -49,15 +49,33 @@
 
 產出流程頁的「在 Finder 顯示」只接受讀取時回傳過的資料夾。
 
+`.speclink.yaml` 有語法錯誤時照樣讀得到設定，原因放在快照的 `parseError`，「AI 工具」以外的頁仍看得到；其他讀不到的情形整個拒絕。
+
+檔案在打開期間被別人改變：`ProjectSettingsProvider` 多一個可省略的 `watch`，`useProjectSettings` 收到通知後重讀。沒改過的欄位換成檔案現在的值，改過的留著；和畫面上的內容不同、又有沒儲存的修改時，每一頁上方說明檔案改變了。Speclink Herd 用看板既有的監看（`watch_board` 與 `project-changed`）提供它，範圍已經包含 `config.yaml`、`.speclink.yaml` 與技能資料夾；Desktop 不提供，行為不變。
+
 ### D5：放在主區裡
 
 `ProjectSettingsPage` 左邊是共用的分類欄（200px），右邊是目前那一頁。它是主區的一層，和詳情一樣可以回去。
 
-離開前的詢問只有一個落點：`App.tsx` 換主區內容的那一個函式。結束 app 時，由視窗關閉以外的「結束」選單觸發；關閉視窗只是隱藏，修改還在，不問。
+專案設定疊在主區原本的內容上，不改變選到的 agent 或專案，所以回去時是同一個地方，終端機也不必重新連線。hc 停掉時設定還在；專案被移出清單時，沒有修改就離開，有修改就留著。
+
+第一次讀取由 `ProjectSettingsPage` 自己做：讀不到時整頁說明原因並可以重試，讀到之後才畫共用的頁面。
+
+哪些專案有「專案設定」：`useSettingsProjects` 在清單改變、打開專案選單與看專案頁時問 `project_speclink`，`ready` 與 `broken` 的才有。讀不懂設定檔的也有，因為原因寫在裡面。
+
+離開前的詢問只有一個落點：`App.tsx` 換主區內容的那一個函式。
+
+結束 app 時，前端先用 `hold_quit` 告訴後端有沒有沒儲存的修改；後端要結束時若有，就取消結束、把視窗帶到前面並送出 `quit-asked`，使用者選「捨棄」後前端才呼叫 `quit_app`。macOS 的「結束」選單、⌘Q、Dock 與登出都會先問 app 的 delegate，而 Tauri 的 delegate 沒有回答 `applicationShouldTerminate:`，會直接結束，所以啟動時用 `objc2` 補上這個方法。macOS 關閉視窗只是隱藏，修改還在，不問；Windows 與 Linux 關閉視窗就是結束，要問。
+
+不採用的做法：把選單裡的「結束」換成自己的項目。從 Dock 結束與登出時仍然不會問。
 
 ### D6：請 agent 更新
 
-走既有的 `start_agent`，第一個指令由 `panelRules.ts` 的 `commandText` 依 agent 種類組成，參數是「只更新專案說明」。有沒有技能由 core 檢查：資料夾取自 `speclink-core` 的 `Tool::skills_dir`，看 `speclink-config/SKILL.md` 在不在；不在時按鈕停用，說明要替哪一種 agent 安裝，並附上可以複製的 `speclink init --tools <名稱>`。這一刀不依賴 `add-herd-start-work`，所以不貼技能的標籤，左欄的那一步沿用既有的判斷。
+走既有的 `start_agent`，第一個指令和啟用後的「從哪裡開始」一樣，由 agent 清單裡的技能前綴組成，參數是「只更新專案說明」。有沒有技能由 core 檢查：資料夾取自 `speclink-core` 的 `Tool::skills_dir`，看 `speclink-config/SKILL.md` 在不在。
+
+用哪一種 agent：預設的那一種有這個技能就用它，沒有時用另一種裝了、也有技能的。都沒有時按鈕停用，說明還沒有給哪一種 agent 的技能，並帶使用者到「AI 工具」那一頁：在那裡打開它並儲存就會安裝。不附 `speclink init --tools <名稱>`，因為已經啟用過的專案執行它會被拒絕。
+
+這一刀不依賴 `add-herd-start-work`，所以不貼技能的標籤，左欄的那一步沿用既有的判斷。
 
 ### D7：沿用的元件
 
@@ -69,12 +87,18 @@
 
 - `ProjectSettingsView`、`ProjectSettingsColumn`、`ProjectSettingsProvider`（型別）、`PROJECT_SETTINGS_CATEGORIES`、`projectSettingsTrail`、`BUILTIN_TOOLS`、`CodeEditor`、`modKey`
 - `ProjectSettingsView` 多一個可省略的 `contextAction`，畫在專案說明的標題右邊；Desktop 不給
+- `ProjectSettingsProvider` 多一個可省略的 `watch(onChange)`，檔案改變時呼叫，回傳停止；Desktop 不給
 
 **Tauri command**（都帶 `project`）
 
 - 讀：`read_project_settings`（和 Desktop 的快照相同，另加 `configAgents`：有更新設定技能的 agent 代號）、`read_schemas`
 - 寫：`write_workflow_fields`、`write_workflow_content`、`write_tools`、`write_schema`、`fork_schema`、`create_schema`、`delete_schema`
 - `reveal_schema`
+
+**結束 app**（不帶 `project`）
+
+- `hold_quit { hold }`：有沒有沒儲存的修改；`quit_app`：直接結束
+- 事件 `quit-asked`：要結束但被攔住了，由前端問
 
 **失敗時**
 
@@ -93,10 +117,24 @@
 - 範圍內：六頁的搬移、Speclink Herd 的專案設定、請 agent 更新
 - 範圍外：設定的欄位與意義、技能的內容、引擎與 CLI
 
+## 銳角檢查的結論
+
+- 寫入的對象：每一個 command 都先確認專案在清單上、規格在本機，才交給 `speclink-desktop-core`；清單外、沒有啟用、規格在團隊伺服器上的專案，十種讀寫全部被拒，檔案不變，有測試逐一比對
+- 要存的卡片：沒帶的那幾塊不動；欄位名稱寫錯時整個拒絕，不會看起來存好了卻什麼都沒寫
+- 設定檔讀不懂時：拒絕寫入 `config.yaml`，內容不變；「AI 工具」寫的是另一份檔案，照常可用
+- 產出流程的名稱：建立、複製與刪除都只收小寫字母、數字與連字號，`..`、`/` 與空字串到不了檔案系統；使用中的與內建的不能刪除
+- 顯示資料夾：只接受讀取時回傳過的路徑，剛刪掉的、專案自己的與 `/` 都被拒
+- 請 agent 更新：第一個指令是固定的文字加上清單裡的技能前綴，沒有使用者輸入的內容；寫入前由技能給使用者看差異
+- 監看：掛不上時照樣能看，只是不會自己更新；重讀失敗時維持原樣，下次改變再讀
+- 結束 app：沒有收到前端的通知時預設直接結束，不會卡住；前端重新載入時會清掉記號。前端當掉、又剛好有沒儲存的修改時，要用強制結束
+- 已知的限制：同一個欄位兩邊都改時，儲存以畫面上的為準，畫面先說明檔案改變過；換 AI 工具時 `.speclink.yaml` 的註解不會保留、規則整塊重寫時縮排會改變，都是引擎既有的寫法，和 Desktop 相同
+- `apps/desktop/src` 沒有和 `@speclink/ui` 同名的元件，由 `uiSingleSource.test.ts` 把關
+
 ## Risks / Trade-offs
 
 - [搬兩千多行，弄壞 Desktop] → 只搬不改；測試跟著搬；先單獨提交這一步
 - [編輯器在兩個版本的套件之間出錯] → 五個套件只留 `packages/ui` 一處相依，安裝後確認 `@codemirror/state` 只有一份
+- [替 delegate 補方法的做法隨 Tauri 改版失效] → 補不上時寫進紀錄，app 照常能用，只是結束前不會問；Tauri 自己實作之後就可以拿掉
 - [server-web 變大] → 建置後檢查檔案內容
 - [兩個 app 同時改同一份設定] → 只寫入那一張卡的內容，其他鍵不動，和 Desktop 現在相同
 - [Windows 與 Linux] → 儲存的快捷鍵文字依平台顯示，沿用 Desktop 的判斷

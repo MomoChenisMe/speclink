@@ -90,6 +90,8 @@ export interface ProjectSettingsProvider {
   /** remote 取自 handshake；local 固定為 true。server 仍是最終防線。 */
   policyWrite: boolean;
   readSettings(): Promise<SettingsSnapshot>;
+  /** 檔案改變時通知，包含自己寫入的；回傳停止。沒有提供時，打開期間不會跟著檔案更新。 */
+  watch?(onChange: () => void): () => void;
   writeAppTools(tools: string[]): Promise<void>;
   /** remote 成功回新 revision；local 維持 void。 */
   writeWorkflowConfig(fields: WorkflowFields): Promise<number | void>;

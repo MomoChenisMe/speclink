@@ -52,6 +52,7 @@
     - packages/ui/src/__tests__/helpers/codemirror.ts
     - apps/herd/core/src/project_settings.rs
     - apps/herd/core/src/project_settings/tests.rs
+    - apps/herd/src-tauri/src/quit.rs
     - apps/herd/src/projectSettings.ts
     - apps/herd/src/views/ProjectSettingsPage.tsx
     - apps/herd/src/__tests__/projectSettings.test.tsx
@@ -73,12 +74,20 @@
     - apps/desktop/src/__tests__/App.test.tsx
     - apps/desktop/src/__tests__/settingsColumn.test.tsx
     - apps/desktop/src/i18n/messages.ts
+    - Cargo.lock
     - apps/herd/core/src/lib.rs
+    - apps/herd/core/src/board.rs
+    - apps/herd/core/src/enable.rs
+    - apps/herd/src-tauri/Cargo.toml
     - apps/herd/src-tauri/src/lib.rs
+    - apps/herd/vitest.setup.ts
     - apps/herd/src/App.tsx
-    - apps/herd/src/panelRules.ts
-    - apps/herd/src/components/ProjectHeader.tsx
     - apps/herd/src/components/ProjectColumn.tsx
+    - apps/herd/src/components/ProjectMenu.tsx
+    - apps/herd/src/views/ProjectView.tsx
+    - apps/herd/src/__tests__/openApp.tsx
+    - apps/herd/src/__tests__/newAgent.test.tsx
+    - apps/herd/src/__tests__/projectView.test.tsx
     - apps/herd/src/i18n/messages.ts
   - Removed:
     - apps/desktop/src/views/ProjectSettingsView.tsx

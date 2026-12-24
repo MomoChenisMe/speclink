@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ChevronDown, FolderOpen, RotateCcw, Trash2, X } from "lucide-react";
+import { ChevronDown, FolderOpen, RotateCcw, SlidersHorizontal, Trash2, X } from "lucide-react";
 import {
   Button,
   DropdownMenu,
@@ -32,8 +32,14 @@ import type { NewAgentButtonProps } from "./NewAgentButton";
 /** 「放回來」留多久。 */
 const RESTORE_MS = 10_000;
 
+interface ProjectMenuProps extends NewAgentButtonProps {
+  onOpen: () => void;
+  /** 沒有本機 Speclink 的專案沒有。 */
+  onSettings?: () => void;
+}
+
 /** 專案標題列最右邊的小箭頭；它的選單有和這個專案有關的所有動作。 */
-export function ProjectMenu({ project, connected, actions }: NewAgentButtonProps) {
+export function ProjectMenu({ project, connected, actions, onOpen, onSettings }: ProjectMenuProps) {
   const { t } = useI18n();
   const showError = useShowError();
   const { path, name, missing, reopens, rows } = project;
@@ -92,7 +98,13 @@ export function ProjectMenu({ project, connected, actions }: NewAgentButtonProps
 
   return (
     <>
-      <DropdownMenu onOpenChange={(shown) => shown && actions.refresh(false)}>
+      <DropdownMenu
+        onOpenChange={(shown) => {
+          if (!shown) return;
+          actions.refresh(false);
+          onOpen();
+        }}
+      >
         <DropdownMenuTrigger asChild>
           <Button
             ref={arrow}
@@ -154,6 +166,12 @@ export function ProjectMenu({ project, connected, actions }: NewAgentButtonProps
             <FolderOpen />
             <span>{openFolderLabel(t)}</span>
           </DropdownMenuItem>
+          {onSettings && (
+            <DropdownMenuItem onSelect={onSettings}>
+              <SlidersHorizontal />
+              <span>{t("projectSettings.title")}</span>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem variant="destructive" onSelect={() => void remove()}>
             <Trash2 />
             <span>{t("column.remove")}</span>

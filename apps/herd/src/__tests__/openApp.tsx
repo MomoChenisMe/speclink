@@ -166,6 +166,7 @@ const DEFAULTS: Record<string, (args: Args) => unknown> = {
   speclink_command: () => true,
   remove_project: () => ({ index: 0 }),
   read_board: () => board(),
+  read_project_settings: () => Promise.reject("error.noSpecs"),
   watch_board: () => null,
   search_board: () => [],
   read_cards: ({ addresses }) => (addresses as string[]).map((address) => ({ address, lines: [] })),
@@ -228,10 +229,14 @@ export function openApp(
     sendFlockbell: (running: boolean) => act(() => emit("flockbell-running", running)),
     /** 某個 command 每一次被呼叫的參數。 */
     calls: (command: string) => calls.filter((call) => call.command === command).map((call) => call.args),
-    /** `menuOpen`：打開的選單不在任何一個頁面區塊裡，不檢查「內容都要在區塊裡」。 */
-    expectAccessible: async ({ menuOpen = false } = {}) => {
+    /**
+     * `menuOpen`：打開的選單不在任何一個頁面區塊裡，不檢查「內容都要在區塊裡」。
+     * `labelled`：這一頁有用 `<label>` 標名稱的下拉選單或開關，這個版本的 axe 認不得，由測試自己確認名稱。
+     */
+    expectAccessible: async ({ menuOpen = false, labelled = false } = {}) => {
       // 檢查要一點時間，後端的回應可能這時才到。
-      const found = await act(() => axe(document.body, { rules: { region: { enabled: !menuOpen } } }));
+      const rules = { region: { enabled: !menuOpen }, "button-name": { enabled: !labelled } };
+      const found = await act(() => axe(document.body, { rules }));
       expect(found).toHaveNoViolations();
     },
   };

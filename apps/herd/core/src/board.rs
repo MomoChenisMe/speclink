@@ -62,7 +62,7 @@ fn plain_name(name: &str) -> Result<(), String> {
 
 impl Herd {
     /// 清單上的專案，而且規格在本機、讀得懂。每次讀寫都重新確認。
-    fn local_specs(&self, project: &Path) -> Result<(), String> {
+    pub(crate) fn local_specs(&self, project: &Path) -> Result<(), String> {
         self.listed_folder(project)?;
         match state(project) {
             SpeclinkState::Ready => Ok(()),
