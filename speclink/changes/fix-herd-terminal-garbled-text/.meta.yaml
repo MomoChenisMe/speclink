@@ -1,0 +1,6 @@
+schema: spec-driven
+created: 2026-12-24T08:50:37+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+depends_on: add-herd-terminal
+board_rank: c

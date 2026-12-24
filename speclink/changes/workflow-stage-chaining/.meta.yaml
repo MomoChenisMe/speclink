@@ -4,3 +4,4 @@ created_by: MomoChen <momochenisme@gmail.com>
 created_with: claude
 from_discussion: sdd-workflow-friction
 depends_on: quality-uninterrupted-loop, propose-write-all-cuts
+board_rank: e
