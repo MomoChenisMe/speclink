@@ -84,8 +84,7 @@ fn ask(kind: AgentKind, shell: &Shell, timeout: Duration) -> Option<Vec<Model>> 
         AgentKind::Pi => (&["--list-models"], pi),
         AgentKind::Antigravity => (&["models"], antigravity),
     };
-    let command = shell.agent(kind, args.iter().map(|arg| arg.to_string()).collect());
-    let mut models = read(&output(&command, timeout)?);
+    let mut models = read(&output(&shell.ask(kind, args), timeout)?);
     models.retain(|model| is_name(&model.id));
     for efforts in models.iter_mut().filter_map(|model| model.efforts.as_mut()) {
         efforts.retain(|effort| self::efforts(kind).contains(&&**effort));
@@ -175,14 +174,9 @@ impl Herd {
         ModelList { models: ask(kind, &self.shell(&agents), PATIENCE) }
     }
 
-    /// `null` 是照 agent 的預設。
-    pub fn set_agent_model(
-        &self,
-        kind: AgentKind,
-        model: Option<&str>,
-        effort: Option<&str>,
-    ) -> Result<AgentList, String> {
-        self.choose(|choices, _| choices.choose_model(kind, model, effort))
+    /// 之後開的都用它；沒有的那一項照 agent 的預設。
+    pub fn set_agent_model(&self, kind: AgentKind, choice: ModelChoice) -> Result<AgentList, String> {
+        self.choose(|choices, _| choices.choose_model(kind, choice))
     }
 }
 

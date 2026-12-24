@@ -173,6 +173,89 @@ describe("模型的清單", () => {
   });
 });
 
+describe("讀取期間就選了或停在某一項，清單才回來", () => {
+  const chosen = { model: "gpt-6-luna", effort: "high" };
+  const reading = async () => {
+    let answer = (_: unknown) => {};
+    const app = openApp(state(), {
+      ...remembering(agentList({ codex: chosen })),
+      list_models: () => new Promise((resolve) => (answer = resolve)),
+    });
+    const menu = await openPicker("Codex");
+    return { app, menu, answer: () => act(async () => answer({ models: CODEX })) };
+  };
+  const item = (menu: Menu, name: "模型" | "思考程度", text: string) =>
+    group(menu, name).getByRole("menuitemradio", { name: text });
+
+  it("選的思考程度模型不支援：仍是目前的選擇，並標示出來；換成別的之後就不列了", async () => {
+    const { app, menu, answer } = await reading();
+    await pick(menu, "思考程度", "ultra");
+    await answer();
+    expect(names(menu, "思考程度")).toEqual(["照 agent 的預設", "低", "高", "ultra這個模型不支援"]);
+    expect(checked(menu, "思考程度")).toBe("ultra這個模型不支援");
+    expect(app.calls("set_agent_model")).toEqual([{ agent: "codex", model: "gpt-6-luna", effort: "ultra" }]);
+    await app.expectAccessible({ menuOpen: true });
+    await pick(menu, "思考程度", "低");
+    expect(names(menu, "思考程度")).toEqual(["照 agent 的預設", "低", "高"]);
+  });
+
+  it.each([
+    ["停在目前的模型：留在原處", "模型", "gpt-6-luna", "GPT-6-Luna"],
+    ["停在支援的思考程度：留在原處", "思考程度", "低", "低"],
+    ["停在不支援的思考程度：那一項不見了，回到目前的", "思考程度", "ultra", "高"],
+  ] as const)("鍵盤%s", async (_, name, before, after) => {
+    const { menu, answer } = await reading();
+    act(() => item(menu, name, before).focus());
+    await answer();
+    expect(document.activeElement).toBe(item(menu, name, after));
+  });
+});
+
+describe("開新的 agent", () => {
+  it.each([
+    ["存好", false],
+    ["存不起來", true],
+  ])("選了模型馬上按「＋」：等到%s才開，畫面寫的和開起來的才相同", async (_, fails) => {
+    const backend = remembering();
+    let settle = () => {};
+    const app = openApp(state(), {
+      ...backend,
+      set_agent_model: (args) =>
+        new Promise((resolve, reject) => {
+          settle = () => (fails ? reject("error.settingsUnreadable") : resolve(backend.set_agent_model(args)));
+        }),
+      start_agent: () => "t18k",
+    });
+    await pick(await openPicker("Claude Code"), "模型", "opus");
+    await userEvent.keyboard("{Escape}{Escape}");
+    const plus = await screen.findByRole<HTMLButtonElement>("button", { name: "在 acme-web 開新的 agent" });
+    await userEvent.click(plus);
+    expect(plus.disabled).toBe(true);
+    expect(app.calls("start_agent")).toEqual([]);
+    await act(async () => settle());
+    expect(app.calls("start_agent")).toHaveLength(1);
+  });
+
+  const HINT = /可能是選的模型或思考程度不能用，可以改回「照 agent 的預設」再試/;
+  it.each<[string, Parameters<typeof agentList>[0], string, boolean]>([
+    ["選過模型", { pi: { model: "no-such-model" } }, "Pi", true],
+    ["選過思考程度，按「＋」開預設的", { claude: { effort: "high" } }, "＋", true],
+    ["選的是別種 agent 的", { claude: { model: "opus" } }, "Pi", false],
+    ["一般終端機", { claude: { model: "opus" } }, "終端機", false],
+  ])("一開就以錯誤結束，%s：說明有沒有提到選擇；選擇不變", async (_, changes, what, hinted) => {
+    const app = openApp(state(), {
+      list_agents: () => agentList(changes),
+      start_agent: () => "t18k",
+      failed_to_start: () => true,
+    });
+    if (what === "＋") await userEvent.click(await screen.findByRole("button", { name: "在 acme-web 開新的 agent" }));
+    else await userEvent.click((await openMenu("acme-web")).getByRole("menuitem", { name: what }));
+    expect(await screen.findByText("沒有開起來")).toBeTruthy();
+    expect(screen.queryByText(HINT) !== null).toBe(hinted);
+    expect(app.calls("set_agent_model")).toEqual([]);
+  });
+});
+
 describe("存不起來", () => {
   it("恢復成原本的選擇，說明原因", async () => {
     openApp(state(), {
@@ -246,6 +329,48 @@ describe("自己填模型名稱", () => {
     await userEvent.click(screen.getByRole("button", { name: "使用" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(app.calls("set_agent_model").pop()).toEqual({ agent: "claude", model: "opus", effort: null });
+  });
+
+  /** 送出 `opus`，還沒存好的那一刻。 */
+  const submitted = async () => {
+    let settle = (_?: string) => {};
+    const backend = remembering();
+    const app = openApp(state(), {
+      ...backend,
+      set_agent_model: (args) =>
+        new Promise((resolve, reject) => {
+          settle = (reason) => (reason ? reject(reason) : resolve(backend.set_agent_model(args)));
+        }),
+    });
+    await userEvent.click((await openPicker("Claude Code")).getByRole("menuitem", { name: "自己填…" }));
+    await userEvent.type(await field(), "opus{Enter}");
+    return { app, settle: (reason?: string) => act(async () => settle(reason)) };
+  };
+
+  it("還沒存好時不能改字，也不能再送一次", async () => {
+    const { app, settle } = await submitted();
+    await userEvent.type(await field(), "[[1m]{Enter}");
+    expect((await field()).value).toBe("opus");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "使用" }).disabled).toBe(true);
+    await app.expectAccessible();
+    await settle("error.modelName");
+    expect(document.activeElement).toBe(await field());
+    await userEvent.type(await field(), "[[1m]{Enter}");
+    await settle();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(app.calls("set_agent_model").map(({ model }) => model)).toEqual(["opus", "opus[1m]"]);
+  });
+
+  it.each([
+    ["存不起來：仍然說明原因", "error.settingsUnreadable"],
+    ["存好了：不關掉後來打開的對話框", undefined],
+  ])("還沒存好就關掉對話框，之後%s", async (_, reason) => {
+    const { settle } = await submitted();
+    await userEvent.click(screen.getByRole("button", { name: "取消" }));
+    await userEvent.click((await openPicker("Codex")).getByRole("menuitem", { name: "自己填…" }));
+    await settle(reason);
+    expect(screen.getByRole("alertdialog", { name: "Codex 的模型" })).toBeTruthy();
+    expect(screen.queryByText("設定檔讀不出來，這次沒有更動它") !== null).toBe(reason !== undefined);
   });
 
   it("一開始填著目前的模型；清空就是照 agent 的預設，取消不改任何東西", async () => {

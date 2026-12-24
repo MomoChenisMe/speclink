@@ -7,8 +7,15 @@ const SESSION: &str = "0e3f1f0a-1111-4222-8333-944455566677";
 /// 引號、換行與 shell 會解讀的字，都要原樣交給 agent。
 const PROMPT: &str = "/speclink-discuss 修掉 \"it's\" $HOME `ls`\n第二行 \\ *";
 
-fn strings(values: &[&str]) -> Vec<String> {
+/// 看起來像選模型的參數，但只是第一個指令裡的字。
+const TRICKY: &str = "/speclink-discuss --model haiku";
+
+pub(crate) fn strings(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| value.to_string()).collect()
+}
+
+pub(crate) fn choice(model: Option<&str>, effort: Option<&str>) -> ModelChoice {
+    ModelChoice { model: model.map(str::to_string), effort: effort.map(str::to_string) }
 }
 
 fn shell<'a>(program: &'a str, path: &'a [PathBuf]) -> Shell<'a> {
@@ -95,7 +102,6 @@ fn a_terminal_is_the_login_shell_and_an_own_agent_is_one_line_in_it() {
 #[cfg(unix)]
 #[test]
 fn a_real_shell_hands_over_every_argument_and_what_the_user_set() {
-    use std::os::unix::process::CommandExt;
     use std::process::Stdio;
     let home = tempfile::tempdir().unwrap();
     let print = home.path().join("pi");
@@ -125,13 +131,108 @@ fn a_real_shell_hands_over_every_argument_and_what_the_user_set() {
             command.env_remove(one); // 執行測試的人自己設的，不能影響結果
         }
         // 互動式的 shell 會搶走執行測試的終端機，放進自己的工作階段。
-        // SAFETY: 在子程序執行 shell 之前呼叫，`setsid` 可以安全地在這時使用，也不碰這裡的記憶體。
-        unsafe { command.pre_exec(|| if libc::setsid() == -1 { Err(std::io::Error::last_os_error()) } else { Ok(()) }) };
-        let printed = String::from_utf8(command.output().unwrap().stdout).unwrap();
+        let printed = String::from_utf8(crate::programs::apart(&mut command).output().unwrap().stdout).unwrap();
         assert!(printed.ends_with(&format!("[from-home][--session-id][{SESSION}][{PROMPT}]")), "{program}: {printed}");
         tried += 1;
     }
     assert!(tried > 0);
+}
+
+/// 設計 D1 的表：固定的參數、模型、思考程度「高」，最後才是第一個指令。
+#[test]
+fn a_new_agent_gets_only_what_was_chosen() {
+    let codex_effort = "model_reasoning_effort=\"high\"";
+    let cases = [
+        (Claude, vec!["--session-id", SESSION], ["--model", "opus"], ["--effort", "high"], vec![TRICKY]),
+        (Codex, vec!["--no-daemon"], ["-m", "gpt-6-luna"], ["-c", codex_effort], vec![TRICKY]),
+        (Pi, vec!["--session-id", SESSION], ["--model", "anthropic/opus"], ["--thinking", "high"], vec![TRICKY]),
+        (Antigravity, vec![], ["--model", "gemini-helium"], ["--effort", "high"], vec!["--prompt-interactive", TRICKY]),
+    ];
+    for (kind, before, model, effort, prompt) in cases {
+        for (has_model, has_effort) in [(false, false), (true, false), (false, true), (true, true)] {
+            let chosen = choice(has_model.then_some(model[1]), has_effort.then_some("high"));
+            let mut expected = before.clone();
+            expected.extend(model.iter().filter(|_| has_model));
+            expected.extend(effort.iter().filter(|_| has_effort));
+            assert_eq!(start_args(kind, SESSION, &chosen, None), expected, "{kind:?} {chosen:?}");
+            expected.extend(&prompt);
+            assert_eq!(start_args(kind, SESSION, &chosen, Some(TRICKY)), expected, "{kind:?} {chosen:?}");
+        }
+    }
+}
+
+#[test]
+fn only_the_efforts_an_agent_accepts_are_used() {
+    let usual = ["low", "medium", "high", "xhigh", "max"];
+    assert_eq!(efforts(Claude), usual);
+    assert_eq!(efforts(Codex), ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]);
+    assert_eq!(efforts(Pi), ["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
+    assert_eq!(efforts(Antigravity), ["none", "low", "medium", "high", "xhigh", "max"]);
+    for kind in AgentKind::ALL {
+        let plain = start_args(kind, SESSION, &ModelChoice::default(), None);
+        for unknown in ["", "turbo", "HIGH", "high\"", "--help"] {
+            assert_eq!(start_args(kind, SESSION, &choice(None, Some(unknown)), None), plain, "{kind:?} {unknown}");
+        }
+    }
+}
+
+/// 接回之前的對話時，後面多帶的參數。
+fn carried(kind: AgentKind, ran: &[&str]) -> Vec<String> {
+    let plain = resume_args(kind, None, &[], Some(true)).unwrap();
+    let args = resume_args(kind, None, &strings(ran), Some(true)).unwrap();
+    assert_eq!(args[..plain.len()], plain);
+    args[plain.len()..].to_vec()
+}
+
+#[test]
+fn an_agent_goes_back_with_the_model_it_was_started_with() {
+    let codex_effort = "model_reasoning_effort=\"high\"";
+    let cases: [(AgentKind, &[&str], &[&str]); 12] = [
+        (Claude, &["claude", "--model", "opus", "--effort", "high", TRICKY], &["--model", "opus", "--effort", "high"]),
+        (
+            Codex,
+            &["codex", "--no-daemon", "-m", "gpt-6-luna", "-c", codex_effort],
+            &["-m", "gpt-6-luna", "-c", codex_effort],
+        ),
+        (Pi, &["pi", "--model", "anthropic/opus"], &["--model", "anthropic/opus"]),
+        (Pi, &["pi", "--thinking", "off"], &["--thinking", "off"]),
+        // 使用者自己加的指令可以有別的寫法。
+        (Claude, &["claude", "--model=opus", "--effort=max"], &["--model", "opus", "--effort", "max"]),
+        (Codex, &["codex", "--model", "o9", "-c", "model_reasoning_effort=high"], &["-m", "o9", "-c", codex_effort]),
+        (Codex, &["codex", "-c", "model=\"o9\"", "-c", codex_effort], &["-c", codex_effort]),
+        (
+            Codex,
+            &["codex", "--config", "model_reasoning_effort=low", "--config=model_reasoning_effort=high"],
+            &["-c", codex_effort],
+        ),
+        // 寫了好幾次的，例如 shell 的 alias 也帶了一份：最後一個才算。
+        (
+            Claude,
+            &["claude", "--model", "opus", "--effort", "low", "--model", "sonnet", "--effort=max"],
+            &["--model", "sonnet", "--effort", "max"],
+        ),
+        (Claude, &["claude", "--config", "high"], &[]),
+        (Claude, &["claude"], &[]),
+        (Claude, &["claude", "--model"], &[]),
+    ];
+    for (kind, ran, expected) in cases {
+        assert_eq!(carried(kind, ran), expected, "{ran:?}");
+    }
+    // 還沒說過話的，用同一個編號重新開，也是原本的模型。
+    let ran = ["claude", "--session-id", SESSION, "--model", "opus"];
+    let again = resume_args(Claude, Some(SESSION), &strings(&ran), Some(false));
+    assert_eq!(again, Some(strings(&ran[1..])));
+}
+
+/// 終端機裡的程式改得到自己的指令，不能讓它替下一次執行加上別的參數。
+#[test]
+fn a_forged_command_adds_nothing() {
+    for forged in ["--dangerously-skip-permissions", "", "opus --help", "a\nb"] {
+        assert_eq!(carried(Claude, &["claude", "--model", forged, "--effort", forged]), [""; 0], "{forged:?}");
+        // 設定檔也可能被手改過。
+        let chosen = choice(Some(forged), Some(forged));
+        assert_eq!(start_args(Claude, SESSION, &chosen, None), ["--session-id", SESSION], "{forged:?}");
+    }
 }
 
 /// 引擎為這些工具產生的技能，前綴要和這裡的相同。

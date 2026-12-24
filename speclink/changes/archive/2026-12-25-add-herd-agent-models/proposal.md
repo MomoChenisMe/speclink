@@ -10,6 +10,7 @@
 - 之後開新的 agent 都帶上選過的，包含從看板開工；沒選過時不帶任何參數，照 agent 自己的預設
 - 模型的清單向各家的 agent 取得；清單以外的名稱可以自己填
 - 重新打開剛關掉的 agent 時，沿用它當初的模型與思考程度
+- 選過模型或思考程度的 agent 沒有開起來時，說明會提到可能是這個選擇
 
 相容性影響：不改任何 `speclink` 指令、`--json` 輸出、`speclink/config.yaml` 欄位或技能；和專案設定的「子代理模型」無關。Speclink Herd 自己的設定檔多一個欄位 `models`，預設是空的，舊的設定檔照常可讀。不改 Claude Code、Codex、Pi 與 Antigravity 自己的設定檔。沒有新增引擎命令、動詞、文件種類或技能步驟；和專案的形態無關，本機與團隊伺服器上的專案都適用。
 
@@ -30,8 +31,10 @@
   - New:
     - apps/herd/core/src/models.rs
     - apps/herd/core/src/models/tests.rs
+    - apps/herd/core/src/programs/fake.rs
     - apps/herd/src/models.ts
     - apps/herd/src/components/ModelPicker.tsx
+    - apps/herd/src/components/ExactInput.tsx
     - apps/herd/src/__tests__/models.test.tsx
   - Modified:
     - apps/herd/core/src/lib.rs
@@ -43,6 +46,8 @@
     - apps/herd/core/src/settings.rs
     - apps/herd/src-tauri/src/lib.rs
     - apps/herd/src/agents.ts
+    - apps/herd/src/launcher.ts
+    - apps/herd/src/App.tsx
     - apps/herd/src/components/ProjectMenu.tsx
     - apps/herd/src/views/settings/AgentPage.tsx
     - apps/herd/src/i18n/messages.ts

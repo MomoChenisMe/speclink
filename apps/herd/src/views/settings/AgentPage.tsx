@@ -1,7 +1,6 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Button,
-  Input,
   SettingsCard,
   SettingsChoice,
   SettingsPageHeader,
@@ -11,6 +10,7 @@ import {
 } from "@speclink/ui";
 
 import { agents, offered } from "../../agents";
+import { ExactInput } from "../../components/ExactInput";
 import { ModelButton } from "../../components/ModelPicker";
 import type { SettingsPageProps } from "../../settingsCatalog";
 
@@ -111,7 +111,6 @@ const BLANK = { name: "", command: "" };
 /** 加入自己的 agent：一個名稱與一行指令。 */
 function AddAgent({ busy, onAdd }: { busy: boolean; onAdd: (name: string, command: string) => Promise<boolean> }) {
   const { t } = useI18n();
-  const id = useId();
   const form = useRef<HTMLFormElement>(null);
   const [values, setValues] = useState(BLANK);
   /** 按「加入」時還沒填的那一格。 */
@@ -131,27 +130,17 @@ function AddAgent({ busy, onAdd }: { busy: boolean; onAdd: (name: string, comman
       <div className="flex items-start gap-2">
         {FIELDS.map((field) => (
           <div key={field} className={field === "name" ? "w-36 shrink-0" : "min-w-0 flex-1"}>
-            <Input
+            <ExactInput
               name={field}
               aria-label={t(`agents.${field}`)}
               placeholder={t(`agents.${field}`)}
               value={values[field]}
-              autoComplete="off"
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
-              aria-invalid={missing === field || undefined}
-              aria-describedby={missing === field ? id : undefined}
-              onChange={({ target }) => {
-                setValues({ ...values, [field]: target.value });
+              problem={missing === field ? t(`error.${field}Required`) : null}
+              onChange={(value) => {
+                setValues({ ...values, [field]: value });
                 setMissing((now) => (now === field ? null : now));
               }}
             />
-            {missing === field && (
-              <p id={id} role="alert" className="mt-1 text-xs text-destructive">
-                {t(`error.${field}Required`)}
-              </p>
-            )}
           </div>
         ))}
         <Button type="submit" variant="outline" size="toolbar" disabled={busy}>

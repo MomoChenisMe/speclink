@@ -27,6 +27,9 @@ pub struct Terminal {
     /// 開啟時執行的指令。
     #[serde(default)]
     pub argv: Vec<String>,
+    /// 開啟時執行的程式。以 `exec` 換成別的程式之後還是同一個。
+    #[serde(default)]
+    pub pid: Option<u32>,
     #[serde(default)]
     pub foreground: Option<Foreground>,
     #[serde(default)]
@@ -53,6 +56,15 @@ impl Terminal {
             _ => &self.cwd,
         }
     }
+
+    /// 前景程式執行時的指令。Pi 會蓋掉自己的參數，只剩空字串，那時看開終端機時的指令；但前景程式要就是那時
+    /// 開的那一個，否則是別的程式的指令：使用者可能結束了前一個 agent，又在同一個終端機裡執行別的。
+    pub fn command(&self) -> &[String] {
+        let Some(program) = &self.foreground else { return &[] };
+        let hidden = program.argv.iter().skip(1).all(String::is_empty);
+        let first = self.pid.is_some() && self.pid == program.pid;
+        if hidden && first { &self.argv } else { &program.argv }
+    }
 }
 
 /// 終端機目前執行的程式。
@@ -64,6 +76,8 @@ pub struct Foreground {
     pub argv: Vec<String>,
     #[serde(default)]
     pub cwd: String,
+    #[serde(default)]
+    pub pid: Option<u32>,
 }
 
 /// 程式自己回報的狀態。

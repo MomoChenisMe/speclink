@@ -54,3 +54,6 @@ pub fn give_up(child: &mut Child) {
     #[cfg(not(unix))]
     let _ = child.kill();
 }
+
+#[cfg(all(test, unix))]
+pub(crate) mod fake;

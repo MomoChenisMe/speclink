@@ -50,6 +50,17 @@
         "apps/herd/src/components/ModelPicker.tsx",
         "apps/herd/src/models.ts"
       ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "4.1 核心：先在 apps/herd/core/src/launch/tests.rs、apps/herd/core/src/models/tests.rs、apps/herd/core/src/reopen/tests.rs 寫失敗測試，再照設計 D2、D3、D4 修正 apps/herd/core/src/launch.rs、apps/herd/core/src/hc.rs、apps/herd/core/src/reopen.rs 與 apps/herd/core/src/settings.rs：shell 設定檔印了沒有換行的字時清單仍然完整；重新打開時，開終端機時的指令只在兩個 `pid` 相同時才看，寫了好幾次的參數以最後一個為準，Codex 認得 `--config`；設定檔有一筆模型讀不懂時其他設定不受影響；agent 開不起來時選擇不變（需求「開新的 agent 時帶上選擇」）。`set_agent_model` 改收一份 `ModelChoice`（apps/herd/src-tauri/src/lib.rs 組成，對外的欄位不變）；測 `start_args` 與 `resume_args` 的測試從 apps/herd/core/src/models/tests.rs 移到 apps/herd/core/src/launch/tests.rs，測試用的假執行檔集中在 apps/herd/core/src/programs/fake.rs。驗證：`cargo test -p speclink-herd-core` 與 `cargo test -p speclink-herd` 通過",
+      "files": [
+        "apps/herd/core/src/agents/tests.rs",
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/launcher.ts",
+        "apps/herd/core/src/programs/fake.rs",
+        "apps/herd/src/components/ExactInput.tsx"
+      ]
     }
   ],
   "entries": [
@@ -117,6 +128,21 @@
         "apps/herd/src/models.ts"
       ],
       "recordedAt": "2026-12-24T18:42:10Z"
+    },
+    {
+      "taskId": "tsk_01MAMQBGE80HDVGYG5EQPCJASQ",
+      "taskDesc": "4.1 核心：先在 apps/herd/core/src/launch/tests.rs、apps/herd/core/src/models/tests.rs、apps/herd/core/src/reopen/tests.rs 寫失敗測試，再照設計 D2、D3、D4 修正 apps/herd/core/src/launch.rs、apps/herd/core/src/hc.rs、apps/herd/core/src/reopen.rs 與 apps/herd/core/src/settings.rs：shell 設定檔印了沒有換行的字時清單仍然完整；重新打開時，開終端機時的指令只在兩個 `pid` 相同時才看，寫了好幾次的參數以最後一個為準，Codex 認得 `--config`；設定檔有一筆模型讀不懂時其他設定不受影響；agent 開不起來時選擇不變（需求「開新的 agent 時帶上選擇」）。`set_agent_model` 改收一份 `ModelChoice`（apps/herd/src-tauri/src/lib.rs 組成，對外的欄位不變）；測 `start_args` 與 `resume_args` 的測試從 apps/herd/core/src/models/tests.rs 移到 apps/herd/core/src/launch/tests.rs，測試用的假執行檔集中在 apps/herd/core/src/programs/fake.rs。驗證：`cargo test -p speclink-herd-core` 與 `cargo test -p speclink-herd` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "0345f9ddf2824f85d3497ffcdddc6e04c6d10aa0",
+      "touchedFiles": [
+        "apps/herd/core/src/agents/tests.rs",
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/launcher.ts",
+        "apps/herd/core/src/programs/fake.rs",
+        "apps/herd/src/components/ExactInput.tsx"
+      ],
+      "recordedAt": "2026-12-24T19:20:43Z"
     }
   ]
 }

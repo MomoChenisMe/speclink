@@ -156,7 +156,7 @@ impl Shell<'_> {
     }
 
     /// 參數各自分開交給 shell，不組成一行字，裡面的引號與換行才不會被解讀。
-    pub(crate) fn agent(&self, kind: AgentKind, args: Vec<String>) -> Command {
+    fn agent(&self, kind: AgentKind, args: Vec<String>) -> Command {
         let program = kind.program();
         if let Some(exec) = self.exec() {
             let mut command = self.with(&[&["-lic"], exec, &[program]].concat());
@@ -166,6 +166,15 @@ impl Shell<'_> {
         let found = find_program(self.path, program);
         let program = found.map_or(program.to_string(), |found| found.to_string_lossy().into_owned());
         self.without([program].into_iter().chain(args).collect())
+    }
+
+    /// 執行 agent、讀它印的內容。shell 的設定檔可能印了沒有換行的字，先換行，第一行才不會接在它後面。
+    pub(crate) fn ask(&self, kind: AgentKind, args: &[&str]) -> Command {
+        const NEW_LINE_FIRST: [&str; 3] = ["/bin/sh", "-c", "echo; exec \"$0\" \"$@\""];
+        match self.exec() {
+            Some(exec) => self.with(&[&["-lic"], exec, &NEW_LINE_FIRST, &[kind.program()], args].concat()),
+            None => self.agent(kind, args.iter().map(|arg| arg.to_string()).collect()), // 沒有執行設定檔
+        }
     }
 
     /// 使用者自己寫的一行指令。
@@ -205,7 +214,7 @@ fn model_args(kind: AgentKind, choice: &ModelChoice) -> Vec<String> {
     model.into_iter().chain(level).flatten().collect()
 }
 
-/// 從執行過的指令找回模型與思考程度。
+/// 從執行過的指令找回模型與思考程度。寫了好幾次的，以最後一個為準。
 fn model_in(kind: AgentKind, argv: &[String]) -> ModelChoice {
     let known = differences(kind);
     // `--model=opus` 和 `--model opus` 相同。
@@ -216,18 +225,20 @@ fn model_in(kind: AgentKind, argv: &[String]) -> ModelChoice {
             None => vec![part.as_str()],
         })
         .collect();
-    let level = |value: &str| match known.effort.setting {
-        // 引號可能已經被 shell 拿掉。
-        Some(setting) => Some(value.strip_prefix(setting)?.strip_prefix('=')?.trim_matches('"').to_string()),
-        None => Some(value.to_string()),
+    let level = |pair: &[&str]| match known.effort.setting {
+        // `-c` 的全寫是 `--config`；引號可能已經被 shell 拿掉。
+        Some(setting) if [known.effort.option, "--config"].contains(&pair[0]) => {
+            Some(pair[1].strip_prefix(setting)?.strip_prefix('=')?.trim_matches('"').to_string())
+        }
+        None if pair[0] == known.effort.option => Some(pair[1].to_string()),
+        _ => None,
     };
-    let mut models = parts.windows(2).filter(|pair| [known.model, "--model"].contains(&pair[0]));
-    let mut levels = parts.windows(2).filter(|pair| pair[0] == known.effort.option);
-    ModelChoice { model: models.next().map(|pair| pair[1].to_string()), effort: levels.find_map(|pair| level(pair[1])) }
+    let model = |pair: &[&str]| [known.model, "--model"].contains(&pair[0]).then(|| pair[1].to_string());
+    ModelChoice { model: parts.windows(2).filter_map(model).last(), effort: parts.windows(2).filter_map(level).last() }
 }
 
 /// 開新的一段對話。
-pub(crate) fn start_args(kind: AgentKind, session: &str, choice: &ModelChoice, prompt: Option<&str>) -> Vec<String> {
+fn start_args(kind: AgentKind, session: &str, choice: &ModelChoice, prompt: Option<&str>) -> Vec<String> {
     let known = differences(kind);
     let named = known.session.map(|option| [option, session]);
     let first = prompt.into_iter().flat_map(|prompt| known.prompt.into_iter().chain([prompt]));

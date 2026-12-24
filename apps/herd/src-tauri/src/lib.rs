@@ -9,7 +9,7 @@ use speclink_herd_core::guide::files::{Applied, Guide, Status};
 use speclink_herd_core::guide::{Line, EDITION};
 use speclink_herd_core::launch::{AgentList, Start, StartError};
 use speclink_herd_core::link::{Interrupted, SendError};
-use speclink_herd_core::models::ModelList;
+use speclink_herd_core::models::{ModelChoice, ModelList};
 use speclink_herd_core::projects::{Added, Removed};
 use speclink_herd_core::settings::{SettingsFile, View};
 use speclink_herd_core::stream::{Display, Event, Request, Size};
@@ -105,7 +105,7 @@ async fn set_agent_model(
     effort: Option<String>,
 ) -> Result<AgentList, String> {
     let herd = herd.inner().clone();
-    background(move || herd.set_agent_model(agent, model.as_deref(), effort.as_deref())).await
+    background(move || herd.set_agent_model(agent, ModelChoice { model, effort })).await
 }
 
 #[tauri::command]

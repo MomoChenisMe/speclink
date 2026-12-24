@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -16,7 +16,6 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Input,
   useI18n,
 } from "@speclink/ui";
 import { ChevronDown } from "lucide-react";
@@ -24,9 +23,12 @@ import { ChevronDown } from "lucide-react";
 import type { AgentsHandle, KnownAgent } from "../agents";
 import { choiceParts, effortsOf, effortText, modelLabel, withModel, type ModelChoice } from "../models";
 import { useShowError } from "../showError";
+import { ExactInput } from "./ExactInput";
 
-/** 裝 `ModelPicker` 的選單的大小：視窗矮的時候可以捲動。 */
-export const MODEL_MENU = "max-w-96 max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto";
+/** 項目多的選單：視窗矮的時候可以捲動。 */
+export const TALL_MENU = "max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto";
+/** 裝 `ModelPicker` 的選單的大小。 */
+export const MODEL_MENU = `max-w-96 ${TALL_MENU}`;
 
 interface ModelPickerProps {
   agent: KnownAgent;
@@ -47,6 +49,12 @@ export function ChoiceLabel({ choice }: { choice: ModelChoice }) {
   );
 }
 
+interface Option {
+  value: string;
+  name: string;
+  note?: string;
+}
+
 /** 選單的內容：一種 agent 的模型與思考程度。選了之後選單不關，可以接著選另一項。 */
 export function ModelPicker({ agent, actions, onType }: ModelPickerProps) {
   const { t } = useI18n();
@@ -57,10 +65,32 @@ export function ModelPicker({ agent, actions, onType }: ModelPickerProps) {
   useEffect(() => readModels(id), [readModels, id]);
 
   const models = actions.models[id];
-  const listed = models?.some((one) => one.id === model);
-  const efforts = effortsOf(agent, models, model);
+  const reading = models === undefined;
+  const levels = useRef<HTMLDivElement>(null);
+  const wasReading = useRef(reading);
+  // 清單回來後，焦點停著的思考程度可能不見了，焦點會掉到頁面上。
+  useLayoutEffect(() => {
+    const answered = wasReading.current && !reading;
+    wasReading.current = reading;
+    if (!answered || document.activeElement !== document.body) return;
+    levels.current?.querySelector<HTMLElement>("[aria-checked=true]")?.focus();
+  }, [reading]);
+
+  // 清單回來前後，同一個選項要是同一個元件，焦點才留得住：每一組都只有一份清單。
+  const usual: Option = { value: "", name: t("models.default") };
+  const names: Option[] = (models ?? []).map(({ id, name }) => ({ value: id, name }));
+  if (model && !names.some(({ value }) => value === model))
+    names.unshift({ value: model, name: model, note: models ? t("models.unlisted") : undefined });
+  const supported = effortsOf(agent, models, model);
+  const efforts: Option[] = agent.efforts
+    .filter((level) => supported.includes(level) || level === effort)
+    .map((level) => ({
+      value: level,
+      name: effortText(level, t),
+      note: supported.includes(level) ? undefined : t("models.unsupported"),
+    }));
   const pick = (choice: ModelChoice) => void setModel(id, choice).catch(showError);
-  const item = (value: string, name: string, note?: string) => (
+  const item = ({ value, name, note }: Option) => (
     <DropdownMenuRadioItem key={value} value={value} onSelect={(event) => event.preventDefault()}>
       <span title={name} className="truncate">
         {name}
@@ -79,12 +109,10 @@ export function ModelPicker({ agent, actions, onType }: ModelPickerProps) {
         value={model ?? ""}
         onValueChange={(name) => pick(withModel(agent, models, name || null))}
       >
-        {item("", t("models.default"))}
-        {model && !listed && item(model, model, models ? t("models.unlisted") : undefined)}
-        {models?.map((one) => item(one.id, one.name))}
+        {[usual, ...names].map(item)}
       </DropdownMenuRadioGroup>
       {!models && (
-        <DropdownMenuLabel id={status}>{t(models === null ? "models.none" : "column.reading")}</DropdownMenuLabel>
+        <DropdownMenuLabel id={status}>{t(reading ? "column.reading" : "models.none")}</DropdownMenuLabel>
       )}
       <DropdownMenuItem onSelect={onType}>
         <span className="pl-6.5">{t("models.type")}</span>
@@ -92,13 +120,12 @@ export function ModelPicker({ agent, actions, onType }: ModelPickerProps) {
       <DropdownMenuSeparator />
       <DropdownMenuLabel aria-hidden="true">{t("models.effort")}</DropdownMenuLabel>
       <DropdownMenuRadioGroup
+        ref={levels}
         aria-label={t("models.effort")}
         value={effort ?? ""}
         onValueChange={(level) => pick({ model, effort: level || null })}
       >
-        {item("", t("models.default"))}
-        {efforts.map((level) => item(level, effortText(level, t)))}
-        {effort && !efforts.includes(effort) && item(effort, effortText(effort, t))}
+        {[usual, ...efforts].map(item)}
       </DropdownMenuRadioGroup>
     </>
   );
@@ -139,18 +166,28 @@ interface ModelNameDialogProps extends Omit<ModelPickerProps, "onType"> {
 /** 自己填模型名稱。每次打開都是目前的那一個。 */
 export function ModelNameDialog({ agent, actions, opener, onClose }: ModelNameDialogProps) {
   const { t } = useI18n();
-  const id = useId();
+  const showError = useShowError();
   const input = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(agent.model ?? "");
   /** 沒有存好的原因。 */
   const [problem, setProblem] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  /** 對話框還開著；存好之前使用者可能就關掉了。 */
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    return () => void (shown.current = false);
+  }, []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    setSaving(true);
     try {
       await actions.setModel(agent.id, withModel(agent, actions.models[agent.id], name.trim() ? name : null));
-      onClose();
+      if (shown.current) onClose();
     } catch (reason) {
+      if (!shown.current) return showError(reason);
+      setSaving(false);
       setProblem(String(reason));
       input.current?.focus();
     }
@@ -171,31 +208,24 @@ export function ModelNameDialog({ agent, actions, opener, onClose }: ModelNameDi
         </AlertDialogHeader>
         <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
           <div>
-            <Input
+            <ExactInput
               ref={input}
               aria-label={t("models.name")}
               className="font-mono"
               value={name}
-              autoComplete="off"
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
-              aria-invalid={problem !== null || undefined}
-              aria-describedby={problem === null ? undefined : id}
-              onChange={({ target }) => {
-                setName(target.value);
+              readOnly={saving}
+              problem={problem && t(problem)}
+              onChange={(value) => {
+                setName(value);
                 setProblem(null);
               }}
             />
-            {problem !== null && (
-              <p id={id} role="alert" className="mt-1 text-xs text-destructive">
-                {t(problem)}
-              </p>
-            )}
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel type="button">{t("common.cancel")}</AlertDialogCancel>
-            <Button type="submit">{t("models.use")}</Button>
+            <Button type="submit" disabled={saving}>
+              {t("models.use")}
+            </Button>
           </AlertDialogFooter>
         </form>
       </AlertDialogContent>

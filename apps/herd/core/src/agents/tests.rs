@@ -1,10 +1,9 @@
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
-use std::process::{Command, Stdio};
 use std::thread;
 use std::time::Instant;
 
 use super::*;
+use crate::programs::fake::{running, script};
 
 /// 等多久算逾時。正常的情況都遠小於它。
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -23,9 +22,7 @@ impl Computer {
 
     fn program(&self, path: &str, content: &str) -> PathBuf {
         let file = self.at(path);
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(&file, content).unwrap();
-        fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+        script(&file, content);
         file
     }
 
@@ -185,12 +182,11 @@ fn giving_up_also_ends_what_the_profile_was_running() {
     let shell = computer.shell(&format!("/bin/sleep 30 &\necho $! > '{}'\n{garbled}\nwait", pid.display()));
     assert!(!computer.search(Some(shell)).run().certain);
     let pid = fs::read_to_string(pid).unwrap();
-    let running = || Command::new("/bin/kill").args(["-0", pid.trim()]).stderr(Stdio::null()).status().unwrap().success();
     let began = Instant::now();
-    while running() && began.elapsed() < TIMEOUT {
+    while running(&pid) && began.elapsed() < TIMEOUT {
         thread::sleep(Duration::from_millis(20));
     }
-    assert!(!running());
+    assert!(!running(&pid));
 }
 
 /// 從終端機打開 app 時，互動式的 shell 會把那個終端機搶過去，被強制結束後不會還。

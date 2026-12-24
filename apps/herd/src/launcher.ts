@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "@speclink/ui";
 import { toast } from "sonner";
 
-import { agents, useAskedAgent, type AgentActions, type Start, type StartError } from "./agents";
+import { agents, useAskedAgent, type AgentActions, type AgentsHandle, type Start, type StartError } from "./agents";
 import type { HerdState } from "./herdState";
+import { isDefaultChoice } from "./models";
 import { useShowError } from "./showError";
 
 /** 在等它出現在清單上的 agent。 */
@@ -17,7 +18,7 @@ interface Awaited {
   follow: boolean;
 }
 
-export function useLauncher({ connection, projects, reading }: HerdState) {
+export function useLauncher({ connection, projects, reading }: HerdState, { list, modelsSaved }: AgentsHandle) {
   const { t } = useI18n();
   const showError = useShowError();
   const [awaited, setAwaited] = useState<Awaited | null>(null);
@@ -37,22 +38,31 @@ export function useLauncher({ connection, projects, reading }: HerdState) {
   }, [address, starting, settled, t]);
 
   // 過一陣子才用到：關掉之後的提示還留在畫面上時，與剛開的 agent 滿 3 秒時，要看那一刻的狀態。
-  const latest = useRef({ starting, settled });
-  latest.current = { starting, settled };
+  const latest = useRef({ starting, settled, list });
+  latest.current = { starting, settled, list };
   /** 在清單上出現過的編號。 */
   const seen = useRef(new Set<string>());
   for (const { rows } of projects) for (const row of rows) seen.current.add(row.address);
 
-  /** 等 3 秒，說明它有沒有開起來。出現在清單上之後才結束的，看它是不是以錯誤結束。 */
-  const watch = async (opened: string) => {
+  /** 要開的這一種選過模型或思考程度；沒有寫哪一種時看預設的。 */
+  const hasChoice = ({ agent }: Start) => {
+    const { agents: known = [], default: usual } = latest.current.list ?? {};
+    const one = known.find(({ id }) => id === (agent ?? usual));
+    return one !== undefined && !isDefaultChoice(one);
+  };
+
+  /** 等 3 秒，說明它有沒有開起來。出現在清單上之後才結束的，看它是不是以錯誤結束。`start` 是開新的 agent 時的。 */
+  const watch = async (opened: string, start?: Start) => {
+    const chosen = start !== undefined && hasChoice(start);
     const failed = await agents.failedToStart(opened).catch(() => false);
     setAwaited((now) => (now?.address === opened ? null : now));
     const missing = latest.current.settled && !seen.current.has(opened);
-    if (failed || missing) toast.error(t("start.gone"), { description: t("start.goneDesc") });
+    if (!failed && !missing) return;
+    toast.error(t("start.gone"), { description: t("start.goneDesc") + (chosen ? t("start.goneModel") : "") });
   };
 
   /** 正在開別的時候不開；回傳有沒有開。 */
-  const open = (project: string, run: () => Promise<string>): boolean => {
+  const open = (project: string, run: () => Promise<string>, start?: Start): boolean => {
     if (latest.current.starting) return false;
     setAwaited({ project, address: null, follow: true });
     const settle = (address: string | null) =>
@@ -62,7 +72,7 @@ export function useLauncher({ connection, projects, reading }: HerdState) {
       });
     const opened = (address: string) => {
       settle(address);
-      void watch(address);
+      void watch(address, start);
     };
     run().then(opened, (error: StartError) => {
       settle(null);
@@ -100,7 +110,8 @@ export function useLauncher({ connection, projects, reading }: HerdState) {
   return {
     /** 正在哪個專案開；開好之前不能再開別的。 */
     starting,
-    start: (project: string, start: Start = {}) => void open(project, () => agents.start(project, start)),
+    start: (project: string, start: Start = {}) =>
+      void open(project, () => modelsSaved().then(() => agents.start(project, start)), start),
     reopen,
     announceClosed,
     /** 出現了，要切換過去的 agent。 */

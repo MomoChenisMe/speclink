@@ -21,6 +21,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "start.notConnected": "沒有連上 hc，沒有開啟",
     "start.gone": "沒有開起來",
     "start.goneDesc": "它可能一開就結束了。可以開一個終端機自己執行看看，原因會印在上面。",
+    "start.goneModel": "也可能是選的模型或思考程度不能用，可以改回「照 agent 的預設」再試。",
 
     "install.title": "還沒安裝可以開的 agent",
     "install.desc": "安裝其中一種之後，再按一次「＋」就會開它。現在也可以先開一般的終端機。",
@@ -102,6 +103,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "models.effort": "思考程度",
     "models.none": "沒有取得清單，可以自己填",
     "models.unlisted": "不在清單裡",
+    "models.unsupported": "這個模型不支援",
     "models.type": "自己填…",
     "models.typeOf": "{name} 的模型",
     "models.typeDesc": "可以填剛推出、還沒列出來的模型。留空就是照 agent 的預設。",

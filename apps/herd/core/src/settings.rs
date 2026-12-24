@@ -37,7 +37,14 @@ pub struct AgentChoices {
     pub hidden: BTreeSet<String>,
     pub custom: Vec<CustomAgent>,
     /// 每種 agent 用哪個模型與思考程度；沒有的就是照它自己的預設。
+    #[serde(deserialize_with = "readable")]
     pub models: BTreeMap<String, ModelChoice>,
+}
+
+/// 讀不懂的那幾筆當成沒選，不讓整份設定跟著回到預設值；保存時它們仍留在檔案裡。
+fn readable<'de, D: Deserializer<'de>>(saved: D) -> Result<BTreeMap<String, ModelChoice>, D::Error> {
+    let all: BTreeMap<String, Value> = serde_json::from_value(Value::deserialize(saved)?).unwrap_or_default();
+    Ok(all.into_iter().filter_map(|(id, choice)| Some((id, serde_json::from_value(choice).ok()?))).collect())
 }
 
 /// 使用者自己加的 agent。
@@ -98,14 +105,8 @@ impl AgentChoices {
     }
 
     /// 之後開的都用這個模型與思考程度；沒有的那一項照 agent 的預設，空白的模型名稱也是。
-    pub(crate) fn choose_model(
-        &mut self,
-        kind: AgentKind,
-        model: Option<&str>,
-        effort: Option<&str>,
-    ) -> Result<(), String> {
-        let model = model.filter(|name| !name.trim().is_empty());
-        let choice = ModelChoice { model: model.map(str::to_string), effort: effort.map(str::to_string) };
+    pub(crate) fn choose_model(&mut self, kind: AgentKind, mut choice: ModelChoice) -> Result<(), String> {
+        choice.model = choice.model.filter(|name| !name.trim().is_empty());
         let usable = choice.usable(kind);
         if usable.model != choice.model {
             return Err("error.modelName".to_string());

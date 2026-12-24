@@ -70,7 +70,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const [inSettings, setInSettings] = useState(false);
   const closeSettings = useCallback(() => setInSettings(false), []);
   const agentList = useAgents();
-  const launcher = useLauncher(state);
+  const launcher = useLauncher(state, agentList);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const closeButton = useRef<HTMLButtonElement>(null);
   /** 這次打開已經問過要不要寫入「Herdr 用法」。設定檔壞掉時不知道使用者以前怎麼選，這次就不問。 */

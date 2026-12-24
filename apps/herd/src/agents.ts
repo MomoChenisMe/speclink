@@ -100,6 +100,8 @@ export interface AgentsHandle extends ModelsHandle {
   change: (action: Promise<AgentList>) => Promise<boolean>;
   /** 換這種 agent 的模型與思考程度，之後開的都用它；沒有存好時 reject 原因，並恢復成原本的。 */
   setModel: (agent: AgentId, choice: ModelChoice) => Promise<void>;
+  /** 等選過的模型都存好；存不起來的，等它恢復成原本的。 */
+  modelsSaved: () => Promise<void>;
 }
 
 /** 選單列得出來的 agent：裝了、沒有隱藏的，加上自己加的。 */
@@ -164,6 +166,7 @@ export function useAgents(): AgentsHandle {
     },
     [changed],
   );
+  const modelsSaved = useCallback(() => saving.current, []);
   const refresh = useCallback(
     (recheck: boolean) => {
       const before = changes.current;
@@ -178,7 +181,7 @@ export function useAgents(): AgentsHandle {
     () => list && { ...list, agents: list.agents.map((agent) => ({ ...agent, ...picked[agent.id] })) },
     [list, picked],
   );
-  return { list: shown, refresh, change, setModel, ...useModels() };
+  return { list: shown, refresh, change, setModel, modelsSaved, ...useModels() };
 }
 
 /** 有人打開了指到某個 agent 的網址。 */

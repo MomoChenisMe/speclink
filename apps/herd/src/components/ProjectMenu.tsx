@@ -26,7 +26,7 @@ import { openFolderLabel } from "../openFolder";
 import { useShowError } from "../showError";
 import { shortcutText, type ShortcutName } from "../shortcuts";
 import { CloseDoneDialog } from "./CloseDoneDialog";
-import { ChoiceLabel, ModelNameDialog, ModelPicker, MODEL_MENU } from "./ModelPicker";
+import { ChoiceLabel, ModelNameDialog, ModelPicker, MODEL_MENU, TALL_MENU } from "./ModelPicker";
 import type { NewAgentButtonProps } from "./NewAgentButton";
 
 /** 「放回來」留多久。 */
@@ -106,7 +106,7 @@ export function ProjectMenu({ project, connected, actions }: NewAgentButtonProps
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
-          className="max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto"
+          className={TALL_MENU}
           onCloseAutoFocus={(event) => {
             if (opened.current) event.preventDefault();
             opened.current = false;

@@ -1,0 +1,149 @@
+schema: spec-driven
+created: 2026-12-25T00:00:21+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: speclink-herd-steps-2-to-4
+depends_on: add-herd-agent-start
+started_at: 2026-12-25T02:16:09+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/add-herd-agent-models
+landed_commit: 0345f9ddf2824f85d3497ffcdddc6e04c6d10aa0
+landed_at: 2026-12-25T02:47:34+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+ready_at: 2026-12-25T03:28:20+08:00
+reviewed_at: 2026-12-25T03:30:55+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_with: claude
+reviewed_tasks_total: 9
+reviewed_rounds: 3
+reviewed_outstanding: 0
+reviewed_scope:
+  - path: apps/herd/core/src/agents.rs
+    hash: 452d8da641ee3c938a591dda9c54ed8a3a99754d2cafa22a97c28892ee044854
+  - path: apps/herd/core/src/agents/tests.rs
+    hash: 2a7701854a8e0932e3a78bdbd0699dceaaf72db3625c0aa1cb4025f0f9898c43
+  - path: apps/herd/core/src/hc.rs
+    hash: 249aff89c8c002384f5e2c40cf8122dbea91c318edc9511b2646eff1f1ffcc0d
+  - path: apps/herd/core/src/launch.rs
+    hash: 8ddf17ddc59da85cb5f276038a48529cedb82d9c844b60ec4dd26aa4fb390378
+  - path: apps/herd/core/src/launch/tests.rs
+    hash: 1f462d3652db57d3dadece89f6a9b4cb5b318329852a9619b27683fb22663512
+  - path: apps/herd/core/src/lib.rs
+    hash: b51d6c1e592ae00f9138bb0109301012625be5cea383513922188124aee0b699
+  - path: apps/herd/core/src/models.rs
+    hash: 0b49f9705e9fc93479c0173a88c44944628ca507f2a2a5969506369c8f731b20
+  - path: apps/herd/core/src/models/tests.rs
+    hash: 7117e8055c4a2f7b524b38931b78e56a838ae1f4742b630dffb9389a3f780008
+  - path: apps/herd/core/src/programs.rs
+    hash: 601f8d717810c76d36b2c35e7d6075bd1a06fb52fbfbcfe4531894c6b75c5ac8
+  - path: apps/herd/core/src/programs/fake.rs
+    hash: 3478ba85bcea26093065123f5a37037a68017ea6271a490413ff818ac73c0f68
+  - path: apps/herd/core/src/reopen.rs
+    hash: 2ac96ab820196b4319f5e533a6511ebff58cacefb63589456aaa30f40e8df121
+  - path: apps/herd/core/src/reopen/tests.rs
+    hash: 99c712aade82057cdd3c77b55d2a2d6bcc82f1871dcc83feab57e3412b6e4400
+  - path: apps/herd/core/src/settings.rs
+    hash: c54c7bfe9224fdaa27f39a1857e8aacbd198dfa4fbbf7501ed74f29f22f978fd
+  - path: apps/herd/core/src/settings/tests.rs
+    hash: 4f82fc40130ecbd0ca017a3d4a508ebd9f7bea82b3035f17f62ba890eaf25e87
+  - path: apps/herd/src-tauri/src/lib.rs
+    hash: a3d6ce0da1c0b0f4d884fe09008e4fb7333ea1838edcc6f4240e8bb7a2eeec0e
+  - path: apps/herd/src/App.tsx
+    hash: 1bdb8955fbce95e3845fac634ce5df9f4d524d5bc4a81a87485ce53c0e649dba
+  - path: apps/herd/src/__tests__/models.test.tsx
+    hash: d39cbf263f65f73ee0e43d9cd5eb328894383c83248591fb88abc3f6193391db
+  - path: apps/herd/src/__tests__/newAgent.test.tsx
+    hash: 7ae452d5f62be4a20053e2bad74205e915e14012f977d25c6753f03a9cea5f63
+  - path: apps/herd/src/__tests__/openApp.tsx
+    hash: a9adfc5e713dabbbe95699df215fd8dd8ddb4c6021e87a57309c6afc4b9ce048
+  - path: apps/herd/src/agents.ts
+    hash: 1889d088e4dc9898a95982349ea36deb2f2c90b798805470aab2b9c938597379
+  - path: apps/herd/src/components/ExactInput.tsx
+    hash: b5ead4e439dc0765050be22c6e443af7648276fdfc7cd0c1bf67f16805670034
+  - path: apps/herd/src/components/ModelPicker.tsx
+    hash: a6da8f6bf0bc865777ec6619781781826430a96fb0c121181bd367190526c026
+  - path: apps/herd/src/components/ProjectMenu.tsx
+    hash: 551f9717e7dcf536ee700bcb0f16ed5e1d4743f2a990da6710efae6d0f4896a6
+  - path: apps/herd/src/i18n/messages.ts
+    hash: 9f63aa2adf47b2c4852feb6e1a66e4d9f4b16ff7a40f892a65b97e0d943190b0
+  - path: apps/herd/src/launcher.ts
+    hash: 91f6d9d899edbc26ecfd3789faf9e91e4dfe66e70981d30473f8bc93c1f91b0c
+  - path: apps/herd/src/models.ts
+    hash: 7bb41d676f7723f56c5793f24336f5e2b136cfcd3d1930a4601705d3803891fb
+  - path: apps/herd/src/views/settings/AgentPage.tsx
+    hash: 078d7dd13f0aecafb5096df2f81a1230abd2887ffc40b168d04883b0db6d3671
+  - path: packages/ui/src/__tests__/menus.test.tsx
+    hash: e2a90cf783b804d8fe18aafcc0122a60c083db85603a6552228b2204244f1c7b
+  - path: packages/ui/src/components/ui/dropdown-menu.tsx
+    hash: 72f580245cf1710b2d2a76ee0a7624b57c4870ae1f74d97aa1f8497ccbcc4f3b
+  - path: packages/ui/src/index.ts
+    hash: 7c4d6d5fd1bef5c061005715cafd887a16ded0a7820cacf27195791b9fa3d82c
+verified_at: 2026-12-25T03:30:55+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_with: claude
+verified_tasks_total: 9
+verified_rounds: 3
+verified_outstanding: 0
+verified_scope:
+  - path: apps/herd/core/src/agents.rs
+    hash: 452d8da641ee3c938a591dda9c54ed8a3a99754d2cafa22a97c28892ee044854
+  - path: apps/herd/core/src/agents/tests.rs
+    hash: 2a7701854a8e0932e3a78bdbd0699dceaaf72db3625c0aa1cb4025f0f9898c43
+  - path: apps/herd/core/src/hc.rs
+    hash: 249aff89c8c002384f5e2c40cf8122dbea91c318edc9511b2646eff1f1ffcc0d
+  - path: apps/herd/core/src/launch.rs
+    hash: 8ddf17ddc59da85cb5f276038a48529cedb82d9c844b60ec4dd26aa4fb390378
+  - path: apps/herd/core/src/launch/tests.rs
+    hash: 1f462d3652db57d3dadece89f6a9b4cb5b318329852a9619b27683fb22663512
+  - path: apps/herd/core/src/lib.rs
+    hash: b51d6c1e592ae00f9138bb0109301012625be5cea383513922188124aee0b699
+  - path: apps/herd/core/src/models.rs
+    hash: 0b49f9705e9fc93479c0173a88c44944628ca507f2a2a5969506369c8f731b20
+  - path: apps/herd/core/src/models/tests.rs
+    hash: 7117e8055c4a2f7b524b38931b78e56a838ae1f4742b630dffb9389a3f780008
+  - path: apps/herd/core/src/programs.rs
+    hash: 601f8d717810c76d36b2c35e7d6075bd1a06fb52fbfbcfe4531894c6b75c5ac8
+  - path: apps/herd/core/src/programs/fake.rs
+    hash: 3478ba85bcea26093065123f5a37037a68017ea6271a490413ff818ac73c0f68
+  - path: apps/herd/core/src/reopen.rs
+    hash: 2ac96ab820196b4319f5e533a6511ebff58cacefb63589456aaa30f40e8df121
+  - path: apps/herd/core/src/reopen/tests.rs
+    hash: 99c712aade82057cdd3c77b55d2a2d6bcc82f1871dcc83feab57e3412b6e4400
+  - path: apps/herd/core/src/settings.rs
+    hash: c54c7bfe9224fdaa27f39a1857e8aacbd198dfa4fbbf7501ed74f29f22f978fd
+  - path: apps/herd/core/src/settings/tests.rs
+    hash: 4f82fc40130ecbd0ca017a3d4a508ebd9f7bea82b3035f17f62ba890eaf25e87
+  - path: apps/herd/src-tauri/src/lib.rs
+    hash: a3d6ce0da1c0b0f4d884fe09008e4fb7333ea1838edcc6f4240e8bb7a2eeec0e
+  - path: apps/herd/src/App.tsx
+    hash: 1bdb8955fbce95e3845fac634ce5df9f4d524d5bc4a81a87485ce53c0e649dba
+  - path: apps/herd/src/__tests__/models.test.tsx
+    hash: d39cbf263f65f73ee0e43d9cd5eb328894383c83248591fb88abc3f6193391db
+  - path: apps/herd/src/__tests__/newAgent.test.tsx
+    hash: 7ae452d5f62be4a20053e2bad74205e915e14012f977d25c6753f03a9cea5f63
+  - path: apps/herd/src/__tests__/openApp.tsx
+    hash: a9adfc5e713dabbbe95699df215fd8dd8ddb4c6021e87a57309c6afc4b9ce048
+  - path: apps/herd/src/agents.ts
+    hash: 1889d088e4dc9898a95982349ea36deb2f2c90b798805470aab2b9c938597379
+  - path: apps/herd/src/components/ExactInput.tsx
+    hash: b5ead4e439dc0765050be22c6e443af7648276fdfc7cd0c1bf67f16805670034
+  - path: apps/herd/src/components/ModelPicker.tsx
+    hash: a6da8f6bf0bc865777ec6619781781826430a96fb0c121181bd367190526c026
+  - path: apps/herd/src/components/ProjectMenu.tsx
+    hash: 551f9717e7dcf536ee700bcb0f16ed5e1d4743f2a990da6710efae6d0f4896a6
+  - path: apps/herd/src/i18n/messages.ts
+    hash: 9f63aa2adf47b2c4852feb6e1a66e4d9f4b16ff7a40f892a65b97e0d943190b0
+  - path: apps/herd/src/launcher.ts
+    hash: 91f6d9d899edbc26ecfd3789faf9e91e4dfe66e70981d30473f8bc93c1f91b0c
+  - path: apps/herd/src/models.ts
+    hash: 7bb41d676f7723f56c5793f24336f5e2b136cfcd3d1930a4601705d3803891fb
+  - path: apps/herd/src/views/settings/AgentPage.tsx
+    hash: 078d7dd13f0aecafb5096df2f81a1230abd2887ffc40b168d04883b0db6d3671
+  - path: packages/ui/src/__tests__/menus.test.tsx
+    hash: e2a90cf783b804d8fe18aafcc0122a60c083db85603a6552228b2204244f1c7b
+  - path: packages/ui/src/components/ui/dropdown-menu.tsx
+    hash: 72f580245cf1710b2d2a76ee0a7624b57c4870ae1f74d97aa1f8497ccbcc4f3b
+  - path: packages/ui/src/index.ts
+    hash: 7c4d6d5fd1bef5c061005715cafd887a16ded0a7820cacf27195791b9fa3d82c
+archived_at: 2026-12-25T03:30:55+08:00
+archived_by: MomoChen <momochenisme@gmail.com>

@@ -3,102 +3,9 @@ use std::path::Path;
 use serde_json::{json, Value};
 
 use super::*;
-use crate::launch::{efforts, resume_args, start_args};
+use crate::launch::tests::{choice, strings};
 use crate::settings::SettingsFile;
 use AgentKind::{Antigravity, Claude, Codex, Pi};
-
-const SESSION: &str = "0e3f1f0a-1111-4222-8333-944455566677";
-const PROMPT: &str = "/speclink-discuss --model haiku";
-
-fn strings(values: &[&str]) -> Vec<String> {
-    values.iter().map(|value| value.to_string()).collect()
-}
-
-fn choice(model: Option<&str>, effort: Option<&str>) -> ModelChoice {
-    ModelChoice { model: model.map(str::to_string), effort: effort.map(str::to_string) }
-}
-
-/// 設計 D1 的表：固定的參數、模型、思考程度「高」，最後才是第一個指令。
-#[test]
-fn a_new_agent_gets_only_what_was_chosen() {
-    let codex_effort = "model_reasoning_effort=\"high\"";
-    let cases = [
-        (Claude, vec!["--session-id", SESSION], ["--model", "opus"], ["--effort", "high"], vec![PROMPT]),
-        (Codex, vec!["--no-daemon"], ["-m", "gpt-6-luna"], ["-c", codex_effort], vec![PROMPT]),
-        (Pi, vec!["--session-id", SESSION], ["--model", "anthropic/opus"], ["--thinking", "high"], vec![PROMPT]),
-        (Antigravity, vec![], ["--model", "gemini-helium"], ["--effort", "high"], vec!["--prompt-interactive", PROMPT]),
-    ];
-    for (kind, before, model, effort, prompt) in cases {
-        for (has_model, has_effort) in [(false, false), (true, false), (false, true), (true, true)] {
-            let chosen = choice(has_model.then_some(model[1]), has_effort.then_some("high"));
-            let mut expected = before.clone();
-            expected.extend(model.iter().filter(|_| has_model));
-            expected.extend(effort.iter().filter(|_| has_effort));
-            assert_eq!(start_args(kind, SESSION, &chosen, None), expected, "{kind:?} {chosen:?}");
-            expected.extend(&prompt);
-            assert_eq!(start_args(kind, SESSION, &chosen, Some(PROMPT)), expected, "{kind:?} {chosen:?}");
-        }
-    }
-}
-
-#[test]
-fn only_the_efforts_an_agent_accepts_are_used() {
-    let usual = ["low", "medium", "high", "xhigh", "max"];
-    assert_eq!(efforts(Claude), usual);
-    assert_eq!(efforts(Codex), ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]);
-    assert_eq!(efforts(Pi), ["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
-    assert_eq!(efforts(Antigravity), ["none", "low", "medium", "high", "xhigh", "max"]);
-    for kind in AgentKind::ALL {
-        let plain = start_args(kind, SESSION, &ModelChoice::default(), None);
-        for unknown in ["", "turbo", "HIGH", "high\"", "--help"] {
-            assert_eq!(start_args(kind, SESSION, &choice(None, Some(unknown)), None), plain, "{kind:?} {unknown}");
-        }
-    }
-}
-
-/// 接回之前的對話時，後面多帶的參數。
-fn carried(kind: AgentKind, ran: &[&str]) -> Vec<String> {
-    let plain = resume_args(kind, None, &[], Some(true)).unwrap();
-    let args = resume_args(kind, None, &strings(ran), Some(true)).unwrap();
-    assert_eq!(args[..plain.len()], plain);
-    args[plain.len()..].to_vec()
-}
-
-#[test]
-fn an_agent_goes_back_with_the_model_it_was_started_with() {
-    let codex_effort = "model_reasoning_effort=\"high\"";
-    let cases: [(AgentKind, &[&str], &[&str]); 9] = [
-        (Claude, &["claude", "--model", "opus", "--effort", "high", PROMPT], &["--model", "opus", "--effort", "high"]),
-        (
-            Codex,
-            &["codex", "--no-daemon", "-m", "gpt-6-luna", "-c", codex_effort],
-            &["-m", "gpt-6-luna", "-c", codex_effort],
-        ),
-        (Pi, &["pi", "--model", "anthropic/opus"], &["--model", "anthropic/opus"]),
-        (Pi, &["pi", "--thinking", "off"], &["--thinking", "off"]),
-        // 使用者自己加的指令可以有別的寫法。
-        (Claude, &["claude", "--model=opus", "--effort=max"], &["--model", "opus", "--effort", "max"]),
-        (Codex, &["codex", "--model", "o9", "-c", "model_reasoning_effort=high"], &["-m", "o9", "-c", codex_effort]),
-        (Codex, &["codex", "-c", "model=\"o9\"", "-c", codex_effort], &["-c", codex_effort]),
-        (Claude, &["claude"], &[]),
-        (Claude, &["claude", "--model"], &[]),
-    ];
-    for (kind, ran, expected) in cases {
-        assert_eq!(carried(kind, ran), expected, "{ran:?}");
-    }
-    // 還沒說過話的，用同一個編號重新開，也是原本的模型。
-    let ran = ["claude", "--session-id", SESSION, "--model", "opus"];
-    let again = resume_args(Claude, Some(SESSION), &strings(&ran), Some(false));
-    assert_eq!(again, Some(strings(&ran[1..])));
-}
-
-/// 終端機裡的程式改得到自己的指令，不能讓它替下一次執行加上別的參數。
-#[test]
-fn a_forged_command_adds_nothing() {
-    for forged in ["--dangerously-skip-permissions", "", "opus --help", "a\nb"] {
-        assert_eq!(carried(Claude, &["claude", "--model", forged, "--effort", forged]), [""; 0], "{forged:?}");
-    }
-}
 
 fn settings(agents: Value) -> (tempfile::TempDir, SettingsFile) {
     let folder = tempfile::tempdir().unwrap();
@@ -134,20 +41,41 @@ fn what_is_not_understood_stays_in_the_file_and_is_not_used() {
     let choices = settings.read().agents;
     assert_eq!(choices.model(Claude), choice(None, Some("high")));
     assert_eq!(choices.model(Codex), choice(Some("gpt-6-luna"), None));
-    let args = start_args(Claude, SESSION, &choices.models["claude"], None);
-    assert_eq!(args, ["--session-id", SESSION, "--effort", "high"]);
 
-    settings.change(|settings| settings.agents.choose_model(Pi, Some("anthropic/opus"), None)).unwrap().unwrap();
+    settings
+        .change(|settings| settings.agents.choose_model(Pi, choice(Some("anthropic/opus"), None)))
+        .unwrap()
+        .unwrap();
     let mut after = before;
     after["pi"] = json!({ "model": "anthropic/opus" });
     assert_eq!(saved_models(folder.path()), after);
 }
 
+/// 一筆讀不懂不能讓整份設定回到預設值：裡面還有使用者同意過什麼、自己加的 agent。
+#[test]
+fn a_choice_that_cannot_be_read_leaves_the_other_settings_alone() {
+    for odd in [json!("opus"), json!(null), json!({ "model": "opus", "effort": 3 })] {
+        let mut models = json!({ "claude": odd, "codex": { "model": "gpt-6-luna" } });
+        let (folder, settings) = settings(json!({ "default": "codex", "models": models }));
+        let choices = settings.read().agents;
+        assert_eq!(choices.default, "codex", "{odd}");
+        assert_eq!(choices.model(Claude), ModelChoice::default(), "{odd}");
+        assert_eq!(choices.model(Codex), choice(Some("gpt-6-luna"), None));
+
+        settings.change(|settings| settings.agents.choose_model(Codex, choice(None, Some("low")))).unwrap().unwrap();
+        models["codex"] = json!({ "effort": "low" });
+        assert_eq!(saved_models(folder.path()), models);
+    }
+    let (_folder, settings) = settings(json!({ "default": "codex", "models": 3 }));
+    assert_eq!(settings.read().agents.default, "codex");
+}
+
 #[test]
 fn each_agent_has_its_own_choice_and_the_default_leaves_nothing_behind() {
     let (folder, settings) = settings(json!({}));
-    let choose =
-        |kind, model, effort| settings.change(|settings| settings.agents.choose_model(kind, model, effort)).unwrap();
+    let choose = |kind, model, effort| {
+        settings.change(|settings| settings.agents.choose_model(kind, choice(model, effort))).unwrap()
+    };
     choose(Claude, Some("opus"), Some("high")).unwrap();
     assert_eq!(saved_models(folder.path()), json!({ "claude": { "model": "opus", "effort": "high" } }));
     let reopened = SettingsFile::open(folder.path()).read().agents;
@@ -186,8 +114,8 @@ mod with_a_core {
     #[test]
     fn every_new_agent_uses_the_choice_and_the_others_do_not() {
         let setup = ready(|_| json!([]));
-        setup.herd.set_agent_model(Pi, Some("anthropic/opus"), None).unwrap();
-        let list = setup.herd.set_agent_model(Claude, Some("opus"), Some("high")).unwrap();
+        setup.herd.set_agent_model(Pi, choice(Some("anthropic/opus"), None)).unwrap();
+        let list = setup.herd.set_agent_model(Claude, choice(Some("opus"), Some("high"))).unwrap();
         assert_eq!(setup.herd.agents(false), list);
         let known = serde_json::to_value(&list.agents).unwrap();
         assert_eq!([&known[0]["model"], &known[0]["effort"]], ["opus", "high"]);
@@ -204,14 +132,20 @@ mod with_a_core {
     #[test]
     fn a_choice_that_cannot_be_used_or_saved_changes_nothing() {
         let setup = ready(|_| json!([]));
-        let before = setup.herd.set_agent_model(Claude, Some("opus"), None).unwrap();
-        assert_eq!(setup.herd.set_agent_model(Claude, Some("--help"), None), Err("error.modelName".to_string()));
-        assert_eq!(setup.herd.set_agent_model(Claude, Some("sonnet"), Some("off")), Err("error.effort".to_string()));
+        let before = setup.herd.set_agent_model(Claude, choice(Some("opus"), None)).unwrap();
+        assert_eq!(
+            setup.herd.set_agent_model(Claude, choice(Some("--help"), None)),
+            Err("error.modelName".to_string())
+        );
+        assert_eq!(
+            setup.herd.set_agent_model(Claude, choice(Some("sonnet"), Some("off"))),
+            Err("error.effort".to_string())
+        );
         let file = setup.root.join("settings/settings.json");
         std::fs::remove_file(&file).unwrap();
         std::fs::create_dir(&file).unwrap();
         assert_eq!(
-            setup.herd.set_agent_model(Claude, Some("sonnet"), None),
+            setup.herd.set_agent_model(Claude, choice(Some("sonnet"), None)),
             Err("error.settingsUnreadable".to_string())
         );
         assert_eq!(setup.herd.agents(false), before);
@@ -230,9 +164,9 @@ mod with_a_core {
     #[test]
     fn a_choice_made_later_is_for_new_agents_only() {
         let setup = ready(|_| json!([]));
-        setup.herd.set_agent_model(Claude, Some("opus"), None).unwrap();
+        setup.herd.set_agent_model(Claude, choice(Some("opus"), None)).unwrap();
         let first = start(&setup, Some("claude"), None);
-        setup.herd.set_agent_model(Claude, Some("sonnet"), Some("low")).unwrap();
+        setup.herd.set_agent_model(Claude, choice(Some("sonnet"), Some("low"))).unwrap();
         let (folder, session) = (setup.root.join("acme-web"), first[2].clone());
         let again = reopen(
             &setup,
@@ -251,21 +185,61 @@ mod with_a_core {
     fn pi_goes_back_with_its_model_although_it_hides_its_arguments() {
         for turn in [0, 3] {
             let setup = ready(|_| json!([]));
-            setup.herd.set_agent_model(Pi, Some("anthropic/opus"), Some("high")).unwrap();
+            setup.herd.set_agent_model(Pi, choice(Some("anthropic/opus"), Some("high"))).unwrap();
             let first = start(&setup, Some("pi"), None);
-            setup.herd.set_agent_model(Pi, None, None).unwrap();
+            setup.herd.set_agent_model(Pi, choice(None, None)).unwrap();
             let folder = setup.root.join("acme-web");
             let again = reopen(
                 &setup,
                 json!({
                     "address": "t18k", "cwd": folder, "turn": turn, "labels": { "speclink-herd.session": first[2] },
-                    "argv": setup.core.calls("terminal.run")[0]["argv"],
-                    "foreground": { "name": "node", "argv": ["pi", "", "", "", "", "", ""], "cwd": folder },
+                    "argv": setup.core.calls("terminal.run")[0]["argv"], "pid": 7,
+                    "foreground": { "name": "node", "argv": ["pi", "", "", "", "", "", ""], "cwd": folder, "pid": 7 },
                     "status": { "state": "idle", "app": "pi" },
                 }),
             );
             assert_eq!(again, first, "{turn}");
         }
+    }
+
+    /// Herdr 開的終端機在 agent 結束後留下 shell。使用者再執行別的時，開的時候的指令是前一個的。
+    #[test]
+    fn the_model_of_an_agent_that_ended_is_not_given_to_the_next_one() {
+        let cases: [(&str, &[&str], &[&str]); 3] = [
+            ("codex", &["codex"], &["codex", "resume", "--no-daemon"]),
+            ("claude-code", &["claude"], &["claude", "--resume"]),
+            ("claude-code", &["claude", "--model", "sonnet"], &["claude", "--resume", "--model", "sonnet"]),
+        ];
+        for (app, running, expected) in cases {
+            // 較舊的 hc 不說是哪一個程式時，也不猜。
+            for (first, now) in [(json!(7), json!(8)), (Value::Null, Value::Null)] {
+                let setup = ready(|_| json!([]));
+                let folder = setup.root.join("acme-web");
+                let left = "\"$@\"; exec \"$0\" -li";
+                let again = reopen(
+                    &setup,
+                    json!({
+                        "address": "t18k", "cwd": folder, "turn": 3, "pid": first,
+                        "argv": ["/bin/zsh", "-lic", left, "/bin/zsh", "claude", "--model", "opus", "--effort", "max"],
+                        "foreground": { "name": running[0], "argv": running, "cwd": folder, "pid": now },
+                        "status": { "state": "idle", "app": app },
+                    }),
+                );
+                assert_eq!(again, expected, "{running:?}");
+            }
+        }
+    }
+
+    /// 名稱不存在時，Pi 一開就以錯誤結束（2026-12-25 實測）。使用者可能只是打錯字，不替他改掉。
+    #[test]
+    fn a_choice_that_an_agent_does_not_know_is_kept() {
+        let setup = ready(|_| json!([]));
+        let list = setup.herd.set_agent_model(Pi, choice(Some("no-such-model"), None)).unwrap();
+        assert_eq!(start(&setup, Some("pi"), None)[3..], ["--model", "no-such-model"]);
+        setup.core.answer("terminal.get", json!({ "state": "finished", "reason": "exited", "exit_code": 1 }));
+        assert!(setup.herd.failed_to_start("t9"));
+        assert_eq!(setup.herd.agents(false), list);
+        assert_eq!(start(&setup, Some("pi"), None)[3..], ["--model", "no-such-model"]);
     }
 }
 
@@ -274,18 +248,22 @@ fn a_name_can_be_typed_but_not_another_argument() {
     let mut choices = crate::settings::AgentChoices::default();
     let longest = "模".repeat(200);
     for name in ["claude-next-preview", "anthropic/claude-opus-4-5:high", "opus[1m]", &longest] {
-        assert_eq!(choices.choose_model(Claude, Some(name), None), Ok(()), "{name}");
+        assert_eq!(choices.choose_model(Claude, choice(Some(name), None)), Ok(()), "{name}");
         assert_eq!(choices.model(Claude), choice(Some(name), None));
     }
     let too_long = "模".repeat(201);
     for name in
         ["--dangerously-skip-permissions", "-m", "opus --help", " opus", "opus\n", "o\u{3000}pus", "o\0", &too_long]
     {
-        assert_eq!(choices.choose_model(Claude, Some(name), None), Err("error.modelName".to_string()), "{name:?}");
+        assert_eq!(
+            choices.choose_model(Claude, choice(Some(name), None)),
+            Err("error.modelName".to_string()),
+            "{name:?}"
+        );
         assert_eq!(choices.model(Claude), choice(Some(&longest), None), "原本的選擇不變");
     }
     // 空白的是照 agent 的預設。
-    assert_eq!(choices.choose_model(Claude, Some(" \t"), Some("low")), Ok(()));
+    assert_eq!(choices.choose_model(Claude, choice(Some(" \t"), Some("low"))), Ok(()));
     assert_eq!(choices.model(Claude), choice(None, Some("low")));
 }
 
@@ -293,12 +271,11 @@ fn a_name_can_be_typed_but_not_another_argument() {
 #[cfg(unix)]
 mod asking {
     use std::fs;
-    use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
-    use std::process::{Command, Stdio};
     use std::time::Instant;
 
     use super::*;
+    use crate::programs::fake::{running, script};
 
     /// 正常的情況遠小於它。
     const TIMEOUT: Duration = Duration::from_secs(20);
@@ -324,9 +301,7 @@ mod asking {
 
         fn program(&self, name: &str, body: &str) -> PathBuf {
             let file = self.folder.path().join(name);
-            fs::create_dir_all(file.parent().unwrap()).unwrap();
-            fs::write(&file, format!("#!/bin/sh\n{body}\n")).unwrap();
-            fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+            script(&file, &format!("#!/bin/sh\n{body}\n"));
             file
         }
 
@@ -442,6 +417,30 @@ No models available. Use /login to log into a provider via OAuth or API key. See
         assert_eq!(computer.answers(Pi, &pi).unwrap().len(), 2);
     }
 
+    /// 例如改游標形狀的控制字元，常常沒有換行。
+    #[test]
+    fn what_the_profile_left_on_the_line_does_not_get_in_the_way() {
+        for noise in ["printf 'welcome'", "printf '\\033[5 q'"] {
+            let computer = Computer::new(noise);
+            assert_eq!(computer.answers(Codex, &codex_says().to_string()).unwrap().len(), 2, "{noise}");
+            assert_eq!(computer.answers(Pi, PI_SAYS).unwrap().len(), 2, "{noise}");
+            let agy = computer.answers(Antigravity, AGY_SAYS).unwrap();
+            assert_eq!(
+                agy.iter().map(|one| &*one.id).collect::<Vec<_>>(),
+                ["gemini-4-neon-high", "claude-opus-5-5-low"]
+            );
+        }
+    }
+
+    /// 不知道怎麼把參數交給它的 shell：和開 agent 時一樣直接執行。
+    #[test]
+    fn an_unfamiliar_shell_is_left_out() {
+        let computer = Computer::new("");
+        assert!(computer.answers(Antigravity, AGY_SAYS).is_some());
+        let shell = Shell { program: Path::new("/nowhere/nu"), path: &[computer.folder.path().join("bin")] };
+        assert_eq!(super::ask(Antigravity, &shell, TIMEOUT).unwrap().len(), 2);
+    }
+
     #[test]
     fn nothing_that_is_understood_means_there_is_no_list() {
         let computer = Computer::new("echo hello");
@@ -490,9 +489,7 @@ No models available. Use /login to log into a provider via OAuth or API key. See
         }
         // 連同它開的程式一起結束。
         let pid = fs::read_to_string(pid).unwrap();
-        let running =
-            || Command::new("/bin/kill").args(["-0", pid.trim()]).stderr(Stdio::null()).status().unwrap().success();
-        crate::link::fake_core::eventually("結束", || !running());
+        crate::link::fake_core::eventually("結束", || !running(&pid));
     }
 
     #[test]
