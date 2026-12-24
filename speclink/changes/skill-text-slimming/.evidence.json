@@ -45,6 +45,13 @@
         "crates/engine/speclink-core/assets/skills/review.md",
         "crates/engine/speclink-core/assets/skills/verify.md"
       ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "3.2 提案：精簡 crates/engine/speclink-core/assets/skills/propose.md 並完成清單；`[M]` 標記位置的說明、綱要選擇規則與執行順序盤點逐條保留。驗證：同 3.1 的檢查與測試通過，propose 的題目沒有退步",
+      "files": [
+        "crates/engine/speclink-core/assets/skills/propose.md"
+      ]
     }
   ],
   "entries": [
@@ -99,6 +106,17 @@
         "crates/engine/speclink-core/assets/skills/verify.md"
       ],
       "recordedAt": "2026-12-24T18:30:42Z"
+    },
+    {
+      "taskId": "tsk_01MAGSYVQHR08Q273WYQ5EE747",
+      "taskDesc": "3.2 提案：精簡 crates/engine/speclink-core/assets/skills/propose.md 並完成清單；`[M]` 標記位置的說明、綱要選擇規則與執行順序盤點逐條保留。驗證：同 3.1 的檢查與測試通過，propose 的題目沒有退步",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "de168ff8dac4820040ca7169df46ebd3e79d2500",
+      "touchedFiles": [
+        "crates/engine/speclink-core/assets/skills/propose.md"
+      ],
+      "recordedAt": "2026-12-24T18:35:44Z"
     }
   ]
 }
