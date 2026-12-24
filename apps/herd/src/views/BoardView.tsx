@@ -34,6 +34,7 @@ import type { Detail } from "../detail";
 import type { Project, Row } from "../herdState";
 import { changeAgents, discussionAgents, workRules } from "../panelRules";
 import { useShowError } from "../showError";
+import type { Preset } from "../skillPicker";
 import type { WorkHandle } from "../work";
 import { DetailPage } from "./DetailPage";
 import { RoadmapPage } from "./RoadmapPage";
@@ -48,6 +49,8 @@ export interface BoardViewProps {
   actions: AgentActions;
   work: WorkHandle;
   startIn: StartIn;
+  /** 打開技能跳窗；`opener` 是關閉後焦點要回到的地方。 */
+  onSkills: (preset: Preset, opener: Element | null) => void;
   /** 還沒送出的話，以終端機編號為鍵。 */
   drafts: Record<string, Draft>;
   onDraft: (address: string, draft: Draft) => void;
@@ -64,7 +67,7 @@ export interface BoardViewProps {
  * 沒有 agent 在做的，點了打開整頁詳情。
  */
 export function BoardView(props: BoardViewProps) {
-  const { project, visit, mode, onMode, actions, work, startIn, drafts, onDraft, onOpen, detail, onOpenDetail, onCloseDetails } = props;
+  const { project, visit, mode, onMode, actions, work, startIn, onSkills, drafts, onDraft, onOpen, detail, onOpenDetail, onCloseDetails } = props;
   const { path, rows } = project;
   const { t } = useI18n();
   const showError = useShowError();
@@ -161,6 +164,7 @@ export function BoardView(props: BoardViewProps) {
           steps={rules!.steps(change)}
           start={rules!.start(change)}
           waiting={isAlone && waitingFor(change, t)}
+          onSkills={(button) => onSkills({ targets: [{ change: change.name }] }, button)}
         >
           {!isAlone && <DetailItem onSelect={() => onOpenDetail({ kind: "change", name: change.name })} />}
           {changeStage(change) === "in-progress" && <RevertItem onSelect={() => setReverting(change.name)} />}
@@ -172,7 +176,11 @@ export function BoardView(props: BoardViewProps) {
   const loading = !data && !problem;
   const viewSwitch = <BoardViewSwitch value={mode} onChange={onMode} />;
   const startAll = startable.length > 0 && (
-    <StartAllButton count={startable.length} onClick={() => work.startAll(path, startable)} />
+    <StartAllButton
+      count={startable.length}
+      onClick={() => work.startAll(path, startable)}
+      onChoose={(button) => onSkills({ skill: "apply-with-worktree", targets: startable.map((plan) => plan.work) }, button)}
+    />
   );
   /** 沒有在看的只藏起來，搜尋與捲動位置才會留著：打開詳情時是整個看板，平常是另一種看法。 */
   const hiddenUnless = (shown: boolean) => ({ hidden: !shown, inert: !shown });
@@ -217,6 +225,7 @@ export function BoardView(props: BoardViewProps) {
                   startIn={startIn}
                   about={{ discussion: discussion.slug }}
                   steps={rules!.discussion(discussion)}
+                  onSkills={(button) => onSkills({ targets: [{ discussion: discussion.slug }] }, button)}
                 >
                   {agents.length > 0 && <DetailItem onSelect={() => onOpenDetail({ kind: "discussion", name: discussion.slug })} />}
                 </NextStep>
@@ -282,6 +291,7 @@ export function BoardView(props: BoardViewProps) {
           refresh={refresh}
           work={work}
           startIn={startIn}
+          onSkills={onSkills}
           onRevert={setReverting}
           onEnter={onOpen}
           onOpen={onOpenDetail}

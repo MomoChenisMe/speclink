@@ -20,6 +20,7 @@ use speclink_herd_core::models::{ModelChoice, ModelList};
 use speclink_herd_core::project_settings::{Content, ProjectSettings, SchemaEntry, WorkflowPolicyFields};
 use speclink_herd_core::projects::{Added, Removed};
 use speclink_herd_core::settings::{NotifyKind, SettingsFile, StartIn, View};
+use speclink_herd_core::skills::Skills;
 use speclink_herd_core::stream::{Display, Event, Request, Size};
 use speclink_herd_core::updates::{self, Timing, Updates};
 use speclink_herd_core::work::{StepWork, WorkError};
@@ -147,17 +148,24 @@ async fn send_text(herd: State<'_, Herd>, address: String, text: String) -> Resu
     background(move || herd.send(&address, &text)).await
 }
 
-/// 送出後才換標籤；沒有送出時標籤不變。
+/// 送出後才換標籤；沒有送出，或沒有 `work` 時標籤不變。
 #[tauri::command]
 async fn send_work(
     herd: State<'_, Herd>,
     project: PathBuf,
     address: String,
     text: String,
-    work: StepWork,
+    work: Option<StepWork>,
 ) -> Result<(), WorkError> {
     let herd = herd.inner().clone();
-    background(move || herd.send_work(&project, &address, &text, &work)).await
+    background(move || herd.send_work(&project, &address, &text, work.as_ref())).await
+}
+
+/// 這種 agent 在這個專案能用的技能。
+#[tauri::command]
+async fn read_skills(herd: State<'_, Herd>, project: PathBuf, agent: AgentKind) -> Result<Skills, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.skills(&project, agent)).await
 }
 
 /// 這個專案的卡片上現在的下一步，flockbell 也會顯示。
@@ -814,6 +822,7 @@ pub fn run() {
             reopen_agent,
             send_text,
             send_work,
+            read_skills,
             offer_steps,
             read_cards,
             project_speclink,

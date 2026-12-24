@@ -3,10 +3,25 @@
 import type { ChangeItem } from "@speclink/ui";
 import { describe, expect, it } from "vitest";
 
+import engineTools from "../../../../crates/engine/speclink-core/src/workspace/skills.rs?raw";
+import skillFolders from "../../core/src/skills.rs?raw";
+import { skillFolders as panelFolders } from "../../../../integrations/herdr/mods/speclink/model.js";
 import type { AgentList } from "../agents";
 import type { Board } from "../board";
-import type { Row } from "../herdState";
-import { workRules, type Action, type StepWork } from "../panelRules";
+import type { AgentId, Row } from "../herdState";
+import { APP_MESSAGES } from "../i18n/messages";
+import {
+  mySkillGroups,
+  mySkills,
+  mySkillText,
+  SKILL_GROUPS,
+  waysOf,
+  workRules,
+  type Action,
+  type FoundSkill,
+  type Recipient,
+  type StepWork,
+} from "../panelRules";
 import { agentList, board, project, row, work } from "./openApp";
 import { change, coded, COPY, ready, ROOT, stamped, started, talk } from "./openBoard";
 
@@ -398,5 +413,268 @@ describe("討論", () => {
       text: "/speclink-discuss",
       work: { skill: "discuss" },
     });
+  });
+});
+
+describe("技能跳窗的技能", () => {
+  it("分成五組，順序和面板相同", () => {
+    expect(SKILL_GROUPS.map(({ group }) => group)).toEqual(["規劃", "實作", "品質", "收尾", "專案"]);
+    const quality = SKILL_GROUPS.find(({ group }) => group === "品質")!;
+    expect(quality.skills.map(({ skill }) => skill)).toEqual(["quality"]);
+  });
+
+  it("每個技能與做法都有中文名稱，技能還有一行說明", () => {
+    const chinese = expect.stringMatching(/[\u4e00-\u9fff]/);
+    const messages = APP_MESSAGES["zh-TW"];
+    const all = SKILL_GROUPS.flatMap(({ skills }) => skills);
+    expect(all.length).toBeGreaterThan(15);
+    for (const { skill, about } of all) {
+      expect(messages[`skill.speclink-${skill}`], skill).toEqual(chinese);
+      expect(about, skill).toEqual(chinese);
+      for (const way of waysOf(skill)) expect(messages[`picker.way.${way}`], way).toEqual(chinese);
+    }
+  });
+
+  it("同一件事的做法合成一項", () => {
+    expect(waysOf("quality")).toEqual(["quality", "review", "verify"]);
+    expect(waysOf("apply")).toEqual(["apply", "apply-with-worktree"]);
+    expect(waysOf("archive")).toEqual(["archive", "archive+commit"]);
+    expect(waysOf("lookup")).toEqual([]);
+  });
+});
+
+const fresh = (agent: AgentId = "claude"): Recipient => ({ agent, row: null });
+const existing = (extra: Partial<Row> = {}): Recipient => {
+  const one = idle({ address: "t21c", ...extra });
+  return { agent: one.agent as AgentId, row: one };
+};
+
+describe("技能跳窗搭配的對象", () => {
+  const targets = (skill: string, changes: ChangeItem[], given: Given = {}, to = fresh()) =>
+    rules(changes, given).targets(skill, to).map(({ name, reason }) => [name, reason]);
+
+  it("能用的在前面，不能用的在後面並寫出原因", () => {
+    const left = started("improve-search-ranking", 5, { codeRemaining: 3 });
+    expect(targets("quality", [change("add-invites"), left, started("bulk-export", 8, ready)])).toEqual([
+      ["bulk-export", null],
+      ["improve-search-ranking", { key: "還有 3 個程式任務沒做完" }],
+      ["add-invites", { key: "picker.notStarted" }],
+    ]);
+  });
+
+  it.each<[string, string, ChangeItem, Given, unknown]>([
+    ["還沒開始就要封存", "archive", change("a"), {}, { key: "picker.notStarted" }],
+    ["還有任務就要封存", "archive", started("a", 5), {}, { key: "picker.tasksLeft", name: "3" }],
+    ["有 worktree 就要封存", "archive", started("a", 8, { ...ready, worktree: COPY }), {}, { key: "picker.mergeFirst" }],
+    ["沒有 worktree 就要合併", "worktree-merge", started("a", 8, ready), {}, { key: "picker.noWorktree" }],
+    ["做完了還要實作", "apply", started("a", 8, ready), {}, { key: "picker.allDone" }],
+    ["前面的還沒封存", "apply", change("a", { wave: 2, blockedBy: ["b"] }), {}, { key: "要等 b 落地" }],
+    ["排不出順序", "apply", change("a", { wave: undefined, blockedBy: undefined }), {}, { key: "work.noOrder" }],
+    ["沒有開 worktree 流程", "apply-with-worktree", change("a"), { worktree: false }, { key: "這個專案沒開 worktree 流程" }],
+    ["有 agent 正在做", "analyze", change("a"), { rows: [row({ work: applying("a") })] }, { key: "已經有 agent 在做" }],
+    ["正在開 agent 來做", "analyze", change("a"), { coming: [{ change: "a", skill: "apply" }] }, { key: "已經有 agent 在做" }],
+  ])("%s：不能選，寫出原因", (_, skill, item, given, reason) => {
+    expect(targets(skill, [item], given)).toEqual([["a", reason]]);
+  });
+
+  it("主資料夾有別的變更還沒做完：寫出是哪一個", () => {
+    const rows = [idle({ work: applying("b") })];
+    expect(targets("apply", [change("a"), started("b")], { rows })).toContainEqual(["a", { key: "work.occupied", name: "b" }]);
+  });
+
+  it("檢查文件交給 Codex：不能選", () => {
+    expect(targets("analyze", [change("a")], {}, fresh("codex"))).toEqual([["a", { key: "picker.onlyClaude" }]]);
+  });
+
+  it("討論：還在談的可以繼續，定案的可以寫提案；沒有的不列", () => {
+    const extra = { discussions: { active: [talk("open"), talk("done", { status: "concluded" })], archived: [] } };
+    expect(targets("discuss", [change("a")], { extra })).toEqual([["open", null], ["done", null]]);
+    expect(targets("propose", [change("a")], { extra })).toEqual([["done", null]]);
+  });
+
+  it("用在整個專案的技能沒有對象", () => {
+    expect(targets("lookup", [change("a")])).toEqual([]);
+  });
+
+  describe("交給現有的 agent", () => {
+    it("它自己在主資料夾做到一半的，可以接著做；別人的不行", () => {
+      const rows = [idle({ address: "t21c", work: applying("a") })];
+      expect(targets("apply", [started("a"), change("b")], { rows }, existing({ work: applying("a") }))).toEqual([
+        ["a", null],
+        ["b", { key: "work.occupied", name: "a" }],
+      ]);
+    });
+
+    it("變更在 worktree 裡，它在主資料夾：不能做要在 worktree 裡做的", () => {
+      const inside = started("a", 8, { ...ready, worktree: COPY });
+      expect(targets("review", [inside], {}, existing())).toEqual([["a", { key: "picker.elsewhere" }]]);
+      expect(targets("review", [inside], {}, existing({ folder: COPY.path }))).toEqual([["a", null]]);
+      // 它用 cd 進了 worktree，回報的仍是主資料夾。
+      expect(targets("review", [inside], {}, existing({ work: applying("a") }))).toEqual([["a", null]]);
+    });
+
+    it("它在 worktree 裡：不能做要在主資料夾做的合併", () => {
+      const inside = started("a", 8, { ...ready, worktree: COPY });
+      expect(targets("worktree-merge", [inside], {}, existing({ folder: COPY.path }))).toEqual([["a", { key: "picker.elsewhere" }]]);
+      expect(targets("worktree-merge", [inside], {}, existing())).toEqual([["a", null]]);
+    });
+  });
+});
+
+describe("技能跳窗會送出的", () => {
+  /** 勾了這些名稱之後，按下送出會做的事。 */
+  const order = (skill: string, names: string[], changes: ChangeItem[], given: Given = {}, to = fresh(), note = "") => {
+    const rule = rules(changes, given);
+    return rule.order(skill, rule.targets(skill, to).filter(({ name }) => names.includes(name)), to, note);
+  };
+  const plan = (name: string, skill: string, extra: object = {}) => ({
+    kind: "new",
+    agent: "claude",
+    text: `/speclink-${skill} ${name}`,
+    folder: ROOT,
+    work: { change: name, skill },
+    ...extra,
+  });
+  const done = ["a", "b"].map((name) => started(name, 8, ready));
+
+  it("一個變更：開一個新的", () => {
+    expect(order("quality", ["a"], done)).toEqual({ kind: "open", plans: [plan("a", "quality")] });
+  });
+
+  it("兩個變更：各開一個，補的話每個都有", () => {
+    expect(order("quality", ["a", "b"], done, {}, fresh(), "先看測試")).toEqual({
+      kind: "open",
+      plans: [
+        plan("a", "quality", { text: "/speclink-quality a 先看測試" }),
+        plan("b", "quality", { text: "/speclink-quality b 先看測試" }),
+      ],
+    });
+  });
+
+  it("交給現有的：送給它，用它的寫法", () => {
+    expect(order("quality", ["a"], done, {}, existing({ agent: "codex" }))).toEqual({
+      kind: "send",
+      address: "t21c",
+      text: "$speclink-quality a",
+      work: { change: "a", skill: "quality" },
+    });
+  });
+
+  it("不必搭配變更的：只有技能與補的話", () => {
+    expect(order("lookup", [], [], {}, fresh(), "頻率限制怎麼算")).toEqual({
+      kind: "open",
+      plans: [{ kind: "new", agent: "claude", text: "/speclink-lookup 頻率限制怎麼算", folder: ROOT, work: { skill: "lookup" } }],
+    });
+  });
+
+  it("討論：可以接續一場，也可以開新的", () => {
+    const extra = { discussions: { active: [talk("export-format", { status: "concluded" })], archived: [] } };
+    expect(order("propose", ["export-format"], [], { extra })).toMatchObject({
+      plans: [{ text: "/speclink-propose --from-discussion export-format", work: { discussion: "export-format", skill: "propose" } }],
+    });
+    expect(order("discuss", [], [], { extra }, fresh(), "匯出要不要排隊")).toMatchObject({
+      plans: [{ text: "/speclink-discuss 匯出要不要排隊", work: { skill: "discuss" } }],
+    });
+  });
+
+  it("補的話裡的換行與控制字元換成空白", () => {
+    const text = "一\n二\r\u001b[31m三\u0085四\u2028五";
+    expect(order("lookup", [], [], {}, fresh(), text)).toMatchObject({ plans: [{ text: "/speclink-lookup 一 二  [31m三 四 五" }] });
+  });
+
+  it.each<[string, string, string[], ChangeItem[], Given, Recipient, object]>([
+    ["還沒選變更", "quality", [], done, {}, fresh(), { reason: { key: "picker.chooseChange" } }],
+    ["沒有能搭配的", "archive", [], [change("a")], {}, fresh(), { reason: { key: "picker.noneAvailable" } }],
+    ["選的那一個不能做", "archive", ["a"], [started("a", 5)], {}, fresh(), { target: "a", reason: { key: "picker.tasksLeft", name: "3" } }],
+    ["在主資料夾實作兩個", "apply", ["a", "b"], ["a", "b"].map((name) => change(name)), {}, fresh(), { reason: { key: "picker.oneApply" } }],
+    ["兩個封存並提交", "archive+commit", ["a", "b"], done, {}, fresh(), { reason: { key: "picker.oneInMain" } }],
+    ["兩個封存", "archive", ["a", "b"], done, {}, fresh(), { reason: { key: "picker.oneInMain" } }],
+    ["兩個提交", "commit", ["a", "b"], done, {}, fresh(), { reason: { key: "picker.oneInMain" } }],
+    ["兩個合併", "worktree-merge", ["a", "b"], done.map((one) => ({ ...one, worktree: COPY })), {}, fresh(), { reason: { key: "picker.oneInMain" } }],
+    ["兩個交給同一個", "quality", ["a", "b"], done, {}, existing(), { reason: { key: "picker.oneForAgent" } }],
+    ["現有的那一個開始忙", "lookup", [], [], {}, existing({ state: "working" }), { reason: { key: "work.busy", name: "t21c" } }],
+    ["現有的那一個在等使用者", "lookup", [], [], {}, existing({ state: "blocked" }), { reason: { key: "work.asking", name: "t21c" } }],
+    ["還不知道裝了哪些 agent", "lookup", [], [], { list: null }, fresh(), { reason: { key: "還在確認可用的 agent" } }],
+  ])("%s：不能送出，說明原因", (_, skill, names, changes, given, to, expected) => {
+    expect(order(skill, names, changes, given, to)).toEqual({ kind: "none", ...expected });
+  });
+
+  it("兩個在各自的 worktree 裡提交：可以", () => {
+    const copies = ["a", "b"].map((name) => started(name, 3, { worktree: { branch: name, path: `/work/copies/${name}` } }));
+    expect(order("commit", ["a", "b"], copies)).toMatchObject({ kind: "open", plans: [{ folder: "/work/copies/a" }, { folder: "/work/copies/b" }] });
+  });
+});
+
+describe("技能跳窗一開始選的技能", () => {
+  const first = (item: ChangeItem) => rules([item]).suggested({ change: item.name });
+
+  it("是建議的下一步；被擋住時是現在能做的第一個", () => {
+    expect(first(change("a"))).toBe("apply");
+    expect(first(started("a", 8, ready))).toBe("quality");
+    expect(first(change("a", { wave: 2, blockedBy: ["b"] }))).toBe("analyze");
+  });
+
+  it("討論也一樣；已經不在的沒有", () => {
+    const extra = { discussions: { active: [talk("x", { status: "concluded" })], archived: [] } };
+    expect(rules([], { extra }).suggested({ discussion: "x" })).toBe("propose");
+    expect(rules([]).suggested({ change: "gone" })).toBeNull();
+    expect(rules([]).suggested({ discussion: "gone" })).toBeNull();
+  });
+});
+
+describe("我的技能", () => {
+  const found = (name: string, extra: Partial<FoundSkill> = {}): FoundSkill => ({
+    name,
+    source: "personal",
+    path: `~/.claude/skills/${name}`,
+    description: `說明 ${name}`,
+    invocable: true,
+    ...extra,
+  });
+  const names = (skills: FoundSkill[], query = "") =>
+    mySkillGroups(mySkills(skills), query).map(({ label, skills }) => [label, skills.map(({ name }) => name)]);
+
+  it("不列 Speclink 的與不能手動執行的，同名的只留第一個", () => {
+    const skills = [
+      found("speclink-apply"),
+      found("internal", { invocable: false }),
+      found("notes", { source: "project" }),
+      found("notes"),
+    ];
+    expect(mySkills(skills)).toEqual([expect.objectContaining({ name: "notes", source: "project" })]);
+  });
+
+  it("依用途分組，同系列的也全部攤開；可以找名稱與說明", () => {
+    const three = ["animation", "geometry", "shaders", "textures"].map((name) => found(`threejs-${name}`));
+    const skills = [...three, found("webgl-tips"), found("release-notes", { description: "寫每週的更新" })];
+    expect(names(skills)).toEqual([
+      ["提交與發版", ["release-notes"]],
+      ["3D", ["threejs-animation", "threejs-geometry", "threejs-shaders", "threejs-textures", "webgl-tips"]],
+    ]);
+    expect(names(skills, "每週")).toEqual([["提交與發版", ["release-notes"]]]);
+    expect(names(skills, "THREEJS-S")).toEqual([["3D", ["threejs-shaders"]]]);
+    expect(names(skills, "沒有這個")).toEqual([]);
+  });
+
+  it("各種 agent 的寫法不同；名稱與補的話裡的控制字元換成空白", () => {
+    const text = (agent: AgentId) => mySkillText("release-notes", "只寫這週的", agent);
+    expect([text("claude"), text("codex"), text("pi")]).toEqual([
+      "/release-notes 只寫這週的",
+      "$release-notes 只寫這週的",
+      "/skill:release-notes 只寫這週的",
+    ]);
+    expect(mySkillText("a\u001bb", "一\n二", "claude")).toBe("/a b 一 二");
+    expect(mySkillText("a", "  ", "claude")).toBe("/a");
+  });
+
+  it("掃的資料夾和面板那一份相同", () => {
+    const own = Object.fromEntries([...engineTools.matchAll(/Tool::(\w+) => "(\.[^"]+\/skills)"/g)].map(([, tool, folder]) => [tool, folder]));
+    const also = [...skillFolders.matchAll(/\(AgentKind::(\w+), Source::(\w+), "([^"]+)"\)/g)];
+    expect(also.length).toBeGreaterThan(5);
+    for (const [kind, id] of [["Claude", "claude"], ["Codex", "codex"], ["Pi", "pi"], ["Antigravity", "antigravity"]]) {
+      const others = also.filter(([, agent]) => agent === kind).map(([, , source, dir]) => ({ source: source.toLowerCase(), dir }));
+      const mine = own[kind] ? [{ source: "project", dir: own[kind] }, ...others] : others;
+      expect(mine, id).toEqual(panelFolders(id).map(({ source, dir }: { source: string; dir: string }) => ({ source, dir })));
+    }
   });
 });

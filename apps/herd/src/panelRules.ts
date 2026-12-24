@@ -29,6 +29,14 @@ interface PanelStart {
   folder: string;
 }
 
+/** 技能跳窗裡可以搭配的變更或討論。 */
+interface PanelTarget {
+  kind: "change" | "discussion";
+  name: string;
+  row?: ReturnType<typeof asRow>;
+  topic?: string;
+}
+
 interface PanelAction {
   skill: string;
   args: string;
@@ -49,6 +57,17 @@ const panel = model as unknown as {
   planDelivery: (context: unknown) => PanelPlan;
   commandText: (agent: string, skill: string, args: string) => string;
   inside: (path: string, folder: string | undefined) => boolean;
+  PICKER_SKILLS: PickerSkill[];
+  PICKER_VARIANTS: Record<string, { skill: string }[]>;
+  pickerGroups: (countOf: (skill: string) => number) => { group: string; items: PickerSkill[] }[];
+  skillTargets: (skill: string, board: unknown) => PanelTarget[];
+  onlyClaude: (skill: string, agent: string) => boolean;
+  usableAgents: (known: unknown[]) => unknown[];
+  newTabPlan: (context: unknown) => PanelStart | Extract<PanelPlan, { kind: "none" }>;
+  batchPlan: (context: unknown) => { kind: "tabs" } | { kind: "none"; reason: string };
+  skillEntries: (found: unknown[]) => MySkill[];
+  skillRows: (options: unknown) => ({ kind: "group"; group: { id: string; label: string } } | { kind: "family" } | { kind: "skill"; skill: MySkill })[];
+  customTabPlan: (options: unknown) => { text: string };
 };
 
 type PanelAgent = ReturnType<typeof asPanel>;
@@ -100,7 +119,7 @@ export interface StepWork {
 /** 哪個變更或討論。 */
 export type About = Omit<StepWork, "skill">;
 
-/** 不能做的原因：介面字典的鍵，裡面的 `{name}` 換成 `name`。 */
+/** 不能做的原因：介面字典的鍵，裡面的 `{name}` 或 `{address}` 換成 `name`。 */
 export interface Reason {
   key: string;
   name?: string;
@@ -134,11 +153,120 @@ export interface Steps {
 }
 
 export type NewPlan = Extract<Plan, { kind: "new" }>;
+export type SendPlan = Extract<Plan, { kind: "send" }>;
 
-/** 面板的原因是一句中文，照原文顯示；只有這一句換掉，這裡的按鈕上沒有 apply 這個字。 */
+/** 技能跳窗的一項技能；`pair` 是要搭配什麼，null 是用在整個專案。 */
+export interface PickerSkill {
+  skill: string;
+  group: string;
+  pair: "變更" | "討論" | null;
+  about: string;
+}
+
+/** 技能依用途的分組；同一件事的不同做法只有一項，做法見 `waysOf`。 */
+export const SKILL_GROUPS = panel.pickerGroups(() => 0).map(({ group, items }) => ({ group, skills: items }));
+
+/** 同一件事的做法，第一個是預設；只有一種做法時是空的。 */
+export const waysOf = (skill: string): string[] => (panel.PICKER_VARIANTS[skill] ?? []).map((way) => way.skill);
+
+/** 這個技能要搭配什麼。 */
+export const pairOf = (skill: string) => panel.PICKER_SKILLS.find((one) => one.skill === skill)?.pair ?? null;
+
+/** 要交給誰：開一個新的 `agent`，或現有的那一個。 */
+export interface Recipient {
+  agent: AgentId;
+  row: Row | null;
+}
+
+/** 可以搭配的變更或討論。`reason` 是現在不能選的原因。 */
+export interface Target {
+  kind: "change" | "discussion";
+  name: string;
+  /** 討論的題目。 */
+  topic?: string;
+  reason: Reason | null;
+}
+
+/** 按下送出會做的事。`target` 是不能做的那一個。 */
+export type Order = { kind: "open"; plans: NewPlan[] } | SendPlan | { kind: "none"; reason: Reason; target?: string };
+
+/** 掃到的一個技能，見 apps/herd/core/src/skills.rs。 */
+export interface FoundSkill {
+  name: string;
+  source: "project" | "personal" | "plugin";
+  path: string;
+  description: string;
+  invocable: boolean;
+}
+
+/** 使用者自己的一個技能；外掛的 `path` 是外掛的名稱。 */
+export interface MySkill {
+  name: string;
+  source: FoundSkill["source"];
+  path: string;
+  about: string;
+}
+
+/** 面板的原因是一句中文，照原文顯示；提到技能代號的換掉，這裡的畫面上沒有那些字。 */
 function reasonOf(text: string): Reason {
   const [, name] = text.match(/^(.+) 的 apply 還沒做完$/) ?? [];
-  return name ? { key: "work.occupied", name } : { key: text };
+  if (name) return { key: "work.occupied", name };
+  if (text.startsWith("主資料夾一次只能跑一個 apply")) return { key: "picker.oneApply" };
+  if (text.startsWith("一次只能跑一個 archive+commit")) return { key: "picker.oneInMain" };
+  return { key: text };
+}
+
+/** 換行會被當成按 Enter，其他控制字元會被當成按鍵。 */
+const oneLine = (text: string) => text.replace(/[\p{Cc}\u2028\u2029]/gu, " ").trim();
+
+/** 掃到的技能裡，使用者自己裝的。 */
+export const mySkills = (found: FoundSkill[]): MySkill[] =>
+  panel.skillEntries(found.map((skill) => ({ ...skill, invocable: String(skill.invocable) })));
+
+/** 面板把長的一組與同系列的技能收起來；這裡的清單可以捲動，全部攤開。 */
+const ALL_OPEN = new Proxy({}, { get: () => true });
+
+/** 名稱或說明裡有 `query` 的技能，依用途分組。 */
+export function mySkillGroups(skills: MySkill[], query: string) {
+  const groups: { id: string; label: string; skills: MySkill[] }[] = [];
+  for (const line of panel.skillRows({ skills, query, groupOpen: ALL_OPEN, familyOpen: ALL_OPEN })) {
+    if (line.kind === "group") groups.push({ ...line.group, skills: [] });
+    if (line.kind === "skill") groups[groups.length - 1].skills.push(line.skill);
+  }
+  return groups;
+}
+
+/** 裝了、沒有隱藏，而且能用 Speclink 技能的 agent。 */
+export const withSkills = ({ agents }: AgentList) => agents.filter(({ installed, hidden, skills }) => installed && !hidden && skills);
+
+/** 這種 agent 能不能用這個技能；只看技能本身，不看有沒有安裝。 */
+export const fitsAgent = (skill: string, agent: AgentId) => !panel.onlyClaude(skill, agent);
+
+/** 只有這一種 agent 可以選，讓面板用它的寫法。 */
+const onlyThis = (agent: AgentId) => [{ key: agent, installed: true, run: [agent] }];
+
+/** 執行自己的技能時，會送出的文字。 */
+export const mySkillText = (name: string, note: string, agent: AgentId) =>
+  oneLine(panel.customTabPlan({ name, note: oneLine(note), root: "/", known: onlyThis(agent), agentKey: agent }).text);
+
+/** 現有的 agent 現在不能收的原因；可以收時是 null。 */
+export function cannotTake({ address, state, agent }: Row): Reason | null {
+  if (panel.usableAgents([{ key: agent, installed: true }]).length === 0) return { key: "picker.noSkills" };
+  if (state === "idle" || state === "done") return null;
+  const busy: Record<string, string> = { working: "work.busy", blocked: "work.asking", error: "work.stuck" };
+  return { key: busy[state ?? ""] ?? "work.unclear", name: address };
+}
+
+/** 在主資料夾做、會動到共用的檔案，不能兩個一起做的；實作由面板的規則擋。 */
+const CHANGES_MAIN = ["archive", "worktree-merge", "commit"];
+
+/** 變更在這個階段用不到這個技能的原因。面板只是不列出來。 */
+function stageReason(skill: string, { stage, worktree, completed, total }: ReturnType<typeof asRow>): Reason {
+  if (skill === "worktree-merge") return { key: "picker.noWorktree" };
+  if (skill.startsWith("archive") && worktree) return { key: "picker.mergeFirst" };
+  if (stage === "ready") return { key: "picker.allDone" };
+  if (stage === "proposed" || completed === total) return { key: "picker.notStarted" };
+  return { key: "picker.tasksLeft", name: String(total - completed) };
 }
 
 /** 清單上的章，換成面板的說法。 */
@@ -214,12 +342,14 @@ export function workRules(board: Board, { path: root, rows }: Pick<Project, "pat
     agents: [...rows.filter(({ agent }) => agent !== "terminal").map(asAgent), ...coming.map(asComing)],
     // 和每個 agent 的 `tab` 都不相同，面板才不會退而求其次，送給「目前分頁」裡不相干的 agent。
     focus: { tab: null, terminal: null },
-    known: list?.agents
-      .filter(({ installed, hidden, skills }) => installed && !hidden && skills)
-      .map(({ id }) => ({ key: id, installed: true, run: [id] })),
+    known: list && withSkills(list).flatMap(({ id }) => onlyThis(id)),
     preferred: list?.default,
     worktreePolicy: board.worktree,
     board: { stages },
+  };
+  const asDiscussion = ({ slug, topic, status }: DiscussionItem) => {
+    const cuts = board.unpromotedCuts.filter((cut) => cut.discussion === slug).flatMap(({ unpromoted }) => unpromoted);
+    return { slug, topic, status, cuts };
   };
 
   /** `mine` 是在做這件事的 agent；`about` 是哪個變更或討論。 */
@@ -266,7 +396,84 @@ export function workRules(board: Board, { path: root, rows }: Pick<Project, "pat
     ];
   };
 
+  /** 技能跳窗用面板「開新分頁」的規則；交給現有的 agent 時，用它那一種的寫法。 */
+  const contextFor = ({ agent, row }: Recipient, target: PanelTarget | null) => {
+    if (!row) return { ...context, preferred: agent };
+    // 它自己正在做這個變更，不算「別的 agent 在做」。
+    const isOwn = target !== null && target.name === row.work.change;
+    const agents = rows.filter((one) => one.agent !== "terminal" && !(isOwn && one.address === row.address)).map(asAgent);
+    return { ...context, agents: [...agents, ...coming.map(asComing)], known: onlyThis(agent), preferred: agent };
+  };
+  const orderOne = (skill: string, target: PanelTarget | null, to: Recipient, note: string): Plan => {
+    const none = (reason: Reason): Plan => ({ kind: "none", reason });
+    if (isApply({ skill }) && target?.row?.wave === null) return none({ key: "work.noOrder" });
+    if (panel.onlyClaude(skill, to.agent)) return none({ key: "picker.onlyClaude" });
+    const about: About = target ? { [target.kind]: target.name } : {};
+    const plan = planOf(panel.newTabPlan({ ...contextFor(to, target), skill, target, note }), [], about);
+    if (plan.kind !== "new" || !to.row) return plan;
+    const { folder, work, address } = to.row;
+    // 它用 cd 進了 worktree 時，回報的仍是主資料夾；標籤寫著它在做這個變更。
+    const isInside = panel.inside(folder, plan.folder) || (work.change === target?.name && plan.folder !== root && panel.inside(folder, root));
+    if (target?.kind === "change" && !isInside) return none({ key: "picker.elsewhere" });
+    return { kind: "send", address, text: plan.text, work: plan.work };
+  };
+  /** 面板說可以搭配的，後面接著不能用的變更。 */
+  const pairsOf = (skill: string): PanelTarget[] => {
+    const fits = panel.skillTargets(skill, { stages, discussions: board.discussions.active.map(asDiscussion) });
+    if (pairOf(skill) !== "變更") return fits;
+    const rest = [...items.values()].filter(({ name }) => !fits.some((fit) => fit.name === name));
+    return [...fits, ...rest.map((row) => ({ kind: "change" as const, name: row.name, args: row.name, row, unfit: true }))];
+  };
+  const targets = (skill: string, to: Recipient): Target[] => {
+    const all = pairsOf(skill).map((pair) => {
+      const { kind, name, topic } = pair;
+      const plan = orderOne(skill, pair, to, "");
+      const unfit = "unfit" in pair ? stageReason(skill, pair.row!) : null;
+      return { kind, name, topic, reason: plan.kind === "none" ? plan.reason : unfit };
+    });
+    return [...all.filter(({ reason }) => !reason), ...all.filter(({ reason }) => reason)];
+  };
+  const order = (skill: string, chosen: Target[], to: Recipient, note: string): Order => {
+    const none = (reason: Reason, target?: string): Order => ({ kind: "none", reason, ...(target && { target }) });
+    const busy = to.row && cannotTake(to.row);
+    if (busy) return none(busy);
+    if (chosen.length === 0 && pairOf(skill) === "變更") {
+      const isAny = targets(skill, to).some(({ reason }) => !reason);
+      return none({ key: isAny ? "picker.chooseChange" : "picker.noneAvailable" });
+    }
+    const refused = chosen.find(({ reason }) => reason);
+    if (refused) return none(refused.reason!, refused.name);
+    if (to.row && chosen.length > 1) return none({ key: "picker.oneForAgent" });
+    const pairs = pairsOf(skill).filter(({ kind, name }) => chosen.some((one) => one.kind === kind && one.name === name));
+    const plans: Plan[] = [];
+    for (const pair of pairs.length > 0 ? pairs : [null]) {
+      const plan = orderOne(skill, pair, to, oneLine(note));
+      if (plan.kind === "send") return plan;
+      if (plan.kind === "none") return none(plan.reason);
+      plans.push(plan);
+    }
+    const opened = plans.filter((plan): plan is NewPlan => plan.kind === "new");
+    if (opened.length > 1) {
+      const batch = panel.batchPlan({ ...contextFor(to, null), skill, targets: pairs });
+      if (batch.kind === "none") return none(reasonOf(batch.reason));
+      const inMain = opened.filter(({ folder, work }) => folder === root && CHANGES_MAIN.includes(work.skill));
+      if (inMain.length > 1) return none({ key: "picker.oneInMain" });
+    }
+    return { kind: "open", plans: opened };
+  };
+  /** 這張卡片現在建議的技能；不在看板上時是 null。 */
+  const suggested = ({ change, discussion }: About): string | null => {
+    const item = items.get(change ?? "");
+    const talk = board.discussions.active.find(({ slug }) => slug === discussion);
+    const all = item ? panel.changeActions(item, context) : talk ? panel.discussionActions(asDiscussion(talk), context) : [];
+    return (all.find(({ primary }) => primary) ?? all.find(({ delivery }) => delivery))?.skill ?? null;
+  };
+
   return {
+    /** 技能跳窗：這個技能可以搭配的，不能選的排在後面。 */
+    targets,
+    order,
+    suggested,
     /** 開工的做法；不能開工時是 null。 */
     start,
     /** 現在能一起開工的，依看板的順序；不到兩個時是空的。 */
@@ -289,11 +496,8 @@ export function workRules(board: Board, { path: root, rows }: Pick<Project, "pat
       if (item.wave === null) all = all.map((action) => (isApply(action) ? { ...action, ...unordered } : action));
       return stepsOf(all, changeAgents(change, rows), { change: change.name });
     },
-    discussion: (discussion: DiscussionItem): Steps => {
-      const { slug, status } = discussion;
-      const cuts = board.unpromotedCuts.filter((cut) => cut.discussion === slug).flatMap(({ unpromoted }) => unpromoted);
-      return stepsOf(panel.discussionActions({ slug, status, cuts }, context), discussionAgents(discussion, rows), { discussion: slug });
-    },
+    discussion: (discussion: DiscussionItem): Steps =>
+      stepsOf(panel.discussionActions(asDiscussion(discussion), context), discussionAgents(discussion, rows), { discussion: discussion.slug }),
     /** 只寫這一刀的提案；和討論卡上的「寫提案」送給同一個。 */
     cut: ({ discussion: slug, unpromoted }: UnpromotedCutItem): Plan => {
       if (!unpromoted.every(isTypable)) return { kind: "none", reason: { key: "work.badCutName" } };

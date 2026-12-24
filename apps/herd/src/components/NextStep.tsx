@@ -1,4 +1,5 @@
-import { Children, useId, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
+import { WandSparkles } from "lucide-react";
 import { DropdownMenuItem, DropdownMenuSeparator, useI18n } from "@speclink/ui";
 
 import type { StartIn } from "../appSettings";
@@ -30,10 +31,13 @@ export interface NextStepProps {
   start?: StartChoice[] | null;
   /** 沒有 agent 在做時，停下來的原因。 */
   waiting?: ReactNode;
+  /**
+   * 用這張卡片打開技能跳窗；`button` 是「⋯」，關閉後焦點回到它。沒有給時不畫「⋯」，
+   * `steps` 仍然要給全部的，才知道有沒有 agent 剛收到選單裡的一步。
+   */
+  onSkills?: (button: HTMLElement | null) => void;
   /** 選單裡技能以外的項目。 */
   children?: ReactNode;
-  /** 不畫「⋯」；`steps` 仍然要給全部的，才知道有沒有 agent 剛收到選單裡的一步。 */
-  hideMenu?: boolean;
   /** 按下之後做什麼；沒有給時直接交出去。 */
   onRun?: (plan: Plan, label: string) => void;
 }
@@ -47,13 +51,14 @@ export function NextStep({
   steps: { next, others },
   start,
   waiting,
+  onSkills,
   children,
-  hideMenu,
   onRun,
 }: NextStepProps) {
   const { path, rows } = project;
   const { t } = useI18n();
   const id = useId();
+  const menuButton = useRef<HTMLButtonElement>(null);
   const opening = work.opening(path, about);
   /** 正在開，或排著等開工時的說明；這時不能再開別的來做它。 */
   const pending =
@@ -111,19 +116,16 @@ export function NextStep({
   };
 
   const step = main();
-  // 條件不成立的項目是 false，不算有。
-  const hasMore = Children.toArray(children).length > 0;
-  const hasMenu = !hideMenu && (others.length > 0 || hasMore);
-  if (!step && !waiting && !hasMenu) return null;
+  if (!step && !waiting && !onSkills) return null;
   return (
     <div className="flex flex-col gap-1.5 text-xs">
       {step && waiting}
       <div className="group/step flex items-center gap-2">
         <div className="flex min-h-6 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">{step ?? waiting}</div>
-        {hasMenu && (
+        {onSkills && (
           // 開工的三個選項要放得進一行，選的時候先收起選單。
           <span className="flex group-has-data-choosing/step:hidden">
-            <CardMenu name={(about.change ?? about.discussion)!}>
+            <CardMenu name={(about.change ?? about.discussion)!} buttonRef={menuButton}>
               {others.map(({ skill, plan }) => {
                 const label = t(IN_MENU[skill] ?? `skill.speclink-${skill}`);
                 return (
@@ -133,7 +135,11 @@ export function NextStep({
                   </DropdownMenuItem>
                 );
               })}
-              {others.length > 0 && hasMore && <DropdownMenuSeparator />}
+              {others.length > 0 && <DropdownMenuSeparator />}
+              <DropdownMenuItem onSelect={() => onSkills(menuButton.current)}>
+                <WandSparkles />
+                <span>{t("picker.more")}</span>
+              </DropdownMenuItem>
               {children}
             </CardMenu>
           </span>

@@ -150,11 +150,11 @@ export function useBoard(project: string, visit: number) {
   return { ...shown, refresh, hold };
 }
 
-/** 不一定在主區的專案的看板；裡面有 agent 標記了變更時，後端會通知改變。還沒讀到時是 null，讀不到時留著上一次的。 */
-export function useFollowedBoard(project: string): Board | null {
-  const [data, setData] = useState<Board | null>(null);
+/** 不一定在主區的專案的看板；裡面有 agent 標記了變更時，後端會通知改變。 */
+export function useFollowedBoard(project: string): Shown {
+  const [shown, setShown] = useState<Shown>({ data: null, problem: null });
   useEffect(() => {
-    const { read, stop } = boardReader(project, ({ data }) => data && setData(data));
+    const { read, stop } = boardReader(project, (next) => setShown((now) => ({ ...now, ...next })));
     const changed = onChanged("work-changed", project, () => void read());
     void changed.ready.then(read);
     return () => {
@@ -162,7 +162,7 @@ export function useFollowedBoard(project: string): Board | null {
       changed.stop();
     };
   }, [project]);
-  return data;
+  return shown;
 }
 
 /** 文件的全文裡找得到 `query` 的卡片。查不到或失敗時是空的，看板仍然比對名稱與描述。 */

@@ -1,0 +1,122 @@
+{
+  "version": 2,
+  "change": "add-herd-skill-picker",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 規則的失敗測試：在 apps/herd/src/__tests__/panelRules.test.ts 為設計 D1、D2 寫測試：每個技能都有中文名稱與說明、不能選的變更帶原因、一次好幾個的三種限制、`SKILL_FOLDERS` 和 apps/herd/core/src/skills.rs 的資料夾表相同。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "files": [
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/src-tauri/src/lib.rs",
+        "apps/herd/src/__tests__/panelRules.test.ts",
+        "apps/herd/core/src/skills.rs",
+        "apps/herd/core/src/skills/tests.rs"
+      ]
+    },
+    {
+      "task_id": "3",
+      "task_desc": "1.3 掃技能與 command：完成 apps/herd/core/src/skills.rs，擴充 apps/herd/src/panelRules.ts，並在 apps/herd/src-tauri/src/lib.rs 接上 `read_skills`。驗證：`cargo test -p speclink-herd-core`、`cargo test -p speclink-herd` 與 `npm test -w apps/herd` 的 panelRules 測試通過",
+      "files": [
+        "apps/herd/core/src/work.rs",
+        "apps/herd/core/src/work/tests.rs",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/panelRules.ts"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "2.1 技能與對象：先在 apps/herd/src/__tests__/skillPicker.test.tsx 為需求「依用途分組的 Speclink 技能」「選擇交給哪個 agent」與設計 D4 寫失敗測試（五組、做法、不能選的原因、會送出的文字、忙碌的 agent、送出瞬間變忙、沒有技能、鍵盤操作、輸入法、jest-axe），再用設計 D5 列出的元件完成 apps/herd/src/skillPicker.ts 與 apps/herd/src/components/SkillPicker.tsx。驗證：`npm test -w apps/herd` 的 skillPicker 測試通過",
+      "files": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/onMac.ts",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/projectColumn.test.tsx",
+        "apps/herd/src/__tests__/settings.test.tsx",
+        "apps/herd/src/__tests__/startWork.test.tsx",
+        "apps/herd/src/board.ts",
+        "apps/herd/src/components/CardMenu.tsx",
+        "apps/herd/src/components/CheckRow.tsx",
+        "apps/herd/src/components/FollowWork.tsx",
+        "apps/herd/src/components/NextStep.tsx",
+        "apps/herd/src/components/SkillsMissing.tsx",
+        "apps/herd/src/components/StartAll.tsx",
+        "apps/herd/src/components/StepButton.tsx",
+        "apps/herd/src/launcher.ts",
+        "apps/herd/src/shortcuts.ts",
+        "apps/herd/src/views/BoardView.tsx",
+        "apps/herd/src/work.ts",
+        "apps/herd/src/__tests__/mySkills.test.tsx",
+        "apps/herd/src/__tests__/skillPicker.test.tsx",
+        "apps/herd/src/components/MySkills.tsx",
+        "apps/herd/src/components/SkillList.tsx",
+        "apps/herd/src/components/SkillPicker.tsx",
+        "apps/herd/src/skillPicker.ts"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAMDE3T4K51RTW08MB95GBYP",
+      "taskDesc": "1.1 規則的失敗測試：在 apps/herd/src/__tests__/panelRules.test.ts 為設計 D1、D2 寫測試：每個技能都有中文名稱與說明、不能選的變更帶原因、一次好幾個的三種限制、`SKILL_FOLDERS` 和 apps/herd/core/src/skills.rs 的資料夾表相同。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "59f3433b32e14fe51a470c1d9f88409125a702f5",
+      "touchedFiles": [
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/src-tauri/src/lib.rs",
+        "apps/herd/src/__tests__/panelRules.test.ts",
+        "apps/herd/core/src/skills.rs",
+        "apps/herd/core/src/skills/tests.rs"
+      ],
+      "recordedAt": "2026-12-24T22:01:09Z"
+    },
+    {
+      "taskId": "tsk_01MAMDE3T4PZZ7QPSDT2H4K53H",
+      "taskDesc": "1.3 掃技能與 command：完成 apps/herd/core/src/skills.rs，擴充 apps/herd/src/panelRules.ts，並在 apps/herd/src-tauri/src/lib.rs 接上 `read_skills`。驗證：`cargo test -p speclink-herd-core`、`cargo test -p speclink-herd` 與 `npm test -w apps/herd` 的 panelRules 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "59f3433b32e14fe51a470c1d9f88409125a702f5",
+      "touchedFiles": [
+        "apps/herd/core/src/work.rs",
+        "apps/herd/core/src/work/tests.rs",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/panelRules.ts"
+      ],
+      "recordedAt": "2026-12-24T22:04:56Z"
+    },
+    {
+      "taskId": "tsk_01MAMDE3T43KMJ0199CAC6PNHF",
+      "taskDesc": "2.1 技能與對象：先在 apps/herd/src/__tests__/skillPicker.test.tsx 為需求「依用途分組的 Speclink 技能」「選擇交給哪個 agent」與設計 D4 寫失敗測試（五組、做法、不能選的原因、會送出的文字、忙碌的 agent、送出瞬間變忙、沒有技能、鍵盤操作、輸入法、jest-axe），再用設計 D5 列出的元件完成 apps/herd/src/skillPicker.ts 與 apps/herd/src/components/SkillPicker.tsx。驗證：`npm test -w apps/herd` 的 skillPicker 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "59f3433b32e14fe51a470c1d9f88409125a702f5",
+      "touchedFiles": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/onMac.ts",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/projectColumn.test.tsx",
+        "apps/herd/src/__tests__/settings.test.tsx",
+        "apps/herd/src/__tests__/startWork.test.tsx",
+        "apps/herd/src/board.ts",
+        "apps/herd/src/components/CardMenu.tsx",
+        "apps/herd/src/components/CheckRow.tsx",
+        "apps/herd/src/components/FollowWork.tsx",
+        "apps/herd/src/components/NextStep.tsx",
+        "apps/herd/src/components/SkillsMissing.tsx",
+        "apps/herd/src/components/StartAll.tsx",
+        "apps/herd/src/components/StepButton.tsx",
+        "apps/herd/src/launcher.ts",
+        "apps/herd/src/shortcuts.ts",
+        "apps/herd/src/views/BoardView.tsx",
+        "apps/herd/src/work.ts",
+        "apps/herd/src/__tests__/mySkills.test.tsx",
+        "apps/herd/src/__tests__/skillPicker.test.tsx",
+        "apps/herd/src/components/MySkills.tsx",
+        "apps/herd/src/components/SkillList.tsx",
+        "apps/herd/src/components/SkillPicker.tsx",
+        "apps/herd/src/skillPicker.ts"
+      ],
+      "recordedAt": "2026-12-24T22:19:43Z"
+    }
+  ]
+}

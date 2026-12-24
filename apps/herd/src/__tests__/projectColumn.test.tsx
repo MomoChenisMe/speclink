@@ -182,7 +182,14 @@ describe("正在做的事優先取 Speclink 的標籤", () => {
     ["speclink-archive", "封存"],
     ["speclink-worktree-merge", "合併"],
     ["speclink-commit", "提交"],
-    ["speclink-manual", "manual"],
+    ["speclink-improve", "找改善點"],
+    ["speclink-audit", "安全檢查"],
+    ["speclink-trace", "查來龍去脈"],
+    ["speclink-lookup", "查規格"],
+    ["speclink-manual", "產生手冊"],
+    ["speclink-baseline", "建立初始規格"],
+    ["speclink-config", "整理專案說明"],
+    ["speclink-example", "example"],
   ])("%s 寫成 %s", async (skill, name) => {
     openApp(herdState({ projects: [project("acme-web", [row({ step: { kind: "skill", skill } })])] }));
     expect(within(await group("acme-web")).getByText(name)).toBeTruthy();

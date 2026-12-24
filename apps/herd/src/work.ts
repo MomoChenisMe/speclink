@@ -8,13 +8,12 @@ import { agents, type AgentsHandle, type SendError, type SkillMissing, type Star
 import type { Board } from "./board";
 import type { HerdState, Row } from "./herdState";
 import type { useLauncher } from "./launcher";
-import { isBusy, type About, type NewPlan, type Plan, type StepWork, type WorkRules } from "./panelRules";
+import { isBusy, type About, type NewPlan, type Plan, type SendPlan, type StepWork, type WorkRules } from "./panelRules";
 
 type Translate = (key: string) => string;
-type SendPlan = Extract<Plan, { kind: "send" }>;
 
-/** 下一步沒有送出的原因；`busy` 是它開始做別的事了。 */
-type WorkError = SendError | SkillMissing | { kind: "busy" };
+/** 沒有送給現有的 agent 的原因；`busy` 是它開始做別的事了。 */
+export type WorkError = SendError | SkillMissing | { kind: "busy" };
 
 /** 卡片上的那一顆下一步，與算出它時變更的樣子。 */
 interface OfferedStep {
@@ -81,7 +80,19 @@ interface GivenCut {
   address: string | null;
 }
 
+/** 開一個 agent 的結果。`error` 是沒有開起來的原因；同一件事已經在開時，兩個都沒有。 */
+export interface Opened {
+  address: string | null;
+  error?: StartError;
+}
+
 const keyOf = (project: string, { change, discussion }: About) => JSON.stringify([project, change, discussion]);
+
+/** 沒有送給 `address` 的原因，不含缺少技能的。 */
+export function whyUnsent(error: Exclude<WorkError, SkillMissing>, address: string, t: Translate): string {
+  const why = error.kind === "failed" ? error.reason : error.kind === "blocked" ? "card.waiting" : "work.becameBusy";
+  return t(why).replace("{address}", address);
+}
 
 export function useWork(
   { projects, connection, reading }: HerdState,
@@ -99,6 +110,8 @@ export function useWork(
   const setCut = (key: string, given?: GivenCut) => setCuts((all) => ({ ...all, [key]: given }));
   /** 已經按下的。畫面還沒更新時，使用者可能又按了一次。 */
   const held = useRef(new Set<string>());
+  /** 開過幾個沒有對象的。 */
+  const unnamed = useRef(0);
   /** 左欄是最新的。斷線時清單是空的，不能拿來判斷什麼不見了。 */
   const isLive = connection.state === "connected" && !reading;
   const rowOf = (address: string | null) => projects.flatMap(({ rows }) => rows).find((row) => row.address === address);
@@ -134,10 +147,12 @@ export function useWork(
     }
   });
 
-  /** 開一個做這件事的 agent，主區不換；`cut` 是只寫這一刀。回傳它的編號；沒有開起來時說明原因，回傳 null。 */
-  const start = async (project: string, { agent, text, folder, work }: NewPlan, cut?: string): Promise<string | null> => {
-    const key = keyOf(project, work);
-    if (held.current.has(key)) return null;
+  /** 開一個做這件事的 agent，主區不換；`cut` 是只寫這一刀。 */
+  const launch = async (project: string, { agent, text, folder, work }: NewPlan, cut?: string): Promise<Opened> => {
+    // 用在整個專案的技能可以同時做好幾個，不算同一件事。
+    const isNamed = work.change !== undefined || work.discussion !== undefined;
+    const key = isNamed ? keyOf(project, work) : `${project} ${++unnamed.current}`;
+    if (held.current.has(key)) return { address: null };
     held.current.add(key);
     setOpenings((all) => [...all, { key, project, work, address: null, checked: false }]);
     if (cut) setCut(key, { cut, address: null });
@@ -150,24 +165,28 @@ export function useWork(
       update({ address });
       if (cut) setCut(key, { cut, address });
       void watch(address, wanted).then(() => update({ checked: true }));
-      return address;
+      return { address };
     } catch (error) {
       held.current.delete(key);
       setOpenings((all) => all.filter((one) => one.key !== key));
       if (cut) setCut(key);
-      explain(project, error as StartError);
-      return null;
+      return { address: null, error: error as StartError };
     }
   };
+  /** 沒有開起來時說明原因。 */
+  const report = (project: string) => ({ error }: Opened) => void (error && explain(project, error));
 
   /** 開整批裡輪到的那一個。 */
-  const open = async (project: string, batch: Batch) => {
+  const open = async (project: string, batch: Batch): Promise<Opened> => {
     setBatches((all) => ({ ...all, [project]: batch }));
-    const address = await start(project, batch.plans[batch.at]);
+    const opened = await launch(project, batch.plans[batch.at]);
+    const { address } = opened;
     const next: Batch = address ? { ...batch, address } : { ...batch, stopped: "notOpened" };
     // 開的時候使用者可能按了「停止」。
     setBatches((all) => (all[project] === batch ? { ...all, [project]: next } : all));
+    return opened;
   };
+  const launchAll = (project: string, plans: NewPlan[]) => open(project, { plans, at: 0, address: null, stopped: null });
   /** 還沒停下來的那一批裡，從 `from` 個之後的。 */
   const queued = (project: string, from: number): StepWork[] => {
     const batch = batches[project];
@@ -178,10 +197,14 @@ export function useWork(
   const stopAll = (project: string, stopped: StopReason) =>
     setBatches((all) => ({ ...all, [project]: all[project] && { ...all[project], stopped } }));
 
-  /** 送給正在做的 agent；`label` 是使用者按的那一項，`cut` 是只寫這一刀。 */
-  const send = async (project: string, { address, text, work }: SendPlan, label: string, cut?: string) => {
-    const key = keyOf(project, work);
-    if (held.current.has(address)) return;
+  /** 送給現有的 agent；回傳沒有送出的原因。`work` 是 null 時是使用者自己的技能，標籤不變。`cut` 是只寫這一刀。 */
+  const deliver = async (
+    project: string,
+    { address, text, work }: Pick<SendPlan, "address" | "text"> & { work: StepWork | null },
+    cut?: string,
+  ): Promise<WorkError | null> => {
+    const key = keyOf(project, work ?? {});
+    if (held.current.has(address)) return { kind: "busy" };
     held.current.add(address);
     setSent((all) => [...all, address]);
     if (cut) setCut(key, { cut, address });
@@ -192,16 +215,23 @@ export function useWork(
     try {
       await invoke<void>("send_work", { project, address, text, work });
       setTimeout(release, STARTS_WITHIN_MS);
+      return null;
     } catch (reason) {
       release();
       if (cut) setCut(key);
-      const error = reason as WorkError;
-      if (error.kind === "skillMissing") return explain(project, error);
-      const why = error.kind === "failed" ? error.reason : error.kind === "blocked" ? "card.waiting" : "work.becameBusy";
-      toast.error(t("work.notSent").replace("{address}", address).replace("{step}", label), {
-        description: t(why).replace("{address}", address),
-      });
+      return reason as WorkError;
     }
+  };
+  /** `label` 是使用者按的那一項，`cut` 是只寫這一刀。 */
+  const send = async (project: string, plan: SendPlan, label: string, cut?: string) => {
+    // 剛送出的還沒開始，連按兩次不必說明。
+    if (held.current.has(plan.address)) return;
+    const error = await deliver(project, plan, cut);
+    if (error?.kind === "skillMissing") return explain(project, error);
+    if (!error) return;
+    toast.error(t("work.notSent").replace("{address}", plan.address).replace("{step}", label), {
+      description: whyUnsent(error, plan.address, t),
+    });
   };
 
   return {
@@ -224,17 +254,22 @@ export function useWork(
     givenCut: (project: string, discussion: string): GivenCut | null => cuts[keyOf(project, { discussion })] ?? null,
     /** `cut` 是只寫這一刀的提案。 */
     run: (project: string, plan: Plan, label: string, cut?: string) => {
-      if (plan.kind === "new") void start(project, plan, cut);
+      if (plan.kind === "new") void launch(project, plan, cut).then(report(project));
       if (plan.kind === "send") void send(project, plan, label, cut);
     },
+    /** 和 `run` 相同，但由呼叫端說明沒有做到的原因。 */
+    launch,
+    deliver,
     batch: (project: string): Batch | null => batches[project] ?? null,
-    startAll: (project: string, plans: NewPlan[]) => void open(project, { plans, at: 0, address: null, stopped: null }),
+    startAll: (project: string, plans: NewPlan[]) => void launchAll(project, plans).then(report(project)),
+    /** 和 `startAll` 相同，但由呼叫端說明第一個沒有開起來的原因。 */
+    launchAll,
     /** 輪到的建好了，開下一個；`isTaken` 是已經有 agent 在做的，跳過。 */
     startNext: (project: string, isTaken: (change: string) => boolean) => {
       const batch = batches[project]!;
       const at = batch.plans.findIndex(({ work }, index) => index > batch.at && !isTaken(work.change!));
       if (at < 0) setBatches((all) => ({ ...all, [project]: undefined }));
-      else void open(project, { ...batch, at, address: null });
+      else void open(project, { ...batch, at, address: null }).then(report(project));
     },
     stopAll,
     /** 收起停下來的說明。 */

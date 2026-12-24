@@ -30,7 +30,7 @@ const menuOf = async (name: string) => {
 };
 /** 選單裡要交給 agent 的項目。 */
 const skillsIn = (menu: Awaited<ReturnType<typeof menuOf>>) =>
-  menu.getAllByRole("menuitem").filter((one) => !["看整頁詳情", "退回提案中"].includes(one.textContent!));
+  menu.getAllByRole("menuitem").filter((one) => !["更多技能", "看整頁詳情", "退回提案中"].includes(one.textContent!));
 const item = (menu: Awaited<ReturnType<typeof menuOf>>, label: string) =>
   menu.getAllByRole("menuitem").find((one) => one.textContent!.startsWith(label))!;
 

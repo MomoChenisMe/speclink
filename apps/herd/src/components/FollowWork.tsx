@@ -20,7 +20,7 @@ export interface FollowWorkProps {
 export function FollowWork({ project, list, work }: FollowWorkProps) {
   const { path, rows } = project;
   const { t } = useI18n();
-  const data = useFollowedBoard(path);
+  const { data } = useFollowedBoard(path);
   const steps = data && stepsToOffer(data, rows, workRules(data, project, list, work.coming(path)), t);
 
   // 左欄一直在更新，下一步不同了才再給一次。

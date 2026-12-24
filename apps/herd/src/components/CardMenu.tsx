@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { Ellipsis, FileText, Undo2 } from "lucide-react";
 import {
   Button,
@@ -11,13 +11,20 @@ import {
 
 import { TALL_MENU } from "./ModelPicker";
 
-/** 看板卡片上的「⋯」選單。`name` 是 agent 的編號，或這張卡片的變更或討論的名稱。 */
-export function CardMenu({ name, children }: { name: string; children: ReactNode }) {
+interface CardMenuProps {
+  /** agent 的編號，或這張卡片的變更或討論的名稱。 */
+  name: string;
+  buttonRef?: Ref<HTMLButtonElement>;
+  children: ReactNode;
+}
+
+/** 看板卡片上的「⋯」選單。 */
+export function CardMenu({ name, buttonRef, children }: CardMenuProps) {
   const { t } = useI18n();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="subtle" size="icon-xs" aria-label={t("column.menu").replace("{name}", name)}>
+        <Button ref={buttonRef} type="button" variant="subtle" size="icon-xs" aria-label={t("column.menu").replace("{name}", name)}>
           <Ellipsis aria-hidden="true" className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>

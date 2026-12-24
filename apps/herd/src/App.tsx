@@ -30,6 +30,7 @@ import { ProjectColumn } from "./components/ProjectColumn";
 import { ProjectHeader } from "./components/ProjectHeader";
 import type { Draft } from "./components/Say";
 import { ShortcutHints } from "./components/ShortcutHints";
+import { SkillPicker } from "./components/SkillPicker";
 import { TerminalCard } from "./components/TerminalCard";
 import type { DropImages } from "./components/TerminalView";
 import { useCoreUpdate } from "./coreUpdate";
@@ -39,8 +40,9 @@ import { useGuide, type Written } from "./guide";
 import { addProjects, herd, nextWaiting, useHerdState, type HerdState, type Project, type Row } from "./herdState";
 import { useLauncher } from "./launcher";
 import { quitApp, useQuitGuard, useSettingsProjects } from "./projectSettings";
-import { useEscape, useShortcuts } from "./shortcuts";
+import { shortcutText, useEscape, useShortcuts } from "./shortcuts";
 import { UNTIL_CLOSED } from "./showError";
+import type { PickerRequest } from "./skillPicker";
 import { ProjectSettingsPage } from "./views/ProjectSettingsPage";
 import { ProjectView } from "./views/ProjectView";
 import { SettingsView } from "./views/SettingsView";
@@ -117,6 +119,10 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const startIn = useStartIn(settings.startIn);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const closeButton = useRef<HTMLButtonElement>(null);
+  /** 開著的技能跳窗。 */
+  const [picking, setPicking] = useState<PickerRequest | null>(null);
+  const pickingIn = projects.find(({ path }) => path === picking?.project);
+  if (picking && !pickingIn) setPicking(null);
   /** 這次打開已經問過要不要寫入「Herdr 用法」。設定檔壞掉時不知道使用者以前怎麼選，這次就不問。 */
   const [asked, setAsked] = useState(settings.backup !== null);
   const [comparing, setComparing] = useState<Written | null>(null);
@@ -225,12 +231,19 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     if (next) select(next.project, next.row);
     else toast(t("main.nobodyWaiting"), { id: "nobody-waiting" });
   };
+  /** 主區是 agent 時，搭配它在做的變更或討論；是整頁詳情時，搭配正在看的那一個。 */
+  const openSkills = (opener: Element | null) => {
+    const { change, discussion } = shown?.work ?? {};
+    const about = change ? { change } : discussion ? { discussion } : openedProject && detail && { [detail.kind]: detail.name };
+    setPicking({ project: here!, targets: about ? [about] : [], opener });
+  };
   useShortcuts({
     newAgent: canStart ? () => actions.start(here) : undefined,
     newTerminal: canStart ? () => actions.start(here, { agent: TERMINAL }) : undefined,
     close: shown ? () => closeButton.current?.click() : undefined,
     // 還沒讀到清單時，不知道有沒有人在等。
     nextWaiting: connected && !reading ? goToWaiting : undefined,
+    skills: canStart ? () => openSkills(document.activeElement) : undefined,
     settings: openSettings,
   });
   useEscape(inSettings ? closeSettings : configuring ? closeProjectSettings : openedProject && detail ? back : undefined);
@@ -309,6 +322,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             actions={actions}
             work={work}
             startIn={startIn.value}
+            onSkills={(preset, opener) => setPicking({ ...preset, project: shownProject.path, opener })}
             drafts={drafts}
             onDraft={(address, draft) => setDrafts((now) => ({ ...now, [address]: draft }))}
             onOpen={(next) => select(shownProject.path, next)}
@@ -382,6 +396,9 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
                 <DetailHeader mode={boardMode} previous={previous} onBack={back} slotRef={setDetailSlot} />
               ) : (
                 <ProjectHeader project={openedProject}>
+                  <Button type="button" variant="outline" size="sm" title={shortcutText("skills") ?? undefined} onClick={({ currentTarget }) => openSkills(currentTarget)}>
+                    {t("picker.title")}
+                  </Button>
                   {settingsProjects.has(openedProject.path) && (
                     <Button type="button" variant="outline" size="sm" onClick={() => configure(openedProject)}>
                       {t("projectSettings.title")}
@@ -424,6 +441,20 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         .map((project) => (
           <FollowWork key={project.path} project={project} list={agentList.list} work={work} />
         ))}
+      {picking && pickingIn && (
+        <SkillPicker
+          project={pickingIn}
+          request={picking}
+          list={agentList.list}
+          work={work}
+          launcher={launcher}
+          onTools={() => {
+            setPicking(null);
+            configure(pickingIn, "speclink");
+          }}
+          onClose={() => setPicking(null)}
+        />
+      )}
       {launcher.installing && agentList.list && (
         <InstallAgentDialog
           agents={agentList.list.agents}

@@ -1,15 +1,22 @@
+import { ChevronDown } from "lucide-react";
 import { Button, Callout, useI18n } from "@speclink/ui";
 
 import type { Batch } from "../work";
 import { NoteTitle } from "./NoteTitle";
 
-/** 「提案中」標題上的按鈕；`count` 是現在能一起開工的數量。 */
-export function StartAllButton({ count, onClick }: { count: number; onClick: () => void }) {
+/** 「提案中」標題上的按鈕；`count` 是現在能一起開工的數量。小箭頭用 `onChoose` 打開技能跳窗，只開其中幾個。 */
+export function StartAllButton({ count, onClick, onChoose }: { count: number; onClick: () => void; onChoose: (button: HTMLElement) => void }) {
   const { t } = useI18n();
   return (
-    <Button type="button" variant="secondary" size="sm" onClick={onClick}>
-      {t("all.start").replace("{n}", String(count))}
-    </Button>
+    // 欄最窄 220px，標題要放得下，兩個按鈕就排緊一點。
+    <span className="-mx-1 flex items-center">
+      <Button type="button" variant="secondary" size="sm" className="px-2" onClick={onClick}>
+        {t("all.start").replace("{n}", String(count))}
+      </Button>
+      <Button type="button" variant="subtle" size="icon-xs" className="w-5" aria-label={t("all.choose")} title={t("all.choose")} onClick={({ currentTarget }) => onChoose(currentTarget)}>
+        <ChevronDown aria-hidden="true" className="h-4 w-4" />
+      </Button>
+    </span>
   );
 }
 

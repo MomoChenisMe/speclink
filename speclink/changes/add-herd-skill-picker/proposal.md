@@ -21,29 +21,40 @@
 
 ### Modified Capabilities
 
-(none)
+- `herd-app`: 左欄「做法的名稱」補上跳窗才開得了的七個技能，和跳窗用同一個中文名稱
 
 ## Impact
 
-- Affected specs: 新增 `herd-skill-picker`
+- Affected specs: 新增 `herd-skill-picker`；修改 `herd-app`
 - Affected code:
   - New:
     - apps/herd/core/src/skills.rs
     - apps/herd/core/src/skills/tests.rs
     - apps/herd/src/skillPicker.ts
     - apps/herd/src/components/SkillPicker.tsx
+    - apps/herd/src/components/SkillList.tsx
     - apps/herd/src/components/MySkills.tsx
     - apps/herd/src/__tests__/skillPicker.test.tsx
     - apps/herd/src/__tests__/mySkills.test.tsx
   - Modified:
     - apps/herd/core/src/lib.rs
+    - apps/herd/core/src/work.rs
+    - apps/herd/core/src/work/tests.rs
     - apps/herd/src-tauri/src/lib.rs
     - apps/herd/src/App.tsx
     - apps/herd/src/shortcuts.ts
+    - apps/herd/src/work.ts
+    - apps/herd/src/launcher.ts
+    - apps/herd/src/board.ts
     - apps/herd/src/panelRules.ts
     - apps/herd/src/__tests__/panelRules.test.ts
-    - apps/herd/src/components/ProjectHeader.tsx
-    - apps/herd/src/components/CardAgent.tsx
+    - apps/herd/src/views/BoardView.tsx
+    - apps/herd/src/components/NextStep.tsx
+    - apps/herd/src/components/CardMenu.tsx
+    - apps/herd/src/components/CheckRow.tsx
+    - apps/herd/src/components/FollowWork.tsx
+    - apps/herd/src/components/SkillsMissing.tsx
+    - apps/herd/src/components/StepButton.tsx
     - apps/herd/src/components/StartAll.tsx
     - apps/herd/src/i18n/messages.ts
   - Removed: (none)

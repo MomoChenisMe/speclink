@@ -212,7 +212,7 @@ fn working_on_export(state: &str) -> (Setup, PathBuf) {
 }
 
 fn quality(setup: &Setup, web: &Path) -> Result<(), WorkError> {
-    setup.herd.send_work(web, "t1", "/speclink-quality bulk-export", &on_change("bulk-export", "quality"))
+    setup.herd.send_work(web, "t1", "/speclink-quality bulk-export", Some(&on_change("bulk-export", "quality")))
 }
 
 #[test]
@@ -246,9 +246,24 @@ fn an_agent_that_is_done_also_gets_the_next_step() {
 fn a_discussion_replaces_the_change_on_the_label() {
     let (setup, web) = working_on_export("idle");
     let work = on_discussion("export-format", "propose");
-    setup.herd.send_work(&web, "t1", "/speclink-propose --from-discussion export-format", &work).unwrap();
+    setup.herd.send_work(&web, "t1", "/speclink-propose --from-discussion export-format", Some(&work)).unwrap();
     let labels = json!({ "speclink.change": "", "speclink.discussion": "export-format", "speclink.skill": "speclink-propose" });
     assert_eq!(setup.core.calls("terminal.label")[0]["labels"], labels);
+}
+
+#[test]
+fn a_skill_of_the_users_own_leaves_the_labels_alone() {
+    let (setup, web) = working_on_export("idle");
+    let send = || setup.herd.send_work(&web, "t1", "/release-notes 只寫這週的", None);
+    assert_eq!(send(), Ok(()));
+    let sent = json!({ "terminal": "t1", "text": "/release-notes 只寫這週的", "if": "idle" });
+    assert_eq!(setup.core.calls("terminal.send"), [sent]);
+    assert!(setup.core.calls("terminal.label").is_empty());
+    // 在忙的一樣收不到。
+    let labels = json!({ "speclink.change": "bulk-export" });
+    setup.core.set_terminals(json!([agent("t1", &web, "working", labels)]));
+    assert_eq!(send(), Err(WorkError::Busy));
+    assert_eq!(setup.core.calls("terminal.send").len(), 1);
 }
 
 #[test]
@@ -298,7 +313,7 @@ fn only_agents_of_the_project_with_the_skills_get_the_next_step() {
         core.set_terminals(json!([agent("t1", web, "idle", json!({})), codex, shell, agent("t4", &elsewhere, "idle", json!({}))]));
     });
     let send = |address: &str, change: &str, skill: &str| {
-        setup.herd.send_work(&web, address, "/speclink-quality bulk-export", &on_change(change, skill)).unwrap_err()
+        setup.herd.send_work(&web, address, "/speclink-quality bulk-export", Some(&on_change(change, skill))).unwrap_err()
     };
     assert_eq!(serde_json::to_value(send("t2", "bulk-export", "quality")).unwrap(), json!({ "kind": "skillMissing", "agent": "codex" }));
     assert_eq!(send("t1", "bulk-export", "verify"), WorkError::SkillMissing { agent: AgentKind::Claude });
@@ -306,7 +321,7 @@ fn only_agents_of_the_project_with_the_skills_get_the_next_step() {
     for address in ["t3", "t4", "t5"] {
         assert_eq!(send(address, "bulk-export", "quality"), failed("error.terminalGone"), "{address}");
     }
-    let elsewhere = setup.herd.send_work(&setup.root, "t1", "x", &on_change("bulk-export", "quality"));
+    let elsewhere = setup.herd.send_work(&setup.root, "t1", "x", Some(&on_change("bulk-export", "quality")));
     assert_eq!(elsewhere, Err(failed("error.notFolder")));
     assert!(setup.core.calls("terminal.send").is_empty());
 }

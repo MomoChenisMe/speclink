@@ -17,6 +17,8 @@ import type { CoreUpdateState } from "../coreUpdate";
 import type { AgentStatus, GuideStatus, Written } from "../guide";
 import type { AgentId, HerdState, Project, Row } from "../herdState";
 import { APP_MESSAGES } from "../i18n/messages";
+import type { FoundSkill } from "../panelRules";
+import type { SkillScan } from "../skillPicker";
 import type { SpeclinkStatus } from "../speclink";
 
 expect.extend(toHaveNoViolations);
@@ -108,6 +110,18 @@ export function speclinkStatus(extra: Partial<SpeclinkStatus> = {}): SpeclinkSta
   return { state: "ready", later: false, tools: [...tools], ...extra } as SpeclinkStatus;
 }
 
+const SKILLS = ["discuss", "propose", "ingest", "apply", "apply-with-worktree", "analyze", "drift", "quality", "review", "verify"]
+  .concat(["archive", "worktree-merge", "commit", "improve", "audit", "trace", "lookup", "manual", "baseline", "config"]);
+const SKILLS_IN: Partial<Record<AgentId, string>> = { claude: ".claude/skills", codex: ".agents/skills", pi: ".pi/skills" };
+
+/** 一種 agent 掃到的技能：Speclink 的全部，加上 `mine`。 */
+export function scan(agent: AgentId, mine: (Partial<FoundSkill> & { name: string })[] = [], extra: Partial<SkillScan> = {}): SkillScan {
+  const folder = SKILLS_IN[agent]!;
+  const skill = (name: string): FoundSkill => ({ name, source: "project", path: `${folder}/${name}`, description: "", invocable: true });
+  const skills = [...SKILLS.map((name) => skill(`speclink-${name}`)), ...mine.map((one) => ({ ...skill(one.name), ...one }))];
+  return { skills, folders: [folder, `~/${folder}`], failed: 0, ...extra };
+}
+
 /** 看板的資料；沒有指定時是空的。 */
 export function board(changes: ChangeItem[] = [], extra: Partial<Board> = {}): Board {
   return {
@@ -171,6 +185,7 @@ const DEFAULTS: Record<string, (args: Args) => unknown> = {
   search_board: () => [],
   change_capabilities: () => [],
   depends_candidates: () => [],
+  read_skills: ({ agent }) => scan(agent as AgentId),
   read_cards: ({ addresses }) => (addresses as string[]).map((address) => ({ address, lines: [] })),
   "plugin:app|version": () => "0.24.0",
 };

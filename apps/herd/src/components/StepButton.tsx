@@ -5,7 +5,7 @@ import { AgentIcon } from "../agentIcons";
 import type { Plan, Reason } from "../panelRules";
 
 /** 不能做的原因；`t` 找不到的字照原樣。 */
-export const reasonText = ({ key, name }: Reason, t: (key: string) => string) => t(key).replace("{name}", name ?? "");
+export const reasonText = ({ key, name }: Reason, t: (key: string) => string) => t(key).replace(/\{(name|address)\}/, name ?? "");
 
 /** 卡片上把工作交出去的按鈕；會照 `plan` 開新的 agent 時，畫出是哪一種。 */
 export function StepButton({ plan, children, ...props }: { plan?: Plan } & ComponentProps<typeof Button>) {

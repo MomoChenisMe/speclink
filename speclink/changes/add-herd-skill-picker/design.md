@@ -25,7 +25,11 @@
 
 ### D1：規則沿用面板那一份
 
-`panelRules.ts` 再轉出 `PICKER_ROWS`、`PICKER_VARIANTS`、`pickerGroups`、`skillTargets`、`batchPlan` 與「我的技能」的函式。畫面只決定怎麼排。不能選的原因直接用規則回傳的文字。
+`panelRules.ts` 再轉出 `PICKER_ROWS`、`PICKER_VARIANTS`、`pickerGroups`、`skillTargets`、`batchPlan` 與「我的技能」的函式。畫面只決定怎麼排。不能選的原因用規則回傳的文字；句子裡有技能代號的（面板的使用者看得懂指令名稱）換成中文說法。
+
+比面板多擋兩種，都是為了守住「會動到同一個主資料夾的一次只能一個」：封存、合併與在主資料夾的提交也不能勾兩個以上；交給現有的 agent 時，它所在的資料夾要和那個變更所在的相同。
+
+左欄「正在做的事」和跳窗讀同一份中文名稱，所以左欄也會寫出跳窗才開得了的七個技能。
 
 `skillTargets` 只回傳能用的變更；不能用的由同一份看板資料扣掉後列在後面，原因來自 `newTabPlan`。
 
@@ -46,26 +50,32 @@
 
 需要使用者說明的技能（討論、找改善點）與「我的技能」開新的時，主區換到那個 agent；其他的留在原地。
 
-「我的技能」不貼 `speclink.*` 的標籤，送給現有的 agent 時也不改它原本的標籤。
+「我的技能」不貼 `speclink.*` 的標籤，送給現有的 agent 時也不改它原本的標籤：`send_work` 的 `work` 可以省略，省略時不檢查 Speclink 的技能，忙碌與等待照樣擋下。
+
+兩條路失敗時都把原因交回跳窗，由跳窗在裡面說明；卡片上的按鈕維持原本的提示。一次開好幾個時停在開不起來的那一個，已經開的取消勾選，所以再按一次就是把剩下的開完。整批用 worktree 的只等第一個開好，之後由看板上原有的說明接手。
+
+有沒有技能，看掃到的清單裡有沒有後端送出前會檢查的那個位置，兩邊的答案才會相同。
 
 ### D4：跳窗的排法
 
-`SkillPicker.tsx` 用 `Dialog`，寬 760px：左邊是分組的技能，右邊由上到下是做法、搭配的對象、交給誰、補充的一句話，最下面是會送出的文字與按鈕。上面切換「Speclink」與「我的技能」。
+`SkillPicker.tsx` 用 `AlertDialog`（`@speclink/ui` 沒有 `Dialog`，Speclink Herd 其他的跳窗也用它），寬 760px：左邊是分組的技能，右邊由上到下是做法、搭配的對象、交給誰、補充的一句話，最下面是會送出的文字與按鈕。上面切換「Speclink」與「我的技能」。
 
-打開時帶進來的內容用一個參數 `{ project, skill?, targets? }` 表示，三個入口都用它。
+打開時帶進來的內容用一個參數 `{ project, skill?, targets?, opener }` 表示，三個入口都用它。`opener` 是關閉後焦點要回到的地方：WKWebView 點按鈕不會給它焦點，選單的項目關閉後又不在畫面上，所以由打開的地方說。主區換到新的 agent 時不回去，由它的終端機接手。
 
-方向鍵在左邊的清單移動，Enter 送出；輸入法組字中的 Enter 不送出。⌘⇧N 加進 `shortcuts.ts`。
+「更多技能」放在卡片自己的「⋯」，不是卡片上某個 agent 的「⋯」：沒有 agent 的卡片也要能打開。
+
+方向鍵在左邊的清單移動，Enter 送出；輸入法組字中的 Enter 不送出、Esc 不關閉。⌘⇧N 加進 `shortcuts.ts`，設定頁的快捷鍵清單跟著多一項；終端機卡下方那一行維持四個。
 
 ### D5：沿用的元件
 
-`Dialog`、`Tabs`、`Checkbox`、`Input`、`Button`、`Badge`、`Callout`、`CopyButton`、`EmptyState`。不新增 `@speclink/ui` 元件。
+`AlertDialog`、`Tabs`、`Checkbox`、`Input`、`Button`、`Badge`、`Callout`、`CommandChip`、`EmptyState`、`StatusDot`。不新增 `@speclink/ui` 元件；分組的技能清單是 `apps/herd` 自己的 `SkillList.tsx`，兩頁共用。
 
 ## Implementation Contract
 
 **Tauri command**
 
 - `read_skills`：`{ project, agent }`，回傳 `{ skills: [{ name, source, path, description, invocable }], folders: [string], failed: number }`；`source` 是 `project`、`personal`、`plugin`，`failed` 是讀不懂的數量
-- 送出沿用 `start_agent` 與 `send_work`
+- 送出沿用 `start_agent` 與 `send_work`；`send_work` 的 `work` 可以是 `null`，這時不檢查 Speclink 的技能，也不改標籤
 
 **行為**
 
@@ -95,6 +105,16 @@
 - [補充的一句話變成別的指令] → 換行與控制字元都換成空白，整段放在技能名稱後面
 - [Windows 與 Linux] → 家目錄與路徑分隔由 Rust 處理；外掛紀錄裡的路徑照原樣使用
 - [既有輸出的回歸] → 不碰 `speclink` 的輸出、golden 與 CLI 測試
+
+## 銳角檢查的結論
+
+- **技能名稱**：來自 `SKILL.md` 的 `name`，可能是別人寫的專案。整行文字送出前把換行與控制字元換成空白，畫面上寫的就是處理過的那一行；`start_agent` 把它當成一個參數，不經過 shell，而且一定以 `/`、`$` 或 `/skill:` 開頭，不會被當成選項。
+- **變更與討論的名稱**：來自看板；送出時後端照舊檢查名稱能不能用、變更還在不在，跳窗沒有另一條繞過檢查的路。
+- **補充的一句話**：和技能名稱一起處理，換行不會變成第二個指令。
+- **省略 `work`**：只略過 Speclink 的技能與標籤，專案在不在清單上、agent 是不是這個專案的、忙碌與等待照樣檢查。前端的型別要明寫 `null`，漏寫會編譯不過，不會不小心少貼標籤。
+- **掃描的範圍**：前端只能給專案與 agent 的種類，不能給路徑；不在清單上的專案拒絕。資料夾寫死在 `skills.rs`，每個 `SKILL.md` 最多讀 64 KiB，不是一般檔案的（例如管線）當成讀不懂，不會卡住。
+- **外掛紀錄裡的路徑**：紀錄只讀家目錄那一份，專案的設定只能決定已經安裝的外掛要不要啟用，不能指定位置。不是絕對路徑的不用；只讀那裡的 `skills/*/SKILL.md` 開頭的欄位，讀到的內容只顯示名稱與說明。
+- **預設值**：沒選技能、沒選變更、不知道有沒有安裝 agent 時都不能送出。掃不了技能時不說成「沒有技能」，由後端送出前的檢查把關。
 
 ## Open Questions
 

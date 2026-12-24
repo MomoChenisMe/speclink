@@ -118,21 +118,26 @@ impl Herd {
         Ok(())
     }
 
-    /// 把下一步交給正在做的 agent，送出後才換它的標籤：送不出去時，左欄不能說它在做一件沒有開始的事。
-    pub fn send_work(&self, project: &Path, address: &str, text: &str, work: &StepWork) -> Result<(), WorkError> {
+    /// 把下一步交給現有的 agent，送出後才換它的標籤：送不出去時，左欄不能說它在做一件沒有開始的事。
+    /// `work` 是 `None` 時是使用者自己的技能，不必有 Speclink 的技能，標籤也不變。
+    pub fn send_work(&self, project: &Path, address: &str, text: &str, work: Option<&StepWork>) -> Result<(), WorkError> {
         self.listed_folder(project)?;
         let gone = || "error.terminalGone".to_string();
         if self.project_of(address).as_deref() != Some(project) {
             return Err(gone().into());
         }
-        self.check_work(project, work)?;
+        if let Some(work) = work {
+            self.check_work(project, work)?;
+        }
         // 使用者按下之後，它可能已經在做別的事。
         let terminals = link::terminals(&self.0.target).map_err(CallError::message)?;
         let terminal = terminals.iter().find(|terminal| terminal.address == address).ok_or_else(gone)?;
         let Row { agent: Agent::Known(agent), state, folder, .. } = rows::row(terminal) else {
             return Err(gone().into());
         };
-        check_skills(project, Path::new(&folder), agent, work, WorkError::SkillMissing { agent })?;
+        if let Some(work) = work {
+            check_skills(project, Path::new(&folder), agent, work, WorkError::SkillMissing { agent })?;
+        }
         let only_if = match state {
             Some(RowState::Idle) => Some("idle"),
             // hc 的條件分不出「做完」，帶了會被拒絕。
@@ -143,7 +148,7 @@ impl Herd {
             None => return Err("work.unclear".to_string().into()),
         };
         link::send(&self.0.target, address, text, only_if)?;
-        if let Err(reason) = link::label(&self.0.target, address, &work.labels()) {
+        if let Some(Err(reason)) = work.map(|work| link::label(&self.0.target, address, &work.labels())) {
             eprintln!("speclink-herd: {address} 沒有換成新的標籤：{reason}");
         }
         Ok(())

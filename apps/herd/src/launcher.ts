@@ -76,8 +76,13 @@ export function useLauncher(
     else showError(error.kind === "failed" ? error.reason : `start.${error.kind}`);
   };
 
-  /** 正在開別的時候不開；回傳有沒有開。 */
-  const open = (project: string, run: () => Promise<string>, start?: Start): boolean => {
+  /** 正在開別的時候不開；回傳有沒有開。`done` 收到沒有開起來的原因，開好時是 null。 */
+  const open = (
+    project: string,
+    run: () => Promise<string>,
+    start?: Start,
+    done: (error: StartError | null) => void = (error) => error && explain(project, error),
+  ): boolean => {
     if (latest.current.starting) return false;
     setAwaited({ project, address: null, follow: true });
     const settle = (address: string | null) =>
@@ -88,13 +93,16 @@ export function useLauncher(
     const opened = (address: string) => {
       settle(address);
       void watch(address, start);
+      done(null);
     };
     run().then(opened, (error: StartError) => {
       settle(null);
-      explain(project, error);
+      done(error);
     });
     return true;
   };
+  const startIn = (project: string, start: Start, done?: (error: StartError | null) => void) =>
+    open(project, () => modelsSaved().then(() => agents.start(project, start)), start, done);
   const reopen = (project: string) => open(project, () => agents.reopen(project));
 
   /** 說明關掉了什麼，能重新打開時附上按鈕。 */
@@ -124,8 +132,12 @@ export function useLauncher(
   return {
     /** 正在哪個專案開；開好之前不能再開別的。 */
     starting,
-    start: (project: string, start: Start = {}) =>
-      void open(project, () => modelsSaved().then(() => agents.start(project, start)), start),
+    start: (project: string, start: Start = {}) => void startIn(project, start),
+    /** 和 `start` 相同，但由呼叫端說明沒有開起來的原因；開好時是 null。 */
+    launch: (project: string, start: Start) =>
+      new Promise<StartError | null>((done) => {
+        if (!startIn(project, start, done)) done({ kind: "failed", reason: "work.opening" });
+      }),
     reopen,
     announceClosed,
     watch,

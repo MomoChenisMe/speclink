@@ -21,6 +21,7 @@ pub mod reopen;
 pub mod rows;
 mod saved;
 pub mod settings;
+pub mod skills;
 pub mod stream;
 pub mod updates;
 pub mod work;

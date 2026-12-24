@@ -9,6 +9,7 @@ const SHORTCUTS = {
   newTerminal: { key: "t", shift: true },
   close: { key: "w", shift: false },
   nextWaiting: { key: "j", shift: false },
+  skills: { key: "n", shift: true },
   settings: { key: ",", shift: false },
 };
 
