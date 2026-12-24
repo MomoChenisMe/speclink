@@ -275,12 +275,12 @@ baseline 寫需求時，照 propose 一節[規格怎麼寫](#propose)的前三�
   | 結果 | 什麼時候 | 你要做什麼 |
   | --- | --- | --- |
   | 章照舊有效 | 主分支沒有改到章涵蓋的檔，或兩邊改在同一個檔的不同地方，合併後這個變更的修改一行不差 | 不用做事，合併後直接封存 |
-  | 只複查幾個檔，章就沿用 | 有檔案發生衝突，或為了讓測試通過改了檔 | 技能只對這些檔重跑有蓋章的關卡。通過就沿用，有必須修的發現才停下來問你 |
+  | 只複查幾個檔，章就沿用 | 有檔案發生衝突；rebase 之後又改了檔，例如為了讓測試通過；或這個變更現在改到蓋章時沒改的檔，例如主分支把檔案改了名 | 技能只對這些檔重跑有蓋章的關卡。通過就沿用，有必須修的發現才停下來問你 |
   | 章不沿用 | 核對不了，例如章記錄的內容和蓋章的 commit 對不上 | 分支照樣合併，之後在主 checkout 從第一輪重跑關卡 |
 
   連到遠端的專案不核對：封存在 Server 上進行，不比對檔案內容，所以合併不會讓章失效。有衝突的檔，技能會建議你合併後再跑一次品質關卡。
 - **下一步**：回主 checkout 執行 `archive`。封存只能在主 checkout 跑，在 worktree 裡會被拒絕。
-- **出狀況**：合併中途停下（測試沒過、複查有必須修的發現，或視窗關了），把 worktree 裡的東西修好並提交，再跑一次同一個 `/speclink-worktree-merge <變更名稱>`，它會接著做。worktree 裡的 `tasks.md` 和主 checkout 的是兩份，只改 worktree 那份。用舊版 worktree-merge 技能合併的變更，主 checkout 沒有起點：跑品質關卡時，用 `--base` 指定一次變更第一個 commit 的上一個 commit。現在的合併技能會在合併時寫入起點，不管 apply 用的是哪一版技能。
+- **出狀況**：合併中途停下（測試沒過、複查有必須修的發現，或視窗關了），把 worktree 裡的東西修好並提交，再跑一次同一個 `/speclink-worktree-merge <變更名稱>`。它會先找出上次停在哪裡（解衝突或清理到一半也認得出來），併入前也會重跑建置與受影響的測試。worktree 裡的 `tasks.md` 和主 checkout 的是兩份，只改 worktree 那份。用舊版 worktree-merge 技能合併的變更，主 checkout 沒有起點：跑品質關卡時，用 `--base` 指定一次變更第一個 commit 的上一個 commit。現在的合併技能會在合併時寫入起點，不管 apply 用的是哪一版技能。
 
 ### <a id="quality"></a>quality：兩道關卡一起跑
 
@@ -331,7 +331,7 @@ baseline 寫需求時，照 propose 一節[規格怎麼寫](#propose)的前三�
 - **什麼時候用**：改動大、跨模組，或是會長期維護的程式碼。**跳過**：低風險的小改動。跳過是正當選擇，不是欠帳。
 - **輸入 → 產物**：從 apply 開工時記下的起點到現在的修改 → `review.md` 工單。問題分 CRITICAL、WARNING、SUGGESTION 三級。判準是 repo 自己的慣例文件，加上常見的程式碼壞味道與找 bug。
 - **技能**：`/speclink-review <變更名稱>`
-- **底層 CLI**：`speclink review prepare`（`--base` 與 `--from` 移動起點，worktree 技能會用到）、`scope`、`add-round`、`show`、`stamp`、`discard`。
+- **底層 CLI**：`speclink review prepare`（`--base` 與 `--from` 移動起點，worktree 技能會用到）、`scope`、`add-round`、`show`、`stamp`、`carry`（rebase 之後核對兩道關卡的章，由 `worktree-merge` 技能在合併前執行）、`discard`。
 - **完成**：程式任務都完成，最後一輪沒有必修問題（CRITICAL、WARNING），就可以蓋章。SUGGESTION 不擋章。
 - **下一步**：也要跑 `verify` 就接著跑，否則 `archive`。
 - **出狀況**：有必修問題但你決定接受，用 `speclink review stamp --accept` 帶著問題蓋章。修正需要新增任務或修改需求時，技能會先列出來再問你；你選擇修正後，它在同一次執行內更新文件、做完任務，再檢查一次。

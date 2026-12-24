@@ -6,6 +6,7 @@
 
 use anyhow::{bail, Result};
 use speclink_core as core;
+use speclink_host::change_diff::split_scope;
 
 use crate::color;
 use crate::common::{emit, open_project, print_json, read_stdin_content, render_options};
@@ -130,10 +131,8 @@ fn review_carry(change: &str, base: &str, stamped: &str, json: bool) -> Result<(
     let (ws, store) = open_project()?;
     let gate = core::station::carry_gate(&store, change)?;
     let checked = speclink_host::stamp_carry::assess(&ws, base, stamped, &gate.stations)?;
-    let state = core::station::carry(&store, &gate, &checked.files, &checked.head)?;
-    let stations: Vec<_> =
-        gate.stations.iter().zip(&checked.files).map(|(s, files)| (s.station, files.as_slice())).collect();
-    let rendered = render::carry(change, state, &stations, render_options(json));
+    let state = core::station::carry(&store, &gate, &checked.stations, &checked.head)?;
+    let rendered = render::carry(change, state, &checked.stations, render_options(json));
     if state == CarryState::NeedsRecheck {
         // The files to recheck are the failure's own message.
         print!("{}", rendered.stdout);
@@ -236,14 +235,6 @@ fn station_fs(cli: &StationCli, verb: StationVerb) -> Result<()> {
         }
     }
     Ok(())
-}
-/// 工單各輪 Scope 的聯集（引擎的正規化），照「還在工作目錄」分成兩組：仍存在的檔與
-/// 已消失的檔。本機與 remote 兩條蓋章路徑共用——章的 commit 與 remote 的指紋都從這裡出發。
-fn split_scope<'a>(
-    root: &std::path::Path,
-    scopes: impl IntoIterator<Item = &'a str>,
-) -> (Vec<String>, Vec<String>) {
-    core::station::scope_union(scopes).into_iter().partition(|p| root.join(p).is_file())
 }
 /// 三個「動作完成」動詞的成功行。CLI 的這三個動詞沒有 --json 形式。
 fn emit_action(st: &core::station::Station, action: StationAction, change: &str) {

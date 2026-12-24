@@ -41,3 +41,24 @@
   - 複查中途停下後重跑：第一次停在審查輪寫完、驗證輪沒寫時，主分支又前進一個 commit；重跑時參照還在、放棄留下的審查工單、從頭複查，`state: carried`、app.txt `rechecked`，exit 0；封存 exit 0。
   - 另走一種：核對後主分支又前進，fast-forward 被拒，更新參照後重做一次，兩次 `review carry` 都是 `carried`、`sameEdit`，封存 exit 0。
   - 四個 repo 的主分支都沒有合併節點、`refs/speclink` 都已刪除；暫存資料夾已刪除。
+
+## 6. 第一輪品質檢查的補強
+
+- [x] 6.1 核對指令涵蓋多出來的檔與換位置的行：照「合併時核對章涵蓋的檔案」「review carry 的指令契約」與 D2 以加入與刪除的行判斷本變更的內容是否原封不動、D12 合併後才多出來的檔也要複查，先在 crates/host/speclink-host/src/stamp_carry.rs 與 crates/adapters/speclink-cli/tests/it/stamp_carry.rs 寫失敗測試，再修改 stamp_carry.rs；「從不記錄的檔」沿用 crates/engine/speclink-core/src/lifecycle/tasks.rs 既有的判斷，不另寫一份。測試涵蓋——主分支沒動過的檔裡把自己的行搬到別處、主分支把章內的檔改名（複查前兩個路徑都是 `changed`、複查後都是 `rechecked`，而且新路徑進入章的範圍）、合併時多改了章沒涵蓋的檔、多出來的只有技能檔與規格資料夾的檔時不列入、蓋章時就改過而章沒有的檔不列入。驗證：`cargo test -p speclink-host stamp_carry` 與 `cargo test -p speclink-cli --test it stamp_carry` 先失敗後通過 <!-- speclink-task:tsk_01MAM8D9FAHYYMNX5Y0W8K5KF3 -->
+- [x] 6.2 合併技能的接續與複查清單：照「worktree-merge 技能的收尾流程指示」「合併衝突由代理在 worktree 內解決」「合併前核對章」「合併中途停下後的接續」與 D6 衝突由代理在 worktree 內解決、D10 以本機 git 參照記住上一次沒做完的合併、D12 合併後才多出來的檔也要複查，先在 crates/engine/speclink-core/tests/it/skill_verbization.rs 寫失敗測試，再修改 crates/engine/speclink-core/assets/skills/worktree-merge.md：認出停在 rebase 途中與已經落地的合併並接著做、重跑一律先測試、清單含多改到的檔、已提交的檔先補進完成紀錄、三個參照的建立與刪除、繼續 rebase 不開編輯器。兩種渲染都要斷言。驗證：`cargo test -p speclink-core --test it skill_verbization` 通過 <!-- speclink-task:tsk_01MAM8D9FBTD4X4R1NMQ5YFMMT -->
+- [x] 6.3 合併複查的標記與重疊：照「審查的合併複查呼叫」「驗證的合併複查呼叫」「合併複查的編排」與 D8 複查只看指定的檔，沿用兩站的規則，先在 crates/engine/speclink-core/tests/it/skill_verbization.rs 寫失敗測試，再修改 crates/engine/speclink-core/assets/skills/station-shared.md 與 crates/engine/speclink-core/assets/skills/quality.md：以 recheck 參照辨認複查留下的工單、兩站都沒有工單時清掉參照、原因只有另一個未封存的變更也改過同一個檔時選取全部片段後繼續。驗證：`cargo test -p speclink-core --test it skill_verbization` 與 `cargo test -p speclink-core --test it skill_authoring` 通過 <!-- speclink-task:tsk_01MAM8D9FB2E4EV3BQK31MFJTQ -->
+- [x] 6.4 資產、文件與實際走一次：ASSET_VERSION 維持這個變更已進的版號（還沒 push），重新產生 crates/engine/speclink-core/tests/golden、assets.lock 與本 repo 的技能檔；docs/workflow、docs/verb-contract 各兩版寫明多出來的檔也要複查、停下後重跑會先測試。再以新建的執行檔在拋棄式 repo 走五種情境，每種都到主 checkout 封存成功為止：解衝突途中停下後重跑、主分支把章內的檔改名、合併時多改了章沒涵蓋的檔、落地後清理前中斷再重跑、主分支上另一個未封存的變更也改過同一個檔。驗證：`cargo test -p speclink-core --test it render_golden` 不帶更新開關通過，`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過，完成註記列出五種情境的核對結果與封存的 exit code（皆為 0） <!-- speclink-task:tsk_01MAM8D9FBRJXDXAP7587TZHB8 -->
+  - 完成註記（2026-12-24，以新建的執行檔在拋棄式 repo 依改寫後的技能逐步走；檢查輪由腳本寫入，沒有派子代理）。每種情境最後都在主 checkout 封存，exit code 皆為 0，主分支沒有合併節點，`refs/speclink` 全部刪除：
+  - 解衝突途中停下後重跑：重跑時 worktree 顯示 `detached`，由 `rebase-merge/head-name` 認出，先做完 rebase（環境的 `GIT_EDITOR` 設成會失敗的程式，前置的 `GIT_EDITOR=true` 仍然有效）；app.txt `changed` → 複查後 `rechecked`，`state: carried`。
+  - 主分支把章內的 app.txt 改名為 moved.txt：複查前兩個路徑都是 `changed`；moved.txt 先補進完成紀錄，複查後兩個都是 `rechecked`，`state: carried`。
+  - 合併時多改了章沒涵蓋的 other.txt：複查前 `changed`，補進完成紀錄並複查後 `rechecked`，`state: carried`。
+  - 落地後、清理前中斷再重跑：走兩種停法（回報落地之後，主分支又前進一個 commit；worktree 已移除、分支還在），重跑都認出已經落地，只做剩下的清理，主 checkout 的起點是合併前的 commit。
+  - 主分支上另一個未封存的變更也改過 app.txt：scope 回報 `needsInput`，原因只有 `active change 'other' also claims: app.txt`，選取全部片段後 `resolved`；複查後 `rechecked`，`state: carried`。
+  - 另外重走參照改過的兩條路：複查中途停下（留下 recheck 參照與一張工單）後重跑、fast-forward 被拒後重做一次，封存 exit 0。
+- [x] 6.5 第二輪品質檢查的補強：照「審查的合併複查呼叫」「驗證的合併複查呼叫」「合併中途停下後的接續」與 D8 複查只看指定的檔，沿用兩站的規則、D10 以本機 git 參照記住上一次沒做完的合併，先在 crates/engine/speclink-core/tests/it/skill_verbization.rs 寫失敗測試，再修改 crates/engine/speclink-core/assets/skills/station-shared.md 與 crates/engine/speclink-core/assets/skills/worktree-merge.md：任一站留有複查的工單時兩站的一般呼叫都停下、簡報寫明清單內已被移除的檔、落地後又有新 commit 時保留第一次記下的合併前 HEAD、補紀錄途中中斷時說明怎麼還原。之後重新產生 crates/engine/speclink-core/tests/golden、assets.lock 與本 repo 的技能檔（ASSET_VERSION 不變）。驗證：`cargo test -p speclink-core --test it` 不帶更新開關通過；以新建的執行檔在拋棄式 repo 走落地後又提交、記下合併前 HEAD 後中斷兩種情境，都到主 checkout 封存 exit 0，而且品質關卡的起點符合條文 <!-- speclink-task:tsk_01MAMA2SFDDVP639AKC0Y42J7A -->
+  - 完成註記（2026-12-24，以新建的執行檔在拋棄式 repo 依改寫後的技能逐步走；檢查輪由腳本寫入，沒有派子代理）。每種都在主 checkout 封存 exit 0：
+  - 落地後又在 worktree 提交：有章與沒章各走一次。重跑時保留第一次的 merge-onto 參照，新的一筆也併入；品質關卡的起點都是第一次落地前的主分支 commit。有章的那次先補紀錄並複查，核對因章已更新而被拒一次，更新 pre-merge 參照後 `state: carried`。
+  - 記下合併前 HEAD 之後、fast-forward 之前中斷，主分支又前進一個 commit：重跑時共同祖先就是記下的 commit，參照刪除；品質關卡的起點是這一次的合併前 HEAD。
+  - 補紀錄途中（`task undone` 之後）中斷：`main..HEAD` 沒有 commit，reflog 找得到原本的 commit，照提示的兩行還原後工作目錄乾淨，重跑後 `state: carried`。
+  - 複查清單內有合併時刪掉的檔：複查後 `rechecked`，`state: carried`。
+  - 6.4 的五種情境，以及複查中途停下、fast-forward 被拒兩條路，以新的步驟重走一次，封存都是 exit 0。

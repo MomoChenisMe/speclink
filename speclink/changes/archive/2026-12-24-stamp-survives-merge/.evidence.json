@@ -133,6 +133,13 @@
       "files": [
         "crates/engine/speclink-core/assets/skills/apply-worktree-post.md"
       ]
+    },
+    {
+      "task_id": "15",
+      "task_desc": "6.1 核對指令涵蓋多出來的檔與換位置的行：照「合併時核對章涵蓋的檔案」「review carry 的指令契約」與 D2 以加入與刪除的行判斷本變更的內容是否原封不動、D12 合併後才多出來的檔也要複查，先在 crates/host/speclink-host/src/stamp_carry.rs 與 crates/adapters/speclink-cli/tests/it/stamp_carry.rs 寫失敗測試，再修改 stamp_carry.rs；「從不記錄的檔」沿用 crates/engine/speclink-core/src/lifecycle/tasks.rs 既有的判斷，不另寫一份。測試涵蓋——主分支沒動過的檔裡把自己的行搬到別處、主分支把章內的檔改名（複查前兩個路徑都是 `changed`、複查後都是 `rechecked`，而且新路徑進入章的範圍）、合併時多改了章沒涵蓋的檔、多出來的只有技能檔與規格資料夾的檔時不列入、蓋章時就改過而章沒有的檔不列入。驗證：`cargo test -p speclink-host stamp_carry` 與 `cargo test -p speclink-cli --test it stamp_carry` 先失敗後通過",
+      "files": [
+        "crates/engine/speclink-core/src/lifecycle/tasks.rs"
+      ]
     }
   ],
   "entries": [
@@ -319,6 +326,17 @@
         "crates/engine/speclink-core/assets/skills/apply-worktree-post.md"
       ],
       "recordedAt": "2026-12-24T14:09:35Z"
+    },
+    {
+      "taskId": "tsk_01MAM8D9FAHYYMNX5Y0W8K5KF3",
+      "taskDesc": "6.1 核對指令涵蓋多出來的檔與換位置的行：照「合併時核對章涵蓋的檔案」「review carry 的指令契約」與 D2 以加入與刪除的行判斷本變更的內容是否原封不動、D12 合併後才多出來的檔也要複查，先在 crates/host/speclink-host/src/stamp_carry.rs 與 crates/adapters/speclink-cli/tests/it/stamp_carry.rs 寫失敗測試，再修改 stamp_carry.rs；「從不記錄的檔」沿用 crates/engine/speclink-core/src/lifecycle/tasks.rs 既有的判斷，不另寫一份。測試涵蓋——主分支沒動過的檔裡把自己的行搬到別處、主分支把章內的檔改名（複查前兩個路徑都是 `changed`、複查後都是 `rechecked`，而且新路徑進入章的範圍）、合併時多改了章沒涵蓋的檔、多出來的只有技能檔與規格資料夾的檔時不列入、蓋章時就改過而章沒有的檔不列入。驗證：`cargo test -p speclink-host stamp_carry` 與 `cargo test -p speclink-cli --test it stamp_carry` 先失敗後通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "1f79f57966ace916dc29698c355234d596ad833c",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/lifecycle/tasks.rs"
+      ],
+      "recordedAt": "2026-12-24T14:56:38Z"
     }
   ]
 }

@@ -7,6 +7,8 @@ use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
+use crate::remote_read_verbs::{json_of, stderr_of, stdout_of};
+
 const ROUND: &str = "**Scope**: src/lib.rs, app.txt\n";
 const BOTH: [&str; 2] = ["review", "verify"];
 
@@ -146,18 +148,6 @@ impl Drop for Repo {
     }
 }
 
-fn stdout_of(out: &Output) -> String {
-    String::from_utf8_lossy(&out.stdout).into_owned()
-}
-
-fn stderr_of(out: &Output) -> String {
-    String::from_utf8_lossy(&out.stderr).into_owned()
-}
-
-fn payload(out: &Output) -> serde_json::Value {
-    serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {}", stdout_of(out)))
-}
-
 /// 主分支改同一個檔的第 35 行。
 fn line_35(repo: &Repo) {
     repo.write("app.txt", &app(&[(35, "theirs")]));
@@ -180,7 +170,7 @@ fn a_change_that_main_edited_elsewhere_archives_after_the_carry() {
         { "path": "src/lib.rs", "status": "unchanged" },
     ]);
     assert_eq!(
-        payload(&out),
+        json_of(&out),
         serde_json::json!({
             "change": "demo",
             "state": "carried",
@@ -228,7 +218,7 @@ fn a_rebase_that_touches_no_stamped_file_writes_nothing() {
     let before = repo.meta();
     let out = repo.carry(&base, &stamped, &["--json"]);
     repo.ok(&out);
-    assert_eq!(payload(&out)["state"], "unchanged");
+    assert_eq!(json_of(&out)["state"], "unchanged");
     let out = repo.carry(&base, &stamped, &[]);
     repo.ok(&out);
     assert_eq!(stdout_of(&out).lines().count(), 1, "{}", stdout_of(&out));
@@ -249,8 +239,8 @@ fn changed_content_needs_a_recheck_and_the_rounds_let_it_through() {
     let before = repo.meta();
     let out = repo.carry(&base, &stamped, &["--json"]);
     assert_eq!(out.status.code(), Some(1));
-    assert_eq!(payload(&out)["state"], "needsRecheck");
-    assert_eq!(payload(&out)["stations"][0]["files"][0]["status"], "changed");
+    assert_eq!(json_of(&out)["state"], "needsRecheck");
+    assert_eq!(json_of(&out)["stations"][0]["files"][0]["status"], "changed");
     assert_eq!(repo.meta(), before);
 
     // 只有一站複查過：仍然擋下，只點名另一站，工單保留。
@@ -266,7 +256,7 @@ fn changed_content_needs_a_recheck_and_the_rounds_let_it_through() {
     repo.ok(&repo.run_stdin(&["verify", "add-round", "demo", "--stdin"], "**Scope**: app.txt\n"));
     let out = repo.carry(&base, &stamped, &["--json"]);
     repo.ok(&out);
-    assert_eq!(payload(&out)["stations"][1]["files"][0]["status"], "rechecked");
+    assert_eq!(json_of(&out)["stations"][1]["files"][0]["status"], "rechecked");
     assert!(!repo.has_ticket("review") && !repo.has_ticket("verify"), "the recheck tickets are consumed");
     for dir in snapshots {
         assert!(!repo.dir.join(dir).exists(), "{dir} ends with its ticket");
@@ -276,12 +266,57 @@ fn changed_content_needs_a_recheck_and_the_rounds_let_it_through() {
 }
 
 #[test]
+fn a_file_the_stamps_do_not_cover_stops_the_carry() {
+    // Scenario「列出章沒涵蓋的檔」。
+    let repo = Repo::new("uncovered");
+    let (base, stamped) = repo.stamped_then_rebased(&BOTH, |r| r.write("other.txt", "moved on\n"));
+    repo.write("src/y.rs", "fn adapted() {}\n");
+    repo.commit("adapt to main");
+    let before = repo.meta();
+    let out = repo.carry(&base, &stamped, &["--json"]);
+    assert_eq!(out.status.code(), Some(1), "{}", stderr_of(&out));
+    let payload = json_of(&out);
+    assert_eq!(payload["state"], "needsRecheck");
+    for station in 0..2 {
+        assert_eq!(
+            payload["stations"][station]["files"],
+            serde_json::json!([
+                { "path": "app.txt", "status": "unchanged" },
+                { "path": "src/lib.rs", "status": "unchanged" },
+                { "path": "src/y.rs", "status": "changed" },
+            ])
+        );
+    }
+    assert_eq!(repo.meta(), before);
+    assert!(stderr_of(&out).contains("review: src/y.rs"), "{}", stderr_of(&out));
+}
+
+#[test]
+fn a_file_the_main_branch_moved_enters_the_stamp_once_rechecked() {
+    // Scenario「主分支把檔搬走」：複查兩個路徑之後，章涵蓋新路徑。
+    let repo = Repo::new("moved");
+    let (base, stamped) = repo.stamped_then_rebased(&BOTH, |r| {
+        r.git(&["mv", "app.txt", "moved.txt"]);
+    });
+    let args = ["review", "carry", "demo", "--base", &base, "--stamped", &stamped];
+    repo.refuses(&args, &["review: app.txt, moved.txt", "verify: app.txt, moved.txt"]);
+    for station in BOTH {
+        repo.ok(&repo.run_stdin(&[station, "add-round", "demo", "--stdin"], "**Scope**: app.txt, moved.txt\n"));
+    }
+    repo.ok(&repo.carry(&base, &stamped, &[]));
+    let meta = repo.meta();
+    assert!(meta.contains("reviewed_missing:\n  - app.txt\n"), "{meta}");
+    assert_eq!(meta.matches("- path: moved.txt").count(), 2, "both stamps cover it: {meta}");
+    repo.ok(&repo.run(&["archive", "demo"]));
+}
+
+#[test]
 fn only_the_stamped_station_is_reported() {
     let repo = Repo::new("one-station");
     let (base, stamped) = repo.stamped_then_rebased(&["verify"], line_35);
     let out = repo.carry(&base, &stamped, &["--json"]);
     repo.ok(&out);
-    let stations = payload(&out)["stations"].as_array().unwrap().clone();
+    let stations = json_of(&out)["stations"].as_array().unwrap().clone();
     assert_eq!(stations.len(), 1);
     assert_eq!(stations[0]["station"], "verify");
     assert!(!repo.meta().contains("reviewed_"), "{}", repo.meta());

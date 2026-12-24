@@ -2,7 +2,7 @@
 //! every output; the station's own words come from its constants.
 
 use serde_json::{json, Value};
-use speclink_core::station::{CarryFile, CarryState, CarryStatus, Round, Station, Ticket};
+use speclink_core::station::{CarryFile, CarryState, CarryStatus, CarryVerdicts, Round, Station, Ticket};
 
 use super::{JsonForm, Paint, RenderOptions, Rendered, Text};
 
@@ -111,7 +111,7 @@ pub fn ticket_text(doc: &str, options: RenderOptions) -> Rendered {
 }
 
 /// `review carry --json`: every file of every stamped station with its verdict.
-fn carry_json(change: &str, state: CarryState, stations: &[(&Station, &[CarryFile])]) -> Value {
+fn carry_json(change: &str, state: CarryState, stations: &[CarryVerdicts<'_>]) -> Value {
     let files = |files: &[CarryFile]| {
         files.iter().map(|f| json!({ "path": f.path, "status": f.status.as_str() })).collect::<Vec<_>>()
     };
@@ -120,23 +120,23 @@ fn carry_json(change: &str, state: CarryState, stations: &[(&Station, &[CarryFil
         "state": state.as_str(),
         "stations": stations
             .iter()
-            .map(|(st, list)| json!({ "station": st.noun, "files": files(list) }))
+            .map(|v| json!({ "station": v.station.station.noun, "files": files(&v.files) }))
             .collect::<Vec<_>>(),
     })
 }
 
-fn carry_human(change: &str, state: CarryState, stations: &[(&Station, &[CarryFile])], paint: &Paint) -> Text {
+fn carry_human(change: &str, state: CarryState, stations: &[CarryVerdicts<'_>], paint: &Paint) -> Text {
     let mut t = Text::default();
     match state {
         CarryState::Unchanged => {
             outln!(t, "{} The stamps of change '{change}' still hold — no stamped file changed", paint.green("✓"));
         }
         CarryState::Carried => {
-            let nouns: Vec<&str> = stations.iter().map(|(st, _)| st.noun).collect();
+            let nouns: Vec<&str> = stations.iter().map(|v| v.station.station.noun).collect();
             // A file both stations cover is one file.
             let updated: std::collections::BTreeSet<&str> = stations
                 .iter()
-                .flat_map(|(_, files)| files.iter())
+                .flat_map(|v| &v.files)
                 .filter(|f| f.status != CarryStatus::Unchanged)
                 .map(|f| f.path.as_str())
                 .collect();
@@ -151,12 +151,12 @@ fn carry_human(change: &str, state: CarryState, stations: &[(&Station, &[CarryFi
             );
         }
         CarryState::NeedsRecheck => {
-            errln!(t, "the merge changed stamped content of change '{change}' — recheck these files first:");
-            for (st, files) in stations {
+            errln!(t, "the stamps of change '{change}' do not cover what the merge brought — recheck these files first:");
+            for v in stations {
                 let changed: Vec<&str> =
-                    files.iter().filter(|f| f.status == CarryStatus::Changed).map(|f| f.path.as_str()).collect();
+                    v.files.iter().filter(|f| f.status == CarryStatus::Changed).map(|f| f.path.as_str()).collect();
                 if !changed.is_empty() {
-                    errln!(t, "  {}: {}", st.noun, changed.join(", "));
+                    errln!(t, "  {}: {}", v.station.station.noun, changed.join(", "));
                 }
             }
             errln!(
@@ -174,7 +174,7 @@ fn carry_human(change: &str, state: CarryState, stations: &[(&Station, &[CarryFi
 pub fn carry(
     change: &str,
     state: CarryState,
-    stations: &[(&Station, &[CarryFile])],
+    stations: &[CarryVerdicts<'_>],
     options: RenderOptions,
 ) -> Rendered {
     let json = JsonForm::pretty(&carry_json(change, state, stations));
@@ -187,7 +187,7 @@ pub fn carry(
 mod tests {
     use super::*;
     use serde_json::json;
-    use speclink_core::station::{Finding, Round, RoundPhase, Severity, REVIEW, VERIFY};
+    use speclink_core::station::{CarryStation, Finding, Round, RoundPhase, Severity, REVIEW, VERIFY};
 
     const PLAIN: Paint = Paint::new(false);
     const COLOR: Paint = Paint::new(true);
@@ -234,8 +234,14 @@ mod tests {
         })
     }
 
+    fn stamped(station: &'static Station) -> CarryStation {
+        CarryStation { station, scope: Vec::new(), ticket: None }
+    }
+
     fn carried(state: CarryState, files: &[Vec<CarryFile>; 2], options: RenderOptions) -> Rendered {
-        carry("demo", state, &[(&REVIEW, &files[0]), (&VERIFY, &files[1])], options)
+        let [review, verify] = [&REVIEW, &VERIFY].map(stamped);
+        let of = |station, files: &Vec<CarryFile>| CarryVerdicts { station, files: files.clone() };
+        carry("demo", state, &[of(&review, &files[0]), of(&verify, &files[1])], options)
     }
 
     #[test]
@@ -282,7 +288,8 @@ mod tests {
         let color = carried(CarryState::Carried, &files, RenderOptions { json: false, color: true });
         assert!(color.stdout.starts_with("\x1b[32m✓\x1b[0m Carried"), "{:?}", color.stdout);
         // 只有一站有章；工單消耗掉而每個檔都沒變。
-        let one = carry("demo", CarryState::Carried, &[(&VERIFY, &files[0][..1])], plain);
+        let verify = CarryVerdicts { station: &stamped(&VERIFY), files: files[0][..1].to_vec() };
+        let one = carry("demo", CarryState::Carried, &[verify], plain);
         assert_eq!(one.stdout, "✓ Carried the verify stamp of change 'demo' over — 0 files updated\n");
     }
 

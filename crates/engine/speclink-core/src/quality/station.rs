@@ -86,12 +86,17 @@ impl Station {
     /// （[`Station::rounds_key`]）不在內：它是流程成本，清章時保留。
     pub fn stamp_keys(&self) -> [String; 9] {
         ["at", "by", "with", "tasks_total", "scope", "commit", "outstanding", "missing", "carried_at"]
-            .map(|suffix| format!("{}_{suffix}", self.meta_prefix))
+            .map(|field| self.key(field))
+    }
+
+    /// 這一站的一個欄位 `<prefix>_<field>`。
+    fn key(&self, field: &str) -> String {
+        format!("{}_{field}", self.meta_prefix)
     }
 
     /// 回合數欄位 `<prefix>_rounds`。
     pub fn rounds_key(&self) -> String {
-        format!("{}_rounds", self.meta_prefix)
+        self.key("rounds")
     }
 }
 
@@ -973,28 +978,25 @@ fn write_stamp(
     // 文字手術（直接用 `KeyLines`，不走 `edit_meta`：meta 原文已由 `stamp_gate`
     // 讀過並驗過，且「先刪工單再寫章」要求寫入前插一步刪除）：先移除既有站別
     // 鍵組與回合數（重蓋不留重複鍵、章永遠落在檔尾），再寫新章；其餘欄位逐位元組保留。
-    let stamp_keys = st.stamp_keys();
-    let [at_key, by_key, with_key, tasks_total_key, _, commit_key, outstanding_key, ..] = &stamp_keys;
-    let rounds_key = &st.rounds_key();
     let mut m = KeyLines::whole(&gate.raw_meta);
-    for key in stamp_keys.iter().chain([rounds_key]) {
+    for key in st.stamp_keys().iter().chain([&st.rounds_key()]) {
         m.remove(key);
     }
     // 身分／工具／指紋一律過 YAML 純量守門（沿 started_* 的同一道）：帶 `:`、
     // `#` 或換行的字串會注入欄位或炸掉整份 meta——而工單已在同一步刪除，
     // 無從回復。
-    m.set(at_key, &crate::util::now_rfc3339())?;
+    m.set(&st.key("at"), &crate::util::now_rfc3339())?;
     if let Some(actor) = actor {
-        m.set(by_key, &crate::util::yaml_scalar(actor))?;
+        m.set(&st.key("by"), &crate::util::yaml_scalar(actor))?;
     }
     if let Some(tool) = tool {
-        m.set(with_key, &crate::util::yaml_scalar(tool))?;
+        m.set(&st.key("with"), &crate::util::yaml_scalar(tool))?;
     }
-    m.set(tasks_total_key, &gate.tasks_total.to_string())?;
-    m.set(rounds_key, &gate.rounds.to_string())?;
-    m.set(outstanding_key, &gate.outstanding.to_string())?;
+    m.set(&st.key("tasks_total"), &gate.tasks_total.to_string())?;
+    m.set(&st.rounds_key(), &gate.rounds.to_string())?;
+    m.set(&st.key("outstanding"), &gate.outstanding.to_string())?;
     if let Some(commit) = &gate.commit {
-        m.set(commit_key, &crate::util::yaml_roundtrip_scalar(commit))?;
+        m.set(&st.key("commit"), &crate::util::yaml_roundtrip_scalar(commit))?;
     }
     set_stamped_files(&mut m, st, entries, gone)?;
     settle_tickets(store, change, &[st], &m)
@@ -1003,7 +1005,7 @@ fn write_stamp(
 /// 章涵蓋的檔與蓋章時已不在的檔：兩個區塊整組改寫。已不在的檔依聯集正規化之後的
 /// 順序；沒有就不寫那個鍵。
 fn set_stamped_files(m: &mut KeyLines, st: &Station, entries: &[(String, String)], gone: &[String]) -> Result<()> {
-    let [_, _, _, _, scope_key, _, _, missing_key, _] = &st.stamp_keys();
+    let missing_key = &st.key("missing");
     let body: Vec<String> = entries
         .iter()
         .flat_map(|(path, hash)| {
@@ -1013,7 +1015,7 @@ fn set_stamped_files(m: &mut KeyLines, st: &Station, entries: &[(String, String)
             ]
         })
         .collect();
-    m.set_block(scope_key, &body)?;
+    m.set_block(&st.key("scope"), &body)?;
     m.remove(missing_key);
     if !gone.is_empty() {
         let body: Vec<String> =
@@ -1089,6 +1091,12 @@ pub struct CarryStation {
 pub struct CarryTicket {
     pub paths: Vec<String>,
     pub rounds: u64,
+}
+
+/// 一個有章的站，與它每個檔的判定。
+pub struct CarryVerdicts<'a> {
+    pub station: &'a CarryStation,
+    pub files: Vec<CarryFile>,
 }
 
 /// 一次沿用的結果。
@@ -1182,8 +1190,8 @@ pub fn carry_gate(store: &dyn Store, change: &str) -> Result<CarryGate> {
 }
 
 /// 合併時沿用章（spec「審查章於合併時沿用」「驗證章於合併時沿用」）：依每一站的判定
-/// 更新兩站的章，一次寫入。`verdicts` 與 [`CarryGate::stations`] 同序，每一份是該站全部
-/// 檔的判定；`head_commit` 是判定當時的 HEAD。這裡不讀 git，也不讀工作目錄。
+/// 更新兩站的章，一次寫入。`verdicts` 是 [`CarryGate::stations`] 每一站全部檔的判定；
+/// `head_commit` 是判定當時的 HEAD。這裡不讀 git，也不讀工作目錄。
 ///
 /// 有任何一個檔要複查就零寫入；每個檔都沒變而且沒有工單時也不寫。否則章記下目前的
 /// 指紋、commit 與沿用的時間，工單的輪數加進章裡，工單消耗掉。蓋章的時間、人、工具、
@@ -1191,10 +1199,10 @@ pub fn carry_gate(store: &dyn Store, change: &str) -> Result<CarryGate> {
 pub fn carry(
     store: &dyn Store,
     gate: &CarryGate,
-    verdicts: &[Vec<CarryFile>],
+    verdicts: &[CarryVerdicts<'_>],
     head_commit: &str,
 ) -> Result<CarryState> {
-    let any = |wanted: fn(CarryStatus) -> bool| verdicts.iter().flatten().any(|f| wanted(f.status));
+    let any = |wanted: fn(CarryStatus) -> bool| verdicts.iter().flat_map(|v| &v.files).any(|f| wanted(f.status));
     if any(|s| s == CarryStatus::Changed) {
         return Ok(CarryState::NeedsRecheck);
     }
@@ -1206,7 +1214,7 @@ pub fn carry(
     let meta = crate::model::check_meta_text(store, &gate.change, Some(&gate.raw_meta))?;
     let mut m = KeyLines::whole(&gate.raw_meta);
     let mut tickets = Vec::new();
-    for (CarryStation { station, ticket, .. }, files) in gate.stations.iter().zip(verdicts) {
+    for CarryVerdicts { station: CarryStation { station, ticket, .. }, files } in verdicts {
         let stamp = meta.stamp(station);
         // 已不在的檔：章原本記下的，加上這次複查過而不在的，扣掉又出現的。
         let mut gone: std::collections::BTreeSet<&str> = stamp.missing.iter().map(String::as_str).collect();
@@ -1224,9 +1232,8 @@ pub fn carry(
         }
         let gone: Vec<String> = gone.into_iter().map(str::to_string).collect();
         ensure_scope_remainder(&entries.iter().map(|(p, _)| p).collect::<Vec<_>>(), &gone)?;
-        let [_, _, _, _, _, commit_key, _, _, carried_at_key] = &station.stamp_keys();
-        m.set(commit_key, &commit)?;
-        m.set(carried_at_key, &now)?;
+        m.set(&station.key("commit"), &commit)?;
+        m.set(&station.key("carried_at"), &now)?;
         if let Some(ticket) = ticket {
             m.set(&station.rounds_key(), &stamp.rounds.unwrap_or(0).saturating_add(ticket.rounds).to_string())?;
             tickets.push(*station);

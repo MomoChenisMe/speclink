@@ -155,12 +155,6 @@ pub fn prepare_at(
     open_tickets: &[&str],
     from: Option<&Path>,
 ) -> Result<Baseline> {
-    // git must never read the rev as an option.
-    if base_rev.starts_with('-') {
-        anyhow::bail!(
-            "--base '{base_rev}' starts with '-' — pass a commit SHA, branch, or tag"
-        );
-    }
     // The same guard as prepare: a project nested inside an ancestor repo has
     // no fixed point of its own, and its snapshots would not sit where --from
     // looks for them.
@@ -398,6 +392,14 @@ pub fn non_review_dirs(ws: &Workspace) -> [&str; 2] {
     [ws.spec_dir_name.as_str(), ".speclink"]
 }
 
+/// The files the rounds of a ticket covered, normalized the way the engine does
+/// it, split by whether they are still in the work tree: what is there and what
+/// is gone. Every path that records or compares the commit of a stamp starts
+/// here: both stamp routes of the CLI, and the check of a carried stamp.
+pub fn split_scope<'a>(root: &Path, paths: impl IntoIterator<Item = &'a str>) -> (Vec<String>, Vec<String>) {
+    speclink_core::station::scope_union(paths).into_iter().partition(|p| root.join(p).is_file())
+}
+
 /// `\`→`/` normalized, sorted, deduped touched paths with the non-review
 /// folders excluded — never review targets.
 fn normalize_targets(ws: &Workspace, touched_paths: &[String]) -> Vec<String> {
@@ -428,6 +430,10 @@ fn verify_base(ws: &Workspace, base_commit: &str) -> Result<String> {
 /// The full SHA of the commit `rev` names; `label` says in the error which
 /// input it came from.
 pub(crate) fn resolve_rev(ws: &Workspace, label: &str, rev: &str) -> Result<String> {
+    // git must never read the rev as an option.
+    if rev.starts_with('-') {
+        anyhow::bail!("{label} '{rev}' starts with '-' — pass a commit SHA, branch, or tag");
+    }
     Ok(String::from_utf8_lossy(&git_bytes(
         &ws.root,
         &["rev-parse", "--verify", &format!("{rev}^{{commit}}")],

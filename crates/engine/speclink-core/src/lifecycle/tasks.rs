@@ -980,6 +980,13 @@ fn is_scaffolding_path(path: &str) -> bool {
         || path == ".gitignore"
 }
 
+/// Whether a completion record can hold `path`: the spec directory (whatever it
+/// is named) and the fixed scaffolding set are never recorded, so no quality
+/// station ever sees them.
+pub fn is_recordable(ws: &Workspace, path: &str) -> bool {
+    !path.strip_prefix(&ws.spec_dir_name).is_some_and(|rest| rest.starts_with('/')) && !is_scaffolding_path(path)
+}
+
 /// Files changed in the git work tree, relative to the workspace root,
 /// forward-slashed.
 ///
@@ -994,7 +1001,6 @@ pub fn git_changed_files(ws: &Workspace) -> Vec<String> {
     if !root.join(".git").exists() {
         return Vec::new();
     }
-    let spec_prefix = format!("{}/", ws.spec_dir_name);
     // NB: use the RAW (untrimmed) output — porcelain's first column is a significant leading space
     // for work-tree-modified files (" M path"); trimming it shifts the path by one character.
     // `core.quotepath=false` keeps non-ASCII paths raw, matching every other
@@ -1024,7 +1030,7 @@ pub fn git_changed_files(ws: &Workspace) -> Vec<String> {
         }
         // Exclude spec artifacts and the fixed scaffolding set from the code
         // trace (CLAUDE.md / config are recorded).
-        if path.starts_with(&spec_prefix) || is_scaffolding_path(&path) {
+        if !is_recordable(ws, &path) {
             continue;
         }
         files.push(path);

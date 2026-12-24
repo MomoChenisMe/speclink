@@ -14,6 +14,7 @@
   - 檔案內容沒變：章照舊有效，不寫入。
   - 主分支也改過同一個檔，但這個變更加入與刪除的內容和蓋章時相同：更新該檔的指紋。
   - 檔案已由兩站在合併複查裡重新檢查過：更新該檔的指紋，並消耗複查工單。
+  - 合併時多改到章沒涵蓋的檔（例如主分支把檔搬走）：也列為要複查。
   - 其他情況：不寫入任何資料，列出哪些檔要複查，以非零結束。
 - `/speclink-worktree-merge` 改為：
   - 有衝突時由代理在 worktree 內解決、跑建置與受影響的測試、檢查 git 不會報但合起來會壞的地方，再說明每個檔怎麼解。兩邊的意圖真的矛盾時才問使用者。
@@ -22,7 +23,7 @@
 - `/speclink-review`、`/speclink-verify`、`/speclink-quality` 新增「合併複查」：只檢查指定的檔，通過就交回合併流程，不停下詢問、不自己蓋章。
 - 章的狀態輸出新增選填欄位 `carriedAt`：章在合併時沿用的時間。
 - `/speclink-quality` 在 worktree 內開跑前，若主分支也改過相同的檔，不再停下要使用者先 rebase，只列出這些檔並說明合併時會核對。其他分支照舊停下。
-- 合併中途停下時，重新執行 `/speclink-worktree-merge` 就能接著做；上次的起點記在本機的 git 參照，完成後刪除。
+- 合併中途停下時，不論停在解衝突、測試、複查或落地之後，重新執行 `/speclink-worktree-merge` 就能接著做；進度記在本機的 git 參照，完成後刪除。重跑時一律先測試。
 
 ## Capabilities
 
@@ -72,11 +73,15 @@
     - crates/adapters/speclink-cli/tests/it/stamp_carry.rs
   - Modified:
     - crates/host/speclink-host/src/lib.rs
+    - crates/host/speclink-host/src/change_diff.rs
     - crates/host/speclink-host/src/http/wire.rs
     - crates/host/speclink-host/tests/station_wire.rs
     - crates/engine/speclink-core/src/quality/station.rs
     - crates/engine/speclink-core/src/quality/station/tests.rs
     - crates/engine/speclink-core/src/lifecycle/model.rs
+    - crates/engine/speclink-core/src/lifecycle/change_schema.rs
+    - crates/engine/speclink-core/src/lifecycle/tasks.rs
+    - crates/engine/speclink-core/src/teststore.rs
     - crates/engine/speclink-core/src/workspace/init.rs
     - crates/engine/speclink-core/assets/skills/worktree-merge.md
     - crates/engine/speclink-core/assets/skills/apply-worktree-post.md
@@ -92,12 +97,16 @@
     - crates/protocol/speclink-protocol/src/query.rs
     - crates/protocol/speclink-remote/src/convert.rs
     - crates/adapters/speclink-verbs/src/families/station.rs
+    - crates/adapters/speclink-verbs/src/families/mod.rs
     - crates/adapters/speclink-verbs/src/render/station.rs
     - crates/adapters/speclink-verbs/src/tool.rs
     - crates/adapters/speclink-cli/src/verbs/station.rs
     - crates/adapters/speclink-cli/tests/it/main.rs
     - crates/adapters/speclink-cli/tests/it/show_detail.rs
+    - crates/adapters/speclink-node/index.d.ts
     - crates/adapters/speclink-node/__test__/host.spec.ts
+    - crates/adapters/speclink-node/__test__/agent-tool.spec.ts
+    - crates/adapters/speclink-node/__test__/render.spec.ts
     - docs/workflow.md
     - docs/workflow.zh-TW.md
     - docs/verb-contract.md

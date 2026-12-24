@@ -2994,6 +2994,10 @@ fn worktree_merge_skill_states_preflight_landing_and_cleanup() {
             content.contains("worktree remove") && content.contains("branch -d"),
             "{rel}: a successful merge must remove the worktree and delete the branch"
         );
+        // The success output hands off by the states of step 8, and names each of them.
+        let output = section_between(&rel, &content, "**Output On Success**", "**Output On Stop**");
+        let states = ["接下來：<step 8 的交棒", "章仍然有效→", "沒跑過品質關卡，或章沒有沿用→", "有未勾手動任務→做完手動任務再封存"];
+        assert_eq!(out_of_order(output, &states), None, "{rel}: the hand-off of the output\n{output}");
         // Prefix-agnostic: the slash token renders as `/speclink-` for Claude
         // and `$speclink-` for codex, so match the skill names themselves.
         assert!(

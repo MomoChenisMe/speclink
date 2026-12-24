@@ -4057,7 +4057,7 @@ Which findings are worth fixing, and whether the change is ready to stamp, are t
 
 1. Before the first round, move the stations' starting point: `speclink review prepare "<change-name>" --base "<pre-merge-HEAD>"`. It fails → report its message word for word and stop; send no sub-agent.
 2. Skip step 1's main-branch comparison.
-3. Every round calls both stations as a merge recheck with the file list; their own **Merge recheck** section says what they check. The three checks go out in one message, and the review ticket before the verify ticket, as always.
+3. Every round calls both stations as a merge recheck with the file list; their own **Merge recheck** section says what they check, and how they go on without a question when another active change also claims a file. The three checks go out in one message, and the review ticket before the verify ticket, as always.
 4. Neither station has a must-fix finding → do not pause and do not stamp. Both tickets stay, and the run goes back to `/skill:speclink-worktree-merge`.
 5. A station has a must-fix finding → step 4's pause, with no closing option: only the fix options and **Fix nothing and stop**. **Fix a selection** can leave SUGGESTION findings out, but no must-fix finding: say so in its description. The next round checks the listed files and the files that the fixes touched.
 6. The user stops while a must-fix finding is left → tell `/skill:speclink-worktree-merge` which ones; that skill discards the tickets.
@@ -4165,19 +4165,22 @@ The model line belongs to the presentation only; it never enters the ticket.
 
 **Merge recheck**
 
-`/skill:speclink-worktree-merge` can have this station check again the files that a merge changed. Such a call says that it is a merge recheck and gives a list of files, and when its first round starts, this station has a stamp and no ticket. The steps below hold for it, with these differences:
+`/skill:speclink-worktree-merge` can have this station check again the files that a merge changed. Such a call says that it is a merge recheck and gives a list of files, and when its first round starts, this station has a stamp and no ticket. The steps below hold for it, with these differences, which take precedence over the steps and the guardrails:
 
 - **Only the listed files are checked.** Freeze the scope as usual, then use only the hunks of the listed files: the briefs and the round's `**Scope**:` line hold the listed files only. The other files of the frozen patch are not something to check, and the presentation names them as left out.
+- **A listed file that is no longer in the worktree** has no content in the frozen patch. The briefs say that the merge removed it, and ask whether anything still uses it.
 - **A round with no must-fix finding ends the call.** Record it, take the **stop without stamping** exit, ask nothing, and return to the caller. The ticket stays: the caller uses it up.
 - **A round with a must-fix finding stops and asks as usual**, but leave out the option to accept as-is and stamp, and no finding gets the `(accepted)` token: a stamp that is carried over a merge takes no reservations.
 - **A later round checks the listed files and the files that the fixes touched**, and nothing else.
-- The scope reports `needsInput`, or a command fails → report it verbatim and stop, as the station's steps say.
+- **The scope reports `needsInput`** → read the reasons on stderr, which are the lines that start with `- `. Every one of them says `active change '<other>' also claims` → go on without a question: the starting point is the pre-merge HEAD, so the candidate holds only this change's edits, and there is nothing to sort out. Freeze the scope again with `--candidate-hash <candidateHash>` and one `--include-hunk <id>` for every hunk in the `files` of the payload. Any other reason → report it verbatim and stop, as the station's steps say.
+- **A command fails** → report its message verbatim and stop.
 
-**A ticket that a merge recheck left behind.** Such a ticket covers a few files, so a stamp made from it would cover a few files too. A call that is not a merge recheck does not go on with it. Look once, before the first round of the call: this station has a ticket, `git rev-parse --verify --quiet "refs/speclink/pre-merge/<name>"` prints a commit, and the station had its stamp when that merge began.
+**A ticket that a merge recheck left behind.** Such a ticket covers a few files, so a stamp made from it would cover a few files too. `/skill:speclink-worktree-merge` marks its recheck with a local ref. A call that is not a merge recheck looks for it once, before its first round: `git rev-parse --verify --quiet "refs/speclink/recheck/<name>"`. Take the first case that applies:
 
-The stamp stands in the data file of the change on the last commit: `git show "HEAD:./speclink/changes/<name>/.meta.yaml"` has the line `reviewed_at:` for the review station, `verified_at:` for the verify station.
-
-All three hold → stop: record no round and do not stamp. Say that a merge stopped halfway, and recommend `/skill:speclink-worktree-merge <name>`, which clears the ticket and goes on. One of them does not hold → this section does not apply, and the station works as its steps say.
+- **It prints nothing** → there is no such ticket. Work as the steps say.
+- **It prints a commit, and neither station has a ticket** → that recheck is over. Delete the ref with `git update-ref -d "refs/speclink/recheck/<name>"`, and work as the steps say.
+- **It prints a commit, and one of the two stations has a ticket and had its stamp when that merge began** → stop, also when the ticket is the other station's: record no round and do not stamp. The merge would take a ticket that this station records now for one of its own, and discard it. Say that a merge stopped halfway, and recommend `/skill:speclink-worktree-merge <name>`, which clears the ticket and goes on. The stamp of that time stands in the data file of the change on the last commit: `git show "HEAD:./speclink/changes/<name>/.meta.yaml"` has the line `reviewed_at:` for the review station, `verified_at:` for the verify station.
+- **None of these** → work as the steps say.
 
 **Verification gate**
 
@@ -4608,19 +4611,22 @@ The model line belongs to the presentation only; it never enters the ticket.
 
 **Merge recheck**
 
-`/skill:speclink-worktree-merge` can have this station check again the files that a merge changed. Such a call says that it is a merge recheck and gives a list of files, and when its first round starts, this station has a stamp and no ticket. The steps below hold for it, with these differences:
+`/skill:speclink-worktree-merge` can have this station check again the files that a merge changed. Such a call says that it is a merge recheck and gives a list of files, and when its first round starts, this station has a stamp and no ticket. The steps below hold for it, with these differences, which take precedence over the steps and the guardrails:
 
 - **Only the listed files are checked.** Freeze the scope as usual, then use only the hunks of the listed files: the briefs and the round's `**Scope**:` line hold the listed files only. The other files of the frozen patch are not something to check, and the presentation names them as left out.
+- **A listed file that is no longer in the worktree** has no content in the frozen patch. The briefs say that the merge removed it, and ask whether anything still uses it.
 - **A round with no must-fix finding ends the call.** Record it, take the **stop without stamping** exit, ask nothing, and return to the caller. The ticket stays: the caller uses it up.
 - **A round with a must-fix finding stops and asks as usual**, but leave out the option to accept as-is and stamp, and no finding gets the `(accepted)` token: a stamp that is carried over a merge takes no reservations.
 - **A later round checks the listed files and the files that the fixes touched**, and nothing else.
-- The scope reports `needsInput`, or a command fails → report it verbatim and stop, as the station's steps say.
+- **The scope reports `needsInput`** → read the reasons on stderr, which are the lines that start with `- `. Every one of them says `active change '<other>' also claims` → go on without a question: the starting point is the pre-merge HEAD, so the candidate holds only this change's edits, and there is nothing to sort out. Freeze the scope again with `--candidate-hash <candidateHash>` and one `--include-hunk <id>` for every hunk in the `files` of the payload. Any other reason → report it verbatim and stop, as the station's steps say.
+- **A command fails** → report its message verbatim and stop.
 
-**A ticket that a merge recheck left behind.** Such a ticket covers a few files, so a stamp made from it would cover a few files too. A call that is not a merge recheck does not go on with it. Look once, before the first round of the call: this station has a ticket, `git rev-parse --verify --quiet "refs/speclink/pre-merge/<name>"` prints a commit, and the station had its stamp when that merge began.
+**A ticket that a merge recheck left behind.** Such a ticket covers a few files, so a stamp made from it would cover a few files too. `/skill:speclink-worktree-merge` marks its recheck with a local ref. A call that is not a merge recheck looks for it once, before its first round: `git rev-parse --verify --quiet "refs/speclink/recheck/<name>"`. Take the first case that applies:
 
-The stamp stands in the data file of the change on the last commit: `git show "HEAD:./speclink/changes/<name>/.meta.yaml"` has the line `reviewed_at:` for the review station, `verified_at:` for the verify station.
-
-All three hold → stop: record no round and do not stamp. Say that a merge stopped halfway, and recommend `/skill:speclink-worktree-merge <name>`, which clears the ticket and goes on. One of them does not hold → this section does not apply, and the station works as its steps say.
+- **It prints nothing** → there is no such ticket. Work as the steps say.
+- **It prints a commit, and neither station has a ticket** → that recheck is over. Delete the ref with `git update-ref -d "refs/speclink/recheck/<name>"`, and work as the steps say.
+- **It prints a commit, and one of the two stations has a ticket and had its stamp when that merge began** → stop, also when the ticket is the other station's: record no round and do not stamp. The merge would take a ticket that this station records now for one of its own, and discard it. Say that a merge stopped halfway, and recommend `/skill:speclink-worktree-merge <name>`, which clears the ticket and goes on. The stamp of that time stands in the data file of the change on the last commit: `git show "HEAD:./speclink/changes/<name>/.meta.yaml"` has the line `reviewed_at:` for the review station, `verified_at:` for the verify station.
+- **None of these** → work as the steps say.
 
 **Verification gate**
 

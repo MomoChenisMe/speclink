@@ -167,7 +167,7 @@ Which findings are worth fixing, and whether the change is ready to stamp, are t
 
 1. Before the first round, move the stations' starting point: `speclink review prepare "<change-name>" --base "<pre-merge-HEAD>"`. It fails → report its message word for word and stop; send no sub-agent.
 2. Skip step 1's main-branch comparison.
-3. Every round calls both stations as a merge recheck with the file list; their own **Merge recheck** section says what they check. The three checks go out in one message, and the review ticket before the verify ticket, as always.
+3. Every round calls both stations as a merge recheck with the file list; their own **Merge recheck** section says what they check, and how they go on without a question when another active change also claims a file. The three checks go out in one message, and the review ticket before the verify ticket, as always.
 4. Neither station has a must-fix finding → do not pause and do not stamp. Both tickets stay, and the run goes back to `/speclink-worktree-merge`.
 5. A station has a must-fix finding → step 4's pause, with no closing option: only the fix options and **Fix nothing and stop**. **Fix a selection** can leave SUGGESTION findings out, but no must-fix finding: say so in its description. The next round checks the listed files and the files that the fixes touched.
 6. The user stops while a must-fix finding is left → tell `/speclink-worktree-merge` which ones; that skill discards the tickets.

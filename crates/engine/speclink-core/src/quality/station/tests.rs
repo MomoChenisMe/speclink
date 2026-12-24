@@ -17,6 +17,11 @@ fn freshness(
     status(st, meta, None).freshness(counts, Some(read_file))
 }
 
+/// repo 檔案讀取替身：固定 (path, content) 表（讀檔閉包吃位元組）。
+fn files<'a>(map: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<Vec<u8>> + 'a {
+    move |p: &str| map.iter().find(|(k, _)| *k == p).map(|(_, v)| v.as_bytes().to_vec())
+}
+
 fn store_with_round(round: &str) -> TestStore {
     let store = TestStore::with_meta("demo", META);
     store.put_artifact("demo", "tasks.md", "- [x] 1 a\n");
@@ -967,7 +972,7 @@ mod finding_paths {
 /// 蓋章、structured rounds、指紋與失效判定——全部帶 `&REVIEW` 走本模組的函式。
 mod review {
     use super::super::*;
-    use super::freshness;
+    use super::{files, freshness};
     use crate::teststore::TestStore;
 
     const META: &str = "schema: spec-driven\ncreated: 2026-07-01\n";
@@ -1141,11 +1146,6 @@ mod review {
 
     const FILE_A: &str = "fn a() {}\n";
     const FILE_B: &str = "fn b() {}\n";
-
-    /// repo 檔案讀取替身：固定 (path, content) 表（讀檔閉包吃位元組）。
-    fn files<'a>(map: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<Vec<u8>> + 'a {
-        move |p: &str| map.iter().find(|(k, _)| *k == p).map(|(_, v)| v.as_bytes().to_vec())
-    }
 
     /// repo 檔案存在替身：與 `files` 共用同一張表。
     fn present<'a>(map: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> bool + 'a {
@@ -2112,7 +2112,7 @@ mod review {
 /// （刻意不對稱）、五個 `verified_*` 欄位，以及與審查站互不遮蔽的斷言。
 mod verify {
     use super::super::*;
-    use super::freshness;
+    use super::{files, freshness};
     use crate::teststore::TestStore;
 
     const META: &str = "schema: spec-driven\ncreated: 2026-07-01\n";
@@ -2437,11 +2437,6 @@ mod verify {
     const FILE_B: &str = "fn b() {}\n";
     const REPO: &[(&str, &str)] =
         &[("crates/a/src/lib.rs", FILE_A), ("crates/b/src/util.rs", FILE_B)];
-
-    /// repo 檔案讀取替身：固定 (path, content) 表（讀檔閉包吃位元組）。
-    fn files<'a>(map: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<Vec<u8>> + 'a {
-        move |p: &str| map.iter().find(|(k, _)| *k == p).map(|(_, v)| v.as_bytes().to_vec())
-    }
 
     /// repo 檔案存在替身：與 `files` 共用同一張表。
     fn present<'a>(map: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> bool + 'a {
@@ -2837,6 +2832,7 @@ mod verify {
 
 /// 合併時沿用章（stamp-survives-merge D4、D5）。
 mod carry {
+    use super::files as tree;
     use super::*;
 
     const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -2870,7 +2866,8 @@ mod carry {
     /// 核對與寫入：每一站都拿到同一份判定。
     fn run(store: &TestStore, files: &[CarryFile]) -> Result<CarryState> {
         let gate = carry_gate(store, "demo")?;
-        let verdicts = vec![files.to_vec(); gate.stations.len()];
+        let verdicts: Vec<_> =
+            gate.stations.iter().map(|station| CarryVerdicts { station, files: files.to_vec() }).collect();
         super::carry(store, &gate, &verdicts, HEAD)
     }
 
@@ -2880,10 +2877,6 @@ mod carry {
 
     fn done() -> crate::tasks::Counts {
         crate::tasks::counts(&crate::tasks::parse("- [x] 1 a\n"))
-    }
-
-    fn tree<'a>(files: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<Vec<u8>> + 'a {
-        |p| files.iter().find(|(k, _)| *k == p).map(|(_, v)| v.as_bytes().to_vec())
     }
 
     #[test]
@@ -2933,10 +2926,11 @@ mod carry {
         add_round(&REVIEW, &store, "demo", &format!("**Scope**: {APP}\n")).expect("recheck round");
         let before = store.meta("demo");
         let gate = carry_gate(&store, "demo").expect("gate");
-        let verdicts = [
-            vec![file(APP, CarryStatus::Rechecked, Some("merged"))],
-            vec![file(APP, CarryStatus::Changed, Some("merged"))],
-        ];
+        let judged = |i: usize, status| CarryVerdicts {
+            station: &gate.stations[i],
+            files: vec![file(APP, status, Some("merged"))],
+        };
+        let verdicts = [judged(0, CarryStatus::Rechecked), judged(1, CarryStatus::Changed)];
         let state = super::carry(&store, &gate, &verdicts, HEAD).expect("a verdict, not an error");
         assert_eq!(state, CarryState::NeedsRecheck);
         assert_eq!((store.meta("demo"), *store.meta_writes.borrow()), (before, 0));

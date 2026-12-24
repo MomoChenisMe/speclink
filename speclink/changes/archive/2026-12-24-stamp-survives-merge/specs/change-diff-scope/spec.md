@@ -10,16 +10,19 @@
 | --- | --- |
 | `unchanged` | 工作目錄的內容指紋與章記下的相同 |
 | `rechecked` | 指紋不同，且該站未結工單的 Scope 聯集含這個檔 |
-| `sameEdit` | 指紋不同，且這個變更在該檔加入與刪除的行，在蓋章時與合併後完全相同 |
+| `sameEdit` | 指紋不同，主分支自分岔點以來改過這個檔，且這個變更在該檔加入與刪除的行，在蓋章時與合併後完全相同 |
 | `changed` | 以上皆非 |
 
 `sameEdit` 的比較：
 
 - 蓋章時的差異 SHALL 取自 `--stamped` 與 `--base` 的分岔點到 `--stamped`；合併後的差異 SHALL 取自 `--base` 到 HEAD。
+- 主分支自分岔點以來沒有改過該檔時 SHALL NOT 判為 `sameEdit`：內容的差異只可能來自這個變更自己，加減的行相同也代表它們換了位置。
 - 只比較加入與刪除的行與它們的順序；行號、上下文與行尾的 CR SHALL NOT 影響結果。
 - 使用者的 git 設定（差異演算法、外部差異工具、顏色）SHALL NOT 影響結果。
 - 二進位檔的指紋不同時 SHALL NOT 判為 `sameEdit`。
 - 檔已不在工作目錄時 SHALL NOT 判為 `sameEdit`：沒有內容可以記下新的指紋。
+
+核對 SHALL 也找出章沒涵蓋、合併後才多出來的檔：這個變更從 `--base` 到 HEAD 改過、從分岔點到 `--stamped` 沒改過，而該站的章與未結工單都沒有的檔。這些檔 SHALL 列入該站並判為 `changed`。規格資料夾裡的檔，以及 `speclink task done` 從不記錄的檔，SHALL NOT 列入。
 
 核對 SHALL NOT 寫入任何檔案，也 SHALL NOT 改動 git 的狀態。
 
@@ -48,6 +51,26 @@
 - **WHEN** 蓋章時與合併後的差異只有行尾是 LF 或 CRLF 的不同
 - **THEN** 該檔判為 `sameEdit`
 
+#### Scenario: 自己加的行換了位置
+
+- **WHEN** 主分支沒有改過 `app.txt`，這個變更蓋章後把自己加的 `write();` 從 `unlock();` 之前移到之後並提交，再執行 review carry
+- **THEN** `app.txt` 判為 `changed`
+
+#### Scenario: 主分支把檔搬走
+
+- **WHEN** 變更改過 `src/c.rs`，主分支把它改名為 `src/moved.rs`，rebase 零衝突地把修改套進 `src/moved.rs`
+- **THEN** `src/c.rs` 與 `src/moved.rs` 都判為 `changed`；兩個檔都在該站未結工單的 Scope 裡之後，都判為 `rechecked`
+
+#### Scenario: 合併時多改了章沒涵蓋的檔
+
+- **WHEN** 章不含 `src/y.rs`，變更蓋章時也沒改過它，合併時為了配合主分支的修改而改了它並提交
+- **THEN** 每個有章的站都列出 `src/y.rs`，判為 `changed`
+
+#### Scenario: 從不記錄的檔不列入
+
+- **WHEN** 合併後多出來的檔只有 `.claude/skills/demo/SKILL.md` 與規格資料夾裡的檔
+- **THEN** 核對的結果不含它們
+
 ##### Example: 四種判定
 
 | 主分支對該檔的修改 | 合併後本變更的加減行 | 未結工單含該檔 | status |
@@ -57,6 +80,7 @@
 | 改了同一處，解衝突後保留兩邊 | 相同 | 是 | `rechecked` |
 | 改了同一處，解衝突後改寫 | 不同 | 是 | `rechecked` |
 | 改了同一處，解衝突後改寫 | 不同 | 否 | `changed` |
+| 無 | 相同，但換了位置 | 否 | `changed` |
 
 ### Requirement: review carry 的指令契約
 
@@ -84,7 +108,7 @@
 - `change`（字串）：變更名稱；
 - `state`（字串）：依序為 `unchanged`、`carried`、`needsRecheck`；
 - `stations`（陣列）：只含有章的站，每項有 `station`（`review` 或 `verify`）與 `files`；
-- `files`（陣列）：該站的每個檔，依路徑排序，每項有 `path`（以 `/` 分隔）與 `status`。
+- `files`（陣列）：該站的章與未結工單涵蓋的每個檔，加上合併後才多出來的檔，依路徑排序，每項有 `path`（以 `/` 分隔）與 `status`。
 
 人眼輸出 SHALL 支援 `--no-color`；輸出文字 SHALL NOT 隨 `locale`（`tw`、`ja`、`en` 或未設定）改變。
 
@@ -99,6 +123,11 @@
 
 - **WHEN** `app.txt` 判為 `changed`，不帶 `--json` 執行
 - **THEN** exit code 是 1；stdout 為空；stderr 逐站列出 `app.txt`；`.meta.yaml` 位元級不變
+
+#### Scenario: 列出章沒涵蓋的檔
+
+- **WHEN** 兩站都有章，其餘檔都是 `unchanged`，合併時多改了章沒涵蓋的 `src/y.rs` 並提交，執行 `speclink review carry demo --base M --stamped S --json`
+- **THEN** exit code 是 1；stdout 的 `state` 是 `needsRecheck`，兩站的 `files` 都有 `src/y.rs`，`status` 是 `changed`；`.meta.yaml` 位元級不變
 
 #### Scenario: 沒有章時拒絕
 

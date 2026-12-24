@@ -1131,7 +1131,7 @@ fn worktree_merge_skill_reports_the_landing_after_a_successful_merge() {
             );
             let (report, prepare) = (step.find("speclink change landed").unwrap(), step.find("speclink review prepare").unwrap());
             assert!(report < prepare, "{}: the report comes first in the step", rendering.label());
-            let before = section(&rendering, "**Identify the worktree**", "**Report the landing, carry");
+            let before = section(&rendering, "**Identify the worktree, and see where an earlier run stopped**", "**Report the landing, carry");
             assert_lacks(&rendering, before, &["speclink change landed"]);
             assert_has(&rendering, &rendering.content, &["**Landing reported:** ✓"]);
         }
@@ -1166,7 +1166,9 @@ fn worktree_merge_skill_resolves_conflicts_inside_the_worktree() {
                 "a function whose parameters changed",
                 "a definition that is there twice",
                 "a version number that both sides raised",
-                "git -C <worktree-path> -c core.editor=true rebase --continue",
+                "A file that had no conflict waits until the last commit is replayed",
+                "GIT_EDITOR=true git -C <worktree-path> rebase --continue",
+                "A file that had no conflict needs an edit to fit the other side → make it now",
                 "Build the project and run the affected tests",
                 "**Verification gate**",
                 "file by file, what each side wanted and how you resolved it",
@@ -1184,6 +1186,8 @@ fn worktree_merge_skill_resolves_conflicts_inside_the_worktree() {
                     "Do not resolve a conflict in the main checkout",
                 ],
             );
+            // git's setting loses to an editor in the user's environment.
+            assert_lacks(&rendering, step, &["core.editor=true"]);
         }
     }
 }
@@ -1200,8 +1204,12 @@ fn worktree_merge_skill_checks_the_stamps_before_the_merge() {
             step,
             &[
                 "No station has a stamp → skip this step",
-                "The rebase had no conflict, and a file is on both lists of step 3",
-                "every file that had a conflict and every file you changed to get the tests green",
+                "A file is on both lists of step 3, and step 4 did not run the tests",
+                "every file that had a conflict, and every file you changed after the rebase",
+                "every file that the change edits now and that is not on its list of step 3",
+                "git -C <worktree-path> diff --name-only --no-renames \"<pre-merge-HEAD>\" HEAD",
+                "every file on both lists that is no longer in the worktree",
+                "the files that `speclink task done` never records",
                 "Both stations have a stamp →",
                 "Only one station has a stamp →",
                 "as a **merge recheck**",
@@ -1218,6 +1226,23 @@ fn worktree_merge_skill_checks_the_stamps_before_the_merge() {
                 "The stamps stay as they were",
             ],
         );
+        // A committed file enters the record while the branch looks uncommitted, and the
+        // recheck is marked before the stations are called.
+        let order = [
+            "git reset --soft \"<pre-merge-HEAD>\"",
+            "speclink task undone --change \"<change-name>\" <task-id>",
+            "speclink task done --change \"<change-name>\" <task-id>",
+            "git reset --soft \"<branch-commit>\"",
+            "commit the record",
+            "update-ref \"refs/speclink/recheck/<change-name>\" HEAD",
+            "as a **merge recheck**",
+        ];
+        assert_eq!(out_of_order(step, &order), None, "{rendering}: the record, the mark, the call\n{step}");
+        assert_eq!(
+            step.matches("update-ref -d \"refs/speclink/recheck/<change-name>\"").count(),
+            3,
+            "{rendering}: the mark goes with the tickets, whichever way they went"
+        );
         let lists = section(&rendering, "**Record both starting points**", "**Rebase inside the worktree**");
         assert_has(&rendering, lists, &["git -C <worktree-path> diff --name-only --no-renames"]);
         let hand_off = section(&rendering, "**Confirm and hand off**", "**Output On Success**");
@@ -1228,14 +1253,17 @@ fn worktree_merge_skill_checks_the_stamps_before_the_merge() {
         let step = section(&rendering, "**Check the stamps before the merge**", "**Fast-forward the main branch**");
         assert_has(&rendering, step, &["The archive runs on the Server and compares no file content"]);
         let hand_off = section(&rendering, "**Confirm and hand off**", "**Output On Success**");
-        assert_has(&rendering, hand_off, &["有衝突的檔"]);
+        assert_has(&rendering, hand_off, &["有衝突的檔", "The stamps still hold, no file had a conflict, and no `[M]` task is open"]);
+        // Nothing of the check that this rendering does not have.
+        assert_lacks(&rendering, &rendering.content, &["recheck", "carried over / not carried over", "were not carried over"]);
     }
 }
 
-/// worktree-merge-skill「合併中途停下後的接續」: the stamped commit is kept in a local ref
-/// that a rerun picks up and never overwrites; a rerun rechecks every file both sides
-/// changed, discards an interrupted recheck's ticket, and moves the ref once when the
-/// stamps are newer than it. The ref goes with the worktree.
+/// worktree-merge-skill「合併中途停下後的接續」: three local refs say how far a merge got.
+/// A rerun first finds out where the last one stopped — landed, in the middle of a
+/// rebase, or before — and always runs the tests; it rechecks every file both sides
+/// changed, discards the ticket of an interrupted recheck and no other ticket, and moves
+/// the ref once when the stamps are newer than it. The refs go with the worktree.
 #[test]
 fn worktree_merge_skill_picks_up_a_merge_that_stopped_halfway() {
     let ref_name = "refs/speclink/pre-merge/<change-name>";
@@ -1245,17 +1273,51 @@ fn worktree_merge_skill_picks_up_a_merge_that_stopped_halfway() {
             assert_has(
                 &rendering,
                 step,
-                &[
-                    ref_name,
-                    "The ref is not there",
-                    "The ref is there already",
-                    "do not overwrite it",
-                    "never push it",
-                ],
+                &[ref_name, "The ref was not there in step 1", "The ref was there in step 1", "do not overwrite it"],
             );
             let cleanup = section(&rendering, "**Report the landing, carry", "**Confirm and hand off**");
-            let order = ["worktree remove \"<worktree-path>\"", "update-ref -d \"refs/speclink/pre-merge/<change-name>\""];
-            assert_eq!(out_of_order(cleanup, &order), None, "{rendering}: the ref goes after the worktree");
+            let order = [
+                "worktree remove \"<worktree-path>\"",
+                "update-ref -d \"refs/speclink/pre-merge/<change-name>\"",
+                "update-ref -d \"refs/speclink/merge-onto/<change-name>\"",
+            ];
+            assert_eq!(out_of_order(cleanup, &order), None, "{rendering}: the refs go after the worktree");
+
+            // Where the last run stopped is known before the preflight: the landing
+            // report leaves the main checkout with an uncommitted file.
+            let first = section(&rendering, "**Identify the worktree, and see where", "**Preflight");
+            let order = [
+                "rev-parse --path-format=absolute --git-path rebase-merge/head-name",
+                "`rebase-apply/head-name`",
+                "for-each-ref",
+                "never push them",
+                // The comparison settles the ref only. It stands before the list, so it
+                // cannot hide a case of the list, such as a rebase halfway through.
+                "git -C <main-checkout> merge-base \"speclink/<change-name>\" HEAD",
+                "the fast-forward never happened: delete the ref",
+                "the branch landed: keep the ref",
+                "Then, whatever the comparison said, take the first case that applies",
+                "git -C <main-checkout> merge-base --is-ancestor \"speclink/<change-name>\" HEAD",
+                "Skip steps 2 to 6",
+                "nothing to merge",
+                "Finish that rebase first",
+                "This skill did not start that rebase",
+            ];
+            assert_eq!(out_of_order(first, &order), None, "{rendering}: where it stopped, in order\n{first}");
+            let rebase = section(&rendering, "**Rebase inside the worktree**", "**Check the stamps before the merge**");
+            assert_has(&rendering, rebase, &["always when the `pre-merge` ref was there in step 1"]);
+            let land = section(&rendering, "**Fast-forward the main branch**", "**Report the landing, carry");
+            let order = [
+                "update-ref \"refs/speclink/merge-onto/<change-name>\" \"<pre-merge-HEAD>\"",
+                "merge --ff-only",
+                "update-ref -d \"refs/speclink/merge-onto/<change-name>\"",
+            ];
+            assert_eq!(out_of_order(land, &order), None, "{rendering}: noted before the try, dropped when refused");
+            // The note of a first landing outlives a second merge of the same branch.
+            assert_has(&rendering, land, &["The `merge-onto` ref is still there from step 1 → leave out its line", "and do not delete it when git refuses"]);
+            assert_has(&rendering, cleanup, &["the commit that the `merge-onto` ref names"]);
+            // A rerun finds the landed change, so the way back is this skill again.
+            assert_lacks(&rendering, &rendering.content, &["the way back is not this skill"]);
         }
     }
     for rendering in rendered_with_codex("worktree-merge", SpecLocation::InCheckout) {
@@ -1265,14 +1327,26 @@ fn worktree_merge_skill_picks_up_a_merge_that_stopped_halfway() {
             step,
             &[
                 "the recheck list starts with every file on both lists",
-                "The ref was there → an interrupted recheck left the ticket",
-                "The ref was not there → stop",
+                "The `recheck` ref was there → an interrupted recheck left the ticket",
+                "The `recheck` ref was not there → stop",
+                "never discard it",
             ],
         );
         let check = section(&rendering, "**Check the stamps before the merge**", "**Fast-forward the main branch**");
-        assert_has(&rendering, check, &["The ref was there when this run started", "and run the command once more"]);
+        assert_has(&rendering, check, &["The `pre-merge` ref was there in step 1", "and run the command once more"]);
         let preflight = section(&rendering, "**Preflight", "**Record both starting points**");
-        assert_has(&rendering, preflight, &["the two tickets"]);
+        assert_has(&rendering, preflight, &["the two tickets of the quality stations, and the `recheck` ref is there"]);
+        // Any moment between the two resets, not only the one with everything staged.
+        assert_has(
+            &rendering,
+            preflight,
+            &[
+                "git -C <worktree-path> log --oneline \"<target-branch>..HEAD\"` prints nothing",
+                "git reset --soft <that commit>",
+                "git restore --",
+            ],
+        );
+        assert_lacks(&rendering, preflight, &["Every uncommitted file is staged"]);
     }
 }
 
@@ -1297,11 +1371,24 @@ fn both_stations_take_a_merge_recheck_call_and_guard_its_ticket() {
                     "leave out the option to accept as-is and stamp",
                     "no finding gets the `(accepted)` token",
                     "the listed files and the files that the fixes touched",
-                    "refs/speclink/pre-merge/<name>",
+                    "`git rev-parse --verify --quiet \"refs/speclink/recheck/<name>\"`",
+                    "neither station has a ticket",
+                    // An interrupted recheck can leave the ticket of one station only, and
+                    // the merge would discard a ticket the other one records now.
+                    "**It prints a commit, and one of the two stations has a ticket and had its stamp when that merge began**",
+                    "also when the ticket is the other station's",
+                    "A listed file that is no longer in the worktree",
+                    "whether anything still uses it",
+                    "`git update-ref -d \"refs/speclink/recheck/<name>\"`",
                     "worktree-merge",
                     "record no round and do not stamp",
+                    "also claims",
+                    "one `--include-hunk <id>` for every hunk",
+                    "Any other reason",
                 ],
             );
+            // An unfinished merge alone does not make an ordinary ticket a leftover.
+            assert_lacks(&rendering, part, &["refs/speclink/pre-merge"]);
             assert_eq!(rendering.content.matches("**Merge recheck** section above the steps").count(), 1, "{rendering}");
         }
         for rendering in rendered_with_codex(skill, SpecLocation::Elsewhere) {
@@ -1322,6 +1409,7 @@ fn quality_skill_runs_a_merge_recheck_for_worktree_merge() {
             "`speclink review prepare \"<change-name>\" --base \"<pre-merge-HEAD>\"`",
             "send no sub-agent",
             "Skip step 1's main-branch comparison",
+            "another active change also claims a file",
             "the review ticket before the verify ticket",
             "do not pause and do not stamp",
             "Both tickets stay",
@@ -1350,6 +1438,13 @@ fn quality_skill_does_not_pause_for_shared_files_in_the_changes_worktree() {
                 "They share files, on any other branch → pause before any station runs",
             ];
             assert_eq!(out_of_order(check, &order), None, "{rendering}: {check}");
+            // Each kind of project gets its own reason.
+            let (reason, other) = match location {
+                SpecLocation::InCheckout => ("checks these files when it merges", "compares no file content"),
+                SpecLocation::Elsewhere => ("compares no file content", "checks these files when it merges"),
+            };
+            assert_has(&rendering, check, &[reason]);
+            assert_lacks(&rendering, check, &[other]);
         }
     }
 }

@@ -5,45 +5,50 @@
 //! This module reads git and the work tree and writes nothing. The stamps are
 //! updated by `speclink_core::station::carry`, which reads neither.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{bail, Result};
-use speclink_core::station::{content_fingerprint_bytes, CarryFile, CarryStation, CarryStatus};
+use speclink_core::station::{content_fingerprint_bytes, CarryFile, CarryStation, CarryStatus, CarryVerdicts};
 use speclink_core::util::read_bytes_opt;
 use speclink_core::workspace::Workspace;
 
-use crate::change_diff::{git_bytes, is_ancestor_of_head, resolve_rev};
+use crate::change_diff::{git_bytes, is_ancestor_of_head, resolve_rev, split_scope};
 
-/// The verdicts of one check: `files` has one list per station, in the order
-/// the stations were given, and `head` is the commit all of them were read at.
-#[derive(Debug)]
-pub struct Assessment {
+/// The verdicts of one check for each station; `head` is the commit all of them
+/// were read at.
+pub struct Assessment<'a> {
     pub head: String,
-    pub files: Vec<Vec<CarryFile>>,
+    pub stations: Vec<CarryVerdicts<'a>>,
 }
 
-/// Judge every file the stations cover after a rebase. `base_rev` is the main
+/// Judge every file the stations cover after a rebase, and every file the change
+/// edits only since the rebase. `base_rev` is the main
 /// branch's commit the work now sits on, `stamped_rev` the commit whose content
 /// was stamped.
 ///
 /// The checks come first, and any of them failing is an error with no verdict:
 /// both revs name a commit and the base is under HEAD; the stamped commit has
 /// the content the stamps recorded; every file is committed.
-pub fn assess(
+pub fn assess<'a>(
     ws: &Workspace,
     base_rev: &str,
     stamped_rev: &str,
-    stations: &[CarryStation],
-) -> Result<Assessment> {
+    stations: &'a [CarryStation],
+) -> Result<Assessment<'a>> {
     let points = Points::resolve(ws, base_rev, stamped_rev)?;
     ensure_stamped_content(ws, &points, stamped_rev, stations)?;
     let head = committed_head(ws, stations)?;
+    let newly_edited = points.newly_edited(ws)?;
     // Both stations usually cover the same files: ask git once for each.
     let mut same_edit: BTreeMap<&str, bool> = BTreeMap::new();
-    let mut files = Vec::new();
+    let mut judged = Vec::new();
     for station in stations {
-        let mut verdicts = Vec::new();
-        for (path, recorded) in covered(station) {
+        let mut files = Vec::new();
+        let mut paths = covered(station);
+        for path in &newly_edited {
+            paths.entry(path).or_insert(None);
+        }
+        for (path, recorded) in paths {
             let content = read_bytes_opt(&ws.root.join(path));
             let hash = content.as_deref().map(content_fingerprint_bytes);
             let rechecked = station.ticket.as_ref().is_some_and(|t| t.paths.iter().any(|p| p == path));
@@ -51,6 +56,9 @@ pub fn assess(
                 CarryStatus::Unchanged
             } else if rechecked {
                 CarryStatus::Rechecked
+            } else if recorded.is_none() {
+                // Newly edited, and this station has not looked at it.
+                CarryStatus::Changed
             } else {
                 let same = match (same_edit.get(path), &content) {
                     (Some(same), _) => *same,
@@ -62,11 +70,11 @@ pub fn assess(
                 same_edit.insert(path, same);
                 if same { CarryStatus::SameEdit } else { CarryStatus::Changed }
             };
-            verdicts.push(CarryFile { path: path.to_string(), status, hash });
+            files.push(CarryFile { path: path.to_string(), status, hash });
         }
-        files.push(verdicts);
+        judged.push(CarryVerdicts { station, files });
     }
-    Ok(Assessment { head, files })
+    Ok(Assessment { head, stations: judged })
 }
 
 /// The files of one station in path order, each with the fingerprint its stamp
@@ -86,12 +94,6 @@ struct Points {
 
 impl Points {
     fn resolve(ws: &Workspace, base_rev: &str, stamped_rev: &str) -> Result<Points> {
-        for (flag, rev) in [("--base", base_rev), ("--stamped", stamped_rev)] {
-            // git must never read the rev as an option.
-            if rev.starts_with('-') {
-                bail!("{flag} '{rev}' starts with '-' — pass a commit SHA, branch, or tag");
-            }
-        }
         if !ws.root.join(".git").exists() {
             bail!(
                 "'{}' is not the root of a git checkout — the check compares commits",
@@ -114,11 +116,34 @@ impl Points {
     }
 
     /// Whether the change adds and removes the same lines in `path` now as it
-    /// did when it was stamped.
+    /// did when it was stamped. Only an edit of the main branch explains why the
+    /// content is not the same: without one the change moved its own lines.
     fn same_edit(&self, ws: &Workspace, path: &str) -> Result<bool> {
+        if edited_lines(ws, &self.fork, &self.base, path)?.is_none_or(|lines| lines.is_empty()) {
+            return Ok(false);
+        }
         let stamped = edited_lines(ws, &self.fork, &self.stamped, path)?;
         Ok(stamped.is_some() && stamped == edited_lines(ws, &self.base, "HEAD", path)?)
     }
+
+    /// The files the change edits now and did not edit when it was stamped: the
+    /// main branch moved a file away from under it, or the merge needed an edit
+    /// somewhere else.
+    fn newly_edited(&self, ws: &Workspace) -> Result<BTreeSet<String>> {
+        let stamped = edited_paths(ws, &self.fork, &self.stamped)?;
+        Ok(edited_paths(ws, &self.base, "HEAD")?.difference(&stamped).cloned().collect())
+    }
+}
+
+/// The files that differ between two commits, those that no quality station
+/// ever sees left out.
+fn edited_paths(ws: &Workspace, from: &str, to: &str) -> Result<BTreeSet<String>> {
+    let names = git_bytes(&ws.root, &["diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", from, to])?;
+    Ok(names
+        .split(|b| *b == 0)
+        .map(|name| String::from_utf8_lossy(name).into_owned())
+        .filter(|path| !path.is_empty() && speclink_core::tasks::is_recordable(ws, path))
+        .collect())
 }
 
 /// The lines `path` gains and loses from one commit to another, in order, each
@@ -172,7 +197,7 @@ fn ensure_stamped_content(
     stamped_rev: &str,
     stations: &[CarryStation],
 ) -> Result<()> {
-    let recorded: std::collections::BTreeSet<(&str, &str)> = stations
+    let recorded: BTreeSet<(&str, &str)> = stations
         .iter()
         .flat_map(|s| s.scope.iter().map(|e| (e.path.as_str(), e.hash.as_str())))
         .collect();
@@ -192,17 +217,15 @@ fn ensure_stamped_content(
 /// The HEAD commit, once every file the stations cover has the same content on
 /// it as in the work tree.
 fn committed_head(ws: &Workspace, stations: &[CarryStation]) -> Result<String> {
-    let paths: Vec<String> = stations.iter().flat_map(|s| covered(s).into_keys()).map(str::to_string).collect();
-    let paths = speclink_core::station::scope_union(paths.iter().map(String::as_str));
-    let on_head = |paths: &[String]| {
-        let (present, gone): (Vec<String>, Vec<String>) =
-            paths.iter().cloned().partition(|p| ws.root.join(p).is_file());
+    let paths: BTreeSet<&str> = stations.iter().flat_map(|s| covered(s).into_keys()).collect();
+    let on_head = |paths: Vec<&str>| {
+        let (present, gone) = split_scope(&ws.root, paths);
         speclink_core::tasks::head_commit_for_scope(&ws.root, &present, &gone)
     };
-    if let Some(head) = on_head(&paths) {
+    if let Some(head) = on_head(paths.iter().copied().collect()) {
         return Ok(head);
     }
-    match paths.iter().find(|p| on_head(std::slice::from_ref(p)).is_none()) {
+    match paths.iter().find(|p| on_head(vec![p]).is_none()) {
         Some(path) => bail!("'{path}' differs from HEAD — commit it first, then run this again"),
         None => bail!("cannot compare the stamped files with HEAD"),
     }
@@ -310,14 +333,14 @@ mod tests {
 
         /// The verdicts of one review station against `trunk` and `stamped`.
         fn verdicts(&self, stamped: &str, paths: &[&str], rechecked: &[&str]) -> Vec<(String, CarryStatus)> {
-            let station = self.station(stamped, paths, rechecked);
-            let assessed = assess(&self.ws(), "trunk", stamped, &[station]).expect("assessed");
+            let stations = [self.station(stamped, paths, rechecked)];
+            let assessed = assess(&self.ws(), "trunk", stamped, &stations).expect("assessed");
             assert_eq!(assessed.head, self.git(&["rev-parse", "HEAD"]));
-            assessed.files[0].iter().map(|f| (f.path.clone(), f.status)).collect()
+            assessed.stations[0].files.iter().map(|f| (f.path.clone(), f.status)).collect()
         }
 
         fn refusal(&self, base: &str, stamped: &str, stations: &[CarryStation]) -> String {
-            assess(&self.ws(), base, stamped, stations).expect_err("refused").to_string()
+            assess(&self.ws(), base, stamped, stations).err().expect("refused").to_string()
         }
     }
 
@@ -378,6 +401,7 @@ mod tests {
         let mine = [(5, "mine")];
         // (row, main's edit, conflict resolution, in the ticket, verdict)
         type Row<'a> = (&'a str, Option<Vec<u8>>, Option<Vec<u8>>, bool, CarryStatus);
+        // 第六列「主分支沒動過、自己的行換了位置」在下一個測試：它不經過解衝突。
         let rows: [Row<'_>; 5] = [
             ("main left it alone", None, None, false, CarryStatus::Unchanged),
             ("main changed another line", Some(lines(&[(35, "theirs")])), None, false, CarryStatus::SameEdit),
@@ -417,6 +441,81 @@ mod tests {
             let rechecked: &[&str] = if in_ticket { &["app.txt"] } else { &[] };
             assert_eq!(repo.verdicts(&stamped, &["app.txt"], rechecked), one("app.txt", want), "{row}");
         }
+    }
+
+    #[test]
+    fn stamp_carry_own_lines_that_moved_are_changed() {
+        // spec「自己加的行換了位置」：主分支沒動過這個檔，加減的行又相同，
+        // 內容不同就只可能是這個變更自己搬動的。
+        let code = |body: &str| format!("lock();\nread();\n{body}done();\n").into_bytes();
+        let repo = Repo::new(&[("app.txt", &code("unlock();\n")), ("other.txt", b"a\n")]);
+        let stamped = repo.on("work", "change", &[("app.txt", &code("write();\nunlock();\n"))]);
+        repo.on("trunk", "main", &[("other.txt", b"b\n")]);
+        assert!(repo.rebase());
+        repo.commit("move it", &[("app.txt", &code("unlock();\nwrite();\n"))]);
+        assert_eq!(repo.verdicts(&stamped, &["app.txt"], &[]), one("app.txt", CarryStatus::Changed));
+    }
+
+    #[test]
+    fn stamp_carry_a_file_the_main_branch_moved_needs_both_paths_checked() {
+        // spec「主分支把檔搬走」：git 把修改套進新路徑，沒有衝突。
+        let repo = Repo::new(&[("src/c.rs", &lines(&[]))]);
+        let stamped = repo.on("work", "change", &[("src/c.rs", &lines(&[(5, "mine")]))]);
+        repo.git(&["checkout", "-q", "trunk"]);
+        repo.git(&["mv", "src/c.rs", "src/moved.rs"]);
+        repo.git(&["commit", "-q", "-m", "main moves it"]);
+        assert!(repo.rebase());
+        let both = |status| vec![("src/c.rs".to_string(), status), ("src/moved.rs".to_string(), status)];
+        assert_eq!(repo.verdicts(&stamped, &["src/c.rs"], &[]), both(CarryStatus::Changed));
+        // 只複查舊路徑不夠：新路徑才是這個變更的內容所在。
+        assert_eq!(
+            repo.verdicts(&stamped, &["src/c.rs"], &["src/c.rs"]),
+            vec![
+                ("src/c.rs".to_string(), CarryStatus::Rechecked),
+                ("src/moved.rs".to_string(), CarryStatus::Changed),
+            ]
+        );
+        assert_eq!(
+            repo.verdicts(&stamped, &["src/c.rs"], &["src/c.rs", "src/moved.rs"]),
+            both(CarryStatus::Rechecked)
+        );
+    }
+
+    #[test]
+    fn stamp_carry_a_file_edited_only_in_the_merge_needs_a_recheck() {
+        // spec「合併時多改了章沒涵蓋的檔」：每一站都列出它，除非那一站查過。
+        let repo = Repo::new(&[("app.txt", &lines(&[])), ("other.txt", b"a\n"), ("文件/y z.rs", b"old\n")]);
+        let stamped = repo.on("work", "change", &[("app.txt", &lines(&[(5, "mine")]))]);
+        repo.on("trunk", "main", &[("other.txt", b"b\n")]);
+        assert!(repo.rebase());
+        repo.commit("adapt", &[("文件/y z.rs", b"new\n")]);
+        let review = repo.station(&stamped, &["app.txt"], &["文件/y z.rs"]);
+        let verify = CarryStation { station: &VERIFY, ..repo.station(&stamped, &["app.txt"], &[]) };
+        let stations = [review, verify];
+        let assessed = assess(&repo.ws(), "trunk", &stamped, &stations).expect("assessed");
+        let of = |i: usize| assessed.stations[i].files.iter().map(|f| (f.path.as_str(), f.status)).collect::<Vec<_>>();
+        assert_eq!(of(0), [("app.txt", CarryStatus::Unchanged), ("文件/y z.rs", CarryStatus::Rechecked)]);
+        assert_eq!(of(1), [("app.txt", CarryStatus::Unchanged), ("文件/y z.rs", CarryStatus::Changed)]);
+    }
+
+    #[test]
+    fn stamp_carry_leaves_out_what_no_station_can_see() {
+        // spec「從不記錄的檔不列入」，以及蓋章時就改過而章沒有的檔。
+        let repo = Repo::new(&[("app.txt", &lines(&[])), ("other.txt", b"a\n"), ("known.txt", b"a\n")]);
+        let stamped =
+            repo.on("work", "change", &[("app.txt", &lines(&[(5, "mine")])), ("known.txt", b"b\n")]);
+        repo.on("trunk", "main", &[("other.txt", b"b\n")]);
+        assert!(repo.rebase());
+        repo.commit(
+            "merge leftovers",
+            &[
+                (".claude/skills/demo/SKILL.md", b"skill\n"),
+                (".gitignore", b"target\n"),
+                ("speclink/changes/demo/tasks.md", b"- [x] 1.1 a\n"),
+                ("known.txt", b"c\n"),
+            ],
+        );
+        assert_eq!(repo.verdicts(&stamped, &["app.txt"], &[]), one("app.txt", CarryStatus::Unchanged));
     }
 
     #[test]
@@ -477,10 +576,10 @@ mod tests {
         assert!(repo.rebase());
         assert_eq!(repo.verdicts(&stamped, &["read.txt"], &[]), one("read.txt", CarryStatus::Changed));
         // 複查過就站得住，且沒有指紋。
-        let station = repo.station(&stamped, &["read.txt"], &["read.txt"]);
-        let assessed = assess(&repo.ws(), "trunk", &stamped, &[station]).expect("assessed");
+        let stations = [repo.station(&stamped, &["read.txt"], &["read.txt"])];
+        let assessed = assess(&repo.ws(), "trunk", &stamped, &stations).expect("assessed");
         assert_eq!(
-            assessed.files[0],
+            assessed.stations[0].files,
             vec![CarryFile { path: "read.txt".into(), status: CarryStatus::Rechecked, hash: None }]
         );
     }
@@ -555,11 +654,13 @@ mod tests {
         repo.resolve(&[("app.txt", &lines(&[(5, "both")]))]);
         let review = repo.station(&stamped, &["app.txt"], &["app.txt"]);
         let verify = CarryStation { station: &VERIFY, ..repo.station(&stamped, &["app.txt"], &[]) };
-        let assessed = assess(&repo.ws(), "trunk", &stamped, &[review, verify]).expect("assessed");
+        let stations = [review, verify];
+        let assessed = assess(&repo.ws(), "trunk", &stamped, &stations).expect("assessed");
         let hash = Some(content_fingerprint_bytes(&lines(&[(5, "both")])));
-        assert_eq!(assessed.files[0][0].status, CarryStatus::Rechecked);
-        assert_eq!(assessed.files[1][0].status, CarryStatus::Changed);
-        assert_eq!(assessed.files[0][0].hash, hash, "the fingerprint of the merged content");
+        let [review, verify] = [0, 1].map(|i: usize| &assessed.stations[i].files[0]);
+        assert_eq!(review.status, CarryStatus::Rechecked);
+        assert_eq!(verify.status, CarryStatus::Changed);
+        assert_eq!(review.hash, hash, "the fingerprint of the merged content");
     }
 
     #[test]
@@ -639,7 +740,7 @@ mod tests {
     fn stamp_carry_refuses_a_folder_that_is_not_a_checkout() {
         let dir = tempfile::tempdir().unwrap();
         let ws = Workspace { root: dir.path().to_path_buf(), spec_dir_name: "speclink".to_string() };
-        let message = assess(&ws, "trunk", "work", &[]).expect_err("refused").to_string();
+        let message = assess(&ws, "trunk", "work", &[]).err().expect("refused").to_string();
         assert!(message.contains("git checkout"), "{message}");
     }
 }

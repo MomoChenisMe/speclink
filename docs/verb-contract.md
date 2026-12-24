@@ -182,8 +182,10 @@ After a branch catches up with the main branch (a rebase), it checks whether the
   | --- | --- |
   | `unchanged` | The content is the same as at the stamp |
   | `rechecked` | The content changed, and the open ticket of this station checked the file |
-  | `sameEdit` | The content changed, but each line that this change adds or removes in the file is the same as at the stamp. Only the part of the main branch is different |
+  | `sameEdit` | The main branch changed the file too, and each line that this change adds or removes in it is the same as at the stamp. Only the part of the main branch is different |
   | `changed` | The content changed in another way. Check the file again first |
+
+  The list also has files that no stamp covers: a file that this change edits after the rebase and did not edit at the stamp, for example because the main branch renamed it. Such a file is `changed` for each station with a stamp, until the ticket of that station has checked it. Files in the spec folder and files that `task done` never records are not in the list.
 
 - `state` gives the result:
 
@@ -199,7 +201,7 @@ After a branch catches up with the main branch (a rebase), it checks whether the
   { "change": "add-login", "state": "carried", "stations": [{ "station": "review", "files": [{ "path": "src/login.rs", "status": "sameEdit" }] }] }
   ```
 
-- The verb refuses, writes nothing, and ends non-zero in these cases: the change does not exist; neither station has a stamp; a code task is not done, or the number of tasks is not the same as at the stamp; the last round of an open ticket still has a must-fix finding; the content at the `--stamped` commit is not the stamped content; a file that a stamp covers is not committed; the project root is not a git checkout. The message goes to stderr.
+- The verb refuses, writes nothing, and ends non-zero in these cases: the change does not exist; neither station has a stamp; a code task is not done, or the number of tasks is not the same as at the stamp; the last round of an open ticket still has a must-fix finding; the content at the `--stamped` commit is not the stamped content; a file that a stamp covers is not committed; `--base` or `--stamped` names no commit or starts with `-`; `--base` is not an ancestor of HEAD; the project root is not a git checkout. The message goes to stderr.
 
 The `worktree-merge` skill runs it for you before the merge. See [the stamps after a merge](workflow.md#stamps-after-merge).
 
