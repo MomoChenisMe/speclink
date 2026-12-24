@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { main } from "./fakeTerminals";
 import { onMac } from "./onMac";
-import { board, group, herdState, project, row, work } from "./openApp";
+import { board, group, herdState, openMenu, project, row, work } from "./openApp";
 import { cardOf, change, coded, column, COPY, flow, openBoard, openProject, ready, ROOT, stamped, started, talk } from "./openBoard";
 
 const TASK = { first: "tsk_01MAMD0MDXA1NDTSN8150PN1HA", second: "tsk_01MAMD0MDX5B2NDDNQAY3B5XTW" };
@@ -192,11 +192,21 @@ describe("回到原本的地方", () => {
     await waitFor(() => expect(isOnBoard()).toBe(true));
   });
 
-  it("設定頁關掉之後，還是同一頁詳情；在設定頁按 Esc 只離開設定", async () => {
+  it.each([
+    ["設定", () => userEvent.click(screen.getByRole("button", { name: "設定" }))],
+    [
+      "專案設定",
+      async () => {
+        const menu = await openMenu("acme-web");
+        await userEvent.click(await menu.findByRole("menuitem", { name: "專案設定" }));
+      },
+    ],
+  ])("打開%s再按 Esc：只離開設定，還是同一頁詳情", async (_, openSettings) => {
     await openBoard(board([queue]), [], reading());
     await open("add-export-queue");
-    await userEvent.click(screen.getByRole("button", { name: "設定" }));
-    expect(page()).toBeNull();
+    await openSettings();
+    await waitFor(() => expect(page()).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     await press("Escape");
     await waitFor(() => expect(shown()).toBe("add-export-queue"));
   });
@@ -208,6 +218,52 @@ describe("回到原本的地方", () => {
     await setRows([row({ address: "t18k" })]);
     expect(shown()).toBe("add-export-queue");
     expect(terminals.opened).toHaveLength(0);
+  });
+});
+
+describe("從路線圖打開", () => {
+  const mode = () => main().getByRole("tab", { name: /^(看板|路線圖)$/, selected: true }).textContent;
+  const list = () => document.querySelector<HTMLElement>("[data-roadmap]")!;
+  const isOnRoadmap = () => page() === null && mode() === "路線圖" && list().closest("[inert]") === null;
+  /** 打開 acme-web，切到路線圖，再打開 `add-export-queue` 的詳情。 */
+  const openFromRoadmap = async () => {
+    const opened = await openBoard(board([queue, change("add-export-page")]), [], reading());
+    await userEvent.click(main().getByRole("tab", { name: "路線圖" }));
+    const scroller = list();
+    scroller.scrollTop = 80;
+    await userEvent.click(within(scroller).getByRole("button", { name: /^add-export-queue/ }));
+    await waitFor(() => expect(shown()).toBe("add-export-queue"));
+    return { ...opened, scroller };
+  };
+
+  it.each([
+    ["左上角的按鈕", () => userEvent.click(back("路線圖"))],
+    ["Esc", () => press("Escape")],
+  ])("點沒有 agent 的列打開詳情；%s回到路線圖，捲動位置不變", async (_, leave) => {
+    const { app, scroller } = await openFromRoadmap();
+    expect(await inPage().findByText("大量匯出會逾時。")).toBeTruthy();
+    expect(scroller.closest("[inert]")).not.toBeNull();
+    await app.expectAccessible();
+    await leave();
+    expect(isOnRoadmap()).toBe(true);
+    expect(list()).toBe(scroller);
+    expect(scroller.scrollTop).toBe(80);
+  });
+
+  it("在詳情按 ⌘F：回去仍是路線圖，不會換成看板", async () => {
+    await openFromRoadmap();
+    await press("f", { metaKey: true });
+    expect(shown()).toBe("add-export-queue");
+    await press("Escape");
+    expect(isOnRoadmap()).toBe(true);
+  });
+
+  it("詳情開著時變更封存了：按鈕寫回到路線圖", async () => {
+    const { app, backend } = await openFromRoadmap();
+    backend.board = board([], { archivedChanges: [{ datedName: "2026-12-25-add-export-queue", date: "2026-12-25", name: "add-export-queue" }] });
+    await app.sendChanged("acme-web");
+    await userEvent.click(await main().findByRole("button", { name: "回到路線圖" }));
+    expect(isOnRoadmap()).toBe(true);
   });
 });
 

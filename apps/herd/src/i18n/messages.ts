@@ -52,7 +52,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "project.remoteDesc": "這裡還不能顯示它的看板。",
 
     "board.title": "變更",
-    "board.desc": "依進度分欄；拖曳調整順序，點卡片進入正在做它的 agent。",
+    "board.desc": "依進度分欄；拖曳調整順序，點卡片進入正在做它的 agent，沒有人在做的打開詳情。",
     "board.unreadable": "讀不到這個專案的規格",
     "board.blocked": "等前面 {n} 個封存",
     "board.manual": "{n} 個手動任務，可以試了",
@@ -63,12 +63,14 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
 
     "detail.see": "看整頁詳情",
     "detail.backToBoard": "返回看板",
+    "detail.backToRoadmap": "返回路線圖",
     "detail.backTo": "返回 {name}",
     "detail.enter": "進入終端機",
     "detail.unreadable": "讀不到這份文件：{reason}",
     "detail.archived": "{name} 已經封存",
     "detail.deleted": "找不到 {name}，它已經刪除",
     "detail.toBoard": "回到看板",
+    "detail.toRoadmap": "回到路線圖",
     "detail.deleteTitle": "刪除變更？",
     "detail.deleteDesc": "會永久刪除 {name} 的整個資料夾，包括提案、設計、規格與任務，沒有辦法復原。",
     "detail.deleteConfirm": "刪除",

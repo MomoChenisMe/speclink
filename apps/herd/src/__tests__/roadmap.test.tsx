@@ -540,11 +540,14 @@ describe("從路線圖寫提案", () => {
     expect(write("cut 4").disabled).toBe(false);
   });
 
-  it("點討論的名稱進入正在談它的 agent；沒有 agent 時不能點", async () => {
+  it("點討論的名稱進入正在談它的 agent；沒有 agent 時打開那場討論的詳情", async () => {
     const { setRows, terminals } = await openRoadmap(planned(), []);
-    expect(within(roadmap()).queryByRole("button", { name: PLAN })).toBeNull();
+    const name = () => within(roadmap()).getAllByRole("button", { name: PLAN })[0];
+    await userEvent.click(name());
+    await waitFor(() => expect(document.querySelector("[data-discussion-detail]")).not.toBeNull());
+    await userEvent.click(main().getByRole("button", { name: "返回路線圖" }));
     await setRows([agent()]);
-    await userEvent.click(within(roadmap()).getAllByRole("button", { name: PLAN })[0]);
+    await userEvent.click(name());
     await terminals.ready("t20b");
   });
 });

@@ -21,11 +21,11 @@
 
 ### Modified Capabilities
 
-(none)
+- `herd-roadmap`: 沒有 agent 在做的列與沒有人在談的討論名稱，點了打開整頁詳情
 
 ## Impact
 
-- Affected specs: 新增 `herd-detail-pages`
+- Affected specs: 新增 `herd-detail-pages`，修改 `herd-roadmap`
 - Affected code:
   - New:
     - apps/herd/core/src/detail.rs
@@ -50,9 +50,11 @@
     - apps/herd/src/components/CardMenu.tsx
     - apps/herd/src/components/CoreUpdateNotice.tsx
     - apps/herd/src/views/BoardView.tsx
+    - apps/herd/src/views/RoadmapPage.tsx
     - apps/herd/src/i18n/messages.ts
     - apps/herd/src/__tests__/openApp.tsx
     - apps/herd/src/__tests__/board.test.tsx
+    - apps/herd/src/__tests__/roadmap.test.tsx
     - apps/herd/src/__tests__/startWork.test.tsx
     - packages/ui/src/index.ts
     - packages/ui/src/i18n.tsx

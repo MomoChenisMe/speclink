@@ -68,6 +68,14 @@
         "apps/herd/src/components/CoreUpdateNotice.tsx",
         "apps/herd/src/links.ts"
       ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "3.3 接上路線圖：先在 apps/herd/src/__tests__/detailPages.test.tsx 與 apps/herd/src/__tests__/roadmap.test.tsx 寫測試（沒有 agent 的列與討論名稱打開詳情、左上角與 Esc 回到路線圖而且捲動位置不變、詳情開著時 ⌘F 不換看法、已封存時的按鈕寫路線圖、打開專案設定再回來是同一頁詳情），再照設計 D4 修改 apps/herd/src/views/RoadmapPage.tsx、apps/herd/src/views/DetailPage.tsx、apps/herd/src/components/DetailHeader.tsx 與 apps/herd/src/shortcuts.ts。驗證：`npm test -w apps/herd` 全部通過，輸出不含 `not wrapped in act`",
+      "files": [
+        "apps/herd/src/__tests__/roadmap.test.tsx",
+        "apps/herd/src/views/RoadmapPage.tsx"
+      ]
     }
   ],
   "entries": [
@@ -157,6 +165,18 @@
         "apps/herd/src/links.ts"
       ],
       "recordedAt": "2026-12-24T22:15:37Z"
+    },
+    {
+      "taskId": "tsk_01MAN6RWX1EZQ9GP5349PXYWC7",
+      "taskDesc": "3.3 接上路線圖：先在 apps/herd/src/__tests__/detailPages.test.tsx 與 apps/herd/src/__tests__/roadmap.test.tsx 寫測試（沒有 agent 的列與討論名稱打開詳情、左上角與 Esc 回到路線圖而且捲動位置不變、詳情開著時 ⌘F 不換看法、已封存時的按鈕寫路線圖、打開專案設定再回來是同一頁詳情），再照設計 D4 修改 apps/herd/src/views/RoadmapPage.tsx、apps/herd/src/views/DetailPage.tsx、apps/herd/src/components/DetailHeader.tsx 與 apps/herd/src/shortcuts.ts。驗證：`npm test -w apps/herd` 全部通過，輸出不含 `not wrapped in act`",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "b6b2ca8e479fde615ee5d99018d7e56269d4a01d",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/roadmap.test.tsx",
+        "apps/herd/src/views/RoadmapPage.tsx"
+      ],
+      "recordedAt": "2026-12-24T23:41:43Z"
     }
   ]
 }

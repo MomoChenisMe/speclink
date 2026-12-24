@@ -13,6 +13,7 @@
 
 - [x] 3.1 進入與返回：先在 apps/herd/src/__tests__/detailPages.test.tsx 為需求「從看板與路線圖打開整頁詳情」「回到原本的地方」寫失敗測試（含 Esc 遇到對話框、從討論連回變更、左欄點別的就清空），再照設計 D4 修改 apps/herd/src/App.tsx 與 apps/herd/src/views/BoardView.tsx。驗證：`npm test -w apps/herd` 的 detailPages 測試通過 <!-- speclink-task:tsk_01MAMD0MDX8N9YCZBFXFN60KDD -->
 - [x] 3.2 內容與動作：先為需求「詳情的內容照 Desktop」「在詳情裡開工與跑下一步」「詳情裡的其他動作」「用別的 app 打開文件」與設計 D5 寫失敗測試（已封存、已刪除、寫入失敗恢復、沒有封存鈕、被擋的說明），再用設計 D6 列出的元件完成 apps/herd/src/detail.ts、apps/herd/src/views/ChangePage.tsx 與 apps/herd/src/views/DiscussionPage.tsx，文字放進 apps/herd/src/i18n/messages.ts。驗證：`npm test -w apps/herd` 全部通過，輸出不含 `not wrapped in act` <!-- speclink-task:tsk_01MAMD0MDXGJDBBEK0GTDJTQRA -->
+- [x] 3.3 接上路線圖：先在 apps/herd/src/__tests__/detailPages.test.tsx 與 apps/herd/src/__tests__/roadmap.test.tsx 寫測試（沒有 agent 的列與討論名稱打開詳情、左上角與 Esc 回到路線圖而且捲動位置不變、詳情開著時 ⌘F 不換看法、已封存時的按鈕寫路線圖、打開專案設定再回來是同一頁詳情），再照設計 D4 修改 apps/herd/src/views/RoadmapPage.tsx、apps/herd/src/views/DetailPage.tsx、apps/herd/src/components/DetailHeader.tsx 與 apps/herd/src/shortcuts.ts。驗證：`npm test -w apps/herd` 全部通過，輸出不含 `not wrapped in act` <!-- speclink-task:tsk_01MAN6RWX1EZQ9GP5349PXYWC7 -->
 
 ## 4. 收尾
 

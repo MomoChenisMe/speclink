@@ -9,6 +9,7 @@ import {
   StatusDot,
   StatusText,
   useI18n,
+  type BoardMode,
   type DocumentTarget,
 } from "@speclink/ui";
 
@@ -30,6 +31,8 @@ import { DiscussionPage } from "./DiscussionPage";
 
 export interface DetailPageProps {
   detail: Detail;
+  /** 從看板還是路線圖打開的。 */
+  mode: BoardMode;
   project: Project;
   /** 最後一次讀到的看板；還沒讀到時是 null。 */
   board: Board | null;
@@ -46,7 +49,7 @@ export interface DetailPageProps {
   onEnter: (row: Row) => void;
   /** 再打開一頁詳情。 */
   onOpen: (detail: Detail) => void;
-  /** 直接回到看板。 */
+  /** 直接回到看板或路線圖。 */
   onHome: () => void;
 }
 
@@ -135,7 +138,7 @@ function AgentButton({ row, onEnter }: { row: Row; onEnter: () => void }) {
   );
 }
 
-function Gone({ detail: { name }, archived, onHome }: Pick<DetailPageProps, "detail" | "onHome"> & { archived: boolean }) {
+function Gone({ detail: { name }, mode, archived, onHome }: Pick<DetailPageProps, "detail" | "mode" | "onHome"> & { archived: boolean }) {
   const { t } = useI18n();
   return (
     <EmptyState
@@ -143,7 +146,7 @@ function Gone({ detail: { name }, archived, onHome }: Pick<DetailPageProps, "det
       title={t(archived ? "detail.archived" : "detail.deleted").replace("{name}", name)}
       action={
         <Button type="button" onClick={onHome}>
-          {t("detail.toBoard")}
+          {t(mode === "cards" ? "detail.toBoard" : "detail.toRoadmap")}
         </Button>
       }
       className="h-full"

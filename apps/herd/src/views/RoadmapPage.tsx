@@ -7,7 +7,7 @@ import { AgentLine } from "../components/CardAgent";
 import { NextStep } from "../components/NextStep";
 import { WriteCut } from "../components/WriteCut";
 import type { Project, Row } from "../herdState";
-import { changeAgents, discussionAgents, type WorkRules } from "../panelRules";
+import { changeAgents, type WorkRules } from "../panelRules";
 import type { WorkHandle } from "../work";
 
 export interface RoadmapPageProps {
@@ -43,8 +43,6 @@ export function RoadmapPage({
   const { rows } = project;
   const { t } = useI18n();
   const changes = data?.changes ?? [];
-  // 討論沒有 agent 時點了不會有反應，名稱就不做成連結。
-  const talking = (data?.discussions.active ?? []).filter((one) => discussionAgents(one, rows).length > 0);
 
   const stationAction = (name: string) => {
     const change = changes.find((one) => one.name === name)!;
@@ -77,7 +75,7 @@ export function RoadmapPage({
       next={data?.next ?? null}
       unpromotedCuts={data?.unpromotedCuts ?? []}
       planError={data?.planError ?? null}
-      discussions={{ active: talking, archived: [] }}
+      discussions={data?.discussions ?? { active: [], archived: [] }}
       loading={loading}
       loadFailed={!data}
       viewSwitch={viewSwitch}
