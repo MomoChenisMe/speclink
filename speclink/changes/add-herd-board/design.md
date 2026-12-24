@@ -49,7 +49,7 @@
 ### D3：共用元件只加可省略的欄位
 
 - `KanbanBoard` 多兩個可省略的函式 `renderChangeFooter`、`renderDiscussionFooter`，畫在卡片內容的最下面
-- 沒有給 `onArchive` 時不畫封存鈕，也不出現封存落點；`onArchiveDiscussion` 相同。Desktop 兩個都有給，畫面不變
+- 沒有給 `onArchive` 時不畫封存鈕，也不出現封存落點；`onArchiveDiscussion` 相同。Desktop 在可以封存時兩個都有給，畫面不變。規格在伺服器上、使用者又不能封存時（檢視者或離線），Desktop 本來就沒有給，以前卻照樣畫出按了沒反應的封存鈕，現在不畫；變更詳情頁停用的「封存」與說明不變，符合 `remote-workspace-data` 的「capability 驅動停用且不偽造缺口」
 - 卡片底部的容器攔下 `pointerdown` 與 `click`，在輸入框裡選字才不會變成拖曳卡片，也不會打開卡片
 - 卡片裡有了按鈕與輸入框，可拖曳的外層由 `role="button"` 改成 `role="group"`；只有圖示的小章補上 `role="img"`。兩個 app 都適用，畫面與操作不變
 
@@ -113,7 +113,7 @@
 **範圍**
 
 - 範圍內：看板、卡片上的 agent、換變更的選單、監看的搬移
-- 範圍外：引擎與 CLI、Desktop 的行為、Herdr 面板的規則內容
+- 範圍外：引擎與 CLI、Desktop 的行為（D3 寫的封存鈕除外）、Herdr 面板的規則內容
 
 ## Risks / Trade-offs
 

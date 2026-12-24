@@ -194,7 +194,7 @@ agent 屬於哪張卡片 SHALL 依下列順序判斷，和 Herdr 面板相同：
 
 ### Requirement: 看板不提供直接封存
 
-看板上 SHALL NOT 有封存按鈕，也 SHALL NOT 在拖曳時出現封存的落點。這一條只適用 Speclink Herd；Desktop 的看板 SHALL 維持原本的封存按鈕與落點。
+看板上 SHALL NOT 有封存按鈕，也 SHALL NOT 在拖曳時出現封存的落點。這一條只適用 Speclink Herd；Desktop 的看板在使用者可以封存時 SHALL 維持原本的封存按鈕與落點。
 
 #### Scenario: 已就緒的卡片
 
