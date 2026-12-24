@@ -231,7 +231,14 @@ export {
 export type { ChangeMetaInfo } from "./adapter";
 export { specDeltaCounts, sumDeltaCounts, formatDeltaCounts, type DeltaCounts } from "./delta";
 export { ChangeDetailPage, type ChangeDetailPageProps } from "./components/ChangeDetailPage";
-export { IdentityName, displayName, type DocumentRef, type DocumentTarget } from "./components/DetailHeader";
+export {
+  IdentityName,
+  displayName,
+  type DocumentLocation,
+  type DocumentRef,
+  type DocumentTarget,
+} from "./components/DetailHeader";
+export { DocumentActionsMenu } from "./components/DocumentActionsMenu";
 export {
   DetailShell,
   DetailIdentity,

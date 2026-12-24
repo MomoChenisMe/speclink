@@ -83,7 +83,7 @@ export function DetailShell({ tree, activeDoc, tocKey, bodyRef, children, ...mar
       <div data-detail-reading ref={scrollerRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-7">
         <div className="mx-auto flex w-full max-w-[768px] flex-col gap-5">{children}</div>
       </div>
-      <aside data-detail-toc className="hidden w-[200px] shrink-0 @min-[1200px]:flex">
+      <div data-detail-toc className="hidden w-[200px] shrink-0 @min-[1200px]:flex">
         {/* 錨點文字多為譯文（章節標籤、欄位標籤）：語系一換也重掃。 */}
         <ManualToc
           bodyRef={bodyRef}
@@ -91,7 +91,7 @@ export function DetailShell({ tree, activeDoc, tocKey, bodyRef, children, ...mar
           headings={DOC_HEADINGS}
           className="flex border-l-0"
         />
-      </aside>
+      </div>
     </div>
   );
 }
@@ -278,9 +278,9 @@ const ActionsSlotContext = createContext<HTMLElement | null | undefined>(undefin
 /** 宿主提供插槽節點（design D3）：value 為宿主以 callback ref 取得的 [`DetailActionsSlot`] 節點。 */
 export const DetailActionsSlotProvider = ActionsSlotContext.Provider;
 
-/** 宿主標題列上的空插槽。 */
-export const DetailActionsSlot = forwardRef<HTMLDivElement>((_, ref) => (
-  <div ref={ref} data-detail-actions className="flex shrink-0 items-center gap-1.5 pr-3" />
+/** 宿主標題列上的空插槽；`className` 只調整它在標題列裡的排法。 */
+export const DetailActionsSlot = forwardRef<HTMLDivElement, { className?: string }>(({ className }, ref) => (
+  <div ref={ref} data-detail-actions className={cn("flex shrink-0 items-center gap-1.5 pr-3", className)} />
 ));
 DetailActionsSlot.displayName = "DetailActionsSlot";
 

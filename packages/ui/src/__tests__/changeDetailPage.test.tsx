@@ -1186,6 +1186,40 @@ describe("標頭與狀態卡", () => {
     expect(document.querySelector("[data-doc-header]")!.contains(more)).toBe(false);
   });
 
+  // add-herd-detail-pages design D1：宿主自己的主要動作與不提供封存。
+  const actionNames = () =>
+    within(actions())
+      .getAllByRole("button")
+      .map((b) => b.textContent?.trim() || b.getAttribute("aria-label"));
+  const primaryAction = <button type="button">開工</button>;
+
+  it("primaryAction 排在最右邊；進行中的「退回提案中」讓出主要鈕的樣式", async () => {
+    const wip = { ...change, completedTasks: 3, startedAt: "2026-07-30" };
+    render(<ChangeDetailPage {...(makeProps({ change: wip, onRevert: vi.fn(), primaryAction }) as never)} />);
+    await screen.findByText("MomoChen");
+    expect(actionNames()).toEqual(["分析", "退回提案中", "更多動作", "開工"]);
+    expect(within(actions()).getByRole("button", { name: "退回提案中" }).className).not.toContain("bg-primary");
+  });
+
+  it("沒有給 primaryAction：「退回提案中」是主要鈕，右邊沒有別的", async () => {
+    const wip = { ...change, completedTasks: 3, startedAt: "2026-07-30" };
+    render(<ChangeDetailPage {...(makeProps({ change: wip, onRevert: vi.fn() }) as never)} />);
+    await screen.findByText("MomoChen");
+    expect(actionNames()).toEqual(["分析", "退回提案中", "更多動作"]);
+    expect(within(actions()).getByRole("button", { name: "退回提案中" }).className).toContain("bg-primary");
+  });
+
+  it("hideArchive：已就緒的主要鈕與選單都沒有封存，選單只剩刪除、沒有分隔線", async () => {
+    render(<ChangeDetailPage {...(makeProps({ hideArchive: true }) as never)} />);
+    await screen.findByText("MomoChen");
+    expect(actionNames()).toEqual(["分析", "更多動作"]);
+    await openMoreMenu();
+    expect(screen.getAllByRole("menuitem").map((item) => item.querySelector("[data-menu-label]")?.textContent)).toEqual([
+      "刪除",
+    ]);
+    expect(screen.getByRole("menu").querySelector('[role="separator"]')).toBeNull();
+  });
+
   it("建立者 email 不直出，僅顯名字；提示保完整識別", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     const props = makeProps({
@@ -1464,6 +1498,46 @@ describe("規格分頁載入失敗的收斂", () => {
 // spec desktop-app「詳情抽屜的工單分頁」：條件式「審查」「驗證」分頁（排程之後、
 // 審查在前）、分頁出現時以 (change, station) 載入、隨 refreshGen 重載、狀態翻為
 // 非進行中即退場並切回「提案」、載入失敗與無工單皆為空態文案而非錯誤。
+// add-herd-detail-pages design D1：宿主給了說法時，讀不到的那一份寫出原因，不說它不存在。
+describe("宿主說明讀取失敗的原因", () => {
+  const failureText = (reason: unknown) => `讀不到：${String(reason)}`;
+  const select = (name: RegExp) => fireEvent.mouseDown(screen.getByRole("tab", { name }));
+  const body = () => within(document.querySelector("[data-doc-body]") as HTMLElement);
+
+  it("讀不到的那一份寫出原因，其他文件照常可看", async () => {
+    const loadDocument = vi.fn(async (_c: string, artifact: string) => {
+      if (artifact === "design.md") throw "權限不足";
+      return artifact === "proposal.md" ? "## Why\n\n動機內文。\n" : null;
+    });
+    const loadCapabilities = vi.fn(() => Promise.reject("設定檔讀不懂"));
+    render(<ChangeDetailPage {...(makeProps({ loadDocument, loadCapabilities, failureText }) as never)} />);
+    await waitFor(() => expect(body().getByText("動機內文。")).toBeTruthy());
+    select(/設計/);
+    expect(await body().findByText("讀不到：權限不足")).toBeTruthy();
+    select(/規格/);
+    expect(body().getByText("讀不到：設定檔讀不懂")).toBeTruthy();
+    // 沒有失敗的那一份：真的沒有內容，照原本的說法。
+    select(/任務/);
+    expect(body().queryByText(/讀不到/)).toBeNull();
+  });
+
+  it("任務讀不到時也寫出原因；重新讀到之後換成內容", async () => {
+    const loadDocument = vi.fn(async (_c: string, artifact: string) => {
+      if (artifact === "tasks.md") throw "權限不足";
+      return null;
+    });
+    const props = makeProps({ loadDocument, failureText });
+    const { rerender } = render(<ChangeDetailPage {...(props as never)} refreshGen={0} />);
+    await screen.findByText("MomoChen");
+    select(/任務/);
+    expect(await body().findByText("讀不到：權限不足")).toBeTruthy();
+    loadDocument.mockImplementation(async () => "## 1. 匯出\n\n- [ ] 1.1 匯出\n");
+    rerender(<ChangeDetailPage {...(props as never)} refreshGen={1} />);
+    expect(await body().findByTestId("tasklist-stub")).toBeTruthy();
+    expect(body().queryByText(/讀不到/)).toBeNull();
+  });
+});
+
 describe("詳情抽屜的工單分頁", () => {
   const HASH = `sha256:${"a".repeat(64)}`;
   const SCOPE = ["src/a.rs", "src/b.rs", "src/c.rs"];

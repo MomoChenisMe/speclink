@@ -1,0 +1,152 @@
+import type { ReactNode } from "react";
+import { Archive, FileX2 } from "lucide-react";
+import {
+  Button,
+  Callout,
+  EmptyState,
+  planBlockedBy,
+  planBlockedLabel,
+  StatusDot,
+  StatusText,
+  useI18n,
+  type DocumentTarget,
+} from "@speclink/ui";
+
+import { AgentIcon } from "../agentIcons";
+import type { StartIn } from "../appSettings";
+import type { Board } from "../board";
+import { NextStep, type NextStepProps } from "../components/NextStep";
+import { OpenDocument } from "../components/OpenDocument";
+import { StepNote } from "../components/StepButton";
+import { stateLabel, stepText } from "../components/TerminalRow";
+import type { Detail } from "../detail";
+import { herd, type Project, type Row } from "../herdState";
+import { linksTo } from "../links";
+import { changeAgents, discussionAgents, type WorkRules } from "../panelRules";
+import { useShowError } from "../showError";
+import type { WorkHandle } from "../work";
+import { ChangePage } from "./ChangePage";
+import { DiscussionPage } from "./DiscussionPage";
+
+export interface DetailPageProps {
+  detail: Detail;
+  project: Project;
+  /** 最後一次讀到的看板；還沒讀到時是 null。 */
+  board: Board | null;
+  /** 看板這一次讀不到的原因。 */
+  problem: string | null;
+  rules: WorkRules | null;
+  /** 看板讀過幾次；每多一次，文件也重讀一次。 */
+  reads: number;
+  refresh: () => Promise<void>;
+  work: WorkHandle;
+  startIn: StartIn;
+  onRevert: (change: string) => void;
+  /** 進入這個 agent 的終端機。 */
+  onEnter: (row: Row) => void;
+  /** 再打開一頁詳情。 */
+  onOpen: (detail: Detail) => void;
+  /** 直接回到看板。 */
+  onHome: () => void;
+}
+
+/** 變更與討論的詳情相同的部分。 */
+export interface SharedProps {
+  refreshGen: number;
+  primaryAction: ReactNode;
+  failureText: (reason: unknown) => string;
+  renderDocumentActions: (target: DocumentTarget | null) => ReactNode;
+}
+
+/** 主區的整頁詳情；封存或刪除之後，說明它到哪裡去了。 */
+export function DetailPage(props: DetailPageProps) {
+  const { detail, project, board, problem, rules, reads, work, startIn, onEnter } = props;
+  const { t } = useI18n();
+  const showError = useShowError();
+
+  const shared = (agents: Row[], step: Pick<NextStepProps, "about" | "steps" | "start" | "waiting">): SharedProps => ({
+    refreshGen: reads,
+    primaryAction: (
+      <>
+        {agents.map((row) => (
+          <AgentButton key={row.address} row={row} onEnter={() => onEnter(row)} />
+        ))}
+        <NextStep project={project} work={work} startIn={startIn} {...step} />
+      </>
+    ),
+    failureText: (reason) => t("detail.unreadable").replace("{reason}", t(String(reason))),
+    renderDocumentActions: (target) => <OpenDocument project={project.path} target={target} />,
+  });
+
+  const page = () => {
+    if (!board || !rules) return problem ? null : <p className="px-4 text-muted-foreground">{t("column.reading")}</p>;
+    const { name } = detail;
+    if (detail.kind === "change") {
+      const change = board.changes.find((one) => one.name === name);
+      if (!change) return <Gone {...props} archived={board.archivedChanges.some((one) => one.name === name)} />;
+      const steps = rules.steps(change);
+      const before = planBlockedBy(change);
+      const step = {
+        about: { change: name },
+        steps,
+        start: rules.start(change),
+        // 有下一步時，它旁邊已經寫了在等哪些。
+        waiting: before.length > 0 && !steps.next && <StepNote>{planBlockedLabel(before, t)}</StepNote>,
+      };
+      return <ChangePage {...props} key={name} change={change} board={board} shared={shared(changeAgents(change, project.rows), step)} />;
+    }
+    const { active, archived } = board.discussions;
+    const discussion = active.find((one) => one.slug === name);
+    if (!discussion) return <Gone {...props} archived={archived.some((one) => one.slug === name)} />;
+    const step = { about: { discussion: name }, steps: rules.discussion(discussion) };
+    return <DiscussionPage {...props} key={name} discussion={discussion} board={board} shared={shared(discussionAgents(discussion, project.rows), step)} />;
+  };
+
+  return (
+    <div
+      className="absolute inset-0 flex flex-col bg-background"
+      {...linksTo((url) => void herd.openUrl(url).catch(showError))}
+    >
+      {problem && (
+        <Callout role="alert" tone="warning" title={t("board.unreadable")} className="mx-4 mt-0">
+          {t(problem)}
+        </Callout>
+      )}
+      <div className="min-h-0 flex-1">{page()}</div>
+    </div>
+  );
+}
+
+/** 正在做它的 agent；按下去進入它的終端機。 */
+function AgentButton({ row, onEnter }: { row: Row; onEnter: () => void }) {
+  const { t } = useI18n();
+  const state = stateLabel(row);
+  return (
+    <Button type="button" variant="outline" size="sm" title={t("detail.enter")} className="gap-1.5" onClick={onEnter}>
+      <AgentIcon agent={row.agent} /> <span>{row.address}</span>{" "}
+      <span className="max-w-40 truncate text-muted-foreground">{stepText(row, t)}</span>{" "}
+      {state && (
+        <>
+          <StatusDot tone={state.tone} />
+          <StatusText tone={state.tone}>{t(state.key)}</StatusText>
+        </>
+      )}
+    </Button>
+  );
+}
+
+function Gone({ detail: { name }, archived, onHome }: Pick<DetailPageProps, "detail" | "onHome"> & { archived: boolean }) {
+  const { t } = useI18n();
+  return (
+    <EmptyState
+      icon={archived ? Archive : FileX2}
+      title={t(archived ? "detail.archived" : "detail.deleted").replace("{name}", name)}
+      action={
+        <Button type="button" onClick={onHome}>
+          {t("detail.toBoard")}
+        </Button>
+      }
+      className="h-full"
+    />
+  );
+}

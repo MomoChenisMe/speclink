@@ -53,7 +53,7 @@ export function useShortcuts(actions: Partial<Record<ShortcutName, () => void>>)
   }, []);
 }
 
-/** 按 Esc 離開疊在主區上的一層；沒有給動作時不理會。 */
+/** 按 Esc 離開疊在主區上的一層；沒有給動作時不理會。按住不放只算第一下，疊了好幾層時一次離開一層。 */
 export function useEscape(leave: (() => void) | undefined): void {
   const latest = useRef(leave);
   latest.current = leave;
@@ -61,7 +61,11 @@ export function useEscape(leave: (() => void) | undefined): void {
     const onKey = (event: KeyboardEvent) => {
       // 對話框與展開的選單先用掉這個 Esc；正在打字時，它是輸入法與編輯器的。
       const typing = (event.target as Element).closest?.("input, textarea, [contenteditable=true]");
-      if (event.key === "Escape" && !event.defaultPrevented && !typing) latest.current?.();
+      const modified = event.metaKey || event.ctrlKey || event.altKey || event.shiftKey;
+      if (event.key !== "Escape" || modified || event.repeat || event.defaultPrevented || typing) return;
+      if (!latest.current) return;
+      event.preventDefault();
+      latest.current();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

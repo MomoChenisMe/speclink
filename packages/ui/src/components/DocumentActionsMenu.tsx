@@ -3,20 +3,18 @@
 // （已封存討論）時只剩「複製內容」。
 import { useRef, useState } from "react";
 import { ChevronDown, Copy, ExternalLink, FileText, FolderOpen } from "lucide-react";
+
+import { useI18n } from "../i18n";
+import type { Platform } from "../platform";
+import type { DocumentLocation, DocumentRef, DocumentTarget } from "./DetailHeader";
+import { Button } from "./ui/button";
 import {
-  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
-  useI18n,
-  type DocumentRef,
-  type DocumentTarget,
-} from "@speclink/ui";
-
-import type { DocumentLocation } from "../adapter/fsActions";
-import type { Platform } from "../platform";
+} from "./ui/dropdown-menu";
 
 export function DocumentActionsMenu({
   target,

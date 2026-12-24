@@ -52,7 +52,7 @@ fn concluded(project: &Path, slug: &str, waits: &str) {
 }
 
 /// 清單上有 `acme-web` 的 app；`prepare` 在打開之前擺好它的檔案。
-fn with_web(prepare: impl FnOnce(&FakeCore, &Path)) -> (Setup, PathBuf) {
+pub(crate) fn with_web(prepare: impl FnOnce(&FakeCore, &Path)) -> (Setup, PathBuf) {
     let setup = open(FakeCore::start(), |core, root| {
         let web = project(root, "acme-web");
         prepare(core, &web);
@@ -61,6 +61,20 @@ fn with_web(prepare: impl FnOnce(&FakeCore, &Path)) -> (Setup, PathBuf) {
     setup.state();
     let web = setup.root.join("acme-web");
     (setup, web)
+}
+
+/// 把專案目前的檔案提交，再替這個變更開一個 worktree。
+pub(crate) fn in_worktree(project: &Path, change: &str) {
+    git(project, &["init", "--quiet"]);
+    git(project, &["add", "."]);
+    commit(project);
+    let (branch, copy) = (format!("speclink/{change}"), format!("../acme-web.worktrees/{change}"));
+    git(project, &["worktree", "add", "--quiet", "-b", &branch, &copy]);
+}
+
+/// `acme-web` 替這個變更開的 worktree。
+pub(crate) fn worktree(project: &Path, change: &str) -> PathBuf {
+    project.with_file_name("acme-web.worktrees").join(change)
 }
 
 fn read(setup: &Setup, project: &Path) -> Value {
@@ -168,12 +182,9 @@ fn only_a_live_discussion_of_a_listed_project_can_be_read() {
 fn progress_comes_from_the_worktree_when_there_is_one() {
     let (setup, web) = with_web(|_, web| {
         change(web, "bulk-export", "", &[false, false]);
-        git(web, &["init", "--quiet"]);
-        git(web, &["add", "."]);
-        commit(web);
-        git(web, &["worktree", "add", "--quiet", "-b", "speclink/bulk-export", "../acme-web.worktrees/bulk-export"]);
+        in_worktree(web, "bulk-export");
     });
-    let copy = web.with_file_name("acme-web.worktrees").join("bulk-export");
+    let copy = worktree(&web, "bulk-export");
     change(&copy, "bulk-export", "", &[true, false]);
     let board = read(&setup, &web);
     assert_eq!(board["changes"][0]["completedTasks"], 1);

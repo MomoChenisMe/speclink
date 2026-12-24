@@ -1,0 +1,162 @@
+{
+  "version": 2,
+  "change": "add-herd-detail-pages",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 詳情頁新欄位的失敗測試：在 packages/ui/src/__tests__/changeDetailPage.test.tsx 與 packages/ui/src/__tests__/discussionDetailPage.test.tsx 為設計 D1 寫測試：`primaryAction` 出現在最右邊、`hideArchive` 時已就緒的按鈕與選單都沒有封存、都沒有給時和以前相同。驗證：`npm test -w packages/ui` 的新測試失敗",
+      "files": [
+        "packages/ui/src/__tests__/changeDetailPage.test.tsx",
+        "packages/ui/src/__tests__/discussionDetailPage.test.tsx"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 詳情頁新欄位：照設計 D1 修改 packages/ui/src/components/ChangeDetailPage.tsx 與 packages/ui/src/components/DiscussionDetailPage.tsx。驗證：`npm test -w packages/ui` 與 `npm test -w apps/desktop` 通過",
+      "files": [
+        "apps/desktop/src/App.tsx",
+        "apps/desktop/src/adapter/fsActions.ts",
+        "apps/desktop/src/i18n/messages.ts",
+        "apps/desktop/src/store.ts",
+        "apps/herd/core/src/board/tests.rs",
+        "apps/herd/core/src/lib.rs",
+        "packages/ui/src/__tests__/documentActionsMenu.test.tsx",
+        "packages/ui/src/components/ChangeDetailPage.tsx",
+        "packages/ui/src/components/DetailHeader.tsx",
+        "packages/ui/src/components/DiscussionDetailPage.tsx",
+        "packages/ui/src/components/DocumentActionsMenu.tsx",
+        "packages/ui/src/i18n.tsx",
+        "packages/ui/src/index.ts",
+        "apps/herd/core/src/detail.rs",
+        "apps/herd/core/src/detail/tests.rs"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "2.1 讀寫的失敗測試：在 apps/herd/core/src/detail/tests.rs 為設計 D3 寫測試：每一種讀取的欄位和 Desktop 相同、有 worktree 時是副本、勾選用穩定 ID 而且不影響別的行、全部已完成與重置、移動、前置成環時被拒、刪除已開工的被拒、清單外的專案與含路徑分隔的名稱被拒、文件位置查不到。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "files": [
+        "apps/herd/src-tauri/src/lib.rs"
+      ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "3.1 進入與返回：先在 apps/herd/src/__tests__/detailPages.test.tsx 為需求「從看板與路線圖打開整頁詳情」「回到原本的地方」寫失敗測試（含 Esc 遇到對話框、從討論連回變更、左欄點別的就清空），再照設計 D4 修改 apps/herd/src/App.tsx 與 apps/herd/src/views/BoardView.tsx。驗證：`npm test -w apps/herd` 的 detailPages 測試通過",
+      "files": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/board.test.tsx",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/startWork.test.tsx",
+        "apps/herd/src/board.ts",
+        "apps/herd/src/components/CardMenu.tsx",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/shortcuts.ts",
+        "apps/herd/src/views/BoardView.tsx",
+        "packages/ui/src/components/DetailShell.tsx",
+        "apps/herd/src/__tests__/detailPages.test.tsx",
+        "apps/herd/src/components/DetailHeader.tsx",
+        "apps/herd/src/components/OpenDocument.tsx",
+        "apps/herd/src/detail.ts",
+        "apps/herd/src/views/ChangePage.tsx",
+        "apps/herd/src/views/DetailPage.tsx",
+        "apps/herd/src/views/DiscussionPage.tsx"
+      ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "4.1 銳角檢查與整體驗證：對寫入與刪除的對象、打開文件的位置、文件內容的顯示（Markdown 裡的連結與 HTML）套用 audit 清單，逐項寫下結論。驗證：`cargo test -p speclink-herd-core`、`cargo test -p speclink-herd`、`npm test -w packages/ui`、`npm test -w apps/herd`、`npm test -w apps/desktop` 與 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 全部通過",
+      "files": [
+        "apps/herd/src/components/CoreUpdateNotice.tsx",
+        "apps/herd/src/links.ts"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAMD0MDXA1NDTSN8150PN1HA",
+      "taskDesc": "1.1 詳情頁新欄位的失敗測試：在 packages/ui/src/__tests__/changeDetailPage.test.tsx 與 packages/ui/src/__tests__/discussionDetailPage.test.tsx 為設計 D1 寫測試：`primaryAction` 出現在最右邊、`hideArchive` 時已就緒的按鈕與選單都沒有封存、都沒有給時和以前相同。驗證：`npm test -w packages/ui` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "59f3433b32e14fe51a470c1d9f88409125a702f5",
+      "touchedFiles": [
+        "packages/ui/src/__tests__/changeDetailPage.test.tsx",
+        "packages/ui/src/__tests__/discussionDetailPage.test.tsx"
+      ],
+      "recordedAt": "2026-12-24T21:54:01Z"
+    },
+    {
+      "taskId": "tsk_01MAMD0MDX5B2NDDNQAY3B5XTW",
+      "taskDesc": "1.2 詳情頁新欄位：照設計 D1 修改 packages/ui/src/components/ChangeDetailPage.tsx 與 packages/ui/src/components/DiscussionDetailPage.tsx。驗證：`npm test -w packages/ui` 與 `npm test -w apps/desktop` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "59f3433b32e14fe51a470c1d9f88409125a702f5",
+      "touchedFiles": [
+        "apps/desktop/src/App.tsx",
+        "apps/desktop/src/adapter/fsActions.ts",
+        "apps/desktop/src/i18n/messages.ts",
+        "apps/desktop/src/store.ts",
+        "apps/herd/core/src/board/tests.rs",
+        "apps/herd/core/src/lib.rs",
+        "packages/ui/src/__tests__/documentActionsMenu.test.tsx",
+        "packages/ui/src/components/ChangeDetailPage.tsx",
+        "packages/ui/src/components/DetailHeader.tsx",
+        "packages/ui/src/components/DiscussionDetailPage.tsx",
+        "packages/ui/src/components/DocumentActionsMenu.tsx",
+        "packages/ui/src/i18n.tsx",
+        "packages/ui/src/index.ts",
+        "apps/herd/core/src/detail.rs",
+        "apps/herd/core/src/detail/tests.rs"
+      ],
+      "recordedAt": "2026-12-24T21:56:57Z"
+    },
+    {
+      "taskId": "tsk_01MAMD0MDXS52YZPEZHF4QFM97",
+      "taskDesc": "2.1 讀寫的失敗測試：在 apps/herd/core/src/detail/tests.rs 為設計 D3 寫測試：每一種讀取的欄位和 Desktop 相同、有 worktree 時是副本、勾選用穩定 ID 而且不影響別的行、全部已完成與重置、移動、前置成環時被拒、刪除已開工的被拒、清單外的專案與含路徑分隔的名稱被拒、文件位置查不到。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "59f3433b32e14fe51a470c1d9f88409125a702f5",
+      "touchedFiles": [
+        "apps/herd/src-tauri/src/lib.rs"
+      ],
+      "recordedAt": "2026-12-24T21:59:44Z"
+    },
+    {
+      "taskId": "tsk_01MAMD0MDX8N9YCZBFXFN60KDD",
+      "taskDesc": "3.1 進入與返回：先在 apps/herd/src/__tests__/detailPages.test.tsx 為需求「從看板與路線圖打開整頁詳情」「回到原本的地方」寫失敗測試（含 Esc 遇到對話框、從討論連回變更、左欄點別的就清空），再照設計 D4 修改 apps/herd/src/App.tsx 與 apps/herd/src/views/BoardView.tsx。驗證：`npm test -w apps/herd` 的 detailPages 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "59f3433b32e14fe51a470c1d9f88409125a702f5",
+      "touchedFiles": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/board.test.tsx",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/startWork.test.tsx",
+        "apps/herd/src/board.ts",
+        "apps/herd/src/components/CardMenu.tsx",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/shortcuts.ts",
+        "apps/herd/src/views/BoardView.tsx",
+        "packages/ui/src/components/DetailShell.tsx",
+        "apps/herd/src/__tests__/detailPages.test.tsx",
+        "apps/herd/src/components/DetailHeader.tsx",
+        "apps/herd/src/components/OpenDocument.tsx",
+        "apps/herd/src/detail.ts",
+        "apps/herd/src/views/ChangePage.tsx",
+        "apps/herd/src/views/DetailPage.tsx",
+        "apps/herd/src/views/DiscussionPage.tsx"
+      ],
+      "recordedAt": "2026-12-24T22:12:29Z"
+    },
+    {
+      "taskId": "tsk_01MAMD0MDXH6MGGKB259Z58CYT",
+      "taskDesc": "4.1 銳角檢查與整體驗證：對寫入與刪除的對象、打開文件的位置、文件內容的顯示（Markdown 裡的連結與 HTML）套用 audit 清單，逐項寫下結論。驗證：`cargo test -p speclink-herd-core`、`cargo test -p speclink-herd`、`npm test -w packages/ui`、`npm test -w apps/herd`、`npm test -w apps/desktop` 與 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 全部通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "59f3433b32e14fe51a470c1d9f88409125a702f5",
+      "touchedFiles": [
+        "apps/herd/src/components/CoreUpdateNotice.tsx",
+        "apps/herd/src/links.ts"
+      ],
+      "recordedAt": "2026-12-24T22:15:37Z"
+    }
+  ]
+}

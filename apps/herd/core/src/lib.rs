@@ -6,6 +6,7 @@ pub mod alerts;
 pub mod board;
 pub mod branches;
 pub mod close;
+pub mod detail;
 pub mod enable;
 pub mod flockbell;
 pub mod guide;

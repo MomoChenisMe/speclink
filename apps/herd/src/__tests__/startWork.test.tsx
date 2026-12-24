@@ -28,6 +28,9 @@ const menuOf = async (name: string) => {
   await userEvent.click(card(name).getByRole("button", { name: `${name} 的選單` }));
   return within(await screen.findByRole("menu"));
 };
+/** 選單裡要交給 agent 的項目。 */
+const skillsIn = (menu: Awaited<ReturnType<typeof menuOf>>) =>
+  menu.getAllByRole("menuitem").filter((one) => !["看整頁詳情", "退回提案中"].includes(one.textContent!));
 const item = (menu: Awaited<ReturnType<typeof menuOf>>, label: string) =>
   menu.getAllByRole("menuitem").find((one) => one.textContent!.startsWith(label))!;
 
@@ -399,9 +402,7 @@ describe("卡片上的下一步", () => {
     await openBoard(board([started("bulk-export", 7, coded)]), [doing("bulk-export", "t18k", extra)]);
     noButton("bulk-export", "品質關卡");
     expect(card("bulk-export").getByText(why)).toBeTruthy();
-    for (const one of (await menuOf("bulk-export")).getAllByRole("menuitem")) {
-      if (one.textContent !== "退回提案中") expect(one.textContent).toContain(why);
-    }
+    for (const one of skillsIn(await menuOf("bulk-export"))) expect(one.textContent).toContain(why);
   });
 
   it("送出之後、狀態改變之前不能再按；它一直沒有開始時恢復", async () => {
@@ -450,8 +451,7 @@ describe("其他技能放在卡片選單", () => {
     [{ state: "blocked", waiting: "question" }, "t18k 在等你回答"],
   ])("正在做的 agent 不能收：每一項都停用並寫出原因", async (extra, why) => {
     await openBoard(board([started("bulk-export")]), [doing("bulk-export", "t18k", extra)]);
-    // 「退回提案中」不必交給 agent。
-    const items = (await menuOf("bulk-export")).getAllByRole("menuitem").filter((one) => one.textContent !== "退回提案中");
+    const items = skillsIn(await menuOf("bulk-export"));
     expect(items.length).toBeGreaterThan(3);
     for (const one of items) {
       expect(one.getAttribute("aria-disabled")).toBe("true");

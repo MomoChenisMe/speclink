@@ -24,11 +24,17 @@
 
 ## Decisions
 
-### D1：詳情頁多兩個可省略的欄位
+### D1：詳情頁多三個可省略的欄位
 
-`ChangeDetailPage` 多 `primaryAction` 與 `hideArchive`；`DiscussionDetailPage` 多 `primaryAction`。`primaryAction` 放在右上角的最右邊。`hideArchive` 為真時，已就緒的主要按鈕與選單的封存都不畫。沒有給時和現在相同。
+`ChangeDetailPage` 多 `primaryAction`、`hideArchive` 與 `failureText`；`DiscussionDetailPage` 多 `primaryAction` 與 `failureText`。沒有給時和現在相同：
 
-`primaryAction` 放 `add-herd-start-work` 的 `NextStep`；有 agent 在做時放那個 agent 的一行與「進入終端機」。
+- `primaryAction` 放在右上角的最右邊；有給時「退回提案中」改成外框樣式，同一排只有一顆主要按鈕
+- `hideArchive` 為真時，已就緒的主要按鈕與選單的封存都不畫
+- `failureText` 把讀不到的原因轉成要顯示的文字，寫在那一份文件的位置。沒有給時，讀不到和不存在是同一句「沒有這份文件」，會讓人以為檔案不見了
+
+`primaryAction` 放 `add-herd-start-work` 的 `NextStep`，和卡片同一份規則。有 agent 在做時，它的左邊多那個 agent 的一行，寫出編號、步驟與狀態，按下去進入終端機。被前面的變更擋住而沒有下一步時，寫出在等哪幾個。
+
+動作送進主區上方那一列。`DetailActionsSlot` 多一個 `className`，視窗窄到放不下時換行，不會有按鈕被切掉。
 
 不採用的做法：在 Speclink Herd 另外排一個標題列放按鈕。同一頁會有兩排動作。
 
@@ -44,13 +50,15 @@
 
 ### D4：主區多一層「詳情」
 
-`App.tsx` 的主區狀態多一個詳情的堆疊：每一格是變更或討論的名稱。打開時推入，回去時取出；從左欄點別的東西時清空。看板與路線圖保持掛載並藏起來，回來時捲動位置與搜尋都還在。
+`App.tsx` 的主區狀態多一個詳情的堆疊：每一格是變更或討論的名稱。打開時推入，回去時取出；從左欄點別的東西時清空，打開設定再關掉則回到同一頁。看板與路線圖保持掛載並藏起來，回來時捲動位置與搜尋都還在。
 
-Esc 的唯一落點是既有的 `shortcuts.ts`；有對話框或選單開著時由它們先處理。
+Esc 的唯一落點是既有的 `shortcuts.ts`，每個平台都有；有對話框或選單開著時由它們先處理，按住不放時重複的不算。
+
+這裡有了任務的頁面，退回被擋時的說明改回共用的那一句（到任務裡取消勾選）。
 
 ### D5：資料更新沿用看板的事件
 
-`project-changed` 事件讓詳情的 `refreshGen` 加一，元件自己重讀目前那一份。變更從清單消失時，先查已封存的清單：有就說明已封存，沒有就說明已刪除。
+`project-changed` 事件讓詳情的 `refreshGen` 加一，元件自己重讀目前那一份。變更從清單消失時，先查已封存的清單：有就說明已封存，沒有就說明已刪除。點到已經封存的來源討論時也這樣說明；已封存的內容由 `add-herd-document-pages` 顯示。
 
 ### D6：沿用的元件
 
@@ -73,7 +81,7 @@ Esc 的唯一落點是既有的 `shortcuts.ts`；有對話框或選單開著時�
 **怎麼確認完成**
 
 - `cargo test -p speclink-herd-core`：清單外的專案、含路徑分隔的名稱、worktree 裡的副本、文件不存在
-- `npm test -w packages/ui`：兩個新欄位給與不給、搬過來的選單測試
+- `npm test -w packages/ui`：三個新欄位給與不給、搬過來的選單測試
 - `npm test -w apps/desktop`：詳情頁與選單的測試不變
 - `npm test -w apps/herd`：每條需求的情境，加 jest-axe
 
@@ -89,6 +97,15 @@ Esc 的唯一落點是既有的 `shortcuts.ts`；有對話框或選單開著時�
 - [前端要求打開任意檔案] → 前端不傳路徑，位置由 core 查
 - [Windows 與 Linux] → 「在 Finder 顯示」的文字已有三個平台的版本；路徑由 Rust 處理
 - [既有輸出的回歸] → 不碰 `speclink` 的輸出、golden 與 CLI 測試
+
+## 銳角檢查
+
+2026-12-25 逐項看過，沒有留下未處理的項目：
+
+- **寫入與刪除的對象**：每個 command 先確認專案在清單上，再比對名稱和還沒封存的變更完全相同；`..`、路徑分隔、已封存的名稱與空字串都被拒。有 worktree 時只動那裡的副本。勾選用任務的穩定 ID，agent 移動過任務也不會勾錯行。刪除要先確認，已經開工的由引擎拒絕
+- **打開文件的位置**：前端只說種類、名稱與哪一份，路徑由 core 查；離開變更資料夾的寫法與不存在的檔案都查不到位置。用預設的 app 打開時只收 Markdown，指向其他種類檔案的連結也拒絕，不會把檔案當成程式執行。前端沒有直接打開路徑的權限
+- **文件裡的連結**：打包後的 app 只准前端打開本專案在 GitHub 的網址，其他連結按了會沒有反應；相對連結則可能讓視窗自己換頁。詳情頁改成攔下所有連結，交給既有的 `open_url`，它只收 http 與 https，其他的說明打不開。連結上沒有右鍵選單，因為「打開連結」會繞過這道檢查。hc 的更新說明用同一份處理
+- **文件裡的 HTML 與圖片**：原始 HTML 整段丟掉，`javascript:` 的連結沒有網址。圖片和 Desktop 相同，會載入文件裡寫的網址；文件來自使用者自己的專案，這次不改
 
 ## Open Questions
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MouseEvent } from "react";
+import { useEffect, useRef } from "react";
 import { CircleArrowUp, ExternalLink } from "lucide-react";
 import {
   AlertDialog,
@@ -19,6 +19,7 @@ import {
 
 import { isNew, type CoreUpdateHandle, type CoreUpdateState } from "../coreUpdate";
 import { herd } from "../herdState";
+import { linksTo } from "../links";
 import { useShowError } from "../showError";
 
 /** 官方每一版的更新紀錄。 */
@@ -71,13 +72,6 @@ export function CoreUpdateNotes({ notes }: { notes: string | null }) {
   const showError = useShowError();
   if (!notes?.trim()) return null;
   const openUrl = (url: string) => void herd.openUrl(url).catch(showError);
-  const linkOf = (event: MouseEvent) => (event.target as HTMLElement).closest("a");
-  const onClick = (event: MouseEvent) => {
-    const url = linkOf(event)?.getAttribute("href");
-    if (url === undefined) return;
-    event.preventDefault(); // 不讓視窗自己換頁
-    if (url && /^https:\/\//i.test(url)) openUrl(url);
-  };
   return (
     <>
       <div
@@ -85,9 +79,7 @@ export function CoreUpdateNotes({ notes }: { notes: string | null }) {
         aria-label={t("update.notes")}
         tabIndex={0}
         className="min-h-24 self-stretch overflow-y-auto rounded-lg border border-border px-4 py-3 text-[13px]"
-        onClick={onClick}
-        // 右鍵選單的「打開連結」會繞過上面的檢查，讓視窗自己換頁。
-        onContextMenu={(event) => linkOf(event) && event.preventDefault()}
+        {...linksTo((url) => /^https:\/\//i.test(url) && openUrl(url))}
       >
         <Markdown content={notes.slice(0, MAX_NOTES).replace(/!+\[/g, "[")} />
       </div>

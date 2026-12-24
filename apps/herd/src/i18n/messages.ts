@@ -60,8 +60,18 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "board.revertDesc": "{name} 會回到提案中。已經做了一部分時不會退回，並說明原因。",
     "board.revertConfirm": "退回",
     "board.discuss": "開始討論",
-    // 共用的說法提到任務分頁，這裡沒有那一頁。
-    "revert.blockedCheckedHint": "要退回時，先請 agent 取消這些勾選，再試一次。",
+
+    "detail.see": "看整頁詳情",
+    "detail.backToBoard": "返回看板",
+    "detail.backTo": "返回 {name}",
+    "detail.enter": "進入終端機",
+    "detail.unreadable": "讀不到這份文件：{reason}",
+    "detail.archived": "{name} 已經封存",
+    "detail.deleted": "找不到 {name}，它已經刪除",
+    "detail.toBoard": "回到看板",
+    "detail.deleteTitle": "刪除變更？",
+    "detail.deleteDesc": "會永久刪除 {name} 的整個資料夾，包括提案、設計、規格與任務，沒有辦法復原。",
+    "detail.deleteConfirm": "刪除",
 
     "projectSettings.title": "專案設定",
     "projectSettings.back": "回到原本的畫面",
@@ -434,6 +444,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "error.noSpecs": "這個專案的資料夾裡沒有規格",
     "error.badName": "這個名稱不能用",
     "error.changeGone": "找不到這個變更，它可能剛封存或刪除",
+    "error.documentGone": "找不到這份文件，它可能剛移走或刪除",
     "error.discussionGone": "找不到這場討論，它可能剛封存或刪除",
     "error.speclinkMissing": "找不到 speclink 指令",
     "error.alreadyEnabled": "這個專案已經有 Speclink 了",

@@ -3,17 +3,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render as rtlRender, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement, ReactNode } from "react";
-import { I18nProvider, type DocumentTarget } from "@speclink/ui";
 
+import type { DocumentLocation, DocumentTarget } from "../components/DetailHeader";
 import { DocumentActionsMenu } from "../components/DocumentActionsMenu";
-import type { DocumentLocation } from "../adapter/fsActions";
-import { APP_MESSAGES } from "../i18n/messages";
+import { I18nProvider } from "../i18n";
 import type { Platform } from "../platform";
 
 const zhWrapper = ({ children }: { children: ReactNode }) => (
-  <I18nProvider locale="zh-TW" messages={APP_MESSAGES}>
-    {children}
-  </I18nProvider>
+  <I18nProvider locale="zh-TW">{children}</I18nProvider>
 );
 function render(ui: ReactElement) {
   return rtlRender(ui, { wrapper: zhWrapper });

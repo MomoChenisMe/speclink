@@ -5,6 +5,7 @@ import {
   Callout,
   cn,
   ConfirmDialog,
+  DetailActionsSlotProvider,
   EmptyState,
   Toaster,
   useI18n,
@@ -18,6 +19,7 @@ import { useStartIn, type AppSettings } from "./appSettings";
 import { AddProjectDialog } from "./components/AddProjectDialog";
 import { ConnectionNotice } from "./components/ConnectionNotice";
 import { CoreUpdateDialog } from "./components/CoreUpdateNotice";
+import { DetailHeader } from "./components/DetailHeader";
 import { FollowWork } from "./components/FollowWork";
 import { GuideConsentDialog } from "./components/GuideConsentDialog";
 import { GuideDiffDialog } from "./components/GuideDiffDialog";
@@ -30,6 +32,7 @@ import { ShortcutHints } from "./components/ShortcutHints";
 import { TerminalCard } from "./components/TerminalCard";
 import type { DropImages } from "./components/TerminalView";
 import { useCoreUpdate } from "./coreUpdate";
+import type { Detail } from "./detail";
 import { explain, useDropZone } from "./dropZone";
 import { useGuide, type Written } from "./guide";
 import { addProjects, herd, nextWaiting, useHerdState, type HerdState, type Project, type Row } from "./herdState";
@@ -89,6 +92,9 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const [visits, setVisits] = useState(0);
   /** 「變更」頁目前的看法，所有專案共用。 */
   const [boardMode, setBoardMode] = useState<BoardMode>("cards");
+  /** 從「變更」頁打開的詳情，最後一個是正在看的；換到別的專案或終端機時清空。 */
+  const [details, setDetails] = useState<Detail[]>([]);
+  const [detailSlot, setDetailSlot] = useState<HTMLDivElement | null>(null);
   const [adding, setAdding] = useState(false);
   const focused = useWindowFocused();
   const [layer, setLayer] = useState<Layer | null>(null);
@@ -160,7 +166,10 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const go = (next: Selection | null, above: Layer | null = null, then?: () => void) => {
     launcher.leave();
     const move = () => {
-      if (next) setSelection(next);
+      if (next) {
+        setSelection(next);
+        setDetails([]);
+      }
       setLayer(above);
       then?.();
     };
@@ -202,6 +211,14 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const here = configuring?.project.path ?? (inSettings ? null : selection?.project) ?? projects[0]?.path;
   const canStart = connected && here !== undefined;
   const openSettings = () => go(null, "settings");
+  const openDetail = (detail: Detail) => {
+    setDetails([...details, detail]);
+    launcher.leave();
+  };
+  const back = () => setDetails(details.slice(0, -1));
+  const [detail, previous]: (Detail | undefined)[] = [...details].reverse();
+  /** 主區現在是專案頁，或上面打開的詳情。 */
+  const inProject = !layer && connected && shownProject;
   const goToWaiting = () => {
     const next = nextWaiting(projects, current);
     if (next) select(next.project, next.row);
@@ -215,7 +232,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     nextWaiting: connected && !reading ? goToWaiting : undefined,
     settings: openSettings,
   });
-  useEscape(inSettings ? closeSettings : configuring ? closeProjectSettings : undefined);
+  useEscape(inSettings ? closeSettings : configuring ? closeProjectSettings : inProject && detail ? back : undefined);
 
   /** 加入拖進左欄的資料夾；全部都加入時不必說什麼。 */
   const addDropped = async (paths: string[]) => {
@@ -280,21 +297,26 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     }
     if (shownProject) {
       return (
-        <ProjectView
-          key={shownProject.path}
-          project={shownProject}
-          visit={visits}
-          mode={boardMode}
-          onMode={setBoardMode}
-          reading={reading}
-          actions={actions}
-          work={work}
-          startIn={startIn.value}
-          drafts={drafts}
-          onDraft={(address, draft) => setDrafts((now) => ({ ...now, [address]: draft }))}
-          onOpen={(next) => select(shownProject.path, next)}
-          onStatus={settingsProjects.note}
-        />
+        <DetailActionsSlotProvider value={detailSlot}>
+          <ProjectView
+            key={shownProject.path}
+            project={shownProject}
+            visit={visits}
+            mode={boardMode}
+            onMode={setBoardMode}
+            reading={reading}
+            actions={actions}
+            work={work}
+            startIn={startIn.value}
+            drafts={drafts}
+            onDraft={(address, draft) => setDrafts((now) => ({ ...now, [address]: draft }))}
+            onOpen={(next) => select(shownProject.path, next)}
+            onStatus={settingsProjects.note}
+            detail={detail}
+            onOpenDetail={openDetail}
+            onCloseDetails={() => setDetails([])}
+          />
+        </DetailActionsSlotProvider>
       );
     }
     if (selection?.row && selection.ended) {
@@ -338,7 +360,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
       />
       <main className="flex min-w-0 flex-1 flex-col">
         {!shown && (
-          <div data-tauri-drag-region="deep" className="flex h-12 shrink-0 select-none items-center gap-2 px-4">
+          <div data-tauri-drag-region="deep" className="flex min-h-12 shrink-0 select-none items-center gap-2 px-4 py-1">
             {inSettings && (
               <>
                 <span className="font-medium">{t("settings.title")}</span>
@@ -363,15 +385,18 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
                 <ProjectHeader project={configuring.project} />
               </>
             )}
-            {!layer && connected && shownProject && (
-              <ProjectHeader project={shownProject}>
-                {settingsProjects.has(shownProject.path) && (
-                  <Button type="button" variant="outline" size="sm" onClick={() => configure(shownProject)}>
-                    {t("projectSettings.title")}
-                  </Button>
-                )}
-              </ProjectHeader>
-            )}
+            {inProject &&
+              (detail ? (
+                <DetailHeader mode={boardMode} previous={previous} onBack={back} slotRef={setDetailSlot} />
+              ) : (
+                <ProjectHeader project={inProject}>
+                  {settingsProjects.has(inProject.path) && (
+                    <Button type="button" variant="outline" size="sm" onClick={() => configure(inProject)}>
+                      {t("projectSettings.title")}
+                    </Button>
+                  )}
+                </ProjectHeader>
+              ))}
           </div>
         )}
         {notice && (

@@ -18,6 +18,7 @@ import {
   DetailActionsSlot,
   DetailActionsSlotProvider,
   DetailNav,
+  DocumentActionsMenu,
   RevertBlockedDialog,
   ReviewArchiveDialog,
   Button,
@@ -68,7 +69,6 @@ import { ProjectActionItems, type ProjectActions } from "./components/ProjectAct
 import { LeftTitleBar, MainTitleBar } from "./components/TitleBar";
 import { DetailBack, isBackShortcut } from "./components/DetailBack";
 import { SwipeBack } from "./components/SwipeBack";
-import { DocumentActionsMenu } from "./components/DocumentActionsMenu";
 import { detectPlatform } from "./platform";
 import { WorkspaceChooser } from "./components/WorkspaceChooser";
 import { visibleRecents } from "./recents";

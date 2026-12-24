@@ -31,6 +31,10 @@
     - apps/herd/core/src/detail.rs
     - apps/herd/core/src/detail/tests.rs
     - apps/herd/src/detail.ts
+    - apps/herd/src/links.ts
+    - apps/herd/src/components/DetailHeader.tsx
+    - apps/herd/src/components/OpenDocument.tsx
+    - apps/herd/src/views/DetailPage.tsx
     - apps/herd/src/views/ChangePage.tsx
     - apps/herd/src/views/DiscussionPage.tsx
     - apps/herd/src/__tests__/detailPages.test.tsx
@@ -38,17 +42,29 @@
     - packages/ui/src/__tests__/documentActionsMenu.test.tsx
   - Modified:
     - apps/herd/core/src/lib.rs
+    - apps/herd/core/src/board/tests.rs
     - apps/herd/src-tauri/src/lib.rs
     - apps/herd/src/App.tsx
+    - apps/herd/src/board.ts
+    - apps/herd/src/shortcuts.ts
+    - apps/herd/src/components/CardMenu.tsx
+    - apps/herd/src/components/CoreUpdateNotice.tsx
     - apps/herd/src/views/BoardView.tsx
     - apps/herd/src/i18n/messages.ts
+    - apps/herd/src/__tests__/openApp.tsx
+    - apps/herd/src/__tests__/board.test.tsx
+    - apps/herd/src/__tests__/startWork.test.tsx
     - packages/ui/src/index.ts
     - packages/ui/src/i18n.tsx
     - packages/ui/src/components/ChangeDetailPage.tsx
+    - packages/ui/src/components/DetailHeader.tsx
+    - packages/ui/src/components/DetailShell.tsx
     - packages/ui/src/components/DiscussionDetailPage.tsx
     - packages/ui/src/__tests__/changeDetailPage.test.tsx
     - packages/ui/src/__tests__/discussionDetailPage.test.tsx
     - apps/desktop/src/App.tsx
+    - apps/desktop/src/store.ts
+    - apps/desktop/src/adapter/fsActions.ts
     - apps/desktop/src/i18n/messages.ts
   - Removed:
     - apps/desktop/src/components/DocumentActionsMenu.tsx

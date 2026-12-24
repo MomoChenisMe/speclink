@@ -22,6 +22,13 @@ export type DocumentRef =
   | { archived: string; artifact: string }
   | { manual: string };
 
+/** 文件在磁碟上的位置（core 回報）：絕對路徑，與相對所在 checkout 根的路徑（正斜線；
+ * 「開啟 ▾」首列與失敗 toast 的主詞）。 */
+export interface DocumentLocation {
+  path: string;
+  relative: string;
+}
+
 /** 對象的 artifact 路徑（相對變更目錄，閱讀卡出處行用）；討論、正式規格與沒有檔案時為 null。 */
 export function documentArtifact(target: DocumentTarget | null): string | null {
   return target?.doc && "artifact" in target.doc ? target.doc.artifact : null;

@@ -389,12 +389,6 @@ describe("點卡片進入 agent", () => {
     await terminals.ready("t17p");
     expect(terminals.opened).toHaveLength(1);
   });
-
-  it("沒有 agent 的卡片點了沒有作用", async () => {
-    await openBoard(cards, two());
-    await userEvent.click(cardOf("add-team-invites"));
-    expect(cardsIn("proposed")).toEqual(["add-team-invites"]);
-  });
 });
 
 describe("卡片寫出在等什麼", () => {

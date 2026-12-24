@@ -6,6 +6,7 @@ import {
   BoardViewSwitch,
   Callout,
   changeStage,
+  cn,
   ConfirmDialog,
   KanbanBoard,
   planBlockedBy,
@@ -24,16 +25,18 @@ import type { AgentActions } from "../agents";
 import type { StartIn } from "../appSettings";
 import { board, useBoard, useSearch } from "../board";
 import { CardAgent } from "../components/CardAgent";
-import { RevertItem } from "../components/CardMenu";
+import { DetailItem, RevertItem } from "../components/CardMenu";
 import { NextStep } from "../components/NextStep";
 import { PlusButton } from "../components/PlusButton";
 import type { Draft } from "../components/Say";
 import { StartAllButton, StartAllNotice } from "../components/StartAll";
 import { reasonText } from "../components/StepButton";
+import type { Detail } from "../detail";
 import type { Project, Row } from "../herdState";
 import { changeAgents, discussionAgents, workRules } from "../panelRules";
 import { useShowError } from "../showError";
 import type { WorkHandle } from "../work";
+import { DetailPage } from "./DetailPage";
 import { RoadmapPage } from "./RoadmapPage";
 
 export interface BoardViewProps {
@@ -50,15 +53,22 @@ export interface BoardViewProps {
   drafts: Record<string, Draft>;
   onDraft: (address: string, draft: Draft) => void;
   onOpen: (row: Row) => void;
+  /** 蓋在上面的整頁詳情；沒有時看到的是看板或路線圖。 */
+  detail: Detail | undefined;
+  onOpenDetail: (detail: Detail) => void;
+  onCloseDetails: () => void;
 }
 
-/** 「變更」頁：看板把變更與討論分四欄，卡片寫出誰在做、做到哪一步；路線圖依波次排列同一份資料。 */
+/**
+ * 「變更」頁：看板把變更與討論分四欄，卡片寫出誰在做、做到哪一步；路線圖依波次排列同一份資料。
+ * 沒有 agent 在做的，點了打開整頁詳情。
+ */
 export function BoardView(props: BoardViewProps) {
-  const { project, visit, mode, onMode, actions, work, startIn, drafts, onDraft, onOpen } = props;
+  const { project, visit, mode, onMode, actions, work, startIn, drafts, onDraft, onOpen, detail, onOpenDetail, onCloseDetails } = props;
   const { path, rows } = project;
   const { t } = useI18n();
   const showError = useShowError();
-  const { data, problem, refresh, hold } = useBoard(path, visit);
+  const { data, problem, reads, refresh, hold } = useBoard(path, visit);
   const [query, setQuery] = useState("");
   const hits = useSearch(path, query);
   /** 展開了最後幾行的 agent。 */
@@ -73,15 +83,18 @@ export function BoardView(props: BoardViewProps) {
   /** 能一起開工的；一批還在開時不再開另一批。 */
   const startable = batch && !batch.stopped ? [] : (rules?.batch() ?? []);
 
-  /** 點卡片：在等使用者的那一個，都沒有在等時是最早開的。 */
-  const enter = (agents: Row[]) => {
+  /** 點卡片或路線圖的列：進入在等使用者的 agent，都沒有在等時是最早開的；沒有 agent 時打開詳情。 */
+  const enter = (agents: Row[], detail: Detail) => {
     const next = agents.find(({ state }) => state === "blocked") ?? agents[0];
     if (next) onOpen(next);
+    else onOpenDetail(detail);
   };
   const openChange = (name: string) =>
-    enter(changes.filter((one) => one.name === name).flatMap((one) => changeAgents(one, rows)));
-  const openDiscussion = (slug: string) =>
-    enter(discussions.active.filter((one) => one.slug === slug).flatMap((one) => discussionAgents(one, rows)));
+    enter(changes.filter((one) => one.name === name).flatMap((one) => changeAgents(one, rows)), { kind: "change", name });
+  const openDiscussion = (slug: string) => {
+    const found = discussions.active.filter((one) => one.slug === slug);
+    enter(found.flatMap((one) => discussionAgents(one, rows)), { kind: "discussion", name: slug });
+  };
   /** 在路線圖按搜尋的快捷鍵：先換回看板，藏著的搜尋框不能聚焦。 */
   const revealSearch = () => {
     flushSync(() => onMode("cards"));
@@ -149,6 +162,7 @@ export function BoardView(props: BoardViewProps) {
           start={rules!.start(change)}
           waiting={isAlone && waitingFor(change, t)}
         >
+          {!isAlone && <DetailItem onSelect={() => onOpenDetail({ kind: "change", name: change.name })} />}
           {changeStage(change) === "in-progress" && <RevertItem onSelect={() => setReverting(change.name)} />}
         </NextStep>
       </div>
@@ -167,8 +181,13 @@ export function BoardView(props: BoardViewProps) {
     className: "flex min-h-0 flex-1 flex-col",
   });
 
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4">
+  const listing = (
+    // 詳情打開時只藏起來，捲動位置與搜尋才會留著。
+    <div
+      inert={detail !== undefined}
+      aria-hidden={detail !== undefined}
+      className={cn("flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4", detail && "invisible")}
+    >
       {problem && (
         <Callout role="alert" tone="warning" title={t("board.unreadable")} className="my-0">
           {t(problem)}
@@ -195,7 +214,7 @@ export function BoardView(props: BoardViewProps) {
           query={query}
           onQuery={setQuery}
           fulltextHits={hits}
-          onRevealSearch={mode === "cards" ? undefined : revealSearch}
+          onRevealSearch={mode === "cards" || detail ? undefined : revealSearch}
           onOpenChange={openChange}
           onOpenDiscussion={openDiscussion}
           onReorder={(...move) => void board.reorder(path, ...move).catch(showError).then(refresh)}
@@ -212,7 +231,9 @@ export function BoardView(props: BoardViewProps) {
                   startIn={startIn}
                   about={{ discussion: discussion.slug }}
                   steps={rules!.discussion(discussion)}
-                />
+                >
+                  {agents.length > 0 && <DetailItem onSelect={() => onOpenDetail({ kind: "discussion", name: discussion.slug })} />}
+                </NextStep>
               </div>
             );
           }}
@@ -253,6 +274,29 @@ export function BoardView(props: BoardViewProps) {
         onConfirm={() => void (reverting && revert(reverting))}
       />
       <RevertBlockedDialog info={refused} onClose={() => setRefused(null)} />
+    </div>
+  );
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {listing}
+      {detail && (
+        <DetailPage
+          detail={detail}
+          mode={mode}
+          project={project}
+          board={data}
+          problem={problem}
+          rules={rules}
+          reads={reads}
+          refresh={refresh}
+          work={work}
+          startIn={startIn}
+          onRevert={setReverting}
+          onEnter={onOpen}
+          onOpen={onOpenDetail}
+          onHome={onCloseDetails}
+        />
+      )}
     </div>
   );
 }

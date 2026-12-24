@@ -42,6 +42,9 @@ interface Shown {
   problem: string | null;
 }
 
+/** 看板讀到的，以及到目前為止讀過幾次。 */
+type Reads = Shown & { reads: number };
+
 /**
  * 讀一個專案的看板。一次只讀一份：讀的時候又要讀，就讀完再讀一次，舊的回應才不會蓋掉新的。
  * `isHeld` 成立時先不讀也不換掉畫面，放開之後呼叫 `catchUp`。
@@ -106,17 +109,17 @@ export function followProject(project: string, onChange: () => void) {
 
 /** 專案的看板，檔案改變時自動更新。使用者每次點專案，`visit` 都不同，會重讀一次。 */
 export function useBoard(project: string, visit: number) {
-  const [shown, setShown] = useState<Shown>({ data: null, problem: null });
+  const [shown, setShown] = useState<Reads>({ data: null, problem: null, reads: 0 });
   const dragging = useRef(false);
-  const run = useRef({ read: () => {}, catchUp: () => {}, follow: () => {} });
+  const run = useRef({ read: async () => {}, catchUp: () => {}, follow: () => {} });
 
   useEffect(() => {
     // 拖曳中換掉卡片會打斷拖曳。
-    const { read, catchUp, stop } = boardReader(project, (next) => setShown((now) => ({ ...now, ...next })), () => dragging.current);
+    const { read, catchUp, stop } = boardReader(project, (next) => setShown((now) => ({ ...now, ...next, reads: now.reads + 1 })), () => dragging.current);
     const changes = followProject(project, () => void read());
     // 剛打開時不等監看，掛好之後再補讀：監看要排隊，上一個專案很慢時會卡住這一個。
     void changes.ready.then(read);
-    run.current = { read: () => void read(), catchUp, follow: changes.follow };
+    run.current = { read, catchUp, follow: changes.follow };
     return () => {
       stop();
       changes.stop();

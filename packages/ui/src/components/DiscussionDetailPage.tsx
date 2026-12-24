@@ -77,6 +77,10 @@ export interface DiscussionDetailPageProps {
   renderDocumentActions?: (target: DocumentTarget | null) => ReactNode;
   /** 規格資料夾（資料來源帶出的相對路徑）：記錄路徑由它組成；缺席時用 speclink。 */
   specDir?: string;
+  /** 宿主自己的主要動作，排在標題列動作的最右邊。 */
+  primaryAction?: ReactNode;
+  /** 記錄讀不到時的說明，寫在記錄的位置；未提供時沿用「無內容」。 */
+  failureText?: (reason: unknown) => string;
 }
 
 /** 標題列狀態籤（design D7）：判準與看板討論卡一致——尚無結論的已轉出、保留中的已轉出
@@ -203,7 +207,7 @@ export function DiscussionDocs({
   data: DiscussionDocData;
   /** 背景文件的身分與開啟回呼；推導、建立日與記錄路徑取自 `data`。 */
   context: Omit<ContextDocProps, "model" | "empty" | "created" | "recordPath">;
-  empty: { conclusion: string; rounds: string; context: string };
+  empty: { conclusion: string; rounds: string; context: string; record?: string };
   /** 結論刀卡的「前往」請求（只有討論詳情頁有）。 */
   jump?: ConclusionDocProps["jump"];
   onJumped?: () => void;
@@ -243,7 +247,7 @@ export function DiscussionDocs({
       ) : (
         // 區段缺失或格式非預期：整篇以單一檢視退回（不報錯）；載入中畫骨架、空態文案只在載入完成後出。
         <TabsContent value="record">
-          {doc === undefined ? <DocSkeleton /> : <Markdown content={doc?.content ?? null} empty={t("common.noContent")} />}
+          {doc === undefined ? <DocSkeleton /> : <Markdown content={doc?.content ?? null} empty={empty.record} />}
         </TabsContent>
       )}
       <TabsContent value="promote">
@@ -275,9 +279,13 @@ export function DiscussionDetailPage({
   onArchiveDiscussion,
   renderDocumentActions,
   specDir = DEFAULT_SPEC_DIR,
+  primaryAction,
+  failureText,
 }: DiscussionDetailPageProps) {
   const { t, tn } = useI18n();
   const [doc, setDoc] = useState<DiscussionDocument | null | undefined>();
+  // 記錄讀不到時宿主的說明；只在沒有內容可顯示時畫出來。
+  const [failure, setFailure] = useState<string>();
   // 使用者選的文件；null＝依預設規則（記錄載入前後、結論有無都跟著走）。
   const [picked, setPicked] = useState<string | null>(null);
   // 未轉出提示框「前往」的捲動請求（seq 遞增，同一刀可重複跳）；結論文件處理完即清除。
@@ -295,12 +303,16 @@ export function DiscussionDetailPage({
     if (clear) setDoc(undefined);
     void loadDocument(target)
       .then((v) => {
-        if (requestSeq.current === seq) setDoc(v);
+        if (requestSeq.current !== seq) return;
+        setDoc(v);
+        setFailure(undefined);
       })
       // 失敗收斂：還沒有東西可顯示才落終態空文案（undefined 停著＝永久骨架）；
       // 已有內容維持前值——重載的短暫失敗不得抹成假空態。
-      .catch(() => {
-        if (requestSeq.current === seq) setDoc((prev) => (prev === undefined ? null : prev));
+      .catch((reason) => {
+        if (requestSeq.current !== seq) return;
+        setDoc((prev) => (prev === undefined ? null : prev));
+        setFailure(failureText?.(reason));
       });
   };
 
@@ -502,7 +514,12 @@ export function DiscussionDetailPage({
           tocKey={`${tab}\u0000${doc?.content ?? ""}`}
           bodyRef={bodyRef}
         >
-          {archiveAction && <DetailActions>{archiveAction}</DetailActions>}
+          {(archiveAction || primaryAction) && (
+            <DetailActions>
+              {archiveAction}
+              {primaryAction}
+            </DetailActions>
+          )}
           <Card className="flex flex-col gap-5 p-6">
             <DocHeader
               title={t(DOC_TITLE_KEYS[tab])}
@@ -527,6 +544,7 @@ export function DiscussionDetailPage({
                   conclusion: t("ddrawer.noConclusion"),
                   rounds: t("ddrawer.noRounds"),
                   context: t("ddrawer.noContext"),
+                  record: failure,
                 }}
                 jump={cutJump}
                 onJumped={() => setCutJump(null)}

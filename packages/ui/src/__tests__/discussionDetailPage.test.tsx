@@ -639,6 +639,31 @@ describe("頁內封存動詞", () => {
   });
 });
 
+// add-herd-detail-pages design D1：宿主自己的主要動作。
+describe("primaryAction", () => {
+  const primaryAction = <button type="button">寫提案</button>;
+  const names = () =>
+    [...document.querySelectorAll<HTMLElement>("[data-detail-actions] button")].map((b) => b.textContent?.trim());
+
+  it("排在封存的右邊；沒有封存時單獨出現", async () => {
+    const both = render(
+      <DiscussionDetailPage {...(makeProps({ onArchiveDiscussion: vi.fn(), primaryAction }) as never)} />,
+    );
+    await screen.findByRole("tab", { name: /背景/ });
+    expect(names()).toEqual(["封存", "寫提案"]);
+    both.unmount();
+    render(<DiscussionDetailPage {...(makeProps({ discussion: openD, primaryAction }) as never)} />);
+    await screen.findByRole("tab", { name: /背景/ });
+    expect(names()).toEqual(["寫提案"]);
+  });
+
+  it("兩者都沒有：不畫動作區", async () => {
+    render(<DiscussionDetailPage {...(makeProps() as never)} />);
+    await screen.findByRole("tab", { name: /背景/ });
+    expect(document.querySelector("[data-detail-actions]")).toBeNull();
+  });
+});
+
 // spec「詳情頁文件載入以 skeleton 呈現」：討論詳情頁載入中畫骨架。
 describe("討論詳情頁文件三態", () => {
   it("載入中 → 文件骨架，不出空態文案", async () => {
@@ -655,6 +680,13 @@ describe("討論詳情頁文件三態", () => {
     render(<DiscussionDetailPage {...(makeProps({ loadDocument: vi.fn(async () => null) }) as never)} />);
     await waitFor(() => expect(screen.getByText("（無內容）")).toBeTruthy());
     expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+  });
+
+  it("首載失敗而宿主給了 failureText → 寫出原因", async () => {
+    const loadDocument = vi.fn(() => Promise.reject("權限不足"));
+    const failureText = (reason: unknown) => `讀不到：${String(reason)}`;
+    render(<DiscussionDetailPage {...(makeProps({ loadDocument, failureText }) as never)} />);
+    expect(await screen.findByText("讀不到：權限不足")).toBeTruthy();
   });
 
   it("首載失敗 → 落到空態文案，不停在骨架", async () => {

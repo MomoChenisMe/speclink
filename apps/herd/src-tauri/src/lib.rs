@@ -9,6 +9,7 @@ use serde_json::Value;
 use speclink_herd_core::agents::{AgentKind, Finder, Search};
 use speclink_herd_core::board::Board;
 use speclink_herd_core::close::{Closed, Closing};
+use speclink_herd_core::detail::{Analysis, DiscussionDocument, Document, DocumentLocation};
 use speclink_herd_core::enable::Speclink;
 use speclink_herd_core::flockbell::OfferedStep;
 use speclink_herd_core::guide::files::{Applied, Guide, Status};
@@ -326,6 +327,146 @@ async fn reveal_schema(app: AppHandle, herd: State<'_, Herd>, project: PathBuf, 
     background(move || {
         let folder = herd.schema_folder(&project, &path)?;
         app.opener().reveal_item_in_dir(folder).map_err(|error| error.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn change_document(
+    herd: State<'_, Herd>,
+    project: PathBuf,
+    change: String,
+    artifact: String,
+) -> Result<Option<String>, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.change_document(&project, &change, &artifact)).await
+}
+
+#[tauri::command]
+async fn change_capabilities(herd: State<'_, Herd>, project: PathBuf, change: String) -> Result<Vec<String>, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.change_capabilities(&project, &change)).await
+}
+
+#[tauri::command]
+async fn change_meta(herd: State<'_, Herd>, project: PathBuf, change: String) -> Result<Option<Value>, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.change_meta(&project, &change)).await
+}
+
+#[tauri::command]
+async fn station_ticket(
+    herd: State<'_, Herd>,
+    project: PathBuf,
+    change: String,
+    station: String,
+) -> Result<Option<Value>, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.station_ticket(&project, &change, &station)).await
+}
+
+#[tauri::command]
+async fn analyze_change(herd: State<'_, Herd>, project: PathBuf, change: String) -> Result<Analysis, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.analyze_change(&project, &change)).await
+}
+
+#[tauri::command]
+async fn depends_candidates(herd: State<'_, Herd>, project: PathBuf, change: String) -> Result<Vec<String>, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.depends_candidates(&project, &change)).await
+}
+
+#[tauri::command]
+async fn discussion_document(
+    herd: State<'_, Herd>,
+    project: PathBuf,
+    slug: String,
+) -> Result<Option<DiscussionDocument>, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.discussion_document(&project, &slug)).await
+}
+
+#[tauri::command]
+async fn set_task_done(
+    herd: State<'_, Herd>,
+    project: PathBuf,
+    change: String,
+    task: String,
+    done: bool,
+) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || herd.set_task_done(&project, &change, &task, done)).await
+}
+
+#[tauri::command]
+async fn set_all_tasks(herd: State<'_, Herd>, project: PathBuf, change: String, done: bool) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || herd.set_all_tasks(&project, &change, done)).await
+}
+
+#[tauri::command]
+async fn move_task(
+    herd: State<'_, Herd>,
+    project: PathBuf,
+    change: String,
+    from: usize,
+    to: usize,
+    before: Option<bool>,
+) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || herd.move_task(&project, &change, from, to, before)).await
+}
+
+#[tauri::command]
+async fn set_change_depends(
+    herd: State<'_, Herd>,
+    project: PathBuf,
+    change: String,
+    on: Vec<String>,
+    remove: bool,
+) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || herd.set_change_depends(&project, &change, &on, remove)).await
+}
+
+#[tauri::command]
+async fn delete_change(herd: State<'_, Herd>, project: PathBuf, change: String) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || herd.delete_change(&project, &change)).await
+}
+
+#[tauri::command]
+async fn document_location(
+    herd: State<'_, Herd>,
+    project: PathBuf,
+    document: Document,
+) -> Result<Option<DocumentLocation>, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.document_location(&project, &document)).await
+}
+
+#[tauri::command]
+async fn open_document(app: AppHandle, herd: State<'_, Herd>, project: PathBuf, document: Document) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || {
+        let path = herd.document_to_open(&project, &document)?;
+        app.opener().open_path(path.to_string_lossy(), None::<&str>).map_err(|error| error.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn reveal_document(
+    app: AppHandle,
+    herd: State<'_, Herd>,
+    project: PathBuf,
+    document: Document,
+) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || {
+        let path = herd.document_to_reveal(&project, &document)?;
+        app.opener().reveal_item_in_dir(path).map_err(|error| error.to_string())
     })
     .await
 }
@@ -698,6 +839,21 @@ pub fn run() {
             reveal_schema,
             quit::hold_quit,
             quit::quit_app,
+            change_document,
+            change_capabilities,
+            change_meta,
+            station_ticket,
+            analyze_change,
+            depends_candidates,
+            discussion_document,
+            set_task_done,
+            set_all_tasks,
+            move_task,
+            set_change_depends,
+            delete_change,
+            document_location,
+            open_document,
+            reveal_document,
             asked_agent,
             open_folder,
             pick_folder,

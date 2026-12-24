@@ -156,6 +156,12 @@ export interface ChangeDetailPageProps {
   onOpenSpec?: (capability: string) => void;
   /** 提案影響段路徑籤的本機路徑動作（文案依平台）；未提供（無本機目錄）時只有複製鈕。 */
   pathReveal?: PathReveal;
+  /** 宿主自己的主要動作，排在標題列動作的最右邊。 */
+  primaryAction?: ReactNode;
+  /** 宿主不提供封存：已就緒的主要鈕與「⋯」選單都沒有。 */
+  hideArchive?: boolean;
+  /** 文件讀不到時的說明，寫在那一份文件的位置；未提供時沿用「沒有這份文件」的說法。 */
+  failureText?: (reason: unknown) => string;
 }
 
 type Doc = string | null | undefined;
@@ -287,6 +293,9 @@ export function ChangeDetailPage({
   renderDocumentActions,
   onOpenSpec,
   pathReveal,
+  primaryAction,
+  hideArchive,
+  failureText,
 }: ChangeDetailPageProps) {
   const { t, tn } = useI18n();
   const [meta, setMeta] = useState<ChangeMetaInfo | null>(null);
@@ -297,6 +306,8 @@ export function ChangeDetailPage({
   const [tasksMd, setTasksMd] = useState<Doc>();
   // undefined＝capability 清單與其規格文件尚未載完（與「無 delta 規格」的空物件分流）。
   const [specDocs, setSpecDocs] = useState<Record<string, string | null> | undefined>();
+  // 讀不到的文件（以分頁為鍵）與宿主的說明；讀到了就清掉。
+  const [failures, setFailures] = useState<Partial<Record<string, string>>>({});
   // 受控分頁：工單分頁退場時要能把當前分頁切回「提案」（design D3）。
   const [tab, setTab] = useState("proposal");
   // 能力籤→規格段、D 籤→決策卡、「前往」→任務列的跳轉請求（與已封存頁同一套）。
@@ -322,6 +333,7 @@ export function ChangeDetailPage({
     const seq = ++requestSeq.current;
     loadedGen.current = g;
     if (clear) {
+      setFailures({});
       setMeta(null);
       setProposal(undefined);
       setDesign(undefined);
@@ -337,23 +349,31 @@ export function ChangeDetailPage({
     const settled = <T,>(apply: Dispatch<SetStateAction<T | null | undefined>>) => () => {
       if (requestSeq.current === seq) apply((prev) => (prev === undefined ? null : prev));
     };
+    const noting = <T,>(doc: string, reading: Promise<T>) => {
+      const note = (why?: string) => {
+        if (requestSeq.current !== seq) return;
+        setFailures((prev) => (prev[doc] === why ? prev : { ...prev, [doc]: why }));
+      };
+      reading.then(() => note(), (reason) => note(failureText?.(reason)));
+      return reading;
+    };
     void loadMeta(target).then(fresh(setMeta)).catch(() => undefined);
     if (loadDependsCandidates) {
       // 失敗：首載退回自清單派生（null），重載維持前一次的名冊。
       void loadDependsCandidates(target).then(fresh(setRoster)).catch(settled(setRoster));
     }
-    void loadDocument(target, "proposal.md").then(fresh(setProposal)).catch(settled(setProposal));
-    void loadDocument(target, "design.md").then(fresh(setDesign)).catch(settled(setDesign));
-    void loadDocument(target, "tasks.md").then(fresh(setTasksMd)).catch(settled(setTasksMd));
-    void loadCapabilities(target)
-      .then(async (caps) => {
-        const entries = await Promise.all(
-          caps.map(
-            async (cap) => [cap, await loadDocument(target, `specs/${cap}/spec.md`)] as const,
-          ),
-        );
-        if (requestSeq.current === seq) setSpecDocs(Object.fromEntries(entries));
-      })
+    void noting("proposal", loadDocument(target, "proposal.md")).then(fresh(setProposal)).catch(settled(setProposal));
+    void noting("design", loadDocument(target, "design.md")).then(fresh(setDesign)).catch(settled(setDesign));
+    void noting("tasks", loadDocument(target, "tasks.md")).then(fresh(setTasksMd)).catch(settled(setTasksMd));
+    const loadSpecs = async () => {
+      const caps = await loadCapabilities(target);
+      const entries = await Promise.all(
+        caps.map(async (cap) => [cap, await loadDocument(target, `specs/${cap}/spec.md`)] as const),
+      );
+      return Object.fromEntries(entries);
+    };
+    void noting("specs", loadSpecs())
+      .then(fresh(setSpecDocs))
       // 首載失敗收斂為空集（undefined 停著＝永久骨架）；重載失敗維持前值，不抹成假空態。
       .catch(() => {
         if (requestSeq.current === seq) {
@@ -554,12 +574,12 @@ export function ChangeDetailPage({
       )}
       {/* 依階段的主要鈕（實心主色）：退回提案中（僅派生進行中）點擊交宿主先確認，UI 不預判守門。 */}
       {stage === "in-progress" && onRevert && (
-        <Button size="sm" onClick={() => onRevert(change.name)}>
+        <Button size="sm" variant={primaryAction ? "outline" : "default"} onClick={() => onRevert(change.name)}>
           <Undo2 className="h-3.5 w-3.5" /> {t("common.revert")}
         </Button>
       )}
       {/* 已就緒才有「封存」主要鈕，與「⋯」選單項同一守門。 */}
-      {stage === "ready" && (
+      {stage === "ready" && !hideArchive && (
         <UnavailableAction reason={unavailable?.archive}>
           <Button
             size="sm"
@@ -578,14 +598,18 @@ export function ChangeDetailPage({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-72">
-          <DropdownMenuItem
-            className="h-auto py-1.5"
-            disabled={archiveReason !== undefined}
-            onSelect={() => onRunVerb?.("archive", change.name)}
-          >
-            <MenuAction icon={<Archive />} label={t("detail.archiveMenu")} reason={archiveReason} />
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
+          {!hideArchive && (
+            <>
+              <DropdownMenuItem
+                className="h-auto py-1.5"
+                disabled={archiveReason !== undefined}
+                onSelect={() => onRunVerb?.("archive", change.name)}
+              >
+                <MenuAction icon={<Archive />} label={t("detail.archiveMenu")} reason={archiveReason} />
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           <DropdownMenuItem
             variant="destructive"
             className="h-auto py-1.5"
@@ -596,6 +620,7 @@ export function ChangeDetailPage({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {primaryAction}
     </>
   );
 
@@ -823,7 +848,7 @@ export function ChangeDetailPage({
                 ) : (
                   <ProposalDoc
                     content={proposal}
-                    empty={t("list.noProposalDoc")}
+                    empty={failures.proposal ?? t("list.noProposalDoc")}
                     deltaCaps={specCaps}
                     onOpenCapability={nav.openSpec}
                     pathReveal={pathReveal}
@@ -835,7 +860,7 @@ export function ChangeDetailPage({
                 {design === undefined ? (
                   <DocSkeleton />
                 ) : (
-                  <DesignDoc content={design} empty={t("list.noDesignDoc")} jump={nav.designJump} onJumped={nav.clearDesignJump} />
+                  <DesignDoc content={design} empty={failures.design ?? t("list.noDesignDoc")} jump={nav.designJump} onJumped={nav.clearDesignJump} />
                 )}
               </TabsContent>
               <TabsContent value="tasks">
@@ -851,6 +876,8 @@ export function ChangeDetailPage({
                 )}
                 {tasksMd === undefined ? (
                   <DocSkeleton />
+                ) : tasksMd === null && failures.tasks ? (
+                  <div className="py-6 text-sm text-muted-foreground">{failures.tasks}</div>
                 ) : (
                   <TaskList
                     markdown={tasksMd}
@@ -873,7 +900,7 @@ export function ChangeDetailPage({
                 {specDocs === undefined ? (
                   <DocSkeleton />
                 ) : specCaps.length === 0 ? (
-                  <div className="py-6 text-sm text-muted-foreground">{t("list.noDeltaSpecs")}</div>
+                  <div className="py-6 text-sm text-muted-foreground">{failures.specs ?? t("list.noDeltaSpecs")}</div>
                 ) : (
                   Object.entries(specDocs).map(([cap, doc]) => (
                     <DeltaCapSection

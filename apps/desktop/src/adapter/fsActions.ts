@@ -3,16 +3,9 @@
 // store 只依賴此介面，測試以假 adapter 注入。
 import { invoke } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import type { DocumentRef } from "@speclink/ui";
+import type { DocumentLocation, DocumentRef } from "@speclink/ui";
 
 import type { WorkspaceLocator } from "../session";
-
-/** 文件在磁碟上的位置（core 回報）：絕對路徑，與相對所在 checkout 根的路徑（正斜線；
- * 「開啟 ▾」首列與失敗 toast 的主詞）。 */
-export interface DocumentLocation {
-  path: string;
-  relative: string;
-}
 
 export interface FsActionsAdapter {
   reveal: (path: string) => Promise<void>;

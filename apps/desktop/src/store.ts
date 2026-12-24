@@ -10,6 +10,7 @@ import type {
   ArchivedItem,
   DiscussionItem,
   DiscussionLists,
+  DocumentLocation,
   DocumentRef,
   ListView,
   ManualIndex,
@@ -65,7 +66,7 @@ import {
 } from "./assetPrompt";
 import type { TrayStyle } from "./tray";
 import { detectPlatform } from "./platform";
-import { projectDirOf, type DocumentLocation, type FsActionsAdapter } from "./adapter/fsActions";
+import { projectDirOf, type FsActionsAdapter } from "./adapter/fsActions";
 import {
   focusRecheckAllowed,
   focusRecheckDue,

@@ -169,6 +169,8 @@ const DEFAULTS: Record<string, (args: Args) => unknown> = {
   read_project_settings: () => Promise.reject("error.noSpecs"),
   watch_board: () => null,
   search_board: () => [],
+  change_capabilities: () => [],
+  depends_candidates: () => [],
   read_cards: ({ addresses }) => (addresses as string[]).map((address) => ({ address, lines: [] })),
   "plugin:app|version": () => "0.24.0",
 };
