@@ -17,5 +17,5 @@
 ## 3. 收尾
 
 - [x] 3.1 銳角檢查與整體驗證：對寫入家目錄的路徑、連結、權限、登入 shell 的輸出、壞掉的設定檔套用 audit 清單，逐項寫下結論；並確認測試沒有讀寫真正的家目錄。驗證：`cargo test -p speclink-herd-core`、`cargo test -p speclink-herd`、`npm test -w apps/herd` 與 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 全部通過 <!-- speclink-task:tsk_01MAGT0KVB4N6QC1RJGV2737PN -->
-- [ ] [M] 3.2 在自己的電腦上同意寫入：看過對話框的內容後按「寫入」，打開 `~/.claude/CLAUDE.md` 確認，再關掉、打開 Codex 的開關各一次。驗證：檔案內容和對話框相同，Codex 原本的規則不變 <!-- speclink-task:tsk_01MAGT0KVBH69EBC6DSYKGHRNN -->
-- [ ] [M] 3.3 確認 agent 會照做：在 Herdr 的終端機新開一個 Claude Code，請它改做另一個變更。驗證：它回覆完成時，左欄那一列已經是新的變更名稱 <!-- speclink-task:tsk_01MAGT0KVBNHCWWYZWWBVCPGRR -->
+- [x] [M] 3.2 在自己的電腦上同意寫入：看過對話框的內容後按「寫入」，打開 `~/.claude/CLAUDE.md` 確認，再關掉、打開 Codex 的開關各一次。驗證：檔案內容和對話框相同，Codex 原本的規則不變 <!-- speclink-task:tsk_01MAGT0KVBH69EBC6DSYKGHRNN -->
+- [x] [M] 3.3 確認 agent 會照做：在 Herdr 的終端機新開一個 Claude Code，請它改做另一個變更。驗證：它回覆完成時，左欄那一列已經是新的變更名稱 <!-- speclink-task:tsk_01MAGT0KVBNHCWWYZWWBVCPGRR -->

@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button, useI18n } from "@speclink/ui";
 
-import { guide, type AgentId, type Written } from "../guide";
+import { guide, type Written } from "../guide";
+import type { AgentId } from "../herdState";
+import { useShowError } from "../showError";
 
 interface GuideUpdatedProps {
   files: Written[];
@@ -14,15 +15,19 @@ interface GuideUpdatedProps {
 /** 自動更新通知的內容：更新了哪些檔案，各自可以看差異與還原。 */
 export function GuideUpdated({ files, onCompare, onRestored }: GuideUpdatedProps) {
   const { t } = useI18n();
+  const showError = useShowError();
   const [restored, setRestored] = useState<AgentId[]>([]);
+  const [busy, setBusy] = useState(false);
   const restore = async (id: AgentId) => {
+    setBusy(true);
     try {
       await guide.restore(id);
       setRestored((ids) => [...ids, id]);
       onRestored();
     } catch (reason) {
-      toast.error(t(String(reason)));
+      showError(reason);
     }
+    setBusy(false);
   };
   return (
     <ul className="flex flex-col gap-2 pt-1 text-muted-foreground">
@@ -37,7 +42,7 @@ export function GuideUpdated({ files, onCompare, onRestored }: GuideUpdatedProps
                 <Button type="button" variant="outline" size="sm" onClick={() => onCompare(file)}>
                   {t("guide.compare")}
                 </Button>
-                <Button type="button" variant="outline" size="sm" onClick={() => void restore(file.id)}>
+                <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void restore(file.id)}>
                   {t("guide.restore")}
                 </Button>
               </span>

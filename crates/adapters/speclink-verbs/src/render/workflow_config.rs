@@ -9,6 +9,7 @@ use speclink_core::config::{
     ChangedKey, Conversation, ReviewBaseline, ReviewConfig, SubagentModelConfig, WorkflowConfig,
     BUILTIN_SUBAGENT_MODELS,
 };
+use speclink_core::util::{compare_lines, LineSide};
 
 use super::{JsonForm, Paint, RenderOptions, Rendered, Text};
 use crate::families::workflow_config::{ReviewTarget, SubagentModelTarget, WorkflowConfigCommands};
@@ -254,60 +255,18 @@ pub fn unified_diff(label: &str, old: &str, new: &str) -> String {
     for line in &old_lines[start..prefix] {
         out.push_str(&format!(" {line}\n"));
     }
-    push_changed_span(&mut out, &old_lines[prefix..old_span_end], &new_lines[prefix..new_span_end]);
+    for (side, line) in compare_lines(&old_lines[prefix..old_span_end], &new_lines[prefix..new_span_end]) {
+        let sign = match side {
+            LineSide::Both => ' ',
+            LineSide::Old => '-',
+            LineSide::New => '+',
+        };
+        out.push_str(&format!("{sign}{line}\n"));
+    }
     for line in &old_lines[old_span_end..old_end] {
         out.push_str(&format!(" {line}\n"));
     }
     out
-}
-
-/// The changed span line by line, by longest common subsequence: lines both
-/// sides keep are context, the rest `-`/`+`, each run's removals before its
-/// additions. The table is |o|×|n| — negligible at config.yaml's size. A host
-/// can pass stdin of any size, so a span past [`LCS_CELL_LIMIT`] is not
-/// compared line by line: it prints as one block, every removal and then
-/// every addition (a correct diff, only less fine).
-fn push_changed_span(out: &mut String, old: &[&str], new: &[&str]) {
-    /// The largest table the line-by-line comparison builds: 4M cells, about
-    /// 32 MB. A 2000-line block against another 2000-line block still fits.
-    const LCS_CELL_LIMIT: usize = 4_000_000;
-    if old.len().saturating_mul(new.len()) > LCS_CELL_LIMIT {
-        for line in old {
-            out.push_str(&format!("-{line}\n"));
-        }
-        for line in new {
-            out.push_str(&format!("+{line}\n"));
-        }
-        return;
-    }
-    // lcs[i][j]: the common-subsequence length of old[i..] and new[j..].
-    let mut lcs = vec![vec![0usize; new.len() + 1]; old.len() + 1];
-    for i in (0..old.len()).rev() {
-        for j in (0..new.len()).rev() {
-            lcs[i][j] = if old[i] == new[j] {
-                lcs[i + 1][j + 1] + 1
-            } else {
-                lcs[i + 1][j].max(lcs[i][j + 1])
-            };
-        }
-    }
-    let (mut i, mut j) = (0, 0);
-    let mut added = String::new();
-    while i < old.len() || j < new.len() {
-        if i < old.len() && j < new.len() && old[i] == new[j] {
-            out.push_str(&std::mem::take(&mut added));
-            out.push_str(&format!(" {}\n", old[i]));
-            i += 1;
-            j += 1;
-        } else if j == new.len() || (i < old.len() && lcs[i + 1][j] >= lcs[i][j + 1]) {
-            out.push_str(&format!("-{}\n", old[i]));
-            i += 1;
-        } else {
-            added.push_str(&format!("+{}\n", new[j]));
-            j += 1;
-        }
-    }
-    out.push_str(&added);
 }
 
 /// One side of a hunk header. An empty side is `0,0` by unified-diff convention

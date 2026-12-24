@@ -14,7 +14,9 @@ import {
   useI18n,
 } from "@speclink/ui";
 
-import { guide, type AgentId, type AgentStatus, type Applied } from "../guide";
+import { guide, reasonText, type AgentStatus, type Applied } from "../guide";
+import type { AgentId } from "../herdState";
+import { useShowError } from "../showError";
 
 interface GuideConsentDialogProps {
   agents: AgentStatus[];
@@ -25,6 +27,7 @@ interface GuideConsentDialogProps {
 /** 第一次寫入前詢問：列出完整的內容與會寫入的檔案。取消就是「先不要」，之後不再問。 */
 export function GuideConsentDialog({ agents, content, onClose }: GuideConsentDialogProps) {
   const { t } = useI18n();
+  const showError = useShowError();
   // 寫好的從清單拿掉，留下寫不進去的讓使用者再試。
   const [left, setLeft] = useState(agents);
   const [unchecked, setUnchecked] = useState<AgentId[]>([]);
@@ -35,10 +38,11 @@ export function GuideConsentDialog({ agents, content, onClose }: GuideConsentDia
 
   /** 記下不要寫這幾種，之後不再問；再列出寫好的檔案。 */
   const finish = async (declined: AgentId[], paths: string[]) => {
+    setBusy(true);
     try {
       for (const id of declined) await guide.disable(id);
     } catch (reason) {
-      toast.error(t(String(reason)));
+      showError(reason);
     }
     onClose();
     if (paths.length === 0) return;
@@ -53,7 +57,8 @@ export function GuideConsentDialog({ agents, content, onClose }: GuideConsentDia
 
   const write = async () => {
     setBusy(true);
-    const applied = await guide.apply(chosen.map(({ id }) => id));
+    const applied = await guide.apply(chosen.map(({ id }) => id)).catch(showError);
+    if (!applied) return setBusy(false);
     const paths = [...written, ...applied.written.map(({ path }) => path)];
     if (applied.failed.length === 0) return finish(unchecked, paths);
     setWritten(paths);
@@ -63,18 +68,19 @@ export function GuideConsentDialog({ agents, content, onClose }: GuideConsentDia
   };
 
   return (
-    <AlertDialog open onOpenChange={() => void finish(left.map(({ id }) => id), written)}>
+    // 正在寫入時按 Esc 也不關：那會把剛寫好的又移除。
+    <AlertDialog open onOpenChange={() => !busy && void finish(left.map(({ id }) => id), written)}>
       <AlertDialogContent className="max-h-[calc(100vh-2rem)] w-[36rem] overflow-y-auto">
         <AlertDialogHeader>
           <AlertDialogTitle>{t("consent.title")}</AlertDialogTitle>
           <AlertDialogDescription>{t("consent.desc")}</AlertDialogDescription>
         </AlertDialogHeader>
         <ul className="flex flex-col">
-          {left.map(({ id, name, path }) => (
+          {left.map(({ id, path }) => (
             <li key={id}>
               <label className="flex items-center gap-3 rounded-lg px-2 py-1.5 text-[13px] hover:bg-foreground/5">
                 <Checkbox
-                  aria-label={name}
+                  aria-label={t(`agent.${id}`)}
                   checked={!unchecked.includes(id)}
                   disabled={busy}
                   onCheckedChange={(on) =>
@@ -82,7 +88,7 @@ export function GuideConsentDialog({ agents, content, onClose }: GuideConsentDia
                   }
                 />
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span>{name}</span>
+                  <span>{t(`agent.${id}`)}</span>
                   <span className="break-all text-xs text-muted-foreground">{path}</span>
                 </span>
               </label>
@@ -103,7 +109,7 @@ export function GuideConsentDialog({ agents, content, onClose }: GuideConsentDia
               <p key={id}>
                 {t(`agent.${id}`)}
                 <br />
-                {t(reason)}
+                {reasonText(reason, t)}
               </p>
             ))}
           </Callout>

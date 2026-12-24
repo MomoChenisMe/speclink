@@ -8,7 +8,10 @@ export interface Connection {
   version: string | null;
 }
 
-export type Agent = "claude" | "codex" | "pi" | "antigravity" | "other" | "terminal";
+/** 認得的 agent。 */
+export type AgentId = "claude" | "codex" | "pi" | "antigravity";
+
+export type Agent = AgentId | "other" | "terminal";
 
 export type Doing = { kind: "speclink"; skill: string; name: string } | { kind: "text"; text: string };
 

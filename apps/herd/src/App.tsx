@@ -4,7 +4,7 @@ import { Button, Callout, EmptyState, Toaster, useI18n } from "@speclink/ui";
 import { toast } from "sonner";
 
 import { AgentIcon } from "./agentIcons";
-import { applyAppearance, saveAppearance, type Appearance, type AppSettings } from "./appSettings";
+import type { AppSettings } from "./appSettings";
 import { AddProjectDialog } from "./components/AddProjectDialog";
 import { ConnectionNotice } from "./components/ConnectionNotice";
 import { GuideConsentDialog } from "./components/GuideConsentDialog";
@@ -15,6 +15,7 @@ import { ProjectColumn } from "./components/ProjectColumn";
 import { doingText } from "./components/TerminalRow";
 import { useGuide, type Written } from "./guide";
 import { useHerdState, type Row } from "./herdState";
+import { useShowError } from "./showError";
 import { SettingsView } from "./views/SettingsView";
 
 /** 選到的終端機；`ended` 是它已經從清單消失。 */
@@ -26,11 +27,11 @@ interface Selection {
 
 export function App({ settings }: { settings: AppSettings }) {
   const { t } = useI18n();
+  const showError = useShowError();
   const state = useHerdState();
   const guide = useGuide(state?.connection.state === "connected");
   const [selection, setSelection] = useState<Selection | null>(null);
   const [adding, setAdding] = useState(false);
-  const [appearance, setAppearance] = useState(settings.appearance);
   const [inSettings, setInSettings] = useState(false);
   const closeSettings = useCallback(() => setInSettings(false), []);
   /** 這次打開已經問過要不要寫入「Herdr 用法」。設定檔壞掉時不知道使用者以前怎麼選，這次就不問。 */
@@ -42,6 +43,8 @@ export function App({ settings }: { settings: AppSettings }) {
     toast(t("updated.title"), {
       id: "guide-updated",
       duration: Infinity,
+      // 不會自己消失，對話框開著時先藏起來，免得蓋住對話框的按鈕。
+      className: "[body:has([role=alertdialog])_&]:invisible",
       description: <GuideUpdated files={updated} onCompare={setComparing} onRestored={() => void refresh()} />,
     });
   }, [updated, refresh, t]);
@@ -61,33 +64,11 @@ export function App({ settings }: { settings: AppSettings }) {
   // 移出裡層的專案，或 agent 換了資料夾之後，它改列在另一個專案底下。
   if (selected && owner && owner.path !== selected.project) setSelection({ ...selected, project: owner.path });
 
-  const act = (action: Promise<void>) => {
-    action.catch((reason) => toast.error(t(String(reason))));
-  };
-
-  const chooseAppearance = (next: Appearance) => {
-    const show = (value: Appearance) => {
-      setAppearance(value);
-      applyAppearance(value);
-    };
-    show(next);
-    saveAppearance(next).catch((reason) => {
-      show(appearance);
-      toast.error(t(String(reason)));
-    });
-  };
+  const act = (action: Promise<void>) => void action.catch(showError);
 
   const content = () => {
     if (inSettings) {
-      return (
-        <SettingsView
-          connection={connection}
-          appearance={appearance}
-          onAppearance={chooseAppearance}
-          guide={guide}
-          onClose={closeSettings}
-        />
-      );
+      return <SettingsView connection={connection} guide={guide} onClose={closeSettings} />;
     }
     if (!connected) return <ConnectionNotice connection={connection} />;
     if (row) return <LastLines key={row.address} address={row.address} />;

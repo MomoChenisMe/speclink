@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertDialog,
-  AlertDialogCancel,
+  AlertDialogAction,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -12,7 +12,8 @@ import {
   useI18n,
 } from "@speclink/ui";
 
-import { guide, type AgentId, type DiffLine } from "../guide";
+import { guide, reasonText, type DiffLine } from "../guide";
+import type { AgentId } from "../herdState";
 
 const LINE = {
   same: { sign: " ", label: null, tone: "text-muted-foreground" },
@@ -25,20 +26,28 @@ export function GuideDiffDialog({ agent, onClose }: { agent: { id: AgentId; path
   const { t } = useI18n();
   const [lines, setLines] = useState<DiffLine[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     guide.diff(agent.id).then(setLines, (reason) => setError(String(reason)));
   }, [agent.id]);
 
   return (
     <AlertDialog open onOpenChange={onClose}>
-      <AlertDialogContent className="max-h-[calc(100vh-2rem)] w-[40rem]">
+      <AlertDialogContent
+        className="max-h-[calc(100vh-2rem)] w-[40rem]"
+        // 預設只會把焦點放到「取消」，這裡沒有。
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          closeButton.current?.focus();
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>{t("diff.title").replace("{name}", t(`agent.${agent.id}`))}</AlertDialogTitle>
           <AlertDialogDescription className="break-all">{agent.path}</AlertDialogDescription>
         </AlertDialogHeader>
         {error ? (
           <p role="alert" className={cn("text-[13px]", SEMANTIC_TONE.danger)}>
-            {t(error)}
+            {reasonText(error, t)}
           </p>
         ) : (
           <div role="region" aria-label={t("diff.lines")} tabIndex={0} className="min-h-0 overflow-y-auto">
@@ -54,7 +63,7 @@ export function GuideDiffDialog({ agent, onClose }: { agent: { id: AgentId; path
           </div>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel>{t("diff.close")}</AlertDialogCancel>
+          <AlertDialogAction ref={closeButton}>{t("diff.close")}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

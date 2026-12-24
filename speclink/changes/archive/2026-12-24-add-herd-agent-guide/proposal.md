@@ -12,7 +12,7 @@ agent 不知道自己在 Herdr 的終端機裡，就不會標記正在做哪個�
 - Claude Code、Codex、Pi、Antigravity 裝了哪個就寫哪個，各有開關，關掉就移除那一段
 - 新增設定頁，從左欄下方進入，分類有「一般」「Herdr 用法」「關於」
 
-相容性影響：不改任何 `speclink` 指令、`--json` 輸出、設定欄位、技能或 Speclink Desktop 的行為。會寫入使用者家目錄裡的 agent 規則檔，只在使用者同意後進行，而且只動成對標記中間的文字。沒有新增引擎命令、動詞、文件種類或技能步驟，沒有本機、遠端、內嵌宿主三種形態的差別。
+相容性影響：不改任何 `speclink` 指令、`--json` 輸出、設定欄位、技能或 Speclink Desktop 的行為；引擎只公開既有的小函式給 Speclink Herd 共用。會寫入使用者家目錄裡的 agent 規則檔，只在使用者同意後進行，而且只動成對標記中間的文字。沒有新增引擎命令、動詞、文件種類或技能步驟，沒有本機、遠端、內嵌宿主三種形態的差別。
 
 ## Capabilities
 
@@ -32,12 +32,18 @@ agent 不知道自己在 Herdr 的終端機裡，就不會標記正在做哪個�
   - New:
     - apps/herd/core/assets/herdr-guide.zh-TW.md
     - apps/herd/core/src/agents.rs
+    - apps/herd/core/src/agents/tests.rs
     - apps/herd/core/src/guide.rs
+    - apps/herd/core/src/guide/tests.rs
     - apps/herd/core/src/guide/files.rs
+    - apps/herd/core/src/guide/files/tests.rs
+    - apps/herd/core/src/programs.rs
     - apps/herd/core/src/saved.rs
     - apps/herd/core/src/settings.rs
+    - apps/herd/core/src/settings/tests.rs
     - apps/herd/src/appSettings.ts
     - apps/herd/src/guide.ts
+    - apps/herd/src/showError.ts
     - apps/herd/src/components/GuideConsentDialog.tsx
     - apps/herd/src/components/GuideDiffDialog.tsx
     - apps/herd/src/components/GuideUpdated.tsx
@@ -49,17 +55,29 @@ agent 不知道自己在 Herdr 的終端機裡，就不會標記正在做哪個�
     - apps/herd/src/__tests__/guide.test.tsx
     - apps/herd/src/__tests__/settings.test.tsx
   - Modified:
+    - Cargo.lock
     - apps/herd/core/Cargo.toml
     - apps/herd/core/src/lib.rs
     - apps/herd/core/src/link.rs
+    - apps/herd/core/src/link/tests.rs
     - apps/herd/core/src/projects.rs
+    - apps/herd/core/src/projects/tests.rs
+    - apps/herd/core/src/rows.rs
+    - apps/herd/core/src/rows/tests.rs
     - apps/herd/src-tauri/src/lib.rs
     - apps/herd/src-tauri/capabilities/default.json
     - apps/herd/package.json
     - package-lock.json
+    - apps/herd/vitest.setup.ts
     - apps/herd/src/App.tsx
     - apps/herd/src/main.tsx
+    - apps/herd/src/herdState.ts
     - apps/herd/src/components/ProjectColumn.tsx
     - apps/herd/src/i18n/messages.ts
+    - apps/herd/src/__tests__/openApp.tsx
+    - crates/engine/speclink-core/src/util.rs
+    - crates/adapters/speclink-verbs/src/render/workflow_config.rs
+    - docs/development.md
+    - docs/development.zh-TW.md
   - Removed: (none)
-- Affected crates and apps: `speclink-herd-core`、`speclink-herd`、前端 workspace `@speclink/herd`
+- Affected crates and apps: `speclink-herd-core`、`speclink-herd`、`speclink-core`、`speclink-verbs`、前端 workspace `@speclink/herd`

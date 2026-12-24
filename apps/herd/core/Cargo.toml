@@ -9,3 +9,6 @@ speclink-core = { path = "../../../crates/engine/speclink-core" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tempfile = "3"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

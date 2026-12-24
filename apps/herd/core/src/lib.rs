@@ -5,6 +5,7 @@ pub mod agents;
 pub mod guide;
 pub mod hc;
 pub mod link;
+mod programs;
 pub mod projects;
 pub mod rows;
 mod saved;
@@ -42,7 +43,7 @@ impl Config {
     pub fn from_env(settings: &Path, home: Option<PathBuf>) -> Self {
         let target = Target {
             socket: hc::socket_path(|key| std::env::var(key).ok(), home.as_deref()),
-            hc_dirs: link::hc_dirs(std::env::var_os("PATH").as_deref(), home.as_deref()),
+            hc_dirs: programs::search_dirs(std::env::var_os("PATH").as_deref(), home.as_deref()),
             timing: Timing::default(),
         };
         Config { projects_file: settings.join("projects.json"), home, target }

@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::link;
+use crate::programs::{find_program, search_dirs};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -33,22 +33,20 @@ impl AgentKind {
         }
     }
 
-    /// 產品名。
-    pub fn name(self) -> &'static str {
-        match self {
-            AgentKind::Claude => "Claude Code",
-            AgentKind::Codex => "Codex",
-            AgentKind::Pi => "Pi",
-            AgentKind::Antigravity => "Antigravity",
-        }
-    }
-
     /// 執行檔的名稱。
     fn program(self) -> &'static str {
         match self {
             AgentKind::Antigravity => "agy",
             other => other.id(),
         }
+    }
+
+    /// 認出 agent：它自己回報的名稱，或執行檔的名稱。
+    pub fn named(name: &str) -> Option<Self> {
+        if name == "claude-code" {
+            return Some(AgentKind::Claude);
+        }
+        AgentKind::ALL.into_iter().find(|kind| [kind.id(), kind.program()].contains(&name))
     }
 
     /// 個人規則檔的位置（2026-12-23 查證）。
@@ -102,7 +100,7 @@ pub struct Agents {
 impl Search {
     pub fn from_env(home: Option<PathBuf>) -> Self {
         let fallback = Environment {
-            path: link::hc_dirs(std::env::var_os("PATH").as_deref(), home.as_deref()),
+            path: search_dirs(std::env::var_os("PATH").as_deref(), home.as_deref()),
             claude_config: std::env::var_os("CLAUDE_CONFIG_DIR").and_then(folder),
             codex_home: std::env::var_os("CODEX_HOME").and_then(folder),
         };
@@ -131,19 +129,6 @@ fn folder(value: OsString) -> Option<PathBuf> {
     Some(PathBuf::from(value)).filter(|path| path.is_absolute())
 }
 
-/// 在這些資料夾裡找執行檔。
-pub(crate) fn find_program(dirs: &[PathBuf], name: &str) -> Option<PathBuf> {
-    #[cfg(unix)]
-    let can_run = |file: &PathBuf| {
-        use std::os::unix::fs::PermissionsExt;
-        file.metadata().is_ok_and(|found| found.is_file() && found.permissions().mode() & 0o111 != 0)
-    };
-    #[cfg(not(unix))]
-    let can_run = |file: &PathBuf| file.is_file();
-    let names = if cfg!(windows) { vec![format!("{name}.exe"), format!("{name}.cmd")] } else { vec![name.to_string()] };
-    dirs.iter().flat_map(|dir| names.iter().map(|name| dir.join(name))).find(can_run)
-}
-
 #[cfg(unix)]
 use unix::ask;
 
@@ -156,8 +141,9 @@ fn ask(_shell: &Path, _timeout: Duration) -> Option<Environment> {
 #[cfg(unix)]
 mod unix {
     use std::ffi::OsString;
-    use std::io::{BufRead, BufReader, Read};
+    use std::io::{self, BufRead, BufReader, Read};
     use std::os::unix::ffi::OsStringExt;
+    use std::os::unix::process::CommandExt;
     use std::path::Path;
     use std::process::{Command, Stdio};
     use std::sync::mpsc;
@@ -172,19 +158,35 @@ mod unix {
     /// 設定檔印再多東西，也只讀到這裡。
     const LIMIT: u64 = 1024 * 1024;
 
-    /// 執行一次登入 shell，讀出它的環境。逾時、失敗或看不懂時是 `None`。
-    pub fn ask(shell: &Path, timeout: Duration) -> Option<Environment> {
+    /// 要登入 shell 印出環境的指令。
+    pub fn question(shell: &Path) -> Command {
         // 設定檔可能自己印東西，所以前後各加一行固定的字串；先換行，免得接在別人的後面。
+        // 由 /bin/sh 來印：每種 shell 讀變數的寫法不同（csh 遇到沒設定的變數就停下來）。
         let question = format!(
-            r#"printf '\n%s\n%s\n%s\n%s\n%s\n' {BEGIN} "$PATH" "$CLAUDE_CONFIG_DIR" "$CODEX_HOME" {END}"#
+            r#"/bin/sh -c 'printf "\n%s\n%s\n%s\n%s\n%s\n" {BEGIN} "$PATH" "$CLAUDE_CONFIG_DIR" "$CODEX_HOME" {END}'"#
         );
-        let mut child = Command::new(shell)
-            .args(["-lic", &question])
+        // 名稱以 `-` 開頭就是登入 shell，終端機也是這樣打開的。不用 `-l`：csh 與 tcsh 的 `-l` 不能和
+        // 別的參數一起用。
+        let mut name = OsString::from("-");
+        name.push(shell.file_name().unwrap_or_default());
+        let mut command = Command::new(shell);
+        command
+            .arg0(name)
+            .args(["-ic", &question])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok()?;
+            .stderr(Stdio::null());
+        // 放進自己的工作階段。從終端機打開 app 時，互動式的 shell 會把那個終端機搶過去，被強制結束後不會還。
+        // SAFETY: 在子程序執行 shell 之前呼叫，`setsid` 可以安全地在這時使用，也不碰這裡的記憶體。
+        unsafe {
+            command.pre_exec(|| if libc::setsid() == -1 { Err(io::Error::last_os_error()) } else { Ok(()) });
+        }
+        command
+    }
+
+    /// 執行一次登入 shell，讀出它的環境。逾時、失敗或看不懂時是 `None`。
+    pub fn ask(shell: &Path, timeout: Duration) -> Option<Environment> {
+        let mut child = question(shell).spawn().ok()?;
         let output = child.stdout.take()?;
         let (done, answer) = mpsc::channel();
         thread::spawn(move || {
@@ -193,13 +195,15 @@ mod unix {
         // 只等到答案出現，不等輸出結束：設定檔開的背景程式會一直佔著它。
         let answer = answer.recv_timeout(timeout).ok().flatten();
         if answer.is_none() {
-            let _ = child.kill();
+            // 連同設定檔正在執行的程式一起結束：卡住的通常是它們，只結束 shell 的話會一直留著。
+            // SAFETY: 只送出訊號。`child` 還沒有被 `wait` 收走，這個編號不會已經換成別的程式。
+            unsafe { libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL) };
         }
         thread::spawn(move || child.wait());
         answer
     }
 
-    fn read(output: impl Read) -> Option<Environment> {
+    pub fn read(output: impl Read) -> Option<Environment> {
         let mut lines = BufReader::new(output.take(LIMIT)).split(b'\n').map_while(Result::ok);
         lines.find(|line| line == BEGIN.as_bytes())?;
         let mut next = || lines.next().map(OsString::from_vec);

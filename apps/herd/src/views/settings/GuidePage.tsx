@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import {
   Button,
   cn,
@@ -13,11 +12,13 @@ import {
 } from "@speclink/ui";
 
 import { GuideDiffDialog } from "../../components/GuideDiffDialog";
-import { guide, type AgentStatus } from "../../guide";
+import { guide, reasonText, type AgentStatus } from "../../guide";
 import type { SettingsPageProps } from "../../settingsCatalog";
+import { useShowError } from "../../showError";
 
 export function GuidePage({ guide: { status, refresh } }: SettingsPageProps) {
   const { t } = useI18n();
+  const showError = useShowError();
   const [busy, setBusy] = useState(false);
   const [comparing, setComparing] = useState<AgentStatus | null>(null);
   const [removing, setRemoving] = useState<AgentStatus | null>(null);
@@ -27,19 +28,16 @@ export function GuidePage({ guide: { status, refresh } }: SettingsPageProps) {
   /** 做一個動作，再重讀狀態。寫入失敗的原因記在狀態裡，其他的以提示說明。 */
   const run = async (action: Promise<unknown>) => {
     setBusy(true);
-    try {
-      await action;
-    } catch (reason) {
-      toast.error(t(String(reason)));
-    }
+    await action.catch(showError);
     await refresh();
     setBusy(false);
   };
 
   const turnOff = async (agent: AgentStatus) => {
     // 打開這一頁之後使用者可能又改過檔案，以現在的內容決定要不要先問。
-    const { agents } = await refresh();
-    if (agents.some((now) => now.id === agent.id && now.state === "edited")) setRemoving(agent);
+    const now = await refresh();
+    if (!now) return;
+    if (now.agents.some(({ id, edited }) => id === agent.id && edited)) setRemoving(agent);
     else await run(guide.disable(agent.id));
   };
 
@@ -50,11 +48,11 @@ export function GuidePage({ guide: { status, refresh } }: SettingsPageProps) {
         {status?.agents.map((agent) => (
           <SettingsRow
             key={agent.id}
-            label={agent.name}
+            label={t(`agent.${agent.id}`)}
             description={<span className="break-all">{agent.path}</span>}
             control={
               <Switch
-                aria-label={agent.name}
+                aria-label={t(`agent.${agent.id}`)}
                 checked={agent.enabled === true}
                 disabled={busy}
                 onCheckedChange={(on) => void (on ? run(guide.apply([agent.id])) : turnOff(agent))}
@@ -102,7 +100,7 @@ function AgentNote({ agent, version, busy, onRun, onCompare }: AgentNoteProps) {
   const { id, enabled, state, reason, shadowedBy, kept, canRestore } = agent;
   const differs = enabled === true && (state === "edited" || state === "outdated");
   const summary = () => {
-    if (reason) return t(reason);
+    if (reason) return reasonText(reason, t);
     if (!enabled) return t(state === "absent" ? "guide.off" : "guide.offButPresent");
     return t(`guide.${state}${kept ? "Kept" : ""}`).replace("{n}", String(version));
   };
@@ -112,7 +110,7 @@ function AgentNote({ agent, version, busy, onRun, onCompare }: AgentNoteProps) {
     differs && !kept && { label: "guide.keepMine", act: () => onRun(guide.keepMine(id)) },
     differs && { label: "guide.replace", act: () => onRun(guide.apply([id], true)) },
     canRestore && { label: "guide.restore", act: () => onRun(guide.restore(id)) },
-    enabled && state === "absent" && { label: "guide.retry", act: () => onRun(guide.apply([id])) },
+    enabled && (state === "absent" || state === "broken") && { label: "guide.retry", act: () => onRun(guide.apply([id])) },
   ].filter((action) => !!action);
   return (
     <div className="flex flex-col gap-2 text-xs">

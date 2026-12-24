@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readThemePreference, writeThemePreference } from "@speclink/ui";
 
 import { loadSettings } from "../appSettings";
 import { agent, guideStatus, herdState, openApp, project, row } from "./openApp";
@@ -13,7 +14,10 @@ const terminal = () => screen.findByRole("button", { name: /t17p/ });
 const showsTerminal = () => screen.queryByRole("region", { name: "t17p 的畫面" }) !== null;
 const pageTitle = () => screen.getByRole("heading", { level: 2 }).textContent;
 
-afterEach(() => document.documentElement.removeAttribute("data-theme"));
+afterEach(() => {
+  document.documentElement.removeAttribute("data-theme");
+  localStorage.clear();
+});
 
 describe("從左欄下方打開設定", () => {
   it("左欄持續更新，點一列就離開設定並進入那個 agent", async () => {
@@ -78,33 +82,28 @@ describe("選擇外觀", () => {
     expect(screen.getByRole("combobox", { name: "外觀" }).textContent).toBe("跟隨系統");
     await app.expectAccessible();
     await choose("亮色");
-    expect(theme()).toBe("light");
-    expect(app.calls("set_appearance")).toEqual([{ appearance: "light" }]);
+    expect([theme(), readThemePreference()]).toEqual(["light", "light"]);
     await choose("深色");
-    expect(theme()).toBe("dark");
-    await choose("跟隨系統");
-    expect(theme()).toBeNull();
-    expect(app.calls("set_appearance").slice(-1)).toEqual([{ appearance: "system" }]);
-  });
-
-  it("保存失敗：回到原本的外觀並說明原因", async () => {
-    openApp(working, { set_appearance: () => Promise.reject("error.settingsUnreadable") });
+    expect([theme(), readThemePreference()]).toEqual(["dark", "dark"]);
+    // 離開再回來，看到的是剛才選的。
+    await userEvent.keyboard("{Escape}");
     await openSettings();
-    await choose("深色");
-    expect(await screen.findByText("設定檔讀不出來，這次沒有更動它")).toBeTruthy();
-    expect(theme()).toBeNull();
-    expect(screen.getByRole("combobox", { name: "外觀" }).textContent).toBe("跟隨系統");
+    expect(screen.getByRole("combobox", { name: "外觀" }).textContent).toBe("深色");
+    await choose("跟隨系統");
+    expect([theme(), readThemePreference()]).toEqual([null, null]);
   });
 
-  it("重開後在畫面出現前就套用保存的外觀", async () => {
-    mockIPC(() => ({ appearance: "light", backup: null }));
-    expect(await loadSettings()).toEqual({ appearance: "light", backup: null });
+  it("重開後在畫面出現前就套用保存的外觀，不必等設定檔讀完", async () => {
+    mockIPC(() => ({ backup: null }));
+    writeThemePreference("light");
+    const loading = loadSettings();
     expect(theme()).toBe("light");
+    expect(await loading).toEqual({ backup: null });
   });
 
   it("讀不到設定時以預設值打開", async () => {
     mockIPC(() => Promise.reject("壞了"));
-    expect(await loadSettings()).toEqual({ appearance: "system", backup: null });
+    expect(await loadSettings()).toEqual({ backup: null });
     expect(theme()).toBeNull();
   });
 
@@ -112,7 +111,7 @@ describe("選擇外觀", () => {
     const app = openApp(
       working,
       { guide_status: () => guideStatus([agent("claude", { enabled: null, state: "absent" })]) },
-      { appearance: "system", backup: "/config/settings.json.bak" },
+      { backup: "/config/settings.json.bak" },
     );
     expect(await screen.findByText("設定讀不出來，已經換回預設值")).toBeTruthy();
     expect(screen.getByText(/\/config\/settings\.json\.bak/)).toBeTruthy();

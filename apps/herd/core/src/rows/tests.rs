@@ -63,14 +63,14 @@ fn either_seen_label_counts_until_the_turn_moves_on() {
 fn agents_are_recognized_by_what_they_report_then_by_the_program() {
     let node = |script: &str| json!({ "name": "node", "argv": ["node", script], "cwd": "/w" });
     let cases = [
-        (json!({ "status": { "state": "idle", "app": "claude-code" } }), Agent::Claude, "zsh"),
+        (json!({ "status": { "state": "idle", "app": "claude-code" } }), Agent::Known(AgentKind::Claude), "zsh"),
         // Claude Code 的程式名稱是版本號，名字在 argv 的第一項。
-        (json!({ "foreground": { "name": "2.1.354", "argv": ["claude"], "cwd": "/w" } }), Agent::Claude, "claude"),
-        (json!({ "foreground": { "name": "codex", "argv": ["codex"], "cwd": "/w" } }), Agent::Codex, "codex"),
+        (json!({ "foreground": { "name": "2.1.354", "argv": ["claude"], "cwd": "/w" } }), Agent::Known(AgentKind::Claude), "claude"),
+        (json!({ "foreground": { "name": "codex", "argv": ["codex"], "cwd": "/w" } }), Agent::Known(AgentKind::Codex), "codex"),
         // 以 node 執行的 agent：程式名稱是 node，檔名在第二項。
-        (json!({ "foreground": node("/opt/homebrew/bin/codex") }), Agent::Codex, "codex"),
-        (json!({ "foreground": node("/opt/homebrew/bin/pi") }), Agent::Pi, "pi"),
-        (json!({ "foreground": { "name": "agy", "argv": ["agy"], "cwd": "/w" } }), Agent::Antigravity, "agy"),
+        (json!({ "foreground": node("/opt/homebrew/bin/codex") }), Agent::Known(AgentKind::Codex), "codex"),
+        (json!({ "foreground": node("/opt/homebrew/bin/pi") }), Agent::Known(AgentKind::Pi), "pi"),
+        (json!({ "foreground": { "name": "agy", "argv": ["agy"], "cwd": "/w" } }), Agent::Known(AgentKind::Antigravity), "agy"),
         (json!({ "status": { "state": "working", "app": "my-bot" } }), Agent::Other, "zsh"),
         (json!({}), Agent::Terminal, "zsh"),
         // 編輯一個叫 codex 的檔案不是 Codex。

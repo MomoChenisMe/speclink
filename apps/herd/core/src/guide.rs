@@ -7,6 +7,7 @@ use std::ops::Range;
 
 use serde::Serialize;
 use speclink_core::init::skill_digest;
+use speclink_core::util::{compare_lines, fence_marker, LineSide};
 
 /// 一版內容。
 #[derive(Debug, Clone, Copy)]
@@ -40,6 +41,8 @@ pub struct Reading {
     pub state: State,
     /// 段落的版本；沒有段落或標記壞掉時是 `None`。
     pub version: Option<u32>,
+    /// 使用者改過這一段，不論是哪一版寫的。
+    pub edited: bool,
     /// 標記壞掉的原因，是介面字典的鍵。
     pub reason: Option<&'static str>,
 }
@@ -47,22 +50,26 @@ pub struct Reading {
 const START: &str = "<!-- SPECLINK-HERD:START";
 const END: &str = "<!-- SPECLINK-HERD:END -->";
 
+/// 有些編輯器會加在檔案開頭的記號，畫面上看不到。
+const BOM: char = '\u{feff}';
+
 pub fn read(file: &str, edition: &Edition) -> Reading {
     let segment = match find(file) {
         Ok(Some(segment)) => segment,
-        Ok(None) => return Reading { state: State::Absent, version: None, reason: None },
-        Err(reason) => return Reading { state: State::Broken, version: None, reason: Some(reason) },
+        Ok(None) => return Reading { state: State::Absent, version: None, edited: false, reason: None },
+        Err(reason) => return Reading { state: State::Broken, version: None, edited: false, reason: Some(reason) },
     };
+    let edited = segment.hash != hash(segment.text);
     let state = if segment.version > edition.version {
         State::Newer
-    } else if segment.hash != hash(segment.text) {
+    } else if edited {
         State::Edited
     } else if segment.version < edition.version {
         State::Outdated
     } else {
         State::Current
     };
-    Reading { state, version: Some(segment.version), reason: None }
+    Reading { state, version: Some(segment.version), edited, reason: None }
 }
 
 /// 寫入或換成這一版之後的內容。標記壞掉時回傳原因。
@@ -90,12 +97,12 @@ pub fn put_back(file: &str, segment: &str) -> Result<String, &'static str> {
 pub fn remove(file: &str) -> Result<String, &'static str> {
     let Some(Segment { range, .. }) = find(file)? else { return Ok(file.to_string()) };
     let (mut before, mut after) = (&file[..range.start], &file[range.end..]);
-    if before.is_empty() {
+    if before.trim_start_matches(BOM).is_empty() {
         after = after.strip_prefix("\r\n").or(after.strip_prefix('\n')).unwrap_or(after);
     }
-    for _ in 0..2 {
-        before = without_last_newline(before);
-    }
+    // 先看是不是寫入時加上的 `\n\n`：使用者的檔案以單獨的 `\r` 結尾時，它和後面的 `\n` 看起來像
+    // 一個 `\r\n`，但那個 `\r` 不是加上去的。
+    before = before.strip_suffix("\n\n").unwrap_or_else(|| without_last_newline(without_last_newline(before)));
     Ok([before, after].concat())
 }
 
@@ -127,28 +134,15 @@ pub enum LineKind {
 /// 逐行比較。改掉的地方先列舊的那幾行，再列新的那幾行。
 pub fn compare(old: &str, new: &str) -> Vec<Line> {
     let (old, new): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
-    // common[i][j]：從舊的第 i 行、新的第 j 行往後，最多有幾行相同。
-    let mut common = vec![vec![0; new.len() + 1]; old.len() + 1];
-    for i in (0..old.len()).rev() {
-        for j in (0..new.len()).rev() {
-            common[i][j] = if old[i] == new[j] { common[i + 1][j + 1] + 1 } else { common[i + 1][j].max(common[i][j + 1]) };
-        }
-    }
-    let (mut i, mut j, mut lines) = (0, 0, Vec::new());
-    while i < old.len() || j < new.len() {
-        let (kind, text) = if i < old.len() && j < new.len() && old[i] == new[j] {
-            (i, j) = (i + 1, j + 1);
-            (LineKind::Same, old[i - 1])
-        } else if i < old.len() && (j == new.len() || common[i + 1][j] >= common[i][j + 1]) {
-            i += 1;
-            (LineKind::Old, old[i - 1])
-        } else {
-            j += 1;
-            (LineKind::New, new[j - 1])
+    let line = |(side, text): (LineSide, &str)| {
+        let kind = match side {
+            LineSide::Both => LineKind::Same,
+            LineSide::Old => LineKind::Old,
+            LineSide::New => LineKind::New,
         };
-        lines.push(Line { kind, text: text.to_string() });
-    }
-    lines
+        Line { kind, text: text.to_string() }
+    };
+    compare_lines(&old, &new).into_iter().map(line).collect()
 }
 
 /// 檔案裡的段落。
@@ -162,23 +156,25 @@ struct Segment<'a> {
     text: &'a str,
 }
 
-/// 找出段落。只認在一行開頭的標記：使用者的規則可能只是提到它。
+/// 找出段落。只認在一行開頭的標記：使用者的規則可能只是提到它，或在程式碼區塊裡貼了一段範例。
 fn find(file: &str) -> Result<Option<Segment<'_>>, &'static str> {
-    let (mut starts, mut ends) = (Vec::new(), Vec::new());
+    // 每個標記的位置、那一行從標記開始的文字，以及它前面有幾個圍欄。
+    let (mut fences, mut markers) = (Vec::new(), Vec::new());
     let mut line_start = 0;
     for line in file.split_inclusive('\n') {
-        let marker = line.trim_start();
-        let at = line_start + line.len() - marker.len();
-        if marker.starts_with(START) {
-            starts.push((at, marker));
-        } else if marker.starts_with(END) {
-            ends.push(at);
+        let content = line.trim_start_matches(|c: char| c.is_whitespace() || c == BOM);
+        if content.starts_with(START) || content.starts_with(END) {
+            markers.push((line_start + line.len() - content.len(), content, fences.len()));
+        } else {
+            fences.extend(fence(content));
         }
         line_start += line.len();
     }
+    markers.retain(|&(_, _, passed)| !quoted(&fences[..passed], &fences[passed..]));
+    let (starts, ends): (Vec<_>, Vec<_>) = markers.into_iter().partition(|(_, content, _)| content.starts_with(START));
     let (start, marker, end) = match (&starts[..], &ends[..]) {
         ([], []) => return Ok(None),
-        ([(start, marker)], [end]) if start < end => (*start, *marker, *end),
+        ([(start, marker, _)], [(end, ..)]) if start < end => (*start, *marker, *end),
         ([_], [] | [_]) => return Err("guide.noEnd"),
         ([], [_]) => return Err("guide.noStart"),
         _ => return Err("guide.repeated"),
@@ -189,6 +185,66 @@ fn find(file: &str) -> Result<Option<Segment<'_>>, &'static str> {
     let (Some(version), Some(hash)) = (version, words.next()) else { return Err("guide.noVersion") };
     let text = &file[start + START.len() + fields.len() + "-->".len()..end];
     Ok(Some(Segment { range: start..end + END.len(), version, hash, text }))
+}
+
+/// 程式碼區塊的圍欄。
+struct Fence<'a> {
+    marks: &'a str,
+    /// 只會是開頭：後面寫了語言，或是清單項目的第一行。
+    opens: bool,
+}
+
+/// 這一行是圍欄的話，讀出它。
+fn fence(line: &str) -> Option<Fence<'_>> {
+    let mut content = line;
+    while let Some(rest) = list_item(content) {
+        content = rest;
+    }
+    let mark = char::from(fence_marker(content)?);
+    let info = content.trim_start_matches(mark);
+    // 同一行裡又有反引號的是行內的程式碼。
+    let fence = Fence { marks: &content[..content.len() - info.len()], opens: content != line || !info.trim().is_empty() };
+    (mark == '~' || !info.contains('`')).then_some(fence)
+}
+
+/// 清單項目（`- `、`1. `）去掉前面的符號。
+fn list_item(line: &str) -> Option<&str> {
+    let (mark, rest) = line.split_once([' ', '\t'])?;
+    let number = mark.strip_suffix(['.', ')']).is_some_and(|number| number.parse::<u32>().is_ok());
+    (number || ["-", "*", "+"].contains(&mark)).then(|| rest.trim_start())
+}
+
+/// 前後是這些圍欄的標記，是不是在程式碼區塊裡。
+///
+/// 前面還有一個區塊開著時，可能是範例，也可能是使用者忘了收尾，後面的圍欄才看得出來：以兩種讀法各讀
+/// 一次，在區塊裡的那一種比較正常才算範例。沒收尾、在區塊裡又打開一個都比「以比較長的圍欄收尾」嚴重，
+/// 先比前者。分不出來時當成真的，免得認不出自己寫的段落。
+fn quoted(before: &[Fence], after: &[Fence]) -> bool {
+    let (Some(open), ..) = follow(before, None) else { return false };
+    let odd = |open| {
+        let (left_open, opened_inside, longer) = follow(after, open);
+        (opened_inside + usize::from(left_open.is_some()), longer)
+    };
+    odd(Some(open)) < odd(None)
+}
+
+/// 依序讀這些圍欄，`open` 是一開始就開著的區塊。回傳最後還開著的、有幾次在區塊裡又打開一個，以及有幾次
+/// 以比較長的圍欄收尾（可以這樣寫，但通常會一樣長）。
+fn follow<'a>(fences: &[Fence<'a>], mut open: Option<&'a str>) -> (Option<&'a str>, usize, usize) {
+    let (mut opened_inside, mut longer) = (0, 0);
+    for fence in fences {
+        match open {
+            None => open = Some(fence.marks),
+            // 種類不同或比較短的，只是區塊裡的文字。
+            Some(marks) if !fence.marks.starts_with(marks) => {}
+            Some(_) if fence.opens => opened_inside += 1,
+            Some(marks) => {
+                longer += usize::from(fence.marks != marks);
+                open = None;
+            }
+        }
+    }
+    (open, opened_inside, longer)
 }
 
 /// 記在標記裡的短雜湊；換行方式與頭尾的空白不算在內。

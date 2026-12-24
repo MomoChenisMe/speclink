@@ -6,7 +6,7 @@ use speclink_herd_core::agents::{AgentKind, Search};
 use speclink_herd_core::guide::files::{Applied, Guide, Status};
 use speclink_herd_core::guide::{Line, EDITION};
 use speclink_herd_core::projects::Added;
-use speclink_herd_core::settings::{Appearance, SettingsFile, View};
+use speclink_herd_core::settings::{SettingsFile, View};
 use speclink_herd_core::{Config, Herd, State as HerdState};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
@@ -76,12 +76,6 @@ async fn pick_folder(window: WebviewWindow, herd: State<'_, Herd>) -> Result<Opt
 async fn get_settings(settings: State<'_, SettingsFile>) -> Result<View, String> {
     let settings = settings.inner().clone();
     background(move || Ok(settings.view())).await
-}
-
-#[tauri::command]
-async fn set_appearance(settings: State<'_, SettingsFile>, appearance: Appearance) -> Result<(), String> {
-    let settings = settings.inner().clone();
-    background(move || settings.set_appearance(appearance)).await
 }
 
 /// 連上 herdr-core 之後第一次呼叫時，先做啟動時的檢查，自動寫好的檔案以 `guide-updated` 送出。
@@ -157,7 +151,7 @@ pub fn run() {
             let handle = app.handle().clone();
             let (folder, home) = (app.path().app_config_dir()?, app.path().home_dir().ok());
             let settings = SettingsFile::open(&folder);
-            app.manage(Guide::open(EDITION, Search::from_env(home.clone()), settings.clone(), &folder));
+            app.manage(Guide::open(EDITION, Search::from_env(home.clone()), settings.clone()));
             app.manage(settings);
             let config = Config::from_env(&folder, home);
             app.manage(Herd::open(config, move |state| {
@@ -174,7 +168,6 @@ pub fn run() {
             open_folder,
             pick_folder,
             get_settings,
-            set_appearance,
             guide_status,
             guide_apply,
             guide_disable,

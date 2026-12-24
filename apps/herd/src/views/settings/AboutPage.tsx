@@ -1,24 +1,23 @@
 import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { toast } from "sonner";
 import { CopyButton, SettingsCard, SettingsLinkRow, SettingsPageHeader, SettingsRow, useI18n } from "@speclink/ui";
 
 import type { SettingsPageProps } from "../../settingsCatalog";
+import { useShowError } from "../../showError";
 
 /** 能打開的網址由 src-tauri/capabilities/default.json 限制在這個開頭。 */
 const REPO_URL = "https://github.com/MomoChenisMe/speclink";
 
 export function AboutPage({ connection }: SettingsPageProps) {
   const { t } = useI18n();
+  const showError = useShowError();
   const [version, setVersion] = useState("");
   useEffect(() => void getVersion().then(setVersion), []);
 
   const core = connection.version ?? t("about.notConnected");
   const versions = `Speclink Herd ${version}\nherdr-core ${core}`;
-  const open = (url: string) => {
-    openUrl(url).catch((reason) => toast.error(String(reason)));
-  };
+  const open = (url: string) => void openUrl(url).catch(showError);
   return (
     <>
       <SettingsPageHeader title={t("settings.about")} />

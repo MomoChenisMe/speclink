@@ -2,15 +2,16 @@ use speclink_core::{init, skills::Tool};
 
 use super::*;
 
-const V1: Edition = Edition { version: 1, text: "## 在 Herdr 終端機裡工作\n- 第一條\n" };
-const V2: Edition = Edition { version: 2, text: "## 在 Herdr 終端機裡工作\n- 第一條\n- 第二條\n" };
-const V3: Edition = Edition { version: 3, text: "## 在 Herdr 終端機裡工作\n- 只剩一條\n" };
+pub(super) const V1: Edition = Edition { version: 1, text: "## 在 Herdr 終端機裡工作\n- 第一條\n" };
+pub(super) const V2: Edition = Edition { version: 2, text: "## 在 Herdr 終端機裡工作\n- 第一條\n- 第二條\n" };
+pub(super) const V3: Edition = Edition { version: 3, text: "## 在 Herdr 終端機裡工作\n- 只剩一條\n" };
 
 const START: &str = "<!-- SPECLINK-HERD:START";
 const END: &str = "<!-- SPECLINK-HERD:END -->";
 
-/// 使用者原本的內容：LF、CRLF、兩種混用、結尾沒有換行、多一個空行、空檔案、只有換行、帶 BOM。
-const ORIGINALS: [&str; 10] = [
+/// 使用者原本的內容：LF、CRLF、兩種混用、結尾沒有換行、多一個空行、空檔案、只有換行、帶 BOM、
+/// 以單獨的 `\r` 結尾（舊的 Mac 換行），以及程式碼區塊有收尾與沒有收尾。
+const ORIGINALS: [&str; 16] = [
     "",
     "\n",
     "# 我的規則\n- 用繁體中文\n",
@@ -21,6 +22,12 @@ const ORIGINALS: [&str; 10] = [
     "# 我的規則\n- 用繁體中文\r\n",
     "# 我的規則\r\n- 用繁體中文\n",
     "\u{feff}# 我的規則\n",
+    "\u{feff}",
+    "\r",
+    "# 我的規則\r- 用繁體中文\r",
+    "# 我的規則\n\r",
+    "# 我的規則\n```sh\nls\n```\n",
+    "# 我的規則\n```sh\nls\n",
 ];
 
 fn written(file: &str, edition: &Edition) -> String {
@@ -28,7 +35,7 @@ fn written(file: &str, edition: &Edition) -> String {
 }
 
 /// 使用者在段落裡加了一行自己的規則。
-fn with_own_line(file: &str) -> String {
+pub(super) fn with_own_line(file: &str) -> String {
     file.replace("- 第一條", "- 第一條\n- 我自己加的")
 }
 
@@ -63,8 +70,124 @@ fn each_state_is_read_from_the_file_alone() {
         // 比較新的一律當成比較新，不管有沒有改過。
         (&with_own_line(&v3).replace("- 只剩一條", "- 改過"), State::Newer, Some(3)),
     ] {
-        assert_eq!(read(file, &V2), Reading { state: expected, version, reason: None }, "{file}");
+        let edited = file.contains("- 我自己加的") || file.contains("- 改過");
+        assert_eq!(read(file, &V2), Reading { state: expected, version, edited, reason: None }, "{file}");
     }
+}
+
+/// 有些編輯器另存時會在檔案開頭加上 BOM。
+#[test]
+fn a_byte_order_mark_before_the_segment_does_not_hide_it() {
+    let file = format!("\u{feff}{}", written("", &V1));
+    assert_eq!(state(&file, &V1), State::Current);
+    assert_eq!(written(&file, &V2), format!("\u{feff}{}", written("", &V2)));
+    assert_eq!(remove(&file).unwrap(), "\u{feff}");
+}
+
+/// 規則檔裡可能貼了一整段當範例。
+#[test]
+fn a_segment_quoted_in_a_code_block_is_not_the_real_one() {
+    let sample = written("", &V1);
+    for (open, close) in [("```", "```"), ("```md", "````"), ("~~~", "~~~"), ("  ```", "  ```"), ("````\n```", "````")] {
+        let quoted = format!("範例：\n{open}\n{sample}{close}\n");
+        assert_eq!(state(&quoted, &V1), State::Absent, "{open}");
+        assert_eq!(remove(&quoted).unwrap(), quoted, "{open}");
+        let both = written(&quoted, &V2);
+        assert!(both.starts_with(quoted.trim_end()), "{open}：範例不變");
+        assert_eq!(state(&both, &V2), State::Current, "{open}");
+        assert_eq!(remove(&both).unwrap(), quoted, "{open}");
+    }
+}
+
+/// 區塊裡包著別的區塊，或只包著單獨一行圍欄。
+const NESTED: [&str; 3] = ["````md\n```sh\nls\n```\n````\n", "````\n```\n````\n", "~~~\n```\n~~~\n"];
+
+/// 範例的前後還有別的程式碼區塊，或範例寫在清單項目、區塊裡的區塊。
+#[test]
+fn a_quoted_segment_is_recognized_next_to_other_code_blocks() {
+    let sample = written("", &V1);
+    let quoted = [
+        format!("```\n{sample}```\n"),
+        format!("```md\n# 整份檔案\n\n{sample}```\n"),
+        format!("- 範例：\n- ```\n  {}  ```\n", sample.replace('\n', "\n  ")),
+        format!("1. ```md\n   {}   ```\n", sample.replace('\n', "\n   ")),
+        format!("````md\n```md\n{sample}```\n````\n"),
+        format!("````md\n```sh\nls\n```\n{sample}````\n"),
+    ];
+    let around = ["", "```\nls\n```\n", "```sh\nls\n```\n", "- ```sh\n  ls\n  ```\n", "```sh\nls\n```\n~~~\nls\n~~~\n"];
+    let around = || around.into_iter().chain(NESTED);
+    for quoted in &quoted {
+        assert_eq!(state(&format!("{quoted}````sh\n少了收尾\n"), &V1), State::Absent, "{quoted}");
+        for before in around() {
+            for after in around() {
+                let file = [before, quoted, after].concat();
+                assert_eq!(state(&file, &V1), State::Absent, "{file}");
+                assert_eq!(state(&written(&file, &V1), &V1), State::Current, "{file}");
+            }
+        }
+    }
+}
+
+/// 用比較長的圍欄收尾也可以：這樣的區塊再多，都不像一個沒收尾的那麼奇怪。
+#[test]
+fn a_quoted_segment_is_recognized_next_to_blocks_closed_by_a_longer_fence() {
+    let sample = written("", &V1);
+    let longer = "~~~\nls\n~~~~\n";
+    for quoted in [
+        format!("```\n{sample}````\n{longer}"),
+        format!("```\n{sample}```\n{longer}{longer}{longer}"),
+        format!("```\n{sample}````\n````\nls\n`````\n"),
+    ] {
+        assert_eq!(state(&quoted, &V1), State::Absent, "{quoted}");
+        let both = written(&quoted, &V1);
+        assert_eq!(remove(&both).unwrap(), quoted);
+    }
+}
+
+/// 忘了收尾的程式碼區塊在 Markdown 裡一直到下一個圍欄或檔案結尾，但不能因此認不出自己寫的段落。
+#[test]
+fn a_code_block_that_never_ends_does_not_hide_the_segment() {
+    let before = [
+        "```\n少了收尾\n",
+        "```sh\n少了收尾\n",
+        "```\n~~~\n",
+        "````\n```\n",
+        "~~~\nls\n",
+        "- ```sh\n  少了收尾\n",
+        "```md\n```sh\nls\n```\n```\n",
+    ];
+    let after = [
+        "",
+        "```\nls\n```\n",
+        "```sh\nls\n```\n",
+        "```\na\n```\n```sh\nb\n```\n",
+        "- ```sh\n  ls\n  ```\n",
+        "~~~\nls\n~~~\n",
+        "```sh\n也少了收尾\n",
+        "- ```\n  也少了收尾\n",
+    ];
+    for before in before {
+        for after in after.into_iter().chain(NESTED) {
+            let file = format!("{}\n{after}", written(before, &V1));
+            assert_eq!(state(&file, &V1), State::Current, "{file}");
+            assert_eq!(remove(&file).unwrap(), format!("{before}\n{after}"));
+        }
+    }
+}
+
+/// 前後的程式碼區塊都好好收尾了，不論寫在清單裡，或檔案開頭有 BOM。
+#[test]
+fn code_blocks_around_the_segment_do_not_hide_it() {
+    let blocks = ["```\nls\n```\n", "```sh\nls\n```\n", "- ```sh\n  ls\n  ```\n", "12) ```sh\n    ls\n    ```\n", "\u{feff}```\nls\n```\n"];
+    for before in blocks {
+        for after in blocks {
+            let file = format!("{}\n{after}", written(before, &V1));
+            assert_eq!(state(&file, &V1), State::Current, "{file}");
+        }
+    }
+    // 三個反引號寫在同一行裡的不是程式碼區塊。
+    let inline = "```ls``` 是一個指令\n";
+    assert_eq!(state(&format!("{}```\n", written(inline, &V1)), &V1), State::Current);
 }
 
 #[test]
@@ -77,7 +200,7 @@ fn line_endings_and_blank_lines_around_the_text_are_not_an_edit() {
 #[test]
 fn a_newer_marker_with_more_fields_is_still_read_as_newer() {
     let file = format!("{START} v9 abcdef01 en -->\ntext\n{END}\n");
-    assert_eq!(read(&file, &V2), Reading { state: State::Newer, version: Some(9), reason: None });
+    assert_eq!(read(&file, &V2), Reading { state: State::Newer, version: Some(9), edited: true, reason: None });
 }
 
 #[test]
@@ -96,7 +219,7 @@ fn broken_markers_say_which_problem_it_is_and_are_never_rewritten() {
         (format!("{START} v1 3f9a1c07\ntext\n{END}\n"), "guide.noVersion"),
         (format!("{START} v99999999999 3f9a1c07 -->\ntext\n{END}\n"), "guide.noVersion"),
     ] {
-        assert_eq!(read(&file, &V1), Reading { state: State::Broken, version: None, reason: Some(reason) }, "{file}");
+        assert_eq!(read(&file, &V1), Reading { state: State::Broken, version: None, edited: false, reason: Some(reason) }, "{file}");
         assert_eq!(put(&file, &V1), Err(reason), "{file}");
         assert_eq!(remove(&file), Err(reason), "{file}");
         assert_eq!(put_back(&file, "x"), Err(reason), "{file}");

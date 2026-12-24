@@ -1,13 +1,28 @@
-import { SettingsCard, SettingsChoice, SettingsPageHeader, SettingsRow, useI18n } from "@speclink/ui";
+import { useState } from "react";
+import {
+  applyThemePreference,
+  readThemePreference,
+  SettingsCard,
+  SettingsChoice,
+  SettingsPageHeader,
+  SettingsRow,
+  type ThemePreference,
+  useI18n,
+  writeThemePreference,
+} from "@speclink/ui";
 
-import type { Appearance } from "../../appSettings";
-import type { SettingsPageProps } from "../../settingsCatalog";
+const APPEARANCES = ["system", "light", "dark"];
 
-const APPEARANCES: Appearance[] = ["system", "light", "dark"];
-
-export function GeneralPage({ appearance, onAppearance }: SettingsPageProps) {
+export function GeneralPage() {
   const { t } = useI18n();
+  const [theme, setTheme] = useState(() => readThemePreference());
   const label = t("general.appearance");
+  const choose = (value: string) => {
+    const next = value === "system" ? null : (value as ThemePreference);
+    setTheme(next);
+    applyThemePreference(next);
+    writeThemePreference(next);
+  };
   return (
     <>
       <SettingsPageHeader title={t("settings.general")} />
@@ -18,9 +33,9 @@ export function GeneralPage({ appearance, onAppearance }: SettingsPageProps) {
           control={
             <SettingsChoice
               ariaLabel={label}
-              value={appearance}
+              value={theme ?? "system"}
               options={APPEARANCES.map((value) => ({ value, label: t(`general.appearance.${value}`) }))}
-              onChange={(value) => onAppearance(value as Appearance)}
+              onChange={choose}
             />
           }
         />

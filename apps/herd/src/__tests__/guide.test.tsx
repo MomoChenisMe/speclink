@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { emit } from "@tauri-apps/api/event";
+import { describe, expect, it, vi } from "vitest";
 
 import type { AgentStatus } from "../guide";
 import { agent, GUIDE_TEXT, guideStatus, herdState, openApp } from "./openApp";
@@ -41,6 +42,14 @@ function backend(agents: AgentStatus[], failing: Record<string, string> = {}) {
   };
 }
 
+/** 還沒有結果的動作：測試決定它什麼時候完成。 */
+function pending<T>() {
+  let done!: (value: T) => void;
+  const promise = new Promise<T>((resolve) => (done = resolve));
+  return { promise, done };
+}
+
+const disabled = (element: HTMLElement) => (element as HTMLButtonElement).disabled;
 const askDialog = () => screen.findByRole("alertdialog", { name: "把 Herdr 的用法教給 agent？" });
 const noDialog = () => waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 const button = (name: string, within_: HTMLElement) => within(within_).getByRole("button", { name });
@@ -84,7 +93,7 @@ describe("第一次寫入前先取得同意", () => {
     openApp(herdState(), backend([unasked("claude")]).commands);
     const dialog = await askDialog();
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "Claude Code" }));
-    expect((button("寫入", dialog) as HTMLButtonElement).disabled).toBe(true);
+    expect(disabled(button("寫入", dialog))).toBe(true);
   });
 
   it("先不要：什麼都不寫，記下來，設定頁仍可以打開", async () => {
@@ -102,6 +111,60 @@ describe("第一次寫入前先取得同意", () => {
     openApp(herdState(), backend([agent("claude"), unasked("pi")]).commands);
     const names = within(await askDialog()).getAllByRole("checkbox").map((box) => box.getAttribute("aria-label"));
     expect(names).toEqual(["Pi"]);
+  });
+
+  it("不確定規則檔在哪裡：不詢問，設定頁仍可以打開", async () => {
+    const app = openApp(herdState(), { guide_status: () => guideStatus([unasked("claude")], { certain: false }) });
+    await waitFor(() => expect(app.calls("guide_status")).toHaveLength(1));
+    await openGuidePage();
+    expect(disabled(within(await agentRow("Claude Code")).getByRole("switch"))).toBe(false);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("正在寫入時不能取消，也不能再按一次", async () => {
+    const writing = pending<unknown>();
+    const app = openApp(herdState(), { ...backend([unasked("claude")]).commands, guide_apply: () => writing.promise });
+    const dialog = await askDialog();
+    await userEvent.click(button("寫入", dialog));
+    expect([disabled(button("寫入", dialog)), disabled(button("先不要", dialog))]).toEqual([true, true]);
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).toBe(dialog);
+    writing.done({ written: [{ id: "claude", path: "/home/me/.claude/CLAUDE.md", canRestore: false }], failed: [] });
+    await noDialog();
+    await screen.findByText("已寫入 Herdr 用法");
+    expect(app.calls("guide_disable")).toEqual([]);
+  });
+
+  it("選了先不要，還沒記好之前不能寫入", async () => {
+    const saving = pending<void>();
+    const fake = backend([unasked("claude")]);
+    openApp(herdState(), { ...fake.commands, guide_disable: () => saving.promise });
+    const dialog = await askDialog();
+    await userEvent.click(button("先不要", dialog));
+    expect(disabled(button("寫入", dialog))).toBe(true);
+    saving.done();
+    await noDialog();
+  });
+
+  it("寫入的動作本身失敗：說明原因，可以再按一次", async () => {
+    openApp(herdState(), { ...backend([unasked("claude")]).commands, guide_apply: () => Promise.reject("後端停了") });
+    const dialog = await askDialog();
+    await userEvent.click(button("寫入", dialog));
+    await screen.findByText("後端停了");
+    expect(disabled(button("寫入", dialog))).toBe(false);
+  });
+
+  it("關掉對話框後重讀狀態，設定頁看得到剛才的選擇", async () => {
+    const { commands } = backend([unasked("claude"), unasked("codex")]);
+    // 打開設定頁時的重新尋找一直沒有結果，看到的就是關掉對話框之後的那一份。
+    const never = new Promise(() => {});
+    openApp(herdState(), { ...commands, guide_status: ({ recheck }) => (recheck ? never : commands.guide_status()) });
+    const dialog = await askDialog();
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "Codex" }));
+    await userEvent.click(button("寫入", dialog));
+    await noDialog();
+    await openGuidePage();
+    expect(within(await agentRow("Claude Code")).getByRole("switch").getAttribute("aria-checked")).toBe("true");
   });
 
   it("還沒連上 herdr-core：不檢查也不詢問，連上之後才問", async () => {
@@ -128,7 +191,7 @@ describe("第一次寫入前先取得同意", () => {
     const app = openApp(herdState(), fake.commands);
     const dialog = await askDialog();
     await userEvent.click(button("寫入", dialog));
-    expect((await within(dialog).findByRole("alert")).textContent).toContain("檔案不是 UTF-8 文字");
+    expect((await within(dialog).findByRole("alert")).textContent).toContain("另存成 UTF-8");
     expect(within(dialog).getAllByRole("checkbox")).toHaveLength(1);
     // 通知會蓋住對話框的按鈕，關掉對話框之後才出現。
     expect(screen.queryByText("已寫入 Herdr 用法")).toBeNull();
@@ -155,6 +218,7 @@ describe("自動更新的通知", () => {
     expect(screen.getByText("/home/me/.claude/CLAUDE.md")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "看差異" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Claude Code 的差異" });
+    expect(document.activeElement).toBe(button("關閉", dialog));
     expect((await within(dialog).findByText("- 舊的一行")).closest("li")?.textContent).toBe("移除：- 舊的一行");
     expect(within(dialog).getByText("- 新的一行").closest("li")?.textContent).toBe("新增：- 新的一行");
     expect(app.calls("guide_diff")).toEqual([{ agent: "claude" }]);
@@ -172,6 +236,58 @@ describe("自動更新的通知", () => {
     expect(app.calls("guide_restore")).toEqual([{ agent: "claude" }]);
     expect(screen.queryByRole("button", { name: "還原" })).toBeNull();
   });
+
+  it("還原的時候不能再按一次；完成後開著的設定頁跟著變", async () => {
+    const restoring = pending<void>();
+    const fake = outdated();
+    const app = openApp(herdState(), { ...fake.commands, guide_restore: () => restoring.promise });
+    await openGuidePage();
+    const row = await agentRow("Claude Code");
+    await app.sendUpdated(updated);
+    const file = (await screen.findByText("已更新 Herdr 用法")).closest("li")!;
+    await userEvent.click(button("還原", file));
+    expect(disabled(button("還原", file))).toBe(true);
+    fake.change("claude", { state: "outdated", kept: true, canRestore: false });
+    restoring.done();
+    await screen.findByText("已還原");
+    expect(await within(row).findByText(/你選了不換成新的/)).toBeTruthy();
+  });
+
+  it("第一次讀取狀態時就送出的通知也看得到", async () => {
+    const { commands } = outdated();
+    let checked = false;
+    openApp(herdState(), {
+      ...commands,
+      guide_status: () => {
+        // 後端的檢查只做一次，漏掉就沒有了。
+        if (!checked) void emit("guide-updated", updated);
+        checked = true;
+        return commands.guide_status();
+      },
+    });
+    expect(await screen.findByText("已更新 Herdr 用法")).toBeTruthy();
+  });
+
+  it("檢查到一半斷線：通知仍看得到", async () => {
+    const checking = pending<unknown>();
+    const app = openApp(herdState(), { guide_status: () => checking.promise });
+    await waitFor(() => expect(app.calls("guide_status")).toHaveLength(1));
+    await app.send(herdState({ connection: { state: "notRunning", version: null } }));
+    await app.sendUpdated(updated);
+    expect(await screen.findByText("已更新 Herdr 用法")).toBeTruthy();
+    checking.done(guideStatus());
+  });
+
+  it("畫面關掉後不再聽通知", async () => {
+    const app = openApp(herdState());
+    await waitFor(() => expect(app.calls("guide_status")).toHaveLength(1));
+    const { __TAURI_EVENT_PLUGIN_INTERNALS__: events } = window as unknown as {
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: (event: string, id: number) => void };
+    };
+    const stopped = vi.spyOn(events, "unregisterListener");
+    cleanup();
+    await waitFor(() => expect(stopped).toHaveBeenCalledWith("guide-updated", expect.anything()));
+  });
 });
 
 describe("Herdr 用法頁", () => {
@@ -185,7 +301,7 @@ describe("Herdr 用法頁", () => {
     const content = screen.getByRole("region", { name: "寫入的內容" });
     expect(content.textContent).toContain("用 hc label 標記變更");
     expect(content.textContent).toContain("第 2 版");
-    await waitFor(() => expect(app.calls("guide_status").slice(-1)).toEqual([{ recheck: true }]));
+    await waitFor(() => expect(app.calls("guide_status")).toContainEqual({ recheck: true }));
     await app.expectAccessible();
   });
 
@@ -203,7 +319,7 @@ describe("Herdr 用法頁", () => {
   });
 
   it("使用者改過：可以保留我的，同一版不再詢問", async () => {
-    const app = openApp(herdState(), backend([agent("claude", { state: "edited" })]).commands);
+    const app = openApp(herdState(), backend([agent("claude", { state: "edited", edited: true })]).commands);
     await openGuidePage();
     const row = await agentRow("Claude Code");
     expect(within(row).getByText(/你改過這一段/)).toBeTruthy();
@@ -215,7 +331,7 @@ describe("Herdr 用法頁", () => {
   });
 
   it("使用者改過：可以換成新的，也可以先看差異", async () => {
-    const app = openApp(herdState(), backend([agent("claude", { state: "edited" })]).commands);
+    const app = openApp(herdState(), backend([agent("claude", { state: "edited", edited: true })]).commands);
     await openGuidePage();
     const row = await agentRow("Claude Code");
     await userEvent.click(button("看差異", row));
@@ -232,7 +348,7 @@ describe("Herdr 用法頁", () => {
     await openGuidePage();
     const row = await agentRow("Claude Code");
     // 打開這一頁之後才改的，也要問。
-    fake.change("claude", { state: "edited" });
+    fake.change("claude", { state: "edited", edited: true });
     await userEvent.click(within(row).getByRole("switch"));
     let dialog = await screen.findByRole("alertdialog", { name: "要移除你改過的內容嗎？" });
     await userEvent.click(button("取消", dialog));
@@ -243,6 +359,32 @@ describe("Herdr 用法頁", () => {
     await app.expectAccessible();
     await userEvent.click(button("移除", dialog));
     await waitFor(() => expect(app.calls("guide_disable")).toEqual([{ agent: "claude" }]));
+  });
+
+  it("關掉比 app 新、又改過的段落：一樣先說明", async () => {
+    const app = openApp(herdState(), backend([agent("claude", { state: "newer", edited: true })]).commands);
+    await openGuidePage();
+    await userEvent.click(within(await agentRow("Claude Code")).getByRole("switch"));
+    await screen.findByRole("alertdialog", { name: "要移除你改過的內容嗎？" });
+    expect(app.calls("guide_disable")).toEqual([]);
+  });
+
+  it("重讀狀態失敗：說明原因，按鈕仍可以按", async () => {
+    const fake = backend([agent("claude")]);
+    let broken = false;
+    const app = openApp(herdState(), {
+      ...fake.commands,
+      guide_status: () => (broken ? Promise.reject("後端停了") : fake.commands.guide_status()),
+    });
+    await openGuidePage();
+    const toggle = within(await agentRow("Claude Code")).getByRole("switch");
+    // 連上時與打開這一頁各讀一次。
+    await waitFor(() => expect(app.calls("guide_status")).toHaveLength(2));
+    broken = true;
+    await userEvent.click(toggle);
+    await screen.findByText("後端停了");
+    expect(app.calls("guide_disable")).toEqual([]);
+    expect(disabled(toggle)).toBe(false);
   });
 
   it("更新之後可以還原", async () => {
@@ -264,7 +406,9 @@ describe("Herdr 用法頁", () => {
     ["少了開頭的標記", { state: "broken", reason: "guide.noStart" }, "少了開頭的標記"],
     ["標記重複", { state: "broken", reason: "guide.repeated" }, "標記重複了"],
     ["讀不出版本", { state: "broken", reason: "guide.noVersion" }, "讀不出版本"],
+    ["不是 UTF-8", { state: "broken", reason: "guide.notText" }, "另存成 UTF-8 後再試"],
     ["系統回報的原因", { state: "absent", reason: "Permission denied (os error 13)" }, "Permission denied (os error 13)"],
+    ["系統回報的原因可以怎麼做", { state: "absent", reason: "Permission denied (os error 13)" }, "權限"],
     ["Codex 另有優先的規則檔", { shadowedBy: "/home/me/.codex/AGENTS.override.md" }, "/home/me/.codex/AGENTS.override.md"],
   ] as [string, Partial<AgentStatus>, string][])("說明狀態：%s", async (_, extra, text) => {
     openApp(herdState(), backend([agent("codex", extra)]).commands);
@@ -282,6 +426,16 @@ describe("Herdr 用法頁", () => {
     await userEvent.click(button("再試一次", row));
     expect(app.calls("guide_apply")).toEqual([{ agents: ["codex"], replaceEdited: false }]);
     await waitFor(() => expect(row.textContent).not.toContain("檔案正在被別的程式修改"));
+  });
+
+  it("標記壞掉：修好檔案之後可以在這一頁再試", async () => {
+    const fake = backend([agent("codex", { state: "broken", reason: "guide.noEnd" })]);
+    const app = openApp(herdState(), fake.commands);
+    await openGuidePage();
+    const row = await agentRow("Codex");
+    await userEvent.click(button("再試一次", row));
+    expect(app.calls("guide_apply")).toEqual([{ agents: ["codex"], replaceEdited: false }]);
+    await waitFor(() => expect(row.textContent).toContain("已寫入第 2 版"));
   });
 
   it("沒有安裝任何 agent", async () => {

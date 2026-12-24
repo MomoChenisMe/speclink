@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
+use crate::agents::AgentKind;
 use crate::hc::Terminal;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -26,14 +27,12 @@ pub struct Row {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Agent {
-    Claude,
-    Codex,
-    Pi,
-    Antigravity,
     /// 回報過狀態，但不是認得的 agent。
     Other,
     /// 沒有回報過狀態的一般終端機。
     Terminal,
+    #[serde(untagged)]
+    Known(AgentKind),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -80,11 +79,11 @@ pub fn row(terminal: &Terminal) -> Row {
     });
     let turn = terminal.turn.to_string();
     let program = program(terminal);
-    let reported = status.and_then(|status| agent_named(status.app.as_deref()?));
+    let reported = status.and_then(|status| AgentKind::named(status.app.as_deref()?));
     let unknown = if status.is_some() { Agent::Other } else { Agent::Terminal };
     Row {
         address: terminal.address.clone(),
-        agent: reported.or_else(|| agent_named(&program)).unwrap_or(unknown),
+        agent: reported.or_else(|| AgentKind::named(&program)).map_or(unknown, Agent::Known),
         state,
         waiting,
         seen: ["herdr.seen", "flockbell.seen"].iter().any(|label| terminal.labels.get(*label) == Some(&turn)),
@@ -102,17 +101,6 @@ pub fn sort(rows: &mut [Row]) {
     });
 }
 
-/// 認得的 agent：它自己回報的名稱，或執行檔的名稱。
-fn agent_named(name: &str) -> Option<Agent> {
-    match name {
-        "claude" | "claude-code" => Some(Agent::Claude),
-        "codex" => Some(Agent::Codex),
-        "pi" => Some(Agent::Pi),
-        "antigravity" | "agy" => Some(Agent::Antigravity),
-        _ => None,
-    }
-}
-
 /// 目前執行的程式名稱。系統給的名稱不一定認得出 agent：Claude Code 的是版本號，
 /// 以 node 執行的 agent 是 `node`，這兩種改看 argv。
 fn program(terminal: &Terminal) -> String {
@@ -125,7 +113,7 @@ fn program(terminal: &Terminal) -> String {
     [file_name(0), script]
         .into_iter()
         .flatten()
-        .find(|name| agent_named(name).is_some())
+        .find(|name| AgentKind::named(name).is_some())
         .unwrap_or_else(|| foreground.name.clone())
 }
 

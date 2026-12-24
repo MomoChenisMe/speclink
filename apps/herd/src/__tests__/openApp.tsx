@@ -1,5 +1,6 @@
 // 以假的 Tauri 後端打開整個 app：command 的回應由測試給，狀態用事件送進來。
 import { act, cleanup, render } from "@testing-library/react";
+import type { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { I18nProvider } from "@speclink/ui";
@@ -8,8 +9,8 @@ import { afterEach, expect, vi } from "vitest";
 
 import { App } from "../App";
 import type { AppSettings } from "../appSettings";
-import type { AgentStatus, Written } from "../guide";
-import type { HerdState, Project, Row } from "../herdState";
+import type { AgentStatus, GuideStatus, Written } from "../guide";
+import type { AgentId, HerdState, Project, Row } from "../herdState";
 import { APP_MESSAGES } from "../i18n/messages";
 
 expect.extend(toHaveNoViolations);
@@ -42,20 +43,21 @@ export function herdState(extra: Partial<HerdState> = {}): HerdState {
   return { connection: { state: "connected", version: "0.1.23" }, projects: [], found: [], notice: null, reading: false, ...extra };
 }
 
-const AGENTS = {
-  claude: { name: "Claude Code", path: "/home/me/.claude/CLAUDE.md" },
-  codex: { name: "Codex", path: "/home/me/.codex/AGENTS.md" },
-  pi: { name: "Pi", path: "/home/me/.pi/agent/AGENTS.md" },
-  antigravity: { name: "Antigravity", path: "/home/me/.gemini/config/AGENTS.md" },
+const RULES = {
+  claude: "/home/me/.claude/CLAUDE.md",
+  codex: "/home/me/.codex/AGENTS.md",
+  pi: "/home/me/.pi/agent/AGENTS.md",
+  antigravity: "/home/me/.gemini/config/AGENTS.md",
 };
 
 /** 已經寫好最新一版的 agent。 */
-export function agent(id: keyof typeof AGENTS, extra: Partial<AgentStatus> = {}): AgentStatus {
+export function agent(id: AgentId, extra: Partial<AgentStatus> = {}): AgentStatus {
   return {
     id,
-    ...AGENTS[id],
+    path: RULES[id],
     enabled: true,
     state: "current",
+    edited: false,
     reason: null,
     shadowedBy: null,
     canRestore: false,
@@ -66,7 +68,9 @@ export function agent(id: keyof typeof AGENTS, extra: Partial<AgentStatus> = {})
 
 export const GUIDE_TEXT = "## 在 Herdr 終端機裡工作\n\n- 用 hc label 標記變更";
 
-export const guideStatus = (agents: AgentStatus[] = []) => ({ version: 2, content: GUIDE_TEXT, agents });
+export function guideStatus(agents: AgentStatus[] = [], extra: Partial<GuideStatus> = {}): GuideStatus {
+  return { version: 2, content: GUIDE_TEXT, certain: true, agents, ...extra };
+}
 
 /** 測試沒有指定時，後端的回應。 */
 const DEFAULTS: Record<string, (args: Args) => unknown> = {
@@ -74,10 +78,13 @@ const DEFAULTS: Record<string, (args: Args) => unknown> = {
   "plugin:app|version": () => "0.24.0",
 };
 
+/** 登記監聽還要多久。 */
+let registering = Promise.resolve();
+
 export function openApp(
   initial: HerdState,
   commands: Record<string, (args: Args) => unknown> = {},
-  settings: AppSettings = { appearance: "system", backup: null },
+  settings: AppSettings = { backup: null },
 ) {
   const calls: { command: string; args: Args }[] = [];
   mockIPC(
@@ -88,6 +95,14 @@ export function openApp(
     },
     { shouldMockEvents: true },
   );
+  // 真正的後端登記監聽要一點時間。假的立刻完成，會看不出「還沒開始聽就去讀」的錯。
+  const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: typeof invoke } }).__TAURI_INTERNALS__;
+  const answer = internals.invoke;
+  internals.invoke = async (command, args, ...rest) => {
+    const slow = command === "plugin:event|listen" && (args as Args).event === "guide-updated";
+    if (slow) await (registering = new Promise((done) => setTimeout(done, 20)));
+    return answer(command, args, ...rest);
+  };
   render(
     <I18nProvider locale="zh-TW" messages={APP_MESSAGES}>
       <App settings={settings} />
@@ -110,8 +125,9 @@ export function onMac() {
 }
 
 afterEach(async () => {
-  // app 卸載後的下一拍才停止監聽事件，那時還會用到假的後端。
+  // app 卸載後，要等監聽登記好的下一拍才停止監聽，那時還會用到假的後端。
   cleanup();
+  await registering;
   await new Promise((done) => setTimeout(done));
   clearMocks();
   vi.restoreAllMocks();

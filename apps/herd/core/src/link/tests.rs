@@ -1,4 +1,9 @@
+#[cfg(unix)]
+use std::path::Path;
+
 use super::*;
+#[cfg(unix)]
+use crate::programs::search_dirs;
 
 #[cfg(unix)]
 #[test]
@@ -7,7 +12,7 @@ fn hc_is_looked_up_on_path_then_in_the_places_a_finder_launch_cannot_see() {
     let path = std::env::join_paths(["/usr/bin", "bin", "/bin"]).unwrap();
     let expected: Vec<PathBuf> =
         ["/usr/bin", "/bin", "/home/dev/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from).into();
-    assert_eq!(hc_dirs(Some(&path), Some(Path::new("/home/dev"))), expected);
+    assert_eq!(search_dirs(Some(&path), Some(Path::new("/home/dev"))), expected);
 }
 
 /// 規格寫明的時限靠這幾個值；其他測試都用縮短的。
@@ -27,6 +32,7 @@ fn windows_reports_an_unsupported_platform() {
 
 #[cfg(unix)]
 mod with_a_core {
+    use std::ffi::OsStr;
     use std::os::unix::fs::PermissionsExt;
     use std::sync::mpsc::{channel, Receiver};
     use std::sync::{Mutex, MutexGuard};
@@ -37,6 +43,7 @@ mod with_a_core {
     use super::super::fake_core::FakeCore;
     use super::super::*;
     use crate::hc::Terminal;
+    use crate::programs::search_dirs;
 
     /// 重試與合併縮短，定時重讀拉長到不會發生，讓每條測試只看到自己觸發的重讀。
     const FAST: Timing = Timing {
@@ -201,7 +208,7 @@ mod with_a_core {
         let home = core.dir().join("home");
         std::fs::create_dir_all(home.join(".local")).unwrap();
         std::fs::rename(core.dir().join("bin"), home.join(".local/bin")).unwrap();
-        let hc_dirs = hc_dirs(Some(OsStr::new("/nonexistent")), Some(&home));
+        let hc_dirs = search_dirs(Some(OsStr::new("/nonexistent")), Some(&home));
         let rx = follow(Target { hc_dirs, ..target(&core) });
         let (connection, _) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(connection.state, ConnectionState::NotRunning);

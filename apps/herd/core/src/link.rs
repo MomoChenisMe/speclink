@@ -1,7 +1,6 @@
 //! 和 herdr-core 保持連線：訂閱事件、重讀清單、斷線後接回，以及連不上時分辨原因。
 
-use std::ffi::OsStr;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -56,19 +55,6 @@ pub struct Target {
     pub timing: Timing,
 }
 
-/// 找 `hc` 的資料夾：`PATH` 的各項，再來是從 Finder 打開的 app 看不到的三個常見位置。
-pub fn hc_dirs(path: Option<&OsStr>, home: Option<&Path>) -> Vec<PathBuf> {
-    let on_path = path.map(|path| std::env::split_paths(path).collect::<Vec<_>>()).unwrap_or_default();
-    let in_home = home.map(|home| home.join(".local/bin"));
-    // 相對的項目會變成「app 目前的資料夾裡的 hc」，不採用。
-    on_path
-        .into_iter()
-        .filter(|dir| dir.is_absolute())
-        .chain(in_home)
-        .chain(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from))
-        .collect()
-}
-
 #[cfg(unix)]
 pub use unix::{last_lines, start, start_core};
 
@@ -85,8 +71,8 @@ mod unix {
     use serde_json::{json, Value};
 
     use super::{Connection, ConnectionState, Target};
-    use crate::agents::find_program;
     use crate::hc::{CallError, Conn, HelloError, Terminal};
+    use crate::programs::find_program;
 
     /// 主區顯示的行數。
     const LAST_LINES: usize = 40;

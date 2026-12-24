@@ -1,0 +1,221 @@
+schema: spec-driven
+created: 2026-12-23T14:32:50+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: speclink-herd-app
+depends_on: add-herd-app-shell
+started_at: 2026-12-23T21:46:37+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/add-herd-agent-guide
+landed_commit: f9e03d196e184489910001d540afaac07e7b4543
+landed_at: 2026-12-23T22:48:57+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+ready_at: 2026-12-23T23:15:26+08:00
+reviewed_at: 2026-12-24T10:46:09+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_with: claude
+reviewed_tasks_total: 13
+reviewed_rounds: 8
+reviewed_outstanding: 0
+reviewed_scope:
+  - path: Cargo.lock
+    hash: b4f8a12deebcdb11b232f6fb9525ee41c20d185af2741b9103380d64b58c5874
+  - path: apps/herd/core/Cargo.toml
+    hash: e600438a48d7228f725727aa649115667f492cbf073b725f60c7db563848c4ee
+  - path: apps/herd/core/assets/herdr-guide.zh-TW.md
+    hash: d9bd882805e13c4ce235d1796bd280f79d368681638fe077c44a58cf3f8aca76
+  - path: apps/herd/core/src/agents.rs
+    hash: c1761c680247341ef56517c6421185c873972064090bfe059c19a9b52f2c2a0c
+  - path: apps/herd/core/src/agents/tests.rs
+    hash: 5dfd54ab01834deb43999584eb678f54a279d9d74f645135c99635d26865aa65
+  - path: apps/herd/core/src/guide.rs
+    hash: 01059111973b5c11adcf4a38704888dea3c8fecb9cc68161df22fd396ac99c60
+  - path: apps/herd/core/src/guide/files.rs
+    hash: 15193d29ab0f995c219903ad0ed72030ba0c23e740fa243588913ec588a76917
+  - path: apps/herd/core/src/guide/files/tests.rs
+    hash: fc1f7b64ea1de231559f09ac3769132daf40101932e9da4dabd5d8e8ffba1ba7
+  - path: apps/herd/core/src/guide/tests.rs
+    hash: 6196a198050069bcd8f2a47ddaf0bf59418fa23d919e3f0217d2d48f1f35306f
+  - path: apps/herd/core/src/lib.rs
+    hash: 0b97452d738e2318a6e7bf9ce5b184277160dd41b927e81bdb2a3cce59184a4c
+  - path: apps/herd/core/src/link.rs
+    hash: ea611366f125daae6ee35858adcdb3fc56f8089eba04ccbd618443f8c0601cae
+  - path: apps/herd/core/src/link/tests.rs
+    hash: 9d612c5e2165e63b17abbbe1c88ffea1e40344c524bac9fe7fee959a1f6fbfb0
+  - path: apps/herd/core/src/programs.rs
+    hash: 75c93ad91e957505d8d3f8dbd7e5847650d7cad5bd5f7e5b78f6098cf399978e
+  - path: apps/herd/core/src/projects.rs
+    hash: 913822b11f2a743ed12581eb3c92c12e870226e4a6ec8eaa71669d96d62eb0b4
+  - path: apps/herd/core/src/projects/tests.rs
+    hash: faa7e3548abe6b8a303c1ca47326ad8b2b2be8597fafc85a2dc687af37846f30
+  - path: apps/herd/core/src/rows.rs
+    hash: cbbc35518e4476991f78d37619054c9dada57a3dfe0effaedc1957b3820fa685
+  - path: apps/herd/core/src/rows/tests.rs
+    hash: 10007b5ceb30b410eb1252795b0f29e16b684cdeaa523147a0c7633e6a9fc20d
+  - path: apps/herd/core/src/saved.rs
+    hash: 568ae041b1caa6db6daceca56a37e1d41b4f540606727487b103008ffc75bb8a
+  - path: apps/herd/core/src/settings.rs
+    hash: dbfa748ec0a2142dfec2fb046ae61804d24980ebd2d8b964f429a217aaec788e
+  - path: apps/herd/core/src/settings/tests.rs
+    hash: 6cb769e079653a995360faed6802f5658523d3b1d29572e0537c57186cad0b83
+  - path: apps/herd/package.json
+    hash: cb3beb83bd868f2043e113802d80f254af9cf89ecf9c4b60f3308570abe3f779
+  - path: apps/herd/src-tauri/capabilities/default.json
+    hash: 4e381c7f2b9ffd2a45ca0acdf06dc197b5ea2a61faaba79de43c26165872b2ab
+  - path: apps/herd/src-tauri/src/lib.rs
+    hash: 8ecca5f1832b1ff7b0bebb1622b75bde1ca6efa05ff6c849b973b1b1fc50a996
+  - path: apps/herd/src/App.tsx
+    hash: 97732e5fcb640ea9f5e143c86445b721ae43335f7f68e5a03a39fb1f455ab4b5
+  - path: apps/herd/src/__tests__/guide.test.tsx
+    hash: f629270822e9b09d0ba663314fed8e1bdd8bf64d454b99693ff608eef74dde07
+  - path: apps/herd/src/__tests__/openApp.tsx
+    hash: f29e9f979ece0284b0a285c5ac560c33c249fa8e6d5bc6c8c94dfacd27278028
+  - path: apps/herd/src/__tests__/settings.test.tsx
+    hash: d5f22d138abc18e1a23367eb2ce0b898b42aab7df607990064e16fd20d934879
+  - path: apps/herd/src/appSettings.ts
+    hash: 31cb423179a1355b696ae14cbad23743f7af5bface19c6d65d6231ce67ccc1d8
+  - path: apps/herd/src/components/GuideConsentDialog.tsx
+    hash: 5fabdbd26ef055314965b962679546a09b76691a1544eded7f66c5f62450b71b
+  - path: apps/herd/src/components/GuideDiffDialog.tsx
+    hash: c29981ea444c0df6a31e3896912ee7a829790acb61ff156264a8a7bf1f433645
+  - path: apps/herd/src/components/GuideUpdated.tsx
+    hash: 27487ec90b91139b3bcbef4478939477d9bdcb977d6c3d64408370c6cf76ce29
+  - path: apps/herd/src/components/ProjectColumn.tsx
+    hash: 896ef68c309880349ac52fc6b56a87e62c1c7bb5be50e5892f2e60d4779b7367
+  - path: apps/herd/src/guide.ts
+    hash: b22f593af244c24db74f9dcba61880b2a7060613351f3ebd3b97c4d0664fe2fa
+  - path: apps/herd/src/herdState.ts
+    hash: 04c8ef8571461360030c784a0aad45cc70ad37afef5aa665a228a4088f3b2c39
+  - path: apps/herd/src/i18n/messages.ts
+    hash: 91c56131235e3811efc6d7ea1ab82fe88821ffd8e5fcd016244936c747de9faa
+  - path: apps/herd/src/main.tsx
+    hash: eced4251963d5fa8ca8a83088f8f7ad19beca29bc3ee1b6ba5c54da68d3c6515
+  - path: apps/herd/src/settingsCatalog.ts
+    hash: 28365a0bbf3dd1339854a0f361884901025f5b3fb947befe6aab8c4758d3cea4
+  - path: apps/herd/src/showError.ts
+    hash: 7d98caf3a0af59ab92499d9b55ebf7848d95e72e7d86a3b332f8974916f62611
+  - path: apps/herd/src/views/SettingsView.tsx
+    hash: 14fb0537b6326a16feee67237cae80a46d53db06cd2004f54dacb034756cabf1
+  - path: apps/herd/src/views/settings/AboutPage.tsx
+    hash: 7619de6e0fecce89981642207b1f0de4e8648c78bfe6075648460b3d6344f3ff
+  - path: apps/herd/src/views/settings/GeneralPage.tsx
+    hash: 06b3bd6a0c1388c843e6c56b5329cdef7b92d49c9be96ac68f318a7776ef56d5
+  - path: apps/herd/src/views/settings/GuidePage.tsx
+    hash: b9617be427b5d9c3debf024283b7adb50fc5f66378bb21c28ef15d98064f7479
+  - path: apps/herd/vitest.setup.ts
+    hash: 3d75a1c02bc5333037a9af076708df19183b7841ff8291c570df4fbcff78e207
+  - path: crates/adapters/speclink-verbs/src/render/workflow_config.rs
+    hash: 3031713aad973d6c20150c7f63b998be96529f525ed22c5de4719bff0d8b811e
+  - path: crates/engine/speclink-core/src/util.rs
+    hash: dbc9c762c940e54173e7b4df7d7f239eb3fb1f0f950ff298d7fda67ac7adc2b5
+  - path: docs/development.md
+    hash: 4032f157f8f423c525bb93fdb16030c8abc2f0e77301d13895fd88754150bf76
+  - path: docs/development.zh-TW.md
+    hash: 2ff94ca126e8330f699fd6aa08686157eea62926a998e0d533c3cd03818311bb
+  - path: package-lock.json
+    hash: 359988e01b1f135ac3ddb880d40fe2e0507844ce12c93cc7cedcedd9c52655a2
+verified_at: 2026-12-24T10:46:09+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_with: claude
+verified_tasks_total: 13
+verified_rounds: 8
+verified_outstanding: 0
+verified_scope:
+  - path: Cargo.lock
+    hash: b4f8a12deebcdb11b232f6fb9525ee41c20d185af2741b9103380d64b58c5874
+  - path: apps/herd/core/Cargo.toml
+    hash: e600438a48d7228f725727aa649115667f492cbf073b725f60c7db563848c4ee
+  - path: apps/herd/core/assets/herdr-guide.zh-TW.md
+    hash: d9bd882805e13c4ce235d1796bd280f79d368681638fe077c44a58cf3f8aca76
+  - path: apps/herd/core/src/agents.rs
+    hash: c1761c680247341ef56517c6421185c873972064090bfe059c19a9b52f2c2a0c
+  - path: apps/herd/core/src/agents/tests.rs
+    hash: 5dfd54ab01834deb43999584eb678f54a279d9d74f645135c99635d26865aa65
+  - path: apps/herd/core/src/guide.rs
+    hash: 01059111973b5c11adcf4a38704888dea3c8fecb9cc68161df22fd396ac99c60
+  - path: apps/herd/core/src/guide/files.rs
+    hash: 15193d29ab0f995c219903ad0ed72030ba0c23e740fa243588913ec588a76917
+  - path: apps/herd/core/src/guide/files/tests.rs
+    hash: fc1f7b64ea1de231559f09ac3769132daf40101932e9da4dabd5d8e8ffba1ba7
+  - path: apps/herd/core/src/guide/tests.rs
+    hash: 6196a198050069bcd8f2a47ddaf0bf59418fa23d919e3f0217d2d48f1f35306f
+  - path: apps/herd/core/src/lib.rs
+    hash: 0b97452d738e2318a6e7bf9ce5b184277160dd41b927e81bdb2a3cce59184a4c
+  - path: apps/herd/core/src/link.rs
+    hash: ea611366f125daae6ee35858adcdb3fc56f8089eba04ccbd618443f8c0601cae
+  - path: apps/herd/core/src/link/tests.rs
+    hash: 9d612c5e2165e63b17abbbe1c88ffea1e40344c524bac9fe7fee959a1f6fbfb0
+  - path: apps/herd/core/src/programs.rs
+    hash: 75c93ad91e957505d8d3f8dbd7e5847650d7cad5bd5f7e5b78f6098cf399978e
+  - path: apps/herd/core/src/projects.rs
+    hash: 913822b11f2a743ed12581eb3c92c12e870226e4a6ec8eaa71669d96d62eb0b4
+  - path: apps/herd/core/src/projects/tests.rs
+    hash: faa7e3548abe6b8a303c1ca47326ad8b2b2be8597fafc85a2dc687af37846f30
+  - path: apps/herd/core/src/rows.rs
+    hash: cbbc35518e4476991f78d37619054c9dada57a3dfe0effaedc1957b3820fa685
+  - path: apps/herd/core/src/rows/tests.rs
+    hash: 10007b5ceb30b410eb1252795b0f29e16b684cdeaa523147a0c7633e6a9fc20d
+  - path: apps/herd/core/src/saved.rs
+    hash: 568ae041b1caa6db6daceca56a37e1d41b4f540606727487b103008ffc75bb8a
+  - path: apps/herd/core/src/settings.rs
+    hash: dbfa748ec0a2142dfec2fb046ae61804d24980ebd2d8b964f429a217aaec788e
+  - path: apps/herd/core/src/settings/tests.rs
+    hash: 6cb769e079653a995360faed6802f5658523d3b1d29572e0537c57186cad0b83
+  - path: apps/herd/package.json
+    hash: cb3beb83bd868f2043e113802d80f254af9cf89ecf9c4b60f3308570abe3f779
+  - path: apps/herd/src-tauri/capabilities/default.json
+    hash: 4e381c7f2b9ffd2a45ca0acdf06dc197b5ea2a61faaba79de43c26165872b2ab
+  - path: apps/herd/src-tauri/src/lib.rs
+    hash: 8ecca5f1832b1ff7b0bebb1622b75bde1ca6efa05ff6c849b973b1b1fc50a996
+  - path: apps/herd/src/App.tsx
+    hash: 97732e5fcb640ea9f5e143c86445b721ae43335f7f68e5a03a39fb1f455ab4b5
+  - path: apps/herd/src/__tests__/guide.test.tsx
+    hash: f629270822e9b09d0ba663314fed8e1bdd8bf64d454b99693ff608eef74dde07
+  - path: apps/herd/src/__tests__/openApp.tsx
+    hash: f29e9f979ece0284b0a285c5ac560c33c249fa8e6d5bc6c8c94dfacd27278028
+  - path: apps/herd/src/__tests__/settings.test.tsx
+    hash: d5f22d138abc18e1a23367eb2ce0b898b42aab7df607990064e16fd20d934879
+  - path: apps/herd/src/appSettings.ts
+    hash: 31cb423179a1355b696ae14cbad23743f7af5bface19c6d65d6231ce67ccc1d8
+  - path: apps/herd/src/components/GuideConsentDialog.tsx
+    hash: 5fabdbd26ef055314965b962679546a09b76691a1544eded7f66c5f62450b71b
+  - path: apps/herd/src/components/GuideDiffDialog.tsx
+    hash: c29981ea444c0df6a31e3896912ee7a829790acb61ff156264a8a7bf1f433645
+  - path: apps/herd/src/components/GuideUpdated.tsx
+    hash: 27487ec90b91139b3bcbef4478939477d9bdcb977d6c3d64408370c6cf76ce29
+  - path: apps/herd/src/components/ProjectColumn.tsx
+    hash: 896ef68c309880349ac52fc6b56a87e62c1c7bb5be50e5892f2e60d4779b7367
+  - path: apps/herd/src/guide.ts
+    hash: b22f593af244c24db74f9dcba61880b2a7060613351f3ebd3b97c4d0664fe2fa
+  - path: apps/herd/src/herdState.ts
+    hash: 04c8ef8571461360030c784a0aad45cc70ad37afef5aa665a228a4088f3b2c39
+  - path: apps/herd/src/i18n/messages.ts
+    hash: 91c56131235e3811efc6d7ea1ab82fe88821ffd8e5fcd016244936c747de9faa
+  - path: apps/herd/src/main.tsx
+    hash: eced4251963d5fa8ca8a83088f8f7ad19beca29bc3ee1b6ba5c54da68d3c6515
+  - path: apps/herd/src/settingsCatalog.ts
+    hash: 28365a0bbf3dd1339854a0f361884901025f5b3fb947befe6aab8c4758d3cea4
+  - path: apps/herd/src/showError.ts
+    hash: 7d98caf3a0af59ab92499d9b55ebf7848d95e72e7d86a3b332f8974916f62611
+  - path: apps/herd/src/views/SettingsView.tsx
+    hash: 14fb0537b6326a16feee67237cae80a46d53db06cd2004f54dacb034756cabf1
+  - path: apps/herd/src/views/settings/AboutPage.tsx
+    hash: 7619de6e0fecce89981642207b1f0de4e8648c78bfe6075648460b3d6344f3ff
+  - path: apps/herd/src/views/settings/GeneralPage.tsx
+    hash: 06b3bd6a0c1388c843e6c56b5329cdef7b92d49c9be96ac68f318a7776ef56d5
+  - path: apps/herd/src/views/settings/GuidePage.tsx
+    hash: b9617be427b5d9c3debf024283b7adb50fc5f66378bb21c28ef15d98064f7479
+  - path: apps/herd/vitest.setup.ts
+    hash: 3d75a1c02bc5333037a9af076708df19183b7841ff8291c570df4fbcff78e207
+  - path: crates/adapters/speclink-verbs/src/render/workflow_config.rs
+    hash: 3031713aad973d6c20150c7f63b998be96529f525ed22c5de4719bff0d8b811e
+  - path: crates/engine/speclink-core/src/util.rs
+    hash: dbc9c762c940e54173e7b4df7d7f239eb3fb1f0f950ff298d7fda67ac7adc2b5
+  - path: docs/development.md
+    hash: 4032f157f8f423c525bb93fdb16030c8abc2f0e77301d13895fd88754150bf76
+  - path: docs/development.zh-TW.md
+    hash: 2ff94ca126e8330f699fd6aa08686157eea62926a998e0d533c3cd03818311bb
+  - path: package-lock.json
+    hash: 359988e01b1f135ac3ddb880d40fe2e0507844ce12c93cc7cedcedd9c52655a2
+archived_at: 2026-12-24T10:58:17+08:00
+archived_by: MomoChen <momochenisme@gmail.com>

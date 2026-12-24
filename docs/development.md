@@ -60,6 +60,7 @@ The CLI build comes first on purpose. When you then check things with [`npm run 
 - **Expected observable results**:
   1. The Vite dev server starts on port 1430, then the window opens. It can run at the same time as `npm run dev:desktop`.
   2. The window reads the terminal list and shows it. It does not change or stop any terminal, also when you close it.
+  3. When it connects to `hc`, a dialog asks if it can write the Herdr instructions to the personal rules file of each agent on this machine (for example, `~/.claude/CLAUDE.md`). **The development build writes to your real files too.** To leave them as they are, click 「先不要」 (not now). The development build and the installed app share this choice. After you agree, a build that carries a newer version of the text updates the files without asking again.
 - **Install it on your Mac**: releases do not include Speclink Herd yet. Build it from this checkout:
 
   ```bash
