@@ -194,8 +194,8 @@ pub fn registry() -> Vec<Skill> {
         // asks the user one role question interactively, so not a fork.
         Skill { name: "manual", description: "Use when a human-readable operating manual is needed, or when someone wants to be walked through how to operate the system — generates a wiki-style Markdown manual under {{SPEC_DIR}}manual/ from the canonical specs, or gives an in-conversation tour with every answer sourced.", fork: false, disallow_edit: false, claude_only: false, worktree_gated: false, body: B_MANUAL },
         Skill { name: "propose", description: "Use when a change needs planning, proposing or designing — creates the change with every required artifact; seed it from a concluded discussion with --from-discussion.", fork: false, disallow_edit: false, claude_only: false, worktree_gated: false, body: B_PROPOSE },
-        // Pure ordering over the two stations plus the per-round pause（design
-        // D1）：不是 fork——它要在主線依序呼叫兩站技能、停下問使用者，且步驟 4
+        // Ordering over the two stations, the per-round pause, and the closing options
+        // that go on with commit's archive and commit steps：不是 fork——它要在主線依序呼叫兩站技能、停下問使用者，且步驟 4
         // 的修正就在主線改檔，故 Edit 不禁。
         Skill { name: "quality", description: "Use when both quality stations should run over one change, pausing after every round for the user's call: both check without stamping, their findings are reported together and the skill stops — for only one station, call review or verify directly.", fork: false, disallow_edit: false, claude_only: false, worktree_gated: false, body: B_QUALITY },
         // Not a fork skill（design D7 替代案否決 fork）：主線 orchestrator 要

@@ -8,7 +8,8 @@
 - 詢問之前 SHALL 先以可見文字輸出檔案清單與提交訊息。清單只含這次寫完的變更文件與來源討論記錄；沒寫完的變更與其他未提交的檔案 SHALL NOT 列入提交。
 - 主旨 SHALL 照專案寫明的提交規範；沒有規範時，一個變更用 `speclink(<change-name>): <summary>`，多個變更用 `speclink(<討論的名稱>): <summary>`。
 - 使用者同意後 SHALL 逐檔加入暫存區並提交；SHALL NOT 推送，SHALL NOT 執行 `speclink change landed`。
-- 規格不在這個 checkout，或工作區沒有 git 時，SHALL NOT 詢問。
+- 規格不在這個 checkout、工作區沒有 git，或這次沒有寫完任何變更時，SHALL NOT 詢問。
+- 有變更沒寫完時，SHALL 說明它的文件只在這個 checkout，而討論記錄已經寫了它的名稱，要在這裡寫完並提交。
 - 提交失敗時 SHALL 原文回報，文件保留在工作區。
 - 技能 SHALL NOT 因此詢問是否開始實作。
 
@@ -31,3 +32,8 @@
 
 - **WHEN** 使用者選擇先不提交
 - **THEN** 文件留在工作區未提交，技能給出下一步建議後結束
+
+#### Scenario: 沒有寫完任何變更
+
+- **WHEN** 這次執行的每個變更都沒有寫完
+- **THEN** 技能不問要不要提交文件，只回報沒寫完的變更與原因

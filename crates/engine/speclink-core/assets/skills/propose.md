@@ -459,7 +459,7 @@ If no argument is provided, the workflow extracts requirements from conversation
 
 ## Pending-change landscape check
 
-Run this check after the summary, right before presenting the Next steps below.
+Run this check after the summary; the rest of step 12 and the Next steps come after it.
 
 1. Run `speclink list --json` for the active change names and their task counts (`totalTasks`). The change just created counts.
 2. **Only one active change** (the one just created) → skip the rest of this check; the Next steps edges below already cover it.
@@ -477,7 +477,7 @@ Run this check after the summary, right before presenting the Next steps below.
    - **Policy off** → one recommended order: the `changes` array in its given order, one at a time.
    - `next` is the first change that is ready to start; `skipped` lists changes whose metadata could not be parsed — name them so the user can repair them.
    - For each change whose `archiveAfter` is non-empty, add one line: 「封存時 <change> 要在 <archiveAfter 的名稱> 之後」 — an archive-order note only; it never delays a start.
-6. The check is suggestions only — report the waves or the order and stop; never invoke any skill automatically.
+6. The check is suggestions only — report the waves or the order, then go on with the rest of step 12; never invoke any skill automatically.
 
 ## Guardrails
 

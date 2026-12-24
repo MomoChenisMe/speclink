@@ -537,7 +537,7 @@ Leave a list out when it is empty.
 
     After the summary, run the **Pending-change landscape check** below before presenting Next steps.
 
-    **Then ask once whether to commit the documents**, after the landscape check and before the Next steps. One question covers every change of this run. The workspace has no git, or nothing of this run is uncommitted → skip it.
+    **Then ask once whether to commit the documents**, after the landscape check and before the Next steps. One question covers every change of this run. The workspace has no git, no change of this run is finished, or nothing of this run is uncommitted → skip it.
 
     1. Sort the uncommitted files (`git status --porcelain --untracked-files=all`). To commit: the documents of the changes this run finished, and the record of the source discussion. Not included, and shown as such: the documents of a change that is not finished, every other discussion record and every other file.
     2. Output both lists and the full commit message as visible text before you ask.
@@ -546,7 +546,7 @@ Leave a list out when it is empty.
     3. Ask with the **AskUserQuestion tool** (not available → as plain text, and wait): **Commit the documents**, or **Leave them uncommitted**.
     4. The user picks the commit → `git add` each listed file on its own, then commit those files alone with `git commit -m "<message>" -- <the listed files>`, and show the commit. Do not push, and do not run `speclink change landed`: no code landed. The commit fails → report git's message word for word; the documents stay in the workspace.
 
-    After either answer, present the Next steps. Do not ask whether to start the implementation.
+    After either answer, present the Next steps. Do not ask whether to start the implementation. A change of this run is not finished → say that its documents are only in this checkout, while the discussion record already names it: finish it and commit it here before anyone goes on with the discussion in another checkout.
 
 ---
 
@@ -563,7 +563,7 @@ Leave a list out when it is empty.
 
 ## Pending-change landscape check
 
-Run this check after the summary, right before presenting the Next steps below.
+Run this check after the summary; the rest of step 12 and the Next steps come after it.
 
 1. Run `speclink list --json` for the active change names and their task counts (`totalTasks`). The change just created counts.
 2. **Only one active change** (the one just created) → skip the rest of this check; the Next steps edges below already cover it.
@@ -581,7 +581,7 @@ Run this check after the summary, right before presenting the Next steps below.
    - **Policy off** → one recommended order: the `changes` array in its given order, one at a time.
    - `next` is the first change that is ready to start; `skipped` lists changes whose metadata could not be parsed — name them so the user can repair them.
    - For each change whose `archiveAfter` is non-empty, add one line: 「封存時 <change> 要在 <archiveAfter 的名稱> 之後」 — an archive-order note only; it never delays a start.
-6. The check is suggestions only — report the waves or the order and stop; never invoke any skill automatically.
+6. The check is suggestions only — report the waves or the order, then go on with the rest of step 12; never invoke any skill automatically.
 
 ## Guardrails
 

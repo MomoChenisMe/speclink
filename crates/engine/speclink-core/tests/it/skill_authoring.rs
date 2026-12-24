@@ -5,7 +5,7 @@
 //! go through the render markers so every tool gets its own spelling), and spec-folder
 //! paths only inside the block that is rendered when the spec folder is in the checkout.
 //!
-//! Five parts follow. The first pins the shared conversation paragraphs. The second checks
+//! Six parts follow. The first pins the shared conversation paragraphs. The second checks
 //! what four skills say to the user — the conversation examples of discuss, and the closing
 //! summaries and asks of propose, ingest and archive. The third checks that a skill's
 //! instructions agree with the engine and with the rest of the same skill. These two read
@@ -14,7 +14,9 @@
 //! conclusion are marked by discuss and improve and written by propose, on the files that
 //! `render_skill` gives for Claude and Codex on both sides of "the spec folder is in the
 //! checkout". The fifth checks, on the same files, how the gate shared by review and verify
-//! finishes a fix that changes the artifacts.
+//! finishes a fix that changes the artifacts. The sixth checks, on the same files, where one
+//! answer goes on: discuss opens the proposals, propose commits its documents, and no other
+//! flow skill but quality has such an option.
 
 use crate::{assert_has, assert_lacks, out_of_order, propose_reference, render_skill};
 use regex::Regex;
@@ -1810,8 +1812,9 @@ fn the_verification_gate_finishes_a_fix_that_changes_the_artifacts() {
 // --- one answer that goes on: discuss opens the proposals, propose commits its documents ---
 
 /// discuss-skill「結論後交棒單推 propose 入口」: with everything settled the hand-off is a
-/// question with two options, and the first runs propose in the same conversation; an open
-/// question takes the option away and is named. The other exits and the staged cuts stay.
+/// question with two options, and the first runs propose in the same conversation; a question
+/// that the conclusion neither decides nor defers takes the option away and is named. The
+/// other exits and the staged cuts stay.
 #[test]
 fn discuss_offers_to_open_the_proposals_when_everything_is_settled() {
     for (rel, content) in claude_and_codex_on_both_sides("discuss") {
@@ -1820,17 +1823,17 @@ fn discuss_offers_to_open_the_proposals_when_everything_is_settled() {
         let offer = [
             &command,
             "it is the single next step once the conclusion is written",
-            "Everything is settled when the conclusion is written and the last round's Open is `none` or has no line",
-            "A question that stands only under the conclusion's **Deferred** does not count as open",
-            "ask with the **AskUserQuestion tool**",
-            "as plain text and wait",
-            "- **Open the proposals** — run",
+            "A question is settled when the conclusion decides it or lists it under **Deferred**",
+            "A line that says there is none, in any language, and a missing line hold no question",
+            "The last round's Open line holds no unsettled question → ask with the **AskUserQuestion tool**",
+            // The two options stand right behind the question they belong to.
+            "as plain text and wait):\n  - **Open the proposals** — run",
             "now, in this conversation",
             "names the changes it writes in one run: every cut without a `**Waits for**` line",
             "with what it waits for",
             "- **Stop here** —",
             "no implementation starts after it",
-            "A question is still open → do not offer **Open the proposals**: list the open questions",
+            "The line still holds an unsettled question → do not offer **Open the proposals**: list the open questions",
         ];
         assert_eq!(out_of_order(exit, &offer), None, "{rel}: when it is offered, the two options, and when it is not\n{exit}");
         assert_lacks(&rel, exit, &["promote"]);
@@ -1859,8 +1862,9 @@ fn discuss_offers_to_open_the_proposals_when_everything_is_settled() {
 
 /// propose-skill「提案寫完後問一次要不要提交文件」: one question for every change of the run,
 /// after the landscape check; the lists and the message are on screen first; an unfinished
-/// change and any other file stay out; no push, no landing report, no question about
-/// starting. Specs that are not in the checkout leave nothing to commit and no question.
+/// change and any other file stay out, and the user hears what that leaves behind; no push,
+/// no landing report, no question about starting. Nothing finished, or specs that are not in
+/// the checkout, leave nothing to commit and no question.
 #[test]
 fn propose_asks_once_whether_to_commit_the_documents() {
     for tool in [Tool::Claude, Tool::Codex] {
@@ -1871,7 +1875,7 @@ fn propose_asks_once_whether_to_commit_the_documents() {
             "run the **Pending-change landscape check** below",
             "**Then ask once whether to commit the documents**, after the landscape check and before the Next steps",
             "One question covers every change of this run",
-            "The workspace has no git, or nothing of this run is uncommitted → skip it",
+            "The workspace has no git, no change of this run is finished, or nothing of this run is uncommitted → skip it",
             "To commit: the documents of the changes this run finished, and the record of the source discussion",
             "Not included, and shown as such: the documents of a change that is not finished, every other discussion record and every other file",
             "Output both lists and the full commit message as visible text before you ask",
@@ -1887,10 +1891,16 @@ fn propose_asks_once_whether_to_commit_the_documents() {
             "Do not push, and do not run `speclink change landed`",
             "The commit fails → report git's message word for word; the documents stay in the workspace",
             "After either answer, present the Next steps. Do not ask whether to start the implementation.",
+            "A change of this run is not finished → say that its documents are only in this checkout",
+            "the discussion record already names it",
         ];
         assert_eq!(out_of_order(end, &steps), None, "{rel}: sort, show, ask once, commit\n{end}");
         assert_eq!(content.matches("ask once whether to commit the documents").count(), 1, "{rel}: the question stands once");
         assert_has(&rel, cuts_step(&rel, &content), &["5. The question whether to commit the documents (step 12), once for all changes of this run."]);
+        // The landscape check hands on to the question instead of ending the run.
+        let check = section_between(&rel, &content, "## Pending-change landscape check", "## Guardrails");
+        assert_has(&rel, check, &["Run this check after the summary; the rest of step 12 and the Next steps come after it", "report the waves or the order, then go on with the rest of step 12"]);
+        assert_lacks(&rel, check, &["and stop; never invoke"]);
         // The rule that the workflow never starts the implementation stays.
         assert_has(&rel, end, &["do not call **AskUserQuestion** to ask whether to apply"]);
 

@@ -2798,7 +2798,7 @@ fn quality_skill_offers_fix_until_clean() {
                 "the user names one under **Fix a selection** to have it fixed after all",
             ],
         );
-        assert_has(&rel, pause, &["a round where both stations found nothing offers the last two"]);
+        assert_has(&rel, pause, &["a round where both stations found nothing offers **Fix nothing and stop** and the closing options"]);
         assert_has(
             &rel,
             option(1),
@@ -2899,7 +2899,7 @@ fn quality_skill_warns_before_stale_stamps() {
         // step-1 pause as the exception, so the rules do not contradict each other.
         for needle in [
             "and the main-branch comparison before the first round (step 1) — nothing else",
-            "apart from step 1's main-branch comparison, which runs before any station starts, this skill's only pause is step 4",
+            "apart from step 1's main-branch comparison, which runs before any station starts, this skill's only pause before the stamps is step 4",
         ] {
             assert!(content.contains(needle), "{rel}: missing {needle:?}");
         }

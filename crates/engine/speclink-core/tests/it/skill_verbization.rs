@@ -19,7 +19,10 @@
 //! is judged.
 //!
 //! This file also pins per-skill registry contracts (flags a generated skill
-//! must carry) when a spec requires them — see the quality case below.
+//! must carry) when a spec requires them — see the quality case below. The last group
+//! pins the closing options of quality and the confirmation commit takes over from it:
+//! quality names the steps of commit, commit names
+//! quality's options, and what they show depends on where the specs are.
 
 use crate::{assert_has, assert_lacks, out_of_order, render_skill, SPEC_DIR};
 use regex::Regex;
@@ -1244,10 +1247,11 @@ fn quality_pause(rendering: &Rendering) -> &str {
     section(rendering, "4. **Stop and ask", "5. **Fix exactly what was chosen**")
 }
 
-/// quality-skill「收尾一次做完蓋章、封存與提交」: the table decides which closing options a
-/// clean round offers; before the question the main checkout runs the three pre-archive
-/// checks without asking their questions, one sentence says why an option is missing, and
-/// the plan and the message are on screen as they will be after the closing.
+/// quality-skill「收尾一次做完蓋章、封存與提交」: three cases and then the table decide which
+/// closing options a clean round offers; before the question the main checkout runs the
+/// three pre-archive checks without asking their questions, one sentence says why an option
+/// is missing, and the plan and the message are on screen as they will be after the closing,
+/// file by file.
 #[test]
 fn quality_offers_one_answer_for_the_closing() {
     let rows = [
@@ -1262,6 +1266,13 @@ fn quality_offers_one_answer_for_the_closing() {
             let pause = quality_pause(&rendering);
             let closing = pause.find("**One answer for the whole closing.**").unwrap_or_else(|| panic!("{rendering}: the pause has no one-answer closing\n{pause}"));
             let closing = &pause[closing..];
+            let stamps_only = [
+                "Three cases leave **Go to the closing stamps** alone, whatever the table says",
+                "- There is no git checkout of the code.",
+                "- The closing would leave no file to commit",
+                "- The run is in a linked worktree on another branch than `speclink/<change-name>`",
+            ];
+            assert_eq!(out_of_order(closing, &stamps_only), None, "{rendering}: what comes before the table\n{closing}");
             assert_eq!(out_of_order(closing, &rows), None, "{rendering}: the five cases, in order\n{closing}");
             let before_the_question = [
                 "Do this before the question:",
@@ -1270,7 +1281,8 @@ fn quality_offers_one_answer_for_the_closing() {
                 "**7a-ii. Delta spec completeness check**",
                 "**7a-ii-b. Plan order hint**",
                 "put none of their questions to the user",
-                "say why in one sentence: name the open `[M]` tasks, or what a check found",
+                "say why in one sentence: name the open `[M]` tasks, what a check found",
+                "or which of the three cases applies",
                 "output both in full as visible text",
                 "as they will be after the closing",
             ];
@@ -1279,8 +1291,13 @@ fn quality_offers_one_answer_for_the_closing() {
                 &rendering,
                 closing,
                 &[
-                    "Files that the fixes of this run changed belong to the change",
-                    "nothing is asked in between unless the files or the subject come out different",
+                    // The list names each file, and holds every file a stamp covers.
+                    "`git -c core.quotepath=false status --porcelain --untracked-files=all`",
+                    "every file in the `scope` of any round of either ticket",
+                    "every file that the fixes of this run changed",
+                    "also when the evidence record does not hold them",
+                    "commits the files shown and no other file, not even one that is already staged",
+                    "nothing is asked in between unless the files come out different",
                     "nothing is pushed",
                     // What the stamps-only option says about reservations and CI goes for these too.
                     "the reservation note and the CI note of **Go to the closing stamps**",
@@ -1289,8 +1306,25 @@ fn quality_offers_one_answer_for_the_closing() {
             // The option keeps its meaning: only the stamps.
             assert_has(&rendering, pause, &["- **Go to the closing stamps** — offer this option ONLY when both stations' must-fix sets are empty"]);
             assert_has(&rendering, pause, &["**go to the closing stamps**, **stamp, archive and commit** and **stamp and commit** jump to step 7"]);
+            // A question tool with a limit on its options: which ones move into the text.
+            let too_many = [
+                "The question tool takes fewer options than the menu holds → name options in the question's text instead",
+                "**Fix a selection** (the user types which findings), then **Fix nothing and stop**",
+                "An option that commits and **Go to the closing stamps** always stay options",
+            ];
+            assert_eq!(out_of_order(pause, &too_many), None, "{rendering}: more options than the tool takes\n{pause}");
 
-            let folder = ["delete its two tickets", "the change folder moves into the archive", "each name in `deltaCapabilities`", "the record of the source discussion moves along"];
+            let folder = [
+                "delete its two tickets",
+                "a ticket that git never tracked leaves no line",
+                "The change folder moves into the archive",
+                "`<date>-<change-name>`",
+                "each name in `deltaCapabilities`",
+                "The record of each source discussion",
+                // Without `--detail` the list leaves the field out.
+                "`fromDiscussions` of the change's entry in `speclink list --json --detail`",
+                "no other active change names it in its `fromDiscussions`",
+            ];
             let server = ["The stamps and the archive happen on the Server", "the plan lists code files only and says so"];
             let (has, lacks): (&[&str], &[&str]) = match location {
                 SpecLocation::InCheckout => (&folder, &server),
@@ -1318,33 +1352,38 @@ fn quality_closes_with_the_steps_of_the_chosen_option() {
                 "hands that confirmation over",
                 "**Stamp, archive and commit** → archive the change by step 7a",
                 "**Stamp and commit** → skip this step",
-                "Compare every uncommitted file, and the subject of the message, with what step 4 showed",
-                "The same → stage and commit by steps 8 to 10",
-                "A file more, a file less or another subject → output the updated plan and message and ask again; commit only after the answer",
+                "Stage and commit by steps 8 to 10",
+                "Step 7 there compares the uncommitted files with what step 4 showed, once",
+                "commit only after the answer, and ask nothing more about that content",
                 "say that it is not pushed",
                 "report the message word for word, run none of the steps after it, and undo nothing that is done",
                 "- A stamp is refused → no archive and no commit",
                 "- The archive is refused → no commit; the stamps stay",
                 "the archive stays. List the files that are not committed yet",
+                "show the command of step 9 of",
             ];
             assert_eq!(out_of_order(step, &chain), None, "{rendering}: archive, compare, commit, and what a failure stops\n{step}");
 
             let guardrails = section(&rendering, "**Guardrails**", "## Next steps");
-            assert_has(&rendering, guardrails, &["only where step 4's table has it", "went back to the user (step 8)", "nothing was pushed"]);
+            assert_has(&rendering, guardrails, &["only where step 4 allows it", "went back to the user (step 8)", "nothing was pushed"]);
             let next = &rendering.content[rendering.content.find("## Next steps").unwrap()..];
             assert_has(
                 &rendering,
                 next,
                 &["The one exception is an option of step 4 that commits", "**Stamp, archive and commit** ran →", "not pushed", "**Stamp and commit** ran →"],
             );
+            // The archive is suggested only while it has not run.
+            assert_eq!(next.matches("- Only the stamps landed").count(), 2, "{rendering}: main checkout and worktree\n{next}");
+            assert_lacks(&rendering, next, &["- Both stamps landed"]);
         }
     }
 }
 
 /// commit-skill「commit 確認閘門所見即所簽」Scenario「品質關卡轉交的確認」「轉交後內容不同」:
-/// a confirmation handed over by quality is not asked for again; other files or another
-/// subject bring the question back. Run directly, the skill keeps its options and its
-/// second confirmation word for word.
+/// a confirmation handed over by quality is not asked for again, and its message is kept;
+/// other files bring the question back, once. Run directly, the skill
+/// keeps its options and its second confirmation word for word. Either way the commit holds
+/// the confirmed files alone (Scenario「先前已暫存的檔案不被帶進提交」).
 #[test]
 fn commit_takes_a_confirmation_handed_over_by_quality() {
     for location in SpecLocation::BOTH {
@@ -1359,7 +1398,12 @@ fn commit_takes_a_confirmation_handed_over_by_quality() {
                     "the user's choice of **Stamp, archive and commit** or **Stamp and commit** is the confirmation of this step. Do not ask again.",
                     "counts as \"Archive first, then commit together\": go to step 7a",
                     "**Stamp and commit** goes to step 8",
-                    "a file more, a file less or another subject → display the updated plan and message (step 6) and ask for confirmation",
+                    "Keep the message shown there word for word",
+                    "Compare once, before anything is staged: after the archive in step 7a-iii, else right here",
+                    "`git -c core.quotepath=false status --porcelain --untracked-files=all`",
+                    "A file more or a file less → display the updated plan and message (step 6) and ask for confirmation",
+                    "change the message only when the different files make it wrong",
+                    "do not ask about the same content again",
                     "The user started this skill directly → nothing was handed over, and the question above is asked",
                 ],
             );
@@ -1379,11 +1423,27 @@ fn commit_takes_a_confirmation_handed_over_by_quality() {
                 archive,
                 &[
                     "5. Use the **AskUserQuestion tool** again to confirm the updated plan and message (the archive option is no longer offered). Only continue to step 8 after this re-confirmation.",
-                    "stands in for this question when the files and the subject are the ones shown there; when they are not, ask.",
+                    "stands in for this question when the comparison of step 7 finds no difference; when it finds one, ask.",
+                    "and so does a message handed over by",
+                    "the latter unless the different files make it wrong (step 7)",
                 ],
             );
+            let commit = section(&rendering, "9. **Commit**", "9a. **Report the landing**");
+            // A path that git does not know makes `git commit -- <path>` fail, so the paths come
+            // from the index, and they are named only when the index holds another file.
+            let staged = [
+                "`git -c core.quotepath=false diff --cached --name-only --no-renames`",
+                "Every file on the list is confirmed → `git commit -m \"<message>\"`",
+                "The list also holds a file that is not confirmed → name the confirmed files of the list",
+                "`git commit -m \"<message>\" -- <file1> <file2> ...`",
+                "stays staged and out of the commit",
+                "git refuses this form → report its message and stop",
+            ];
+            assert_eq!(out_of_order(commit, &staged), None, "{rendering}: what the commit holds\n{commit}");
+            let staging = section(&rendering, "8. **Selective staging**", "9. **Commit**");
+            assert_has(&rendering, staging, &["its removal is already staged: go on with the next file"]);
             let guardrails = &rendering.content[rendering.content.rfind("**Guardrails**").unwrap()..];
-            assert_has(&rendering, guardrails, &["counted only for the files and the subject shown there"]);
+            assert_has(&rendering, guardrails, &["counted only for the files and the message shown there"]);
         }
     }
 }

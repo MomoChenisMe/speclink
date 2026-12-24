@@ -60,6 +60,13 @@
         "crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md",
         "crates/engine/speclink-core/tests/golden/pi.snapshot.md"
       ]
+    },
+    {
+      "task_id": "11",
+      "task_desc": "5.1 收尾選項的邊界：照 D1 收尾選項沿用提交技能的先封存子流程、D2 停頓前先算出封存後的清單、D3 封存前檢查有提示就不提供合併選項、D8 選項放不下時改寫在問題文字，先在 crates/engine/speclink-core/tests/it/skill_verbization.rs 補失敗測試，再修改 crates/engine/speclink-core/assets/skills/quality.md 與 crates/engine/speclink-core/assets/skills/commit.md，滿足「收尾一次做完蓋章、封存與提交」與「commit 確認閘門所見即所簽」：三種情況只提供「只蓋章」並說明原因；放不下的選項寫進問題文字；清單逐檔列出、含兩張工單各輪檢查範圍內的未提交檔案、來源討論隨行封存的條件與引擎一致；同一份內容不確認兩次；提交只含確認過的檔案。提交技能的步驟 9 在直接執行時也跟著改，這一處偏離任務 1.3 的「逐字不變」，由使用者決定。驗證：`cargo test -p speclink-core --test it skill_verbization` 與 `cargo test -p speclink-core --test it render_golden::quality` 通過",
+      "files": [
+        "crates/engine/speclink-core/tests/it/render_golden.rs"
+      ]
     }
   ],
   "entries": [
@@ -145,6 +152,17 @@
         "crates/engine/speclink-core/tests/golden/pi.snapshot.md"
       ],
       "recordedAt": "2026-12-24T05:28:36Z"
+    },
+    {
+      "taskId": "tsk_01MAKE03MXAQW2182W8HEGFA3Q",
+      "taskDesc": "5.1 收尾選項的邊界：照 D1 收尾選項沿用提交技能的先封存子流程、D2 停頓前先算出封存後的清單、D3 封存前檢查有提示就不提供合併選項、D8 選項放不下時改寫在問題文字，先在 crates/engine/speclink-core/tests/it/skill_verbization.rs 補失敗測試，再修改 crates/engine/speclink-core/assets/skills/quality.md 與 crates/engine/speclink-core/assets/skills/commit.md，滿足「收尾一次做完蓋章、封存與提交」與「commit 確認閘門所見即所簽」：三種情況只提供「只蓋章」並說明原因；放不下的選項寫進問題文字；清單逐檔列出、含兩張工單各輪檢查範圍內的未提交檔案、來源討論隨行封存的條件與引擎一致；同一份內容不確認兩次；提交只含確認過的檔案。提交技能的步驟 9 在直接執行時也跟著改，這一處偏離任務 1.3 的「逐字不變」，由使用者決定。驗證：`cargo test -p speclink-core --test it skill_verbization` 與 `cargo test -p speclink-core --test it render_golden::quality` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "fc876b77133d2169e13a492640f55e0214142f12",
+      "touchedFiles": [
+        "crates/engine/speclink-core/tests/it/render_golden.rs"
+      ],
+      "recordedAt": "2026-12-24T07:10:31Z"
     }
   ]
 }

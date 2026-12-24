@@ -34,7 +34,7 @@ updated: 2026-12-04T14:32:06+08:00
 ---
 ### Requirement: 出口交棒由技能結尾承載
 
-流程鏈技能（propose、apply、apply-with-worktree、worktree-merge、drift、ingest、review、verify、quality、baseline、discuss、improve）的資產 SHALL 以下一步建議段收尾：依該次執行的結束狀態列出建議的後續技能，且 SHALL 明文為僅建議——SHALL NOT 自動呼叫任何後續技能。archive 為流程終點，其資產 SHALL 於結尾帶一條收尾提交提醒（建議提交封存產生的異動，僅提醒、SHALL NOT 代跑），SHALL 於工作區存在 speclink/manual/ 時另帶一條手冊過期檢查提醒（建議跑 manual 技能檢查手冊是否過期，僅提醒、SHALL NOT 代跑），並 SHALL 帶一條「下一個可開工」提示（以 plan 的 next 建議 apply 哪個 change、worktree 政策開啟時列第 1 波可並行名單；next 為 null 或 plan 失敗時不提；僅提醒、SHALL NOT 代跑）；工具技能（commit、analyze、audit、config、trace、manual、lookup）隨叫隨用，SHALL NOT 被要求帶固定出邊——唯 commit 的「先封存再一起提交」子流程既是封存入口，SHALL 帶與 archive 同一組封存前順序提示與封存後提醒（見 commit-skill 能力）。
+流程鏈技能（propose、apply、apply-with-worktree、worktree-merge、drift、ingest、review、verify、quality、baseline、discuss、improve）的資產 SHALL 以下一步建議段收尾：依該次執行的結束狀態列出建議的後續技能，且 SHALL 明文為僅建議——SHALL NOT 自動呼叫任何後續技能。唯一的例外是使用者在同一次執行中，從技能列出的選項明確選了接續：技能 SHALL 只執行該選項寫明的後續步驟。這樣的選項只有兩處：quality 的含提交收尾選項、discuss 的「開提案」選項。archive 為流程終點，其資產 SHALL 於結尾帶一條收尾提交提醒（建議提交封存產生的異動，僅提醒、SHALL NOT 代跑），SHALL 於工作區存在 speclink/manual/ 時另帶一條手冊過期檢查提醒（建議跑 manual 技能檢查手冊是否過期，僅提醒、SHALL NOT 代跑），並 SHALL 帶一條「下一個可開工」提示（以 plan 的 next 建議 apply 哪個 change、worktree 政策開啟時列第 1 波可並行名單；next 為 null 或 plan 失敗時不提；僅提醒、SHALL NOT 代跑）；工具技能（commit、analyze、audit、config、trace、manual、lookup）隨叫隨用，SHALL NOT 被要求帶固定出邊——唯 commit 的「先封存再一起提交」子流程既是封存入口，SHALL 帶與 archive 同一組封存前順序提示與封存後提醒（見 commit-skill 能力）。
 
 #### Scenario: apply 完成時的交棒句
 
@@ -50,6 +50,11 @@ updated: 2026-12-04T14:32:06+08:00
 
 - **WHEN** drift 技能檢出 delta 假設已過期
 - **THEN** 建議走 ingest；檢出無漂移時建議回 apply 繼續；兩種情況都只建議、不代跑
+
+#### Scenario: 使用者選了接續選項
+
+- **WHEN** 使用者在 quality 的停頓處選擇「蓋章＋封存＋提交」，或在 discuss 全部定案後選擇「開提案」
+- **THEN** 技能執行該選項寫明的步驟，不執行選項沒有寫的後續技能；例如 quality 不推送，discuss 開完提案後不開始實作
 
 #### Scenario: archive 在手冊存在時的提醒句
 
@@ -74,10 +79,10 @@ updated: 2026-12-04T14:32:06+08:00
 | drift | 假設過期／無漂移 | ingest／apply |
 | ingest | artifacts 更新完 | 回 apply |
 | review、verify | 落章 | archive（worktree 內→補提交後 worktree-merge） |
-| quality | 兩站落章 | archive（worktree 內→worktree-merge） |
+| quality | 兩站落章 | archive（worktree 內→worktree-merge）；選了含提交的收尾選項時已做完封存與提交，提醒尚未推送 |
 | archive | 封存完成 | 提醒提交封存異動；有 speclink/manual/ 時另提醒可跑 manual 檢查過期；plan 的 next 非 null 時提「下一個可開工」（皆僅提醒） |
 | commit（先封存子流程） | 封存並提交完 | 有 speclink/manual/ 時提醒可跑 manual；plan 的 next 非 null 時提「下一個可開工」（皆僅提醒） |
-| discuss | 已寫結論且值得開變更 | propose 的 --from-discussion 入口（promote 留給中途轉出） |
+| discuss | 已寫結論且值得開變更 | propose 的 --from-discussion 入口，全部定案時以選項提供（promote 留給中途轉出） |
 
 #### Scenario: 工具技能 lookup 不帶固定出邊
 
@@ -86,8 +91,8 @@ updated: 2026-12-04T14:32:06+08:00
 
 
 <!-- @trace
-source: lookup-skill
-updated: 2026-12-04T14:32:06+08:00
+source: workflow-stage-chaining
+updated: 2026-12-24T15:59:47+08:00
 -->
 
 ---

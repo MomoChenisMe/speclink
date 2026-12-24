@@ -442,11 +442,11 @@ CONCLUSION_EOF
 
 Pick the exit that matches the conclusion:
 
-- **The conclusion warrants its own change** → hand off through `/speclink-propose --from-discussion <slug>`: propose seeds the proposal from the recorded Decision and rounds and builds every artifact in one pass; it is the single next step once the conclusion is written. Everything is settled when the conclusion is written and the last round's Open is `none` or has no line. A question that stands only under the conclusion's **Deferred** does not count as open. Then ask with the **AskUserQuestion tool** (not available → ask the same question with the same options as plain text and wait):
+- **The conclusion warrants its own change** → hand off through `/speclink-propose --from-discussion <slug>`: propose seeds the proposal from the recorded Decision and rounds and builds every artifact in one pass; it is the single next step once the conclusion is written. A question is settled when the conclusion decides it or lists it under **Deferred**. A line that says there is none, in any language, and a missing line hold no question. The last round's Open line holds no unsettled question → ask with the **AskUserQuestion tool** (not available → ask the same question with the same options as plain text and wait):
   - **Open the proposals** — run `/speclink-propose --from-discussion <slug>` now, in this conversation. The description names the changes it writes in one run: every cut without a `**Waits for**` line. A cut that waits is named as well, with what it waits for.
   - **Stop here** — the record stays as it is; the user runs the command when ready.
 
-  The user picks **Open the proposals** → load that skill and follow it to its end. It writes documents; no implementation starts after it. A question is still open → do not offer **Open the proposals**: list the open questions, and name the command for later.
+  The user picks **Open the proposals** → load that skill and follow it to its end. It writes documents; no implementation starts after it. The line still holds an unsettled question → do not offer **Open the proposals**: list the open questions, and name the command for later.
 - **The conclusion belongs in a change already in flight** (its **Capture to** points at an existing change) → run link first, then hand off to ingest:
 
   ```bash

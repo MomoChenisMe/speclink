@@ -120,12 +120,12 @@ Talk through a decision round by round, and keep a conclusion with its sources.
 
 When the condition is met, run `/speclink-propose --from-discussion <slug>` and name the cut. Do not conclude the discussion again to remove the line.
 
-**Open the proposals**: When the conclusion is written and the last round has no open question, the skill gives you two options. An item that the conclusion defers is not an open question.
+**Open the proposals**: When the conclusion is written, and it decides or defers each question that the last round lists, the skill gives you two options.
 
 - **Open the proposals**: The skill runs `propose` in the same conversation, and writes all planned proposals of the discussion in one run. The option lists the changes that it will write, and what each waiting cut waits for. The skill stops after the proposals. It does not start the work.
 - **Stop here**: The discussion stays as it is. You run `propose` later.
 
-When a question is still open, the skill does not offer "Open the proposals". It only lists the open questions. It also does not offer it when the decision is "no", or when the conclusion goes into an existing change.
+When the conclusion leaves a question without an answer, the skill does not offer "Open the proposals". It only lists these questions. It also does not offer it when the decision is "no", or when the conclusion goes into an existing change.
 
 On the board in the desktop app, click a discussion to open its detail page. The document tree on the left lists the Conclusion, Rounds, Context, and Promoted changes documents. An old discussion without sections shows one Record document.
 
@@ -181,8 +181,9 @@ The skill takes these items from the documents that it wrote. When an item is em
 
 - Before the question, the skill shows the file list and the full commit message. The list has only the documents of the changes that this run finished, and the record of the source discussion. A change that is not finished and all other uncommitted files are shown as not included.
 - The subject follows the commit convention of the project. Without a convention, one change uses `speclink(<change-name>): <summary>`. Several changes use the name of the discussion instead.
-- When you agree, the skill makes one commit. It does not push, and it does not report a landing. When you do not want the commit, the documents stay in the workspace.
-- When the specs are on the Server, or the workspace has no Git, the skill does not ask, because there are no documents to commit.
+- When you agree, the skill makes one commit. It does not push, and it does not report a landing. When you do not want the commit, the documents stay uncommitted.
+- When the specs are on the Server, the project has no Git, or this run finished no change, the skill does not ask, because there are no documents to commit.
+- When a change is not finished, the skill tells you that its documents are only in this checkout, but the discussion record already has its name. Finish it and commit it here.
 
 **How to write specs**: When propose and ingest write specs, the instructions from `speclink instructions specs` give four writing rules:
 
@@ -296,9 +297,18 @@ When you want both quality stations for one change, use this skill to run them t
 | Worktree | None | Not checked | "Stamp and commit", or stamps only. The archive comes after the merge |
 | Worktree | Some | Not checked | Stamps only |
 
+In these three cases, the table does not apply, and the skill offers the stamps only:
+
+- There is no Git checkout of the code here.
+- The closing leaves no file to commit. For example, the specs are on the Server and the code is already committed.
+- The branch of the worktree is not `speclink/<change-name>`.
+
+Other rules:
+
 - **The checks come before the question**: There are three checks before the archive: tasks that are not done, spec changes that cannot go into the canonical specs, and other changes that must go into the archive first. When only the stamps are offered, the skill gives the reason in one sentence.
-- **You see the list before you answer**: For an option with a commit, the skill first shows the full file list and the commit message. The list includes the files that the stamps and the archive will change. After your answer, the skill does not ask again.
-- **A difference brings the question back**: When the files or the subject after the archive are not the same as in the list, the skill shows the new content and waits for your answer before it commits.
+- **You see the list before you answer**: For an option with a commit, the skill first shows each file and the full commit message. The list includes the files that the stamps and the archive will change, and the uncommitted files that the two stations checked. After your answer, the skill does not ask again, and the commit has only the files in the list.
+- **Type an option that has no room**: The question tool has room for only a few options. When there are more, "fix some" goes into the text of the question, and you type which problems to fix. If there is still no room, "fix none" goes there too.
+- **A difference brings the question back**: When the files after the archive are not the same as in the list, the skill shows the updated list of files and the message, and waits for your answer before it commits.
 - **A failure stops the closing**: When a stamp, the archive, or the commit fails, the skill reports the reason and stops. It does not do the later steps, and it does not undo the steps that are done.
 - **No automatic push**: At the end, the skill tells you that the commit is not pushed. If you want to wait for CI before the stamps, do not choose an option with a commit. Commit and push first, and stamp after CI passes.
 
@@ -415,7 +425,8 @@ Commit only the files that belong to one change.
 - **Input → output**: The change name, the Git status, and the task evidence → a file list that you approve, and one commit.
 - **Skill**: `/speclink-commit <change-name>`. It also supports "archive first, then commit both". The skill only commits. It does not push.
 - **Commit message**: The subject follows the commit convention that the instruction files of the project state (for example, `CLAUDE.md` or `AGENTS.md`). If they state none, the subject is `speclink(<change-name>): <summary>`. The skill does not infer a convention from past commits. The body always has `Change: <change-name>` and `Tasks: <completed>/<total> complete`. It also has `Archived: yes` when the archive ran first. Thus you can find the commit later by the change name. If you change the message when you confirm, the skill commits your message.
-- **No second question after the quality stations**: When you choose a closing option with a commit in [`quality`](#quality), you already saw the full list and the message there, so the commit does not ask again. It asks only when the files or the subject are different. When you run this skill yourself, it asks as usual.
+- **Only the files that you approved**: Other files that you staged before do not go into the commit. They stay staged.
+- **No second question after the quality stations**: When you choose a closing option with a commit in [`quality`](#quality), you already saw the full list and the message there, so the commit does not ask again. It asks only when the files are different. When you run this skill yourself, it asks as usual.
 - **CLI**: The skill uses `speclink list --json`, `speclink evidence show <name> --json`, `speclink artifact cat`, `speclink plan`, and Git to find the files. It does not use `git add .`.
 - **A commit in a remote project holds only code**: The spec changes are not in the checkout. The Server keeps the documents and the evidence of the change, and each edit is on the Server at once. Thus the commit holds only code files. A commit in a local project holds the code and also the documents under `speclink/changes/<name>/`.
 - **The landing report after a commit**: After the commit succeeds, the skill runs `speclink change landed <name> --commit <commit>`. It records the commit that the code of the change landed on. In the worktree flow, a commit on the branch is not the landing yet. `/speclink-worktree-merge` reports it after the merge, and it also records the branch with `--branch`. The verb only records. It checks nothing: it does not check that the commit is on the main branch, and it does not block a later step.
