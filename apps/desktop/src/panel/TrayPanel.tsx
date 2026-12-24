@@ -984,6 +984,7 @@ function StationBadges({ c }: { c: ChangeItem }) {
     <>
       {review && (
         <span
+          role="img"
           aria-label={t(REVIEW_LABEL_KEY[review])}
           title={t(REVIEW_LABEL_KEY[review])}
           className={cn("shrink-0", REVIEW_TONE[review])}
@@ -993,6 +994,7 @@ function StationBadges({ c }: { c: ChangeItem }) {
       )}
       {verify && (
         <span
+          role="img"
           aria-label={t(VERIFY_LABEL_KEY[verify])}
           title={t(VERIFY_LABEL_KEY[verify])}
           className={cn("shrink-0", VERIFY_TONE[verify])}
@@ -1038,6 +1040,7 @@ function ChangeRow({
         <div className="flex items-baseline gap-2">
           {wave !== null && (
             <span
+              role="img"
               aria-label={planWaveLabel(wave, t)}
               title={planWaveLabel(wave, t)}
               className="shrink-0 text-[11px] font-semibold tabular-nums text-primary"
@@ -1052,6 +1055,7 @@ function ChangeRow({
               卡片同款（SEMANTIC_TONE.inProgress＋card.worktree），不另建對照。 */}
           {c.worktree && (
             <span
+              role="img"
               aria-label={t("card.worktree")}
               title={t("card.worktreeTitle").replace("{branch}", c.worktree.branch)}
               className={cn("shrink-0", SEMANTIC_TONE.inProgress)}

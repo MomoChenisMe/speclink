@@ -81,6 +81,12 @@ export interface Added {
 /** 請 agent 停下來的結果；`unknown` 是看不出來。 */
 export type Interrupted = "stopped" | "exited" | "stillWorking" | "unknown";
 
+/** 中斷之後要說明的事，介面字典的鍵；停下來了就沒有。 */
+export const INTERRUPT_NOTE: Partial<Record<Interrupted, string>> = {
+  stillWorking: "terminal.stillWorking",
+  unknown: "terminal.interruptUnknown",
+};
+
 /** 失敗時 reject 一行字串：介面字典的鍵，或系統與 hc 的原文；用 t() 顯示。 */
 export const herd = {
   addProject: (path: string) => invoke<Added>("add_project", { path }),

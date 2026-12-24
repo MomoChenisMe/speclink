@@ -7,6 +7,7 @@ import {
   ConfirmDialog,
   KanbanBoard,
   planBlockedBy,
+  planBlockedLabel,
   RevertBlockedDialog,
   RevertBlockedError,
   SEMANTIC_TONE,
@@ -17,7 +18,7 @@ import {
 } from "@speclink/ui";
 
 import type { AgentActions } from "../agents";
-import { board, useBoard } from "../board";
+import { board, useBoard, useSearch } from "../board";
 import { CardAgent } from "../components/CardAgent";
 import { CardMenu, RevertItem } from "../components/CardMenu";
 import type { Draft } from "../components/Say";
@@ -42,6 +43,7 @@ export function BoardView({ project: { path, rows }, visit, actions, drafts, onD
   const showError = useShowError();
   const { data, problem, refresh, hold } = useBoard(path, visit);
   const [query, setQuery] = useState("");
+  const hits = useSearch(path, query);
   /** 展開了最後幾行的 agent。 */
   const [expanded, setExpanded] = useState<string[]>([]);
   /** 使用者正在確認要不要退回的變更。 */
@@ -129,6 +131,7 @@ export function BoardView({ project: { path, rows }, visit, actions, drafts, onD
         loadFailed={!data}
         query={query}
         onQuery={setQuery}
+        fulltextHits={hits}
         onOpenChange={(name) => enter(changes.filter((one) => one.name === name).flatMap((one) => changeAgents(one, rows)))}
         onOpenDiscussion={(slug) =>
           enter(discussions.active.filter((one) => one.slug === slug).flatMap((one) => discussionAgents(one, rows)))
@@ -154,23 +157,25 @@ export function BoardView({ project: { path, rows }, visit, actions, drafts, onD
   );
 }
 
-/** 沒有 agent 在做時，停下來的原因；沒有原因時是 null。 */
+/** 沒有 agent 在做時，停下來的原因，一個一行；沒有原因時是 null。 */
 function waitingFor(change: ChangeItem, t: (key: string) => string) {
   const before = planBlockedBy(change);
-  if (before.length > 0) {
-    return (
-      <p title={before.join("、")} className="flex items-center gap-1.5 text-muted-foreground">
-        <Lock aria-hidden="true" className="h-3.5 w-3.5" />
-        <span>{t("board.blocked").replace("{n}", String(before.length))}</span>
-      </p>
-    );
-  }
   const manual = awaitingManualCount(change);
-  if (manual === 0) return null;
+  if (before.length === 0 && manual === 0) return null;
   return (
-    <p className={`flex items-center gap-1.5 ${SEMANTIC_TONE.manual}`}>
-      <Hand aria-hidden="true" className="h-3.5 w-3.5" />
-      <span>{t("board.manual").replace("{n}", String(manual))}</span>
-    </p>
+    <div className="flex flex-col gap-1">
+      {before.length > 0 && (
+        <p title={planBlockedLabel(before, t)} className="flex items-center gap-1.5 text-muted-foreground">
+          <Lock aria-hidden="true" className="h-3.5 w-3.5" />
+          <span>{t("board.blocked").replace("{n}", String(before.length))}</span>
+        </p>
+      )}
+      {manual > 0 && (
+        <p className={`flex items-center gap-1.5 ${SEMANTIC_TONE.manual}`}>
+          <Hand aria-hidden="true" className="h-3.5 w-3.5" />
+          <span>{t("board.manual").replace("{n}", String(manual))}</span>
+        </p>
+      )}
+    </div>
   );
 }

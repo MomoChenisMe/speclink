@@ -105,7 +105,7 @@ export function speclinkStatus(extra: Partial<SpeclinkStatus> = {}): SpeclinkSta
     { id: "codex", folder: ".agents/skills" },
     { id: "pi", folder: ".pi/skills" },
   ] as const;
-  return { state: "ready", later: false, command: true, tools: [...tools], ...extra } as SpeclinkStatus;
+  return { state: "ready", later: false, tools: [...tools], ...extra } as SpeclinkStatus;
 }
 
 /** 看板的資料；沒有指定時是空的。 */
@@ -161,9 +161,11 @@ const DEFAULTS: Record<string, (args: Args) => unknown> = {
   // 開好之後的 3 秒還沒過去。
   failed_to_start: () => new Promise(() => {}),
   project_speclink: () => speclinkStatus(),
+  speclink_command: () => true,
   remove_project: () => ({ index: 0 }),
   read_board: () => board(),
   watch_board: () => null,
+  search_board: () => [],
   read_cards: ({ addresses }) => (addresses as string[]).map((address) => ({ address, lines: [] })),
   "plugin:app|version": () => "0.24.0",
 };

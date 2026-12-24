@@ -3,7 +3,7 @@ import { CircleStop, FolderOpen, X } from "lucide-react";
 import { Button, Callout, Card, cn, CopyButton, useI18n } from "@speclink/ui";
 
 import { DROP_OUTLINE, dropZone } from "../dropZone";
-import { herd, type Connection, type Row } from "../herdState";
+import { herd, INTERRUPT_NOTE, type Connection, type Row } from "../herdState";
 import { openFolderLabel } from "../openFolder";
 import { useShowError } from "../showError";
 import { shortcutText } from "../shortcuts";
@@ -64,9 +64,8 @@ export function TerminalCard(props: TerminalCardProps) {
     setProblem(null);
     setInterrupting((now) => [...now, where]);
     try {
-      const outcome = await herd.interrupt(where);
-      if (outcome === "stillWorking") setProblem({ address: where, reason: "terminal.stillWorking", whileWorking: true });
-      if (outcome === "unknown") setProblem({ address: where, reason: "terminal.interruptUnknown", whileWorking: true });
+      const reason = INTERRUPT_NOTE[await herd.interrupt(where)];
+      if (reason) setProblem({ address: where, reason, whileWorking: true });
     } catch (reason) {
       reportProblem(where, String(reason));
     } finally {

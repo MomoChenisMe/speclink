@@ -76,6 +76,24 @@
         "apps/herd/src/panelRules.ts",
         "apps/herd/src/views/BoardView.tsx"
       ]
+    },
+    {
+      "task_id": "15",
+      "task_desc": "5.1 搜尋文件的全文：先為需求「看板的欄位與卡片照 Desktop」的情境「搜尋文件的內容」寫失敗測試，再照設計 D1 在 apps/herd/core/src/board.rs 與 apps/herd/src-tauri/src/lib.rs 加上 `search_board`，在 apps/herd/src/board.ts 接上並交給看板。名稱的檢查改用 `speclink-desktop-core` 的 `is_single_segment`。驗證：`cargo test -p speclink-herd-core` 確認結果和 `search_workspace_at` 相同、清單外的專案被拒；`npm test -w apps/herd` 確認只剩命中的卡片、寫出文件與前後文，失敗時仍比對名稱與描述",
+      "files": [
+        "apps/desktop/core/src/manual.rs",
+        "apps/desktop/core/src/query.rs",
+        "apps/desktop/src/__tests__/trayPanel.test.tsx",
+        "apps/desktop/src/panel/TrayPanel.tsx",
+        "apps/herd/core/src/enable/tests.rs",
+        "apps/herd/src/__tests__/shortcuts.test.tsx",
+        "apps/herd/src/speclink.ts",
+        "apps/herd/src/views/EnableSpeclink.tsx",
+        "packages/ui/src/components/ArchivedList.tsx",
+        "packages/ui/src/components/SpecList.tsx",
+        "packages/ui/src/__tests__/iconStamp.test.tsx",
+        "packages/ui/src/components/IconStamp.tsx"
+      ]
     }
   ],
   "entries": [
@@ -173,6 +191,28 @@
         "apps/herd/src/views/BoardView.tsx"
       ],
       "recordedAt": "2026-12-24T18:52:46Z"
+    },
+    {
+      "taskId": "tsk_01MAMT9H7FRTFVR4VR42E5V4BZ",
+      "taskDesc": "5.1 搜尋文件的全文：先為需求「看板的欄位與卡片照 Desktop」的情境「搜尋文件的內容」寫失敗測試，再照設計 D1 在 apps/herd/core/src/board.rs 與 apps/herd/src-tauri/src/lib.rs 加上 `search_board`，在 apps/herd/src/board.ts 接上並交給看板。名稱的檢查改用 `speclink-desktop-core` 的 `is_single_segment`。驗證：`cargo test -p speclink-herd-core` 確認結果和 `search_workspace_at` 相同、清單外的專案被拒；`npm test -w apps/herd` 確認只剩命中的卡片、寫出文件與前後文，失敗時仍比對名稱與描述",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "a79758f6be9bdc1f3ab3810279fa1b0326fd04be",
+      "touchedFiles": [
+        "apps/desktop/core/src/manual.rs",
+        "apps/desktop/core/src/query.rs",
+        "apps/desktop/src/__tests__/trayPanel.test.tsx",
+        "apps/desktop/src/panel/TrayPanel.tsx",
+        "apps/herd/core/src/enable/tests.rs",
+        "apps/herd/src/__tests__/shortcuts.test.tsx",
+        "apps/herd/src/speclink.ts",
+        "apps/herd/src/views/EnableSpeclink.tsx",
+        "packages/ui/src/components/ArchivedList.tsx",
+        "packages/ui/src/components/SpecList.tsx",
+        "packages/ui/src/__tests__/iconStamp.test.tsx",
+        "packages/ui/src/components/IconStamp.tsx"
+      ],
+      "recordedAt": "2026-12-24T20:07:38Z"
     }
   ]
 }

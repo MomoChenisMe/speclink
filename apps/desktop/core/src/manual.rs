@@ -17,7 +17,7 @@ use serde_json::{json, Value};
 use speclink_core::archive::parse_canonical;
 use speclink_core::store::Store;
 
-use crate::query::{is_safe_path_param, DocumentLocation};
+use crate::query::{is_single_segment, DocumentLocation};
 use crate::{init_core_context, ProjectContext};
 
 /// 一頁 frontmatter 解析後的索引資料；缺欄位以 `None`／空陣列表示。
@@ -52,7 +52,7 @@ impl Source {
             Some((cap, anchor)) => (cap.trim(), Some(anchor.trim()).filter(|a| !a.is_empty())),
             None => (raw.trim(), None),
         };
-        if !is_safe_path_param(capability) || capability.contains(['/', '\\']) {
+        if !is_single_segment(capability) {
             return None;
         }
         Some(Source {
@@ -258,7 +258,7 @@ pub fn list_manual_pages_at(root: &Path) -> Value {
 /// 一頁手冊的檔案位置與所屬專案：讀內文與「開啟 ▾」定位共用。slug 是單一檔名段——拒絕
 /// 路徑分隔與 `..`（與其他 document 讀取同一守門）；`manual/` 跟 spec 目錄名走。
 fn manual_file(root: &Path, slug: &str) -> Option<(ProjectContext, PathBuf)> {
-    if !is_safe_path_param(slug) || slug.contains(['/', '\\']) {
+    if !is_single_segment(slug) {
         return None;
     }
     let ctx = init_core_context(root)?;

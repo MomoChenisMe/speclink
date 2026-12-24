@@ -18,8 +18,6 @@ pub struct Speclink {
     pub state: SpeclinkState,
     /// 使用者選過「先不用」。
     pub later: bool,
-    /// 找得到 `speclink` 指令；技能會執行它。
-    pub command: bool,
     /// 能安裝技能的 agent，與技能會放在專案的哪裡。
     pub tools: Vec<Tool>,
 }
@@ -86,14 +84,15 @@ fn tools() -> Vec<Tool> {
 }
 
 impl Herd {
-    /// `recheck` 時重新問一次使用者的 shell，剛裝好的 `speclink` 指令才找得到。
-    pub fn speclink(&self, project: &Path, recheck: bool) -> Result<Speclink, String> {
+    pub fn speclink(&self, project: &Path) -> Result<Speclink, String> {
         self.listed_folder(project)?;
         let later = self.0.list.lock().unwrap().later(project);
-        Ok(Speclink { state: state(project), later, command: self.has_speclink(recheck), tools: tools() })
+        Ok(Speclink { state: state(project), later, tools: tools() })
     }
 
-    fn has_speclink(&self, recheck: bool) -> bool {
+    /// 找得到 `speclink` 指令；技能會執行它。第一次與 `recheck` 時要問使用者的登入 shell，可能要等好幾秒；
+    /// 剛裝好的指令要 `recheck` 才找得到。
+    pub fn has_speclink(&self, recheck: bool) -> bool {
         find_program(&self.0.agents.find(recheck).path, "speclink").is_some()
     }
 

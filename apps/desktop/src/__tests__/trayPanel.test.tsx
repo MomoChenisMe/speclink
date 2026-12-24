@@ -1406,11 +1406,19 @@ describe("面板變更列的品質站章", () => {
             reviewStatus: "reviewed",
             verifyStatus: "verified",
             worktree: { branch: "speclink/inprog", path: "/w/inprog" },
+            wave: 1,
           }),
         ],
       }),
     });
     const row = rowOf("inprog");
+    // 只有圖示：有角色，螢幕閱讀器才念得出名稱。
+    expect(within(row).getAllByRole("img").map((one) => one.getAttribute("aria-label"))).toEqual([
+      "第 1 波",
+      "已審查",
+      "已驗證",
+      "worktree",
+    ]);
     const badge = within(row).getByLabelText("worktree");
     expect(badge.getAttribute("title")).toBe("在 worktree speclink/inprog 中進行");
     expect(badge.className).toContain(SEMANTIC_TONE.inProgress);

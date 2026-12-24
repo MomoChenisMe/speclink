@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use speclink_core::config::WorkflowConfig;
 use speclink_core::store::Store;
 use speclink_desktop_core::watch::WatchSlot;
-use speclink_desktop_core::{cache, discussions, init_core_context, manage, query};
+use speclink_desktop_core::{cache, discussions, init_core_context, manage, query, search};
 
 use crate::enable::{state, SpeclinkState};
 use crate::{link, Herd};
@@ -57,7 +57,7 @@ impl Default for Watching {
 
 /// 變更與討論的名稱：不能指到別的資料夾。
 fn plain_name(name: &str) -> Result<(), String> {
-    if name.is_empty() || name.contains(['/', '\\']) { Err("error.badName".to_string()) } else { Ok(()) }
+    if query::is_single_segment(name) { Ok(()) } else { Err("error.badName".to_string()) }
 }
 
 impl Herd {
@@ -82,6 +82,12 @@ impl Herd {
             discussions: json!({ "active": discussions["active"].take(), "archived": discussions["archived"].take() }),
             worktree: WorkflowConfig::from_text(config.as_deref()).is_ok_and(|config| config.worktree == Some(true)),
         })
+    }
+
+    /// 文件的全文裡找得到 `text` 的卡片，和 Desktop 的看板相同。
+    pub fn search_board(&self, project: &Path, text: &str) -> Result<Value, String> {
+        self.local_specs(project)?;
+        Ok(search::search_workspace_at(project, text)["hits"].take())
     }
 
     /// 把卡片移到同一欄的 `prev` 與 `next` 之間；沒有的那一邊是欄頂或欄底。
@@ -116,9 +122,13 @@ impl Herd {
             }
         }
         // 空字串是清掉標籤；做法的標籤不動，它正在做的事沒有變。
-        let labels = [("speclink.change", change.unwrap_or_default()), ("speclink.discussion", "")];
-        let labels = labels.map(|(key, value)| (key.to_string(), value.to_string()));
-        link::label(&self.0.target, address, &BTreeMap::from(labels))
+        let mut labels = BTreeMap::from([("speclink.change", change.unwrap_or_default()), ("speclink.discussion", "")]);
+        if change.is_none() {
+            // 沒有變更的標籤時會改看 focus，留著的話卡片上仍然有它。
+            labels.insert("speclink.focus", "");
+        }
+        let labels = labels.into_iter().map(|(key, value)| (key.to_string(), value.to_string())).collect();
+        link::label(&self.0.target, address, &labels)
     }
 
     /// 給 [`Herd::watch_board`] 的號碼。進背景之前先拿：很快換了兩次專案時，慢的那一次不會蓋掉最後一次。

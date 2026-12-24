@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use serde_json::Value;
 use speclink_herd_core::agents::{AgentKind, Finder, Search};
 use speclink_herd_core::board::Board;
 use speclink_herd_core::close::{Closed, Closing};
@@ -146,9 +147,15 @@ async fn read_cards(herd: State<'_, Herd>, addresses: Vec<String>) -> Result<Vec
 }
 
 #[tauri::command]
-async fn project_speclink(herd: State<'_, Herd>, project: PathBuf, recheck: bool) -> Result<Speclink, String> {
+async fn project_speclink(herd: State<'_, Herd>, project: PathBuf) -> Result<Speclink, String> {
     let herd = herd.inner().clone();
-    background(move || herd.speclink(&project, recheck)).await
+    background(move || herd.speclink(&project)).await
+}
+
+#[tauri::command]
+async fn speclink_command(herd: State<'_, Herd>, recheck: bool) -> Result<bool, String> {
+    let herd = herd.inner().clone();
+    background(move || Ok(herd.has_speclink(recheck))).await
 }
 
 #[tauri::command]
@@ -186,6 +193,12 @@ async fn watch_board(app: AppHandle, herd: State<'_, Herd>, project: Option<Path
         Ok(())
     })
     .await
+}
+
+#[tauri::command]
+async fn search_board(herd: State<'_, Herd>, project: PathBuf, query: String) -> Result<Value, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.search_board(&project, &query)).await
 }
 
 #[tauri::command]
@@ -507,10 +520,12 @@ pub fn run() {
             send_text,
             read_cards,
             project_speclink,
+            speclink_command,
             enable_speclink,
             speclink_later,
             read_board,
             watch_board,
+            search_board,
             reorder_card,
             revert_change,
             set_work_change,

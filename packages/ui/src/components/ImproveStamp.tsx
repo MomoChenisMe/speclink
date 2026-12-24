@@ -1,5 +1,6 @@
 import { useI18n } from "../i18n";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip";
+import { TooltipProvider } from "./ui/tooltip";
+import { IconStamp } from "./IconStamp";
 import { IMPROVE_CHIP_TONE, IMPROVE_LABEL_KEY, IMPROVE_TONE, ImproveIcon } from "./improveStyle";
 
 /**
@@ -12,14 +13,9 @@ export function ImproveStamp() {
   const label = t(IMPROVE_LABEL_KEY);
   return (
     <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span role="img" aria-label={label} className={`shrink-0 ${IMPROVE_TONE}`}>
-            <ImproveIcon className="h-3.5 w-3.5" />
-          </span>
-        </TooltipTrigger>
-        <TooltipContent>{label}</TooltipContent>
-      </Tooltip>
+      <IconStamp label={label} className={`shrink-0 ${IMPROVE_TONE}`}>
+        <ImproveIcon className="h-3.5 w-3.5" />
+      </IconStamp>
     </TooltipProvider>
   );
 }

@@ -238,7 +238,9 @@ describe("沒有 Speclink 的專案可以先只開 agent", () => {
   it("規格在團隊的伺服器上：沒有這一頁，說明還不能顯示看板，agent 照常列出", async () => {
     const { app } = await openPage(docs([row()]));
     expect(await main().findByText("這個專案的規格在團隊的伺服器上")).toBeTruthy();
-    expect(app.calls("project_speclink")).toEqual([{ project: "/work/docs-site", recheck: false }]);
+    expect(app.calls("project_speclink")).toEqual([{ project: "/work/docs-site" }]);
+    // 用不到的事不問：要執行登入 shell，可能要等好幾秒。
+    expect(app.calls("speclink_command")).toEqual([]);
     expect(card("t17p")).toBeTruthy();
     expect(main().queryByRole("tab")).toBeNull();
     expect(app.calls("read_board")).toEqual([]);
@@ -363,7 +365,7 @@ describe("在專案裡啟用 Speclink", () => {
 
   it("還沒安裝 speclink 指令：說明並提供安裝指令，重新檢查找到之前不能啟用", async () => {
     let command = false;
-    const { app } = await openPage(docs(), { project_speclink: () => speclinkStatus({ state: "none", command } as never) });
+    const { app } = await openPage(docs(), { ...without(), speclink_command: () => command });
     expect(await main().findByText("找不到 speclink 指令")).toBeTruthy();
     expect(main().getByText("npm i -g @speclink/cli")).toBeTruthy();
     expect(button("複製安裝指令")).toBeTruthy();
@@ -371,8 +373,33 @@ describe("在專案裡啟用 Speclink", () => {
     await app.expectAccessible();
     command = true;
     await userEvent.click(button("重新檢查"));
-    expect(app.calls("project_speclink").pop()).toEqual({ project: "/work/docs-site", recheck: true });
+    expect(app.calls("speclink_command")).toEqual([{ recheck: false }, { recheck: true }]);
     await waitFor(() => expect(main().queryByText("找不到 speclink 指令")).toBeNull());
+    expect(button("啟用").disabled).toBe(false);
+  });
+
+  it("重新檢查時專案已經有 Speclink 了：直接換成看板", async () => {
+    let state = "none";
+    await openPage(docs(), {
+      project_speclink: () => speclinkStatus({ state } as never),
+      speclink_command: ({ recheck }) => recheck,
+    });
+    expect(await main().findByText("找不到 speclink 指令")).toBeTruthy();
+    state = "ready";
+    await userEvent.click(button("重新檢查"));
+    expect(await main().findByRole("heading", { name: "提案中" })).toBeTruthy();
+  });
+
+  it("還在找 speclink 指令：先看得到 agent 與這一頁，找到之後才能啟用", async () => {
+    let found = (_: boolean) => {};
+    await openPage(docs([row()]), { ...without(), speclink_command: () => new Promise((done) => (found = done)) });
+    await waitFor(() => expect(tab("Speclink").getAttribute("aria-selected")).toBe("true"));
+    expect(main().queryByText("找不到 speclink 指令")).toBeNull();
+    expect(button("啟用").disabled).toBe(true);
+    await userEvent.click(tab("Agent"));
+    expect(card("t17p")).toBeTruthy();
+    await userEvent.click(tab("Speclink"));
+    await act(async () => found(true));
     expect(button("啟用").disabled).toBe(false);
   });
 

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { ArchivedItem, CardKind, ChangeListPayload, DiscussionLists } from "@speclink/ui";
+import type { ArchivedItem, CardKind, ChangeListPayload, DiscussionLists, SearchHit } from "@speclink/ui";
 
 export interface Board extends ChangeListPayload {
   discussions: DiscussionLists;
@@ -18,6 +18,8 @@ export const board = {
   read: (project: string) => invoke<Board>("read_board", { project }),
   /** 監看這個專案，改變時收到 `project-changed`；null 時停止。 */
   watch: (project: string | null) => invoke<void>("watch_board", { project }),
+  /** 文件的全文裡找得到 `query` 的卡片。 */
+  search: (project: string, query: string) => invoke<SearchHit[]>("search_board", { project, query }),
   /** 移到同一欄的 `prev` 與 `next` 之間；null 是欄頂或欄底。 */
   reorder: (project: string, kind: CardKind, id: string, prev: string | null, next: string | null) =>
     invoke<void>("reorder_card", { project, kind, id, prev, next }),
@@ -26,6 +28,9 @@ export const board = {
   /** 換掉 agent 標記的變更；null 是不標記。 */
   setWork: (address: string, change: string | null) => invoke<void>("set_work_change", { address, change }),
 };
+
+/** 打字停這麼久才查文件的全文。 */
+const SEARCH_AFTER_MS = 200;
 
 interface Shown {
   /** 最後一次讀到的；還沒讀到時是 null。 */
@@ -45,6 +50,7 @@ export function useBoard(project: string, visit: number) {
   useEffect(() => {
     let live = true;
     let reading = false;
+    let first = true;
     const read = async () => {
       stale.current = true;
       if (reading) return;
@@ -68,6 +74,9 @@ export function useBoard(project: string, visit: number) {
     const follow = async () => {
       await listening;
       if (!live) return;
+      // 剛打開時不等監看，掛好之後再補讀：監看要排隊，上一個專案很慢時會卡住這一個。
+      if (first) void read();
+      first = false;
       // 監看掛不上時照樣能看，只是不會自己更新。
       await board.watch(project).catch(() => {});
       await read();
@@ -88,4 +97,23 @@ export function useBoard(project: string, visit: number) {
     if (!active && stale.current) run.current.read();
   }, []);
   return { ...shown, refresh, hold };
+}
+
+/** 文件的全文裡找得到 `query` 的卡片。查不到或失敗時是空的，看板仍然比對名稱與描述。 */
+export function useSearch(project: string, query: string): SearchHit[] {
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  useEffect(() => {
+    if (!query.trim()) {
+      setHits([]);
+      return;
+    }
+    let live = true;
+    const show = (found: SearchHit[]) => live && setHits(found);
+    const timer = setTimeout(() => void board.search(project, query).then(show, () => show([])), SEARCH_AFTER_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [project, query]);
+  return hits;
 }

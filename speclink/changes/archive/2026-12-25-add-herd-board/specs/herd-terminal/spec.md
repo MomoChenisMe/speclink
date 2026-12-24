@@ -6,6 +6,8 @@ agent 的終端機卡上方 SHALL 有選單，列出這個專案還沒封存的�
 
 標記了討論的 agent 換成變更時，SHALL 清掉討論的標籤。
 
+選「不標記」時 SHALL 清掉變更、討論與 `speclink.focus` 的標籤，原本就勾著「不標記」、但還有 `speclink.focus` 時也一樣。工作資料夾在某個變更的 worktree 裡時，那個變更的卡片仍會列出它。
+
 #### Scenario: 標錯了變更
 
 - **WHEN** `t18k` 標記的是 `bulk-export`，使用者從選單選 `add-team-invites`
@@ -15,6 +17,11 @@ agent 的終端機卡上方 SHALL 有選單，列出這個專案還沒封存的�
 
 - **WHEN** `t21c` 沒有變更的標籤，使用者打開選單
 - **THEN** 勾選的是「不標記」，選一個變更後左欄的名稱換成那個變更
+
+#### Scenario: 不標記
+
+- **WHEN** `t18k` 在專案的主資料夾做 `bulk-export`，使用者從選單選「不標記」
+- **THEN** 選單勾選「不標記」，看板上 `bulk-export` 的卡片不再列出 `t18k`，`t18k` 繼續工作
 
 #### Scenario: 專案沒有 Speclink
 

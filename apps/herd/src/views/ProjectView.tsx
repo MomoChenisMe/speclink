@@ -2,27 +2,18 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { SquareTerminal } from "lucide-react";
 import { Button, Callout, EmptyState, Tabs, TabsContent, TabsList, TabsTrigger, useI18n } from "@speclink/ui";
 
-import { offered, type AgentActions } from "../agents";
+import { offered } from "../agents";
 import { AgentCard } from "../components/AgentCard";
 import { useLines } from "../components/LastLines";
-import type { Draft } from "../components/Say";
-import type { Project, Row } from "../herdState";
 import { useShowError } from "../showError";
 import { speclink, type SpeclinkStatus } from "../speclink";
-import { BoardView } from "./BoardView";
+import { BoardView, type BoardViewProps } from "./BoardView";
 import { EnableSpeclink } from "./EnableSpeclink";
 
-export interface ProjectViewProps {
-  project: Project;
-  /** 使用者每次點專案都不同，要重新確認它有沒有 Speclink。 */
-  visit: number;
+/** 專案換了 `visit` 時，也要重新確認它有沒有 Speclink。 */
+export interface ProjectViewProps extends BoardViewProps {
   /** 還沒讀完各專案的檔案，不知道裡面有沒有 agent。 */
   reading: boolean;
-  actions: AgentActions;
-  /** 還沒送出的話，以終端機編號為鍵。 */
-  drafts: Record<string, Draft>;
-  onDraft: (address: string, draft: Draft) => void;
-  onOpen: (row: Row) => void;
 }
 
 /** 專案頁：規格在本機的是看板，其他的是每個 agent 一格。還沒有 Speclink 的專案多一頁，可以在那裡啟用。 */
@@ -34,31 +25,39 @@ export function ProjectView(props: ProjectViewProps) {
   const [status, setStatus] = useState<SpeclinkStatus | null>(null);
   /** 還不知道要顯示看板還是格子。 */
   const [checking, setChecking] = useState(!missing);
+  /** 找不找得到 `speclink` 指令；還沒問到時是 null。 */
+  const [command, setCommand] = useState<boolean | null>(null);
   const [tab, setTab] = useState("agents");
   const opened = useRef(false);
 
-  const check = useCallback(
-    async (recheck: boolean) => {
-      try {
-        const next = await speclink.status(path, recheck);
-        setStatus(next);
-        return next;
-      } catch (reason) {
-        showError(reason);
-        return null;
-      }
-    },
-    [path, showError],
+  const check = useCallback(async () => {
+    try {
+      const next = await speclink.status(path);
+      setStatus(next);
+      return next;
+    } catch (reason) {
+      showError(reason);
+      return null;
+    }
+  }, [path, showError]);
+  const findCommand = useCallback(
+    (recheck: boolean) => speclink.command(recheck).then(setCommand, showError),
+    [showError],
   );
   useEffect(() => {
     if (missing) return;
-    void check(false).then((next) => {
+    void check().then((next) => {
       setChecking(false);
       // 只有剛打開時決定停在哪一頁；再點一次專案時留在使用者選的那一頁。
       if (!opened.current && next && !next.later) setTab("speclink");
       opened.current = true;
     });
   }, [check, missing, visit]);
+  // 可能要等好幾秒，只有能啟用的專案才問，也不擋住畫面。
+  const enables = status?.state === "none" || status?.state === "needsAdopt";
+  useEffect(() => {
+    if (enables) void findCommand(false);
+  }, [enables, findCommand, visit]);
 
   const later = async () => {
     setTab("agents");
@@ -73,7 +72,7 @@ export function ProjectView(props: ProjectViewProps) {
   if (checking) return <p className="px-4 text-muted-foreground">{t("column.reading")}</p>;
   if (status?.state === "ready") return <BoardView {...props} />;
   const grid = <Agents {...props} />;
-  if (status?.state !== "none" && status?.state !== "needsAdopt") {
+  if (!enables) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
         {status?.state === "broken" && (
@@ -109,14 +108,16 @@ export function ProjectView(props: ProjectViewProps) {
         <EnableSpeclink
           project={path}
           status={status}
+          command={command}
           actions={props.actions}
           onRecheck={async () => {
-            await check(true);
+            // 使用者可能剛在終端機裝好指令，也順手啟用了。
+            await Promise.all([findCommand(true), check()]);
             // 也重新找了一次裝了哪些 agent。
             props.actions.refresh(false);
           }}
           onLater={status.later ? undefined : () => void later()}
-          onDone={() => void check(false)}
+          onDone={() => void check()}
         />
       </TabsContent>
     </Tabs>

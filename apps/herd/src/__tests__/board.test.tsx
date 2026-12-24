@@ -101,6 +101,40 @@ describe("看板的欄位與卡片照 Desktop", () => {
     expect(cardsIn("proposed")).toHaveLength(3);
   });
 
+  it("搜尋文件的內容：只剩找到的卡片，寫出文件與前後文；清掉後恢復", async () => {
+    const found = { kind: "change", id: "bulk-export", artifact: "design.md", snippet: "…匯出成 CSV 檔案…" };
+    const { app } = await openBoard(board([change("bulk-export"), change("add-team-invites")]), [], {
+      search_board: ({ query }) => (query === "CSV" ? [found] : []),
+    });
+    await userEvent.type(search(), "CSV");
+    await waitFor(() => expect(cardsIn("proposed")).toEqual(["bulk-export"]));
+    const card = within(cardOf("bulk-export"));
+    expect(card.getByText("design.md")).toBeTruthy();
+    expect(cardOf("bulk-export").textContent).toContain("…匯出成 CSV 檔案…");
+    // 停下來才查，不是每個字查一次。
+    expect(app.calls("search_board")).toEqual([{ project: "/work/acme-web", query: "CSV" }]);
+    await userEvent.clear(search());
+    expect(cardsIn("proposed")).toHaveLength(2);
+    expect(card.queryByText("design.md")).toBeNull();
+  });
+
+  it("沒有查到文件的內容：仍然比對名稱；清掉之後才回來的結果不算", async () => {
+    let answer = { done: (_: unknown) => {}, fail: (_: unknown) => {} };
+    const { app } = await openBoard(board([change("bulk-export"), change("add-team-invites")]), [], {
+      search_board: () => new Promise((done, fail) => (answer = { done, fail })),
+    });
+    await userEvent.type(search(), "bulk");
+    await waitFor(() => expect(app.calls("search_board")).toHaveLength(1));
+    await act(async () => answer.fail("Permission denied"));
+    expect(cardsIn("proposed")).toEqual(["bulk-export"]);
+    expect(main().queryByRole("alert")).toBeNull();
+    await userEvent.type(search(), "-");
+    await waitFor(() => expect(app.calls("search_board")).toHaveLength(2));
+    await userEvent.clear(search());
+    await act(async () => answer.done([{ kind: "change", id: "bulk-export", artifact: "design.md", snippet: "bulk-" }]));
+    expect(within(cardOf("bulk-export")).queryByText("design.md")).toBeNull();
+  });
+
   it("依賴成環時說明原因", async () => {
     await openBoard(board([change("bulk-export")], { planError: "bulk-export → bulk-export" }));
     expect(main().getByRole("note").textContent).toBe("依賴成環：bulk-export → bulk-export");
@@ -125,28 +159,43 @@ describe("檔案改變時自動更新看板", () => {
 
   it("別的專案的檔案改變時不重讀", async () => {
     const { app } = await openBoard();
+    const before = app.calls("read_board").length;
     await app.sendChanged("acme-api");
-    expect(app.calls("read_board")).toHaveLength(1);
+    expect(app.calls("read_board")).toHaveLength(before);
   });
 
   it("還沒讀完又改變：同時只讀一份，讀完補讀一次", async () => {
     const answers: ((next: unknown) => void)[] = [];
     const { app } = await openBoard(undefined, [], { read_board: () => new Promise((done) => answers.push(done)) });
-    for (let n = 0; n < 3; n++) await app.sendChanged("acme-web");
-    expect(answers).toHaveLength(1);
-    await act(async () => answers[0](board([started("bulk-export", 3)])));
+    const answer = (n: number) => act(async () => answers[n](board([started("bulk-export", n + 1)])));
+    // 剛打開時讀兩次，先讀完，後面的才是檔案改變引起的。
+    await answer(0);
+    await answer(1);
     expect(answers).toHaveLength(2);
-    await act(async () => answers[1](board([started("bulk-export", 4)])));
+    for (let n = 0; n < 4; n++) await app.sendChanged("acme-web");
+    expect(answers).toHaveLength(3);
+    await answer(2);
+    expect(answers).toHaveLength(4);
+    await answer(3);
     expect(within(cardOf("bulk-export")).getByText("4/8")).toBeTruthy();
-    expect(answers).toHaveLength(2);
+    expect(answers).toHaveLength(4);
   });
 
-  it("先掛好監看才讀，中間的改變才不會漏掉", async () => {
+  it("監看還沒掛好就看得到卡片；掛好之後補讀一次，中間的改變才不會漏掉", async () => {
     let mounted = () => {};
-    const { app } = await openBoard(board(), [], { watch_board: () => new Promise<void>((done) => (mounted = done)) });
-    expect(app.calls("read_board")).toEqual([]);
+    const { app, backend } = await openBoard(board([started("bulk-export", 3)]), [], {
+      watch_board: () => new Promise<void>((done) => (mounted = done)),
+    });
+    expect(await within(cardOf("bulk-export")).findByText("3/8")).toBeTruthy();
+    backend.board = board([started("bulk-export", 4)]);
     await act(async () => mounted());
-    expect(app.calls("read_board")).toHaveLength(1);
+    expect(await within(cardOf("bulk-export")).findByText("4/8")).toBeTruthy();
+    // 檔案改變之後要先重新監看才讀，否則會漏掉剛多出來的 worktree。
+    const before = app.calls("read_board").length;
+    await app.sendChanged("acme-web");
+    expect(app.calls("read_board")).toHaveLength(before);
+    await act(async () => mounted());
+    expect(app.calls("read_board")).toHaveLength(before + 1);
   });
 
   it("監看掛不上：照樣讀得到看板", async () => {
@@ -218,10 +267,11 @@ describe("拖曳調整卡片順序", () => {
 
   it("沒有寫成功：說明原因並重讀", async () => {
     const { app } = await openBoard(three, [], { reorder_card: () => Promise.reject("違反依賴") });
+    const before = app.calls("read_board").length;
     pickUp(chg("bulk-export"));
     drop(chg("bulk-export"), chg("add-export-page"));
     expect(await screen.findByText("違反依賴")).toBeTruthy();
-    await waitFor(() => expect(app.calls("read_board")).toHaveLength(2));
+    await waitFor(() => expect(app.calls("read_board")).toHaveLength(before + 1));
   });
 
   it("拖曳時檔案改變：放開之後才更新，手上的卡片不會被換掉", async () => {
@@ -266,11 +316,27 @@ describe("卡片寫出誰在做", () => {
     expect([agentsOn("add-team-invites"), agentsOn("add-team")]).toEqual([["t18k"], []]);
   });
 
+  it("沒有變更的標籤，但最後碰過這個變更的也算", async () => {
+    const both = board([started("bulk-export"), started("add-team-invites")]);
+    await openBoard(both, [
+      row({ address: "t21c", work: work({ focus: "bulk-export" }) }),
+      row({ address: "t18k", work: work({ change: "add-team-invites", focus: "bulk-export" }) }),
+    ]);
+    expect([agentsOn("bulk-export"), agentsOn("add-team-invites")]).toEqual([["t21c"], ["t18k"]]);
+  });
+
   it("寫完提案停下來的不算；還在寫的算", async () => {
     const proposing = (address: string, state: "done" | "working") =>
       row({ address, state, work: work({ change: "bulk-export", skill: "speclink-propose" }) });
     await openBoard(board([change("bulk-export")]), [proposing("t18k", "done"), proposing("t19a", "working")]);
     expect(agentsOn("bulk-export")).toEqual(["t19a"]);
+  });
+
+  it("寫完提案停下來，但沒有變更的標籤：最後碰過這個變更的仍然算", async () => {
+    await openBoard(board([change("bulk-export")]), [
+      row({ address: "t18k", state: "done", work: work({ focus: "bulk-export", skill: "speclink-propose" }) }),
+    ]);
+    expect(agentsOn("bulk-export")).toEqual(["t18k"]);
   });
 
   it("好幾個 agent 依開啟的先後；一般終端機不算", async () => {
@@ -342,13 +408,20 @@ describe("卡片寫出在等什麼", () => {
   it("被擋住：寫出在等幾個，滑鼠移上去看得到名稱", async () => {
     await openBoard(board([blocked]));
     const text = within(cardOf("add-export-page")).getByText("等前面 2 個封存");
-    expect(text.closest("[title]")!.getAttribute("title")).toBe("add-export-queue、add-export-storage");
+    expect(text.closest("[title]")!.getAttribute("title")).toBe("等待：add-export-queue、add-export-storage");
   });
 
   it("只剩手動任務：寫出有幾個可以試", async () => {
     const { app } = await openBoard(board([manual]));
-    expect(within(cardOf("add-sso-login")).getByText("2 個手動項目，可以試了")).toBeTruthy();
+    expect(within(cardOf("add-sso-login")).getByText("2 個手動任務，可以試了")).toBeTruthy();
     await app.expectAccessible();
+  });
+
+  it("被擋住，也輪到使用者：兩個都寫", async () => {
+    await openBoard(board([{ ...manual, wave: 2, blockedBy: ["add-export-queue"] }]));
+    const card = within(cardOf("add-sso-login"));
+    expect(card.getByText("等前面 1 個封存")).toBeTruthy();
+    expect(card.getByText("2 個手動任務，可以試了")).toBeTruthy();
   });
 
   it("有 agent 在做時不寫", async () => {
@@ -357,7 +430,7 @@ describe("卡片寫出在等什麼", () => {
       row({ address: "t18k", work: applying("add-sso-login") }),
     ]);
     expect(main().queryByText("等前面 2 個封存")).toBeNull();
-    expect(main().queryByText("2 個手動項目，可以試了")).toBeNull();
+    expect(main().queryByText("2 個手動任務，可以試了")).toBeNull();
   });
 });
 
@@ -507,6 +580,17 @@ describe("卡片上的 agent 選單", () => {
     await setRows([{ ...working, work: applying("add-team-invites") }]);
     expect([agentsOn("bulk-export"), agentsOn("add-team-invites")]).toEqual([[], ["t17p"]]);
     expect(app.calls("terminal_interrupt")).toEqual([]);
+  });
+
+  it("在 worktree 裡換成別的變更：只列在新的那張；不標記時照資料夾列回來", async () => {
+    const worktree = { branch: "speclink/bulk-export", path: "/work/acme-web.worktrees/x" };
+    const inside = board([started("bulk-export", 3, { worktree }), started("add-team-invites", 1)]);
+    const { setRows } = await openBoard(inside, [working]);
+    expect([agentsOn("bulk-export"), agentsOn("add-team-invites")]).toEqual([["t17p"], []]);
+    await setRows([{ ...working, work: applying("add-team-invites") }]);
+    expect([agentsOn("bulk-export"), agentsOn("add-team-invites")]).toEqual([[], ["t17p"]]);
+    await setRows([{ ...working, work: work() }]);
+    expect([agentsOn("bulk-export"), agentsOn("add-team-invites")]).toEqual([["t17p"], []]);
   });
 });
 

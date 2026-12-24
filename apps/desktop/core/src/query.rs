@@ -598,6 +598,11 @@ pub(crate) fn is_safe_path_param(s: &str) -> bool {
     !s.split(['/', '\\']).any(|seg| seg == "..")
 }
 
+/// 只有一段的名稱（變更、討論、手冊頁）：不是空的、不含路徑分隔與 `:`，也不是 `..`。
+pub fn is_single_segment(name: &str) -> bool {
+    is_safe_path_param(name) && !name.contains(['/', '\\'])
+}
+
 fn resolve_schema(
     ws: &speclink_core::workspace::Workspace,
     name: &str,

@@ -8,8 +8,9 @@ import { SEMANTIC_SURFACE, SEMANTIC_TONE } from "../tone";
 import { Badge } from "./ui/badge";
 import { PageHeader } from "./ui/page-header";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "./ui/tabs";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip";
+import { TooltipProvider } from "./ui/tooltip";
 import type { ArchivedTarget } from "./ArchivedDetailPage";
+import { IconStamp } from "./IconStamp";
 import { ImproveStamp } from "./ImproveStamp";
 import { isImproveKind } from "./improveStyle";
 import { ListCard } from "./ListCard";
@@ -52,69 +53,46 @@ function ArchivedRow({ item, onOpen }: { item: ArchivedItem; onOpen: (target: Ar
             </Badge>
           )}
           {specCount > 0 && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span aria-label={specLabel} className="inline-flex items-center gap-1 tabular-nums">
-                  <Code2 className="h-3 w-3" />
-                  {specCount}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>{specLabel}</TooltipContent>
-            </Tooltip>
+            <IconStamp label={specLabel} className="inline-flex items-center gap-1 tabular-nums">
+              <Code2 className="h-3 w-3" />
+              {specCount}
+            </IconStamp>
           )}
           {/* 審查結局標示（spec「已封存側的審查標示」）：帶章＝已審查、化石工單
               ＝曾審查未通過（永久標示）、皆無＝無元素。 */}
           {(item.reviewStatus === "reviewed" || item.reviewStatus === "reviewedNotPassed") && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span
-                  aria-label={t(REVIEW_LABEL_KEY[item.reviewStatus])}
-                  className={`shrink-0 ${REVIEW_TONE[item.reviewStatus]}`}
-                >
-                  {REVIEW_ICON[item.reviewStatus]}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>{t(REVIEW_LABEL_KEY[item.reviewStatus])}</TooltipContent>
-            </Tooltip>
+            <IconStamp
+              label={t(REVIEW_LABEL_KEY[item.reviewStatus])}
+              className={`shrink-0 ${REVIEW_TONE[item.reviewStatus]}`}
+            >
+              {REVIEW_ICON[item.reviewStatus]}
+            </IconStamp>
           )}
           {/* 驗證結局標示（spec「已封存側的驗證標示」）：與審查結局並存，順序固定在其後。 */}
           {(item.verifyStatus === "verified" || item.verifyStatus === "verifiedNotPassed") && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span
-                  aria-label={t(VERIFY_LABEL_KEY[item.verifyStatus])}
-                  className={`shrink-0 ${VERIFY_TONE[item.verifyStatus]}`}
-                >
-                  {VERIFY_ICON[item.verifyStatus]}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>{t(VERIFY_LABEL_KEY[item.verifyStatus])}</TooltipContent>
-            </Tooltip>
+            <IconStamp
+              label={t(VERIFY_LABEL_KEY[item.verifyStatus])}
+              className={`shrink-0 ${VERIFY_TONE[item.verifyStatus]}`}
+            >
+              {VERIFY_ICON[item.verifyStatus]}
+            </IconStamp>
           )}
           {item.createdBy && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span
-                  aria-label={item.createdBy}
-                  className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-muted text-[9px] font-bold text-muted-foreground"
-                >
-                  {item.createdBy.charAt(0).toUpperCase()}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>{item.createdBy}</TooltipContent>
-            </Tooltip>
+            <IconStamp
+              label={item.createdBy}
+              className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-muted text-[9px] font-bold text-muted-foreground"
+            >
+              {item.createdBy.charAt(0).toUpperCase()}
+            </IconStamp>
           )}
           {discussions.length > 0 && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span aria-label={t("card.fromDiscussion")} className="shrink-0 text-primary/60">
-                  <MessageSquareText className="h-3.5 w-3.5" />
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>
-                {t("card.fromDiscussionTitle").replace("{name}", discussions.join(", "))}
-              </TooltipContent>
-            </Tooltip>
+            <IconStamp
+              label={t("card.fromDiscussion")}
+              title={t("card.fromDiscussionTitle").replace("{name}", discussions.join(", "))}
+              className="shrink-0 text-primary/60"
+            >
+              <MessageSquareText className="h-3.5 w-3.5" />
+            </IconStamp>
           )}
         </>
       }
@@ -147,15 +125,10 @@ function ArchivedDiscussionRow({
           <span className="tabular-nums">{item.created}</span>
           <span className="tabular-nums">{tn("common.rounds", item.rounds)}</span>
           {promoted > 0 && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span aria-label={promotedLabel} className="inline-flex items-center gap-1 tabular-nums">
-                  <GitFork className="h-3 w-3" />
-                  {promoted}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>{promotedLabel}</TooltipContent>
-            </Tooltip>
+            <IconStamp label={promotedLabel} className="inline-flex items-center gap-1 tabular-nums">
+              <GitFork className="h-3 w-3" />
+              {promoted}
+            </IconStamp>
           )}
         </>
       }

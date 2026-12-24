@@ -45,6 +45,14 @@ describe("⌘T 與 ⌘⇧T", () => {
     expect(document.querySelector("[aria-current]")!.textContent).toContain("t18k");
   });
 
+  it("在看板按 ⌘T：開在看板的專案，不是清單上的第一個", async () => {
+    const app = openApp(two(), { start_agent: never });
+    await userEvent.click(within(await group("acme-api")).getByRole("button", { name: "acme-api" }));
+    expect(await main().findByRole("heading", { name: "提案中" })).toBeTruthy();
+    await act(async () => void press("t"));
+    expect(app.calls("start_agent")).toEqual([opened("acme-api")]);
+  });
+
   it("⌘⇧T：開一般終端機", async () => {
     const app = openApp(two(), { start_agent: never });
     await group("acme-web");

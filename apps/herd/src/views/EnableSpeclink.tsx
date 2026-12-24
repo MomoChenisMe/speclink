@@ -24,6 +24,8 @@ export interface EnableSpeclinkProps {
   /** 專案的路徑。 */
   project: string;
   status: SpeclinkStatus;
+  /** 找不找得到 `speclink` 指令；還在找時是 null。 */
+  command: boolean | null;
   actions: AgentActions;
   onRecheck: () => Promise<unknown>;
   /** 使用者選過「先不用」之後沒有。 */
@@ -33,7 +35,7 @@ export interface EnableSpeclinkProps {
 }
 
 /** 替專案啟用 Speclink：先列出會寫什麼，按了才寫；之後問從哪裡開始。 */
-export function EnableSpeclink({ project, status, actions, onRecheck, onLater, onDone }: EnableSpeclinkProps) {
+export function EnableSpeclink({ project, status, command, actions, onRecheck, onLater, onDone }: EnableSpeclinkProps) {
   const { t } = useI18n();
   const known = actions.list?.agents ?? [];
   const tools = status.tools.flatMap(({ id, folder }) =>
@@ -106,7 +108,7 @@ export function EnableSpeclink({ project, status, actions, onRecheck, onLater, o
         <p className="text-muted-foreground">{t("speclink.desc")}</p>
         {adopts && <p>{t("speclink.adopts")}</p>}
       </div>
-      {!status.command && (
+      {command === false && (
         <Callout tone="warning" title={t("speclink.noCommand")} className="my-0">
           <p>{t("speclink.noCommandDesc")}</p>
           <div className="my-1 flex flex-wrap items-center gap-2">
@@ -160,7 +162,7 @@ export function EnableSpeclink({ project, status, actions, onRecheck, onLater, o
       <div className="flex gap-2">
         <Button
           type="button"
-          disabled={busy || !status.command || chosen.length === 0}
+          disabled={busy || !command || chosen.length === 0}
           onClick={() =>
             void run(async () => {
               await speclink.enable(project, chosen.map(({ id }) => id));

@@ -7,7 +7,8 @@ import { matchesQuery } from "../search";
 import { relativeDays } from "../time";
 import { SEMANTIC_TONE } from "../tone";
 import { PageHeader } from "./ui/page-header";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip";
+import { TooltipProvider } from "./ui/tooltip";
+import { IconStamp } from "./IconStamp";
 import { ListCard } from "./ListCard";
 import { ListPager, usePaging } from "./ListPager";
 import { ListRow } from "./ListRow";
@@ -47,25 +48,15 @@ function SpecRow({ item, onOpen }: { item: SpecItem; onOpen: (capability: string
       }
       meta={
         <>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span aria-label={reqLabel} className="inline-flex items-center gap-1 tabular-nums">
-                <FileText className="h-3 w-3" />
-                {reqCount}
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>{reqLabel}</TooltipContent>
-          </Tooltip>
+          <IconStamp label={reqLabel} className="inline-flex items-center gap-1 tabular-nums">
+            <FileText className="h-3 w-3" />
+            {reqCount}
+          </IconStamp>
           {traceCount > 0 && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span aria-label={traceLabel} className="inline-flex items-center gap-1 tabular-nums">
-                  <History className="h-3 w-3" />
-                  {traceCount}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>{traceLabel}</TooltipContent>
-            </Tooltip>
+            <IconStamp label={traceLabel} className="inline-flex items-center gap-1 tabular-nums">
+              <History className="h-3 w-3" />
+              {traceCount}
+            </IconStamp>
           )}
           {rel && <span className="tabular-nums">{rel}</span>}
         </>

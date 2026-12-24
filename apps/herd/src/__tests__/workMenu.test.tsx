@@ -62,6 +62,14 @@ describe("從終端機卡換掉標記的變更", () => {
     expect(app.calls("set_work_change")).toEqual([{ address: "t21c", change: "bulk-export" }]);
   });
 
+  it("還沒標記，但最後碰過一個變更：再選「不標記」就清掉它", async () => {
+    const { app } = await open([row({ address: "t21c", work: work({ focus: "bulk-export" }) })]);
+    const menu = await choices();
+    expect(checked(menu)).toEqual(["不標記"]);
+    await userEvent.click(menu.getByRole("menuitemradio", { name: "不標記" }));
+    expect(app.calls("set_work_change")).toEqual([{ address: "t21c", change: null }]);
+  });
+
   it("標記了討論：寫出討論的名稱，可以改成不標記", async () => {
     const { app } = await open([row({ work: work({ discussion: "export-format" }) })]);
     expect((await trigger()).textContent).toBe("export-format");

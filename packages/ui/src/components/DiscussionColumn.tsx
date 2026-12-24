@@ -16,10 +16,11 @@ import { Card, CardContent, CardHeader } from "./ui/card";
 import { CardFooterSlot } from "./CardFooterSlot";
 import { CardNameRow } from "./CardNameRow";
 import { HighlightText } from "./HighlightText";
+import { IconStamp } from "./IconStamp";
 import { LastUpdated } from "./LastUpdated";
 import { ImproveStamp } from "./ImproveStamp";
 import { isImproveKind } from "./improveStyle";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip";
+import { TooltipProvider } from "./ui/tooltip";
 import { CopyButton, REVEAL_ON_HOVER } from "./CopyButton";
 
 /**
@@ -173,18 +174,12 @@ export function DiscussionCard({
         {/* 建立者圓點（anatomy 識別列右端）：全名進 tooltip、卡面不直出——與變更卡同款。 */}
         {d.createdBy && (
           <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span
-                  role="img"
-                  aria-label={d.createdBy}
-                  className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-muted text-[9px] font-bold text-muted-foreground"
-                >
-                  {d.createdBy.charAt(0).toUpperCase()}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>{d.createdBy}</TooltipContent>
-            </Tooltip>
+            <IconStamp
+              label={d.createdBy}
+              className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-muted text-[9px] font-bold text-muted-foreground"
+            >
+              {d.createdBy.charAt(0).toUpperCase()}
+            </IconStamp>
           </TooltipProvider>
         )}
       </CardHeader>

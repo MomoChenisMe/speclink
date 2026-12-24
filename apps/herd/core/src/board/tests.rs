@@ -87,6 +87,24 @@ fn a_board_has_everything_the_desktop_board_has() {
 }
 
 #[test]
+fn a_search_finds_what_the_desktop_board_finds() {
+    let (setup, web) = with_web(|_, web| {
+        change(web, "bulk-export", "", &[false]);
+        change(web, "add-team-invites", "", &[false]);
+        write(web, "speclink/changes/bulk-export/design.md", "## Decisions\n\n匯出成 CSV 檔案。\n");
+        discussion(web, "export-format");
+        project(web.parent().unwrap(), "not-listed");
+    });
+    let hits = setup.herd.search_board(&web, "csv").unwrap();
+    assert_eq!(hits, search::search_workspace_at(&web, "csv")["hits"]);
+    let found: Vec<_> = hits.as_array().unwrap().iter().map(|hit| (&hit["id"], &hit["artifact"])).collect();
+    assert_eq!(found, [(&json!("bulk-export"), &json!("design.md"))]);
+    assert_eq!(setup.herd.search_board(&web, "  "), Ok(json!([])));
+    let elsewhere = setup.herd.search_board(&setup.root.join("not-listed"), "csv");
+    assert_eq!(elsewhere, Err("error.notFolder".to_string()));
+}
+
+#[test]
 fn progress_comes_from_the_worktree_when_there_is_one() {
     let (setup, web) = with_web(|_, web| {
         change(web, "bulk-export", "", &[false, false]);
@@ -173,7 +191,7 @@ fn names_with_path_separators_never_reach_the_files() {
     let archived = web.join("speclink/changes/archive/2026-06-30-cleanup/.meta.yaml");
     let before = fs::read_to_string(&archived).unwrap();
     let refused = Err("error.badName".to_string());
-    for name in ["archive/2026-06-30-cleanup", "archive\\2026-06-30-cleanup", "../bulk-export", ""] {
+    for name in ["archive/2026-06-30-cleanup", "archive\\2026-06-30-cleanup", "../bulk-export", "..", "C:bulk-export", ""] {
         assert_eq!(setup.herd.revert_change(&web, name), refused, "{name}");
         assert_eq!(setup.herd.reorder_card(&web, "change", name, None, None), refused, "{name}");
         assert_eq!(setup.herd.reorder_card(&web, "change", "bulk-export", Some(name), None), refused, "{name}");
@@ -283,16 +301,22 @@ fn with_agents() -> (Setup, PathBuf) {
 }
 
 #[test]
-fn choosing_a_change_only_changes_two_labels() {
+fn choosing_a_change_only_changes_the_labels_that_place_it() {
     let (setup, web) = with_agents();
     let before = fs::read_to_string(web.join("speclink/changes/bulk-export/.meta.yaml")).unwrap();
     setup.herd.set_work_change("t18k", Some("bulk-export")).unwrap();
     setup.herd.set_work_change("t18k", None).unwrap();
-    let labels = |change: &str| {
-        json!({ "terminal": "t18k", "labels": { "speclink.change": change, "speclink.discussion": "" } })
-    };
-    // 空字串是清掉標籤。
-    assert_eq!(setup.core.calls("terminal.label"), [labels("bulk-export"), labels("")]);
+    // 空字串是清掉標籤。不標記時連 focus 一起清，否則它會留在原本的卡片上。
+    assert_eq!(
+        setup.core.calls("terminal.label"),
+        [
+            json!({ "terminal": "t18k", "labels": { "speclink.change": "bulk-export", "speclink.discussion": "" } }),
+            json!({
+                "terminal": "t18k",
+                "labels": { "speclink.change": "", "speclink.discussion": "", "speclink.focus": "" },
+            }),
+        ]
+    );
     assert_eq!(fs::read_to_string(web.join("speclink/changes/bulk-export/.meta.yaml")).unwrap(), before);
 }
 

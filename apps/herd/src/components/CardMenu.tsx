@@ -9,6 +9,8 @@ import {
   useI18n,
 } from "@speclink/ui";
 
+import { TALL_MENU } from "./ModelPicker";
+
 /** 看板卡片上的「⋯」選單。`name` 是 agent 的編號，沒有 agent 時是變更的名稱。 */
 export function CardMenu({ name, children }: { name: string; children: ReactNode }) {
   const { t } = useI18n();
@@ -19,10 +21,7 @@ export function CardMenu({ name, children }: { name: string; children: ReactNode
           <Ellipsis aria-hidden="true" className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        className="max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto"
-      >
+      <DropdownMenuContent align="end" className={TALL_MENU}>
         {children}
       </DropdownMenuContent>
     </DropdownMenu>

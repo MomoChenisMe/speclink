@@ -599,15 +599,20 @@ export function KanbanBoard({
       {onArchive && dragging && archiveZoneVisible(activeId, readyIds) && <ArchiveDropZone />}
       </div>
       </div>
-      {/* 拖曳浮動複本：渲染在最上層，不受欄位 overflow 裁切 */}
+      {/* 拖曳浮動複本：渲染在最上層，不受欄位 overflow 裁切。封存鈕和原卡一樣有或沒有，高度才不會變。 */}
       <DragOverlay dropAnimation={null}>
         {activeChange ? (
           <div className="rounded-xl shadow-lg rotate-2 cursor-grabbing">
-            <ChangeCard change={activeChange} barClass={STAGE_STYLE[changeStage(activeChange)].bar} floating />
+            <ChangeCard
+              change={activeChange}
+              barClass={STAGE_STYLE[changeStage(activeChange)].bar}
+              onArchive={onArchive}
+              floating
+            />
           </div>
         ) : activeDiscussion ? (
           <div className="rounded-xl shadow-lg rotate-2 cursor-grabbing">
-            <DiscussionCard d={activeDiscussion} floating />
+            <DiscussionCard d={activeDiscussion} onArchiveDiscussion={onArchiveDiscussion} floating />
           </div>
         ) : null}
       </DragOverlay>

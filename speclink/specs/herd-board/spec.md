@@ -1,0 +1,310 @@
+# herd-board Specification
+
+## Purpose
+
+點有 Speclink 的專案後，Speclink Herd 主區的看板：變更與討論分四欄列出，卡片寫出哪個 agent 在做、做到哪一步，並可以在卡片上看最後幾行、傳話、中斷與關閉。邊界在於此 capability 不含從卡片開工與下一步、路線圖，也不含變更的詳情。
+
+## Requirements
+
+### Requirement: 點有 Speclink 的專案顯示看板
+
+點專案名稱時，主區的內容 SHALL 由專案的狀態決定：
+
+| 專案的狀態 | 主區 |
+| --- | --- |
+| 規格在本機 | 變更的頁面，預設是看板 |
+| 沒有 Speclink，或只有規格資料夾 | agent 的格子與「Speclink」頁 |
+| 規格在團隊的伺服器上 | agent 的格子，並說明還不能顯示看板 |
+| 設定檔讀不懂 | agent 的格子，並寫出讀不懂的原因 |
+
+#### Scenario: 打開看板
+
+- **WHEN** 使用者打開 app 後，點左欄有 Speclink 的 `acme-web`
+- **THEN** 主區是看板，由左到右是討論、提案中、進行中、已就緒
+
+#### Scenario: 啟用之後
+
+- **WHEN** 使用者在 `docs-site` 的「Speclink」頁啟用，再點一次 `docs-site`
+- **THEN** 主區是看板，四欄都是空的，各欄說明沒有項目
+
+#### Scenario: 沒在做變更的 agent
+
+- **WHEN** `acme-web` 有一個 agent 沒有變更或討論的標籤
+- **THEN** 看板沒有它，左欄照常列出它
+
+
+<!-- @trace
+source: add-herd-board
+updated: 2026-12-25T04:17:42+08:00
+-->
+
+---
+### Requirement: 看板的欄位與卡片照 Desktop
+
+看板的卡片內容、欄內順序、搜尋框與篩選 SHALL 和 Speclink Desktop 的看板相同。搜尋比對名稱、描述與文件的全文；在文件裡找到時，卡片 SHALL 寫出是哪一份文件與前後文。
+
+#### Scenario: 對照 Desktop
+
+- **WHEN** 使用者在兩個 app 打開同一個專案
+- **THEN** 兩邊每一欄的卡片、順序、任務數與章都相同
+
+#### Scenario: 搜尋
+
+- **WHEN** 使用者在搜尋框輸入 `invite`
+- **THEN** 只剩名稱、描述或文件內容符合的卡片，清掉後恢復原狀
+
+#### Scenario: 搜尋文件的內容
+
+- **WHEN** `CSV` 只寫在 `bulk-export` 的設計文件裡，使用者在搜尋框輸入 `CSV`
+- **THEN** 只剩 `bulk-export` 的卡片，寫出 `design.md` 與那一段的前後文
+
+
+<!-- @trace
+source: add-herd-board
+updated: 2026-12-25T04:17:42+08:00
+-->
+
+---
+### Requirement: 檔案改變時自動更新看板
+
+專案的變更、討論或任務檔案改變時，看板 SHALL 在 2 秒內反映，不必重新點專案。更新時 SHALL NOT 改變捲動位置、展開的卡片或輸入到一半的文字。
+
+#### Scenario: agent 勾了一項任務
+
+- **WHEN** 看板開著，worktree 裡的 agent 完成 `bulk-export` 的一項任務
+- **THEN** `bulk-export` 的卡片在 2 秒內從 3/8 變成 4/8
+
+#### Scenario: 輸入到一半
+
+- **WHEN** 使用者正在卡片的輸入框打字，另一個變更的檔案改變
+- **THEN** 看板更新，輸入框保留原本的文字與游標
+
+#### Scenario: 讀不到專案
+
+- **WHEN** 看板開著時，專案的設定檔變成讀不懂
+- **THEN** 看板上方說明原因，保留最後一次讀到的卡片
+
+
+<!-- @trace
+source: add-herd-board
+updated: 2026-12-25T04:17:42+08:00
+-->
+
+---
+### Requirement: 拖曳調整卡片順序
+
+使用者 SHALL 能在同一欄內拖曳卡片調整順序，結果 SHALL 寫進專案，和在 Desktop 拖曳相同。拖到別的欄位 SHALL NOT 改變任何東西。
+
+#### Scenario: 往上移
+
+- **WHEN** 使用者把提案中的第三張卡片拖到第一張
+- **THEN** 它成為提案中的第一張，Desktop 的看板順序也跟著改變
+
+#### Scenario: 違反依賴的位置
+
+- **WHEN** 使用者把卡片拖到它依賴的變更前面
+- **THEN** 卡片回到原位，順序不變
+
+
+<!-- @trace
+source: add-herd-board
+updated: 2026-12-25T04:17:42+08:00
+-->
+
+---
+### Requirement: 卡片寫出誰在做
+
+有 agent 在做的變更與討論，卡片 SHALL 多一列，寫出 agent 的圖示、編號、狀態與正在做的那一步。在等使用者的 SHALL 用橘色並寫出在等什麼。一張卡片有好幾個 agent 時，SHALL 一個一列，依開啟的先後排列。
+
+agent 屬於哪張卡片 SHALL 先看標籤：`speclink.change` 寫的變更，與 `speclink.discussion` 寫的討論。沒有 `speclink.change` 標籤的 agent，符合下列任何一項時 SHALL 也列在那個變更的卡片上：
+
+- 工作資料夾在這個變更的 worktree 裡
+- 標籤 `speclink.focus` 寫著這個變更，也就是它最後一次執行 `speclink` 指令時碰到的變更
+
+有 `speclink.change` 標籤的 agent SHALL NOT 列在別的變更的卡片上，不論它的工作資料夾在哪裡。
+
+標籤寫著這個變更、但寫完提案就停下來的 agent SHALL NOT 因為標籤列在卡片上。它的工作資料夾在這個變更的 worktree 裡，或沒有變更標籤而 `speclink.focus` 寫著這個變更時，仍然列出。
+
+#### Scenario: 正在實作
+
+- **WHEN** `t17p` 的標籤是 `speclink.change=bulk-export` 與 `speclink.skill=speclink-apply`，狀態是工作中
+- **THEN** `bulk-export` 的卡片有一列，寫出 agent 的圖示、`t17p`、「實作」與「工作中」
+
+#### Scenario: 開始等使用者
+
+- **WHEN** `t17p` 開始問使用者問題
+- **THEN** 卡片上那一列在 1 秒內變成橘色，寫出「在問你問題」
+
+#### Scenario: 只有 worktree 對得上
+
+- **WHEN** `t18k` 沒有變更的標籤，它的工作資料夾在 `add-team-invites` 的 worktree 裡
+- **THEN** `add-team-invites` 的卡片列出 `t18k`
+
+#### Scenario: 只碰過這個變更
+
+- **WHEN** `t21c` 沒有變更的標籤，最後一次執行的 `speclink` 指令碰到 `bulk-export`
+- **THEN** `bulk-export` 的卡片列出 `t21c`
+
+
+<!-- @trace
+source: add-herd-board
+updated: 2026-12-25T04:17:42+08:00
+-->
+
+---
+### Requirement: 點卡片進入 agent
+
+點有 agent 的卡片時，主區 SHALL 換成那個 agent 的終端機。有好幾個時 SHALL 進入在等使用者的，都沒有在等時 SHALL 進入最早開的；點其中一列則進入那一個。
+
+#### Scenario: 兩個 agent
+
+- **WHEN** `bulk-export` 有 `t17p`（工作中）與 `t19a`（在等使用者），使用者點卡片空白處
+- **THEN** 主區是 `t19a` 的終端機
+
+#### Scenario: 點其中一列
+
+- **WHEN** 使用者點 `bulk-export` 卡片上 `t17p` 那一列
+- **THEN** 主區是 `t17p` 的終端機
+
+
+<!-- @trace
+source: add-herd-board
+updated: 2026-12-25T04:17:42+08:00
+-->
+
+---
+### Requirement: 在卡片上看最後幾行並傳一句話
+
+卡片上每個 agent SHALL 有箭頭，展開後顯示目前畫面的最後 6 行與輸入框。內容 SHALL 在 3 秒內反映新的輸出；沒有展開時 SHALL NOT 讀取那個終端機，讀取時 SHALL NOT 捲動它。
+
+輸入框送出後 SHALL 把那句話交給 agent。agent 在等使用者回答時，輸入框 SHALL 停用並說明要進入終端機回答。
+
+#### Scenario: 請它補測試
+
+- **WHEN** `t18k` 做完了，使用者展開它、輸入「補上空資料的測試」並送出
+- **THEN** `t18k` 收到這句話並開始工作，主區仍是看板
+
+#### Scenario: 送出的瞬間開始等使用者
+
+- **WHEN** 使用者送出時，`t18k` 剛好開始問問題
+- **THEN** 那句話沒有送進去，輸入框保留原本的文字，並說明 `t18k` 在等使用者回答
+
+
+<!-- @trace
+source: add-herd-board
+updated: 2026-12-25T04:17:42+08:00
+-->
+
+---
+### Requirement: 從卡片關閉 agent
+
+卡片上每個 agent SHALL 有關閉按鈕，什麼時候要按第二次 SHALL 和左欄相同。關閉後卡片 SHALL 留在原位，只是少了那一列。
+
+#### Scenario: 關掉做完的
+
+- **WHEN** `t18k` 做完了，使用者按卡片上的關閉按鈕
+- **THEN** 那一列消失，變更的任務數與檔案都不變
+
+#### Scenario: 按到正在工作的
+
+- **WHEN** `t17p` 在工作，使用者按一次關閉按鈕，之後 3 秒沒有再按
+- **THEN** 按鈕恢復原狀，`t17p` 繼續工作
+
+
+<!-- @trace
+source: add-herd-board
+updated: 2026-12-25T04:17:42+08:00
+-->
+
+---
+### Requirement: 卡片上的 agent 選單
+
+卡片上每個 agent SHALL 有「⋯」選單，包含：
+
+- 中斷：只有在工作中時可以按
+- 換成別的變更：和終端機卡的選單相同
+- 在 Finder 打開它的工作資料夾
+- 複製編號
+
+#### Scenario: 換成別的變更
+
+- **WHEN** 使用者在 `bulk-export` 的卡片上，把 `t17p` 換成 `add-team-invites`
+- **THEN** `t17p` 移到 `add-team-invites` 的卡片，它的工作沒有中斷
+
+#### Scenario: 在 worktree 裡換成別的變更
+
+- **WHEN** `t17p` 的工作資料夾在 `bulk-export` 的 worktree 裡，使用者把它換成 `add-team-invites`
+- **THEN** `t17p` 只列在 `add-team-invites` 的卡片，`bulk-export` 的卡片不再列出它
+
+
+<!-- @trace
+source: add-herd-board
+updated: 2026-12-25T04:17:42+08:00
+-->
+
+---
+### Requirement: 從卡片退回提案中
+
+進行中的變更，卡片的「⋯」選單 SHALL 有「退回提案中」，確認後和在 Desktop 退回相同。已經有做過的痕跡時 SHALL 說明原因，不退回。
+
+#### Scenario: 誤按開工
+
+- **WHEN** `bulk-export` 剛開工、還沒有完成任何任務，使用者選「退回提案中」並確認
+- **THEN** 卡片移到提案中
+
+#### Scenario: 已經做了一部分
+
+- **WHEN** `bulk-export` 已經完成 3 項任務，使用者選「退回提案中」並確認
+- **THEN** 卡片留在進行中，畫面說明已經完成 3 項任務，不能退回
+
+
+<!-- @trace
+source: add-herd-board
+updated: 2026-12-25T04:17:42+08:00
+-->
+
+---
+### Requirement: 卡片寫出在等什麼
+
+沒有 agent 的卡片 SHALL 寫出它停下來的原因：
+
+- 前面的變更還沒封存：寫出在等哪些變更
+- 程式任務都做完、只剩手動任務：寫出有幾個手動任務可以試
+
+兩個都成立時 SHALL 都寫。
+
+#### Scenario: 被擋住
+
+- **WHEN** `add-export-page` 要等 `add-export-queue` 與 `add-export-storage`
+- **THEN** 它的卡片寫出「等前面 2 個封存」，滑鼠移上去看得到兩個名稱
+
+#### Scenario: 輪到使用者
+
+- **WHEN** `add-sso-login` 的 11 項程式任務都做完，剩 2 項手動任務
+- **THEN** 它的卡片寫出「2 個手動任務，可以試了」
+
+#### Scenario: 被擋住，也輪到使用者
+
+- **WHEN** `add-sso-login` 剩 2 項手動任務，而且要等 `add-export-queue`
+- **THEN** 它的卡片寫出「等前面 1 個封存」與「2 個手動任務，可以試了」
+
+
+<!-- @trace
+source: add-herd-board
+updated: 2026-12-25T04:17:42+08:00
+-->
+
+---
+### Requirement: 看板不提供直接封存
+
+看板上 SHALL NOT 有封存按鈕，也 SHALL NOT 在拖曳時出現封存的落點。這一條只適用 Speclink Herd；Desktop 的看板在使用者可以封存時 SHALL 維持原本的封存按鈕與落點。
+
+#### Scenario: 已就緒的卡片
+
+- **WHEN** `cleanup-api-errors` 在已就緒，使用者拖曳它
+- **THEN** 卡片上沒有「封存」，畫面右側沒有出現封存的落點
+
+<!-- @trace
+source: add-herd-board
+updated: 2026-12-25T04:17:42+08:00
+-->

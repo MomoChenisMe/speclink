@@ -27,8 +27,15 @@ function pick(rows: Row[], rule: (agents: ReturnType<typeof asPanel>[]) => { add
   return agents.filter(({ address }) => picked.has(address));
 }
 
-/** 在做這個變更的 agent：標籤寫著它，或工作資料夾在它的 worktree 裡；寫完提案停下來的不算。 */
-export const changeAgents = (change: ChangeItem, rows: Row[]) => pick(rows, (agents) => changeAgentsOf(change, agents));
+/**
+ * 在做這個變更的 agent：標籤寫著它，或沒有標籤而工作資料夾在它的 worktree 裡、最後碰過它；寫完提案停下來的不算。
+ * 和面板只差一處：標記了別的變更的先排除，不看它的資料夾，換掉標記後才會移到新的卡片。
+ */
+export const changeAgents = (change: ChangeItem, rows: Row[]) =>
+  pick(
+    rows.filter(({ work }) => !work.change || work.change === change.name),
+    (agents) => changeAgentsOf(change, agents),
+  );
 
 /** 在談這個討論的 agent。 */
 export const discussionAgents = (discussion: DiscussionItem, rows: Row[]) =>

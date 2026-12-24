@@ -32,7 +32,7 @@
 
 ### Requirement: 看板的欄位與卡片照 Desktop
 
-看板的卡片內容、欄內順序、搜尋框與篩選 SHALL 和 Speclink Desktop 的看板相同。
+看板的卡片內容、欄內順序、搜尋框與篩選 SHALL 和 Speclink Desktop 的看板相同。搜尋比對名稱、描述與文件的全文；在文件裡找到時，卡片 SHALL 寫出是哪一份文件與前後文。
 
 #### Scenario: 對照 Desktop
 
@@ -42,7 +42,12 @@
 #### Scenario: 搜尋
 
 - **WHEN** 使用者在搜尋框輸入 `invite`
-- **THEN** 只剩名稱或描述符合的卡片，清掉後恢復原狀
+- **THEN** 只剩名稱、描述或文件內容符合的卡片，清掉後恢復原狀
+
+#### Scenario: 搜尋文件的內容
+
+- **WHEN** `CSV` 只寫在 `bulk-export` 的設計文件裡，使用者在搜尋框輸入 `CSV`
+- **THEN** 只剩 `bulk-export` 的卡片，寫出 `design.md` 與那一段的前後文
 
 ### Requirement: 檔案改變時自動更新看板
 
@@ -81,12 +86,14 @@
 
 有 agent 在做的變更與討論，卡片 SHALL 多一列，寫出 agent 的圖示、編號、狀態與正在做的那一步。在等使用者的 SHALL 用橘色並寫出在等什麼。一張卡片有好幾個 agent 時，SHALL 一個一列，依開啟的先後排列。
 
-agent 屬於哪張卡片 SHALL 依下列順序判斷，和 Herdr 面板相同：
+agent 屬於哪張卡片 SHALL 先看標籤：`speclink.change` 寫的變更，與 `speclink.discussion` 寫的討論。沒有 `speclink.change` 標籤的 agent，符合下列任何一項時 SHALL 也列在那個變更的卡片上：
 
-1. 標籤 `speclink.change` 或 `speclink.discussion`
-2. 工作資料夾在這個變更的 worktree 裡
+- 工作資料夾在這個變更的 worktree 裡
+- 標籤 `speclink.focus` 寫著這個變更，也就是它最後一次執行 `speclink` 指令時碰到的變更
 
-寫完提案就停下來的 agent SHALL NOT 算在做那個變更。
+有 `speclink.change` 標籤的 agent SHALL NOT 列在別的變更的卡片上，不論它的工作資料夾在哪裡。
+
+標籤寫著這個變更、但寫完提案就停下來的 agent SHALL NOT 因為標籤列在卡片上。它的工作資料夾在這個變更的 worktree 裡，或沒有變更標籤而 `speclink.focus` 寫著這個變更時，仍然列出。
 
 #### Scenario: 正在實作
 
@@ -102,6 +109,11 @@ agent 屬於哪張卡片 SHALL 依下列順序判斷，和 Herdr 面板相同：
 
 - **WHEN** `t18k` 沒有變更的標籤，它的工作資料夾在 `add-team-invites` 的 worktree 裡
 - **THEN** `add-team-invites` 的卡片列出 `t18k`
+
+#### Scenario: 只碰過這個變更
+
+- **WHEN** `t21c` 沒有變更的標籤，最後一次執行的 `speclink` 指令碰到 `bulk-export`
+- **THEN** `bulk-export` 的卡片列出 `t21c`
 
 ### Requirement: 點卡片進入 agent
 
@@ -161,6 +173,11 @@ agent 屬於哪張卡片 SHALL 依下列順序判斷，和 Herdr 面板相同：
 - **WHEN** 使用者在 `bulk-export` 的卡片上，把 `t17p` 換成 `add-team-invites`
 - **THEN** `t17p` 移到 `add-team-invites` 的卡片，它的工作沒有中斷
 
+#### Scenario: 在 worktree 裡換成別的變更
+
+- **WHEN** `t17p` 的工作資料夾在 `bulk-export` 的 worktree 裡，使用者把它換成 `add-team-invites`
+- **THEN** `t17p` 只列在 `add-team-invites` 的卡片，`bulk-export` 的卡片不再列出它
+
 ### Requirement: 從卡片退回提案中
 
 進行中的變更，卡片的「⋯」選單 SHALL 有「退回提案中」，確認後和在 Desktop 退回相同。已經有做過的痕跡時 SHALL 說明原因，不退回。
@@ -180,7 +197,9 @@ agent 屬於哪張卡片 SHALL 依下列順序判斷，和 Herdr 面板相同：
 沒有 agent 的卡片 SHALL 寫出它停下來的原因：
 
 - 前面的變更還沒封存：寫出在等哪些變更
-- 程式任務都做完、只剩手動任務：寫出有幾個手動項目可以試
+- 程式任務都做完、只剩手動任務：寫出有幾個手動任務可以試
+
+兩個都成立時 SHALL 都寫。
 
 #### Scenario: 被擋住
 
@@ -190,7 +209,12 @@ agent 屬於哪張卡片 SHALL 依下列順序判斷，和 Herdr 面板相同：
 #### Scenario: 輪到使用者
 
 - **WHEN** `add-sso-login` 的 11 項程式任務都做完，剩 2 項手動任務
-- **THEN** 它的卡片寫出「2 個手動項目，可以試了」
+- **THEN** 它的卡片寫出「2 個手動任務，可以試了」
+
+#### Scenario: 被擋住，也輪到使用者
+
+- **WHEN** `add-sso-login` 剩 2 項手動任務，而且要等 `add-export-queue`
+- **THEN** 它的卡片寫出「等前面 1 個封存」與「2 個手動任務，可以試了」
 
 ### Requirement: 看板不提供直接封存
 

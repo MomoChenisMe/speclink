@@ -11,8 +11,6 @@ export interface Tool {
 
 export type SpeclinkStatus = {
   later: boolean;
-  /** 找得到 `speclink` 指令。 */
-  command: boolean;
   tools: Tool[];
 } & (
   | { state: "ready" | "none" | "remote" }
@@ -22,8 +20,9 @@ export type SpeclinkStatus = {
 
 /** 失敗時 reject 一行字串：介面字典的鍵，或系統與引擎的原文；用 t() 顯示。 */
 export const speclink = {
-  /** `recheck` 時重新找一次 `speclink` 指令。 */
-  status: (project: string, recheck: boolean) => invoke<SpeclinkStatus>("project_speclink", { project, recheck }),
+  status: (project: string) => invoke<SpeclinkStatus>("project_speclink", { project }),
+  /** 找不找得到 `speclink` 指令，可能要等好幾秒；`recheck` 時重新找一次。 */
+  command: (recheck: boolean) => invoke<boolean>("speclink_command", { recheck }),
   enable: (project: string, tools: AgentId[]) => invoke<void>("enable_speclink", { project, tools }),
   later: (project: string) => invoke<void>("speclink_later", { project }),
 };

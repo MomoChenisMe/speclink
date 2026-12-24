@@ -1363,6 +1363,24 @@ describe("宿主沒有提供的動作不出現，底部內容由宿主提供", (
     expect(onArchiveDiscussion).toHaveBeenCalledWith("talk-done");
   });
 
+  it("拿起有封存鈕的卡片時，浮起的複本也有；沒有給時都沒有", () => {
+    captured.overlayChildren = true;
+    try {
+      const { rerender } = render(
+        <KanbanBoard changes={changes} discussions={discussions} onReorder={vi.fn()} onArchive={vi.fn()} onArchiveDiscussion={vi.fn()} />,
+      );
+      const overlay = () => within(document.querySelector("[data-drag-overlay]") as HTMLElement);
+      for (const id of [cardDndId("change", "ready-z"), cardDndId("discussion", "talk-done")]) {
+        startDrag(id);
+        expect(overlay().getByRole("button", { name: /封存/ })).toBeTruthy();
+      }
+      rerender(<KanbanBoard changes={changes} discussions={discussions} onReorder={vi.fn()} />);
+      expect(overlay().queryByRole("button", { name: /封存/ })).toBeNull();
+    } finally {
+      captured.overlayChildren = false;
+    }
+  });
+
   it.each([
     ["可以拖曳", vi.fn()],
     ["不能拖曳", undefined],

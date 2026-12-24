@@ -15,6 +15,7 @@ import {
 import { board } from "../board";
 import type { Row } from "../herdState";
 import { useShowError } from "../showError";
+import { TALL_MENU } from "./ModelPicker";
 
 /** 「不標記」在選單裡的值。變更的名稱不會是空的。 */
 const NONE = "";
@@ -32,7 +33,9 @@ export function WorkChoices({ row: { address, work }, changes }: WorkChoicesProp
   // 標記的是討論時，哪一個都不勾。
   const current = work.change ?? (work.discussion ? undefined : NONE);
   const choose = (name: string) => {
-    if (name !== current) void board.setWork(address, name || null).catch(showError);
+    // 沒有標記、但最後碰過一個變更的 agent 也在看板上：再選一次「不標記」要能清掉。
+    const clears = name === NONE && Boolean(work.focus);
+    if (name !== current || clears) void board.setWork(address, name || null).catch(showError);
   };
   return (
     <DropdownMenuRadioGroup aria-label={t("work.choose")} value={current} onValueChange={choose}>
@@ -84,10 +87,7 @@ export function WorkMenu({ project, row, disabled }: WorkMenuProps) {
           <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        className="max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto"
-      >
+      <DropdownMenuContent align="start" className={TALL_MENU}>
         <WorkChoices row={row} changes={changes} />
       </DropdownMenuContent>
     </DropdownMenu>

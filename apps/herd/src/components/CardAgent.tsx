@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { ChevronDown, CircleStop, Copy, FolderOpen } from "lucide-react";
 import {
   Button,
+  Card,
   cn,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -14,7 +15,7 @@ import {
 import { toast } from "sonner";
 
 import { AgentIcon } from "../agentIcons";
-import { herd } from "../herdState";
+import { herd, INTERRUPT_NOTE } from "../herdState";
 import { openFolderLabel } from "../openFolder";
 import { useShowError } from "../showError";
 import { CardMenu, RevertItem } from "./CardMenu";
@@ -48,11 +49,8 @@ export function CardAgent(props: CardAgentProps) {
   const interrupt = async () => {
     setInterrupting(true);
     try {
-      const outcome = await herd.interrupt(address);
-      const explain = (why: string) =>
-        toast.warning(t("card.interrupted").replace("{address}", address), { description: t(why) });
-      if (outcome === "stillWorking") explain("terminal.stillWorking");
-      if (outcome === "unknown") explain("terminal.interruptUnknown");
+      const note = INTERRUPT_NOTE[await herd.interrupt(address)];
+      if (note) toast.warning(t("card.interrupted").replace("{address}", address), { description: t(note) });
     } catch (reason) {
       showError(reason);
     } finally {
@@ -61,14 +59,14 @@ export function CardAgent(props: CardAgentProps) {
   };
 
   return (
-    <div role="group" aria-label={address} className="group/agent relative flex flex-col gap-1.5 rounded-xl bg-muted/60 p-2">
+    <Card size="nested" interactive role="group" aria-label={address} className="group/agent relative flex flex-col gap-1.5 p-2">
       <div className="flex items-center gap-1">
         <button
           type="button"
           id={`${id}-agent`}
           aria-labelledby={`${id}-agent ${id}-doing`}
           onClick={onOpen}
-          className={cn("flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-xs", NESTED_CARD_BUTTON)}
+          className={cn("flex flex-auto shrink-0 items-center gap-1.5 text-xs", NESTED_CARD_BUTTON)}
         >
           <AgentIcon agent={row.agent} />
           <span className="text-muted-foreground">{address}</span>
@@ -104,7 +102,8 @@ export function CardAgent(props: CardAgentProps) {
             <WorkChoices row={row} changes={changes} />
           </CardMenu>
         </span>
-        <span className="relative z-10 flex shrink-0 items-center gap-1.5">
+        {/* 放不下「會一起結束」時換行，不蓋到編號。 */}
+        <span className="relative z-10 flex flex-wrap items-center justify-end gap-x-1.5">
           <CloseButton row={row} onClosed={onClosed} />
         </span>
       </div>
@@ -119,7 +118,7 @@ export function CardAgent(props: CardAgentProps) {
           <Say row={row} draft={draft} onDraft={onDraft} />
         </>
       )}
-    </div>
+    </Card>
   );
 }
 

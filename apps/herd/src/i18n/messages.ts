@@ -53,7 +53,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
 
     "board.unreadable": "讀不到這個專案的規格",
     "board.blocked": "等前面 {n} 個封存",
-    "board.manual": "{n} 個手動項目，可以試了",
+    "board.manual": "{n} 個手動任務，可以試了",
     "board.revertTitle": "退回提案中？",
     "board.revertDesc": "{name} 會回到提案中。已經做了一部分時不會退回，並說明原因。",
     "board.revertConfirm": "退回",
@@ -340,7 +340,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "error.notOffered": "只能用剛選到、剛拖進來，或列出來的",
     "error.terminalGone": "這個終端機已經結束",
     "error.noSpecs": "這個專案的資料夾裡沒有規格",
-    "error.badName": "名稱不能有斜線",
+    "error.badName": "這個名稱不能用",
     "error.changeGone": "找不到這個變更，它可能剛封存或刪除",
     "error.speclinkMissing": "找不到 speclink 指令",
     "error.alreadyEnabled": "這個專案已經有 Speclink 了",

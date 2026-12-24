@@ -6,7 +6,7 @@ import { expect } from "vitest";
 
 import type { Board } from "../board";
 import type { Row } from "../herdState";
-import { fakeTerminals, listed, main } from "./fakeTerminals";
+import { fakeTerminals, listed } from "./fakeTerminals";
 import { board, group, openApp } from "./openApp";
 
 /** 提案中、還沒做任何任務的變更。 */

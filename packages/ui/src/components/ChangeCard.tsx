@@ -18,10 +18,11 @@ import { Card, CardContent, CardHeader } from "./ui/card";
 import { CardFooterSlot } from "./CardFooterSlot";
 import { CardNameRow } from "./CardNameRow";
 import { HighlightText } from "./HighlightText";
+import { IconStamp } from "./IconStamp";
 import { LastUpdated } from "./LastUpdated";
 import { REVIEW_ICON, REVIEW_LABEL_KEY, REVIEW_TONE, type ReviewBadgeStatus } from "./reviewStyle";
 import { VERIFY_ICON, VERIFY_LABEL_KEY, VERIFY_TONE, type VerifyBadgeStatus } from "./verifyStyle";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip";
+import { TooltipProvider } from "./ui/tooltip";
 
 export interface ChangeCardProps {
   change: ChangeItem;
@@ -79,36 +80,22 @@ export function ChangeCard({
       <CardHeader className="p-3 flex-row items-start gap-1.5">
         <CardNameRow text={change.name} copyLabel={t("common.copyName")} highlight={highlight} />
         {change.createdBy && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span
-                role="img"
-                aria-label={change.createdBy}
-                className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-muted text-[9px] font-bold text-muted-foreground"
-              >
-                {change.createdBy.charAt(0).toUpperCase()}
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>{change.createdBy}</TooltipContent>
-          </Tooltip>
+          <IconStamp
+            label={change.createdBy}
+            className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-muted text-[9px] font-bold text-muted-foreground"
+          >
+            {change.createdBy.charAt(0).toUpperCase()}
+          </IconStamp>
         )}
         {/* 認領人（remote-claim-ownership D4）：沿建立者頭像的同款圓標，位置
             固定在其後——掃視看板時「誰在做」與「誰開的」讀成同一行。 */}
         {change.claimedBy && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span
-                role="img"
-                aria-label={t("card.claimedBy").replace("{name}", change.claimedBy)}
-                className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[9px] font-bold text-primary"
-              >
-                {change.claimedBy.charAt(0).toUpperCase()}
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>
-              {t("card.claimedBy").replace("{name}", change.claimedBy)}
-            </TooltipContent>
-          </Tooltip>
+          <IconStamp
+            label={t("card.claimedBy").replace("{name}", change.claimedBy)}
+            className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[9px] font-bold text-primary"
+          >
+            {change.claimedBy.charAt(0).toUpperCase()}
+          </IconStamp>
         )}
         {/* 審查章（spec「看板卡片的審查標示」）：行內小章＋tooltip 狀態詞，
             不加文字列維持卡片極簡；none 無任何審查元素。 */}
@@ -116,14 +103,9 @@ export function ChangeCard({
           const status: ReviewBadgeStatus = change.reviewStatus;
           const labelKey = REVIEW_LABEL_KEY[status];
           return (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span role="img" aria-label={t(labelKey)} className={`shrink-0 ${REVIEW_TONE[status]}`}>
-                  {REVIEW_ICON[status]}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>{t(labelKey)}</TooltipContent>
-            </Tooltip>
+            <IconStamp label={t(labelKey)} className={`shrink-0 ${REVIEW_TONE[status]}`}>
+              {REVIEW_ICON[status]}
+            </IconStamp>
           );
         })()}
         {/* 驗證章（spec「看板卡片的驗證標示」）：與審查章同構、順序固定在其後
@@ -132,14 +114,9 @@ export function ChangeCard({
           const status: VerifyBadgeStatus = change.verifyStatus;
           const labelKey = VERIFY_LABEL_KEY[status];
           return (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span role="img" aria-label={t(labelKey)} className={`shrink-0 ${VERIFY_TONE[status]}`}>
-                  {VERIFY_ICON[status]}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>{t(labelKey)}</TooltipContent>
-            </Tooltip>
+            <IconStamp label={t(labelKey)} className={`shrink-0 ${VERIFY_TONE[status]}`}>
+              {VERIFY_ICON[status]}
+            </IconStamp>
           );
         })()}
         {/* 待手動章（spec「看板卡片的待手動標示」；design D5）：寫碼任務全完成、
@@ -147,75 +124,52 @@ export function ChangeCard({
             入口（含 remote 缺欄位與 codeTotal=0 空真值兩個不浮現邊界），元件
             只讀結果。沿審查章的行內小章家族，不增加文字列。 */}
         {awaitingManualCount(change) > 0 && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span
-                role="img"
-                aria-label={t("card.awaitingManual")}
-                className={`shrink-0 ${SEMANTIC_TONE.manual}`}
-              >
-                <Hand className="h-3.5 w-3.5" />
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>
-              {t("card.awaitingManualTitle").replace("{n}", String(awaitingManualCount(change)))}
-            </TooltipContent>
-          </Tooltip>
+          <IconStamp
+            label={t("card.awaitingManual")}
+            title={t("card.awaitingManualTitle").replace("{n}", String(awaitingManualCount(change)))}
+            className={`shrink-0 ${SEMANTIC_TONE.manual}`}
+          >
+            <Hand className="h-3.5 w-3.5" />
+          </IconStamp>
         )}
         {(change.fromDiscussions ?? []).length > 0 && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span role="img" aria-label={t("card.fromDiscussion")} className="shrink-0 text-primary/60">
-                <MessageSquareText className="h-3.5 w-3.5" />
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>
-              {t("card.fromDiscussionTitle").replace("{name}", (change.fromDiscussions ?? []).join(", "))}
-            </TooltipContent>
-          </Tooltip>
+          <IconStamp
+            label={t("card.fromDiscussion")}
+            title={t("card.fromDiscussionTitle").replace("{name}", (change.fromDiscussions ?? []).join(", "))}
+            className="shrink-0 text-primary/60"
+          >
+            <MessageSquareText className="h-3.5 w-3.5" />
+          </IconStamp>
         )}
+        {/* worktree 掛著＝工作正於副本進行中，屬狀態非靜態 metadata。 */}
         {change.worktree && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              {/* worktree 掛著＝工作正於副本進行中，屬狀態非靜態 metadata。 */}
-              <span
-                role="img"
-                aria-label={t("card.worktree")}
-                className={`shrink-0 ${SEMANTIC_TONE.inProgress}`}
-              >
-                <GitBranch className="h-3.5 w-3.5" />
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>
-              {t("card.worktreeTitle").replace("{branch}", change.worktree.branch)}
-            </TooltipContent>
-          </Tooltip>
+          <IconStamp
+            label={t("card.worktree")}
+            title={t("card.worktreeTitle").replace("{branch}", change.worktree.branch)}
+            className={`shrink-0 ${SEMANTIC_TONE.inProgress}`}
+          >
+            <GitBranch className="h-3.5 w-3.5" />
+          </IconStamp>
         )}
         {(change.restaleFrom ?? []).length > 0 && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span role="img" aria-label={t("card.restale")} className={`shrink-0 ${SEMANTIC_TONE.warning}`}>
-                <RefreshCw className="h-3.5 w-3.5" />
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>
-              {t("card.restaleTitle").replace("{name}", (change.restaleFrom ?? []).join(", "))}
-            </TooltipContent>
-          </Tooltip>
+          <IconStamp
+            label={t("card.restale")}
+            title={t("card.restaleTitle").replace("{name}", (change.restaleFrom ?? []).join(", "))}
+            className={`shrink-0 ${SEMANTIC_TONE.warning}`}
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+          </IconStamp>
         )}
         {/* 最小 invalid 標記（design 決策四）：metadata 損壞卡照常顯示，
             操作由引擎錯誤拒絕；tooltip 載解析原因供修復。 */}
         {change.metaError && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span role="img" aria-label={t("card.invalidMeta")} className="shrink-0 text-destructive">
-                <AlertTriangle className="h-3.5 w-3.5" />
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>
-              {t("card.invalidMetaTitle").replace("{reason}", change.metaError)}
-            </TooltipContent>
-          </Tooltip>
+          <IconStamp
+            label={t("card.invalidMeta")}
+            title={t("card.invalidMetaTitle").replace("{reason}", change.metaError)}
+            className="shrink-0 text-destructive"
+          >
+            <AlertTriangle className="h-3.5 w-3.5" />
+          </IconStamp>
         )}
       </CardHeader>
       <CardContent className="p-3 pt-0 gap-2">
@@ -229,18 +183,13 @@ export function ChangeCard({
           {/* 波次章在進度列最左：圓圈數字（同波同號可並行），tooltip 帶前置清單；
               放這裡而不放標題列，名稱的空間才不被排程資訊佔用。 */}
           {wave !== null && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span
-                  role="img"
-                  aria-label={waveLabel}
-                  className={`inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none ${STAGE_BADGE[stage]}`}
-                >
-                  {wave}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>{waveTitle}</TooltipContent>
-            </Tooltip>
+            <IconStamp
+              label={waveLabel}
+              title={waveTitle}
+              className={`inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none ${STAGE_BADGE[stage]}`}
+            >
+              {wave}
+            </IconStamp>
           )}
           <div className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
             <div className={`h-full rounded-full transition-all ${barClass}`} style={{ width: `${pct}%` }} />

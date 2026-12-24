@@ -138,13 +138,12 @@ mod with_a_core {
     fn the_page_is_told_everything_it_shows() {
         let setup = ready(|_| json!([]));
         let web = setup.root.join("acme-web");
-        let shown = setup.herd.speclink(&web, false).unwrap();
+        let shown = setup.herd.speclink(&web).unwrap();
         assert_eq!(
             serde_json::to_value(shown).unwrap(),
             json!({
                 "state": "none",
                 "later": false,
-                "command": false,
                 "tools": [
                     { "id": "claude", "folder": ".claude/skills" },
                     { "id": "codex", "folder": ".agents/skills" },
@@ -152,7 +151,7 @@ mod with_a_core {
                 ],
             })
         );
-        assert_eq!(setup.herd.speclink(&setup.root, false), Err("error.notFolder".to_string()));
+        assert_eq!(setup.herd.speclink(&setup.root), Err("error.notFolder".to_string()));
     }
 
     #[test]
@@ -162,10 +161,11 @@ mod with_a_core {
         let before = everything(&web);
         assert_eq!(setup.herd.enable_speclink(&web, &tools(&["claude"])), Err("error.speclinkMissing".to_string()));
         assert_eq!(everything(&web), before);
+        assert!(!setup.herd.has_speclink(false));
         install(&setup.root, "speclink");
-        assert!(setup.herd.speclink(&web, true).unwrap().command);
+        assert!(setup.herd.has_speclink(true));
         setup.herd.enable_speclink(&web, &tools(&["claude"])).unwrap();
-        assert_eq!(setup.herd.speclink(&web, false).unwrap().state, SpeclinkState::Ready);
+        assert_eq!(setup.herd.speclink(&web).unwrap().state, SpeclinkState::Ready);
         // 只替清單上的專案寫。
         let other = setup.root.join("other");
         fs::create_dir(&other).unwrap();
@@ -178,7 +178,7 @@ mod with_a_core {
         let setup = ready(|_| json!([]));
         let web = setup.root.join("acme-web");
         setup.herd.speclink_later(&web).unwrap();
-        assert!(setup.herd.speclink(&web, false).unwrap().later);
+        assert!(setup.herd.speclink(&web).unwrap().later);
         assert_eq!(saved(&setup.root), json!({ "version": 1, "projects": [{ "path": web, "speclink": "later" }] }));
         assert!(everything(&web).keys().all(|path| path == Path::new(".git")), "專案裡沒有多出檔案");
     }
