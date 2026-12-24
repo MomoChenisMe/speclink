@@ -1,0 +1,122 @@
+## Context
+
+2026-12-24 到 25 查證的事實：
+
+- `packages/ui` 的 `KanbanBoard`、`ChangeCard`、`DiscussionColumn` 不碰資料來源，吃的是 `speclink-desktop-core` 的清單 payload（`list_changes_at`、`list_discussions_at`、`archived_changes_at`）
+- `ChangeCard` 在已就緒時一律畫「封存」鈕，不管有沒有傳 `onArchive`；`KanbanBoard` 拖曳已就緒的卡片時一律出現封存落點。`DiscussionCard` 的封存鈕也一樣
+- `speclink-desktop-core` 不依賴 Tauri，已有拖曳排序（`reorder_card_at`）與退回提案中（`revert_change_to_proposed_at`）
+- 檔案監看在 `apps/desktop/src-tauri/src/watch.rs`，不含 Tauri 型別，依賴 `notify-debouncer-mini`；監看目標已經由 `speclink-desktop-core` 推導，包含 worktree 裡的副本
+- Herdr 面板的配對規則是 `integrations/herdr/mods/speclink/model.js` 的 `changeAgents` 與 `discussionAgents`，純函式，可以在 Node 執行
+- Speclink Herd 的 `Row` 沒有帶標籤，只有算好的名稱與步驟
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- 一個畫面看完：有哪些變更、做到哪裡、誰在做、誰在等
+- 兩個 app 的看板用同一份讀取與同一份元件
+
+**Non-Goals:**
+
+- 從卡片開工、整批開工、下一步、欄標題的「＋」：`add-herd-start-work`
+- 路線圖與手動驗收：`add-herd-roadmap`、`add-herd-manual-checks`。只有一種看法時不顯示切換鈕
+- 點沒有 agent 的卡片打開詳情：`add-herd-detail-pages`
+- 上方四頁的導覽：`add-herd-document-pages`，只有一頁時不顯示
+- 直接封存：不會提交，會留下沒提交的檔案；之後由「封存並提交」交給 agent
+- 在有 Speclink 的專案另加一頁 agent 清單：左欄已經列出全部
+- 規格在團隊伺服器上的專案：公開版那一步
+
+## Decisions
+
+### D1：讀寫直接用 speclink-desktop-core
+
+`speclink-herd-core` 相依 `speclink-desktop-core`，`apps/herd/core/src/board.rs` 只做三件事：確認專案在清單上、呼叫既有函式、把幾份 payload 合成一份。階段、波次、章、順序都由它們算，不在這裡重算。
+
+不採用的做法：在 `speclink-herd-core` 直接用 `speclink-core` 另寫一份清單。Desktop 的 payload 多了章與排程欄位，另寫一份就要兩邊同步。
+
+### D2：檔案監看移到 speclink-desktop-core
+
+`watch.rs` 整個檔案連同測試移到 `apps/desktop/core/src/watch.rs`，`notify-debouncer-mini` 的相依跟著移。Desktop 改用新的位置，行為不變。`speclink/config.yaml` 的設計規則寫明監看歸 `apps/desktop/src-tauri`，同一批用 `speclink workflow-config rules` 改成歸 `speclink-desktop-core`。
+
+Speclink Herd 每個專案一個監看槽（既有的 `WatchSlot`）。這一刀只監看主區正在顯示的專案。
+
+不採用的做法：Speclink Herd 定時重讀。worktree 裡的檔案也要看，多個專案時每次重讀都要呼叫 git。
+
+### D3：共用元件只加可省略的欄位
+
+- `KanbanBoard` 多兩個可省略的函式 `renderChangeFooter`、`renderDiscussionFooter`，畫在卡片內容的最下面
+- 沒有給 `onArchive` 時不畫封存鈕，也不出現封存落點；`onArchiveDiscussion` 相同。Desktop 兩個都有給，畫面不變
+- 卡片底部的容器攔下 `pointerdown` 與 `click`，在輸入框裡選字才不會變成拖曳卡片，也不會打開卡片
+
+沿用 `@speclink/ui` 的 `KanbanBoard`、`StatusDot`、`StatusText`、`Input`、`Button`、`DropdownMenu`、`CopyButton`、`AlertDialog`、`RevertBlockedDialog`。不新增 `@speclink/ui` 元件。
+
+### D4：agent 和卡片的配對用 Herdr 面板那一份規則
+
+`apps/herd/src/panelRules.ts` 是唯一從前端引用 `integrations/herdr/mods/speclink/model.js` 的檔案。它把 `Row` 轉成面板規則要的形狀，再呼叫 `changeAgents` 與 `discussionAgents`。`Row` 多一個欄位 `work`：`{ change, discussion, skill, focus }`，取自同名的 `speclink.*` 標籤，沒有時是 null。
+
+`model.js` 留在原本的位置，因為面板是把整個資料夾複製過去安裝的。`apps/herd/tsconfig.json` 開啟 `allowJs`，型別由編輯器從原始碼推導。
+
+不採用的做法：在 Rust 或 TypeScript 再寫一次規則。Herdr 面板與看板的判斷會慢慢不一樣。
+
+### D5：卡片上的 agent 沿用專案頁的元件
+
+`AgentCard` 裡的輸入框與最後幾行抽成 `Say` 與 `LastLines`，`CardAgent.tsx` 與 `AgentCard.tsx` 共用。讀取沿用 `read_cards`，只傳展開的編號，每 3 秒一次，視窗在背景或離開看板時停止。
+
+展開的狀態記在看板，更新資料時不重新掛載。
+
+### D6：換變更只改標籤
+
+新的 command `set_work_change` 經既有的 `terminal.label` 貼 `speclink.change`，並清掉 `speclink.discussion`；`null` 時兩個都清掉。`speclink.skill` 不動，因為 agent 正在做的事沒有改變。
+
+貼之前確認編號是清單上某個專案的終端機，而且變更在那個專案存在。終端機卡與卡片的選單用同一個元件 `WorkMenu`。
+
+### D7：專案的抬頭抽成一個元件
+
+主區上方的字母方塊、專案名稱與路徑移到 `ProjectHeader.tsx`，右側留一個位置給之後的「專案設定」與「技能」。沒有內容時不留空白。
+
+## Implementation Contract
+
+**Tauri command**
+
+- `read_board`：`{ project }`，回傳 `{ changes, planError, next, unpromotedCuts, discussions, archivedChanges, specDir, worktree }`。前四個和 Desktop 的 `list_changes` 相同，`discussions` 是 `{ active, archived }`，`worktree` 是專案有沒有開 worktree 流程
+- `watch_board`：`{ project: string | null }`，換成監看這個專案，null 時停止
+- `reorder_card`：`{ project, kind, id, prev, next }`
+- `revert_change`：`{ project, change }`，不能退回時 reject 和 Desktop 相同的 `revertBlocked` JSON
+- `set_work_change`：`{ address, change: string | null }`
+- 事件 `project-changed`：內容是專案的路徑
+
+所有 command 只接受清單上的專案；寫入前重新解析專案的位置，不接受含路徑分隔的名稱。
+
+**`Row`** 多 `work: { change, discussion, skill, focus }`，每一個是字串或 null。
+
+**失敗時**
+
+- `read_board` 失敗：保留上一次的內容，上方顯示原因
+- 監看掛不起來：寫進記錄檔；看板仍可用，重新點專案時會再讀一次
+- 拖曳或退回失敗：重新讀取，顯示原因
+
+**怎麼確認完成**
+
+- `cargo test -p speclink-herd-core`：payload 的欄位和 Desktop 相同、只接受清單上的專案、換標籤的三種情況、監看換專案時停掉前一個
+- `cargo test -p speclink-desktop-core`：搬過來的監看測試全部通過
+- `npm test -w packages/ui`：沒有給 `onArchive` 時沒有封存鈕與落點、給了和以前相同、底部的欄位不觸發拖曳
+- `npm test -w apps/herd`：看板的每條需求，加 jest-axe
+- `npm test -w apps/desktop`：看板測試不變
+
+**範圍**
+
+- 範圍內：看板、卡片上的 agent、換變更的選單、監看的搬移
+- 範圍外：引擎與 CLI、Desktop 的行為、Herdr 面板的規則內容
+
+## Risks / Trade-offs
+
+- [監看搬家影響 Desktop] → 整個檔案原樣搬，測試跟著搬，只改引用的路徑
+- [看板開著時頻繁更新] → 監看已有去抖；同一時間只讀一份，讀的時候又有變動時，讀完再補讀一次
+- [worktree 很多時每次讀取要呼叫 git] → 和 Desktop 相同的取捨；只在檔案真的改變時讀
+- [面板的規則改了，看板跟著變] → 這是目的；兩邊各有測試
+- [Windows 與 Linux] → 路徑一律由 Rust 處理，前端只傳字串；監看測試在三個平台跑。Speclink Herd 目前只在 macOS 使用
+- [既有輸出的回歸] → 不碰 `speclink` 的輸出、golden 與 CLI 測試
+
+## Open Questions
+
+沒有未決的問題。

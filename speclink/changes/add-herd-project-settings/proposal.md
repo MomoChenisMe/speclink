@@ -1,0 +1,90 @@
+## Why
+
+專案說明、產出規則與產出流程決定 agent 寫出什麼，但在 Speclink Herd 看不到也改不了。使用者發現 agent 不照規則時，得切到 Speclink Desktop 改完再回來。
+
+目標使用者是維護專案設定的開發者與負責人，影響規劃與品質關卡兩個階段：在同一個 app 裡看設定、改設定，或請 agent 更新。
+
+## What Changes
+
+- 專案主區的右上角有「專案設定」，左欄專案選單也能進來
+- 六頁照 Desktop：專案說明、產出規則、審查規則、子代理模型、產出流程、AI 工具；改的是同一份檔案
+- 左欄不換，六頁的清單放在主區裡
+- 專案說明多一顆「請 agent 更新」
+- Desktop 的六頁與它們用到的文字編輯器移到 `@speclink/ui`，兩個 app 共用
+
+相容性影響：不改任何 `speclink` 指令、`--json` 輸出或技能，也不新增設定欄位；寫入的檔案與格式和 Desktop 相同。Desktop 的外觀與行為不變，只是元件換了位置。沒有新增引擎命令、動詞、文件種類或技能步驟；只支援規格在本機的專案，規格在團隊伺服器上的專案這次不做（已知缺口，屬於公開版那一步）。
+
+## Capabilities
+
+### New Capabilities
+
+- `herd-project-settings`: Speclink Herd 的專案設定：從哪裡進入、六頁的內容與儲存，以及請 agent 更新專案說明。`desktop-config` 與 `desktop-app` 寫的是 Desktop 的設定頁，會換掉左欄、沒有 agent；`herd-settings` 只管 app 自己的設定；都沒有涵蓋。
+
+### Modified Capabilities
+
+(none)
+
+## Impact
+
+- Affected specs: 新增 `herd-project-settings`
+- Affected code:
+  - New:
+    - packages/ui/src/project-settings/index.ts
+    - packages/ui/src/project-settings/types.ts
+    - packages/ui/src/project-settings/builtinTools.ts
+    - packages/ui/src/project-settings/categories.ts
+    - packages/ui/src/project-settings/CodeEditor.tsx
+    - packages/ui/src/project-settings/ProjectSettingsView.tsx
+    - packages/ui/src/project-settings/ContextPage.tsx
+    - packages/ui/src/project-settings/RulesPage.tsx
+    - packages/ui/src/project-settings/ReviewRulesPage.tsx
+    - packages/ui/src/project-settings/SubagentModelPage.tsx
+    - packages/ui/src/project-settings/WorkflowPage.tsx
+    - packages/ui/src/project-settings/SpeclinkPage.tsx
+    - packages/ui/src/project-settings/parts.tsx
+    - packages/ui/src/project-settings/lines.ts
+    - packages/ui/src/project-settings/subagentModel.ts
+    - packages/ui/src/project-settings/useProjectSettings.ts
+    - packages/ui/src/__tests__/projectSettingsView.test.tsx
+    - packages/ui/src/__tests__/codeEditor.test.tsx
+    - packages/ui/src/__tests__/subagentModel.test.ts
+    - apps/herd/core/src/project_settings.rs
+    - apps/herd/core/src/project_settings/tests.rs
+    - apps/herd/src/projectSettings.ts
+    - apps/herd/src/views/ProjectSettingsPage.tsx
+    - apps/herd/src/__tests__/projectSettings.test.tsx
+  - Modified:
+    - packages/ui/package.json
+    - packages/ui/src/i18n.tsx
+    - apps/desktop/package.json
+    - package-lock.json
+    - apps/desktop/src/App.tsx
+    - apps/desktop/src/session.ts
+    - apps/desktop/src/settingsCatalog.ts
+    - apps/desktop/src/adapter/workspace.ts
+    - apps/desktop/src/components/ProjectSettingsColumn.tsx
+    - apps/desktop/src/i18n/messages.ts
+    - apps/herd/core/src/lib.rs
+    - apps/herd/src-tauri/src/lib.rs
+    - apps/herd/src/App.tsx
+    - apps/herd/src/panelRules.ts
+    - apps/herd/src/components/ProjectHeader.tsx
+    - apps/herd/src/components/ProjectColumn.tsx
+    - apps/herd/src/i18n/messages.ts
+  - Removed:
+    - apps/desktop/src/views/ProjectSettingsView.tsx
+    - apps/desktop/src/views/project-settings/ContextPage.tsx
+    - apps/desktop/src/views/project-settings/RulesPage.tsx
+    - apps/desktop/src/views/project-settings/ReviewRulesPage.tsx
+    - apps/desktop/src/views/project-settings/SubagentModelPage.tsx
+    - apps/desktop/src/views/project-settings/WorkflowPage.tsx
+    - apps/desktop/src/views/project-settings/SpeclinkPage.tsx
+    - apps/desktop/src/views/project-settings/parts.tsx
+    - apps/desktop/src/views/project-settings/lines.ts
+    - apps/desktop/src/views/project-settings/subagentModel.ts
+    - apps/desktop/src/views/project-settings/useProjectSettings.ts
+    - apps/desktop/src/components/CodeEditor.tsx
+    - apps/desktop/src/builtinTools.ts
+    - apps/desktop/src/__tests__/projectSettingsView.test.tsx
+    - apps/desktop/src/__tests__/codeEditor.test.tsx
+    - apps/desktop/src/__tests__/subagentModel.test.ts

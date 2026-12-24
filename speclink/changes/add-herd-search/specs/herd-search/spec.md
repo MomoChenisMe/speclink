@@ -1,0 +1,101 @@
+## Purpose
+
+Speclink Herd 左上角的搜尋：一次找清單上所有專案的 agent、變更、討論、規格、手冊與已封存的變更，並直接打開。邊界在於此 capability 不含各頁自己的搜尋框，也不找文件的全文。
+
+## ADDED Requirements
+
+### Requirement: 打開搜尋
+
+左欄最上面 SHALL 有「搜尋」，按下它或按 ⌘K SHALL 打開搜尋，焦點在輸入框。焦點在終端機時 ⌘K 也 SHALL 有作用，而且 SHALL NOT 送進終端機。
+
+再按一次 ⌘K 或按 Esc SHALL 關閉，焦點 SHALL 回到打開前的地方。
+
+#### Scenario: 在終端機裡打開
+
+- **WHEN** 使用者在 `t17p` 的終端機打字到一半，按 ⌘K，再按 Esc
+- **THEN** 搜尋打開再關閉，焦點回到終端機，打到一半的文字不變
+
+#### Scenario: 還沒輸入
+
+- **WHEN** 搜尋剛打開，還沒有輸入任何字
+- **THEN** 列出所有 agent，在等使用者的排在最前面
+
+### Requirement: 找得到的內容
+
+搜尋 SHALL 涵蓋清單上每個專案，比對的內容如下，不分大小寫：
+
+| 種類 | 比對 |
+| --- | --- |
+| agent | 名稱、編號、所屬專案 |
+| 變更 | 名稱、提案的一行說明 |
+| 討論 | 名稱、主題 |
+| 規格 | 名稱、用途的一行說明、需求標題 |
+| 手冊 | 頁面標題 |
+| 已封存 | 變更的名稱 |
+
+輸入好幾個詞時 SHALL 每個詞都要符合。搜尋 SHALL NOT 比對文件的全文。
+
+#### Scenario: 需求標題
+
+- **WHEN** 使用者輸入「超過上限」，`acme-api` 的規格 `api-rate-limit` 有一條需求叫「超過上限時回傳 429」
+- **THEN** 結果有 `api-rate-limit`，寫出符合的那一條需求與 `acme-api`
+
+#### Scenario: 兩個詞
+
+- **WHEN** 使用者輸入 `export queue`
+- **THEN** 找得到 `add-export-queue`，找不到只有 `export` 的項目
+
+#### Scenario: 只出現在內文
+
+- **WHEN** 使用者輸入的字只出現在某份提案的內文
+- **THEN** 沒有那個變更，畫面說明只找名稱、說明與需求標題
+
+### Requirement: 結果的排列
+
+結果 SHALL 依種類分組，順序是 agent、變更、討論、規格、手冊、已封存。每一項 SHALL 寫出名稱、專案，以及符合的那一行。
+
+同一組裡名稱符合的 SHALL 排在說明符合的前面；目前的專案 SHALL 排在其他專案前面。每組 SHALL 先列 5 項，可以展開其餘的。
+
+#### Scenario: 兩個專案都有
+
+- **WHEN** 主區是 `acme-web`，兩個專案都有符合 `login` 的規格
+- **THEN** `acme-web` 的規格排在 `acme-api` 的前面
+
+#### Scenario: 沒有符合的
+
+- **WHEN** 沒有任何項目符合
+- **THEN** 說明沒有找到，並寫出找的是哪些內容
+
+### Requirement: 用鍵盤選並打開
+
+方向鍵 SHALL 在所有組之間移動，Enter 或按一下 SHALL 打開選到的那一項並關閉搜尋：
+
+- agent：進入它的終端機
+- 變更與討論：有 agent 在做時進入終端機，沒有時是整頁詳情
+- 規格、手冊與已封存：那一份的內容
+
+打開別的專案的項目時，主區 SHALL 換到那個專案。
+
+#### Scenario: 打開別的專案的規格
+
+- **WHEN** 主區是 `acme-web`，使用者選 `acme-api` 的 `api-rate-limit` 並按 Enter
+- **THEN** 主區是 `acme-api` 的那份規格，左上角回到 `acme-api` 的規格清單
+
+#### Scenario: 項目剛好不見
+
+- **WHEN** 使用者按 Enter 時，那個變更剛被封存
+- **THEN** 主區說明它已經封存，並可以打開已封存的那一份
+
+### Requirement: 專案很多時仍然很快
+
+清單上有 10 個專案、共 3,000 個項目時，每輸入一個字，結果 SHALL 在 100 毫秒內更新。第一次打開還在讀取時，SHALL 先顯示已經讀到的結果，並說明還在讀哪些專案。
+
+#### Scenario: 剛打開 app
+
+- **WHEN** 使用者打開 app 後立刻按 ⌘K 並輸入
+- **THEN** agent 的結果馬上出現，其他種類讀完後加進來，選到的那一項不會跳走
+
+#### Scenario: 其中一個專案讀不到
+
+- **WHEN** `docs-site` 的資料夾不見了
+- **THEN** 其他專案照常可以找，並說明 `docs-site` 讀不到
