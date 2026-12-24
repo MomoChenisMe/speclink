@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use speclink_herd_core::link::{Connection, ConnectionState};
 use speclink_herd_core::projects::Project;
-use speclink_herd_core::rows::{Name, NameKind, Step};
+use speclink_herd_core::rows::{Name, NameKind, Step, Work};
 
 use super::*;
 
@@ -31,6 +31,7 @@ fn row(address: &str, state: RowState, waiting: Option<Waiting>) -> Row {
         folder: "/work/acme-web".to_string(),
         created: 1,
         children: 0,
+        work: Work { change: None, discussion: None, skill: None, focus: None },
     }
 }
 

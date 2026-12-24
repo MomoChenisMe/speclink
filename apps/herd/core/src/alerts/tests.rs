@@ -4,7 +4,7 @@ use super::*;
 use crate::agents::AgentKind;
 use crate::link::Connection;
 use crate::projects::Project;
-use crate::rows::{Agent, Name, NameKind, Waiting};
+use crate::rows::{Agent, Name, NameKind, Waiting, Work};
 use RowState::{Blocked, Done, Error, Idle, Working};
 
 fn row(address: &str, state: Option<RowState>) -> Row {
@@ -20,6 +20,7 @@ fn row(address: &str, state: Option<RowState>) -> Row {
         folder: "/work/acme-web".to_string(),
         created: 1,
         children: 0,
+        work: Work { change: None, discussion: None, skill: None, focus: None },
     }
 }
 
