@@ -29,6 +29,13 @@
       "files": [
         "apps/herd/src/terminal/session.ts"
       ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "4.1 塞滿的畫面不一再重畫：照設計 D1，在 apps/herd/src/terminal/glyphs.ts 讓換完後第一次重畫用掉的頁不觸發更換，之後再多一頁才換；第一次重畫就合併時不立刻再換，之後有新的輸出才等 2 秒換一次。先在 apps/herd/src/__tests__/terminalGlyphs.test.ts 為需求「維持文字正確時不影響使用者」的情境「畫面上有幾千種字與顏色的組合」與需求「長時間使用後文字仍然正確」的情境「離開塞滿字與顏色的畫面」寫失敗測試：重畫又用掉 9 頁時不再換、再多一頁才換；第一次重畫就合併而沒有新輸出時不再換；之後有輸出時 2 秒後換一次，期間不重複排。驗證：`npm test -w apps/herd` 的新測試先失敗、修正後全部通過",
+      "files": [
+        "apps/herd/src/__tests__/fakeEvent.ts"
+      ]
     }
   ],
   "entries": [
@@ -75,6 +82,17 @@
         "apps/herd/src/terminal/session.ts"
       ],
       "recordedAt": "2026-12-24T05:20:59Z"
+    },
+    {
+      "taskId": "tsk_01MAKJRQX75T3EGR5E5A3TRV32",
+      "taskDesc": "4.1 塞滿的畫面不一再重畫：照設計 D1，在 apps/herd/src/terminal/glyphs.ts 讓換完後第一次重畫用掉的頁不觸發更換，之後再多一頁才換；第一次重畫就合併時不立刻再換，之後有新的輸出才等 2 秒換一次。先在 apps/herd/src/__tests__/terminalGlyphs.test.ts 為需求「維持文字正確時不影響使用者」的情境「畫面上有幾千種字與顏色的組合」與需求「長時間使用後文字仍然正確」的情境「離開塞滿字與顏色的畫面」寫失敗測試：重畫又用掉 9 頁時不再換、再多一頁才換；第一次重畫就合併而沒有新輸出時不再換；之後有輸出時 2 秒後換一次，期間不重複排。驗證：`npm test -w apps/herd` 的新測試先失敗、修正後全部通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "c1de306e8e21a9953a275734699527b5226bb20b",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/fakeEvent.ts"
+      ],
+      "recordedAt": "2026-12-24T08:38:09Z"
     }
   ]
 }

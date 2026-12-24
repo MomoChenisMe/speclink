@@ -53,11 +53,11 @@ function loadFont(): Promise<unknown> {
 
 /**
  * 用顯示卡繪製；拿不到或中途失去時，xterm.js 會改用一般繪製，內容不變。
- * `space` 調整字距，螢幕的縮放倍率改變後要再呼叫一次；`stop` 在關掉終端機之前呼叫。
+ * `space` 調整字距，螢幕的縮放倍率改變後要再呼叫一次；`leaveGlyphs` 離開共用的字形貼圖，關掉終端機之前要呼叫。
  */
-function drawWithGpu(term: Terminal, onCellChange: () => void): { space: () => void; stop: () => void } {
+function drawWithGpu(term: Terminal, onCellChange: () => void): { space: () => void; leaveGlyphs: () => void } {
   let drawing = false;
-  let stop = () => {};
+  let leaveGlyphs = () => {};
   const space = () => {
     // 它把字寬捨去成整數像素，字會擠在一起；捨去超過一半時補回一個像素。
     const pen = drawing ? document.createElement("canvas").getContext("2d") : null;
@@ -69,7 +69,7 @@ function drawWithGpu(term: Terminal, onCellChange: () => void): { space: () => v
   try {
     const gpu = new WebglAddon();
     gpu.onContextLoss(() => {
-      stop();
+      leaveGlyphs();
       gpu.dispose();
       drawing = false;
       term.options.letterSpacing = 0;
@@ -78,11 +78,11 @@ function drawWithGpu(term: Terminal, onCellChange: () => void): { space: () => v
     term.loadAddon(gpu);
     drawing = true;
     space();
-    stop = shareGlyphs(term, gpu);
+    leaveGlyphs = shareGlyphs(term, gpu);
   } catch {
     // 沒有 WebGL2。
   }
-  return { space, stop: () => stop() };
+  return { space, leaveGlyphs };
 }
 
 /** 視窗移到縮放倍率不同的螢幕時呼叫 `listener`。回傳停止的函式。 */
@@ -133,7 +133,7 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
     const mouse = pixelMouse(term);
     const stopIme = fixIme(term, host);
     const pictures = showPictures(term);
-    const gpu = drawWithGpu(term, () => onCellChange());
+    const { space, leaveGlyphs } = drawWithGpu(term, () => onCellChange());
 
     let stream: Stream;
     let phase: Phase = { kind: "live" };
@@ -275,7 +275,7 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
       // xterm.js 也在聽同一個變化，等它量好新的字寬。
       requestAnimationFrame(() => {
         if (gone) return;
-        gpu.space();
+        space();
         onCellChange();
       });
     });
@@ -320,7 +320,7 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
         stopIme();
         pictures.dispose();
         stream.close();
-        gpu.stop();
+        leaveGlyphs();
         term.dispose();
       },
     };

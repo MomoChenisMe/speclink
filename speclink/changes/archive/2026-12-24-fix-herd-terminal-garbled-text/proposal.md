@@ -28,7 +28,8 @@ Speclink Herd 的終端機用久了，早先顯示過的字會變成別的字的
 
 - 用真正的終端機程式輸出一萬個以上不同的中文字後，早先顯示過的每一列都和第一次畫出來時相同；同一套比對套在修正前的程式上會抓到畫錯
 - 保留 8 個終端機時，切回任何一個，文字都正確
-- 更換貼圖的那一刻，畫面沒有空白，捲動位置、選取的文字與終端機大小不變
+- 更換貼圖的那一刻，畫面沒有空白，捲動位置、選取的文字與終端機大小不變；程式剛好在這時開始更新整個畫面也一樣
+- 畫面上有幾千種字與顏色的組合時（例如真彩色的字元圖），沒有新的輸出就不再重畫；約 3,000 種以上的組合一直捲動時，為了維持文字正確的重畫至少間隔 2 秒，停下來 3 秒內文字都正確
 
 ## Capabilities
 
@@ -48,6 +49,7 @@ Speclink Herd 的終端機用久了，早先顯示過的字會變成別的字的
     - apps/herd/src/terminal/glyphs.ts
     - apps/herd/src/__tests__/terminalGlyphs.test.ts
     - apps/herd/src/__tests__/terminalGpu.test.tsx
+    - apps/herd/src/__tests__/fakeEvent.ts
   - Modified:
     - apps/herd/src/terminal/session.ts
   - Removed: (none)

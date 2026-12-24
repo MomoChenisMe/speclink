@@ -9,11 +9,11 @@
 import type { WebglAddon } from "@xterm/addon-webgl";
 import type { Terminal } from "@xterm/xterm";
 
-/** WebGL2 規定至少放得下 16 頁；一半時就換，留下的一半夠一次大量輸出用。 */
+/** WebGL2 規定至少放得下 16 頁；到一半就換，剩下的夠一次大量輸出用。 */
 const PAGE_LIMIT = 8;
-/** 程式正在同步輸出時，隔多久再看一次、最多看幾次，合計約 0.3 秒。 */
-const SYNC_WAIT_MS = 16;
-const SYNC_WAITS = 20;
+/** 畫面本身就要這麼多頁時，換完很快又到上限。換一次又要重畫幾千個字，最久約 0.3 秒，所以和上一次至少隔 2 秒。 */
+const BUSY_PAGES = 5;
+const BUSY_WAIT_MS = 2000;
 
 /** 共用貼圖的終端機，與各自換寫法的函式。 */
 const members = new Map<Terminal, () => void>();
@@ -21,7 +21,18 @@ const members = new Map<Terminal, () => void>();
 const pages = new Set<HTMLCanvasElement>();
 /** 目前用的是不是多寫一次 `monospace` 的寫法。 */
 let doubled = false;
-let waiting: ReturnType<typeof setTimeout> | undefined;
+/** 該換了，等這一格畫完。 */
+let due = false;
+/** 剛換過，還沒重畫完。這時用掉的頁是畫面本身需要的，再換一次也一樣多。 */
+let redrawing = false;
+/** 換完重畫就用掉的頁數，也就是畫面本身需要的。 */
+let needed = 0;
+/** 換過之後又多用了頁而該換，或合併過而可能有字畫錯。 */
+let worn = false;
+/** 換過之後有新的輸出，或選取改變過。沒有的話，再換一次也一樣。 */
+let changed = false;
+let renewedAt = 0;
+let retry: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * 讓終端機加入共用。失去顯示卡繪製或關掉終端機之前，要先呼叫回傳的函式離開。
@@ -32,42 +43,107 @@ export function shareGlyphs(term: Terminal, gpu: WebglAddon): () => void {
   const apply = () => {
     term.options.fontFamily = doubled ? `${family}, monospace` : family;
   };
+  let frame = 0;
+  const swap = () => {
+    // 切換終端機時，另一個可能剛換過。
+    if (!due) return;
+    // 同步輸出時 xterm.js 不畫，下一格再看。結束時它會排重畫，而且排在這裡後面，所以那一格是先換再畫。
+    if (term.modes.synchronizedOutputMode) frame = requestAnimationFrame(swap);
+    else renew();
+  };
+
   const listening = [
     gpu.onAddTextureAtlasCanvas((page) => {
       pages.add(page);
-      if (pages.size >= PAGE_LIMIT) renewSoon();
+      if (redrawing || pages.size < PAGE_LIMIT) return;
+      if (needed < BUSY_PAGES) due = true;
+      // 換完後外掛會自己先畫好常用的字，最多多用一頁，不算。
+      else if (pages.size > needed + 1) wear();
     }),
-    // 只有合併時才會少一頁：已經有字畫錯了，馬上換。
-    gpu.onRemoveTextureAtlasCanvas(renewSoon),
+    // 只有合併時才會少一頁，可能已經有字畫錯了。
+    gpu.onRemoveTextureAtlasCanvas(() => {
+      // 畫面本身就到上限的，馬上換也很快又會合併。
+      if (redrawing || needed >= PAGE_LIMIT) {
+        wear();
+      } else {
+        due = true;
+        // 選取文字造成的重畫不會送出 onRender，另外再畫一次。
+        renewIn(0);
+      }
+    }),
+    // 沒顯示的終端機不會畫，所以這裡一定是主區的那一個。
+    term.onRender(() => {
+      if (redrawing) {
+        redrawing = false;
+        needed = pages.size;
+      } else if (due) {
+        // 換會清空畫面，要在同一格重畫好。同一格裡先登記的先執行，所以先排更換，再請 xterm.js 重畫。
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(swap);
+        redraw(term);
+      } else {
+        change();
+      }
+    }),
+    term.onSelectionChange(change),
   ];
   members.set(term, apply);
   apply();
 
   return () => {
     for (const one of listening) one.dispose();
-    if (!members.delete(term) || members.size > 0) return;
+    cancelAnimationFrame(frame);
+    members.delete(term);
+    if (members.size > 0) return;
     // 沒有人用，貼圖就全部丟掉了，從頭開始。
-    clearTimeout(waiting);
-    waiting = undefined;
-    pages.clear();
-    doubled = false;
+    reset();
+    doubled = redrawing = false;
   };
 }
 
-/** 換會清空畫面，xterm.js 在下一格重畫。這時可能正在畫，所以排成下一個工作。 */
-function renewSoon() {
-  waiting ??= setTimeout(renew, 0, SYNC_WAITS);
+function redraw(term: Terminal) {
+  term.refresh(0, term.rows - 1);
 }
 
-function renew(waits: number) {
-  // 同步輸出時 xterm.js 要等它結束才重畫，現在換會留下空白。
-  const syncing = [...members.keys()].some((term) => term.modes.synchronizedOutputMode);
-  if (syncing && waits > 0) {
-    waiting = setTimeout(renew, SYNC_WAIT_MS, waits - 1);
-    return;
-  }
-  waiting = undefined;
+/** 過 `ms` 毫秒再換；已經在等的就不等了。 */
+function renewIn(ms: number) {
+  clearTimeout(retry);
+  retry = setTimeout(() => {
+    retry = undefined;
+    due = true;
+    // 沒顯示的不會真的畫。
+    for (const term of members.keys()) redraw(term);
+  }, ms);
+}
+
+function wear() {
+  worn = true;
+  renewSlowly();
+}
+
+function change() {
+  changed = true;
+  renewSlowly();
+}
+
+function renewSlowly() {
+  if (needed < BUSY_PAGES || !worn || !changed || retry !== undefined) return;
+  // 從上一次更換算起：離開很滿的畫面後，`needed` 還是舊的，一般內容不該再等。
+  renewIn(renewedAt + BUSY_WAIT_MS - performance.now());
+}
+
+function reset() {
+  clearTimeout(retry);
+  retry = undefined;
   pages.clear();
+  needed = 0;
+  due = worn = changed = false;
+}
+
+function renew() {
+  reset();
+  renewedAt = performance.now();
+  redrawing = true;
   doubled = !doubled;
   // 一次全部換，包含沒顯示的：還有人用的話，舊的貼圖不會丟掉，下次換回這個寫法時又會接到它。
   for (const apply of members.values()) apply();

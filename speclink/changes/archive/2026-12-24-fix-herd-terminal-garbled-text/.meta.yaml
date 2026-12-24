@@ -1,0 +1,49 @@
+schema: spec-driven
+created: 2026-12-24T08:50:37+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+depends_on: add-herd-terminal
+board_rank: c
+started_at: 2026-12-24T13:15:28+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/fix-herd-terminal-garbled-text
+ready_at: 2026-12-24T18:51:03+08:00
+landed_commit: c1de306e8e21a9953a275734699527b5226bb20b
+landed_at: 2026-12-24T16:01:16+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+reviewed_at: 2026-12-24T19:41:16+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_with: claude
+reviewed_tasks_total: 14
+reviewed_rounds: 4
+reviewed_outstanding: 0
+reviewed_scope:
+  - path: apps/herd/src/__tests__/fakeEvent.ts
+    hash: f87645dc81ae58ac03230e642fe5637a75206727d43cfd671702c90985913b10
+  - path: apps/herd/src/__tests__/terminalGlyphs.test.ts
+    hash: 7160c591225fea67c6d26fd506d952650b3fa309730b333d2d24d04b75a358fd
+  - path: apps/herd/src/__tests__/terminalGpu.test.tsx
+    hash: b09776333df3cf689fe1ebbfc2a1b08f2583e884ae27c638c23f7c6eecc5079e
+  - path: apps/herd/src/terminal/glyphs.ts
+    hash: 3bd0f42fe28d777300eaf97fa44b21186343a7c1a48921d125d907a1ecd30731
+  - path: apps/herd/src/terminal/session.ts
+    hash: 554bfd9849557990ac851c5e65f04555478d30e4a6c75577237d5a5561fe8d60
+verified_at: 2026-12-24T19:41:16+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_with: claude
+verified_tasks_total: 14
+verified_rounds: 4
+verified_outstanding: 0
+verified_scope:
+  - path: apps/herd/src/__tests__/fakeEvent.ts
+    hash: f87645dc81ae58ac03230e642fe5637a75206727d43cfd671702c90985913b10
+  - path: apps/herd/src/__tests__/terminalGlyphs.test.ts
+    hash: 7160c591225fea67c6d26fd506d952650b3fa309730b333d2d24d04b75a358fd
+  - path: apps/herd/src/__tests__/terminalGpu.test.tsx
+    hash: b09776333df3cf689fe1ebbfc2a1b08f2583e884ae27c638c23f7c6eecc5079e
+  - path: apps/herd/src/terminal/glyphs.ts
+    hash: 3bd0f42fe28d777300eaf97fa44b21186343a7c1a48921d125d907a1ecd30731
+  - path: apps/herd/src/terminal/session.ts
+    hash: 554bfd9849557990ac851c5e65f04555478d30e4a6c75577237d5a5561fe8d60
+archived_at: 2026-12-24T19:41:16+08:00
+archived_by: MomoChen <momochenisme@gmail.com>

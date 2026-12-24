@@ -1,47 +1,61 @@
 // 用顯示卡繪製的終端機。jsdom 沒有 WebGL，外掛換成替身；字有沒有畫對只能在真正的 WebView 裡看。
 import type { Terminal } from "@xterm/xterm";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { listed, openCard } from "./fakeTerminals";
-import { onMac } from "./onMac";
 import { row, select } from "./openApp";
 
-type Listener = (page?: HTMLCanvasElement) => void;
+interface Loaded {
+  term?: Terminal;
+  disposed: boolean;
+  /** 共用的貼圖多了一頁。 */
+  addPage: (page: HTMLCanvasElement) => void;
+  /** 失去顯示卡繪製。 */
+  lose: () => void;
+}
+const loaded = vi.hoisted((): Loaded[] => []);
 
-const loaded = vi.hoisted(() => [] as { term?: Terminal; disposed: boolean; tell: (event: string, page?: HTMLCanvasElement) => void }[]);
+vi.mock("@xterm/addon-webgl", async () => {
+  const { fakeEvent } = await import("./fakeEvent");
+  return {
+    WebglAddon: class {
+      private readonly added = fakeEvent<HTMLCanvasElement>();
+      private readonly lost = fakeEvent<void>();
+      onAddTextureAtlasCanvas = this.added.on;
+      onRemoveTextureAtlasCanvas = fakeEvent<HTMLCanvasElement>().on;
+      onContextLoss = this.lost.on;
+      addPage = this.added.tell;
+      lose = this.lost.tell;
+      term?: Terminal;
+      disposed = false;
+      activate(term: Terminal) {
+        this.term = term;
+        loaded.push(this);
+      }
+      dispose() {
+        this.disposed = true;
+      }
+    },
+  };
+});
 
-vi.mock("@xterm/addon-webgl", () => ({
-  WebglAddon: class {
-    term?: Terminal;
-    disposed = false;
-    private readonly listeners: Record<string, Set<Listener>> = { added: new Set(), removed: new Set(), lost: new Set() };
-    onAddTextureAtlasCanvas = this.on("added");
-    onRemoveTextureAtlasCanvas = this.on("removed");
-    onContextLoss = this.on("lost");
-    private on(event: string) {
-      return (listener: Listener) => {
-        this.listeners[event].add(listener);
-        return { dispose: () => this.listeners[event].delete(listener) };
-      };
-    }
-    tell(event: string, page?: HTMLCanvasElement) {
-      for (const listener of [...this.listeners[event]]) listener(page);
-    }
-    activate(term: Terminal) {
-      this.term = term;
-      loaded.push(this);
-    }
-    dispose() {
-      this.disposed = true;
-    }
-  },
-}));
-
-beforeEach(onMac);
 afterEach(() => {
   loaded.length = 0;
 });
+
+/** 等瀏覽器畫完 `count` 格。 */
+async function frames(count: number) {
+  for (let frame = 0; frame < count; frame++) await new Promise((done) => requestAnimationFrame(done));
+}
+
+/** 共用的貼圖又滿了 8 頁，還在用的終端機都回報。 */
+function addPages() {
+  for (let count = 0; count < 8; count++) {
+    const page = document.createElement("canvas");
+    for (const gpu of loaded) if (!gpu.disposed) gpu.addPage(page);
+  }
+}
 
 /** 打開 `t17p` 與 `t18k`，主區顯示的是 `t18k`；`t17p` 上有一行字。 */
 async function openTwo() {
@@ -59,14 +73,12 @@ async function openTwo() {
     gpuOf,
     /** 目前的字型清單；換了就是換了一份新的貼圖。 */
     families: () => [terms.t17p.options.fontFamily, terms.t18k.options.fontFamily],
-    /** 共用的貼圖又滿了 8 頁，還在用的終端機都回報，等到換完。 */
+    /** `t18k` 又畫出很多沒畫過的字，等到換完並重畫。 */
     fillPages: () =>
       act(async () => {
-        for (let count = 0; count < 8; count++) {
-          const page = document.createElement("canvas");
-          for (const gpu of loaded) if (!gpu.disposed) gpu.tell("added", page);
-        }
-        await new Promise((done) => setTimeout(done, 20));
+        addPages();
+        terms.t18k.refresh(0, terms.t18k.rows - 1);
+        await frames(4);
       }),
   };
 }
@@ -113,13 +125,34 @@ describe("維持文字正確時不影響使用者", () => {
   });
 
   it("程式連續輸出時換：沒有少掉輸出，也沒有收到按鍵或大小改變", async () => {
-    const { app, terminals, families, fillPages } = await openTwo();
+    const { app, terminals, families } = await openTwo();
     const [before] = families();
-    await terminals.print("t18k", "前半段");
-    await fillPages();
-    await terminals.print("t18k", "後半段");
+    const pieces = Array.from({ length: 20 }, (_, piece) => `第 ${piece} 段。`);
+    /** 更換的那一格剛送到、xterm.js 還沒處理的那一段。 */
+    let waiting = "";
+    await act(
+      () =>
+        new Promise<void>((done) => {
+          let next = 0;
+          const send = () => {
+            if (next === pieces.length) return done();
+            // 先排下一段，它就會排在更換前面。
+            requestAnimationFrame(send);
+            const piece = pieces[next++];
+            terminals.latest("t18k").events.onmessage(new TextEncoder().encode(piece).buffer as ArrayBuffer);
+            if (next === 5) addPages();
+            const [, family] = families();
+            queueMicrotask(() => {
+              if (families()[1] !== family && !terminals.text("t18k").includes(piece)) waiting = piece;
+            });
+          };
+          requestAnimationFrame(send);
+        }),
+    );
     expect(families()).not.toContain(before);
-    expect(terminals.text("t18k")).toBe("前半段後半段");
+    expect(waiting).not.toBe("");
+    await terminals.print("t18k", "結束");
+    expect(terminals.text("t18k").replace(/\n/g, "")).toBe(`${pieces.join("")}結束`);
     for (const command of ["terminal_input", "terminal_reply", "terminal_resize"]) expect(app.calls(command)).toEqual([]);
   });
 
@@ -128,6 +161,7 @@ describe("維持文字正確時不影響使用者", () => {
     const before = families();
     await terminals.print("t18k", "\x1b[?2026h更新中");
     await fillPages();
+    await act(() => frames(30));
     expect(families()).toEqual(before);
     await terminals.print("t18k", "\x1b[?2026l");
     await waitFor(() => expect(families()).not.toContain(before[0]));
@@ -149,7 +183,7 @@ describe("維持文字正確時不影響使用者", () => {
   it("其中一個失去顯示卡繪製：改用一般繪製，不再被更改，另一個照常換", async () => {
     const { terminals, families, fillPages, gpuOf } = await openTwo();
     const before = families();
-    await act(async () => gpuOf("t17p").tell("lost"));
+    await act(async () => gpuOf("t17p").lose());
     expect(gpuOf("t17p").disposed).toBe(true);
     await fillPages();
     await fillPages();
