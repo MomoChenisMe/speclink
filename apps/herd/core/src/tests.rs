@@ -8,7 +8,7 @@ use super::*;
 use crate::link::fake_core::FakeCore;
 use crate::link::Timing;
 use crate::projects::AddOutcome;
-use crate::stream::{Display, End, Event, Request};
+use crate::stream::{Display, End, Event, Request, Size};
 
 const WAIT: Duration = Duration::from_secs(5);
 
@@ -270,7 +270,7 @@ fn a_broken_list_file_is_reported() {
 
 fn view(address: &str) -> Request {
     let display = Display { bg: "#ffffff".into(), fg: "#000000".into(), cursor: "#000000".into(), cell: [8, 18] };
-    Request { address: address.into(), cols: 80, rows: 24, display, active: false }
+    Request { address: address.into(), size: Size { cols: 80, rows: 24 }, display, active: false }
 }
 
 fn open_view(setup: &Setup, address: &str) -> (u32, Receiver<Event>) {
@@ -296,7 +296,7 @@ fn only_terminals_on_the_list_can_be_opened() {
     assert!(setup.core.calls("terminal.attach").is_empty());
 
     let (id, events) = open_view(&setup, "t1");
-    assert_eq!(events.recv_timeout(WAIT), Ok(Event::Size { cols: 80, rows: 24, leads: false }));
+    assert_eq!(events.recv_timeout(WAIT), Ok(Event::Size { size: Size { cols: 80, rows: 24 }, leads: false }));
     setup.herd.terminal(id).unwrap().input(b"1").unwrap();
     setup.herd.close_terminal(id);
     assert_eq!(setup.herd.terminal(id).err(), Some("error.terminalGone".to_string()));
@@ -324,7 +324,7 @@ fn a_size_changed_by_another_window_reaches_the_open_view() {
     let setup = open(FakeCore::start(), |core, root| core.set_terminals(json!([agent("t1", root, "idle", json!({}))])));
     setup.state();
     let (_id, events) = open_view(&setup, "t1");
-    assert_eq!(events.recv_timeout(WAIT), Ok(Event::Size { cols: 80, rows: 24, leads: false }));
+    assert_eq!(events.recv_timeout(WAIT), Ok(Event::Size { size: Size { cols: 80, rows: 24 }, leads: false }));
     let mut resized = agent("t1", &setup.root, "idle", json!({}));
     resized["cols"] = json!(200);
     setup.core.set_terminals(json!([resized]));

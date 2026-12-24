@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { takeKeys } from "../terminal/keys";
 import { pixelMouse, takeWheel } from "../terminal/wheel";
+import { onMac } from "./onMac";
 import { openTerminal } from "./openTerminal";
 
 const SHIFT = { shiftKey: true };
@@ -13,10 +14,7 @@ const COMMAND = { metaKey: true };
 const KITTY = "\x1b[>5u";
 const MODIFY_OTHER_KEYS = "\x1b[>4;2m";
 
-const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
-beforeEach(() => {
-  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(mac);
-});
+beforeEach(onMac);
 
 function openWithKeys() {
   const opened = openTerminal();
@@ -51,6 +49,20 @@ describe("按鍵和在 Herdr 裡一致", () => {
       // 沒標記為已處理的話，macOS 會把 Ctrl+Enter 當成打開選單。
       expect(leftToBrowser).toBe(false);
     }
+  });
+
+  it("鍵盤配置不是 QWERTY 時看打出的字；輸入法或 Option 換掉它時才看鍵的位置", async () => {
+    const { print, press, sent } = openWithKeys();
+    // Dvorak：C 在 I 的位置，Z 在 / 的位置。
+    press("Slash", { key: "z", keyCode: 90, ...CTRL });
+    expect(sent()).toEqual(["\x1a"]);
+    await print(KITTY);
+    press("KeyI", { key: "c", keyCode: 67, ...CTRL });
+    press("KeyC", { key: "ㄏ", ...CTRL });
+    press("KeyP", { key: "π", ...OPTION });
+    press("KeyC", { key: "C", ...CTRL, ...SHIFT });
+    press("Slash", { key: "?", ...CTRL, ...SHIFT });
+    expect(sent()).toEqual(["\x1b[99;5u", "\x1b[99;5u", "\x1b[112;3u", "\x1b[99;6u", "\x1b[47;6u"]);
   });
 
   it("兩個畫面各記各的鍵盤模式，離開全螢幕程式後回到原本的", async () => {
@@ -104,7 +116,7 @@ describe("按鍵和在 Herdr 裡一致", () => {
 
   it("有選取文字時按 ⌘C 是複製，程式收不到按鍵", async () => {
     const writeText = vi.fn(() => Promise.resolve());
-    vi.stubGlobal("navigator", { userAgent: mac, clipboard: { writeText } });
+    vi.stubGlobal("navigator", { userAgent: navigator.userAgent, clipboard: { writeText } });
     const { term, print, press, sent } = openWithKeys();
     // 80 欄放不下，自動換行。
     const long = "x".repeat(100);
@@ -112,10 +124,12 @@ describe("按鍵和在 Herdr 裡一致", () => {
     term.select(0, 0, 100);
     press("KeyC", COMMAND);
     expect(writeText.mock.calls).toEqual([[long]]);
+    press("KeyI", { key: "c", keyCode: 67, ...COMMAND }); // Dvorak
+    expect(writeText).toHaveBeenCalledTimes(2);
 
     term.clearSelection();
     press("KeyC", COMMAND);
-    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText).toHaveBeenCalledTimes(2);
     expect(sent()).toEqual([]);
     vi.unstubAllGlobals();
   });

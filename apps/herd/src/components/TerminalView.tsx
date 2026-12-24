@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Callout, useI18n } from "@speclink/ui";
 
+import { herd } from "../herdState";
+import { useShowError } from "../showError";
 import { startSession, type Phase, type Session, type SessionEvents } from "../terminal/session";
 import "@xterm/xterm/css/xterm.css";
 
@@ -22,6 +24,7 @@ export interface TerminalViewProps {
 export function TerminalView(props: TerminalViewProps) {
   const { address, shown, focused, picks, offline, onProblem, onEnded } = props;
   const { t } = useI18n();
+  const showError = useShowError();
   const host = useRef<HTMLDivElement>(null);
   const session = useRef<Session | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "live" });
@@ -32,6 +35,7 @@ export function TerminalView(props: TerminalViewProps) {
     onPhase: setPhase,
     onProblem: (reason) => onProblem(address, reason),
     onEnded: () => onEnded(address),
+    onOpenUrl: (url) => void herd.openUrl(url).catch(showError),
   };
 
   useEffect(() => {
@@ -40,6 +44,7 @@ export function TerminalView(props: TerminalViewProps) {
       onPhase: (next) => latest.current?.onPhase(next),
       onProblem: (reason) => latest.current?.onProblem(reason),
       onEnded: () => latest.current?.onEnded(),
+      onOpenUrl: (url) => latest.current?.onOpenUrl(url),
     });
     session.current = started;
     return () => started.dispose();

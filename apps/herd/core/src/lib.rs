@@ -21,7 +21,7 @@ use serde::Serialize;
 use hc::Terminal;
 use link::{Connection, ConnectionState, Interrupted, Target, Timing};
 use projects::{Added, Found, Notice, Project, ProjectList};
-use stream::{End, Event, Request, Stream};
+use stream::{End, Event, Request, Size, Stream};
 
 /// 前端畫面需要的全部內容，每次有變化就整份送出。
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -275,7 +275,7 @@ impl Herd {
         let open: Vec<_> = self.views().open.values().cloned().collect();
         for (address, stream) in open {
             if let Some(terminal) = self.listed(&address) {
-                stream.listed_size(terminal.cols, terminal.rows);
+                stream.listed_size(Size { cols: terminal.cols, rows: terminal.rows });
             }
         }
     }

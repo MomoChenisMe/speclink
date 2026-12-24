@@ -5,6 +5,7 @@ use std::net::Shutdown;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
@@ -188,6 +189,15 @@ impl FakeCore {
 
     pub fn methods_called(&self) -> Vec<String> {
         self.shared.lock().unwrap().calls.iter().map(|(m, _)| m.clone()).collect()
+    }
+}
+
+/// 等到條件成立；五秒內沒有就失敗。
+pub fn eventually(what: &str, done: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !done() {
+        assert!(Instant::now() < deadline, "五秒內沒有發生：{what}");
+        std::thread::sleep(Duration::from_millis(10));
     }
 }
 

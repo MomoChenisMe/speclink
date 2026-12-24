@@ -86,11 +86,18 @@ pub struct Display {
     pub cell: [u32; 2],
 }
 
+/// 終端機的大小，以字元計。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Size {
+    pub cols: u16,
+    pub rows: u16,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Request {
     pub address: String,
-    pub cols: u16,
-    pub rows: u16,
+    #[serde(flatten)]
+    pub size: Size,
     pub display: Display,
     /// 使用者正在操作這個畫面。不是的話，接上時不改終端機的大小。
     pub active: bool,
@@ -103,7 +110,11 @@ pub enum Event {
     #[serde(skip)]
     Output(Vec<u8>),
     /// 終端機現在的大小；`leads` 是大小由這個畫面決定。
-    Size { cols: u16, rows: u16, leads: bool },
+    Size {
+        #[serde(flatten)]
+        size: Size,
+        leads: bool,
+    },
     /// 別的視窗改了大小，而這個版本的核心不會先通知，畫面要重新接上才正確。
     Stale,
     End(End),
@@ -124,17 +135,17 @@ pub enum End {
 pub struct Stream {
     channel: u32,
     out: Sender<Vec<u8>>,
-    seen: Arc<Mutex<Seen>>,
+    state: Arc<Mutex<State>>,
     /// 大小改變時核心會通知（0.1.23 之後的版本）。
     announces_size: bool,
     on_event: Arc<dyn Fn(Event) + Send + Sync>,
     hang_up: Box<dyn Fn() + Send + Sync>,
 }
 
-struct Seen {
+struct State {
     live: bool,
     focused: bool,
-    size: (u16, u16),
+    size: Size,
 }
 
 impl Stream {
@@ -149,16 +160,16 @@ impl Stream {
     }
 
     /// 這個畫面的大小。送出就等於使用者正在操作它，終端機會改成這個大小。
-    pub fn resize(&self, cols: u16, rows: u16) {
-        if cols == 0 || rows == 0 {
+    pub fn resize(&self, size: Size) {
+        if size.cols == 0 || size.rows == 0 {
             return;
         }
-        self.seen.lock().unwrap().size = (cols, rows);
-        self.send(Kind::Resize, &[cols.to_le_bytes(), rows.to_le_bytes()].concat());
+        self.state.lock().unwrap().size = size;
+        self.send(Kind::Resize, &[size.cols.to_le_bytes(), size.rows.to_le_bytes()].concat());
     }
 
     pub fn focus(&self, focused: bool) {
-        self.seen.lock().unwrap().focused = focused;
+        self.state.lock().unwrap().focused = focused;
         self.send(Kind::Focus, &[focused.into()]);
     }
 
@@ -174,19 +185,19 @@ impl Stream {
     }
 
     /// 清單上這個終端機的大小。核心不會自己通知時，用它發現別的視窗改了大小。
-    pub fn listed_size(&self, cols: u16, rows: u16) {
-        let mut seen = self.seen.lock().unwrap();
+    pub fn listed_size(&self, size: Size) {
+        let mut state = self.state.lock().unwrap();
         // 使用者正在操作這個畫面時，大小由這裡決定；清單只是還沒跟上。
-        if self.announces_size || seen.focused || seen.size == (cols, rows) {
+        if self.announces_size || state.focused || state.size == size {
             return;
         }
-        seen.size = (cols, rows);
-        drop(seen);
+        state.size = size;
+        drop(state);
         (self.on_event)(Event::Stale);
     }
 
     fn send_bytes(&self, kind: Kind, bytes: &[u8]) -> Result<(), String> {
-        if !self.seen.lock().unwrap().live {
+        if !self.state.lock().unwrap().live {
             return Err("error.hcDisconnected".to_string());
         }
         for part in bytes.chunks(MAX_PAYLOAD) {
@@ -203,7 +214,7 @@ impl Stream {
 
 impl Drop for Stream {
     fn drop(&mut self) {
-        self.seen.lock().unwrap().live = false; // 自己關的，不必再說連線結束
+        self.state.lock().unwrap().live = false; // 自己關的，不必再說連線結束
         (self.hang_up)();
     }
 }
@@ -222,9 +233,9 @@ mod unix {
 
     use serde_json::{json, Value};
 
-    use super::{encode, read_frame, End, Event, Kind, Request, Seen, Stream};
-    use crate::hc::{Conn, HelloError};
-    use crate::link::Target;
+    use super::{encode, read_frame, End, Event, Kind, Request, Size, State, Stream};
+    use crate::hc::{message_of, request, result_of, HelloError};
+    use crate::link::{self, Target};
 
     /// 打開時帶出的先前輸出，以行計。
     const HISTORY: usize = 2000;
@@ -232,25 +243,25 @@ mod unix {
     /// 接上一個終端機。之後收到的事由另一條執行緒依序交給 `on_event`。
     pub fn open(
         target: &Target,
-        request: &Request,
+        wanted: &Request,
         on_event: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Stream, End> {
         let lost = |_: io::Error| End::Lost;
         let mut reader = connect(target)?;
-        let answer = attach(&mut reader, request)?;
+        let answer = attach(&mut reader, wanted)?;
         let channel = answer["channel"].as_u64().unwrap_or_default() as u32;
         let announces_size = answer["size_control"] == true;
         let side = |name: &str| answer["terminal"][name].as_u64().unwrap_or_default() as u16;
-        let (cols, rows) = (side("cols"), side("rows"));
+        let size = Size { cols: side("cols"), rows: side("rows") };
 
         let socket = reader.get_ref().try_clone().map_err(lost)?;
         let mut writer = socket.try_clone().map_err(lost)?;
         socket.set_read_timeout(None).map_err(lost)?; // 終端機可以一直沒有輸出
 
         let on_event: Arc<dyn Fn(Event) + Send + Sync> = Arc::new(on_event);
-        let seen = Arc::new(Mutex::new(Seen { live: true, focused: request.active, size: (cols, rows) }));
+        let state = Arc::new(Mutex::new(State { live: true, focused: wanted.active, size }));
         if !announces_size {
-            on_event(Event::Size { cols, rows, leads: request.active });
+            on_event(Event::Size { size, leads: wanted.active });
         }
 
         let (out, queue) = mpsc::channel::<Vec<u8>>();
@@ -262,7 +273,7 @@ mod unix {
                 }
             }
         });
-        let (reading, listener) = (seen.clone(), on_event.clone());
+        let (reading, listener) = (state.clone(), on_event.clone());
         thread::spawn(move || {
             let end = follow(&mut reader, channel, &*listener);
             let _ = reader.get_ref().shutdown(Shutdown::Both);
@@ -274,36 +285,32 @@ mod unix {
         let hang_up = Box::new(move || {
             let _ = socket.shutdown(Shutdown::Both);
         });
-        Ok(Stream { channel, out, seen, announces_size, on_event, hang_up })
+        Ok(Stream { channel, out, state, announces_size, on_event, hang_up })
     }
 
     fn connect(target: &Target) -> Result<BufReader<UnixStream>, End> {
-        let socket = target.socket.as_deref().ok_or(End::Lost)?;
-        let conn = Conn::open(socket, target.timing.call).map_err(|_| End::Lost)?;
+        let conn = link::open(target, target.timing.call).map_err(|_| End::Lost)?;
         conn.framed().map_err(|error| match error {
             HelloError::Unreachable => End::Lost,
             HelloError::Incompatible { .. } => End::Failed { message: "hc.incompatible".to_string() },
         })
     }
 
-    fn attach(reader: &mut BufReader<UnixStream>, request: &Request) -> Result<Value, End> {
-        let call = json!({
-            "jsonrpc": "2.0", "id": 1, "method": "terminal.attach",
-            "params": {
-                "terminal": request.address, "cols": request.cols, "rows": request.rows, "history": HISTORY,
-                "display": request.display, "size_control": true, "resumed": !request.active,
-            },
+    fn attach(reader: &mut BufReader<UnixStream>, wanted: &Request) -> Result<Value, End> {
+        let Request { address, size: Size { cols, rows }, display, active } = wanted;
+        let params = json!({
+            "terminal": address, "cols": cols, "rows": rows, "history": HISTORY,
+            "display": display, "size_control": true, "resumed": !active,
         });
+        let call = request(1, "terminal.attach", params);
         reader.get_mut().write_all(&encode(0, Kind::Data, call.to_string().as_bytes())).map_err(|_| End::Lost)?;
         // 新頻道的訊框一定在這個回應之後。
         let reply = read_frame(reader).map_err(|_| End::Lost)?;
-        let mut reply: Value =
-            serde_json::from_slice(&reply.payload).map_err(|error| End::Failed { message: error.to_string() })?;
-        let Some(error) = reply.get("error") else { return Ok(reply["result"].take()) };
-        Err(match error["data"]["kind"].as_str() {
+        let reply = serde_json::from_slice(&reply.payload).map_err(|error| End::Failed { message: error.to_string() })?;
+        result_of(reply).map_err(|error| match error["data"]["kind"].as_str() {
             Some("finished" | "not_found") => End::Ended,
             Some("unavailable") => End::Lost, // 終端機正在恢復，等一下再試
-            _ => End::Failed { message: error["message"].as_str().unwrap_or_default().to_string() },
+            _ => End::Failed { message: message_of(&error) },
         })
     }
 
@@ -323,8 +330,7 @@ mod unix {
             match (frame.kind, &frame.payload[..]) {
                 (Kind::Data, _) => on_event(Event::Output(frame.payload)),
                 (Kind::SizeControl, &[c0, c1, r0, r1, flags]) => on_event(Event::Size {
-                    cols: u16::from_le_bytes([c0, c1]),
-                    rows: u16::from_le_bytes([r0, r1]),
+                    size: Size { cols: u16::from_le_bytes([c0, c1]), rows: u16::from_le_bytes([r0, r1]) },
                     leads: flags & 1 == 1,
                 }),
                 (Kind::Close, reason) => {

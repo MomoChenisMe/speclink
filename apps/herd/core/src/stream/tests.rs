@@ -64,7 +64,7 @@ fn a_kind_from_a_newer_core_is_skipped() {
 fn events_reach_the_window_as_json() {
     let json = |event: Event| serde_json::to_value(event).unwrap();
     assert_eq!(
-        json(Event::Size { cols: 80, rows: 24, leads: true }),
+        json(Event::Size { size: Size { cols: 80, rows: 24 }, leads: true }),
         serde_json::json!({ "kind": "size", "cols": 80, "rows": 24, "leads": true })
     );
     assert_eq!(json(Event::Stale), serde_json::json!({ "kind": "stale" }));
@@ -73,15 +73,26 @@ fn events_reach_the_window_as_json() {
     assert_eq!(json(failed), serde_json::json!({ "kind": "end", "reason": "failed", "message": "not now" }));
 }
 
+#[test]
+fn the_window_asks_with_json() {
+    let asked = serde_json::json!({
+        "address": "t17p", "cols": 80, "rows": 24, "active": true,
+        "display": { "bg": "#ffffff", "fg": "#1f2328", "cursor": "#1f2328", "cell": [17, 37] },
+    });
+    let display = Display { bg: "#ffffff".into(), fg: "#1f2328".into(), cursor: "#1f2328".into(), cell: [17, 37] };
+    let expected = Request { address: "t17p".into(), size: Size { cols: 80, rows: 24 }, display, active: true };
+    assert_eq!(serde_json::from_value::<Request>(asked).unwrap(), expected);
+}
+
 #[cfg(unix)]
 mod with_a_core {
     use std::sync::mpsc::{channel, Receiver};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use serde_json::{json, Value};
 
     use super::super::*;
-    use crate::link::fake_core::{FakeCore, ATTACHED};
+    use crate::link::fake_core::{eventually, FakeCore, ATTACHED};
     use crate::link::{Target, Timing};
 
     const WAIT: Duration = Duration::from_secs(5);
@@ -95,7 +106,7 @@ mod with_a_core {
     }
 
     fn request() -> Request {
-        Request { address: "t17p".into(), cols: 80, rows: 24, display: display(), active: true }
+        Request { address: "t17p".into(), size: Size { cols: 80, rows: 24 }, display: display(), active: true }
     }
 
     fn attach(core: &FakeCore, request: &Request) -> Result<(Stream, Receiver<Event>), End> {
@@ -118,11 +129,7 @@ mod with_a_core {
 
     /// 等核心收到這麼多個訊框。
     fn received(core: &FakeCore, count: usize) -> Vec<(Kind, Vec<u8>)> {
-        let began = Instant::now();
-        while core.frames().len() < count {
-            assert!(began.elapsed() < WAIT, "只收到 {:?}", core.frames());
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        eventually("收到訊框", || core.frames().len() >= count);
         core.frames().into_iter().map(|frame| (frame.kind, frame.payload)).collect()
     }
 
@@ -167,7 +174,7 @@ mod with_a_core {
             stream.input(key.as_bytes()).unwrap();
         }
         stream.reply(b"\x1b[?1;2c").unwrap();
-        stream.resize(100, 300);
+        stream.resize(Size { cols: 100, rows: 300 });
         stream.focus(true);
         stream.focus(false);
         stream.ack(70_000);
@@ -196,8 +203,8 @@ mod with_a_core {
         let core = FakeCore::start();
         let (stream, _rx) = attached(&core);
         stream.input(b"").unwrap();
-        stream.resize(0, 24);
-        stream.resize(80, 0);
+        stream.resize(Size { cols: 0, rows: 24 });
+        stream.resize(Size { cols: 80, rows: 0 });
         stream.ack(0);
         stream.input(b"x").unwrap();
         assert_eq!(received(&core, 1), [(Kind::Data, b"x".to_vec())]);
@@ -256,11 +263,7 @@ mod with_a_core {
         let core = FakeCore::start();
         let (stream, rx) = attached(&core);
         drop(stream);
-        let began = Instant::now();
-        while core.attached() {
-            assert!(began.elapsed() < WAIT, "連線沒有關閉");
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        eventually("關閉連線", || !core.attached());
         assert_eq!(rx.recv_timeout(WAIT).ok(), None, "自己關掉的不是中斷");
     }
 
@@ -270,9 +273,9 @@ mod with_a_core {
         let (stream, rx) = attached(&core);
         core.send_frame(ATTACHED, Kind::SizeControl, &[200, 0, 60, 0, 0]);
         core.send_frame(ATTACHED, Kind::SizeControl, &[80, 0, 24, 0, 1]);
-        assert_eq!(next(&rx), Event::Size { cols: 200, rows: 60, leads: false });
-        assert_eq!(next(&rx), Event::Size { cols: 80, rows: 24, leads: true });
-        stream.listed_size(200, 60);
+        assert_eq!(next(&rx), Event::Size { size: Size { cols: 200, rows: 60 }, leads: false });
+        assert_eq!(next(&rx), Event::Size { size: Size { cols: 80, rows: 24 }, leads: true });
+        stream.listed_size(Size { cols: 200, rows: 60 });
         assert_eq!(rx.recv_timeout(Duration::from_millis(50)).ok(), None, "已經會通知，不看清單");
     }
 
@@ -281,20 +284,20 @@ mod with_a_core {
         let core = FakeCore::start();
         core.set_size(200, 60);
         let (stream, rx) = attach(&core, &Request { active: false, ..request() }).unwrap();
-        assert_eq!(next(&rx), Event::Size { cols: 200, rows: 60, leads: false });
+        assert_eq!(next(&rx), Event::Size { size: Size { cols: 200, rows: 60 }, leads: false });
 
-        stream.listed_size(200, 60);
+        stream.listed_size(Size { cols: 200, rows: 60 });
         stream.focus(true);
-        stream.resize(90, 30);
-        stream.listed_size(200, 60); // 清單還沒跟上自己剛改的大小
-        stream.listed_size(90, 30);
+        stream.resize(Size { cols: 90, rows: 30 });
+        stream.listed_size(Size { cols: 200, rows: 60 }); // 清單還沒跟上自己剛改的大小
+        stream.listed_size(Size { cols: 90, rows: 30 });
         stream.focus(false);
-        stream.listed_size(90, 30);
+        stream.listed_size(Size { cols: 90, rows: 30 });
         assert_eq!(rx.recv_timeout(Duration::from_millis(50)).ok(), None);
 
-        stream.listed_size(200, 60);
+        stream.listed_size(Size { cols: 200, rows: 60 });
         assert_eq!(next(&rx), Event::Stale);
-        stream.listed_size(200, 60);
+        stream.listed_size(Size { cols: 200, rows: 60 });
         assert_eq!(rx.recv_timeout(Duration::from_millis(50)).ok(), None, "同一次改變只說一次");
     }
 }

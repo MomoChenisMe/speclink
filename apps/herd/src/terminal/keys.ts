@@ -24,10 +24,12 @@ const SYMBOLS: Record<string, string> = {
   Backquote: "`",
 };
 
-/** 按下的字。依鍵的位置，因為輸入法開著時 `key` 是注音或中文。 */
-function textOf(code: string): number | undefined {
-  const text = /^Key([A-Z])$/.exec(code)?.[1].toLowerCase() ?? /^Digit(\d)$/.exec(code)?.[1] ?? SYMBOLS[code];
-  return text?.charCodeAt(0);
+/** 沒按修飾鍵時這個鍵打出的字，依使用者的鍵盤配置；配置看不出來時依鍵的位置。 */
+function textOf({ key, code, keyCode, shiftKey, altKey }: KeyboardEvent): string | undefined {
+  // 輸入法、Shift 與 Option 會換掉 `key`，字母的 `keyCode` 不變。
+  if (keyCode >= 65 && keyCode <= 90) return String.fromCharCode(keyCode).toLowerCase();
+  if (/^[!-~]$/.test(key) && !shiftKey && !altKey) return key;
+  return /^Key([A-Z])$/.exec(code)?.[1].toLowerCase() ?? /^Digit(\d)$/.exec(code)?.[1] ?? SYMBOLS[code];
 }
 
 /** 要送出的位元組；null 是交給 xterm.js，它送的和 Herdr 相同。 */
@@ -39,10 +41,10 @@ export function keyBytes(event: KeyboardEvent, { kitty, modifyOtherKeys }: Keybo
   const named = NAMED[code];
   if (kitty & 1) {
     if (code === "Escape" && modifiers === 1) return "\x1b[27u";
-    const point = named ? modifiers > 1 && named : (altKey || ctrlKey) && textOf(code);
+    const point = named ? modifiers > 1 && named : (altKey || ctrlKey) && textOf(event)?.charCodeAt(0);
     return point ? `\x1b[${point};${modifiers}u` : null;
   }
-  if (code === "Slash" && modifiers === 5) return "\x1f";
+  if (modifiers === 5 && textOf(event) === "/") return "\x1f";
   if (!named || code === "Escape" || modifiers === 1) return null;
   if (modifyOtherKeys === 2) {
     // Ctrl+Space 與 Ctrl+Backspace 本來就有自己的位元組。
@@ -104,7 +106,7 @@ export function takeKeys(term: Terminal): void {
   const keyboard = trackKeyboard(term);
   term.attachCustomKeyEventHandler((event) => {
     const pressed = event.type === "keydown";
-    if (commandHeld(event) && event.code === "KeyC" && term.hasSelection()) {
+    if (commandHeld(event) && textOf(event) === "c" && term.hasSelection()) {
       if (pressed) void navigator.clipboard.writeText(term.getSelection());
       event.preventDefault();
       return false;

@@ -40,6 +40,7 @@
     - apps/herd/src/terminal/ime.ts
     - apps/herd/src/terminal/wheel.ts
     - apps/herd/src/terminal/palette.ts
+    - apps/herd/src/terminal/paste.ts
     - apps/herd/src/terminal/pictures.ts
     - apps/herd/src/__tests__/terminalCard.test.tsx
     - apps/herd/src/__tests__/terminalKeys.test.ts
@@ -48,6 +49,7 @@
     - apps/herd/src/__tests__/terminalView.test.tsx
     - apps/herd/src/__tests__/openTerminal.ts
     - apps/herd/src/__tests__/fakeTerminals.ts
+    - apps/herd/src/__tests__/onMac.ts
   - Modified:
     - apps/herd/package.json
     - package-lock.json
@@ -68,7 +70,11 @@
     - apps/herd/src/components/ProjectColumn.tsx
     - apps/herd/src/components/TerminalRow.tsx
     - apps/herd/src/__tests__/openApp.tsx
+    - apps/herd/src/__tests__/projectColumn.test.tsx
+    - apps/herd/src/__tests__/guide.test.tsx
     - apps/herd/src/i18n/messages.ts
+    - docs/development.md
+    - docs/development.zh-TW.md
   - Removed:
     - apps/herd/src/components/LastLines.tsx
     - apps/herd/src/__tests__/lastLines.test.tsx

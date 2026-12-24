@@ -1,25 +1,15 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Connection, Doing, Row } from "../herdState";
-import { fakeTerminals } from "./fakeTerminals";
-import { herdState, onMac, openApp, project, row, select } from "./openApp";
+import { fakeTerminals, listed, main, openCard } from "./fakeTerminals";
+import { onMac } from "./onMac";
+import { herdState, openApp, project, row, select } from "./openApp";
 
-const listed = (rows: Row[] = [row()]) => herdState({ projects: [project("acme-web", rows)] });
-const main = () => within(screen.getByRole("main"));
 const button = (name: string) => main().getByRole<HTMLButtonElement>("button", { name });
 const speclink = (skill: string, name: string): Doing => ({ kind: "speclink", skill, name });
-
-type Commands = Record<string, (args: Record<string, unknown>) => unknown>;
-
-async function openCard(rows: Row[] = [row()], commands: Commands = {}) {
-  const terminals = fakeTerminals();
-  const app = openApp(listed(rows), { ...terminals.commands, ...commands });
-  await select(rows[0].address);
-  await terminals.ready(rows[0].address);
-  return { app, terminals };
-}
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -77,6 +67,20 @@ describe("中斷 agent", () => {
   });
 
   it.each([
+    ["stillWorking", "還沒停下來"],
+    ["unknown", "看不出有沒有停下來"],
+  ])("agent 停下來之後，不再說它%s", async (outcome, message) => {
+    const { app } = await openCard([row()], { terminal_interrupt: () => outcome });
+    await userEvent.click(button("中斷"));
+    expect((await main().findByRole("alert")).textContent).toContain(message);
+    await app.send(listed([row({ state: "idle" })]));
+    expect(main().queryByRole("alert")).toBeNull();
+    // 下一輪又開始工作時，也不拿上一輪的結果出來說。
+    await app.send(listed([row()]));
+    expect(main().queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
     [() => "unknown", "看不出有沒有停下來"],
     [() => Promise.reject("hc 沒有回應"), "hc 沒有回應"],
   ])("看不出結果或送不出去時說明", async (terminal_interrupt, message) => {
@@ -97,10 +101,12 @@ describe("在 Finder 打開 agent 的資料夾", () => {
     expect(app.calls("open_folder")).toEqual([{ path: folder }]);
   });
 
-  it("打不開時說出原因；macOS 以外寫成打開資料夾", async () => {
+  it("打不開時和左欄一樣以提示說明；macOS 以外寫成打開資料夾", async () => {
     await openCard([row()], { open_folder: () => Promise.reject("error.notFolder") });
     await userEvent.click(button("打開資料夾"));
-    expect((await main().findByRole("alert")).textContent).toContain("找不到這個資料夾");
+    expect(await screen.findByText("找不到這個資料夾")).toBeTruthy();
+    expect(main().queryByRole("alert")).toBeNull();
+    act(() => void toast.dismiss());
   });
 });
 
@@ -120,6 +126,16 @@ describe("主區顯示選到的 agent 畫面", () => {
     // 編號之後又出現時也不自己選回去。
     await app.send(listed());
     expect(document.querySelector("[aria-current]")).toBeNull();
+  });
+
+  it("程式結束的通知比清單先到：一樣說明已經結束，並關掉畫面", async () => {
+    const { app, terminals } = await openCard([row(), row({ address: "t18k" })]);
+    await terminals.emit("t17p", { kind: "end", reason: "ended" });
+    expect(await screen.findByRole("heading", { name: "t17p 已經結束" })).toBeTruthy();
+    expect(document.querySelector("[aria-current]")).toBeNull();
+    expect(screen.queryByRole("region", { name: "t17p 的畫面", hidden: true })).toBeNull();
+    await waitFor(() => expect(terminals.latest("t17p").closed).toBe(true));
+    expect(app.calls("terminal_open")).toHaveLength(1);
   });
 
   const offline = (state: Connection["state"]) =>

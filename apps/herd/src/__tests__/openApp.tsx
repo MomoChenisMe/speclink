@@ -116,18 +116,17 @@ export function openApp(
     sendUpdated: (files: Written[]) => act(() => emit("guide-updated", files)),
     /** 某個 command 每一次被呼叫的參數。 */
     calls: (command: string) => calls.filter((call) => call.command === command).map((call) => call.args),
-    expectAccessible: async () => expect(await axe(document.body)).toHaveNoViolations(),
+    expectAccessible: async () => {
+      // 檢查要一點時間，後端的回應可能這時才到。
+      const found = await act(() => axe(document.body));
+      expect(found).toHaveNoViolations();
+    },
   };
 }
 
 /** 點左欄的一列。只在左欄裡找文字，畫面上有好幾個終端機時才不會慢。 */
 export const select = async (address: string) =>
   userEvent.click(await waitFor(() => within(document.querySelector("aside")!).getByText(address)));
-
-/** 把執行環境換成 macOS；測試結束後還原。 */
-export function onMac() {
-  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
-}
 
 afterEach(async () => {
   // app 卸載後，要等監聽登記好的下一拍才停止監聽，那時還會用到假的後端。

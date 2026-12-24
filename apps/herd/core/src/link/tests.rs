@@ -41,7 +41,7 @@ mod with_a_core {
     use base64::prelude::{Engine, BASE64_STANDARD as BASE64};
     use serde_json::json;
 
-    use super::super::fake_core::FakeCore;
+    use super::super::fake_core::{eventually, FakeCore};
     use super::super::*;
     use crate::hc::Terminal;
     use crate::programs::search_dirs;
@@ -78,14 +78,6 @@ mod with_a_core {
             if wanted(&connection, &terminals) {
                 return (connection, terminals);
             }
-        }
-    }
-
-    fn eventually(what: &str, done: impl Fn() -> bool) {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !done() {
-            assert!(Instant::now() < deadline, "五秒內沒有發生：{what}");
-            std::thread::sleep(Duration::from_millis(10));
         }
     }
 

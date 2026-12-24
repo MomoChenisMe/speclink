@@ -33,6 +33,11 @@ export interface ProjectColumnProps {
   onAction: (action: Promise<void>) => void;
 }
 
+/** 打開資料夾的動作，照作業系統的說法。 */
+export function openFolderLabel(t: (key: string) => string): string {
+  return t(detectPlatform() === "macos" ? "column.revealInFinder" : "column.openFolder");
+}
+
 /** 左欄：依專案列出 agent 與終端機。 */
 export function ProjectColumn(props: ProjectColumnProps) {
   const { projects, connected, reading, selected, inSettings, onSelect, onAdd, onSettings, onAction } = props;
@@ -79,7 +84,7 @@ export function ProjectColumn(props: ProjectColumnProps) {
                       onSelect={() => onAction(herd.openFolder(project.path))}
                     >
                       <FolderOpen />
-                      <span>{t(isMac ? "column.revealInFinder" : "column.openFolder")}</span>
+                      <span>{openFolderLabel(t)}</span>
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       variant="destructive"

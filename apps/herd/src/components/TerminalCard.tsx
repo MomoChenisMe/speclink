@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { CircleStop, FolderOpen, X } from "lucide-react";
-import { Button, Callout, Card, detectPlatform, useI18n } from "@speclink/ui";
+import { Button, Callout, Card, useI18n } from "@speclink/ui";
 
 import { AgentIcon } from "../agentIcons";
 import { herd, type Connection, type Row } from "../herdState";
+import { useShowError } from "../showError";
 import { StartButton } from "./ConnectionNotice";
+import { openFolderLabel } from "./ProjectColumn";
 import { TerminalView } from "./TerminalView";
 import { skillText } from "./TerminalRow";
 
@@ -27,16 +29,15 @@ export interface TerminalCardProps {
 /** 終端機卡：上方是身分、在做的事與動作，下面是終端機。 */
 export function TerminalCard({ row, kept, connection, focused, picks, onEnded }: TerminalCardProps) {
   const { t } = useI18n();
-  const [problem, setProblem] = useState<{ address: string; reason: string } | null>(null);
+  const showError = useShowError();
+  /** `whileWorking` 是中斷的結果，只在 agent 還在工作時才成立。 */
+  const [problem, setProblem] = useState<{ address: string; reason: string; whileWorking?: boolean } | null>(null);
   const [interrupting, setInterrupting] = useState<string[]>([]);
   const connected = connection.state === "connected";
   const address = row?.address;
 
   const reportProblem = (where: string, reason: string) => setProblem({ address: where, reason });
-  const attempt = (where: string, action: Promise<unknown>) => {
-    setProblem(null);
-    action.catch((reason) => reportProblem(where, String(reason)));
-  };
+  if (problem?.whileWorking && problem.address === address && row?.state !== "working") setProblem(null);
 
   const unseen = connected && focused && row?.state === "done" && !row.seen;
   useEffect(() => {
@@ -51,8 +52,8 @@ export function TerminalCard({ row, kept, connection, focused, picks, onEnded }:
     setInterrupting((now) => [...now, where]);
     try {
       const outcome = await herd.interrupt(where);
-      if (outcome === "stillWorking") reportProblem(where, "terminal.stillWorking");
-      if (outcome === "unknown") reportProblem(where, "terminal.interruptUnknown");
+      if (outcome === "stillWorking") setProblem({ address: where, reason: "terminal.stillWorking", whileWorking: true });
+      if (outcome === "unknown") setProblem({ address: where, reason: "terminal.interruptUnknown", whileWorking: true });
     } catch (reason) {
       reportProblem(where, String(reason));
     } finally {
@@ -60,7 +61,7 @@ export function TerminalCard({ row, kept, connection, focused, picks, onEnded }:
     }
   };
 
-  const openFolder = t(detectPlatform() === "macos" ? "column.revealInFinder" : "column.openFolder");
+  const openFolder = openFolderLabel(t);
   return (
     <Card size="nested" hidden={!row} className="m-2 flex min-h-0 flex-1 flex-col overflow-hidden">
       {row && (
@@ -101,7 +102,7 @@ export function TerminalCard({ row, kept, connection, focused, picks, onEnded }:
             size="icon-sm"
             aria-label={openFolder}
             title={openFolder}
-            onClick={() => attempt(row.address, herd.openFolder(row.folder))}
+            onClick={() => void herd.openFolder(row.folder).catch(showError)}
           >
             <FolderOpen aria-hidden="true" className="h-4 w-4" />
           </Button>

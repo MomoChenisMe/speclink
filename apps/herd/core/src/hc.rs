@@ -101,7 +101,7 @@ pub enum HelloError {
 }
 
 #[cfg(unix)]
-pub use unix::Conn;
+pub(crate) use unix::{message_of, request, result_of, Conn};
 
 #[cfg(unix)]
 mod unix {
@@ -173,17 +173,13 @@ mod unix {
 
         pub fn call(&mut self, method: &str, params: Value) -> Result<Value, CallError> {
             self.last_id += 1;
-            let request = json!({ "jsonrpc": "2.0", "id": self.last_id, "method": method, "params": params });
+            let request = request(self.last_id, method, params);
             self.reader.get_mut().write_all(format!("{request}\n").as_bytes()).map_err(broken)?;
             loop {
-                let mut message = self.next_message()?;
-                if message["id"] != self.last_id {
-                    continue;
+                let message = self.next_message()?;
+                if message["id"] == self.last_id {
+                    return result_of(message).map_err(|error| CallError::Rejected(message_of(&error)));
                 }
-                if let Some(error) = message.get("error") {
-                    return Err(CallError::Rejected(error["message"].as_str().unwrap_or_default().to_string()));
-                }
-                return Ok(message["result"].take());
             }
         }
 
@@ -199,6 +195,24 @@ mod unix {
             }
             serde_json::from_slice(&line).map_err(|error| CallError::Unreadable(error.to_string()))
         }
+    }
+
+    /// 一個呼叫，JSON-RPC 的格式。
+    pub fn request(id: u64, method: &str, params: Value) -> Value {
+        json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })
+    }
+
+    /// 一則回應的結果；核心拒絕時是錯誤的內容。
+    pub fn result_of(mut answer: Value) -> Result<Value, Value> {
+        match answer.get_mut("error") {
+            Some(error) => Err(error.take()),
+            None => Ok(answer["result"].take()),
+        }
+    }
+
+    /// 錯誤的一行說明。
+    pub fn message_of(error: &Value) -> String {
+        error["message"].as_str().unwrap_or_default().to_string()
     }
 
     fn broken(error: impl std::fmt::Display) -> CallError {

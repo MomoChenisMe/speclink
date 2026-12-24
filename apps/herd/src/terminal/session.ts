@@ -4,10 +4,10 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 
-import { herd } from "../herdState";
 import { fixIme } from "./ime";
 import { commandHeld, takeKeys } from "./keys";
 import { currentScheme, onSchemeChange, PALETTE } from "./palette";
+import { takePaste } from "./paste";
 import { showPictures } from "./pictures";
 import { openStream, type Display, type Stream } from "./stream";
 import { pixelMouse, takeWheel } from "./wheel";
@@ -17,16 +17,16 @@ const FONT_SIZE = 14;
 const FONT_FAMILY = '"JetBrains Mono", "Symbols Nerd Font Mono", "MesloLGS NF", ui-monospace, "SF Mono", Menlo, "PingFang TC", monospace';
 const FONT_WAIT_MS = 1500;
 const RETRY_MS = 2000;
-/** 和核心存圖片的上限相同。 */
-const MAX_IMAGE = 8 * 1024 * 1024;
 
 /** `reconnecting` 是連線中斷、正在重試；`failed` 附原因。 */
 export type Phase = { kind: "live" } | { kind: "reconnecting" } | { kind: "failed"; message: string };
 
 export interface SessionEvents {
   onPhase: (phase: Phase) => void;
-  /** 某個動作沒有成功，附原因；不影響打字。 */
+  /** 圖片沒有貼成，附原因；不影響打字。 */
   onProblem: (reason: string) => void;
+  /** 使用者要打開畫面上的網址。 */
+  onOpenUrl: (url: string) => void;
   /** 裡面的程式結束了。 */
   onEnded: () => void;
 }
@@ -50,30 +50,52 @@ function loadFont(): Promise<unknown> {
   return fontReady;
 }
 
-/** 用顯示卡繪製；拿不到或中途失去時，xterm.js 會改用一般繪製，內容不變。 */
-function drawWithGpu(term: Terminal, onCellChange: () => void): void {
+/**
+ * 用顯示卡繪製；拿不到或中途失去時，xterm.js 會改用一般繪製，內容不變。
+ * 回傳調整字距的函式，螢幕的縮放倍率改變後要再呼叫一次。
+ */
+function drawWithGpu(term: Terminal, onCellChange: () => void): () => void {
+  let drawing = false;
+  const space = () => {
+    // 它把字寬捨去成整數像素，字會擠在一起；捨去超過一半時補回一個像素。
+    const pen = drawing ? document.createElement("canvas").getContext("2d") : null;
+    if (!pen) return;
+    pen.font = `500 ${FONT_SIZE}px ${FONT_FAMILY}`;
+    const width = pen.measureText("W").width * window.devicePixelRatio;
+    term.options.letterSpacing = Math.round(width) - Math.floor(width);
+  };
   try {
     const gpu = new WebglAddon();
     gpu.onContextLoss(() => {
       gpu.dispose();
+      drawing = false;
       term.options.letterSpacing = 0;
       onCellChange();
     });
     term.loadAddon(gpu);
-    // 它把字寬捨去成整數像素，字會擠在一起；捨去超過一半時補回一個像素。
-    const pen = document.createElement("canvas").getContext("2d");
-    if (pen) {
-      pen.font = `500 ${FONT_SIZE}px ${FONT_FAMILY}`;
-      const width = pen.measureText("W").width * window.devicePixelRatio;
-      term.options.letterSpacing = Math.round(width) - Math.floor(width);
-    }
+    drawing = true;
+    space();
   } catch {
     // 沒有 WebGL2。
   }
+  return space;
 }
 
-/** 貼上的文字只留換行與定位字元。留著控制字元的話，貼上的內容可以自己結束貼上，再當成按鍵執行。 */
-const withoutControls = (text: string) => text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, "");
+/** 視窗移到縮放倍率不同的螢幕時呼叫 `listener`。回傳停止的函式。 */
+function onScaleChange(listener: () => void): () => void {
+  let query: MediaQueryList;
+  const watch = () => {
+    // 條件是「還在這個倍率」，所以每次改變後都要換成新的倍率重新聽。
+    query = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    query.addEventListener("change", changed, { once: true });
+  };
+  const changed = () => {
+    watch();
+    listener();
+  };
+  watch();
+  return () => query.removeEventListener("change", changed);
+}
 
 /** 在 `host` 裡打開終端機。第一次顯示時才接上。 */
 export function startSession(host: HTMLElement, address: string, inputLabel: string, events: SessionEvents): Session {
@@ -107,14 +129,15 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
     const mouse = pixelMouse(term);
     const stopIme = fixIme(term, host);
     const pictures = showPictures(term);
-    drawWithGpu(term, () => {
-      refit();
-      tellDisplay();
-    });
+    const space = drawWithGpu(term, () => onCellChange());
 
     let stream: Stream;
     let phase: Phase = { kind: "live" };
     let retry: ReturnType<typeof setTimeout> | undefined;
+    /** 每一格的像素大小。 */
+    let cell: [number, number] = [1, 1];
+    /** 字的大小可能變了，還沒重新量。 */
+    let unmeasured = false;
     /** 上一次告訴核心的顏色與格子大小。 */
     let told: Display;
     /** xterm.js 正在處理程式的輸出，這時送出的是它自動產生的回覆。 */
@@ -127,14 +150,31 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
 
     const display = (): Display => {
       const { background: bg, foreground: fg, cursor } = PALETTE[currentScheme()];
-      const screen = host.querySelector(".xterm-screen");
-      const cell = (size = 0, count: number) => Math.max(1, Math.round((size * window.devicePixelRatio) / count));
-      return { bg, fg, cursor, cell: [cell(screen?.clientWidth, term.cols), cell(screen?.clientHeight, term.rows)] };
+      return { bg, fg, cursor, cell };
     };
     const tellDisplay = () => {
       told = display();
       stream.facts(told);
     };
+    /** 量每一格的大小。沒顯示時量不到，回傳 false。 */
+    const measure = () => {
+      const screen = host.querySelector(".xterm-screen");
+      if (!screen?.clientWidth) return false;
+      const side = (size: number, count: number) => Math.round((size * window.devicePixelRatio) / count);
+      cell = [side(screen.clientWidth, term.cols), side(screen.clientHeight, term.rows)];
+      return true;
+    };
+    /** 字的大小可能變了：重新填滿，畫完之後再量，那時畫面的寬度和欄數才是同一組。沒顯示時等切回來。 */
+    const onCellChange = () => {
+      refit();
+      unmeasured = true;
+      term.refresh(0, term.rows - 1);
+    };
+    term.onRender(() => {
+      if (!unmeasured || !measure()) return;
+      unmeasured = false;
+      if (String(cell) !== String(told.cell)) tellDisplay();
+    });
 
     const fit = () => {
       const size = fitting.proposeDimensions();
@@ -159,6 +199,8 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
         { address, cols, rows, display: told, active },
         (bytes) => {
           if (first) begin();
+          // 使用者剛按過鍵時，xterm.js 會立刻處理下一次寫入，之後的才排隊；先用空的一次用掉。
+          term.write("");
           // 夾在前後的兩個回呼之間，就是 xterm.js 處理這一段的時候。
           term.write("", () => (parsing = true));
           term.write(read(bytes), () => {
@@ -168,9 +210,11 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
         },
         (event) => {
           if (event.kind === "size") {
+            // 接上的途中使用者切回這個畫面：這是切回來之前的大小，他的大小已經送出了。
+            const outdated = first && active;
             if (first) begin();
             // 大小由這裡決定時已經是對的；別人決定時照它的大小顯示，等前面的輸出畫完再改。
-            if (!event.leads) term.write("", () => !gone && term.resize(event.cols, event.rows));
+            if (!event.leads && !outdated) term.write("", () => !gone && term.resize(event.cols, event.rows));
             return;
           }
           mine.close();
@@ -207,27 +251,7 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
     });
     term.onBinary((text) => send(Uint8Array.from(text, (char) => char.charCodeAt(0))));
 
-    const paste = (text: string) => term.paste(withoutControls(text));
-    const pasteImage = async (image: File) => {
-      if (phase.kind !== "live") return;
-      try {
-        if (image.size > MAX_IMAGE) throw "error.imageTooLarge";
-        const path = await herd.putImage(address, new Uint8Array(await image.arrayBuffer()));
-        if (!gone) paste(path);
-      } catch (reason) {
-        events.onProblem(String(reason));
-      }
-    };
-    const onPaste = (event: ClipboardEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      const text = event.clipboardData?.getData("text/plain");
-      if (text) return paste(text);
-      const images = Array.from(event.clipboardData?.items ?? []).filter(({ type }) => type.startsWith("image/"));
-      const image = images[0]?.getAsFile();
-      if (image) void pasteImage(image);
-    };
-    host.addEventListener("paste", onPaste, true);
+    const stopPaste = takePaste(term, host, { address, isLive: () => phase.kind === "live", onProblem: events.onProblem });
 
     let frame = 0;
     const resized = new ResizeObserver(() => {
@@ -243,7 +267,17 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
       tellDisplay();
     });
 
+    const stopScale = onScaleChange(() => {
+      // xterm.js 也在聽同一個變化，等它量好新的字寬。
+      requestAnimationFrame(() => {
+        if (gone) return;
+        space();
+        onCellChange();
+      });
+    });
+
     if (active) fit();
+    unmeasured = !measure();
     connect();
 
     let wasShown = false;
@@ -258,7 +292,10 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
         stream.focus(active);
       }
       if (shown && !wasShown) {
-        if (phase.kind === "failed") connect();
+        if (phase.kind === "failed") {
+          stream.close(); // 上一次可能還在試
+          connect();
+        }
         term.refresh(0, term.rows - 1);
         term.focus();
       }
@@ -274,9 +311,10 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
         cancelAnimationFrame(frame);
         resized.disconnect();
         stopScheme();
+        stopScale();
+        stopPaste();
         stopIme();
         pictures.dispose();
-        host.removeEventListener("paste", onPaste, true);
         stream.close();
         term.dispose();
       },
@@ -284,7 +322,7 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
   };
 
   function openLink(event: MouseEvent, url: string) {
-    if (commandHeld(event)) herd.openUrl(url).catch((reason) => events.onProblem(String(reason)));
+    if (commandHeld(event)) events.onOpenUrl(url);
   }
 
   let fontLoaded = false;

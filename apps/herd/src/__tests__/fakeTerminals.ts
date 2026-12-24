@@ -1,10 +1,12 @@
 // 假的後端終端機：記下前端打開了哪些畫面，並由測試送出程式的輸出。前端用的是真正的 xterm.js。
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { expect, vi } from "vitest";
 
+import type { Row } from "../herdState";
 import type { TerminalEvent, TerminalRequest } from "../terminal/stream";
+import { herdState, openApp, project, row, select } from "./openApp";
 import { giveSizes } from "./openTerminal";
 
 type Message = ArrayBuffer | TerminalEvent;
@@ -56,6 +58,8 @@ export function fakeTerminals() {
       },
     },
     opened,
+    /** 主區放得下的欄列數。改它不會改變畫出來的寬度，像 xterm.js 剛切回來、還沒調整好的時候。 */
+    size,
     latest,
     termOf,
     region,
@@ -94,5 +98,26 @@ export function fakeTerminals() {
 }
 
 /** 送給程式的文字，全部接在一起。 */
-export const typed = (calls: { bytes?: unknown }[]) =>
+const typed = (calls: { bytes?: unknown }[]) =>
   new TextDecoder().decode(Uint8Array.from(calls.flatMap((call) => call.bytes as number[])));
+
+export const listed = (rows: Row[] = [row()]) => herdState({ projects: [project("acme-web", rows)] });
+export const main = () => within(screen.getByRole("main"));
+
+type Commands = Record<string, (args: Record<string, unknown>) => unknown>;
+
+/** 打開 app 並點進第一個 agent 的終端機。 */
+export async function openCard(rows: Row[] = [row()], commands: Commands = {}) {
+  const terminals = fakeTerminals();
+  const app = openApp(listed(rows), { ...terminals.commands, ...commands });
+  await select(rows[0].address);
+  await terminals.ready(rows[0].address);
+  return {
+    app,
+    terminals,
+    /** 到目前為止使用者的輸入。 */
+    input: () => typed(app.calls("terminal_input")),
+    /** 到目前為止自動產生的回覆。 */
+    replies: () => typed(app.calls("terminal_reply")),
+  };
+}

@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { emit } from "@tauri-apps/api/event";
 import { describe, expect, it, vi } from "vitest";
@@ -275,7 +275,7 @@ describe("自動更新的通知", () => {
     await app.send(herdState({ connection: { state: "notRunning", version: null } }));
     await app.sendUpdated(updated);
     expect(await screen.findByText("已更新 Herdr 用法")).toBeTruthy();
-    checking.done(guideStatus());
+    await act(async () => checking.done(guideStatus()));
   });
 
   it("畫面關掉後不再聽通知", async () => {

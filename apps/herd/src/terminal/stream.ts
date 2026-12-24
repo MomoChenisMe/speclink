@@ -40,6 +40,15 @@ export interface Stream {
   close: () => void;
 }
 
+/** 送給後端的一個呼叫。 */
+type Call =
+  | { command: "terminal_input" | "terminal_reply"; args: { bytes: number[] } }
+  | { command: "terminal_ack"; args: { bytes: number } }
+  | { command: "terminal_resize"; args: { cols: number; rows: number } }
+  | { command: "terminal_focus"; args: { focused: boolean } }
+  | { command: "terminal_facts"; args: { display: Display } }
+  | { command: "terminal_close"; args: Record<string, never> };
+
 /** 接上一個終端機。輸出與事件依發生的順序交給 `onOutput` 與 `onEvent`。 */
 export function openStream(
   request: TerminalRequest,
@@ -58,7 +67,7 @@ export function openStream(
   });
 
   // 同一時間只有一個呼叫在途，順序才固定；等待時，相鄰的輸入併成一個。
-  const queue: { command: string; args: Record<string, unknown> }[] = [];
+  const queue: Call[] = [];
   let sending = false;
   const drain = async () => {
     if (sending) return;
@@ -75,34 +84,31 @@ export function openStream(
       sending = false;
     }
   };
-  const send = (command: string, args: Record<string, unknown>) => {
+  const send = (call: Call) => {
     if (closed) return;
-    queue.push({ command, args });
-    void drain();
-  };
-  const waiting = (command: string) => {
     const last = queue[queue.length - 1];
-    return last?.command === command ? last.args : null;
-  };
-  const sendBytes = (command: string, bytes: Uint8Array) => {
-    const before = waiting(command);
-    if (before) before.bytes = (before.bytes as number[]).concat(Array.from(bytes));
-    else send(command, { bytes: Array.from(bytes) });
+    if (last?.command === "terminal_ack" && call.command === "terminal_ack") {
+      last.args.bytes += call.args.bytes;
+    } else if (
+      (last?.command === "terminal_input" && call.command === "terminal_input") ||
+      (last?.command === "terminal_reply" && call.command === "terminal_reply")
+    ) {
+      last.args.bytes = last.args.bytes.concat(call.args.bytes);
+    } else {
+      queue.push(call);
+      void drain();
+    }
   };
 
   return {
-    input: (bytes) => sendBytes("terminal_input", bytes),
-    reply: (bytes) => sendBytes("terminal_reply", bytes),
-    resize: (cols, rows) => send("terminal_resize", { cols, rows }),
-    focus: (focused) => send("terminal_focus", { focused }),
-    facts: (display) => send("terminal_facts", { display }),
-    ack: (bytes) => {
-      const before = waiting("terminal_ack");
-      if (before) before.bytes = (before.bytes as number) + bytes;
-      else send("terminal_ack", { bytes });
-    },
+    input: (bytes) => send({ command: "terminal_input", args: { bytes: Array.from(bytes) } }),
+    reply: (bytes) => send({ command: "terminal_reply", args: { bytes: Array.from(bytes) } }),
+    resize: (cols, rows) => send({ command: "terminal_resize", args: { cols, rows } }),
+    focus: (focused) => send({ command: "terminal_focus", args: { focused } }),
+    facts: (display) => send({ command: "terminal_facts", args: { display } }),
+    ack: (bytes) => send({ command: "terminal_ack", args: { bytes } }),
     close: () => {
-      send("terminal_close", {});
+      send({ command: "terminal_close", args: {} });
       closed = true;
     },
   };

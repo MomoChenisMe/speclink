@@ -3,7 +3,9 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use base64::prelude::{Engine, BASE64_STANDARD};
 use serde::Serialize;
+use serde_json::json;
 
 #[cfg(not(unix))]
 use crate::hc::Terminal;
@@ -68,9 +70,65 @@ pub enum Interrupted {
 
 /// 圖片的大小上限，和 `terminal.put` 相同。
 pub const MAX_IMAGE: usize = 8 << 20;
+/// 最後幾行的行數。
+const LAST_LINES: usize = 40;
+/// 送出中斷後，等多久看它有沒有停。
+const INTERRUPT_WAIT: Duration = Duration::from_secs(10);
+
+/// 終端機目前畫面的最後幾行。`lines` 固定是 0：大於 0 時核心會捲動全螢幕程式來讀歷史，
+/// 使用者同時在 Herdr 看的畫面就會跳。
+pub fn last_lines(target: &Target, address: &str) -> Result<String, String> {
+    let answer = ask(target, target.timing.call, "terminal.read", json!({ "terminal": address, "lines": 0 }))?;
+    let lines: Vec<&str> = answer["text"].as_str().unwrap_or_default().trim_end().lines().collect();
+    Ok(lines[lines.len().saturating_sub(LAST_LINES)..].join("\n"))
+}
+
+/// 請終端機裡的程式停下來，等到看得出結果或 `INTERRUPT_WAIT` 過去。
+pub fn interrupt(target: &Target, address: &str) -> Result<Interrupted, String> {
+    let params = json!({ "terminal": address, "timeout": INTERRUPT_WAIT.as_secs() });
+    let answer = ask(target, INTERRUPT_WAIT + target.timing.call, "terminal.interrupt", params)?;
+    Ok(match answer["outcome"].as_str() {
+        Some("stopped") => Interrupted::Stopped,
+        Some("exited") => Interrupted::Exited,
+        Some("still_working") => Interrupted::StillWorking,
+        _ => Interrupted::Unknown,
+    })
+}
+
+/// 把貼上的圖片存到終端機旁邊，回傳檔案的路徑。檔案由 hc 管理，終端機移除時一起刪除。
+pub fn put_image(target: &Target, address: &str, bytes: &[u8]) -> Result<String, String> {
+    let name = image_name(bytes).ok_or("error.notImage")?;
+    if bytes.len() > MAX_IMAGE {
+        return Err("error.imageTooLarge".to_string());
+    }
+    let params = json!({ "terminal": address, "name": name, "data": BASE64_STANDARD.encode(bytes) });
+    let answer = ask(target, target.timing.call, "terminal.put", params)?;
+    Ok(answer["path"].as_str().unwrap_or_default().to_string())
+}
+
+/// 檔名只由內容決定，不採用剪貼簿給的名稱。
+fn image_name(bytes: &[u8]) -> Option<&'static str> {
+    match bytes {
+        [0x89, b'P', b'N', b'G', ..] => Some("image.png"),
+        [0xff, 0xd8, 0xff, ..] => Some("image.jpg"),
+        [b'G', b'I', b'F', b'8', ..] => Some("image.gif"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image.webp"),
+        _ => None,
+    }
+}
+
+/// 記下使用者看過這一輪的結果。標籤是 flockbell 公開的約定；`herdr.seen` 是 Herdr 自己的，不寫。
+pub fn mark_seen(target: &Target, address: &str, turn: u64) -> Result<(), String> {
+    let params = json!({ "terminal": address, "labels": { "flockbell.seen": turn.to_string() } });
+    ask(target, target.timing.call, "terminal.label", params).map(|_| ())
+}
 
 #[cfg(unix)]
-pub use unix::{interrupt, last_lines, mark_seen, put_image, start, start_core};
+use unix::ask;
+#[cfg(unix)]
+pub(crate) use unix::open;
+#[cfg(unix)]
+pub use unix::{start, start_core};
 
 #[cfg(unix)]
 mod unix {
@@ -81,18 +139,12 @@ mod unix {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use base64::prelude::{Engine, BASE64_STANDARD};
     use serde::Deserialize;
     use serde_json::{json, Value};
 
-    use super::{Connection, ConnectionState, Interrupted, Target, MAX_IMAGE};
+    use super::{Connection, ConnectionState, Target};
     use crate::hc::{CallError, Conn, HelloError, Terminal};
     use crate::programs::find_program;
-
-    /// 最後幾行的行數。
-    const LAST_LINES: usize = 40;
-    /// 送出中斷後，等多久看它有沒有停。
-    const INTERRUPT_WAIT: Duration = Duration::from_secs(10);
 
     /// 在背景保持連線；每次連線狀態或清單有新結果就呼叫 `publish`。
     pub fn start(target: Target, publish: impl Fn(Connection, Vec<Terminal>) + Send + 'static) {
@@ -164,7 +216,7 @@ mod unix {
         message["method"] != "heartbeat" && message["params"]["type"] != "doc"
     }
 
-    fn open(target: &Target, wait: Duration) -> Result<Conn, CallError> {
+    pub fn open(target: &Target, wait: Duration) -> Result<Conn, CallError> {
         let socket = target.socket.as_deref().ok_or_else(|| CallError::Broken("error.hcNoSocket".to_string()))?;
         Conn::open(socket, wait).map_err(|error| CallError::Broken(error.to_string()))
     }
@@ -182,56 +234,8 @@ mod unix {
         Ok(terminals)
     }
 
-    /// 終端機目前畫面的最後幾行。`lines` 固定是 0：大於 0 時核心會捲動全螢幕程式來讀歷史，
-    /// 使用者同時在 Herdr 看的畫面就會跳。
-    pub fn last_lines(target: &Target, address: &str) -> Result<String, String> {
-        let answer = ask(target, target.timing.call, "terminal.read", json!({ "terminal": address, "lines": 0 }))?;
-        let lines: Vec<&str> = answer["text"].as_str().unwrap_or_default().trim_end().lines().collect();
-        Ok(lines[lines.len().saturating_sub(LAST_LINES)..].join("\n"))
-    }
-
-    /// 請終端機裡的程式停下來，等到看得出結果或 `INTERRUPT_WAIT` 過去。
-    pub fn interrupt(target: &Target, address: &str) -> Result<Interrupted, String> {
-        let params = json!({ "terminal": address, "timeout": INTERRUPT_WAIT.as_secs() });
-        let answer = ask(target, INTERRUPT_WAIT + target.timing.call, "terminal.interrupt", params)?;
-        Ok(match answer["outcome"].as_str() {
-            Some("stopped") => Interrupted::Stopped,
-            Some("exited") => Interrupted::Exited,
-            Some("still_working") => Interrupted::StillWorking,
-            _ => Interrupted::Unknown,
-        })
-    }
-
-    /// 把貼上的圖片存到終端機旁邊，回傳檔案的路徑。檔案由 hc 管理，終端機移除時一起刪除。
-    pub fn put_image(target: &Target, address: &str, bytes: &[u8]) -> Result<String, String> {
-        let name = image_name(bytes).ok_or("error.notImage")?;
-        if bytes.len() > MAX_IMAGE {
-            return Err("error.imageTooLarge".to_string());
-        }
-        let params = json!({ "terminal": address, "name": name, "data": BASE64_STANDARD.encode(bytes) });
-        let answer = ask(target, target.timing.call, "terminal.put", params)?;
-        Ok(answer["path"].as_str().unwrap_or_default().to_string())
-    }
-
-    /// 檔名只由內容決定，不採用剪貼簿給的名稱。
-    fn image_name(bytes: &[u8]) -> Option<&'static str> {
-        match bytes {
-            [0x89, b'P', b'N', b'G', ..] => Some("image.png"),
-            [0xff, 0xd8, 0xff, ..] => Some("image.jpg"),
-            [b'G', b'I', b'F', b'8', ..] => Some("image.gif"),
-            [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image.webp"),
-            _ => None,
-        }
-    }
-
-    /// 記下使用者看過這一輪的結果。標籤是 flockbell 公開的約定；`herdr.seen` 是 Herdr 自己的，不寫。
-    pub fn mark_seen(target: &Target, address: &str, turn: u64) -> Result<(), String> {
-        let params = json!({ "terminal": address, "labels": { "flockbell.seen": turn.to_string() } });
-        ask(target, target.timing.call, "terminal.label", params).map(|_| ())
-    }
-
     /// 開一條連線問一件事；失敗時是一行說明。
-    fn ask(target: &Target, wait: Duration, method: &str, params: Value) -> Result<Value, String> {
+    pub fn ask(target: &Target, wait: Duration, method: &str, params: Value) -> Result<Value, String> {
         open(target, wait).and_then(|mut conn| conn.call(method, params)).map_err(|error| match error {
             CallError::Rejected(message) | CallError::Unreadable(message) | CallError::Broken(message) => message,
         })
@@ -276,22 +280,12 @@ pub fn start_core(_target: &Target) -> Result<(), String> {
 }
 
 #[cfg(not(unix))]
-pub fn last_lines(_target: &Target, _address: &str) -> Result<String, String> {
-    Err("error.unsupportedPlatform".to_string())
-}
-
-#[cfg(not(unix))]
-pub fn interrupt(_target: &Target, _address: &str) -> Result<Interrupted, String> {
-    Err("error.unsupportedPlatform".to_string())
-}
-
-#[cfg(not(unix))]
-pub fn put_image(_target: &Target, _address: &str, _bytes: &[u8]) -> Result<String, String> {
-    Err("error.unsupportedPlatform".to_string())
-}
-
-#[cfg(not(unix))]
-pub fn mark_seen(_target: &Target, _address: &str, _turn: u64) -> Result<(), String> {
+fn ask(
+    _target: &Target,
+    _wait: Duration,
+    _method: &str,
+    _params: serde_json::Value,
+) -> Result<serde_json::Value, String> {
     Err("error.unsupportedPlatform".to_string())
 }
 

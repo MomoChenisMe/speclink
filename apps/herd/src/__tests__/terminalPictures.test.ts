@@ -40,10 +40,9 @@ beforeEach(() => {
 });
 
 function open() {
-  const { term } = openTerminal();
+  const { term, print: write } = openTerminal();
   const pictures = showPictures(term);
   let read = pictures.reader();
-  const write = (text: string) => new Promise<void>((done) => term.write(text, done));
   return {
     term,
     /** 程式輸出這段內容，每次送 `size` 個位元組。 */

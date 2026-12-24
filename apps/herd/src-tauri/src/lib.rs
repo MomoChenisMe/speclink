@@ -8,7 +8,7 @@ use speclink_herd_core::guide::{Line, EDITION};
 use speclink_herd_core::link::Interrupted;
 use speclink_herd_core::projects::Added;
 use speclink_herd_core::settings::{SettingsFile, View};
-use speclink_herd_core::stream::{Display, Event, Request};
+use speclink_herd_core::stream::{Display, Event, Request, Size};
 use speclink_herd_core::{web_address, Config, Herd, State as HerdState};
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, IpcResponse};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
@@ -93,7 +93,7 @@ fn terminal_reply(herd: State<'_, Herd>, view: u32, bytes: Vec<u8>) -> Result<()
 
 #[tauri::command]
 fn terminal_resize(herd: State<'_, Herd>, view: u32, cols: u16, rows: u16) -> Result<(), String> {
-    herd.terminal(view)?.resize(cols, rows);
+    herd.terminal(view)?.resize(Size { cols, rows });
     Ok(())
 }
 

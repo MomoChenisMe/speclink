@@ -4,7 +4,8 @@ import { toast } from "sonner";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { Row } from "../herdState";
-import { herdState, onMac, openApp, project, row } from "./openApp";
+import { onMac } from "./onMac";
+import { herdState, openApp, project, row } from "./openApp";
 
 const group = (name: string) => screen.findByRole("region", { name });
 const rowsIn = (section: HTMLElement) =>

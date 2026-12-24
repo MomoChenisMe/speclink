@@ -5,17 +5,17 @@ import { afterEach, vi } from "vitest";
 const opened: Terminal[] = [];
 const [CELL_WIDTH, CELL_HEIGHT] = [10, 20];
 
-/** jsdom 不排版，xterm.js 會要的幾個尺寸由這裡給：每一格 10×20。 */
+/** jsdom 不排版，xterm.js 會要的幾個尺寸由這裡給：每一格 10×20。沒顯示的元素是 0。 */
 export function giveSizes(cols = 80, rows = 24) {
   const isScreen = (element: Element) => element.classList.contains("xterm-screen");
   const isMeasure = (element: Element) => element.classList.contains("xterm-char-measure-element");
-  const give = (name: "offsetWidth" | "offsetHeight", size: number) =>
+  const give = (name: "offsetWidth" | "offsetHeight", length: number) =>
     vi.spyOn(HTMLElement.prototype, name, "get").mockImplementation(function (this: HTMLElement) {
-      return isMeasure(this) ? size : 0;
+      return isMeasure(this) ? length : 0;
     });
-  const giveClient = (name: "clientWidth" | "clientHeight", size: number) =>
+  const giveClient = (name: "clientWidth" | "clientHeight", length: number) =>
     vi.spyOn(Element.prototype, name, "get").mockImplementation(function (this: Element) {
-      return isScreen(this) ? size : 0;
+      return isScreen(this) && !this.closest("[hidden]") ? length : 0;
     });
   // xterm.js 一次量 32 個字。
   give("offsetWidth", CELL_WIDTH * 32);

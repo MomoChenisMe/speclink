@@ -3,6 +3,7 @@ import type { Terminal } from "@xterm/xterm";
 
 /** xterm.js 送出一個字最多需要的時間，超過就當成它漏掉了。 */
 const WAIT_MS = 30;
+const MODIFIERS = ["Shift", "Control", "Alt", "Meta", "CapsLock"];
 
 /**
  * 輸入法開著時打的符號（例如 Shift+1），xterm.js 會丟掉（它的 issue 5374 與 5887）。
@@ -14,8 +15,19 @@ function sendMissedText(term: Terminal, box: HTMLElement): () => void {
   let waiting: { text: string; timer: ReturnType<typeof setTimeout> }[] = [];
   let resending = false;
 
-  const onKeyDown = () => {
+  const resend = (text: string) => {
+    resending = true;
+    term.input(text);
+    resending = false;
+  };
+  const onKeyDown = ({ key, keyCode }: KeyboardEvent) => {
     sent = [];
+    // 輸入法處理的鍵（229）跟在它自己的文字後面；其他的鍵在文字之後才按，文字要先送。
+    if (keyCode === 229 || MODIFIERS.includes(key)) return;
+    for (const { text, timer } of waiting.splice(0)) {
+      clearTimeout(timer);
+      resend(text);
+    }
   };
   const onInput = (event: Event) => {
     const { data, inputType, isComposing } = event as InputEvent;
@@ -27,9 +39,7 @@ function sendMissedText(term: Terminal, box: HTMLElement): () => void {
     }
     const timer = setTimeout(() => {
       waiting = waiting.filter((one) => one.timer !== timer);
-      resending = true;
-      term.input(data);
-      resending = false;
+      resend(data);
     }, WAIT_MS);
     waiting.push({ text: data, timer });
   };
@@ -50,6 +60,18 @@ function sendMissedText(term: Terminal, box: HTMLElement): () => void {
     sending.dispose();
     for (const { timer } of waiting) clearTimeout(timer);
   };
+}
+
+/**
+ * xterm.js 的輸入框留著打過的字，它從最後面開始讀新的字。⌘← 與 ⌘A 會移動裡面的游標，
+ * 接下來用輸入法打的字就不在最後面，會送成別的字；所以按 ⌘ 時先清空。
+ */
+function forgetTypedText(term: Terminal, box: HTMLElement): () => void {
+  const onKeyDown = ({ metaKey, isComposing, keyCode }: KeyboardEvent) => {
+    if (metaKey && !isComposing && keyCode !== 229 && term.textarea) term.textarea.value = "";
+  };
+  box.addEventListener("keydown", onKeyDown, true);
+  return () => box.removeEventListener("keydown", onKeyDown, true);
 }
 
 /** 選字的文字超出右緣時往左移，輸入框跟著移，候選字視窗的位置才對。 */
@@ -86,6 +108,11 @@ function keepOuterStill(box: HTMLElement): () => void {
 
 /** `box` 是終端機打開在裡面的元素。回傳停止的函式。 */
 export function fixIme(term: Terminal, box: HTMLElement): () => void {
-  const stops = [sendMissedText(term, box), keepCompositionInside(term, box), keepOuterStill(box)];
+  const stops = [
+    sendMissedText(term, box),
+    forgetTypedText(term, box),
+    keepCompositionInside(term, box),
+    keepOuterStill(box),
+  ];
   return () => stops.forEach((stop) => stop());
 }

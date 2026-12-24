@@ -21,9 +21,10 @@ function openWithIme() {
     imeKey,
     /** 依序打出選字過程的文字，再選定最後一個。順序是在 WKWebView 上量到的：文字先進輸入框，keydown 在後。 */
     composeAndPick: (texts: string[]) => {
-      const before = area.value;
+      const [before, after] = [area.value.slice(0, area.selectionStart), area.value.slice(area.selectionEnd)];
       const change = (data: string, inputType: string) => {
-        area.value = before + data;
+        area.value = before + data + after;
+        area.setSelectionRange(before.length + data.length, before.length + data.length);
         area.dispatchEvent(new InputEvent("input", { data, inputType, isComposing: true, bubbles: true }));
       };
       compose("start", "");
@@ -43,9 +44,9 @@ function openWithIme() {
         new KeyboardEvent("keypress", { key, charCode: key.charCodeAt(0), bubbles: true, cancelable: true }),
       ),
     /** 瀏覽器把文字放進輸入框。 */
-    insert: (data: string, inputType = "insertText") => {
+    insert: (data: string) => {
       area.value += data;
-      area.dispatchEvent(new InputEvent("input", { data, inputType, bubbles: true, composed: true }));
+      area.dispatchEvent(new InputEvent("input", { data, inputType: "insertText", bubbles: true, composed: true }));
     },
   };
 }
@@ -99,6 +100,39 @@ describe("中文輸入法正常運作", () => {
     }
     vi.advanceTimersByTime(100);
     expect(sent()).toEqual(["！", "！"]);
+  });
+
+  it("打完符號馬上按 Enter：符號先送出", () => {
+    const { press, imeKey, insert, sent } = openWithIme();
+    press("ShiftLeft", { key: "Shift", keyCode: 16, shiftKey: true });
+    insert("！");
+    imeKey("Digit1", { key: "!", shiftKey: true });
+    vi.advanceTimersByTime(10);
+    press("Enter");
+    vi.advanceTimersByTime(100);
+    expect(sent()).toEqual(["！", "\r"]);
+  });
+
+  // 2026-12-24 在 WKWebView 上重現：打「你好世界」後按 ⌘←，再打「再見」，送出的是「世界」。
+  it.each([
+    ["⌘←", "ArrowLeft", (area: HTMLTextAreaElement) => area.setSelectionRange(0, 0)],
+    ["⌘A", "KeyA", (area: HTMLTextAreaElement) => area.select()],
+  ])("打過字後按 %s 再打，送出的是新打的字", (_name, code, browserDefault) => {
+    const { area, press, composeAndPick, sent } = openWithIme();
+    composeAndPick(["你", "你好世界"]);
+    vi.advanceTimersByTime(100);
+    press(code, { metaKey: true });
+    browserDefault(area);
+    composeAndPick(["再", "再見"]);
+    vi.advanceTimersByTime(100);
+    expect(sent()).toEqual(["你好世界", "再見"]);
+  });
+
+  it("選字期間按 ⌘ 不動輸入框", () => {
+    const { area, imeKey } = openWithIme();
+    area.value = "ㄅㄚ";
+    imeKey("ArrowLeft", { metaKey: true, isComposing: true });
+    expect(area.value).toBe("ㄅㄚ");
   });
 
   it("xterm.js 自己送出的字不再送一次", () => {
