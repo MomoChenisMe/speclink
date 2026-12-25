@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Row } from "../herdState";
-import { main } from "./fakeTerminals";
+import { KNOWS_PASTE, main, pasted, received } from "./fakeTerminals";
 import { board, row, select, work } from "./openApp";
 import { goTo, inSide, layOutSelection, openBeside, showing, side, type Files } from "./openBeside";
 import { started, talk } from "./openBoard";
@@ -29,10 +29,6 @@ const FILES: Files = {
 };
 const t17p = row({ work: work({ change: "bulk-export", skill: "speclink-apply" }) });
 
-/** 終端機裡的程式說它分得出貼上的文字；它收到的文字會包在這兩個標記裡。 */
-const KNOWS_PASTE = "\x1b[?2004h";
-const pasted = (text: string) => `\x1b[200~${text.replace(/\n/g, "\r")}\x1b[201~`;
-
 const locate = ({ document }: Record<string, unknown>) => {
   const { kind, name, artifact } = document as { kind: string; name: string; artifact?: string };
   const relative = kind === "change" ? `speclink/changes/${name}/${artifact}` : `speclink/discussions/${name}.md`;
@@ -51,7 +47,7 @@ const open = async (one: Row = t17p, files = FILES, commands = {}, data = board(
   return {
     ...opened,
     /** 終端機收到的內容。 */
-    input: () => new TextDecoder().decode(Uint8Array.from(app.calls("terminal_input").flatMap(({ bytes }) => bytes as number[]))),
+    input: () => received(app),
   };
 };
 

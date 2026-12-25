@@ -7,22 +7,16 @@ import type { Plan, ReadyPlan, Reason } from "../panelRules";
 type Translate = (key: string) => string;
 
 /** 不能做的原因；`t` 找不到的字照原樣。 */
-export function reasonText({ key, name, agents }: Reason, t: Translate) {
-  const text = t(key).replace(/\{(name|address)\}/, name ?? "");
-  if (!agents) return text;
-  const [agent, picked] = agents.map((one) => t(`agent.${one}`));
-  return text.replace("{agent}", agent).replace("{picked}", picked);
+export function reasonText({ key, name, agent, picked }: Reason, t: Translate) {
+  const nameOf = (one: Reason["agent"]) => (one ? t(`agent.${one}`) : "");
+  return t(key).replace(/\{(name|address)\}/, name ?? "").replace("{agent}", nameOf(agent)).replace("{picked}", nameOf(picked));
 }
-
-/** 會交給誰；`address` 是 undefined 時開新的。 */
-export const recipientText = (address: string | undefined, t: Translate) =>
-  address === undefined ? t("work.openNew") : t("work.sendTo").replace("{address}", address);
 
 /** 會交給誰，或為什麼不能做；`justSent` 是剛收到一件事、還沒開始的 agent。 */
 export function planText(plan: ReadyPlan, justSent: string | undefined, t: Translate) {
   if (plan.kind === "none") return reasonText(plan.reason, t);
   if (justSent) return t("work.justSent").replace("{address}", justSent);
-  return recipientText(plan.kind === "send" ? plan.address : undefined, t);
+  return plan.kind === "send" ? t("work.sendTo").replace("{address}", plan.address) : t("work.openNew");
 }
 
 export interface StepButtonProps extends ComponentProps<typeof Button> {
@@ -66,7 +60,7 @@ export type NotePlace = "beside" | "tooltip";
 
 /** 滑鼠提示裡會交給誰；要開新的時寫出是哪一種。 */
 export const targetText = (plan: ReadyPlan, t: Translate) =>
-  plan.kind === "new" ? t("picker.new").replace("{agent}", t(`agent.${plan.agent}`)) : planText(plan, undefined, t);
+  plan.kind === "new" ? t("work.openNewOf").replace("{agent}", t(`agent.${plan.agent}`)) : planText(plan, undefined, t);
 
 /** 按鈕旁邊的說明。 */
 export const StepNote = ({ id, children }: { id?: string; children: string }) => (

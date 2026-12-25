@@ -1,0 +1,178 @@
+schema: spec-driven
+created: 2026-12-25T19:10:32+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: herd-match-design
+depends_on: restyle-herd-sidebar
+board_rank: m
+started_at: 2026-12-25T22:25:21+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/restyle-herd-skill-picker
+landed_commit: a4e451e822bcf3c75d20747897b919d71ae8dbd8
+landed_at: 2026-12-26T02:51:01+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+ready_at: 2026-12-26T03:27:55+08:00
+reviewed_at: 2026-12-26T03:32:09+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_with: claude
+reviewed_tasks_total: 14
+reviewed_rounds: 3
+reviewed_outstanding: 0
+reviewed_scope:
+  - path: apps/herd/src/App.tsx
+    hash: 8410337aed2342bd18307833bc38d758f9aadb43b6c6170e356d61d862e42b64
+  - path: apps/herd/src/__tests__/detailPages.test.tsx
+    hash: 3d8061bc0ec7bfc20a4586fa88bcb3170cf5b7477da03f2ea04b0fd03d003738
+  - path: apps/herd/src/__tests__/documentPages.test.tsx
+    hash: d2f1bf7e5bca7832a8a701dd157e5d6954a0c780215417a2efbfe54407177ec0
+  - path: apps/herd/src/__tests__/fakeTerminals.ts
+    hash: e188a13faecb21c12c499eec6d3c28914dcba0ec435f467c45b8606cddfb6230
+  - path: apps/herd/src/__tests__/lookupPanel.test.tsx
+    hash: 013a076494a54912ec2f8e8a79d91a4c32d9a39dc745f3bf093b7b4c24852bd5
+  - path: apps/herd/src/__tests__/mySkills.test.tsx
+    hash: dac83e41498cf509a65579d0e23e9cc7a59fd23101234db26ac4a2841d9096eb
+  - path: apps/herd/src/__tests__/openTerminal.ts
+    hash: 3633e4c3abce79fc87363d263acd8a0d2a8e01d7372e13572c3c3273d69371a4
+  - path: apps/herd/src/__tests__/panelRules.test.ts
+    hash: 9a49adfcc02987d29263228a96b1ab9b868b6c28d80c9431835e834932c873a0
+  - path: apps/herd/src/__tests__/pickerParts.ts
+    hash: f5fd4fc9eb1427e968247ce211357024d7d2193b5d4429ef088d02714205c20d
+  - path: apps/herd/src/__tests__/projectSettings.test.tsx
+    hash: 76d4c782b4777fff4c1b73512a07751272c11611d7cfc2b563aa0c7aab0ada36
+  - path: apps/herd/src/__tests__/roadmap.test.tsx
+    hash: 66d2e3c6327b83e322c488a6189c0848f07836a7cfdd4f17fbd739848b5b4d31
+  - path: apps/herd/src/__tests__/searchDialog.test.tsx
+    hash: d0f707c7be085c3937b232207abdf85a769eda3093f521306ff4c0cc46b93647
+  - path: apps/herd/src/__tests__/sendSelection.test.tsx
+    hash: d630975e51835338bdfc3647000ae8c9fd3e4bedf0513a0b38affd0ae5482c0c
+  - path: apps/herd/src/__tests__/skillPicker.test.tsx
+    hash: d46374804052294f8850db83afa739c7d25a695f6c3b89d5e52fbd56254c83bd
+  - path: apps/herd/src/__tests__/terminalKeys.test.ts
+    hash: 32dc27ede5aed7827903e5dbd2da5ba380ea5dd430a584c6692e3395e56c7c72
+  - path: apps/herd/src/components/CheckRow.tsx
+    hash: 8f36a4764a3d51acfb7bd30218f200b0193cfc35211fa85636ff4645db0f4b66
+  - path: apps/herd/src/components/MySkills.tsx
+    hash: acbd04ceda5b73f88329581f5f5ce65dd2c883f1a9c4b5736577a4d23f8a4aea
+  - path: apps/herd/src/components/OptionList.tsx
+    hash: 4fd5728c9ab50237191724e51d07b83c8b0bb5fe63b0014511317c13e3c76c10
+  - path: apps/herd/src/components/ProjectBar.tsx
+    hash: 626d0bf4b741459c80feb743c09d805ed27109c7e84176294c8a9825cfd9b2e8
+  - path: apps/herd/src/components/SkillList.tsx
+    hash: 6b914d113c6dd89437a8e0bf5b6d4c10381a35735561d2f493303e15b6686698
+  - path: apps/herd/src/components/SkillPicker.tsx
+    hash: 4afa83e201faa5a3b3cb77676fb356be72238f242e76e53251aa17413a2a6ac7
+  - path: apps/herd/src/components/StepButton.tsx
+    hash: 17d54b8b97db0282b63fc8dd33034e21b85594a13b6d17322112edae7d5080ab
+  - path: apps/herd/src/components/TopTabs.tsx
+    hash: 5074f52bf410b1a75c8fe3d09f07ca2dd9c6354b7afd589ecc5d42d9267ba10b
+  - path: apps/herd/src/components/WriteManual.tsx
+    hash: e033cd1e04aff99df9c77fc59b036f5f6eef3b740418327f42479b233444adc5
+  - path: apps/herd/src/i18n/messages.ts
+    hash: cf44a22a283205db1bac8a9ed3c1b8db91abbb8e678a741bba063272b8cb6881
+  - path: apps/herd/src/panelRules.ts
+    hash: 04bc0cca78925b7ac0a2c914cd5974ffd8a3af2d3c3fc322e85dd748b116819e
+  - path: apps/herd/src/shortcuts.ts
+    hash: 66346adc5a35cf44f962febe4c59fbfcfac63f0fa4fb4680c10f0c6e33235be6
+  - path: apps/herd/src/skillPicker.ts
+    hash: c8dbb9016601538078225b2735175f355300e422a2f5c569fc144c67328b0e57
+  - path: apps/herd/src/terminal/keys.ts
+    hash: 57e5c57c910d4d3cc169eefd9d82918f25a05460af37c140b1d3675dcbb6a3dc
+  - path: apps/herd/src/work.ts
+    hash: 21ba7e55fe5c3fe9b035ae7ec059556ffed99507f01c346a06774fd7d23c4e9a
+  - path: packages/ui/src/__tests__/menus.test.tsx
+    hash: 8eda81d44800fc6fd5fab59bb41727ef92ebf9d4a06dfaff9b2a7157a78a288a
+  - path: packages/ui/src/__tests__/tabs.test.tsx
+    hash: aa7828d7817d6d9da9487dfc27b98d8b646de9f779cb6365f8a95dedd5b7520e
+  - path: packages/ui/src/__tests__/ui.test.tsx
+    hash: 059769200b2bfbca1b6a3d756941b15e49607aaba468e438fb0dabaaa92915f8
+  - path: packages/ui/src/components/ui/button.tsx
+    hash: cc399491934c2c71c218805b274e8a6b7d94d67953688787850f2bd6305cc132
+  - path: packages/ui/src/components/ui/kbd.tsx
+    hash: 15eb131251d9efce542a7c9d2c1b6bdd0b642ea9f0bfcd9d5d62c5ab7199001d
+  - path: packages/ui/src/components/ui/tabs.tsx
+    hash: a06d4888f18d2cdfc5fc1ba604d07dcd93d8c601098aebba502b2ec8e1839807
+  - path: packages/ui/src/index.ts
+    hash: 57a851ce12f601bde5203f5191575faee1475f42862c952bddb82c3ce49268ab
+verified_at: 2026-12-26T03:32:09+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_with: claude
+verified_tasks_total: 14
+verified_rounds: 3
+verified_outstanding: 0
+verified_scope:
+  - path: apps/herd/src/App.tsx
+    hash: 8410337aed2342bd18307833bc38d758f9aadb43b6c6170e356d61d862e42b64
+  - path: apps/herd/src/__tests__/detailPages.test.tsx
+    hash: 3d8061bc0ec7bfc20a4586fa88bcb3170cf5b7477da03f2ea04b0fd03d003738
+  - path: apps/herd/src/__tests__/documentPages.test.tsx
+    hash: d2f1bf7e5bca7832a8a701dd157e5d6954a0c780215417a2efbfe54407177ec0
+  - path: apps/herd/src/__tests__/fakeTerminals.ts
+    hash: e188a13faecb21c12c499eec6d3c28914dcba0ec435f467c45b8606cddfb6230
+  - path: apps/herd/src/__tests__/lookupPanel.test.tsx
+    hash: 013a076494a54912ec2f8e8a79d91a4c32d9a39dc745f3bf093b7b4c24852bd5
+  - path: apps/herd/src/__tests__/mySkills.test.tsx
+    hash: dac83e41498cf509a65579d0e23e9cc7a59fd23101234db26ac4a2841d9096eb
+  - path: apps/herd/src/__tests__/openTerminal.ts
+    hash: 3633e4c3abce79fc87363d263acd8a0d2a8e01d7372e13572c3c3273d69371a4
+  - path: apps/herd/src/__tests__/panelRules.test.ts
+    hash: 9a49adfcc02987d29263228a96b1ab9b868b6c28d80c9431835e834932c873a0
+  - path: apps/herd/src/__tests__/pickerParts.ts
+    hash: f5fd4fc9eb1427e968247ce211357024d7d2193b5d4429ef088d02714205c20d
+  - path: apps/herd/src/__tests__/projectSettings.test.tsx
+    hash: 76d4c782b4777fff4c1b73512a07751272c11611d7cfc2b563aa0c7aab0ada36
+  - path: apps/herd/src/__tests__/roadmap.test.tsx
+    hash: 66d2e3c6327b83e322c488a6189c0848f07836a7cfdd4f17fbd739848b5b4d31
+  - path: apps/herd/src/__tests__/searchDialog.test.tsx
+    hash: d0f707c7be085c3937b232207abdf85a769eda3093f521306ff4c0cc46b93647
+  - path: apps/herd/src/__tests__/sendSelection.test.tsx
+    hash: d630975e51835338bdfc3647000ae8c9fd3e4bedf0513a0b38affd0ae5482c0c
+  - path: apps/herd/src/__tests__/skillPicker.test.tsx
+    hash: d46374804052294f8850db83afa739c7d25a695f6c3b89d5e52fbd56254c83bd
+  - path: apps/herd/src/__tests__/terminalKeys.test.ts
+    hash: 32dc27ede5aed7827903e5dbd2da5ba380ea5dd430a584c6692e3395e56c7c72
+  - path: apps/herd/src/components/CheckRow.tsx
+    hash: 8f36a4764a3d51acfb7bd30218f200b0193cfc35211fa85636ff4645db0f4b66
+  - path: apps/herd/src/components/MySkills.tsx
+    hash: acbd04ceda5b73f88329581f5f5ce65dd2c883f1a9c4b5736577a4d23f8a4aea
+  - path: apps/herd/src/components/OptionList.tsx
+    hash: 4fd5728c9ab50237191724e51d07b83c8b0bb5fe63b0014511317c13e3c76c10
+  - path: apps/herd/src/components/ProjectBar.tsx
+    hash: 626d0bf4b741459c80feb743c09d805ed27109c7e84176294c8a9825cfd9b2e8
+  - path: apps/herd/src/components/SkillList.tsx
+    hash: 6b914d113c6dd89437a8e0bf5b6d4c10381a35735561d2f493303e15b6686698
+  - path: apps/herd/src/components/SkillPicker.tsx
+    hash: 4afa83e201faa5a3b3cb77676fb356be72238f242e76e53251aa17413a2a6ac7
+  - path: apps/herd/src/components/StepButton.tsx
+    hash: 17d54b8b97db0282b63fc8dd33034e21b85594a13b6d17322112edae7d5080ab
+  - path: apps/herd/src/components/TopTabs.tsx
+    hash: 5074f52bf410b1a75c8fe3d09f07ca2dd9c6354b7afd589ecc5d42d9267ba10b
+  - path: apps/herd/src/components/WriteManual.tsx
+    hash: e033cd1e04aff99df9c77fc59b036f5f6eef3b740418327f42479b233444adc5
+  - path: apps/herd/src/i18n/messages.ts
+    hash: cf44a22a283205db1bac8a9ed3c1b8db91abbb8e678a741bba063272b8cb6881
+  - path: apps/herd/src/panelRules.ts
+    hash: 04bc0cca78925b7ac0a2c914cd5974ffd8a3af2d3c3fc322e85dd748b116819e
+  - path: apps/herd/src/shortcuts.ts
+    hash: 66346adc5a35cf44f962febe4c59fbfcfac63f0fa4fb4680c10f0c6e33235be6
+  - path: apps/herd/src/skillPicker.ts
+    hash: c8dbb9016601538078225b2735175f355300e422a2f5c569fc144c67328b0e57
+  - path: apps/herd/src/terminal/keys.ts
+    hash: 57e5c57c910d4d3cc169eefd9d82918f25a05460af37c140b1d3675dcbb6a3dc
+  - path: apps/herd/src/work.ts
+    hash: 21ba7e55fe5c3fe9b035ae7ec059556ffed99507f01c346a06774fd7d23c4e9a
+  - path: packages/ui/src/__tests__/menus.test.tsx
+    hash: 8eda81d44800fc6fd5fab59bb41727ef92ebf9d4a06dfaff9b2a7157a78a288a
+  - path: packages/ui/src/__tests__/tabs.test.tsx
+    hash: aa7828d7817d6d9da9487dfc27b98d8b646de9f779cb6365f8a95dedd5b7520e
+  - path: packages/ui/src/__tests__/ui.test.tsx
+    hash: 059769200b2bfbca1b6a3d756941b15e49607aaba468e438fb0dabaaa92915f8
+  - path: packages/ui/src/components/ui/button.tsx
+    hash: cc399491934c2c71c218805b274e8a6b7d94d67953688787850f2bd6305cc132
+  - path: packages/ui/src/components/ui/kbd.tsx
+    hash: 15eb131251d9efce542a7c9d2c1b6bdd0b642ea9f0bfcd9d5d62c5ab7199001d
+  - path: packages/ui/src/components/ui/tabs.tsx
+    hash: a06d4888f18d2cdfc5fc1ba604d07dcd93d8c601098aebba502b2ec8e1839807
+  - path: packages/ui/src/index.ts
+    hash: 57a851ce12f601bde5203f5191575faee1475f42862c952bddb82c3ce49268ab
+archived_at: 2026-12-26T03:32:32+08:00
+archived_by: MomoChen <momochenisme@gmail.com>

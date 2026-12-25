@@ -106,8 +106,18 @@ function trackKeyboard(term: Terminal): () => Keyboard {
 /** 接手 xterm.js 送不對的按鍵。 */
 export function takeKeys(term: Terminal): void {
   const keyboard = trackKeyboard(term);
+  /** 在這個終端機按下、還沒放開的鍵。 */
+  const held = new Set<string>();
+  term.textarea?.addEventListener("blur", () => held.clear());
   term.attachCustomKeyEventHandler((event) => {
     const pressed = event.type === "keydown";
+    if (event.type === "keyup") held.delete(event.code);
+    else if (pressed && !event.repeat) held.add(event.code);
+    // 焦點移過來時還按著的鍵，不是要給程式的：在跳窗或按鈕上按住的 Enter，重複的那幾下會把剛放進去的文字送出。
+    if (pressed && event.repeat && !held.has(event.code)) {
+      event.preventDefault();
+      return false;
+    }
     if (commandHeld(event) && textOf(event) === "c" && term.hasSelection()) {
       if (pressed) void navigator.clipboard.writeText(term.getSelection());
       event.preventDefault();

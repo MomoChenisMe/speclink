@@ -4,7 +4,7 @@ import { useI18n } from "@speclink/ui";
 import { pickAgent, startProblem, type AgentList, type StartError } from "../agents";
 import type { Project } from "../herdState";
 import { isOnScreen } from "../onScreen";
-import { withSkills, type WorkRules } from "../panelRules";
+import { cannotOpen, withSkills, type WorkRules } from "../panelRules";
 import type { WorkHandle } from "../work";
 import { InstallSkills, missingText } from "./SkillsMissing";
 import { reasonText, StepButton, StepNote } from "./StepButton";
@@ -28,9 +28,11 @@ export function WriteManual({ project, rules, list, work, page, onTools }: Write
   const box = useRef<HTMLDivElement>(null);
   const agent = (list && pickAgent(withSkills(list), list.default)?.id) ?? "claude";
   const scope = page === null ? "" : t("manual.scope").replace("{page}", () => page);
-  const order = rules?.order("manual", [], { agent, row: null }, scope);
+  const notOpen = cannotOpen(list, agent);
+  const order = notOpen ? null : rules?.order("manual", [], { agent, row: null }, scope);
   const plan = order?.kind === "open" ? order.plans[0] : null;
-  const refused = order?.kind === "none" ? reasonText(order.reason, t) : null;
+  const reason = notOpen ?? (order?.kind === "none" ? order.reason : null);
+  const refused = rules && reason && reasonText(reason, t);
 
   const writers = work.manualWriters(project.path);
   /** 在寫的就是這一頁；整份都還沒有時，誰在寫都算。 */

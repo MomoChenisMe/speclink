@@ -106,6 +106,26 @@ describe("按鍵和在 Herdr 裡一致", () => {
     expect(sent()).toEqual(["\x1b", "\x1b[Z"]);
   });
 
+  it("在別的地方按著的鍵移過來：重複的那幾下不送；放開再按才算", () => {
+    const { area, press, release, sent } = openWithKeys();
+    for (const code of ["Enter", "KeyA"]) {
+      expect(press(code, { repeat: true })).toBe(false);
+      expect(sent()).toEqual([]);
+    }
+    release("Enter");
+    press("Enter");
+    press("Enter", { repeat: true });
+    expect(sent()).toEqual(["\r", "\r"]);
+    // 按著時加按 Shift，原本的鍵照樣重複。
+    press("ShiftLeft", { key: "Shift", keyCode: 16, ...SHIFT });
+    press("Enter", { repeat: true });
+    expect(sent()).toEqual(["\r"]);
+    // 在這裡按下，離開之後才放開。
+    area.dispatchEvent(new FocusEvent("blur"));
+    press("Enter", { repeat: true });
+    expect(sent()).toEqual([]);
+  });
+
   it("選字期間的按鍵不攔，交給輸入法", async () => {
     const { print, press, sent } = openWithKeys();
     await print(KITTY);

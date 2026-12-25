@@ -10,18 +10,21 @@ const kbdVariants = cva("font-mono text-[11px] tracking-wide", {
       /** 跟隨所在元素的字色：放在按鈕內（如「儲存 ⌘S」）。 */
       inherit: "opacity-80",
     },
+    /** 跟內文同字型。等寬字型把「⌘」「↩」擠進一個字母的寬度，看起來小一號。 */
+    plain: { true: "font-sans" },
   },
   defaultVariants: { variant: "default" },
 });
 
 /** 鍵盤快捷鍵（design D5）：等寬 11px；預設灰字，給選單項右端的快捷鍵槽用；`inherit` 跟隨
- *  所在元素的字色，給按鈕內的快捷鍵提示用。 */
+ *  所在元素的字色，給按鈕內的快捷鍵提示用；`plain` 換成內文的字型。 */
 function Kbd({
   className,
   variant,
+  plain,
   ...props
 }: React.ComponentProps<"kbd"> & VariantProps<typeof kbdVariants>) {
-  return <kbd className={cn(kbdVariants({ variant }), className)} {...props} />;
+  return <kbd className={cn(kbdVariants({ variant, plain }), className)} {...props} />;
 }
 
 const MENU_END = "ml-auto text-xs text-muted-foreground";

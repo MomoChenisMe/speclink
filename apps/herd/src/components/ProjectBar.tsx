@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { SlidersHorizontal, WandSparkles } from "lucide-react";
-import { Button, TabsList, useI18n } from "@speclink/ui";
+import { Button, useI18n } from "@speclink/ui";
 
 import { shortcutText } from "../shortcuts";
 import type { OpenSkills } from "../skillPicker";
+import { TopTabs } from "./TopTabs";
 
 export interface ProjectBarProps {
   /** 左邊的頁籤；要放在 `Tabs` 裡。 */
@@ -35,9 +36,9 @@ export function ProjectBar({ children, onSkills, onSettings, action }: ProjectBa
   );
   return (
     <div data-tauri-drag-region="deep" className="shrink-0 select-none">
-      <TabsList variant="strip" aria-label={t("page.label")} actions={actions} className="h-[46px] px-2.5 py-0 [&>[role=tablist]]:gap-0.5">
+      <TopTabs aria-label={t("page.label")} actions={actions}>
         {children}
-      </TabsList>
+      </TopTabs>
     </div>
   );
 }

@@ -4,21 +4,20 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AgentId } from "../herdState";
-import { fakeTerminals, listed } from "./fakeTerminals";
+import { fakeTerminals, listed, pasted } from "./fakeTerminals";
 import { onMac } from "./onMac";
-import { agentList, openApp, row, scan, select, speclinkStatus, work } from "./openApp";
+import { agentList, openApp, row, scan, speclinkStatus, work } from "./openApp";
 import { change, flow, openBoard, ROOT } from "./openBoard";
 import {
   clickSkills,
   CTRL_ENTER,
   give,
   isClosed,
-  KNOWS_PASTE,
   note,
   OPEN,
+  openAtAgent,
   openByKeys,
   option,
-  pasted,
   picker,
   recipient,
   submit,
@@ -71,7 +70,9 @@ describe("我的技能", () => {
     const tab = () => picker().getByRole("tab", { name: /^我的技能/ }).textContent;
     expect(tab()).toBe("我的技能");
     await act(async () => answer(scan("claude", MINE)));
-    expect(tab()).toMatch(/^我的技能 ?3$/);
+    expect(tab()).toBe("我的技能3");
+    // 和專案主區的頁籤同一種數量。
+    expect(picker().getByRole("tab", { name: /^我的技能/ }).querySelector("[data-tab-count]")!.textContent).toBe("3");
   });
 
   it("開新的 Claude Code 並補充說明：沒有貼變更的標籤，主區換過去", async () => {
@@ -92,17 +93,7 @@ describe("我的技能", () => {
   });
 
   it("放進主區的 agent 的輸入區：不送出，也不改它的標籤", async () => {
-    onMac();
-    const terminals = fakeTerminals();
-    const app = openApp(listed([row({ work: work({ change: "bulk-export" }) })]), {
-      ...terminals.commands,
-      read_board: () => flow([change("bulk-export")]),
-      read_skills: () => scan("claude", MINE),
-    });
-    await select("t17p");
-    await terminals.ready("t17p");
-    await terminals.print("t17p", KNOWS_PASTE);
-    await openByKeys();
+    const { app, input } = await openAtAgent({ work: work({ change: "bulk-export" }) }, undefined, { read_skills: () => scan("claude", MINE) });
     await userEvent.click(await picker().findByRole("tab", { name: /^我的技能/ }));
     await waitFor(() => option("release-notes"));
     // 兩顆按鈕的原因相同時只寫一次。
@@ -112,7 +103,6 @@ describe("我的技能", () => {
     await userEvent.type(note(), "只寫這週的");
     await userEvent.click(give()!);
     await isClosed();
-    const input = () => new TextDecoder().decode(Uint8Array.from(app.calls("terminal_input").flatMap(({ bytes }) => bytes as number[])));
     await waitFor(() => expect(input()).toBe(pasted("/release-notes 只寫這週的")));
     expect([app.calls("send_work"), app.calls("start_agent")]).toEqual([[], []]);
   });
@@ -136,6 +126,16 @@ describe("我的技能", () => {
     await userEvent.type(search(), `release{ArrowDown}${CTRL_ENTER}`);
     await isClosed();
     expect(app.calls("start_agent")).toEqual([{ start: expect.objectContaining({ prompt: "/release-notes" }) }]);
+  });
+
+  it("主區是 agent：在搜尋框按 Enter，把找到的那一個放進它的輸入區", async () => {
+    const { app, input } = await openAtAgent({}, undefined, { read_skills: () => scan("claude", MINE) });
+    await userEvent.click(await picker().findByRole("tab", { name: /^我的技能/ }));
+    await waitFor(() => option("release-notes"));
+    await userEvent.type(search(), "發版{Enter}");
+    await isClosed();
+    await waitFor(() => expect(input()).toBe(pasted("/release-notes")));
+    expect(app.calls("start_agent")).toEqual([]);
   });
 
   it("搜尋濾掉了選好的：按鍵不會送出看不見的那一個", async () => {
@@ -211,6 +211,6 @@ describe("我的技能", () => {
     await waitFor(() => option("release-notes"));
     await userEvent.click(option("release-notes"));
     expect(submit(OPEN).disabled).toBe(true);
-    expect(picker().getByText("還沒安裝可以開的 agent")).toBeTruthy();
+    expect(picker().getByText("找不到有 speclink 技能的 agent")).toBeTruthy();
   });
 });

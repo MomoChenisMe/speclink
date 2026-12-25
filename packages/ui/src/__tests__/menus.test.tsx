@@ -171,6 +171,19 @@ describe("Kbd", () => {
     expect(cls).toEqual(expect.arrayContaining(["font-mono", "text-[11px]", "opacity-80"]));
     expect(cls).not.toContain("text-muted-foreground");
   });
+
+  it("plain 換成內文的字型，其他照舊；沒有給時樣式不變", () => {
+    render(
+      <>
+        <Kbd variant="inherit" plain>
+          ⌘↩
+        </Kbd>
+        <Kbd variant="inherit">⌘S</Kbd>
+      </>,
+    );
+    expect(classes(screen.getByText("⌘↩")).sort()).toEqual(["font-sans", "opacity-80", "text-[11px]", "tracking-wide"]);
+    expect(classes(screen.getByText("⌘S")).sort()).toEqual(["font-mono", "opacity-80", "text-[11px]", "tracking-wide"]);
+  });
 });
 
 describe("選單項右端的說明與快捷鍵", () => {

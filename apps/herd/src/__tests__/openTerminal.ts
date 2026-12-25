@@ -59,6 +59,7 @@ export function openTerminal() {
     /** 按下一個鍵；回傳瀏覽器還會不會照預設處理它。 */
     press: (code: string, extra: KeyboardEventInit = {}) =>
       area.dispatchEvent(new KeyboardEvent("keydown", { ...keyOf(code), code, bubbles: true, cancelable: true, ...extra })),
+    release: (code: string) => area.dispatchEvent(new KeyboardEvent("keyup", { ...keyOf(code), code, bubbles: true })),
   };
 }
 

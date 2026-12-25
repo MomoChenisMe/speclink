@@ -97,9 +97,13 @@ export function fakeTerminals() {
   };
 }
 
-/** 送給程式的文字，全部接在一起。 */
-const typed = (calls: { bytes?: unknown }[]) =>
-  new TextDecoder().decode(Uint8Array.from(calls.flatMap((call) => call.bytes as number[])));
+/** 終端機收到的文字，全部接在一起；使用者的輸入是 `terminal_input`，自動產生的回覆是 `terminal_reply`。 */
+export const received = (app: Pick<ReturnType<typeof openApp>, "calls">, command = "terminal_input") =>
+  new TextDecoder().decode(Uint8Array.from(app.calls(command).flatMap(({ bytes }) => bytes as number[])));
+
+/** 終端機裡的程式說它分得出貼上的文字；它收到的文字會包在這兩個標記裡，換行變成 Enter 的那個字。 */
+export const KNOWS_PASTE = "\x1b[?2004h";
+export const pasted = (text: string) => `\x1b[200~${text.replace(/\n/g, "\r")}\x1b[201~`;
 
 export const listed = (rows: Row[] = [row()]) => herdState({ projects: [project("acme-web", rows)] });
 export const main = () => within(screen.getByRole("main"));
@@ -118,8 +122,8 @@ export async function openCard(rows: Row[] = [row()], commands: Commands = {}) {
     app,
     terminals,
     /** 到目前為止使用者的輸入。 */
-    input: () => typed(app.calls("terminal_input")),
+    input: () => received(app),
     /** 到目前為止自動產生的回覆。 */
-    replies: () => typed(app.calls("terminal_reply")),
+    replies: () => received(app, "terminal_reply"),
   };
 }

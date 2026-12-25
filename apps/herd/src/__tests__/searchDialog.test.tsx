@@ -209,12 +209,10 @@ describe("找到的結果", () => {
     await type("超過上限");
     expect(groups()).toEqual(["變更", "規格"]);
     expect(options()).toEqual(["raise-limits", "api-rate-limit"]);
-    // 技能跳窗的分組有色點；這裡沒有給，樣式照舊。
-    const group = inDialog().getByRole("group", { name: "變更" });
-    expect(group.className).toBe("pb-2");
-    expect(group.querySelector("[aria-hidden]")!.innerHTML).toBe(
-      '<div class="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground px-2 py-1">變更</div>',
-    );
+    // 技能跳窗的分組有色點；這裡沒有給，間距照舊。
+    const title = inDialog().getByRole("group", { name: "變更" }).querySelector("[aria-hidden]")!.firstElementChild!;
+    expect(title.childElementCount).toBe(0);
+    expect([...title.classList]).toEqual(expect.arrayContaining(["px-2", "py-1"]));
     const found = option("api-rate-limit");
     expect(found.textContent).toContain("超過上限時回傳 429");
     expect(found.textContent).toContain("acme-api");

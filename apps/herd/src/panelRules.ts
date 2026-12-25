@@ -135,11 +135,12 @@ export interface StepWork {
 /** 哪個變更或討論。 */
 export type About = Pick<StepWork, "change" | "discussion">;
 
-/** 不能做的原因：介面字典的鍵，裡面的 `{name}` 或 `{address}` 換成 `name`，`{agent}` 與 `{picked}` 依序換成 `agents` 的產品名。 */
+/** 不能做的原因：介面字典的鍵，裡面的 `{name}` 或 `{address}` 換成 `name`，`{agent}` 與 `{picked}` 換成那兩種 agent 的名稱。 */
 export interface Reason {
   key: string;
   name?: string;
-  agents?: [Agent, AgentId];
+  agent?: Agent;
+  picked?: AgentId;
 }
 
 /** 這一步會怎麼做。 */
@@ -260,8 +261,9 @@ export function mySkillGroups(skills: MySkill[], query: string) {
   return groups;
 }
 
-/** 裝了、沒有隱藏，而且能用 Speclink 技能的 agent。 */
-export const withSkills = ({ agents }: AgentList) => agents.filter(({ installed, hidden, skills }) => installed && !hidden && skills);
+/** 裝了、沒有隱藏，而且能用 Speclink 技能的 agent；`shown` 這一種隱藏了也算。 */
+export const withSkills = ({ agents }: AgentList, shown?: Agent) =>
+  agents.filter(({ id, installed, hidden, skills }) => installed && (!hidden || id === shown) && skills);
 
 /** 這種 agent 能不能用這個技能；只看技能本身，不看有沒有安裝。 */
 export const fitsAgent = (skill: string, agent: AgentId) => !panel.onlyClaude(skill, agent);
@@ -284,11 +286,19 @@ export const busyReason = ({ address, state }: Pick<Row, "address" | "state">): 
   name: address,
 });
 
+/** 現在不能開這一種新的 agent 的原因；可以開時是 null。`shown` 這一種隱藏了也能開。不改開別種：每一種的寫法不同。 */
+export function cannotOpen(list: AgentList | null, agent: AgentId, shown?: Agent): Reason | null {
+  if (!list) return { key: "還在確認可用的 agent" };
+  const kinds = withSkills(list, shown);
+  if (kinds.length === 0) return { key: "projectSettings.noAgent" };
+  return kinds.some(({ id }) => id === agent) ? null : { key: "picker.notFound", agent };
+}
+
 /** 指令現在不能放進這個 agent 輸入區的原因；可以放時是 null。`picked` 是要給的種類。 */
 export function cannotGive({ address, agent, state }: Row, picked: AgentId): Reason | null {
   // 放進去的字會被當成答案。
   if (state === "blocked") return { key: "side.send.blocked", name: address };
-  return agent === picked ? null : { key: "picker.otherKind", name: address, agents: [agent, picked] };
+  return agent === picked ? null : { key: "picker.otherKind", name: address, agent, picked };
 }
 
 /** 在主資料夾做、會動到共用的檔案，不能兩個一起做的；實作由面板的規則擋。 */
@@ -450,15 +460,11 @@ export function workRules(board: Board, { path: root, rows }: Pick<Project, "pat
 
   /** 技能跳窗用面板「開新分頁」的規則，只用選好的那一種 agent。 */
   const contextFor = ({ agent, row }: Recipient, target: PanelTarget | null) => {
-    if (!row) {
-      // 主區是在設定裡隱藏的那一種時，選好的就是它。
-      const isInstalled = list?.agents.some(({ id, installed, skills }) => id === agent && installed && skills);
-      return { ...context, known: isInstalled ? onlyThis(agent) : context.known, preferred: agent };
-    }
+    const chosen = { ...context, known: onlyThis(agent), preferred: agent };
+    if (!row || !target) return chosen;
     // 它自己正在做這一個，不算「別的 agent 在做」。
-    const isOwn = target !== null && target.name === row.work[target.kind];
-    const agents = context.agents.filter((one) => !(isOwn && "address" in one && one.address === row.address));
-    return { ...context, agents, known: onlyThis(agent), preferred: agent };
+    const isOwn = target.row ? changeAgents(target.row, [row]).length > 0 : target.name === row.work.discussion;
+    return isOwn ? { ...chosen, agents: context.agents.filter((one) => !("address" in one && one.address === row.address)) } : chosen;
   };
   const orderOne = (skill: string, target: PanelTarget | null, to: Recipient, note: string): Plan => {
     const none = (reason: Reason): Plan => ({ kind: "none", reason });
@@ -494,8 +500,11 @@ export function workRules(board: Board, { path: root, rows }: Pick<Project, "pat
     });
     return [...all.filter(({ reason }) => !reason), ...all.filter(({ reason }) => reason)];
   };
-  /** 現有的 agent 能不能收，由呼叫端先用 `cannotGive` 檢查。 */
-  const order = (skill: string, chosen: Target[], to: Recipient, note: string): Order => {
+  /** 能不能開選好的那一種（`cannotOpen`），與現有的 agent 能不能收（`cannotGive`），由呼叫端先檢查。 */
+  function order(skill: string, chosen: Target[], to: Recipient & { row: null }, note: string): Exclude<Order, SendPlan>;
+  function order(skill: string, chosen: Target[], to: Recipient & { row: Row }, note: string): Exclude<Order, { kind: "open" }>;
+  function order(skill: string, chosen: Target[], to: Recipient, note: string): Order;
+  function order(skill: string, chosen: Target[], to: Recipient, note: string): Order {
     const none = (reason: Reason, target?: string): Order => ({ kind: "none", reason, ...(target && { target }) });
     if (chosen.length === 0 && pairOf(skill) === "change") {
       const isAny = targets(skill, to).some(({ reason }) => !reason);
@@ -520,7 +529,7 @@ export function workRules(board: Board, { path: root, rows }: Pick<Project, "pat
       if (inMain.length > 1) return none({ key: "picker.oneInMain" });
     }
     return { kind: "open", plans: opened };
-  };
+  }
   /** 這個 agent 在做的變更或討論；標籤沒有寫時，和看板一樣看它的資料夾與最後碰過的變更。 */
   const aboutOf = ({ address, work: { change, discussion } }: Row): About | null => {
     if (change) return { change };

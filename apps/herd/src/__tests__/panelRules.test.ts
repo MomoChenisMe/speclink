@@ -624,6 +624,19 @@ describe("技能跳窗搭配的對象", () => {
       expect(targets("ingest", [started("a")], { rows })).toEqual([["a", { key: "已經有 agent 在做" }]]);
     });
 
+    it.each<[string, Partial<Row>, Partial<ChangeItem>]>([
+      ["在變更的 worktree 裡", { folder: COPY.path, inWorktree: true }, { worktree: COPY }],
+      ["最後碰過那個變更", { work: work({ focus: "a" }) }, {}],
+    ])("它正在工作、%s：也是它自己在做，不會被自己擋住", (_, extra, item) => {
+      const own = { address: "t21c", state: "working", ...extra } as const;
+      const changes = [started("a", 3, item)];
+      expect(targets("ingest", changes, { rows: [row(own)] }, existing(own))).toEqual([["a", null]]);
+      expect(targets("ingest", changes, { rows: [row(own)] })).toEqual([["a", { key: "已經有 agent 在做" }]]);
+      // 別人也在做時，還是不行。
+      const other = row({ address: "t22d", work: applying("a") });
+      expect(targets("ingest", changes, { rows: [row(own), other] }, existing(own))).toEqual([["a", { key: "已經有 agent 在做" }]]);
+    });
+
     it("它自己在主資料夾做到一半的，可以接著做；別人的不行", () => {
       const rows = [idle({ address: "t21c", work: applying("a") })];
       expect(targets("apply", [started("a"), change("b")], { rows }, existing({ work: applying("a") }))).toEqual([
@@ -662,9 +675,9 @@ it.each<[string, Partial<Row>, AgentId, unknown]>([
   ["做完了", { state: "done" }, "claude", null],
   ["在做事", { state: "working" }, "claude", null],
   ["在等使用者", { state: "blocked" }, "claude", { key: "side.send.blocked", name: "t21c" }],
-  ["種類和上面選的不同", {}, "codex", { key: "picker.otherKind", name: "t21c", agents: ["claude", "codex"] }],
+  ["種類和上面選的不同", {}, "codex", { key: "picker.otherKind", name: "t21c", agent: "claude", picked: "codex" }],
   ["在等使用者，種類也不同", { state: "blocked" }, "codex", { key: "side.send.blocked", name: "t21c" }],
-  ["不能用技能", { agent: "antigravity" }, "claude", { key: "picker.otherKind", name: "t21c", agents: ["antigravity", "claude"] }],
+  ["不能用技能", { agent: "antigravity" }, "claude", { key: "picker.otherKind", name: "t21c", agent: "antigravity", picked: "claude" }],
 ])("目前的 agent %s：能不能放進它的輸入區", (_, extra, agent, reason) => {
   expect(cannotGive(idle({ address: "t21c", ...extra }), agent)).toEqual(reason);
 });
@@ -750,7 +763,6 @@ describe("技能跳窗會送出的", () => {
       existing(),
       { target: "a", reason: { key: "picker.elsewhere" } },
     ],
-    ["還不知道裝了哪些 agent", "lookup", [], [], { list: null }, fresh(), { reason: { key: "還在確認可用的 agent" } }],
   ])("%s：不能送出，說明原因", (_, skill, names, changes, given, to, expected) => {
     expect(order(skill, names, changes, given, to)).toEqual({ kind: "none", ...expected });
   });

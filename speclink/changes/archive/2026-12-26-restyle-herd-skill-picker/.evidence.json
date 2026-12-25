@@ -55,6 +55,31 @@
         "apps/herd/src/components/OptionList.tsx",
         "packages/ui/src/index.ts"
       ]
+    },
+    {
+      "task_id": "13",
+      "task_desc": "5.1 終端機不收在別處按下的鍵的重複：在 apps/herd/src/__tests__/terminalKeys.test.ts 為需求「按鍵和在 Herdr 裡一致」的「按著的鍵移到終端機」「在終端機裡按住」、在 apps/herd/src/__tests__/skillPicker.test.tsx 為需求「跳窗的按鍵」的「按住 Enter 不放」寫測試，再照設計 D4 改 apps/herd/src/terminal/keys.ts。驗證：`npm test -w apps/herd` 的 terminalKeys、skillPicker、sendSelection 測試通過",
+      "files": [
+        "apps/herd/src/__tests__/fakeTerminals.ts",
+        "apps/herd/src/__tests__/lookupPanel.test.tsx",
+        "apps/herd/src/__tests__/openTerminal.ts",
+        "apps/herd/src/__tests__/sendSelection.test.tsx",
+        "apps/herd/src/__tests__/terminalKeys.test.ts",
+        "apps/herd/src/components/ProjectBar.tsx",
+        "apps/herd/src/shortcuts.ts",
+        "apps/herd/src/terminal/keys.ts",
+        "packages/ui/src/__tests__/menus.test.tsx",
+        "packages/ui/src/components/ui/kbd.tsx",
+        "apps/herd/src/components/TopTabs.tsx"
+      ]
+    },
+    {
+      "task_id": "14",
+      "task_desc": "5.2 它自己正在做的變更與不能開的種類：在 apps/herd/src/__tests__/panelRules.test.ts 與 apps/herd/src/__tests__/skillPicker.test.tsx 為需求「把指令放到目前的 agent」的「它沒有標記正在做的變更」、讀取中與讀不到技能，以及需求「選擇交給哪個 agent」的「選好的那一種不能開」與全部隱藏寫測試，在 apps/herd/src/__tests__/documentPages.test.tsx 為用同一套規則開新 agent 的手冊按鈕寫三種不能開的測試，再照設計 D1、D2 改 apps/herd/src/panelRules.ts、apps/herd/src/components/SkillPicker.tsx 與 apps/herd/src/components/WriteManual.tsx。驗證：`npm test -w apps/herd` 的 panelRules、skillPicker、mySkills、documentPages 測試通過",
+      "files": [
+        "apps/herd/src/__tests__/documentPages.test.tsx",
+        "apps/herd/src/components/WriteManual.tsx"
+      ]
     }
   ],
   "entries": [
@@ -131,6 +156,39 @@
         "packages/ui/src/index.ts"
       ],
       "recordedAt": "2026-12-25T15:46:57Z"
+    },
+    {
+      "taskId": "tsk_01MAQAA6YTWQTS7CVEN6WC8S2R",
+      "taskDesc": "5.1 終端機不收在別處按下的鍵的重複：在 apps/herd/src/__tests__/terminalKeys.test.ts 為需求「按鍵和在 Herdr 裡一致」的「按著的鍵移到終端機」「在終端機裡按住」、在 apps/herd/src/__tests__/skillPicker.test.tsx 為需求「跳窗的按鍵」的「按住 Enter 不放」寫測試，再照設計 D4 改 apps/herd/src/terminal/keys.ts。驗證：`npm test -w apps/herd` 的 terminalKeys、skillPicker、sendSelection 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "876bce96dcb20be6e8f663fbf2940416897b5f47",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/fakeTerminals.ts",
+        "apps/herd/src/__tests__/lookupPanel.test.tsx",
+        "apps/herd/src/__tests__/openTerminal.ts",
+        "apps/herd/src/__tests__/sendSelection.test.tsx",
+        "apps/herd/src/__tests__/terminalKeys.test.ts",
+        "apps/herd/src/components/ProjectBar.tsx",
+        "apps/herd/src/shortcuts.ts",
+        "apps/herd/src/terminal/keys.ts",
+        "packages/ui/src/__tests__/menus.test.tsx",
+        "packages/ui/src/components/ui/kbd.tsx",
+        "apps/herd/src/components/TopTabs.tsx"
+      ],
+      "recordedAt": "2026-12-25T19:19:50Z"
+    },
+    {
+      "taskId": "tsk_01MAQAA6YT9J39E3PCA7E4BDCT",
+      "taskDesc": "5.2 它自己正在做的變更與不能開的種類：在 apps/herd/src/__tests__/panelRules.test.ts 與 apps/herd/src/__tests__/skillPicker.test.tsx 為需求「把指令放到目前的 agent」的「它沒有標記正在做的變更」、讀取中與讀不到技能，以及需求「選擇交給哪個 agent」的「選好的那一種不能開」與全部隱藏寫測試，在 apps/herd/src/__tests__/documentPages.test.tsx 為用同一套規則開新 agent 的手冊按鈕寫三種不能開的測試，再照設計 D1、D2 改 apps/herd/src/panelRules.ts、apps/herd/src/components/SkillPicker.tsx 與 apps/herd/src/components/WriteManual.tsx。驗證：`npm test -w apps/herd` 的 panelRules、skillPicker、mySkills、documentPages 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "876bce96dcb20be6e8f663fbf2940416897b5f47",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/documentPages.test.tsx",
+        "apps/herd/src/components/WriteManual.tsx"
+      ],
+      "recordedAt": "2026-12-25T19:27:55Z"
     }
   ]
 }

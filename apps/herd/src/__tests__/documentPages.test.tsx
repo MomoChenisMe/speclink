@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Row } from "../herdState";
 import { main } from "./fakeTerminals";
 import { onMac } from "./onMac";
-import { board, group, herdState, openApp, openMenu, project, row, select, speclinkStatus, work } from "./openApp";
+import { agentList, board, group, herdState, openApp, openMenu, project, row, select, speclinkStatus, work } from "./openApp";
 import { cardOf, change, openBoard, openProject, ROOT, talk } from "./openBoard";
 import { acme, archivedItem, manualIndex, reads, specItem, type Library } from "./openLibrary";
 import { openByKeys, picker } from "./pickerParts";
@@ -743,6 +743,22 @@ describe("請 agent 重生過期的手冊", () => {
     library.manual = manual;
     await app.sendChanged("acme-web");
     expect(await main().findByText(/從這裡開始/)).toBeTruthy();
+  });
+
+  it.each<[string, () => unknown, string]>([
+    ["還不知道裝了哪些 agent", () => new Promise(() => {}), "還在確認可用的 agent"],
+    ["一種都沒有安裝", () => agentList({}, { agents: [] }), "找不到有 speclink 技能的 agent"],
+    ["能用技能的都隱藏了", () => agentList({ claude: { hidden: true }, codex: { hidden: true }, pi: { hidden: true } }), "找不到有 speclink 技能的 agent"],
+  ])("%s：不能產生手冊，寫出原因", async (_, list_agents, reason) => {
+    const library = acme();
+    library.manual = manualIndex();
+    const { app } = await openBoard(board(), [], { ...reads(library), list_agents });
+    await goTo("手冊");
+    expect(await main().findByText(reason)).toBeTruthy();
+    const write = main().getByRole<HTMLButtonElement>("button", { name: /請 agent 產生手冊$/ });
+    expect(write.disabled).toBe(true);
+    await userEvent.click(write);
+    expect(app.calls("start_agent")).toEqual([]);
   });
 
   it("沒有手冊、已經有 agent 在寫的，不再開一個", async () => {

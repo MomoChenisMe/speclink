@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Row } from "../herdState";
-import { main } from "./fakeTerminals";
+import { KNOWS_PASTE, main, pasted, received } from "./fakeTerminals";
 import { board, row, select, work } from "./openApp";
 import { beside, goTo, inSide, isOn, layOutSelection, NARROW, openBeside, showing, side, WIDE } from "./openBeside";
 import { started } from "./openBoard";
@@ -268,8 +268,6 @@ describe("請 agent 寫手冊", () => {
 });
 
 describe("把其中一段交給 agent", () => {
-  const KNOWS_PASTE = "\x1b[?2004h";
-  const pasted = (text: string) => `\x1b[200~${text.replace(/\n/g, "\r")}\x1b[201~`;
   const document_location = ({ document }: Record<string, unknown>) => {
     const { kind, name } = document as { kind: string; name: string };
     const relative = kind === "spec" ? `speclink/specs/${name}/spec.md` : `speclink/manual/${name}.md`;
@@ -280,9 +278,8 @@ describe("把其中一段交給 agent", () => {
     const found = await inSide().findByText(text);
     document.getSelection()!.selectAllChildren(found);
     await userEvent.click(await inSide().findByRole("button", { name: "交給 agent" }));
-    const received = () => app.calls("terminal_input").flatMap(({ bytes }) => bytes as number[]);
-    await waitFor(() => expect(received()).not.toEqual([]));
-    return new TextDecoder().decode(Uint8Array.from(received()));
+    await waitFor(() => expect(received(app)).not.toBe(""));
+    return received(app);
   };
   let layout: ReturnType<typeof layOutSelection> | null = null;
   const ready = async () => {

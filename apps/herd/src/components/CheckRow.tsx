@@ -13,10 +13,12 @@ interface CheckRowProps {
   children: ReactNode;
 }
 
+const ROW = "flex items-center gap-3 rounded-lg px-2 py-1.5 text-[13px]";
+
 /** 一個可以勾選的項目，整列都能按。 */
 export function CheckRow({ label, describedBy, checked, disabled, onChange, className, children }: CheckRowProps) {
   return (
-    <label className={cn("flex items-center gap-3 rounded-lg px-2 py-1.5 text-[13px] hover:bg-foreground/5", className)}>
+    <label className={cn(ROW, "hover:bg-foreground/5", className)}>
       <Checkbox
         aria-label={label}
         aria-describedby={describedBy}
@@ -26,5 +28,15 @@ export function CheckRow({ label, describedBy, checked, disabled, onChange, clas
       />
       {children}
     </label>
+  );
+}
+
+/** 和 `CheckRow` 排在一起、不能勾的項目：沒有勾選框，那個位置空著，文字才對得齊。 */
+export function PlainRow({ className, children }: Pick<CheckRowProps, "className" | "children">) {
+  return (
+    <div className={cn(ROW, "text-muted-foreground", className)}>
+      <span className="w-4 shrink-0" />
+      {children}
+    </div>
   );
 }

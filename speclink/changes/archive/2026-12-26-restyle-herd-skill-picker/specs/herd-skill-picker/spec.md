@@ -64,7 +64,9 @@
 <!-- REMOVED-SCENARIO: 交給現有的 -->
 <!-- REMOVED-SCENARIO: 送出的瞬間它開始忙 -->
 
-跳窗的上方 SHALL 可以選給哪一種 agent，只列出已安裝而且能用技能的。主區是 agent 時，先選好的 SHALL 是它的種類，否則是預設的 agent。
+跳窗的上方 SHALL 可以選給哪一種 agent，只列出已安裝而且能用技能的；在設定裡隱藏的不列出，除非主區的 agent 就是那一種。主區是 agent 時，先選好的 SHALL 是它的種類，否則是預設的 agent。
+
+選好的那一種不能開時，例如它已經移除，或能用技能的都隱藏了，「開新的 agent 並開工」SHALL 停用並寫出原因，SHALL NOT 改開別種。
 
 跳窗 SHALL 可以開一個新的 agent 來做；主區是 agent 時，也 SHALL 可以把指令放進它的輸入區。跳窗 SHALL NOT 列出其他現有的 agent：要交給它們時，先點進它再打開跳窗。
 
@@ -79,6 +81,11 @@
 
 - **WHEN** 主區是 Codex 的 `t21c`，預設的 agent 是 Claude Code，使用者打開跳窗
 - **THEN** 上面選好的是 Codex
+
+#### Scenario: 選好的那一種不能開
+
+- **WHEN** 主區是還在執行的 Codex，但電腦上已經找不到 Codex，使用者打開跳窗、選 `lookup`
+- **THEN** 「開新的 agent 並開工」停用，寫出找不到 Codex；「放到輸入框」可以按，放進去的是 Codex 的寫法
 
 #### Scenario: 沒有技能
 
@@ -113,7 +120,7 @@
 
 主區是 agent 時，跳窗 SHALL 有「放到輸入框」。按下後 SHALL 把會送出的那一行放進它的輸入區，不送出，並把焦點移到終端機，由使用者自己按 Enter。輸入區原本的字 SHALL 保留。
 
-agent 正在工作、已完成或閒置時都 SHALL 可以放。它正在做的變更 SHALL 可以放給它自己。
+agent 正在工作、已完成或閒置時都 SHALL 可以放。它正在做的變更 SHALL 可以放給它自己，也包含它沒有標記、但資料夾在那個變更的 worktree 裡或最後碰過那個變更的。
 
 下列情況 SHALL NOT 放進去，並寫出原因：
 
@@ -123,7 +130,7 @@ agent 正在工作、已完成或閒置時都 SHALL 可以放。它正在做的�
 - 上面選的種類和它不同
 - 選了好幾個變更
 - 它的工作資料夾不是那個變更所在的地方
-- 專案沒有那種 agent 的這個技能
+- 專案沒有那種 agent 的這個技能，或還沒讀到、讀不到專案有哪些技能
 
 不能放時，「開新的 agent 並開工」SHALL 照自己的條件判斷，不受影響。跳窗 SHALL NOT 因為放不進去而關閉，選好的內容也 SHALL 留著。
 
@@ -154,6 +161,11 @@ agent 正在工作、已完成或閒置時都 SHALL 可以放。它正在做的�
 - **WHEN** 跳窗開著，`t17p` 結束了
 - **THEN** 「放到輸入框」停用並寫出原因，選好的內容還在，「開新的 agent 並開工」可以按
 
+#### Scenario: 它沒有標記正在做的變更
+
+- **WHEN** 主區的 `t17p` 正在 `bulk-export` 的 worktree 裡工作，身上沒有標記變更，使用者打開跳窗、選 `ingest`
+- **THEN** `bulk-export` 已經勾好，「放到輸入框」可以按
+
 ### Requirement: 跳窗的按鍵
 
 跳窗裡的兩個按鍵 SHALL 各自固定做一件事，並寫在按鈕上：
@@ -163,7 +175,7 @@ agent 正在工作、已完成或閒置時都 SHALL 可以放。它正在做的�
 | Enter | 放到輸入框；主區不是 agent 時沒有作用 |
 | ⌘Enter，其他平台是 Ctrl+Enter | 開新的 agent 並開工 |
 
-按鈕停用時，它的按鍵 SHALL NOT 有作用。輸入法選字的 Enter 與按住不放的 Enter SHALL NOT 算。Esc SHALL 關閉跳窗；還在送出時 SHALL NOT 關閉。
+按鈕停用時，它的按鍵 SHALL NOT 有作用。輸入法選字的 Enter 與按住不放的 Enter SHALL NOT 算；放進輸入區之後還按著的 Enter 也 SHALL NOT 把指令送出。Esc SHALL 關閉跳窗；還在送出時 SHALL NOT 關閉。
 
 #### Scenario: 全程用鍵盤
 
@@ -179,3 +191,8 @@ agent 正在工作、已完成或閒置時都 SHALL 可以放。它正在做的�
 
 - **WHEN** 使用者在補充說明用注音輸入法選字，按 Enter 確認
 - **THEN** 只確認選字，沒有放進輸入區，也沒有開 agent
+
+#### Scenario: 按住 Enter 不放
+
+- **WHEN** 主區是 `t17p`，使用者選好 `lookup`，按住 Enter 兩秒才放開
+- **THEN** 指令只放進輸入區一次，沒有送出；放開後再按 Enter 才送出

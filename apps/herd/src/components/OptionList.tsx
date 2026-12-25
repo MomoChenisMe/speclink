@@ -18,7 +18,7 @@ export function useActiveOption(at: number, content?: string) {
 
 interface OptionGroupProps {
   label: string;
-  /** 標題前的色點，例如 `bg-stage-ready`；省略時沒有點。 */
+  /** 標題前的色點，例如 `bg-stage-ready`；有點的標題離上一組比較遠。省略時沒有點，間距留在整組的下面。 */
   tone?: string;
   children: ReactNode;
 }
@@ -27,15 +27,11 @@ export function OptionGroup({ label, tone, children }: OptionGroupProps) {
   return (
     <div role="group" aria-label={label} className={tone ? undefined : "pb-2"}>
       <div aria-hidden="true">
-        {tone ? (
-          <SectionHeader
-            icon={<span className={cn("h-[7px] w-[7px] shrink-0 rounded-full", tone)} />}
-            label={label}
-            className="gap-[7px] px-2 pb-1 pt-[11px]"
-          />
-        ) : (
-          <SectionHeader label={label} className="px-2 py-1" />
-        )}
+        <SectionHeader
+          icon={tone && <span className={cn("h-[7px] w-[7px] shrink-0 rounded-full", tone)} />}
+          label={label}
+          className={tone ? "gap-[7px] px-2 pb-1 pt-[11px]" : "px-2 py-1"}
+        />
       </div>
       {children}
     </div>

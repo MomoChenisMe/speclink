@@ -79,14 +79,14 @@ export function SkillList({ label, groups, value, onPick, autoFocus, children }:
             at < 0 && "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/30",
           )}
         >
-          {groups.map(({ label, tone, collapsed, items: some }) => (
-            <OptionGroup key={label} label={label} tone={tone}>
-              {collapsed && !some.some(({ id }) => id === value) ? (
-                <OptionRow isActive={false} onClick={() => onPick(some[0].id)} className={cn(ROW, "text-muted-foreground")}>
-                  {collapsed}
+          {groups.map((group) => (
+            <OptionGroup key={group.label} label={group.label} tone={group.tone}>
+              {group.collapsed && !group.items.some(({ id }) => id === value) ? (
+                <OptionRow isActive={false} onClick={() => onPick(group.items[0].id)} className={cn(ROW, "text-muted-foreground")}>
+                  {group.collapsed}
                 </OptionRow>
               ) : (
-                some.map((item) => {
+                group.items.map((item) => {
                   const isActive = item.id === value;
                   return (
                     <OptionRow

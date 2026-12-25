@@ -13,7 +13,7 @@ import { isBusy, isTest, type About, type DiscussionBrief, type NewPlan, type Pl
 type Translate = (key: string) => string;
 
 /** 沒有送給現有的 agent 的原因；`busy` 是它開始做別的事了。 */
-export type WorkError = SendError | SkillMissing | { kind: "busy" };
+type WorkError = SendError | SkillMissing | { kind: "busy" };
 
 /** 卡片上的那一顆下一步，與算出它時變更的樣子。 */
 interface OfferedStep {
@@ -119,7 +119,7 @@ const keyOf = (project: string, { change, discussion, check }: StepWork) =>
 const pageKey = (project: string, page: string | null) => JSON.stringify([project, "manual", page]);
 
 /** 沒有送給 `address` 的原因，不含缺少技能的。 */
-export function whyUnsent(error: Exclude<WorkError, SkillMissing>, address: string, t: Translate): string {
+function whyUnsent(error: Exclude<WorkError, SkillMissing>, address: string, t: Translate): string {
   const why = error.kind === "failed" ? error.reason : error.kind === "blocked" ? "card.waiting" : "work.becameBusy";
   return t(why).replace("{address}", address);
 }
@@ -249,7 +249,6 @@ export function useWork(
   /** 送給現有的 agent；回傳沒有送出的原因。`cut` 是只寫這一刀。 */
   const deliver = async (project: string, { address, text, work }: SendPlan, cut?: string): Promise<WorkError | null> => {
     const key = keyOf(project, work);
-    if (held.current.has(address)) return { kind: "busy" };
     held.current.add(address);
     setSent((all) => [...all, address]);
     if (cut) remember({ cut, key, project, address, isNew: false });

@@ -1,5 +1,7 @@
 // app 自己的快捷鍵只有這一張表，也只有這裡在聽；要顯示按鍵的地方也從這裡取文字。表上的只在 macOS 有作用，Esc 每個平台都有。
 // 看板與路線圖的 ⌘F、專案設定的 ⌘S 屬於那一頁，由 @speclink/ui 的元件處理。拖右欄的分隔線時，Esc 由分隔線先收走。
+// 技能跳窗的 Enter 與 ⌘Enter（其他平台是 Ctrl+Enter）只在跳窗裡有作用，由它自己聽，按鍵寫在它的按鈕上；
+// 關閉對話框的 Esc 由對話框處理，要寫出來的地方直接寫在字典裡（例如 `picker.closeHint`）。
 import { useEffect, useRef } from "react";
 import { detectPlatform } from "@speclink/ui";
 
