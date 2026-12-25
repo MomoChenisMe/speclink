@@ -89,13 +89,18 @@ describe("打開搜尋", () => {
     await waitFor(() => expect(typed()).toBe("abcd"));
   });
 
-  it("左欄最上面有「搜尋」，寫出 ⌘K；用滑鼠按時，關閉後焦點也回到終端機", async () => {
+  it("左欄標題列的放大鏡：提示寫出 ⌘K；用滑鼠按時，關閉後焦點也回到終端機", async () => {
     const { terminals } = await openCard();
     await waitFor(() => expect(terminals.region("t17p").contains(document.activeElement)).toBe(true));
     const button = within(screen.getByRole("complementary")).getAllByRole("button")[0];
-    expect(button.textContent).toBe("搜尋⌘K");
+    expect(button).toBe(screen.getByRole("button", { name: "搜尋" }));
+    expect([button.textContent, button.title]).toEqual(["", "搜尋所有專案 ⌘K"]);
     await userEvent.click(button);
     expect(document.activeElement).toBe(input());
+    await userEvent.keyboard("{Escape}");
+    await isClosed();
+    await waitFor(() => expect(terminals.region("t17p").contains(document.activeElement)).toBe(true));
+    await userEvent.click(button);
     await userEvent.click(inDialog().getByRole("button", { name: "關閉搜尋" }));
     await isClosed();
     await waitFor(() => expect(terminals.region("t17p").contains(document.activeElement)).toBe(true));
@@ -151,7 +156,7 @@ describe("打開搜尋", () => {
     await toggle();
     expect(dialog()).toBeNull();
     const button = screen.getByRole("button", { name: "搜尋" });
-    expect(button.querySelector("kbd")).toBeNull();
+    expect(button.title).toBe("搜尋所有專案");
     await userEvent.click(button);
     expect(dialog()).toBeTruthy();
   });

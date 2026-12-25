@@ -79,6 +79,22 @@ describe("StatusDot 與 StatusText", () => {
     expect(label.filter((name) => name.startsWith("bg-"))).toEqual([]);
   });
 
+  // restyle-herd-sidebar design D4：左欄工作中的圓點。
+  it("pulse：緩慢明暗變化，系統要求減少動態效果時不動；沒有給時樣式類別不變", () => {
+    const { container } = render(
+      <>
+        <StatusDot tone="progress" pulse />
+        <StatusDot tone="progress" />
+      </>,
+    );
+    const [moving, still] = [...container.children].map((one) => one.className);
+    expect(still).toBe("h-2 w-2 shrink-0 rounded-full bg-status-progress");
+    expect(moving.startsWith(`${still} `)).toBe(true);
+    const added = moving.slice(still.length + 1).split(" ");
+    expect(added.filter((name) => name.startsWith("animate-"))).toHaveLength(1);
+    expect(added).toContain("motion-reduce:animate-none");
+  });
+
   it("圓點不念出來，狀態只由文字說一次", () => {
     const { container } = render(<StatusDot tone="progress" />);
     expect(container.firstElementChild!.getAttribute("aria-hidden")).toBe("true");

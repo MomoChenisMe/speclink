@@ -261,8 +261,10 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     },
   };
 
+  /** 主區正在看的東西屬於哪個專案；設定頁與空白的主區不屬於任何一個。 */
+  const viewing = configuring?.project.path ?? (inSettings ? null : (selection?.project ?? null));
   /** 快捷鍵在哪個專案開：主區正在看的，沒有時是清單上的第一個。 */
-  const here = configuring?.project.path ?? (inSettings ? null : selection?.project) ?? projects[0]?.path;
+  const here = viewing ?? projects[0]?.path;
   const canStart = connected && here !== undefined;
   const openSettings = () => go(null, "settings");
   const openDetail = (detail: Detail) => {
@@ -467,6 +469,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         reading={reading}
         selected={current}
         page={inSettings ? null : (configuring?.project.path ?? page)}
+        viewing={viewing}
         inSettings={inSettings}
         dropping={over === "projects"}
         coreUpdate={coreUpdate}

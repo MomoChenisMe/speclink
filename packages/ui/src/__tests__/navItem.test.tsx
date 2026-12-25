@@ -119,8 +119,52 @@ describe("NavItem", () => {
     expect(screen.getByRole("button", { name: "bulk-export 實作" })).toBeTruthy();
   });
 
+  // restyle-herd-sidebar design D2：Speclink Herd 左欄的專案列。
+  it("分組列變體：34px 高、名稱粗體；作用中只換底色，不換字色", () => {
+    const { rerender } = render(<NavItem variant="group" icon={<Archive data-testid="icon" />} label="acme-web" />);
+    const item = screen.getByRole("button", { name: "acme-web" });
+    expect(classes(item)).toEqual(expect.arrayContaining(["h-[34px]", "px-2", "font-semibold", "text-foreground", "hover:bg-foreground/5"]));
+    expect(classes(item)).not.toContain("h-8");
+    expect(item.contains(screen.getByTestId("icon"))).toBe(true);
+    expect(item.getAttribute("aria-current")).toBeNull();
+    rerender(<NavItem variant="group" label="acme-web" active />);
+    expect(classes(item)).toEqual(expect.arrayContaining(["bg-primary/12", "font-semibold", "text-foreground"]));
+    expect(classes(item)).not.toContain("text-primary");
+    expect(item.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("列尾的按鈕：不在這一列的按鈕裡面，按了不會觸發這一列；兩者念得出來", () => {
+    const [open, add] = [vi.fn(), vi.fn()];
+    const { container } = render(
+      <NavItem variant="group" label="acme-web" onClick={open} action={<button onClick={add}>新增</button>} />,
+    );
+    const item = screen.getByRole("button", { name: "acme-web" });
+    const button = screen.getByRole("button", { name: "新增" });
+    expect(container.querySelector("button button")).toBeNull();
+    fireEvent.click(button);
+    expect([open.mock.calls.length, add.mock.calls.length]).toEqual([0, 1]);
+    fireEvent.click(item);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("有列尾的按鈕時，圓角與底色在外層，版面的樣式也在外層；作用中仍寫在這一列", () => {
+    const props = { variant: "group", label: "acme-web", action: <button>新增</button>, className: "mt-auto" } as const;
+    const { rerender } = render(<NavItem {...props} />);
+    const item = screen.getByRole("button", { name: "acme-web" });
+    const row = item.parentElement!;
+    expect(row.contains(screen.getByRole("button", { name: "新增" }))).toBe(true);
+    expect(classes(row)).toEqual(expect.arrayContaining(["rounded-lg", "hover:bg-foreground/5", "mt-auto"]));
+    expect(classes(item)).not.toContain("hover:bg-foreground/5");
+    expect(classes(item)).not.toContain("mt-auto");
+    rerender(<NavItem {...props} active />);
+    expect(classes(row)).toContain("bg-primary/12");
+    expect(classes(row)).not.toContain("hover:bg-foreground/5");
+    expect(classes(item)).not.toContain("bg-primary/12");
+    expect(item.getAttribute("aria-current")).toBe("page");
+  });
+
   // Desktop 的專案欄與 server 後台用一行的排法，樣式類別逐字固定。
-  it("一行排法的樣式類別不變", () => {
+  it("沒有給新欄位時，一行排法的樣式類別不變", () => {
     const base =
       "flex w-full gap-2 rounded-lg text-[13px] transition-colors [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 items-center";
     const idle = "text-foreground hover:bg-foreground/5";

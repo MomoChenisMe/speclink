@@ -1,11 +1,11 @@
-import { Plus, Search, Settings } from "lucide-react";
-import { cn, detectPlatform, MenuShortcut, NavItem, ProjectTile, SectionHeader, useI18n } from "@speclink/ui";
+import { FolderPlus, Search, Settings } from "lucide-react";
+import { Button, cn, detectPlatform, MenuShortcut, NavItem, ProjectTile, useI18n } from "@speclink/ui";
 
 import logo from "../../src-tauri/icons/source.svg";
 import type { AgentActions } from "../agents";
 import type { CoreUpdateHandle } from "../coreUpdate";
 import { DROP_OUTLINE, dropZone } from "../dropZone";
-import type { Branch, Project, Row } from "../herdState";
+import { openerOf, type Branch, type Project, type Row } from "../herdState";
 import type { useSettingsProjects } from "../projectSettings";
 import { useRemoveProject } from "../removeProject";
 import { shortcutText } from "../shortcuts";
@@ -23,6 +23,8 @@ export interface ProjectColumnProps {
   selected: string | null;
   /** 主區正在顯示哪個專案的專案頁。 */
   page: string | null;
+  /** 主區正在看的東西屬於哪個專案。 */
+  viewing: string | null;
   /** 主區正在顯示設定頁。 */
   inSettings: boolean;
   /** 正拖著東西經過左欄。 */
@@ -44,7 +46,7 @@ function BranchLabel({ branch: { name, ahead } }: { branch: Branch }) {
   const { t } = useI18n();
   const unpushed = t("column.unpushed").replace("{n}", String(ahead));
   return (
-    <span className="mr-1 flex items-center gap-1 font-normal">
+    <span className="ml-auto flex min-w-0 items-center gap-1 text-[11px] font-normal text-muted-foreground">
       <span title={name} className="max-w-28 truncate">
         {name}
       </span>{" "}
@@ -59,7 +61,7 @@ function BranchLabel({ branch: { name, ahead } }: { branch: Branch }) {
 
 /** 左欄：依專案列出 agent 與終端機。 */
 export function ProjectColumn(props: ProjectColumnProps) {
-  const { projects, connected, reading, selected, page, inSettings, dropping, coreUpdate } = props;
+  const { projects, connected, reading, selected, page, viewing, inSettings, dropping, coreUpdate } = props;
   const { onSelect, onOpenProject, settingsProjects, onProjectSettings, onAdd, onSettings, onSearch, actions } = props;
   const { t } = useI18n();
   const isMac = detectPlatform() === "macos";
@@ -68,42 +70,52 @@ export function ProjectColumn(props: ProjectColumnProps) {
     <aside
       {...dropZone("projects")}
       aria-label={t("column.label")}
-      className={cn("relative flex w-[280px] shrink-0 flex-col border-r border-border bg-sidebar", dropping && DROP_OUTLINE)}
+      className={cn("relative flex w-[268px] shrink-0 flex-col border-r border-border bg-sidebar", dropping && DROP_OUTLINE)}
     >
       {/* macOS 的視窗按鈕疊在這一條的左端；整條可以拖曳視窗。 */}
       <div
         data-tauri-drag-region="deep"
-        className={cn("flex h-12 shrink-0 select-none items-center gap-2 pr-3", isMac ? "pl-[86px]" : "pl-4")}
+        className={cn("flex h-[46px] shrink-0 select-none items-center gap-2 pr-2", isMac ? "pl-[84px]" : "pl-4")}
       >
-        <img src={logo} alt="" className="h-5 w-5" />
-        <span className="text-sm font-medium">Speclink Herd</span>
-      </div>
-      {/* 用滑鼠按時不拿走焦點：關閉搜尋之後，還給原本在打字的地方。 */}
-      <div className="px-2 pt-2" onMouseDown={(event) => event.preventDefault()}>
-        <NavItem
-          icon={<Search />}
-          label={t("search.title")}
-          badge={shortcutText("search") && <MenuShortcut aria-hidden="true">{shortcutText("search")}</MenuShortcut>}
+        <img src={logo} alt="" className="h-[22px] w-[22px]" />
+        <span className="text-[13.5px] font-semibold">Speclink Herd</span>
+        <Button
+          type="button"
+          variant="subtle"
+          size="icon-sm"
+          aria-label={t("search.title")}
+          title={[t("search.open"), shortcutText("search")].filter(Boolean).join(" ")}
+          // 用滑鼠按時不拿走焦點：關閉搜尋之後，還給原本在打字的地方。
+          onMouseDown={(event) => event.preventDefault()}
           onClick={onSearch}
-        />
+          className="ml-auto"
+        >
+          <Search aria-hidden="true" className="h-4 w-4" />
+        </Button>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2">
+      <div className="flex min-h-0 flex-1 flex-col gap-[13px] overflow-y-auto px-2 pb-2.5 pt-0.5">
         {projects.map((project) => (
-          <section key={project.path} aria-label={project.name} className="flex flex-col gap-0.5">
-            <SectionHeader
-              icon={<ProjectTile name={project.name} />}
+          <section key={project.path} aria-label={project.name} className="flex flex-col gap-px">
+            <NavItem
+              variant="group"
+              icon={<ProjectTile name={project.name} active={project.path === viewing} />}
               label={project.name}
               title={project.path}
-              onClick={() => onOpenProject(project)}
-              active={project.path === page}
-              note={
-                project.missing && (
-                  <span className="shrink-0 font-normal text-destructive">{t("column.missing")}</span>
+              badge={
+                (project.missing || project.branch) && (
+                  <>
+                    {" "}
+                    {project.missing && (
+                      <span className="shrink-0 text-xs font-normal text-destructive">{t("column.missing")}</span>
+                    )}
+                    {project.branch && <BranchLabel branch={project.branch} />}
+                  </>
                 )
               }
+              active={project.path === page}
+              onClick={() => onOpenProject(project)}
               action={
                 <>
-                  {project.branch && <BranchLabel branch={project.branch} />}
                   <NewAgentButton project={project} connected={connected} actions={actions} />
                   <ProjectMenu
                     project={project}
@@ -115,26 +127,39 @@ export function ProjectColumn(props: ProjectColumnProps) {
                   />
                 </>
               }
-              className="h-7 gap-2 pl-2.5 pr-1"
             />
-            {project.rows.map((row) => (
+            {project.rows.map((row, index) => (
               <TerminalRow
                 key={row.address}
                 row={row}
+                opener={openerOf(project.rows, index)}
                 selected={selected}
                 onSelect={() => onSelect(project, row)}
                 onClosed={(reopens) => actions.closed(project.path, [row], reopens)}
               />
             ))}
             {connected && project.rows.length === 0 && (
-              <p className="pl-[34px] text-xs leading-7 text-muted-foreground">{t(reading ? "column.reading" : "column.noAgents")}</p>
+              <p className="pl-10 text-xs leading-7 text-muted-foreground">{t(reading ? "column.reading" : "column.noAgents")}</p>
             )}
           </section>
         ))}
       </div>
-      <div className="p-2 pb-3">
-        <NavItem icon={<Plus />} label={t("add.title")} onClick={onAdd} />
-        <NavItem icon={<Settings />} label={t("settings.title")} active={inSettings} onClick={onSettings} />
+      <div className="flex flex-col gap-0.5 border-t border-border p-2">
+        <NavItem icon={<FolderPlus />} label={t("add.title")} onClick={onAdd} />
+        <NavItem
+          icon={<Settings />}
+          label={t("settings.title")}
+          badge={
+            shortcutText("settings") && (
+              // 等寬字型沒有「⌘」，會畫得比旁邊的字小一號。
+              <MenuShortcut aria-hidden="true" className="font-sans text-xs">
+                {shortcutText("settings")}
+              </MenuShortcut>
+            )
+          }
+          active={inSettings}
+          onClick={onSettings}
+        />
         <CoreUpdateNotice update={coreUpdate} />
       </div>
     </aside>

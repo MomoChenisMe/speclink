@@ -62,8 +62,24 @@ export const StatusPill = React.forwardRef<HTMLSpanElement, StatusPillProps>(
 StatusPill.displayName = "StatusPill";
 
 /** 狀態圓點：只給眼睛看，旁邊要有 `StatusText`，狀態不能只靠顏色表示。 */
-export function StatusDot({ tone }: { tone: StatusPillTone }) {
-  return <span aria-hidden="true" className={cn("h-2 w-2 shrink-0 rounded-full", TONE_CLASS[tone].dot)} />;
+export function StatusDot({
+  tone,
+  pulse,
+}: {
+  tone: StatusPillTone;
+  /** 緩慢明暗變化，表示還在進行。 */
+  pulse?: boolean;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "h-2 w-2 shrink-0 rounded-full",
+        TONE_CLASS[tone].dot,
+        pulse && "animate-[pulse_1.4s_ease-in-out_infinite] motion-reduce:animate-none",
+      )}
+    />
+  );
 }
 
 /** 狀態文字：沒有底色，字級跟著所在的那一行；不截短。 */

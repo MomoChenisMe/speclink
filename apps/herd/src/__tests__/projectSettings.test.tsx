@@ -79,7 +79,7 @@ async function open(...args: Parameters<typeof start>) {
 }
 /** 從左欄的選單打開。 */
 const openFromMenu = async (name: string) =>
-  userEvent.click(await (await openMenu(name)).findByRole("menuitem", { name: "專案設定" }));
+  userEvent.click(await (await openMenu(name)).findByRole("menuitem", { name: "專案設定…" }));
 
 /** 編輯中的內容。 */
 const draft = () => editorText(screen.getByRole("main"));
@@ -100,7 +100,7 @@ describe("打開專案設定", () => {
     expect(main().getByText("這是原本的說明")).toBeTruthy();
     expect(main().getByRole("heading", { name: "acme-web" })).toBeTruthy();
     expect(within(await group("acme-api")).getByRole("button", { name: / t18k / })).toBeTruthy();
-    expect(document.querySelector("[aria-current]")!.textContent).toBe("acme-web");
+    expect(document.querySelector("[aria-current]")!.textContent).toContain("acme-web");
     expect(app.calls("read_project_settings")[0]).toEqual({ project: ACME });
     await app.expectAccessible();
 
@@ -117,7 +117,7 @@ describe("打開專案設定", () => {
     await openFromMenu("acme-api");
     await heading("專案說明");
     expect(main().getByRole("heading", { name: "acme-api" })).toBeTruthy();
-    expect(document.querySelector("[aria-current]")!.textContent).toBe("acme-api");
+    expect(document.querySelector("[aria-current]")!.textContent).toContain("acme-api");
 
     await userEvent.click(button("回到原本的畫面"));
     expect(document.querySelector("[aria-current]")!.textContent).toContain("t17p");
@@ -219,7 +219,7 @@ describe("打開專案設定", () => {
       await main().findByRole("heading", { name: "acme-web" });
       await waitFor(() => expect(main().queryByText("讀取中…")).toBeNull());
       expect(main().queryByRole("button", { name: "專案設定" })).toBeNull();
-      expect((await openMenu("acme-web")).queryByRole("menuitem", { name: "專案設定" })).toBeNull();
+      expect((await openMenu("acme-web")).queryByRole("menuitem", { name: "專案設定…" })).toBeNull();
     },
   );
 
@@ -236,10 +236,10 @@ describe("打開專案設定", () => {
   it("在終端機裡啟用之後，再打開選單就有這一項", async () => {
     let state = "none";
     start({ project_speclink: () => speclinkStatus({ state } as never) });
-    expect((await openMenu("acme-web")).queryByRole("menuitem", { name: "專案設定" })).toBeNull();
+    expect((await openMenu("acme-web")).queryByRole("menuitem", { name: "專案設定…" })).toBeNull();
     await userEvent.keyboard("{Escape}");
     state = "ready";
-    expect(await (await openMenu("acme-web")).findByRole("menuitem", { name: "專案設定" })).toBeTruthy();
+    expect(await (await openMenu("acme-web")).findByRole("menuitem", { name: "專案設定…" })).toBeTruthy();
   });
 
   it("專案被移出清單：沒有修改時離開，有修改時留著", async () => {

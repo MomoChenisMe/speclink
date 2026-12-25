@@ -123,7 +123,7 @@ fn the_state_has_the_shape_the_window_expects() {
                 "rows": [{
                     "address": "t1", "agent": "terminal", "program": "", "state": null, "waiting": null, "seen": false,
                     "name": { "kind": "text", "text": "dev" }, "step": null,
-                    "folder": setup.root.join("acme-web"), "created": 1, "children": 0, "inWorktree": false,
+                    "folder": setup.root.join("acme-web"), "created": 1, "children": 0, "depth": 0, "inWorktree": false,
                     "work": { "change": null, "discussion": null, "skill": null, "focus": null, "check": null },
                 }],
                 "reopens": false,
@@ -263,6 +263,32 @@ fn removing_an_inner_project_never_drops_its_agents() {
     let first = setup.changes.recv_timeout(WAIT).unwrap();
     let agents = |project: &Project| project.rows.iter().map(|row| row.address.clone()).collect::<Vec<_>>();
     assert_eq!(first.projects.iter().map(agents).collect::<Vec<_>>(), [vec!["t1", "t2"], vec!["t3"]]);
+}
+
+/// 開它的在別的專案時是最外層；併進同一個專案之後，才接在開它的底下。
+#[test]
+fn a_terminal_is_nested_only_below_one_in_the_same_project() {
+    let setup = open(FakeCore::start(), |core, root| {
+        let (acme, web) = (repo(root, "acme"), repo(root, "acme/apps/web"));
+        listed(root, &[&acme, &web]);
+        let opened = |address: &str, folder: &Path, created: u64, parent: Option<&str>| {
+            json!({ "address": address, "cwd": folder, "created_ms": created, "parent": parent })
+        };
+        core.set_terminals(json!([
+            opened("t1", &acme, 1, None),
+            opened("t2", &acme, 2, None),
+            opened("t3", &web, 3, Some("t1")),
+            opened("t4", &web, 4, Some("t3")),
+        ]));
+    });
+    let nested = |project: &Project| project.rows.iter().map(|row| (row.address.clone(), row.depth)).collect::<Vec<_>>();
+    let expected = |rows: &[(&str, usize)]| rows.iter().map(|(address, depth)| (address.to_string(), *depth)).collect::<Vec<_>>();
+    assert_eq!(
+        setup.state().projects.iter().map(nested).collect::<Vec<_>>(),
+        [expected(&[("t1", 0), ("t2", 0)]), expected(&[("t3", 0), ("t4", 1)])]
+    );
+    setup.herd.remove_project(&setup.root.join("acme/apps/web")).unwrap();
+    assert_eq!(nested(&setup.state().projects[0]), expected(&[("t1", 0), ("t3", 1), ("t4", 2), ("t2", 0)]));
 }
 
 #[test]

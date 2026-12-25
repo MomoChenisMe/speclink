@@ -10,8 +10,9 @@ export interface NavItemProps {
   /** 標籤的全文，滑鼠停在被截短的標籤上時顯示。 */
   title?: string;
   /** `sub`：上層分類底下的子項——無圖示、28px 高、文字左緣與預設變體的文字對齊
-   *  （左內距 10px＋圖示 16px＋間距 8px＝34px）。 */
-  variant?: "default" | "sub";
+   *  （左內距 10px＋圖示 16px＋間距 8px＝34px）。
+   *  `group`：底下還有其他項目的一列——34px 高、名稱粗體，作用中只換底色。 */
+  variant?: "default" | "sub" | "group";
   active?: boolean;
   /** 右端計數徽章（如已封存數）；未給即不渲染。 */
   count?: number;
@@ -19,6 +20,8 @@ export interface NavItemProps {
   badge?: ReactNode;
   /** 第二行。設定時高度隨內容，第一行的標籤是粗體、`badge` 靠右；第二行哪一段可以截短由呼叫端決定。 */
   detail?: ReactNode;
+  /** 列尾的按鈕，和這一列並排，按了不會觸發 `onClick`；圓角與底色由包住兩者的外層負責。 */
+  action?: ReactNode;
   /** 設定時無障礙名稱不被徽章數字污染。 */
   ariaLabel?: string;
   onClick?: () => void;
@@ -28,6 +31,9 @@ export interface NavItemProps {
   /** 只放版面（如 mt-auto 沉底）。 */
   className?: string;
 }
+
+const PADDING = { default: "px-2.5", sub: "pl-[34px] pr-2.5", group: "px-2" };
+const HEIGHT = { default: "h-8", sub: "h-7", group: "h-[34px]" };
 
 /** 導覽項（design D4）：desktop 專案欄與 server-web 管理面導覽共用。 */
 export function NavItem({
@@ -39,6 +45,7 @@ export function NavItem({
   count,
   badge,
   detail,
+  action,
   ariaLabel,
   onClick,
   asChild,
@@ -46,7 +53,9 @@ export function NavItem({
   className,
 }: NavItemProps) {
   const Comp = asChild ? Slot : "button";
-  return (
+  const fill = active ? "bg-primary/12" : "hover:bg-foreground/5";
+  const ink = active && variant !== "group" ? "font-medium text-primary" : "text-foreground";
+  const item = (
     <Comp
       type={asChild ? undefined : "button"}
       aria-label={ariaLabel}
@@ -55,13 +64,13 @@ export function NavItem({
       className={cn(
         "flex w-full gap-2 rounded-lg text-[13px] transition-colors [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0",
         detail === undefined ? "items-center" : "items-start py-1.5 text-left leading-5 [&>svg]:mt-0.5",
-        variant === "sub" ? "pl-[34px] pr-2.5" : "px-2.5",
-        detail === undefined && (variant === "sub" ? "h-7" : "h-8"),
-        active ? "bg-primary/12 font-medium text-primary" : "text-foreground hover:bg-foreground/5",
-        className,
+        PADDING[variant],
+        detail === undefined && HEIGHT[variant],
+        variant === "group" && "font-semibold",
+        action ? ["min-w-0 flex-1", ink] : [active ? [fill, ink] : [ink, fill], className],
       )}
     >
-      {variant === "default" && icon}
+      {variant !== "sub" && icon}
       {asChild && <Slottable>{children}</Slottable>}
       {detail === undefined ? (
         <>
@@ -87,5 +96,12 @@ export function NavItem({
         </span>
       )}
     </Comp>
+  );
+  if (!action) return item;
+  return (
+    <div className={cn("flex items-center rounded-lg pr-1 transition-colors", fill, className)}>
+      {item}
+      {action}
+    </div>
   );
 }

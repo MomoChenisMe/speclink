@@ -1,10 +1,11 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Row } from "../herdState";
+import { fakeTerminals, main } from "./fakeTerminals";
 import { onMac } from "./onMac";
-import { group, herdState, openApp, openMenu, project, row, rowsIn } from "./openApp";
+import { group, herdState, openApp, openMenu, project, row, rowsIn, select } from "./openApp";
 
 afterEach(() => void vi.useRealTimers());
 
@@ -64,30 +65,49 @@ describe("每一列顯示編號、狀態與正在做的事", () => {
     return { app, item, dot: item.querySelector(".rounded-full") };
   };
 
-  const cases: [Partial<Row>, string, string][] = [
-    [{ state: "blocked", waiting: "permission" }, "在等你允許", "status-warning"],
-    [{ state: "blocked", waiting: "question" }, "在問你問題", "status-warning"],
-    [{ state: "blocked", waiting: "auth" }, "在等你登入", "status-warning"],
-    [{ state: "blocked" }, "在等你回答", "status-warning"],
-    [{ state: "working" }, "工作中", "status-progress"],
-    [{ state: "done", seen: false }, "做完了", "status-success"],
-    [{ state: "done", seen: true }, "做完了", "muted-foreground"],
-    [{ state: "error" }, "出錯了", "destructive"],
-    [{ state: "idle" }, "閒著", "muted-foreground"],
+  /** 第二行，和它裡面看得到的文字。 */
+  const second = (item: HTMLElement) => {
+    const line = within(item).getByText("測試都通過了").parentElement!;
+    const seen = [...line.childNodes].filter((one) => !(one instanceof Element && one.classList.contains("sr-only")));
+    return { line, text: seen.map((one) => one.textContent).join("").trim() };
+  };
+
+  const cases: [Partial<Row>, string, string, boolean][] = [
+    [{ state: "blocked", waiting: "permission" }, "在等你允許", "status-warning", true],
+    [{ state: "blocked", waiting: "question" }, "在問你問題", "status-warning", true],
+    [{ state: "blocked", waiting: "auth" }, "在等你登入", "status-warning", true],
+    [{ state: "blocked" }, "在等你回答", "status-warning", true],
+    [{ state: "working" }, "工作中", "status-progress", false],
+    [{ state: "done", seen: false }, "做完了", "status-success", false],
+    [{ state: "done", seen: true }, "做完了", "muted-foreground", false],
+    [{ state: "error" }, "出錯了", "destructive", true],
+    [{ state: "idle" }, "閒著", "muted-foreground", false],
   ];
-  it.each(cases)("%j 寫成 %s，圓點和文字同色", async (extra, text, color) => {
+  it.each(cases)("%j 是「%s」：圓點是 %s，第二行寫出文字：%s", async (extra, text, color, written) => {
     const { item, dot } = await only(extra);
-    expect(within(item).getByText(text).classList).toContain(`text-${color}`);
     expect(dot!.classList).toContain(`bg-${color}`);
-    // 圓點在第一行，接在編號後面；狀態文字在第二行，接在正在做的事後面。
-    expect(within(item).getByText("t17p").nextElementSibling!.firstElementChild).toBe(dot);
-    expect(within(item).getByText("測試都通過了").nextElementSibling!.textContent).toBe(text);
+    // 圓點在第一行，接在編號後面。
+    expect(dot!.parentElement!.previousElementSibling!.textContent).toBe("t17p");
+    const { line, text: seen } = second(item);
+    expect(seen).toBe(written ? `測試都通過了 · ${text}` : "測試都通過了");
+    // 要使用者處理的整行同色，其他的照一般的灰字；沒有寫出來的，提示與螢幕閱讀器都有。
+    expect(line.classList.contains(`text-${color}`)).toBe(written);
+    expect(line.title).toBe(`測試都通過了 · ${text}`);
+    expect(item.textContent).toContain(text);
+  });
+
+  it("只有工作中的圓點緩慢明暗變化", async () => {
+    const moving = (dot: Element | null) => /(^| )animate-/.test(dot!.className);
+    expect(moving((await only({ state: "working" })).dot)).toBe(true);
+    cleanup();
+    expect(moving((await only({ state: "blocked" })).dot)).toBe(false);
   });
 
   it("沒有回報狀態：沒有狀態文字與圓點", async () => {
     const { item, dot } = await only({ state: null });
     expect(dot).toBeNull();
     expect(item.textContent).toMatch(/^修正登入頁的錯字\s+t17p\s+測試都通過了\s*$/);
+    expect(second(item).line.title).toBe("測試都通過了");
   });
 
   it("念出來的順序是圖示、名稱、編號、正在做的事、狀態", async () => {
@@ -112,14 +132,19 @@ describe("每一列顯示編號、狀態與正在做的事", () => {
 
   it("名稱與訊息都很長：兩者可以截短，編號、圓點與狀態文字不會", async () => {
     const [long, message] = ["把匯出改成背景執行並補上進度".repeat(4), "正在讀匯出的程式".repeat(8)];
-    const { app, item, dot } = await only({ name: { kind: "text", text: long }, step: { kind: "text", text: message } });
+    const { app, item, dot } = await only({
+      name: { kind: "text", text: long },
+      step: { kind: "text", text: message },
+      state: "blocked",
+      waiting: "question",
+    });
     const name = within(item).getByText(long);
     expect(name.classList).toContain("truncate");
     expect(name.title).toBe(long);
     expect(within(item).getByText(message).classList).toContain("truncate");
-    for (const whole of [within(item).getByText("t17p").parentElement!, dot!, within(item).getByText("工作中")]) {
-      expect(whole.classList).toContain("shrink-0");
-      expect(whole.classList).not.toContain("truncate");
+    for (const whole of [within(item).getByText("t17p"), dot!, within(item).getByText("在問你問題")]) {
+      expect(whole.closest(".shrink-0")).toBeTruthy();
+      expect(whole.closest(".truncate")).toBeNull();
     }
     await app.expectAccessible();
   });
@@ -134,7 +159,52 @@ describe("每一列顯示編號、狀態與正在做的事", () => {
   ] as const)("%s 的圖示念作 %s；什麼都沒說時，正在做的事也寫它", async (agent, name) => {
     const { item } = await only({ agent, step: null, state: "idle" });
     expect(within(item).getByRole("img", { name })).toBeTruthy();
-    expect(within(item).getByText(name).nextElementSibling!.textContent).toBe("閒著");
+    expect(within(item).getByText(name).parentElement!.title).toBe(`${name} · 閒著`);
+  });
+});
+
+describe("子終端機縮排在開它的那個底下", () => {
+  /** 每一列的編號、左邊距與念出來的名稱。 */
+  const shown = async () =>
+    rowsIn(await group("acme-web")).map((item) => ({
+      item,
+      address: item.textContent!.match(/t\d+/)![0],
+      indent: item.parentElement!.style.marginLeft,
+    }));
+
+  it("縮排的列念得出由哪一個開啟；最外層的沒有", async () => {
+    const app = openApp(
+      herdState({
+        projects: [
+          project("acme-web", [
+            row({ address: "t218", created: 1 }),
+            row({ address: "t219", created: 3, depth: 1, agent: "terminal", state: null, name: { kind: "text", text: "e2e" } }),
+            row({ address: "t220", created: 4, depth: 1 }),
+            row({ address: "t2", created: 2 }),
+          ]),
+        ],
+      }),
+    );
+    const lines = await shown();
+    expect(lines.map(({ address, indent }) => [address, indent])).toEqual([
+      ["t218", "0px"],
+      ["t219", "14px"],
+      ["t220", "14px"],
+      ["t2", "0px"],
+    ]);
+    expect(screen.getByRole("button", { name: "終端機 e2e t219 測試都通過了 由 t218 開啟" })).toBeTruthy();
+    // 前一列是同一層的時候，開它的仍是上一層的那一個。
+    expect(screen.getByRole("button", { name: /t220 .*由 t218 開啟$/ })).toBeTruthy();
+    for (const { item } of [lines[0], lines[3]]) expect(item.textContent).not.toContain("開啟");
+    await app.expectAccessible();
+  });
+
+  it("超過 4 層：照順序排，縮排停在第 4 層，仍念得出由哪一個開啟", async () => {
+    const rows = [0, 1, 2, 3, 4, 5, 6].map((depth) => row({ address: `t${depth + 1}`, depth }));
+    openApp(herdState({ projects: [project("acme-web", rows)] }));
+    const lines = await shown();
+    expect(lines.map(({ indent }) => indent)).toEqual(["0px", "14px", "28px", "42px", "56px", "56px", "56px"]);
+    expect(lines[6].item.textContent).toContain("由 t6 開啟");
   });
 });
 
@@ -203,7 +273,7 @@ describe("專案標題列", () => {
   it("以字母方塊開頭，方塊裡是名稱的第一個字", async () => {
     const app = openApp(herdState({ projects: [project("acme-web"), project("文件站")] }));
     for (const [name, initial] of [["acme-web", "A"], ["文件站", "文"]]) {
-      expect((await heading(name)).firstElementChild!.textContent).toBe(initial);
+      expect((await heading(name)).querySelector("button")!.firstElementChild!.textContent).toBe(initial);
     }
     await app.expectAccessible();
   });
@@ -234,6 +304,82 @@ describe("專案標題列", () => {
     openApp(herdState({ projects: [project("docs-site")] }));
     expect((await heading("docs-site")).textContent).toBe("Ddocs-site");
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("專案整列都可以點", () => {
+  const button = async (name: string) => (await group(name)).querySelector("button")!;
+  const classes = (element: Element) => element.className.split(/\s+/);
+  /** 填滿主色的字母方塊屬於哪些專案。 */
+  const filled = () =>
+    [...document.querySelectorAll("aside section")]
+      .filter((section) => classes(section.querySelector("button > [aria-hidden]")!).includes("bg-primary"))
+      .map((section) => section.getAttribute("aria-label"));
+  /** 淡主色底在哪裡：專案的名稱，或那一列的編號。 */
+  const tinted = () =>
+    [...document.querySelectorAll("aside section .bg-primary\\/12")].map(
+      (one) => one.textContent!.match(/t\d\w+/)?.[0] ?? one.closest("section")!.getAttribute("aria-label"),
+    );
+  const two = (extra = {}) =>
+    herdState({
+      projects: [
+        project("acme-web", [], { branch: { name: "main", ahead: 2 }, ...extra }),
+        project("acme-api", [row({ address: "t1a2" })]),
+      ],
+    });
+
+  it("名稱、分支與兩者之間的空白是同一個按鈕，填滿「＋」以外的寬度；按下打開專案的頁面", async () => {
+    const app = openApp(two());
+    const item = await button("acme-web");
+    for (const text of ["acme-web", "main", "↑2"]) expect(within(item).getByText(text)).toBeTruthy();
+    expect(classes(item)).toContain("flex-1");
+    expect(within(await group("acme-web")).getByRole("button", { name: "acme-web main 2 個提交還沒推送" })).toBe(item);
+    expect(filled()).toEqual([]);
+    await userEvent.click(item);
+    expect(await main().findByRole("heading", { name: "acme-web" })).toBeTruthy();
+    expect(item.getAttribute("aria-current")).toBe("page");
+    expect([filled(), tinted()]).toEqual([["acme-web"], ["acme-web"]]);
+    await app.expectAccessible();
+  });
+
+  it("看著 agent 時，只有它的專案填滿主色；淡主色底在 agent 那一列", async () => {
+    openApp(two(), fakeTerminals().commands);
+    await select("t1a2");
+    expect([filled(), tinted()]).toEqual([["acme-api"], ["t1a2"]]);
+    expect((await button("acme-api")).getAttribute("aria-current")).toBeNull();
+    // 設定頁不屬於任何專案。
+    await userEvent.click(screen.getByRole("button", { name: "設定" }));
+    expect([filled(), tinted()]).toEqual([[], []]);
+  });
+
+  it("按「＋」與小箭頭不會打開那個專案的頁面", async () => {
+    const app = openApp(two(), { start_agent: () => "t18k" });
+    await userEvent.click(await button("acme-web"));
+    await userEvent.click(within(await group("acme-api")).getByRole("button", { name: "在 acme-api 開新的 agent" }));
+    expect(app.calls("start_agent")).toMatchObject([{ start: { project: "/work/acme-api" } }]);
+    await openMenu("acme-api");
+    expect(filled()).toEqual(["acme-web"]);
+  });
+
+  it("找不到資料夾的專案也可以點，說明寫在名稱後面", async () => {
+    openApp(two({ missing: true, branch: null }));
+    expect((await button("acme-web")).textContent).toMatch(/^Aacme-web\s*找不到資料夾$/);
+  });
+});
+
+describe("左欄最下面", () => {
+  const item = (name: string) => screen.findByRole("button", { name });
+
+  it("加入專案是有加號的資料夾；設定的右邊寫出 ⌘,", async () => {
+    onMac();
+    openApp(herdState({ projects: [project("acme-web")] }));
+    expect((await item("加入專案")).querySelector("svg")!.classList).toContain("lucide-folder-plus");
+    expect((await item("設定")).querySelector("kbd")!.textContent).toBe("⌘,");
+  });
+
+  it("沒有快捷鍵的平台不寫按鍵", async () => {
+    openApp(herdState({ projects: [project("acme-web")] }));
+    expect((await item("設定")).querySelector("kbd")).toBeNull();
   });
 });
 

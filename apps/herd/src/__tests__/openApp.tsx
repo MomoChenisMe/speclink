@@ -41,6 +41,7 @@ export function row(extra: Partial<Row> = {}): Row {
     folder: "/work/acme-web",
     created: 1,
     children: 0,
+    depth: 0,
     inWorktree: false,
     work: work(),
     ...extra,
@@ -270,12 +271,21 @@ export const group = (name: string) => screen.findByRole("region", { name });
 export const rowsIn = (section: HTMLElement) =>
   within(section)
     .queryAllByRole("button")
-    .filter((button) => button.querySelector("[role=img]"));
+    .filter((button) => button.querySelector("img, svg[role=img]"));
 
 /** 打開專案的選單。 */
 export const openMenu = async (name: string) => {
   await userEvent.click(within(await group(name)).getByRole("button", { name: `${name} 的選單` }));
   return within(await screen.findByRole("menu"));
+};
+
+/** 專案選單最下面的三列。選單開著時，後面的內容對螢幕閱讀器是隱藏的。 */
+type MenuLine = "＋ 預設開" | "模型" | "思考程度";
+export const menuLine = (name: MenuLine) => screen.queryByRole("menuitem", { name: new RegExp(`^${name}`), hidden: true });
+/** 打開其中一列的子選單。 */
+export const openLine = async (name: MenuLine) => {
+  await userEvent.click(await waitFor(() => menuLine(name)!));
+  return within(await screen.findByRole("menu", { name: new RegExp(`^${name}`) }));
 };
 
 /** 點左欄的一列。只在左欄裡找文字，畫面上有好幾個終端機時才不會慢。 */

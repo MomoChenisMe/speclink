@@ -98,11 +98,11 @@ export const isTest = ({ check }: { check?: string | null }) => check?.startsWit
 /** 會做變更與討論的；一般終端機不算 agent。 */
 const workers = (rows: Row[]) => rows.filter(({ agent, work }) => agent !== "terminal" && !isTest(work));
 
-/** 規則挑出來的，依 `rows` 原本的順序。 */
+/** 規則挑出來的，依開啟的先後；`rows` 是左欄由上到下，子終端機在開它的那個底下。 */
 function pick(rows: Row[], rule: (agents: PanelAgent[]) => PanelAgent[]): Row[] {
   const agents = workers(rows);
   const picked = new Set(rule(agents.map(asPanel)).map(({ address }) => address));
-  return agents.filter(({ address }) => picked.has(address));
+  return agents.filter(({ address }) => picked.has(address)).sort((a, b) => a.created - b.created);
 }
 
 /**

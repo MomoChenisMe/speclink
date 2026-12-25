@@ -13,6 +13,7 @@ import { APP_MESSAGES } from "../i18n/messages";
 import {
   cannotTake,
   changeAgents,
+  discussionAgents,
   mySkillGroups,
   mySkills,
   mySkillText,
@@ -317,6 +318,18 @@ describe("送給誰", () => {
     expect(rule.start(inside)).toHaveLength(1);
     expect(rule.start(change("add-invites"))).toBeNull();
   });
+});
+
+it("好幾個在做同一件事時依開啟的先後，不是左欄由上到下", () => {
+  // t3 是 t1 開的，左欄上排在 t2 前面，但比 t2 晚開。
+  const listed = (extra: Row["work"]) => [
+    row({ address: "t1", created: 1, work: extra }),
+    row({ address: "t3", created: 3, depth: 1, work: extra }),
+    row({ address: "t2", created: 2, work: extra }),
+  ];
+  const order = (rows: Row[]) => rows.map(({ address }) => address);
+  expect(order(changeAgents(change("bulk-export"), listed(applying("bulk-export"))))).toEqual(["t1", "t2", "t3"]);
+  expect(order(discussionAgents({ slug: "export-plan" }, listed(work({ discussion: "export-plan" }))))).toEqual(["t1", "t2", "t3"]);
 });
 
 describe("代測手動任務的 agent", () => {

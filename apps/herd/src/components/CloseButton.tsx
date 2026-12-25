@@ -55,7 +55,7 @@ export function CloseButton({ row, onClosed, overlay = false, shortcut, disabled
   const note = !!asking?.children && (
     <span
       role="status"
-      className={cn("shrink-0 text-xs", overlay && "block pb-1 pl-[34px]", SEMANTIC_TONE.warning)}
+      className={cn("shrink-0 text-xs", overlay && "block pb-1 pl-10", SEMANTIC_TONE.warning)}
     >
       {t("close.children").replace("{n}", String(asking.children))}
     </span>
@@ -76,7 +76,7 @@ export function CloseButton({ row, onClosed, overlay = false, shortcut, disabled
         onClick={({ detail }) => detail < 2 && void press()}
         className={cn(
           "shrink-0",
-          overlay && "absolute right-0 top-1",
+          overlay && "absolute right-0.5 top-1",
           // 只蓋住第一行的編號與圓點，不蓋到第二行。
           overlay && asking && "right-1.5 top-1.5 h-5 px-1.5",
           overlay && !asking && !busy && REVEAL_ON_GROUP_HOVER,

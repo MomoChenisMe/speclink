@@ -28,8 +28,13 @@ pub struct Row {
     pub seen: bool,
     pub folder: String,
     pub created: u64,
+    /// 開啟它的終端機。
+    #[serde(skip)]
+    pub parent: Option<String>,
     /// 關閉它時會一起結束的終端機數量。要看整份清單才知道，`row` 先寫 0。
     pub children: usize,
+    /// 在第幾層，0 是最外層。要看同一個專案的其他列才知道，由 `sort` 寫上。
+    pub depth: usize,
     /// 工作資料夾在 worktree 裡。要讀檔案才知道，`row` 先寫 `false`。
     #[serde(rename = "inWorktree")]
     pub in_worktree: bool,
@@ -141,17 +146,35 @@ pub fn row(terminal: &Terminal) -> Row {
         program,
         folder: terminal.folder().to_string(),
         created: terminal.created_ms,
+        parent: terminal.parent.clone(),
         children: 0,
+        depth: 0,
         in_worktree: false,
         work: work(terminal),
     }
 }
 
-/// 依開啟的先後排列；同一時間開的依編號（`t9` 在 `t10` 之前）。
-pub fn sort(rows: &mut [Row]) {
+/// 最外層依開啟的先後排列，每一列後面接著它開的那些，逐層往下；同一時間開的依編號（`t9` 在 `t10` 之前）。
+/// 開它的不在 `rows` 裡時是最外層。
+pub fn sort(rows: &mut Vec<Row>) {
     rows.sort_by(|a, b| {
         (a.created, a.address.len(), &a.address).cmp(&(b.created, b.address.len(), &b.address))
     });
+    let place = |address: &str| rows.iter().position(|row| row.address == address);
+    let parents: Vec<Option<usize>> = rows.iter().map(|row| place(row.parent.as_deref()?)).collect();
+    // 反過來放：最後放的先拿出來。
+    let opened_by = |parent: Option<usize>, depth: usize| {
+        let parents = &parents;
+        (0..parents.len()).rev().filter(move |&index| parents[index] == parent).map(move |index| (index, depth))
+    };
+    let mut left: Vec<Option<Row>> = std::mem::take(rows).into_iter().map(Some).collect();
+    let mut next: Vec<(usize, usize)> = opened_by(None, 0).collect();
+    while let Some((index, depth)) = next.pop() {
+        rows.extend(left[index].take().map(|row| Row { depth, ..row }));
+        next.extend(opened_by(Some(index), depth + 1));
+    }
+    // `parent` 是外部資料，互相指成一圈時沒有一個是最外層：沒有輪到的接在最後，才不會從左欄消失。
+    rows.extend(left.into_iter().flatten().map(|row| Row { depth: 0, ..row }));
 }
 
 /// 目前執行的程式名稱。系統給的名稱不一定認得出 agent：Claude Code 的是版本號，

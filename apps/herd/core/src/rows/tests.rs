@@ -225,6 +225,8 @@ fn a_row_serializes_to_the_shape_the_window_expects() {
         "labels": { "speclink.skill": "speclink-apply", "speclink.change": "bulk-export" },
         "status": { "state": "blocked", "kind": "permission", "app": "claude-code" },
         "created_ms": 1798005622324u64,
+        // 前端只看 `depth`，不送出開它的是誰。
+        "parent": "t16n",
     }));
     assert_eq!(
         serde_json::to_value(row(&agent)).unwrap(),
@@ -240,6 +242,7 @@ fn a_row_serializes_to_the_shape_the_window_expects() {
             "folder": "/work/acme-web-worktrees/bulk-export",
             "created": 1798005622324u64,
             "children": 0,
+            "depth": 0,
             "inWorktree": false,
             "work": { "change": "bulk-export", "discussion": null, "skill": "speclink-apply", "focus": null, "check": null },
         })
@@ -259,6 +262,7 @@ fn a_row_serializes_to_the_shape_the_window_expects() {
             "folder": "/work/acme-web",
             "created": 1,
             "children": 0,
+            "depth": 0,
             "inWorktree": false,
             "work": { "change": null, "discussion": null, "skill": null, "focus": null, "check": null },
         })
@@ -287,6 +291,67 @@ fn rows_created_together_are_ordered_by_address() {
         ["t10", "t9", "t1a"].map(|address| row(&terminal(json!({ "address": address, "created_ms": 5 })))).into();
     sort(&mut rows);
     assert_eq!(rows.iter().map(|r| r.address.as_str()).collect::<Vec<_>>(), ["t9", "t10", "t1a"]);
+}
+
+/// 依開啟的先後給 `(編號, 開它的)`，回傳由上到下的編號與層數。
+fn tree<const N: usize>(opened: [(&str, Option<&str>); N]) -> Vec<(String, usize)> {
+    let mut rows: Vec<Row> = opened
+        .iter()
+        .enumerate()
+        .map(|(at, (address, parent))| row(&terminal(json!({ "address": address, "parent": parent, "created_ms": at }))))
+        .collect();
+    // 後端送來的順序不一定是開啟的先後。
+    rows.reverse();
+    sort(&mut rows);
+    rows.into_iter().map(|row| (row.address, row.depth)).collect()
+}
+
+#[test]
+fn a_terminal_comes_right_below_the_one_that_opened_it() {
+    let cases = [
+        (tree([("t1", None), ("t2", Some("t1")), ("t3", Some("t2")), ("t4", Some("t1"))]), "t1 0, t2 1, t3 2, t4 1"),
+        // t2 結束了：它開的 t3 移到最外層。
+        (tree([("t1", None), ("t3", Some("t2")), ("t4", Some("t1"))]), "t1 0, t4 1, t3 0"),
+        // 開它的在別的專案或不在左欄，也是不在這份清單裡。
+        (tree([("t1a2", Some("t9z")), ("t21d", Some("t9z"))]), "t1a2 0, t21d 0"),
+        // 層數照實算，畫面自己決定縮排停在哪裡。
+        (
+            tree([("t1", None), ("t2", Some("t1")), ("t3", Some("t2")), ("t4", Some("t3")), ("t5", Some("t4")), ("t6", Some("t5"))]),
+            "t1 0, t2 1, t3 2, t4 3, t5 4, t6 5",
+        ),
+    ];
+    for (rows, expected) in cases {
+        let rows: Vec<_> = rows.into_iter().map(|(address, depth)| format!("{address} {depth}")).collect();
+        assert_eq!(rows.join(", "), expected);
+    }
+}
+
+/// `parent` 來自 hc。繞成一圈的沒有最外層，仍然不能從左欄消失。
+#[test]
+fn terminals_that_opened_each_other_stay_on_the_list() {
+    let shown = |address: &str| (address.to_string(), 0);
+    assert_eq!(
+        tree([("t1", Some("t2")), ("t2", Some("t1")), ("t3", Some("t1")), ("t4", Some("t4")), ("t5", None)]),
+        ["t5", "t1", "t2", "t3", "t4"].map(shown)
+    );
+}
+
+#[test]
+fn a_nested_row_keeps_its_place_when_a_state_changes() {
+    let order = |waiting: &str| {
+        let mut rows: Vec<Row> = [("t1", None), ("t2", None), ("t3", Some("t1"))]
+            .into_iter()
+            .enumerate()
+            .map(|(at, (address, parent))| {
+                let status = json!({ "state": if address == waiting { "blocked" } else { "working" } });
+                row(&terminal(json!({ "address": address, "parent": parent, "created_ms": at, "status": status })))
+            })
+            .collect();
+        sort(&mut rows);
+        rows.into_iter().map(|row| row.address).collect::<Vec<_>>()
+    };
+    assert_eq!(order("none"), ["t1", "t3", "t2"]);
+    assert_eq!(order("t2"), ["t1", "t3", "t2"]);
 }
 
 #[test]

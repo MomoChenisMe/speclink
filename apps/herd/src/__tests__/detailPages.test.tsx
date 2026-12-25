@@ -237,7 +237,7 @@ describe("回到原本的地方", () => {
       "專案設定",
       async () => {
         const menu = await openMenu("acme-web");
-        await userEvent.click(await menu.findByRole("menuitem", { name: "專案設定" }));
+        await userEvent.click(await menu.findByRole("menuitem", { name: "專案設定…" }));
       },
     ],
   ])("打開%s再按 Esc：只離開設定，還是同一頁詳情", async (_, openSettings) => {

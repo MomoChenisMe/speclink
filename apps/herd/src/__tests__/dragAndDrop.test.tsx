@@ -35,9 +35,9 @@ const marked = (area: HTMLElement) => area.classList.contains("after:border-prim
 
 beforeEach(() => {
   onMac();
-  // jsdom 不排版：左欄寬 280，中間是主區，最右邊是右欄。
+  // jsdom 不排版：左欄寬 268，中間是主區，最右邊是右欄。
   document.elementFromPoint = (x) =>
-    overlay() ?? (x < 280 ? column().lastElementChild : x === BESIDE.x ? side()!.firstElementChild : right());
+    overlay() ?? (x < 268 ? column().lastElementChild : x === BESIDE.x ? side()!.firstElementChild : right());
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -310,9 +310,9 @@ describe("可以放開的區域", () => {
   });
 
   it.each([
-    ["macOS 給的是畫面的單位", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 270],
-    ["Linux 給的是畫面的單位", "Mozilla/5.0 (X11; Linux x86_64)", 270],
-    ["Windows 給的是實體像素，要除以縮放倍率", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", 540],
+    ["macOS 給的是畫面的單位", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 260],
+    ["Linux 給的是畫面的單位", "Mozilla/5.0 (X11; Linux x86_64)", 260],
+    ["Windows 給的是實體像素，要除以縮放倍率", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", 520],
   ])("%s", async (_, userAgent, x) => {
     await open();
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);

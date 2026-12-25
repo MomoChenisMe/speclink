@@ -28,7 +28,7 @@ import { ExactInput } from "./ExactInput";
 
 /** 項目多的選單：視窗矮的時候可以捲動。 */
 export const TALL_MENU = "max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto";
-/** 裝 `ModelPicker` 的選單的大小。 */
+/** 裝 `ModelOptions` 或 `EffortOptions` 的選單的大小。 */
 export const MODEL_MENU = `max-w-96 ${TALL_MENU}`;
 
 interface ModelPickerProps {
@@ -39,7 +39,7 @@ interface ModelPickerProps {
 }
 
 /** 目前的選擇。太長時只截短模型的名稱，思考程度一直看得到。 */
-export function ChoiceLabel({ choice }: { choice: ModelChoice }) {
+function ChoiceLabel({ choice }: { choice: ModelChoice }) {
   const { t } = useI18n();
   const { name, level } = choiceParts(choice, t);
   return (
@@ -56,16 +56,66 @@ interface Option {
   note?: string;
 }
 
-/** 選單的內容：一種 agent 的模型與思考程度。選了之後選單不關，可以接著選另一項。 */
-export function ModelPicker({ agent, actions, onType }: ModelPickerProps) {
+/** 選單裡的一組選項。選了之後選單不關，可以接著選另一項。 */
+function Options({ options }: { options: Option[] }) {
+  return options.map(({ value, name, note }) => (
+    <DropdownMenuRadioItem key={value} value={value} onSelect={(event) => event.preventDefault()}>
+      <span title={name} className="truncate">
+        {name}
+      </span>
+      {note && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{note}</span>}
+    </DropdownMenuRadioItem>
+  ));
+}
+
+/** 這種 agent 可以選的模型，沒有讀過就去讀；還有「照 agent 的預設」與保存選擇的動作。 */
+function useChoices({ id }: KnownAgent, { models, readModels, setModel }: AgentsHandle) {
   const { t } = useI18n();
   const showError = useShowError();
-  const status = useId();
-  const { readModels, setModel } = actions;
-  const { id, model, effort } = agent;
   useEffect(() => readModels(id), [readModels, id]);
+  const usual: Option = { value: "", name: t("models.default") };
+  return { models: models[id], usual, pick: (choice: ModelChoice) => void setModel(id, choice).catch(showError) };
+}
 
-  const models = actions.models[id];
+/** 選單的內容：一種 agent 的模型。 */
+export function ModelOptions({ agent, actions, onType }: ModelPickerProps) {
+  const { t } = useI18n();
+  const status = useId();
+  const { models, usual, pick } = useChoices(agent, actions);
+  const { model } = agent;
+  // 清單回來前後，同一個選項要是同一個元件，焦點才留得住：每一組都只有一份清單。
+  const names: Option[] = (models ?? []).map(({ id, name }) => ({ value: id, name }));
+  if (model && !names.some(({ value }) => value === model))
+    names.unshift({ value: model, name: model, note: models ? t("models.unlisted") : undefined });
+  return (
+    <>
+      <DropdownMenuLabel aria-hidden="true">{t("models.model")}</DropdownMenuLabel>
+      {/* 模型可能有上百個，接在後面的要一直看得到。 */}
+      <DropdownMenuRadioGroup
+        aria-label={t("models.model")}
+        aria-describedby={models ? undefined : status}
+        className="max-h-64 overflow-y-auto"
+        value={model ?? ""}
+        onValueChange={(name) => pick(withModel(agent, models, name || null))}
+      >
+        <Options options={[usual, ...names]} />
+      </DropdownMenuRadioGroup>
+      {!models && (
+        <DropdownMenuLabel id={status}>{t(models === undefined ? "column.reading" : "models.none")}</DropdownMenuLabel>
+      )}
+      <DropdownMenuItem onSelect={onType}>
+        <span className="pl-6.5">{t("models.type")}</span>
+      </DropdownMenuItem>
+    </>
+  );
+}
+
+/** 選單的內容：一種 agent 的思考程度，只列出目前的模型支援的。 */
+export function EffortOptions({ agent, actions }: Omit<ModelPickerProps, "onType">) {
+  const { t } = useI18n();
+  const { models, usual, pick } = useChoices(agent, actions);
+  const { model, effort } = agent;
+
   const reading = models === undefined;
   const levels = useRef<HTMLDivElement>(null);
   const wasReading = useRef(reading);
@@ -77,11 +127,6 @@ export function ModelPicker({ agent, actions, onType }: ModelPickerProps) {
     levels.current?.querySelector<HTMLElement>("[aria-checked=true]")?.focus();
   }, [reading]);
 
-  // 清單回來前後，同一個選項要是同一個元件，焦點才留得住：每一組都只有一份清單。
-  const usual: Option = { value: "", name: t("models.default") };
-  const names: Option[] = (models ?? []).map(({ id, name }) => ({ value: id, name }));
-  if (model && !names.some(({ value }) => value === model))
-    names.unshift({ value: model, name: model, note: models ? t("models.unlisted") : undefined });
   const supported = effortsOf(agent, models, model);
   const efforts: Option[] = agent.efforts
     .filter((level) => supported.includes(level) || level === effort)
@@ -90,35 +135,8 @@ export function ModelPicker({ agent, actions, onType }: ModelPickerProps) {
       name: effortText(level, t),
       note: supported.includes(level) ? undefined : t("models.unsupported"),
     }));
-  const pick = (choice: ModelChoice) => void setModel(id, choice).catch(showError);
-  const item = ({ value, name, note }: Option) => (
-    <DropdownMenuRadioItem key={value} value={value} onSelect={(event) => event.preventDefault()}>
-      <span title={name} className="truncate">
-        {name}
-      </span>
-      {note && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{note}</span>}
-    </DropdownMenuRadioItem>
-  );
   return (
     <>
-      <DropdownMenuLabel aria-hidden="true">{t("models.model")}</DropdownMenuLabel>
-      {/* 模型可能有上百個，思考程度要一直看得到。 */}
-      <DropdownMenuRadioGroup
-        aria-label={t("models.model")}
-        aria-describedby={models ? undefined : status}
-        className="max-h-64 overflow-y-auto"
-        value={model ?? ""}
-        onValueChange={(name) => pick(withModel(agent, models, name || null))}
-      >
-        {[usual, ...names].map(item)}
-      </DropdownMenuRadioGroup>
-      {!models && (
-        <DropdownMenuLabel id={status}>{t(reading ? "column.reading" : "models.none")}</DropdownMenuLabel>
-      )}
-      <DropdownMenuItem onSelect={onType}>
-        <span className="pl-6.5">{t("models.type")}</span>
-      </DropdownMenuItem>
-      <DropdownMenuSeparator />
       <DropdownMenuLabel aria-hidden="true">{t("models.effort")}</DropdownMenuLabel>
       <DropdownMenuRadioGroup
         ref={levels}
@@ -126,7 +144,7 @@ export function ModelPicker({ agent, actions, onType }: ModelPickerProps) {
         value={effort ?? ""}
         onValueChange={(level) => pick({ model, effort: level || null })}
       >
-        {[usual, ...efforts].map(item)}
+        <Options options={[usual, ...efforts]} />
       </DropdownMenuRadioGroup>
     </>
   );
@@ -148,7 +166,9 @@ export function ModelButton({ agent, actions }: Omit<ModelPickerProps, "onType">
         </DropdownMenuTrigger>
         {/* 選項比按鈕上下剩的空間多，往旁邊展開才放得下。 */}
         <DropdownMenuContent side="left" align="start" className={MODEL_MENU}>
-          <ModelPicker agent={agent} actions={actions} onType={() => setTyping(true)} />
+          <ModelOptions agent={agent} actions={actions} onType={() => setTyping(true)} />
+          <DropdownMenuSeparator />
+          <EffortOptions agent={agent} actions={actions} />
         </DropdownMenuContent>
       </DropdownMenu>
       {typing && (

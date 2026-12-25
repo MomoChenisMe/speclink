@@ -14,7 +14,8 @@ async function openPage(state: HerdState, commands: Commands = {}) {
   const remote = () => speclinkStatus({ state: "remote" });
   const app = openApp(state, { ...terminals.commands, project_speclink: remote, ...commands });
   const { name } = state.projects[0];
-  await userEvent.click(within(await group(name)).getByRole("button", { name }));
+  // 找不到資料夾的專案，名稱後面還有說明。
+  await userEvent.click(within(await group(name)).getByRole("button", { name: new RegExp(`^${name}(?! 的選單)`) }));
   await main().findByRole("heading", { name });
   return { app, terminals };
 }
@@ -48,7 +49,8 @@ describe("專案頁列出每個 agent", () => {
     const cards = main().getAllByRole("group");
     const left = rowsIn(await group("acme-web"));
     expect(cards).toHaveLength(3);
-    const words = (text: string | null) => text!.split(/\s+/).filter(Boolean).sort();
+    // 左欄在正在做的事與狀態之間有一個「·」。
+    const words = (text: string | null) => text!.split(/[\s·]+/).filter(Boolean).sort();
     cards.forEach((one, index) => {
       const title = one.querySelector("[data-card-title]")!;
       expect(words(title.textContent)).toEqual(words(left[index].textContent));
@@ -57,7 +59,7 @@ describe("專案頁列出每個 agent", () => {
     expect(card("t17p").getByText("測試通過").textContent).toBe("  測試通過");
     expect(card("t19m").getByText("讀不到它的畫面")).toBeTruthy();
     expect(app.calls("read_cards")[0]).toEqual({ addresses: ["t17p", "t18k", "t19m"] });
-    expect(document.querySelector("[aria-current]")!.textContent).toBe("acme-web");
+    expect(document.querySelector("[aria-current]")!.textContent).toContain("acme-web");
     await app.expectAccessible();
   });
 

@@ -31,7 +31,7 @@ describe("從左欄關閉", () => {
     await waitFor(() => expect(screen.queryByText("已關閉 t18k")).toBeNull());
   });
 
-  it("按鈕疊在圓點的位置：滑鼠移到列上才出現，圓點同時隱藏；名稱、編號與狀態文字不受影響", async () => {
+  it("按鈕疊在圓點的位置：滑鼠移到列上才出現，圓點同時隱藏；名稱、編號與正在做的事不受影響", async () => {
     const app = openApp(only({}));
     const [item] = rowsIn(await group("acme-web"));
     const close = (await column()).getByRole("button", { name: "關閉 t17p" });
@@ -45,7 +45,7 @@ describe("從左欄關閉", () => {
     expect(place.classList).toContain("group-hover:invisible");
     // 圓點自己是行內元素，外層要是 flex 才有大小。
     expect(place.classList).toContain("flex");
-    for (const text of ["修正登入頁的錯字", "t17p", "工作中"]) {
+    for (const text of ["修正登入頁的錯字", "t17p", "測試都通過了"]) {
       expect(within(item).getByText(text).closest(".group-hover\\:invisible")).toBeNull();
     }
     await app.expectAccessible();

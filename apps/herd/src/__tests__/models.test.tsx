@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { AgentList } from "../agents";
 import type { Model } from "../models";
-import { agentList, herdState, openApp, openMenu, project } from "./openApp";
+import { agentList, herdState, menuLine, openApp, openLine, openMenu, project } from "./openApp";
 
 type Args = Record<string, unknown>;
 
@@ -28,27 +28,24 @@ const CODEX: Model[] = [
   { id: "gpt-6-sol", name: "GPT-6-Sol", efforts: ["low", "high", "ultra"] },
 ];
 
-type Place = "「＋」的選單" | "設定";
-
 const openSettings = async () => {
   await userEvent.click(await screen.findByRole("button", { name: "設定" }));
   await userEvent.click(within(screen.getByRole("navigation", { name: "設定分類" })).getByRole("button", { name: "Agent" }));
 };
 
-/** 每種 agent 旁邊那一個，寫著目前的選擇。選單開著時，後面的按鈕對螢幕閱讀器是隱藏的。 */
-const trigger = (name: string, place: Place) =>
-  screen.findByRole(place === "設定" ? "button" : "menuitem", {
-    name: new RegExp(`^選 ${name} 的模型與思考程度`),
-    hidden: true,
-  });
+/** 設定裡每種 agent 的那一個按鈕，寫著目前的選擇。選單開著時，後面的按鈕對螢幕閱讀器是隱藏的。 */
+const trigger = (name: string) =>
+  screen.findByRole("button", { name: new RegExp(`^選 ${name} 的模型與思考程度`), hidden: true });
 
-/** 打開選模型的選單，回傳它的內容。 */
-const openPicker = async (name: string, place: Place = "「＋」的選單") => {
-  if (place === "設定") await openSettings();
-  else await openMenu("acme-web");
-  await userEvent.click(await trigger(name, place));
+/** 在設定打開選模型的選單，回傳它的內容。 */
+const openPicker = async (name: string) => {
+  await openSettings();
+  await userEvent.click(await trigger(name));
   return within(await screen.findByRole("menu", { name: new RegExp(`^選 ${name} 的模型`) }));
 };
+
+/** 「＋」的選單寫著的模型與思考程度；沒有這兩列時是 undefined。 */
+const lines = () => [menuLine("模型")?.textContent, menuLine("思考程度")?.textContent];
 
 type Menu = ReturnType<typeof within>;
 const group = (menu: Menu, name: "模型" | "思考程度") => within(menu.getByRole("group", { name }));
@@ -59,13 +56,10 @@ const checked = (menu: Menu, name: "模型" | "思考程度") =>
 const pick = (menu: Menu, name: "模型" | "思考程度", item: string) =>
   userEvent.click(group(menu, name).getByRole("menuitemradio", { name: item }));
 
-describe.each<[Place, Place]>([
-  ["「＋」的選單", "設定"],
-  ["設定", "「＋」的選單"],
-])("從%s選模型與思考程度", (place, other) => {
-  it("兩項可以接著選，選了立刻保存；另一個地方也是這兩個值，別種 agent 不變", async () => {
+describe("從設定選模型與思考程度", () => {
+  it("兩項可以接著選，選了立刻保存；「＋」的選單也是這兩個值，別種 agent 不變", async () => {
     const app = openApp(state(), remembering());
-    const menu = await openPicker("Claude Code", place);
+    const menu = await openPicker("Claude Code");
     expect([checked(menu, "模型"), checked(menu, "思考程度")]).toEqual(["照 agent 的預設", "照 agent 的預設"]);
     expect(names(menu, "思考程度")).toEqual(["照 agent 的預設", "低", "中", "高", "很高", "最高"]);
     await pick(menu, "模型", "opus");
@@ -75,21 +69,76 @@ describe.each<[Place, Place]>([
       { agent: "claude", model: "opus", effort: null },
       { agent: "claude", model: "opus", effort: "high" },
     ]);
-    expect(app.calls("start_agent")).toEqual([]);
-    await userEvent.keyboard("{Escape}{Escape}");
-
-    const again = await openPicker("Claude Code", other);
-    expect([checked(again, "模型"), checked(again, "思考程度")]).toEqual(["opus", "高"]);
-    expect((await trigger("Claude Code", other)).textContent).toBe("opus・高");
-    const codex = await trigger("Codex", other);
+    const codex = await trigger("Codex");
     expect(codex.getAttribute("aria-label")).toBe("選 Codex 的模型與思考程度，目前是「照 agent 的預設」");
+    await userEvent.keyboard("{Escape}{Escape}");
+    await openMenu("acme-web");
+    expect(lines()).toEqual(["模型 opus", "思考程度 高"]);
+  });
+
+  it("可以用螢幕閱讀器操作", async () => {
+    const app = openApp(state(), remembering(agentList({ claude: { model: "claude-next-preview", effort: "high" } })));
+    await openPicker("Claude Code");
+    await app.expectAccessible({ menuOpen: true });
   });
 });
 
-it.each<Place>(["「＋」的選單", "設定"])("%s的模型與思考程度可以用螢幕閱讀器操作", async (place) => {
-  const app = openApp(state(), remembering(agentList({ claude: { model: "claude-next-preview", effort: "high" } })));
-  await openPicker("Claude Code", place);
-  await app.expectAccessible({ menuOpen: true });
+describe("從「＋」的選單替預設的 agent 選", () => {
+  it("一開始都是照 agent 的預設；選了立刻保存、選單不關，設定也是這兩個值", async () => {
+    const app = openApp(state(), remembering());
+    await openMenu("acme-web");
+    expect(lines()).toEqual(["模型 照 agent 的預設", "思考程度 照 agent 的預設"]);
+    await pick(await openLine("模型"), "模型", "opus");
+    const efforts = await openLine("思考程度");
+    expect(names(efforts, "思考程度")).toEqual(["照 agent 的預設", "低", "中", "高", "很高", "最高"]);
+    await pick(efforts, "思考程度", "高");
+    expect(lines()).toEqual(["模型 opus", "思考程度 高"]);
+    expect(app.calls("set_agent_model")).toEqual([
+      { agent: "claude", model: "opus", effort: null },
+      { agent: "claude", model: "opus", effort: "high" },
+    ]);
+    expect(app.calls("start_agent")).toEqual([]);
+    await app.expectAccessible({ menuOpen: true });
+    await userEvent.keyboard("{Escape}{Escape}");
+    const menu = await openPicker("Claude Code");
+    expect([checked(menu, "模型"), checked(menu, "思考程度")]).toEqual(["opus", "高"]);
+    expect((await trigger("Claude Code")).textContent).toBe("opus・高");
+  });
+
+  it("換了預設：同一個選單換成新的那一種的選擇，原本的仍記著", async () => {
+    const backend = remembering(agentList({ claude: { model: "opus" } }));
+    openApp(state(), {
+      ...backend,
+      set_default_agent: ({ agent }) => ({ ...backend.list_agents(), default: agent }),
+    });
+    const use = async (name: string) =>
+      userEvent.click((await openLine("＋ 預設開")).getByRole("menuitemradio", { name }));
+    await openMenu("acme-web");
+    expect(lines()).toEqual(["模型 opus", "思考程度 照 agent 的預設"]);
+    await use("Codex");
+    expect(lines()).toEqual(["模型 照 agent 的預設", "思考程度 照 agent 的預設"]);
+    await use("Claude Code");
+    expect(lines()).toEqual(["模型 opus", "思考程度 照 agent 的預設"]);
+  });
+
+  it("存不起來：恢復成原本的值，說明原因", async () => {
+    openApp(state(), {
+      list_agents: () => agentList({ claude: { effort: "low" } }),
+      set_agent_model: () => Promise.reject("error.settingsUnreadable"),
+    });
+    await openMenu("acme-web");
+    await pick(await openLine("模型"), "模型", "opus");
+    expect(await screen.findByText("設定檔讀不出來，這次沒有更動它")).toBeTruthy();
+    expect(lines()).toEqual(["模型 照 agent 的預設", "思考程度 低"]);
+  });
+
+  it("預設的是自己加的 agent：沒有模型與思考程度", async () => {
+    const reviewer = { id: "custom-1", name: "審查員", command: "claude --model opus" };
+    openApp(state(), { list_agents: () => agentList({}, { custom: [reviewer], default: "custom-1" }) });
+    await openMenu("acme-web");
+    expect(menuLine("＋ 預設開")!.textContent).toBe("＋ 預設開 審查員");
+    expect(lines()).toEqual([undefined, undefined]);
+  });
 });
 
 it.each([
@@ -97,8 +146,8 @@ it.each([
   ["只選了思考程度", { effort: "high" }, "照 agent 的預設・高"],
 ])("%s：寫出目前的選擇", async (_, chosen, text) => {
   openApp(state(), { list_agents: () => agentList({ claude: chosen }) });
-  await openMenu("acme-web");
-  const item = await trigger("Claude Code", "「＋」的選單");
+  await openSettings();
+  const item = await trigger("Claude Code");
   expect(item.textContent).toBe(text);
   expect(item.getAttribute("aria-label")).toBe(`選 Claude Code 的模型與思考程度，目前是「${text}」`);
 });
@@ -107,7 +156,7 @@ describe("模型的清單", () => {
   it("打開那一種 agent 的選單才問，讀取期間可以選別的；問到的在兩個地方共用，不再問第二次", async () => {
     let answer = (_: unknown) => {};
     const app = openApp(state(), {
-      ...remembering(),
+      ...remembering(agentList({}, { default: "codex" })),
       list_models: () => new Promise((resolve) => (answer = resolve)),
     });
     await openMenu("acme-web");
@@ -126,7 +175,8 @@ describe("模型的清單", () => {
     expect(names(menu, "模型")).toEqual(["照 agent 的預設", "GPT-6-Luna", "GPT-6-Sol"]);
     expect(menu.queryByText("讀取中…")).toBeNull();
     await userEvent.keyboard("{Escape}{Escape}");
-    expect(names(await openPicker("Codex", "設定"), "模型")).toHaveLength(3);
+    await openMenu("acme-web");
+    expect(names(await openLine("模型"), "模型")).toHaveLength(3);
     expect(app.calls("list_models")).toHaveLength(1);
   });
 
@@ -226,7 +276,8 @@ describe("開新的 agent", () => {
         }),
       start_agent: () => "t18k",
     });
-    await pick(await openPicker("Claude Code"), "模型", "opus");
+    await openMenu("acme-web");
+    await pick(await openLine("模型"), "模型", "opus");
     await userEvent.keyboard("{Escape}{Escape}");
     const plus = await screen.findByRole<HTMLButtonElement>("button", { name: "在 acme-web 開新的 agent" });
     await userEvent.click(plus);
@@ -292,9 +343,10 @@ describe("存不起來", () => {
 describe("自己填模型名稱", () => {
   const field = () => screen.findByRole<HTMLInputElement>("textbox", { name: "模型名稱" });
 
-  it.each<Place>(["「＋」的選單", "設定"])("從%s填剛推出的模型：之後就用它，思考程度不變", async (place) => {
+  it.each(["「＋」的選單", "設定"])("從%s填剛推出的模型：之後就用它，思考程度不變", async (place) => {
     const app = openApp(state(), remembering(agentList({ claude: { effort: "high" } })));
-    const menu = await openPicker("Claude Code", place);
+    if (place !== "設定") await openMenu("acme-web");
+    const menu = place === "設定" ? await openPicker("Claude Code") : await openLine("模型");
     await userEvent.click(menu.getByRole("menuitem", { name: "自己填…" }));
     const dialog = screen.getByRole("alertdialog", { name: "Claude Code 的模型" });
     await waitFor(async () => expect(document.activeElement).toBe(await field()));
@@ -303,7 +355,7 @@ describe("自己填模型名稱", () => {
     expect(app.calls("set_agent_model")).toEqual([{ agent: "claude", model: "claude-next-preview", effort: "high" }]);
     await waitFor(() => expect(dialog.isConnected).toBe(false));
     // 焦點回到打開它的地方。
-    const opener = place === "設定" ? trigger("Claude Code", place) : screen.findByRole("button", { name: "acme-web 的選單" });
+    const opener = place === "設定" ? trigger("Claude Code") : screen.findByRole("button", { name: "acme-web 的選單" });
     expect(document.activeElement).toBe(await opener);
     expect(checked(await openPicker("Claude Code"), "模型")).toBe("claude-next-preview不在清單裡");
   });
@@ -400,19 +452,15 @@ describe("自己填模型名稱", () => {
 
 describe("哪些有這兩項", () => {
   const reviewer = { id: "custom-1", name: "審查員", command: "claude --model opus" };
-  const pickers = (role: "menuitem" | "button") =>
-    screen.queryAllByRole(role, { name: /的模型與思考程度/ }).map((one) => /^選 (.+) 的模型/.exec(one.getAttribute("aria-label")!)![1]);
 
-  it("自己加的 agent 與一般終端機沒有", async () => {
+  it("設定裡自己加的 agent 沒有", async () => {
     openApp(state(), { list_agents: () => agentList({ pi: { installed: false } }, { custom: [reviewer] }) });
-    const menu = await openMenu("acme-web");
-    expect(menu.getByRole("menuitem", { name: "審查員" })).toBeTruthy();
-    expect(menu.getByRole("menuitem", { name: /^終端機/ })).toBeTruthy();
-    expect(pickers("menuitem")).toEqual(["Claude Code", "Codex", "Antigravity"]);
-    await userEvent.keyboard("{Escape}");
     await openSettings();
     expect(await screen.findByText("claude --model opus")).toBeTruthy();
-    expect(pickers("button")).toEqual(["Claude Code", "Codex", "Antigravity"]);
+    const pickers = screen
+      .queryAllByRole("button", { name: /的模型與思考程度/ })
+      .map((one) => /^選 (.+) 的模型/.exec(one.getAttribute("aria-label")!)![1]);
+    expect(pickers).toEqual(["Claude Code", "Codex", "Antigravity"]);
   });
 });
 
@@ -420,18 +468,18 @@ it("只用鍵盤：方向鍵進到子選單選模型，再回到選單", async (
   const app = openApp(state(), remembering());
   const arrow = within(await screen.findByRole("region", { name: "acme-web" })).getByRole("button", { name: "acme-web 的選單" });
   act(() => arrow.focus());
-  // 打開時停在第一種 agent，下一個是它的模型。
   await userEvent.keyboard("{Enter}");
   expect(document.activeElement!.textContent).toContain("Claude Code");
-  await userEvent.keyboard("{ArrowDown}");
-  expect(document.activeElement).toBe(await trigger("Claude Code", "「＋」的選單"));
+  // 最後三列依序是預設、模型與思考程度。
+  await userEvent.keyboard("{End}{ArrowUp}");
+  expect(document.activeElement).toBe(menuLine("模型"));
   await userEvent.keyboard("{ArrowRight}");
-  const menu = within(await screen.findByRole("menu", { name: /^選 Claude Code/ }));
+  const menu = within(await screen.findByRole("menu", { name: /^模型/ }));
   await waitFor(() => expect(menu.getByRole("menuitemradio", { name: "opus" })).toBeTruthy());
   await userEvent.keyboard("{ArrowDown}{Enter}");
   expect(app.calls("set_agent_model")).toEqual([{ agent: "claude", model: "opus", effort: null }]);
   expect(checked(menu, "模型")).toBe("opus");
   await userEvent.keyboard("{ArrowLeft}");
-  expect(document.activeElement).toBe(await trigger("Claude Code", "「＋」的選單"));
-  expect(document.activeElement!.textContent).toBe("opus");
+  expect(document.activeElement).toBe(menuLine("模型"));
+  expect(document.activeElement!.textContent).toBe("模型 opus");
 });

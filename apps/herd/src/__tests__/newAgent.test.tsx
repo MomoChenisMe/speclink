@@ -4,12 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeTerminals } from "./fakeTerminals";
 import { onMac } from "./onMac";
-import { agentList, group, herdState, openApp, openMenu, project, row, rowsIn } from "./openApp";
+import { agentList, group, herdState, menuLine, openApp, openLine, openMenu, project, row, rowsIn } from "./openApp";
 
 const DISPLAY = { bg: "#ffffff", fg: "#1f2328", cursor: "#1f2328", cell: [1, 1] };
 const two = (rows = [row()]) => herdState({ projects: [project("acme-web", rows), project("acme-api")] });
 const plus = (name: string) => screen.findByRole<HTMLButtonElement>("button", { name: `在 ${name} 開新的 agent` });
-/** 選單每一項的文字，依順序；不含每種 agent 旁邊選模型的子選單（見 models.test.tsx）。 */
+/** 選單每一項的文字，依順序；不含最下面會打開子選單的（`openLine`，模型與思考程度見 models.test.tsx）。 */
 const items = () => [...document.querySelectorAll("[role^=menuitem]:not([aria-haspopup])")].map((item) => item.textContent);
 
 /** 開好 3 秒之後，後端回答每一個有沒有一開就以錯誤結束。 */
@@ -181,19 +181,21 @@ describe("選擇要開哪一種", () => {
     });
     const menu = await openMenu("acme-web");
     expect(items()).toEqual([
-      "Claude Code⌘T",
+      "Claude Code 預設 ⌘T",
       "Codex",
       "審查員",
-      "終端機⌘⇧T",
-      "在 Finder 打開",
-      "專案設定",
-      "移出清單",
-      "Claude Code",
-      "Codex",
-      "審查員",
+      "終端機 ⌘⇧T",
+      "在 Finder 打開 /work/acme-web",
+      "專案設定…",
+      "移出清單 不刪檔案",
     ]);
-    expect(menu.getByRole("group", { name: "按「＋」時開" })).toBeTruthy();
-    expect(menu.getByRole("menuitemradio", { checked: true }).textContent).toBe("Claude Code");
+    expect(menuLine("＋ 預設開")!.textContent).toBe("＋ 預設開 Claude Code");
+    await app.expectAccessible({ menuOpen: true });
+    const usual = await openLine("＋ 預設開");
+    expect(usual.getAllByRole("menuitemradio").map((item) => item.textContent)).toEqual(["Claude Code", "Codex", "審查員"]);
+    expect(usual.getByRole("menuitemradio", { checked: true }).textContent).toBe("Claude Code");
+    // 說明不算在名稱裡，念完名稱才念。
+    expect(menu.getByRole("menuitem", { name: "Claude Code", description: "預設 ⌘T", hidden: true })).toBeTruthy();
     await app.expectAccessible({ menuOpen: true });
   });
 
@@ -209,13 +211,25 @@ describe("選擇要開哪一種", () => {
     expect(app.calls("set_default_agent")).toEqual([]);
   });
 
+  /** 在專案的選單把預設改成 Codex；改完之後選單還開著。 */
+  const useCodex = async () => {
+    await openMenu("acme-web");
+    await userEvent.click((await openLine("＋ 預設開")).getByRole("menuitemradio", { name: "Codex" }));
+  };
+  /** 另一個專案的選單寫的預設。 */
+  const usualIn = async (name: string) => {
+    await userEvent.keyboard("{Escape}{Escape}");
+    await openMenu(name);
+    return menuLine("＋ 預設開")!.textContent;
+  };
+
   it("改預設：保存起來，每個專案的選單都換成新的", async () => {
     const app = openApp(two(), { set_default_agent: () => agentList({}, { default: "codex" }) });
-    await userEvent.click((await openMenu("acme-web")).getByRole("menuitemradio", { name: "Codex" }));
+    await useCodex();
     expect(app.calls("set_default_agent")).toEqual([{ agent: "codex" }]);
     expect(app.calls("start_agent")).toEqual([]);
-    const menu = await openMenu("acme-api");
-    expect(menu.getByRole("menuitemradio", { checked: true }).textContent).toBe("Codex");
+    expect(items().slice(0, 2)).toEqual(["Claude Code", "Codex 預設"]);
+    expect(await usualIn("acme-api")).toBe("＋ 預設開 Codex");
   });
 
   it("後來才裝好的：打開選單時換成後端現在知道的清單，不必重開 app", async () => {
@@ -238,16 +252,16 @@ describe("選擇要開哪一種", () => {
     });
     await group("acme-web");
     slow = true;
-    await userEvent.click((await openMenu("acme-web")).getByRole("menuitemradio", { name: "Codex" }));
+    await useCodex();
     await act(async () => late());
-    expect((await openMenu("acme-api")).getByRole("menuitemradio", { checked: true }).textContent).toBe("Codex");
+    expect(menuLine("＋ 預設開")!.textContent).toBe("＋ 預設開 Codex");
   });
 
   it("設定寫不進去：說明原因，預設不變", async () => {
     openApp(two(), { set_default_agent: () => Promise.reject("error.settingsUnreadable") });
-    await userEvent.click((await openMenu("acme-web")).getByRole("menuitemradio", { name: "Codex" }));
+    await useCodex();
     expect(await screen.findByText("設定檔讀不出來，這次沒有更動它")).toBeTruthy();
-    expect((await openMenu("acme-web")).getByRole("menuitemradio", { checked: true }).textContent).toBe("Claude Code");
+    expect(menuLine("＋ 預設開")!.textContent).toBe("＋ 預設開 Claude Code");
   });
 });
 
@@ -267,20 +281,46 @@ describe("每個專案只有一個選單", () => {
 
     await openMenu("acme-web");
     expect(items()).toEqual([
-      "Claude Code⌘T",
+      "Claude Code 預設 ⌘T",
       "Codex",
       "Pi",
       "Antigravity",
-      "終端機⌘⇧T",
-      "關閉做完的 agent2",
-      "在 Finder 打開",
-      "專案設定",
-      "移出清單",
-      "Claude Code",
-      "Codex",
-      "Pi",
-      "Antigravity",
+      "終端機 ⌘⇧T",
+      "關閉做完的 agent 2 個",
+      "在 Finder 打開 /work/acme-web",
+      "專案設定…",
+      "移出清單 不刪檔案",
     ]);
+  });
+
+  it("最上面寫出在哪個專案開；項目的說明看得到，也念得出來", async () => {
+    onMac();
+    const app = openApp(herdState({ projects: [project("acme-web", [row({ state: "done" })])] }));
+    const menu = await openMenu("acme-web");
+    const title = menu.getByText("在 acme-web 開");
+    expect(title.compareDocumentPosition(menu.getAllByRole("menuitem")[0])).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    for (const [name, description] of [
+      ["Claude Code", "預設 ⌘T"],
+      ["終端機", "⌘⇧T"],
+      ["關閉做完的 agent", "1 個"],
+      ["在 Finder 打開", "/work/acme-web"],
+      ["移出清單", "不刪檔案"],
+    ]) {
+      expect(menu.getByRole("menuitem", { name, description })).toBeTruthy();
+    }
+    const path = menu.getByText("/work/acme-web");
+    expect([path.classList.contains("truncate"), path.title]).toEqual([true, "/work/acme-web"]);
+    // 不刪任何東西，還可以放回來：不用警告的顏色。
+    expect(menu.getByRole("menuitem", { name: "移出清單" }).classList).not.toContain("text-destructive");
+    await app.expectAccessible({ menuOpen: true });
+  });
+
+  it("沒有快捷鍵的平台：不寫按鍵，預設的那一個仍寫著「預設」", async () => {
+    openApp(herdState({ projects: [project("acme-web")] }));
+    const menu = await openMenu("acme-web");
+    expect(items().filter((text) => text!.includes("⌘"))).toEqual([]);
+    expect(menu.getByRole("menuitem", { name: "Claude Code" }).textContent).toBe("Claude Code 預設");
+    expect(menu.getByRole("menuitem", { name: "終端機" }).textContent).toBe("終端機");
   });
 
   it("專案的資料夾不見了：不能開任何東西，仍可以移出", async () => {

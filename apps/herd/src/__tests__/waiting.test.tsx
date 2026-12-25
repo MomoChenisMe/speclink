@@ -41,6 +41,16 @@ describe("⌘J 跳到下一個在等的", () => {
     expect(selected()).toBe("t12");
   });
 
+  it("子終端機排在開它的那個底下時，照左欄由上到下，不是開啟的先後", async () => {
+    const [opener, late, child] = [row({ address: "t1", created: 1 }), waiting("t2"), waiting("t3")];
+    await openWith(two([opener, { ...child, created: 3, depth: 1 }, { ...late, created: 2 }], []));
+    await select("t1");
+    await pressed("j");
+    expect(selected()).toBe("t3");
+    await pressed("j");
+    expect(selected()).toBe("t2");
+  });
+
   it("沒有選取任何一列：從最上面開始", async () => {
     await openWith(two([row({ address: "t20" }), waiting("t11")], [waiting("t13")]));
     await pressed("j");

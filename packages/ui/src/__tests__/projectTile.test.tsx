@@ -1,5 +1,6 @@
 // 專案首字母方塊（restyle-herd-left-column design D4）：取字的算法由 Desktop 圖示列、
 // 系統匣與 Speclink Herd 左欄共用。
+import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
 
@@ -21,12 +22,23 @@ describe("ProjectTile", () => {
     expect(container.textContent).toBe(initial);
   });
 
-  it("20px 灰底灰字；名稱在旁邊，方塊不念出來", () => {
-    const { container } = render(<ProjectTile name="acme-web" />);
-    const tile = container.firstElementChild!;
-    expect(tile.className.split(/\s+/)).toEqual(
-      expect.arrayContaining(["h-5", "w-5", "shrink-0", "bg-muted", "text-muted-foreground"]),
+  const tileOf = (tile: ReactElement) => {
+    const { container } = render(tile);
+    const found = container.firstElementChild!;
+    return { found, classes: found.className.split(/\s+/) };
+  };
+
+  it("22px 白底有框；名稱在旁邊，方塊不念出來", () => {
+    const { found, classes } = tileOf(<ProjectTile name="acme-web" />);
+    expect(classes).toEqual(
+      expect.arrayContaining(["h-[22px]", "w-[22px]", "shrink-0", "border", "border-border", "bg-background", "text-foreground"]),
     );
-    expect(tile.getAttribute("aria-hidden")).toBe("true");
+    expect(found.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("正在看的專案填滿主色", () => {
+    const { classes } = tileOf(<ProjectTile name="acme-web" active />);
+    expect(classes).toEqual(expect.arrayContaining(["border-primary", "bg-primary", "text-primary-foreground"]));
+    for (const idle of ["border-border", "bg-background", "text-foreground"]) expect(classes).not.toContain(idle);
   });
 });

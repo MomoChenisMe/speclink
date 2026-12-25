@@ -1,0 +1,244 @@
+{
+  "version": 2,
+  "change": "restyle-herd-sidebar",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 階層的失敗測試：在 apps/herd/core/src/rows/tests.rs 為需求「列的順序不隨狀態改變」與「子終端機縮排在開它的那個底下」寫測試：四個終端機的例子、開它的結束、`parent` 在別的專案、`parent` 互相指成一圈時一列都不少、狀態改變時順序不變；在 apps/herd/core/src/tests.rs 斷言列的 JSON 有整數的 `depth`、沒有 `parent`，以及移出裡層的專案後併進外層的順序。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "files": [
+        "apps/herd/core/src/rows.rs",
+        "apps/herd/core/src/rows/tests.rs",
+        "apps/herd/core/src/tests.rs"
+      ]
+    },
+    {
+      "task_id": "3",
+      "task_desc": "1.3 看板上的順序：先在 apps/herd/src/__tests__/panelRules.test.ts 斷言同一個變更有兩個 agent、清單順序和開啟先後不同時，`changeAgents` 與 `discussionAgents` 仍依開啟先後，再照設計 D5 改 apps/herd/src/panelRules.ts，並把 `depth` 加進 apps/herd/src/herdState.ts 與 apps/herd/src/__tests__/openApp.tsx 的範例列。驗證：`npm test -w apps/herd` 的 panelRules 與 board 測試通過",
+      "files": [
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/panelRules.test.ts",
+        "apps/herd/src/herdState.ts",
+        "apps/herd/src/panelRules.ts"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "2.1 共用元件的失敗測試：在 packages/ui/src/__tests__/navItem.test.tsx 測設計 D2 的 `variant: \"group\"`（高度、粗體、作用中只換底色）與 `action`（按 `action` 裡的按鈕不觸發這一列、外層才有底色、沒有按鈕包按鈕），在 packages/ui/src/__tests__/projectTile.test.tsx 測白底有框與 `active` 的主色，在 packages/ui/src/__tests__/statusPill.test.tsx 測設計 D4 的 `pulse` 與減少動態效果；各加一條「沒有給新欄位時樣式類別不變」。驗證：`npm test -w packages/ui` 的新測試失敗",
+      "files": [
+        "packages/ui/src/__tests__/navItem.test.tsx",
+        "packages/ui/src/__tests__/projectTile.test.tsx",
+        "packages/ui/src/__tests__/statusPill.test.tsx"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "2.2 共用元件：完成 packages/ui/src/components/NavItem.tsx、packages/ui/src/components/ProjectTile.tsx 與 packages/ui/src/components/ui/status-pill.tsx。驗證：`npm test -w packages/ui`、`npm test -w apps/desktop`、`npm test -w apps/server-web` 通過，後兩者的測試沒有為此修改",
+      "files": [
+        "apps/herd/src/agentIcons.tsx",
+        "packages/ui/src/components/NavItem.tsx",
+        "packages/ui/src/components/ProjectTile.tsx",
+        "packages/ui/src/components/ui/status-pill.tsx",
+        "apps/herd/src/__tests__/agentIcons.test.tsx",
+        "apps/herd/src/icons/antigravity.svg",
+        "apps/herd/src/icons/claude.svg",
+        "apps/herd/src/icons/codex.svg"
+      ]
+    },
+    {
+      "task_id": "7",
+      "task_desc": "3.2 專案列、標題列與底部的失敗測試：在 apps/herd/src/__tests__/projectColumn.test.tsx 為需求「專案整列都可以點」的三個情境、底部兩項的圖示與 ⌘,，在 apps/herd/src/__tests__/searchDialog.test.tsx 為需求「打開搜尋」的情境「用滑鼠打開」寫測試；apps/herd/src/__tests__/dragAndDrop.test.tsx 的左欄寬度改成 268。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "files": [
+        "apps/herd/src/__tests__/dragAndDrop.test.tsx",
+        "apps/herd/src/__tests__/projectColumn.test.tsx",
+        "apps/herd/src/__tests__/searchDialog.test.tsx"
+      ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "3.3 專案列、標題列與底部：照設計 D2 與 D3 改 apps/herd/src/components/ProjectColumn.tsx 與 apps/herd/src/components/NewAgentButton.tsx，並從 packages/ui/src/components/SectionHeader.tsx 與 packages/ui/src/__tests__/emptyState.test.tsx 移除只有左欄用過的 `title`、`onClick`、`active`、`note`。驗證：`npm test -w apps/herd` 與 `npm test -w packages/ui` 通過，搜尋整個 repo 沒有其他地方傳這四個欄位給 `SectionHeader`",
+      "files": [
+        "apps/herd/src-tauri/tauri.conf.json",
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/projectSettings.test.tsx",
+        "apps/herd/src/__tests__/projectView.test.tsx",
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/components/ProjectMenu.tsx",
+        "apps/herd/src/i18n/messages.ts",
+        "packages/ui/src/__tests__/emptyState.test.tsx",
+        "packages/ui/src/components/SectionHeader.tsx"
+      ]
+    },
+    {
+      "task_id": "9",
+      "task_desc": "3.4 一列的失敗測試：在 apps/herd/src/__tests__/projectColumn.test.tsx 把需求「每一列顯示編號、狀態與正在做的事」的狀態表每一列與需求「正在做的事優先取 Speclink 的標籤」的情境改成新的寫法，加上縮排、停在第 4 層與「由 t218 開啟」的無障礙名稱；在 apps/herd/src/__tests__/closeAgent.test.tsx 改需求「關閉 agent 前先確認它不忙」的情境「滑鼠移到一列上」；在 apps/herd/src/__tests__/waiting.test.tsx 斷言 ⌘J 照新的順序。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "files": [
+        "apps/herd/src/__tests__/closeAgent.test.tsx",
+        "apps/herd/src/__tests__/waiting.test.tsx"
+      ]
+    },
+    {
+      "task_id": "10",
+      "task_desc": "3.5 一列：照設計 D4 與 D5 改 apps/herd/src/components/TerminalRow.tsx（含 `RowNumber`）與 apps/herd/src/components/CloseButton.tsx 的位置，並確認需求「終端機卡上方和左欄寫同一個名稱」：終端機卡仍然寫出狀態文字。驗證：`npm test -w apps/herd` 的 projectColumn、closeAgent、waiting、terminalCard 測試通過，jest-axe 沒有錯誤",
+      "files": [
+        "apps/herd/src/components/CloseButton.tsx",
+        "apps/herd/src/components/TerminalRow.tsx"
+      ]
+    },
+    {
+      "task_id": "11",
+      "task_desc": "4.1 選單的失敗測試：在 apps/herd/src/__tests__/newAgent.test.tsx 為需求「選單寫出每一項的快捷鍵與說明」的兩個情境、在 apps/herd/src/__tests__/models.test.tsx 為需求「選模型與思考程度」的四個情境寫測試，並加上預設是使用者自己加的 agent 時沒有「模型」與「思考程度」。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "files": [
+        "apps/herd/src/__tests__/detailPages.test.tsx",
+        "apps/herd/src/__tests__/models.test.tsx",
+        "apps/herd/src/__tests__/newAgent.test.tsx"
+      ]
+    },
+    {
+      "task_id": "12",
+      "task_desc": "4.2 選單：照設計 D6 改 apps/herd/src/components/ProjectMenu.tsx，把 apps/herd/src/components/ModelPicker.tsx 拆成模型與思考程度兩段，文字放進 apps/herd/src/i18n/messages.ts。驗證：`npm test -w apps/herd` 通過，設定頁選模型的既有測試不必修改",
+      "files": [
+        "apps/herd/src/components/ModelPicker.tsx"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAPERSB1XVCDW2WH65HH80FB",
+      "taskDesc": "1.1 階層的失敗測試：在 apps/herd/core/src/rows/tests.rs 為需求「列的順序不隨狀態改變」與「子終端機縮排在開它的那個底下」寫測試：四個終端機的例子、開它的結束、`parent` 在別的專案、`parent` 互相指成一圈時一列都不少、狀態改變時順序不變；在 apps/herd/core/src/tests.rs 斷言列的 JSON 有整數的 `depth`、沒有 `parent`，以及移出裡層的專案後併進外層的順序。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "fbbebd3afe6f9776fdac46ba0773b8d1df7870f9",
+      "touchedFiles": [
+        "apps/herd/core/src/rows.rs",
+        "apps/herd/core/src/rows/tests.rs",
+        "apps/herd/core/src/tests.rs"
+      ],
+      "recordedAt": "2026-12-25T12:01:44Z"
+    },
+    {
+      "taskId": "tsk_01MAPERSB2WB6P4BCNCGE30TRK",
+      "taskDesc": "1.3 看板上的順序：先在 apps/herd/src/__tests__/panelRules.test.ts 斷言同一個變更有兩個 agent、清單順序和開啟先後不同時，`changeAgents` 與 `discussionAgents` 仍依開啟先後，再照設計 D5 改 apps/herd/src/panelRules.ts，並把 `depth` 加進 apps/herd/src/herdState.ts 與 apps/herd/src/__tests__/openApp.tsx 的範例列。驗證：`npm test -w apps/herd` 的 panelRules 與 board 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "fbbebd3afe6f9776fdac46ba0773b8d1df7870f9",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/panelRules.test.ts",
+        "apps/herd/src/herdState.ts",
+        "apps/herd/src/panelRules.ts"
+      ],
+      "recordedAt": "2026-12-25T12:02:21Z"
+    },
+    {
+      "taskId": "tsk_01MAPERSB27R4JRZK0KE4SMSXS",
+      "taskDesc": "2.1 共用元件的失敗測試：在 packages/ui/src/__tests__/navItem.test.tsx 測設計 D2 的 `variant: \"group\"`（高度、粗體、作用中只換底色）與 `action`（按 `action` 裡的按鈕不觸發這一列、外層才有底色、沒有按鈕包按鈕），在 packages/ui/src/__tests__/projectTile.test.tsx 測白底有框與 `active` 的主色，在 packages/ui/src/__tests__/statusPill.test.tsx 測設計 D4 的 `pulse` 與減少動態效果；各加一條「沒有給新欄位時樣式類別不變」。驗證：`npm test -w packages/ui` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "fbbebd3afe6f9776fdac46ba0773b8d1df7870f9",
+      "touchedFiles": [
+        "packages/ui/src/__tests__/navItem.test.tsx",
+        "packages/ui/src/__tests__/projectTile.test.tsx",
+        "packages/ui/src/__tests__/statusPill.test.tsx"
+      ],
+      "recordedAt": "2026-12-25T12:03:48Z"
+    },
+    {
+      "taskId": "tsk_01MAPERSB22QC1FE1953DBPVTK",
+      "taskDesc": "2.2 共用元件：完成 packages/ui/src/components/NavItem.tsx、packages/ui/src/components/ProjectTile.tsx 與 packages/ui/src/components/ui/status-pill.tsx。驗證：`npm test -w packages/ui`、`npm test -w apps/desktop`、`npm test -w apps/server-web` 通過，後兩者的測試沒有為此修改",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "fbbebd3afe6f9776fdac46ba0773b8d1df7870f9",
+      "touchedFiles": [
+        "apps/herd/src/agentIcons.tsx",
+        "packages/ui/src/components/NavItem.tsx",
+        "packages/ui/src/components/ProjectTile.tsx",
+        "packages/ui/src/components/ui/status-pill.tsx",
+        "apps/herd/src/__tests__/agentIcons.test.tsx",
+        "apps/herd/src/icons/antigravity.svg",
+        "apps/herd/src/icons/claude.svg",
+        "apps/herd/src/icons/codex.svg"
+      ],
+      "recordedAt": "2026-12-25T12:15:17Z"
+    },
+    {
+      "taskId": "tsk_01MAPERSB22JEKBB80S52F2G4Y",
+      "taskDesc": "3.2 專案列、標題列與底部的失敗測試：在 apps/herd/src/__tests__/projectColumn.test.tsx 為需求「專案整列都可以點」的三個情境、底部兩項的圖示與 ⌘,，在 apps/herd/src/__tests__/searchDialog.test.tsx 為需求「打開搜尋」的情境「用滑鼠打開」寫測試；apps/herd/src/__tests__/dragAndDrop.test.tsx 的左欄寬度改成 268。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "fbbebd3afe6f9776fdac46ba0773b8d1df7870f9",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/dragAndDrop.test.tsx",
+        "apps/herd/src/__tests__/projectColumn.test.tsx",
+        "apps/herd/src/__tests__/searchDialog.test.tsx"
+      ],
+      "recordedAt": "2026-12-25T12:15:36Z"
+    },
+    {
+      "taskId": "tsk_01MAPERSB2HQ30KN75BPS1950E",
+      "taskDesc": "3.3 專案列、標題列與底部：照設計 D2 與 D3 改 apps/herd/src/components/ProjectColumn.tsx 與 apps/herd/src/components/NewAgentButton.tsx，並從 packages/ui/src/components/SectionHeader.tsx 與 packages/ui/src/__tests__/emptyState.test.tsx 移除只有左欄用過的 `title`、`onClick`、`active`、`note`。驗證：`npm test -w apps/herd` 與 `npm test -w packages/ui` 通過，搜尋整個 repo 沒有其他地方傳這四個欄位給 `SectionHeader`",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "fbbebd3afe6f9776fdac46ba0773b8d1df7870f9",
+      "touchedFiles": [
+        "apps/herd/src-tauri/tauri.conf.json",
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/projectSettings.test.tsx",
+        "apps/herd/src/__tests__/projectView.test.tsx",
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/components/ProjectMenu.tsx",
+        "apps/herd/src/i18n/messages.ts",
+        "packages/ui/src/__tests__/emptyState.test.tsx",
+        "packages/ui/src/components/SectionHeader.tsx"
+      ],
+      "recordedAt": "2026-12-25T12:20:34Z"
+    },
+    {
+      "taskId": "tsk_01MAPERSB26ZMRCXRWB963B5M1",
+      "taskDesc": "3.4 一列的失敗測試：在 apps/herd/src/__tests__/projectColumn.test.tsx 把需求「每一列顯示編號、狀態與正在做的事」的狀態表每一列與需求「正在做的事優先取 Speclink 的標籤」的情境改成新的寫法，加上縮排、停在第 4 層與「由 t218 開啟」的無障礙名稱；在 apps/herd/src/__tests__/closeAgent.test.tsx 改需求「關閉 agent 前先確認它不忙」的情境「滑鼠移到一列上」；在 apps/herd/src/__tests__/waiting.test.tsx 斷言 ⌘J 照新的順序。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "fbbebd3afe6f9776fdac46ba0773b8d1df7870f9",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/closeAgent.test.tsx",
+        "apps/herd/src/__tests__/waiting.test.tsx"
+      ],
+      "recordedAt": "2026-12-25T12:21:02Z"
+    },
+    {
+      "taskId": "tsk_01MAPERSB2YP7T4RH4HA9DQXK8",
+      "taskDesc": "3.5 一列：照設計 D4 與 D5 改 apps/herd/src/components/TerminalRow.tsx（含 `RowNumber`）與 apps/herd/src/components/CloseButton.tsx 的位置，並確認需求「終端機卡上方和左欄寫同一個名稱」：終端機卡仍然寫出狀態文字。驗證：`npm test -w apps/herd` 的 projectColumn、closeAgent、waiting、terminalCard 測試通過，jest-axe 沒有錯誤",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "fbbebd3afe6f9776fdac46ba0773b8d1df7870f9",
+      "touchedFiles": [
+        "apps/herd/src/components/CloseButton.tsx",
+        "apps/herd/src/components/TerminalRow.tsx"
+      ],
+      "recordedAt": "2026-12-25T12:21:51Z"
+    },
+    {
+      "taskId": "tsk_01MAPERSB2RJ78GMBVTM3EHPBP",
+      "taskDesc": "4.1 選單的失敗測試：在 apps/herd/src/__tests__/newAgent.test.tsx 為需求「選單寫出每一項的快捷鍵與說明」的兩個情境、在 apps/herd/src/__tests__/models.test.tsx 為需求「選模型與思考程度」的四個情境寫測試，並加上預設是使用者自己加的 agent 時沒有「模型」與「思考程度」。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "fbbebd3afe6f9776fdac46ba0773b8d1df7870f9",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/detailPages.test.tsx",
+        "apps/herd/src/__tests__/models.test.tsx",
+        "apps/herd/src/__tests__/newAgent.test.tsx"
+      ],
+      "recordedAt": "2026-12-25T12:22:30Z"
+    },
+    {
+      "taskId": "tsk_01MAPERSB2FW1BXDNHWY0X3J7A",
+      "taskDesc": "4.2 選單：照設計 D6 改 apps/herd/src/components/ProjectMenu.tsx，把 apps/herd/src/components/ModelPicker.tsx 拆成模型與思考程度兩段，文字放進 apps/herd/src/i18n/messages.ts。驗證：`npm test -w apps/herd` 通過，設定頁選模型的既有測試不必修改",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "fbbebd3afe6f9776fdac46ba0773b8d1df7870f9",
+      "touchedFiles": [
+        "apps/herd/src/components/ModelPicker.tsx"
+      ],
+      "recordedAt": "2026-12-25T12:32:38Z"
+    }
+  ]
+}
