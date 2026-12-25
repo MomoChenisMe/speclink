@@ -89,7 +89,7 @@ function ChoiceLine({ label, value, className, children }: ChoiceLineProps) {
 export function ProjectMenu({ project, connected, actions, onOpen, onSettings, onRemove }: ProjectMenuProps) {
   const { t } = useI18n();
   const showError = useShowError();
-  const { path, name, missing, reopens, rows } = project;
+  const { path, shortPath, name, missing, reopens, rows } = project;
   const { list, starting } = actions;
   /** 使用者正在確認要不要關閉的，是打開對話框那時的樣子。 */
   const [closing, setClosing] = useState<Row[] | null>(null);
@@ -187,7 +187,7 @@ export function ProjectMenu({ project, connected, actions, onOpen, onSettings, o
             label={openFolderLabel(t)}
             note={
               <span title={path} className="max-w-40 truncate">
-                {path}
+                {shortPath}
               </span>
             }
             disabled={missing}

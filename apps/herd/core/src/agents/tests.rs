@@ -60,8 +60,8 @@ fn installed_agents_come_from_the_path_of_the_login_shell() {
         [
             (AgentKind::Claude, computer.at("home/.claude/CLAUDE.md")),
             (AgentKind::Codex, computer.at("home/.codex/AGENTS.md")),
-            (AgentKind::Pi, computer.at("home/.pi/agent/AGENTS.md")),
             (AgentKind::Antigravity, computer.at("home/.gemini/config/AGENTS.md")),
+            (AgentKind::Pi, computer.at("home/.pi/agent/AGENTS.md")),
         ]
     );
 }

@@ -149,6 +149,21 @@ fn projects_with_the_same_name_also_show_the_folder_above() {
     assert_eq!(names, ["web（globex）", "web（acme）", "api"]);
 }
 
+#[cfg(not(windows))]
+#[test]
+fn only_a_folder_inside_the_home_folder_starts_with_the_tilde() {
+    for (path, home, expected) in [
+        ("/Users/me/work/acme-web", Some("/Users/me"), "~/work/acme-web"),
+        ("/Users/me", Some("/Users/me"), "~"),
+        // 別人的家目錄，名稱只是開頭相同。
+        ("/Users/meg/acme-web", Some("/Users/me"), "/Users/meg/acme-web"),
+        ("/work/acme-web", Some("/Users/me"), "/work/acme-web"),
+        ("/Users/me/work/acme-web", None, "/Users/me/work/acme-web"),
+    ] {
+        assert_eq!(short_path(Path::new(path), home.map(Path::new)), expected, "{path} {home:?}");
+    }
+}
+
 #[test]
 fn found_projects_count_terminals_and_skip_listed_ones_and_the_home_folder() {
     let work = Work::new();

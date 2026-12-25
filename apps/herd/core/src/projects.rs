@@ -17,6 +17,9 @@ use crate::saved::Saved;
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Project {
     pub path: PathBuf,
+    /// 給人看的路徑，寫法見 `short_path`。要知道家目錄，這個檔案裡一律先空著。
+    #[serde(rename = "shortPath")]
+    pub short_path: String,
     /// 資料夾名稱；和別的專案同名時，後面加上層資料夾的名稱。
     pub name: String,
     /// 資料夾不見了。
@@ -165,10 +168,21 @@ impl ProjectList {
     }
 }
 
+/// 給人看的路徑：家目錄寫成 `~`。Windows 沒有這個寫法，照原樣。
+pub(crate) fn short_path(path: &Path, home: Option<&Path>) -> String {
+    let inside = home.filter(|_| !cfg!(windows)).and_then(|home| path.strip_prefix(home).ok());
+    let short: PathBuf = match inside {
+        Some(rest) => Path::new("~").iter().chain(rest).collect(),
+        None => path.to_path_buf(),
+    };
+    short.display().to_string()
+}
+
 /// 還沒讀任何檔案時的各個專案：只有路徑與名稱。
 pub fn unread(listed: &[PathBuf]) -> Vec<Project> {
     let project = |path: &PathBuf| Project {
         path: path.clone(),
+        short_path: String::new(),
         name: name_among(listed, path),
         missing: false,
         branch: None,

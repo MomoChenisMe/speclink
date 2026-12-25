@@ -118,7 +118,7 @@ impl Guide {
         }
         let agents = self.0.agents.find(false);
         let mut written = Vec::new();
-        for agent in &agents.installed {
+        for agent in in_order(&agents) {
             let done = self.check(&agents, agent);
             written.extend(self.note(&mut work, agent.kind, done).ok().flatten());
         }
@@ -170,7 +170,7 @@ impl Guide {
         let agents = self.0.agents.find(recheck);
         let Edition { version, text } = self.0.edition;
         let describe = |agent| self.describe(&agents, agent, work.failures.get(&agent.kind));
-        let described = agents.installed.iter().map(describe).collect();
+        let described = in_order(&agents).into_iter().map(describe).collect();
         Status { version, content: text, certain: agents.certain, agents: described }
     }
 
@@ -436,6 +436,13 @@ impl Guide {
         let skip = |file: &mut RulesFile| (file.seen, file.skip_version) = (true, version);
         self.0.settings.change(|settings| settings.agree(agent.kind.id(), &agent.rules, skip))
     }
+}
+
+/// 裝了的 agent，照這一頁的順序（`AgentKind` 的先後）。
+fn in_order(agents: &Agents) -> Vec<&Installed> {
+    let mut installed: Vec<&Installed> = agents.installed.iter().collect();
+    installed.sort_by_key(|agent| agent.kind);
+    installed
 }
 
 /// 規則檔現在的內容；檔案不存在時是 `None`。

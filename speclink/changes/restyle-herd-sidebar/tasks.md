@@ -21,6 +21,7 @@
 
 - [x] 4.1 選單的失敗測試：在 apps/herd/src/__tests__/newAgent.test.tsx 為需求「選單寫出每一項的快捷鍵與說明」的兩個情境、在 apps/herd/src/__tests__/models.test.tsx 為需求「選模型與思考程度」的四個情境寫測試，並加上預設是使用者自己加的 agent 時沒有「模型」與「思考程度」。驗證：`npm test -w apps/herd` 的新測試失敗 <!-- speclink-task:tsk_01MAPERSB2RJ78GMBVTM3EHPBP -->
 - [x] 4.2 選單：照設計 D6 改 apps/herd/src/components/ProjectMenu.tsx，把 apps/herd/src/components/ModelPicker.tsx 拆成模型與思考程度兩段，文字放進 apps/herd/src/i18n/messages.ts。驗證：`npm test -w apps/herd` 通過，設定頁選模型的既有測試不必修改 <!-- speclink-task:tsk_01MAPERSB2FW1BXDNHWY0X3J7A -->
+- [x] 4.3 選單的順序與路徑：先為需求「選單寫出每一項的快捷鍵與說明」的 agent 順序與情境「專案在家目錄裡」寫失敗的測試（apps/herd/core/src/projects/tests.rs、apps/herd/core/src/agents/tests.rs、apps/herd/src/__tests__/newAgent.test.tsx），再照設計 D6 改 `AgentKind::ALL` 的順序、讓「Herdr 用法」的清單維持原本的順序、加上 `Project` 的 `shortPath`，選單改寫它。驗證：`cargo test -p speclink-herd-core` 與 `npm test -w apps/herd` 通過，設定「Herdr 用法」的既有測試不必修改 <!-- speclink-task:tsk_01MAPM2F5M7TN279T9SPQ09ZJK -->
 
 ## 5. 收尾
 

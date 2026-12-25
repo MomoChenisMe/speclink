@@ -54,7 +54,7 @@ export function work(extra: Partial<Row["work"]> = {}): Row["work"] {
 }
 
 export function project(name: string, rows: Row[] = [], extra: Partial<Project> = {}): Project {
-  return { path: `/work/${name}`, name, missing: false, branch: null, reopens: false, rows, ...extra };
+  return { path: `/work/${name}`, shortPath: `/work/${name}`, name, missing: false, branch: null, reopens: false, rows, ...extra };
 }
 
 export function herdState(extra: Partial<HerdState> = {}): HerdState {
@@ -93,8 +93,8 @@ export function guideStatus(agents: AgentStatus[] = [], extra: Partial<GuideStat
 const KNOWN: KnownAgent[] = [
   { id: "claude", install: "https://code.claude.com/docs/en/setup", skills: "/speclink-", efforts: ["low", "medium", "high", "xhigh", "max"] },
   { id: "codex", install: "https://developers.openai.com/codex/cli", skills: "$speclink-", efforts: ["low", "high", "max", "ultra"] },
-  { id: "pi", install: "https://pi.dev/docs/latest/quickstart", skills: "/skill:speclink-", efforts: ["off", "minimal", "high"] },
   { id: "antigravity", install: "https://antigravity.google/docs/cli", skills: null, efforts: ["none", "high"] },
+  { id: "pi", install: "https://pi.dev/docs/latest/quickstart", skills: "/skill:speclink-", efforts: ["off", "minimal", "high"] },
 ].map((agent) => ({ ...agent, installed: true, hidden: false, model: null, effort: null }) as KnownAgent);
 
 /** 四種 agent 都裝了，預設是 Claude Code；`changes` 改其中幾種。 */

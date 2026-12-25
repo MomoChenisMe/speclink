@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::programs::{find_program, search_dirs};
 
+/// 這裡的先後是「Herdr 用法」列出規則檔的順序；其他清單的順序是 `ALL`。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AgentKind {
@@ -22,7 +23,8 @@ pub enum AgentKind {
 }
 
 impl AgentKind {
-    pub const ALL: [AgentKind; 4] = [AgentKind::Claude, AgentKind::Codex, AgentKind::Pi, AgentKind::Antigravity];
+    /// 「＋」的選單與設定的「Agent」列出的順序；預設的沒有安裝時，也依這個順序找。
+    pub const ALL: [AgentKind; 4] = [AgentKind::Claude, AgentKind::Codex, AgentKind::Antigravity, AgentKind::Pi];
 
     /// 設定檔與備份檔名用的代號，和傳給前端的相同。
     pub fn id(self) -> &'static str {

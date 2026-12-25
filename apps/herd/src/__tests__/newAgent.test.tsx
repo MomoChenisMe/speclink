@@ -283,8 +283,8 @@ describe("每個專案只有一個選單", () => {
     expect(items()).toEqual([
       "Claude Code 預設 ⌘T",
       "Codex",
-      "Pi",
       "Antigravity",
+      "Pi",
       "終端機 ⌘⇧T",
       "關閉做完的 agent 2 個",
       "在 Finder 打開 /work/acme-web",
@@ -308,11 +308,19 @@ describe("每個專案只有一個選單", () => {
     ]) {
       expect(menu.getByRole("menuitem", { name, description })).toBeTruthy();
     }
-    const path = menu.getByText("/work/acme-web");
-    expect([path.classList.contains("truncate"), path.title]).toEqual([true, "/work/acme-web"]);
     // 不刪任何東西，還可以放回來：不用警告的顏色。
     expect(menu.getByRole("menuitem", { name: "移出清單" }).classList).not.toContain("text-destructive");
     await app.expectAccessible({ menuOpen: true });
+  });
+
+  it("專案在家目錄裡：打開資料夾的那一項寫短的路徑，停住滑鼠才寫完整的", async () => {
+    const path = "/Users/me/work/acme-web";
+    const app = openApp(herdState({ projects: [project("acme-web", [], { path, shortPath: "~/work/acme-web" })] }));
+    const item = (await openMenu("acme-web")).getByRole("menuitem", { description: "~/work/acme-web" });
+    const shown = within(item).getByText("~/work/acme-web");
+    expect([shown.classList.contains("truncate"), shown.title]).toEqual([true, path]);
+    await userEvent.click(item);
+    expect(app.calls("open_folder")).toEqual([{ path }]);
   });
 
   it("沒有快捷鍵的平台：不寫按鍵，預設的那一個仍寫著「預設」", async () => {
@@ -345,8 +353,8 @@ describe("設定的「Agent」", () => {
     expect(app.calls("list_agents").pop()).toEqual({ recheck: true });
     expect(screen.getAllByRole("switch").map((one) => one.getAttribute("aria-label"))).toEqual([
       "Claude Code",
-      "Pi",
       "Antigravity",
+      "Pi",
     ]);
     expect(screen.getByRole("combobox", { name: "按「＋」時開" }).textContent).toBe("Claude Code");
     await app.expectAccessible();

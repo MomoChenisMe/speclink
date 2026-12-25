@@ -486,9 +486,10 @@ impl Herd {
         }
     }
 
-    /// 填上各專案的分支與有沒有剛關掉的，和上次不同才送出。鎖著送，前端收到的順序才和變化的順序相同。
+    /// 填上各專案給人看的路徑、分支與有沒有剛關掉的，和上次不同才送出。鎖著送，前端收到的順序才和變化的順序相同。
     fn show(&self, data: &mut Data, mut state: State) {
         for project in &mut state.projects {
+            project.short_path = projects::short_path(&project.path, self.0.home.as_deref());
             project.branch = data.branches.get(&project.path).cloned().flatten();
             project.reopens = data.last.contains_key(&project.path);
         }

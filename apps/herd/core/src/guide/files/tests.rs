@@ -10,7 +10,7 @@ use crate::agents::{Environment, Search};
 use crate::guide::tests::{with_own_line, V1, V2, V3};
 use crate::guide::LineKind;
 use crate::settings::Settings;
-use AgentKind::{Claude, Codex, Pi};
+use AgentKind::{Antigravity, Claude, Codex, Pi};
 
 /// 使用者自己的規則。
 const OWN: &str = "# 我的規則\n- 用繁體中文\n";
@@ -210,6 +210,14 @@ fn not_now_is_remembered_and_leaves_no_trace() {
     assert!(!computer.at("home").exists());
     // 之後仍可以從設定頁打開。
     assert_eq!(computer.open(V2).apply(&[Claude], false).written.len(), 1);
+}
+
+/// 和「＋」的選單不同，這裡 Pi 在 Antigravity 前面。
+#[test]
+fn the_rules_files_keep_their_own_order() {
+    let guide = Computer::with(&AgentKind::ALL).open(V1);
+    let order: Vec<AgentKind> = guide.status(false).agents.into_iter().map(|agent| agent.id).collect();
+    assert_eq!(order, [Claude, Codex, Pi, Antigravity]);
 }
 
 #[test]

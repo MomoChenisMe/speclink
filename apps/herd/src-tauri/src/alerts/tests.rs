@@ -31,6 +31,7 @@ fn row(address: &str, state: RowState, waiting: Option<Waiting>) -> Row {
 fn state(rows: &[Row]) -> State {
     let project = Project {
         path: PathBuf::from("/work/acme-web"),
+        short_path: "/work/acme-web".to_string(),
         name: "acme-web".to_string(),
         missing: false,
         branch: None,

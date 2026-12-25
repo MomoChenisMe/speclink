@@ -241,7 +241,7 @@ fn skills_are_called_the_way_the_engine_writes_them() {
     let called = AgentKind::ALL.map(|kind| (kind.id(), differences(kind).skills));
     assert_eq!(
         called,
-        [("claude", Some("/speclink-")), ("codex", Some("$speclink-")), ("pi", Some("/skill:speclink-")), ("antigravity", None)]
+        [("claude", Some("/speclink-")), ("codex", Some("$speclink-")), ("antigravity", None), ("pi", Some("/skill:speclink-"))]
     );
     for (id, skills) in called {
         assert_eq!(speclink_core::init::parse_tool_names(&[id]).is_ok(), skills.is_some(), "{id}");
@@ -531,14 +531,14 @@ pub(crate) mod with_a_core {
                       "install": "https://developers.openai.com/codex/cli",
                       "model": null, "effort": null,
                       "efforts": ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"] },
-                    { "id": "pi", "installed": true, "skills": "/skill:speclink-", "hidden": true,
-                      "install": "https://pi.dev/docs/latest/quickstart",
-                      "model": null, "effort": null,
-                      "efforts": ["off", "minimal", "low", "medium", "high", "xhigh", "max"] },
                     { "id": "antigravity", "installed": true, "skills": null, "hidden": false,
                       "install": "https://antigravity.google/docs/cli",
                       "model": null, "effort": null,
                       "efforts": ["none", "low", "medium", "high", "xhigh", "max"] },
+                    { "id": "pi", "installed": true, "skills": "/skill:speclink-", "hidden": true,
+                      "install": "https://pi.dev/docs/latest/quickstart",
+                      "model": null, "effort": null,
+                      "efforts": ["off", "minimal", "low", "medium", "high", "xhigh", "max"] },
                 ],
                 "custom": [],
                 "default": "claude",

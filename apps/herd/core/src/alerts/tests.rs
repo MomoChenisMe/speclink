@@ -16,6 +16,7 @@ fn row(address: &str, state: Option<RowState>) -> Row {
 fn project(name: &str, rows: &[Row]) -> Project {
     Project {
         path: PathBuf::from("/work").join(name),
+        short_path: format!("/work/{name}"),
         name: name.to_string(),
         missing: false,
         branch: None,

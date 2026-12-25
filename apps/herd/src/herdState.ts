@@ -57,6 +57,8 @@ export interface Row {
 
 export interface Project {
   path: string;
+  /** 給人看的路徑：家目錄寫成 `~`。 */
+  shortPath: string;
   name: string;
   missing: boolean;
   branch: Branch | null;

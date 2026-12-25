@@ -104,6 +104,17 @@ fn terminal(address: &str, folder: &Path) -> serde_json::Value {
 }
 
 #[test]
+fn a_project_in_the_home_folder_is_written_from_the_tilde() {
+    let setup = open(FakeCore::start(), |_, root| {
+        listed(root, &[&repo(root, "home/work/acme-web"), &repo(root, "acme-api")]);
+    });
+    let shown: Vec<_> = setup.state().projects.into_iter().map(|project| project.short_path).collect();
+    let full = |folder: &str| setup.root.join(folder).display().to_string();
+    let inside = if cfg!(windows) { full("home/work/acme-web") } else { "~/work/acme-web".to_string() };
+    assert_eq!(shown, [inside, full("acme-api")]);
+}
+
+#[test]
 fn the_state_has_the_shape_the_window_expects() {
     let setup = open(FakeCore::start(), |core, root| {
         let (web, api) = (repo(root, "acme-web"), repo(root, "acme-api"));
@@ -117,6 +128,7 @@ fn the_state_has_the_shape_the_window_expects() {
             "connection": { "state": "connected", "version": "0.1.23" },
             "projects": [{
                 "path": setup.root.join("acme-web"),
+                "shortPath": setup.root.join("acme-web"),
                 "name": "acme-web",
                 "missing": false,
                 "branch": null,
