@@ -2,10 +2,11 @@
 import { Bot, SquareTerminal } from "lucide-react";
 import { useI18n } from "@speclink/ui";
 
-import type { Agent } from "./herdState";
+import type { Agent, Tool } from "./herdState";
 import antigravity from "./icons/antigravity.svg";
 import claude from "./icons/claude.svg";
 import codex from "./icons/codex.svg";
+import { ToolIcon } from "./toolIcons";
 
 /** 彩色的標誌以圖檔顯示：漸層與遮罩靠檔案裡的 `id` 互相參照，寫進頁面的話，同一種 agent 有好幾個時會互相影響。 */
 const LOGOS: Partial<Record<Agent, string>> = { claude, codex, antigravity };
@@ -14,10 +15,12 @@ interface AgentIconProps {
   agent: Agent;
   /** 放在選單裡：終端機與認不得的 agent 沒有自己的標誌，和其他項目的線條圖示同色。 */
   inherit?: boolean;
+  /** 一般終端機在執行的程式；沒有時是終端機的圖示。 */
+  tool?: Tool;
 }
 
 /** agent 的圖示，無障礙名稱是它的產品名。標誌的顏色固定，不跟著所在的按鈕或選取的列改變。 */
-export function AgentIcon({ agent, inherit }: AgentIconProps) {
+export function AgentIcon({ agent, inherit, tool }: AgentIconProps) {
   const { t } = useI18n();
   const name = t(`agent.${agent}`);
   const size = "h-4 w-4 shrink-0";
@@ -33,6 +36,7 @@ export function AgentIcon({ agent, inherit }: AgentIconProps) {
       </svg>
     );
   }
+  if (tool) return <ToolIcon tool={tool} />;
   const Icon = agent === "terminal" ? SquareTerminal : Bot;
   return <Icon role="img" aria-label={name} className={inherit ? size : `${size} text-muted-foreground`} />;
 }

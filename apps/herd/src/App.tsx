@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CircleCheck, FolderPlus, MousePointerClick } from "lucide-react";
 import {
   Button,
@@ -15,7 +15,7 @@ import { toast } from "sonner";
 
 import { TERMINAL, useAgents, type AgentActions } from "./agents";
 import { useStartIn, type AppSettings } from "./appSettings";
-import type { ViewMode } from "./board";
+import type { Board, ViewMode } from "./board";
 import { AddProjectDialog } from "./components/AddProjectDialog";
 import { BackButton } from "./components/BackButton";
 import { ConnectionNotice } from "./components/ConnectionNotice";
@@ -55,7 +55,7 @@ import { openersOf } from "./terminalTree";
 import { ProjectSettingsPage } from "./views/ProjectSettingsPage";
 import { ProjectView } from "./views/ProjectView";
 import { SettingsView } from "./views/SettingsView";
-import { isMarked, useWork } from "./work";
+import { isFollowed, useWork } from "./work";
 
 /** 保持連線的終端機數量。 */
 const KEEP = 8;
@@ -133,6 +133,9 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const expand = (addresses: string[]) => setCollapsed((now) => new Set([...now].filter((one) => !addresses.includes(one))));
   const toggleCollapsed = (address: string) =>
     collapsed.has(address) ? expand([address]) : setCollapsed((now) => new Set([...now, address]));
+  /** 每個專案最近讀到的看板。讀不到時留著上一份。 */
+  const [boards, setBoards] = useState<Record<string, Board | undefined>>({});
+  const keepBoard = useCallback((path: string, board: Board) => setBoards((all) => ({ ...all, [path]: board })), []);
   const [adding, setAdding] = useState(false);
   const focused = useWindowFocused();
   const [layer, setLayer] = useState<Layer | null>(null);
@@ -502,6 +505,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     <div className="flex h-screen bg-background text-[13px] text-foreground">
       <ProjectColumn
         projects={projects}
+        boards={boards}
         connected={connected}
         reading={reading}
         selected={current}
@@ -616,9 +620,9 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         )}
       </main>
       {projects
-        .filter(({ path, rows }) => rows.some(isMarked) || work.batch(path))
+        .filter(({ path, rows }) => rows.some(isFollowed) || work.batch(path))
         .map((project) => (
-          <FollowWork key={project.path} project={project} list={agentList.list} work={work} />
+          <FollowWork key={project.path} project={project} list={agentList.list} work={work} onRead={keepBoard} />
         ))}
       {picking && pickingIn && (
         <SkillPicker

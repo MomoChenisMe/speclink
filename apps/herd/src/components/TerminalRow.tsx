@@ -1,12 +1,15 @@
-import { useCallback, useRef, type MouseEvent } from "react";
+import { useCallback, useRef, type MouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Badge, Button, cn, NavItem, StatusDot, StatusText, useI18n, type StatusPillLabel } from "@speclink/ui";
 
 import { AgentIcon } from "../agentIcons";
+import type { Board } from "../board";
 import { needsUser, type Row } from "../herdState";
+import { rowProgress } from "../rowProgress";
 import type { CollapsedItem, RowItem } from "../terminalTree";
 import { CloseButton } from "./CloseButton";
+import { RowProgress } from "./RowProgress";
 import { TreeLines } from "./TreeLines";
 
 // 名稱、步驟與狀態怎麼寫，左欄、專案頁和終端機卡用同一份。
@@ -17,7 +20,7 @@ export function stateLabel({ state, waiting, seen }: Row): StatusPillLabel | nul
     case "blocked":
       return { key: waiting ? `state.waiting.${waiting}` : "state.waiting", tone: "warning" };
     case "working":
-      return { key: "state.working", tone: "progress" };
+      return { key: "state.working", tone: "progress", busy: true };
     case "done":
       return { key: "state.done", tone: seen ? "neutral" : "success" };
     case "error":
@@ -65,7 +68,7 @@ export function RowTitle({ row }: { row: Row }) {
   const { t } = useI18n();
   return (
     <>
-      <AgentIcon agent={row.agent} />
+      <AgentIcon agent={row.agent} tool={row.tool} />
       <span title={nameText(row, t)} className="truncate font-semibold">
         <RowName row={row} />
       </span>{" "}
@@ -81,10 +84,50 @@ export function RowState({ row }: { row: Row }) {
   return (
     state && (
       <span className="flex shrink-0 items-center gap-1.5 text-xs">
-        <StatusDot tone={state.tone} />
+        <StatusDot tone={state.tone} busy={state.busy} />
         <StatusText tone={state.tone}>{t(state.key)}</StatusText>
       </span>
     )
+  );
+}
+
+export interface DoingLineProps {
+  row: Row;
+  /** 代替「正在做的事」畫出來的；文字仍寫在提示與螢幕閱讀器裡。 */
+  shown?: ReactNode;
+  /** 只放版面。 */
+  className?: string;
+  children?: ReactNode;
+}
+
+/**
+ * agent 第二行的正在做的事。要使用者處理的，後面寫出狀態，整行和圓點同色，太窄時截短的是前面那一段；
+ * 其他的狀態只寫在提示與螢幕閱讀器裡。左欄與看板的卡片用同一份。
+ */
+export function DoingLine({ row, shown, className, children }: DoingLineProps) {
+  const { t } = useI18n();
+  const state = stateLabel(row);
+  const status = state && t(state.key);
+  const text = (
+    <>
+      {shown} <span className={shown ? "sr-only" : "truncate"}>{stepText(row, t)}</span>
+    </>
+  );
+  const line = { title: doingText(row, t), className: cn("flex min-w-0 gap-1", className) };
+  if (!state || !needsUser(row)) {
+    return (
+      <span {...line}>
+        {text}
+        {status && <span className="sr-only"> {status}</span>}
+        {children}
+      </span>
+    );
+  }
+  return (
+    <StatusText tone={state.tone} {...line}>
+      {text} <span aria-hidden="true">·</span> <span className="shrink-0">{status}</span>
+      {children}
+    </StatusText>
   );
 }
 
@@ -113,6 +156,8 @@ function OpenedBy({ address }: { address: string }) {
 
 export interface TerminalRowProps {
   item: RowItem;
+  /** 這個專案最近讀到的看板；還沒有時第二行寫文字。 */
+  board: Board | undefined;
   /** 主區正在看的終端機編號；換成別的時，還在等的「關閉？」就取消。 */
   selected: string | null;
   onSelect: () => void;
@@ -125,10 +170,10 @@ export interface TerminalRowProps {
 const isOneLine = ({ agent }: Row) => agent === "terminal";
 
 /**
- * 左欄的一列。第一行是圖示、名稱、編號與狀態圓點，第二行是正在做的事；一般終端機只有第一行，
- * 正在做的事寫在名稱的提示裡。開了其他終端機的，圓點前面有小箭頭。滑鼠移到列上時，圓點換成關閉按鈕。
+ * 左欄的一列。第一行是圖示、名稱、編號與狀態圓點，第二行是做到哪裡，沒有進度可寫時是正在做的事；
+ * 一般終端機只有第一行，正在做的事寫在名稱的提示裡。開了其他終端機的，圓點前面有小箭頭。滑鼠移到列上時，圓點換成關閉按鈕。
  */
-export function TerminalRow({ item, selected, onSelect, onToggle, onClosed }: TerminalRowProps) {
+export function TerminalRow({ item, board, selected, onSelect, onToggle, onClosed }: TerminalRowProps) {
   const { t } = useI18n();
   const { row, lines, expandable, collapsed } = item;
   const handBack = useHandBackFocus(row.address);
@@ -137,9 +182,7 @@ export function TerminalRow({ item, selected, onSelect, onToggle, onClosed }: Te
   const name = nameText(row, t);
   const state = stateLabel(row);
   const step = stepText(row, t);
-  const status = state && t(state.key);
-  /** 要使用者處理的，除了圓點還要寫出文字，整行和圓點同色。 */
-  const urgent = needsUser(row);
+  const progress = rowProgress(row, board);
   const openedBy = row.depth > 0 && <OpenedBy address={row.parent ?? ""} />;
   const marks = (
     <>
@@ -150,7 +193,7 @@ export function TerminalRow({ item, selected, onSelect, onToggle, onClosed }: Te
       {expandable && <span className="w-[18px]" />}
       {/* 沒有圓點也留位置，關閉按鈕才不會蓋住編號。 */}
       <span className="ml-0.5 flex w-2 group-hover:invisible group-has-data-[close=asking]:invisible group-has-[[data-close]:focus-visible]:invisible">
-        {state && <StatusDot tone={state.tone} pulse={row.state === "working"} />}
+        {state && <StatusDot tone={state.tone} busy={state.busy} />}
       </span>
     </>
   );
@@ -181,7 +224,7 @@ export function TerminalRow({ item, selected, onSelect, onToggle, onClosed }: Te
     >
       <NavItem
         variant="entry"
-        icon={<AgentIcon agent={row.agent} />}
+        icon={<AgentIcon agent={row.agent} tool={row.tool} />}
         label={
           oneLine ? (
             <span className="font-normal">
@@ -207,23 +250,9 @@ export function TerminalRow({ item, selected, onSelect, onToggle, onClosed }: Te
         }
         detail={
           oneLine ? undefined : (
-            <StatusText
-              tone={urgent && state ? state.tone : "neutral"}
-              title={doingText(row, t)}
-              className="flex min-w-0 flex-1"
-            >
-              <span className="truncate">{step}</span>
-              {status &&
-                (urgent ? (
-                  <>
-                    {" "}
-                    <span aria-hidden="true">·</span> <span className="shrink-0">{status}</span>
-                  </>
-                ) : (
-                  <span className="sr-only"> {status}</span>
-                ))}
+            <DoingLine row={row} shown={progress && <RowProgress progress={progress} inherit={needsUser(row)} />} className="flex-1">
               {openedBy}
-            </StatusText>
+            </DoingLine>
           )
         }
         active={row.address === selected}

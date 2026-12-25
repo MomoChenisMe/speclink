@@ -2,10 +2,12 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Row } from "../herdState";
+import type { Board } from "../board";
+import type { Row, Work } from "../herdState";
 import { fakeTerminals, listed, main, openCard } from "./fakeTerminals";
 import { onMac } from "./onMac";
-import { answering, group, herdState, NEEDS_CONFIRM, openApp, openMenu, project, row, rowsIn, select } from "./openApp";
+import { change, COPY, openProject, ready, stamped, started, talk } from "./openBoard";
+import { answering, board, group, herdState, NEEDS_CONFIRM, openApp, openMenu, project, row, rowsIn, select, work } from "./openApp";
 
 /** `parent` 開的，縮了 `depth` 層。 */
 const child = (address: string, parent: string, depth: number, extra: Partial<Row> = {}) => row({ address, parent, depth, ...extra });
@@ -88,23 +90,26 @@ describe("每一列顯示編號、狀態與正在做的事", () => {
   ];
   it.each(cases)("%j 是「%s」：圓點是 %s，第二行寫出文字：%s", async (extra, text, color, written) => {
     const { item, dot } = await only(extra);
-    expect(dot!.classList).toContain(`bg-${color}`);
+    // 工作中的是轉圈圈，顏色在圓環上。
+    expect(dot!.classList).toContain(`${extra.state === "working" ? "text" : "bg"}-${color}`);
     // 圓點在第一行，接在編號後面。
     expect(dot!.parentElement!.previousElementSibling!.textContent).toBe("t17p");
     const { line, text: seen } = second(item);
     expect(seen).toBe(written ? `測試都通過了 · ${text}` : "測試都通過了");
     // 要使用者處理的整行同色，其他的照一般的灰字；沒有寫出來的，提示與螢幕閱讀器都有。
-    expect(line.classList).toContain(`text-${written ? color : "muted-foreground"}`);
+    expect(line.closest("[class*='text-muted-foreground'], [class*='text-status-'], .text-destructive")!.classList).toContain(`text-${written ? color : "muted-foreground"}`);
     // 停在這一行的任何地方都有提示，不只是有字的地方。
     expect([line.title, line.classList.contains("flex-1")]).toEqual([`測試都通過了 · ${text}`, true]);
     expect(item.textContent).toContain(text);
   });
 
-  it("只有工作中的圓點緩慢明暗變化", async () => {
-    const moving = (dot: Element | null) => /(^| )animate-/.test(dot!.className);
-    expect(moving((await only({ state: "working" })).dot)).toBe(true);
-    cleanup();
-    expect(moving((await only({ state: "blocked" })).dot)).toBe(false);
+  it("只有工作中的圓點轉圈", async () => {
+    const turning = (dot: Element | null) => /(^| )animate-spin( |$)/.test(dot!.className);
+    expect(turning((await only({ state: "working" })).dot)).toBe(true);
+    for (const state of ["blocked", "done", "error", "idle"] as const) {
+      cleanup();
+      expect(turning((await only({ state })).dot)).toBe(false);
+    }
   });
 
   it("沒有回報狀態：沒有狀態文字與圓點", async () => {
@@ -208,6 +213,213 @@ describe("每一列顯示編號、狀態與正在做的事", () => {
     const { item } = await only({ agent, step: null, state: "idle" });
     expect(within(item).getByRole("img", { name })).toBeTruthy();
     expect(within(item).getByText(name).parentElement!.title).toBe(`${name} · 閒著`);
+  });
+});
+
+/** 專案資料夾的看板；測試可以中途改，像 agent 改了檔案。`Error` 是讀不到。 */
+type Boards = Record<string, Board | Error>;
+const reading = (boards: Boards) => ({
+  ...fakeTerminals().commands,
+  read_board: ({ project }: Record<string, unknown>) => {
+    const read = boards[String(project).replace("/work/", "")] ?? board();
+    return read instanceof Error ? Promise.reject(read.message) : read;
+  },
+});
+const skill = (name: string): Partial<Row> => ({ step: { kind: "skill", skill: name } });
+const marked = (labels: Partial<Work>, extra: Partial<Row> = {}): Row =>
+  row({ name: { kind: "speclink", text: labels.change ?? labels.discussion ?? "" }, ...skill(labels.skill!), work: work(labels), ...extra });
+const applying = (name: string, extra: Partial<Row> = {}) => marked({ change: name, skill: "speclink-apply" }, extra);
+const exporting = (done: number, extra = {}) => started("bulk-export", done, { totalTasks: 15, ...extra });
+
+/** 左欄 `address` 那一列的第二行：由左到右的圖示與看得到的字，圖示寫成「名稱(顏色)」，字後面是它自己的顏色。 */
+const secondLine = async (address: string, name = "acme-web") => {
+  const item = rowsIn(await group(name)).find((one) => within(one).queryByText(address))!;
+  const line = item.querySelector<HTMLElement>("[title*=' · ']")!;
+  const colorOf = (one: Element) => /(?<![\w-])text-((?:stage|status)-[\w-]+|stamp)/.exec(one.className)?.[1];
+  const parts = [...line.querySelectorAll<HTMLElement>("span")]
+    .filter((one) => (one.getAttribute("role") === "img" || one.children.length === 0) && !one.closest(".sr-only"))
+    .map((one) => [one.getAttribute("aria-label") ?? one.textContent, colorOf(one)].filter(Boolean).join(" "));
+  return { item, line, parts };
+};
+/** 看板是第二次才畫出來的。 */
+const shows = (address: string, parts: string[], name?: string) =>
+  waitFor(async () => expect((await secondLine(address, name)).parts).toEqual(parts));
+
+describe("第二行用圖示與進度寫出做到哪裡", () => {
+  const web = (...changes: Parameters<typeof board>[0] & {}) => ({ "acme-web": board(changes) });
+
+  it("好幾個 agent 一起實作：各自的進度，不寫「實作」；提示與螢幕閱讀器都有", async () => {
+    const app = openApp(
+      listed([applying("bulk-export", { address: "t18k" }), applying("add-team-invites", { address: "t19a" })]),
+      reading(web(exporting(4), started("add-team-invites", 7))),
+    );
+    await shows("t18k", ["進行中 stage-in-progress", "4/15 stage-in-progress"]);
+    await shows("t19a", ["進行中 stage-in-progress", "7/8 stage-in-progress"]);
+    const { line, item } = await secondLine("t18k");
+    expect(line.title).toBe("實作 · 工作中");
+    expect(line.querySelector("svg")!.classList).toContain("lucide-hammer");
+    expect(screen.getByRole("button", { name: "Claude Code bulk-export t18k 進行中 4/15 實作 工作中" })).toBe(item);
+    await app.expectAccessible();
+  });
+
+  it("閒著的 agent：圓點是灰色，進度照舊", async () => {
+    openApp(listed([applying("bulk-export", { state: "idle" })]), reading(web(exporting(12))));
+    await shows("t17p", ["進行中 stage-in-progress", "12/15 stage-in-progress"]);
+    const { item, line } = await secondLine("t17p");
+    expect(item.querySelector(".rounded-full")!.classList).toContain("bg-muted-foreground");
+    expect(line.title).toBe("實作 · 閒著");
+  });
+
+  it("正在寫提案：先只有燈泡；標記了變更、任務清單也寫好之後有數字", async () => {
+    const boards = web();
+    const labels = { discussion: "background-exports", skill: "speclink-propose" };
+    const app = openApp(listed([marked(labels)]), reading(boards));
+    await shows("t17p", ["提案中 stage-proposed"]);
+    expect((await secondLine("t17p")).line.querySelector("svg")!.classList).toContain("lucide-lightbulb");
+
+    // 變更的檔案還沒有任務時，仍只有燈泡。
+    boards["acme-web"] = board([change("add-export-queue", { totalTasks: 0 })]);
+    await app.sendWorkChanged("acme-web");
+    await app.send(listed([marked({ ...labels, change: "add-export-queue" })]));
+    await shows("t17p", ["提案中 stage-proposed"]);
+    boards["acme-web"] = board([change("add-export-queue", { totalTasks: 7 })]);
+    await app.sendWorkChanged("acme-web");
+    await shows("t17p", ["提案中 stage-proposed", "0/7 stage-proposed"]);
+  });
+
+  it("正在討論：桃紫的對話框與第幾輪；還沒有回合時只有圖示", async () => {
+    const talking = (rounds: number) => board([], { discussions: { active: [talk("background-exports", { rounds })], archived: [] } });
+    const boards = { "acme-web": talking(0) };
+    const app = openApp(listed([marked({ discussion: "background-exports", skill: "speclink-discuss" })]), reading(boards));
+    await shows("t17p", ["討論 stage-discussion"]);
+    expect((await secondLine("t17p")).line.querySelector("svg")!.classList).toContain("lucide-message-square-text");
+    boards["acme-web"] = talking(2);
+    await app.sendWorkChanged("acme-web");
+    await shows("t17p", ["討論 stage-discussion", "2 輪 stage-discussion"]);
+    await app.expectAccessible();
+  });
+
+  it("品質關卡等使用者選：整行是橘色，圖示與數字沒有自己的顏色，後面接狀態文字", async () => {
+    const checking = change("bulk-export", { ...ready, totalTasks: 9, completedTasks: 9, reviewStatus: "inReview", verifyStatus: "inVerify" });
+    const asking = marked({ change: "bulk-export", skill: "speclink-quality" }, { state: "blocked", waiting: "question" });
+    const app = openApp(listed([asking]), reading(web(checking)));
+    await shows("t17p", ["審查中", "驗證中", "9/9", "·", "在問你問題"]);
+    const { line, item } = await secondLine("t17p");
+    expect(line.classList).toContain("text-status-warning");
+    expect(line.title).toBe("品質關卡 · 在問你問題");
+    // 太窄時截掉的是數字，不是狀態文字。
+    expect(within(item).getByText("9/9").classList).toContain("truncate");
+    expect(within(item).getByText("在問你問題").classList).toContain("shrink-0");
+    expect(within(item).getByText("在問你問題").closest(".overflow-hidden")).toBeNull();
+    await app.expectAccessible();
+  });
+
+  it("出錯了：整行是紅色", async () => {
+    openApp(listed([applying("bulk-export", { state: "error" })]), reading(web(exporting(4))));
+    await shows("t17p", ["進行中", "4/15", "·", "出錯了"]);
+    expect((await secondLine("t17p")).line.classList).toContain("text-destructive");
+  });
+});
+
+describe("審查、驗證與 worktree 有自己的圖示", () => {
+  const web = (extra: Parameters<typeof change>[1]) => ({ "acme-web": board([change("bulk-export", { ...ready, ...extra })]) });
+  const [green, blue] = ["stage-ready", "status-progress"];
+
+  it.each<[string, Parameters<typeof change>[1], string[]]>([
+    ["沒有章：勾", {}, [`已就緒 ${green}`]],
+    ["審查通過，驗證還在進行", { reviewStatus: "reviewed", verifyStatus: "inVerify" }, ["已審查 stamp", `驗證中 ${blue}`]],
+    ["兩個都通過", stamped, ["已審查 stamp", "已驗證 stamp"]],
+    ["只有審查", { reviewStatus: "inReview", verifyStatus: "none" }, [`審查中 ${blue}`]],
+    ["只有驗證，之後又有改動", { verifyStatus: "verifiedStale" }, ["已驗證·其後有變動 status-warning"]],
+  ])("%s", async (_, extra, marks) => {
+    openApp(listed([applying("bulk-export")]), reading(web(extra)));
+    await shows("t17p", [...marks, `8/8 ${green}`]);
+  });
+
+  it("在 worktree 裡實作：分支圖示在進度前面", async () => {
+    const app = openApp(listed([applying("bulk-export", { inWorktree: true })]), reading({ "acme-web": board([exporting(4, { worktree: COPY })]) }));
+    await shows("t17p", ["進行中 stage-in-progress", `worktree ${blue}`, "4/15 stage-in-progress"]);
+    expect((await secondLine("t17p")).line.title).toBe("實作 · 工作中");
+    await app.expectAccessible();
+  });
+});
+
+describe("沒有進度可寫時照舊寫文字", () => {
+  it("統籌別人的 agent：它自己說的", async () => {
+    openApp(listed([row({ step: { kind: "text", text: "等 t218 做完再安排下一個" } })]));
+    await shows("t17p", ["等 t218 做完再安排下一個"]);
+  });
+
+  it("變更封存之後：換成「封存」", async () => {
+    const boards = { "acme-web": board([change("bulk-export", ready)]) };
+    const app = openApp(listed([marked({ change: "bulk-export", skill: "speclink-archive" })]), reading(boards));
+    await shows("t17p", ["已就緒 stage-ready", "8/8 stage-ready"]);
+    boards["acme-web"] = board();
+    await app.sendWorkChanged("acme-web");
+    await shows("t17p", ["封存"]);
+  });
+
+  it("規格在團隊的伺服器上：讀不到看板，左欄沒有錯誤", async () => {
+    const app = openApp(listed([applying("rotate-api-keys")]), reading({ "acme-web": new Error("error.remote") }));
+    await waitFor(() => expect(app.calls("read_board").length).toBeGreaterThan(0));
+    await shows("t17p", ["實作"]);
+    expect(within(await group("acme-web")).queryByRole("alert")).toBeNull();
+    expect((await group("acme-web")).textContent).not.toContain("讀不到");
+  });
+});
+
+describe("左欄的進度跟著檔案更新", () => {
+  /** acme-web 有 agent 在做 `bulk-export`，主區是 acme-api 的看板。 */
+  const elsewhere = async (rows = [applying("bulk-export")]) => {
+    const boards: Boards = { "acme-web": board([exporting(4)]) };
+    const app = openApp(herdState({ projects: [project("acme-web", rows), project("acme-api")] }), reading(boards));
+    await openProject("acme-api");
+    return { app, boards };
+  };
+  const at = (done: number) => ["進行中 stage-in-progress", `${done}/15 stage-in-progress`];
+
+  it("主區在別的專案：完成一項任務後跟著改變；同一份看板沒有多讀一次", async () => {
+    const { app, boards } = await elsewhere();
+    await shows("t17p", at(4));
+    const reads = () => app.calls("read_board").filter(({ project }) => project === "/work/acme-web").length;
+    expect(reads()).toBe(1);
+    boards["acme-web"] = board([exporting(5)]);
+    await app.sendWorkChanged("acme-web");
+    await shows("t17p", at(5));
+    expect(reads()).toBe(2);
+  });
+
+  it("有一次讀不到：保留上一次的進度，也不顯示錯誤", async () => {
+    const { app, boards } = await elsewhere();
+    await shows("t17p", at(4));
+    boards["acme-web"] = new Error("error.unreadable");
+    await app.sendWorkChanged("acme-web");
+    await waitFor(() => expect(app.calls("read_board").filter(({ project }) => project === "/work/acme-web")).toHaveLength(2));
+    await shows("t17p", at(4));
+    expect((await group("acme-web")).textContent).not.toContain("讀不到");
+  });
+
+  it("專案裡只有討論：多了一個回合時跟著改變，不把下一步交給 flockbell", async () => {
+    const talking = (rounds: number) => board([], { discussions: { active: [talk("rewrite-install-guide", { rounds })], archived: [] } });
+    const { app, boards } = await elsewhere([marked({ discussion: "rewrite-install-guide", skill: "speclink-discuss" })]);
+    boards["acme-web"] = talking(2);
+    await app.sendWorkChanged("acme-web");
+    await shows("t17p", ["討論 stage-discussion", "2 輪 stage-discussion"]);
+    boards["acme-web"] = talking(3);
+    await app.sendWorkChanged("acme-web");
+    await shows("t17p", ["討論 stage-discussion", "3 輪 stage-discussion"]);
+    expect(app.calls("offer_steps")).toEqual([]);
+  });
+
+  it("打開設定再回來：進度還在，不必重讀", async () => {
+    const { app } = await elsewhere();
+    await shows("t17p", at(4));
+    const before = app.calls("read_board").length;
+    await userEvent.click(screen.getByRole("button", { name: "設定" }));
+    await userEvent.click(screen.getByRole("button", { name: "完成" }));
+    expect((await secondLine("t17p")).parts).toEqual(at(4));
+    expect(app.calls("read_board").filter(({ project }) => project === "/work/acme-web")).toHaveLength(1);
+    expect(before).toBeGreaterThan(0);
   });
 });
 

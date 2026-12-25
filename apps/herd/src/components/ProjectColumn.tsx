@@ -3,6 +3,7 @@ import { Button, cn, detectPlatform, MenuShortcut, NavItem, ProjectTile, useI18n
 
 import logo from "../../src-tauri/icons/source.svg";
 import type { AgentActions } from "../agents";
+import type { Board } from "../board";
 import type { CoreUpdateHandle } from "../coreUpdate";
 import { DROP_OUTLINE, dropZone } from "../dropZone";
 import type { Branch, Project, Row } from "../herdState";
@@ -17,6 +18,8 @@ import { CollapsedRow, TerminalRow } from "./TerminalRow";
 
 export interface ProjectColumnProps {
   projects: Project[];
+  /** 各專案最近讀到的看板，以路徑為鍵；沒有 agent 標記變更或討論的專案不會讀。 */
+  boards: Record<string, Board | undefined>;
   connected: boolean;
   /** 還沒讀完各專案的檔案，不知道裡面有沒有 agent。 */
   reading: boolean;
@@ -66,7 +69,7 @@ function BranchLabel({ branch: { name, ahead } }: { branch: Branch }) {
 
 /** 左欄：依專案列出 agent 與終端機。 */
 export function ProjectColumn(props: ProjectColumnProps) {
-  const { projects, connected, reading, selected, page, viewing, inSettings, dropping, coreUpdate } = props;
+  const { projects, boards, connected, reading, selected, page, viewing, inSettings, dropping, coreUpdate } = props;
   const { collapsed, onToggle, onSelect, onOpenProject, settingsProjects, onProjectSettings, onAdd, onSettings, onSearch, actions } = props;
   const { t } = useI18n();
   const isMac = detectPlatform() === "macos";
@@ -140,6 +143,7 @@ export function ProjectColumn(props: ProjectColumnProps) {
                 <TerminalRow
                   key={item.row.address}
                   item={item}
+                  board={boards[project.path]}
                   selected={selected}
                   onSelect={() => onSelect(project, item.row)}
                   onToggle={() => onToggle(item.row.address)}

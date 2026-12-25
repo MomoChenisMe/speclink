@@ -100,14 +100,14 @@ describe("打開整頁詳情", () => {
     await app.expectAccessible();
   });
 
-  it("有 agent 在做的：點卡片進入終端機；從「⋯」選「看整頁詳情」，agent 不受影響", async () => {
+  it("有 agent 在做的：點卡片進入終端機；從它的「⋯」選「看整頁詳情」，agent 不受影響", async () => {
     const rows = [
       row({ work: applying("bulk-export") }),
       row({ address: "t19a", work: work({ discussion: "export-format", skill: "speclink-discuss" }) }),
     ];
     const { app, terminals } = await openBoard(board([started("bulk-export")], { discussions: TALKING }), rows, reading());
-    for (const name of ["bulk-export", "export-format"]) {
-      const menu = await menuOf(within(cardOf(name)), `${name} 的選單`);
+    for (const [name, address] of [["bulk-export", "t17p"], ["export-format", "t19a"]]) {
+      const menu = await menuOf(within(cardOf(name)), `${address} 的選單`);
       await userEvent.click(menu.getByRole("menuitem", { name: "看整頁詳情" }));
       await waitFor(() => expect(shown()).toBe(name));
       await userEvent.click(back("看板"));

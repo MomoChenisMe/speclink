@@ -33,11 +33,12 @@ describe("終端機卡上方和左欄寫同一個名稱", () => {
     expect(main().getByRole("img", { name: "Codex" })).toBe(icon);
     expect(header().textContent).toMatch(/^看板\s*bulk-export\s*t18k\s*實作\s*\/work\/acme-web\s*中斷\s*工作中$/);
     for (const text of ["bulk-export", "t18k", "實作", "工作中"]) {
-      expect(within(header()).getByText(text)).toBeTruthy();
+      expect(within(header()).getByText(text).closest(".sr-only")).toBeNull();
       expect(within(selectedRow()).getByText(text)).toBeTruthy();
     }
-    expect(header().querySelector(".rounded-full")!.classList).toContain("bg-status-progress");
-    expect(selectedRow().querySelector(".rounded-full")!.classList).toContain("bg-status-progress");
+    for (const place of [header(), selectedRow()]) {
+      expect([...place.querySelector(".rounded-full")!.classList]).toEqual(expect.arrayContaining(["animate-spin", "text-status-progress"]));
+    }
     expect(within(header()).getByText("bulk-export").closest("[title]")!.classList).toContain("font-semibold");
     await app.expectAccessible();
   });

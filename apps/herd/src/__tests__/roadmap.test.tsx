@@ -204,6 +204,8 @@ describe("路線圖的列寫出誰在做", () => {
     // 步驟可能是 agent 回報的一長串：和其他列一樣換行，不蓋到右邊的動作。
     expect(within(second(PAGE)).getByText("實作 · 在問你問題").className.split(" ")).toContain("whitespace-normal");
     expect(chip(line(PAGE), "t19a").querySelector("[class*='bg-status-warning']")).not.toBeNull();
+    // 工作中的轉圈，等使用者的是圓點。
+    expect([[QUEUE, "t17p"], [PAGE, "t19a"]].map(([name, address]) => chip(line(name), address).querySelector(".animate-spin") !== null)).toEqual([true, false]);
     expect(second(QUEUE).innerHTML).not.toContain("text-status-warning");
     await app.expectAccessible();
   });

@@ -1,0 +1,178 @@
+{
+  "version": 2,
+  "change": "restyle-herd-agent-rows",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 轉圈圈的失敗測試：packages/ui/src/__tests__/statusPill.test.tsx 把 `pulse` 的案例換成 `busy`，斷言有 `busy` 時是圓環（有框、沒有底色）、帶一個 `animate-spin` 與 `motion-reduce:animate-none`、占的寬度與圓點相同、不念出來；沒有 `busy` 時樣式類別不變。驗證：`npm test -w packages/ui` 只有這些新案例失敗",
+      "files": [
+        "apps/herd/src/components/TerminalRow.tsx",
+        "packages/ui/src/__tests__/statusPill.test.tsx",
+        "packages/ui/src/components/ui/status-pill.tsx"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 工作中的圓點轉圈（D1：轉圈圈做在共用的狀態圓點裡）：`StatusDot` 以 `busy` 取代 `pulse`，`StatusPillLabel` 多一個可省略的 `busy`，減少動態效果時是不動的圓環；改 packages/ui/src/components/ui/status-pill.tsx，並讓 apps/herd/src/components/TerminalRow.tsx 改用 `busy`。驗證：`npm test -w packages/ui` 通過，搜尋 `pulse=` 與 `pulse }` 在 apps/herd/src 沒有命中",
+      "files": [
+        "apps/desktop/src/panel/TrayPanel.tsx",
+        "packages/ui/src/__tests__/kanban.test.tsx",
+        "packages/ui/src/components/KanbanBoard.tsx",
+        "packages/ui/src/index.ts",
+        "packages/ui/src/stage.ts"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "2.1 認出程式的失敗測試：apps/herd/core/src/tools/tests.rs 逐列斷言規格範例表的 10 種指令，另加對照表裡每一個檔名、帶 `.exe` 與反斜線的 Windows 路徑、`npx vite`、`pnpm exec tsc`、`bunx vitest`，以及空的 `argv` 與只有空字串時回傳 `None`。驗證：`cargo test -p speclink-herd-core tools` 只有這些新案例失敗",
+      "files": [
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/core/src/rows.rs",
+        "apps/herd/core/src/rows/tests.rs",
+        "apps/herd/src/__tests__/agentIcons.test.tsx",
+        "apps/herd/src/agentIcons.tsx",
+        "apps/herd/src/components/CardAgent.tsx",
+        "apps/herd/src/components/SearchDialog.tsx",
+        "apps/herd/src/herdState.ts",
+        "apps/herd/core/src/tools.rs",
+        "apps/herd/core/src/tools/tests.rs",
+        "apps/herd/src/toolIcons.tsx"
+      ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "2.3 一般終端機的圖示依執行的程式（D7：程式圖示是寫在程式裡的向量）：新的 apps/herd/src/toolIcons.tsx 有 14 個取自 simple-icons 16.41.0 的向量，檔頭寫出處與 CC0-1.0；apps/herd/src/agentIcons.tsx 的 `AgentIcon` 收可省略的 `tool`，畫成灰色並念出產品名，沒有時照舊是終端機圖示，滿足「agent 的標誌是彩色」；左欄、終端機卡、專案頁的一格與搜尋傳入 `row.tool`，選單不傳。先在 apps/herd/src/__tests__/agentIcons.test.tsx 寫失敗的案例。驗證：`npm test -w apps/herd` 通過，apps/herd/package.json 沒有新的相依",
+      "files": [
+        "apps/herd/core/src/flockbell.rs",
+        "apps/herd/core/src/flockbell/tests.rs",
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/projectColumn.test.tsx",
+        "apps/herd/src/board.ts",
+        "apps/herd/src/components/FollowWork.tsx",
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/work.ts",
+        "apps/herd/src/__tests__/rowProgress.test.tsx",
+        "apps/herd/src/components/RowProgress.tsx",
+        "apps/herd/src/rowProgress.ts"
+      ]
+    },
+    {
+      "task_id": "12",
+      "task_desc": "4.3 每一個狀態圓點都轉（D1）：`stateLabel` 在工作中時給 `busy`，`RowState`、apps/herd/src/components/CardAgent.tsx 的 `AgentLine`、apps/herd/src/components/AgentChip.tsx 與 apps/herd/src/components/CheckItem.tsx 的「正在處理」「代測中」都傳給 `StatusDot`。先在看板、路線圖、手動驗收、終端機卡、搜尋與技能跳窗既有的測試檔各加一個失敗的案例。驗證：`npm test -w apps/herd` 通過，搜尋 `<StatusDot` 逐一確認每處都傳了 `busy` 或不是 agent 的狀態",
+      "files": [
+        "apps/herd/src/__tests__/board.test.tsx",
+        "apps/herd/src/__tests__/detailPages.test.tsx",
+        "apps/herd/src/__tests__/manualChecks.test.tsx",
+        "apps/herd/src/__tests__/roadmap.test.tsx",
+        "apps/herd/src/__tests__/searchDialog.test.tsx",
+        "apps/herd/src/__tests__/skillPicker.test.tsx",
+        "apps/herd/src/__tests__/startWork.test.tsx",
+        "apps/herd/src/__tests__/terminalCard.test.tsx",
+        "apps/herd/src/components/AgentCard.tsx",
+        "apps/herd/src/components/AgentChip.tsx",
+        "apps/herd/src/components/CheckItem.tsx",
+        "apps/herd/src/components/NextStep.tsx",
+        "apps/herd/src/panelRules.ts",
+        "apps/herd/src/views/BoardView.tsx",
+        "apps/herd/src/views/RoadmapPage.tsx"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAPW2XVNF74T6VK1HT4R2PDB",
+      "taskDesc": "1.1 轉圈圈的失敗測試：packages/ui/src/__tests__/statusPill.test.tsx 把 `pulse` 的案例換成 `busy`，斷言有 `busy` 時是圓環（有框、沒有底色）、帶一個 `animate-spin` 與 `motion-reduce:animate-none`、占的寬度與圓點相同、不念出來；沒有 `busy` 時樣式類別不變。驗證：`npm test -w packages/ui` 只有這些新案例失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "32ce8dc82809d5fd66e9f1634b836d45e1001ae6",
+      "touchedFiles": [
+        "apps/herd/src/components/TerminalRow.tsx",
+        "packages/ui/src/__tests__/statusPill.test.tsx",
+        "packages/ui/src/components/ui/status-pill.tsx"
+      ],
+      "recordedAt": "2026-12-25T17:46:33Z"
+    },
+    {
+      "taskId": "tsk_01MAPW2XVN9QAMV8JCK91SJQKW",
+      "taskDesc": "1.2 工作中的圓點轉圈（D1：轉圈圈做在共用的狀態圓點裡）：`StatusDot` 以 `busy` 取代 `pulse`，`StatusPillLabel` 多一個可省略的 `busy`，減少動態效果時是不動的圓環；改 packages/ui/src/components/ui/status-pill.tsx，並讓 apps/herd/src/components/TerminalRow.tsx 改用 `busy`。驗證：`npm test -w packages/ui` 通過，搜尋 `pulse=` 與 `pulse }` 在 apps/herd/src 沒有命中",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "32ce8dc82809d5fd66e9f1634b836d45e1001ae6",
+      "touchedFiles": [
+        "apps/desktop/src/panel/TrayPanel.tsx",
+        "packages/ui/src/__tests__/kanban.test.tsx",
+        "packages/ui/src/components/KanbanBoard.tsx",
+        "packages/ui/src/index.ts",
+        "packages/ui/src/stage.ts"
+      ],
+      "recordedAt": "2026-12-25T17:50:07Z"
+    },
+    {
+      "taskId": "tsk_01MAPW2XVN6V97CQTWS5B15MQ2",
+      "taskDesc": "2.1 認出程式的失敗測試：apps/herd/core/src/tools/tests.rs 逐列斷言規格範例表的 10 種指令，另加對照表裡每一個檔名、帶 `.exe` 與反斜線的 Windows 路徑、`npx vite`、`pnpm exec tsc`、`bunx vitest`，以及空的 `argv` 與只有空字串時回傳 `None`。驗證：`cargo test -p speclink-herd-core tools` 只有這些新案例失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "32ce8dc82809d5fd66e9f1634b836d45e1001ae6",
+      "touchedFiles": [
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/core/src/rows.rs",
+        "apps/herd/core/src/rows/tests.rs",
+        "apps/herd/src/__tests__/agentIcons.test.tsx",
+        "apps/herd/src/agentIcons.tsx",
+        "apps/herd/src/components/CardAgent.tsx",
+        "apps/herd/src/components/SearchDialog.tsx",
+        "apps/herd/src/herdState.ts",
+        "apps/herd/core/src/tools.rs",
+        "apps/herd/core/src/tools/tests.rs",
+        "apps/herd/src/toolIcons.tsx"
+      ],
+      "recordedAt": "2026-12-25T17:53:36Z"
+    },
+    {
+      "taskId": "tsk_01MAPW2XVNV2G6BTWTZVAWSA5H",
+      "taskDesc": "2.3 一般終端機的圖示依執行的程式（D7：程式圖示是寫在程式裡的向量）：新的 apps/herd/src/toolIcons.tsx 有 14 個取自 simple-icons 16.41.0 的向量，檔頭寫出處與 CC0-1.0；apps/herd/src/agentIcons.tsx 的 `AgentIcon` 收可省略的 `tool`，畫成灰色並念出產品名，沒有時照舊是終端機圖示，滿足「agent 的標誌是彩色」；左欄、終端機卡、專案頁的一格與搜尋傳入 `row.tool`，選單不傳。先在 apps/herd/src/__tests__/agentIcons.test.tsx 寫失敗的案例。驗證：`npm test -w apps/herd` 通過，apps/herd/package.json 沒有新的相依",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "32ce8dc82809d5fd66e9f1634b836d45e1001ae6",
+      "touchedFiles": [
+        "apps/herd/core/src/flockbell.rs",
+        "apps/herd/core/src/flockbell/tests.rs",
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/projectColumn.test.tsx",
+        "apps/herd/src/board.ts",
+        "apps/herd/src/components/FollowWork.tsx",
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/work.ts",
+        "apps/herd/src/__tests__/rowProgress.test.tsx",
+        "apps/herd/src/components/RowProgress.tsx",
+        "apps/herd/src/rowProgress.ts"
+      ],
+      "recordedAt": "2026-12-25T18:01:29Z"
+    },
+    {
+      "taskId": "tsk_01MAPW2XVNRF80PZGCPGRMJTZN",
+      "taskDesc": "4.3 每一個狀態圓點都轉（D1）：`stateLabel` 在工作中時給 `busy`，`RowState`、apps/herd/src/components/CardAgent.tsx 的 `AgentLine`、apps/herd/src/components/AgentChip.tsx 與 apps/herd/src/components/CheckItem.tsx 的「正在處理」「代測中」都傳給 `StatusDot`。先在看板、路線圖、手動驗收、終端機卡、搜尋與技能跳窗既有的測試檔各加一個失敗的案例。驗證：`npm test -w apps/herd` 通過，搜尋 `<StatusDot` 逐一確認每處都傳了 `busy` 或不是 agent 的狀態",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "32ce8dc82809d5fd66e9f1634b836d45e1001ae6",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/board.test.tsx",
+        "apps/herd/src/__tests__/detailPages.test.tsx",
+        "apps/herd/src/__tests__/manualChecks.test.tsx",
+        "apps/herd/src/__tests__/roadmap.test.tsx",
+        "apps/herd/src/__tests__/searchDialog.test.tsx",
+        "apps/herd/src/__tests__/skillPicker.test.tsx",
+        "apps/herd/src/__tests__/startWork.test.tsx",
+        "apps/herd/src/__tests__/terminalCard.test.tsx",
+        "apps/herd/src/components/AgentCard.tsx",
+        "apps/herd/src/components/AgentChip.tsx",
+        "apps/herd/src/components/CheckItem.tsx",
+        "apps/herd/src/components/NextStep.tsx",
+        "apps/herd/src/panelRules.ts",
+        "apps/herd/src/views/BoardView.tsx",
+        "apps/herd/src/views/RoadmapPage.tsx"
+      ],
+      "recordedAt": "2026-12-25T18:20:32Z"
+    }
+  ]
+}

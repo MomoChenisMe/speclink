@@ -63,14 +63,24 @@ struct Marked {
     change: String,
 }
 
-fn marked(data: &Data) -> Vec<Marked> {
+/// 每個專案的 agent。一般終端機與代測中的不算在做標籤上的東西。
+fn agents(data: &Data) -> impl Iterator<Item = (&PathBuf, &Row)> {
     let projects = data.shown.iter().flat_map(|state| &state.projects);
-    let rows = projects.flat_map(|project| project.rows.iter().map(|row| (project.path.clone(), row)));
-    let agents = rows.filter(|(_, row)| row.agent != Agent::Terminal && !row.work.is_test());
-    let marked = |(project, row): (PathBuf, &Row)| {
-        Some(Marked { project, address: row.address.clone(), change: row.work.change.clone()? })
+    let rows = projects.flat_map(|project| project.rows.iter().map(|row| (&project.path, row)));
+    rows.filter(|(_, row)| row.agent != Agent::Terminal && !row.work.is_test())
+}
+
+fn marked(data: &Data) -> Vec<Marked> {
+    let marked = |(project, row): (&PathBuf, &Row)| {
+        Some(Marked { project: project.clone(), address: row.address.clone(), change: row.work.change.clone()? })
     };
-    agents.filter_map(marked).collect()
+    agents(data).filter_map(marked).collect()
+}
+
+/// 要監看的專案：有 agent 標記了變更或討論。左欄也要跟著寫出討論的回合數，雖然它不寫給 flockbell。
+fn followed(data: &Data) -> BTreeSet<PathBuf> {
+    let has_work = |row: &Row| row.work.change.is_some() || row.work.discussion.is_some();
+    agents(data).filter(|(_, row)| has_work(row)).map(|(project, _)| project.clone()).collect()
 }
 
 /// 一個 agent 的那一筆。`change` 是看板資料裡的變更，已經封存或刪除時是 `None`。
@@ -94,7 +104,7 @@ fn item(Marked { address, change: name, .. }: &Marked, change: Option<&Value>, s
 }
 
 impl Herd {
-    /// 開始把進度寫給 flockbell。這些 agent 所在的專案會一直監看，檔案改變時呼叫 `on_change`。
+    /// 開始把進度寫給 flockbell。有 agent 標記變更或討論的專案會一直監看，檔案改變時呼叫 `on_change`。
     pub fn share_progress(&self, on_change: impl Fn(&Path) + Clone + Send + 'static) {
         let herd = self.clone();
         thread::spawn(move || herd.keep_sharing(on_change));
@@ -124,21 +134,20 @@ impl Herd {
     fn keep_sharing(&self, on_change: impl Fn(&Path) + Clone + Send + 'static) {
         let every = self.0.target.timing.progress;
         let mut watched: BTreeMap<PathBuf, WatchSlot> = BTreeMap::new();
-        let mut last = Vec::new();
+        let mut last = (Vec::new(), BTreeSet::new());
         let mut shared = Instant::now();
         let mut wait = every;
         loop {
-            let nothing_new = |data: &mut Data| !data.recount && marked(data) == last;
+            let nothing_new = |data: &mut Data| !data.recount && (marked(data), followed(data)) == last;
             let left = wait.saturating_sub(shared.elapsed());
             let (mut data, _) = self.0.known.wait_timeout_while(self.data(), left, nothing_new).unwrap();
             data.recount = false;
-            let (agents, steps) = (marked(&data), data.steps.clone());
+            let (agents, projects, steps) = (marked(&data), followed(&data), data.steps.clone());
             drop(data);
 
-            let projects: BTreeSet<_> = agents.iter().map(|agent| agent.project.clone()).collect();
             watched.retain(|project, _| projects.contains(project));
             let mut changes = BTreeMap::new();
-            for project in projects {
+            for project in &projects {
                 let (herd, tell, changed) = (self.clone(), on_change.clone(), project.clone());
                 let on_file = move || {
                     herd.recount();
@@ -146,11 +155,12 @@ impl Herd {
                 };
                 let slot = watched.entry(project.clone()).or_insert_with(WatchSlot::new);
                 // 掛不上時只是少了即時的更新，下一次還會再試。多了或少了 worktree 時也在這裡重掛。
-                if slot.rearm(0, &project, SETTLE, on_file) == Ok(true) {
-                    on_change(&project); // 掛好之前的改變沒有人看到
+                if slot.rearm(0, project, SETTLE, on_file) == Ok(true) {
+                    on_change(project); // 掛好之前的改變沒有人看到
                 }
-                let read = query::list_changes_at(&project)["changes"].take();
-                changes.insert(project, read);
+                if agents.iter().any(|agent| agent.project == *project) {
+                    changes.insert(project, query::list_changes_at(project)["changes"].take());
+                }
             }
             let find = |agent: &Marked| {
                 let changes = changes.get(&agent.project)?.as_array()?;
@@ -161,7 +171,7 @@ impl Herd {
             if let Some(again) = self.share(items, shared.elapsed() >= wait) {
                 (shared, wait) = (Instant::now(), again);
             }
-            last = agents;
+            last = (agents, projects);
         }
     }
 

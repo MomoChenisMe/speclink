@@ -104,7 +104,7 @@ export function CheckAgents({ check, rows, work, canTry, onOpen }: CheckAgentsPr
   /** 停下來等使用者或出錯的，照它自己的寫。 */
   const statusOf = (row: Row, during: string, after: StatusPillLabel | null): StatusPillLabel | null => {
     if (needsUser(row)) return stateLabel(row);
-    if (row.state === "working" || work.isStarting(row.address)) return { key: during, tone: "progress" };
+    if (row.state === "working" || work.isStarting(row.address)) return { key: during, tone: "progress", busy: true };
     return isFree(row) ? after : null;
   };
   if (!fixer && !tester) return null;
@@ -115,6 +115,7 @@ export function CheckAgents({ check, rows, work, canTry, onOpen }: CheckAgentsPr
         <AgentLine
           row={fixer}
           status={statusOf(fixer, "checks.fixing", canTry ? { key: "checks.fixed", tone: "success" } : stateLabel(fixer))}
+          writesState
           onOpen={() => onOpen(fixer)}
         />
       )}
@@ -122,6 +123,7 @@ export function CheckAgents({ check, rows, work, canTry, onOpen }: CheckAgentsPr
         <AgentLine
           row={tester}
           status={statusOf(tester, "checks.testing", { key: "checks.tested", tone: "success" })}
+          writesState
           onOpen={() => onOpen(tester)}
         >
           <Screen address={tester.address} />

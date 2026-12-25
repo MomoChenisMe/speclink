@@ -17,13 +17,83 @@ const IN_MENU: Record<string, string> = {
   discuss: "step.discuss",
 };
 
-export interface NextStepProps {
+/** 一張卡片能交給 agent 的步驟。 */
+interface CardSteps {
   project: Project;
   work: WorkHandle;
-  startIn: StartIn;
   /** 這張卡片是哪個變更或討論。 */
   about: About;
   steps: Steps;
+  /** 按下之後做什麼；沒有給時直接交出去。 */
+  onRun?: (plan: Plan, label: string) => void;
+}
+
+/** 這些步驟會交給誰、現在能不能做。 */
+function useDelivery({ project: { path, rows }, work, about, steps: { next, others }, onRun }: CardSteps) {
+  const { t } = useI18n();
+  const opening = work.opening(path, about);
+  /** 正在開，或排著等開工時的說明；這時不能再開別的來做它。 */
+  const pending =
+    opening !== null
+      ? t(opening.startsWith("apply") ? "work.starting" : "work.opening")
+      : work.isQueued(path, about) && t("work.queued");
+
+  /** 剛收到一步、還沒開始的 agent；這時也不能開別的來做它。 */
+  const justSent = [next, ...others]
+    .flatMap((action) => (action?.plan.kind === "send" ? [action.plan.address] : []))
+    .find(work.isSent);
+
+  return {
+    opening,
+    pending,
+    /** 會交給誰，或為什麼不能做。 */
+    whereText: (plan: Plan) => {
+      if (plan.kind === "busy") {
+        const row = rows.find(({ address }) => address === plan.address);
+        return reasonText(busyReason({ address: plan.address, state: row?.state ?? null }), t);
+      }
+      return (plan.kind === "new" && pending) || planText(plan, justSent, t);
+    },
+    canRun: ({ kind }: Plan) => !justSent && (kind === "send" || (kind === "new" && !pending)),
+    run: onRun ?? ((plan: Plan, label: string) => work.run(path, plan, label)),
+  };
+}
+
+export interface StepItemsProps extends CardSteps {
+  /** 用這張卡片打開技能跳窗。 */
+  onSkills: () => void;
+  /** 技能以外的項目。 */
+  children?: ReactNode;
+}
+
+/** 卡片「⋯」裡的項目：其他技能、「更多技能」與卡片自己的。 */
+export function StepItems({ onSkills, children, ...card }: StepItemsProps) {
+  const { t } = useI18n();
+  const { whereText, canRun, run } = useDelivery(card);
+  const { others } = card.steps;
+  return (
+    <>
+      {others.map(({ skill, plan }) => {
+        const label = t(IN_MENU[skill] ?? `skill.speclink-${skill}`);
+        return (
+          <DropdownMenuItem key={skill} disabled={!canRun(plan)} onSelect={() => run(plan, label)}>
+            <span className="shrink-0">{label}</span>
+            <MenuNote className="max-w-52 pl-3 text-right">{whereText(plan)}</MenuNote>
+          </DropdownMenuItem>
+        );
+      })}
+      {others.length > 0 && <DropdownMenuSeparator />}
+      <DropdownMenuItem onSelect={onSkills}>
+        <WandSparkles />
+        <span>{t("picker.more")}</span>
+      </DropdownMenuItem>
+      {children}
+    </>
+  );
+}
+
+export interface NextStepProps extends CardSteps {
+  startIn: StartIn;
   /** 開工的做法；不能開工時沒有。 */
   start?: StartChoice[] | null;
   /** 沒有 agent 在做時，停下來的原因。 */
@@ -37,51 +107,18 @@ export interface NextStepProps {
   children?: ReactNode;
   /** 該收到的 agent 在忙時，停用的按鈕寫什麼，與為什麼還不能按；沒有給時只寫它停下來之後才有。 */
   whenBusy?: { label: string; reason?: string };
-  /** 按下之後做什麼；沒有給時直接交出去。 */
-  onRun?: (plan: Plan, label: string) => void;
   /** 會交給誰寫在哪裡；不能按的原因與在等什麼一律寫在旁邊。 */
   note?: NotePlace;
 }
 
 /** 卡片上建議的那一顆、會交給誰，以及放其他技能的「⋯」。 */
-export function NextStep({
-  project,
-  work,
-  startIn,
-  about,
-  steps: { next, others },
-  start,
-  waiting,
-  onSkills,
-  children,
-  whenBusy,
-  onRun,
-  note = "beside",
-}: NextStepProps) {
-  const { path, rows } = project;
+export function NextStep({ startIn, start, waiting, onSkills, children, whenBusy, note = "beside", ...card }: NextStepProps) {
+  const { project, about, steps } = card;
+  const { next } = steps;
   const { t } = useI18n();
   const id = useId();
   const menuButton = useRef<HTMLButtonElement>(null);
-  const opening = work.opening(path, about);
-  /** 正在開，或排著等開工時的說明；這時不能再開別的來做它。 */
-  const pending =
-    opening !== null
-      ? t(opening.startsWith("apply") ? "work.starting" : "work.opening")
-      : work.isQueued(path, about) && t("work.queued");
-
-  /** 剛收到一步、還沒開始的 agent；這時也不能開別的來做它。 */
-  const justSent = [next, ...others]
-    .flatMap((action) => (action?.plan.kind === "send" ? [action.plan.address] : []))
-    .find(work.isSent);
-
-  const rowOf = (address: string) => rows.find((row) => row.address === address);
-  /** 會交給誰，或為什麼不能做。 */
-  const whereText = (plan: Plan) => {
-    if (plan.kind === "busy") return reasonText(busyReason({ address: plan.address, state: rowOf(plan.address)?.state ?? null }), t);
-    return (plan.kind === "new" && pending) || planText(plan, justSent, t);
-  };
-  const canRun = ({ kind }: Plan) => !justSent && (kind === "send" || (kind === "new" && !pending));
-  const run = onRun ?? ((plan: Plan, label: string) => work.run(path, plan, label));
+  const { opening, pending, whereText, canRun, run } = useDelivery(card);
 
   const main = () => {
     if (pending) {
@@ -106,7 +143,7 @@ export function NextStep({
           </>
         );
       }
-      const row = rowOf(plan.address);
+      const row = project.rows.find(({ address }) => address === plan.address);
       // 停下來之後就會有下一步的，不必說它在做什麼。
       return <StepNote>{row && isBusy(row) ? t("work.later") : whereText(plan)}</StepNote>;
     }
@@ -139,21 +176,9 @@ export function NextStep({
           // 開工的三個選項要放得進一行，選的時候先收起選單。
           <span className="flex group-has-data-choosing/step:hidden">
             <CardMenu name={(about.change ?? about.discussion)!} buttonRef={menuButton}>
-              {others.map(({ skill, plan }) => {
-                const label = t(IN_MENU[skill] ?? `skill.speclink-${skill}`);
-                return (
-                  <DropdownMenuItem key={skill} disabled={!canRun(plan)} onSelect={() => run(plan, label)}>
-                    <span className="shrink-0">{label}</span>
-                    <MenuNote className="max-w-52 pl-3 text-right">{whereText(plan)}</MenuNote>
-                  </DropdownMenuItem>
-                );
-              })}
-              {others.length > 0 && <DropdownMenuSeparator />}
-              <DropdownMenuItem onSelect={() => onSkills(menuButton.current)}>
-                <WandSparkles />
-                <span>{t("picker.more")}</span>
-              </DropdownMenuItem>
-              {children}
+              <StepItems {...card} onSkills={() => onSkills(menuButton.current)}>
+                {children}
+              </StepItems>
             </CardMenu>
           </span>
         )}

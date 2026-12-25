@@ -7,7 +7,7 @@ import { AgentChip } from "../components/AgentChip";
 import { doingText, stateLabel, stepText } from "../components/TerminalRow";
 import { WriteCut } from "../components/WriteCut";
 import { needsUser, toEnter, type Project, type Row } from "../herdState";
-import { changeAgents, isBusy, type WorkRules } from "../panelRules";
+import { changeAgents, offersStep, type WorkRules } from "../panelRules";
 import type { WorkHandle } from "../work";
 import type { PageHeading } from "./BoardView";
 
@@ -55,15 +55,14 @@ export function RoadmapPage({
     // 在等前面的變更時沒有按鈕，那一列自己會寫出在等哪些。
     const isBlocked = planBlockedBy(change).length > 0;
     if (agents.length === 0 && isBlocked) return null;
-    const plan = rules!.steps(change).next?.plan;
-    /** 該收到下一步的 agent 還在忙：停下來之後才有下一步，這時只有它自己。 */
-    const isWaiting = agents.some((row) => plan?.kind === "busy" && plan.address === row.address && isBusy(row));
+    // agent 還在忙時，這一列只有它自己。
+    const hasStep = agents.length === 0 || offersStep(rules!.steps(change), agents);
     return (
       <>
         {agents.map((row) => (
           <AgentChip key={row.address} row={row} onOpen={() => onOpen(row)} />
         ))}
-        {!isBlocked && !isWaiting && step(change)}
+        {!isBlocked && hasStep && step(change)}
       </>
     );
   };

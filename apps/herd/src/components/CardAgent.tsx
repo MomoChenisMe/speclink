@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, CircleStop, Copy, FolderOpen } from "lucide-react";
 import {
   Badge,
@@ -23,13 +23,15 @@ import { CardMenu } from "./CardMenu";
 import { CloseButton } from "./CloseButton";
 import { LastLines, useLines } from "./LastLines";
 import { Say, type SayProps } from "./Say";
-import { stateLabel, stepText } from "./TerminalRow";
+import { DoingLine, stateLabel, stepText } from "./TerminalRow";
 import { WorkChoices } from "./WorkMenu";
 
 export interface AgentLineProps {
   row: Row;
   /** 沒有給時是它自己的狀態。 */
   status?: StatusPillLabel | null;
+  /** 在第一行寫出狀態文字。沒有時只有圓點，要使用者處理時才寫在第二行。 */
+  writesState?: boolean;
   onOpen: () => void;
   /** 自己一格時排在最上面的名稱；這時整格都可以按，外面要是 `size="nested"`、加了 `relative` 的卡。 */
   heading?: ReactNode;
@@ -42,10 +44,10 @@ export interface AgentLineProps {
 }
 
 /**
- * 一個 agent：第一行是標誌、編號與狀態，第二行是正在做的事，看板的卡片、專案頁的一格與手動驗收用同一份。
+ * 一個 agent：第一行是標誌、編號與狀態圓點，第二行是正在做的事，看板的卡片、專案頁的一格與手動驗收用同一份。
  * 點這兩行進入它的終端機。沒有自己的外框，由所在的卡片隔開。
  */
-export function AgentLine({ row, status = stateLabel(row), onOpen, heading, actions, onClosed, children }: AgentLineProps) {
+export function AgentLine({ row, status = stateLabel(row), writesState, onOpen, heading, actions, onClosed, children }: AgentLineProps) {
   const { address } = row;
   const { t } = useI18n();
   const id = useId();
@@ -78,20 +80,24 @@ export function AgentLine({ row, status = stateLabel(row), onOpen, heading, acti
         >
           {/* 欄位窄、放不下時，狀態整段換到下一行。 */}
           <span className="flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-1">
-            <AgentIcon agent={row.agent} /> <Badge variant="code">{address}</Badge>
+            <AgentIcon agent={row.agent} tool={row.tool} /> <Badge variant="code">{address}</Badge>
             {status && (
               <>
                 {" "}
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <StatusDot tone={status.tone} />
-                  <StatusText tone={tone} title={t(status.key)} className="min-w-0 shrink truncate">
-                    {t(status.key)}
-                  </StatusText>
+                  <StatusDot tone={status.tone} busy={status.busy} />
+                  {writesState && (
+                    <StatusText tone={tone} title={t(status.key)} className="min-w-0 shrink truncate">
+                      {t(status.key)}
+                    </StatusText>
+                  )}
                 </span>
               </>
             )}
           </span>{" "}
-          {tone !== "neutral" ? (
+          {!writesState ? (
+            <DoingLine row={row} className="max-w-full" />
+          ) : tone !== "neutral" ? (
             <StatusText tone={tone} title={doing} className="max-w-full truncate">
               {doing}
             </StatusText>
@@ -122,15 +128,18 @@ export interface CardAgentProps extends SayProps {
   onExpand: (expanded: boolean) => void;
   onOpen: () => void;
   onClosed: (reopens: boolean) => void;
+  /** 併進「⋯」的卡片項目；`button` 給出那顆「⋯」，打開別的東西之後焦點要回到它。 */
+  cardItems?: (button: () => HTMLElement | null) => ReactNode;
 }
 
 /** 看板卡片上的一個 agent。展開後看得到最後幾行，並可以傳一句話。 */
 export function CardAgent(props: CardAgentProps) {
-  const { row, changes, draft, onDraft, expanded, onExpand, onOpen, onClosed } = props;
+  const { row, changes, draft, onDraft, expanded, onExpand, onOpen, onClosed, cardItems } = props;
   const { address, folder } = row;
   const { t } = useI18n();
   const showError = useShowError();
   const [interrupting, setInterrupting] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
 
   const interrupt = async () => {
     setInterrupting(true);
@@ -156,7 +165,7 @@ export function CardAgent(props: CardAgentProps) {
       >
         <ChevronDown aria-hidden="true" className={cn("h-4 w-4 transition-transform", expanded && "rotate-180")} />
       </Button>
-      <CardMenu name={address}>
+      <CardMenu name={address} buttonRef={menuButton}>
         <DropdownMenuItem disabled={row.state !== "working" || interrupting} onSelect={() => void interrupt()}>
           <CircleStop />
           <span>{t("terminal.interrupt")}</span>
@@ -169,6 +178,12 @@ export function CardAgent(props: CardAgentProps) {
           <Copy />
           <span>{t("terminal.copyAddress")}</span>
         </DropdownMenuItem>
+        {cardItems && (
+          <>
+            <DropdownMenuSeparator />
+            {cardItems(() => menuButton.current)}
+          </>
+        )}
         <DropdownMenuSeparator />
         <WorkChoices row={row} changes={changes} />
       </CardMenu>

@@ -3,10 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { cardDndId } from "@speclink/ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { Row } from "../herdState";
 import { drop, pickUp } from "./fakeDrag";
 import { main } from "./fakeTerminals";
 import { answering, board, group, herdState, menuButton, openApp, project, row, rowsIn, select, speclinkStatus, work } from "./openApp";
-import { agentOn, agentsOn, cardOf, cardsIn, change, column, openBoard, openProject, started, talk } from "./openBoard";
+import { agentOn, agentsOn, cardOf, cardsIn, change, coded, column, openBoard, openProject, started, talk } from "./openBoard";
 
 vi.mock("@dnd-kit/core", async (original) => (await import("./fakeDrag")).withFakeDrag(await original()));
 const chg = (name: string) => cardDndId("change", name);
@@ -311,14 +312,19 @@ describe("卡片寫出誰在做", () => {
     ]);
     const agent = agentOn("bulk-export", "t17p");
     expect(agent.getByRole("img", { name: "Claude Code" })).toBeTruthy();
-    for (const text of ["t17p", "實作", "工作中"]) expect(agent.getByText(text)).toBeTruthy();
+    for (const text of ["t17p", "實作"]) expect(agent.getByText(text).closest(".sr-only")).toBeNull();
+    // 轉圈圈就看得出在工作；文字在提示與螢幕閱讀器裡。
+    const enter = agent.getByRole("button", { name: "Claude Code t17p 實作 工作中" });
+    expect(enter.querySelector(".animate-spin")!.classList).toContain("text-status-progress");
+    expect(agent.getByText("工作中").classList).toContain("sr-only");
+    expect(agent.getByText("實作").closest("[title]")!.getAttribute("title")).toBe("實作 · 工作中");
     await app.expectAccessible();
   });
 
   it("agent 直接接在卡片底部，沒有自己的外框；好幾個時以分隔線隔開，最下面是下一步與選單", async () => {
     await openBoard(board([started("bulk-export")]), [
-      row({ address: "t17p", created: 1, work: applying("bulk-export") }),
-      row({ address: "t19a", created: 2, work: applying("bulk-export") }),
+      row({ address: "t17p", created: 1, state: "done", work: applying("bulk-export") }),
+      row({ address: "t19a", created: 2, state: "done", work: applying("bulk-export") }),
     ]);
     const footer = cardOf("bulk-export").querySelector<HTMLElement>("[data-card-footer]")!;
     const agents = within(footer).getAllByRole("group");
@@ -328,28 +334,41 @@ describe("卡片寫出誰在做", () => {
     expect(agents[0].parentElement!.className).toContain("divide-y");
     const menu = within(footer).getByRole("button", { name: "bulk-export 的選單" });
     expect(agents[1].compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(agents[0].parentElement!.classList).toContain("border-b");
   });
 
-  it("第一行是標誌、編號標籤與狀態，第二行是正在做的事；只有要使用者處理時文字才換顏色", async () => {
+  it("第一行是標誌、編號標籤與圓點，第二行是正在做的事；要使用者處理時接著寫出狀態，整行換顏色", async () => {
     const working = row({ work: applying("bulk-export"), step: { kind: "skill", skill: "speclink-apply" } });
     const { setRows } = await openBoard(board([started("bulk-export")]), [working]);
     const lines = () => {
       const enter = agentOn("bulk-export", "t17p").getByRole("button", { name: /t17p.*實作/ });
       return [...enter.children] as HTMLElement[];
     };
-    expect(lines().map((one) => one.textContent!.trim())).toEqual(["t17p 工作中", "實作"]);
-    expect(lines()[1].className).not.toContain("status-warning");
-    const status = (text: string) => agentOn("bulk-export", "t17p").getByText(text).className;
-    expect(status("工作中")).toContain("text-muted-foreground");
-    // 欄位窄的時候縮短，不蓋到右邊的按鈕。
-    expect(status("工作中")).not.toContain("shrink-0");
+    /** 看得到的字；其他的只在提示與螢幕閱讀器裡。 */
+    const seen = () =>
+      lines().map((one) => {
+        const copy = one.cloneNode(true) as HTMLElement;
+        copy.querySelectorAll(".sr-only").forEach((hidden) => hidden.remove());
+        return copy.textContent!.trim().replace(/\s+/g, " ");
+      });
+    const second = () => lines()[1];
+    expect([seen(), second().title]).toEqual([["t17p", "實作"], "實作 · 工作中"]);
+    expect(second().className).not.toMatch(/text-(status|destructive)/);
     await setRows([{ ...working, state: "blocked", waiting: "question" }]);
-    expect(lines().map((one) => one.textContent!.trim())).toEqual(["t17p 在問你問題", "實作"]);
-    expect(lines()[1].className).toContain("text-status-warning");
+    expect([seen(), second().title]).toEqual([["t17p", "實作 · 在問你問題"], "實作 · 在問你問題"]);
+    expect(second().className).toContain("text-status-warning");
+    // 欄位窄的時候截短的是正在做的事，不是狀態。
+    expect(within(second()).getByText("實作").classList).toContain("truncate");
+    expect(within(second()).getByText("在問你問題").classList).toContain("shrink-0");
     await setRows([{ ...working, state: "error" }]);
-    expect(lines()[1].className).toContain("text-destructive");
-    await setRows([{ ...working, state: "done" }]);
-    expect(status("做完了")).toContain("text-muted-foreground");
+    expect(seen()[1]).toBe("實作 · 出錯了");
+    expect(second().className).toContain("text-destructive");
+    for (const [state, text] of [["done", "做完了"], ["idle", "閒著"]] as const) {
+      await setRows([{ ...working, state }]);
+      expect([seen(), second().title]).toEqual([["t17p", "實作"], `實作 · ${text}`]);
+      expect(second().className).not.toMatch(/text-(status|destructive)/);
+      expect(lines()[0].querySelector(".rounded-full")!.className).not.toContain("animate-");
+    }
   });
 
   it("開始等使用者：換成橘色，寫出在等什麼", async () => {
@@ -357,7 +376,7 @@ describe("卡片寫出誰在做", () => {
     const { setRows } = await openBoard(board([started("bulk-export")]), [working]);
     await setRows([{ ...working, state: "blocked", waiting: "question" }]);
     const text = agentOn("bulk-export", "t17p").getByText("在問你問題");
-    expect(text.className).toContain("warning");
+    expect(text.closest("[title]")!.className).toContain("text-status-warning");
   });
 
   it("沒有標籤、在 worktree 裡的也算；別的變更的 worktree 不算", async () => {
@@ -631,7 +650,8 @@ describe("卡片上的 agent 選單", () => {
     vi.stubGlobal("navigator", { userAgent: navigator.userAgent, clipboard: { writeText: copied } });
     const menu = await openCardMenu("bulk-export", "t17p");
     expect(menuButton().classList).toContain("data-[state=open]:bg-foreground/5");
-    expect(menu.getAllByRole("menuitem").map((one) => one.textContent)).toEqual([
+    // 工作中時後面還有卡片自己的項目，見「沒有下一步可按時不多占一列」。
+    expect(menu.getAllByRole("menuitem").slice(0, 3).map((one) => one.textContent)).toEqual([
       "中斷",
       "打開資料夾",
       "複製編號",
@@ -680,6 +700,98 @@ describe("卡片上的 agent 選單", () => {
   });
 });
 
+describe("沒有下一步可按時不多占一列", () => {
+  const doing = (extra: Partial<Row> = {}) =>
+    row({ work: applying("bulk-export"), step: { kind: "skill", skill: "speclink-apply" }, ...extra });
+  const footer = (name = "bulk-export") => cardOf(name).querySelector<HTMLElement>("[data-card-footer]")!;
+  /** 卡片自己的「⋯」。 */
+  const own = (name = "bulk-export") => within(cardOf(name)).queryByRole("button", { name: `${name} 的選單` });
+  /** 每一項的名稱，不含後面寫的會交給誰或原因。 */
+  const texts = (menu: Awaited<ReturnType<typeof openCardMenu>>) =>
+    menu.getAllByRole("menuitem").map((one) => one.querySelector("span")!.textContent);
+  const close = async () => {
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  };
+  const AGENT_ITEMS = ["中斷", "打開資料夾", "複製編號"];
+
+  it.each<[string, Partial<Row>]>([
+    ["工作中", { state: "working" }],
+    ["在等使用者", { state: "blocked", waiting: "question" }],
+  ])("agent %s：最下面是它自己那一列；停下來之後出現下一步與卡片的「⋯」，項目一個都沒有少", async (_, extra) => {
+    const { app, setRows } = await openBoard(board([started("bulk-export", 7, coded)]), [doing(extra)]);
+    expect(footer().children).toHaveLength(1);
+    expect(footer().textContent).not.toContain("停下來之後才有下一步");
+    expect(own()).toBeNull();
+    // 只剩這一列時，下面沒有分隔線。
+    expect(footer().firstElementChild!.classList).not.toContain("border-b");
+    const merged = await openCardMenu("bulk-export", "t17p");
+    expect(texts(merged).slice(0, 3)).toEqual(AGENT_ITEMS);
+    const mine = texts(merged).slice(3);
+    expect(mine.slice(-3)).toEqual(["更多技能", "看整頁詳情", "退回提案中"]);
+    // 排在「複製編號」之後、換變更之前，前後各有一條線。
+    const order = [...screen.getByRole("menu").children].map((one) => one.getAttribute("role"));
+    expect(order.slice(2, 4)).toEqual(["menuitem", "separator"]);
+    expect(order.slice(-2)).toEqual(["separator", "group"]);
+    await app.expectAccessible({ menuOpen: true });
+    await close();
+
+    await setRows([doing({ state: "done" })]);
+    expect(within(footer()).getByRole("button", { name: "品質關卡" })).toBeTruthy();
+    expect(texts(await openCardMenu("bulk-export", "bulk-export"))).toEqual(mine);
+    await close();
+    expect(texts(await openCardMenu("bulk-export", "t17p"))).toEqual(AGENT_ITEMS);
+  });
+
+  it("兩個 agent 都在忙：併進點卡片會進入的那一個", async () => {
+    await openBoard(board([started("bulk-export")]), [
+      doing({ address: "t17p", created: 1 }),
+      doing({ address: "t19a", created: 2, state: "blocked", waiting: "question" }),
+    ]);
+    expect(texts(await openCardMenu("bulk-export", "t19a"))).toContain("看整頁詳情");
+    await close();
+    expect(texts(await openCardMenu("bulk-export", "t17p"))).toEqual(AGENT_ITEMS);
+  });
+
+  it("前面還有變更沒做完，下一步還不能做：也沒有那一列，原因寫在選單裡", async () => {
+    const waiting = started("bulk-export", 1, { wave: 2, blockedBy: ["add-export-queue"] });
+    await openBoard(board([change("add-export-queue"), waiting]), [doing({ state: "done" })]);
+    expect(footer().children).toHaveLength(1);
+    const menu = await openCardMenu("bulk-export", "t17p");
+    const apply = menu.getAllByRole("menuitem").find((one) => one.textContent!.startsWith("實作"))!;
+    expect([apply.getAttribute("aria-disabled"), apply.textContent]).toEqual(["true", expect.stringContaining("add-export-queue")]);
+  });
+
+  it("agent 出錯，或看不出它在做什麼：仍有那一列，寫出原因", async () => {
+    const { setRows } = await openBoard(board([started("bulk-export", 7, coded)]), [doing({ state: "error" })]);
+    for (const [state, why] of [["error", /t17p 遇到錯誤/], [null, /t17p/]] as const) {
+      await setRows([doing({ state })]);
+      expect(footer().children).toHaveLength(2);
+      expect(within(footer().lastElementChild as HTMLElement).getByText(why)).toBeTruthy();
+      expect(own()).toBeTruthy();
+    }
+  });
+
+  it("討論的卡片相同；沒有 agent 的照舊有自己的「⋯」", async () => {
+    const discussions = { active: [talk("export-format"), talk("invite-links")], archived: [] };
+    const talking = (extra: Partial<Row> = {}) => row({ work: work({ discussion: "export-format", skill: "speclink-discuss" }), ...extra });
+    const { app, setRows } = await openBoard(board([], { discussions }), [talking()]);
+    expect(footer("export-format").children).toHaveLength(1);
+    expect([own("export-format"), own("invite-links") !== null]).toEqual([null, true]);
+    expect(texts(await openCardMenu("export-format", "t17p"))).toEqual([...AGENT_ITEMS, "更多技能", "看整頁詳情"]);
+    await close();
+    await setRows([talking({ state: "done" })]);
+    expect(own("export-format")).toBeTruthy();
+    await app.expectAccessible();
+  });
+
+  it("從 agent 的「⋯」退回提案中", async () => {
+    await openBoard(board([started("bulk-export")]), [doing()]);
+    await userEvent.click((await openCardMenu("bulk-export", "t17p")).getByRole("menuitem", { name: "退回提案中" }));
+    expect(await screen.findByRole("alertdialog", { name: "退回提案中？" })).toBeTruthy();
+  });
+});
+
 describe("從卡片退回提案中", () => {
   it("誤按開工：確認後退回，卡片移到提案中；沒有 agent 的卡片也可以", async () => {
     const { app, backend } = await openBoard(board([started("bulk-export", 0)]), [], {
@@ -699,7 +811,7 @@ describe("從卡片退回提案中", () => {
     await openBoard(board([started("bulk-export", 3)]), [row({ work: applying("bulk-export") })], {
       revert_change: () => Promise.reject(refused),
     });
-    await userEvent.click((await openCardMenu("bulk-export", "bulk-export")).getByRole("menuitem", { name: "退回提案中" }));
+    await userEvent.click((await openCardMenu("bulk-export", "t17p")).getByRole("menuitem", { name: "退回提案中" }));
     await userEvent.click(await screen.findByRole("button", { name: "退回" }));
     const dialog = within(await screen.findByRole("alertdialog", { name: "無法退回提案中" }));
     expect(dialog.getByText("已勾任務 3 個")).toBeTruthy();
@@ -709,7 +821,7 @@ describe("從卡片退回提案中", () => {
 
   it("只有進行中的卡片可以退回", async () => {
     await openBoard(board([change("add-team-invites")]), [row({ work: applying("add-team-invites") })]);
-    const menu = await openCardMenu("add-team-invites", "add-team-invites");
+    const menu = await openCardMenu("add-team-invites", "t17p");
     expect(menu.queryByRole("menuitem", { name: "退回提案中" })).toBeNull();
   });
 });

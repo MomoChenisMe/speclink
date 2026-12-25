@@ -52,7 +52,7 @@ agent 屬於哪張卡片 SHALL 先看標籤：`speclink.change` 寫的變更，�
 下列情況 SHALL 仍然有這一列：
 
 - 有下一步的按鈕，或正在開工、排著等開工
-- 剛送出一步，agent 還沒開始
+- 剛送出建議的下一步，agent 還沒開始
 - agent 出錯，或看不出它在做什麼，要寫出原因
 
 #### Scenario: agent 正在實作

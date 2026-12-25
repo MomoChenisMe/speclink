@@ -53,6 +53,15 @@ function column(id: string): HTMLElement {
 }
 
 describe("KanbanBoard 生命週期四欄色相（spec「生命週期四欄各一色相」「看板欄與卡片的容器外觀」；design D1）", () => {
+  it.each([
+    ["proposed", "lucide-lightbulb"],
+    ["in-progress", "lucide-hammer"],
+    ["ready", "lucide-circle-check-big"],
+  ])("%s 欄的圖示是 %s", (stage, glyph) => {
+    render(<KanbanBoard changes={changes} />);
+    expect(column(stage).querySelector("h2")!.parentElement!.querySelector("svg")!.classList).toContain(glyph);
+  });
+
   it("三欄為白底細框圓角容器：首子節點為 bg-stage-* 色相條、標頭白底、欄名不全大寫；圖示與計數徽章取各自 stage token", () => {
     render(<KanbanBoard changes={changes} />);
     for (const stage of ["proposed", "in-progress", "ready"] as const) {

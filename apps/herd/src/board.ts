@@ -166,7 +166,7 @@ export function useBoard(project: string, visit: number) {
   return { data, problem, reads, refresh, hold };
 }
 
-/** 不一定在主區的專案的看板；裡面有 agent 標記了變更時，後端會通知改變。 */
+/** 不一定在主區的專案的看板；裡面有 agent 標記了變更或討論時，後端會通知改變。 */
 export function useFollowedBoard(project: string): Shown {
   const [shown, setShown] = useState<Shown>({ data: null, problem: null });
   useEffect(() => {

@@ -19,6 +19,8 @@ export type StatusPillTone =
 export interface StatusPillLabel {
   key: string;
   tone: StatusPillTone;
+  /** 還在進行：`StatusDot` 畫成轉圈圈。 */
+  busy?: boolean;
 }
 
 /* tone → token class：狀態籤是 12% 淡底＋本色字，圓點是本色。色值只在 theme.css，這裡只對照 token。 */
@@ -64,20 +66,25 @@ StatusPill.displayName = "StatusPill";
 /** 狀態圓點：只給眼睛看，旁邊要有 `StatusText`，狀態不能只靠顏色表示。 */
 export function StatusDot({
   tone,
-  pulse,
+  busy,
 }: {
   tone: StatusPillTone;
-  /** 緩慢明暗變化，表示還在進行。 */
-  pulse?: boolean;
+  /** 還在進行：畫成同色的轉圈圈，占的位置和圓點相同。 */
+  busy?: boolean;
 }) {
   return (
     <span
       aria-hidden="true"
-      className={cn(
-        "h-2 w-2 shrink-0 rounded-full",
-        TONE_CLASS[tone].dot,
-        pulse && "animate-[pulse_1.4s_ease-in-out_infinite] motion-reduce:animate-none",
-      )}
+      className={
+        busy
+          ? cn(
+              // 12px 的圓環，四邊各縮回 2px，旁邊的東西才不會移動。
+              "-m-0.5 h-3 w-3 shrink-0 rounded-full border-2 border-current/25 border-t-current",
+              "animate-spin motion-reduce:animate-none",
+              TONE_CLASS[tone].text,
+            )
+          : cn("h-2 w-2 shrink-0 rounded-full", TONE_CLASS[tone].dot)
+      }
     />
   );
 }

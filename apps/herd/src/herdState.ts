@@ -13,6 +13,23 @@ export type AgentId = "claude" | "codex" | "pi" | "antigravity";
 
 export type Agent = AgentId | "other" | "terminal";
 
+/** 一般終端機執行的、有圖示的程式；怎麼認見 apps/herd/core/src/tools.rs。 */
+export type Tool =
+  | "node"
+  | "npm"
+  | "pnpm"
+  | "bun"
+  | "vite"
+  | "vitest"
+  | "typescript"
+  | "rust"
+  | "python"
+  | "go"
+  | "postgresql"
+  | "redis"
+  | "docker"
+  | "git";
+
 /** 標籤上寫的、正在做的東西。 */
 export interface Work {
   change: string | null;
@@ -39,6 +56,8 @@ export interface Row {
   address: string;
   agent: Agent;
   program: string;
+  /** 只有一般終端機、而且認得出來時才有。 */
+  tool?: Tool;
   name: Name;
   step: Step | null;
   state: "blocked" | "working" | "done" | "error" | "idle" | null;

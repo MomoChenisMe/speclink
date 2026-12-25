@@ -18,6 +18,7 @@ export function AgentCard({ row, lines, draft, onDraft, onOpen, onClosed }: Agen
     <Card size="nested" interactive className="relative overflow-hidden bg-sidebar">
       <AgentLine
         row={row}
+        writesState
         onOpen={onOpen}
         heading={
           <span title={nameText(row, t)} className="truncate font-semibold">

@@ -6,6 +6,7 @@ import {
   BoardViewSwitch,
   Callout,
   changeStage,
+  cn,
   DISCUSSION_TONE,
   KanbanBoard,
   planBlockedBy,
@@ -13,6 +14,7 @@ import {
   SEMANTIC_TONE,
   useI18n,
   type ChangeItem,
+  type DiscussionItem,
 } from "@speclink/ui";
 
 import type { AgentActions } from "../agents";
@@ -22,7 +24,7 @@ import { countToTry } from "../checks";
 import { CardAgent } from "../components/CardAgent";
 import { DetailItem, RevertItem } from "../components/CardMenu";
 import { LinesPaused } from "../components/LastLines";
-import { NextStep } from "../components/NextStep";
+import { NextStep, StepItems, type NextStepProps } from "../components/NextStep";
 import { PlusButton } from "../components/PlusButton";
 import { ProjectTabs, type ProjectPage } from "../components/ProjectTabs";
 import { RevertChange } from "../components/RevertChange";
@@ -31,7 +33,7 @@ import { StartAllButton, StartAllNotice } from "../components/StartAll";
 import { reasonText } from "../components/StepButton";
 import type { Detail, ShownDocs } from "../detail";
 import { toEnter, type Project, type Row } from "../herdState";
-import { changeAgents, discussionAgents, workRules } from "../panelRules";
+import { changeAgents, discussionAgents, offersStep, workRules } from "../panelRules";
 import { useShowError } from "../showError";
 import type { OpenSkills } from "../skillPicker";
 import type { WorkHandle } from "../work";
@@ -42,8 +44,8 @@ import { ManualView } from "./ManualView";
 import { RoadmapPage } from "./RoadmapPage";
 import { SpecsPage } from "./SpecsPage";
 
-/** 卡片最下面放下一步的那一段；上面的 agent 自己有內距。 */
-const FOOTER_STEP = "py-1.5 pl-2.5 pr-1.5";
+/** 一張卡片的下一步與「⋯」裡的項目。 */
+type CardStep = Pick<NextStepProps, "about" | "steps" | "start" | "waiting" | "children"> & { onSkills: NonNullable<NextStepProps["onSkills"]> };
 
 /** 「變更」頁的標題，與緊接在後面的切換。 */
 export interface PageHeading {
@@ -146,57 +148,82 @@ export function BoardView(props: BoardViewProps) {
     }
   };
 
-  const agentRows = (agents: Row[]) => (
-    <div className="flex flex-col divide-y divide-border border-b border-border">
-      {agents.map((row) => {
-        const { address } = row;
-        return (
-          <CardAgent
-            key={address}
-            row={row}
-            changes={changes}
-            draft={drafts[address]}
-            onDraft={(draft) => onDraft(address, draft)}
-            expanded={expanded.includes(address)}
-            onExpand={(shown) =>
-              setExpanded((now) => (shown ? [...now, address] : now.filter((one) => one !== address)))
-            }
-            onOpen={() => onOpen(row)}
-            onClosed={(reopens) => actions.closed(path, [row], reopens)}
-          />
-        );
-      })}
-    </div>
-  );
-  /** 變更的下一步或開工，與「⋯」；看板的卡片與路線圖的列用同一份。 */
-  const changeStep = (change: ChangeItem, waiting?: ReactNode) => {
-    const { name } = change;
+  /** 卡片最下面：在做它的 agent，與下一步那一列。沒有那一列時，「⋯」裡的項目併進點卡片會進入的那個 agent 的「⋯」。 */
+  const cardFooter = (agents: Row[], card: CardStep) => {
+    const { about, steps, onSkills, children } = card;
+    const isComing = work.opening(path, about) !== null || work.isQueued(path, about);
+    const hasStep = agents.length === 0 || isComing || offersStep(steps, agents);
+    const entered = hasStep ? undefined : toEnter(agents);
     return (
-      <NextStep
-        project={project}
-        work={work}
-        startIn={startIn}
-        about={{ change: name }}
-        steps={rules!.steps(change)}
-        start={rules!.start(change)}
-        waiting={waiting}
-        note="tooltip"
-        onSkills={(button) => onSkills({ targets: [{ change: name }] }, button)}
-      >
-        {changeAgents(change, rows).length > 0 && <DetailItem onSelect={() => onOpenDetail({ kind: "change", name })} />}
-        {changeStage(change) === "in-progress" && <RevertItem onSelect={() => setReverting(name)} />}
-      </NextStep>
+      <>
+        {agents.length > 0 && (
+          <div className={cn("flex flex-col divide-y divide-border", hasStep && "border-b border-border")}>
+            {agents.map((row) => {
+              const { address } = row;
+              return (
+                <CardAgent
+                  key={address}
+                  row={row}
+                  changes={changes}
+                  draft={drafts[address]}
+                  onDraft={(draft) => onDraft(address, draft)}
+                  expanded={expanded.includes(address)}
+                  onExpand={(shown) =>
+                    setExpanded((now) => (shown ? [...now, address] : now.filter((one) => one !== address)))
+                  }
+                  onOpen={() => onOpen(row)}
+                  onClosed={(reopens) => actions.closed(path, [row], reopens)}
+                  cardItems={
+                    row === entered
+                      ? (button) => (
+                          <StepItems project={project} work={work} about={about} steps={steps} onSkills={() => onSkills(button())}>
+                            {children}
+                          </StepItems>
+                        )
+                      : undefined
+                  }
+                />
+              );
+            })}
+          </div>
+        )}
+        {hasStep && (
+          <div className="py-1.5 pl-2.5 pr-1.5">
+            <NextStep project={project} work={work} startIn={startIn} note="tooltip" {...card} />
+          </div>
+        )}
+      </>
     );
+  };
+  /** 變更的下一步或開工，與「⋯」裡的項目；看板的卡片與路線圖的列用同一份。 */
+  const changeStep = (change: ChangeItem): CardStep => {
+    const { name } = change;
+    return {
+      about: { change: name },
+      steps: rules!.steps(change),
+      start: rules!.start(change),
+      onSkills: (button) => onSkills({ targets: [{ change: name }] }, button),
+      children: (
+        <>
+          {changeAgents(change, rows).length > 0 && <DetailItem onSelect={() => onOpenDetail({ kind: "change", name })} />}
+          {changeStage(change) === "in-progress" && <RevertItem onSelect={() => setReverting(name)} />}
+        </>
+      ),
+    };
   };
   const changeFooter = (change: ChangeItem) => {
     const agents = changeAgents(change, rows);
-    const isAlone = agents.length === 0;
-    return (
-      <>
-        {!isAlone && agentRows(agents)}
-        <div className={FOOTER_STEP}>{changeStep(change, isAlone && waitingFor(change, t))}</div>
-      </>
-    );
+    return cardFooter(agents, { ...changeStep(change), waiting: agents.length === 0 && waitingFor(change, t) });
+  };
+  const discussionFooter = (discussion: DiscussionItem) => {
+    const agents = discussionAgents(discussion, rows);
+    const { slug } = discussion;
+    return cardFooter(agents, {
+      about: { discussion: slug },
+      steps: rules!.discussion(discussion),
+      onSkills: (button) => onSkills({ targets: [{ discussion: slug }] }, button),
+      children: agents.length > 0 && <DetailItem onSelect={() => onOpenDetail({ kind: "discussion", name: slug })} />,
+    });
   };
 
   const loading = !data && !problem;
@@ -251,27 +278,7 @@ export function BoardView(props: BoardViewProps) {
           onReorder={(...move) => void board.reorder(path, ...move).catch(showError).then(refresh)}
           onDragActiveChange={(dragging) => hold(dragging || away)}
           renderChangeFooter={changeFooter}
-          renderDiscussionFooter={(discussion) => {
-            const agents = discussionAgents(discussion, rows);
-            return (
-              <>
-                {agents.length > 0 && agentRows(agents)}
-                <div className={FOOTER_STEP}>
-                  <NextStep
-                    project={project}
-                    work={work}
-                    startIn={startIn}
-                    about={{ discussion: discussion.slug }}
-                    steps={rules!.discussion(discussion)}
-                    note="tooltip"
-                    onSkills={(button) => onSkills({ targets: [{ discussion: discussion.slug }] }, button)}
-                  >
-                    {agents.length > 0 && <DetailItem onSelect={() => onOpenDetail({ kind: "discussion", name: discussion.slug })} />}
-                  </NextStep>
-                </div>
-              </>
-            );
-          }}
+          renderDiscussionFooter={discussionFooter}
           columnActions={{
             discussions: rules && (
               <PlusButton
@@ -296,7 +303,7 @@ export function BoardView(props: BoardViewProps) {
           startIn={startIn}
           heading={heading}
           startAll={startAll}
-          step={changeStep}
+          step={(change) => <NextStep project={project} work={work} startIn={startIn} note="tooltip" {...changeStep(change)} />}
           onOpen={onOpen}
           onOpenChange={openChange}
           onOpenDiscussion={openDiscussion}

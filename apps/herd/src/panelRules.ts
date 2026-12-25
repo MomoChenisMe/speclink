@@ -170,6 +170,16 @@ export interface Steps {
   others: Action[];
 }
 
+/**
+ * 有 agent 在做時，要不要下一步那一列：沒有建議的下一步時不要；會收到它的 agent 還在忙時也不要，停下來之後才有。
+ * 出錯或看不出在做什麼的要，那裡寫出原因。
+ */
+export function offersStep({ next }: Steps, agents: Row[]): boolean {
+  if (!next) return false;
+  const { plan } = next;
+  return plan.kind !== "busy" || !agents.some((row) => row.address === plan.address && isBusy(row));
+}
+
 export type NewPlan = Extract<Plan, { kind: "new" }>;
 export type SendPlan = Extract<Plan, { kind: "send" }>;
 /** 現在就能做，或寫出為什麼不能；不等 agent 閒下來。 */

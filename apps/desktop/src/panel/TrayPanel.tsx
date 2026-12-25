@@ -28,6 +28,7 @@ import {
   SEMANTIC_TONE,
   STAGE_BADGE,
   STAGE_BAR,
+  STAGE_GLYPH,
   STAGE_ICON,
   STAGES,
   VERIFY_ICON,
@@ -44,13 +45,10 @@ import {
   AlertTriangle,
   ArrowUpRight,
   ChevronRight,
-  CircleCheckBig,
   Cloud,
   CloudOff,
   Folder,
   GitBranch,
-  Hammer,
-  Lightbulb,
   LoaderCircle,
   LogIn,
   MessageSquareText,
@@ -79,13 +77,6 @@ import {
 } from "./sectionCollapse";
 import { tabRevealScrollLeft } from "./tabStrip";
 import { edgeFade, edgeFadeMask, type EdgeFadeSide, type ScrollMetrics } from "./edgeFade";
-
-/** 分區圖示與看板欄位同款（KanbanBoard）：提案中／進行中／已就緒。 */
-const STAGE_ICONS: Record<Stage, LucideIcon> = {
-  proposed: Lightbulb,
-  "in-progress": Hammer,
-  ready: CircleCheckBig,
-};
 
 export interface TrayPanelProps {
   /** 主視窗推送的快照；null＝尚未收到（lazy 建窗後的短暫空窗）。 */
@@ -606,7 +597,7 @@ export function TrayPanel({
   const promotedDiscussions = discussions.filter((d) => d.promoted);
   const staged = STAGES.map((stage) => ({
     stage,
-    Icon: STAGE_ICONS[stage],
+    Icon: STAGE_GLYPH[stage],
     items: changes.filter((c) => changeStage(c) === stage),
   }));
   const pendingTabKey = snapshot?.pendingTabKey ?? null;

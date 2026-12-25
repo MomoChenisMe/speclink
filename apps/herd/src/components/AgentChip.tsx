@@ -12,7 +12,7 @@ export function AgentChip({ row, onOpen }: { row: Row; onOpen: () => void }) {
   return (
     <Button type="button" variant="outline" size="sm" title={doing} className="gap-1.5 px-1.5" onClick={onOpen}>
       <AgentIcon agent={row.agent} /> <Badge variant="code">{row.address}</Badge>
-      {state && <StatusDot tone={state.tone} />}
+      {state && <StatusDot tone={state.tone} busy={state.busy} />}
       <span className="sr-only"> {doing}</span>
     </Button>
   );

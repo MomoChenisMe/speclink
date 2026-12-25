@@ -146,6 +146,7 @@ export {
   planWaveLabel,
   STAGE_BADGE,
   STAGE_BAR,
+  STAGE_GLYPH,
   STAGE_ICON,
   STAGES,
   type Stage,

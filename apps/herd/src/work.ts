@@ -32,6 +32,9 @@ export const offerSteps = (project: string, steps: OfferedStep[]) => invoke<void
 /** 一般終端機不算 agent，它的標籤不代表在做事。 */
 export const isMarked = ({ agent, work }: Row) => agent !== "terminal" && work.change !== null;
 
+/** 標記了變更或討論：左欄要寫出它做到哪裡，所以跟著它的專案。 */
+export const isFollowed = (row: Row) => isMarked(row) || (row.agent !== "terminal" && row.work.discussion !== null);
+
 /** 標記了變更的 agent 各自的下一步。在忙的也算，flockbell 等它閒下來才顯示。 */
 export function stepsToOffer({ changes }: Board, rows: Row[], rules: WorkRules, t: Translate): OfferedStep[] {
   return rows.filter(isMarked).flatMap(({ address, work }) => {

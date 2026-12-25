@@ -271,6 +271,29 @@ fn a_row_serializes_to_the_shape_the_window_expects() {
 }
 
 #[test]
+fn only_a_plain_terminal_says_which_tool_it_runs() {
+    let running = |argv: Value, extra: Value| {
+        let mut fields = json!({ "foreground": { "name": "node", "argv": argv, "cwd": "/work" } });
+        fields.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        serde_json::to_value(row(&terminal(fields))).unwrap()
+    };
+    let vite = json!(["node", "/work/node_modules/vite/bin/vite.js", "--token", "s3cret"]);
+    let shown = running(vite.clone(), json!({}));
+    assert_eq!(shown["tool"], "vite");
+    // 名稱與第二行照舊寫目前執行的程式，指令的內容不送到前端。
+    assert_eq!(shown["program"], "node");
+    assert!(!shown.to_string().contains("s3cret"));
+    // 認不出來，或是 agent：沒有這個欄位。
+    for row in [
+        running(json!(["htop"]), json!({})),
+        running(json!(["node", "/opt/bin/codex"]), json!({})),
+        running(vite, json!({ "status": { "state": "working", "app": "claude-code" } })),
+    ] {
+        assert!(row.get("tool").is_none(), "{row}");
+    }
+}
+
+#[test]
 fn rows_keep_their_order_when_a_state_changes() {
     let order = |waiting: &str| {
         let status = |address: &str| json!({ "state": if address == waiting { "blocked" } else { "working" } });

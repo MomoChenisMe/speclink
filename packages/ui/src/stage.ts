@@ -1,3 +1,5 @@
+import { CircleCheckBig, Hammer, Lightbulb, type LucideIcon } from "lucide-react";
+
 import type { ChangeItem, ChangeRequirementOverlap } from "./adapter";
 
 /** SDD 生命週期階段（不含 Archived——歸檔由歸檔清單另計）。 */
@@ -29,6 +31,13 @@ export const STAGE_ICON: Record<Stage, string> = {
   proposed: "text-stage-proposed",
   "in-progress": "text-stage-in-progress",
   ready: "text-stage-ready",
+};
+
+/** 各階段的圖示——看板欄標題、系統匣面板的分區標題與 Speclink Herd 左欄共用。 */
+export const STAGE_GLYPH: Record<Stage, LucideIcon> = {
+  proposed: Lightbulb,
+  "in-progress": Hammer,
+  ready: CircleCheckBig,
 };
 
 /** 討論的色相（桃紫，專屬）——看板討論欄標頭與系統匣討論分區的圖示與計數共用。 */

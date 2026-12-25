@@ -28,9 +28,9 @@ const goesTo = (one: HTMLElement) => {
   expect(document.getElementById(one.getAttribute("aria-describedby")!)!.textContent).toBe(one.title);
   return [one.title, within(one).queryByRole("img")?.getAttribute("alt") ?? null];
 };
-/** 卡片「⋯」的內容。 */
-const menuOf = async (name: string) => {
-  await userEvent.click(card(name).getByRole("button", { name: `${name} 的選單` }));
+/** 卡片「⋯」的內容；agent 在忙時併在它的「⋯」裡，`button` 是它的編號。 */
+const menuOf = async (name: string, button = name) => {
+  await userEvent.click(card(name).getByRole("button", { name: `${button} 的選單` }));
   return within(await screen.findByRole("menu"));
 };
 /** 選單裡要交給 agent 的項目。 */
@@ -358,14 +358,12 @@ describe("卡片上的下一步", () => {
   });
 
   it("原因仍寫在卡片上：出錯、剛送出與在等誰都看得見", async () => {
-    await openBoard(board([started("bulk-export", 7, coded), started("improve-search-ranking"), change("add-export-queue")]), [
+    await openBoard(board([started("bulk-export", 7, coded), change("add-export-queue")]), [
       doing("bulk-export", "t18k", { state: "error" }),
-      doing("improve-search-ranking", "t17p", { state: "working" }),
     ]);
     const seen = (name: string, text: string | RegExp) => expect(card(name).getByText(text).closest("[hidden]")).toBeNull();
     seen("bulk-export", "t18k 遇到錯誤停下來了，請進入終端機處理。");
     seen("add-export-queue", /還沒做完$/);
-    seen("improve-search-ranking", "停下來之後才有下一步");
   });
 
   it.each<[string, ChangeItem, string, string, string]>([
@@ -482,7 +480,8 @@ describe("其他技能放在卡片選單", () => {
     [{ state: "blocked", waiting: "question" }, "t18k 在等你回答"],
   ])("正在做的 agent 不能收：每一項都停用並寫出原因", async (extra, why) => {
     await openBoard(board([started("bulk-export")]), [doing("bulk-export", "t18k", extra)]);
-    const items = skillsIn(await menuOf("bulk-export"));
+    // 前三項是 agent 自己的。
+    const items = skillsIn(await menuOf("bulk-export", "t18k")).slice(3);
     expect(items.length).toBeGreaterThan(3);
     for (const one of items) {
       expect(one.getAttribute("aria-disabled")).toBe("true");

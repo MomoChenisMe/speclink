@@ -183,6 +183,8 @@ describe("打開搜尋", () => {
     expect(options()).toEqual(["工作 t5", "工作 t1", "工作 t2", "工作 t3", "工作 t4", "工作 t6"]);
     expect(option("工作 t5").textContent).toContain("在等你");
     expect(option("工作 t5").textContent).toContain("acme-web");
+    // 工作中的轉圈，等使用者的是圓點。
+    expect(["工作 t1", "工作 t5"].map((name) => option(name).querySelector(".animate-spin") !== null)).toEqual([true, false]);
     await app.expectAccessible();
   });
 

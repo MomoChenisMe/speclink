@@ -27,6 +27,7 @@ pub mod search;
 pub mod settings;
 pub mod skills;
 pub mod stream;
+pub mod tools;
 pub mod updates;
 pub mod work;
 

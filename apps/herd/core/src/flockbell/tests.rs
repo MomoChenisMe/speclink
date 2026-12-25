@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde_json::{json, Value};
 
 use super::*;
-use crate::board::tests::{change, project};
+use crate::board::tests::{change, discussion, project};
 use crate::link::fake_core::{eventually, FakeCore};
 use crate::tests::{listed, open, Setup};
 
@@ -235,4 +235,40 @@ fn the_projects_watched_follow_the_labels() {
     settle();
     change(&api, "add-sso-login", "", &tasks(1, 1));
     assert!(heard.recv_timeout(Duration::from_millis(1200)).is_err());
+}
+
+/// 左欄要寫出討論的回合數，但 flockbell 只顯示變更的進度。
+#[test]
+fn a_project_with_only_a_discussion_is_watched_but_not_shared() {
+    let talking = |address: &str, folder: &Path| {
+        let mut agent = agent(address, folder, "");
+        agent["labels"] = json!({ "speclink.discussion": "rewrite-install-guide" });
+        agent
+    };
+    let (setup, web, heard) = sharing(|core, web| {
+        discussion(web, "rewrite-install-guide");
+        let api = web.with_file_name("acme-api");
+        discussion(&api, "rewrite-install-guide");
+        // 一般終端機與代測中的 agent 都不算在談。
+        let mut shell = talking("t2", &api);
+        shell.as_object_mut().unwrap().remove("status");
+        let mut testing = talking("t3", &api);
+        testing["labels"]["speclink.check"] = json!("test:tsk_1");
+        core.set_terminals(json!([talking("t1b8", web), shell, testing]));
+    });
+    let settle = || while heard.recv_timeout(Duration::from_millis(600)).is_ok() {};
+    assert_eq!(heard.recv_timeout(Duration::from_secs(5)), Ok(web.clone()));
+    settle();
+
+    let write_a_round = |project: &Path| {
+        let record = project.join("speclink/discussions/rewrite-install-guide.md");
+        let text = std::fs::read_to_string(&record).unwrap();
+        std::fs::write(&record, format!("{text}\n## Rounds\n\n### Round 3\n")).unwrap();
+    };
+    write_a_round(&web);
+    assert_eq!(heard.recv_timeout(Duration::from_secs(5)), Ok(web.clone()));
+    settle();
+    write_a_round(&web.with_file_name("acme-api"));
+    assert!(heard.recv_timeout(Duration::from_millis(1200)).is_err());
+    assert!(setup.core.calls("doc.set").is_empty(), "沒有標記變更的 agent，不寫給 flockbell");
 }

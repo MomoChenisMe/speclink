@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::agents::AgentKind;
 use crate::checks::{is_test, CHECK};
 use crate::hc::Terminal;
+use crate::tools::{tool, Tool};
 
 /// agent 自己寫的一句在做什麼，給沒有用 Speclink 的工作。規則檔的「Herdr 用法」教它寫。
 pub(crate) const TASK: &str = "speclink-herd.task";
@@ -17,6 +18,9 @@ pub struct Row {
     pub agent: Agent,
     /// 目前執行的程式名稱。
     pub program: String,
+    /// 在執行哪一種有圖示的程式。只有一般終端機才有。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool: Option<Tool>,
     pub name: Name,
     /// 正在做的那一步；說不出來時是 null，前端寫 agent 的種類。
     pub step: Option<Step>,
@@ -143,6 +147,7 @@ pub fn row(terminal: &Terminal) -> Row {
         waiting,
         seen: ["herdr.seen", "flockbell.seen"].iter().any(|label| terminal.labels.get(*label) == Some(&turn)),
         program,
+        tool: tool(terminal.command()).filter(|_| agent == Agent::Terminal),
         folder: terminal.folder().to_string(),
         created: terminal.created_ms,
         parent: terminal.parent.clone(),

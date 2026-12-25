@@ -308,6 +308,10 @@ describe("分成三段列出手動任務", () => {
     });
     expect(await agentsAt(OPEN_FILE)).toEqual(["t17p 測試都通過了 在處理", "t22d 測試都通過了 測完了"]);
     expect(within(await itemOf(OPEN_FILE)).getByText("結論：打不開")).toBeTruthy();
+    // 在處理的那一個轉圈，測完了的是圓點。
+    const turning = async () =>
+      within(await itemOf(OPEN_FILE)).getAllByRole("group").map((one) => one.querySelector(".animate-spin") !== null);
+    expect(await turning()).toEqual([true, false]);
     await app.expectAccessible();
     await setRows([fixing("done")]);
     expect(await agentsAt(OPEN_FILE)).toEqual(["t17p 測試都通過了 做完了"]);

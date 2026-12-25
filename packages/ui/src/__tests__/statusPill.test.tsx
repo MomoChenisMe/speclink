@@ -79,24 +79,32 @@ describe("StatusDot 與 StatusText", () => {
     expect(label.filter((name) => name.startsWith("bg-"))).toEqual([]);
   });
 
-  // restyle-herd-sidebar design D4：左欄工作中的圓點。
-  it("pulse：緩慢明暗變化，系統要求減少動態效果時不動；沒有給時樣式類別不變", () => {
+  // restyle-herd-agent-rows design D1：還在進行的是轉圈圈。
+  it("busy：同色的圓環在轉，系統要求減少動態效果時不動；沒有給時樣式類別不變", () => {
     const { container } = render(
       <>
-        <StatusDot tone="progress" pulse />
+        <StatusDot tone="progress" busy />
         <StatusDot tone="progress" />
       </>,
     );
-    const [moving, still] = [...container.children].map((one) => one.className);
-    expect(still).toBe("h-2 w-2 shrink-0 rounded-full bg-status-progress");
-    expect(moving.startsWith(`${still} `)).toBe(true);
-    const added = moving.slice(still.length + 1).split(" ");
-    expect(added.filter((name) => name.startsWith("animate-"))).toHaveLength(1);
-    expect(added).toContain("motion-reduce:animate-none");
+    const [ring, dot] = [...container.children].map((one) => one.className);
+    expect(dot).toBe("h-2 w-2 shrink-0 rounded-full bg-status-progress");
+    const classes = ring.split(" ");
+    // 圓環：有框、沒有底色，框是這個 tone 的顏色，其中一段比較深。
+    expect(classes).toEqual(expect.arrayContaining(["rounded-full", "border-2", "border-current/25", "border-t-current", "text-status-progress"]));
+    expect(classes.filter((name) => name.startsWith("bg-"))).toEqual([]);
+    expect(classes.filter((name) => name.startsWith("animate-"))).toEqual(["animate-spin"]);
+    expect(classes).toContain("motion-reduce:animate-none");
   });
 
-  it("圓點不念出來，狀態只由文字說一次", () => {
-    const { container } = render(<StatusDot tone="progress" />);
+  it("busy：圓環比圓點大，但占的位置相同，旁邊的東西不會移動", () => {
+    const { container } = render(<StatusDot tone="progress" busy />);
+    // 12px 的圓環，四邊各縮回 2px，剩下圓點的 8px。
+    expect([...container.firstElementChild!.classList]).toEqual(expect.arrayContaining(["h-3", "w-3", "-m-0.5", "shrink-0"]));
+  });
+
+  it.each([false, true])("圓點不念出來，狀態只由文字說一次（busy：%s）", (busy) => {
+    const { container } = render(<StatusDot tone="progress" busy={busy} />);
     expect(container.firstElementChild!.getAttribute("aria-hidden")).toBe("true");
     expect(container.textContent).toBe("");
   });

@@ -11,7 +11,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Archive, CircleCheckBig, Hammer, Lightbulb } from "lucide-react";
+import { Archive } from "lucide-react";
 
 import type { ArchivedItem, CardKind, ChangeItem, DiscussionItem, DiscussionLists, SearchHit } from "../adapter";
 import {
@@ -34,7 +34,7 @@ import {
   matchesQuery,
   type BoardFilters,
 } from "../search";
-import { changeStage, STAGE_BADGE, STAGE_BAR, STAGE_ICON, STAGES, type Stage } from "../stage";
+import { changeStage, STAGE_BADGE, STAGE_BAR, STAGE_GLYPH, STAGE_ICON, STAGES, type Stage } from "../stage";
 import { BoardColumn, type ColumnTone } from "./BoardColumn";
 import { BoardSearchBar } from "./BoardSearchBar";
 import { PageHeader } from "./ui/page-header";
@@ -56,19 +56,19 @@ export const DRAG_ACTIVATION_DISTANCE = 8;
  *  欄頂色相條與卡片進度條同用 bar（純 bg-stage-*）。 */
 const STAGE_STYLE: Record<Stage, ColumnTone> = {
   proposed: {
-    icon: Lightbulb,
+    icon: STAGE_GLYPH.proposed,
     badge: STAGE_BADGE.proposed,
     bar: STAGE_BAR.proposed,
     iconCls: STAGE_ICON.proposed,
   },
   "in-progress": {
-    icon: Hammer,
+    icon: STAGE_GLYPH["in-progress"],
     badge: STAGE_BADGE["in-progress"],
     bar: STAGE_BAR["in-progress"],
     iconCls: STAGE_ICON["in-progress"],
   },
   ready: {
-    icon: CircleCheckBig,
+    icon: STAGE_GLYPH.ready,
     badge: STAGE_BADGE.ready,
     bar: STAGE_BAR.ready,
     iconCls: STAGE_ICON.ready,

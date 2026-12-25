@@ -2,10 +2,10 @@ import { useEffect, useRef } from "react";
 import { useI18n } from "@speclink/ui";
 
 import type { AgentList } from "../agents";
-import { useFollowedBoard } from "../board";
+import { useFollowedBoard, type Board } from "../board";
 import type { Project } from "../herdState";
 import { changeAgents, workRules } from "../panelRules";
-import { offerSteps, stepsToOffer, type WorkHandle } from "../work";
+import { isMarked, offerSteps, stepsToOffer, type WorkHandle } from "../work";
 
 /** 整批開工時，一個 agent 要在這段時間內建好 worktree。 */
 const LIMIT_MS = 5 * 60_000;
@@ -14,14 +14,20 @@ export interface FollowWorkProps {
   project: Project;
   list: AgentList | null;
   work: WorkHandle;
+  /** 讀到新的看板；左欄用它寫出每個 agent 做到哪裡。 */
+  onRead: (project: string, board: Board) => void;
 }
 
-/** 跟著一個不一定在主區的專案：把下一步交給 flockbell；整批開工時，等這一個的 worktree 建好再開下一個。不畫東西。 */
-export function FollowWork({ project, list, work }: FollowWorkProps) {
+/** 跟著一個不一定在主區的專案：把看板交給左欄、把下一步交給 flockbell；整批開工時，等這一個的 worktree 建好再開下一個。不畫東西。 */
+export function FollowWork({ project, list, work, onRead }: FollowWorkProps) {
   const { path, rows } = project;
   const { t } = useI18n();
   const { data } = useFollowedBoard(path);
-  const steps = data && stepsToOffer(data, rows, workRules(data, project, list, work.coming(path)), t);
+  useEffect(() => {
+    if (data) onRead(path, data);
+  }, [path, data, onRead]);
+
+  const steps = data && rows.some(isMarked) && stepsToOffer(data, rows, workRules(data, project, list, work.coming(path)), t);
 
   // 左欄一直在更新，下一步不同了才再給一次。
   const offered = JSON.stringify(steps);
