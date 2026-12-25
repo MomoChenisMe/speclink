@@ -1,26 +1,40 @@
 #!/usr/bin/env node
-// 把 herdr-speclink 技能複製到 Claude Code 的個人技能資料夾。裝了以後，Herdr 裡的 Claude Code 才知道
-// 怎麼用 hc 開分頁派 speclink 的工作，並貼上面板認得的標籤。Claude Code 本身不認得 hc。
-// 再跑一次就是更新。移除：刪掉印出來的那個資料夾。
+// 把兩個技能複製到 Claude Code 的個人技能資料夾，新開的 Claude Code 就會用 hc 開別的 agent 做 speclink 的工作。
+// Claude Code 本身不認得 hc。
+// - herdr-speclink：開分頁派工，貼上面板認得的標籤；接下來由使用者自己看每個分頁。
+// - herdr-speclink-lead：由一個 Claude Code 統籌，把一批變更做到封存並提交，用 /goal 開始。
+// 再跑一次就是更新。移除：刪掉印出來的那兩個資料夾。
 //
 // 用法：node scripts/herdr/install-skill.mjs
-import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
-const NAME = 'herdr-speclink';
-const from = fileURLToPath(new URL(`../../integrations/herdr/skills/${NAME}/`, import.meta.url));
-// Claude Code 的設定資料夾可以用 CLAUDE_CONFIG_DIR 換位置。
-const to = path.join(process.env.CLAUDE_CONFIG_DIR ?? path.join(homedir(), '.claude'), 'skills', NAME);
+const NAMES = ['herdr-speclink', 'herdr-speclink-lead'];
+// Claude Code 的設定資料夾可以用 CLAUDE_CONFIG_DIR 換位置。空字串當成沒有設，不然會刪到目前資料夾裡的東西。
+const claude = path.resolve(process.env.CLAUDE_CONFIG_DIR || path.join(homedir(), '.claude'));
 
-const read = (dir) => (existsSync(path.join(dir, 'SKILL.md')) ? readFileSync(path.join(dir, 'SKILL.md'), 'utf8') : null);
-const before = read(to);
-if (before === read(from)) {
-  console.log(`已是最新：${to}`);
-} else {
+/** 資料夾裡每個檔案的相對路徑與內容。 */
+const filesIn = (dir) =>
+  readdirSync(dir, { recursive: true })
+    .filter((file) => statSync(path.join(dir, file)).isFile())
+    .sort()
+    .map((file) => [file, readFileSync(path.join(dir, file))]);
+
+let changed = false;
+for (const name of NAMES) {
+  const from = fileURLToPath(new URL(`../../integrations/herdr/skills/${name}/`, import.meta.url));
+  const to = path.join(claude, 'skills', name);
+  const installed = existsSync(to);
+  if (installed && isDeepStrictEqual(filesIn(to), filesIn(from))) {
+    console.log(`已是最新：${to}`);
+    continue;
+  }
   rmSync(to, { recursive: true, force: true });
   cpSync(from, to, { recursive: true });
-  console.log(`${before === null ? '已安裝' : '已更新'}：${to}`);
-  console.log('新開的 Claude Code session 會載入它。');
+  console.log(`${installed ? '已更新' : '已安裝'}：${to}`);
+  changed = true;
 }
+if (changed) console.log('新開的 Claude Code session 會載入它。');

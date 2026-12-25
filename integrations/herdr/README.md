@@ -170,7 +170,29 @@ Claude Code 本身不認得 `hc`。你在 Herdr 裡對它說「開工下一波�
 node scripts/herdr/install-skill.mjs
 ```
 
-腳本把 `integrations/herdr/skills/herdr-speclink` 複製到 `~/.claude/skills/`，新開的 session 就會載入。再跑一次就是更新。之後可以對 agent 說「開工下一波」「用新分頁對 add-auth 跑 quality」，它會一個變更開一個分頁，不替那些分頁回答問題。工作屬於別的專案時，分頁開在那個專案的 space。你也可以叫它等結果，例如「開工後等它們做完再告訴我」。這個技能只給 Claude Code 用，而且只在 Herdr 的終端機裡有作用。
+腳本把 `integrations/herdr/skills/` 裡的兩個技能複製到 `~/.claude/skills/`（設了 `CLAUDE_CONFIG_DIR` 時是它底下的 `skills/`），新開的 session 就會載入。再跑一次就是更新：
+
+| 技能 | 做什麼 | 開了之後 |
+| --- | --- | --- |
+| `herdr-speclink` | 開分頁派工 | 你自己看每個分頁，回答它的問題，決定下一步 |
+| `herdr-speclink-lead` | 一個 agent 統籌一批變更，做到封存並提交 | 它回答其他 agent 對流程的問題、決定順序，只在幾種情況找你 |
+
+**`herdr-speclink`**：可以對 agent 說「開工下一波」「用新分頁對 add-auth 跑 quality」，它會一個變更開一個分頁，不替那些分頁回答問題。工作屬於別的專案時，分頁開在那個專案的 space。你也可以叫它等結果，例如「開工後等它們做完再告訴我」。這個技能只給 Claude Code 用，而且只在 Herdr 的終端機裡有作用。
+
+**`herdr-speclink-lead`**：在 Herdr 或 Speclink Herd 的終端機打開 Claude Code，輸入這一句。範圍可以是整個專案、幾場討論或幾個變更，沒寫就是整個專案：
+
+```
+/goal 用 herdr-speclink-lead 技能，全部做到封存並提交
+```
+
+- **每個變更一個 agent**，照 `speclink plan` 的順序開工。專案開了 worktree 流程時，同一波各自在自己的 worktree 同時做；主資料夾一次只給一個變更。
+- **每個變更最多停兩次**，等統籌者看過才往下：在 worktree 做完並提交之後（接著合併、實測手動任務、跑品質關卡），以及兩站都沒有必修之後（接著蓋章、封存、提交）。直接在主資料夾做的只停第二次。
+- **啟動就是核可手動任務（`[M]`）由 agent 實測**，通過就自己打勾，並寫下怎麼測的。測不到的不會打勾，會照實寫明。
+- **只有這幾種情況會找你**：權限視窗、信任資料夾或系統授權；要花錢；要求互相矛盾，或要刪掉說好的內容；標了 `**Waits for**` 的刀；agent 測不到的手動任務；主資料夾有別的還沒提交的檔案擋住合併；同一個變更的 agent 連續兩次出錯。權限視窗一律由你自己按。
+- **一律不推送**，也不發版、不安裝。每個變更都只提交在這台電腦上。
+- **用量比較大**：每個變更一個 agent，品質關卡還會再開子 agent。想省的話把範圍寫小，例如只寫一場討論。
+
+等待的時候可以隨時對統籌者說話，例如「先不要做 add-chart」。
 
 自己寫腳本開 agent 時，貼上這些標籤，面板就認得：
 
@@ -344,7 +366,7 @@ node scripts/herdr/dock-panel.mjs
 2. 刪掉 `~/.config/herdr-app/layouts/speclink.json`，以及 `~/.config/herdr-app/mods/` 底下的 `speclink`、`speclink-new`、`speclink-side`、`speclink-files`、`speclink-changes`。之前版本留下的 `speclink-spaces`、`speclink-agents`、`speclink-tabs` 也一起刪掉。
 3. 刪掉 `keys.json` 裡加的那幾行。
 4. Herdr 自動把 Cmd+點加進其他個人版面的話，刪掉那些版面 `link_handlers` 裡的 `speclink`。
-5. 裝過技能的話，刪掉 `~/.claude/skills/herdr-speclink`。
+5. 裝過技能的話，刪掉 `~/.claude/skills/` 裡的 `herdr-speclink` 與 `herdr-speclink-lead`。
 
 ### 為什麼用複製的版面
 
@@ -377,6 +399,7 @@ Herdr 內建的 `main` 版面不能停靠：`mod.json` 寫 `"place": "right"` �
 - **面板用 Codex 和 Pi 測到哪裡**：在隔離的 Herdr 視窗用真的程式測過狀態回報、貼進輸入框、開工和貼標籤。Codex 只跑一輪就中斷，Pi 沒有登入模型，只看到指令送出。沒有讓它們做完一整個變更。Codex 的 hook 只測過 `UserPromptSubmit`。Cursor 沒有用真的程式測過，只有 `model.js` 的測試。
 - **CLI 回報測到哪裡**：在真的 Herdr 裡用暫存專案測過。Codex 用 speclink-apply 做完一個變更、跑了一次討論的指令（打開沙盒網路後標籤都對）；Pi 沒有登入模型，只用輸入框的 `!` 指令跑過；Cursor 沒測。
 - **一次開多個分頁可能撞 git 鎖**：和整波開工相同，撞到時那個 agent 會停下來回報。
+- **統籌技能測到哪裡**：`herdr-speclink-lead` 只給 Claude Code 用，因為它靠 `/goal` 一直做到完成。只在 macOS 測過；Windows 與連到遠端的專案沒有實測。
 - **按鈕和資料夾的名稱不一樣**：按鈕叫「技能」，資料夾還是 `speclink-new`，這樣 `keys.json` 不用改。
 - **貼進輸入框只有 macOS，要約 0.7 秒**：Herdr 沒有「只貼上不按 Enter」的指令，所以面板用 `script` 開一個看不見的 `hc attach`，送出貼上的資料後離開。它是一次貼上，不是打字，不碰剪貼簿，也不會改變終端機大小。附加鈕在貼上時顯示轉動的圓弧，貼完顯示勾勾。其他系統的 `script` 用法不同，會失敗並跳通知，這時請改用「開新分頁並開工」。
 - **列上的技能鈕不看專案裝了哪些技能**：例如專案沒有 Codex 的技能檔時，鈕還是會送 `$speclink-…`。技能跳窗會看，沒有時會寫要怎麼裝。

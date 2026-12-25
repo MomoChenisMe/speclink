@@ -170,7 +170,29 @@ Claude Code does not know `hc`. When you tell it "start the next wave" in Herdr,
 node scripts/herdr/install-skill.mjs
 ```
 
-The script copies `integrations/herdr/skills/herdr-speclink` to `~/.claude/skills/`. New sessions load it. Run the script again to update. Then you can tell the agent "start the next wave" or "run quality on add-auth in a new tab". It opens one tab for each change and does not answer questions for those tabs. When the work belongs to another project, the tab opens in the space of that project. You can also tell it to wait for the results, for example "start them and tell me when they finish". The skill is for Claude Code only, and it only works in a Herdr terminal.
+The script copies the two skills in `integrations/herdr/skills/` to `~/.claude/skills/` (to `skills/` in `CLAUDE_CONFIG_DIR` when that is set). New sessions load them. Run the script again to update:
+
+| Skill | What it does | After the start |
+| --- | --- | --- |
+| `herdr-speclink` | Opens tabs for the work | You follow each tab, answer its questions and decide what comes next |
+| `herdr-speclink-lead` | One agent leads a batch of changes until they are archived and committed | It answers the other agents' questions about the flow, decides the order, and comes to you only in a few cases |
+
+**`herdr-speclink`**: you can tell the agent "start the next wave" or "run quality on add-auth in a new tab". It opens one tab for each change and does not answer questions for those tabs. When the work belongs to another project, the tab opens in the space of that project. You can also tell it to wait for the results, for example "start them and tell me when they finish". The skill is for Claude Code only, and it only works in a Herdr terminal.
+
+**`herdr-speclink-lead`**: open Claude Code in a Herdr or Speclink Herd terminal and enter this line. The range can be the whole project, some discussions or some changes. No range means the whole project:
+
+```
+/goal use the herdr-speclink-lead skill, archive and commit everything
+```
+
+- **One agent for each change**, started in the order of `speclink plan`. When the project uses the worktree flow, the changes of one wave run at the same time, each in its own worktree. The main folder belongs to one change at a time.
+- **Each change stops at most two times** and waits until the lead has looked: when it is done and committed in the worktree (then come the merge, the test of the manual tasks and the quality stations), and when neither station has a must-fix finding (then come the stamps, the archive and the commit). A change in the main folder has only the second stop.
+- **The start approves that agents test the manual tasks (`[M]`)**. They check off what passes and write down how they tested it. What they cannot test stays unchecked, and the task says so.
+- **It comes to you only for these**: permission prompts, folder trust or requests of the operating system; something that costs money; requirements that contradict each other, or cutting something that was agreed; a cut marked `**Waits for**`; a manual task that the agent cannot test; other uncommitted files in the main folder that block a merge; an agent for the same change that failed twice in a row. You always answer permission prompts yourself.
+- **It never pushes**, releases or installs. Each change is committed on this computer only.
+- **It uses more tokens**: one agent for each change, and the quality stations start sub-agents too. To use less, name a smaller range, for example one discussion.
+
+You can talk to the lead at any time while it waits, for example "do not start add-chart yet".
 
 When you start agents from your own script, set these labels and the panel knows them:
 
@@ -344,7 +366,7 @@ After this, the Speclink column has its default width. Herdr restores the widths
 2. Delete `~/.config/herdr-app/layouts/speclink.json`, and `speclink`, `speclink-new`, `speclink-side`, `speclink-files` and `speclink-changes` in `~/.config/herdr-app/mods/`. Also delete `speclink-spaces`, `speclink-agents` and `speclink-tabs` if earlier versions left them.
 3. Remove the additions from `keys.json`.
 4. If Herdr added Cmd-click to other personal layouts, remove `speclink` from `link_handlers` in those layouts.
-5. If you installed the skill, delete `~/.claude/skills/herdr-speclink`.
+5. If you installed the skills, delete `herdr-speclink` and `herdr-speclink-lead` in `~/.claude/skills/`.
 
 ### Why a cloned layout
 
@@ -377,6 +399,7 @@ Herdr's own `main` layout cannot dock a mod: `"place": "right"` in `mod.json` ha
 - **What the panel was tested with in Codex and Pi**: status reports, paste into the input box, start and labels, with the real programs in an isolated Herdr window. Codex ran one turn and was stopped. Pi had no model login, so the test only shows that the command was sent. Neither finished a whole change. For Codex, only the `UserPromptSubmit` hook was tested. Cursor was not tested with the real program, only with the `model.js` tests.
 - **What the CLI report was tested with**: a scratch project in the real Herdr. Codex finished one change with speclink-apply and ran one discussion command (all labels were correct after the sandbox network was turned on). Pi has no model login, so only commands typed with `!` in its input box were tested. Cursor was not tested.
 - **Opening many tabs can hit a git lock**: the same as starting a whole wave. An agent that hits a lock stops and reports it.
+- **What the lead skill was tested with**: `herdr-speclink-lead` is for Claude Code only, because it needs `/goal` to work until everything is done. It was tested only on macOS. Windows and projects connected to a Speclink Server were not tested.
 - **The button and the folder have different names**: the button is "Skills" and the folder is still `speclink-new`, so `keys.json` does not change.
 - **Pasting into the input box works only on macOS and takes about 0.7 seconds**: Herdr has no command that pastes without Enter, so the panel uses `script` to run a hidden `hc attach`, sends the paste, and leaves. It is one paste, not typing. It does not touch the clipboard or change the terminal size. The attach button shows a turning arc while it pastes and a check mark when it finishes. `script` works differently on other systems, so the paste fails with a notice. In this case, use the button that opens a new tab.
 - **Row buttons do not check installed skills**: for example, in a project without Codex skill files, the button still sends `$speclink-…`. The Skills pop-up checks, and it shows how to install them.

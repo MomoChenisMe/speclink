@@ -64,7 +64,7 @@ Herdr 與 Speclink Herd 的終端機 SHALL 都可以用；找不到 `herdr-app` 
 2. 沒有被其他變更擋住的，全部一起開工，每個變更一個 agent
 3. 範圍內的變更都封存後，替還有未轉出的刀的討論開一個 agent 寫提案；提案提交後回到第 1 步
 
-兩個以上同時開工，而且專案開了 worktree 流程時，SHALL 各自在自己的 worktree 做。只有一個要開工，或專案沒有開 worktree 流程時，SHALL 在主資料夾一次做一個。已經有 worktree 的變更 SHALL 回到原本的 worktree 繼續。
+兩個以上同時開工，而且專案開了 worktree 流程時，SHALL 各自在自己的 worktree 做；已經開工、還沒封存的也算在內。只有一個要開工，或專案沒有開 worktree 流程時，SHALL 在主資料夾一次做一個。已經有 worktree 的變更 SHALL 回到原本的 worktree 繼續。
 
 標了 `**Waits for**` 的刀，統籌者 SHALL NOT 自己決定轉出。
 
@@ -72,6 +72,11 @@ Herdr 與 Speclink Herd 的終端機 SHALL 都可以用；找不到 `herdr-app` 
 
 - **WHEN** 專案開了 worktree 流程，`speclink plan` 的第一波是 `add-login`、`add-search`、`fix-export`，第二波的 `add-report` 等 `add-search`
 - **THEN** 統籌者同時開 3 個 agent，各自在自己的 worktree；`add-search` 封存後才開 `add-report` 的
+
+#### Scenario: 後來才輪到的變更
+
+- **WHEN** 專案開了 worktree 流程，`add-search` 封存後只有 `add-report` 可以開工，`add-login` 還在等合併
+- **THEN** `add-report` 在自己的 worktree 開工，不必等主資料夾空出來
 
 #### Scenario: 沒有開 worktree 流程
 
