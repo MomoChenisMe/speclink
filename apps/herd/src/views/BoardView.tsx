@@ -100,9 +100,9 @@ export function BoardView(props: BoardViewProps) {
   const hits = useSearch(path, query);
   /** 展開了最後幾行的 agent。 */
   const [expanded, setExpanded] = useState<string[]>([]);
-  /** 手動驗收跟著看板讀到第幾次；換到別頁時停住，回來再補。 */
-  const [checksReads, setChecksReads] = useState(reads);
-  if (page === "changes" && checksReads !== reads) setChecksReads(reads);
+  /** 手動驗收跟著看板讀到第幾次；換到別頁或打開詳情時停住，回來再補。還沒看過時是 null。 */
+  const [checksReads, setChecksReads] = useState<number | null>(null);
+  if (mode === "checks" && page === "changes" && !detail && checksReads !== reads) setChecksReads(reads);
   /** 使用者正在確認要不要退回的變更。 */
   const [reverting, setReverting] = useState<string | null>(null);
   const changes = data?.changes ?? [];
@@ -296,8 +296,8 @@ export function BoardView(props: BoardViewProps) {
           onOpenDiscussion={openDiscussion}
         />
       </div>
-      {/* 只有看著時才讀，所以不是藏起來；換到別頁時留著捲動位置，但先不重讀，在那裡打開詳情也一樣。 */}
-      {mode === "checks" && (!detail || page !== "changes") && (
+      {/* 看過才畫，也就才讀檔案；換到別頁或打開詳情時留著捲動位置，但先不重讀。 */}
+      {mode === "checks" && checksReads !== null && (
         <ManualChecksPage
           project={project}
           changes={data && changes}
@@ -311,6 +311,7 @@ export function BoardView(props: BoardViewProps) {
           drafts={drafts}
           onDraft={onDraft}
           onOpen={onOpen}
+          onOpenChange={openChange}
         />
       )}
     </div>

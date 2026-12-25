@@ -19,8 +19,9 @@
 ## 4. 手動驗收與專案頁
 
 - [x] 4.1 手動驗收的失敗測試：在 apps/herd/src/__tests__/manualChecks.test.tsx 為需求「分成三段列出手動任務」的情境「兩個變更」「對照任務清單」、需求「看規格並在變更的資料夾開終端機」的情境「對照規格」、沒有編號的任務，與規格讀不到時沒有數量寫測試。驗證：`npm test -w apps/herd` 的新測試失敗 <!-- speclink-task:tsk_01MAPF041CYGTNRDE27YQPSN6Q -->
-- [x] 4.2 手動驗收：照設計 D6 改 apps/herd/src/views/ManualChecksPage.tsx、apps/herd/src/components/CheckItem.tsx 與 apps/herd/src/checks.ts。驗證：`npm test -w apps/herd` 的 manualChecks 測試通過，通過、回報問題與代測的既有測試不必修改 <!-- speclink-task:tsk_01MAPF041CFNV5F1QVQYEWVXP0 -->
+- [x] 4.2 手動驗收：照設計 D6 改 apps/herd/src/views/ManualChecksPage.tsx、apps/herd/src/components/CheckItem.tsx 與 apps/herd/src/checks.ts。驗證：`npm test -w apps/herd` 的 manualChecks 測試通過；「通過」與回報問題的既有斷言不變，讀 agent 那一段的輔助函式跟著新結構改，代測有一條斷言從「開新的 agent」這行字改成按鈕的滑鼠提示 <!-- speclink-task:tsk_01MAPF041CFNV5F1QVQYEWVXP0 -->
 - [x] 4.3 專案頁與啟用頁：先在 apps/herd/src/__tests__/projectView.test.tsx 斷言會建立的檔案仍列出 `speclink/`、`.speclink.yaml`、`.gitignore` 與勾選的技能、沒有安裝的 agent 有標示，再照設計 D7 改 apps/herd/src/views/EnableSpeclink.tsx 與 apps/herd/src/components/AgentCard.tsx，文字放進 apps/herd/src/i18n/messages.ts。驗證：`npm test -w apps/herd` 的 projectView 測試通過 <!-- speclink-task:tsk_01MAPF041CHS97KYZ0XJXZWW7D -->
+- [x] 4.4 從手動驗收打開變更：先在 apps/herd/src/__tests__/manualChecks.test.tsx 為需求「分成三段列出手動任務」的情境「打開沒有 agent 在做的變更」「打開有 agent 在做的變更」寫測試，再照設計 D6 改 apps/herd/src/views/ManualChecksPage.tsx 的變更名稱與 apps/herd/src/views/BoardView.tsx，詳情蓋著時清單留著但不重讀。驗證：`npm test -w apps/herd` 的 manualChecks、documentPages、sideDetail、detailPages 測試通過 <!-- speclink-task:tsk_01MAPWZAV7BP2KFPT8V3VBKEG6 -->
 
 ## 5. 收尾
 

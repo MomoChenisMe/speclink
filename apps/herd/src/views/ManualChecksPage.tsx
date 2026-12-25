@@ -42,11 +42,13 @@ export interface ManualChecksPageProps {
   drafts: Record<string, Draft | undefined>;
   onDraft: (key: string, draft: Draft | undefined) => void;
   onOpen: (row: Row) => void;
+  /** 點變更的名稱；和點看板的卡片相同。 */
+  onOpenChange: (name: string) => void;
 }
 
 /** 手動驗收：各個變更的手動任務，分成現在可以試的、還在等程式寫完的，與今天通過的。 */
 export function ManualChecksPage(props: ManualChecksPageProps) {
-  const { project, changes, loading, reads, refresh, heading, rules, actions, work, drafts, onDraft, onOpen } = props;
+  const { project, changes, loading, reads, refresh, heading, rules, actions, work, drafts, onDraft, onOpen, onOpenChange } = props;
   const { path, rows } = project;
   const { t } = useI18n();
   const { data, problem, pass } = useManualChecks(path, reads, refresh);
@@ -63,6 +65,7 @@ export function ManualChecksPage(props: ManualChecksPageProps) {
     project,
     reads,
     onOpen,
+    onOpenChange,
     // 開好之後主區換成它；正在開別的時不能再開。
     onTerminal:
       actions.starting === null
@@ -134,6 +137,7 @@ interface GroupProps {
   project: Project;
   reads: number;
   onOpen: (row: Row) => void;
+  onOpenChange: (name: string) => void;
   /** 在變更的資料夾開終端機；現在不能開時是 undefined。 */
   onTerminal: ((change: ChangeItem) => void) | undefined;
   /** 現在還不能試的原因，排在所有項目上面；`agents` 是在做它的。 */
@@ -163,7 +167,7 @@ function Section({ title, groups, ...group }: SectionProps) {
 }
 
 /** 一個變更的項目，連同在做它的 agent、它的規格與開終端機的按鈕。 */
-function Group({ change, checks, project, reads, onOpen, onTerminal, note, children }: ChangeChecks & GroupProps) {
+function Group({ change, checks, project, reads, onOpen, onOpenChange, onTerminal, note, children }: ChangeChecks & GroupProps) {
   const { name } = change;
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
@@ -173,8 +177,15 @@ function Group({ change, checks, project, reads, onOpen, onTerminal, note, child
   return (
     <Card role="group" aria-label={name} className="@container flex flex-col overflow-hidden">
       <div className="flex min-h-11 items-center gap-2 border-b border-border bg-sidebar py-1.5 pl-3.5 pr-2">
-        <h3 title={name} className="truncate font-mono text-[13px] font-semibold">
-          {name}
+        <h3 className="flex min-w-0 font-mono text-[13px] font-semibold">
+          <button
+            type="button"
+            title={`${t("checks.openChange")} ${name}`}
+            onClick={() => onOpenChange(name)}
+            className="truncate rounded-sm outline-none transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            {name}
+          </button>
         </h3>
         <StatusPill tone={STAGE_PILL_TONE[stage]}>{t(`stage.${stage}`)}</StatusPill>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">

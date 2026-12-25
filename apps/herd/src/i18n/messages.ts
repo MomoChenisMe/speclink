@@ -107,6 +107,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "checks.scenarios": "{n} 個情境",
     "checks.noSpecs": "這個變更沒有規格。",
     "checks.specsUnreadable": "讀不到規格",
+    "checks.openChange": "打開這個變更",
     "checks.terminal": "開終端機",
     "checks.fixing": "在處理",
     "checks.fixed": "可以再試",

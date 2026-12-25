@@ -154,6 +154,39 @@ describe("分成三段列出手動任務", () => {
     await terminals.ready("t17p");
   });
 
+  /** 一段裡，一個變更的名稱。 */
+  const nameIn = (at: string, name: string) => within(section(at)!).getByRole<HTMLButtonElement>("button", { name });
+
+  it("點變更的名稱：沒有 agent 在做的打開整頁詳情；看完回來，展開的規格與捲動位置都還在", async () => {
+    const { app } = await openChecks(TWO, undefined, [], { change_capabilities: () => ["sso-login"], change_document: () => SPEC });
+    await findSection(NOW);
+    const name = nameIn(NOW, "add-sso-login");
+    expect(name.title).toBe("打開這個變更 add-sso-login");
+    await userEvent.click(await within(section(NOW)!).findByRole("button", { name: /^規格怎麼寫/ }));
+    const scroller = name.closest<HTMLElement>(".overflow-y-auto")!;
+    scroller.scrollTop = 80;
+    await userEvent.click(name);
+    const shown = () => document.querySelector("[data-change-detail] [data-detail-identity] h1")?.textContent;
+    await waitFor(() => expect(shown()).toBe("add-sso-login"));
+    // 詳情蓋著時沒有人在看，不重讀；回去時再補。
+    const reads = () => app.calls("read_manual_checks").length;
+    const before = reads();
+    await app.sendChanged("acme-web");
+    expect(reads()).toBe(before);
+    await userEvent.click(screen.getByRole("button", { name: "返回手動驗收" }));
+    expect([shown(), nameIn(NOW, "add-sso-login") === name, scroller.scrollTop]).toEqual([undefined, true, 80]);
+    expect(within(section(NOW)!).getByRole("button", { name: /^規格怎麼寫/ }).getAttribute("aria-expanded")).toBe("true");
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+  });
+
+  it("點變更的名稱：有 agent 在做的進入它的終端機，和看板的卡片相同", async () => {
+    const { terminals } = await openChecks(TWO, undefined, [row({ work: work({ change: "bulk-export", skill: "speclink-apply" }) })]);
+    await findSection(WAITING);
+    await userEvent.click(nameIn(WAITING, "bulk-export"));
+    await terminals.ready("t17p");
+    expect(document.querySelector("[data-change-detail]")).toBeNull();
+  });
+
   it("寫出任務清單上的編號，後面是三個按鈕；沒有編號的任務不補一個", async () => {
     const tasks = SSO.replace("[M] 1.2 ", "[M] 4.1 ").replace("[M] 1.3 ", "[M] ");
     await openChecks({ ...NOTHING, changes: [{ name: "add-sso-login", tasks }] }, [toTry("add-sso-login")]);
