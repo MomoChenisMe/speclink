@@ -14,6 +14,7 @@ import { herd, type Project, type Row } from "../herdState";
 import { linksTo } from "../links";
 import { changeAgents, discussionAgents, type WorkRules } from "../panelRules";
 import { useShowError } from "../showError";
+import type { Preset } from "../skillPicker";
 import type { WorkHandle } from "../work";
 import { ChangePage } from "./ChangePage";
 import { DiscussionPage } from "./DiscussionPage";
@@ -33,6 +34,8 @@ export interface DetailPageProps {
   refresh: () => Promise<void>;
   work: WorkHandle;
   startIn: StartIn;
+  /** 打開技能跳窗；`opener` 是關閉後焦點要回到的地方。 */
+  onSkills: (preset: Preset, opener: Element | null) => void;
   onRevert: (change: string) => void;
   /** 進入這個 agent 的終端機。 */
   onEnter: (row: Row) => void;
@@ -52,7 +55,7 @@ export interface SharedProps {
 
 /** 主區的整頁詳情；封存或刪除之後，說明它到哪裡去了。 */
 export function DetailPage(props: DetailPageProps) {
-  const { detail, project, board, problem, rules, reads, work, startIn, onEnter } = props;
+  const { detail, project, board, problem, rules, reads, work, startIn, onSkills, onEnter } = props;
   const { t } = useI18n();
   const showError = useShowError();
 
@@ -63,7 +66,13 @@ export function DetailPage(props: DetailPageProps) {
         {agents.map((row) => (
           <AgentButton key={row.address} row={row} onEnter={() => onEnter(row)} />
         ))}
-        <NextStep project={project} work={work} startIn={startIn} {...step} />
+        <NextStep
+          project={project}
+          work={work}
+          startIn={startIn}
+          onSkills={(button) => onSkills({ targets: [step.about] }, button)}
+          {...step}
+        />
       </>
     ),
     failureText: (reason) => t("detail.unreadable").replace("{reason}", t(String(reason))),

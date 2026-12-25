@@ -64,6 +64,8 @@ interface SkillPickerProps {
   list: AgentList | null;
   work: WorkHandle;
   launcher: Pick<ReturnType<typeof useLauncher>, "launch">;
+  /** 關掉跳窗，打開這個專案的「AI 工具」，在那裡安裝技能。 */
+  onTools: () => void;
   onClose: () => void;
 }
 
@@ -78,7 +80,7 @@ const rowOf = (skill: string) =>
   SKILL_GROUPS.flatMap(({ skills }) => skills).find((one) => one.skill === skill || waysOf(one.skill).includes(skill))!;
 
 /** 技能跳窗：挑一個技能、搭配的變更或討論，以及要交給誰。 */
-export function SkillPicker({ project, request, list, work, launcher, onClose }: SkillPickerProps) {
+export function SkillPicker({ project, request, list, work, launcher, onTools, onClose }: SkillPickerProps) {
   const { path, rows } = project;
   const { t } = useI18n();
   const [status, setStatus] = useState<SpeclinkStatus | null>(null);
@@ -229,7 +231,7 @@ export function SkillPicker({ project, request, list, work, launcher, onClose }:
         <Recipients rows={rows} kinds={kinds} value={recipient} cannotUse={cannotUse} onPick={edit(setTo)} />
         {lacksSkill && (
           <Callout role="status" tone="warning" title={missingText(project.name, agent, t)} className="my-0">
-            <InstallSkills agent={agent} />
+            <InstallSkills agent={agent} onTools={onTools} />
           </Callout>
         )}
         <label className="flex flex-col gap-1">
@@ -292,7 +294,7 @@ export function SkillPicker({ project, request, list, work, launcher, onClose }:
             {status && !isReady && <div className={columns}>{body}</div>}
           </Tabs>
           <div className="flex flex-col gap-2 border-t border-border pt-3">
-            {refusal && <NotSent refusal={refusal} project={project.name} />}
+            {refusal && <NotSent refusal={refusal} project={project.name} onTools={onTools} />}
             {texts.length > 0 && (
               <ul aria-label={t("picker.outgoing")} className="max-h-24 overflow-y-auto font-mono text-xs">
                 {texts.map((text) => (
@@ -477,7 +479,7 @@ function Recipients({ rows, kinds, value, cannotUse, onPick }: RecipientsProps) 
 }
 
 /** 沒有全部送出：是哪一個、為什麼，與還沒開的。 */
-function NotSent({ refusal: { title, reason, missing, left }, project }: { refusal: Refusal; project: string }) {
+function NotSent({ refusal: { title, reason, missing, left }, project, onTools }: { refusal: Refusal; project: string; onTools: () => void }) {
   const { t } = useI18n();
   const rest = left.slice(1).map(({ work }) => work.change);
   return (
@@ -486,7 +488,7 @@ function NotSent({ refusal: { title, reason, missing, left }, project }: { refus
       {missing && (
         <>
           <p>{missingText(project, missing, t)}</p>
-          <InstallSkills agent={missing} />
+          <InstallSkills agent={missing} onTools={onTools} />
         </>
       )}
       {rest.length > 0 && <p>{t("picker.rest").replace("{names}", rest.join("、"))}</p>}

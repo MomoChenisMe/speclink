@@ -49,6 +49,8 @@
     - apps/herd/src/panelRules.ts
     - apps/herd/src/__tests__/panelRules.test.ts
     - apps/herd/src/views/BoardView.tsx
+    - apps/herd/src/views/DetailPage.tsx
+    - apps/herd/src/views/RoadmapPage.tsx
     - apps/herd/src/components/NextStep.tsx
     - apps/herd/src/components/CardMenu.tsx
     - apps/herd/src/components/CheckRow.tsx

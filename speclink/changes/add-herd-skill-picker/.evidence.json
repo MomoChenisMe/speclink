@@ -52,6 +52,17 @@
         "apps/herd/src/components/SkillPicker.tsx",
         "apps/herd/src/skillPicker.ts"
       ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "2.3 三個入口：先為需求「從三個地方打開技能跳窗」寫失敗測試（帶進來的內容、⌘⇧N、關閉後的焦點），再接上 apps/herd/src/App.tsx、apps/herd/src/shortcuts.ts、apps/herd/src/views/BoardView.tsx、apps/herd/src/components/NextStep.tsx 與 apps/herd/src/components/StartAll.tsx。驗證：`npm test -w apps/herd` 的 skillPicker 測試通過",
+      "files": [
+        "apps/herd/src/__tests__/detailPages.test.tsx",
+        "apps/herd/src/__tests__/projectSettings.test.tsx",
+        "apps/herd/src/__tests__/roadmap.test.tsx",
+        "apps/herd/src/views/DetailPage.tsx",
+        "apps/herd/src/views/RoadmapPage.tsx"
+      ]
     }
   ],
   "entries": [
@@ -117,6 +128,21 @@
         "apps/herd/src/skillPicker.ts"
       ],
       "recordedAt": "2026-12-24T22:19:43Z"
+    },
+    {
+      "taskId": "tsk_01MAMDE3T4VV6X9CJMAYR1QQ8W",
+      "taskDesc": "2.3 三個入口：先為需求「從三個地方打開技能跳窗」寫失敗測試（帶進來的內容、⌘⇧N、關閉後的焦點），再接上 apps/herd/src/App.tsx、apps/herd/src/shortcuts.ts、apps/herd/src/views/BoardView.tsx、apps/herd/src/components/NextStep.tsx 與 apps/herd/src/components/StartAll.tsx。驗證：`npm test -w apps/herd` 的 skillPicker 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "3bd6c29204f3516376fb2743e77e97d0c52b6550",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/detailPages.test.tsx",
+        "apps/herd/src/__tests__/projectSettings.test.tsx",
+        "apps/herd/src/__tests__/roadmap.test.tsx",
+        "apps/herd/src/views/DetailPage.tsx",
+        "apps/herd/src/views/RoadmapPage.tsx"
+      ],
+      "recordedAt": "2026-12-25T00:32:06Z"
     }
   ]
 }

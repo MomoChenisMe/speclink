@@ -69,6 +69,17 @@ describe("在看板與路線圖之間切換", () => {
     expect(app.calls("read_board")).toHaveLength(reads);
   });
 
+  it("右上角的「技能」與「全部開工」的小箭頭和看板相同", async () => {
+    await openRoadmap(flow(twoWaves()));
+    const picker = () => within(screen.getByRole("alertdialog", { name: "技能" }));
+    const targets = () => picker().getAllByRole("checkbox").map((one) => [one.getAttribute("aria-label"), one.getAttribute("aria-checked")]);
+    await userEvent.click(main().getByRole("button", { name: "技能" }));
+    await waitFor(() => picker().getByRole("listbox"));
+    await userEvent.click(picker().getByRole("button", { name: "取消" }));
+    await userEvent.click(within(roadmap()).getByRole("button", { name: "選要開工的變更" }));
+    await waitFor(() => expect(targets()).toEqual([[QUEUE, "true"], [STORAGE, "true"], [PAGE, "false"]]));
+  });
+
   it("從路線圖進入終端機，再點專案：仍是路線圖", async () => {
     const { terminals } = await openRoadmap(board([started("bulk-export")]), [doing("bulk-export", "t17p")]);
     await userEvent.click(line("bulk-export").getByRole("button", { name: /t17p/ }));

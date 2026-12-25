@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { drop } from "./fakeDrag";
 import { main } from "./fakeTerminals";
-import { onMac } from "./onMac";
+import { onMac, press as shortcut } from "./onMac";
 import { board, group, herdState, openMenu, project, row, speclinkStatus, work } from "./openApp";
 import { cardOf, change, coded, column, COPY, flow, openBoard, openProject, ready, ROOT, stamped, started, talk } from "./openBoard";
 
@@ -111,7 +111,33 @@ describe("打開整頁詳情", () => {
     await openBoard(board([queue]));
     const menu = await menuOf(within(cardOf("add-export-queue")), "add-export-queue 的選單");
     expect(menu.queryByRole("menuitem", { name: "看整頁詳情" })).toBeNull();
-    expect(menu.queryByRole("separator")).toBeNull();
+    expect(screen.getByRole("menu").lastElementChild!.textContent).toBe("更多技能");
+  });
+});
+
+describe("從詳情打開技能跳窗", () => {
+  const picker = () => within(screen.getByRole("alertdialog", { name: "技能" }));
+  const isTicked = (name: string) => picker().getByRole("checkbox", { name }).getAttribute("aria-checked") === "true";
+  const discussions = { active: [talk("export-format", { status: "concluded" })], archived: [] };
+
+  it.each(["add-export-queue", "export-format"])("%s：⌘⇧N 與「⋯」的「更多技能」都先選好它，Esc 只關掉跳窗", async (name) => {
+    onMac();
+    const { app } = await openBoard(board([queue, change("add-export-page")], { discussions }), [], reading());
+    await open(name);
+    await act(async () => void shortcut("n", { key: "N", shiftKey: true }));
+    await waitFor(() => expect(isTicked(name)).toBe(true));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(shown()).toBe(name);
+
+    const more = actions().getByRole("button", { name: `${name} 的選單` });
+    const menu = await menuOf(actions(), `${name} 的選單`);
+    await userEvent.click(menu.getByRole("menuitem", { name: "更多技能" }));
+    await waitFor(() => expect(isTicked(name)).toBe(true));
+    await userEvent.click(picker().getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(document.activeElement).toBe(more));
+    expect(shown()).toBe(name);
+    await app.expectAccessible();
   });
 });
 

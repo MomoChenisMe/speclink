@@ -8,7 +8,7 @@ import type { ProjectSettings } from "../projectSettings";
 import type { HerdState, Project } from "../herdState";
 import { fakeTerminals, main } from "./fakeTerminals";
 import { onMac, press } from "./onMac";
-import { agentList, group, herdState, openApp, openMenu, project, row, select, speclinkStatus } from "./openApp";
+import { agentList, group, herdState, openApp, openMenu, project, row, scan, select, speclinkStatus } from "./openApp";
 
 type Commands = Parameters<typeof openApp>[1];
 
@@ -188,6 +188,25 @@ describe("打開專案設定", () => {
     await waitFor(() => expect(screen.queryByText(/也可以在專案的 \.speclink\.yaml/)).toBeNull());
     await heading("AI 工具");
     expect(asked()).toBeNull();
+    await page("專案說明");
+    expect(draft()).toBe("我的說明");
+  });
+
+  it.each<[string, Commands]>([
+    ["還沒送出就知道沒有", { read_skills: () => ({ ...scan("claude"), skills: [] }) }],
+    ["送出時才發現沒有", { start_agent: () => Promise.reject({ kind: "skillMissing", agent: "claude" }) }],
+  ])("技能跳窗%s：也可以直接到「AI 工具」，跳窗關掉，修改留著", async (_, commands) => {
+    onMac();
+    await open(commands);
+    await edit();
+    await act(async () => void press("n", { key: "N", shiftKey: true }));
+    const picker = within(await screen.findByRole("alertdialog", { name: "技能" }));
+    expect(picker.getByText("acme-web")).toBeTruthy();
+    await userEvent.click(await picker.findByRole("option", { name: /^查規格/ }));
+    if (commands!.start_agent) await userEvent.click(picker.getByRole("button", { name: "開新的 agent" }));
+    await userEvent.click(await picker.findByRole("button", { name: "到「AI 工具」安裝" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await heading("AI 工具");
     await page("專案說明");
     expect(draft()).toBe("我的說明");
   });
