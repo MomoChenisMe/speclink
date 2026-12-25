@@ -34,7 +34,7 @@ Herdr 與 Speclink Herd 的終端機 SHALL 都可以用；找不到 `herdr-app` 
 
 統籌者 SHALL 只統籌啟動時寫的範圍：整個專案、幾場討論，或幾個變更。沒有寫範圍時，SHALL 當成整個專案還沒封存的變更與討論裡還沒轉出的刀。
 
-使用者中途加進這個範圍的變更，統籌者 SHALL 在下一次重讀 `speclink plan` 時納入。已經有其他人開的 agent 在做的變更，它 SHALL NOT 再開一個，並在結束時的清單寫出是誰在做。
+使用者中途加進這個範圍的變更，統籌者 SHALL 在它的文件提交之後，下一次重讀 `speclink plan` 時納入。還沒提交的新提案 SHALL 原封不動：不替它開 agent，也不帶進任何提交；結束時還沒提交的，SHALL 寫在清單裡。已經有其他人開的 agent 在做的變更，它 SHALL NOT 再開一個，並在結束時的清單寫出是誰在做。
 
 #### Scenario: 沒有寫範圍
 
@@ -50,6 +50,11 @@ Herdr 與 Speclink Herd 的終端機 SHALL 都可以用；找不到 `herdr-app` 
 
 - **WHEN** 統籌整個專案的途中，使用者在另一個對話提交了新的提案 `add-search`
 - **THEN** 統籌者下一次重讀 `speclink plan` 後，把 `add-search` 排進去
+
+#### Scenario: 新提案還沒提交
+
+- **WHEN** 統籌整個專案的途中，使用者正在寫提案 `add-chart`，檔案還沒提交；`add-login` 這時封存並提交
+- **THEN** 統籌者沒有替 `add-chart` 開 agent，`add-login` 的提交裡也沒有 `add-chart` 的檔案；`add-chart` 提交之後才排進去
 
 #### Scenario: 別人已經在做
 
@@ -141,12 +146,19 @@ agent SHALL 只在下表的地方停下來回報，等統籌者放行；中間�
 
 agent 要求執行指令、改檔案的權限視窗，以及信任資料夾的詢問，SHALL 由使用者自己按；統籌者 SHALL NOT 代按，也 SHALL NOT 用送字的方式回答。
 
+第一次在一個資料夾開 Claude Code 時，它會問要不要信任這個資料夾。統籌者 SHALL 在開第一個 agent 之前檢查主資料夾有沒有信任過，SHALL NOT 改 Claude Code 的設定檔。沒有信任過時，它 SHALL 先告訴使用者要按這一次，只開一個 agent；使用者按過之後，才開其他的。
+
 agent 測不到的手動任務 SHALL NOT 打勾，任務裡 SHALL 照實寫明沒有測哪一部分。
 
 #### Scenario: agent 停在權限視窗
 
 - **WHEN** 做 `add-login` 的 agent 停在「要不要允許執行這個指令」
 - **THEN** 統籌者告訴使用者是哪一個終端機、它要做什麼；它沒有替使用者按，其他 agent 照常繼續
+
+#### Scenario: 主資料夾還沒有信任過
+
+- **WHEN** 統籌者在 `acme-web` 的 worktree 裡啟動，主資料夾 `/work/acme-web` 沒有信任過，第一波有 3 個變更
+- **THEN** 它先說明要使用者在哪一個終端機按信任，只開第一個 agent；使用者按過之後，才開另外 2 個
 
 #### Scenario: 測不到的手動任務
 

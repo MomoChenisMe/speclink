@@ -27,6 +27,7 @@ echo "terminal=$HC_TERMINAL_ID"; for tool in hc speclink claude git jq; do comma
 ROOT=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)"); echo "root=$ROOT"
 cd "$ROOT" && speclink plan --json | jq -c '[.changes[].name]' && ls -d .claude/skills/speclink-apply
 hc ls --label speclink.skill=herdr-speclink-lead --json | jq -r --arg me "$HC_TERMINAL_ID" '.terminals[] | select(.address != $me) | "lead: \(.address)\t\(.cwd)"'
+jq -e --arg root "$ROOT" '[.projects // {} | to_entries[] | select(.value.hasTrustDialogAccepted) | .key | select(. as $dir | $root == $dir or ($root | startswith($dir + "/")))] != []' "${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json" >/dev/null 2>&1 || echo "not trusted: $ROOT"
 ```
 
 | What you see | What you do |
@@ -35,6 +36,7 @@ hc ls --label speclink.skill=herdr-speclink-lead --json | jq -r --arg me "$HC_TE
 | `missing: …` | Stop and name the tool |
 | git or `speclink plan` fails, or the skill folder is not there | Stop: this folder is not a git project with Speclink and its Claude Code skills. Show the error |
 | `lead: …`, and `git -C <its folder> rev-parse --path-format=absolute --git-common-dir` prints the same path as for this project | Stop: that terminal already leads this project. Name it |
+| `not trusted: …` | Tell the user now: Claude Code asks once whether to trust this folder, and only the user can answer. Start one agent, name its terminal, and start the others after the answer. Never write into that settings file |
 | None of these | Go on. A missing `herdr-app` is no reason to stop |
 
 `root=` is the **main folder** of the project, also when this session runs in a worktree. Then mark your own terminal:
@@ -49,7 +51,7 @@ The user started this skill without `/goal` → do the same work, and say once t
 
 - The user named the project, discussions or changes → that is the range. The user named nothing → every change that is not archived and every cut that is not a change yet.
 - A discussion covers its cuts and the changes that name it: `speclink list --json --detail | jq -r '.changes[] | "\(.name)\t\(.fromDiscussions // [] | join(","))"'`.
-- A change that enters the range later, for example a new proposal, is picked up the next time you read the plan.
+- The user can add proposals while you lead. One that comes later joins the range when its documents are committed: `git status --porcelain -- speclink/changes/<change>` prints nothing. Until then the user still writes it: start no agent for it, and let its files stay out of every commit.
 - `hc ls --label speclink.change=<change> --json` shows a terminal whose `parent` is not you → somebody else works on that change. Start no agent for it, send that terminal nothing, and name it at the end.
 - A change waits for one outside the range → do not start either. Name both at the end.
 - What the user tells you on the way wins over all of this.
@@ -190,7 +192,7 @@ End only when everything in the range is done, or when all that is left waits fo
 - what `speclink plan` still has in this range; nothing → say so
 - every archived change with its commit
 - what waits for the user, with the way you recommend
-- changes that somebody else works on
+- changes that somebody else works on, and new proposals that are not committed yet
 - that nothing was pushed
 
 Everything is done → take your label off: `hc label "$HC_TERMINAL_ID" speclink.skill= >/dev/null`. Something waits for the user → keep it. Agents that still work go on without you.

@@ -104,6 +104,32 @@ test('開 agent 的指令：長訊息原樣傳到，訊息或注意事項讀不�
   assert.equal(start({ from: path.join(root, 'no-such-notes.md') }), null);
 });
 
+test('開工前的檢查看得出資料夾有沒有信任過，而且不改設定檔', { skip: process.platform === 'win32' || spawnSync('jq', ['--version']).status !== 0 }, (t) => {
+  const line = commands(read('SKILL.md')).join('\n').split('\n').find((text) => text.includes('hasTrustDialogAccepted'));
+  assert.ok(line);
+  const home = mkdtempSync(path.join(tmpdir(), 'lead-trust-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const file = path.join(home, '.claude.json');
+  /** `projects` 是設定檔裡的內容，null 是沒有設定檔；回傳印出來的字。 */
+  const check = (projects, env = { HOME: home }) => {
+    rmSync(file, { force: true });
+    const content = JSON.stringify({ projects });
+    if (projects) writeFileSync(file, content);
+    const { CLAUDE_CONFIG_DIR: _, ...rest } = process.env;
+    const out = spawnSync('bash', ['-c', `ROOT=/work/acme-web\n${line}`], { env: { ...rest, ...env }, encoding: 'utf8' }).stdout.trim();
+    if (projects) assert.equal(readFileSync(file, 'utf8'), content);
+    return out;
+  };
+  const [yes, no] = [true, false].map((hasTrustDialogAccepted) => ({ hasTrustDialogAccepted }));
+
+  assert.equal(check({ '/work/acme-web': yes }), '');
+  assert.equal(check({ '/work': yes }), '');
+  assert.equal(check({ '/work/acme-web': yes }, { HOME: '/nowhere', CLAUDE_CONFIG_DIR: home }), '');
+  for (const projects of [{ '/work/acme-web': no }, { '/work/acme': yes, '/work/acme-web/docs': yes }, {}, null]) {
+    assert.equal(check(projects), 'not trusted: /work/acme-web', JSON.stringify(projects));
+  }
+});
+
 test('任何指令都不代按權限視窗', () => {
   for (const [name, text] of all()) {
     for (const block of commands(text)) assert.doesNotMatch(block, /hc keys|--force/, name);
