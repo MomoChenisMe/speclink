@@ -28,6 +28,7 @@ function fakeWorkspace(): WorkspaceAdapter {
     openProject: vi.fn(),
     initProject: vi.fn(),
     pickFolder: vi.fn(),
+    saveRecentProjects: vi.fn().mockResolvedValue(undefined),
     projectStats: vi.fn(),
     startupDir: vi.fn(),
     watchWorkspace: vi.fn(),

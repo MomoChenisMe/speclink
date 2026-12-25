@@ -44,7 +44,7 @@ describe("按「＋」開預設的 agent", () => {
 
   it.each([
     ["留在原本的畫面", []],
-    ["去了別的地方", ["acme-api", "設定"]],
+    ["去了別的地方", ["acme-api", "設定", "離開設定"]],
   ])("開了 3 秒還沒出現在清單上，使用者%s：說明沒有開起來，也不會之後突然切過去", async (_, places) => {
     const app = openApp(two(), { start_agent: () => "t18k", failed_to_start: opened.wait });
     await userEvent.click(await plus("acme-web"));
@@ -442,6 +442,7 @@ describe("自己加一種 agent", () => {
     expect(await screen.findByText("claude --model opus")).toBeTruthy();
     expect([field("名稱").value, field("指令").value]).toEqual(["", ""]);
     await app.expectAccessible();
+    await userEvent.click(screen.getByRole("button", { name: "離開設定" }));
     expect((await openMenu("acme-api")).getByRole("menuitem", { name: "審查員" })).toBeTruthy();
   });
 
@@ -483,6 +484,7 @@ describe("把某種 agent 從選單拿掉", () => {
     await userEvent.click(await screen.findByRole("switch", { name: "Pi" }));
     expect(app.calls("set_agent_hidden")).toEqual([{ agent: "pi", hidden: true }]);
     expect(screen.getByRole("switch", { name: "Pi" }).getAttribute("aria-checked")).toBe("false");
+    await userEvent.click(screen.getByRole("button", { name: "離開設定" }));
     expect(rowsIn(await group("acme-web"))).toHaveLength(1);
     expect((await openMenu("acme-web")).queryByText("Pi")).toBeNull();
   });

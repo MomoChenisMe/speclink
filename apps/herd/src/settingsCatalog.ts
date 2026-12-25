@@ -1,12 +1,14 @@
 // 設定頁的分類：一個分類一筆，依這個順序列出。
 import type { ComponentType } from "react";
-import { BookOpen, Bot, Info, RefreshCw, Settings2, type LucideIcon } from "lucide-react";
+import { Bot, FileText, Info, RefreshCw, Settings2, type LucideIcon } from "lucide-react";
+import { detectPlatform } from "@speclink/ui";
 
 import type { AgentsHandle } from "./agents";
 import type { StartInHandle } from "./appSettings";
 import type { CoreUpdateHandle } from "./coreUpdate";
 import type { GuideHandle } from "./guide";
 import type { Connection } from "./herdState";
+import { hasShortcuts, SHORTCUT_NAMES } from "./shortcuts";
 import { AboutPage } from "./views/settings/AboutPage";
 import { AgentPage } from "./views/settings/AgentPage";
 import { GeneralPage } from "./views/settings/GeneralPage";
@@ -27,14 +29,61 @@ export interface SettingsCategory {
   label: string;
   icon: LucideIcon;
   page: ComponentType<SettingsPageProps>;
+  /** 那一頁現在有哪些列，搜尋時用：名稱在介面字典的鍵，或名稱本身。 */
+  rows: (page: SettingsPageProps) => string[];
   /** 成立時分類旁有一個圓點，表示裡面有新版。 */
-  hasNews?: (props: SettingsPageProps) => boolean;
+  hasNews?: (page: SettingsPageProps) => boolean;
 }
 
+const NOTIFY_ROWS = ["general.notify.waiting", "general.notify.done"];
+
 export const SETTINGS_CATEGORIES: SettingsCategory[] = [
-  { label: "settings.general", icon: Settings2, page: GeneralPage },
-  { label: "settings.agent", icon: Bot, page: AgentPage },
-  { label: "settings.guide", icon: BookOpen, page: GuidePage },
-  { label: "settings.updates", icon: RefreshCw, page: UpdatesPage, hasNews: ({ coreUpdate }) => coreUpdate.noticed },
-  { label: "settings.about", icon: Info, page: AboutPage },
+  {
+    label: "settings.general",
+    icon: Settings2,
+    page: GeneralPage,
+    rows: () => [
+      "general.appearance",
+      ...(detectPlatform() === "macos" ? NOTIFY_ROWS : []),
+      ...(hasShortcuts() ? SHORTCUT_NAMES.map((name) => `shortcut.${name}`) : []),
+    ],
+  },
+  {
+    label: "settings.agent",
+    icon: Bot,
+    page: AgentPage,
+    rows: ({ agents: { list } }) => [
+      "agents.default",
+      "startIn.label",
+      ...(list?.agents ?? []).filter(({ installed }) => installed).map(({ id }) => `agent.${id}`),
+      ...(list?.custom ?? []).map(({ name }) => name),
+    ],
+  },
+  {
+    label: "settings.guide",
+    icon: FileText,
+    page: GuidePage,
+    rows: ({ guide: { status } }) => (status?.agents ?? []).map(({ id }) => `agent.${id}`),
+  },
+  {
+    label: "settings.updates",
+    icon: RefreshCw,
+    page: UpdatesPage,
+    rows: () => ["update.running", "update.latest", "update.checkedAt"],
+    hasNews: ({ coreUpdate }) => coreUpdate.noticed,
+  },
+  {
+    label: "settings.about",
+    icon: Info,
+    page: AboutPage,
+    rows: () => ["Speclink Herd", "herdr-core", "about.license", "about.source", "about.report"],
+  },
 ];
+
+/** 名稱或任何一列的名稱裡有 `query` 的分類，不分大小寫；沒有輸入時是全部。 */
+export function matchSettings(query: string, page: SettingsPageProps, t: (key: string) => string): SettingsCategory[] {
+  const wanted = query.trim().toLowerCase();
+  return SETTINGS_CATEGORIES.filter(({ label, rows }) =>
+    [label, ...rows(page)].some((name) => t(name).toLowerCase().includes(wanted)),
+  );
+}

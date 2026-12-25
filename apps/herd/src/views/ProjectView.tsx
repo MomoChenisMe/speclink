@@ -6,6 +6,7 @@ import { offered, type AgentActions } from "../agents";
 import { AgentCard } from "../components/AgentCard";
 import { useLines } from "../components/LastLines";
 import { BlankBar, ProjectBar } from "../components/ProjectBar";
+import type { Row } from "../herdState";
 import { useShowError } from "../showError";
 import { isBoard, speclink, type SpeclinkStatus } from "../speclink";
 import { BoardView, type BoardViewProps } from "./BoardView";
@@ -101,11 +102,7 @@ export function ProjectView(props: ProjectViewProps) {
         onSettings={onSettings}
         action={<OpenAgent project={path} actions={actions} size="sm" />}
       >
-        {/* 還沒讀完時不知道有幾個。 */}
-        <TabsTrigger value="agents" count={reading && rows.length === 0 ? undefined : rows.length}>
-          <Bot aria-hidden="true" className="h-4 w-4" />
-          {t("project.agents")}
-        </TabsTrigger>
+        <AgentsTrigger rows={rows} reading={reading} />
         {enables && (
           <TabsTrigger value="speclink">
             <Sparkles aria-hidden="true" className="h-4 w-4" />
@@ -155,8 +152,20 @@ export function ProjectView(props: ProjectViewProps) {
   );
 }
 
+/** 「Agent」頁籤；要放在 `Tabs` 裡。 */
+export function AgentsTrigger({ rows, reading }: { rows: Row[]; reading: boolean }) {
+  const { t } = useI18n();
+  return (
+    // 還沒讀完時不知道有幾個。
+    <TabsTrigger value="agents" count={reading && rows.length === 0 ? undefined : rows.length}>
+      <Bot aria-hidden="true" className="h-4 w-4" />
+      {t("project.agents")}
+    </TabsTrigger>
+  );
+}
+
 /** 在專案裡開預設的 agent。 */
-function OpenAgent({ project, actions: { list, starting, start }, size }: { project: string; actions: AgentActions } & Pick<ButtonProps, "size">) {
+export function OpenAgent({ project, actions: { list, starting, start }, size }: { project: string; actions: AgentActions } & Pick<ButtonProps, "size">) {
   const { t } = useI18n();
   const first = list && offered(list, t).find(({ id }) => id === list.default);
   return (

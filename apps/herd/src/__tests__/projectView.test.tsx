@@ -200,7 +200,7 @@ describe("不進入終端機就傳一句話", () => {
     const { app } = await openPage(listed([row({ address: "t18k", state: "done" })]), {
       send_text: () => new Promise((_, reject) => (fail = reject)),
     });
-    const back = async () => userEvent.click(within(await group("acme-web")).getByRole("button", { name: "acme-web" }));
+    const back = () => userEvent.click(screen.getByRole("button", { name: "離開設定" }));
     await userEvent.type(input("t18k"), "補測試{Enter}");
     await userEvent.click(screen.getByRole("button", { name: "設定" }));
     await back();

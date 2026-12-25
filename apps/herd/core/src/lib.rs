@@ -7,6 +7,7 @@ pub mod board;
 pub mod branches;
 pub mod checks;
 pub mod close;
+pub mod desktop_projects;
 pub mod detail;
 pub mod enable;
 pub mod flockbell;
@@ -47,7 +48,7 @@ use checks::PassedFile;
 use flockbell::{Document, OfferedStep};
 use hc::Terminal;
 use link::{Connection, ConnectionState, Interrupted, SendError, Target, Timing};
-use projects::{Added, Found, Notice, Project, ProjectList, Removed};
+use projects::{Added, Found, Notice, Opened, Project, ProjectList, Removed};
 use reopen::Last;
 use rows::{Agent, RowState};
 use search::ParsedSpecs;
@@ -70,6 +71,8 @@ pub struct Config {
     pub projects_file: PathBuf,
     /// 記住今天通過了哪些手動任務的檔案。
     pub checks_file: PathBuf,
+    /// Speclink Desktop 寫出最近開啟的專案的檔案。
+    pub desktop_file: PathBuf,
     pub home: Option<PathBuf>,
     pub target: Target,
     pub agents: Finder,
@@ -85,7 +88,15 @@ impl Config {
             timing: Timing::default(),
         };
         let file = |name: &str| folder.join(name);
-        Config { projects_file: file("projects.json"), checks_file: file("checks.json"), home, target, agents, settings }
+        Config {
+            projects_file: file("projects.json"),
+            checks_file: file("checks.json"),
+            desktop_file: desktop_projects::file_beside(folder),
+            home,
+            target,
+            agents,
+            settings,
+        }
     }
 }
 
@@ -139,6 +150,8 @@ struct Data {
     terminals: Vec<Terminal>,
     /// 各專案的分支，由另一條執行緒讀。
     branches: HashMap<PathBuf, Option<Branch>>,
+    /// Speclink Desktop 開過、現在還在的專案，也由另一條執行緒讀。
+    opened: Vec<Opened>,
     /// 使用者最後一次在選擇器選到的資料夾。
     picked: Option<PathBuf>,
     /// 使用者最後一次拖進來的檔案與資料夾。
@@ -189,6 +202,7 @@ impl Herd {
             connection: None,
             terminals: Vec::new(),
             branches: HashMap::new(),
+            opened: Vec::new(),
             picked: None,
             dropped: Vec::new(),
             last: HashMap::new(),
@@ -227,7 +241,21 @@ impl Herd {
                 reader.follow_branches();
             }
         });
+        let reader = herd.clone();
+        thread::spawn(move || reader.follow_desktop(&config.desktop_file));
         herd
+    }
+
+    /// 定時讀 Speclink Desktop 開過的專案。和分支一樣不放進 `update`：那裡面的專案不一定加入了清單，
+    /// 在卡住的網路磁碟上時不能拖住左欄。
+    fn follow_desktop(&self, file: &Path) {
+        loop {
+            let opened = projects::opened(&desktop_projects::read(file));
+            if self.data().opened != opened {
+                self.update(|data| data.opened = opened);
+            }
+            thread::sleep(self.0.target.timing.refresh);
+        }
     }
 
     /// 定時讀各專案的分支，清單上有還沒讀過的時立刻讀。不放進 `update`：它在每個 hc 事件之後都會跑，
@@ -467,10 +495,10 @@ impl Herd {
             let known = data.without_reading(&connection);
             self.show(&mut data, known);
             let (changes, listed, terminals) = (data.changes, data.listed.clone(), data.terminals.clone());
-            let notice = data.notice.clone();
+            let (opened, notice) = (data.opened.clone(), data.notice.clone());
             drop(data);
             // 專案可能在斷線的網路磁碟上，讀檔會卡住：不鎖著讀，其他動作才不會跟著等。
-            let (projects, found) = projects::arrange(&listed, &terminals, self.0.home.as_deref());
+            let (projects, found) = projects::arrange(&listed, &terminals, &opened, self.0.home.as_deref());
             data = self.data();
             // 這段期間又有變化時，用新的內容重算。
             if data.changes == changes {
@@ -489,6 +517,9 @@ impl Herd {
 
     /// 填上各專案給人看的路徑、分支與有沒有剛關掉的，和上次不同才送出。鎖著送，前端收到的順序才和變化的順序相同。
     fn show(&self, data: &mut Data, mut state: State) {
+        for found in &mut state.found {
+            found.short_path = projects::short_path(&found.path, self.0.home.as_deref());
+        }
         for project in &mut state.projects {
             project.short_path = projects::short_path(&project.path, self.0.home.as_deref());
             project.branch = data.branches.get(&project.path).cloned().flatten();

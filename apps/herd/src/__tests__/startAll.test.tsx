@@ -120,7 +120,7 @@ describe("一個接一個開", () => {
     await userEvent.click(screen.getByRole("button", { name: "設定" }));
     await now([agentOf(QUEUE)], [QUEUE]);
     await waitFor(() => expect(begun()).toEqual([apply(QUEUE), apply(STORAGE)]));
-    await openProject();
+    await userEvent.click(screen.getByRole("button", { name: "離開設定" }));
     expect(await progress("正在開第 2 個，共 3 個")).toBeTruthy();
   });
 

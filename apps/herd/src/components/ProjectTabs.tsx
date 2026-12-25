@@ -32,9 +32,19 @@ export interface ProjectTabsProps extends Pick<ProjectBarProps, "onSkills" | "on
   children: Record<ProjectPage, ReactNode>;
 }
 
+/** 四頁的頁籤；要放在 `Tabs` 裡。 */
+export function PageTriggers({ archived }: Pick<ProjectTabsProps, "archived">) {
+  const { t } = useI18n();
+  return PAGES.map(({ id, icon: Icon }) => (
+    <TabsTrigger key={id} value={id} count={id === "archived" ? archived : undefined}>
+      <Icon aria-hidden="true" className="h-4 w-4" />
+      {t(`page.${id}`)}
+    </TabsTrigger>
+  ));
+}
+
 /** 專案主區的四頁，與最上面的那一列。打開過的只藏起來，搜尋與捲動位置才會留著；沒打開過的不畫，也就不讀檔案。 */
 export function ProjectTabs({ page, onPage, archived, covered, children, ...bar }: ProjectTabsProps) {
-  const { t } = useI18n();
   const [opened, setOpened] = useState([page]);
   if (!opened.includes(page)) setOpened([...opened, page]);
   return (
@@ -46,12 +56,7 @@ export function ProjectTabs({ page, onPage, archived, covered, children, ...bar 
       className="flex min-h-0 flex-1 flex-col"
     >
       <ProjectBar {...bar}>
-        {PAGES.map(({ id, icon: Icon }) => (
-          <TabsTrigger key={id} value={id} count={id === "archived" ? archived : undefined}>
-            <Icon aria-hidden="true" className="h-4 w-4" />
-            {t(`page.${id}`)}
-          </TabsTrigger>
-        ))}
+        <PageTriggers archived={archived} />
       </ProjectBar>
       {opened.map((id) => (
         <TabsContent

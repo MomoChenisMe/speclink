@@ -1,0 +1,230 @@
+{
+  "version": 2,
+  "change": "restyle-herd-settings-and-dialogs",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 設定的失敗測試：在 apps/herd/src/__tests__/settings.test.tsx 為需求「從左欄下方打開設定」與需求「設定依分類分頁」的情境寫測試：左欄換成分類、沒有 agent 清單、返回與 Esc、搜尋列標籤與找不到、拖資料夾沒有作用、更新的圓點還在。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "files": [
+        "apps/herd/src/__tests__/settings.test.tsx"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 設定：照設計 D1 新增 apps/herd/src/components/SettingsColumn.tsx，改 apps/herd/src/App.tsx、apps/herd/src/components/ProjectColumn.tsx、apps/herd/src/settingsCatalog.ts、apps/herd/src/views/SettingsView.tsx 與 apps/herd/src/i18n/messages.ts，移除「完成」。驗證：`npm test -w apps/herd` 的 settings、shortcuts、dragAndDrop 測試通過，jest-axe 沒有錯誤",
+      "files": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/coreUpdates.test.tsx",
+        "apps/herd/src/__tests__/documentPages.test.tsx",
+        "apps/herd/src/__tests__/projectColumn.test.tsx",
+        "apps/herd/src/__tests__/projectSettings.test.tsx",
+        "apps/herd/src/__tests__/searchDialog.test.tsx",
+        "apps/herd/src/__tests__/shortcuts.test.tsx",
+        "apps/herd/src/__tests__/terminalView.test.tsx",
+        "apps/herd/src/__tests__/waiting.test.tsx",
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/settingsCatalog.ts",
+        "apps/herd/src/views/SettingsView.tsx",
+        "apps/herd/src/views/settings/GeneralPage.tsx",
+        "apps/herd/src/components/ColumnFrame.tsx",
+        "apps/herd/src/components/SettingsColumn.tsx"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "1.4 專案設定：照設計 D2 改 apps/herd/src/App.tsx、apps/herd/src/views/ProjectSettingsPage.tsx 與 apps/herd/src/components/ProjectBar.tsx，移除 apps/herd/src/components/ProjectHeader.tsx。驗證：`npm test -w apps/herd` 的 projectSettings 與 projectView 測試通過",
+      "files": [
+        "apps/desktop/src-tauri/src/lib.rs",
+        "apps/desktop/src/__tests__/App.test.tsx",
+        "apps/desktop/src/__tests__/helpers/adapterFakes.ts",
+        "apps/desktop/src/__tests__/recents.test.ts",
+        "apps/desktop/src/__tests__/remoteCapabilities.test.tsx",
+        "apps/desktop/src/__tests__/remoteOpen.test.ts",
+        "apps/desktop/src/__tests__/store.test.ts",
+        "apps/desktop/src/__tests__/workspace.test.ts",
+        "apps/desktop/src/__tests__/workspaceChooser.test.tsx",
+        "apps/desktop/src/adapter/workspace.ts",
+        "apps/desktop/src/recents.ts",
+        "apps/desktop/src/store.ts",
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/core/src/projects.rs",
+        "apps/herd/core/src/projects/tests.rs",
+        "apps/herd/core/src/tests.rs",
+        "apps/herd/src/__tests__/addProject.test.tsx",
+        "apps/herd/src/__tests__/models.test.tsx",
+        "apps/herd/src/__tests__/newAgent.test.tsx",
+        "apps/herd/src/__tests__/projectView.test.tsx",
+        "apps/herd/src/__tests__/startAll.test.tsx",
+        "apps/herd/src/__tests__/startWork.test.tsx",
+        "apps/herd/src/components/ProjectBar.tsx",
+        "apps/herd/src/components/ProjectHeader.tsx",
+        "apps/herd/src/components/ProjectTabs.tsx",
+        "apps/herd/src/herdState.ts",
+        "apps/herd/src/projectSettings.ts",
+        "apps/herd/src/views/ProjectSettingsPage.tsx",
+        "apps/herd/src/views/ProjectView.tsx",
+        "apps/desktop/src-tauri/src/recent_projects.rs",
+        "apps/herd/core/src/desktop_projects.rs"
+      ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "2.2 Herd 合併兩種來源：先在 apps/herd/core/src/projects/tests.rs 為設計 D4 的合併規則每一條寫失敗的測試（同一個資料夾只列一次、worktree、已經在清單上、家目錄、不存在的資料夾、不是 git 專案、壞掉的檔案、版本不是 1、排序），再新增 apps/herd/core/src/desktop_projects.rs，改 apps/herd/core/src/projects.rs、apps/herd/core/src/lib.rs 與 apps/herd/src-tauri/src/lib.rs。驗證：`cargo test -p speclink-herd-core` 通過",
+      "files": [
+        "apps/herd/src/components/AddProjectDialog.tsx",
+        "apps/herd/src/components/CheckRow.tsx",
+        "packages/ui/src/__tests__/ui.test.tsx"
+      ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "3.1 搜尋視窗：先在 apps/herd/src/__tests__/searchDialog.test.tsx 為需求「搜尋視窗寫出按鍵」的三個情境、在 packages/ui/src/__tests__/ui.test.tsx 為 `Kbd` 的 `keycap` 寫失敗的測試，再照設計 D5 改 apps/herd/src/components/SearchDialog.tsx、packages/ui/src/components/ui/kbd.tsx 與 apps/herd/src/views/settings/GeneralPage.tsx。驗證：`npm test -w apps/herd` 的 search、searchDialog、settings 測試與 `npm test -w packages/ui` 通過",
+      "files": [
+        "apps/herd/src/components/SearchDialog.tsx",
+        "apps/herd/src/search.ts",
+        "packages/ui/src/components/HighlightText.tsx",
+        "packages/ui/src/components/ui/alert-dialog.tsx",
+        "packages/ui/src/components/ui/input.tsx",
+        "packages/ui/src/components/ui/kbd.tsx",
+        "packages/ui/src/index.ts"
+      ]
+    },
+    {
+      "task_id": "9",
+      "task_desc": "3.2 更新的提示卡：先在 apps/herd/src/__tests__/coreUpdates.test.tsx 為需求「有新版時右下角出現提示卡」的五個情境寫失敗的測試，並斷言出現時焦點不動、對話框開著時不出現、略過後一起收起，再照設計 D6 新增 apps/herd/src/components/CoreUpdateCard.tsx，接到 apps/herd/src/App.tsx 與 apps/herd/src/coreUpdate.ts。驗證：`npm test -w apps/herd` 的 coreUpdates 測試通過",
+      "files": [
+        "apps/herd/src/__tests__/guide.test.tsx",
+        "apps/herd/src/components/GuideConsentDialog.tsx",
+        "apps/herd/src/coreUpdate.ts",
+        "apps/herd/src/components/CoreUpdateCard.tsx",
+        "apps/herd/src/components/CornerToaster.tsx"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAPFHMHF9AFNG9HB41Z9NF9D",
+      "taskDesc": "1.1 設定的失敗測試：在 apps/herd/src/__tests__/settings.test.tsx 為需求「從左欄下方打開設定」與需求「設定依分類分頁」的情境寫測試：左欄換成分類、沒有 agent 清單、返回與 Esc、搜尋列標籤與找不到、拖資料夾沒有作用、更新的圓點還在。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "32ce8dc82809d5fd66e9f1634b836d45e1001ae6",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/settings.test.tsx"
+      ],
+      "recordedAt": "2026-12-25T17:52:53Z"
+    },
+    {
+      "taskId": "tsk_01MAPFHMHFXBGTTPN9XPF8J8WD",
+      "taskDesc": "1.2 設定：照設計 D1 新增 apps/herd/src/components/SettingsColumn.tsx，改 apps/herd/src/App.tsx、apps/herd/src/components/ProjectColumn.tsx、apps/herd/src/settingsCatalog.ts、apps/herd/src/views/SettingsView.tsx 與 apps/herd/src/i18n/messages.ts，移除「完成」。驗證：`npm test -w apps/herd` 的 settings、shortcuts、dragAndDrop 測試通過，jest-axe 沒有錯誤",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "32ce8dc82809d5fd66e9f1634b836d45e1001ae6",
+      "touchedFiles": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/coreUpdates.test.tsx",
+        "apps/herd/src/__tests__/documentPages.test.tsx",
+        "apps/herd/src/__tests__/projectColumn.test.tsx",
+        "apps/herd/src/__tests__/projectSettings.test.tsx",
+        "apps/herd/src/__tests__/searchDialog.test.tsx",
+        "apps/herd/src/__tests__/shortcuts.test.tsx",
+        "apps/herd/src/__tests__/terminalView.test.tsx",
+        "apps/herd/src/__tests__/waiting.test.tsx",
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/settingsCatalog.ts",
+        "apps/herd/src/views/SettingsView.tsx",
+        "apps/herd/src/views/settings/GeneralPage.tsx",
+        "apps/herd/src/components/ColumnFrame.tsx",
+        "apps/herd/src/components/SettingsColumn.tsx"
+      ],
+      "recordedAt": "2026-12-25T17:55:01Z"
+    },
+    {
+      "taskId": "tsk_01MAPFHMHFN15DEAMWHNQATS3A",
+      "taskDesc": "1.4 專案設定：照設計 D2 改 apps/herd/src/App.tsx、apps/herd/src/views/ProjectSettingsPage.tsx 與 apps/herd/src/components/ProjectBar.tsx，移除 apps/herd/src/components/ProjectHeader.tsx。驗證：`npm test -w apps/herd` 的 projectSettings 與 projectView 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "32ce8dc82809d5fd66e9f1634b836d45e1001ae6",
+      "touchedFiles": [
+        "apps/desktop/src-tauri/src/lib.rs",
+        "apps/desktop/src/__tests__/App.test.tsx",
+        "apps/desktop/src/__tests__/helpers/adapterFakes.ts",
+        "apps/desktop/src/__tests__/recents.test.ts",
+        "apps/desktop/src/__tests__/remoteCapabilities.test.tsx",
+        "apps/desktop/src/__tests__/remoteOpen.test.ts",
+        "apps/desktop/src/__tests__/store.test.ts",
+        "apps/desktop/src/__tests__/workspace.test.ts",
+        "apps/desktop/src/__tests__/workspaceChooser.test.tsx",
+        "apps/desktop/src/adapter/workspace.ts",
+        "apps/desktop/src/recents.ts",
+        "apps/desktop/src/store.ts",
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/core/src/projects.rs",
+        "apps/herd/core/src/projects/tests.rs",
+        "apps/herd/core/src/tests.rs",
+        "apps/herd/src/__tests__/addProject.test.tsx",
+        "apps/herd/src/__tests__/models.test.tsx",
+        "apps/herd/src/__tests__/newAgent.test.tsx",
+        "apps/herd/src/__tests__/projectView.test.tsx",
+        "apps/herd/src/__tests__/startAll.test.tsx",
+        "apps/herd/src/__tests__/startWork.test.tsx",
+        "apps/herd/src/components/ProjectBar.tsx",
+        "apps/herd/src/components/ProjectHeader.tsx",
+        "apps/herd/src/components/ProjectTabs.tsx",
+        "apps/herd/src/herdState.ts",
+        "apps/herd/src/projectSettings.ts",
+        "apps/herd/src/views/ProjectSettingsPage.tsx",
+        "apps/herd/src/views/ProjectView.tsx",
+        "apps/desktop/src-tauri/src/recent_projects.rs",
+        "apps/herd/core/src/desktop_projects.rs"
+      ],
+      "recordedAt": "2026-12-25T18:05:15Z"
+    },
+    {
+      "taskId": "tsk_01MAPFHMHF4FM35Z9EGPV5W8Y9",
+      "taskDesc": "2.2 Herd 合併兩種來源：先在 apps/herd/core/src/projects/tests.rs 為設計 D4 的合併規則每一條寫失敗的測試（同一個資料夾只列一次、worktree、已經在清單上、家目錄、不存在的資料夾、不是 git 專案、壞掉的檔案、版本不是 1、排序），再新增 apps/herd/core/src/desktop_projects.rs，改 apps/herd/core/src/projects.rs、apps/herd/core/src/lib.rs 與 apps/herd/src-tauri/src/lib.rs。驗證：`cargo test -p speclink-herd-core` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "32ce8dc82809d5fd66e9f1634b836d45e1001ae6",
+      "touchedFiles": [
+        "apps/herd/src/components/AddProjectDialog.tsx",
+        "apps/herd/src/components/CheckRow.tsx",
+        "packages/ui/src/__tests__/ui.test.tsx"
+      ],
+      "recordedAt": "2026-12-25T18:08:03Z"
+    },
+    {
+      "taskId": "tsk_01MAPFHMHFKNA1HE8NKBZF9JC7",
+      "taskDesc": "3.1 搜尋視窗：先在 apps/herd/src/__tests__/searchDialog.test.tsx 為需求「搜尋視窗寫出按鍵」的三個情境、在 packages/ui/src/__tests__/ui.test.tsx 為 `Kbd` 的 `keycap` 寫失敗的測試，再照設計 D5 改 apps/herd/src/components/SearchDialog.tsx、packages/ui/src/components/ui/kbd.tsx 與 apps/herd/src/views/settings/GeneralPage.tsx。驗證：`npm test -w apps/herd` 的 search、searchDialog、settings 測試與 `npm test -w packages/ui` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "32ce8dc82809d5fd66e9f1634b836d45e1001ae6",
+      "touchedFiles": [
+        "apps/herd/src/components/SearchDialog.tsx",
+        "apps/herd/src/search.ts",
+        "packages/ui/src/components/HighlightText.tsx",
+        "packages/ui/src/components/ui/alert-dialog.tsx",
+        "packages/ui/src/components/ui/input.tsx",
+        "packages/ui/src/components/ui/kbd.tsx",
+        "packages/ui/src/index.ts"
+      ],
+      "recordedAt": "2026-12-25T18:11:45Z"
+    },
+    {
+      "taskId": "tsk_01MAPFHMHFS3YPXZ57DS5BD0R7",
+      "taskDesc": "3.2 更新的提示卡：先在 apps/herd/src/__tests__/coreUpdates.test.tsx 為需求「有新版時右下角出現提示卡」的五個情境寫失敗的測試，並斷言出現時焦點不動、對話框開著時不出現、略過後一起收起，再照設計 D6 新增 apps/herd/src/components/CoreUpdateCard.tsx，接到 apps/herd/src/App.tsx 與 apps/herd/src/coreUpdate.ts。驗證：`npm test -w apps/herd` 的 coreUpdates 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "32ce8dc82809d5fd66e9f1634b836d45e1001ae6",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/guide.test.tsx",
+        "apps/herd/src/components/GuideConsentDialog.tsx",
+        "apps/herd/src/coreUpdate.ts",
+        "apps/herd/src/components/CoreUpdateCard.tsx",
+        "apps/herd/src/components/CornerToaster.tsx"
+      ],
+      "recordedAt": "2026-12-25T18:16:05Z"
+    }
+  ]
+}

@@ -73,7 +73,7 @@ export function settingsOf(
   };
 }
 
-/** 每個專案的 Speclink：哪些可以打開專案設定（讀不懂設定檔的也可以，原因寫在裡面），哪些的頁面是看板。 */
+/** 每個專案的 Speclink：哪些可以打開專案設定（讀不懂設定檔的也可以，見 `isBroken`，原因寫在裡面），哪些的頁面是看板。 */
 export function useSettingsProjects(projects: Project[]) {
   const [found, setFound] = useState<Record<string, SpeclinkStatus["state"] | undefined>>({});
   /** 別的地方也問到了這個專案的狀態。 */
@@ -88,8 +88,10 @@ export function useSettingsProjects(projects: Project[]) {
   useEffect(() => {
     if (paths) paths.split("\n").forEach(check);
   }, [paths, check]);
+  const isBroken = (path: string) => found[path] === "broken";
   return {
-    has: (path: string) => present.includes(path) && (found[path] === "ready" || found[path] === "broken"),
+    has: (path: string) => present.includes(path) && (found[path] === "ready" || isBroken(path)),
+    isBroken,
     /** 專案的頁面是看板，不是 agent 的清單；斷線時清單是空的，照最後一次問到的。 */
     hasBoard: (path: string) => isBoard(found[path]) && !projects.some((project) => project.path === path && project.missing),
     note,

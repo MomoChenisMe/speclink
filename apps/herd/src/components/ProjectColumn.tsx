@@ -1,7 +1,6 @@
-import { FolderPlus, Search, Settings } from "lucide-react";
-import { Button, cn, detectPlatform, MenuShortcut, NavItem, ProjectTile, useI18n } from "@speclink/ui";
+import { FolderPlus, Settings } from "lucide-react";
+import { cn, MenuShortcut, NavItem, ProjectTile, useI18n } from "@speclink/ui";
 
-import logo from "../../src-tauri/icons/source.svg";
 import type { AgentActions } from "../agents";
 import type { Board } from "../board";
 import type { CoreUpdateHandle } from "../coreUpdate";
@@ -9,8 +8,9 @@ import { DROP_OUTLINE, dropZone } from "../dropZone";
 import type { Branch, Project, Row } from "../herdState";
 import type { useSettingsProjects } from "../projectSettings";
 import { useRemoveProject } from "../removeProject";
-import { shortcutText, withShortcut } from "../shortcuts";
+import { shortcutText } from "../shortcuts";
 import { treeOf } from "../terminalTree";
+import { ColumnFrame } from "./ColumnFrame";
 import { CoreUpdateNotice } from "./CoreUpdateNotice";
 import { NewAgentButton } from "./NewAgentButton";
 import { ProjectMenu } from "./ProjectMenu";
@@ -33,8 +33,6 @@ export interface ProjectColumnProps {
   page: string | null;
   /** 主區正在看的東西屬於哪個專案。 */
   viewing: string | null;
-  /** 主區正在顯示設定頁。 */
-  inSettings: boolean;
   /** 正拖著東西經過左欄。 */
   dropping: boolean;
   coreUpdate: CoreUpdateHandle;
@@ -69,38 +67,17 @@ function BranchLabel({ branch: { name, ahead } }: { branch: Branch }) {
 
 /** 左欄：依專案列出 agent 與終端機。 */
 export function ProjectColumn(props: ProjectColumnProps) {
-  const { projects, boards, connected, reading, selected, page, viewing, inSettings, dropping, coreUpdate } = props;
+  const { projects, boards, connected, reading, selected, page, viewing, dropping, coreUpdate } = props;
   const { collapsed, onToggle, onSelect, onOpenProject, settingsProjects, onProjectSettings, onAdd, onSettings, onSearch, actions } = props;
   const { t } = useI18n();
-  const isMac = detectPlatform() === "macos";
   const remove = useRemoveProject();
   return (
-    <aside
+    <ColumnFrame
       {...dropZone("projects")}
       aria-label={t("column.label")}
-      className={cn("relative flex w-[268px] shrink-0 flex-col border-r border-border bg-sidebar", dropping && DROP_OUTLINE)}
+      onSearch={onSearch}
+      className={cn(dropping && DROP_OUTLINE)}
     >
-      {/* macOS 的視窗按鈕疊在這一條的左端；整條可以拖曳視窗。 */}
-      <div
-        data-tauri-drag-region="deep"
-        className={cn("flex h-[46px] shrink-0 select-none items-center gap-2 pr-2", isMac ? "pl-[84px]" : "pl-4")}
-      >
-        <img src={logo} alt="" className="h-[22px] w-[22px]" />
-        <span className="text-[13.5px] font-semibold">Speclink Herd</span>
-        <Button
-          type="button"
-          variant="subtle"
-          size="icon-sm"
-          aria-label={t("search.title")}
-          title={withShortcut(t("search.open"), "search")}
-          // 用滑鼠按時不拿走焦點：關閉搜尋之後，還給原本在打字的地方。
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={onSearch}
-          className="ml-auto"
-        >
-          <Search aria-hidden="true" className="h-4 w-4" />
-        </Button>
-      </div>
       <div className="flex min-h-0 flex-1 flex-col gap-[13px] overflow-y-auto px-2 pb-2.5 pt-0.5">
         {projects.map((project) => (
           <section key={project.path} aria-label={project.name} className="flex flex-col gap-px">
@@ -169,11 +146,10 @@ export function ProjectColumn(props: ProjectColumnProps) {
               </MenuShortcut>
             )
           }
-          active={inSettings}
           onClick={onSettings}
         />
         <CoreUpdateNotice update={coreUpdate} />
       </div>
-    </aside>
+    </ColumnFrame>
   );
 }

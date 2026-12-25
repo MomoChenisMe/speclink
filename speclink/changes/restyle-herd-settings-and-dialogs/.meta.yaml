@@ -5,3 +5,6 @@ created_with: claude
 from_discussion: herd-match-design
 depends_on: restyle-herd-sidebar, restyle-herd-project-view
 board_rank: u
+started_at: 2026-12-26T01:44:58+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/restyle-herd-settings-and-dialogs

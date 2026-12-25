@@ -5,21 +5,30 @@ import {
   EmptyState,
   ProjectSettingsColumn,
   ProjectSettingsView,
+  Tabs,
   useI18n,
   type ProjectSettingsSection,
 } from "@speclink/ui";
 
 import { pickAgent, type AgentActions } from "../agents";
+import { board } from "../board";
+import { ProjectBar, type ProjectBarProps } from "../components/ProjectBar";
+import { PageTriggers, type ProjectPage } from "../components/ProjectTabs";
 import { missingText } from "../components/SkillsMissing";
 import { StepNote } from "../components/StepButton";
-import type { AgentId, Project } from "../herdState";
+import type { AgentId, Project, Row } from "../herdState";
 import { withSkills } from "../panelRules";
 import { readProjectSettings, settingsOf, type FollowedSettings } from "../projectSettings";
+import { AgentsTrigger, OpenAgent } from "./ProjectView";
 
-export interface ProjectSettingsPageProps {
+export interface ProjectSettingsPageProps extends Pick<ProjectBarProps, "onSkills"> {
   project: Pick<Project, "path" | "name">;
   /** 它還在專案清單上。 */
   isListed: boolean;
+  /** 設定檔讀不懂，沒有四頁時，是專案頁的「Agent」要顯示的；其他時候沒有。 */
+  agents?: { rows: Row[]; reading: boolean };
+  /** 離開並打開專案頁；`page` 是四頁中的哪一頁，沒有四頁時不給。 */
+  onLeave: (page?: ProjectPage) => void;
   /** 六頁中目前的那一頁。 */
   section: ProjectSettingsSection;
   onSection: (section: ProjectSettingsSection) => void;
@@ -30,13 +39,16 @@ export interface ProjectSettingsPageProps {
   onUnsaved: (unsaved: boolean) => void;
 }
 
-/** 專案設定：左側是六頁的清單，右側一次顯示一頁。換頁時沒儲存的修改都留著。 */
-export function ProjectSettingsPage({ project, isListed, section, onSection, unsaved, onUnsaved, ...agent }: ProjectSettingsPageProps) {
+/** 專案設定：上方仍是專案頁的那一列，左側是六頁的清單，右側一次顯示一頁。換頁時沒儲存的修改都留著。 */
+export function ProjectSettingsPage(props: ProjectSettingsPageProps) {
+  const { project, isListed, agents, onLeave, onSkills, section, onSection, unsaved, onUnsaved, ...agent } = props;
   const { t } = useI18n();
   const [broken, setBroken] = useState({ config: false, speclink: false });
   const [settings, setSettings] = useState<FollowedSettings | null>(null);
   const [skilled, setSkilled] = useState<AgentId[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
+  /** 已封存的變更數；還沒讀到時沒有。 */
+  const [archived, setArchived] = useState<number>();
 
   const { path } = project;
   const load = useCallback(
@@ -44,7 +56,11 @@ export function ProjectSettingsPage({ project, isListed, section, onSection, uns
       void readProjectSettings(path).then(
         (first) => {
           setProblem(null);
-          setSettings(settingsOf(path, first, ({ configAgents }) => setSkilled(configAgents), t));
+          const onRead = ({ configAgents }: typeof first) => {
+            setSkilled(configAgents);
+            void board.read(path).then(({ archivedChanges }) => setArchived(archivedChanges.length), () => {});
+          };
+          setSettings(settingsOf(path, first, onRead, t));
         },
         (reason) => setProblem(String(reason)),
       ),
@@ -58,43 +74,65 @@ export function ProjectSettingsPage({ project, isListed, section, onSection, uns
     if (isListed) latest.current?.followAgain();
   }, [isListed]);
 
-  if (problem) {
-    return (
-      <EmptyState
-        icon={FileWarning}
-        title={t("projectSettings.unreadable")}
-        description={t(problem)}
-        action={
-          <Button type="button" onClick={load}>
-            {t("projectSettings.retry")}
-          </Button>
-        }
-        className="h-full"
-      />
-    );
-  }
-  if (!settings) return <p className="px-4 text-muted-foreground">{t("column.reading")}</p>;
-  return (
-    <div className="flex min-h-0 flex-1">
-      <ProjectSettingsColumn
-        section={section}
-        remote={false}
-        configParseError={broken.config}
-        speclinkParseError={broken.speclink}
-        onSelect={onSection}
-      />
-      <div className="min-w-0 flex-1 overflow-y-auto">
-        <ProjectSettingsView
-          settings={settings}
-          section={section}
-          onParseErrors={setBroken}
-          onDirtyChange={onUnsaved}
-          contextAction={
-            <AskAgent project={project} skilled={skilled} unsaved={unsaved} onTools={() => onSection("speclink")} {...agent} />
+  const content = () => {
+    if (problem) {
+      return (
+        <EmptyState
+          icon={FileWarning}
+          title={t("projectSettings.unreadable")}
+          description={t(problem)}
+          action={
+            <Button type="button" onClick={load}>
+              {t("projectSettings.retry")}
+            </Button>
           }
+          className="h-full"
         />
+      );
+    }
+    if (!settings) return <p className="p-4 text-muted-foreground">{t("column.reading")}</p>;
+    return (
+      <div className="flex min-h-0 flex-1">
+        <div className="shrink-0 overflow-y-auto border-r border-border bg-sidebar">
+          <ProjectSettingsColumn
+            section={section}
+            remote={false}
+            configParseError={broken.config}
+            speclinkParseError={broken.speclink}
+            onSelect={onSection}
+          />
+        </div>
+        <div className="min-w-0 flex-1 overflow-y-auto">
+          <ProjectSettingsView
+            settings={settings}
+            section={section}
+            onParseErrors={setBroken}
+            onDirtyChange={onUnsaved}
+            contextAction={
+              <AskAgent project={project} skilled={skilled} unsaved={unsaved} onTools={() => onSection("speclink")} {...agent} />
+            }
+          />
+        </div>
       </div>
-    </div>
+    );
+  };
+  return (
+    // 四頁都沒有選取。用鍵盤移到頁籤時不能就離開，要按下去才是。
+    <Tabs
+      value=""
+      activationMode="manual"
+      onValueChange={(page) => onLeave(agents ? undefined : (page as ProjectPage))}
+      className="flex min-h-0 flex-1 flex-col"
+    >
+      <ProjectBar
+        onSkills={onSkills}
+        inSettings
+        action={agents && <OpenAgent project={path} actions={agent.actions} size="sm" />}
+      >
+        {agents ? <AgentsTrigger {...agents} /> : <PageTriggers archived={archived} />}
+      </ProjectBar>
+      {content()}
+    </Tabs>
   );
 }
 

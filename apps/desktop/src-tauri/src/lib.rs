@@ -38,6 +38,7 @@ pub mod cli_install;
 pub mod connections;
 pub mod event_manager;
 mod fs_actions;
+mod recent_projects;
 pub mod remote;
 pub mod tray;
 mod panel;
@@ -855,6 +856,17 @@ fn connections_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .app_config_dir()
         .map(|dir| connections::registry_path(&dir))
         .map_err(|e| format!("無法取得 app 設定目錄：{e}"))
+}
+
+/// 把最近開啟的本機資料夾寫給 Speclink Herd 讀。
+#[tauri::command]
+async fn save_recent_projects(app: tauri::AppHandle, folders: Vec<String>) -> Result<(), String> {
+    let config_dir = app.path().app_config_dir().map_err(|e| format!("無法取得 app 設定目錄：{e}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        recent_projects::save(&recent_projects::file_in(&config_dir), &folders)
+    })
+    .await
+    .map_err(|e| format!("save_recent_projects worker failed: {e}"))?
 }
 
 /// 連線層狀態：credential 出入口（生產＝OS Keychain）與 per-origin 的
@@ -2107,6 +2119,7 @@ pub fn run() {
             move_task,
             reorder_card,
             set_change_depends,
+            save_recent_projects,
             depends_candidates,
             validate,
             analyze,

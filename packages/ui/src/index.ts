@@ -157,6 +157,7 @@ export { promotedLinks } from "./components/PromotedDoc";
 export { parseTasks, type TaskLine } from "./tasks";
 export type { ArtifactStatus, StatusReport } from "./adapter";
 export { ChangeCard, type ChangeCardProps } from "./components/ChangeCard";
+export { HighlightText } from "./components/HighlightText";
 export { KanbanBoard, type KanbanBoardProps } from "./components/KanbanBoard";
 export { RoadmapView, BoardViewSwitch, type BoardMode, type RoadmapViewProps } from "./components/RoadmapView";
 export {

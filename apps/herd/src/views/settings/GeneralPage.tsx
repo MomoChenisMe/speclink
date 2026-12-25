@@ -33,7 +33,7 @@ export function GeneralPage() {
   };
   return (
     <>
-      <SettingsPageHeader title={t("settings.general")} />
+      <SettingsPageHeader title={t("settings.general")} description={t("general.desc")} />
       <SettingsCard title={t("general.interface")}>
         <SettingsRow
           label={label}
@@ -52,7 +52,7 @@ export function GeneralPage() {
       {hasShortcuts() && (
         <SettingsCard title={t("shortcut.title")}>
           {SHORTCUT_NAMES.map((name) => (
-            <SettingsRow key={name} label={t(`shortcut.${name}`)} control={<Kbd>{shortcutText(name)}</Kbd>} />
+            <SettingsRow key={name} label={t(`shortcut.${name}`)} control={<Kbd variant="keycap">{shortcutText(name)}</Kbd>} />
           ))}
         </SettingsCard>
       )}

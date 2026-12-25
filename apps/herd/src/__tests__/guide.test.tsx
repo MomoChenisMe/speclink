@@ -50,7 +50,15 @@ function pending<T>() {
 }
 
 const disabled = (element: HTMLElement) => (element as HTMLButtonElement).disabled;
-const askDialog = () => screen.findByRole("alertdialog", { name: "把 Herdr 的用法教給 agent？" });
+/** 問要不要寫入的對話框，不論是不是第一次開啟。 */
+const askDialog = () => screen.findByRole("alertdialog", { name: /^(第一次開啟 Speclink Herd|把 Herdr 的用法教給 agent？)$/ });
+/** 確認的按鈕：第一次開啟時是「加入並開始」。 */
+const confirm = (dialog: HTMLElement) => within(dialog).getByRole("button", { name: /^(加入並開始|寫入)$/ });
+/** 第一次開啟時找到的，每一行的文字。 */
+const foundLines = (dialog: HTMLElement) => {
+  const list = within(dialog).queryByRole("list", { name: "找到了什麼" });
+  return list && within(list).getAllByRole("listitem").map((one) => [...one.children].map((part) => part.textContent).filter(Boolean));
+};
 const noDialog = () => waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 const button = (name: string, within_: HTMLElement) => within(within_).getByRole("button", { name });
 
@@ -71,7 +79,7 @@ describe("第一次寫入前先取得同意", () => {
     await app.expectAccessible();
     expect(app.calls("guide_apply")).toEqual([]);
 
-    await userEvent.click(button("寫入", dialog));
+    await userEvent.click(confirm(dialog));
     await noDialog();
     expect(app.calls("guide_apply")).toEqual([{ agents: ["claude", "codex"], replaceEdited: false }]);
     expect(await screen.findByText("已寫入 Herdr 用法")).toBeTruthy();
@@ -79,11 +87,55 @@ describe("第一次寫入前先取得同意", () => {
     expect(screen.getByText("/home/me/.codex/AGENTS.md")).toBeTruthy();
   });
 
+  it("第一次開啟：先列出找到了什麼，再問要不要加入", async () => {
+    const connection = { state: "connected", version: "0.1.23" } as const;
+    const app = openApp(herdState({ connection }), backend([unasked("claude"), unasked("codex")]).commands);
+    const dialog = await screen.findByRole("alertdialog", { name: "第一次開啟 Speclink Herd" });
+    expect(foundLines(dialog)).toEqual([
+      ["Herdr 核心 hc", "0.1.23"],
+      ["speclink", "內建"],
+      ["Claude Code、Codex", "找到 2 個"],
+    ]);
+    expect(within(dialog).getAllByRole("button").map((one) => one.textContent)).toEqual(["先不要", "加入並開始"]);
+    await app.expectAccessible();
+    await userEvent.click(button("加入並開始", dialog));
+    await noDialog();
+    expect(app.calls("guide_apply")).toEqual([{ agents: ["claude", "codex"], replaceEdited: false }]);
+  });
+
+  it("第一次開啟時有一個寫不進去：找到的仍是全部，標題與按鈕也不變", async () => {
+    openApp(herdState(), backend([unasked("claude"), unasked("codex")], { codex: "guide.notText" }).commands);
+    const dialog = await askDialog();
+    await userEvent.click(button("加入並開始", dialog));
+    await within(dialog).findByRole("alert");
+    expect(within(dialog).getAllByRole("checkbox")).toHaveLength(1);
+    expect(foundLines(dialog)![2]).toEqual(["Claude Code、Codex", "找到 2 個"]);
+    expect(within(dialog).getByRole("heading", { name: "第一次開啟 Speclink Herd" })).toBeTruthy();
+    expect(button("加入並開始", dialog)).toBeTruthy();
+  });
+
+  it("還沒選過、但規則檔讀不懂的也算第一次開啟：列在找到的裡面，不問要不要寫", async () => {
+    openApp(herdState(), backend([agent("claude", { enabled: null, state: "broken" }), unasked("pi")]).commands);
+    const dialog = await askDialog();
+    expect(foundLines(dialog)![2]).toEqual(["Claude Code、Pi", "找到 2 個"]);
+    expect(within(dialog).getAllByRole("checkbox").map((box) => box.getAttribute("aria-label"))).toEqual(["Pi"]);
+  });
+
+  it.each([
+    ["規則檔裡已經有這一段的", agent("claude")],
+    ["以前選了不要的", agent("claude", { enabled: false, state: "absent" })],
+  ])("還有%s agent：不是第一次開啟，標題與按鈕和以前相同", async (_, other) => {
+    openApp(herdState(), backend([other, unasked("pi")]).commands);
+    const dialog = await screen.findByRole("alertdialog", { name: "把 Herdr 的用法教給 agent？" });
+    expect(foundLines(dialog)).toBeNull();
+    expect(within(dialog).getAllByRole("button").map((one) => one.textContent)).toEqual(["先不要", "寫入"]);
+  });
+
   it("取消其中一個：只寫勾選的，另一個記下不要寫", async () => {
     const app = openApp(herdState(), backend([unasked("claude"), unasked("codex")]).commands);
     const dialog = await askDialog();
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "Codex" }));
-    await userEvent.click(button("寫入", dialog));
+    await userEvent.click(confirm(dialog));
     await noDialog();
     expect(app.calls("guide_apply")).toEqual([{ agents: ["claude"], replaceEdited: false }]);
     expect(app.calls("guide_disable")).toEqual([{ agent: "codex" }]);
@@ -93,7 +145,7 @@ describe("第一次寫入前先取得同意", () => {
     openApp(herdState(), backend([unasked("claude")]).commands);
     const dialog = await askDialog();
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "Claude Code" }));
-    expect(disabled(button("寫入", dialog))).toBe(true);
+    expect(disabled(confirm(dialog))).toBe(true);
   });
 
   it("先不要：什麼都不寫，記下來，設定頁仍可以打開", async () => {
@@ -109,8 +161,9 @@ describe("第一次寫入前先取得同意", () => {
 
   it("之後才裝了另一種 agent：只詢問還沒選過的", async () => {
     openApp(herdState(), backend([agent("claude"), unasked("pi")]).commands);
-    const names = within(await askDialog()).getAllByRole("checkbox").map((box) => box.getAttribute("aria-label"));
-    expect(names).toEqual(["Pi"]);
+    const dialog = await askDialog();
+    expect(within(dialog).getAllByRole("checkbox").map((box) => box.getAttribute("aria-label"))).toEqual(["Pi"]);
+    expect(foundLines(dialog)).toBeNull();
   });
 
   it("不確定規則檔在哪裡：不詢問，設定頁仍可以打開", async () => {
@@ -125,8 +178,8 @@ describe("第一次寫入前先取得同意", () => {
     const writing = pending<unknown>();
     const app = openApp(herdState(), { ...backend([unasked("claude")]).commands, guide_apply: () => writing.promise });
     const dialog = await askDialog();
-    await userEvent.click(button("寫入", dialog));
-    expect([disabled(button("寫入", dialog)), disabled(button("先不要", dialog))]).toEqual([true, true]);
+    await userEvent.click(confirm(dialog));
+    expect([disabled(confirm(dialog)), disabled(button("先不要", dialog))]).toEqual([true, true]);
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("alertdialog")).toBe(dialog);
     writing.done({ written: [{ id: "claude", path: "/home/me/.claude/CLAUDE.md", canRestore: false }], failed: [] });
@@ -141,7 +194,7 @@ describe("第一次寫入前先取得同意", () => {
     openApp(herdState(), { ...fake.commands, guide_disable: () => saving.promise });
     const dialog = await askDialog();
     await userEvent.click(button("先不要", dialog));
-    expect(disabled(button("寫入", dialog))).toBe(true);
+    expect(disabled(confirm(dialog))).toBe(true);
     saving.done();
     await noDialog();
   });
@@ -149,9 +202,9 @@ describe("第一次寫入前先取得同意", () => {
   it("寫入的動作本身失敗：說明原因，可以再按一次", async () => {
     openApp(herdState(), { ...backend([unasked("claude")]).commands, guide_apply: () => Promise.reject("後端停了") });
     const dialog = await askDialog();
-    await userEvent.click(button("寫入", dialog));
+    await userEvent.click(confirm(dialog));
     await screen.findByText("後端停了");
-    expect(disabled(button("寫入", dialog))).toBe(false);
+    expect(disabled(confirm(dialog))).toBe(false);
   });
 
   it("關掉對話框後重讀狀態，設定頁看得到剛才的選擇", async () => {
@@ -161,7 +214,7 @@ describe("第一次寫入前先取得同意", () => {
     openApp(herdState(), { ...commands, guide_status: ({ recheck }) => (recheck ? never : commands.guide_status()) });
     const dialog = await askDialog();
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "Codex" }));
-    await userEvent.click(button("寫入", dialog));
+    await userEvent.click(confirm(dialog));
     await noDialog();
     await openGuidePage();
     expect(within(await agentRow("Claude Code")).getByRole("switch").getAttribute("aria-checked")).toBe("true");
@@ -190,14 +243,14 @@ describe("第一次寫入前先取得同意", () => {
     const fake = backend([unasked("claude"), unasked("codex")], { codex: "guide.notText" });
     const app = openApp(herdState(), fake.commands);
     const dialog = await askDialog();
-    await userEvent.click(button("寫入", dialog));
+    await userEvent.click(confirm(dialog));
     expect((await within(dialog).findByRole("alert")).textContent).toContain("另存成 UTF-8");
     expect(within(dialog).getAllByRole("checkbox")).toHaveLength(1);
     // 通知會蓋住對話框的按鈕，關掉對話框之後才出現。
     expect(screen.queryByText("已寫入 Herdr 用法")).toBeNull();
     await app.expectAccessible();
     delete fake.failing.codex;
-    await userEvent.click(button("寫入", dialog));
+    await userEvent.click(confirm(dialog));
     await noDialog();
     await screen.findByText("已寫入 Herdr 用法");
     expect(screen.getByText("/home/me/.claude/CLAUDE.md")).toBeTruthy();

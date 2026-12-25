@@ -61,11 +61,22 @@ fn terminal(address: &str, folder: &Path) -> Terminal {
 }
 
 fn assign(listed: &[PathBuf], terminals: &[Terminal]) -> Vec<Project> {
-    arrange(listed, terminals, None).0
+    arrange(listed, terminals, &[], None).0
 }
 
-fn found(listed: &[PathBuf], terminals: &[Terminal], home: Option<&Path>) -> Vec<Found> {
-    arrange(listed, terminals, home).1
+/// 還可以加入的專案；`opened` 是 Speclink Desktop 開過的。
+fn found(listed: &[PathBuf], terminals: &[Terminal], opened: &[PathBuf], home: Option<&Path>) -> Vec<Found> {
+    arrange(listed, terminals, &super::opened(opened), home).1
+}
+
+/// 每一項的路徑、裡面的終端機與 agent 數量，以及 Speclink Desktop 有沒有開過。
+fn counts(found: Vec<Found>) -> Vec<(PathBuf, usize, usize, bool)> {
+    found.into_iter().map(|one| (one.path, one.terminals, one.agents, one.desktop)).collect()
+}
+
+fn agent(address: &str, folder: &Path) -> Terminal {
+    let status = json!({ "state": "working", "app": "claude-code" });
+    serde_json::from_value(json!({ "address": address, "cwd": folder, "created_ms": 1, "status": status })).unwrap()
 }
 
 /// 這個工作資料夾歸到清單上的哪一個專案。
@@ -109,7 +120,7 @@ fn a_submodule_is_a_project_of_its_own() {
     let web = work.repo("acme-web");
     let sub = work.submodule("acme-web/vendor", "acme-web");
     let terminals = [terminal("t1", &sub)];
-    assert_eq!(found(&[web], &terminals, None), [Found { path: sub, name: "vendor".into(), terminals: 1 }]);
+    assert_eq!(counts(found(&[web], &terminals, &[], None)), [(sub, 1, 0, false)]);
 }
 
 #[test]
@@ -181,10 +192,100 @@ fn found_projects_count_terminals_and_skip_listed_ones_and_the_home_folder() {
         // 不在任何 git 專案裡。
         terminal("t6", &work.folder("elsewhere")),
     ];
-    assert_eq!(
-        found(&[web], &terminals, Some(&home)),
-        [Found { path: api, name: "acme-api".into(), terminals: 3 }]
-    );
+    let [one] = &found(&[web], &terminals, &[], Some(&home))[..] else { panic!("只有 acme-api") };
+    assert_eq!((&one.path, one.name.as_str(), one.terminals, one.agents), (&api, "acme-api", 3, 0));
+}
+
+#[test]
+fn found_projects_count_the_agents_among_the_terminals() {
+    let work = Work::new();
+    let api = work.repo("acme-api");
+    let terminals = [agent("t1", &api), terminal("t2", &api), agent("t3", &work.folder("acme-api/src"))];
+    assert_eq!(counts(found(&[], &terminals, &[], None)), [(api, 3, 2, false)]);
+}
+
+#[test]
+fn found_projects_say_whether_they_have_speclink() {
+    let work = Work::new();
+    work.folder("with-specs/speclink/changes");
+    fs::write(work.repo("with-config").join(".speclink.yaml"), "tools: [claude]\n").unwrap();
+    // 只是剛好有一個叫 speclink 的資料夾，裡面不是規格。
+    work.folder("unrelated/speclink/src");
+    let opened = ["with-specs", "with-config", "unrelated"].map(|name| work.at(name));
+    let has: Vec<_> = found(&[], &[], &opened, None).into_iter().map(|one| one.speclink).collect();
+    assert_eq!(has, [true, true, false]);
+}
+
+#[test]
+fn a_folder_opened_in_speclink_desktop_is_listed_once_with_its_terminals() {
+    let work = Work::new();
+    let (api, app) = (work.repo("acme-api"), work.repo("mobile-app"));
+    let terminals = [terminal("t1", &api)];
+    let opened = [app.clone(), api.clone(), api.join("..").join("acme-api"), app.clone()];
+    assert_eq!(counts(found(&[], &terminals, &opened, None)), [(api, 1, 0, true), (app, 0, 0, true)]);
+}
+
+#[test]
+fn a_worktree_opened_in_speclink_desktop_becomes_its_main_folder() {
+    let work = Work::new();
+    let web = work.repo("acme-web");
+    let opened = [work.worktree("wt/bulk-export", "acme-web")];
+    assert_eq!(counts(found(&[], &[], &opened, None)), [(web.clone(), 0, 0, true)]);
+    // 主資料夾已經在清單上。
+    assert_eq!(found(&[web], &[], &opened, None), []);
+}
+
+#[test]
+fn folders_from_speclink_desktop_that_cannot_be_added_are_left_out() {
+    let work = Work::new();
+    let (home, web) = (work.repo("home"), work.repo("home/acme-web"));
+    let file = work.at("home").join("notes.txt");
+    fs::write(&file, "").unwrap();
+    // 已經在清單上的、家目錄、不存在的、不是資料夾的，以及不是完整路徑的。
+    let opened = [web.clone(), home.clone(), work.at("gone"), file, PathBuf::from("."), PathBuf::new()];
+    assert_eq!(found(&[web], &[], &opened, Some(&home)), []);
+}
+
+#[test]
+fn a_folder_opened_in_speclink_desktop_does_not_have_to_be_a_git_project() {
+    let work = Work::new();
+    let (notes, plans) = (work.folder("notes"), work.folder("plans"));
+    let opened = [plans.clone(), notes.clone()];
+    // 不是 git 專案時，也算得出裡面有幾個終端機。
+    let terminals = [agent("t1", &work.folder("notes/daily")), terminal("t2", &work.folder("notes-old"))];
+    assert_eq!(counts(found(&[], &terminals, &opened, None)), [(notes, 1, 1, true), (plans, 0, 0, true)]);
+}
+
+#[test]
+fn found_projects_with_terminals_come_first_and_the_rest_keep_the_order_of_speclink_desktop() {
+    let work = Work::new();
+    let [zebra, infra, api, mobile] = ["zebra", "infra", "acme-api", "mobile-app"].map(|name| work.repo(name));
+    let terminals = [terminal("t1", &zebra), terminal("t2", &api)];
+    let opened = [mobile.clone(), zebra.clone(), infra.clone()];
+    let order: Vec<_> = found(&[], &terminals, &opened, None).into_iter().map(|one| one.path).collect();
+    assert_eq!(order, [api, zebra, mobile, infra]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_opened_in_speclink_desktop_is_the_folder_it_points_to() {
+    let work = Work::new();
+    let web = work.repo("acme-web");
+    std::os::unix::fs::symlink(&web, work.at("shortcut")).unwrap();
+    assert_eq!(counts(found(&[], &[], &[work.at("shortcut"), web.clone()], None)), [(web, 0, 0, true)]);
+}
+
+/// 磁碟不分大小寫時（macOS 與 Windows 的預設），大小寫不同的寫法是同一個資料夾。
+#[test]
+fn a_folder_written_in_another_case_is_listed_once() {
+    let work = Work::new();
+    let web = work.repo("acme-web");
+    let shouted = work.at("ACME-WEB");
+    if !shouted.is_dir() {
+        return;
+    }
+    assert_eq!(counts(found(&[], &[terminal("t1", &web)], &[shouted.clone()], None)), [(web.clone(), 1, 0, true)]);
+    assert_eq!(found(&[web], &[], &[shouted], None), []);
 }
 
 #[test]

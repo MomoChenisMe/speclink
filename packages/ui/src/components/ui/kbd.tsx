@@ -9,6 +9,8 @@ const kbdVariants = cva("font-mono text-[11px] tracking-wide", {
       default: "text-muted-foreground",
       /** 跟隨所在元素的字色：放在按鈕內（如「儲存 ⌘S」）。 */
       inherit: "opacity-80",
+      /** 像一個按鍵：有框、淡灰底；放在說明文字裡。 */
+      keycap: "rounded-[5px] border border-border bg-muted px-1.5 py-0.5 text-muted-foreground",
     },
     /** 跟內文同字型。等寬字型把「⌘」「↩」擠進一個字母的寬度，看起來小一號。 */
     plain: { true: "font-sans" },
@@ -17,7 +19,7 @@ const kbdVariants = cva("font-mono text-[11px] tracking-wide", {
 });
 
 /** 鍵盤快捷鍵（design D5）：等寬 11px；預設灰字，給選單項右端的快捷鍵槽用；`inherit` 跟隨
- *  所在元素的字色，給按鈕內的快捷鍵提示用；`plain` 換成內文的字型。 */
+ *  所在元素的字色，給按鈕內的快捷鍵提示用；`keycap` 是一個有框的按鍵；`plain` 換成內文的字型。 */
 function Kbd({
   className,
   variant,

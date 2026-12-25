@@ -4,11 +4,12 @@ import { emit } from "@tauri-apps/api/event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { editorText, typeInEditor } from "../../../../packages/ui/src/__tests__/helpers/codemirror";
+import type { Board } from "../board";
 import type { ProjectSettings } from "../projectSettings";
 import type { HerdState, Project } from "../herdState";
 import { fakeTerminals, main } from "./fakeTerminals";
 import { onMac, press } from "./onMac";
-import { agentList, group, herdState, openApp, openMenu, project, row, scan, select, speclinkStatus } from "./openApp";
+import { agentList, board, group, herdState, openApp, openMenu, project, row, scan, select, speclinkStatus } from "./openApp";
 import { isClosed, OPEN, openByKeys, option, pick, picker, submit } from "./pickerParts";
 
 type Commands = Parameters<typeof openApp>[1];
@@ -91,61 +92,115 @@ async function edit(text = "我的說明") {
 const question = () => screen.findByRole("alertdialog", { name: "要捨棄未儲存的修改嗎？" });
 const answer = async (name: string) => userEvent.click(within(await question()).getByRole("button", { name }));
 const asked = () => screen.queryByRole("alertdialog");
+/** 按 Esc 回去；焦點先離開編輯器，才不會當成正在打字。 */
+const goBack = async () => {
+  act(() => (document.activeElement as HTMLElement).blur());
+  await userEvent.keyboard("{Escape}");
+};
+/** 上方那一列的頁籤，與選取中的那一個。 */
+const bar = () => within(main().getByRole("tablist", { name: "專案的頁面" }));
+const tabs = () => bar().getAllByRole("tab").map((tab) => tab.textContent);
+const tab = (name: string | RegExp) => bar().getByRole("tab", { name });
+const chosen = () => bar().queryByRole("tab", { selected: true })?.textContent;
+/** 正在設定哪個專案。 */
+const configured = () => document.querySelector("aside [aria-current]")!.textContent;
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe("打開專案設定", () => {
-  it("從看板進入：主區是專案說明，左欄照常列出 agent，並標出正在設定的專案", async () => {
-    const { app } = await open();
+  it("從看板進入：上方那一列還在，「專案設定」是選取的；左欄照常列出 agent，並標出正在設定的專案", async () => {
+    const archived = [{ name: "2026-12-01-old", date: "2026-12-01" }] as Board["archivedChanges"];
+    const { app } = await open({ read_board: () => board([], { archivedChanges: archived }) });
     expect(main().getByText("這是原本的說明")).toBeTruthy();
-    expect(main().getByRole("heading", { name: "acme-web" })).toBeTruthy();
+    await waitFor(() => expect(tabs()).toEqual(["變更", "已封存1", "規格", "手冊"]));
+    expect(chosen()).toBeUndefined();
+    expect(button("專案設定").getAttribute("aria-pressed")).toBe("true");
     expect(within(await group("acme-api")).getByRole("button", { name: / t18k / })).toBeTruthy();
-    expect(document.querySelector("[aria-current]")!.textContent).toContain("acme-web");
+    expect(configured()).toContain("acme-web");
     expect(app.calls("read_project_settings")[0]).toEqual({ project: ACME });
     await app.expectAccessible();
 
-    // 和詳情的返回鈕相同：箭頭加文字。
-    expect(button("回到原本的畫面").textContent).toBe("回到原本的畫面");
-    await userEvent.click(button("回到原本的畫面"));
+    await goBack();
     expect(await heading("提案中")).toBeTruthy();
+    expect(chosen()).toBe("變更");
+    expect(button("專案設定").getAttribute("aria-pressed")).not.toBe("true");
   });
 
-  it("從別的專案的選單進入，回去時是原本的終端機，沒有重新連線", async () => {
+  it("從別的專案的選單進入，按 Esc 回去時是原本的終端機，沒有重新連線", async () => {
     const { terminals } = start();
     await select("t17p");
     await terminals.ready("t17p");
     await openFromMenu("acme-api");
     await heading("專案說明");
-    expect(main().getByRole("heading", { name: "acme-api" })).toBeTruthy();
-    expect(document.querySelector("[aria-current]")!.textContent).toContain("acme-api");
+    expect(configured()).toContain("acme-api");
 
-    await userEvent.click(button("回到原本的畫面"));
-    expect(document.querySelector("[aria-current]")!.textContent).toContain("t17p");
+    await goBack();
+    expect(configured()).toContain("t17p");
     expect(terminals.opened).toHaveLength(1);
     expect(terminals.latest("t17p").closed).toBe(false);
   });
 
-  it("從設定頁也能打開；再打開設定頁之後按「完成」，回到原本的地方", async () => {
-    start();
-    await openPage();
-    await userEvent.click(screen.getByRole("button", { name: "設定" }));
-    await openFromMenu("acme-web");
-    await heading("專案說明");
-    await userEvent.click(screen.getByRole("button", { name: "設定" }));
+  it.each(["變更", "規格"])("按上方的「%s」：離開專案設定並打開那一頁", async (name) => {
+    await open();
+    await userEvent.click(tab(name));
+    await waitFor(() => expect(chosen()).toBe(name));
     expect(main().queryByRole("heading", { name: "專案說明" })).toBeNull();
-    await userEvent.click(button("完成"));
+    expect(asked()).toBeNull();
+  });
+
+  it("從別的專案的終端機打開的，按上方的頁也是正在設定的那個專案", async () => {
+    const { terminals } = start();
+    await select("t17p");
+    await terminals.ready("t17p");
+    await openFromMenu("acme-api");
+    await heading("專案說明");
+    await userEvent.click(tab("規格"));
+    await waitFor(() => expect(chosen()).toBe("規格"));
+    expect(configured()).toContain("acme-api");
+  });
+
+  it("有修改時按上方的頁先問；「繼續編輯」留在原地，「捨棄」才過去", async () => {
+    await open();
+    await edit();
+    await userEvent.click(tab("變更"));
+    await answer("繼續編輯");
+    expect(draft()).toBe("我的說明");
+    expect(chosen()).toBeUndefined();
+    await userEvent.click(tab("變更"));
+    await answer("捨棄");
     expect(await heading("提案中")).toBeTruthy();
   });
 
-  it("從設定頁打開的，回去時是設定頁底下原本的畫面", async () => {
-    start();
-    await openPage();
+  it("鍵盤移到上方的頁籤時不會離開，按 Enter 才過去", async () => {
+    await open();
+    act(() => tab("規格").focus());
+    expect(await heading("專案說明")).toBeTruthy();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(chosen()).toBe("規格"));
+  });
+
+  it("再按一次「專案設定」沒有作用；按「技能」打開跳窗，修改都留著", async () => {
+    await open();
+    await edit();
+    await userEvent.click(button("專案設定"));
+    expect(asked()).toBeNull();
+    expect(draft()).toBe("我的說明");
+    await userEvent.click(button("技能"));
+    expect(picker().getByText("acme-web")).toBeTruthy();
+    await userEvent.keyboard("{Escape}");
+    await isClosed();
+    expect(draft()).toBe("我的說明");
+  });
+
+  it("從專案設定打開 app 的設定，返回之後還在專案設定的同一頁；再按 Esc 回到原本的地方", async () => {
+    await open();
+    await page("產出規則");
     await userEvent.click(screen.getByRole("button", { name: "設定" }));
-    await openFromMenu("acme-web");
-    await heading("專案說明");
-    await userEvent.click(button("回到原本的畫面"));
+    expect(main().queryByRole("heading", { name: "產出規則" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "離開設定" }));
+    expect(await heading("產出規則")).toBeTruthy();
+    await userEvent.keyboard("{Escape}");
     expect(await heading("提案中")).toBeTruthy();
-    expect(main().queryByRole("button", { name: "完成" })).toBeNull();
   });
 
   it("按 Esc 也回去；正在打字時不會，有沒儲存的修改時先問", async () => {
@@ -161,8 +216,7 @@ describe("打開專案設定", () => {
     expect(asked()).toBeNull();
     expect(draft()).toBe("我的說明");
 
-    act(() => button("回到原本的畫面").focus());
-    await userEvent.keyboard("{Escape}");
+    await goBack();
     await question();
     // 對話框先用掉這個 Esc，等於「繼續編輯」。
     await userEvent.keyboard("{Escape}");
@@ -178,7 +232,7 @@ describe("打開專案設定", () => {
     await userEvent.click(screen.getByRole("button", { name: "到「AI 工具」安裝" }));
     await answer("捨棄");
     await heading("AI 工具");
-    expect(main().getByRole("heading", { name: "acme-api" })).toBeTruthy();
+    expect(configured()).toContain("acme-api");
   });
 
   it("提示說的就是正在設定的專案時，只換到「AI 工具」那一頁，修改留著", async () => {
@@ -231,6 +285,13 @@ describe("打開專案設定", () => {
     });
     await openFromMenu("acme-web");
     expect(await main().findByText(reason)).toBeTruthy();
+    // 沒有看板，上方只有「Agent」與開 agent 的按鈕。
+    expect(tabs()).toEqual(["Agent1"]);
+    expect([chosen(), button("專案設定").getAttribute("aria-pressed")]).toEqual([undefined, "true"]);
+    expect(button("開 Claude Code")).toBeTruthy();
+    await userEvent.click(tab(/^Agent/));
+    await waitFor(() => expect(chosen()).toBe("Agent1"));
+    expect(main().getByText("讀不懂這個專案的 Speclink 設定")).toBeTruthy();
   });
 
   it("在終端機裡啟用之後，再打開選單就有這一項", async () => {
@@ -400,7 +461,7 @@ it("主區正在看的那一個是收起來的：從專案設定回來不算換�
   await terminals.ready("t218");
   await userEvent.click(screen.getByRole("button", { name: "收起 t1 開的終端機" }));
   await openFromMenu("acme-web");
-  await userEvent.click(button("回到原本的畫面"));
+  await goBack();
   expect(main().getByText("t218")).toBeTruthy();
   expect(screen.getByRole("button", { name: "展開 t1 開的終端機" })).toBeTruthy();
   expect(document.querySelector("aside [aria-current]")).toBeNull();
@@ -456,7 +517,7 @@ describe("沒有儲存的修改", () => {
   });
 
   it.each<[string, () => Promise<unknown>]>([
-    ["回去", () => userEvent.click(button("回到原本的畫面"))],
+    ["按 Esc 回去", goBack],
     ["打開別的專案", () => openPage("acme-api")],
     ["打開別的專案的設定", () => openFromMenu("acme-api")],
     ["打開設定", () => userEvent.click(screen.getByRole("button", { name: "設定" }))],
@@ -493,7 +554,7 @@ describe("沒有儲存的修改", () => {
     await answer("捨棄");
     await waitFor(() => expect(main().queryByRole("heading", { name: "專案說明" })).toBeNull());
     if (key === "j") await terminals.ready("t18k");
-    else expect(button("完成")).toBeTruthy();
+    else expect(screen.getByRole("button", { name: "離開設定" })).toBeTruthy();
   });
 
   it("點通知之前先問；選「捨棄」才到那個 agent", async () => {
@@ -518,7 +579,7 @@ describe("沒有儲存的修改", () => {
     expect(draft()).toBe("我的說明");
     await userEvent.click(button(/^儲存/));
     await main().findByText("我的說明");
-    await userEvent.click(button("回到原本的畫面"));
+    await goBack();
     expect(asked()).toBeNull();
     expect(await heading("提案中")).toBeTruthy();
   });
@@ -625,7 +686,7 @@ describe("檔案在這段期間改變", () => {
 
   it("離開之後不再監看；回到看板時看板照常更新", async () => {
     const { app } = await open();
-    await userEvent.click(button("回到原本的畫面"));
+    await goBack();
     await heading("提案中");
     await waitFor(() => expect(app.calls("watch_board").pop()).toEqual({ project: ACME }));
     const reads = app.calls("read_project_settings").length;

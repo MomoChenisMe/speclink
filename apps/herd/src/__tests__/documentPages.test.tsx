@@ -155,7 +155,7 @@ describe("專案主區的四頁", () => {
     await open();
     await goTo("規格");
     await userEvent.click(screen.getByRole("button", { name: /^設定/ }));
-    await userEvent.click(await main().findByRole("button", { name: "完成" }));
+    await userEvent.click(await screen.findByRole("button", { name: "離開設定" }));
     await waitFor(() => expect(isOn("規格")).toBe(true));
   });
 
@@ -693,7 +693,7 @@ describe("請 agent 重生過期的手冊", () => {
     expect(screen.queryByText("Notifications")?.querySelector("li")).toBeFalsy();
     await app.expectAccessible();
     await userEvent.click(problem.getByRole("button", { name: "到「AI 工具」安裝" }));
-    expect(await main().findByRole("button", { name: "回到原本的畫面" })).toBeTruthy();
+    expect(await main().findByRole("button", { name: "專案設定", pressed: true })).toBeTruthy();
   });
 
   it("開不起來：原因寫在提示框裡，再按一次就收起來", async () => {

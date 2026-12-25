@@ -90,8 +90,16 @@ export interface Project {
 
 export interface Found {
   path: string;
+  /** 給人看的路徑：家目錄寫成 `~`。 */
+  shortPath: string;
   name: string;
+  /** 裡面有幾個終端機，包括 agent 的。 */
   terminals: number;
+  /** 其中有幾個是 agent。 */
+  agents: number;
+  speclink: boolean;
+  /** Speclink Desktop 開過。 */
+  desktop: boolean;
 }
 
 export interface HerdState {

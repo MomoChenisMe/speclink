@@ -88,6 +88,7 @@ function fakeWorkspace(over: Partial<WorkspaceAdapter> = {}): WorkspaceAdapter {
     projectStats: vi.fn(),
     watchWorkspace: vi.fn(),
     pickFolder: vi.fn().mockResolvedValue(null),
+    saveRecentProjects: vi.fn().mockResolvedValue(undefined),
     ...over,
   };
 }

@@ -12,12 +12,14 @@ export interface ProjectBarProps {
   onSkills: OpenSkills;
   /** 打開專案設定；這個專案沒有時不畫。 */
   onSettings?: () => void;
+  /** 正在專案設定裡：那顆按鈕是選取的，按了沒有作用。 */
+  inSettings?: boolean;
   /** 排在最右邊。 */
   action?: ReactNode;
 }
 
 /** 專案主區最上面的一列：左邊是這個專案的頁面，右邊是對它做的事。空白處可以拖動視窗。 */
-export function ProjectBar({ children, onSkills, onSettings, action }: ProjectBarProps) {
+export function ProjectBar({ children, onSkills, onSettings, inSettings, action }: ProjectBarProps) {
   const { t } = useI18n();
   const actions = (
     <>
@@ -25,8 +27,8 @@ export function ProjectBar({ children, onSkills, onSettings, action }: ProjectBa
         <WandSparkles aria-hidden="true" className="h-3.5 w-3.5" />
         {t("picker.title")}
       </Button>
-      {onSettings && (
-        <Button type="button" variant="subtle" size="sm" onClick={onSettings}>
+      {(onSettings || inSettings) && (
+        <Button type="button" variant={inSettings ? "secondary" : "subtle"} size="sm" aria-pressed={inSettings} onClick={onSettings}>
           <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5" />
           {t("projectSettings.title")}
         </Button>

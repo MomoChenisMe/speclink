@@ -29,8 +29,9 @@ const CODEX: Model[] = [
 ];
 
 const openSettings = async () => {
-  await userEvent.click(await screen.findByRole("button", { name: "設定" }));
-  await userEvent.click(within(screen.getByRole("navigation", { name: "設定分類" })).getByRole("button", { name: "Agent" }));
+  const categories = () => screen.queryByRole("navigation", { name: "設定分類" });
+  if (!categories()) await userEvent.click(await screen.findByRole("button", { name: "設定" }));
+  await userEvent.click(within(categories()!).getByRole("button", { name: "Agent" }));
 };
 
 /** 設定裡每種 agent 的那一個按鈕，寫著目前的選擇。選單開著時，後面的按鈕對螢幕閱讀器是隱藏的。 */

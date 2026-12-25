@@ -1,9 +1,17 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CoreUpdateState } from "../coreUpdate";
+import { UNTIL_CLOSED } from "../showError";
+import { openCard } from "./fakeTerminals";
 import { coreUpdate, herdState, openApp, project, row } from "./openApp";
+
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 const working = herdState({ projects: [project("acme-web", [row()])] });
 const stopped = herdState({ connection: { state: "notRunning", version: null }, projects: [project("acme-web")] });
@@ -26,13 +34,13 @@ async function openNotice(name: string | RegExp = "hc 0.1.24 可以更新") {
   return dialog();
 }
 
-/** 打開設定的「更新」頁，回傳頁面的內容（不含左側的分類）。 */
+/** 打開設定的「更新」頁，回傳頁面的內容（不含左欄的分類）。 */
 async function openPage() {
   await userEvent.click(await notice("設定"));
   const categories = screen.getByRole("navigation", { name: "設定分類" });
   await userEvent.click(within(categories).getByRole("button", { name: /^更新/ }));
   await screen.findByRole("heading", { level: 2, name: "更新" });
-  return categories.nextElementSibling as HTMLElement;
+  return screen.getByRole("main");
 }
 
 /** 還沒有結果的動作：測試決定它什麼時候完成。更新完成時的結果是換成了哪一版。 */
@@ -105,6 +113,7 @@ describe("有新版時在左欄下方提示", () => {
     expect(page.textContent).toContain("已略過這一版");
     expect(button("略過這一版", page)).toBeNull();
     await app.sendUpdate(coreUpdate({ latest: "0.1.25" }));
+    await userEvent.keyboard("{Escape}");
     await notice("hc 0.1.25 可以更新");
   });
 
@@ -114,6 +123,143 @@ describe("有新版時在左欄下方提示", () => {
     await userEvent.click(button("略過這一版", opened)!);
     await screen.findByText("設定檔讀不出來，這次沒有更動它");
     expect(screen.queryByRole("alertdialog")).toBe(opened);
+  });
+});
+
+/** 右下角的提示卡。 */
+const card = () => document.querySelector<HTMLElement>("[data-sonner-toast]:not([data-removed=true]) [role=status]");
+const shownCard = () => waitFor(() => card() ?? Promise.reject(new Error("沒有提示卡")));
+const noCard = () => waitFor(() => expect(card()).toBeNull());
+const press = async (name: string) => userEvent.click(button(name, await shownCard())!);
+
+describe("有新版時右下角的提示卡", () => {
+  it.each([
+    [
+      "可以直接更新",
+      coreUpdate(),
+      ["hc 0.1.24 可以更新", "現在是 0.1.23。更新時 agent 和終端機都不會中斷，畫面會短暫重新連線。"],
+      ["更新", "改了什麼", "知道了"],
+    ],
+    [
+      "用 Homebrew 安裝",
+      managedBy("homebrew", "brew upgrade herdr-core"),
+      ["hc 0.1.24 可以更新", "現在是 0.1.23，要用原本的安裝方式更新。"],
+      ["改了什麼", "知道了"],
+    ],
+    ["新版不相容", nextGeneration, ["hc 0.2.0 推出了", "要先更新 Speclink Herd。"], ["改了什麼", "知道了"]],
+  ])("%s：寫出版本與原因，焦點不動", async (_, state, lines, names) => {
+    const app = openWith(state);
+    const before = document.activeElement;
+    const shown = await shownCard();
+    expect([...shown.querySelectorAll("p")].map((line) => line.textContent)).toEqual(lines);
+    expect(within(shown).getAllByRole("button").map((one) => one.textContent)).toEqual(names);
+    expect(document.activeElement).toBe(before);
+    await app.expectAccessible();
+  });
+
+  it.each([
+    ["已經是最新", coreUpdate({ kind: "upToDate" })],
+    ["略過了這一版", coreUpdate({ skipped: true })],
+    ["已經在更新", coreUpdate({ kind: "updating" })],
+    ["等太久，還在背景更新", coreUpdate({ kind: "overdue" })],
+  ])("%s：沒有提示卡", async (_, state) => {
+    openWith(state);
+    await column();
+    expect(card()).toBeNull();
+  });
+
+  it("從卡片更新：直接開始並顯示進度，完成後卡片與左欄那一行都不見", async () => {
+    const updating = pending();
+    const app = openWith(coreUpdate(), { update_core: () => updating.promise });
+    await press("更新");
+    expect(within(await dialog()).getByRole("status").textContent).toContain("正在更新到 0.1.24");
+    expect(app.calls("update_core")).toHaveLength(1);
+    await noCard();
+    await app.sendUpdate(coreUpdate({ kind: "upToDate", current: "0.1.24" }));
+    updating.done("0.1.24");
+    await noDialog();
+    await screen.findByText("hc 已更新到 0.1.24");
+    expect(card()).toBeNull();
+    expect(button("hc 0.1.24 可以更新", await column())).toBeNull();
+  });
+
+  it("改了什麼：打開更新說明，卡片等它關閉才再出現", async () => {
+    const app = openWith(coreUpdate({ notes: "- 修好捲動" }));
+    await press("改了什麼");
+    const opened = await dialog();
+    expect(within(opened).getByText("修好捲動")).toBeTruthy();
+    await noCard();
+    await userEvent.click(button("稍後", opened)!);
+    await noDialog();
+    await shownCard();
+    expect(app.calls("update_core")).toEqual([]);
+  });
+
+  it("知道了：重開 app 也沒有卡片，左欄那一行還在；又出了一版時再出現一次", async () => {
+    const app = openWith(coreUpdate());
+    await press("知道了");
+    await noCard();
+    expect(app.calls("skip_core_update")).toEqual([]);
+    cleanup();
+
+    const again = openWith(coreUpdate());
+    await notice("hc 0.1.24 可以更新");
+    expect(card()).toBeNull();
+    await again.sendUpdate(coreUpdate({ latest: "0.1.25" }));
+    expect((await shownCard()).textContent).toContain("hc 0.1.25 可以更新");
+  });
+
+  it("沒有地方可以記住「知道了」：這次照樣收起來", async () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    openWith(coreUpdate());
+    await press("知道了");
+    await noCard();
+    await notice("hc 0.1.24 可以更新");
+  });
+
+  it("略過這一版：卡片跟著左欄那一行一起收起", async () => {
+    const app = openWith(coreUpdate());
+    await press("改了什麼");
+    await userEvent.click(button("略過這一版", await dialog())!);
+    await app.sendUpdate(coreUpdate({ skipped: true }));
+    await noDialog();
+    await noCard();
+    expect(button("hc 0.1.24 可以更新", await column())).toBeNull();
+  });
+
+  it("留到使用者按下按鈕：不會自己消失，沒有另外的關閉鈕，其他對話框開著時藏起來", async () => {
+    openWith(coreUpdate());
+    const toast = (await shownCard()).closest<HTMLElement>("[data-sonner-toast]")!;
+    expect(toast.dataset.dismissible).toBe("false");
+    expect(toast.querySelector("[data-close-button]")).toBeNull();
+    // jsdom 不套用樣式；藏起來的規則和其他常駐的通知是同一條。
+    expect(toast.className).toContain(UNTIL_CLOSED.className);
+  });
+
+  it("正在和 agent 工作：卡片在終端機那張卡的右下角，打的字照樣送進終端機", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const isTerminal = this.matches("[data-drop-zone=terminal]");
+      return new DOMRect(0, 0, isTerminal ? window.innerWidth - 400 : 0, isTerminal ? window.innerHeight - 32 : 0);
+    });
+    const { app, input, terminals } = await openCard([row()], { core_update_state: () => coreUpdate({ kind: "upToDate" }) });
+    const corner = () => {
+      const { style } = document.querySelector<HTMLElement>("[data-sonner-toaster]")!;
+      return [style.getPropertyValue("--offset-right"), style.getPropertyValue("--offset-bottom")];
+    };
+    await waitFor(() => expect(terminals.region("t17p").contains(document.activeElement)).toBe(true));
+    await app.sendUpdate(coreUpdate());
+    await shownCard();
+    expect(corner()).toEqual(["408px", "40px"]);
+    await userEvent.keyboard("ok");
+    expect(input()).toBe("ok");
+    // 離開終端機之後回到視窗的角落。
+    await userEvent.click(screen.getByRole("button", { name: "設定" }));
+    expect(corner()).toEqual(["16px", "16px"]);
   });
 });
 
@@ -218,7 +364,7 @@ describe("使用者按了才更新", () => {
     await within(page).findByText(/更新沒有完成：download interrupted/);
     expect(screen.queryByRole("alertdialog")).toBeNull();
     await app.expectAccessible();
-    await userEvent.click(screen.getByRole("button", { name: "完成" }));
+    await userEvent.click(screen.getByRole("button", { name: "離開設定" }));
     expect(within(await openNotice()).getByRole("alert").textContent).toContain("download interrupted");
   });
 

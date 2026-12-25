@@ -86,7 +86,7 @@ export function entriesOf(projects: Project[], listings: Listings, t: (key: stri
   return [...agents, ...listed.filter(({ kind }) => kind !== "archived"), ...archived];
 }
 
-const wordsOf = (query: string) => query.split(/\s+/).filter(Boolean);
+export const wordsOf = (query: string) => query.split(/\s+/).filter(Boolean);
 
 /** 每個詞都符合的，依種類分組；名稱符合的在前，再來是 `current` 這個專案的。還沒輸入時是所有 agent，在等使用者的在前。 */
 export function match(entries: Entry[], query: string, current: string | undefined): Group[] {

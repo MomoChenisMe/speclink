@@ -11,6 +11,7 @@ import {
   persistRecents,
   readPersistedRecents,
   visibleRecents,
+  recentFolders,
   type RecentEntry,
 } from "../recents";
 import { locatorKey, type WorkspaceLocator } from "../session";
@@ -181,5 +182,21 @@ describe("讀取時的收斂（review 第 1 輪 SUGGESTION）", () => {
     st.setItem(RECENTS_STORAGE_KEY, JSON.stringify({ version: 1, entries }));
     expect(readPersistedRecents(st)).toHaveLength(MAX_RECENTS);
     expect(keys(readPersistedRecents(st) ?? [])[0]).toBe("local:W0");
+  });
+});
+
+describe("recentFolders（交給 Speclink Herd 的本機資料夾）", () => {
+  const remote = (projectId: string, checkoutRoot?: string): RecentEntry => ({
+    locator: { kind: "remote", connectionId: "c1", projectId, repoId: "web", checkoutRoot },
+    name: "團隊的專案",
+  });
+
+  it("本機的寫資料夾，順序不變；遠端綁了資料夾的寫那個資料夾，沒綁的不寫", () => {
+    const list = [entry("/work/infra"), remote("acme-api", "/work/acme-api"), remote("globex"), entry("/work/mobile-app")];
+    expect(recentFolders(list)).toEqual(["/work/infra", "/work/acme-api", "/work/mobile-app"]);
+  });
+
+  it("同一個資料夾在本機與遠端各有一筆時只寫一次", () => {
+    expect(recentFolders([remote("acme-api", "/work/acme-api"), entry("/work/acme-api")])).toEqual(["/work/acme-api"]);
   });
 });

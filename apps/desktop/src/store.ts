@@ -54,6 +54,7 @@ import {
 import {
   persistRecents,
   readPersistedRecents,
+  recentFolders,
   removeRecent,
   upsertRecent,
   type RecentEntry,
@@ -769,7 +770,7 @@ export function createAppStore(deps: AppStoreDeps): UseBoundStore<StoreApi<AppSt
     fsActions: fsActionsAdapter,
     loadAppInfo: fetchAppInfo,
   } = deps;
-  return create<AppState>((set, get) => {
+  const store = create<AppState>((set, get) => {
     /** 切回看板頁、離開詳情頁並顯示指定的檢視，同時收掉可取消浮層；不可取消浮層開啟中不改任何狀態。 */
     const showBoardMode = (boardMode: BoardMode) => {
       if (uncancelableOverlayOpen(get())) return;
@@ -2839,4 +2840,15 @@ export function createAppStore(deps: AppStoreDeps): UseBoundStore<StoreApi<AppSt
     },
     };
   });
+  if (workspace) {
+    // 清單在很多地方會變，在這裡一起把副本寫給 Speclink Herd。一次寫一份，晚到的舊清單才不會蓋掉新的。
+    let writing = Promise.resolve();
+    store.subscribe(({ recents }, before) => {
+      if (recents === before.recents) return;
+      writing = writing
+        .then(() => workspace.saveRecentProjects(recentFolders(recents)))
+        .catch((e) => console.error("recent projects copy failed", e));
+    });
+  }
+  return store;
 }

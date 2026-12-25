@@ -1,24 +1,25 @@
 import { memo, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { Archive, BookOpen, FileText, GitBranch, MessagesSquare, Search, SearchX, X } from "lucide-react";
+import { Archive, BookOpen, FileText, GitBranch, MessagesSquare, Search, SearchX } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogTitle,
-  Button,
   cn,
   EmptyState,
+  HighlightText,
   Input,
+  Kbd,
   SEMANTIC_TONE,
   useI18n,
 } from "@speclink/ui";
 
 import { AgentIcon } from "../agentIcons";
 import type { Project } from "../herdState";
-import { entriesOf, lineOf, match, type Entry, type Kind, type Listings } from "../search";
+import { entriesOf, lineOf, match, wordsOf, type Entry, type Kind, type Listings } from "../search";
 import { isComposing } from "../terminal/keys";
-import { OptionGroup, OptionName, OptionRow, useActiveOption } from "./OptionList";
-import { RowName, RowState } from "./TerminalRow";
+import { OptionGroup, OptionRow, useActiveOption } from "./OptionList";
+import { RowState } from "./TerminalRow";
 
 /** 每組先列幾項。 */
 const FIRST = 5;
@@ -112,12 +113,16 @@ export function SearchDialog({ projects, listings, problem, current, onOpen, onC
   let index = 0;
 
   return (
-    // 按到輸入框以外的地方時，焦點留在輸入框。對話框畫在 body 底下，包括它後面底色的事件仍會傳到這裡。
-    <div className="contents" onMouseDown={(event) => event.target !== input.current && event.preventDefault()}>
+    // 按到輸入框以外的地方時，焦點留在輸入框；按到對話框外面的暗處就關閉。對話框與暗處畫在 body 底下，事件仍會傳到這裡。
+    <div
+      className="contents"
+      onMouseDown={(event) => event.target !== input.current && event.preventDefault()}
+      onClick={(event) => !(event.target as Element).closest("[role=alertdialog]") && onClose()}
+    >
       <AlertDialog open onOpenChange={onClose}>
         <AlertDialogContent
           data-shortcut="search"
-          className="top-[10vh] max-h-[80vh] w-[640px] translate-y-0 gap-0 p-0 text-[13px]"
+          className="top-[70px] max-h-[min(560px,calc(100vh-100px))] w-[620px] translate-y-0 gap-0 overflow-hidden p-0 text-[13px]"
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             input.current!.focus();
@@ -129,34 +134,29 @@ export function SearchDialog({ projects, listings, problem, current, onOpen, onC
           }}
         >
           <AlertDialogTitle className="sr-only">{t("search.title")}</AlertDialogTitle>
-          <div className="flex shrink-0 items-center gap-2 border-b border-border p-3">
-            <div className="relative flex-1">
-              <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                ref={input}
-                shape="pill"
-                className="pl-8"
-                role="combobox"
-                aria-label={t("search.title")}
-                aria-autocomplete="list"
-                aria-expanded={options.length > 0}
-                aria-controls={options.length > 0 ? id : undefined}
-                aria-activedescendant={activeId}
-                placeholder={t("search.placeholder")}
-                autoComplete="off"
-                spellCheck={false}
-                value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  setExpanded([]);
-                  setActive(null);
-                }}
-                onKeyDown={onKeyDown}
-              />
-            </div>
-            <Button type="button" variant="subtle" size="icon-sm" className="shrink-0" aria-label={t("search.close")} onClick={onClose}>
-              <X aria-hidden="true" className="h-4 w-4" />
-            </Button>
+          <div className="relative shrink-0 border-b border-border">
+            <Search aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              ref={input}
+              shape="bare"
+              className="h-[50px] pl-[42px] pr-4 text-[15px]"
+              role="combobox"
+              aria-label={t("search.title")}
+              aria-autocomplete="list"
+              aria-expanded={options.length > 0}
+              aria-controls={options.length > 0 ? id : undefined}
+              aria-activedescendant={activeId}
+              placeholder={t("search.placeholder")}
+              autoComplete="off"
+              spellCheck={false}
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setExpanded([]);
+                setActive(null);
+              }}
+              onKeyDown={onKeyDown}
+            />
           </div>
           {options.length > 0 && (
             <div id={id} role="listbox" aria-label={t("search.title")} className="min-h-0 flex-1 overflow-y-auto p-2" onClick={onClick}>
@@ -167,7 +167,7 @@ export function SearchDialog({ projects, listings, problem, current, onOpen, onC
                     return <Found key={key} id={optionId(index++)} entry={entry} query={query} isActive={key === active} />;
                   })}
                   {more > 0 && (
-                    <OptionRow id={optionId(index++)} isActive={active === moreOf(kind)} className="pl-8 text-xs text-muted-foreground">
+                    <OptionRow id={optionId(index++)} isActive={active === moreOf(kind)} className="py-[7px] pl-[37px] text-xs text-muted-foreground">
                       {t("search.more").replace("{n}", String(more))}
                     </OptionRow>
                   )}
@@ -187,6 +187,17 @@ export function SearchDialog({ projects, listings, problem, current, onOpen, onC
               </p>
             ))}
           </div>
+          <div className="flex shrink-0 gap-4 border-t border-border px-4 py-2 text-xs text-muted-foreground">
+            <span>
+              <Kbd variant="keycap">↑</Kbd> <Kbd variant="keycap">↓</Kbd> {t("search.choose")}
+            </span>
+            <span>
+              <Kbd variant="keycap">↩</Kbd> {t("search.go")}
+            </span>
+            <span>
+              <Kbd variant="keycap">esc</Kbd> {t("search.close")}
+            </span>
+          </div>
         </AlertDialogContent>
       </AlertDialog>
     </div>
@@ -198,29 +209,31 @@ const Found = memo(function Found({ id, entry, query, isActive }: { id: string; 
   const { kind, project, title } = entry;
   const row = entry.kind === "agent" ? entry.row : null;
   const line = lineOf(entry, query);
+  const words = wordsOf(query);
   const Icon = kind === "agent" ? null : ICONS[kind];
+  // 代號用等寬字型；手冊的標題與 agent 做的事不是代號。
+  const isCode = row ? row.name.kind === "speclink" : kind !== "manual";
   return (
-    <OptionRow id={id} isActive={isActive} className="flex gap-2">
-      <span className="mt-0.5 shrink-0 text-muted-foreground">
+    <OptionRow id={id} isActive={isActive} className="flex items-center gap-[11px] px-2.5 py-[7px]">
+      <span className="shrink-0 text-muted-foreground">
         {Icon && <Icon aria-hidden="true" className="h-4 w-4" />}
         {row && <AgentIcon agent={row.agent} />}
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-center gap-1.5">
-          {/* 代號用等寬字型；手冊的標題不是代號，agent 的由 RowName 決定。 */}
-          <OptionName data-title title={title} isActive={isActive} className={cn(!row && kind !== "manual" && "font-mono")}>
-            {row ? <RowName row={row} /> : title}
-          </OptionName>{" "}
-          {row && <span className="shrink-0 text-xs text-muted-foreground">{row.address}</span>} {row && <RowState row={row} />}{" "}
-          <span title={project.path} className="ml-auto max-w-40 shrink-0 truncate pl-2 text-xs text-muted-foreground">
-            {project.name}
-          </span>
+          <span data-title title={title} className={cn("truncate text-[13.5px] font-medium", isCode && "font-mono")}>
+            <HighlightText text={title} query={words} />
+          </span>{" "}
+          {row && <span className="shrink-0 text-xs text-muted-foreground">{row.address}</span>} {row && <RowState row={row} />}
         </span>{" "}
         {line && (
           <span title={line} className="truncate text-xs text-muted-foreground">
-            {line}
+            <HighlightText text={line} query={words} />
           </span>
         )}
+      </span>{" "}
+      <span title={project.path} className="max-w-40 shrink-0 truncate text-xs text-muted-foreground">
+        {project.name}
       </span>
     </OptionRow>
   );

@@ -1,16 +1,17 @@
-//! 左欄的專案：清單、每個終端機屬於哪一個，以及還沒加入但有終端機在裡面的 git 專案。
+//! 左欄的專案：清單、每個終端機屬於哪一個，以及還沒加入、可以加入的專案。
 //! 歸屬只讀檔案、不執行 git：每次重讀都要對每個終端機判定一次。
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use speclink_core::workspace::{is_spec_folder, DEFAULT_SPEC_DIR};
 
 use crate::branches::Branch;
 use crate::close::children;
 use crate::hc::Terminal;
-use crate::rows::{self, Row};
+use crate::rows::{self, Agent, Row};
 use crate::saved::Saved;
 
 /// 左欄的一組。
@@ -35,8 +36,25 @@ pub struct Project {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Found {
     pub path: PathBuf,
+    /// 給人看的路徑，和 `Project` 的一樣先空著。
+    #[serde(rename = "shortPath")]
+    pub short_path: String,
     pub name: String,
+    /// 裡面有幾個終端機，包括 agent 的。
     pub terminals: usize,
+    /// 其中有幾個是 agent。
+    pub agents: usize,
+    /// 已經有 Speclink。
+    pub speclink: bool,
+    /// 在 Speclink Desktop 開過。
+    pub desktop: bool,
+}
+
+/// Speclink Desktop 開過、現在還在的一個專案。
+#[derive(Debug, Clone, PartialEq)]
+pub struct Opened {
+    path: PathBuf,
+    speclink: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -149,15 +167,7 @@ impl ProjectList {
     }
 
     pub fn add(&mut self, folder: &Path) -> Result<Added, String> {
-        if !folder.is_absolute() || !folder.is_dir() {
-            return Err("error.notFolder".to_string());
-        }
-        let place = locate(folder);
-        // 這個子資料夾只在 worktree 的分支上有時，主資料夾裡沒有對應的位置。
-        let path = match place.repo {
-            Some(repo) if !place.folder.is_dir() => repo,
-            _ => place.folder,
-        };
+        let path = project_at(folder).ok_or("error.notFolder")?;
         self.saved.change(|listed| {
             if listed.projects.iter().any(|project| real(&project.path) == path) {
                 return Ok(Added { outcome: AddOutcome::AlreadyListed, path });
@@ -207,9 +217,14 @@ pub fn keep_listed(projects: Vec<Project>, listed: &[PathBuf]) -> Vec<Project> {
 }
 
 /// 左欄的各個專案，以及還可以加入的專案。會讀每個資料夾的檔案，呼叫時不要鎖著狀態。
-pub fn arrange(listed: &[PathBuf], terminals: &[Terminal], home: Option<&Path>) -> (Vec<Project>, Vec<Found>) {
+pub fn arrange(
+    listed: &[PathBuf],
+    terminals: &[Terminal],
+    opened: &[Opened],
+    home: Option<&Path>,
+) -> (Vec<Project>, Vec<Found>) {
     let located = located(terminals);
-    (assign(listed, &located), found(listed, &located, home))
+    (assign(listed, &located), found(listed, &located, opened, home))
 }
 
 /// 把終端機分到清單上的各個專案。
@@ -239,16 +254,62 @@ fn assign(listed: &[PathBuf], located: &[(&Terminal, Place)]) -> Vec<Project> {
     projects
 }
 
-/// 有終端機在裡面、還沒加入清單的 git 專案，不含家目錄本身。
-fn found(listed: &[PathBuf], located: &[(&Terminal, Place)], home: Option<&Path>) -> Vec<Found> {
+/// 還沒加入清單的專案，不含家目錄本身：有終端機在裡面的在前，其他的照 `opened` 的順序。
+fn found(listed: &[PathBuf], located: &[(&Terminal, Place)], opened: &[Opened], home: Option<&Path>) -> Vec<Found> {
     let skipped: Vec<PathBuf> = listed.iter().map(PathBuf::as_path).chain(home).map(real).collect();
-    let mut counts: BTreeMap<PathBuf, usize> = BTreeMap::new();
-    for (_, place) in located {
-        if let Some(repo) = place.repo.as_ref().filter(|repo| !skipped.contains(repo)) {
-            *counts.entry(repo.clone()).or_default() += 1;
+    let repos: BTreeSet<&PathBuf> = located.iter().filter_map(|(_, place)| place.repo.as_ref()).collect();
+    let others = opened.iter().map(|one| &one.path).filter(|path| !repos.contains(path));
+    let item = |path: &PathBuf| {
+        let inside = located.iter().filter(|(_, place)| place.folder.starts_with(path));
+        let desktop = opened.iter().find(|one| one.path == *path);
+        Found {
+            short_path: String::new(),
+            name: folder_name(path),
+            terminals: inside.clone().count(),
+            agents: inside.filter(|(terminal, _)| rows::row(terminal).agent != Agent::Terminal).count(),
+            speclink: desktop.map_or_else(|| has_speclink(path), |one| one.speclink),
+            desktop: desktop.is_some(),
+            path: path.clone(),
+        }
+    };
+    let (mut busy, idle): (Vec<_>, Vec<_>) = repos
+        .iter()
+        .copied()
+        .chain(others)
+        .filter(|path| !skipped.contains(path))
+        .map(item)
+        .partition(|one| one.terminals > 0);
+    busy.sort_by(|a, b| a.path.cmp(&b.path));
+    busy.extend(idle);
+    busy
+}
+
+/// Speclink Desktop 開過的資料夾裡，現在還在的專案；`folders` 最近的在前。會讀檔。
+pub fn opened(folders: &[PathBuf]) -> Vec<Opened> {
+    let mut opened: Vec<Opened> = Vec::new();
+    for path in folders.iter().filter_map(|folder| project_at(folder)) {
+        if !opened.iter().any(|one| one.path == path) {
+            opened.push(Opened { speclink: has_speclink(&path), path });
         }
     }
-    counts.into_iter().map(|(path, terminals)| Found { name: folder_name(&path), path, terminals }).collect()
+    opened
+}
+
+/// 把這個資料夾當成專案時的路徑：在 worktree 裡時是主資料夾的。不是資料夾時是 `None`。
+fn project_at(folder: &Path) -> Option<PathBuf> {
+    if !folder.is_absolute() || !folder.is_dir() {
+        return None;
+    }
+    let place = locate(folder);
+    // 這個子資料夾只在 worktree 的分支上有時，主資料夾裡沒有對應的位置。
+    Some(match place.repo {
+        Some(repo) if !place.folder.is_dir() => repo,
+        _ => place.folder,
+    })
+}
+
+fn has_speclink(project: &Path) -> bool {
+    project.join(".speclink.yaml").is_file() || is_spec_folder(&project.join(DEFAULT_SPEC_DIR))
 }
 
 /// 每個終端機的位置；同一個資料夾只判定一次。

@@ -1,6 +1,7 @@
 // 最近開啟清單的純函式面（design D1／D3／D5）：與分頁列分離的「曾開啟過」記憶。
 // localStorage 獨立鍵持久化（version 1、locator＋顯示名），最新在前、同 locator key
 // 去重上移、上限 20；關閉分頁不動記錄。鍵缺席回 null 供啟動自分頁補種，壞資料歸零。
+import { projectDirOf } from "./adapter/fsActions";
 import { locatorKey, type WorkspaceLocator } from "./session";
 import { isLocator, type ProjectTab } from "./tabs";
 
@@ -55,6 +56,12 @@ export function readPersistedRecents(storage: Storage = localStorage): RecentEnt
   } catch {
     return [];
   }
+}
+
+/** 清單裡的本機資料夾，交給 Speclink Herd 列出來：只有路徑，沒有名稱與連線。 */
+export function recentFolders(entries: RecentEntry[]): string[] {
+  const folders = entries.map((e) => projectDirOf(e.locator)).filter((folder) => folder !== null);
+  return [...new Set(folders)];
 }
 
 /** 顯示期過濾（design D3）：濾掉分頁列上已開著的 workspace，順序不變。 */

@@ -75,6 +75,7 @@ fn open_reading_branches_every(branches: Duration, core: FakeCore, prepare: impl
     let config = Config {
         projects_file: root.join("settings/projects.json"),
         checks_file: root.join("settings/checks.json"),
+        desktop_file: root.join("desktop/recent-projects.json"),
         home: Some(root.join("home")),
         target: Target { socket: Some(core.socket.clone()), hc_dirs: vec![], timing },
         agents: Finder::new(search),
@@ -140,7 +141,11 @@ fn the_state_has_the_shape_the_window_expects() {
                 }],
                 "reopens": false,
             }],
-            "found": [{ "path": setup.root.join("acme-api"), "name": "acme-api", "terminals": 2 }],
+            "found": [{
+                "path": setup.root.join("acme-api"),
+                "shortPath": setup.root.join("acme-api"),
+                "name": "acme-api", "terminals": 2, "agents": 0, "speclink": false, "desktop": false,
+            }],
             "notice": null,
             "reading": false,
         })
@@ -243,6 +248,21 @@ fn projects_stay_listed_while_hc_is_not_there() {
     let state = setup.state();
     assert_eq!(state.connection.state, link::ConnectionState::NotInstalled);
     assert_eq!((state.projects.len(), state.projects[0].rows.len()), (1, 0));
+}
+
+#[test]
+fn a_project_opened_in_speclink_desktop_can_be_added() {
+    let setup = open(FakeCore::start(), |_, root| {
+        let recent = json!({ "version": 1, "projects": [repo(root, "home/mobile-app")] });
+        fs::create_dir_all(root.join("desktop")).unwrap();
+        fs::write(root.join("desktop/recent-projects.json"), recent.to_string()).unwrap();
+    });
+    let [found] = &setup.state().found[..] else { panic!("只有這一個") };
+    let short = if cfg!(windows) { found.path.display().to_string() } else { "~/mobile-app".to_string() };
+    assert_eq!((found.name.as_str(), &found.short_path, found.terminals, found.desktop), ("mobile-app", &short, 0, true));
+    setup.herd.add_project(&found.path).unwrap();
+    let state = setup.state();
+    assert_eq!((state.projects[0].path.clone(), state.found.len()), (found.path.clone(), 0));
 }
 
 #[test]

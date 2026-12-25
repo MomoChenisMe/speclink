@@ -614,7 +614,7 @@ describe("收起一列底下的終端機", () => {
     expect((await group("acme-web")).querySelector("button > [aria-hidden]")!.classList).toContain("bg-primary");
     // 從設定回到原本的終端機不算換，仍是收起來的。
     await userEvent.click(screen.getByRole("button", { name: "設定" }));
-    await userEvent.click(screen.getByRole("button", { name: "完成" }));
+    await userEvent.click(screen.getByRole("button", { name: "離開設定" }));
     expect(main().getByText("t219")).toBeTruthy();
     expect([current(), await shown()]).toEqual([undefined, ["t218", "收起 4 個"]]);
   });
@@ -650,7 +650,7 @@ describe("收起一列底下的終端機", () => {
     openApp(listed(five));
     await collapse("t218");
     await userEvent.click(screen.getByRole("button", { name: "設定" }));
-    await userEvent.click(screen.getByRole("button", { name: "完成" }));
+    await userEvent.click(screen.getByRole("button", { name: "離開設定" }));
     expect(await shown()).toEqual(["t218", "收起 4 個"]);
     cleanup();
     openApp(listed(five));

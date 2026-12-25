@@ -169,6 +169,7 @@ function fakeWorkspace() {
     projectStats: vi.fn().mockResolvedValue({ pendingWrapUp: 0 }),
     watchWorkspace: vi.fn().mockResolvedValue(undefined),
     pickFolder: vi.fn().mockResolvedValue(null),
+    saveRecentProjects: vi.fn().mockResolvedValue(undefined),
   };
 }
 

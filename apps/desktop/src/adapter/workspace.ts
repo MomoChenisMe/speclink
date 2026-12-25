@@ -102,6 +102,8 @@ export interface WorkspaceAdapter {
   onCheckoutSkillsChanged(checkout: string, handler: () => void): () => void;
   /** 原生資料夾選擇器；取消回 null。 */
   pickFolder(): Promise<string | null>;
+  /** 把最近開啟的本機資料夾寫給 Speclink Herd 讀；只是副本，這個 app 不讀回來。 */
+  saveRecentProjects(folders: string[]): Promise<void>;
 }
 
 export function createWorkspaceAdapter(): WorkspaceAdapter {
@@ -129,6 +131,7 @@ export function createWorkspaceAdapter(): WorkspaceAdapter {
       const picked = await open({ directory: true, multiple: false });
       return typeof picked === "string" ? picked : null;
     },
+    saveRecentProjects: (folders) => tauriInvoke("save_recent_projects", { folders }),
   };
 }
 

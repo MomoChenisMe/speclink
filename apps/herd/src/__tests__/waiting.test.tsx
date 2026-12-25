@@ -79,7 +79,7 @@ describe("⌘J 跳到下一個在等的", () => {
     await openSettings();
     await pressed("j");
     expect(selected()).toBe("t11");
-    expect(screen.queryByRole("button", { name: "完成" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "離開設定" })).toBeNull();
   });
 
   it("只有正在看的這個在等：留在這裡，鍵盤焦點回到終端機", async () => {
@@ -159,7 +159,7 @@ describe("告訴後端使用者正在看哪一個", () => {
     await select("t13");
     expect(told(app)).toEqual([null, "t11", "t13"]);
     await openSettings();
-    await userEvent.click(screen.getByRole("button", { name: "完成" }));
+    await userEvent.click(screen.getByRole("button", { name: "離開設定" }));
     expect(told(app).slice(3)).toEqual([null, "t13"]);
     await terminals.windowFocus(false);
     await terminals.windowFocus(true);

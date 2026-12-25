@@ -14,6 +14,7 @@ import { assetPrompt } from "../assetPrompt";
 import type { ConnectionsAdapter, LoginPhase, LoginResult } from "../adapter/connections";
 import type { FsActionsAdapter } from "../adapter/fsActions";
 import { APP_MESSAGES } from "../i18n/messages";
+import { persistRecents, readPersistedRecents } from "../recents";
 import fsActionsRs from "../../core/src/fs_actions.rs?raw";
 import type { WorkspaceAdapter } from "../adapter/workspace";
 import { LOCAL_CAPABILITIES, type WorkspaceSession } from "../session";
@@ -1698,6 +1699,7 @@ function fakeInstructionWorkspace(over: Partial<WorkspaceAdapter> = {}) {
     updateAssets: vi.fn().mockResolvedValue({ migrated: { movedFolder: false, renamed: 0 } }),
     watchWorkspace: vi.fn().mockResolvedValue(undefined),
     pickFolder: vi.fn().mockResolvedValue(null),
+    saveRecentProjects: vi.fn().mockResolvedValue(undefined),
     ...over,
   } as unknown as WorkspaceAdapter;
 }
@@ -3699,5 +3701,71 @@ describe("openProjectAt 的回傳值", () => {
         initialCheckoutPath: "/work/backend",
       });
     });
+  });
+});
+
+describe("把最近開啟的本機資料夾交給 Speclink Herd", () => {
+  const recent = (root: string) => ({ locator: { kind: "local" as const, root }, name: root });
+  const opens = vi.fn(async (root: string) => ({ status: "project" as const, root, name: root }));
+  function start(saveRecentProjects: WorkspaceAdapter["saveRecentProjects"] = vi.fn().mockResolvedValue(undefined)) {
+    const store = trackedAppStore({
+      createSession: (root, name) => fakeSession(fakeDataSource(), root, name),
+      workspace: fakeInstructionWorkspace({ openProject: opens, saveRecentProjects }),
+    });
+    return { store, saved: () => vi.mocked(saveRecentProjects).mock.calls.map(([folders]) => folders) };
+  }
+
+  it("開啟專案後：最近開啟的在前；移除一筆後不再有它", async () => {
+    const { store, saved } = start();
+    await store.getState().openProjectAt("/work/mobile-app");
+    await store.getState().openProjectAt("/work/infra");
+    expect(saved().at(-1)).toEqual(["/work/infra", "/work/mobile-app"]);
+    store.getState().forgetRecent("local:/work/infra");
+    await vi.waitFor(() => expect(saved().at(-1)).toEqual(["/work/mobile-app"]));
+  });
+
+  it("每次打開 app 讀完清單就交出去，不必再開啟任何專案", async () => {
+    persistRecents([recent("/work/infra"), recent("/work/mobile-app")]);
+    const { store, saved } = start();
+    await store.getState().restoreTabs();
+    expect(saved()).toEqual([["/work/infra", "/work/mobile-app"]]);
+  });
+
+  it("清單沒有改變時不再交一次", async () => {
+    const { store, saved } = start();
+    await store.getState().openProjectAt("/work/infra");
+    expect(saved()).toHaveLength(1);
+    store.getState().setBoardView("specs");
+    await store.getState().refresh();
+    expect(saved()).toHaveLength(1);
+  });
+
+  it("前一次還沒寫完時，最後留下的是最新的", async () => {
+    const first = deferred<void>();
+    const written: string[][] = [];
+    const { store } = start(
+      vi.fn(async (folders: string[]) => {
+        if (written.length === 0 && folders.length === 1) await first.promise;
+        written.push(folders);
+      }),
+    );
+    await store.getState().openProjectAt("/work/mobile-app");
+    await store.getState().openProjectAt("/work/infra");
+    expect(written).toEqual([]);
+    first.resolve();
+    await vi.waitFor(() => expect(written.at(-1)).toEqual(["/work/infra", "/work/mobile-app"]));
+  });
+
+  it("寫不進去：專案照常開啟，清單也有它，畫面沒有錯誤，之後照樣再試", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { store, saved } = start(vi.fn().mockRejectedValue("Permission denied (os error 13)"));
+    expect(await store.getState().openProjectAt("/work/mobile-app")).toBe("local:/work/mobile-app");
+    expect(store.getState().recents).toEqual([recent("/work/mobile-app")]);
+    expect(readPersistedRecents()).toEqual([recent("/work/mobile-app")]);
+    await vi.waitFor(() => expect(logged).toHaveBeenCalled());
+    expect(toastError).not.toHaveBeenCalled();
+    await store.getState().openProjectAt("/work/infra");
+    await vi.waitFor(() => expect(saved()).toHaveLength(2));
+    logged.mockRestore();
   });
 });

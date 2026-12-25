@@ -1,12 +1,13 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readThemePreference, writeThemePreference } from "@speclink/ui";
 
 import { loadSettings } from "../appSettings";
-import { onMac } from "./onMac";
-import { agent, guideStatus, herdState, openApp, project, row } from "./openApp";
+import { onMac, press } from "./onMac";
+import { agent, agentList, coreUpdate, guideStatus, herdState, openApp, project, row } from "./openApp";
 
 const working = herdState({ projects: [project("acme-web", [row()])] });
 
@@ -20,21 +21,53 @@ afterEach(() => {
   localStorage.clear();
 });
 
+const column = () => within(screen.getByRole("complementary"));
+const main = () => within(screen.getByRole("main"));
+const back = () => userEvent.click(column().getByRole("button", { name: "離開設定" }));
+const categories = () => within(column().getByRole("navigation", { name: "設定分類" }));
+const listed = () => categories().queryAllByRole("button").map((item) => item.textContent);
+const query = () => column().getByRole<HTMLInputElement>("textbox", { name: "搜尋設定" });
+const find = (text: string) => fireEvent.change(query(), { target: { value: text } });
+
 describe("從左欄下方打開設定", () => {
-  it("左欄持續更新，點一列就離開設定並進入那個 agent", async () => {
-    const app = openApp(working);
+  it("左欄換成設定的分類，沒有 agent 清單、加入專案與 hc 那一行；搜尋照常打得開", async () => {
+    const app = openApp(working, { core_update_state: () => coreUpdate() });
+    await terminal();
     await openSettings();
     expect(pageTitle()).toBe("一般");
+    const names = column().getAllByRole("button").map((item) => item.textContent);
+    expect(names).toEqual(["", "設定", "一般", "Agent", "Herdr 用法", "更新", "關於"]);
+    expect(column().queryByRole("region")).toBeNull();
+    expect(main().queryByRole("button", { name: /設定$/ })).toBeNull();
+    // 有新版的圓點還在。
+    expect(categories().getByRole("img", { name: "有新版" }).closest("button")!.textContent).toBe("更新");
+    await app.expectAccessible();
+    await userEvent.click(column().getByRole("button", { name: "搜尋" }));
+    expect(screen.getByRole("combobox", { name: "搜尋" })).toBeTruthy();
+  });
+
+  it("設定開著時 agent 開始等使用者：點系統通知就離開設定並進入它", async () => {
+    const app = openApp(working);
+    await terminal();
+    await openSettings();
     await app.send(herdState({ projects: [project("acme-web", [row({ state: "blocked", waiting: "question" })])] }));
-    const waiting = await screen.findByRole("button", { name: /在問你問題/ });
-    expect(waiting.getAttribute("aria-current")).toBeNull();
-    await userEvent.click(waiting);
+    expect(screen.queryByRole("button", { name: / t17p / })).toBeNull();
+    await app.openAgent("t17p");
     expect(showsTerminal()).toBe(true);
-    expect(screen.queryByRole("button", { name: "完成" })).toBeNull();
+    expect(await terminal()).toBeTruthy();
+  });
+
+  it("還沒選過 agent 或專案：返回之後主區和打開前相同", async () => {
+    openApp(working);
+    await terminal();
+    await openSettings();
+    await back();
+    expect(await terminal()).toBeTruthy();
+    expect(main().getByText("從左欄選一個 agent")).toBeTruthy();
   });
 
   it.each([
-    ["按「完成」", () => userEvent.click(screen.getByRole("button", { name: "完成" }))],
+    ["按返回", back],
     ["按 Esc", () => userEvent.keyboard("{Escape}")],
   ])("%s 回到原本的終端機", async (_, leave) => {
     openApp(working);
@@ -43,6 +76,7 @@ describe("從左欄下方打開設定", () => {
     expect(showsTerminal()).toBe(false);
     await leave();
     expect(showsTerminal()).toBe(true);
+    expect(await terminal()).toBeTruthy();
   });
 
   it("Esc 先關掉展開的選單，不離開設定", async () => {
@@ -63,19 +97,107 @@ describe("從左欄下方打開設定", () => {
     expect(pageTitle()).toBe("Agent");
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "名稱" }).value).toBe("審查員");
   });
+
+  it("拖資料夾進左欄沒有作用；離開設定之後才加得進去", async () => {
+    onMac();
+    document.elementFromPoint = () => screen.getByRole("complementary").lastElementChild;
+    const drop = () => act(() => emit("tauri://drag-drop", { paths: ["/work/acme-api"], position: { x: 140, y: 400 } }));
+    const app = openApp(working, { add_project: ({ path }) => ({ outcome: "added", path }) });
+    await terminal();
+    await openSettings();
+    await drop();
+    expect(app.calls("add_project")).toEqual([]);
+    await back();
+    await drop();
+    expect(app.calls("add_project")).toEqual([{ path: "/work/acme-api" }]);
+    Reflect.deleteProperty(document, "elementFromPoint");
+  });
 });
 
 describe("設定依分類分頁", () => {
   it("切換分類：換成那一頁，標示目前的分類", async () => {
     const app = openApp(working);
     await openSettings();
-    const categories = screen.getByRole("navigation", { name: "設定分類" });
-    expect(within(categories).getAllByRole("button").map((item) => item.textContent)).toEqual(["一般", "Agent", "Herdr 用法", "更新", "關於"]);
-    await userEvent.click(within(categories).getByRole("button", { name: "Herdr 用法" }));
+    expect(listed()).toEqual(["一般", "Agent", "Herdr 用法", "更新", "關於"]);
+    await userEvent.click(categories().getByRole("button", { name: "Herdr 用法" }));
     expect(pageTitle()).toBe("Herdr 用法");
-    expect(within(categories).getByRole("button", { current: "page" }).textContent).toBe("Herdr 用法");
-    await screen.findByText("沒有找到已安裝的 agent");
+    expect(categories().getByRole("button", { current: "page" }).textContent).toBe("Herdr 用法");
+    await main().findByText("沒有找到已安裝的 agent");
     await app.expectAccessible();
+  });
+
+  it("在設定裡再按一次 ⌘,：留在目前的分類", async () => {
+    onMac();
+    openApp(working);
+    await openSettings();
+    await userEvent.click(categories().getByRole("button", { name: "關於" }));
+    await act(async () => void press(","));
+    expect(pageTitle()).toBe("關於");
+  });
+
+  it("用那一頁裡的一列找到分類，右側不變；按下去看得到那一列", async () => {
+    openApp(working);
+    await openSettings();
+    await userEvent.click(categories().getByRole("button", { name: "關於" }));
+    await userEvent.type(query(), "外觀");
+    expect(listed()).toEqual(["一般"]);
+    expect(pageTitle()).toBe("關於");
+    await userEvent.click(categories().getByRole("button", { name: "一般" }));
+    expect(main().getByRole("combobox", { name: "外觀" })).toBeTruthy();
+  });
+
+  it("用分類的名稱找，不分大小寫，前後的空白不算", async () => {
+    openApp(working);
+    await openSettings();
+    find(" HERDR 用");
+    expect(listed()).toEqual(["Herdr 用法"]);
+    find("");
+    expect(listed()).toHaveLength(5);
+  });
+
+  it("一個都沒有：說明沒有符合的設定，右側不變；離開再回來時搜尋是空的", async () => {
+    const app = openApp(working);
+    await openSettings();
+    await userEvent.type(query(), "字型");
+    expect(listed()).toEqual([]);
+    expect(column().getByText("沒有符合的設定")).toBeTruthy();
+    expect(pageTitle()).toBe("一般");
+    await app.expectAccessible();
+    await back();
+    await openSettings();
+    expect(query().value).toBe("");
+    expect(listed()).toHaveLength(5);
+  });
+
+  it("每一頁裡看得到的每一列都找得到", async () => {
+    onMac();
+    const custom = [{ id: "custom-1", name: "審查員", command: "review" }];
+    openApp(working, {
+      list_agents: () => agentList({ codex: { installed: false } }, { custom }),
+      guide_status: () => guideStatus([agent("claude")]),
+    });
+    await openSettings();
+    await main().findByRole("switch", { name: "agent 做完或出錯時" });
+    for (const name of listed() as string[]) {
+      await userEvent.click(categories().getByRole("button", { name }));
+      const rows = main().getAllByRole("group").map((one) => document.getElementById(one.getAttribute("aria-labelledby")!)!.textContent!);
+      expect(rows.length).toBeGreaterThan(0);
+      const missing = rows.filter((label) => (find(label), !listed().includes(name)));
+      expect([name, missing]).toEqual([name, []]);
+      find("");
+    }
+    // 沒有列出來的不能找得到：這台電腦沒有 Codex。
+    find("codex");
+    expect(listed()).toEqual([]);
+  });
+
+  it("macOS 以外沒有通知與快捷鍵，也就找不到它們", async () => {
+    openApp(working);
+    await openSettings();
+    find("開終端機");
+    expect(listed()).toEqual([]);
+    find("agent 在等使用者時");
+    expect(listed()).toEqual([]);
   });
 });
 

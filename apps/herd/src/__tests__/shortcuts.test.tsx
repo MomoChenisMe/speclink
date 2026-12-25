@@ -127,6 +127,7 @@ describe("⌘W", () => {
     const { app } = await openCard();
     await userEvent.click(screen.getByRole("button", { name: "設定" }));
     expect(press("w")).toBe(false);
+    await userEvent.keyboard("{Escape}");
     await userEvent.click(within(await group("acme-web")).getByRole("button", { name: "acme-web" }));
     expect(press("w")).toBe(false);
     expect(app.calls("close_agents")).toEqual([]);

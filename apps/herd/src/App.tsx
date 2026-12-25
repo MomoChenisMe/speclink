@@ -7,7 +7,6 @@ import {
   ConfirmDialog,
   DetailActionsSlotProvider,
   EmptyState,
-  Toaster,
   useI18n,
   type ProjectSettingsSection,
 } from "@speclink/ui";
@@ -17,9 +16,10 @@ import { TERMINAL, useAgents, type AgentActions } from "./agents";
 import { useStartIn, type AppSettings } from "./appSettings";
 import type { Board, ViewMode } from "./board";
 import { AddProjectDialog } from "./components/AddProjectDialog";
-import { BackButton } from "./components/BackButton";
 import { ConnectionNotice } from "./components/ConnectionNotice";
+import { CoreUpdateCard } from "./components/CoreUpdateCard";
 import { CoreUpdateDialog } from "./components/CoreUpdateNotice";
+import { CornerToaster } from "./components/CornerToaster";
 import { DetailHeader } from "./components/DetailHeader";
 import { FollowWork } from "./components/FollowWork";
 import { GuideConsentDialog } from "./components/GuideConsentDialog";
@@ -27,12 +27,12 @@ import { GuideDiffDialog } from "./components/GuideDiffDialog";
 import { GuideUpdated } from "./components/GuideUpdated";
 import { InstallAgentDialog } from "./components/InstallAgentDialog";
 import { ProjectColumn } from "./components/ProjectColumn";
-import { ProjectHeader } from "./components/ProjectHeader";
 import type { ProjectPage } from "./components/ProjectTabs";
 import type { Draft } from "./components/Say";
 import { ShortcutHints } from "./components/ShortcutHints";
 import { SearchDialog } from "./components/SearchDialog";
 import { SideDetail, useRoom } from "./components/SideDetail";
+import { SettingsColumn } from "./components/SettingsColumn";
 import { SkillPicker } from "./components/SkillPicker";
 import { TerminalCard } from "./components/TerminalCard";
 import type { GiveText } from "./components/SendSelection";
@@ -51,6 +51,7 @@ import { useEscape, useShortcuts } from "./shortcuts";
 import { UNTIL_CLOSED } from "./showError";
 import { readSideWidth, writeSideWidth } from "./sideWidth";
 import type { Opener, OpenSkills, PickerRequest } from "./skillPicker";
+import { SETTINGS_CATEGORIES, type SettingsCategory, type SettingsPageProps } from "./settingsCatalog";
 import { openersOf } from "./terminalTree";
 import { ProjectSettingsPage } from "./views/ProjectSettingsPage";
 import { ProjectView } from "./views/ProjectView";
@@ -70,8 +71,10 @@ interface Selection {
   ended: boolean;
 }
 
-/** 疊在主區原本內容上的一層，離開時才會回到同一個地方：app 的設定，或一個專案的設定。 */
-type Layer = "settings" | { project: Pick<Project, "path" | "name">; section: ProjectSettingsSection };
+/** 一個專案的設定。 */
+type Configuring = { project: Pick<Project, "path" | "name">; section: ProjectSettingsSection };
+/** 疊在主區原本內容上的一層，離開時才會回到同一個地方：一個專案的設定，或 app 設定的一類；`under` 是打開 app 設定前正在設定的專案。 */
+type Layer = Configuring | { category: SettingsCategory; under: Configuring | null };
 
 /** Speclink Herd 是不是使用者正在操作的視窗。 */
 function useWindowFocused(): boolean {
@@ -139,7 +142,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const [adding, setAdding] = useState(false);
   const focused = useWindowFocused();
   const [layer, setLayer] = useState<Layer | null>(null);
-  const inSettings = layer === "settings";
+  const inSettings = layer !== null && "category" in layer;
   const configuring = inSettings ? null : layer;
   /** 專案設定有沒儲存的修改。 */
   const [unsaved, setUnsaved] = useState(false);
@@ -278,7 +281,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     // 已經在設定這個專案：只是換一頁，沒儲存的修改都留著。
     else if (section) setLayer({ ...configuring, section });
   };
-  const closeSettings = () => setLayer(null);
+  const closeSettings = () => inSettings && setLayer(layer.under);
   const closeProjectSettings = () => go(null);
   const end = (address: string) => {
     setRecent((now) => now.filter((one) => one !== address));
@@ -305,7 +308,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   /** 快捷鍵在哪個專案開：主區正在看的，沒有時是清單上的第一個。 */
   const here = viewing ?? projects[0]?.path;
   const canStart = connected && here !== undefined;
-  const openSettings = () => go(null, "settings");
+  const openSettings = () => go(null, inSettings ? layer : { category: SETTINGS_CATEGORIES[0], under: configuring });
   const openDetail = (detail: Detail) => {
     setDetails([...details, detail]);
     launcher.leave();
@@ -334,7 +337,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   /** 主區正在顯示的專案，包括上面打開了詳情的；設定頁開著或 hc 沒連上時沒有。 */
   const openedProject = !layer && connected && page !== null && shownProject;
   /** 最上面的一列由這裡畫；終端機卡與專案的頁面有自己的。 */
-  const hasBar = !shown && (!openedProject || detail !== undefined);
+  const hasBar = !shown && !layer && (!openedProject || detail !== undefined);
   const goToWaiting = () => {
     const next = nextWaiting(projects, current);
     if (next) select(next.project, next.row);
@@ -406,24 +409,22 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     terminal: (paths) => dropImages.current?.(paths),
   });
 
+  const settingsPage: SettingsPageProps = { connection, guide, agents: agentList, coreUpdate, startIn };
   const content = () => {
     if (inSettings) {
-      return (
-        <SettingsView
-          connection={connection}
-          guide={guide}
-          agents={agentList}
-          coreUpdate={coreUpdate}
-          startIn={startIn}
-        />
-      );
+      return <SettingsView category={layer.category} page={settingsPage} />;
     }
     if (configuring) {
+      const { path } = configuring.project;
+      const rows = projects.find((project) => project.path === path)?.rows ?? [];
       return (
         <ProjectSettingsPage
-          key={configuring.project.path}
+          key={path}
           project={configuring.project}
-          isListed={isListedProject(configuring.project.path)}
+          isListed={isListedProject(path)}
+          agents={settingsProjects.isBroken(path) ? { rows, reading } : undefined}
+          onLeave={(page) => go({ project: path, row: null, ended: false }, null, () => page && showPage(path, page))}
+          onSkills={openSkills}
           section={configuring.section}
           onSection={(section) => setLayer({ ...configuring, section })}
           connected={connected}
@@ -505,46 +506,40 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
 
   return (
     <div className="flex h-screen bg-background text-[13px] text-foreground">
-      <ProjectColumn
-        projects={projects}
-        boards={boards}
-        connected={connected}
-        reading={reading}
-        selected={current}
-        collapsed={collapsed}
-        onToggle={toggleCollapsed}
-        page={inSettings ? null : (configuring?.project.path ?? page)}
-        viewing={viewing}
-        inSettings={inSettings}
-        dropping={over === "projects"}
-        coreUpdate={coreUpdate}
-        onSelect={(project, next) => select(project.path, next)}
-        onOpenProject={({ path }) => openProject(path, "changes")}
-        settingsProjects={settingsProjects}
-        onProjectSettings={configure}
-        onAdd={() => setAdding(true)}
-        onSettings={openSettings}
-        onSearch={toggleSearch}
-        actions={actions}
-      />
+      {inSettings ? (
+        <SettingsColumn
+          page={settingsPage}
+          current={layer.category}
+          onSelect={(category) => setLayer({ ...layer, category })}
+          onBack={closeSettings}
+          onSearch={toggleSearch}
+        />
+      ) : (
+        <ProjectColumn
+          projects={projects}
+          boards={boards}
+          connected={connected}
+          reading={reading}
+          selected={current}
+          collapsed={collapsed}
+          onToggle={toggleCollapsed}
+          page={configuring?.project.path ?? page}
+          viewing={viewing}
+          dropping={over === "projects"}
+          coreUpdate={coreUpdate}
+          onSelect={(project, next) => select(project.path, next)}
+          onOpenProject={({ path }) => openProject(path, "changes")}
+          settingsProjects={settingsProjects}
+          onProjectSettings={configure}
+          onAdd={() => setAdding(true)}
+          onSettings={openSettings}
+          onSearch={toggleSearch}
+          actions={actions}
+        />
+      )}
       <main ref={setMain} className={cn("flex min-w-0 flex-1 flex-col", shown && "bg-sidebar")}>
         {hasBar && (
           <div data-tauri-drag-region="deep" className="flex min-h-12 shrink-0 select-none items-center gap-2 px-4 py-1">
-            {inSettings && (
-              <>
-                <span className="font-medium">{t("settings.title")}</span>
-                <Button type="button" variant="outline" size="sm" className="ml-auto" onClick={closeSettings}>
-                  {t("settings.done")}
-                </Button>
-              </>
-            )}
-            {configuring && (
-              <>
-                <BackButton label={t("projectSettings.back")} onBack={closeProjectSettings} />
-                <span className="shrink-0 text-muted-foreground">{t("projectSettings.title")}</span>
-                <ProjectHeader project={configuring.project} />
-              </>
-            )}
             {openedProject && detail && (
               <DetailHeader page={pageOf(openedProject.path)} mode={boardMode} previous={previous} fromTerminal={detail.from !== undefined} onBack={back} slotRef={setDetailSlot} />
             )}
@@ -668,6 +663,12 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
       {guide.status && guide.asking.length > 0 && !asked && !adding && !picking && !searching && !coreUpdate.open && (
         <GuideConsentDialog
           agents={guide.asking}
+          found={
+            // 每一種都還沒選過：第一次開啟。
+            guide.status.agents.every(({ enabled }) => enabled === null)
+              ? { version: connection.version ?? "", agents: guide.status.agents.map(({ id }) => id) }
+              : null
+          }
           content={guide.status.content}
           onClose={() => {
             setAsked(true);
@@ -687,7 +688,8 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
       />
       {coreUpdate.open && <CoreUpdateDialog update={coreUpdate} />}
       {comparing && <GuideDiffDialog agent={comparing} onClose={() => setComparing(null)} />}
-      <Toaster />
+      <CoreUpdateCard update={coreUpdate} />
+      <CornerToaster area={shown ? main : null} />
     </div>
   );
 }

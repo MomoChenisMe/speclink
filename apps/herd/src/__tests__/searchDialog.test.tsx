@@ -35,6 +35,10 @@ const dialog = () => screen.queryByRole("alertdialog", { name: "搜尋" });
 const inDialog = () => within(dialog()!);
 const input = () => screen.getByRole<HTMLInputElement>("combobox", { name: "搜尋" });
 const toggle = () => act(async () => void press("k"));
+/** 按視窗外面的暗處。對話框開著時 body 不收點擊，暗處自己收；jsdom 看不出來。 */
+const outside = () => userEvent.click(dialog()!.previousElementSibling!, { pointerEventsCheck: 0 });
+/** 有底色的字。 */
+const marked = (within_: Element) => [...within_.querySelectorAll("mark")].map((one) => one.textContent);
 const isClosed = () => waitFor(() => expect(dialog()).toBeNull());
 const type = (text: string) => userEvent.type(input(), text);
 const key = (key: string, extra: KeyboardEventInit = {}) => act(async () => void fireEvent.keyDown(input(), { key, ...extra }));
@@ -101,7 +105,7 @@ describe("打開搜尋", () => {
     await isClosed();
     await waitFor(() => expect(terminals.region("t17p").contains(document.activeElement)).toBe(true));
     await userEvent.click(button);
-    await userEvent.click(inDialog().getByRole("button", { name: "關閉搜尋" }));
+    await outside();
     await isClosed();
     await waitFor(() => expect(terminals.region("t17p").contains(document.activeElement)).toBe(true));
   });
@@ -127,13 +131,11 @@ describe("打開搜尋", () => {
   it.each([
     ["還在讀的說明", () => inDialog().getByRole("status")],
     ["對話框的空白處", () => dialog()!],
-    ["對話框後面的底色", () => dialog()!.previousElementSibling!],
   ])("按到%s，焦點仍然在輸入框", async (_, place) => {
     await openWith([project("acme-web")]);
     await toggle();
     await userEvent.keyboard("exp");
-    // 對話框開著時 body 不收點擊，底色自己收；jsdom 看不出來。
-    await userEvent.click(place(), { pointerEventsCheck: 0 });
+    await userEvent.click(place());
     await userEvent.keyboard("ort");
     expect(input().value).toBe("export");
   });
@@ -200,6 +202,57 @@ describe("打開搜尋", () => {
     expect(options()).toEqual([]);
     expect(inDialog().getByText(/輸入幾個字/)).toBeTruthy();
     await app.expectAccessible();
+  });
+});
+
+describe("最下面的按鍵說明", () => {
+  it("固定寫出三個按鍵與用途，沒有關閉的按鈕", async () => {
+    const { app } = await openSearch({});
+    const hints = () => inDialog().getByText("關閉").parentElement!.textContent;
+    expect(hints()).toBe("↑ ↓ 選擇↩ 打開esc 關閉");
+    expect(inDialog().queryByRole("button")).toBeNull();
+    await app.expectAccessible();
+    await type("沒有這個");
+    expect(hints()).toContain("關閉");
+  });
+
+  it("用滑鼠按視窗外面：關閉，焦點回到原本的終端機，主區沒有改變", async () => {
+    const { terminals } = await openCard();
+    await toggle();
+    await type("exp");
+    await outside();
+    await isClosed();
+    await waitFor(() => expect(terminals.region("t17p").contains(document.activeElement)).toBe(true));
+    expect(terminals.opened).toHaveLength(1);
+  });
+
+  it("結果很多時只捲動清單：說明在清單外面，還在讀的專案寫在它上面", async () => {
+    const { names } = await openWith([project("acme-web"), project("acme-api")]);
+    await toggle();
+    await names.send(listing(WEB, ...Array.from({ length: 30 }, (_, at) => item("change", `export-${at}`))));
+    await type("export");
+    const hints = inDialog().getByText("關閉").parentElement!;
+    expect(inDialog().getByRole("listbox").contains(hints)).toBe(false);
+    const reading = inDialog().getByText("還在讀 acme-api…");
+    expect(reading.compareDocumentPosition(hints) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("標示符合的字", () => {
+  const queue = item("change", "add-export-queue", "建立匯出佇列");
+
+  it("說明裡有底色，名稱沒有", async () => {
+    await openSearch({ web: [queue] });
+    await type("匯出");
+    expect(marked(option("add-export-queue"))).toEqual(["匯出"]);
+    expect(marked(option("add-export-queue").querySelector("[data-title]")!)).toEqual([]);
+  });
+
+  it("好幾個詞分別標示，不分大小寫；agent 的名稱也標", async () => {
+    await openSearch({ web: [queue] }, {}, { web: [row({ address: "t1", name: { kind: "text", text: "Export 匯出頁" } })] });
+    await type("EXPORT 匯出");
+    expect(marked(option("add-export-queue"))).toEqual(["export", "匯出"]);
+    expect(marked(option("Export 匯出頁"))).toEqual(["Export", "匯出"]);
   });
 });
 
@@ -602,6 +655,6 @@ describe("打開選到的那一項", () => {
     await toggle();
     await openFirst("t17p");
     expect(current()).toContain("t17p");
-    expect(main().queryByRole("button", { name: "完成" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "離開設定" })).toBeNull();
   });
 });

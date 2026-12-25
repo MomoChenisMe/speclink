@@ -539,8 +539,8 @@ describe("打開設定再回來", () => {
     await act(() => vi.advanceTimersByTimeAsync(3000));
     expect(app.calls("mark_seen")).toEqual([]);
 
-    fireEvent.click(screen.getByRole("button", { name: "完成" }));
-    expect(main().queryByRole("button", { name: "完成" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "離開設定" }));
+    expect(screen.queryByRole("button", { name: "離開設定" })).toBeNull();
     expect(terminals.region("t17p").contains(document.activeElement)).toBe(true);
     expect(terminals.opened).toHaveLength(1);
     expect(terminals.latest("t17p").closed).toBe(false);

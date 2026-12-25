@@ -2,7 +2,7 @@ import * as React from "react";
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 
 import { cn } from "../../lib/utils";
-import { buttonVariants } from "./button";
+import { buttonVariants, type ButtonProps } from "./button";
 import { PortalContainerProvider } from "./portal-container";
 
 export const AlertDialog = AlertDialogPrimitive.Root;
@@ -75,11 +75,11 @@ AlertDialogAction.displayName = "AlertDialogAction";
 
 export const AlertDialogCancel = React.forwardRef<
   React.ElementRef<typeof AlertDialogPrimitive.Cancel>,
-  React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Cancel>
->(({ className, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Cancel> & Pick<ButtonProps, "variant" | "size">
+>(({ className, variant = "ghost", size, ...props }, ref) => (
   <AlertDialogPrimitive.Cancel
     ref={ref}
-    className={cn(buttonVariants({ variant: "ghost" }), className)}
+    className={cn(buttonVariants({ variant, size }), className)}
     {...props}
   />
 ));

@@ -257,14 +257,14 @@ describe("主資料夾一次只做一個變更", () => {
 describe("選好按「開工」時在哪裡做", () => {
   const openAgents = async () => {
     await userEvent.click(screen.getByRole("button", { name: "設定" }));
-    await userEvent.click(await main().findByRole("button", { name: "Agent" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Agent" }));
     return main().findByRole<HTMLElement>("combobox", { name: "按「開工」時在哪裡做" });
   };
   const choose = async (label: string) => {
     await userEvent.click(await openAgents());
     await userEvent.click(await screen.findByRole("option", { name: label }));
   };
-  const back = async () => userEvent.click(within(await group("acme-web")).getByRole("button", { name: "acme-web" }));
+  const back = () => userEvent.click(screen.getByRole("button", { name: "離開設定" }));
 
   it("預設每次問；換成「worktree」之後立刻生效，不再問", async () => {
     const { app } = await openBoard(flow([change("bulk-export")]), [], { start_agent: () => "t18k" });
@@ -283,6 +283,7 @@ describe("選好按「開工」時在哪裡做", () => {
     await openBoard(flow([]), [], { set_start_in: () => Promise.reject("error.settingsUnreadable") });
     await choose("主資料夾");
     expect(await screen.findByText("設定檔讀不出來，這次沒有更動它")).toBeTruthy();
+    await back();
     expect((await openAgents()).textContent).toBe("每次問我");
   });
 
@@ -553,8 +554,8 @@ describe("從看板開始討論", () => {
     list = agentList({}, { agents: [] });
     // 打開設定的 Agent 頁時會重讀清單。
     await userEvent.click(screen.getByRole("button", { name: "設定" }));
-    await userEvent.click(await main().findByRole("button", { name: "Agent" }));
-    await userEvent.click(within(await group("acme-web")).getByRole("button", { name: "acme-web" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Agent" }));
+    await userEvent.click(screen.getByRole("button", { name: "離開設定" }));
     await userEvent.click(await waitFor(discuss));
     expect(await screen.findByText("找不到有 speclink 技能的 agent")).toBeTruthy();
     expect(app.calls("start_agent")).toHaveLength(1);

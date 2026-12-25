@@ -31,6 +31,8 @@ import {
 } from "../components/ui/alert-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
+import { Kbd } from "../components/ui/kbd";
+import { HighlightText } from "../components/HighlightText";
 import { cn } from "../lib/utils";
 
 describe("shadcn 設計系統原語", () => {
@@ -335,6 +337,60 @@ describe("原語扁平化：表單與浮層（design D5）", () => {
     expect(cancel).toContain("hover:bg-accent");
     expect(cancel).not.toContain("border");
   });
+
+  it("確認框的取消可以改用有框的樣子與工具列的高度；省略時不變", () => {
+    render(
+      <AlertDialog open>
+        <AlertDialogContent aria-describedby={undefined}>
+          <AlertDialogTitle>標題</AlertDialogTitle>
+          <AlertDialogCancel>原本</AlertDialogCancel>
+          <AlertDialogCancel variant="outline" size="toolbar">
+            有框
+          </AlertDialogCancel>
+        </AlertDialogContent>
+      </AlertDialog>,
+    );
+    const [plain, framed] = ["原本", "有框"].map((name) => screen.getByRole("button", { name }).className);
+    render(<Button variant="ghost">對照一</Button>);
+    render(<Button variant="outline" size="toolbar">對照二</Button>);
+    expect(plain).toBe(screen.getByText("對照一").className);
+    expect(framed).toBe(screen.getByText("對照二").className);
+  });
+});
+
+describe("快捷鍵與標示的字", () => {
+  it("Kbd keycap：有框、淡灰底，像一個按鍵；省略時不變", () => {
+    render(
+      <>
+        <Kbd>原本</Kbd>
+        <Kbd variant="keycap">↑</Kbd>
+      </>,
+    );
+    expect(screen.getByText("原本").className).toBe("font-mono text-[11px] tracking-wide text-muted-foreground");
+    expect(classes(screen.getByText("↑"))).toEqual(expect.arrayContaining(["border", "border-border", "bg-muted", "font-mono"]));
+  });
+
+  const marked = (query: string | string[]) => {
+    const { container } = render(<HighlightText text="Export queue: export 匯出" query={query} />);
+    expect(container.textContent).toBe("Export queue: export 匯出");
+    return [...container.querySelectorAll("mark")].map((one) => one.textContent);
+  };
+
+  it("HighlightText 給一段文字時只標整段的第一處", () => {
+    expect(marked("export")).toEqual(["Export"]);
+    expect(marked("export 匯出")).toEqual(["export 匯出"]);
+    expect(marked("queue 匯出")).toEqual([]);
+    expect(marked(" ")).toEqual([]);
+  });
+
+  it("HighlightText 給好幾個詞時每個詞的每一處都標，不分大小寫", () => {
+    expect(marked(["export", "匯出"])).toEqual(["Export", "export", "匯出"]);
+    // 其中一個詞包含另一個時標長的；符號照字面比對。
+    expect(marked(["ex", "export", "e:"])).toEqual(["Export", "e:", "export"]);
+    expect(marked(["."])).toEqual([]);
+    expect(marked([])).toEqual([]);
+    expect(marked([""])).toEqual([]);
+  });
 });
 
 // desktop-board-reskin 品質關卡 round 1（review CRITICAL）：openspec/config.yaml rules.design 規定
@@ -352,6 +408,13 @@ describe("原語變體：全圓輸入與開關圖示鈕", () => {
     const pill = classes(screen.getByLabelText("pill"));
     expect(pill).toContain("rounded-full");
     expect(pill).not.toContain("rounded-lg");
+  });
+
+  it("Input shape=bare：沒有外框、底色與聚焦的框，由外層自己畫", () => {
+    render(<Input aria-label="bare" shape="bare" />);
+    const bare = classes(screen.getByLabelText("bare"));
+    for (const c of ["border-0", "bg-transparent", "focus-visible:ring-0"]) expect(bare).toContain(c);
+    for (const c of ["border", "bg-background", "rounded-lg", "focus-visible:ring-2"]) expect(bare).not.toContain(c);
   });
 
   it("Button toggle 變體：8px 圓角、靜態無底灰字，展開態（aria-expanded）淺灰底深字", () => {

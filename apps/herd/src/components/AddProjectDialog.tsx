@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { FolderOpen } from "lucide-react";
 import {
   AlertDialog,
@@ -26,6 +26,7 @@ interface AddProjectDialogProps {
 /** 加入專案：選一個資料夾，或勾選 app 找到的專案。每次打開都是新的一份。 */
 export function AddProjectDialog({ found, reading, onClose }: AddProjectDialogProps) {
   const { t } = useI18n();
+  const id = useId();
   const [checked, setChecked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<Refused[]>([]);
@@ -58,38 +59,64 @@ export function AddProjectDialog({ found, reading, onClose }: AddProjectDialogPr
 
   return (
     <AlertDialog open onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent>
+      <AlertDialogContent className="max-h-[calc(100vh-2rem)] w-[520px] p-[22px]">
         <AlertDialogHeader>
-          <AlertDialogTitle>{t("add.title")}</AlertDialogTitle>
+          <AlertDialogTitle className="text-lg font-semibold">{t("add.title")}</AlertDialogTitle>
           <AlertDialogDescription>{t("add.desc")}</AlertDialogDescription>
         </AlertDialogHeader>
+        <Button
+          type="button"
+          variant="outline"
+          size="toolbar"
+          disabled={busy}
+          className="shrink-0 self-start"
+          onClick={() => void whileBusy(pick)}
+        >
+          <FolderOpen className="h-4 w-4" />
+          {t("add.pick")}
+        </Button>
         {found.length === 0 ? (
           <p className="text-[13px] text-muted-foreground">{t(reading ? "column.reading" : "add.noneFound")}</p>
         ) : (
-          <ul className="flex max-h-72 flex-col overflow-y-auto">
-            {found.map(({ path, name, terminals }) => (
-              <li key={path}>
-                <CheckRow
-                  label={name}
-                  checked={checked.includes(path)}
-                  disabled={busy}
-                  onChange={(on) =>
-                    setChecked((paths) => (on ? [...paths, path] : paths.filter((other) => other !== path)))
-                  }
-                >
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate">{name}</span>
-                    <span title={path} className="truncate text-xs text-muted-foreground">
-                      {path}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {t("add.terminals").replace("{n}", String(terminals))}
-                  </span>
-                </CheckRow>
-              </li>
-            ))}
-          </ul>
+          <div className="flex min-h-0 flex-col gap-2">
+            <h3 id={id} className="text-xs font-semibold text-muted-foreground">
+              {t("add.found")}
+            </h3>
+            <ul aria-labelledby={id} className="flex min-h-16 flex-col gap-2 overflow-y-auto">
+              {found.map((item, index) => {
+                const { path, name } = item;
+                const [about, note] = [`${id}-about-${index}`, `${id}-note-${index}`];
+                return (
+                  <li key={path}>
+                    <CheckRow
+                      label={name}
+                      describedBy={`${about} ${note}`}
+                      checked={checked.includes(path)}
+                      disabled={busy}
+                      onChange={(on) =>
+                        setChecked((paths) => (on ? [...paths, path] : paths.filter((other) => other !== path)))
+                      }
+                      className="rounded-[10px] border border-border px-4 py-2.5"
+                    >
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="truncate font-semibold">{name}</span>
+                        <span id={about} title={path} className="flex text-xs text-muted-foreground">
+                          <span className="truncate">{item.shortPath}</span>
+                          <span className="shrink-0 whitespace-pre">
+                            {" · "}
+                            {t(item.speclink ? "add.hasSpeclink" : "add.noSpeclink")}
+                          </span>
+                        </span>
+                      </span>
+                      <span id={note} className="shrink-0 text-xs text-muted-foreground">
+                        {whyFound(item, t)}
+                      </span>
+                    </CheckRow>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         )}
         {alreadyListed.length > 0 && (
           <Callout role="alert" tone="note" title={t(ALREADY_LISTED)} className="my-0 text-[13px]">
@@ -110,28 +137,28 @@ export function AddProjectDialog({ found, reading, onClose }: AddProjectDialogPr
           </Callout>
         )}
         <AlertDialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy}
-            className="mr-auto"
-            onClick={() => void whileBusy(pick)}
-          >
-            <FolderOpen className="h-4 w-4" />
-            {t("add.pick")}
-          </Button>
-          <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+          <AlertDialogCancel variant="outline" size="toolbar">
+            {t("common.cancel")}
+          </AlertDialogCancel>
           {found.length > 0 && (
             <Button
               type="button"
+              size="toolbar"
               disabled={busy || chosen.length === 0}
               onClick={() => void whileBusy(() => add(chosen.map((item) => item.path)))}
             >
-              {t("add.confirm")}
+              {chosen.length === 0 ? t("add.confirm") : t("add.confirmCount").replace("{n}", String(chosen.length))}
             </Button>
           )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   );
+}
+
+/** 為什麼列出這個專案：只說第一個成立的。 */
+function whyFound({ agents, terminals }: Found, t: (key: string) => string) {
+  if (agents > 0) return t("add.agents").replace("{n}", String(agents));
+  if (terminals > 0) return t("add.terminals").replace("{n}", String(terminals));
+  return t("add.desktop");
 }
