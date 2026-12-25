@@ -100,6 +100,13 @@
         "apps/herd/src/components/CoreUpdateCard.tsx",
         "apps/herd/src/components/CornerToaster.tsx"
       ]
+    },
+    {
+      "task_id": "12",
+      "task_desc": "4.2 整體驗證：六個畫面與兩個 app 一起通過。驗證：`npm test -w apps/herd`、`npm test -w packages/ui`、`npm test -w apps/desktop`、`npm test -w apps/server-web`、`cargo test -p speclink-herd-core`、`cargo test -p speclink-desktop` 與 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 全部通過",
+      "files": [
+        "apps/herd/src/__tests__/terminalCard.test.tsx"
+      ]
     }
   ],
   "entries": [
@@ -225,6 +232,17 @@
         "apps/herd/src/components/CornerToaster.tsx"
       ],
       "recordedAt": "2026-12-25T18:16:05Z"
+    },
+    {
+      "taskId": "tsk_01MAPFHMHF2FXD5G4277KQZF6M",
+      "taskDesc": "4.2 整體驗證：六個畫面與兩個 app 一起通過。驗證：`npm test -w apps/herd`、`npm test -w packages/ui`、`npm test -w apps/desktop`、`npm test -w apps/server-web`、`cargo test -p speclink-herd-core`、`cargo test -p speclink-desktop` 與 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 全部通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "4f72d1a5a66db2f9303c91ba5669be944b086b7f",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/terminalCard.test.tsx"
+      ],
+      "recordedAt": "2026-12-25T21:01:03Z"
     }
   ]
 }

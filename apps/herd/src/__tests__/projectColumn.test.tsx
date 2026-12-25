@@ -434,7 +434,7 @@ describe("左欄的進度跟著檔案更新", () => {
     await shows("t17p", at(4));
     const before = app.calls("read_board").length;
     await userEvent.click(screen.getByRole("button", { name: "設定" }));
-    await userEvent.click(screen.getByRole("button", { name: "完成" }));
+    await userEvent.click(screen.getByRole("button", { name: "離開設定" }));
     expect((await secondLine("t17p")).parts).toEqual(at(4));
     expect(app.calls("read_board").filter(({ project }) => project === "/work/acme-web")).toHaveLength(1);
     expect(before).toBeGreaterThan(0);

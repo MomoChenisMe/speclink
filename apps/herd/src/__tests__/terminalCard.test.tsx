@@ -196,10 +196,11 @@ describe("回到專案", () => {
     await waitFor(() => expect(cardsIn("in-progress")).toEqual(["bulk-export"]));
   });
 
-  it("從設定頁直接點同專案的 agent：終端機後面沒有看板", async () => {
-    const { terminals } = await openBoard(board([change("bulk-export")]), [doingExport]);
+  it("設定開著時點同專案 agent 的系統通知：終端機後面沒有看板", async () => {
+    const { app, terminals } = await openBoard(board([change("bulk-export")]), [doingExport]);
     await userEvent.click(screen.getByRole("button", { name: /^設定/ }));
-    await enter(terminals, "t17p");
+    await app.openAgent("t17p");
+    await terminals.ready("t17p");
     expect(column("proposed")).toBeNull();
     await userEvent.click(button("返回看板"));
     await waitFor(() => expect(cardsIn("proposed")).toEqual(["bulk-export"]));
