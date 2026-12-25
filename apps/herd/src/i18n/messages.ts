@@ -225,6 +225,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "picker.noChanges": "沒有進行中的變更",
     "picker.noDiscussions": "沒有可以接續的討論，會開始新的",
     "picker.to": "給",
+    "picker.new": "開新的 {agent}",
     "picker.close": "關閉",
     "picker.closeHint": "關閉（Esc）",
     "picker.expand": "{n} 個，展開",
