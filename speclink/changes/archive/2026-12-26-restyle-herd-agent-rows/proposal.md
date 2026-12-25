@@ -49,33 +49,38 @@
     - apps/herd/src/toolIcons.tsx
     - apps/herd/core/src/tools.rs
     - apps/herd/core/src/tools/tests.rs
+    - apps/herd/src/components/CardFooter.tsx
     - apps/herd/src/__tests__/rowProgress.test.tsx
   - Modified:
     - apps/herd/src/App.tsx
     - apps/herd/src/agentIcons.tsx
+    - apps/herd/src/board.ts
     - apps/herd/src/herdState.ts
+    - apps/herd/src/skillPicker.ts
     - apps/herd/src/work.ts
     - apps/herd/src/components/FollowWork.tsx
     - apps/herd/src/components/ProjectColumn.tsx
     - apps/herd/src/components/TerminalRow.tsx
     - apps/herd/src/components/CardAgent.tsx
     - apps/herd/src/components/AgentCard.tsx
+    - apps/herd/src/components/AgentChip.tsx
     - apps/herd/src/components/NextStep.tsx
     - apps/herd/src/views/BoardView.tsx
     - apps/herd/src/views/RoadmapPage.tsx
     - apps/herd/src/panelRules.ts
     - apps/herd/src/components/CheckItem.tsx
-    - apps/herd/src/components/SearchDialog.tsx
     - apps/herd/core/src/lib.rs
     - apps/herd/core/src/rows.rs
     - apps/herd/core/src/rows/tests.rs
+    - apps/herd/core/src/reopen/tests.rs
     - apps/herd/core/src/flockbell.rs
     - apps/herd/core/src/flockbell/tests.rs
     - apps/herd/src/__tests__/agentIcons.test.tsx
     - apps/herd/src/__tests__/projectColumn.test.tsx
     - apps/herd/src/__tests__/terminalCard.test.tsx
-    - apps/herd/src/__tests__/projectView.test.tsx
     - apps/herd/src/__tests__/startWork.test.tsx
+    - apps/herd/src/__tests__/openBoard.tsx
+    - apps/herd/src/__tests__/panelRules.test.ts
     - apps/herd/src/__tests__/board.test.tsx
     - apps/herd/src/__tests__/detailPages.test.tsx
     - apps/herd/src/__tests__/roadmap.test.tsx
@@ -87,6 +92,7 @@
     - packages/ui/src/components/ui/status-pill.tsx
     - packages/ui/src/components/KanbanBoard.tsx
     - packages/ui/src/__tests__/statusPill.test.tsx
+    - packages/ui/src/__tests__/kanban.test.tsx
     - apps/desktop/src/panel/TrayPanel.tsx
   - Removed: (none)
 - 相依：`add-herd-terminal-tree` 先做（同一列、同一條需求）；`restyle-herd-project-view` 先做（它重畫 agent 那一列，並新增 apps/herd/src/components/AgentChip.tsx，這次把裡面的圓點也換成轉圈圈）

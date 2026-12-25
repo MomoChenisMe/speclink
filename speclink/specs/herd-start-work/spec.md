@@ -325,12 +325,12 @@ updated: 2026-12-25T05:49:15+08:00
 #### Scenario: 開工後馬上看得出來
 
 - **WHEN** 使用者按 `bulk-export` 的「開工」
-- **THEN** 新的 agent 一出現在左欄，名稱就是 `bulk-export`，第二行是「實作」
+- **THEN** 新的 agent 一出現在左欄，名稱就是 `bulk-export`，滑鼠停在第二行上看得到「實作」
 
 #### Scenario: 送出下一步
 
 - **WHEN** 使用者按「品質關卡」，指令送給 `t18k`
-- **THEN** 送出成功後 1 秒內，`t18k` 的第二行從「實作」換成「品質關卡」
+- **THEN** 送出成功後 1 秒內，`t18k` 第二行的滑鼠提示與終端機卡上方的「實作」都換成「品質關卡」
 
 #### Scenario: 交給做過別的工作的 agent
 
@@ -339,8 +339,8 @@ updated: 2026-12-25T05:49:15+08:00
 
 
 <!-- @trace
-source: fix-herd-work-labels
-updated: 2026-12-25T21:03:56+08:00
+source: restyle-herd-agent-rows
+updated: 2026-12-26T04:52:11+08:00
 -->
 
 ---

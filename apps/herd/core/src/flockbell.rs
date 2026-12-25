@@ -142,7 +142,7 @@ impl Herd {
             let left = wait.saturating_sub(shared.elapsed());
             let (mut data, _) = self.0.known.wait_timeout_while(self.data(), left, nothing_new).unwrap();
             data.recount = false;
-            let (agents, projects, steps) = (marked(&data), followed(&data), data.steps.clone());
+            let (sharing, projects, steps) = (marked(&data), followed(&data), data.steps.clone());
             drop(data);
 
             watched.retain(|project, _| projects.contains(project));
@@ -158,7 +158,7 @@ impl Herd {
                 if slot.rearm(0, project, SETTLE, on_file) == Ok(true) {
                     on_change(project); // 掛好之前的改變沒有人看到
                 }
-                if agents.iter().any(|agent| agent.project == *project) {
+                if sharing.iter().any(|agent| agent.project == *project) {
                     changes.insert(project, query::list_changes_at(project)["changes"].take());
                 }
             }
@@ -167,11 +167,11 @@ impl Herd {
                 changes.iter().find(|change| change["name"] == *agent.change)
             };
             let steps_of = |agent: &Marked| steps.get(&agent.project).map(Vec::as_slice).unwrap_or_default();
-            let items = agents.iter().map(|agent| item(agent, find(agent), steps_of(agent))).collect();
+            let items = sharing.iter().map(|agent| item(agent, find(agent), steps_of(agent))).collect();
             if let Some(again) = self.share(items, shared.elapsed() >= wait) {
                 (shared, wait) = (Instant::now(), again);
             }
-            last = (agents, projects);
+            last = (sharing, projects);
         }
     }
 

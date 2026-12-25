@@ -7,7 +7,7 @@ import type { Connection, Row } from "../herdState";
 import { announced, fakeTerminals, listed, main, openCard } from "./fakeTerminals";
 import { onMac } from "./onMac";
 import { board, herdState, openApp, project, row, select, speclinkStatus, work } from "./openApp";
-import { agentOn, cardOf, cardsIn, change, column, openBoard, started } from "./openBoard";
+import { agentOn, cardsIn, change, column, openBoard, openCardMenu, started } from "./openBoard";
 
 const button = (name: string) => main().getByRole<HTMLButtonElement>("button", { name });
 /** 正在做某個變更的 agent。 */
@@ -57,6 +57,17 @@ describe("終端機卡上方和左欄寫同一個名稱", () => {
     expect(app.calls("terminal_open")).toHaveLength(1);
   });
 
+  it("送出下一步：上方與左欄第二行的提示都換成新的做法", async () => {
+    const { app } = await openCard([row({ address: "t18k", ...doing("bulk-export") })]);
+    /** 左欄那一列第二行的提示。 */
+    const hint = () => selectedRow().querySelector("[title*=' · ']")!.getAttribute("title");
+    expect([within(header()).queryByText("實作") !== null, hint()]).toEqual([true, "實作 · 工作中"]);
+    await app.send(listed([row({ address: "t18k", ...doing("bulk-export"), step: { kind: "skill", skill: "speclink-quality" } })]));
+    expect(within(header()).getByText("品質關卡")).toBeTruthy();
+    expect(within(header()).queryByText("實作")).toBeNull();
+    expect(hint()).toBe("品質關卡 · 工作中");
+  });
+
   it("名稱、正在做的事與資料夾可以截短，滑鼠停在上面有全文；編號與狀態文字不會截短", async () => {
     const [name, message, folder] = ["把匯出改成背景執行".repeat(9), "正在讀程式".repeat(20), `/work/${"很深/".repeat(30)}`];
     await openCard([row({ name: { kind: "text", text: name }, step: { kind: "text", text: message }, folder })]);
@@ -88,11 +99,6 @@ describe("終端機卡上方和左欄寫同一個名稱", () => {
 });
 
 describe("回到專案", () => {
-  /** 打開卡片上的「⋯」；沒有下一步那一列時，項目在 `button` 那個 agent 的「⋯」裡。 */
-  const openMenu = async (name: string, button = name) => {
-    await userEvent.click(within(cardOf(name)).getByRole("button", { name: `${button} 的選單` }));
-    return within(await screen.findByRole("menu"));
-  };
   const doingExport = row({ work: work({ change: "bulk-export", skill: "speclink-apply" }) });
   const tab = (name: string) => main().getByRole("tab", { name: new RegExp(`^${name}`) });
   /** 從左欄進入終端機。 */
@@ -166,7 +172,7 @@ describe("回到專案", () => {
     const [look, icon] = [button("返回看板").className, button("返回看板").querySelector("svg")!];
     expect(icon.classList).toContain("shrink-0");
     await userEvent.click(button("返回看板"));
-    await userEvent.click((await openMenu("bulk-export", "t17p")).getByRole("menuitem", { name: "看整頁詳情" }));
+    await userEvent.click((await openCardMenu("bulk-export", "t17p")).getByRole("menuitem", { name: "看整頁詳情" }));
     const back = await main().findByRole("button", { name: "返回看板" });
     expect(back.className).toBe(look);
     expect(back.querySelector("svg")!.getAttribute("class")).toBe(icon.getAttribute("class"));
@@ -175,7 +181,7 @@ describe("回到專案", () => {
   it.each(["選單", "對話框"])("看板的%s開著時，剛開的 agent 出現了：它跟著關掉，鍵盤焦點在終端機", async (kind) => {
     const { terminals, setRows } = await openBoard(board([started("bulk-export", 0)]), [], { start_agent: () => "t18k" });
     await userEvent.click(screen.getByRole("button", { name: "在 acme-web 開新的 agent" }));
-    const menu = await openMenu("bulk-export");
+    const menu = await openCardMenu("bulk-export");
     if (kind === "對話框") {
       await userEvent.click(menu.getByRole("menuitem", { name: "退回提案中" }));
       await screen.findByRole("alertdialog");

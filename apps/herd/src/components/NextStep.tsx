@@ -1,4 +1,4 @@
-import { useId, useRef, type ReactNode } from "react";
+import { useId, useRef, type ReactNode, type RefObject } from "react";
 import { WandSparkles } from "lucide-react";
 import { DropdownMenuItem, DropdownMenuSeparator, MenuNote, useI18n } from "@speclink/ui";
 
@@ -31,12 +31,9 @@ interface CardSteps {
 /** 這些步驟會交給誰、現在能不能做。 */
 function useDelivery({ project: { path, rows }, work, about, steps: { next, others }, onRun }: CardSteps) {
   const { t } = useI18n();
-  const opening = work.opening(path, about);
+  const waitsFor = work.pending(path, about);
   /** 正在開，或排著等開工時的說明；這時不能再開別的來做它。 */
-  const pending =
-    opening !== null
-      ? t(opening.startsWith("apply") ? "work.starting" : "work.opening")
-      : work.isQueued(path, about) && t("work.queued");
+  const pending = waitsFor && t(waitsFor);
 
   /** 剛收到一步、還沒開始的 agent；這時也不能開別的來做它。 */
   const justSent = [next, ...others]
@@ -44,8 +41,8 @@ function useDelivery({ project: { path, rows }, work, about, steps: { next, othe
     .find(work.isSent);
 
   return {
-    opening,
     pending,
+    isOpening: waitsFor !== null && waitsFor !== "work.queued",
     /** 會交給誰，或為什麼不能做。 */
     whereText: (plan: Plan) => {
       if (plan.kind === "busy") {
@@ -98,6 +95,8 @@ export interface NextStepProps extends CardSteps {
   start?: StartChoice[] | null;
   /** 沒有 agent 在做時，停下來的原因。 */
   waiting?: ReactNode;
+  /** 放「⋯」的地方，由外面記住時才給。 */
+  menuRef?: RefObject<HTMLButtonElement | null>;
   /**
    * 用這張卡片打開技能跳窗；`button` 是「⋯」，關閉後焦點回到它。沒有給時不畫「⋯」，
    * `steps` 仍然要給全部的，才知道有沒有 agent 剛收到選單裡的一步。
@@ -112,18 +111,20 @@ export interface NextStepProps extends CardSteps {
 }
 
 /** 卡片上建議的那一顆、會交給誰，以及放其他技能的「⋯」。 */
-export function NextStep({ startIn, start, waiting, onSkills, children, whenBusy, note = "beside", ...card }: NextStepProps) {
+export function NextStep(props: NextStepProps) {
+  const { startIn, start, waiting, menuRef, onSkills, children, whenBusy, note = "beside", ...card } = props;
   const { project, about, steps } = card;
   const { next } = steps;
   const { t } = useI18n();
   const id = useId();
-  const menuButton = useRef<HTMLButtonElement>(null);
-  const { opening, pending, whereText, canRun, run } = useDelivery(card);
+  const ownMenu = useRef<HTMLButtonElement>(null);
+  const menuButton = menuRef ?? ownMenu;
+  const { pending, isOpening, whereText, canRun, run } = useDelivery(card);
 
   const main = () => {
     if (pending) {
       return (
-        <StepButton disabled aria-busy={opening !== null}>
+        <StepButton disabled aria-busy={isOpening}>
           {pending}
         </StepButton>
       );

@@ -280,6 +280,16 @@ fn a_title_that_npm_wrote_is_read_instead_of_the_first_command() {
     assert_eq!(serde_json::to_value(shown).unwrap()["tool"], "vite");
 }
 
+/// 自己改了名稱、認不出來的，看開終端機時的指令。
+#[test]
+fn a_program_that_renamed_itself_is_known_by_the_first_command() {
+    let shown = row(&terminal(json!({
+        "argv": ["node", "server.js"], "pid": 7,
+        "foreground": { "name": "node", "argv": ["acme-server", ""], "cwd": "/work/acme-web", "pid": 7 },
+    })));
+    assert_eq!(serde_json::to_value(shown).unwrap()["tool"], "node");
+}
+
 #[test]
 fn only_a_plain_terminal_says_which_tool_it_runs() {
     let running = |argv: Value, extra: Value| {

@@ -8,7 +8,7 @@ import type { Board } from "../board";
 import type { Row } from "../herdState";
 import { main } from "./fakeTerminals";
 import { agentList, board, group, herdState, project, row, work } from "./openApp";
-import { agentsOn, cardOf, change, coded, column, COPY, flow, openBoard, ready, ROOT, stamped, started, talk } from "./openBoard";
+import { agentsOn, cardOf, change, coded, column, COPY, flow, openBoard, openCardMenu, ready, ROOT, stamped, started, talk } from "./openBoard";
 
 const DISPLAY = { bg: "#ffffff", fg: "#1f2328", cursor: "#1f2328", cell: [1, 1] };
 
@@ -28,15 +28,10 @@ const goesTo = (one: HTMLElement) => {
   expect(document.getElementById(one.getAttribute("aria-describedby")!)!.textContent).toBe(one.title);
   return [one.title, within(one).queryByRole("img")?.getAttribute("alt") ?? null];
 };
-/** 卡片「⋯」的內容；agent 在忙時併在它的「⋯」裡，`button` 是它的編號。 */
-const menuOf = async (name: string, button = name) => {
-  await userEvent.click(card(name).getByRole("button", { name: `${button} 的選單` }));
-  return within(await screen.findByRole("menu"));
-};
 /** 選單裡要交給 agent 的項目。 */
-const skillsIn = (menu: Awaited<ReturnType<typeof menuOf>>) =>
+const skillsIn = (menu: Awaited<ReturnType<typeof openCardMenu>>) =>
   menu.getAllByRole("menuitem").filter((one) => !["更多技能", "看整頁詳情", "退回提案中"].includes(one.textContent!));
-const item = (menu: Awaited<ReturnType<typeof menuOf>>, label: string) =>
+const item = (menu: Awaited<ReturnType<typeof openCardMenu>>, label: string) =>
   menu.getAllByRole("menuitem").find((one) => one.textContent!.startsWith(label))!;
 
 /** 開好 3 秒之後，後端回答它有沒有一開就以錯誤結束。 */
@@ -431,7 +426,7 @@ describe("卡片上的下一步", () => {
     await openBoard(board([started("bulk-export", 7, coded)]), [doing("bulk-export", "t18k", extra)]);
     noButton("bulk-export", "品質關卡");
     expect(card("bulk-export").getByText(why)).toBeTruthy();
-    for (const one of skillsIn(await menuOf("bulk-export"))) expect(one.textContent).toContain(why);
+    for (const one of skillsIn(await openCardMenu("bulk-export"))) expect(one.textContent).toContain(why);
   });
 
   it("送出之後、狀態改變之前不能再按；它一直沒有開始時恢復", async () => {
@@ -458,7 +453,7 @@ describe("卡片上的下一步", () => {
 describe("其他技能放在卡片選單", () => {
   it("只跑審查：送給正在做的 agent", async () => {
     const { app } = await openBoard(board([started("add-sso-login", 7, coded)]), [doing("add-sso-login")]);
-    const menu = await menuOf("add-sso-login");
+    const menu = await openCardMenu("add-sso-login");
     expect(menu.queryByText("品質關卡")).toBeNull();
     await app.expectAccessible({ menuOpen: true });
     await userEvent.click(item(menu, "審查"));
@@ -469,7 +464,7 @@ describe("其他技能放在卡片選單", () => {
 
   it("被擋住的變更：「實作」不能按，寫出在等哪些；「檢查文件」可以", async () => {
     await openBoard(board([change("add-export-page", { wave: 2, blockedBy: ["add-export-queue", "add-export-storage"] })]));
-    const menu = await menuOf("add-export-page");
+    const menu = await openCardMenu("add-export-page");
     expect(item(menu, "實作").getAttribute("aria-disabled")).toBe("true");
     expect(item(menu, "實作").textContent).toContain("要等 add-export-queue、add-export-storage 封存");
     expect(item(menu, "檢查文件").getAttribute("aria-disabled")).toBeNull();
@@ -481,7 +476,7 @@ describe("其他技能放在卡片選單", () => {
   ])("正在做的 agent 不能收：每一項都停用並寫出原因", async (extra, why) => {
     await openBoard(board([started("bulk-export")]), [doing("bulk-export", "t18k", extra)]);
     // 前三項是 agent 自己的。
-    const items = skillsIn(await menuOf("bulk-export", "t18k")).slice(3);
+    const items = skillsIn(await openCardMenu("bulk-export", "t18k")).slice(3);
     expect(items.length).toBeGreaterThan(3);
     for (const one of items) {
       expect(one.getAttribute("aria-disabled")).toBe("true");
@@ -493,7 +488,7 @@ describe("其他技能放在卡片選單", () => {
 it("剛送出一步：選單裡的每一項都停用，寫出在等它開始", async () => {
   await openBoard(board([started("bulk-export", 7, coded)]), [doing("bulk-export")]);
   await press("bulk-export", "品質關卡");
-  const menu = await menuOf("bulk-export");
+  const menu = await openCardMenu("bulk-export");
   expect(item(menu, "審查").getAttribute("aria-disabled")).toBe("true");
   expect(item(menu, "審查").textContent).toContain("剛送出，等 t18k 開始");
 });
@@ -517,7 +512,7 @@ describe("agent 在 worktree 裡", () => {
 
   it("剛送出一步：要開新的「合併」也停用", async () => {
     const { app } = await open();
-    await userEvent.click(item(await menuOf("bulk-export"), "審查"));
+    await userEvent.click(item(await openCardMenu("bulk-export"), "審查"));
     expect(app.calls("send_work")).toHaveLength(1);
     expect(button("bulk-export", "合併").disabled).toBe(true);
     expect(card("bulk-export").getByText("剛送出，等 t18k 開始")).toBeTruthy();

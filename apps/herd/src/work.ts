@@ -290,18 +290,17 @@ export function useWork(
       const opening = openings.filter((one) => one.project === project && !hasArrived(one));
       return [...opening.map(({ work }) => work), ...queued(project, 0)];
     },
-    /** 正在開的 agent 要做的技能，不是技能時是空的；沒有在開，或已經出現在左欄時是 null。 */
-    opening: (project: string, about: About): string | null => {
+    /** 有人要做這一個了，左欄還看不到 agent：正在開，或排在整批裡還沒輪到。是說明的字典鍵，都不是時是 null。 */
+    pending: (project: string, about: About) => {
       const key = keyOf(project, about);
-      const found = openings.find((one) => one.key === key && !hasArrived(one));
-      return found ? (found.work.skill ?? "") : null;
+      const opening = openings.find((one) => one.key === key && !hasArrived(one));
+      if (opening) return opening.work.skill?.startsWith("apply") ? "work.starting" : "work.opening";
+      const { change } = about;
+      return change !== undefined && queued(project, 1).some((work) => work.change === change) ? "work.queued" : null;
     },
     /** 正在開處理這一項手動任務的 agent，左欄還看不到它。`check` 是標籤的值。 */
     isOpeningFor: (project: string, check: string) =>
       openings.some((one) => one.project === project && one.work.check === check && !hasArrived(one)),
-    /** 排在整批裡，還沒輪到它。 */
-    isQueued: (project: string, { change }: About) =>
-      change !== undefined && queued(project, 1).some((work) => work.change === change),
     /** 剛送出，還不知道它有沒有開始做。 */
     isSent: (address: string) => sent.includes(address),
     /** 剛開好或剛送出：這時閒著是還沒開始做，不是做完了。 */

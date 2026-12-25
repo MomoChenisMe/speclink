@@ -17,6 +17,7 @@ import {
   mySkillGroups,
   mySkills,
   mySkillText,
+  offersStep,
   SKILL_GROUPS,
   waysOf,
   workRules,
@@ -254,6 +255,22 @@ describe("建議的下一步", () => {
 
   it("被前面的變更擋住時沒有建議", () => {
     expect(next(change("bulk-export", { wave: 2, blockedBy: ["add-export-queue"] }))).toBeNull();
+  });
+});
+
+describe("要不要下一步那一列", () => {
+  const item = started("bulk-export", 7, coded);
+  const doing = (state: Row["state"]) => idle({ state, work: applying("bulk-export") });
+  const offers = (rows: Row[], isPending = false) => offersStep(rules([item], { rows }).steps(item), rows, isPending);
+
+  it("沒有 agent、有下一步可按，或出錯與看不出在做什麼時要；在忙或在等使用者時不要", () => {
+    expect(offers([])).toBe(true);
+    for (const state of ["idle", "done", "error", null] as const) expect(offers([doing(state)]), `${state}`).toBe(true);
+    for (const state of ["working", "blocked"] as const) expect(offers([doing(state)]), state).toBe(false);
+  });
+
+  it("正在開工或排著等開工：agent 在忙也要", () => {
+    expect(offers([doing("working")], true)).toBe(true);
   });
 });
 

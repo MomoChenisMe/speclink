@@ -50,7 +50,7 @@ import { useListings, type Entry } from "./search";
 import { useEscape, useShortcuts } from "./shortcuts";
 import { UNTIL_CLOSED } from "./showError";
 import { readSideWidth, writeSideWidth } from "./sideWidth";
-import type { OpenSkills, PickerRequest } from "./skillPicker";
+import type { Opener, OpenSkills, PickerRequest } from "./skillPicker";
 import { openersOf } from "./terminalTree";
 import { ProjectSettingsPage } from "./views/ProjectSettingsPage";
 import { ProjectView } from "./views/ProjectView";
@@ -341,9 +341,11 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     else toast(t("main.nobodyWaiting"), { id: "nobody-waiting" });
   };
   /** 對話框關閉之後，把焦點還給 `opener`。 */
-  const returnTo = (opener: Element | null) => () => {
+  const returnTo = (opener: Opener) => () => {
     // 主區換了，或使用者已經點了別的地方時，焦點不能搶回來。
-    if (isFocusNowhere() && latestPicks.current === picks) (opener as HTMLElement | null)?.focus();
+    if (!isFocusNowhere() || latestPicks.current !== picks) return;
+    const target = typeof opener === "function" ? opener() : opener;
+    (target as HTMLElement | null)?.focus();
   };
   const openSkills: OpenSkills = (preset, opener) => setPicking({ ...preset, project: here!, restoreFocus: returnTo(opener) });
   /** 主區是 agent 時，搭配它在做的變更或討論；是整頁詳情時，搭配正在看的那一個。 */

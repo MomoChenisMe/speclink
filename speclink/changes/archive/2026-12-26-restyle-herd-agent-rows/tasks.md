@@ -8,7 +8,7 @@
 
 - [x] 2.1 認出程式的失敗測試：apps/herd/core/src/tools/tests.rs 逐列斷言規格範例表的 10 種指令，另加對照表裡每一個檔名、帶 `.exe` 與反斜線的 Windows 路徑、`npx vite`、`pnpm exec tsc`、`bunx vitest`，以及空的 `argv` 與只有空字串時回傳 `None`。驗證：`cargo test -p speclink-herd-core tools` 只有這些新案例失敗 <!-- speclink-task:tsk_01MAPW2XVN6V97CQTWS5B15MQ2 -->
 - [x] 2.2 由 core 認出執行的程式（D6）：新的 apps/herd/core/src/tools.rs 依 D6 的三個步驟回傳 14 種之一或 `None`；`Row` 多一個只有一般終端機才有的 `tool`，`None` 時不寫進 JSON，前端型別在 apps/herd/src/herdState.ts；`program` 的意義不變，關閉終端機的判斷不受影響。驗證：`cargo test -p speclink-herd-core` 通過，apps/herd/core/src/rows/tests.rs 斷言 JSON 裡 `tool` 是小寫字串、agent 的列沒有這個欄位 <!-- speclink-task:tsk_01MAPW2XVNX5YBCDTG6JWZMDEN -->
-- [x] 2.3 一般終端機的圖示依執行的程式（D7：程式圖示是寫在程式裡的向量）：新的 apps/herd/src/toolIcons.tsx 有 14 個取自 simple-icons 16.41.0 的向量，檔頭寫出處與 CC0-1.0；apps/herd/src/agentIcons.tsx 的 `AgentIcon` 收可省略的 `tool`，畫成灰色並念出產品名，沒有時照舊是終端機圖示，滿足「agent 的標誌是彩色」；左欄、終端機卡、專案頁的一格與搜尋傳入 `row.tool`，選單不傳。先在 apps/herd/src/__tests__/agentIcons.test.tsx 寫失敗的案例。驗證：`npm test -w apps/herd` 通過，apps/herd/package.json 沒有新的相依 <!-- speclink-task:tsk_01MAPW2XVNV2G6BTWTZVAWSA5H -->
+- [x] 2.3 一般終端機的圖示依執行的程式（D7：程式圖示是寫在程式裡的向量）：新的 apps/herd/src/toolIcons.tsx 有 14 個取自 simple-icons 16.41.0 的向量，檔頭寫出處與 CC0-1.0；apps/herd/src/agentIcons.tsx 的 `AgentIcon` 收可省略的 `tool`，畫成灰色並念出產品名，沒有時照舊是終端機圖示，滿足「agent 的標誌是彩色」；左欄、終端機卡與專案頁的一格傳入 `row.tool`（搜尋只列 agent），選單不傳。先在 apps/herd/src/__tests__/agentIcons.test.tsx 寫失敗的案例。驗證：`npm test -w apps/herd` 通過，apps/herd/package.json 沒有新的相依 <!-- speclink-task:tsk_01MAPW2XVNV2G6BTWTZVAWSA5H -->
 
 ## 3. 進度的資料
 

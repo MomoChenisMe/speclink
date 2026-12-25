@@ -7,7 +7,7 @@ import type { Row } from "../herdState";
 import { drop, pickUp } from "./fakeDrag";
 import { main } from "./fakeTerminals";
 import { answering, board, group, herdState, menuButton, openApp, project, row, rowsIn, select, speclinkStatus, work } from "./openApp";
-import { agentOn, agentsOn, cardOf, cardsIn, change, coded, column, openBoard, openProject, started, talk } from "./openBoard";
+import { agentOn, agentsOn, cardOf, cardsIn, change, coded, column, openBoard, openCardMenu, openProject, started, talk } from "./openBoard";
 
 vi.mock("@dnd-kit/core", async (original) => (await import("./fakeDrag")).withFakeDrag(await original()));
 const chg = (name: string) => cardDndId("change", name);
@@ -634,12 +634,6 @@ describe("從卡片關閉 agent", () => {
   });
 });
 
-/** 打開卡片上的「⋯」。 */
-const openCardMenu = async (card: string, name: string) => {
-  await userEvent.click(within(cardOf(card)).getByRole("button", { name: `${name} 的選單` }));
-  return within(await screen.findByRole("menu"));
-};
-
 describe("卡片上的 agent 選單", () => {
   const cards = board([started("bulk-export"), started("add-team-invites", 1)]);
   const working = row({ folder: "/work/acme-web.worktrees/x", work: applying("bulk-export") });
@@ -738,7 +732,7 @@ describe("沒有下一步可按時不多占一列", () => {
 
     await setRows([doing({ state: "done" })]);
     expect(within(footer()).getByRole("button", { name: "品質關卡" })).toBeTruthy();
-    expect(texts(await openCardMenu("bulk-export", "bulk-export"))).toEqual(mine);
+    expect(texts(await openCardMenu("bulk-export"))).toEqual(mine);
     await close();
     expect(texts(await openCardMenu("bulk-export", "t17p"))).toEqual(AGENT_ITEMS);
   });
@@ -753,9 +747,9 @@ describe("沒有下一步可按時不多占一列", () => {
     expect(texts(await openCardMenu("bulk-export", "t17p"))).toEqual(AGENT_ITEMS);
   });
 
-  it("前面還有變更沒做完，下一步還不能做：也沒有那一列，原因寫在選單裡", async () => {
+  it.each(["done", "error", null] as const)("前面還有變更沒做完，下一步還不能做（%s）：也沒有那一列，原因寫在選單裡", async (state) => {
     const waiting = started("bulk-export", 1, { wave: 2, blockedBy: ["add-export-queue"] });
-    await openBoard(board([change("add-export-queue"), waiting]), [doing({ state: "done" })]);
+    await openBoard(board([change("add-export-queue"), waiting]), [doing({ state })]);
     expect(footer().children).toHaveLength(1);
     const menu = await openCardMenu("bulk-export", "t17p");
     const apply = menu.getAllByRole("menuitem").find((one) => one.textContent!.startsWith("實作"))!;
@@ -785,6 +779,53 @@ describe("沒有下一步可按時不多占一列", () => {
     await app.expectAccessible();
   });
 
+  describe("那一列因為 agent 開始忙而消失時，鍵盤焦點移到 agent 的「⋯」", () => {
+    const agentMenu = () => within(cardOf("bulk-export")).getByRole("button", { name: "t17p 的選單" });
+    const openIdle = async () => {
+      const opened = await openBoard(board([started("bulk-export", 7, coded)]), [doing({ state: "done" })]);
+      return { ...opened, work: () => opened.setRows([doing({ state: "working" })]) };
+    };
+
+    it("從卡片的「⋯」送出別的技能之後", async () => {
+      const { work } = await openIdle();
+      const menu = await openCardMenu("bulk-export");
+      await userEvent.click(menu.getAllByRole("menuitem").find((one) => one.textContent!.startsWith("審查"))!);
+      await waitFor(() => expect(document.activeElement).toBe(own()));
+      await work();
+      expect(own()).toBeNull();
+      expect(document.activeElement).toBe(agentMenu());
+    });
+
+    it("選單還開著：選單關掉，沒有送出任何一項", async () => {
+      const { app, work } = await openIdle();
+      await openCardMenu("bulk-export");
+      await work();
+      expect(screen.queryByRole("menu")).toBeNull();
+      await waitFor(() => expect(document.activeElement).toBe(agentMenu()));
+      expect(app.calls("send_work")).toEqual([]);
+      await userEvent.keyboard("{Enter}");
+      expect(texts(within(await screen.findByRole("menu")))).toContain("更多技能");
+    });
+
+    it("技能跳窗開著：關掉之後才移過去", async () => {
+      const { work } = await openIdle();
+      await userEvent.click((await openCardMenu("bulk-export")).getByRole("menuitem", { name: "更多技能" }));
+      const dialog = within(await screen.findByRole("alertdialog", { name: "技能" }));
+      await work();
+      expect(own()).toBeNull();
+      await userEvent.click(dialog.getByRole("button", { name: "關閉" }));
+      await waitFor(() => expect(document.activeElement).toBe(agentMenu()));
+    });
+
+    it("焦點在別的地方：不搶過來", async () => {
+      const { work } = await openIdle();
+      await userEvent.click(search());
+      await work();
+      expect(own()).toBeNull();
+      expect(document.activeElement).toBe(search());
+    });
+  });
+
   it("從 agent 的「⋯」退回提案中", async () => {
     await openBoard(board([started("bulk-export")]), [doing()]);
     await userEvent.click((await openCardMenu("bulk-export", "t17p")).getByRole("menuitem", { name: "退回提案中" }));
@@ -797,7 +838,7 @@ describe("從卡片退回提案中", () => {
     const { app, backend } = await openBoard(board([started("bulk-export", 0)]), [], {
       revert_change: () => void (backend.board = board([change("bulk-export")])),
     });
-    await userEvent.click((await openCardMenu("bulk-export", "bulk-export")).getByRole("menuitem", { name: "退回提案中" }));
+    await userEvent.click((await openCardMenu("bulk-export")).getByRole("menuitem", { name: "退回提案中" }));
     const dialog = within(await screen.findByRole("alertdialog", { name: "退回提案中？" }));
     await app.expectAccessible();
     expect(app.calls("revert_change")).toEqual([]);

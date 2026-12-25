@@ -56,7 +56,7 @@ export function RoadmapPage({
     const isBlocked = planBlockedBy(change).length > 0;
     if (agents.length === 0 && isBlocked) return null;
     // agent 還在忙時，這一列只有它自己。
-    const hasStep = agents.length === 0 || offersStep(rules!.steps(change), agents);
+    const hasStep = offersStep(rules!.steps(change), agents, work.pending(project.path, { change: name }) !== null);
     return (
       <>
         {agents.map((row) => (

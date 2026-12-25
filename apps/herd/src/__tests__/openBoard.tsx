@@ -1,5 +1,5 @@
 // 打開 acme-web 的看板，以及看板測試共用的卡片。
-import { waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ChangeItem, DiscussionItem } from "@speclink/ui";
 import { expect } from "vitest";
@@ -93,3 +93,8 @@ export const agentOn = (name: string, address: string) =>
 /** 卡片上 agent 的編號，由上到下。 */
 export const agentsOn = (name: string) =>
   within(cardOf(name)).queryAllByRole("group").map((one) => one.getAttribute("aria-label"));
+/** 打開卡片上的「⋯」；沒有下一步那一列時，卡片的項目在 `button` 那個 agent 的「⋯」裡。 */
+export const openCardMenu = async (name: string, button = name) => {
+  await userEvent.click(within(cardOf(name)).getByRole("button", { name: `${button} 的選單` }));
+  return within(await screen.findByRole("menu"));
+};

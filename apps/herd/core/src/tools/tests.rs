@@ -18,6 +18,8 @@ fn commands_in_the_spec_have_their_icons() {
         (vec!["node", "server.js"], Some(Tool::Node)),
         // npm 與 Redis 把整句寫成程式的名稱。
         (vec!["npm exec vitest run"], Some(Tool::Vitest)),
+        (vec!["npx", "vite@latest"], Some(Tool::Vite)),
+        (vec!["node (vitest)"], Some(Tool::Vitest)),
         (vec!["npm run dev"], Some(Tool::Npm)),
         (vec!["/opt/homebrew/bin/python3.13", "-m", "http.server"], Some(Tool::Python)),
         (vec!["postgres", "-D", "data"], Some(Tool::Postgresql)),
@@ -70,6 +72,20 @@ fn windows_paths_and_extensions_do_not_matter() {
     }
 }
 
+/// 資料夾的名稱裡有空白，而且第一段剛好是認得的名字：看的是檔名。
+#[test]
+fn a_folder_named_like_a_program_is_not_one() {
+    for path in [
+        "/Users/me/Go Projects/bin/server",
+        "/Users/me/git repos/acme/run",
+        r"D:\Node Projects\acme\server.exe",
+        "/Volumes/Docker Data/bin/htop",
+    ] {
+        assert_eq!(of(&[path]), None, "{path}");
+        assert_eq!(of(&[path, "--port", "80"]), None, "{path} 加上參數");
+    }
+}
+
 #[test]
 fn a_program_run_by_another_is_the_one_shown() {
     let cases = [
@@ -84,6 +100,10 @@ fn a_program_run_by_another_is_the_one_shown() {
         ("bun x vite", Tool::Vite),
         ("bun vite", Tool::Vite),
         ("bun --bun node_modules/.bin/vite", Tool::Vite),
+        // 套件後面可以接版本。
+        ("npx vite@latest", Tool::Vite),
+        ("npm exec vitest@3 run", Tool::Vitest),
+        ("npx tsx@4.19 a.ts", Tool::Typescript),
         ("node --max-old-space-size=4096 node_modules/typescript/bin/tsc", Tool::Typescript),
         // node 執行 npm，npm 再執行別的。
         ("node /usr/local/lib/node_modules/npm/bin/npm-cli.js exec vitest", Tool::Vitest),
@@ -113,6 +133,9 @@ fn a_title_is_read_from_its_first_word() {
     // npm 把其他參數清成空字串。
     assert_eq!(of(&["npm exec vite", "", ""]), Some(Tool::Vite));
     assert_eq!(of(&["/opt/homebrew/bin/redis-server 127.0.0.1:6379"]), Some(Tool::Redis));
+    // Vitest 把自己的名稱改成這樣（3.2.6 實測），編號是第幾個子程序。
+    assert_eq!(of(&["node (vitest)", "", "", "", ""]), Some(Tool::Vitest));
+    assert_eq!(of(&["node (vitest 2)", ""]), Some(Tool::Vitest));
 }
 
 #[test]

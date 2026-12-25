@@ -6,7 +6,6 @@ import {
   BoardViewSwitch,
   Callout,
   changeStage,
-  cn,
   DISCUSSION_TONE,
   KanbanBoard,
   planBlockedBy,
@@ -22,9 +21,10 @@ import type { StartIn } from "../appSettings";
 import { board, useBoard, useSearch, type ViewMode } from "../board";
 import { countToTry } from "../checks";
 import { CardAgent } from "../components/CardAgent";
+import { CardFooter, type CardStep } from "../components/CardFooter";
 import { DetailItem, RevertItem } from "../components/CardMenu";
 import { LinesPaused } from "../components/LastLines";
-import { NextStep, StepItems, type NextStepProps } from "../components/NextStep";
+import { NextStep } from "../components/NextStep";
 import { PlusButton } from "../components/PlusButton";
 import { ProjectTabs, type ProjectPage } from "../components/ProjectTabs";
 import { RevertChange } from "../components/RevertChange";
@@ -33,7 +33,7 @@ import { StartAllButton, StartAllNotice } from "../components/StartAll";
 import { reasonText } from "../components/StepButton";
 import type { Detail, ShownDocs } from "../detail";
 import { toEnter, type Project, type Row } from "../herdState";
-import { changeAgents, discussionAgents, offersStep, workRules } from "../panelRules";
+import { changeAgents, discussionAgents, workRules } from "../panelRules";
 import { useShowError } from "../showError";
 import type { OpenSkills } from "../skillPicker";
 import type { WorkHandle } from "../work";
@@ -43,9 +43,6 @@ import { ManualChecksPage } from "./ManualChecksPage";
 import { ManualView } from "./ManualView";
 import { RoadmapPage } from "./RoadmapPage";
 import { SpecsPage } from "./SpecsPage";
-
-/** 一張卡片的下一步與「⋯」裡的項目。 */
-type CardStep = Pick<NextStepProps, "about" | "steps" | "start" | "waiting" | "children"> & { onSkills: NonNullable<NextStepProps["onSkills"]> };
 
 /** 「變更」頁的標題，與緊接在後面的切換。 */
 export interface PageHeading {
@@ -148,53 +145,32 @@ export function BoardView(props: BoardViewProps) {
     }
   };
 
-  /** 卡片最下面：在做它的 agent，與下一步那一列。沒有那一列時，「⋯」裡的項目併進點卡片會進入的那個 agent 的「⋯」。 */
-  const cardFooter = (agents: Row[], card: CardStep) => {
-    const { about, steps, onSkills, children } = card;
-    const isComing = work.opening(path, about) !== null || work.isQueued(path, about);
-    const hasStep = agents.length === 0 || isComing || offersStep(steps, agents);
-    const entered = hasStep ? undefined : toEnter(agents);
-    return (
-      <>
-        {agents.length > 0 && (
-          <div className={cn("flex flex-col divide-y divide-border", hasStep && "border-b border-border")}>
-            {agents.map((row) => {
-              const { address } = row;
-              return (
-                <CardAgent
-                  key={address}
-                  row={row}
-                  changes={changes}
-                  draft={drafts[address]}
-                  onDraft={(draft) => onDraft(address, draft)}
-                  expanded={expanded.includes(address)}
-                  onExpand={(shown) =>
-                    setExpanded((now) => (shown ? [...now, address] : now.filter((one) => one !== address)))
-                  }
-                  onOpen={() => onOpen(row)}
-                  onClosed={(reopens) => actions.closed(path, [row], reopens)}
-                  cardItems={
-                    row === entered
-                      ? (button) => (
-                          <StepItems project={project} work={work} about={about} steps={steps} onSkills={() => onSkills(button())}>
-                            {children}
-                          </StepItems>
-                        )
-                      : undefined
-                  }
-                />
-              );
-            })}
-          </div>
-        )}
-        {hasStep && (
-          <div className="py-1.5 pl-2.5 pr-1.5">
-            <NextStep project={project} work={work} startIn={startIn} note="tooltip" {...card} />
-          </div>
-        )}
-      </>
-    );
-  };
+  const cardFooter = (agents: Row[], card: CardStep) => (
+    <CardFooter
+      agents={agents}
+      project={project}
+      work={work}
+      startIn={startIn}
+      card={card}
+      renderAgent={(row, extra) => {
+        const { address } = row;
+        return (
+          <CardAgent
+            key={address}
+            row={row}
+            changes={changes}
+            draft={drafts[address]}
+            onDraft={(draft) => onDraft(address, draft)}
+            expanded={expanded.includes(address)}
+            onExpand={(shown) => setExpanded((now) => (shown ? [...now, address] : now.filter((one) => one !== address)))}
+            onOpen={() => onOpen(row)}
+            onClosed={(reopens) => actions.closed(path, [row], reopens)}
+            {...extra}
+          />
+        );
+      }}
+    />
+  );
   /** 變更的下一步或開工，與「⋯」裡的項目；看板的卡片與路線圖的列用同一份。 */
   const changeStep = (change: ChangeItem): CardStep => {
     const { name } = change;
@@ -202,7 +178,7 @@ export function BoardView(props: BoardViewProps) {
       about: { change: name },
       steps: rules!.steps(change),
       start: rules!.start(change),
-      onSkills: (button) => onSkills({ targets: [{ change: name }] }, button),
+      onSkills: (opener) => onSkills({ targets: [{ change: name }] }, opener),
       children: (
         <>
           {changeAgents(change, rows).length > 0 && <DetailItem onSelect={() => onOpenDetail({ kind: "change", name })} />}
@@ -221,7 +197,7 @@ export function BoardView(props: BoardViewProps) {
     return cardFooter(agents, {
       about: { discussion: slug },
       steps: rules!.discussion(discussion),
-      onSkills: (button) => onSkills({ targets: [{ discussion: slug }] }, button),
+      onSkills: (opener) => onSkills({ targets: [{ discussion: slug }] }, opener),
       children: agents.length > 0 && <DetailItem onSelect={() => onOpenDetail({ kind: "discussion", name: slug })} />,
     });
   };

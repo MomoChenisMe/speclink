@@ -203,7 +203,7 @@ const Found = memo(function Found({ id, entry, query, isActive }: { id: string; 
     <OptionRow id={id} isActive={isActive} className="flex gap-2">
       <span className="mt-0.5 shrink-0 text-muted-foreground">
         {Icon && <Icon aria-hidden="true" className="h-4 w-4" />}
-        {row && <AgentIcon agent={row.agent} tool={row.tool} />}
+        {row && <AgentIcon agent={row.agent} />}
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-center gap-1.5">

@@ -59,11 +59,9 @@ impl Terminal {
 
     /// 前景程式執行時的指令。Pi 會蓋掉自己的參數，只剩空字串，那時看開終端機時的指令；但前景程式要就是那時
     /// 開的那一個，否則是別的程式的指令：使用者可能結束了前一個 agent，又在同一個終端機裡執行別的。
-    /// npm 也只剩空字串，但它把整句寫成自己的名稱，沒有少掉什麼。
     pub fn command(&self) -> &[String] {
         let Some(program) = &self.foreground else { return &[] };
-        let whole = program.argv.first().is_some_and(|name| name.contains(' '));
-        let hidden = !whole && program.argv.iter().skip(1).all(String::is_empty);
+        let hidden = program.argv.iter().skip(1).all(String::is_empty);
         let first = self.pid.is_some() && self.pid == program.pid;
         if hidden && first { &self.argv } else { &program.argv }
     }

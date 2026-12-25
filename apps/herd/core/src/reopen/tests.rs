@@ -86,6 +86,19 @@ fn each_agent_goes_back_in_its_own_way() {
     }
 }
 
+/// npm 把整句寫成自己的名稱、其他參數清成空字串：模型要從開終端機時的指令找回來。
+#[test]
+fn an_agent_run_through_npx_keeps_its_model() {
+    let run = reopened(|root| {
+        let title = ["npm exec @openai/codex -m gpt-5.5", "", "", "", ""];
+        let mut terminal = done(root, "codex", &title, json!({}));
+        (terminal["pid"], terminal["foreground"]["pid"]) = (json!(7), json!(7));
+        terminal["argv"] = json!(["npx", "-y", "@openai/codex", "-m", "gpt-5.5"]);
+        terminal
+    });
+    assert_eq!(argv(&run.unwrap()), ["codex", "resume", "--no-daemon", "-m", "gpt-5.5"]);
+}
+
 #[test]
 fn a_terminal_is_not_reopened() {
     assert_eq!(reopened(|root| json!({ "address": "t18k", "cwd": root.join("acme-web") })), None);

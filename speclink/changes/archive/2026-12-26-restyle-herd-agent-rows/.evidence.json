@@ -83,6 +83,17 @@
       "files": [
         "apps/herd/core/src/hc.rs"
       ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "2.3 一般終端機的圖示依執行的程式（D7：程式圖示是寫在程式裡的向量）：新的 apps/herd/src/toolIcons.tsx 有 14 個取自 simple-icons 16.41.0 的向量，檔頭寫出處與 CC0-1.0；apps/herd/src/agentIcons.tsx 的 `AgentIcon` 收可省略的 `tool`，畫成灰色並念出產品名，沒有時照舊是終端機圖示，滿足「agent 的標誌是彩色」；左欄、終端機卡與專案頁的一格傳入 `row.tool`（搜尋只列 agent），選單不傳。先在 apps/herd/src/__tests__/agentIcons.test.tsx 寫失敗的案例。驗證：`npm test -w apps/herd` 通過，apps/herd/package.json 沒有新的相依",
+      "files": [
+        "apps/herd/core/src/reopen/tests.rs",
+        "apps/herd/src/__tests__/openBoard.tsx",
+        "apps/herd/src/__tests__/panelRules.test.ts",
+        "apps/herd/src/skillPicker.ts",
+        "apps/herd/src/components/CardFooter.tsx"
+      ]
     }
   ],
   "entries": [
@@ -191,6 +202,21 @@
         "apps/herd/core/src/hc.rs"
       ],
       "recordedAt": "2026-12-25T19:51:36Z"
+    },
+    {
+      "taskId": "tsk_01MAPW2XVNV2G6BTWTZVAWSA5H",
+      "taskDesc": "2.3 一般終端機的圖示依執行的程式（D7：程式圖示是寫在程式裡的向量）：新的 apps/herd/src/toolIcons.tsx 有 14 個取自 simple-icons 16.41.0 的向量，檔頭寫出處與 CC0-1.0；apps/herd/src/agentIcons.tsx 的 `AgentIcon` 收可省略的 `tool`，畫成灰色並念出產品名，沒有時照舊是終端機圖示，滿足「agent 的標誌是彩色」；左欄、終端機卡與專案頁的一格傳入 `row.tool`（搜尋只列 agent），選單不傳。先在 apps/herd/src/__tests__/agentIcons.test.tsx 寫失敗的案例。驗證：`npm test -w apps/herd` 通過，apps/herd/package.json 沒有新的相依",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e433e2cf244aae8cd18121ec44177ffdc3bbe5d4",
+      "touchedFiles": [
+        "apps/herd/core/src/reopen/tests.rs",
+        "apps/herd/src/__tests__/openBoard.tsx",
+        "apps/herd/src/__tests__/panelRules.test.ts",
+        "apps/herd/src/skillPicker.ts",
+        "apps/herd/src/components/CardFooter.tsx"
+      ],
+      "recordedAt": "2026-12-25T20:22:22Z"
     }
   ]
 }

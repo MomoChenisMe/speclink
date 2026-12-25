@@ -14,6 +14,7 @@ import {
   VERIFY_LABEL_KEY,
   VERIFY_TONE,
   type Stage,
+  type Translator,
 } from "@speclink/ui";
 
 import type { RowProgress as Progress } from "../rowProgress";
@@ -22,7 +23,7 @@ import type { RowProgress as Progress } from "../rowProgress";
 type Mark = [label: string, icon: ReactNode, tone: string];
 
 /** 這份進度要畫的圖示，由左到右，與接在後面的數字和它的顏色。 */
-function parts(progress: Progress, t: (key: string) => string): { marks: Mark[]; count: string | null; tone: string } {
+function parts(progress: Progress, { t, tn }: Translator): { marks: Mark[]; count: string | null; tone: string } {
   const stageMark = (stage: Stage): Mark => {
     const Glyph = STAGE_GLYPH[stage];
     return [t(`stage.${stage}`), <Glyph />, STAGE_ICON[stage]];
@@ -30,7 +31,7 @@ function parts(progress: Progress, t: (key: string) => string): { marks: Mark[];
   if (progress.kind === "proposing") return { marks: [stageMark("proposed")], count: null, tone: STAGE_ICON.proposed };
   if (progress.kind === "discussion") {
     const { rounds } = progress;
-    const count = rounds > 0 ? t("common.rounds").replace("{n}", String(rounds)) : null;
+    const count = rounds > 0 ? tn("common.rounds", rounds) : null;
     return { marks: [[t("discussion.heading"), <MessageSquareText />, DISCUSSION_TONE.icon]], count, tone: DISCUSSION_TONE.icon };
   }
   const { stage, change } = progress;
@@ -54,8 +55,7 @@ export interface RowProgressProps {
 
 /** 左欄第二行的圖示與進度。太窄時先截短數字，只有圖示時也占一行字的高度；滑鼠提示由所在的那一行負責。 */
 export function RowProgress({ progress, inherit }: RowProgressProps) {
-  const { t } = useI18n();
-  const { marks, count, tone } = parts(progress, t);
+  const { marks, count, tone } = parts(progress, useI18n());
   return (
     // 寫成 `span>svg`，才蓋得過 `NavItem` 給裡面每個圖示的大小。
     <span className="flex min-h-[1lh] min-w-0 items-center gap-1 overflow-hidden [&>span>svg]:h-3.5 [&>span>svg]:w-3.5">

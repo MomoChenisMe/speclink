@@ -171,10 +171,11 @@ export interface Steps {
 }
 
 /**
- * 有 agent 在做時，要不要下一步那一列：沒有建議的下一步時不要；會收到它的 agent 還在忙時也不要，停下來之後才有。
- * 出錯或看不出在做什麼的要，那裡寫出原因。
+ * 要不要下一步那一列。沒有 agent 在做，或正在開工、排著等開工（`isPending`）時一律要。有 agent 時，沒有建議的下一步
+ * 就不要；會收到它的還在忙時也不要，停下來之後才有。出錯或看不出在做什麼的要，那裡寫出原因。
  */
-export function offersStep({ next }: Steps, agents: Row[]): boolean {
+export function offersStep({ next }: Steps, agents: Row[], isPending: boolean): boolean {
+  if (agents.length === 0 || isPending) return true;
   if (!next) return false;
   const { plan } = next;
   return plan.kind !== "busy" || !agents.some((row) => row.address === plan.address && isBusy(row));

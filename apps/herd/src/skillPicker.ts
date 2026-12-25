@@ -18,8 +18,11 @@ export interface Preset {
   agent?: Row;
 }
 
-/** 打開技能跳窗。`opener` 是關閉後焦點要回到的地方：Safari 點按鈕不會給它焦點，所以由打開的地方說。 */
-export type OpenSkills = (preset: Preset, opener: Element | null) => void;
+/** 對話框關閉後焦點要回到的地方。開著的期間可能換成別的時給函式，關閉時才問。 */
+export type Opener = Element | null | (() => Element | null);
+
+/** 打開技能跳窗。`opener` 由打開的地方說：Safari 點按鈕不會給它焦點。 */
+export type OpenSkills = (preset: Preset, opener: Opener) => void;
 
 /** 打開著的技能跳窗。 */
 export interface PickerRequest extends Preset {

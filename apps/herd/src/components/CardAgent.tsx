@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode, type Ref } from "react";
 import { ChevronDown, CircleStop, Copy, FolderOpen } from "lucide-react";
 import {
   Badge,
@@ -128,18 +128,18 @@ export interface CardAgentProps extends SayProps {
   onExpand: (expanded: boolean) => void;
   onOpen: () => void;
   onClosed: (reopens: boolean) => void;
-  /** 併進「⋯」的卡片項目；`button` 給出那顆「⋯」，打開別的東西之後焦點要回到它。 */
-  cardItems?: (button: () => HTMLElement | null) => ReactNode;
+  /** 併進「⋯」的卡片項目。 */
+  cardItems?: ReactNode;
+  menuRef?: Ref<HTMLButtonElement>;
 }
 
 /** 看板卡片上的一個 agent。展開後看得到最後幾行，並可以傳一句話。 */
 export function CardAgent(props: CardAgentProps) {
-  const { row, changes, draft, onDraft, expanded, onExpand, onOpen, onClosed, cardItems } = props;
+  const { row, changes, draft, onDraft, expanded, onExpand, onOpen, onClosed, cardItems, menuRef } = props;
   const { address, folder } = row;
   const { t } = useI18n();
   const showError = useShowError();
   const [interrupting, setInterrupting] = useState(false);
-  const menuButton = useRef<HTMLButtonElement>(null);
 
   const interrupt = async () => {
     setInterrupting(true);
@@ -165,7 +165,7 @@ export function CardAgent(props: CardAgentProps) {
       >
         <ChevronDown aria-hidden="true" className={cn("h-4 w-4 transition-transform", expanded && "rotate-180")} />
       </Button>
-      <CardMenu name={address} buttonRef={menuButton}>
+      <CardMenu name={address} buttonRef={menuRef}>
         <DropdownMenuItem disabled={row.state !== "working" || interrupting} onSelect={() => void interrupt()}>
           <CircleStop />
           <span>{t("terminal.interrupt")}</span>
@@ -181,7 +181,7 @@ export function CardAgent(props: CardAgentProps) {
         {cardItems && (
           <>
             <DropdownMenuSeparator />
-            {cardItems(() => menuButton.current)}
+            {cardItems}
           </>
         )}
         <DropdownMenuSeparator />

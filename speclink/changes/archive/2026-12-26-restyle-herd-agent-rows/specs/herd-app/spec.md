@@ -273,7 +273,7 @@ Speclink Herd 畫出 agent 狀態圓點的地方，工作中 SHALL 是藍色的�
 
 ### Requirement: 一般終端機的圖示依執行的程式
 
-一般終端機的圖示 SHALL 依它目前執行的程式決定，用單色灰。左欄、終端機卡、專案頁與搜尋 SHALL 相同。
+一般終端機的圖示 SHALL 依它目前執行的程式決定，用單色灰。左欄、終端機卡與專案頁 SHALL 相同。
 
 有圖示的程式：Node、npm、pnpm、Bun、Vite、Vitest、TypeScript、Rust、Python、Go、PostgreSQL、Redis、Docker、Git。
 
@@ -300,6 +300,8 @@ Speclink Herd 畫出 agent 狀態圓點的地方，工作中 SHALL 是藍色的�
 | `node /work/node_modules/vite/bin/vite.js --port 5173` | Vite | 看 Node 執行的是什麼 |
 | `node server.js` | Node | `server` 沒有圖示 |
 | `npm exec vitest run` | Vitest | npm 把整句寫成程式的名稱 |
+| `npx vite@latest` | Vite | 套件的版本不影響 |
+| `node (vitest)` | Vitest | Vitest 把自己的名稱改成這樣 |
 | `npm run dev` | npm | 看不出 `dev` 會執行什麼 |
 | `/opt/homebrew/bin/python3.13 -m http.server` | Python | 版本號不影響 |
 | `postgres -D data` | PostgreSQL | |

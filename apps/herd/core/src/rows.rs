@@ -147,7 +147,7 @@ pub fn row(terminal: &Terminal) -> Row {
         waiting,
         seen: ["herdr.seen", "flockbell.seen"].iter().any(|label| terminal.labels.get(*label) == Some(&turn)),
         program,
-        tool: tool(terminal.command()).filter(|_| agent == Agent::Terminal),
+        tool: running_tool(terminal).filter(|_| agent == Agent::Terminal),
         folder: terminal.folder().to_string(),
         created: terminal.created_ms,
         parent: terminal.parent.clone(),
@@ -195,6 +195,13 @@ fn program(terminal: &Terminal) -> String {
         .flatten()
         .find(|name| AgentKind::named(name).is_some())
         .unwrap_or_else(|| foreground.name.clone())
+}
+
+/// 目前執行的程式是哪一種。改過自己名稱而認不出來的，看開終端機時的指令。先看前者：npm 清掉了參數，但整句都在它的
+/// 名稱裡，而以 `zsh -c` 開的，開的時候只看得出是 `zsh`。
+fn running_tool(terminal: &Terminal) -> Option<Tool> {
+    let foreground = terminal.foreground.as_ref()?;
+    tool(&foreground.argv).or_else(|| tool(terminal.command()))
 }
 
 /// 一般終端機不看標題與標籤：shell 把標題設成路徑或指令，`speclink` 指令會自動貼上變更的標籤，
