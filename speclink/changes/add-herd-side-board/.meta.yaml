@@ -7,3 +7,7 @@ depends_on: align-herd-agent-view, restyle-herd-project-view, restyle-herd-skill
 started_at: 2026-12-26T03:34:55+08:00
 started_by: MomoChen <momochenisme@gmail.com>
 branch: speclink/add-herd-side-board
+landed_commit: 586babd8e1caf8ef82ab28a108d0731cbca09782
+landed_at: 2026-12-26T06:19:06+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+ready_at: 2026-12-26T06:23:59+08:00
