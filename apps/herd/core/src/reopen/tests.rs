@@ -190,6 +190,17 @@ fn the_labels_that_say_what_it_is_about_come_back() {
     );
 }
 
+/// 沒有變更與討論時，左欄的名稱就是那一句：接的是同一段對話，名稱也要相同。
+#[test]
+fn the_line_the_agent_wrote_comes_back() {
+    let task = |labels: Value| {
+        let run = reopened(|root| done(root, "claude-code", &["claude"], labels.clone())).unwrap();
+        run["labels"].get("speclink-herd.task").cloned()
+    };
+    assert_eq!(task(json!({ "speclink-herd.task": "修登入頁的錯字" })), Some(json!("修登入頁的錯字")));
+    assert_eq!(task(json!({ "speclink.change": "bulk-export" })), None);
+}
+
 /// 關掉之後，那一項已經交給別的 agent，或有了結果：重新打開的不再寫在那一項上。
 #[test]
 fn an_item_that_was_settled_in_the_meantime_does_not_come_back() {

@@ -1,0 +1,172 @@
+{
+  "version": 2,
+  "change": "fix-herd-work-labels",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 名稱來源的失敗測試：在 apps/herd/core/src/rows/tests.rs 把需求「名稱優先取變更或討論」的來源表補上四列（變更與那一句同時有、只有那一句、只有空白、一般終端機帶著那一句），並斷言只有那一句時名稱的種類是一般文字。驗證：`cargo test -p speclink-herd-core rows::` 的新測試失敗",
+      "files": [
+        "apps/herd/core/src/rows.rs",
+        "apps/herd/core/src/rows/tests.rs"
+      ]
+    },
+    {
+      "task_id": "3",
+      "task_desc": "1.3 交出工作與重新打開的失敗測試：在 apps/herd/core/src/work/tests.rs 為需求「自動貼上工作的標籤」的情境「交給做過別的工作的 agent」、在 apps/herd/core/src/reopen/tests.rs 為需求「重新打開的 agent 帶回那一句話」的兩個情境寫測試，並斷言從終端機卡選「不標記」時不清掉那一句。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "files": [
+        "apps/herd/core/src/board/tests.rs",
+        "apps/herd/core/src/reopen/tests.rs",
+        "apps/herd/core/src/work/tests.rs"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "1.4 交出工作時清掉、重新打開時帶回：照設計 D5，apps/herd/core/src/work.rs 交出工作的標籤多一個空的 `speclink-herd.task`，apps/herd/core/src/reopen.rs 帶回的標籤多這一個。驗證：`cargo test -p speclink-herd-core` 通過",
+      "files": [
+        "apps/herd/core/src/reopen.rs",
+        "apps/herd/core/src/work.rs"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "2.1 規則內容的失敗測試：在 apps/herd/core/src/guide/tests.rs 把需求「內容教 agent 怎麼在 Herdr 裡工作」固定的句子換成設計 D2 的三種寫法（每一種都清掉另外兩種）、「收到工作後，先標記」「討論的名稱一想好就標」與開別的 agent 時帶 `speclink-herd.task`，拿掉「不確定是哪一個就先不標」，並保留 20 行以內的上限。驗證：`cargo test -p speclink-herd-core guide::` 的這個測試失敗",
+      "files": [
+        "apps/herd/core/src/guide/tests.rs"
+      ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "2.2 規則第 2 版：照設計 D2 改寫 apps/herd/core/assets/herdr-guide.zh-TW.md，apps/herd/core/src/guide.rs 的版本改成 2，並更新 apps/herd/core/src/guide/tests.rs 記的版本與雜湊。驗證：`cargo test -p speclink-herd-core guide::` 通過，其中從第 1 版自動更新到這一版的既有測試不必修改",
+      "files": [
+        "apps/herd/core/assets/herdr-guide.zh-TW.md",
+        "apps/herd/core/src/guide.rs"
+      ]
+    },
+    {
+      "task_id": "7",
+      "task_desc": "3.1 hook 判斷名稱的失敗測試：在 scripts/herdr/panel-model.test.mjs 為需求「只有像名稱的字才當成討論名稱」的對照表每一列、需求「換工作時清掉上一件的標籤」的三個情境寫測試，查討論的函式用假的；既有的「slug 可以有中文」改成給得出這場討論時才算。驗證：`node --test scripts/herdr/panel-model.test.mjs` 的新測試失敗",
+      "files": [
+        "scripts/herdr/panel-model.test.mjs",
+        "scripts/herdr/live-discussion.test.mjs"
+      ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "3.2 hook 判斷名稱：照設計 D3 與 D4 改 integrations/herdr/mods/speclink/model.js 的 `promptLabels` 與 `hookLabels`，`skillLabels` 不變，面板開新終端機的標籤因此不變。驗證：`node --test scripts/herdr/panel-model.test.mjs` 通過",
+      "files": [
+        "integrations/herdr/mods/speclink/label-skill.mjs",
+        "integrations/herdr/mods/speclink/model.js",
+        "integrations/herdr/mods/speclink/pi-labels.ts",
+        "integrations/herdr/mods/speclink/live-discussion.mjs"
+      ]
+    },
+    {
+      "task_id": "12",
+      "task_desc": "4.1 面板說明：integrations/herdr/README.md 與 integrations/herdr/README.en.md 的「追蹤直接打的指令」寫明哪些字算討論名稱、網址與題目只標技能、換工作時清掉 `speclink-herd.task`，以及更新 hook 要重新安裝面板。驗證：兩份內容對得上，`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 的中英對照檢查通過",
+      "files": [
+        "integrations/herdr/README.en.md",
+        "integrations/herdr/README.md"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAPEH59F9TRF4457F7JEKWDM",
+      "taskDesc": "1.1 名稱來源的失敗測試：在 apps/herd/core/src/rows/tests.rs 把需求「名稱優先取變更或討論」的來源表補上四列（變更與那一句同時有、只有那一句、只有空白、一般終端機帶著那一句），並斷言只有那一句時名稱的種類是一般文字。驗證：`cargo test -p speclink-herd-core rows::` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "fbbebd3afe6f9776fdac46ba0773b8d1df7870f9",
+      "touchedFiles": [
+        "apps/herd/core/src/rows.rs",
+        "apps/herd/core/src/rows/tests.rs"
+      ],
+      "recordedAt": "2026-12-25T11:59:06Z"
+    },
+    {
+      "taskId": "tsk_01MAPEH59FW8ZV413QBM7HW2QW",
+      "taskDesc": "1.3 交出工作與重新打開的失敗測試：在 apps/herd/core/src/work/tests.rs 為需求「自動貼上工作的標籤」的情境「交給做過別的工作的 agent」、在 apps/herd/core/src/reopen/tests.rs 為需求「重新打開的 agent 帶回那一句話」的兩個情境寫測試，並斷言從終端機卡選「不標記」時不清掉那一句。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "fbbebd3afe6f9776fdac46ba0773b8d1df7870f9",
+      "touchedFiles": [
+        "apps/herd/core/src/board/tests.rs",
+        "apps/herd/core/src/reopen/tests.rs",
+        "apps/herd/core/src/work/tests.rs"
+      ],
+      "recordedAt": "2026-12-25T12:00:09Z"
+    },
+    {
+      "taskId": "tsk_01MAPEH59F1FWB6M0C5AMNGEXW",
+      "taskDesc": "1.4 交出工作時清掉、重新打開時帶回：照設計 D5，apps/herd/core/src/work.rs 交出工作的標籤多一個空的 `speclink-herd.task`，apps/herd/core/src/reopen.rs 帶回的標籤多這一個。驗證：`cargo test -p speclink-herd-core` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "fbbebd3afe6f9776fdac46ba0773b8d1df7870f9",
+      "touchedFiles": [
+        "apps/herd/core/src/reopen.rs",
+        "apps/herd/core/src/work.rs"
+      ],
+      "recordedAt": "2026-12-25T12:00:41Z"
+    },
+    {
+      "taskId": "tsk_01MAPEH59FMPPP2YREX45C9ETP",
+      "taskDesc": "2.1 規則內容的失敗測試：在 apps/herd/core/src/guide/tests.rs 把需求「內容教 agent 怎麼在 Herdr 裡工作」固定的句子換成設計 D2 的三種寫法（每一種都清掉另外兩種）、「收到工作後，先標記」「討論的名稱一想好就標」與開別的 agent 時帶 `speclink-herd.task`，拿掉「不確定是哪一個就先不標」，並保留 20 行以內的上限。驗證：`cargo test -p speclink-herd-core guide::` 的這個測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "fbbebd3afe6f9776fdac46ba0773b8d1df7870f9",
+      "touchedFiles": [
+        "apps/herd/core/src/guide/tests.rs"
+      ],
+      "recordedAt": "2026-12-25T12:00:58Z"
+    },
+    {
+      "taskId": "tsk_01MAPEH59FQ7Y7EVDT054NCX3G",
+      "taskDesc": "2.2 規則第 2 版：照設計 D2 改寫 apps/herd/core/assets/herdr-guide.zh-TW.md，apps/herd/core/src/guide.rs 的版本改成 2，並更新 apps/herd/core/src/guide/tests.rs 記的版本與雜湊。驗證：`cargo test -p speclink-herd-core guide::` 通過，其中從第 1 版自動更新到這一版的既有測試不必修改",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "fbbebd3afe6f9776fdac46ba0773b8d1df7870f9",
+      "touchedFiles": [
+        "apps/herd/core/assets/herdr-guide.zh-TW.md",
+        "apps/herd/core/src/guide.rs"
+      ],
+      "recordedAt": "2026-12-25T12:01:24Z"
+    },
+    {
+      "taskId": "tsk_01MAPEH59FJAKA2WQ5NPWWWC28",
+      "taskDesc": "3.1 hook 判斷名稱的失敗測試：在 scripts/herdr/panel-model.test.mjs 為需求「只有像名稱的字才當成討論名稱」的對照表每一列、需求「換工作時清掉上一件的標籤」的三個情境寫測試，查討論的函式用假的；既有的「slug 可以有中文」改成給得出這場討論時才算。驗證：`node --test scripts/herdr/panel-model.test.mjs` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "fbbebd3afe6f9776fdac46ba0773b8d1df7870f9",
+      "touchedFiles": [
+        "scripts/herdr/panel-model.test.mjs",
+        "scripts/herdr/live-discussion.test.mjs"
+      ],
+      "recordedAt": "2026-12-25T12:03:02Z"
+    },
+    {
+      "taskId": "tsk_01MAPEH59FXDPE180A7F4NF1DS",
+      "taskDesc": "3.2 hook 判斷名稱：照設計 D3 與 D4 改 integrations/herdr/mods/speclink/model.js 的 `promptLabels` 與 `hookLabels`，`skillLabels` 不變，面板開新終端機的標籤因此不變。驗證：`node --test scripts/herdr/panel-model.test.mjs` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "fbbebd3afe6f9776fdac46ba0773b8d1df7870f9",
+      "touchedFiles": [
+        "integrations/herdr/mods/speclink/label-skill.mjs",
+        "integrations/herdr/mods/speclink/model.js",
+        "integrations/herdr/mods/speclink/pi-labels.ts",
+        "integrations/herdr/mods/speclink/live-discussion.mjs"
+      ],
+      "recordedAt": "2026-12-25T12:03:28Z"
+    },
+    {
+      "taskId": "tsk_01MAPEH59FJ3YZEF3Y7XHNPM5R",
+      "taskDesc": "4.1 面板說明：integrations/herdr/README.md 與 integrations/herdr/README.en.md 的「追蹤直接打的指令」寫明哪些字算討論名稱、網址與題目只標技能、換工作時清掉 `speclink-herd.task`，以及更新 hook 要重新安裝面板。驗證：兩份內容對得上，`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 的中英對照檢查通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "fbbebd3afe6f9776fdac46ba0773b8d1df7870f9",
+      "touchedFiles": [
+        "integrations/herdr/README.en.md",
+        "integrations/herdr/README.md"
+      ],
+      "recordedAt": "2026-12-25T12:05:48Z"
+    }
+  ]
+}

@@ -228,28 +228,44 @@ export async function lastOpenError(attempts, exec) {
 // 疊加的技能（archive+commit）依序跑，標籤和 hook 一樣算第一個。
 const skillLabel = (skill) => `speclink.skill=speclink-${skill.split("+")[0]}`;
 
+const pairOf = (skill) => PICKER_SKILLS.find((w) => w.skill === skill)?.pair;
+
 // 這個 agent 接下來在做什麼。name 是技能搭配的變更或討論。變更的技能沒指定時不動 speclink.change，
 // 那通常是同一個變更的下一步；其他情況清掉用不到的標籤（hc label k= 是移除）。
 export function skillLabels(skill, name) {
-  const pair = PICKER_SKILLS.find((w) => w.skill === skill)?.pair;
+  const pair = pairOf(skill);
   const labels = [skillLabel(skill)];
   if (pair === "變更") return [...labels, ...(name ? [`speclink.change=${name}`] : []), "speclink.discussion="];
   return [...labels, "speclink.change=", `speclink.discussion=${pair === "討論" && name ? name : ""}`];
 }
 
-// hook 用：送出的訊息是 speclink 技能指令時，回傳要貼的標籤，其他訊息回傳 null。名稱只認第一個參數。
-// 變更名稱只有英數，所以中文不算；討論的 slug 可能有中文。疊加的指令（/speclink-archive + /speclink-commit x）算第一個技能。
-export function promptLabels(prompt) {
-  const match = prompt.trimStart().match(/^(?:\/skill:|\/|\$)speclink-([a-z-]+)(?:\s+\+\s+(?:\/skill:|\/|\$)speclink-[a-z-]+)?(?:\s+(?:--from-discussion\s+)?(\S+))?/);
+// 送出的訊息是 speclink 技能指令時，讀出技能和它搭配的變更或討論，其他訊息回傳 null。名稱只認第一個參數，
+// 不像名稱的不算。疊加的指令（/speclink-archive + /speclink-commit x）算第一個技能。
+function readPrompt(prompt, hasDiscussion) {
+  const match = prompt.trimStart().match(/^(?:\/skill:|\/|\$)speclink-([a-z-]+)(?:\s+\+\s+(?:\/skill:|\/|\$)speclink-[a-z-]+)?(\s+--from-discussion)?(?:\s+(\S+))?/);
   if (!match || !ALL_SKILLS.has(match[1])) return null;
-  const [, skill, name] = match;
-  const isChange = PICKER_SKILLS.find((w) => w.skill === skill).pair === "變更";
-  return skillLabels(skill, isChange && !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name ?? "") ? undefined : name);
+  const [, skill, fromDiscussion, word = ""] = match;
+  const isName =
+    pairOf(skill) === "變更"
+      ? /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(word)
+      : (skill === "discuss" || fromDiscussion) && isDiscussionName(word, hasDiscussion);
+  return { skill, name: isName ? word : undefined };
+}
+
+// 討論的名稱只有英數和連字號。以前的可以有中文，但中文多半是題目，所以要專案裡真的有這場討論才算。
+const isDiscussionName = (word, hasDiscussion) =>
+  /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(word) || (/[^\x00-\x7F]/.test(word) && !word.includes("/") && hasDiscussion(word));
+
+// hook 用：送出的訊息要貼的標籤，不是 speclink 技能指令時是 null。hasDiscussion 查專案裡有沒有這場還沒封存的討論。
+export function promptLabels(prompt, hasDiscussion = () => false) {
+  const read = readPrompt(prompt, hasDiscussion);
+  return read && skillLabels(read.skill, read.name);
 }
 
 // 從 speclink 指令看出 agent 在做哪個變更或討論。只認會動到它的指令，show、status 這類可能只是查一下。
 // 指令要在開頭，或接在 ; & | ( 後面，所以 commit 訊息裡提到的不算；heredoc 的內文也不看。
-const NAME = String.raw`"?([A-Za-z0-9][^\s"';&|]*)"?`;
+// 名稱後面要接空白、引號或 shell 的符號：$(speclink new change x) 的 ) 不是名稱，接著變數或網址的不是完整的名稱。
+const NAME = String.raw`"?([A-Za-z0-9](?:[\w.-]|[^\x00-\x7F])*)(?=[\s"';&|()<>]|$)`;
 // speclink 可能帶路徑（~/.local/bin/speclink）。
 const BIN = String.raw`["']?(?:[^\s;&|()"']*/)?speclink["']?`;
 const speclinkAt = (verb) => new RegExp(String.raw`(?:^|[;&|(]\s*)(?:\w+=\S*\s+)*${BIN}\s+${verb}\s+${NAME}`, "m");
@@ -280,14 +296,25 @@ export function commandLabels(command) {
   return discussion ? ["speclink.change=", `speclink.discussion=${discussion}`] : null;
 }
 
-// Claude Code hook 收到的事件要貼哪些標籤，不用貼時是 null。
+// agent 自己寫的一句在做什麼，Speclink Herd 拿來當名稱。使用者換了工作或對話就不算數。
+const NO_TASK = "speclink-herd.task=";
+
+// Claude Code hook 收到的事件要貼哪些標籤，不用貼時是 null。hasDiscussion 和 promptLabels 的相同。
 // /clear 和 /resume 換了對話，舊的標籤不算數。模型自己叫用技能時，Skill 工具帶著技能和參數。
-export function hookLabels({ hook_event_name: event, source, prompt, tool_name: tool, tool_input: input }) {
-  if (event === "UserPromptSubmit") return promptLabels(prompt ?? "");
-  if (event === "SessionStart") {
-    return source === "clear" || source === "resume" ? ["speclink.change=", "speclink.discussion=", "speclink.skill="] : null;
+export function hookLabels({ hook_event_name: event, source, prompt, tool_name: tool, tool_input: input }, hasDiscussion = () => false) {
+  if (event === "UserPromptSubmit") {
+    const labels = promptLabels(prompt ?? "", hasDiscussion);
+    return labels && [...labels, NO_TASK];
   }
-  if (tool === "Skill") return promptLabels(`/${input?.skill} ${input?.args ?? ""}`);
+  if (event === "SessionStart") {
+    return source === "clear" || source === "resume" ? ["speclink.change=", "speclink.discussion=", "speclink.skill=", NO_TASK] : null;
+  }
+  if (tool === "Skill") {
+    const read = readPrompt(`/${input?.skill} ${input?.args ?? ""}`, hasDiscussion);
+    if (!read) return null;
+    // agent 可能剛標好討論的名稱才叫用技能；參數沒寫出名稱時不動它。
+    return pairOf(read.skill) === "討論" && !read.name ? [skillLabel(read.skill)] : skillLabels(read.skill, read.name);
+  }
   if (tool === "Bash") return commandLabels(input?.command ?? "");
   return null;
 }

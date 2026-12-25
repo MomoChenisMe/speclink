@@ -118,6 +118,25 @@ fn a_name_comes_from_the_first_source_that_has_one() {
             })),
             text("匯出改到背景"),
         ),
+        // agent 自己寫的那一句：變更與討論先於它，它先於回報的標題。
+        (
+            agent("claude", json!({
+                "labels": { "speclink.change": "bulk-export", "speclink-herd.task": "統籌三個變更的實作" },
+                "status": titled("Claude Code"),
+            })),
+            speclink("bulk-export"),
+        ),
+        (
+            agent("claude", json!({
+                "labels": { "speclink-herd.task": "統籌三個變更的實作" },
+                "status": titled("Claude Code"),
+            })),
+            text("統籌三個變更的實作"),
+        ),
+        (
+            agent("claude", json!({ "labels": { "speclink-herd.task": " " }, "status": titled("修正登入頁的錯字") })),
+            text("修正登入頁的錯字"),
+        ),
         // agent 回報的標題先於終端機的標題，再來才是 hc 的名字。
         (
             agent("claude", json!({ "status": titled("修正登入頁的錯字"), "title": "acme-web", "name": "login" })),
@@ -134,6 +153,14 @@ fn a_name_comes_from_the_first_source_that_has_one() {
                 "title": "acme-web — zsh",
                 "name": "dev-server",
                 "labels": { "speclink.change": "bulk-export", "speclink.skill": "speclink-apply" },
+            })),
+            text("dev-server"),
+        ),
+        (
+            terminal(json!({
+                "title": "acme-web — zsh",
+                "name": "dev-server",
+                "labels": { "speclink-herd.task": "統籌三個變更的實作" },
             })),
             text("dev-server"),
         ),

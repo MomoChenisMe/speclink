@@ -1,6 +1,6 @@
 ## Purpose
 
-Herdr 面板附的 hook 從使用者送出的訊息、模型叫用的技能推斷工作的標籤時，哪些字算討論名稱、不算時貼什麼，以及換工作時清掉哪些標籤。邊界在於此 capability 不管 `speclink` CLI 自己回報的標籤、從 Speclink Herd 按出來的工作，也不管標籤怎麼顯示。
+Herdr 面板附的 hook 從使用者送出的訊息、模型叫用的技能與 agent 跑的 `speclink` 指令推斷工作的標籤時，哪些字算名稱、不算時貼什麼，以及換工作時清掉哪些標籤。邊界在於此 capability 不管 `speclink` CLI 自己回報的標籤、從 Speclink Herd 按出來的工作，也不管標籤怎麼顯示。
 
 ## ADDED Requirements
 
@@ -37,12 +37,27 @@ Herdr 面板附的 hook 從使用者送出的訊息、模型叫用的技能推�
 | `/speclink-discuss docs/plans/export.md` | speclink-discuss | （沒有） |
 | `/speclink-discuss` | speclink-discuss | （沒有） |
 | `/speclink-propose --from-discussion export-plan` | speclink-propose | export-plan |
+| `/speclink-propose add dark mode` | speclink-propose | （沒有） |
 | `$speclink-discuss https://example.com/plan` | speclink-discuss | （沒有） |
 
 #### Scenario: 查不到討論
 
 - **WHEN** 電腦上找不到 `speclink`，使用者送出 `/speclink-discuss 提示詞分開`
 - **THEN** 訊息照常送出，沒有錯誤訊息；`speclink.skill` 是 `speclink-discuss`，沒有 `speclink.discussion`
+
+### Requirement: 從指令讀出的名稱不含 shell 的符號
+
+agent 跑了會動到變更或討論的 `speclink` 指令時，hook SHALL 只把名稱本身貼成標籤，不含後面的括號、重新導向等 shell 符號。名稱接著變數或網址，讀不出完整的名稱時，hook SHALL NOT 改變標籤。
+
+#### Scenario: 指令寫在括號裡
+
+- **WHEN** `t21d` 的 agent 跑了 `OUT=$(speclink new change bulk-export)`
+- **THEN** `t21d` 的 `speclink.change` 是 `bulk-export`，不是 `bulk-export)`
+
+#### Scenario: 名稱裡有變數
+
+- **WHEN** `t21d` 的標籤是 `speclink.change=bulk-export`，agent 跑了 `speclink task done --change add-${n} 1`
+- **THEN** hook 不改變它的標籤
 
 ### Requirement: 換工作時清掉上一件的標籤
 

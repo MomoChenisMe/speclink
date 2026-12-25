@@ -5,12 +5,14 @@
 // 不可以輸出任何東西：hook 的輸出會變成對話內容。
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { hasDiscussion } from "./live-discussion.mjs";
 import { hookLabels } from "./model.js";
 
 const terminal = process.env.HC_TERMINAL_ID;
 if (terminal) {
   try {
-    const labels = hookLabels(JSON.parse(readFileSync(0, "utf8")));
+    const event = JSON.parse(readFileSync(0, "utf8"));
+    const labels = hookLabels(event, hasDiscussion(event.cwd));
     if (labels) execFileSync("hc", ["label", terminal, ...labels], { stdio: "ignore", timeout: 3000 });
   } catch {
     // 貼不上標籤不能擋住使用者送出訊息。

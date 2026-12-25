@@ -123,9 +123,23 @@
 
 三個 hook 各管一件事：
 
-- **`UserPromptSubmit`**：訊息開頭是 `/speclink-…` 時記下技能和第一個參數（`--from-discussion` 後面的 slug 也算）。
-- **`PostToolUse`**：模型自己叫用技能時，記下技能和參數。agent 跑了會動到變更或討論的 speclink 指令時，記下名稱。所以指令沒帶名稱、用一般句子下指令、提案新建的變更、討論新建的 slug 都認得出來。指令帶路徑（`~/.local/bin/speclink`）或先存進變數（`S=…; $S discuss …`）也認得。`show`、`status` 這類查詢不算，可能只是提到。它在背景跑，不會拖慢指令。從討論建立變更（`new change … --from-discussion`）時，討論標籤會留著。
+- **`UserPromptSubmit`**：訊息開頭是 `/speclink-…` 時記下技能，以及第一個參數寫的變更或討論。哪些字算討論名稱見下表。
+- **`PostToolUse`**：模型自己叫用技能時，記下技能和參數。叫用 discuss 或 propose 而參數沒寫出名稱時只記下技能，因為 agent 可能剛標好名稱。agent 跑了會動到變更或討論的 speclink 指令時，記下名稱。所以指令沒帶名稱、用一般句子下指令、提案新建的變更、討論新建的 slug 都認得出來。指令帶路徑（`~/.local/bin/speclink`）或先存進變數（`S=…; $S discuss …`）也認得。`show`、`status` 這類查詢不算，可能只是提到。它在背景跑，不會拖慢指令。從討論建立變更（`new change … --from-discussion`）時，討論標籤會留著。
 - **`SessionStart`**：`/clear` 和 `/resume` 換了對話，清掉舊的標籤。
+
+`/speclink-discuss` 或 `/speclink-propose --from-discussion` 後面的第一個參數要像名稱，才當成討論名稱：
+
+| 第一個參數 | 記下什麼 |
+| --- | --- |
+| 只有英數與連字號，以英數開頭，例如 `export-plan` | 技能和討論名稱 |
+| 有中文等非英文的字，而且專案裡有同名、還沒封存的討論 | 技能和討論名稱 |
+| 其他，例如網址、檔案路徑、一句題目 | 只有技能 |
+
+有中文時，hook 會在專案裡跑一次 `speclink discuss list --json`，最多等 2 秒；查不到就當成沒有這場討論。
+
+`UserPromptSubmit` 和 `SessionStart` 也會清掉 `speclink-herd.task`。那是 agent 自己寫的一句在做什麼，Speclink Herd 拿來當左欄的名稱；換了工作就不算數。
+
+hook 用的是安裝時複製的檔案。這個 repo 裡的改了之後，要重新安裝面板才會換成新的，見「更新 mod」。
 
 它們不會輸出任何東西，也不會擋住訊息。不在 Herdr 裡時什麼都不做。`--resume` 接回的對話要等下一個指令才認得出來。
 
@@ -385,4 +399,4 @@ herdr-app check ~/.config/herdr-app/mods/speclink
 herdr-app check ~/.config/herdr-app/mods/speclink-new
 ```
 
-`model.js` 是純邏輯：資料合併、技能表、章的判斷、送達決策，測試直接跑它。`i18n.js` 是介面文字的對照表。`shared.js` 放面板和跳窗共用、會碰 Herdr API 的小工具，包括讀章。`label-skill.mjs` 是追蹤指令的 hook。`main.js` 是面板畫面與 Herdr API，`my-skills.js` 是跳窗的「我的技能」頁，`pi-labels.ts` 是 Pi 用的追蹤標籤 extension。`skill-picker.js` 是技能跳窗（選擇的畫面，放到輸入框和開新分頁的規則在 `model.js`），`column-sync.js` 讓右邊那一欄每個 space 各自記住開關。它放在 `dock-panel.mjs` 加的隱形浮動區塊裡，因為那一欄收起來後面板不會重畫。`speclink-new` 只有設定：一個 mod 只能設定一種 overlay，Herdr 也不讓 mod 引用別的資料夾的程式，所以用它開出 `speclink` mod 的跳窗畫面。`scripts/herdr/panel-model.test.mjs` 也拿技能表對照 `.claude/skills/speclink-*`：speclink 新增或移除技能時，這個測試會提醒你同步。
+`model.js` 是純邏輯：資料合併、技能表、章的判斷、送達決策，測試直接跑它。`i18n.js` 是介面文字的對照表。`shared.js` 放面板和跳窗共用、會碰 Herdr API 的小工具，包括讀章。`label-skill.mjs` 是追蹤指令的 hook，`live-discussion.mjs` 替它和 `pi-labels.ts` 查專案裡有沒有某場討論。`main.js` 是面板畫面與 Herdr API，`my-skills.js` 是跳窗的「我的技能」頁，`pi-labels.ts` 是 Pi 用的追蹤標籤 extension。`skill-picker.js` 是技能跳窗（選擇的畫面，放到輸入框和開新分頁的規則在 `model.js`），`column-sync.js` 讓右邊那一欄每個 space 各自記住開關。它放在 `dock-panel.mjs` 加的隱形浮動區塊裡，因為那一欄收起來後面板不會重畫。`speclink-new` 只有設定：一個 mod 只能設定一種 overlay，Herdr 也不讓 mod 引用別的資料夾的程式，所以用它開出 `speclink` mod 的跳窗畫面。`scripts/herdr/panel-model.test.mjs` 也拿技能表對照 `.claude/skills/speclink-*`：speclink 新增或移除技能時，這個測試會提醒你同步。

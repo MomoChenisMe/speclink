@@ -378,6 +378,7 @@ fn choosing_a_change_only_changes_the_labels_that_place_it() {
     setup.herd.set_work_change("t18k", Some("bulk-export")).unwrap();
     setup.herd.set_work_change("t18k", None).unwrap();
     // 空字串是清掉標籤。不標記時連 focus 一起清，否則它會留在原本的卡片上。
+    // agent 自己寫的那一句（`speclink-herd.task`）不清：使用者只說它不在做這個變更。
     assert_eq!(
         setup.core.calls("terminal.label"),
         [

@@ -123,9 +123,23 @@ The panel knows about work that starts from the panel or the Skills pop-up. For 
 
 Each hook has one job:
 
-- **`UserPromptSubmit`**: when a message starts with `/speclink-…`, it records the skill and the first argument (the slug after `--from-discussion` also counts).
-- **`PostToolUse`**: when the model calls a skill, it records the skill and the arguments. When the agent runs a speclink command that changes a change or discussion, it records the name. So the panel also finds a command with no name, a request in plain words, a change that propose creates, and a slug that discuss creates. It also finds a command with a path (`~/.local/bin/speclink`) or in a variable (`S=…; $S discuss …`). Queries such as `show` and `status` do not count, because they can be only a mention. This hook runs in the background and does not slow the command. When a change comes from a discussion (`new change … --from-discussion`), the discussion label stays.
+- **`UserPromptSubmit`**: when a message starts with `/speclink-…`, it records the skill, and the change or discussion that the first argument names. The table below shows what counts as the name of a discussion.
+- **`PostToolUse`**: when the model calls a skill, it records the skill and the arguments. When the model calls discuss or propose and the arguments give no name, it records only the skill, because the agent can have set the name just before. When the agent runs a speclink command that changes a change or discussion, it records the name. So the panel also finds a command with no name, a request in plain words, a change that propose creates, and a slug that discuss creates. It also finds a command with a path (`~/.local/bin/speclink`) or in a variable (`S=…; $S discuss …`). Queries such as `show` and `status` do not count, because they can be only a mention. This hook runs in the background and does not slow the command. When a change comes from a discussion (`new change … --from-discussion`), the discussion label stays.
 - **`SessionStart`**: `/clear` and `/resume` change the conversation, so it removes the old labels.
+
+The first argument after `/speclink-discuss` or `/speclink-propose --from-discussion` is the name of a discussion only when it looks like a name:
+
+| First argument | What the hook records |
+| --- | --- |
+| Only letters, digits and hyphens, and starts with a letter or a digit, for example `export-plan` | the skill and the name of the discussion |
+| Has characters outside ASCII, for example Chinese, and the project has a discussion with this name that is not archived | the skill and the name of the discussion |
+| Anything else, for example a URL, a file path or a question | only the skill |
+
+When the argument has characters outside ASCII, the hook runs `speclink discuss list --json` in the project one time and waits 2 seconds at most. If it does not find the discussion, it records no name.
+
+`UserPromptSubmit` and `SessionStart` also remove `speclink-herd.task`. The agent writes one line there about its work, and Speclink Herd shows that line as the name in the left column. The line is out of date when the work changes.
+
+The hooks use the files that you copied when you installed the panel. When these files change in this repository, install the panel again to get the new ones. See "Update the mod".
 
 The hooks write no output and do not stop the message. Outside Herdr they do nothing. A conversation that `--resume` brings back shows up only after its next command.
 
@@ -385,4 +399,4 @@ herdr-app check ~/.config/herdr-app/mods/speclink
 herdr-app check ~/.config/herdr-app/mods/speclink-new
 ```
 
-`model.js` holds the pure logic: data merge, skill table, stamp states and delivery decisions. The tests run it directly. `i18n.js` holds the interface text. `shared.js` holds small helpers that the panel and the pop-up share and that use the Herdr API, including the code that reads the stamps. `label-skill.mjs` is the hook that tracks commands. `main.js` holds the panel view and the Herdr API calls. `my-skills.js` is the My skills page of the pop-up. `pi-labels.ts` is the Pi extension that tracks labels. `skill-picker.js` holds the Skills pop-up view. The rules for the input box and the new tab are in `model.js`. `column-sync.js` makes each space remember the state of the right column. It runs in the invisible floating block that `dock-panel.mjs` adds, because the panel does not redraw while its column is closed. `speclink-new` holds only settings: a mod can set only one overlay, and Herdr does not let a mod import code from another folder, so this folder opens the pop-up view of the `speclink` mod. `scripts/herdr/panel-model.test.mjs` also compares the skill table with `.claude/skills/speclink-*`, so it fails when speclink adds or removes a skill.
+`model.js` holds the pure logic: data merge, skill table, stamp states and delivery decisions. The tests run it directly. `i18n.js` holds the interface text. `shared.js` holds small helpers that the panel and the pop-up share and that use the Herdr API, including the code that reads the stamps. `label-skill.mjs` is the hook that tracks commands. `live-discussion.mjs` checks for it and for `pi-labels.ts` if the project has a discussion. `main.js` holds the panel view and the Herdr API calls. `my-skills.js` is the My skills page of the pop-up. `pi-labels.ts` is the Pi extension that tracks labels. `skill-picker.js` holds the Skills pop-up view. The rules for the input box and the new tab are in `model.js`. `column-sync.js` makes each space remember the state of the right column. It runs in the invisible floating block that `dock-panel.mjs` adds, because the panel does not redraw while its column is closed. `speclink-new` holds only settings: a mod can set only one overlay, and Herdr does not let a mod import code from another folder, so this folder opens the pop-up view of the `speclink` mod. `scripts/herdr/panel-model.test.mjs` also compares the skill table with `.claude/skills/speclink-*`, so it fails when speclink adds or removes a skill.

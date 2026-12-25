@@ -16,6 +16,7 @@
 - 左欄與終端機卡的名稱多一個來源：`speclink-herd.task` 排在變更與討論之後、agent 回報的標題之前
 - 從 Speclink Herd 交出新工作時，清掉那個 agent 以前寫的那一句；重新打開剛關掉的 agent 時，把那一句帶回來
 - Herdr 面板附的 hook 不再把網址、檔案路徑或題目當成討論名稱，只標技能
+- 同一個 hook 從 agent 跑的 `speclink` 指令讀名稱時，不再把後面的 shell 符號一起貼上（`OUT=$(speclink new change add-a)` 以前貼成 `add-a)`）
 
 相容性影響：不改任何 `speclink` 指令、`--json` 輸出、設定欄位或產生的技能。以前同意過「Herdr 用法」的使用者，打開新版後規則檔裡的那一段會自動換成第 2 版並通知，可以看差異與還原，這是既有的行為。使用者電腦上的 hook 是安裝的副本，要重新安裝 Herdr 面板才會換成新的。
 
@@ -25,7 +26,7 @@
 
 ### New Capabilities
 
-- `herdr-work-labels`: Herdr 面板附的 hook 從使用者送出的訊息推斷討論名稱時，哪些字算名稱、不算時貼什麼，以及換工作時清掉哪些標籤。現有規格沒有涵蓋：`terminal-activity-report` 管的是 `speclink` CLI 自己回報的標籤，並寫明面板不在範圍內；`herd-start-work` 只管從 Speclink Herd 按出來的工作；`herd-agent-guide` 管規則檔的文字，不管 hook
+- `herdr-work-labels`: Herdr 面板附的 hook 從使用者送出的訊息、技能與 `speclink` 指令推斷名稱時，哪些字算名稱、不算時貼什麼，以及換工作時清掉哪些標籤。現有規格沒有涵蓋：`terminal-activity-report` 管的是 `speclink` CLI 自己回報的標籤，並寫明面板不在範圍內；`herd-start-work` 只管從 Speclink Herd 按出來的工作；`herd-agent-guide` 管規則檔的文字，不管 hook
 
 ### Modified Capabilities
 
@@ -49,6 +50,7 @@
     - apps/herd/core/src/rows/tests.rs
     - apps/herd/core/src/work.rs
     - apps/herd/core/src/work/tests.rs
+    - apps/herd/core/src/board/tests.rs
     - apps/herd/core/src/reopen.rs
     - apps/herd/core/src/reopen/tests.rs
     - integrations/herdr/mods/speclink/model.js

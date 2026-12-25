@@ -17,7 +17,7 @@ pub struct Edition {
 }
 
 /// app 帶的這一版。內容改了，版本號就要加一。
-pub const EDITION: Edition = Edition { version: 1, text: include_str!("../assets/herdr-guide.zh-TW.md") };
+pub const EDITION: Edition = Edition { version: 2, text: include_str!("../assets/herdr-guide.zh-TW.md") };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

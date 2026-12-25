@@ -8,6 +8,9 @@ use crate::agents::AgentKind;
 use crate::checks::{is_test, CHECK};
 use crate::hc::Terminal;
 
+/// agent 自己寫的一句在做什麼，給沒有用 Speclink 的工作。規則檔的「Herdr 用法」教它寫。
+pub(crate) const TASK: &str = "speclink-herd.task";
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Row {
     pub address: String,
@@ -178,7 +181,7 @@ fn name(terminal: &Terminal, agent: Agent, program: &str) -> Name {
         return Name { kind: NameKind::Speclink, text: tracked.to_string() };
     }
     let reported = terminal.status.as_ref().and_then(|status| non_blank(status.title.as_deref()));
-    let text = reported.or_else(|| non_blank(Some(&terminal.title))).unwrap_or(given);
+    let text = label(terminal, TASK).or(reported).or_else(|| non_blank(Some(&terminal.title))).unwrap_or(given);
     Name { kind: NameKind::Text, text: text.to_string() }
 }
 

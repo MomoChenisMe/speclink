@@ -12,7 +12,7 @@ use crate::hc::CallError;
 use crate::launch::Labels;
 use crate::link::{self, SendError};
 use crate::projects::{copy_of, real};
-use crate::rows::{self, Agent, Row, RowState};
+use crate::rows::{self, Agent, Row, RowState, TASK};
 use crate::Herd;
 
 /// 交給 agent 的工作：哪個變更或討論，與要做的技能或手動任務。
@@ -70,7 +70,7 @@ impl StepWork {
         self.change.as_ref().map(|change| if self.is_test() { format!("test-{change}") } else { change.clone() })
     }
 
-    /// 要貼的標籤，和 Herdr 面板相同：接著做兩個技能時寫第一個。空字串是清掉以前的。
+    /// 要貼的標籤：接著做兩個技能時寫第一個。空字串是清掉以前的，包括它替上一件工作寫的那一句。
     pub(crate) fn labels(&self) -> Labels {
         let (change, discussion) = match &self.change {
             Some(_) if self.is_test() => ("", ""),
@@ -78,7 +78,7 @@ impl StepWork {
             None => ("", self.discussion.as_deref().unwrap_or_default()),
         };
         let check = self.check.as_deref().unwrap_or_default();
-        let all = [("speclink.change", change), ("speclink.discussion", discussion), (CHECK, check)];
+        let all = [("speclink.change", change), ("speclink.discussion", discussion), (CHECK, check), (TASK, "")];
         let mut labels = Labels::from(all.map(|(key, value)| (key.to_string(), value.to_string())));
         if let Some(skill) = self.skills().next() {
             labels.insert("speclink.skill".to_string(), format!("speclink-{skill}"));

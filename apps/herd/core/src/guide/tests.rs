@@ -317,7 +317,7 @@ fn replaced_lines_are_listed_as_the_old_ones_then_the_new_ones() {
 fn the_text_of_each_version_is_fixed() {
     assert_eq!(
         (EDITION.version, hash(EDITION.text).as_str()),
-        (1, "9506dfcd"),
+        (2, "eb3ed10b"),
         "內容改了：把 EDITION 的版本號加一，再把這裡換成新的版本號與雜湊"
     );
 }
@@ -331,11 +331,16 @@ fn the_text_tells_agents_how_to_work_inside_herdr() {
     for part in [
         "hc --skill",
         "hc <指令> --help",
-        "不確定是哪一個就先不標",
-        r#"hc label "$HC_TERMINAL_ID" speclink.change=<變更> speclink.skill=<技能>"#,
-        // 變更的標籤優先顯示，改做討論時不清掉的話，左欄會停在舊的變更。
-        r#"hc label "$HC_TERMINAL_ID" speclink.change= speclink.discussion=<討論> speclink.skill=<技能>"#,
+        "收到工作後，先標記自己在做什麼，再開始做；換了工作就重新標記",
+        // 每一種都清掉另外兩種：左欄先看變更，再看討論，最後才是那一句，留著舊的就會停在上一件工作。
+        r#"變更：hc label "$HC_TERMINAL_ID" speclink.change=<變更> speclink.discussion= speclink.skill=<技能> speclink-herd.task="#,
+        r#"討論：hc label "$HC_TERMINAL_ID" speclink.change= speclink.discussion=<討論> speclink.skill=<技能> speclink-herd.task="#,
+        r#"其他：hc label "$HC_TERMINAL_ID" speclink.change= speclink.discussion= speclink.skill= speclink-herd.task="<一句話>""#,
+        "討論的名稱一想好就標，不等記錄建立",
+        "還不知道是哪個變更時，先只標 speclink.skill、清掉其他三個，知道了再補",
+        "用使用者的語言寫在做什麼，一行以內",
         "hc run --bg --outlive-parent --name <名稱> --cwd <專案資料夾> --label speclink.change=<變更> --",
+        r#"不是做變更時，--label 改用 speclink-herd.task="<一句話>""#,
         // 沒有它的話，Codex 的指令會在 hc 之外執行，標記不到自己。
         "codex --no-daemon",
         "測試、建置、伺服器：hc run --bg --name <名稱> -- <指令>",
@@ -346,6 +351,8 @@ fn the_text_tells_agents_how_to_work_inside_herdr() {
     ] {
         assert!(EDITION.text.contains(part), "少了：{part}");
     }
+    // 第 1 版的這一句讓沒有用 Speclink 的 agent 一直沒有名稱。
+    assert!(!EDITION.text.contains("就先不標"), "{}", EDITION.text);
 }
 
 /// 引擎更新專案時會移除舊版留下的 `SPECLINK:START` 段落，名稱相近的這一段不能被一起刪掉。

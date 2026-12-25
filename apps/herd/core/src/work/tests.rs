@@ -9,7 +9,7 @@ use crate::board::tests::{change, discussion, project, write};
 use crate::branches::tests::{commit, git};
 use crate::launch::tests::with_a_core::{display, install};
 use crate::launch::{Start, StartError};
-use crate::link::fake_core::FakeCore;
+use crate::link::fake_core::{eventually, FakeCore};
 use crate::tests::{listed, open, Setup};
 
 fn skill(project: &Path, folder: &str, name: &str) {
@@ -233,6 +233,7 @@ fn the_next_step_is_sent_first_and_then_labelled() {
     assert_eq!(setup.core.calls("terminal.send"), [sent]);
     let labels = json!({
         "speclink.change": "bulk-export", "speclink.discussion": "", "speclink.skill": "speclink-quality", "speclink.check": "",
+        "speclink-herd.task": "",
     });
     assert_eq!(setup.core.calls("terminal.label"), [json!({ "terminal": "t1", "labels": labels })]);
     let order = setup.core.methods_called();
@@ -256,8 +257,36 @@ fn a_discussion_replaces_the_change_on_the_label() {
     setup.herd.send_work(&web, "t1", "/speclink-propose --from-discussion export-format", Some(&work)).unwrap();
     let labels = json!({
         "speclink.change": "", "speclink.discussion": "export-format", "speclink.skill": "speclink-propose", "speclink.check": "",
+        "speclink-herd.task": "",
     });
     assert_eq!(setup.core.calls("terminal.label")[0]["labels"], labels);
+}
+
+/// 新的工作沒有變更或討論可以當名稱時，留著上一件的那一句，左欄會說它還在做上一件。
+#[test]
+fn work_without_a_name_drops_the_line_about_the_work_before_it() {
+    let before = json!({ "speclink-herd.task": "修登入頁的錯字" });
+    let (setup, web) = ready(|core, web| {
+        skill(web, ".claude/skills", "improve");
+        let mut idle = agent("t21c", web, "idle", before.clone());
+        idle["status"]["title"] = json!("登入頁");
+        core.set_terminals(json!([idle]));
+    });
+    let name_and_step = || {
+        let row = setup.state().projects[0].rows[0].clone();
+        (row.name.text, row.step)
+    };
+    assert_eq!(name_and_step(), ("修登入頁的錯字".to_string(), None));
+    let work = StepWork { skill: Some("improve".to_string()), ..StepWork::default() };
+    setup.herd.send_work(&web, "t21c", "/speclink-improve", Some(&work)).unwrap();
+    // 核心只換掉送去的那幾個標籤，其他的留著；左欄這時寫的是它回報的標題。
+    let mut labels = before.clone();
+    labels.as_object_mut().unwrap().extend(setup.core.calls("terminal.label")[0]["labels"].as_object().unwrap().clone());
+    let mut idle = agent("t21c", &web, "idle", labels);
+    idle["status"]["title"] = json!("登入頁");
+    setup.core.set_terminals(json!([idle]));
+    let improving = Some(rows::Step::Skill { skill: "speclink-improve".to_string() });
+    eventually("換成新的工作", || name_and_step() == ("登入頁".to_string(), improving.clone()));
 }
 
 #[test]
@@ -342,7 +371,9 @@ fn a_problem_goes_to_the_agent_without_changing_its_skill() {
     fs::remove_dir_all(web.join(".claude")).unwrap();
     setup.herd.send_work(&web, "t1", "登出後是空白頁", Some(&on_check("fix:tsk_1"))).unwrap();
     assert_eq!(setup.core.calls("terminal.send")[0]["text"], "登出後是空白頁");
-    let labels = json!({ "speclink.change": "bulk-export", "speclink.discussion": "", "speclink.check": "fix:tsk_1" });
+    let labels = json!({
+        "speclink.change": "bulk-export", "speclink.discussion": "", "speclink.check": "fix:tsk_1", "speclink-herd.task": "",
+    });
     assert_eq!(setup.core.calls("terminal.label"), [json!({ "terminal": "t1", "labels": labels })]);
 }
 

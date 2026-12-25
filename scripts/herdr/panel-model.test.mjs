@@ -385,17 +385,66 @@ test('commandLabels：查詢、提到和參數不是名稱時都不算', () => {
 
 test('hookLabels：依事件決定看哪個欄位', () => {
   const apply = ['speclink.skill=speclink-apply', 'speclink.change=add-a', 'speclink.discussion='];
-  assert.deepEqual(hookLabels({ hook_event_name: 'UserPromptSubmit', prompt: '/speclink-apply add-a' }), apply);
+  assert.deepEqual(hookLabels({ hook_event_name: 'UserPromptSubmit', prompt: '/speclink-apply add-a' }), [...apply, 'speclink-herd.task=']);
   assert.deepEqual(hookLabels({ hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: 'speclink-apply', args: 'add-a' } }), apply);
   assert.deepEqual(hookLabels({ hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: 'speclink-quality' } }), ['speclink.skill=speclink-quality', 'speclink.discussion=']);
   assert.equal(hookLabels({ hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: 'frontend-design' } }), null, '別的技能不算');
   assert.deepEqual(hookLabels({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'speclink archive add-a' } }), ['speclink.change=add-a', 'speclink.discussion=']);
   assert.equal(hookLabels({ hook_event_name: 'PostToolUse', tool_name: 'Read', tool_input: { file_path: 'x' } }), null);
-  const cleared = ['speclink.change=', 'speclink.discussion=', 'speclink.skill='];
+  const cleared = ['speclink.change=', 'speclink.discussion=', 'speclink.skill=', 'speclink-herd.task='];
   assert.deepEqual(hookLabels({ hook_event_name: 'SessionStart', source: 'clear' }), cleared);
   assert.deepEqual(hookLabels({ hook_event_name: 'SessionStart', source: 'resume' }), cleared);
   assert.equal(hookLabels({ hook_event_name: 'SessionStart', source: 'startup' }), null, 'hc run 開的 agent 一開始就有標籤，不能清');
   assert.equal(hookLabels({ hook_event_name: 'SessionStart', source: 'compact' }), null, '壓縮不換對話');
+});
+
+// 專案裡還沒封存的討論。
+const live = (slug) => ['export-plan', '提示詞分開'].includes(slug);
+
+test('hook：只有像名稱的字才當成討論名稱，其他的只標技能', () => {
+  for (const [prompt, skill, slug] of [
+    ['/speclink-discuss export-plan', 'discuss', 'export-plan'],
+    ['/speclink-discuss new-topic', 'discuss', 'new-topic'],
+    ['/speclink-discuss 提示詞分開', 'discuss', '提示詞分開'],
+    ['/speclink-discuss 大量匯出要不要放到背景跑？', 'discuss', ''],
+    ['/speclink-discuss https://example.com/plan', 'discuss', ''],
+    ['/speclink-discuss docs/plans/export.md', 'discuss', ''],
+    ['/speclink-discuss', 'discuss', ''],
+    ['/speclink-propose --from-discussion export-plan', 'propose', 'export-plan'],
+    ['$speclink-discuss https://example.com/plan', 'discuss', ''],
+    ['/skill:speclink-discuss https://example.com/plan', 'discuss', ''],
+    ['/speclink-propose --from-discussion 提示詞分開', 'propose', '提示詞分開'],
+    // 沒有寫 --from-discussion 時，後面是要做的事，不是討論。
+    ['/speclink-propose add dark mode', 'propose', ''],
+    ['/speclink-propose --from-discussion', 'propose', ''],
+    ['/speclink-discuss export_plan', 'discuss', ''],
+    ['/speclink-discuss -plan', 'discuss', ''],
+  ]) {
+    const labels = [`speclink.skill=speclink-${skill}`, 'speclink.change=', `speclink.discussion=${slug}`];
+    assert.deepEqual(promptLabels(prompt, live), labels, prompt);
+    assert.deepEqual(hookLabels({ hook_event_name: 'UserPromptSubmit', prompt }, live), [...labels, 'speclink-herd.task='], prompt);
+  }
+});
+
+test('hook：不用查就知道的不去查專案裡的討論', () => {
+  const asked = [];
+  const ask = (slug) => !asked.push(slug);
+  for (const word of ['export-plan', 'https://example.com/plan', 'docs/計畫/匯出.md', '--flag', '']) promptLabels(`/speclink-discuss ${word}`, ask);
+  promptLabels('/speclink-apply 請接著做', ask);
+  promptLabels('/speclink-propose 加上深色模式', ask);
+  promptLabels('提示詞分開', ask);
+  assert.deepEqual(asked, []);
+  promptLabels('/speclink-discuss 提示詞分開', ask);
+  assert.deepEqual(asked, ['提示詞分開']);
+});
+
+test('hook：agent 先標好討論再自己叫用技能，沒寫出名稱時只改技能', () => {
+  const call = (skill, args) => hookLabels({ hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: `speclink-${skill}`, args } }, live);
+  assert.deepEqual(call('discuss', '大量匯出要不要放到背景跑？'), ['speclink.skill=speclink-discuss']);
+  assert.deepEqual(call('discuss'), ['speclink.skill=speclink-discuss']);
+  assert.deepEqual(call('propose', '加上深色模式'), ['speclink.skill=speclink-propose']);
+  assert.deepEqual(call('discuss', 'export-plan'), ['speclink.skill=speclink-discuss', 'speclink.change=', 'speclink.discussion=export-plan']);
+  assert.deepEqual(call('discuss', '提示詞分開'), ['speclink.skill=speclink-discuss', 'speclink.change=', 'speclink.discussion=提示詞分開']);
 });
 
 test('changeSkills：討論重新定案時建議改成 ingest', () => {
@@ -462,6 +511,18 @@ test('changeAgents：依標籤、worktree 路徑、外掛回報的焦點的順�
   );
 });
 
+test('commandLabels：名稱只到 shell 的符號為止，讀不出完整名稱時不貼', () => {
+  const change = (name) => [`speclink.change=${name}`, 'speclink.discussion='];
+  assert.deepEqual(commandLabels('OUT=$(speclink new change add-a)'), change('add-a'));
+  assert.deepEqual(commandLabels('(cd /x && speclink archive add-a)'), change('add-a'));
+  assert.deepEqual(commandLabels('speclink archive add-a>/dev/null'), change('add-a'));
+  assert.deepEqual(commandLabels('speclink archive add-a; echo ok'), change('add-a'));
+  assert.deepEqual(commandLabels('speclink discuss context export-計畫'), ['speclink.change=', 'speclink.discussion=export-計畫']);
+  for (const command of ['speclink task done --change add-${n} 1', 'speclink discuss context https://example.com/plan', 'speclink archive specs/a.md']) {
+    assert.equal(commandLabels(command), null, command);
+  }
+});
+
 test('commandLabels：從討論建立變更時，討論標籤留著', () => {
   const both = (name, slug) => [`speclink.change=${name}`, `speclink.discussion=${slug}`];
   assert.deepEqual(commandLabels('speclink new change "add-a" --schema spec-driven --agent claude --from-discussion talk'), both('add-a', 'talk'));
@@ -510,11 +571,12 @@ test('promptLabels：只認開頭的 speclink 技能指令，名稱只看第一�
   assert.equal(promptLabels(''), null);
 });
 
-test('promptLabels：討論記下 slug，提案接續討論也算，slug 可以有中文', () => {
+test('promptLabels：討論記下 slug，提案接續討論也算，查得到這場討論時 slug 可以有中文', () => {
   const talk = (skill, slug) => [`speclink.skill=speclink-${skill}`, 'speclink.change=', `speclink.discussion=${slug}`];
   assert.deepEqual(promptLabels('/speclink-discuss agent-tool-sdk-layering'), talk('discuss', 'agent-tool-sdk-layering'));
   assert.deepEqual(promptLabels('/speclink-propose --from-discussion talk'), talk('propose', 'talk'));
-  assert.deepEqual(promptLabels('/speclink-discuss 提示詞分開'), talk('discuss', '提示詞分開'));
+  assert.deepEqual(promptLabels('/speclink-discuss 提示詞分開', (slug) => slug === '提示詞分開'), talk('discuss', '提示詞分開'));
+  assert.deepEqual(promptLabels('/speclink-discuss 提示詞分開'), talk('discuss', ''), '沒有給查的方法時當成沒有這場討論');
   assert.deepEqual(promptLabels('/speclink-discuss'), talk('discuss', ''));
 });
 
