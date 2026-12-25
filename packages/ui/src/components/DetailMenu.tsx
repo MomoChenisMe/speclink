@@ -1,11 +1,11 @@
-import type { ReactElement, ReactNode } from "react";
-import { MoreHorizontal } from "lucide-react";
+import type { ReactNode } from "react";
+import { MoreHorizontal, type LucideIcon } from "lucide-react";
 
 import { useI18n } from "../i18n";
 import { Button } from "./ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 
-/** 詳情頁標題列的「⋯」選單：變更與討論共用。 */
+/** 變更詳情標題列的「⋯」選單，兩種版面共用。 */
 export function DetailMenu({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   return (
@@ -22,19 +22,37 @@ export function DetailMenu({ children }: { children: ReactNode }) {
   );
 }
 
+export interface MenuActionProps {
+  icon: LucideIcon;
+  label: string;
+  /** 不能做的原因；給了就停用。 */
+  reason?: string;
+  /** 不必說明原因的停用。 */
+  disabled?: boolean;
+  destructive?: boolean;
+  onSelect: () => void;
+}
+
 /** 「⋯」選單項：圖示＋標籤，停用時項目下方以灰字列出原因（選單項不接 hover 提示）。 */
-export function MenuAction({ icon, label, reason }: { icon: ReactElement; label: string; reason?: string }) {
+export function MenuAction({ icon: Icon, label, reason, disabled, destructive, onSelect }: MenuActionProps) {
   return (
-    <span className="flex min-w-0 flex-col gap-0.5">
-      <span className="flex items-center gap-2.5">
-        {icon}
-        <span data-menu-label>{label}</span>
-      </span>
-      {reason && (
-        <span data-menu-reason className="pl-[26px] text-xs whitespace-normal text-muted-foreground">
-          {reason}
+    <DropdownMenuItem
+      variant={destructive ? "destructive" : undefined}
+      className="h-auto py-1.5"
+      disabled={disabled || reason !== undefined}
+      onSelect={onSelect}
+    >
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="flex items-center gap-2.5">
+          <Icon />
+          <span data-menu-label>{label}</span>
         </span>
-      )}
-    </span>
+        {reason && (
+          <span data-menu-reason className="pl-[26px] text-xs whitespace-normal text-muted-foreground">
+            {reason}
+          </span>
+        )}
+      </span>
+    </DropdownMenuItem>
   );
 }

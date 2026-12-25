@@ -11,7 +11,7 @@ export interface DiscussionPageProps extends Pick<DetailPageProps, "project" | "
   shared: SharedProps;
 }
 
-/** 討論的整頁詳情。 */
+/** 討論的詳情，整頁與右欄都用。 */
 export function DiscussionPage({ discussion, board, shared, project, onOpen }: DiscussionPageProps) {
   return (
     <DiscussionDetailPage

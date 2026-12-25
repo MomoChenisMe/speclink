@@ -1,16 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Archive, FileText, Maximize2, MessagesSquare } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Maximize2 } from "lucide-react";
 import {
   Button,
   Callout,
   Card,
   changeStage,
-  cn,
   CopyButton,
   DetailActionsSlot,
   DetailActionsSlotProvider,
   discussionStatusPill,
-  EmptyState,
   STAGE_PILL_TONE,
   StatusPill,
   useI18n,
@@ -26,7 +24,7 @@ import { workRules } from "../panelRules";
 import { useShowError } from "../showError";
 import type { WorkHandle } from "../work";
 import { ChangePage } from "../views/ChangePage";
-import { useDocumentProps } from "../views/DetailPage";
+import { Gone, useDocumentProps } from "../views/DetailPage";
 import { DiscussionPage } from "../views/DiscussionPage";
 import { RevertChange } from "./RevertChange";
 import { SendSelection, type GiveText } from "./SendSelection";
@@ -34,15 +32,12 @@ import { WorkBar } from "./WorkBar";
 
 type Kind = Detail["kind"];
 
-/** 終端機的 80 欄（一欄最寬 8.5px），加上兩張卡的邊、終端機的內距與捲軸。右欄寬度裡的 736px 就是它。 */
+/** 終端機的 80 欄（一欄最寬 8.5px），加上兩張卡的邊、終端機的內距與捲軸。 */
 const TERMINAL_WIDTH = 736;
-/** 右欄最窄要這麼寬。 */
-const NARROWEST: Record<Kind, number> = { change: 420, discussion: 380 };
 /** 占主區的一部分；終端機放不下 80 欄時先讓出寬度，但不會比最窄的更窄。 */
-const WIDTH: Record<Kind, string> = {
-  change: "w-[clamp(420px,min(44%,calc(100%-736px)),640px)]",
-  discussion: "w-[clamp(380px,min(36%,calc(100%-736px)),560px)]",
-};
+const width = (least: number, share: string, most: number) =>
+  ({ minWidth: least, width: `min(${share}, ${most}px)`, maxWidth: `calc(100% - ${TERMINAL_WIDTH}px)` }) satisfies CSSProperties;
+const WIDTH = { change: width(420, "44%", 640), discussion: width(380, "36%", 560) };
 
 /** `area` 是終端機與右欄合起來的地方；回傳放不放得下終端機加上右欄。藏起來的時候量不到，沿用上一次的。 */
 export function useRoom(area: HTMLElement | null): Record<Kind, boolean> {
@@ -52,7 +47,7 @@ export function useRoom(area: HTMLElement | null): Record<Kind, boolean> {
     const measure = () => {
       const width = area.clientWidth;
       if (width === 0) return;
-      const fits = (kind: Kind) => width >= TERMINAL_WIDTH + NARROWEST[kind];
+      const fits = (kind: Kind) => width >= TERMINAL_WIDTH + WIDTH[kind].minWidth;
       const next = { change: fits("change"), discussion: fits("discussion") };
       setRoom((now) => (now.change === next.change && now.discussion === next.discussion ? now : next));
     };
@@ -101,7 +96,7 @@ export function SideDetail(props: SideDetailProps) {
   if (loaded === key) last.current = now;
   const previous = last.current?.key === key ? null : last.current;
   return (
-    <div className={cn("my-2 mr-2 flex shrink-0", WIDTH[about.kind])}>
+    <div style={WIDTH[about.kind]} className="my-2 mr-2 flex shrink-0">
       {(previous ? [previous, now] : [now]).map((one) => (
         // 上一份只給人看：它的按鈕會動到別的變更。
         <div key={one.key} hidden={previous !== null && one === now} inert={one === previous} className="flex min-w-0 flex-1">
@@ -172,28 +167,7 @@ function Pane(props: PaneProps) {
       );
     }
     if (!data) return !problem && <p className="p-4 text-muted-foreground">{t("column.reading")}</p>;
-    if (isArchived) {
-      return (
-        <EmptyState
-          icon={Archive}
-          title={t("detail.archived").replace("{name}", name)}
-          action={
-            <Button type="button" onClick={onClose}>
-              {t("side.hide")}
-            </Button>
-          }
-          className="h-full"
-        />
-      );
-    }
-    return (
-      <EmptyState
-        icon={kind === "change" ? FileText : MessagesSquare}
-        title={t(`side.none.${kind}`).replace("{name}", name)}
-        description={t(`side.none.${kind}Desc`)}
-        className="h-full"
-      />
-    );
+    return <Gone about={about} isArchived={Boolean(isArchived)} isMarked leave={t("side.hide")} onLeave={onClose} />;
   };
 
   const pill = change
@@ -214,7 +188,7 @@ function Pane(props: PaneProps) {
         <h2 title={name} className="truncate font-mono text-[13px] font-semibold">
           {name}
         </h2>
-        <CopyButton value={name} label={t("common.copyName")} />
+        <CopyButton value={name} label={t(kind === "change" ? "common.copyName" : "discussion.copySlug")} />
         {pill && <StatusPill tone={pill.tone}>{t(pill.labelKey)}</StatusPill>}
         <DetailActionsSlot ref={setSlot} className="ml-auto pr-0" />
         {isFound && (
@@ -239,7 +213,7 @@ function Pane(props: PaneProps) {
       )}
       <div ref={area} className="relative min-h-0 flex-1" {...linksTo((url) => void herd.openUrl(url).catch(showError))}>
         <DetailActionsSlotProvider value={slot}>{content()}</DetailActionsSlotProvider>
-        {doc && <SendSelection area={area} about={about} tab={doc.tab} project={project.path} address={row.address} onGive={onGive} />}
+        {doc && <SendSelection area={area} about={about} project={project.path} address={row.address} onGive={onGive} />}
       </div>
       {data && (change || talk) && (
         <WorkBar

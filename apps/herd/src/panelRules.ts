@@ -113,6 +113,9 @@ export const changeAgents = (change: ChangeItem, rows: Row[]) =>
 export const discussionAgents = (discussion: Pick<DiscussionItem, "slug">, rows: Row[]) =>
   pick(rows, (agents) => panel.discussionAgents(discussion, agents));
 
+/** 決定討論的下一步要知道的。 */
+export type DiscussionBrief = Pick<DiscussionItem, "slug" | "topic" | "status">;
+
 /** 交給 agent 的工作，也是要貼在它身上的標籤。`skill` 是面板的名稱，例如 `apply`、`archive+commit`。 */
 export interface StepWork {
   change?: string;
@@ -226,7 +229,7 @@ function reasonOf(text: string): Reason {
 }
 
 /** 換行會被當成按 Enter，其他控制字元會被當成按鍵。 */
-const oneLine = (text: string) => text.replace(/[\p{Cc}\u2028\u2029]/gu, " ").trim();
+export const oneLine = (text: string) => text.replace(/[\p{Cc}\u2028\u2029]/gu, " ").trim();
 
 /** 掃到的技能裡，使用者自己裝的。 */
 export const mySkills = (found: FoundSkill[]): MySkill[] =>
@@ -318,15 +321,25 @@ function asRow(change: ChangeItem) {
   };
 }
 
-/** 任務以外，這個技能做完之後變更會有的不同。 */
-const LEAVES: Partial<Record<string, Partial<ReturnType<typeof asRow>>>> = {
-  "speclink-ingest": { restale: false },
-  "speclink-worktree-merge": { worktree: null },
-  "speclink-quality": { stations: { review: "stamped", verify: "stamped" } },
-};
-
 const APPLY = ["apply", "apply-with-worktree"];
 const isApply = ({ skill }: { skill: string }) => APPLY.includes(skill);
+/** 正在實作一個變更。 */
+export const isApplying = ({ state, work }: Pick<Row, "state" | "work">) =>
+  state === "working" && APPLY.some((skill) => work.skill === `speclink-${skill}`);
+
+type ChangeRow = ReturnType<typeof asRow>;
+const allDone = ({ total }: ChangeRow): Partial<ChangeRow> => ({ stage: "ready", completed: total, codeRemaining: 0 });
+/** 每個技能做完之後，變更會和現在差在哪裡；沒有列出來的沒有差別。 */
+const WHEN_DONE: Partial<Record<string, (now: ChangeRow) => Partial<ChangeRow>>> = {
+  "speclink-apply": allDone,
+  "speclink-apply-with-worktree": allDone,
+  "speclink-ingest": () => ({ restale: false }),
+  "speclink-worktree-merge": () => ({ worktree: null }),
+  "speclink-quality": () => ({ stations: { review: "stamped", verify: "stamped" } }),
+  "speclink-review": ({ stations }) => ({ stations: { ...stations, review: "stamped" } }),
+  "speclink-verify": ({ stations }) => ({ stations: { ...stations, verify: "stamped" } }),
+};
+
 const isFree = ({ state }: Pick<Row, "state">) => state === "idle" || state === "done";
 /** 正在做，或做到一半在等使用者。 */
 export const isBusy = ({ state }: Row) => state === "working" || state === "blocked";
@@ -372,7 +385,7 @@ export function workRules(board: Board, { path: root, rows }: Pick<Project, "pat
     worktreePolicy: board.worktree,
     board: { stages },
   };
-  const asDiscussion = ({ slug, topic, status }: Pick<DiscussionItem, "slug" | "topic" | "status">) => {
+  const asDiscussion = ({ slug, topic, status }: DiscussionBrief) => {
     const cuts = board.unpromotedCuts.filter((cut) => cut.discussion === slug).flatMap(({ unpromoted }) => unpromoted);
     return { slug, topic, status, cuts };
   };
@@ -533,14 +546,14 @@ export function workRules(board: Board, { path: root, rows }: Pick<Project, "pat
       if (item.wave === null) all = all.map((action) => (isApply(action) ? { ...action, ...unordered } : action));
       return stepsOf(all, changeAgents(change, rows), { change: change.name });
     },
-    /** 任務都做完，手上的 `skill` 也做完之後，會建議的技能；封存之後沒有下一步，是 null。 */
+    /** 手上的 `skill` 做完之後，會建議的技能；封存之後沒有下一步，是 null。 */
     after: (change: ChangeItem, skill: string | null): string | null => {
       if (skill?.startsWith("speclink-archive")) return null;
       const row = asRow(change);
-      const done = { ...row, stage: "ready", completed: row.total, codeRemaining: 0, ...LEAVES[skill ?? ""] };
+      const done = { ...row, ...WHEN_DONE[skill ?? ""]?.(row) };
       return panel.changeActions(done, context).find(({ primary }) => primary)?.skill ?? null;
     },
-    discussion: (discussion: Pick<DiscussionItem, "slug" | "topic" | "status">): Steps =>
+    discussion: (discussion: DiscussionBrief): Steps =>
       stepsOf(panel.discussionActions(asDiscussion(discussion), context), discussionAgents(discussion, rows), { discussion: discussion.slug }),
     /** 只寫這一刀的提案；和討論卡上的「寫提案」送給同一個。 */
     cut: ({ discussion: slug, unpromoted }: UnpromotedCutItem): Plan => {

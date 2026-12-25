@@ -4,8 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Row } from "../herdState";
+import { main } from "./fakeTerminals";
 import { board, row, select, work } from "./openApp";
-import { goTo, openBeside, showing, side, type Files } from "./openBeside";
+import { goTo, inSide, openBeside, showing, side, type Files } from "./openBeside";
 import { started, talk } from "./openBoard";
 
 const SPEC = [
@@ -111,6 +112,50 @@ describe("放進輸入區的內容", () => {
     await waitFor(() => expect(button()).toBeNull());
   });
 
+  it("規格裡的一段情境：標題是那個情境的", async () => {
+    const { input } = await open();
+    await goTo("規格");
+    await userEvent.click(await inSide().findByRole("button", { name: "同時匯出兩筆" }));
+    await choose("第二筆等第一筆寫完");
+    await send();
+    await waitFor(() =>
+      expect(input()).toBe(pasted("speclink/changes/bulk-export/specs/export-queue/spec.md「同時匯出兩筆」\n> 第二筆等第一筆寫完\n\n")),
+    );
+  });
+
+  it("記住的那一份在右欄沒有時，出處是畫面上的那一份", async () => {
+    const { input } = await open();
+    await userEvent.click(inSide().getByRole("button", { name: "放大" }));
+    await userEvent.click(await main().findByRole("tab", { name: /^排程/ }));
+    await userEvent.click(main().getByRole("button", { name: "終端機" }));
+    await showing("bulk-export");
+    await choose("建立佇列");
+    await send();
+    await waitFor(() => expect(input()).toBe(pasted("speclink/changes/bulk-export/tasks.md「佇列」\n> 建立佇列\n\n")));
+  });
+
+  it("分析的結果不在任何檔案裡：出處只寫變更的名稱", async () => {
+    const { input } = await open(t17p, FILES, {
+      analyze_change: () => ({ validate: { valid: false, errors: ["缺少情境"] }, analyze: { findings: [] } }),
+    });
+    await userEvent.click(inSide().getByRole("button", { name: "更多動作" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "分析" }));
+    await choose("缺少情境");
+    await send();
+    await waitFor(() => expect(input()).toBe(pasted("bulk-export\n> 缺少情境\n\n")));
+  });
+
+  it("連點三下最後一段：選取的結尾在右欄外下一個區塊的開頭，也放得進去", async () => {
+    const { input } = await open();
+    await goTo("規格");
+    await userEvent.click(await inSide().findByRole("button", { name: "同時匯出兩筆" }));
+    await pick(await textIn("第二筆等第一筆寫完"), 0, side()!.querySelector("[data-work-bar]")!, 0);
+    await send();
+    await waitFor(() =>
+      expect(input()).toBe(pasted("speclink/changes/bulk-export/specs/export-queue/spec.md「同時匯出兩筆」\n> 第二筆等第一筆寫完\n\n")),
+    );
+  });
+
   it("每一行前面都加上 >", async () => {
     const { input } = await open();
     await goTo("提案");
@@ -156,7 +201,7 @@ describe("放進輸入區的內容", () => {
     // 任務頁藏在前面，它的標題不算；這一句不在任何檔案裡，所以寫變更的名稱。
     await choose("這一頁只能看");
     await send();
-    await waitFor(() => expect(input()).toContain("bulk-export「品質關卡」\r> 這一頁只能看\r"));
+    await waitFor(() => expect(input()).toContain("bulk-export「品質」\r> 這一頁只能看\r"));
   });
 
   it("查不到檔案在哪裡時，出處寫變更的名稱", async () => {
@@ -290,12 +335,35 @@ describe("什麼時候出現", () => {
     const elsewhere = document.querySelector("aside")!;
     await pick(elsewhere, 0, elsewhere, 1);
     expect(button()).toBeNull();
+    // 從右欄一路選到下面那一列。
+    const [inside, bar] = [await textIn("建立佇列"), side()!.querySelector("[data-work-bar]")!];
+    await pick(inside, 0, bar, bar.childNodes.length);
+    expect(button()).toBeNull();
     await choose("建立佇列");
     await act(async () => {
       document.getSelection()!.removeAllRanges();
       document.dispatchEvent(new Event("selectionchange"));
     });
     expect(button()).toBeNull();
+  });
+
+  it("選到的內容不見了：按鈕也不見", async () => {
+    const { change } = await open();
+    await choose("建立佇列");
+    expect(button()).toBeTruthy();
+    // 那一組做完，收成一行。
+    await change({ files: { ...FILES, "bulk-export/tasks.md": "## 1. 佇列\n\n- [x] 1.1 建立佇列\n" } });
+    await waitFor(() => expect(button()).toBeNull());
+  });
+
+  it("在選取的文字上按右鍵：按鈕還在", async () => {
+    await open();
+    await choose("建立佇列");
+    const node = await textIn("建立佇列");
+    // 右鍵選單打開時，系統會收走放開的那一下。
+    await userEvent.pointer({ keys: "[MouseRight>]", target: node.parentElement! });
+    await choose("建立佇列");
+    expect(button()).toBeTruthy();
   });
 
   it("還按著滑鼠選取時先不出現，免得擋住", async () => {

@@ -1,6 +1,6 @@
 // 品質合成一頁（add-herd-side-detail design D3；spec herd-side-detail「品質關卡合成一頁」）。
 import { describe, it, expect, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 import type { ChangeItem, StationTicket, TicketFinding, TicketRound, TicketStation } from "../adapter";
@@ -43,7 +43,7 @@ async function open(tickets: Partial<Record<TicketStation, StationTicket | Error
   };
   const view = render(<ChangeDetailPage {...props} />, { wrapper });
   await act(async () => {});
-  return { ...view, page: view.container.querySelector("[data-quality-doc]") as HTMLElement };
+  return { ...view, props, page: view.container.querySelector("[data-quality-doc]") as HTMLElement };
 }
 
 const station = (root: HTMLElement, name: TicketStation) => root.querySelector(`[data-status-${name}]`)!.textContent;
@@ -75,6 +75,19 @@ describe("品質合成一頁", () => {
     expect(within(earlier[0]).queryByText("修好了")).toBeNull();
     fireEvent.click(within(earlier[0]).getByRole("button", { name: /第 1 輪/ }));
     expect(within(earlier[0]).getByText("修好了")).toBeTruthy();
+  });
+
+  it("打開較早的一輪在看時，另一站多記一輪：仍然開著", async () => {
+    const verify = { rounds: [round(1, [finding("WARNING", "舊的")]), round(2, [])] };
+    const review = { rounds: [round(1, [])] };
+    const { rerender, props } = await open({ review, verify });
+    const old = () => screen.queryByText("舊的");
+    fireEvent.click(screen.getByRole("button", { name: /驗證 · 第 1 輪/ }));
+    expect(old()).toBeTruthy();
+    const more = { review: { rounds: [...review.rounds, round(2, [])] }, verify };
+    rerender(<ChangeDetailPage {...props} refreshGen={1} loadStationTicket={async (_change, one) => more[one]} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: /審查 · 第 1 輪/ })).toBeTruthy());
+    expect(old()).toBeTruthy();
   });
 
   it("只跑過審查：只有審查的發現，並寫出驗證還沒跑", async () => {
@@ -113,10 +126,13 @@ describe("品質合成一頁", () => {
     clean.unmount();
     const stamped = await open(
       { verify: { rounds: [round(1, [finding("WARNING", "甲")])] } },
-      { change: { ...change, reviewStatus: "reviewed", reviewedAt: "2026-12-25", verifyStatus: "inVerify" } },
+      { change: { ...change, reviewStatus: "reviewed", reviewedAt: "2026-12-25", reviewedBy: "Mia <mia@example.com>", verifyStatus: "inVerify" } },
     );
     expect(station(stamped.page, "review")).toBe("審查已審查2026-12-25");
     expect(latest(stamped.page)).toEqual(["驗證 WARNING 甲"]);
+    // 和整頁一樣看得到是誰蓋的。
+    fireEvent.focus(stamped.page.querySelector("[data-review-row]")!);
+    expect((await screen.findByRole("tooltip")).textContent).toContain("Mia <mia@example.com>");
   });
 
   it("其中一站讀不到時寫出原因，另一站照常", async () => {
@@ -155,6 +171,7 @@ describe("兩種版面的品質文件", () => {
   it("一欄只有「品質」；整頁維持審查與驗證兩份", async () => {
     const side = await open(tickets);
     expect(names().slice(-1)).toEqual(["品質"]);
+    expect(side.container.querySelector("[data-doc-header] h2")!.textContent).toBe("品質");
     expect(names().join()).not.toMatch(/審查|驗證/);
     side.unmount();
     await open(tickets, { layout: "page" });

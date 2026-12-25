@@ -88,6 +88,24 @@
         "packages/ui/src/components/RoundsDoc.tsx",
         "apps/herd/src/components/SendSelection.tsx"
       ]
+    },
+    {
+      "task_id": "11",
+      "task_desc": "3.3 預設視窗：先在 scripts/release/delivery-gate.test.mjs 為 `herd-app` 的需求「預設視窗的大小」與設計 D9 寫失敗測試（1440×900、最小 760×480、不超出螢幕），再修改 apps/herd/src-tauri/tauri.conf.json。驗證：`node --test scripts/release/delivery-gate.test.mjs` 通過",
+      "files": [
+        "apps/herd/src-tauri/tauri.conf.json",
+        "scripts/release/delivery-gate.test.mjs"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "1.4 品質合成一頁：先在 packages/ui/src/__tests__/qualityDoc.test.tsx 為需求「品質關卡合成一頁」與設計 D3 寫失敗測試（兩站排序、只有一站、都沒有、較早的輪次、已接受的發現），再完成 packages/ui/src/components/QualityDoc.tsx，發現卡從 packages/ui/src/components/TicketView.tsx 拆出共用。驗證：`npm test -w packages/ui` 與 `npm test -w apps/desktop` 通過",
+      "files": [
+        "apps/herd/src/views/DiscussionPage.tsx",
+        "packages/ui/src/components/ArchivedDetailPage.tsx",
+        "packages/ui/src/components/SpecDetailPage.tsx",
+        "packages/ui/src/components/QualityStamp.tsx"
+      ]
     }
   ],
   "entries": [
@@ -209,6 +227,32 @@
         "apps/herd/src/components/SendSelection.tsx"
       ],
       "recordedAt": "2026-12-25T01:28:51Z"
+    },
+    {
+      "taskId": "tsk_01MANFC3NHV3P1AARC2RTCHVM1",
+      "taskDesc": "3.3 預設視窗：先在 scripts/release/delivery-gate.test.mjs 為 `herd-app` 的需求「預設視窗的大小」與設計 D9 寫失敗測試（1440×900、最小 760×480、不超出螢幕），再修改 apps/herd/src-tauri/tauri.conf.json。驗證：`node --test scripts/release/delivery-gate.test.mjs` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8323ce94c3a6558ff42502f42b861d3f9c028aad",
+      "touchedFiles": [
+        "apps/herd/src-tauri/tauri.conf.json",
+        "scripts/release/delivery-gate.test.mjs"
+      ],
+      "recordedAt": "2026-12-25T02:10:17Z"
+    },
+    {
+      "taskId": "tsk_01MAMD3AT8DSH61MVHQ476PMT4",
+      "taskDesc": "1.4 品質合成一頁：先在 packages/ui/src/__tests__/qualityDoc.test.tsx 為需求「品質關卡合成一頁」與設計 D3 寫失敗測試（兩站排序、只有一站、都沒有、較早的輪次、已接受的發現），再完成 packages/ui/src/components/QualityDoc.tsx，發現卡從 packages/ui/src/components/TicketView.tsx 拆出共用。驗證：`npm test -w packages/ui` 與 `npm test -w apps/desktop` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8323ce94c3a6558ff42502f42b861d3f9c028aad",
+      "touchedFiles": [
+        "apps/herd/src/views/DiscussionPage.tsx",
+        "packages/ui/src/components/ArchivedDetailPage.tsx",
+        "packages/ui/src/components/SpecDetailPage.tsx",
+        "packages/ui/src/components/QualityStamp.tsx"
+      ],
+      "recordedAt": "2026-12-25T02:40:29Z"
     }
   ]
 }

@@ -8,7 +8,7 @@ import { agents, type AgentsHandle, type SendError, type SkillMissing, type Star
 import type { Board } from "./board";
 import type { HerdState, Row } from "./herdState";
 import type { useLauncher } from "./launcher";
-import { isBusy, type About, type NewPlan, type Plan, type SendPlan, type StepWork, type WorkRules } from "./panelRules";
+import { isBusy, type About, type DiscussionBrief, type NewPlan, type Plan, type SendPlan, type StepWork, type WorkRules } from "./panelRules";
 
 type Translate = (key: string) => string;
 
@@ -47,15 +47,16 @@ export function stepsToOffer({ changes }: Board, rows: Row[], rules: WorkRules, 
   });
 }
 
-/**
- * 手上的事做完之後接什麼，是介面字典的鍵；封存之後沒有下一步，是 null。
- * `item` 是變更或討論，`skill` 是 agent 正在用的技能。
- */
-export function nextAfter(rules: WorkRules, item: { change?: ChangeItem }, skill: string | null): string | null {
+/** 終端機旁邊看的那一個。 */
+export type WorkItem = { change: ChangeItem; discussion?: never } | { change?: never; discussion: DiscussionBrief };
+
+/** 手上的 `skill` 做完之後接什麼，是介面字典的鍵；封存之後，和提案都寫好的討論，沒有下一步，是 null。 */
+export function nextAfter(rules: WorkRules, { change, discussion }: WorkItem, skill: string | null): string | null {
   // 提案寫好之後，由使用者決定什麼時候開工。
   if (skill === "speclink-propose") return "work.start";
-  if (!item.change) return "step.propose";
-  const next = rules.after(item.change, skill);
+  if (!change) return rules.discussion(discussion).next && "step.propose";
+  const next = rules.after(change, skill);
+  if (next === "apply" && changeStage(change) === "proposed") return "work.start";
   return next && `step.${next}`;
 }
 

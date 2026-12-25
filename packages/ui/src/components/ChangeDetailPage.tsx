@@ -46,8 +46,8 @@ import { relativeDays } from "../time";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
-import { DropdownMenuItem, DropdownMenuSeparator } from "./ui/dropdown-menu";
-import { StatusPill, type StatusPillTone } from "./ui/status-pill";
+import { DropdownMenuSeparator } from "./ui/dropdown-menu";
+import { StatusPill } from "./ui/status-pill";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "./ui/tabs";
 import { SourceChipRow } from "./SourceDiscussionChip";
@@ -58,6 +58,7 @@ import { ProposalDoc } from "./ProposalDoc";
 import { DocSkeleton } from "./skeletons";
 import { PlanDoc } from "./PlanDoc";
 import { QualityDoc, hasQuality } from "./QualityDoc";
+import { QualityStamp, qualityStamps } from "./QualityStamp";
 import { TaskList } from "./TaskList";
 import { DeltaBadges, DeltaCapSection } from "./DeltaBadges";
 import { AnalyzePanel } from "./AnalyzePanel";
@@ -87,13 +88,13 @@ import {
   type DetailLayout,
   type DetailRelation,
 } from "./DetailShell";
-import { REVIEW_ICON, REVIEW_LABEL_KEY, REVIEW_PILL_TONE, type ReviewBadgeStatus } from "./reviewStyle";
-import { VERIFY_ICON, VERIFY_LABEL_KEY, VERIFY_PILL_TONE, type VerifyBadgeStatus } from "./verifyStyle";
+import { REVIEW_ICON } from "./reviewStyle";
+import { VERIFY_ICON } from "./verifyStyle";
 import { parseTaskDoc, setTaskMark } from "../tasks";
 
 export interface ChangeDetailPageProps {
   change: ChangeItem | null;
-  /** 排法；缺席＝整頁。一欄時不畫身分區、出處與排程，審查與驗證合成「品質」，標題列的動作都收進「⋯」。 */
+  /** 排法；缺席＝整頁。一欄時不畫身分區、出處與排程，審查與驗證合成「品質」，動作都收進「⋯」；認領只有整頁有。 */
   layout?: DetailLayout;
   /** 目前的文件由外面指定，兩種版面用同一個值；缺席＝頁自己記，從「提案」起。 */
   tab?: string;
@@ -177,6 +178,7 @@ export interface ChangeDetailPageProps {
 type Doc = string | null | undefined;
 
 const specPath = (cap: string) => `specs/${cap}/spec.md`;
+const ticketPath = (station: string) => `${station}.md`;
 
 /** disabled 元素不可靠地接收 hover；用可互動 wrapper 承接 tooltip trigger。 */
 function UnavailableAction({ reason, children }: { reason?: string; children: ReactElement }) {
@@ -193,48 +195,24 @@ function UnavailableAction({ reason, children }: { reason?: string; children: Re
   );
 }
 
-/** 一站的章籤資料：狀態非 none 才有。 */
-interface Stamp {
-  station: "review" | "verify";
-  tone: StatusPillTone;
-  icon: ReactElement;
-  label: string;
-  /** 蓋章日期與蓋章者——進行中（inReview／inVerify）不帶。 */
-  at?: string | null;
-  by?: string | null;
-}
-
-/** 「品質關卡」列的站章籤：圖示＋狀態詞，已蓋章時旁接蓋章日期；蓋章日期與蓋章者完整
-    識別（含 email）收進提示，整枚章籤（含日期）為觸發點，可用鍵盤聚焦叫出。兩站同構，
-    只換站別——資料缺席（進行中、無戳記）時整個提示缺席，章籤也不進 Tab 序。 */
-function QualityStamp({ stamp }: { stamp: Stamp }) {
-  // 既有 data 標記維持站別各一份（回歸對照沿用 data-review-row／data-verify-row）。
-  const rowMark = stamp.station === "review" ? { "data-review-row": "" } : { "data-verify-row": "" };
-  const toneMark = stamp.station === "review" ? { "data-review-tone": "" } : { "data-verify-tone": "" };
-  const detail = [stamp.at, stamp.by].filter(Boolean).join(" · ");
-  const chip = (
-    <span {...rowMark} tabIndex={detail ? 0 : undefined} className="inline-flex shrink-0 items-center gap-1.5">
-      <StatusPill {...toneMark} tone={stamp.tone} icon={stamp.icon}>
-        {stamp.label}
-      </StatusPill>
-      {stamp.at && <span className="font-mono text-[11px] text-muted-foreground">{stamp.at}</span>}
-    </span>
-  );
-  if (!detail) return chip;
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>{chip}</TooltipTrigger>
-      <TooltipContent>{detail}</TooltipContent>
-    </Tooltip>
-  );
-}
-
 /** 分頁 → 該分頁對應的變更目錄內檔案（排程沒有檔案；規格另依 capability 組路徑）。 */
 const TAB_FILES: Record<string, string> = {
   proposal: "proposal.md",
   design: "design.md",
   tasks: "tasks.md",
 };
+
+/**
+ * 一欄的閱讀區裡，`at` 這個位置的內容來自變更資料夾的哪一個檔案：規格看在哪一份能力，品質看那條發現是哪一站的。
+ * 分析結果與畫面自己的說明不是從檔案來的，是 null。
+ */
+export function changeArtifactAt(at: Element): string | null {
+  const capability = at.closest<HTMLElement>("[data-spec-cap]")?.dataset.specCap;
+  if (capability) return specPath(capability);
+  const station = at.closest<HTMLElement>("[data-station]")?.dataset.station;
+  if (station) return ticketPath(station);
+  return TAB_FILES[at.closest<HTMLElement>("[data-doc-tab]")?.dataset.docTab ?? ""] ?? null;
+}
 
 /** 這種版面要顯示哪一份：兩種版面有幾份不同，指定的那一份不在時改看最接近的。 */
 function shownDoc(picked: string, column: boolean, change: ChangeItem, open: Record<TicketStation, boolean>): string {
@@ -258,7 +236,7 @@ function documentTarget(
     const cap = specCap && caps.includes(specCap) ? specCap : caps[0];
     return cap ? { doc: { change: name, artifact: specPath(cap) }, content: specDocs?.[cap] ?? null } : null;
   }
-  if (tab === "review" || tab === "verify") return { doc: { change: name, artifact: `${tab}.md` } };
+  if (tab === "review" || tab === "verify") return { doc: { change: name, artifact: ticketPath(tab) } };
   const artifact = TAB_FILES[tab];
   return artifact ? { doc: { change: name, artifact }, content: loaded[tab] ?? null } : null;
 }
@@ -510,33 +488,8 @@ export function ChangeDetailPage({
     }
   };
 
-  // 兩站章籤：圖示＋狀態詞依四態上色（stamp／progress／warning／destructive），
   // 只在「狀態」區的「品質關卡」列渲染——身分區只放階段籤。
-  const reviewStatus: ReviewBadgeStatus | null =
-    !change.reviewStatus || change.reviewStatus === "none" ? null : change.reviewStatus;
-  const verifyStatus: VerifyBadgeStatus | null =
-    !change.verifyStatus || change.verifyStatus === "none" ? null : change.verifyStatus;
-  const stamps: Stamp[] = [];
-  if (reviewStatus) {
-    stamps.push({
-      station: "review",
-      tone: REVIEW_PILL_TONE[reviewStatus],
-      icon: REVIEW_ICON[reviewStatus],
-      label: t(REVIEW_LABEL_KEY[reviewStatus]),
-      at: reviewStatus === "inReview" ? undefined : change.reviewedAt,
-      by: reviewStatus === "inReview" ? undefined : change.reviewedBy,
-    });
-  }
-  if (verifyStatus) {
-    stamps.push({
-      station: "verify",
-      tone: VERIFY_PILL_TONE[verifyStatus],
-      icon: VERIFY_ICON[verifyStatus],
-      label: t(VERIFY_LABEL_KEY[verifyStatus]),
-      at: verifyStatus === "inVerify" ? undefined : change.verifiedAt,
-      by: verifyStatus === "inVerify" ? undefined : change.verifiedBy,
-    });
-  }
+  const stamps = qualityStamps(change, t);
 
   // 階段守門原因（archive-readiness-gating D4）：封存非已就緒、刪除非提案中時停用；
   // unavailable（remote 能力缺失）原因優先於階段原因——「這條通道做不到」比「現在還
@@ -576,7 +529,7 @@ export function ChangeDetailPage({
     },
     { t, tn },
   );
-  // 一欄時數字格只在任務與品質；手動任務的提示等程式任務都完成才出現。
+  // 一欄時數字磚只在任務與品質；手動任務的提示等程式任務都完成才出現。
   const columnTasks = column ? parseTaskDoc(tasksMd).flatMap((item) => (item.kind === "task" ? [item] : [])) : [];
   const tiles = column && tab !== "tasks" && tab !== "quality" ? [] : summary.tiles;
   const nextCode = columnTasks.find((task) => !task.done && !task.manual);
@@ -587,56 +540,53 @@ export function ChangeDetailPage({
     return rounds.length > 0 ? Math.max(...rounds.map((r) => r.index)) : null;
   };
 
+  // 兩種版面都有的動作：整頁是按鈕，一欄放不下整排按鈕，都在「⋯」。
+  const analyze = {
+    icon: Sparkles,
+    label: t("common.analyze"),
+    reason: unavailable?.analyze,
+    onSelect: () => (verbOpen ? onClearVerb?.() : onRunVerb?.("analyze", change.name)),
+  };
+  const revert = stage === "in-progress" &&
+    onRevert && { icon: Undo2, label: t("common.revert"), onSelect: () => onRevert(change.name) };
   // 「⋯」最後面的兩項，兩種版面相同。
   const endItems = (
     <>
       {!hideArchive && (
         <>
-          <DropdownMenuItem
-            className="h-auto py-1.5"
-            disabled={archiveReason !== undefined}
+          <MenuAction
+            icon={Archive}
+            label={t("detail.archiveMenu")}
+            reason={archiveReason}
             onSelect={() => onRunVerb?.("archive", change.name)}
-          >
-            <MenuAction icon={<Archive />} label={t("detail.archiveMenu")} reason={archiveReason} />
-          </DropdownMenuItem>
+          />
           <DropdownMenuSeparator />
         </>
       )}
-      <DropdownMenuItem
-        variant="destructive"
-        className="h-auto py-1.5"
-        disabled={deleteReason !== undefined}
+      <MenuAction
+        icon={Trash2}
+        label={t("detail.deleteMenu")}
+        reason={deleteReason}
+        destructive
         onSelect={() => onDelete?.(change.name)}
-      >
-        <MenuAction icon={<Trash2 />} label={t("detail.deleteMenu")} reason={deleteReason} />
-      </DropdownMenuItem>
+      />
     </>
-  );
-  // 一欄放不下整排按鈕，動作都在「⋯」。
-  const columnItem = (icon: ReactElement, label: string, reason: string | undefined, onSelect: () => void, disabled = false) => (
-    <DropdownMenuItem className="h-auto py-1.5" disabled={disabled || reason !== undefined} onSelect={onSelect}>
-      <MenuAction icon={icon} label={label} reason={reason} />
-    </DropdownMenuItem>
   );
   const columnActions = (
     <>
       <DetailMenu>
-        {columnItem(<Sparkles />, t("common.analyze"), unavailable?.analyze, () =>
-          verbOpen ? onClearVerb?.() : onRunVerb?.("analyze", change.name),
-        )}
-        {onClaim && !change.claimedBy && columnItem(<Hand />, t("rdrawer.claim"), unavailable?.claim, () => onClaim(change.name))}
-        {stage === "in-progress" && onRevert && columnItem(<Undo2 />, t("common.revert"), undefined, () => onRevert(change.name))}
+        <MenuAction {...analyze} />
+        {revert && <MenuAction {...revert} />}
         {onSetAllTasks && columnTasks.length > 0 && (
           <>
             <DropdownMenuSeparator />
-            {columnItem(
-              <CheckCheck />,
-              t("tasks.completeAll"),
-              unavailable?.tasks,
-              () => void handleSetAll(true),
-              taskBusy || columnTasks.every((task) => task.done),
-            )}
-            {columnItem(<RotateCcw />, t("tasks.resetAll"), unavailable?.tasks, () => void handleSetAll(false), taskBusy)}
+            <MenuAction
+              icon={CheckCheck}
+              label={t("tasks.completeAll")}
+              disabled={taskBusy || columnTasks.every((task) => task.done)}
+              onSelect={() => void handleSetAll(true)}
+            />
+            <MenuAction icon={RotateCcw} label={t("tasks.resetAll")} disabled={taskBusy} onSelect={() => void handleSetAll(false)} />
           </>
         )}
         <DropdownMenuSeparator />
@@ -648,17 +598,17 @@ export function ChangeDetailPage({
 
   const actions = (
     <>
-      <UnavailableAction reason={unavailable?.analyze}>
+      <UnavailableAction reason={analyze.reason}>
         <Button
           variant="outline"
           size="sm"
           aria-pressed={verbOpen}
-          disabled={unavailable?.analyze !== undefined}
-          title={unavailable?.analyze}
+          disabled={analyze.reason !== undefined}
+          title={analyze.reason}
           className={verbOpen ? "bg-accent" : undefined}
-          onClick={() => (verbOpen ? onClearVerb?.() : onRunVerb?.("analyze", change.name))}
+          onClick={analyze.onSelect}
         >
-          <Sparkles className="h-3.5 w-3.5" /> {t("common.analyze")}
+          <Sparkles className="h-3.5 w-3.5" /> {analyze.label}
         </Button>
       </UnavailableAction>
       {/* 認領（remote-claim-ownership D4）：僅未認領的 change 提供入口——已有持有人時
@@ -676,9 +626,9 @@ export function ChangeDetailPage({
         </UnavailableAction>
       )}
       {/* 依階段的主要鈕（實心主色）：退回提案中（僅派生進行中）點擊交宿主先確認，UI 不預判守門。 */}
-      {stage === "in-progress" && onRevert && (
-        <Button size="sm" variant={primaryAction ? "outline" : "default"} onClick={() => onRevert(change.name)}>
-          <Undo2 className="h-3.5 w-3.5" /> {t("common.revert")}
+      {revert && (
+        <Button size="sm" variant={primaryAction ? "outline" : "default"} onClick={revert.onSelect}>
+          <Undo2 className="h-3.5 w-3.5" /> {revert.label}
         </Button>
       )}
       {/* 已就緒才有「封存」主要鈕，與「⋯」選單項同一守門。 */}
@@ -923,7 +873,7 @@ export function ChangeDetailPage({
             </Card>
           )}
 
-          <ReadingCard layout={layout}>
+          <ReadingCard layout={layout} tab={tab}>
             <DocHeader
               title={t(DOC_TITLE_KEYS[tab])}
               badges={summary.badges}
@@ -992,7 +942,7 @@ export function ChangeDetailPage({
                     locate={nav.taskLocate}
                     onLocated={nav.clearTaskLocate}
                     collapseDone={column}
-                    active={working && nextCode ? { ordinal: nextCode.ordinal, label: working } : undefined}
+                    working={working && nextCode ? { ordinal: nextCode.ordinal, label: working } : undefined}
                   />
                 )}
               </TabsContent>

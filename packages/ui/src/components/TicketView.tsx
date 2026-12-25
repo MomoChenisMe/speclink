@@ -16,9 +16,9 @@ import { BaselineSmellList } from "./BaselineSmellList";
 import { Badge } from "./ui/badge";
 import { Callout } from "./ui/callout";
 import { ExpandToggle, SECTION_HEADING_CLS } from "./DocParts";
-import { FindingRow, STATION_LABEL_KEY } from "./FindingRow";
+import { FindingRow } from "./FindingRow";
 import { SeverityTag } from "./SeverityTag";
-import type { DocSummary } from "./DetailShell";
+import { DOC_TITLE_KEYS, type DocSummary } from "./DetailShell";
 import { DocSkeleton } from "./skeletons";
 
 /** 階段詞：discovery →「首輪」、validation →「複驗」（LANGUAGE.md 詞條）；legacy 輪無。 */
@@ -216,7 +216,7 @@ export function RoundBlock({
         className="flex-wrap gap-x-2 gap-y-1 px-3 py-2"
       >
         <h3 data-doc-heading className={SECTION_HEADING_CLS}>
-          {station && `${t(STATION_LABEL_KEY[station])} · `}
+          {station && `${t(DOC_TITLE_KEYS[station])} · `}
           {roundLabel(t, round.index)}
         </h3>
         <span className="text-xs tabular-nums text-muted-foreground">{meta.map((m) => ` · ${m}`).join("")}</span>

@@ -10,11 +10,10 @@ import { parseTraceSources } from "../trace";
 import { settle, useGenerationLoad } from "../lib/useGenerationLoad";
 import { Badge, badgeVariants } from "./ui/badge";
 import { Callout } from "./ui/callout";
-import { Card } from "./ui/card";
 import { StatusPill } from "./ui/status-pill";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { StatusRow, type DocumentRef, type DocumentTarget } from "./DetailHeader";
-import { DetailIdentity, DetailShell, DetailStatus, DetailTreeLabel, DocBody, DocHeader, DocTiles } from "./DetailShell";
+import { DetailIdentity, DetailShell, DetailStatus, DetailTreeLabel, DocBody, DocHeader, DocTiles, ReadingCard } from "./DetailShell";
 import { InlineMarks, Lead, SECTION_HEADING_CLS } from "./DocParts";
 import { ListRow } from "./ListRow";
 import { Markdown } from "./Markdown";
@@ -287,7 +286,7 @@ function SpecDetailView({
         bodyRef={bodyRef}
       >
         <TabsContent value="spec">
-          <Card className="flex flex-col gap-5 p-6">
+          <ReadingCard>
             <DocHeader
               title={t("sdetail.tabSpec")}
               badges={count(stats.requirements)}
@@ -347,10 +346,10 @@ function SpecDetailView({
                 </div>
               )}
             </DocBody>
-          </Card>
+          </ReadingCard>
         </TabsContent>
         <TabsContent value="trace">
-          <Card className="flex flex-col gap-5 p-6">
+          <ReadingCard>
             {/* 推導文件不對應檔案：無「開啟 ▾」。 */}
             <DocHeader
               title={t("sdetail.tabTrace")}
@@ -376,7 +375,7 @@ function SpecDetailView({
                 ))
               )}
             </DocBody>
-          </Card>
+          </ReadingCard>
         </TabsContent>
       </DetailShell>
     </Tabs>

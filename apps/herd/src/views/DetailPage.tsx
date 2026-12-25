@@ -1,5 +1,4 @@
-import type { ReactNode } from "react";
-import { Archive, FileX2 } from "lucide-react";
+import { Archive, FileText, FileX2, MessagesSquare } from "lucide-react";
 import {
   Button,
   EmptyState,
@@ -18,7 +17,7 @@ import { NextStep, type NextStepProps } from "../components/NextStep";
 import { OpenDocument } from "../components/OpenDocument";
 import { StepNote } from "../components/StepButton";
 import { RowState, stepText } from "../components/TerminalRow";
-import { firstChangeDoc, firstDiscussionDoc, type Detail, type ShownDocs } from "../detail";
+import { firstChangeDoc, firstDiscussionDoc, workOf, type Detail, type ShownDocs } from "../detail";
 import { herd, type Project, type Row } from "../herdState";
 import { linksTo } from "../links";
 import { changeAgents, discussionAgents, type WorkRules } from "../panelRules";
@@ -74,13 +73,16 @@ export function useDocumentProps(project: string, reads: number) {
 
 /** 主區的整頁詳情；封存或刪除之後，說明它到哪裡去了。 */
 export function DetailPage(props: DetailPageProps) {
-  const { detail, docs, project, board, problem, rules, reads, work, startIn, onSkills, onEnter } = props;
+  const { detail, docs, mode, project, board, problem, rules, reads, work, startIn, onSkills, onEnter, onHome } = props;
   const { t } = useI18n();
   const showError = useShowError();
   const documents = useDocumentProps(project.path, reads);
 
-  const shared = (agents: Row[], step: Pick<NextStepProps, "about" | "steps" | "start" | "waiting">): SharedProps => ({
+  const { name, from } = detail;
+  /** `first` 是使用者還沒選時，在終端機旁邊先看的那一份。 */
+  const shared = (first: string, agents: Row[], step: Pick<NextStepProps, "about" | "steps" | "start" | "waiting">): SharedProps => ({
     ...documents,
+    ...(from && docs(from.address, detail, first)),
     primaryAction: (
       <>
         {agents.map((row) => (
@@ -96,15 +98,25 @@ export function DetailPage(props: DetailPageProps) {
       </>
     ),
   });
-  const { from } = detail;
-  const placed = (first: string) => from && docs(from.address, detail, first);
+  /** 不在看板上時的說明；`archived` 是它已經封存。 */
+  const gone = (archived: boolean) => {
+    const marked = from && workOf(from);
+    return (
+      <Gone
+        about={detail}
+        isArchived={archived}
+        isMarked={marked?.kind === detail.kind && marked.name === name}
+        leave={t(mode === "cards" ? "detail.toBoard" : "detail.toRoadmap")}
+        onLeave={onHome}
+      />
+    );
+  };
 
   const page = () => {
     if (!board || !rules) return problem ? null : <p className="px-4 text-muted-foreground">{t("column.reading")}</p>;
-    const { name } = detail;
     if (detail.kind === "change") {
       const change = board.changes.find((one) => one.name === name);
-      if (!change) return <Gone {...props} archived={board.archivedChanges.some((one) => one.name === name)} />;
+      if (!change) return gone(board.archivedChanges.some((one) => one.name === name));
       const steps = rules.steps(change);
       const before = planBlockedBy(change);
       const step = {
@@ -114,13 +126,15 @@ export function DetailPage(props: DetailPageProps) {
         // 有下一步時，它旁邊已經寫了在等哪些。
         waiting: before.length > 0 && !steps.next && <StepNote>{planBlockedLabel(before, t)}</StepNote>,
       };
-      return <ChangePage {...props} key={name} change={change} board={board} shared={{ ...shared(changeAgents(change, project.rows), step), ...placed(firstChangeDoc(change, from?.work.skill ?? null)) }} />;
+      const first = firstChangeDoc(change, from?.work.skill ?? null);
+      return <ChangePage {...props} key={name} change={change} board={board} shared={shared(first, changeAgents(change, project.rows), step)} />;
     }
     const { active, archived } = board.discussions;
     const discussion = active.find((one) => one.slug === name);
-    if (!discussion) return <Gone {...props} archived={archived.some((one) => one.slug === name)} />;
+    if (!discussion) return gone(archived.some((one) => one.slug === name));
     const step = { about: { discussion: name }, steps: rules.discussion(discussion) };
-    return <DiscussionPage {...props} key={name} discussion={discussion} board={board} shared={{ ...shared(discussionAgents(discussion, project.rows), step), ...placed(firstDiscussionDoc(discussion)) }} />;
+    const agents = discussionAgents(discussion, project.rows);
+    return <DiscussionPage {...props} key={name} discussion={discussion} board={board} shared={shared(firstDiscussionDoc(discussion), agents, step)} />;
   };
 
   return (
@@ -142,15 +156,36 @@ function AgentButton({ row, onEnter }: { row: Row; onEnter: () => void }) {
   );
 }
 
-function Gone({ detail: { name }, mode, archived, onHome }: Pick<DetailPageProps, "detail" | "mode" | "onHome"> & { archived: boolean }) {
+interface GoneProps {
+  about: Detail;
+  isArchived: boolean;
+  /** 終端機裡的 agent 標記著它：還沒封存的，之後才會有。 */
+  isMarked: boolean;
+  /** 離開這裡的按鈕。 */
+  leave: string;
+  onLeave: () => void;
+}
+
+/** 看板上沒有它時的說明，整頁與右欄都用。 */
+export function Gone({ about: { kind, name }, isArchived, isMarked, leave, onLeave }: GoneProps) {
   const { t } = useI18n();
+  if (isMarked && !isArchived) {
+    return (
+      <EmptyState
+        icon={kind === "change" ? FileText : MessagesSquare}
+        title={t(`side.none.${kind}`).replace("{name}", name)}
+        description={t(`side.none.${kind}Desc`)}
+        className="h-full"
+      />
+    );
+  }
   return (
     <EmptyState
-      icon={archived ? Archive : FileX2}
-      title={t(archived ? "detail.archived" : "detail.deleted").replace("{name}", name)}
+      icon={isArchived ? Archive : FileX2}
+      title={t(isArchived ? "detail.archived" : "detail.deleted").replace("{name}", name)}
       action={
-        <Button type="button" onClick={onHome}>
-          {t(mode === "cards" ? "detail.toBoard" : "detail.toRoadmap")}
+        <Button type="button" onClick={onLeave}>
+          {leave}
         </Button>
       }
       className="h-full"

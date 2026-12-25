@@ -52,11 +52,12 @@ const pick = async (name: RegExp) => {
   await act(async () => {});
 };
 const body = (root: HTMLElement) => root.querySelector("[data-doc-body]") as HTMLElement;
-/** 目前顯示的那一份內容（Radix 每次畫都換一組 id，比對前拿掉）。 */
+/** 比對前拿掉每次畫都不同的：Radix 換一組 id，剛掛載的內容停用動畫，下一個影格才恢復。 */
+const comparable = (html: string) =>
+  html.replace(/ (id|for|aria-controls|aria-labelledby|aria-describedby)="[^"]*"/g, "").replace(/ style="(animation-duration: 0s;)?"/g, "");
+/** 目前顯示的那一份內容。 */
 const shown = (root: HTMLElement) =>
-  body(root)
-    .querySelector('[role="tabpanel"][data-state="active"]')!
-    .innerHTML.replace(/ (id|for|aria-controls|aria-labelledby|aria-describedby)="[^"]*"/g, "");
+  comparable(body(root).querySelector('[role="tabpanel"][data-state="active"]')!.innerHTML);
 
 async function moreMenu() {
   await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByRole("button", { name: "更多動作" }));
@@ -85,7 +86,7 @@ describe("變更的一欄版面", () => {
     expect(tab(/提案/).className).toContain("shrink-0");
   });
 
-  it("數字格只有任務有", async () => {
+  it("數字磚只有任務有", async () => {
     const { container } = await open(changePage({ layout: "column" }));
     const tiles = () => container.querySelector("[data-doc-tiles]");
     expect(tiles()).toBeNull();
@@ -124,6 +125,36 @@ describe("變更的一欄版面", () => {
     expect(onRunVerb).toHaveBeenCalledWith("analyze", "bulk-export");
   });
 
+  it("認領只有整頁有", async () => {
+    await open(changePage({ layout: "column", onClaim: vi.fn() }));
+    expect(within(await moreMenu()).queryByRole("menuitem", { name: "認領" })).toBeNull();
+  });
+
+  it("文件清單的寬度改變時，正在看的那一份仍然看得到", async () => {
+    // 勾選框也會量自己的大小，所以記下每個在看哪一個元素。
+    const watching = new Map<Element, () => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private done: () => void) {}
+        observe(one: Element) {
+          watching.set(one, this.done);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    await open(changePage({ layout: "column", tab: "specs" }));
+    const seen = vi.spyOn(Element.prototype, "scrollIntoView");
+    const list = screen.getByRole("tablist", { name: "文件" });
+    // 清單不能被壓窄：放不下之後，再多出來的寬度才看得出來。
+    expect(list.classList).toContain("shrink-0");
+    watching.get(list)!();
+    expect(seen.mock.contexts).toEqual([tab(/規格/)]);
+    seen.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
   it("提案、設計與規格的內容和整頁一樣，標題也一樣大", async () => {
     const seen: Record<string, string[]> = {};
     for (const layout of ["page", "column"] as const) {
@@ -156,7 +187,7 @@ describe("變更的一欄版面", () => {
       await pick(/任務/);
       expect(screen.getByRole("tablist", { name: "文件" }).getAttribute("aria-orientation")).toBe("vertical");
       expect(view.container.querySelector("[data-doc-callout]")!.textContent).toContain("1 個手動任務");
-      pages.push(view.container.innerHTML.replace(/ (id|for|aria-controls|aria-labelledby|aria-describedby)="[^"]*"/g, ""));
+      pages.push(comparable(view.container.innerHTML));
       view.unmount();
     }
     expect(pages[1]).toBe(pages[0]);
@@ -278,11 +309,45 @@ describe("討論的一欄版面", () => {
       seen[layout] = [];
       for (const name of [/結論/, /過程/, /背景/, /變更/]) {
         await pick(name);
-        seen[layout].push(shown(view.container));
+        // 過程的卡頭在一欄時多換一行，只比文字。
+        const isRounds = view.container.querySelector("[data-round]") !== null;
+        seen[layout].push(isRounds ? body(view.container).textContent! : shown(view.container));
       }
       view.unmount();
     }
     expect(seen.column).toEqual(seen.page);
+  });
+
+  it("過程每一輪的焦點自己一行；整頁和以前一樣在同一行", async () => {
+    for (const [layout, wraps] of [["column", true], ["page", false]] as const) {
+      const { container, unmount } = await open(talkPage(RECORD, { layout, tab: "rounds" }));
+      const focus = container.querySelector("[data-round-focus]")!;
+      expect(focus.className.includes("basis-full"), layout).toBe(wraps);
+      expect(focus.closest("button")!.className.includes("flex-wrap"), layout).toBe(wraps);
+      unmount();
+    }
+  });
+
+  it("第一次讀完時通知外面，讀不到也算；重讀後不再通知", async () => {
+    const onLoaded = vi.fn();
+    const view = await open(talkPage(RECORD, { layout: "column", onLoaded, refreshGen: 0 }));
+    expect(onLoaded).toHaveBeenCalledTimes(1);
+    view.rerender(talkPage(CONCLUDED, { layout: "column", onLoaded, refreshGen: 1 }));
+    await act(async () => {});
+    expect(tab(/結論/).getAttribute("aria-selected")).toBe("true");
+    expect(onLoaded).toHaveBeenCalledTimes(1);
+    view.unmount();
+    await open(talkPage(RECORD, { onLoaded, loadDocument: () => Promise.reject(new Error("讀不到")) }));
+    expect(onLoaded).toHaveBeenCalledTimes(2);
+  });
+
+  it("還沒讀完就離開：不再通知外面", async () => {
+    let answer = (_: null) => {};
+    const onLoaded = vi.fn();
+    const view = await open(talkPage(RECORD, { layout: "column", onLoaded, loadDocument: () => new Promise((done) => (answer = done)) }));
+    view.unmount();
+    await act(async () => answer(null));
+    expect(onLoaded).not.toHaveBeenCalled();
   });
 
   it("目前的文件可以由外面指定；換文件時通知外面", async () => {
@@ -294,13 +359,6 @@ describe("討論的一欄版面", () => {
     expect(tab(/背景/).getAttribute("aria-selected")).toBe("true");
   });
 
-  it("封存在「⋯」裡", async () => {
-    const onArchiveDiscussion = vi.fn();
-    await open(talkPage(CONCLUDED, { layout: "column", discussion: { ...talk, status: "concluded" }, onArchiveDiscussion }));
-    expect(screen.queryByRole("button", { name: "封存" })).toBeNull();
-    fireEvent.click(within(await moreMenu()).getByRole("menuitem", { name: "封存" }));
-    expect(onArchiveDiscussion).toHaveBeenCalledWith("bulk-export-plan");
-  });
 });
 
 describe("一欄的任務", () => {
@@ -323,17 +381,17 @@ describe("一欄的任務", () => {
 
   it("標出正在做的那一項：第一個還沒完成的程式任務", async () => {
     const { container, rerender } = await open(changePage({ ...props, working: "t17p 正在做" }));
-    const marked = container.querySelectorAll("[data-task-active]");
+    const marked = container.querySelectorAll("[data-task-working]");
     expect(marked).toHaveLength(1);
     expect(marked[0].closest("label")!.textContent).toContain("分批匯出");
     rerender(changePage({ ...props, working: undefined }));
-    expect(container.querySelector("[data-task-active]")).toBeNull();
+    expect(container.querySelector("[data-task-working]")).toBeNull();
   });
 
   it("程式任務都做完時沒有標記", async () => {
     const finished = working.replace(/\[ \] 2\./g, "[x] 2.");
     const { container } = await open(changePage({ ...props, loadDocument: read(finished), working: "t17p 正在做" }));
-    expect(container.querySelector("[data-task-active]")).toBeNull();
+    expect(container.querySelector("[data-task-working]")).toBeNull();
   });
 
   it("整頁的任務照舊展開", async () => {

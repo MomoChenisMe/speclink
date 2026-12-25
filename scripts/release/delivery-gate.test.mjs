@@ -306,6 +306,13 @@ test('Speclink Herd 與 Speclink Desktop 的識別碼、名稱與開發埠不同
   assert.notEqual(herd.build.devUrl, desktop.build.devUrl);
 });
 
+test('Speclink Herd 打開時放得下終端機旁邊的右欄，螢幕比較小時不超出畫面', () => {
+  const [main] = JSON.parse(read('apps/herd/src-tauri/tauri.conf.json')).app.windows;
+  assert.deepEqual([main.width, main.height], [1440, 900]);
+  assert.deepEqual([main.minWidth, main.minHeight], [760, 480]);
+  assert.equal(main.preventOverflow, true, '沒有 preventOverflow 時，比較小的螢幕會放不下整個視窗');
+});
+
 // --- Release（server-release） ---
 
 test('release.yml 每個 server artifact 先建 apps/server-web 再 cargo build，並有無-dist 的 /login＋JSON-404 smoke', () => {

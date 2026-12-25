@@ -14,7 +14,7 @@ import {
 } from "@speclink/ui";
 
 import type { Row } from "./herdState";
-import { changeAgents } from "./panelRules";
+import { changeAgents, isApplying } from "./panelRules";
 
 /** 主區打開的一頁詳情。 */
 export interface Detail {
@@ -31,19 +31,17 @@ export function workOf({ agent, work }: Row): Detail | null {
   return work.discussion ? { kind: "discussion", name: work.discussion } : null;
 }
 
-const APPLYING = ["speclink-apply", "speclink-apply-with-worktree"];
-
 /** 正在實作這個變更的 agent；有好幾個時是最早開的。 */
 export const implementer = (change: ChangeItem, rows: Row[]): Row | undefined =>
   changeAgents(change, rows)
-    .filter(({ state, work }) => state === "working" && APPLYING.includes(work.skill ?? ""))
+    .filter(isApplying)
     .sort((a, b) => a.created - b.created)[0];
 
-const STATIONS = ["speclink-quality", "speclink-review", "speclink-verify"];
+const QUALITY_SKILLS = ["speclink-quality", "speclink-review", "speclink-verify"];
 
 /** 使用者還沒選時，在終端機旁邊先看變更的哪一份；`skill` 是 agent 正在用的技能。 */
 export function firstChangeDoc(change: ChangeItem, skill: string | null): string {
-  if (hasQuality(change) && STATIONS.includes(skill ?? "")) return "quality";
+  if (hasQuality(change) && QUALITY_SKILLS.includes(skill ?? "")) return "quality";
   return change.totalTasks === 0 || skill === "speclink-propose" ? "proposal" : "tasks";
 }
 

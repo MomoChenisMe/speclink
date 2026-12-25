@@ -81,7 +81,7 @@ export function TerminalView(props: TerminalViewProps) {
     if (refused.length > 0) onProblem(address, explain(refused, t));
   };
   useImperativeHandle(dropRef, () => (paths) => void dropImages(paths));
-  useImperativeHandle(textRef, () => (text) => (session.current ? session.current.pasteText(text) : "side.send.offline"));
+  useImperativeHandle(textRef, () => (text) => session.current!.pasteText(text));
 
   return (
     <div

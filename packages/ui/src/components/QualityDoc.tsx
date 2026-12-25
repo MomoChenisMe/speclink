@@ -3,15 +3,13 @@ import type { ReactNode } from "react";
 import type { ChangeItem, StationTicket, TicketRound, TicketStation } from "../adapter";
 import { useI18n } from "../i18n";
 import { StatusRow } from "./DetailHeader";
-import { DetailStatus, type DocSummary } from "./DetailShell";
+import { DOC_TITLE_KEYS, DetailStatus, type DocSummary } from "./DetailShell";
 import { SECTION_HEADING_CLS } from "./DocParts";
-import { FindingRow, STATION_LABEL_KEY } from "./FindingRow";
-import { REVIEW_ICON, REVIEW_LABEL_KEY, REVIEW_PILL_TONE } from "./reviewStyle";
+import { FindingRow } from "./FindingRow";
+import { QualityStamp, qualityStamps } from "./QualityStamp";
 import { DocSkeleton } from "./skeletons";
 import { RoundBlock, SEVERITIES, roundLabel, severityCounts, sortedRounds, type TicketDoc } from "./TicketView";
 import { Badge } from "./ui/badge";
-import { StatusPill } from "./ui/status-pill";
-import { VERIFY_ICON, VERIFY_LABEL_KEY, VERIFY_PILL_TONE } from "./verifyStyle";
 
 /** 同一級嚴重度時審查在前。 */
 const STATIONS: TicketStation[] = ["review", "verify"];
@@ -32,7 +30,7 @@ function latestFindings(tickets: Tickets) {
   return SEVERITIES.flatMap((severity) => all.filter(({ finding }) => finding.severity === severity));
 }
 
-/** 品質的籤與數字格：目前是第幾輪，與最新一輪三級各幾條。 */
+/** 品質的籤與數字磚：目前是第幾輪，與最新一輪三級各幾條。 */
 export function qualitySummary(tickets: Tickets, t: (key: string) => string): DocSummary {
   const rounds = STATIONS.flatMap((station) => lastRound(tickets[station])?.index ?? []);
   if (rounds.length === 0) return { badges: null, tiles: [], callout: null };
@@ -42,18 +40,6 @@ export function qualitySummary(tickets: Tickets, t: (key: string) => string): Do
     tiles: SEVERITIES.map((severity) => ({ value: counts[severity], label: severity })),
     callout: null,
   };
-}
-
-/** 一站蓋過的章；還沒跑或正在進行時沒有。 */
-function stampOf(station: TicketStation, change: ChangeItem) {
-  if (station === "review") {
-    const status = change.reviewStatus ?? "none";
-    if (status === "none" || status === "inReview") return null;
-    return { tone: REVIEW_PILL_TONE[status], icon: REVIEW_ICON[status], label: REVIEW_LABEL_KEY[status], at: change.reviewedAt };
-  }
-  const status = change.verifyStatus ?? "none";
-  if (status === "none" || status === "inVerify") return null;
-  return { tone: VERIFY_PILL_TONE[status], icon: VERIFY_ICON[status], label: VERIFY_LABEL_KEY[status], at: change.verifiedAt };
 }
 
 export interface QualityDocProps {
@@ -76,20 +62,13 @@ export function QualityDoc({ change, tickets, failures }: QualityDocProps) {
   };
   if (STATIONS.some((station) => running[station] && tickets[station] === undefined)) return <DocSkeleton />;
 
+  const stamps = qualityStamps(change, t);
   const muted = (text: ReactNode) => <span className="text-muted-foreground">{text}</span>;
   const progress = (station: TicketStation) => {
-    const stamp = stampOf(station, change);
-    if (stamp) {
-      return (
-        <>
-          <StatusPill tone={stamp.tone} icon={stamp.icon}>
-            {t(stamp.label)}
-          </StatusPill>
-          {stamp.at && <span className="font-mono text-[11px] text-muted-foreground">{stamp.at}</span>}
-        </>
-      );
+    if (!running[station]) {
+      const stamp = stamps.find((one) => one.station === station);
+      return stamp ? <QualityStamp stamp={stamp} /> : muted(t("quality.notRun"));
     }
-    if (!running[station]) return muted(t("quality.notRun"));
     const last = lastRound(tickets[station]);
     if (last) return `${roundLabel(t, last.index)} · ${tn("ticket.findings", last.findings.length)}`;
     return muted(tickets[station] ? t("quality.noRounds") : (failures?.[station] ?? t("ticket.empty")));
@@ -104,7 +83,7 @@ export function QualityDoc({ change, tickets, failures }: QualityDocProps) {
     <div data-quality-doc className="flex flex-col gap-4">
       <DetailStatus>
         {STATIONS.map((station) => (
-          <StatusRow key={station} mark={station} label={t(STATION_LABEL_KEY[station])} wrap>
+          <StatusRow key={station} mark={station} label={t(DOC_TITLE_KEYS[station])} wrap>
             {progress(station)}
           </StatusRow>
         ))}
@@ -128,8 +107,8 @@ export function QualityDoc({ change, tickets, failures }: QualityDocProps) {
       )}
       {earlier.length > 0 && (
         <ul data-quality-earlier aria-label={t("quality.earlier")} className="flex flex-col gap-1.5">
-          {earlier.map(({ station, round, smells }, i) => (
-            <RoundBlock key={`${station}-${i}`} station={station} round={round} smells={smells} defaultOpen={false} />
+          {earlier.map(({ station, round, smells }) => (
+            <RoundBlock key={`${station}-${round.index}`} station={station} round={round} smells={smells} defaultOpen={false} />
           ))}
         </ul>
       )}

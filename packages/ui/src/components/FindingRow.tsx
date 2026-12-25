@@ -1,10 +1,9 @@
 import type { TicketFinding, TicketStation } from "../adapter";
 import { findingAxis } from "../docModel";
 import { useI18n } from "../i18n";
+import { DOC_TITLE_KEYS } from "./DetailShell";
 import { SeverityTag } from "./SeverityTag";
 import { Badge } from "./ui/badge";
-
-export const STATION_LABEL_KEY: Record<TicketStation, string> = { review: "drawer.tab.review", verify: "drawer.tab.verify" };
 
 /** 描述行尾的結構 token `(accepted)`，允許尾端空白；只在行尾辨識，行中出現原樣顯示。 */
 const ACCEPTED_TAIL = /\s*\(accepted\)\s*$/;
@@ -28,7 +27,7 @@ export function FindingRow({ finding, station }: { finding: TicketFinding; stati
       <SeverityTag data-ticket-severity severity={finding.severity} />
       {station && (
         <Badge data-ticket-station variant="secondary" className="shrink-0">
-          {t(STATION_LABEL_KEY[station])}
+          {t(DOC_TITLE_KEYS[station])}
         </Badge>
       )}
       {axis && (

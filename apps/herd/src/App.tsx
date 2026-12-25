@@ -259,6 +259,8 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   /** 把右欄的東西打開成整頁。 */
   const openFull = (detail: Detail) => {
     if (!beside) return;
+    // 斷線時看板讀不到，離開終端機只會看到空的一頁。
+    if (!connected) return void toast(t("side.offline"), { id: "side-offline" });
     const { project, row } = beside;
     go({ project: project.path, row: null, ended: false }, null, () => setDetails([{ ...detail, from: row }]));
   };

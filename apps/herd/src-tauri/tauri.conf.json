@@ -12,10 +12,11 @@
       {
         "label": "main",
         "title": "Speclink Herd",
-        "width": 1280,
-        "height": 820,
+        "width": 1440,
+        "height": 900,
         "minWidth": 760,
         "minHeight": 480,
+        "preventOverflow": true,
         "center": true,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,

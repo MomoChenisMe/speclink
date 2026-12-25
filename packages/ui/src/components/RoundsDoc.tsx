@@ -6,6 +6,7 @@ import { openItems, splitRounds, splitRows, splitVerdict, type DiscussionRound }
 import { useI18n } from "../i18n";
 import { cn } from "../lib/utils";
 import { SEMANTIC_SURFACE, SEMANTIC_TONE } from "../tone";
+import type { DetailLayout } from "./DetailShell";
 import { InlineMarks, ROW_MD_CLS, RowList } from "./DocParts";
 import { Markdown } from "./Markdown";
 
@@ -23,9 +24,10 @@ function FieldLabel({ label }: { label: string }) {
 /**
  * 討論過程文件（desktop-discussion-doc-views design D3；spec「討論輪以卡片呈現」）：時間軸上每輪一張卡、由新到舊
  * 排列（只改呈現，記錄檔的輪順序不變），卡頭為輪次（本頁目錄錨點）、焦點、mode 與日期；首末輪（畫面最下與最上）
- * 預設展開、其餘收合，點卡頭切換。任一輪標題不符 scaffold 時整篇 Markdown 退回。討論詳情頁與已封存討論頁共用。
+ * 預設展開、其餘收合，點卡頭切換。任一輪標題不符 scaffold 時整篇 Markdown 退回。討論詳情頁與已封存討論頁共用；
+ * 一欄時卡頭的焦點自己一行。
  */
-export function RoundsDoc({ text, empty }: { text: string; empty?: string }) {
+export function RoundsDoc({ text, empty, layout }: { text: string; empty?: string; layout?: DetailLayout }) {
   // 使用者點過的輪：記錄檔中的位置 → 展開與否；沒點過的依預設（首末輪展開）。以記錄位置而非畫面位置記錄：引擎只往
   // 檔尾追加，新輪插在最上時不錯位；手改記錄出現重號時兩張卡也各自切換。
   const [toggled, setToggled] = useState<Record<number, boolean>>({});
@@ -45,6 +47,7 @@ export function RoundsDoc({ text, empty }: { text: string; empty?: string }) {
           <RoundCard
             key={at}
             round={round}
+            column={layout === "column"}
             open={open}
             onToggle={() => setToggled((prev) => ({ ...prev, [at]: !open }))}
           />
@@ -54,7 +57,7 @@ export function RoundsDoc({ text, empty }: { text: string; empty?: string }) {
   );
 }
 
-function RoundCard({ round, open, onToggle }: { round: DiscussionRound; open: boolean; onToggle: () => void }) {
+function RoundCard({ round, column, open, onToggle }: { round: DiscussionRound; column: boolean; open: boolean; onToggle: () => void }) {
   const { t } = useI18n();
   const [focus = "", ...focusRest] = (round.fields.Focus ?? "").split("\n");
   return (
@@ -67,14 +70,17 @@ function RoundCard({ round, open, onToggle }: { round: DiscussionRound; open: bo
           MODE_DOT[round.mode] ?? "bg-muted-foreground/50",
         )}
       />
-      <div className="@container overflow-hidden rounded-xl border border-border">
+      <div className="overflow-hidden rounded-xl border border-border">
         <h3>
           <button
             type="button"
             aria-expanded={open}
             onClick={onToggle}
-            // 窄的時候焦點自己一行，放在輪次、模式與日期下面。
-            className="flex w-full min-w-0 cursor-(--cursor-interaction) items-center gap-2 px-4 py-2.5 text-left transition-colors hover:bg-foreground/5 @max-[480px]:flex-wrap"
+            // 一欄時焦點自己一行，放在輪次、模式與日期下面。
+            className={cn(
+              "flex w-full min-w-0 cursor-(--cursor-interaction) items-center gap-2 px-4 py-2.5 text-left transition-colors hover:bg-foreground/5",
+              column && "flex-wrap",
+            )}
           >
             {/* 輪次籤是靜態編號，與同列 mode／日期同層級——走中性，不佔用主色。 */}
             <span
@@ -84,7 +90,7 @@ function RoundCard({ round, open, onToggle }: { round: DiscussionRound; open: bo
               {t("rounds.roundN").replace("{n}", String(round.round))}
             </span>
             {/* 收合時一行截斷、展開時折行完整顯示（長焦點不被裁掉）。 */}
-            <span data-round-focus className={cn("min-w-0 flex-1 text-sm font-medium @max-[480px]:order-last @max-[480px]:basis-full", open ? "break-words" : "truncate")}>
+            <span data-round-focus className={cn("min-w-0 flex-1 text-sm font-medium", column && "order-last basis-full", open ? "break-words" : "truncate")}>
               {focus.trim() && <InlineMarks text={focus.trim()} />}
             </span>
             <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
@@ -93,7 +99,7 @@ function RoundCard({ round, open, onToggle }: { round: DiscussionRound; open: bo
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{round.date}</span>
             <ChevronDown
               aria-hidden="true"
-              className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform @max-[480px]:ml-auto", open && "rotate-180")}
+              className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", column && "ml-auto", open && "rotate-180")}
             />
           </button>
         </h3>

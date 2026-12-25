@@ -13,7 +13,6 @@ import { useI18n } from "../i18n";
 import { changeStage } from "../stage";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { DropdownMenuItem } from "./ui/dropdown-menu";
 import { StatusPill, type StatusPillTone } from "./ui/status-pill";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "./ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip";
@@ -21,7 +20,6 @@ import { Markdown } from "./Markdown";
 import { DocSkeleton } from "./skeletons";
 import { discussionChipStage, isCollapsedPromoted } from "./DiscussionColumn";
 import { IdentityName, STAGE_PILL_TONE, StatusRow, type DocumentTarget } from "./DetailHeader";
-import { DetailMenu, MenuAction } from "./DetailMenu";
 import {
   DOC_TITLE_KEYS,
   DetailActions,
@@ -53,13 +51,13 @@ import { isImproveKind } from "./improveStyle";
 
 export interface DiscussionDetailPageProps {
   discussion: DiscussionItem | null;
-  /** 排法；缺席＝整頁。一欄時不畫身分區、出處與數字格，封存收進「⋯」。 */
+  /** 排法；缺席＝整頁。一欄時不畫身分區、出處與數字磚。 */
   layout?: DetailLayout;
   /** 目前的文件由外面指定；缺席＝頁自己記。 */
   tab?: string;
   /** 使用者換到另一份文件。 */
   onTabChange?: (tab: string) => void;
-  /** 記錄讀完了，讀不到也算；重讀後會再通知。 */
+  /** 這場討論的記錄讀完了，讀不到也算；重讀後不再通知。 */
   onLoaded?: () => void;
   /** 刷新世代——遞增即重載討論記錄內容（未傳＝0，行為等同僅開啟時載入）。 */
   refreshGen?: number;
@@ -213,6 +211,7 @@ export function DiscussionDocs({
   empty,
   jump,
   onJumped,
+  layout,
 }: {
   doc: DiscussionDocument | null | undefined;
   data: DiscussionDocData;
@@ -222,6 +221,8 @@ export function DiscussionDocs({
   /** 結論刀卡的「前往」請求（只有討論詳情頁有）。 */
   jump?: ConclusionDocProps["jump"];
   onJumped?: () => void;
+  /** 缺席＝整頁。 */
+  layout?: DetailLayout;
 }) {
   const { t } = useI18n();
   const { sections, context: model } = data;
@@ -243,7 +244,7 @@ export function DiscussionDocs({
           </TabsContent>
           <TabsContent value="rounds">
             {/* 換討論時展開狀態歸零。 */}
-            <RoundsDoc key={model.names.self} text={sections.rounds} empty={empty.rounds} />
+            <RoundsDoc key={model.names.self} text={sections.rounds} empty={empty.rounds} layout={layout} />
           </TabsContent>
           <TabsContent value="context">
             <ContextDoc
@@ -316,17 +317,22 @@ export function DiscussionDetailPage({
   // latest-wins：回應帶發起序號，落後即丟棄（涵蓋世代與換討論的交錯）。
   const requestSeq = useRef(0);
   const loadedGen = useRef(-1);
+  // 記錄讀完（含讀不到）的討論。
+  const [settled, setSettled] = useState<string | null>(null);
 
   const loadRecord = (g: number, target: string, clear: boolean) => {
     const seq = ++requestSeq.current;
     loadedGen.current = g;
-    if (clear) setDoc(undefined);
+    if (clear) {
+      setDoc(undefined);
+      setSettled(null);
+    }
     void loadDocument(target)
       .then((v) => {
         if (requestSeq.current !== seq) return;
         setDoc(v);
         setFailure(undefined);
-        onLoaded?.();
+        setSettled(target);
       })
       // 失敗收斂：還沒有東西可顯示才落終態空文案（undefined 停著＝永久骨架）；
       // 已有內容維持前值——重載的短暫失敗不得抹成假空態。
@@ -334,9 +340,14 @@ export function DiscussionDetailPage({
         if (requestSeq.current !== seq) return;
         setDoc((prev) => (prev === undefined ? null : prev));
         setFailure(failureText?.(reason));
-        onLoaded?.();
+        setSettled(target);
       });
   };
+  const isSettled = slug !== null && settled === slug;
+  useEffect(() => {
+    if (isSettled) onLoaded?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug, isSettled]);
 
   // 開啟／換討論：清空後載入，文件回到預設。
   useEffect(() => {
@@ -403,13 +414,7 @@ export function DiscussionDetailPage({
   // 封存動詞：concluded 才可及；保留在途（hold）時停用並說明最後一刀轉出後自動封存。
   const archiveAction =
     onArchiveDiscussion && (discussion.status === "concluded" || hold) ? (
-      column ? (
-        <DetailMenu>
-          <DropdownMenuItem className="h-auto py-1.5" disabled={hold} onSelect={() => onArchiveDiscussion(discussion.slug)}>
-            <MenuAction icon={<Archive />} label={t("common.archive")} reason={hold ? t("ddetail.holdHint") : undefined} />
-          </DropdownMenuItem>
-        </DetailMenu>
-      ) : hold ? (
+      hold ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <span className="inline-flex" tabIndex={0}>
@@ -587,6 +592,7 @@ export function DiscussionDetailPage({
                 }}
                 jump={cutJump}
                 onJumped={() => setCutJump(null)}
+                layout={layout}
               />
             </DocBody>
           </ReadingCard>

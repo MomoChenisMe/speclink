@@ -3,6 +3,7 @@ import {
   createContext,
   forwardRef,
   useContext,
+  useEffect,
   useLayoutEffect,
   useRef,
   type ReactElement,
@@ -27,7 +28,7 @@ export const DOC_TITLE_KEYS: Record<string, string> = {
   plan: "drawer.tab.plan",
   review: "drawer.tab.review",
   verify: "drawer.tab.verify",
-  quality: "detail.statusQuality",
+  quality: "drawer.tab.quality",
   conclusion: "ddrawer.tabConclusion",
   rounds: "ddrawer.tabRounds",
   context: "ddrawer.tabContext",
@@ -77,11 +78,22 @@ export function DetailShell({ layout = "page", tree, activeDoc, tocKey, bodyRef,
   const { locale } = useI18n();
   const scrollerRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
+  const showActiveTab = () =>
+    stripRef.current?.querySelector('[data-state="active"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   // 換文件：閱讀區自頂端呈現（畫面畫出前就歸零，不閃前一份的捲動位置）；左欄捲動位置不受影響。
   useLayoutEffect(() => {
     if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
-    stripRef.current?.querySelector('[data-state="active"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    showActiveTab();
   }, [activeDoc]);
+  // 橫排的清單藏著時捲不動，籤上的數字也可能後來才讀到：外框或內容的寬度一變就再捲一次。
+  useEffect(() => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const resized = new ResizeObserver(showActiveTab);
+    resized.observe(strip);
+    resized.observe(strip.querySelector('[role="tablist"]')!);
+    return () => resized.disconnect();
+  }, [layout]);
   if (layout === "column") {
     return (
       <div {...marks} data-detail-shell className="flex h-full min-h-0 w-full flex-col">
@@ -118,9 +130,15 @@ export function DetailShell({ layout = "page", tree, activeDoc, tocKey, bodyRef,
   );
 }
 
-/** 閱讀卡：標題區與內文。一欄時整欄就是那張卡，不畫外框。 */
-export function ReadingCard({ layout, children }: { layout?: DetailLayout; children: ReactNode }) {
-  if (layout === "column") return <div className="flex flex-col gap-5">{children}</div>;
+/** 閱讀卡：標題區與內文。一欄時整欄就是那張卡，不畫外框，並標出是哪一份文件（`tab`）。 */
+export function ReadingCard({ layout, tab, children }: { layout?: DetailLayout; tab?: string; children: ReactNode }) {
+  if (layout === "column") {
+    return (
+      <div data-doc-tab={tab} className="flex flex-col gap-5">
+        {children}
+      </div>
+    );
+  }
   return <Card className="flex flex-col gap-5 p-6">{children}</Card>;
 }
 

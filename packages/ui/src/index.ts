@@ -235,7 +235,7 @@ export {
 // 富詳情
 export type { ChangeMetaInfo } from "./adapter";
 export { specDeltaCounts, sumDeltaCounts, formatDeltaCounts, type DeltaCounts } from "./delta";
-export { ChangeDetailPage, type ChangeDetailPageProps } from "./components/ChangeDetailPage";
+export { ChangeDetailPage, changeArtifactAt, type ChangeDetailPageProps } from "./components/ChangeDetailPage";
 export {
   IdentityName,
   STAGE_PILL_TONE,

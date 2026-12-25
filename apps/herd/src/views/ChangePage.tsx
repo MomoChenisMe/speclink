@@ -16,7 +16,7 @@ export interface ChangePageProps extends Pick<DetailPageProps, "project" | "refr
   shared: SharedProps;
 }
 
-/** 變更的整頁詳情。 */
+/** 變更的詳情，整頁與右欄都用。 */
 export function ChangePage({ change, board, worker, shared, project, refresh, onRevert, onOpen, onHome }: ChangePageProps) {
   const { path } = project;
   const { name, fromDiscussions = [] } = change;

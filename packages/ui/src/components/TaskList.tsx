@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type MouseEvent, type Ref } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type Ref } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -60,7 +60,7 @@ export interface TaskListProps {
   /** 做完的群組預設收成一行，可以打開。 */
   collapseDone?: boolean;
   /** 在第 ordinal 個任務標出 `label`：有 agent 正在做這一項。 */
-  active?: { ordinal: number; label: string };
+  working?: { ordinal: number; label: string };
 }
 
 type TaskItem = Extract<TaskDocItem, { kind: "task" }>;
@@ -94,7 +94,7 @@ function TaskRowBody({
   onJumpDecision,
   open = false,
   onToggleOpen,
-  active,
+  working,
   titleOnly,
 }: {
   item: TaskItem;
@@ -105,7 +105,7 @@ function TaskRowBody({
   open?: boolean;
   onToggleOpen?: () => void;
   /** 正在做這一項的標籤。 */
-  active?: string;
+  working?: string;
   titleOnly?: boolean;
 }) {
   const { t } = useI18n();
@@ -153,9 +153,9 @@ function TaskRowBody({
               </span>
             ),
           )}
-          {active && (
-            <StatusPill data-task-active tone="progress" className="mt-0.5">
-              {active}
+          {working && (
+            <StatusPill data-task-working tone="progress" className="mt-0.5">
+              {working}
             </StatusPill>
           )}
           {item.manual && (
@@ -247,7 +247,7 @@ function PlainTaskRow({
   onJumpDecision,
   open,
   onToggleOpen,
-  active,
+  working,
   highlight,
   rowRef,
 }: {
@@ -257,7 +257,7 @@ function PlainTaskRow({
   onJumpDecision?: (id: string) => void;
   open: boolean;
   onToggleOpen: () => void;
-  active?: string;
+  working?: string;
   highlight?: boolean;
   rowRef?: (el: HTMLElement | null) => void;
 }) {
@@ -280,7 +280,7 @@ function PlainTaskRow({
         onJumpDecision={onJumpDecision}
         open={open}
         onToggleOpen={onToggleOpen}
-        active={active}
+        working={working}
       />
     </label>
   );
@@ -339,7 +339,7 @@ function SortableTaskRow({
   onJumpDecision,
   open,
   onToggleOpen,
-  active,
+  working,
   highlight,
   rowRef,
 }: {
@@ -349,7 +349,7 @@ function SortableTaskRow({
   onJumpDecision?: (id: string) => void;
   open: boolean;
   onToggleOpen: () => void;
-  active?: string;
+  working?: string;
   /** 「下一個未完成」的短暫高亮標記。 */
   highlight?: boolean;
   /** 列元素回報（定位捲動用）。 */
@@ -400,7 +400,7 @@ function SortableTaskRow({
         onJumpDecision={onJumpDecision}
         open={open}
         onToggleOpen={onToggleOpen}
-        active={active}
+        working={working}
       />
     </label>
   );
@@ -420,7 +420,7 @@ export function TaskList({
   locate,
   onLocated,
   collapseDone,
-  active: working,
+  working,
 }: TaskListProps) {
   const { t } = useI18n();
   const items = parseTaskDoc(markdown);
@@ -479,8 +479,24 @@ export function TaskList({
 
   const locateNext = () => {
     const next = taskItems.find((i) => !i.done);
-    if (next) highlightRow(next.ordinal);
+    // 一欄的詳情在看別份時，任務清單藏著但還在。
+    if (next && !rowRefs.current.get(next.ordinal)?.closest("[hidden]")) highlightRow(next.ordinal);
   };
+
+  // 勾完一組的最後一項，那一組收成一行，操作中的勾選框跟著不見：焦點移到打開它的按鈕。
+  const toggledGroup = useRef<Element | null>(null);
+  const toggle: TaskListProps["onToggle"] =
+    onToggle &&
+    ((ordinal, done, stableId) => {
+      const row = rowRefs.current.get(ordinal);
+      toggledGroup.current = row?.contains(document.activeElement) ? row.closest("[data-task-group]") : null;
+      onToggle(ordinal, done, stableId);
+    });
+  useLayoutEffect(() => {
+    const group = toggledGroup.current;
+    toggledGroup.current = null;
+    if (group && document.activeElement === document.body) group.querySelector("button")?.focus();
+  });
 
   // 頁的定位請求：列在這一輪 commit 後已掛上 ref，effect 裡捲動才找得到。
   useEffect(() => {
@@ -490,7 +506,7 @@ export function TaskList({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locate]);
 
-  // n 快捷鍵（任務分頁掛載中即作用；分頁未啟用時本元件未掛載，自然不搶鍵）。
+  // n 快捷鍵（任務分頁看得到時才作用）。
   // 輸入元件內打字不觸發；無依賴陣列＝每次渲染重掛，回呼永遠讀到最新解析結果。
   useEffect(() => {
     if (readOnly) return;
@@ -545,11 +561,11 @@ export function TaskList({
         key={`t-${taskKey(item)}`}
         item={item}
         interactive={interactive}
-        onToggle={onToggle}
+        onToggle={toggle}
         onJumpDecision={onJumpDecision}
         open={isOpen(item)}
         onToggleOpen={() => toggleOpen(item)}
-        active={working?.ordinal === item.ordinal ? working.label : undefined}
+        working={working?.ordinal === item.ordinal ? working.label : undefined}
         highlight={highlightOrdinal === item.ordinal}
         rowRef={rowRef(item.ordinal)}
       />
@@ -558,11 +574,11 @@ export function TaskList({
         key={`t-${taskKey(item)}`}
         item={item}
         interactive={interactive}
-        onToggle={onToggle}
+        onToggle={toggle}
         onJumpDecision={onJumpDecision}
         open={isOpen(item)}
         onToggleOpen={() => toggleOpen(item)}
-        active={working?.ordinal === item.ordinal ? working.label : undefined}
+        working={working?.ordinal === item.ordinal ? working.label : undefined}
         highlight={highlightOrdinal === item.ordinal}
         rowRef={rowRef(item.ordinal)}
       />

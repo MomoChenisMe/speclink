@@ -6,7 +6,6 @@ import { useI18n } from "../i18n";
 import { parseTasks } from "../tasks";
 import { settle, useGenerationLoad } from "../lib/useGenerationLoad";
 import { Badge } from "./ui/badge";
-import { Card } from "./ui/card";
 import { StatusPill } from "./ui/status-pill";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { TooltipProvider } from "./ui/tooltip";
@@ -26,6 +25,7 @@ import {
   DocBody,
   DocHeader,
   DocTiles,
+  ReadingCard,
   changeDocTocKey,
 } from "./DetailShell";
 import { ImproveChip } from "./ImproveStamp";
@@ -305,7 +305,7 @@ function ArchivedChangeView({ datedName, ...props }: ArchivedDetailPageProps & {
     <TooltipProvider>
       <Tabs value={tab} onValueChange={setTab} orientation="vertical" activationMode="manual" className="h-full">
         <DetailShell data-archived-detail="change" tree={tree} activeDoc={tab} tocKey={tocKey} bodyRef={bodyRef}>
-          <Card className="flex flex-col gap-5 p-6">
+          <ReadingCard>
             <DocHeader
               title={t(DOC_TITLE_KEYS[tab])}
               badges={summary.badges}
@@ -380,7 +380,7 @@ function ArchivedChangeView({ datedName, ...props }: ArchivedDetailPageProps & {
                 </TabsContent>
               )}
             </DocBody>
-          </Card>
+          </ReadingCard>
         </DetailShell>
       </Tabs>
     </TooltipProvider>
@@ -516,7 +516,7 @@ function ArchivedDiscussionView({ slug, ...props }: ArchivedDetailPageProps & { 
           tocKey={`${tab}\u0000${doc?.content ?? ""}`}
           bodyRef={bodyRef}
         >
-          <Card className="flex flex-col gap-5 p-6">
+          <ReadingCard>
             {/* 封存討論的檔名帶封存日期而清單資料不帶：「開啟 ▾」只能複製內容。 */}
             <DocHeader
               title={t(DOC_TITLE_KEYS[tab])}
@@ -544,7 +544,7 @@ function ArchivedDiscussionView({ slug, ...props }: ArchivedDetailPageProps & { 
                 }}
               />
             </DocBody>
-          </Card>
+          </ReadingCard>
         </DetailShell>
       </Tabs>
     </TooltipProvider>

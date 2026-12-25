@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render as rtlRender, screen, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactElement, ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 
 import { I18nProvider } from "../i18n";
 
@@ -829,6 +829,26 @@ describe("做完的群組收成一行", () => {
     expect(screen.getByLabelText("拖曳任務 5")).toBeTruthy();
   });
 
+  it("用鍵盤勾掉群組的最後一項：那一組收成一行，焦點到打開它的按鈕；沒有收起來時焦點留在勾選框", () => {
+    const Page = () => {
+      const [markdown, setMarkdown] = useState(DONE_FIRST);
+      return <TaskList markdown={markdown} collapseDone onToggle={(n, done) => setMarkdown((md) => setTaskMark(md, n, done)!)} />;
+    };
+    render(<Page />);
+    const box = (n: number) => screen.getByRole("checkbox", { name: `任務 ${n}` });
+    box(4).focus();
+    fireEvent.click(box(4));
+    expect(document.activeElement).toBe(box(4));
+    fireEvent.click(box(4));
+    box(5).focus();
+    fireEvent.click(box(5));
+    expect(document.activeElement).toBe(fold("匯出"));
+    // 誤勾時按一下就打開，可以取消。
+    fireEvent.click(fold("匯出")!);
+    fireEvent.click(box(5));
+    expect(fold("匯出")).toBeNull();
+  });
+
   it("沒有給時做完的群組照舊展開，沒有收合鈕", () => {
     render(<TaskList markdown={DONE_FIRST} />);
     expect(fold("資料")).toBeNull();
@@ -836,14 +856,27 @@ describe("做完的群組收成一行", () => {
   });
 });
 
+describe("藏起來的任務清單", () => {
+  it("按 n 不會跳到藏起來的那一項", () => {
+    const seen = vi.spyOn(Element.prototype, "scrollIntoView");
+    const { rerender } = render(<div hidden><TaskList markdown={MD} /></div>);
+    fireEvent.keyDown(window, { key: "n" });
+    expect(seen).not.toHaveBeenCalled();
+    rerender(<div><TaskList markdown={MD} /></div>);
+    fireEvent.keyDown(window, { key: "n" });
+    expect(seen).toHaveBeenCalledTimes(1);
+    seen.mockRestore();
+  });
+});
+
 describe("正在做的那一列", () => {
   it("標籤只在指定的那一列；換到下一項時跟著移動，沒給時沒有", () => {
-    const { container, rerender } = render(<TaskList markdown={MD} active={{ ordinal: 1, label: "t17p 正在做" }} />);
-    const marked = () => [...container.querySelectorAll("[data-task-active]")].map((one) => one.closest("label")!.textContent);
+    const { container, rerender } = render(<TaskList markdown={MD} working={{ ordinal: 1, label: "t17p 正在做" }} />);
+    const marked = () => [...container.querySelectorAll("[data-task-working]")].map((one) => one.closest("label")!.textContent);
     expect(marked()).toHaveLength(1);
     expect(marked()[0]).toContain("first");
     expect(marked()[0]).toContain("t17p 正在做");
-    rerender(<TaskList markdown={MD} active={{ ordinal: 3, label: "t17p 正在做" }} />);
+    rerender(<TaskList markdown={MD} working={{ ordinal: 3, label: "t17p 正在做" }} />);
     expect(marked()[0]).toContain("third");
     rerender(<TaskList markdown={MD} />);
     expect(marked()).toEqual([]);

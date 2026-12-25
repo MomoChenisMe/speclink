@@ -1,9 +1,9 @@
-import { useI18n, type ChangeItem, type DiscussionItem } from "@speclink/ui";
+import { useI18n } from "@speclink/ui";
 
 import type { StartIn } from "../appSettings";
 import type { Project, Row } from "../herdState";
-import type { Steps, WorkRules } from "../panelRules";
-import { nextAfter, type WorkHandle } from "../work";
+import { isApplying, type Plan, type WorkRules } from "../panelRules";
+import { nextAfter, type WorkHandle, type WorkItem } from "../work";
 import { NextStep } from "./NextStep";
 import { RowState } from "./TerminalRow";
 
@@ -12,7 +12,7 @@ export interface WorkBarProps {
   row: Row;
   project: Project;
   connected: boolean;
-  item: { change: ChangeItem; discussion?: never } | { change?: never; discussion: Pick<DiscussionItem, "slug" | "topic" | "status"> };
+  item: WorkItem;
   rules: WorkRules;
   work: WorkHandle;
   startIn: StartIn;
@@ -23,21 +23,18 @@ export function WorkBar({ row, project, connected, item, rules, work, startIn }:
   const { change, discussion } = item;
   const { t } = useI18n();
   const { next, others } = change ? rules.steps(change) : rules.discussion(discussion);
-  // 要等前面的變更時沒有建議的，第一項寫著在等哪一個。
-  const step = next ?? others[0];
+  // 沒有建議的時候，寫出在等哪一個變更；能做而不建議的，卡片上也只放在選單裡。
+  const step = next ?? others.find(({ plan }) => plan.kind === "none");
 
   // 在忙的不一定是終端機裡的這一個。
   const address = step?.plan.kind === "busy" ? step.plan.address : row.address;
   const doer = project.rows.find((one) => one.address === address) ?? row;
   const after = nextAfter(rules, item, doer.work.skill);
   const left = change?.codeRemaining ?? 0;
-  const isApplying = doer.state === "working" && Boolean(doer.work.skill?.startsWith("speclink-apply"));
 
+  const start = change ? rules.start(change) : null;
   /** 斷線時送不出去，也不知道 agent 還在不在做。 */
-  const offline = ({ skill }: { skill: string }): Steps => ({
-    next: { skill, plan: { kind: "none", reason: { key: "side.offline" } } },
-    others: [],
-  });
+  const offline: Plan = { kind: "none", reason: { key: "side.offline" } };
   return (
     <div data-work-bar className="flex min-h-14 shrink-0 items-center gap-3 border-t border-border px-3 py-2">
       <div className="flex min-w-0 shrink-0 flex-col gap-0.5">
@@ -52,12 +49,12 @@ export function WorkBar({ row, project, connected, item, rules, work, startIn }:
           work={work}
           startIn={startIn}
           about={change ? { change: change.name } : { discussion: discussion.slug }}
-          steps={!step ? { next, others } : connected ? { next: step, others } : offline(step)}
-          start={change && connected ? rules.start(change) : null}
+          steps={{ next: step ? { ...step, plan: connected ? step.plan : offline } : null, others }}
+          start={connected ? start : start && [{ where: "main", plan: offline }]}
           whenBusy={
             step && {
               label: t(after ?? `step.${step.skill}`),
-              reason: isApplying && left > 0 ? t("side.left").replace("{n}", String(left)) : undefined,
+              reason: isApplying(doer) && left > 0 ? t("side.left").replace("{n}", String(left)) : undefined,
             }
           }
         />
