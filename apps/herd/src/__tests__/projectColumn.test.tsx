@@ -275,7 +275,10 @@ describe("第二行用圖示與進度寫出做到哪裡", () => {
     const labels = { discussion: "background-exports", skill: "speclink-propose" };
     const app = openApp(listed([marked(labels)]), reading(boards));
     await shows("t17p", ["提案中 stage-proposed"]);
-    expect((await secondLine("t17p")).line.querySelector("svg")!.classList).toContain("lucide-lightbulb");
+    const bulb = (await secondLine("t17p")).line.querySelector("svg")!;
+    expect(bulb.classList).toContain("lucide-lightbulb");
+    // 圖示比字矮：還沒有數字時也占一行字的高度，寫好任務清單後下面的列才不會往下跳。
+    expect(bulb.closest("[role=img]")!.parentElement!.classList).toContain("min-h-[1lh]");
 
     // 變更的檔案還沒有任務時，仍只有燈泡。
     boards["acme-web"] = board([change("add-export-queue", { totalTasks: 0 })]);

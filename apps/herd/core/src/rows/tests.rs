@@ -270,6 +270,16 @@ fn a_row_serializes_to_the_shape_the_window_expects() {
     );
 }
 
+/// npm 把整句寫成程式的名稱、參數清成空字串，不是像 Pi 那樣把參數藏起來（2026-12-26 實測，`zsh -c` 開的）。
+#[test]
+fn a_title_that_npm_wrote_is_read_instead_of_the_first_command() {
+    let shown = row(&terminal(json!({
+        "argv": ["/bin/zsh", "-c", "cd web && npx vite --port 5173"], "pid": 7,
+        "foreground": { "name": "node", "argv": ["npm exec vite --port 5173", "", "", "", ""], "cwd": "/work/acme-web/web", "pid": 7 },
+    })));
+    assert_eq!(serde_json::to_value(shown).unwrap()["tool"], "vite");
+}
+
 #[test]
 fn only_a_plain_terminal_says_which_tool_it_runs() {
     let running = |argv: Value, extra: Value| {

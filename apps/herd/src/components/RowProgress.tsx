@@ -52,13 +52,13 @@ export interface RowProgressProps {
   inherit: boolean;
 }
 
-/** 左欄第二行的圖示與進度。太窄時先截短數字；滑鼠提示由所在的那一行負責。 */
+/** 左欄第二行的圖示與進度。太窄時先截短數字，只有圖示時也占一行字的高度；滑鼠提示由所在的那一行負責。 */
 export function RowProgress({ progress, inherit }: RowProgressProps) {
   const { t } = useI18n();
   const { marks, count, tone } = parts(progress, t);
   return (
     // 寫成 `span>svg`，才蓋得過 `NavItem` 給裡面每個圖示的大小。
-    <span className="flex min-w-0 items-center gap-1 overflow-hidden [&>span>svg]:h-3.5 [&>span>svg]:w-3.5">
+    <span className="flex min-h-[1lh] min-w-0 items-center gap-1 overflow-hidden [&>span>svg]:h-3.5 [&>span>svg]:w-3.5">
       {marks.map(([label, icon, color]) => (
         <span key={label} role="img" aria-label={label} className={cn("shrink-0", !inherit && color)}>
           {icon}

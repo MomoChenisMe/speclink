@@ -7,3 +7,7 @@ depends_on: add-herd-terminal-tree, restyle-herd-project-view
 started_at: 2026-12-26T01:44:40+08:00
 started_by: MomoChen <momochenisme@gmail.com>
 branch: speclink/restyle-herd-agent-rows
+landed_commit: 1ff7befc723839ec8bd98341bb356503e7c722e0
+landed_at: 2026-12-26T03:42:33+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+ready_at: 2026-12-26T03:51:36+08:00

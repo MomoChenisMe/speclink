@@ -89,6 +89,8 @@
 
 新的模組 `apps/herd/core/src/tools.rs` 有一個函式 `tool(command)`，輸入是 `Terminal::command` 給的 `argv`，回傳 14 種之一或 `None`。`Row` 多一個 `tool`，只有一般終端機才有；`None` 時不寫進 JSON，前端的型別是可省略的 `tool`。
 
+`Terminal::command` 在前景程式只剩名稱、參數都是空字串時，改看開終端機時的指令（Pi 會蓋掉自己的參數）。npm 也把參數清成空字串，但整句都在名稱裡，所以名稱含有空白時不改看：以 `zsh -c "cd web && npx vite"` 開的，開的時候的指令是 `zsh`。
+
 判斷的順序：
 
 1. 取 `argv[0]` 的檔名，去掉副檔名，轉成小寫，查對照表
