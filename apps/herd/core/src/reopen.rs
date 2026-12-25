@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 use crate::agents::AgentKind;
-use crate::checks::CHECK;
+use crate::checks::{without, CHECK};
 use crate::hc::Terminal;
 use crate::launch::{labels, resume_args, Labels, StartError, SESSION, SPACE};
 use crate::projects::Project;
@@ -17,8 +17,10 @@ use crate::Herd;
 const KEPT: [&str; 5] = ["speclink.change", "speclink.discussion", "speclink.skill", CHECK, SPACE];
 
 /// 一個關掉之後還打得開的 agent。
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub(crate) struct Last {
+    /// 關掉的是哪一個終端機，用來認出是不是同一筆：標籤可能在重新打開的途中改變。
+    address: String,
     kind: AgentKind,
     folder: PathBuf,
     /// 執行檔之後的參數。
@@ -46,7 +48,17 @@ impl Last {
         let mut labels = labels(session, None);
         let kept = KEPT.iter().filter_map(|key| terminal.labels.get_key_value(*key));
         labels.extend(kept.map(|(key, value)| (key.clone(), value.clone())));
-        Some(Last { kind, folder: PathBuf::from(terminal.folder()), args, labels, reopened: None })
+        let address = terminal.address.clone();
+        Some(Last { address, kind, folder: PathBuf::from(terminal.folder()), args, labels, reopened: None })
+    }
+
+    /// 關掉之後，它在處理的那一項手動任務有了結果，或交給了別的 agent。
+    pub(crate) fn forget_check(&mut self, item: &str) {
+        match without(item, &self.labels) {
+            Some("") => drop(self.labels.remove(CHECK)),
+            Some(left) => drop(self.labels.insert(CHECK.to_string(), left.to_string())),
+            None => {}
+        }
     }
 }
 
@@ -70,7 +82,7 @@ impl Herd {
     pub fn reopen(&self, project: &Path, display: &Display) -> Result<String, StartError> {
         let last = self.data().last.get(project).cloned();
         let nothing = || StartError::Failed { reason: "error.nothingToReopen".to_string() };
-        let Last { kind, folder, args, mut labels, .. } = last.clone().ok_or_else(nothing)?;
+        let Last { address: closed, kind, folder, args, mut labels, .. } = last.ok_or_else(nothing)?;
         if !folder.is_dir() {
             return Err(StartError::FolderMissing);
         }
@@ -80,7 +92,7 @@ impl Herd {
         let address = self.run_agent(kind, args, &folder, labels, display)?;
         let mut data = self.data();
         // 開的期間又關掉了另一個時，不動那一個。
-        if let Some(now) = data.last.get_mut(project).filter(|now| Some(&**now) == last.as_ref()) {
+        if let Some(now) = data.last.get_mut(project).filter(|now| now.address == closed) {
             now.reopened = Some(address.clone());
         }
         data.forget_reopened();

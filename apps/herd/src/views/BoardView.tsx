@@ -52,7 +52,7 @@ export interface BoardViewProps {
   drafts: Record<string, Draft | undefined>;
   onDraft: (key: string, draft: Draft | undefined) => void;
   onOpen: (row: Row) => void;
-  /** 蓋在上面的整頁詳情；沒有時看到的是看板或路線圖。 */
+  /** 蓋在上面的整頁詳情；沒有時看到的是看板、路線圖或手動驗收。 */
   detail: Detail | undefined;
   docs: ShownDocs;
   onOpenDetail: (detail: Detail) => void;
@@ -246,10 +246,12 @@ export function BoardView(props: BoardViewProps) {
           onOpenDiscussion={openDiscussion}
         />
       </div>
-      {mode === "checks" && (
+      {/* 只有看著時才讀，所以不是藏起來。 */}
+      {mode === "checks" && !detail && (
         <ManualChecksPage
           project={project}
           changes={data && changes}
+          loading={loading}
           reads={reads}
           refresh={refresh}
           viewSwitch={viewSwitch}

@@ -15,7 +15,7 @@ function render(ui: ReactElement) {
 
 import { TaskList } from "../components/TaskList";
 import { SECTION_HEADING_CLS } from "../components/DocParts";
-import { parseTaskDoc, parseTasks, resolveDropTarget } from "../tasks";
+import { parseTaskDoc, parseTasks, resolveDropTarget, setTaskMark } from "../tasks";
 
 const MD = "## 1. Group A\n\n- [ ] 1.1 first\n- [x] 1.2 second\n\n## 2. Group B\n\n- [ ] 2.1 third\n";
 
@@ -60,6 +60,18 @@ describe("parseTaskDoc", () => {
       text: "[M] 手測",
     });
     expect(parseTasks("- [ ]  [M] 手測\n")[0]).toEqual({ done: false, text: "[M] 手測" });
+  });
+
+  it("認得的任務行與引擎相同：`-` 與 `*` 都算，符號與 checkbox 之間恰一個空格", () => {
+    const text = "* [ ] 1.1 程式\n- [ ] [M] 1.2 甲\n-[ ] 不算\n-  [ ] 不算\n* [x] [M] 1.3 乙\n";
+    expect(parseTaskDoc(text)).toEqual([
+      { kind: "task", ordinal: 1, done: false, text: "1.1 程式" },
+      { kind: "task", ordinal: 2, done: false, text: "1.2 甲", manual: true },
+      { kind: "task", ordinal: 3, done: true, text: "1.3 乙", manual: true },
+    ]);
+    expect(parseTasks(text).map((task) => task.text)).toEqual(["1.1 程式", "1.2 甲", "1.3 乙"]);
+    // 樂觀改寫數的是同一批行。
+    expect(setTaskMark(text, 3, false)).toBe(text.replace("* [x]", "* [ ]"));
   });
 
   it("標記剝離後修剪前後空白——與引擎 display.trim() 同構", () => {

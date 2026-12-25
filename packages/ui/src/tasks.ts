@@ -69,7 +69,8 @@ export function parseTaskDoc(markdown: string | null | undefined): TaskDocItem[]
     // checkbox 後恰一個空格才進標記槽（`\] ` 非 `\]\s+`）——與引擎的
     // `&r[4..]` 同構：多餘空白留在描述裡，標記就不成立，UI 與計數/閘門
     // 才不會對同一行給出相反的 manual 判定。
-    const t = line.match(/^\s*-\s*\[([ xX])\] (.*)$/);
+    // 符號也同構：`-` 與 `*` 都是任務，後面恰一個空格；少算一種，序數就和引擎差一項。
+    const t = line.match(/^\s*[-*] \[([ xX])\] (.*)$/);
     if (t) {
       ordinal += 1;
       const done = t[1].toLowerCase() === "x";
@@ -94,7 +95,7 @@ export function setTaskMark(markdown: string, ordinal: number, done: boolean): s
   const lines = markdown.split(/\r?\n/).map((line) => {
     // 任務行判定與 parseTaskDoc 同一形狀（`\] ` 恰一個空格）——讀寫兩側的
     // 序數計數必須同構，否則樂觀改寫會翻錯行。
-    const m = line.match(/^(\s*-\s*\[)[ xX](\] .*)$/);
+    const m = line.match(/^(\s*[-*] \[)[ xX](\] .*)$/);
     if (!m) return line;
     n += 1;
     if (n !== ordinal) return line;
@@ -150,14 +151,14 @@ export function resolveDropTarget(
   return null; // 標題之前無任務（檔首）
 }
 
-/** 解析 tasks.md 的 checkbox 行（`- [ ]` / `- [x]`）為任務清單。非 checkbox 行忽略；
+/** 解析 tasks.md 的 checkbox 行（`- [ ]` / `* [x]`）為任務清單。非 checkbox 行忽略；
  * 顯示文字剝離行首標記前綴與行尾 ID 註解。 */
 export function parseTasks(markdown: string | null | undefined): TaskLine[] {
   if (!markdown) return [];
   const out: TaskLine[] = [];
   for (const line of markdown.split(/\r?\n/)) {
     // 與 parseTaskDoc 同一行判定（checkbox 後恰一個空格）。
-    const m = line.match(/^\s*-\s*\[([ xX])\] (.*)$/);
+    const m = line.match(/^\s*[-*] \[([ xX])\] (.*)$/);
     if (m) {
       const text = splitStableId(stripMarkers(m[2]).text).text.trim();
       out.push({ done: m[1].toLowerCase() === "x", text });

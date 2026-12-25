@@ -21,6 +21,7 @@ pub mod projects;
 pub mod reopen;
 pub mod rows;
 mod saved;
+mod screen;
 pub mod settings;
 pub mod skills;
 pub mod stream;
@@ -45,6 +46,7 @@ use hc::Terminal;
 use link::{Connection, ConnectionState, Interrupted, SendError, Target, Timing};
 use projects::{Added, Found, Notice, Project, ProjectList, Removed};
 use reopen::Last;
+use rows::{Agent, RowState};
 use settings::SettingsFile;
 use stream::{End, Event, Request, Size, Stream};
 
@@ -316,10 +318,15 @@ impl Herd {
         if known && path.is_dir() { Ok(path.to_path_buf()) } else { Err("error.notFolder".to_string()) }
     }
 
-    /// 終端機目前畫面最後幾行有文字的。
+    /// 終端機目前畫面最後幾行有文字的，不含 agent 自己的輸入框。
     pub fn last_lines(&self, address: &str) -> Result<Vec<String>, String> {
-        self.listed_or_gone(address)?;
-        link::last_lines(&self.0.target, address)
+        let row = rows::row(&self.listed_or_gone(address)?);
+        let agent = match row.agent {
+            // 在等使用者時，最下面就是它問的問題。
+            Agent::Known(agent) if row.state != Some(RowState::Blocked) => Some(agent),
+            _ => None,
+        };
+        Ok(screen::last_lines(&link::screen(&self.0.target, address)?, agent))
     }
 
     /// 專案頁每一格的最後幾行，依序讀。

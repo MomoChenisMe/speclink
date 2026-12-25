@@ -281,16 +281,11 @@ mod with_a_core {
     }
 
     #[test]
-    fn reading_a_screen_never_asks_for_history_and_keeps_the_last_six_lines_with_text() {
+    fn reading_a_screen_never_asks_for_history() {
         let core = FakeCore::start();
-        let screen = "line 1\nline 2\n\nline 3\r\n  修好了 5 個  \n╭──────╮\n│ > 補測試 │\n╰──────╯\n\t\nline 6\n  ? for shortcuts\n\n\n";
-        core.set_screen(screen);
-        let lines = last_lines(&target(&core), "t17p").unwrap();
+        core.set_screen("修好了 5 個\n");
+        assert_eq!(screen(&target(&core), "t17p"), Ok("修好了 5 個\n".to_string()));
         assert_eq!(core.calls("terminal.read"), [json!({ "terminal": "t17p", "lines": 0 })]);
-        // 空白與只有框線的不算；縮排留著，才看得出層次。
-        assert_eq!(lines, ["line 2", "line 3", "  修好了 5 個", "│ > 補測試 │", "line 6", "  ? for shortcuts"]);
-        core.set_screen("  \n");
-        assert_eq!(last_lines(&target(&core), "t17p").unwrap(), [""; 0]);
     }
 
     #[test]
@@ -299,7 +294,7 @@ mod with_a_core {
         let rx = follow(target(&core));
         wait_for(&rx, |c, _| c.state == ConnectionState::Connected);
         eventually("訂閱", || core.subscribed());
-        last_lines(&target(&core), "t1").unwrap();
+        screen(&target(&core), "t1").unwrap();
         let mut called = core.methods_called();
         called.sort();
         called.dedup();

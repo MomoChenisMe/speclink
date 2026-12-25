@@ -347,6 +347,22 @@ describe("代測手動任務的 agent", () => {
   });
 });
 
+describe("請誰代測", () => {
+  const test = (item: ChangeItem, given?: Given) => rules([item], given).test(item, "test:tsk_1");
+  const tested = started("bulk-export", 7, coded);
+
+  it("一律開新的，用預設的 agent；有 worktree 時在 worktree 裡", () => {
+    const work = { change: "bulk-export", check: "test:tsk_1" };
+    const rows = [idle({ work: applying("bulk-export") })];
+    expect(test(tested, { rows })).toEqual({ kind: "new", agent: "claude", text: "", folder: ROOT, work });
+    expect(test({ ...tested, worktree: COPY })).toMatchObject({ kind: "new", folder: COPY.path, work });
+  });
+
+  it("還不知道有哪些 agent 時是 null", () => {
+    expect(test(tested, { list: null })).toBeNull();
+  });
+});
+
 describe("手動驗收的問題交給誰", () => {
   const fix = (item: ChangeItem, given?: Given) => rules([item], given).fix(item, "fix:tsk_1");
   const tested = started("bulk-export", 7, coded);

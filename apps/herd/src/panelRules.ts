@@ -9,7 +9,7 @@ import {
 } from "@speclink/ui";
 
 import * as model from "../../../integrations/herdr/mods/speclink/model.js";
-import type { AgentList } from "./agents";
+import { pickAgent, type AgentList } from "./agents";
 import type { Board } from "./board";
 import type { Agent, AgentId, Project, Row } from "./herdState";
 
@@ -170,6 +170,8 @@ export interface Steps {
 
 export type NewPlan = Extract<Plan, { kind: "new" }>;
 export type SendPlan = Extract<Plan, { kind: "send" }>;
+/** 現在就能做，或寫出為什麼不能；不等 agent 閒下來。 */
+export type ReadyPlan = Exclude<Plan, { kind: "busy" }>;
 
 /** 技能跳窗的一項技能；`pair` 是要搭配什麼，null 是用在整個專案，見 `pairOf`。 */
 export interface PickerSkill {
@@ -576,7 +578,7 @@ export function workRules(board: Board, { path: root, rows }: Pick<Project, "pat
     writer: (slug: string): Row | null =>
       discussionAgents({ slug }, rows).find((row) => row.work.skill === "speclink-propose" && isBusy(row)) ?? null,
     /** 手動驗收發現的問題交給誰，和下一步相同；`text` 由畫面填。`check` 是標籤的值。 */
-    fix: (change: ChangeItem, check: string): Plan => {
+    fix: (change: ChangeItem, check: string): ReadyPlan => {
       const isComing = coming.some((work) => work.change === change.name && !isTest(work));
       if (isComing) return { kind: "none", reason: { key: "work.opening" } };
       // 借用一個在變更的資料夾裡做的技能，問出對象與資料夾；送出的不是技能。
@@ -585,6 +587,11 @@ export function workRules(board: Board, { path: root, rows }: Pick<Project, "pat
       if (plan.kind === "none") return plan;
       if (plan.kind !== "busy") return { ...plan, text: "", work: { change: change.name, check } };
       return { kind: "none", reason: busyReason(rows.find(({ address }) => address === plan.address)!) };
+    },
+    /** 請誰代測一項手動任務：開一個新的，不必有 Speclink 的技能。還不知道有哪些 agent 時是 null。`text` 與 `check` 同 `fix`。 */
+    test: ({ name, worktree }: ChangeItem, check: string): NewPlan | null => {
+      const agent = list && pickAgent(list.agents, list.default);
+      return agent ? { kind: "new", agent: agent.id, text: "", folder: worktree?.path ?? root, work: { change: name, check } } : null;
     },
     /** 開始一場新的討論。 */
     discuss: (): Plan => planOf(panel.planDelivery({ ...context, skill: "discuss", args: "" }), [], {}),

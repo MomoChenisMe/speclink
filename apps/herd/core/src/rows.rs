@@ -5,7 +5,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::agents::AgentKind;
-use crate::checks::{CHECK, TEST};
+use crate::checks::{is_test, CHECK};
 use crate::hc::Terminal;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -49,7 +49,7 @@ pub struct Work {
 impl Work {
     /// 在代測手動任務。它可能自己標記了變更，但不算在做那個變更。
     pub(crate) fn is_test(&self) -> bool {
-        self.check.as_deref().is_some_and(|check| check.starts_with(TEST))
+        is_test(self.check.as_deref())
     }
 }
 

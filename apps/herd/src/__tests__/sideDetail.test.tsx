@@ -541,6 +541,18 @@ describe("最下面寫出做完接什麼", () => {
     expect(app.calls("start_agent")).toMatchObject([{ start: { folder: ROOT, work: { change: "bulk-export", skill: "worktree-merge" } } }]);
   });
 
+  it("代測的 agent 旁邊，做這個變更的那一個正在忙：仍然不寫做完接什麼", async () => {
+    const t22d = row({ address: "t22d", state: "done", seen: true, folder: COPY.path, work: work({ change: "bulk-export", check: "test:tsk_1" }) });
+    const { setRows } = await openBeside([t22d, t17p], board([started("bulk-export", 7, coded)]), FILES);
+    await showing("bulk-export");
+    expect(barText()).toContain("t22d");
+    expect(barText()).not.toContain("做完接");
+    expect(step()).toMatchObject({ disabled: true, why: "t17p 還在做事" });
+    // 不在代測的，照常寫出那一個做完接什麼。
+    await setRows([{ ...t22d, work: work({ change: "bulk-export" }) }, t17p]);
+    expect(barText()).toContain("做完接");
+  });
+
   it("連線中斷時停用", async () => {
     const { app } = await openBeside([{ ...t17p, state: "done" }], finished, FILES);
     await showing("bulk-export");
@@ -620,16 +632,22 @@ describe("放大成整頁再縮回來", () => {
   });
 
   it("「變更」頁停在手動驗收，放大時變更封存了：按鈕寫回到手動驗收，也真的回到那裡", async () => {
-    const { change } = await openBeside([t17p], BOARD, FILES);
+    const { app, change } = await openBeside([t17p], BOARD, FILES);
     await openProject();
     await userEvent.click(await main().findByRole("tab", { name: /^手動驗收/ }));
     await select("t17p");
     await showing("bulk-export");
     await expand();
+    const reads = () => app.calls("read_manual_checks").length;
+    const before = reads();
     const archived = [{ datedName: "2026-12-25-bulk-export", date: "2026-12-25", name: "bulk-export" }];
     await change({ board: board([], { archivedChanges: archived }) });
-    await userEvent.click(await main().findByRole("button", { name: "回到手動驗收" }));
+    const back = await main().findByRole("button", { name: "回到手動驗收" });
+    // 詳情蓋著時沒有人在看，不重讀；回去時再讀。
+    expect(reads()).toBe(before);
+    await userEvent.click(back);
     expect(main().getByRole("tab", { name: /^手動驗收/ }).getAttribute("aria-selected")).toBe("true");
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
   });
 
   it("放大時 agent 結束了：回去說明它已經結束", async () => {

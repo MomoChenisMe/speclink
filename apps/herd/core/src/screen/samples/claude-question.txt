@@ -1,0 +1,30 @@
+
+
+❯ 用 Bash 執行 sleep 6 再回覆好
+
+› 處理了 8 秒 · 執行 1 次
+
+✻ 好
+
+! 執行 touch made.txt
+  ⎿  (eval):1: command not found: 執行
+
+
+✻ 執行 被 shell 當成指令名稱了，所以出現 command not found，made.txt 沒有因此建立。在 !
+  模式只要輸入指令本身：
+
+  ! touch made.txt
+
+❯ 用 AskUserQuestion 問我一題：沒給名字時要叫「朋友」還是「大家」
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · 預設稱呼
+
+  hello.sh 沒給名字時，要叫「朋友」還是「大家」？
+  ❯ 1. 朋友
+       維持目前的行為
+    2. 大家
+       改叫「大家」
+    3. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel

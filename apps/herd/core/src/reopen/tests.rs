@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use serde_json::{json, Value};
 
 use super::*;
@@ -6,6 +8,7 @@ use crate::launch::tests::with_a_core::{display, ready};
 use crate::link::fake_core::eventually;
 use crate::rows::RowState;
 use crate::tests::Setup;
+use crate::work::StepWork;
 
 const SESSION: &str = "0e3f1f0a-1111-4222-8333-944455566677";
 
@@ -185,6 +188,37 @@ fn the_labels_that_say_what_it_is_about_come_back() {
             "speclink-herd.session": SESSION, "herdr.space": "sp1", "flockbell.source": "speclink-herd",
         })
     );
+}
+
+/// 關掉之後，那一項已經交給別的 agent，或有了結果：重新打開的不再寫在那一項上。
+#[test]
+fn an_item_that_was_settled_in_the_meantime_does_not_come_back() {
+    // 代測過的留下 `test:`，才不會算成在做那個變更。
+    let cases = [("fix:tsk_1", None), ("test:tsk_1", Some("test:")), ("fix:tsk_2", Some("fix:tsk_2"))];
+    for (check, back) in cases {
+        let setup = ready(|root| json!([done(root, "claude-code", &["claude"], json!({ "speclink.check": check }))]));
+        assert_eq!(close(&setup), Outcome::Closed { reopens: true });
+        let work = StepWork { check: Some("fix:tsk_1".to_string()), ..StepWork::default() };
+        setup.herd.forget_others(&setup.root.join("acme-web"), &work, "t20");
+        reopen(&setup).unwrap();
+        assert_eq!(setup.core.calls("terminal.run")[0]["labels"].get("speclink.check"), back.map(|to| json!(to)).as_ref(), "{check}");
+    }
+}
+
+/// 那一項在重新打開的途中才有結果：打開的那一個仍然算用掉，同一段對話不會再開一次。
+#[test]
+fn an_item_that_is_settled_while_reopening_does_not_open_it_twice() {
+    let setup = ready(|root| json!([done(root, "claude-code", &["claude"], json!({ "speclink.check": "fix:tsk_1" }))]));
+    close(&setup);
+    setup.core.delay("terminal.run", Duration::from_millis(300));
+    let (herd, project) = (setup.herd.clone(), setup.root.join("acme-web"));
+    let reopening = std::thread::spawn(move || herd.reopen(&project, &display()));
+    eventually("正在打開", || !setup.core.calls("terminal.run").is_empty());
+    let work = StepWork { check: Some("fix:tsk_1".to_string()), ..StepWork::default() };
+    setup.herd.forget_others(&setup.root.join("acme-web"), &work, "t20");
+    assert_eq!(reopening.join().unwrap(), Ok("t9".to_string()));
+    appear(&setup);
+    assert_eq!(reopen(&setup), Err(StartError::Failed { reason: "error.nothingToReopen".to_string() }));
 }
 
 /// 在 worktree 裡工作的 agent 回到 worktree；worktree 已經移除時說明原因，不開。

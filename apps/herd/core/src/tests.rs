@@ -395,6 +395,23 @@ fn an_unchanged_state_is_not_sent_again() {
 }
 
 #[test]
+fn the_input_box_is_left_out_unless_the_agent_is_waiting_for_the_user() {
+    let setup = open(FakeCore::start(), |core, root| {
+        let claude = |address: &str, state: &str| {
+            json!({ "address": address, "cwd": root, "created_ms": 1, "name": address, "status": { "app": "claude-code", "state": state } })
+        };
+        core.set_terminals(json!([claude("t1", "done"), claude("t2", "blocked"), terminal("t3", root)]));
+        core.set_screen("修好了 5 個\n──────────────\n❯\n──────────────\n  manual mode on\n");
+    });
+    setup.state();
+    let lines = |address: &str| setup.herd.last_lines(address).unwrap();
+    assert_eq!(lines("t1"), ["修好了 5 個"]);
+    for waiting_or_shell in ["t2", "t3"] {
+        assert_eq!(lines(waiting_or_shell), ["修好了 5 個", "❯", "  manual mode on"]);
+    }
+}
+
+#[test]
 fn only_terminals_on_the_list_can_be_read() {
     let setup = open(FakeCore::start(), |core, root| {
         core.set_terminals(json!([terminal("t1", root)]));

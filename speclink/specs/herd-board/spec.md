@@ -125,6 +125,8 @@ agent 屬於哪張卡片 SHALL 先看標籤：`speclink.change` 寫的變更，�
 
 標籤寫著這個變更、但寫完提案就停下來的 agent SHALL NOT 因為標籤列在卡片上。它的工作資料夾在這個變更的 worktree 裡，或沒有變更標籤而 `speclink.focus` 寫著這個變更時，仍然列出。
 
+代測手動任務的 agent（`herd-manual-checks`）SHALL NOT 列在卡片上，不論它的標籤與工作資料夾。
+
 #### Scenario: 正在實作
 
 - **WHEN** `t17p` 的標籤是 `speclink.change=bulk-export` 與 `speclink.skill=speclink-apply`，狀態是工作中
@@ -145,10 +147,15 @@ agent 屬於哪張卡片 SHALL 先看標籤：`speclink.change` 寫的變更，�
 - **WHEN** `t21c` 沒有變更的標籤，最後一次執行的 `speclink` 指令碰到 `bulk-export`
 - **THEN** `bulk-export` 的卡片列出 `t21c`
 
+#### Scenario: 在 worktree 裡代測
+
+- **WHEN** `t22d` 在 `bulk-export` 的 worktree 裡代測一項手動任務，還自己貼上 `speclink.change=bulk-export`
+- **THEN** `bulk-export` 的卡片沒有 `t22d`，下一步也不送給它
+
 
 <!-- @trace
-source: add-herd-board
-updated: 2026-12-25T04:17:42+08:00
+source: add-herd-manual-checks
+updated: 2026-12-25T12:12:23+08:00
 -->
 
 ---
@@ -177,6 +184,8 @@ updated: 2026-12-25T04:17:42+08:00
 
 卡片上每個 agent SHALL 有箭頭，展開後顯示目前畫面的最後 6 行與輸入框。內容 SHALL 在 3 秒內反映新的輸出；沒有展開時 SHALL NOT 讀取那個終端機，讀取時 SHALL NOT 捲動它。
 
+Claude Code 與 Codex 的最後 6 行 SHALL 從它自己的輸入框上方算起，不含輸入框與下面的狀態列。它在等使用者時、認不出輸入框時，以及其他 agent 與一般終端機，SHALL 是畫面最下面的 6 行。
+
 輸入框送出後 SHALL 把那句話交給 agent。agent 在等使用者回答時，輸入框 SHALL 停用並說明要進入終端機回答。
 
 #### Scenario: 請它補測試
@@ -189,10 +198,20 @@ updated: 2026-12-25T04:17:42+08:00
 - **WHEN** 使用者送出時，`t18k` 剛好開始問問題
 - **THEN** 那句話沒有送進去，輸入框保留原本的文字，並說明 `t18k` 在等使用者回答
 
+#### Scenario: 狀態列佔滿下方
+
+- **WHEN** `t18k` 是 Claude Code，寫完結論後停下來，輸入框下面有 3 行狀態列
+- **THEN** 最後 6 行看得到結論，沒有輸入框與狀態列
+
+#### Scenario: 停下來等允許
+
+- **WHEN** `t18k` 在問能不能執行一個指令
+- **THEN** 最後 6 行是畫面最下面的選項
+
 
 <!-- @trace
-source: add-herd-board
-updated: 2026-12-25T04:17:42+08:00
+source: add-herd-manual-checks
+updated: 2026-12-25T12:12:23+08:00
 -->
 
 ---

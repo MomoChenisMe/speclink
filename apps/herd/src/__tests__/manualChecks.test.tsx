@@ -3,10 +3,11 @@ import userEvent from "@testing-library/user-event";
 import type { ChangeItem } from "@speclink/ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { Board } from "../board";
 import type { ManualChecks } from "../checks";
 import type { Row } from "../herdState";
-import { agentList, board, row, work } from "./openApp";
-import { agentsOn, cardOf, cardsIn, openBoard, ROOT, started } from "./openBoard";
+import { agentList, board, herdState, project, row, work } from "./openApp";
+import { agentsOn, cardOf, cardsIn, openBoard, openProject, ROOT, started } from "./openBoard";
 
 const LOGOUT = "tsk_01MAMD0MDXA1NDTSN8150PN1HA";
 const EXPIRED = "tsk_01MAMD0MDX5B2NDDNQAY3B5XTW";
@@ -175,6 +176,46 @@ describe("分成三段列出手動任務", () => {
     await openChecks(NOTHING, undefined, [], { read_manual_checks: () => Promise.reject("error.notFolder") });
     expect((await screen.findByRole("alert")).textContent).toContain("找不到這個資料夾");
     expect(screen.queryByRole("heading", { name: "目前沒有要試的項目" })).toBeNull();
+  });
+
+  /** 停在手動驗收時換到 acme-api，它的看板由 `read` 回答。 */
+  const switchProject = async (read: () => Promise<Board>) => {
+    const opened = await openChecks(TWO, undefined, [], {
+      read_board: ({ project }) => (project === ROOT ? board([toTry("add-sso-login"), coding()]) : read()),
+    });
+    await findSection(NOW);
+    await opened.app.send(herdState({ projects: ["acme-web", "acme-api"].map((name) => project(name)) }));
+    await openProject("acme-api");
+    await waitFor(() => expect(opened.app.calls("read_manual_checks").some(({ project }) => project !== ROOT)).toBe(true));
+    return opened;
+  };
+  const isEmpty = () => screen.queryByRole("heading", { name: "目前沒有要試的項目" }) !== null;
+
+  it("看板還沒讀到時寫讀取中，不說成沒有要試的", async () => {
+    let answer = (_: Board) => {};
+    await switchProject(() => new Promise((done) => (answer = done)));
+    expect([await screen.findByText("讀取中…"), isEmpty()]).toEqual([expect.anything(), false]);
+    await act(async () => answer(board([toTry("add-sso-login")])));
+    await findSection(NOW);
+    expect(screen.queryByText("讀取中…")).toBeNull();
+  });
+
+  it("看板讀不到時說明原因，不說成沒有要試的，也不一直寫讀取中", async () => {
+    await switchProject(() => Promise.reject("error.notFolder"));
+    expect((await screen.findByRole("alert")).textContent).toContain("找不到這個資料夾");
+    expect([isEmpty(), screen.queryByText("讀取中…")]).toEqual([false, null]);
+  });
+
+  it("還在等程式寫完的也寫出誰在處理；停下來時不寫成可以再試", async () => {
+    const fixing = (state: Row["state"]) => row({ state, work: work({ change: "bulk-export", check: "fix:bulk-export#2" }) });
+    const { app, setRows } = await openChecks(TWO, undefined, [fixing("working"), testing("bulk-export#2", { state: "done" })], {
+      read_cards: ({ addresses }) => (addresses as string[]).map((address) => ({ address, lines: ["結論：打不開"] })),
+    });
+    expect(await agentsAt(OPEN_FILE)).toEqual(["t17p 測試都通過了 在處理", "t22d 測試都通過了 測完了"]);
+    expect(within(await itemOf(OPEN_FILE)).getByText("結論：打不開")).toBeTruthy();
+    await app.expectAccessible();
+    await setRows([fixing("done")]);
+    expect(await agentsAt(OPEN_FILE)).toEqual(["t17p 測試都通過了 做完了"]);
   });
 
   it("一個變更的項目排在一起，寫出變更名稱", async () => {

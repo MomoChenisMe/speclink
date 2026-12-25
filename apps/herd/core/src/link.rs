@@ -99,24 +99,16 @@ pub fn core_status(target: &Target) -> Result<CoreStatus, String> {
 
 /// 圖片的大小上限，和 `terminal.put` 相同。
 pub const MAX_IMAGE: usize = 8 << 20;
-/// 最後幾行的行數。
-const LAST_LINES: usize = 6;
 /// 送出中斷後，等多久看它有沒有停。
 const INTERRUPT_WAIT: Duration = Duration::from_secs(10);
 /// 結束一個程式最多等多久。不理會的程式，hc 約 1 秒後強制結束（0.1.23 實測），電腦很忙時更久。
 const KILL_WAIT: Duration = Duration::from_secs(30);
 
-/// 終端機目前畫面最後幾行有文字的。`lines` 固定是 0：大於 0 時核心會捲動全螢幕程式來讀歷史，
+/// 終端機目前的畫面。`lines` 固定是 0：大於 0 時核心會捲動全螢幕程式來讀歷史，
 /// 使用者同時在 Herdr 看的畫面就會跳。
-pub fn last_lines(target: &Target, address: &str) -> Result<Vec<String>, String> {
+pub fn screen(target: &Target, address: &str) -> Result<String, String> {
     let answer = ask(target, target.timing.call, "terminal.read", json!({ "terminal": address, "lines": 0 }))?;
-    // 空白與只有框線的不算。
-    let drawn = |c: char| c.is_whitespace() || ('\u{2500}'..='\u{259f}').contains(&c);
-    let lines = answer["text"].as_str().unwrap_or_default().lines().rev();
-    let mut last: Vec<String> =
-        lines.filter(|line| !line.chars().all(drawn)).take(LAST_LINES).map(|line| line.trim_end().to_string()).collect();
-    last.reverse();
-    Ok(last)
+    Ok(answer["text"].as_str().unwrap_or_default().to_string())
 }
 
 /// 沒有送進去的原因。

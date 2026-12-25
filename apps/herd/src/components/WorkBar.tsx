@@ -29,8 +29,7 @@ export function WorkBar({ row, project, connected, item, rules, work, startIn }:
   // 在忙的不一定是終端機裡的這一個。
   const address = step?.plan.kind === "busy" ? step.plan.address : row.address;
   const doer = project.rows.find((one) => one.address === address) ?? row;
-  // 代測完輪到使用者，沒有接下來的一步。
-  const after = isTest(doer.work) ? null : nextAfter(rules, item, doer.work.skill);
+  const after = nextAfter(rules, item, doer.work.skill);
   const left = change?.codeRemaining ?? 0;
 
   const start = change ? rules.start(change) : null;
@@ -42,7 +41,8 @@ export function WorkBar({ row, project, connected, item, rules, work, startIn }:
         <span className="flex items-center gap-1.5 font-medium">
           {row.address} <RowState row={row} />
         </span>
-        {after && <span className="text-xs text-muted-foreground">{t("side.then").replace("{step}", t(after))}</span>}
+        {/* 代測完輪到使用者，沒有接下來的一步。 */}
+        {after && !isTest(row.work) && <span className="text-xs text-muted-foreground">{t("side.then").replace("{step}", t(after))}</span>}
       </div>
       <div className="ml-auto min-w-0">
         <NextStep

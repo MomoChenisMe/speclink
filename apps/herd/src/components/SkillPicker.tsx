@@ -57,7 +57,7 @@ import { CheckRow } from "./CheckRow";
 import { MySkills } from "./MySkills";
 import { SkillList } from "./SkillList";
 import { InstallSkills, missingText } from "./SkillsMissing";
-import { reasonText } from "./StepButton";
+import { reasonText, recipientText } from "./StepButton";
 import { RowName, RowState, stepText } from "./TerminalRow";
 
 interface SkillPickerProps {
@@ -298,11 +298,8 @@ export function SkillPicker({ project, request, list, work, launcher, onTools, o
   };
 
   const { count = 1 } = page;
-  const action = recipient.row
-    ? t("work.sendTo").replace("{address}", recipient.row.address)
-    : count > 1
-      ? t("picker.openMany").replace("{n}", String(count))
-      : t("work.openNew");
+  const action =
+    !recipient.row && count > 1 ? t("picker.openMany").replace("{n}", String(count)) : recipientText(recipient.row?.address, t);
 
   const body = (
     <>

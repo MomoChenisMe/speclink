@@ -19,7 +19,24 @@ use crate::{link, Herd};
 /// agent 在處理哪一項手動任務的標籤，寫法見 [`rows::Work::check`]。
 pub(crate) const CHECK: &str = "speclink.check";
 /// 代測的標籤值開頭。
-pub(crate) const TEST: &str = "test:";
+const TEST: &str = "test:";
+
+/// 標籤寫的是代測。
+pub(crate) fn is_test(check: Option<&str>) -> bool {
+    check.is_some_and(|check| check.starts_with(TEST))
+}
+
+/// `item` 這一項有了結果，或換了 agent：標籤要換成什麼；沒有在處理它時是 `None`。
+/// 代測的留下 `test:`：它的資料夾可能在變更的 worktree 裡，拿掉就會算成在做那個變更。
+pub(crate) fn without(item: &str, labels: &Labels) -> Option<&'static str> {
+    let check = labels.get(CHECK).map(String::as_str);
+    (check.and_then(item_of) == Some(item)).then_some(if is_test(check) { TEST } else { "" })
+}
+
+/// 標籤寫的是哪一項。
+fn item_of(check: &str) -> Option<&str> {
+    check.split_once(':').map(|(_, item)| item)
+}
 
 /// 手動驗收那一頁的內容。
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -152,48 +169,39 @@ impl Herd {
 
     /// 把一項手動任務勾成通過，或取消。`task` 是任務的 ID；沒有 ID 的任務用它是第幾項，從 1 開始。
     pub fn pass_check(&self, project: &Path, change: &str, task: &str, passed: bool) -> Result<(), String> {
-        let find = |task: &str| {
-            let text = self.change_document(project, change, "tasks.md")?;
-            Ok::<_, String>(text.and_then(|text| manual_task(&text, task)))
-        };
-        let found = find(task)?.ok_or("error.checkGone")?;
+        let text = self.change_document(project, change, "tasks.md")?;
+        let found = text.and_then(|text| manual_task(&text, task)).ok_or("error.checkGone")?;
         // 寫入時只認得 `tsk_` 開頭的 ID，其他的會被當成第幾項。
-        let address = if task.starts_with("tsk_") { task.to_string() } else { found.id.to_string() };
-        self.set_task_done(project, change, &address, passed)?;
-        let item = found.stable_id.clone().unwrap_or_else(|| format!("{change}#{task}"));
+        let line = if task.starts_with("tsk_") { task.to_string() } else { found.id.to_string() };
+        self.set_task_done(project, change, &line, passed)?;
+        let on_label = found.stable_id.clone().unwrap_or_else(|| format!("{change}#{task}"));
+        self.forget_check(project, &on_label, None);
         // 沒有 ID 的任務在勾選時才有 ID，之後要靠它找回來。
-        let id = match found.stable_id {
-            Some(id) => id,
-            None => self.id_of(project, change, found.id).unwrap_or_else(|| task.to_string()),
-        };
-        if let Err(reason) = self.0.passed.set(project, change, &id, passed) {
+        let id_now = found.stable_id.or_else(|| self.id_of(project, change, found.id));
+        if let Err(reason) = self.0.passed.set(project, change, id_now.as_deref().unwrap_or(task), passed) {
             eprintln!("speclink-herd: {change} 的手動任務沒有記進今天通過的：{reason}");
         }
-        self.forget_check(project, &item, None);
         Ok(())
     }
 
     /// 這份工作的那一項手動任務只由 `address` 處理，其他的不再寫在那一項上。
     pub(crate) fn forget_others(&self, project: &Path, work: &StepWork, address: &str) {
-        if let Some((_, item)) = work.check.as_deref().and_then(|check| check.split_once(':')) {
+        if let Some(item) = work.check.as_deref().and_then(item_of) {
             self.forget_check(project, item, Some(address));
         }
     }
 
-    /// 這一項有了結果，或換了 agent：清掉專案裡以前處理它的標籤，除了 `except`。
+    /// 這一項有了結果，或換了 agent：清掉專案裡以前處理它的標籤，除了 `except`。剛關掉、還能重新打開的也清掉。
     fn forget_check(&self, project: &Path, item: &str, except: Option<&str>) {
         for terminal in self.terminals_of(project) {
-            let check = terminal.labels.get(CHECK).map(String::as_str).unwrap_or_default();
-            let is_on_it = check.split_once(':').is_some_and(|(_, on)| on == item);
-            if !is_on_it || Some(&*terminal.address) == except {
-                continue;
-            }
-            // 代測的留下 `test:`：它的資料夾可能在變更的 worktree 裡，拿掉就會算成在做那個變更。
-            let left = if check.starts_with(TEST) { TEST } else { "" };
+            let Some(left) = without(item, &terminal.labels).filter(|_| Some(&*terminal.address) != except) else { continue };
             let labels = Labels::from([(CHECK.to_string(), left.to_string())]);
             if let Err(reason) = link::label(&self.0.target, &terminal.address, &labels) {
                 eprintln!("speclink-herd: {} 的標籤沒有清掉：{reason}", terminal.address);
             }
+        }
+        if let Some(last) = self.data().last.get_mut(project) {
+            last.forget_check(item);
         }
     }
 

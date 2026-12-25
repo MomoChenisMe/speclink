@@ -97,6 +97,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "detail.see": "看整頁詳情",
     "detail.backToBoard": "返回看板",
     "detail.backToRoadmap": "返回路線圖",
+    "detail.backToChecks": "返回手動驗收",
     "detail.backTo": "返回 {name}",
     "detail.enter": "進入終端機",
     "detail.terminal": "終端機",

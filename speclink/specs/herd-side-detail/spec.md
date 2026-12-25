@@ -176,6 +176,8 @@ updated: 2026-12-25T11:06:29+08:00
 
 「做完接什麼」SHALL 是 agent 手上的技能做完之後，卡片會建議的那一步。手上的技能不做任務時，SHALL 依任務現在的進度決定。正在寫提案時 SHALL 一律寫「開工」。其他時候，封存之後，或討論已經沒有提案要寫時，沒有下一步，SHALL NOT 寫。
 
+左邊的終端機是代測手動任務的 agent（`herd-manual-checks`）時，也 SHALL NOT 寫做完接什麼：測完輪到使用者。做這個變更的另一個 agent 正在忙時也一樣。下一步的按鈕照常，不送給代測的 agent。
+
 #### Scenario: 還在做
 
 - **WHEN** `t17p` 在 worktree 裡實作，還剩 5 項
@@ -201,10 +203,15 @@ updated: 2026-12-25T11:06:29+08:00
 - **WHEN** `bulk-export` 的提案寫好、還沒開工，Speclink Herd 和核心的連線中斷
 - **THEN** 「開工」還在，但是停用，原因是現在沒有連線
 
+#### Scenario: 代測的 agent 旁邊
+
+- **WHEN** `bulk-export` 的程式任務都完成，左邊是代測它一項手動任務的 `t22d`，做這個變更的 `t17p` 還在做事
+- **THEN** 那一列沒有「做完接」，按鈕停用，原因是 `t17p` 還在做事
+
 
 <!-- @trace
-source: add-herd-side-detail
-updated: 2026-12-25T11:06:29+08:00
+source: add-herd-manual-checks
+updated: 2026-12-25T12:12:23+08:00
 -->
 
 ---

@@ -370,6 +370,14 @@ fn a_new_agent_for_a_test_does_not_count_as_working_on_the_change() {
     assert_eq!(gone, Err(failed("error.changeGone")));
 }
 
+#[test]
+fn an_agent_that_cannot_have_skills_can_still_test() {
+    let (setup, _) = ready(|core, _| install(core.dir(), "agy"));
+    assert_eq!(start_with(&setup, "antigravity", None, on_check("test:tsk_1")), Ok("t9".to_string()));
+    let missing = start_with(&setup, "antigravity", None, on_change("bulk-export", "apply"));
+    assert!(matches!(missing, Err(StartError::SkillMissing { agent: AgentKind::Antigravity })), "{missing:?}");
+}
+
 /// `t1` 處理過 `fix:<item>`，`t2` 測過 `test:<item>`，`t3` 測的是別的一項，`t4` 在別的專案。
 fn tried_before(item: &str) -> (Setup, PathBuf) {
     ready(|core, web| {

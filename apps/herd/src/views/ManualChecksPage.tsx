@@ -3,20 +3,18 @@ import { ChevronDown, Hand, SquareTerminal } from "lucide-react";
 import {
   Button,
   Callout,
-  CapabilityHeader,
   Card,
   cn,
-  DeltaSpecView,
+  DeltaCapSection,
   EmptyState,
   PageHeader,
-  specDeltaCounts,
   useI18n,
   type ChangeItem,
 } from "@speclink/ui";
 
 import { TERMINAL, type AgentActions } from "../agents";
 import { codeLeft, sectionsOf, useManualChecks, useSpecs, type ChangeChecks, type Check } from "../checks";
-import { CheckItem, CheckToTry, PassButton } from "../components/CheckItem";
+import { CheckAgents, CheckItem, CheckToTry, PassButton } from "../components/CheckItem";
 import type { Draft } from "../components/Say";
 import type { Project, Row } from "../herdState";
 import { changeAgents, type WorkRules } from "../panelRules";
@@ -26,6 +24,8 @@ export interface ManualChecksPageProps {
   project: Project;
   /** 看板上進行中的變更；還沒讀到時是 null。 */
   changes: ChangeItem[] | null;
+  /** 看板還在讀；讀不到時不是。 */
+  loading: boolean;
   /** 看板讀過幾次；每多一次，任務清單也重讀一次。 */
   reads: number;
   refresh: () => Promise<void>;
@@ -41,7 +41,7 @@ export interface ManualChecksPageProps {
 
 /** 手動驗收：各個變更的手動任務，分成現在可以試的、還在等程式寫完的，與今天通過的。 */
 export function ManualChecksPage(props: ManualChecksPageProps) {
-  const { project, changes, reads, refresh, viewSwitch, rules, actions, work, drafts, onDraft, onOpen } = props;
+  const { project, changes, loading, reads, refresh, viewSwitch, rules, actions, work, drafts, onDraft, onOpen } = props;
   const { path, rows } = project;
   const { t } = useI18n();
   const { data, problem, pass } = useManualChecks(path, reads, refresh);
@@ -63,7 +63,7 @@ export function ManualChecksPage(props: ManualChecksPageProps) {
         ? ({ worktree }: ChangeItem) => actions.start(path, { agent: TERMINAL, folder: worktree?.path ?? path })
         : undefined,
   };
-  const isEmpty = data !== null && [now, waiting, today, data.failed].every((some) => some.length === 0);
+  const isEmpty = data !== null && changes !== null && [now, waiting, today, data.failed].every((some) => some.length === 0);
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
       <PageHeader title={t("board.title")} description={t("checks.desc")} actions={viewSwitch} />
@@ -77,7 +77,7 @@ export function ManualChecksPage(props: ManualChecksPageProps) {
           {reason}
         </Callout>
       ))}
-      {!data && !problem && <p className="text-muted-foreground">{t("column.reading")}</p>}
+      {(loading || (!data && !problem)) && <p className="text-muted-foreground">{t("column.reading")}</p>}
       {isEmpty && !problem && (
         <EmptyState icon={Hand} title={t("checks.empty")} description={t("checks.emptyDesc")} className="flex-1" />
       )}
@@ -91,7 +91,6 @@ export function ManualChecksPage(props: ManualChecksPageProps) {
               change={change}
               project={project}
               rules={rules!}
-              list={actions.list}
               work={work}
               draft={drafts[key]}
               onDraft={(draft) => onDraft(key, draft)}
@@ -102,7 +101,11 @@ export function ManualChecksPage(props: ManualChecksPageProps) {
         }}
       </Section>
       <Section {...section} title={t("checks.waiting")} groups={waiting} note={leftText}>
-        {(check) => <CheckItem key={check.task} check={check} />}
+        {(check) => (
+          <CheckItem key={check.task} check={check}>
+            <CheckAgents check={check} rows={rows} work={work} canTry={false} onOpen={onOpen} />
+          </CheckItem>
+        )}
       </Section>
       <Section {...section} title={t("checks.today")} groups={today}>
         {(check) => (
@@ -196,20 +199,15 @@ function Specs({ project, change, reads }: { project: string; change: string; re
   const { t } = useI18n();
   const { specs, problem } = useSpecs(project, change, reads);
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col *:last:mb-0">
       {problem && (
-        <Callout role="alert" tone="warning" title={t("checks.specsUnreadable")} className="my-0">
+        <Callout role="alert" tone="warning" title={t("checks.specsUnreadable")} className="mt-0">
           {t(problem)}
         </Callout>
       )}
       {!specs && !problem && <p className="text-muted-foreground">{t("column.reading")}</p>}
       {specs?.length === 0 && <p className="text-muted-foreground">{t("checks.noSpecs")}</p>}
-      {specs?.map(({ name, text }) => (
-        <div key={name} className="flex flex-col gap-3">
-          <CapabilityHeader cap={name} counts={specDeltaCounts(text)} />
-          <DeltaSpecView markdown={text} />
-        </div>
-      ))}
+      {specs?.map(({ name, text }) => <DeltaCapSection key={name} cap={name} doc={text} />)}
     </div>
   );
 }

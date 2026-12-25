@@ -8,7 +8,7 @@ import { busyReason, isBusy, type About, type Plan, type StartChoice, type Steps
 import type { WorkHandle } from "../work";
 import { CardMenu } from "./CardMenu";
 import { StartWork } from "./StartWork";
-import { reasonText, StepButton, StepNote } from "./StepButton";
+import { planText, reasonText, StepButton, StepNote } from "./StepButton";
 
 /** 選單裡的說法和左欄的技能名稱不同的。 */
 const IN_MENU: Record<string, string> = {
@@ -70,21 +70,12 @@ export function NextStep({
   const justSent = [next, ...others]
     .flatMap((action) => (action?.plan.kind === "send" ? [action.plan.address] : []))
     .find(work.isSent);
-  const justSentText = justSent && t("work.justSent").replace("{address}", justSent);
 
   const rowOf = (address: string) => rows.find((row) => row.address === address);
   /** 會交給誰，或為什麼不能做。 */
   const whereText = (plan: Plan) => {
-    switch (plan.kind) {
-      case "send":
-        return justSentText || t("work.sendTo").replace("{address}", plan.address);
-      case "new":
-        return pending || justSentText || t("work.openNew");
-      case "none":
-        return reasonText(plan.reason, t);
-      case "busy":
-        return reasonText(busyReason({ address: plan.address, state: rowOf(plan.address)?.state ?? null }), t);
-    }
+    if (plan.kind === "busy") return reasonText(busyReason({ address: plan.address, state: rowOf(plan.address)?.state ?? null }), t);
+    return (plan.kind === "new" && pending) || planText(plan, justSent, t);
   };
   const canRun = ({ kind }: Plan) => !justSent && (kind === "send" || (kind === "new" && !pending));
   const run = onRun ?? ((plan: Plan, label: string) => work.run(path, plan, label));

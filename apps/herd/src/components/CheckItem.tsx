@@ -1,15 +1,14 @@
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { Button, InlineMarks, Input, useI18n, type ChangeItem, type StatusPillLabel } from "@speclink/ui";
 
-import { pickAgent, type AgentList } from "../agents";
 import type { Check } from "../checks";
 import type { Project, Row } from "../herdState";
-import { isBusy, isFree, oneLine, type NewPlan, type Plan, type WorkRules } from "../panelRules";
+import { isBusy, isFree, oneLine, type ReadyPlan, type WorkRules } from "../panelRules";
 import { useShowError } from "../showError";
 import type { WorkHandle } from "../work";
 import { AgentLine, Screen } from "./CardAgent";
 import type { Draft } from "./Say";
-import { reasonText, StepButton, StepNote } from "./StepButton";
+import { planText, StepButton, StepNote } from "./StepButton";
 import { stateLabel } from "./TerminalRow";
 
 export interface CheckItemProps {
@@ -72,13 +71,57 @@ export function PassButton({ describedBy, passed, onPass }: { describedBy: strin
   );
 }
 
+const fixing = ({ item }: Check) => `fix:${item}`;
+const testing = ({ item }: Check) => `test:${item}`;
+/** 標籤是 `label` 的 agent；有好幾個時是最後開的。 */
+const agentOn = (rows: Row[], label: string) => rows.filter(({ agent, work }) => agent !== "terminal" && work.check === label).pop();
+
+interface CheckAgentsProps {
+  check: Check;
+  rows: Row[];
+  work: WorkHandle;
+  /** 這一項現在可以試；還在等程式寫完時不是。 */
+  canTry: boolean;
+  onOpen: (row: Row) => void;
+}
+
+/** 正在處理或代測這一項的 agent；代測的列出它最後幾行。 */
+export function CheckAgents({ check, rows, work, canTry, onOpen }: CheckAgentsProps) {
+  const fixer = agentOn(rows, fixing(check));
+  const tester = agentOn(rows, testing(check));
+  /** 停下來等使用者或出錯的，照它自己的寫。 */
+  const statusOf = (row: Row, during: string, after: StatusPillLabel | null): StatusPillLabel | null => {
+    if (row.state === "blocked" || row.state === "error") return stateLabel(row);
+    if (row.state === "working" || work.isStarting(row.address)) return { key: during, tone: "progress" };
+    return isFree(row) ? after : null;
+  };
+  return (
+    <>
+      {fixer && (
+        <AgentLine
+          row={fixer}
+          status={statusOf(fixer, "checks.fixing", canTry ? { key: "checks.fixed", tone: "success" } : stateLabel(fixer))}
+          onOpen={() => onOpen(fixer)}
+        />
+      )}
+      {tester && (
+        <AgentLine
+          row={tester}
+          status={statusOf(tester, "checks.testing", { key: "checks.tested", tone: "success" })}
+          onOpen={() => onOpen(tester)}
+        >
+          <Screen address={tester.address} />
+        </AgentLine>
+      )}
+    </>
+  );
+}
+
 export interface CheckToTryProps {
   check: Check;
   change: ChangeItem;
   project: Project;
   rules: WorkRules;
-  /** 還沒讀到時是 null。 */
-  list: AgentList | null;
   work: WorkHandle;
   /** 寫到一半的問題；沒有在寫時是 undefined。由外面保管，使用者去看別頁再回來時還在。 */
   draft: Draft | undefined;
@@ -89,32 +132,18 @@ export interface CheckToTryProps {
 
 /** 現在可以試的一項：通過、把問題交給 agent，或請 agent 代測。處理它的 agent 列在下面。 */
 export function CheckToTry(props: CheckToTryProps) {
-  const { check, change, project, rules, list, work, draft, onDraft, onPass, onOpen } = props;
+  const { check, change, project, rules, work, draft, onDraft, onPass, onOpen } = props;
   const { path, rows } = project;
   const { t } = useI18n();
-  const [fix, test] = [`fix:${check.item}`, `test:${check.item}`];
-  /** 處理這一項的 agent；有好幾個時是最後開的。 */
-  const agentOn = (label: string) => rows.filter(({ agent, work }) => agent !== "terminal" && work.check === label).pop();
-  const fixer = agentOn(fix);
-  const tester = agentOn(test);
+  const [fix, test] = [fixing(check), testing(check)];
+  const tester = agentOn(rows, test);
   const isFixOpening = work.isOpeningFor(path, fix);
   const isTestOpening = work.isOpeningFor(path, test);
   const isTesting = tester !== undefined && (isBusy(tester) || work.isStarting(tester.address));
-
-  /** 處理這一項的狀態。停下來等使用者或出錯的，照它自己的寫。 */
-  const statusOf = (row: Row, during: string, after: string): StatusPillLabel | null => {
-    if (row.state === "blocked" || row.state === "error") return stateLabel(row);
-    if (row.state === "working" || work.isStarting(row.address)) return { key: during, tone: "progress" };
-    return isFree(row) ? { key: after, tone: "success" } : null;
-  };
-
-  const tryer = list ? pickAgent(list.agents, list.default) : undefined;
-  const testPlan: NewPlan | undefined = tryer && {
-    kind: "new",
-    agent: tryer.id,
-    text: fill(t("checks.testPrompt"), { change: change.name, task: check.text }),
-    folder: change.worktree?.path ?? path,
-    work: { change: change.name, check: test },
+  const testPlan = rules.test(change, test);
+  const runTest = () => {
+    const text = fill(t("checks.testPrompt"), { change: change.name, task: check.text });
+    if (testPlan) void work.run(path, { ...testPlan, text }, t("checks.test"));
   };
 
   const actions = (titleId: string) => (
@@ -133,11 +162,11 @@ export function CheckToTry(props: CheckToTryProps) {
       </Button>
       <StepButton
         variant="outline"
-        plan={isTestOpening ? undefined : testPlan}
+        plan={(!isTestOpening && testPlan) || undefined}
         disabled={!testPlan || isTestOpening || isTesting}
         aria-busy={isTestOpening}
         aria-describedby={titleId}
-        onClick={() => void work.run(path, testPlan!, t("checks.test"))}
+        onClick={runTest}
       >
         {t(isTestOpening ? "work.opening" : "checks.test")}
       </StepButton>
@@ -149,12 +178,7 @@ export function CheckToTry(props: CheckToTryProps) {
       {draft && !isFixOpening && (
         <Problem check={check} plan={rules.fix(change, fix)} project={path} work={work} draft={draft} onDraft={onDraft} />
       )}
-      {fixer && <AgentLine row={fixer} status={statusOf(fixer, "checks.fixing", "checks.fixed")} onOpen={() => onOpen(fixer)} />}
-      {tester && (
-        <AgentLine row={tester} status={statusOf(tester, "checks.testing", "checks.tested")} onOpen={() => onOpen(tester)}>
-          <Screen address={tester.address} />
-        </AgentLine>
-      )}
+      <CheckAgents check={check} rows={rows} work={work} canTry onOpen={onOpen} />
     </CheckItem>
   );
 }
@@ -165,7 +189,7 @@ const fill = (template: string, values: Record<string, string>) =>
 
 interface ProblemProps {
   check: Check;
-  plan: Plan;
+  plan: ReadyPlan;
   /** 專案的路徑。 */
   project: string;
   work: WorkHandle;
@@ -180,11 +204,6 @@ function Problem({ check: { change, title }, plan, project, work, draft: { text,
   const justSent = plan.kind === "send" && work.isSent(plan.address) && !sending;
   const canSend = (plan.kind === "send" || plan.kind === "new") && !justSent && !sending && text.trim() !== "";
 
-  const whereText = () => {
-    if (plan.kind === "none") return reasonText(plan.reason, t);
-    if (plan.kind !== "send") return t("work.openNew");
-    return t(justSent ? "work.justSent" : "work.sendTo").replace("{address}", plan.address);
-  };
   const send = async (event: FormEvent) => {
     event.preventDefault();
     if (!canSend) return;
@@ -212,7 +231,7 @@ function Problem({ check: { change, title }, plan, project, work, draft: { text,
           {t(sending ? "card.sending" : "card.send")}
         </StepButton>
       </div>
-      <StepNote id={id}>{whereText()}</StepNote>
+      <StepNote id={id}>{planText(plan, justSent ? plan.address : undefined, t)}</StepNote>
     </form>
   );
 }

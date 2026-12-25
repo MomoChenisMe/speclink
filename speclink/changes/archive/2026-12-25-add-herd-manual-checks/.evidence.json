@@ -81,6 +81,38 @@
         "apps/herd/src/__tests__/sideDetail.test.tsx",
         "apps/herd/src/components/WorkBar.tsx"
       ]
+    },
+    {
+      "task_id": "10",
+      "task_desc": "3.3 最後幾行不含輸入框：先用真的 Claude Code 與 Codex 畫面為設計 D8 寫失敗測試（做完、工作中、打字打到一半、等允許、問問題、一般 shell 的提示字元、認不出來），再完成 apps/herd/core/src/screen.rs，並由 apps/herd/core/src/lib.rs 的 `last_lines` 使用；涵蓋需求「在卡片上看最後幾行並傳一句話」與「專案頁列出每個 agent」。驗證：`cargo test -p speclink-herd-core` 通過，`speclink validate add-herd-manual-checks` 通過",
+      "files": [
+        "apps/herd/core/src/link.rs",
+        "apps/herd/core/src/link/tests.rs",
+        "apps/herd/core/src/screen.rs",
+        "apps/herd/core/src/screen/samples/claude-allow.txt",
+        "apps/herd/core/src/screen/samples/claude-done.txt",
+        "apps/herd/core/src/screen/samples/claude-draft.txt",
+        "apps/herd/core/src/screen/samples/claude-question.txt",
+        "apps/herd/core/src/screen/samples/claude-shell.txt",
+        "apps/herd/core/src/screen/samples/claude-working.txt",
+        "apps/herd/core/src/screen/samples/codex-allow.txt",
+        "apps/herd/core/src/screen/samples/codex-done.txt",
+        "apps/herd/core/src/screen/samples/codex-draft.txt",
+        "apps/herd/core/src/screen/samples/codex-working.txt",
+        "apps/herd/core/src/screen/tests.rs"
+      ]
+    },
+    {
+      "task_id": "11",
+      "task_desc": "3.4 品質關卡第一輪的修正：先寫失敗測試再改。(1) 需求「卡片寫出誰在做」「最下面寫出做完接什麼」「把問題交給 agent」「請 agent 代測」「切換到手動驗收」補上的句子：apps/herd/src/components/WorkBar.tsx、apps/herd/src/components/CheckItem.tsx、apps/herd/src/views/ManualChecksPage.tsx、apps/herd/src/views/BoardView.tsx、apps/herd/core/src/work.rs；(2) 設計 D3 關掉的 agent：apps/herd/core/src/checks.rs 與 apps/herd/core/src/reopen.rs；(3) 設計 D1 的任務行：packages/ui/src/tasks.ts，同類位置用 `grep -rnE` 在 packages、apps、crates、integrations、scripts 找 `[ xX]` 的比對，命中的三處一併修正，crates/engine/speclink-core/src/lifecycle/tasks.rs 本來就認 `*`，integrations/claude-code/speclink-skills/hooks/board.ts 只顯示、不用序數寫回，安裝與發佈另走一套，這次不改；(4) 共用的文字與判斷只留一份：apps/herd/src/components/StepButton.tsx、apps/herd/src/panelRules.ts、apps/herd/src/checks.ts、packages/ui/src/components/DeltaBadges.tsx。驗證：`cargo test -p speclink-herd-core`、`npm test -w apps/herd`、`npm test -w packages/ui`、`npm test -w apps/desktop`、`npm test -w apps/server-web` 與 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過，`speclink validate add-herd-manual-checks` 通過",
+      "files": [
+        "apps/herd/src/components/NextStep.tsx",
+        "apps/herd/src/components/SkillPicker.tsx",
+        "apps/herd/src/components/StepButton.tsx",
+        "packages/ui/src/__tests__/taskList.test.tsx",
+        "packages/ui/src/components/DeltaBadges.tsx",
+        "packages/ui/src/tasks.ts"
+      ]
     }
   ],
   "entries": [
@@ -187,6 +219,46 @@
         "apps/herd/src/components/WorkBar.tsx"
       ],
       "recordedAt": "2026-12-25T03:33:39Z"
+    },
+    {
+      "taskId": "tsk_01MANMVS6QQCW1GAH2K4W5WHVE",
+      "taskDesc": "3.3 最後幾行不含輸入框：先用真的 Claude Code 與 Codex 畫面為設計 D8 寫失敗測試（做完、工作中、打字打到一半、等允許、問問題、一般 shell 的提示字元、認不出來），再完成 apps/herd/core/src/screen.rs，並由 apps/herd/core/src/lib.rs 的 `last_lines` 使用；涵蓋需求「在卡片上看最後幾行並傳一句話」與「專案頁列出每個 agent」。驗證：`cargo test -p speclink-herd-core` 通過，`speclink validate add-herd-manual-checks` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "ab430258218f251bf5d8be1fc122043d7133007e",
+      "touchedFiles": [
+        "apps/herd/core/src/link.rs",
+        "apps/herd/core/src/link/tests.rs",
+        "apps/herd/core/src/screen.rs",
+        "apps/herd/core/src/screen/samples/claude-allow.txt",
+        "apps/herd/core/src/screen/samples/claude-done.txt",
+        "apps/herd/core/src/screen/samples/claude-draft.txt",
+        "apps/herd/core/src/screen/samples/claude-question.txt",
+        "apps/herd/core/src/screen/samples/claude-shell.txt",
+        "apps/herd/core/src/screen/samples/claude-working.txt",
+        "apps/herd/core/src/screen/samples/codex-allow.txt",
+        "apps/herd/core/src/screen/samples/codex-done.txt",
+        "apps/herd/core/src/screen/samples/codex-draft.txt",
+        "apps/herd/core/src/screen/samples/codex-working.txt",
+        "apps/herd/core/src/screen/tests.rs"
+      ],
+      "recordedAt": "2026-12-25T03:47:27Z"
+    },
+    {
+      "taskId": "tsk_01MANNV0HSY4R2FZRFEQ79HNME",
+      "taskDesc": "3.4 品質關卡第一輪的修正：先寫失敗測試再改。(1) 需求「卡片寫出誰在做」「最下面寫出做完接什麼」「把問題交給 agent」「請 agent 代測」「切換到手動驗收」補上的句子：apps/herd/src/components/WorkBar.tsx、apps/herd/src/components/CheckItem.tsx、apps/herd/src/views/ManualChecksPage.tsx、apps/herd/src/views/BoardView.tsx、apps/herd/core/src/work.rs；(2) 設計 D3 關掉的 agent：apps/herd/core/src/checks.rs 與 apps/herd/core/src/reopen.rs；(3) 設計 D1 的任務行：packages/ui/src/tasks.ts，同類位置用 `grep -rnE` 在 packages、apps、crates、integrations、scripts 找 `[ xX]` 的比對，命中的三處一併修正，crates/engine/speclink-core/src/lifecycle/tasks.rs 本來就認 `*`，integrations/claude-code/speclink-skills/hooks/board.ts 只顯示、不用序數寫回，安裝與發佈另走一套，這次不改；(4) 共用的文字與判斷只留一份：apps/herd/src/components/StepButton.tsx、apps/herd/src/panelRules.ts、apps/herd/src/checks.ts、packages/ui/src/components/DeltaBadges.tsx。驗證：`cargo test -p speclink-herd-core`、`npm test -w apps/herd`、`npm test -w packages/ui`、`npm test -w apps/desktop`、`npm test -w apps/server-web` 與 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過，`speclink validate add-herd-manual-checks` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "ab430258218f251bf5d8be1fc122043d7133007e",
+      "touchedFiles": [
+        "apps/herd/src/components/NextStep.tsx",
+        "apps/herd/src/components/SkillPicker.tsx",
+        "apps/herd/src/components/StepButton.tsx",
+        "packages/ui/src/__tests__/taskList.test.tsx",
+        "packages/ui/src/components/DeltaBadges.tsx",
+        "packages/ui/src/tasks.ts"
+      ],
+      "recordedAt": "2026-12-25T04:04:44Z"
     }
   ]
 }

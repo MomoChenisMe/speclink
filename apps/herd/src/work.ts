@@ -8,7 +8,7 @@ import { agents, type AgentsHandle, type SendError, type SkillMissing, type Star
 import type { Board } from "./board";
 import type { HerdState, Row } from "./herdState";
 import type { useLauncher } from "./launcher";
-import { isBusy, type About, type DiscussionBrief, type NewPlan, type Plan, type SendPlan, type StepWork, type WorkRules } from "./panelRules";
+import { isBusy, isTest, type About, type DiscussionBrief, type NewPlan, type Plan, type SendPlan, type StepWork, type WorkRules } from "./panelRules";
 
 type Translate = (key: string) => string;
 
@@ -101,7 +101,7 @@ export interface Opened {
 
 /** 同一個變更同時只開一個 agent 來做；代測的不算在做它，每一項各開一個。 */
 const keyOf = (project: string, { change, discussion, check }: StepWork) =>
-  JSON.stringify([project, change, discussion, check?.startsWith("test:") ? check : null]);
+  JSON.stringify([project, change, discussion, isTest({ check }) ? check : null]);
 
 /** 沒有送給 `address` 的原因，不含缺少技能的。 */
 export function whyUnsent(error: Exclude<WorkError, SkillMissing>, address: string, t: Translate): string {

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use speclink_core::util::git;
 
 use crate::agents::AgentKind;
-use crate::checks::{CHECK, TEST};
+use crate::checks::{is_test, CHECK};
 use crate::enable::skills_folder;
 use crate::hc::CallError;
 use crate::launch::Labels;
@@ -62,7 +62,7 @@ impl StepWork {
     }
 
     fn is_test(&self) -> bool {
-        self.check.as_deref().is_some_and(|check| check.starts_with(TEST))
+        is_test(self.check.as_deref())
     }
 
     /// 終端機的名稱；和變更無關時不取。
@@ -106,7 +106,7 @@ pub(crate) fn has_skills(root: &Path, agent: AgentKind, work: &StepWork) -> bool
 }
 
 /// 在 `folder` 工作的 agent 讀得到要做的技能。`missing` 是專案裡沒有時的原因；專案裡有、它的 worktree 裡沒有時
-/// （技能沒有提交進 git），要說的是另一件事。
+/// （技能沒有提交進 git），要說的是另一件事。沒有要做技能時不檢查：有的 agent 不能有 Speclink 的技能。
 pub(crate) fn check_skills<E: From<String>>(
     project: &Path,
     folder: &Path,
@@ -114,7 +114,7 @@ pub(crate) fn check_skills<E: From<String>>(
     work: &StepWork,
     missing: E,
 ) -> Result<(), E> {
-    if has_skills(&copy_of(project, folder), agent, work) {
+    if work.skill.is_none() || has_skills(&copy_of(project, folder), agent, work) {
         Ok(())
     } else if has_skills(project, agent, work) {
         Err("error.worktreeSkills".to_string().into())
