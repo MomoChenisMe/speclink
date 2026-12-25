@@ -386,6 +386,8 @@ A delta spec is written back with `speclink new artifact spec <capability> --cha
 Use clear markdown with:
 
 - Write the report in the `locale` language from step 3's payload — prose, headings, and table labels included. Keep severity labels (CRITICAL/WARNING/SUGGESTION), structural spec markers, command lines, and code references in English. If `locale` is absent, write in English.
+- Table for summary scorecard
+- Grouped lists for issues (CRITICAL/WARNING/SUGGESTION)
 - Code references in the report in format: `file.ts:123` (a ticket finding's path stays file-only — step 12)
 - No vague suggestions like "consider reviewing"
 

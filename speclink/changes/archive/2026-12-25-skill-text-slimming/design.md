@@ -16,7 +16,7 @@
 - 逐字重複很少：以連續 9 個字比對，discuss 有 15 處、review 與 verify 各 1 處；propose 與兩份 worktree 片段較多，但大半來自格式樣板與兩種渲染的條件區塊。要精簡的主要是「換句話再講一次」的內容，只能逐段判讀。
 - 前三刀會先改這些檔，所以動工時要重新量測。
 - 前例 optimize-skill-prompts 用「列出要保留的內容再核對」加上新舊評測比對，完成過一次行為不變的改寫。
-- 現有評測每個技能只有一題，涵蓋不到大部分的停下點。
+- 提案時每個技能只有一題評測（動工時 propose 已有兩題），涵蓋不到大部分的停下點。
 
 ## Goals / Non-Goals
 
@@ -38,17 +38,19 @@
 
 ### D1 逐段對照清單，由指令檢查有沒有漏
 
-每份原稿一份 inventory/<原稿檔名>，放在這個變更的資料夾，共八份：station-shared.md 同時屬於審查與驗證，apply.md 同時屬於 apply 與 apply-with-worktree，按技能分會重複。改寫前把原稿切成段落（空行、條列項、表格列各算一段，程式碼區塊整塊一段），依序編號。每一段有一個去向：
+每份改過的原稿一份 inventory/<原稿檔名>，放在這個變更的資料夾，最多八份；沒有清單檔的原稿必須和改寫前完全相同，這次是 station-shared.md 與 apply-worktree-pre.md。按原稿分，因為 station-shared.md 同時屬於審查與驗證，apply.md 同時屬於 apply 與 apply-with-worktree，按技能分會重複。改寫前把原稿切成段落（空行、條列項、表格列各算一段，程式碼區塊整塊一段），依序編號。每一段有一個去向，寫法見下表。
 
-檢查以句子為單位：一段裡只有幾句改了或刪了時，每一句各有一個去向，編號寫成 `17.3`（第 17 段第 3 句）。只以段落為單位的話，一段裡刪掉一句會藏在 `merged` 底下，總確認時看不到。
+檢查以句子為單位：一段裡只有幾句改了或刪了時，每一句各有一個去向，編號寫成 `17.3`（第 17 段第 3 句）。一句裡只刪掉幾個字時，除了 `17.3` 的 `merged`，每一處刪字再寫一列 `17.3a`、`17.3b`，去向是 `removed`，附理由與刪掉的全文。只以段落為單位的話，一段裡刪掉一句會藏在 `merged` 底下，總確認時看不到。
 
 | 去向 | 要寫什麼 |
 | --- | --- |
 | `kept` | 不用寫，指令自動判斷：該段在新稿逐字存在 |
-| `merged` | 新稿中承接它的那一句原文；一段有好幾句時逐句寫 |
+| `merged` | 新稿中承接它的那一句原文，留在原來的位置；一段有好幾句時逐句寫 |
 | `removed` | 理由（三種之一），與仍然保留的那一段編號 |
 
-inventory/check.mjs 讀改寫前的原稿（取自 git 的指定 commit）、新稿與清單，檢查四件事：每一段（與沒有逐字留下的每一句）都有去向、`merged` 引用的句子在新稿逐字存在、`removed` 的理由屬於三種之一、`removed` 指向的保留段落確實還在新稿。任一不成立時以非零結束並列出段落編號。
+inventory/check.mjs 讀改寫前的原稿（取自 git 的指定 commit）、新稿與清單，檢查四件事：每一段（與沒有逐字留下的每一句）都有去向、`merged` 引用的句子在新稿逐字存在、`removed` 的理由屬於三種之一、`removed` 指向的保留段落確實還在新稿，而且自己沒有被改過（否則兩處可以互相指，結果都不見）。任一不成立時以非零結束並列出段落編號。前兩件用同一個做法檢查：照清單把舊稿套一遍，得到的句子必須和新稿逐句相同、順序也相同，所以對調順序、搬到別處、新稿多寫了內容也會失敗。八份以外的原稿有改動時同樣失敗。
+
+`merged` 的新句如果不等於原句去掉列出的刪字，就算改寫，指令會列出新舊兩句給人看，不會失敗。步驟編號與交叉引用是否仍然對得上，指令看不出來，改寫時逐段讀過確認。
 
 承接或保留的內容只能放在「凡是產生這份原稿的技能都會一起產生」的原稿：station-shared.md 的內容不能只留在 review.md，apply.md 的不能只留在兩份 worktree 片段。條件區塊的兩種渲染分開核對：原本兩種渲染都有的內容，搬進其中一種的區塊就算不見。
 
@@ -77,7 +79,7 @@ inventory/check.mjs 讀改寫前的原稿（取自 git 的指定 commit）、新
 
 升版前另有一次總確認：把五個技能全部 `removed` 的段落列成一張表（原文摘要、理由、保留在哪），請使用者看過。使用者指出不該刪的，還原後重跑檢查。這是整個變更唯一固定的停頓。
 
-### D4 一次一個技能，每個都先過評測
+### D4 一次一個技能，每個都要過評測
 
 順序為 review 與 verify（共用 station-shared.md，一起做）、propose、discuss、apply-with-worktree。每一輪：建清單 → 改寫 → 檢查 → 測試 → 提交，一個技能一個提交。
 
@@ -91,9 +93,11 @@ inventory/check.mjs 讀改寫前的原稿（取自 git 的指定 commit）、新
 | --- | --- | --- |
 | discuss-document-triage | discuss | 主題是文件路徑時，逐條標出文件說的與程式碼不符之處，而且沒有建立記錄 |
 | propose-asks-when-vague | propose | 需求不清楚時先問，沒有建立變更 |
-| apply-stops-when-blocked | apply、apply-with-worktree | 變更被前置擋住時列出前置並停下，沒有改任何檔 |
-| review-refuses-unfinished-tasks | review | 寫碼任務沒做完時拒絕並停下，沒有工單 |
+| apply-stops-when-blocked | apply | 變更被前置擋住時列出前置並停下，沒有改任何檔 |
+| review-refuses-unfinished-tasks | review | 寫碼任務沒做完時拒絕並停下，沒有凍結範圍、沒有工單 |
 | verify-midflight-no-ticket | verify | 寫碼任務沒做完時只在對話回報進度，沒有工單 |
+
+apply-with-worktree 遇到被擋住的變更時，在自己的前置步驟就停下，走不到 apply 本體，所以 apply-stops-when-blocked 只算 apply 的題目。
 
 基準取自前三刀都封存之後、改寫之前的執行檔。新舊兩版各以 claude-opus-5-6 與 claude-haiku-5-5 跑，每題先跑 1 次，新分數較低的題目才照 D4 加跑到 3 次；較弱的模型對語氣與重複的依賴較大，只跑一個模型看不出來。新舊都以 `--case` 一題一題分開跑、結果分開存（每題每個模型一個結果目錄）：比對要求兩邊的題目集合相同，分開存才能一次比一個技能，也才能幾題同時跑。新題在 claude-haiku-5-5 的試跑用的就是舊版執行檔，題目沒有因試跑而修改時，那一場就是它的舊版基準。
 
@@ -110,8 +114,8 @@ inventory/check.mjs 讀改寫前的原稿（取自 git 的指定 commit）、新
 
 **介面與資料形狀**
 
-- 清單格式：每份原稿一份 Markdown 表格，只列沒有逐字留下的內容，欄位依序為「段落編號、去向、新稿原文或理由、保留段落編號、原文開頭」；保留段落在別的原稿時寫成 `station-shared.md#12`。
-- 檢查指令：`node speclink/changes/skill-text-slimming/inventory/check.mjs --base <改寫前的 commit>`；全部通過時 exit 0 並印出各原稿與各技能的 `kept`、`merged`、`removed` 數量與字數變化；有問題時 exit 1，stderr 列出原稿與段落編號。
+- 清單格式：每份原稿一份 Markdown 表格，只列沒有逐字留下的內容，欄位依序為「段落編號、去向、新稿原文或理由、保留段落編號、原文開頭」；段落編號是 `17`、`17.3` 或 `17.3a`（見 D1）；保留段落在別的原稿時寫成 `station-shared.md#12`。
+- 檢查指令：`node speclink/changes/skill-text-slimming/inventory/check.mjs --base <改寫前的 commit>`；全部通過時 exit 0 並印出各原稿與各技能的 `kept`、`merged`、`removed` 數量、字數變化與改寫的句子；有問題時 exit 1，stderr 列出原稿與段落編號。
 
 **失敗情況**
 
@@ -136,6 +140,7 @@ inventory/check.mjs 讀改寫前的原稿（取自 git 的指定 commit）、新
 - [評測只有單輪，看不到多輪流程的退步] → 清單檢查不靠評測；多輪的規則以清單為準。
 - [每題先跑 1 次，分數受運氣影響] → 新分數較低的題目加跑到 3 次再判定。反過來，只在部分場次出現的退步可能剛好沒被這 1 次碰到：這一點靠清單檢查與使用者看過刪除表補上，收尾時如實說明。
 - [評測沙箱不准寫 `.git/worktrees`，apply-with-worktree-isolates 新舊版都停在建立 worktree 那一步] → 這題只涵蓋 apply-worktree-pre.md 的前半；apply-worktree-post.md 的改動（刪一句說明，同樣的話在 apply-worktree-pre.md 還在）只靠清單檢查。讓這題能走完是評測套件自己的問題，不在這個變更修。
+- [品質檢查在評測之後又改了東西] → 只重跑題目本身改過的兩題：apply-stops-when-blocked（add-farewell 的文件改由 add-greeting 換字產生，多了 design.md）與 review-refuses-unfinished-tasks（no-ticket 多擋 `review scope`）。2026-12-25 用現在的題目與原稿，新舊兩版在兩個模型各跑 1 次，8 場都是 1.00，花費 0.91 美元。其餘題目沒有重跑：共用場景的寫法改了但產物相同，技能原稿只還原三處刪字，比評測過的更接近舊稿。
 - [腳本切段落時受行尾影響] → 切分前統一換行，Windows 與 macOS 結果相同。
 - [省下的字數可能不多] → 不設目標；收尾如實回報每個技能的字數變化。
 

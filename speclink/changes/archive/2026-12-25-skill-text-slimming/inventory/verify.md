@@ -15,6 +15,4 @@
 | 142.4a | removed | extra-explanation | 142.1 | ; this exception is only about the two-station ordering |
 | 145.4 | merged | A must-fix finding the user chooses not to fix is accepted and carried with the `(accepted)` token (step 12). |  | A must-fix finding the user chooses not to fix |
 | 145.4a | removed | repeat | 135.5 | ; unfixed SUGGESTIONs just carry forward (step 12) |
-| 165 | removed | repeat | 102 | - Table for summary scorecard |
-| 166 | removed | repeat | 103 | - Grouped lists for issues |
 | 168 | removed | repeat | 107 | - Specific, actionable recommendations |

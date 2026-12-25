@@ -59,7 +59,7 @@ const EMPHASIS_CAPS: &[(&str, usize)] = &[
     ("tdd.md", 4),
     ("trace.md", 3),
     ("verify-intro.md", 1),
-    ("verify.md", 19),
+    ("verify.md", 20),
     ("worktree-merge.md", 13),
 ];
 

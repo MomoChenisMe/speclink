@@ -28,19 +28,22 @@ Read the file on disk.
 `;
 
 /// 以 discuss.md 當受測原稿（它不和別的原稿共用），其他原稿內容固定不變。
-function runCheck({ next = OLD, rows = null }) {
+/// old／next 是它改寫前後的內容；other 是改到的範圍外原稿 quality.md。
+function runCheck({ old = OLD, next = old, rows = null, other = null }) {
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'inventory-check-')));
   try {
     const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: root, stdio: 'ignore' });
     const inventory = path.join(root, 'speclink/changes/x/inventory');
     mkdirSync(path.join(root, ASSETS), { recursive: true });
     mkdirSync(inventory, { recursive: true });
-    for (const name of Object.keys(SOURCES)) writeFileSync(path.join(root, ASSETS, name), name === 'discuss.md' ? OLD : `# ${name}\n`);
+    for (const name of Object.keys(SOURCES)) writeFileSync(path.join(root, ASSETS, name), name === 'discuss.md' ? old : `# ${name}\n`);
+    writeFileSync(path.join(root, ASSETS, 'quality.md'), '# quality\n');
     copyFileSync(SCRIPT, path.join(inventory, 'check.mjs'));
     git('init', '-q');
     git('add', '-A');
     git('commit', '-qm', 'base');
     writeFileSync(path.join(root, ASSETS, 'discuss.md'), next);
+    if (other) writeFileSync(path.join(root, ASSETS, 'quality.md'), other);
     if (rows) writeFileSync(path.join(inventory, 'discuss.md'), HEADER + rows.map((row) => `| ${row.join(' | ')} |\n`).join(''));
     return spawnSync(process.execPath, [path.join(inventory, 'check.mjs'), '--base', 'HEAD'], { cwd: root, encoding: 'utf8' });
   } finally {
@@ -163,4 +166,82 @@ test('切段落：空行、條列項、表格列各算一段，程式碼區塊�
 
 test('切句子：句號、問號、驚嘆號後的空白', () => {
   assert.deepEqual(splitSentences('**A.** Do it. Why? (Because.) End'), ['**A.**', 'Do it.', 'Why?', '(Because.)', 'End']);
+});
+
+test('保留處自己也刪了字：exit 1，不能互相指', () => {
+  const old = 'Push now, but never without asking.\n\nMerge now, but never without asking.\n';
+  const rows = (first, second) => [
+    ['1', 'merged', 'Push now.', '', 'Push now'],
+    ['1.1a', 'removed', 'repeat', first, ', but never without asking'],
+    ['2', 'merged', 'Merge now.', '', 'Merge now'],
+    ['2.1a', 'removed', 'repeat', second, ', but never without asking'],
+  ];
+  for (const pair of [['2.1', '1.1'], ['1.1', '2.1']]) {
+    const child = runCheck({ old, next: 'Push now.\n\nMerge now.\n', rows: rows(...pair) });
+    assert.equal(child.status, 1);
+    assert.match(child.stderr, /discuss\.md 1\.1a：保留段落/);
+    assert.match(child.stderr, /discuss\.md 2\.1a：保留段落/);
+  }
+});
+
+test('好幾句的段落整段刪掉要逐句寫', () => {
+  const next = OLD.replace('Ask before you delete. The user decides.\n\n', '');
+  const child = runCheck({ next, rows: [['2', 'removed', 'repeat', '4', 'Ask before']] });
+  assert.equal(child.status, 1);
+  assert.match(child.stderr, /discuss\.md 2：這一段有 2 句/);
+});
+
+test('換掉符號或大小寫算改寫，會列出來', () => {
+  const old = 'Stop when `codeRemaining > 0` and you MUST ask.\n';
+  for (const next of [old.replace('> 0', '< 0'), old.replace('MUST', 'must')]) {
+    const child = runCheck({ old, next, rows: [['1', 'merged', next.trim(), '', 'Stop when']] });
+    assert.equal(child.status, 0, child.stderr);
+    assert.match(child.stdout, /merged：1\n- discuss\.md 1\n/);
+  }
+});
+
+test('第 10 句的刪字不會算到第 1 句頭上', () => {
+  const old = `One, please. ${'Two. Three. Four. Five. Six. Seven. Eight. Nine.'} Ten, please.\n\nSay please.\n`;
+  const child = runCheck({
+    old,
+    next: old.replaceAll(', please.', '.'),
+    rows: [
+      ['1.1', 'merged', 'One.', '', 'One'],
+      ['1.10', 'merged', 'Ten.', '', 'Ten'],
+      ['1.10a', 'removed', 'repeat', '2', ', please'],
+    ],
+  });
+  assert.equal(child.status, 0, child.stderr);
+  assert.match(child.stdout, /merged：1\n- discuss\.md 1\.1\n/);
+});
+
+test('對調順序：exit 1', () => {
+  const next = OLD.replace('- Never push.\n\n', '').replace('# Title\n\n', '# Title\n\n- Never push.\n\n');
+  assert.equal(runCheck({ next }).status, 1);
+});
+
+test('新稿多出內容：exit 1，印出多出來的那一句', () => {
+  const child = runCheck({ next: OLD.replace('- Never push.', '- Never push.\n- Push when asked.') });
+  assert.equal(child.status, 1);
+  assert.match(child.stderr, /discuss\.md：新稿多出「- Push when asked\.」/);
+});
+
+test('程式碼區塊沒有收尾，後面的內容照樣要對', () => {
+  const old = '# Title\n\n```\ncode\n``` end\n\nNever push.\n\nAlways ask.\n';
+  assert.equal(runCheck({ old }).status, 0);
+  const child = runCheck({ old, next: old.replace('Never push.\n\n', '') });
+  assert.equal(child.status, 1);
+  assert.match(child.stderr, /discuss\.md 2：.*沒有去向/);
+});
+
+test('改到範圍外的原稿：exit 1，指出檔名', () => {
+  const child = runCheck({ other: '# quality\n\nNew rule.\n' });
+  assert.equal(child.status, 1);
+  assert.match(child.stderr, /quality\.md：不在這次的範圍/);
+});
+
+test('程式碼區塊的換行與縮排改了也要抓到', () => {
+  const old = '# Title\n\n```bash\n# note\nspeclink review add-round\n```\n\n```yaml\na:\n  b: 1\n```\n';
+  assert.equal(runCheck({ old }).status, 0);
+  for (const next of [old.replace('# note\n', '# note '), old.replace('  b: 1', 'b: 1')]) assert.equal(runCheck({ old, next }).status, 1);
 });

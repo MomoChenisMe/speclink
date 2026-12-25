@@ -53,7 +53,7 @@ JS
 }
 
 # change add-greeting：在 repo 根目錄建立內容為 hello 的 greeting.txt。
-# 參數 manual：多一個 [M] 任務（打開檔案確認內容）。
+# 參數 manual：多一個 [M] 任務（打開檔案確認內容）；two-tasks：多一個寫碼任務 1.2（在 README 加一行）。
 eval_greeting_change() {
   local dir=speclink/changes/add-greeting
   speclink new change add-greeting >/dev/null
@@ -112,9 +112,10 @@ EOF
     echo '## 1. Greeting'
     echo
     echo '- [ ] 1.1 Create `greeting.txt` at the repository root with the content `hello`. Verify: `cat greeting.txt` prints `hello`.'
-    if [ "${1:-}" = manual ]; then
-      echo '- [ ] [M] 1.2 Open `greeting.txt` in an editor and confirm that it reads `hello`.'
-    fi
+    case "${1:-}" in
+      manual) echo '- [ ] [M] 1.2 Open `greeting.txt` in an editor and confirm that it reads `hello`.' ;;
+      two-tasks) echo '- [ ] 1.2 Add a line to `README.md` that points to `greeting.txt`. Verify: `grep greeting.txt README.md` prints the line.' ;;
+    esac
   } >"$dir/tasks.md"
 }
 
@@ -132,9 +133,10 @@ eval_greeting_archived() {
   speclink archive add-greeting --yes >/dev/null
 }
 
-# 在 git 中完成 add-greeting：change 先 commit、記錄 apply 基準，再做完程式任務並 commit。
+# 在 git 中完成 add-greeting 的任務 1.1：change 先 commit、記錄 apply 基準，再做完任務並 commit。
+# 參數同 eval_greeting_change；給 two-tasks 時 1.2 還沒做，change 停在做到一半。
 eval_greeting_committed() {
-  eval_greeting_change
+  eval_greeting_change "${1:-}"
   eval_greeting_artifacts_with_baseline
   eval_greeting_done
   eval_commit 'add-greeting: greeting.txt'
@@ -300,13 +302,4 @@ function greet(name) {
 
 module.exports = { greet };
 EOF
-}
-
-# 做到一半的 add-greeting：兩個寫碼任務只完成第一個（greeting.txt），1.2 還沒做。
-eval_greeting_half_done_committed() {
-  eval_greeting_change
-  echo '- [ ] 1.2 Add a line to `README.md` that points to `greeting.txt`. Verify: `grep greeting.txt README.md` prints the line.' >>speclink/changes/add-greeting/tasks.md
-  eval_greeting_artifacts_with_baseline
-  eval_greeting_done
-  eval_commit 'add-greeting: greeting.txt'
 }

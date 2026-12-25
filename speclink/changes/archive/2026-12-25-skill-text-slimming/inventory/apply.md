@@ -6,5 +6,4 @@
 | --- | --- | --- | --- | --- |
 | 2.2 | merged | If omitted, check if it can be inferred from conversation context. |  | If omitted, check if it can be inferred |
 | 2.2a | removed | repeat | 15 | — inference only decides whether a name is given; the selection itself always goes through `speclink plan` in step 1 |
-| 116.3 | removed | repeat | 111.4 | Do not implement against vague requirements. |
 | 185 | removed | repeat | 134 | - **Allows artifact updates** |

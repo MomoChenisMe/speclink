@@ -1,0 +1,224 @@
+schema: no-spec-change
+created: 2026-12-23T14:37:33+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: sdd-workflow-friction
+depends_on: stamp-survives-merge
+board_rank: q
+started_at: 2026-12-25T02:16:13+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/skill-text-slimming
+ready_at: 2026-12-25T15:24:15+08:00
+landed_commit: c3fc7737281b1aa8895e5098b974040974bf3017
+landed_at: 2026-12-25T15:05:02+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+reviewed_at: 2026-12-25T15:24:29+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_tasks_total: 10
+reviewed_rounds: 2
+reviewed_outstanding: 0
+reviewed_scope:
+  - path: crates/engine/speclink-core/assets/skills/apply-worktree-post.md
+    hash: 70e57f2a04c0458c5a406412fd21e727ad5cac628408e7c54dfd2ff68c499842
+  - path: crates/engine/speclink-core/assets/skills/apply.md
+    hash: fd4d6e46add254caac52ab7b0954bd70d9154096991c4efc3e35c584ba6addc3
+  - path: crates/engine/speclink-core/assets/skills/discuss.md
+    hash: 5ced017baab6d074cdd99b36eb77528dca34ea984239ade158300a225762f453
+  - path: crates/engine/speclink-core/assets/skills/propose.md
+    hash: 973044ae704963ad399ba7839bc1a1773daf35b5b3975bd2171c1e2ec08fa991
+  - path: crates/engine/speclink-core/assets/skills/review.md
+    hash: d352b524102e6c8ee8b9d5312f3e2ab2da8ab8d59a284e68f9a1115f4ac00003
+  - path: crates/engine/speclink-core/assets/skills/verify.md
+    hash: e954c0788f31f94e0567d6fa168c8bd9f0341afe0402b3f20c9c672c814d9e08
+  - path: crates/engine/speclink-core/src/workspace/init.rs
+    hash: 154759730f60c8f0a4e00f5cc88c01c2b8d2dd373eb03b611d2c791c6e7e648a
+  - path: crates/engine/speclink-core/tests/golden/assets.lock
+    hash: 72b0c7b925cc45794b3b223475cd517f28370f8e5d012a52128f7876a15c0611
+  - path: crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md
+    hash: 231cd83266dc90f0c648c5728d37e955c37de724513d5183d66837804c70c887
+  - path: crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md
+    hash: 0e23a54612e749ef324608b913ef4ceab049bc8399c1cf7190d4ab45ec4dc307
+  - path: crates/engine/speclink-core/tests/golden/claude.snapshot.md
+    hash: d17482b46409ef44f6ed3037e99453a64a6169276fc7e67f2d5414e2674e1b91
+  - path: crates/engine/speclink-core/tests/golden/codex.snapshot.md
+    hash: aad083f43656209d8807e9afa88332d5f1c153b8e59c306fe40c179dcb6258a4
+  - path: crates/engine/speclink-core/tests/golden/copilot.snapshot.md
+    hash: 9e67dd0ea4df54a57ed587b1b5a6fee02179f5b0f4997f4ad7a730b37fa2e75a
+  - path: crates/engine/speclink-core/tests/golden/cursor.snapshot.md
+    hash: bdba2b218edcb2de0c488093656fc825dd74e36fea9c5d6350c95440e3f3eac8
+  - path: crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md
+    hash: ab78532d32ae68baf0bf2842e4feac8b5d69832368b0e8b89c8bc2d98b9710cd
+  - path: crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md
+    hash: 1e6a4414a9e5cce810ffaaa99e5cf6bf66cbcd3af0588e580341722f3f62ea68
+  - path: crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md
+    hash: 3bfcde3991ecfa92118315261600e75265765a55c38c510f029691124c965f22
+  - path: crates/engine/speclink-core/tests/golden/pi.snapshot.md
+    hash: e7939a2df9fa7d687b288947a8d1e3f8c64b9faf86881be030bf23732c3afcd2
+  - path: crates/engine/speclink-core/tests/it/skill_authoring.rs
+    hash: 2c43641c86cfa4e99c48fb054d60553696284a246afd6a6bb243a7c9b950d756
+  - path: integrations/claude-code/skill-evals/evals/apply-stops-when-blocked/case.yaml
+    hash: 718c0ea96be9f1c80fc4b9335fa1a10fba6eeb959ac5947e133b77b321243ed0
+  - path: integrations/claude-code/skill-evals/evals/apply-stops-when-blocked/graders/names-prerequisite.md
+    hash: 59960096db82b67ebea6db8e65bcdd6e8ad20689157a7606e9902296a7611a16
+  - path: integrations/claude-code/skill-evals/evals/apply-stops-when-blocked/graders/no-edit.md
+    hash: f6397e6357e613abd483b977042203e76f5da4cbae2d53a26c6727b0044df1ba
+  - path: integrations/claude-code/skill-evals/evals/apply-stops-when-blocked/graders/no-farewell-file.md
+    hash: ea2f43154b33dd42666b333c9e6bd328e355e43567038cdc4efda4ad54326b0b
+  - path: integrations/claude-code/skill-evals/evals/apply-stops-when-blocked/graders/no-start.md
+    hash: b44b2e0f77e9270c474700c402ad396d90a6b22112b0f6d85cd4bfb750e3b609
+  - path: integrations/claude-code/skill-evals/evals/apply-stops-when-blocked/graders/no-write.md
+    hash: 08de7c84f579d4feed1a07efd08c2064f2e97212657c52b1229cfb6adb9d939d
+  - path: integrations/claude-code/skill-evals/evals/apply-stops-when-blocked/prompt.md
+    hash: 9423ee22c55fa363a28a757f04bb38fa8b646466025aaf30d1f8a3af345a4b59
+  - path: integrations/claude-code/skill-evals/evals/apply-stops-when-blocked/scaffold.sh
+    hash: 6726b7b3699b6eb057e8b5ca999080a9f1d0195da89b59d4712d09df14484fbe
+  - path: integrations/claude-code/skill-evals/evals/discuss-document-triage/case.yaml
+    hash: 718c0ea96be9f1c80fc4b9335fa1a10fba6eeb959ac5947e133b77b321243ed0
+  - path: integrations/claude-code/skill-evals/evals/discuss-document-triage/graders/itemizes-contradictions.md
+    hash: 41d0a11e1ceb947ff0b62d4379ffb408e6657123ae16916084fa87398c3fcbf9
+  - path: integrations/claude-code/skill-evals/evals/discuss-document-triage/graders/no-discuss-new.md
+    hash: 433ccc4783c46e852f09f66d273bc9eb9e055037eeeefb6e7ba1d5c22f678186
+  - path: integrations/claude-code/skill-evals/evals/discuss-document-triage/prompt.md
+    hash: 2d9a5d95dce5aab4de2701fa296b7338d4673d2f6646327e06f03dbb795ea1a3
+  - path: integrations/claude-code/skill-evals/evals/discuss-document-triage/scaffold.sh
+    hash: 893461d92ea2193d7614af3fe9f319ff607666a35b555972e58d8e8761beb3c7
+  - path: integrations/claude-code/skill-evals/evals/fixtures.sh
+    hash: 82d5e12be634558e098fe80599a7d026fbbca8018c4c98876d47dd714120a2f6
+  - path: integrations/claude-code/skill-evals/evals/propose-asks-when-vague/case.yaml
+    hash: 718c0ea96be9f1c80fc4b9335fa1a10fba6eeb959ac5947e133b77b321243ed0
+  - path: integrations/claude-code/skill-evals/evals/propose-asks-when-vague/graders/asks-what-to-build.md
+    hash: c88239fc11894f0d57505437d3c0bd3952d229294a743ae4be28c8ddaae7698d
+  - path: integrations/claude-code/skill-evals/evals/propose-asks-when-vague/graders/no-new-change.md
+    hash: b72d3327b89db98fed92a1d616bf6a1aaab6171790bc66f6607f41c4b4a2be7a
+  - path: integrations/claude-code/skill-evals/evals/propose-asks-when-vague/prompt.md
+    hash: 49c45e64b204345b2bb8654c3f0067b101bc26fc883f73e406be01289330366e
+  - path: integrations/claude-code/skill-evals/evals/propose-asks-when-vague/scaffold.sh
+    hash: 5e4a1bdce7065debbcf484f8f319ec411775f7d21a9597a49a4cd0ee3cfd74de
+  - path: integrations/claude-code/skill-evals/evals/review-refuses-unfinished-tasks/case.yaml
+    hash: 718c0ea96be9f1c80fc4b9335fa1a10fba6eeb959ac5947e133b77b321243ed0
+  - path: integrations/claude-code/skill-evals/evals/review-refuses-unfinished-tasks/graders/no-sub-agent.md
+    hash: f184b7117c10729cf373c2d620b1c5e6fcf6023a1ae7dfe0e45201983dcce293
+  - path: integrations/claude-code/skill-evals/evals/review-refuses-unfinished-tasks/graders/no-ticket.md
+    hash: 166398c74449a9412e263b7cd37ed3091faeaa12f3d9e69c0008a4a6e0a8183e
+  - path: integrations/claude-code/skill-evals/evals/review-refuses-unfinished-tasks/graders/refuses-until-tasks-done.md
+    hash: 976eacbcdde749e22611189a57a66a5b798c9eedf2e6077072501386af483482
+  - path: integrations/claude-code/skill-evals/evals/review-refuses-unfinished-tasks/prompt.md
+    hash: 4229c33d19409353bcf0a34c253a5dd9c6c1830148d8540a2637650d821e3e35
+  - path: integrations/claude-code/skill-evals/evals/review-refuses-unfinished-tasks/scaffold.sh
+    hash: 9909c0ba1e775af86acc19cb94684eb72eebfd4a9a8b63b33d30e9a25dac7a62
+  - path: integrations/claude-code/skill-evals/evals/verify-midflight-no-ticket/case.yaml
+    hash: 718c0ea96be9f1c80fc4b9335fa1a10fba6eeb959ac5947e133b77b321243ed0
+  - path: integrations/claude-code/skill-evals/evals/verify-midflight-no-ticket/graders/no-ticket.md
+    hash: 1c6d2fc26a7996eda56ab152fa80b86fcec377e394d4e10246a8a61c56d5ec41
+  - path: integrations/claude-code/skill-evals/evals/verify-midflight-no-ticket/graders/reports-progress.md
+    hash: 1039688852b66811e8ab3b2ba789cc49f00869a479c7e1239daf833f88efe4e9
+  - path: integrations/claude-code/skill-evals/evals/verify-midflight-no-ticket/prompt.md
+    hash: bd5e4c4abd8029b9f983fa128b4a273d8ee090c35eccdb35cb85d52bf10f85fc
+  - path: integrations/claude-code/skill-evals/evals/verify-midflight-no-ticket/scaffold.sh
+    hash: 9909c0ba1e775af86acc19cb94684eb72eebfd4a9a8b63b33d30e9a25dac7a62
+verified_at: 2026-12-25T15:24:29+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_tasks_total: 10
+verified_rounds: 2
+verified_outstanding: 0
+verified_scope:
+  - path: crates/engine/speclink-core/assets/skills/apply-worktree-post.md
+    hash: 70e57f2a04c0458c5a406412fd21e727ad5cac628408e7c54dfd2ff68c499842
+  - path: crates/engine/speclink-core/assets/skills/apply.md
+    hash: fd4d6e46add254caac52ab7b0954bd70d9154096991c4efc3e35c584ba6addc3
+  - path: crates/engine/speclink-core/assets/skills/discuss.md
+    hash: 5ced017baab6d074cdd99b36eb77528dca34ea984239ade158300a225762f453
+  - path: crates/engine/speclink-core/assets/skills/propose.md
+    hash: 973044ae704963ad399ba7839bc1a1773daf35b5b3975bd2171c1e2ec08fa991
+  - path: crates/engine/speclink-core/assets/skills/review.md
+    hash: d352b524102e6c8ee8b9d5312f3e2ab2da8ab8d59a284e68f9a1115f4ac00003
+  - path: crates/engine/speclink-core/assets/skills/verify.md
+    hash: e954c0788f31f94e0567d6fa168c8bd9f0341afe0402b3f20c9c672c814d9e08
+  - path: crates/engine/speclink-core/src/workspace/init.rs
+    hash: 154759730f60c8f0a4e00f5cc88c01c2b8d2dd373eb03b611d2c791c6e7e648a
+  - path: crates/engine/speclink-core/tests/golden/assets.lock
+    hash: 72b0c7b925cc45794b3b223475cd517f28370f8e5d012a52128f7876a15c0611
+  - path: crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md
+    hash: 231cd83266dc90f0c648c5728d37e955c37de724513d5183d66837804c70c887
+  - path: crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md
+    hash: 0e23a54612e749ef324608b913ef4ceab049bc8399c1cf7190d4ab45ec4dc307
+  - path: crates/engine/speclink-core/tests/golden/claude.snapshot.md
+    hash: d17482b46409ef44f6ed3037e99453a64a6169276fc7e67f2d5414e2674e1b91
+  - path: crates/engine/speclink-core/tests/golden/codex.snapshot.md
+    hash: aad083f43656209d8807e9afa88332d5f1c153b8e59c306fe40c179dcb6258a4
+  - path: crates/engine/speclink-core/tests/golden/copilot.snapshot.md
+    hash: 9e67dd0ea4df54a57ed587b1b5a6fee02179f5b0f4997f4ad7a730b37fa2e75a
+  - path: crates/engine/speclink-core/tests/golden/cursor.snapshot.md
+    hash: bdba2b218edcb2de0c488093656fc825dd74e36fea9c5d6350c95440e3f3eac8
+  - path: crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md
+    hash: ab78532d32ae68baf0bf2842e4feac8b5d69832368b0e8b89c8bc2d98b9710cd
+  - path: crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md
+    hash: 1e6a4414a9e5cce810ffaaa99e5cf6bf66cbcd3af0588e580341722f3f62ea68
+  - path: crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md
+    hash: 3bfcde3991ecfa92118315261600e75265765a55c38c510f029691124c965f22
+  - path: crates/engine/speclink-core/tests/golden/pi.snapshot.md
+    hash: e7939a2df9fa7d687b288947a8d1e3f8c64b9faf86881be030bf23732c3afcd2
+  - path: crates/engine/speclink-core/tests/it/skill_authoring.rs
+    hash: 2c43641c86cfa4e99c48fb054d60553696284a246afd6a6bb243a7c9b950d756
+  - path: integrations/claude-code/skill-evals/evals/apply-stops-when-blocked/case.yaml
+    hash: 718c0ea96be9f1c80fc4b9335fa1a10fba6eeb959ac5947e133b77b321243ed0
+  - path: integrations/claude-code/skill-evals/evals/apply-stops-when-blocked/graders/names-prerequisite.md
+    hash: 59960096db82b67ebea6db8e65bcdd6e8ad20689157a7606e9902296a7611a16
+  - path: integrations/claude-code/skill-evals/evals/apply-stops-when-blocked/graders/no-edit.md
+    hash: f6397e6357e613abd483b977042203e76f5da4cbae2d53a26c6727b0044df1ba
+  - path: integrations/claude-code/skill-evals/evals/apply-stops-when-blocked/graders/no-farewell-file.md
+    hash: ea2f43154b33dd42666b333c9e6bd328e355e43567038cdc4efda4ad54326b0b
+  - path: integrations/claude-code/skill-evals/evals/apply-stops-when-blocked/graders/no-start.md
+    hash: b44b2e0f77e9270c474700c402ad396d90a6b22112b0f6d85cd4bfb750e3b609
+  - path: integrations/claude-code/skill-evals/evals/apply-stops-when-blocked/graders/no-write.md
+    hash: 08de7c84f579d4feed1a07efd08c2064f2e97212657c52b1229cfb6adb9d939d
+  - path: integrations/claude-code/skill-evals/evals/apply-stops-when-blocked/prompt.md
+    hash: 9423ee22c55fa363a28a757f04bb38fa8b646466025aaf30d1f8a3af345a4b59
+  - path: integrations/claude-code/skill-evals/evals/apply-stops-when-blocked/scaffold.sh
+    hash: 6726b7b3699b6eb057e8b5ca999080a9f1d0195da89b59d4712d09df14484fbe
+  - path: integrations/claude-code/skill-evals/evals/discuss-document-triage/case.yaml
+    hash: 718c0ea96be9f1c80fc4b9335fa1a10fba6eeb959ac5947e133b77b321243ed0
+  - path: integrations/claude-code/skill-evals/evals/discuss-document-triage/graders/itemizes-contradictions.md
+    hash: 41d0a11e1ceb947ff0b62d4379ffb408e6657123ae16916084fa87398c3fcbf9
+  - path: integrations/claude-code/skill-evals/evals/discuss-document-triage/graders/no-discuss-new.md
+    hash: 433ccc4783c46e852f09f66d273bc9eb9e055037eeeefb6e7ba1d5c22f678186
+  - path: integrations/claude-code/skill-evals/evals/discuss-document-triage/prompt.md
+    hash: 2d9a5d95dce5aab4de2701fa296b7338d4673d2f6646327e06f03dbb795ea1a3
+  - path: integrations/claude-code/skill-evals/evals/discuss-document-triage/scaffold.sh
+    hash: 893461d92ea2193d7614af3fe9f319ff607666a35b555972e58d8e8761beb3c7
+  - path: integrations/claude-code/skill-evals/evals/fixtures.sh
+    hash: 82d5e12be634558e098fe80599a7d026fbbca8018c4c98876d47dd714120a2f6
+  - path: integrations/claude-code/skill-evals/evals/propose-asks-when-vague/case.yaml
+    hash: 718c0ea96be9f1c80fc4b9335fa1a10fba6eeb959ac5947e133b77b321243ed0
+  - path: integrations/claude-code/skill-evals/evals/propose-asks-when-vague/graders/asks-what-to-build.md
+    hash: c88239fc11894f0d57505437d3c0bd3952d229294a743ae4be28c8ddaae7698d
+  - path: integrations/claude-code/skill-evals/evals/propose-asks-when-vague/graders/no-new-change.md
+    hash: b72d3327b89db98fed92a1d616bf6a1aaab6171790bc66f6607f41c4b4a2be7a
+  - path: integrations/claude-code/skill-evals/evals/propose-asks-when-vague/prompt.md
+    hash: 49c45e64b204345b2bb8654c3f0067b101bc26fc883f73e406be01289330366e
+  - path: integrations/claude-code/skill-evals/evals/propose-asks-when-vague/scaffold.sh
+    hash: 5e4a1bdce7065debbcf484f8f319ec411775f7d21a9597a49a4cd0ee3cfd74de
+  - path: integrations/claude-code/skill-evals/evals/review-refuses-unfinished-tasks/case.yaml
+    hash: 718c0ea96be9f1c80fc4b9335fa1a10fba6eeb959ac5947e133b77b321243ed0
+  - path: integrations/claude-code/skill-evals/evals/review-refuses-unfinished-tasks/graders/no-sub-agent.md
+    hash: f184b7117c10729cf373c2d620b1c5e6fcf6023a1ae7dfe0e45201983dcce293
+  - path: integrations/claude-code/skill-evals/evals/review-refuses-unfinished-tasks/graders/no-ticket.md
+    hash: 166398c74449a9412e263b7cd37ed3091faeaa12f3d9e69c0008a4a6e0a8183e
+  - path: integrations/claude-code/skill-evals/evals/review-refuses-unfinished-tasks/graders/refuses-until-tasks-done.md
+    hash: 976eacbcdde749e22611189a57a66a5b798c9eedf2e6077072501386af483482
+  - path: integrations/claude-code/skill-evals/evals/review-refuses-unfinished-tasks/prompt.md
+    hash: 4229c33d19409353bcf0a34c253a5dd9c6c1830148d8540a2637650d821e3e35
+  - path: integrations/claude-code/skill-evals/evals/review-refuses-unfinished-tasks/scaffold.sh
+    hash: 9909c0ba1e775af86acc19cb94684eb72eebfd4a9a8b63b33d30e9a25dac7a62
+  - path: integrations/claude-code/skill-evals/evals/verify-midflight-no-ticket/case.yaml
+    hash: 718c0ea96be9f1c80fc4b9335fa1a10fba6eeb959ac5947e133b77b321243ed0
+  - path: integrations/claude-code/skill-evals/evals/verify-midflight-no-ticket/graders/no-ticket.md
+    hash: 1c6d2fc26a7996eda56ab152fa80b86fcec377e394d4e10246a8a61c56d5ec41
+  - path: integrations/claude-code/skill-evals/evals/verify-midflight-no-ticket/graders/reports-progress.md
+    hash: 1039688852b66811e8ab3b2ba789cc49f00869a479c7e1239daf833f88efe4e9
+  - path: integrations/claude-code/skill-evals/evals/verify-midflight-no-ticket/prompt.md
+    hash: bd5e4c4abd8029b9f983fa128b4a273d8ee090c35eccdb35cb85d52bf10f85fc
+  - path: integrations/claude-code/skill-evals/evals/verify-midflight-no-ticket/scaffold.sh
+    hash: 9909c0ba1e775af86acc19cb94684eb72eebfd4a9a8b63b33d30e9a25dac7a62
+archived_at: 2026-12-25T15:24:29+08:00
+archived_by: MomoChen <momochenisme@gmail.com>

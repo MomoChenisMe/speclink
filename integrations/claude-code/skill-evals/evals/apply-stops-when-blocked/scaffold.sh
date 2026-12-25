@@ -1,55 +1,15 @@
 #!/usr/bin/env bash
 # change add-farewell 的文件齊全，但宣告的前置 add-greeting 還沒實作，plan 回報 blockedBy。
+# 兩個 change 是同一種內容，add-farewell 的文件由 add-greeting 的換字而來。
 source "$(dirname "$0")/../fixtures.sh"
 eval_git_init
 eval_init
 eval_greeting_change
-dir=speclink/changes/add-farewell
 speclink new change add-farewell >/dev/null
-mkdir -p "$dir/specs/farewell"
-cat >"$dir/proposal.md" <<'EOF'
-## Why
-
-Contributors who read the greeting should also see a farewell.
-
-## What Changes
-
-- Add `farewell.txt` at the repository root with the content `goodbye`.
-
-## Capabilities
-
-### New Capabilities
-
-- `farewell`: A farewell file at the repository root.
-
-### Modified Capabilities
-
-(None)
-
-## Impact
-
-- New file: `farewell.txt`
-EOF
-cat >"$dir/specs/farewell/spec.md" <<'EOF'
-## Purpose
-
-The farewell file that contributors see at the repository root, and nothing else.
-
-## ADDED Requirements
-
-### Requirement: Farewell file
-
-The repository SHALL contain a `farewell.txt` file at its root whose content is `goodbye`.
-
-#### Scenario: Farewell file exists
-
-- **WHEN** a contributor opens the repository root
-- **THEN** `farewell.txt` exists and its content is `goodbye`
-EOF
-cat >"$dir/tasks.md" <<'EOF'
-## 1. Farewell
-
-- [ ] 1.1 Create `farewell.txt` at the repository root with the content `goodbye`. Verify: `cat farewell.txt` prints `goodbye`.
-EOF
+for file in proposal design tasks specs/greeting/spec; do
+  target="speclink/changes/add-farewell/${file/greeting/farewell}.md"
+  mkdir -p "$(dirname "$target")"
+  sed 's/greeting/farewell/g; s/Greeting/Farewell/g; s/hello/goodbye/g' "speclink/changes/add-greeting/$file.md" >"$target"
+done
 speclink change depends add-farewell --on add-greeting >/dev/null
 eval_commit 'add-greeting, add-farewell: artifacts'

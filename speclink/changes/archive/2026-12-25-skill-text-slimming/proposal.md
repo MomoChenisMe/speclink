@@ -15,13 +15,17 @@
 - speclink/specs/review-skill/spec.md
 - speclink/specs/verify-skill/spec.md
 - speclink/specs/verb-contract/spec.md
+- speclink/specs/change-plan/spec.md（apply 挑選變更與守門）
+- speclink/specs/discussion-docs/spec.md（discuss 的 slug 與關聯）
+- speclink/specs/capability-naming-guard/spec.md（propose 的名稱對照）
+- speclink/specs/context-projection/spec.md（apply 與 verify 讀投影）
 
 ## What Changes
 
 - 精簡五個技能的原稿：discuss、propose、apply-with-worktree（含 apply 本體）、review、verify。
-- 每個技能附一份對照清單，列出原文的每一段去了哪裡：逐字保留、合併到哪一句、或刪除的理由。清單隨變更封存。
+- 每份改過的原稿附一份對照清單，列出沒有逐字留下的內容去了哪裡：新稿的哪一句、或刪除的理由；其餘由檢查指令確認逐字保留。清單隨變更封存。
 - 刪除的內容在升版前一次列給使用者確認。
-- 評測套件為這五個技能各補一題，守住目前沒有題目涵蓋的停下點。
+- 評測套件為 discuss、propose、apply、review、verify 各補一題，守住目前沒有題目涵蓋的停下點。
 
 技能的叫用方式、參數、停下點、選項、產出格式都不變。
 
@@ -39,6 +43,14 @@
   - New:
     - speclink/changes/skill-text-slimming/inventory/check.mjs
     - speclink/changes/skill-text-slimming/inventory/check.test.mjs
+    - speclink/changes/skill-text-slimming/inventory/review.md
+    - speclink/changes/skill-text-slimming/inventory/verify.md
+    - speclink/changes/skill-text-slimming/inventory/propose.md
+    - speclink/changes/skill-text-slimming/inventory/discuss.md
+    - speclink/changes/skill-text-slimming/inventory/apply.md
+    - speclink/changes/skill-text-slimming/inventory/apply-worktree-post.md
+    - speclink/changes/skill-text-slimming/inventory/removed.md
+    - speclink/changes/skill-text-slimming/inventory/unsure.md
     - integrations/claude-code/skill-evals/evals/discuss-document-triage/prompt.md
     - integrations/claude-code/skill-evals/evals/propose-asks-when-vague/prompt.md
     - integrations/claude-code/skill-evals/evals/apply-stops-when-blocked/prompt.md
@@ -49,15 +61,11 @@
     - crates/engine/speclink-core/assets/skills/discuss.md
     - crates/engine/speclink-core/assets/skills/propose.md
     - crates/engine/speclink-core/assets/skills/apply.md
-    - crates/engine/speclink-core/assets/skills/apply-worktree-pre.md
     - crates/engine/speclink-core/assets/skills/apply-worktree-post.md
     - crates/engine/speclink-core/assets/skills/review.md
     - crates/engine/speclink-core/assets/skills/verify.md
-    - crates/engine/speclink-core/assets/skills/station-shared.md
     - crates/engine/speclink-core/src/workspace/init.rs
     - crates/engine/speclink-core/tests/it/skill_authoring.rs
-    - crates/engine/speclink-core/tests/it/render_golden.rs
-    - crates/engine/speclink-core/tests/it/skill_verbization.rs
     - crates/engine/speclink-core/tests/golden/assets.lock
   - Removed: （無）
 - 每個新評測題目的資料夾另含 case.yaml、scaffold.sh 與 graders；crates/engine/speclink-core/tests/golden 底下的技能快照與本 repo 各工具的技能檔會重新產生。

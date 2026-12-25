@@ -39,19 +39,29 @@
 | 15 | discuss.md#133 | ``` User: "Performance might be an issue" Bad: "Good point, we should keep performance in mind." Good: "What's the threshold? Are we talking sub-100ms response time, handling 1000 concurrent users, or keeping memory under a budget? The answer changes the architecture." ``` | discuss.md#132：``` User: "We should make it more modular" Bad: "That sounds good. How would you like to proceed?" Good: "What would you split out? A part that ships on its own, a feature people can switch off, or a way for others to add their own features? Each has very different cost." ``` | 三組「不好的回答／好的回答」都在示範怎麼追問模糊的說法，主題不同 |
 | 16 | discuss.md#134 | ``` User: "We need better error handling" Bad: "Agreed, error handling is important." Good: "Which errors are causing problems now? Are users seeing crashes, silent failures, or unhelpful messages? Let's look at where each one happens." ``` | discuss.md#132：``` User: "We should make it more modular" Bad: "That sounds good. How would you like to proceed?" Good: "What would you split out? A part that ships on its own, a feature people can switch off, or a way for others to add their own features? Each has very different cost." ``` | 同上 |
 
+## 刪過，品質檢查時還原
+
+使用者同意刪除，但合併後的品質檢查發現保留的那一處不夠用，所以放回來。
+
+| 編號 | 位置 | 原文 | 相近的另一處 | 為什麼拿不準 |
+| --- | --- | --- | --- | --- |
+| 17 | verify.md#165 | - Table for summary scorecard | verify.md#102：``` ## Verification Report: <change-name> <the Sub-agent model line from step 6> ### Summary \| Dimension \| Status \| \|--------------\|------------------\| \| Completeness \| X/Y tasks, N reqs\| \| Correctness \| M/N reqs covered \| \| Coherence \| Followed/Issues \| ``` | 任務還沒做完時只做到第 9 步，看不到第 10 步的報告範本；這條是唯一管到中途回報的地方 |
+| 18 | verify.md#166 | - Grouped lists for issues (CRITICAL/WARNING/SUGGESTION) | verify.md#103：**Issues by Priority**: | 同上 |
+| 19 | apply.md#116.3 | Do not implement against vague requirements. | apply.md#111.4：Do not silently guess against unclear requirements. | 保留的那一句只管「任務不清楚」；這一句管的是任務清楚、但設計或規格還有待補字樣的情況 |
+
 ## 沒有重複，但看起來對執行沒有作用
 
 這些說明只出現一次，不屬於三種理由，所以沒有刪。使用者同意的話，可以多省一些字。
 
 | 編號 | 位置 | 原文 | 相近的另一處 | 為什麼拿不準 |
 | --- | --- | --- | --- | --- |
-| 17 | propose.md#16 | - This is a skill-text convention modelled on `--from-discussion`, not an engine flag — it changes no CLI syntax and requires nothing new from the engine. | 沒有 | 說明這個參數不是引擎的功能；模型照做不需要知道 |
-| 18 | propose.md#96.2 | (The record carries no hold, so the flag would be a harmless no-op — but "not passed" is the rule.) | 沒有 | 說明多帶了也無害 |
-| 19 | propose.md#233.3 | It checks whether the canonical spec has that name now, and puts first the change whose archive leaves the name the way the other change needs it — for example, a change that ADDs a name the canonical spec lacks archives before one that MODIFIES it, and one that MODIFIES a name archives before one that REMOVES it. | 沒有 | 說明引擎怎麼排封存順序；下一句就叫模型不要自己判斷 |
-| 20 | discuss.md#32.4 | The recap is mechanically derived from fields the record already has; it introduces no new format and existing records need no migration. | 沒有 | 說明沒有新格式、舊記錄不用搬 |
-| 21 | discuss.md#192.7 | The rule binds new conclusions only; existing records are not rewritten. | 沒有 | 說明只管新的結論 |
-| 22 | apply.md#64.2 | Hard-blocking on dormancy would punish legitimate "I came back after a long weekend" cases. | 沒有 | 說明為什麼不直接擋下 |
-| 23 | apply.md#65.1 | (Threshold reasoning: AI-assisted work is daily-cadence. | 沒有 | 說明天數怎麼定的 |
+| 20 | propose.md#16 | - This is a skill-text convention modelled on `--from-discussion`, not an engine flag — it changes no CLI syntax and requires nothing new from the engine. | 沒有 | 說明這個參數不是引擎的功能；模型照做不需要知道 |
+| 21 | propose.md#96.2 | (The record carries no hold, so the flag would be a harmless no-op — but "not passed" is the rule.) | 沒有 | 說明多帶了也無害 |
+| 22 | propose.md#233.3 | It checks whether the canonical spec has that name now, and puts first the change whose archive leaves the name the way the other change needs it — for example, a change that ADDs a name the canonical spec lacks archives before one that MODIFIES it, and one that MODIFIES a name archives before one that REMOVES it. | 沒有 | 說明引擎怎麼排封存順序；下一句就叫模型不要自己判斷 |
+| 23 | discuss.md#32.4 | The recap is mechanically derived from fields the record already has; it introduces no new format and existing records need no migration. | 沒有 | 說明沒有新格式、舊記錄不用搬 |
+| 24 | discuss.md#192.7 | The rule binds new conclusions only; existing records are not rewritten. | 沒有 | 說明只管新的結論 |
+| 25 | apply.md#64.2 | Hard-blocking on dormancy would punish legitimate "I came back after a long weekend" cases. | 沒有 | 說明為什麼不直接擋下 |
+| 26 | apply.md#65.1 | (Threshold reasoning: AI-assisted work is daily-cadence. | 沒有 | 說明天數怎麼定的 |
 
 ## 互相矛盾或過時的規則
 
