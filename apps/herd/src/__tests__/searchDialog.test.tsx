@@ -440,6 +440,23 @@ describe("打開選到的那一項", () => {
     expect(current()).toContain("t19a");
   });
 
+  it("收起來的 agent 也找得到：選它就展開它上面的每一層", async () => {
+    const web = [
+      row({ address: "t1" }),
+      row({ address: "t218", parent: "t1", depth: 1 }),
+      row({ address: "t219", parent: "t218", depth: 2 }),
+    ];
+    const { names, terminals } = await openWith([project("acme-web", web)]);
+    for (const address of ["t218", "t1"]) await userEvent.click(screen.getByRole("button", { name: `收起 ${address} 開的終端機` }));
+    await toggle();
+    await names.send(listing(WEB));
+    await names.finish();
+    await openFirst("t219");
+    await terminals.ready("t219");
+    expect(current()).toContain("t219");
+    for (const address of ["t1", "t218"]) expect(screen.getByRole("button", { name: `收起 ${address} 開的終端機` })).toBeTruthy();
+  });
+
   it("已經在看的那個 agent：關閉搜尋，焦點回到它的終端機", async () => {
     const { terminals } = await openCard();
     await toggle();

@@ -9,10 +9,11 @@ import type { Branch, Project, Row } from "../herdState";
 import type { useSettingsProjects } from "../projectSettings";
 import { useRemoveProject } from "../removeProject";
 import { shortcutText, withShortcut } from "../shortcuts";
+import { treeOf } from "../terminalTree";
 import { CoreUpdateNotice } from "./CoreUpdateNotice";
 import { NewAgentButton } from "./NewAgentButton";
 import { ProjectMenu } from "./ProjectMenu";
-import { TerminalRow } from "./TerminalRow";
+import { CollapsedRow, TerminalRow } from "./TerminalRow";
 
 export interface ProjectColumnProps {
   projects: Project[];
@@ -21,6 +22,10 @@ export interface ProjectColumnProps {
   reading: boolean;
   /** 主區正在看的終端機編號。 */
   selected: string | null;
+  /** 把底下收起來的終端機編號。 */
+  collapsed: ReadonlySet<string>;
+  /** 收起或展開這個終端機開的那些。 */
+  onToggle: (address: string) => void;
   /** 主區正在顯示哪個專案的專案頁。 */
   page: string | null;
   /** 主區正在看的東西屬於哪個專案。 */
@@ -62,7 +67,7 @@ function BranchLabel({ branch: { name, ahead } }: { branch: Branch }) {
 /** 左欄：依專案列出 agent 與終端機。 */
 export function ProjectColumn(props: ProjectColumnProps) {
   const { projects, connected, reading, selected, page, viewing, inSettings, dropping, coreUpdate } = props;
-  const { onSelect, onOpenProject, settingsProjects, onProjectSettings, onAdd, onSettings, onSearch, actions } = props;
+  const { collapsed, onToggle, onSelect, onOpenProject, settingsProjects, onProjectSettings, onAdd, onSettings, onSearch, actions } = props;
   const { t } = useI18n();
   const isMac = detectPlatform() === "macos";
   const remove = useRemoveProject();
@@ -128,15 +133,20 @@ export function ProjectColumn(props: ProjectColumnProps) {
                 </>
               }
             />
-            {project.rows.map((row) => (
-              <TerminalRow
-                key={row.address}
-                row={row}
-                selected={selected}
-                onSelect={() => onSelect(project, row)}
-                onClosed={(reopens) => actions.closed(project.path, [row], reopens)}
-              />
-            ))}
+            {treeOf(project.rows, collapsed).map((item) =>
+              item.kind === "collapsed" ? (
+                <CollapsedRow key={`${item.opener} collapsed`} item={item} onExpand={() => onToggle(item.opener)} />
+              ) : (
+                <TerminalRow
+                  key={item.row.address}
+                  item={item}
+                  selected={selected}
+                  onSelect={() => onSelect(project, item.row)}
+                  onToggle={() => onToggle(item.row.address)}
+                  onClosed={(reopens) => actions.closed(project.path, [item.row], reopens)}
+                />
+              ),
+            )}
             {connected && project.rows.length === 0 && (
               <p className="pl-10 text-xs leading-7 text-muted-foreground">{t(reading ? "column.reading" : "column.noAgents")}</p>
             )}

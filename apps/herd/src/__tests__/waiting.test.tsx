@@ -51,6 +51,23 @@ describe("⌘J 跳到下一個在等的", () => {
     expect(selected()).toBe("t2");
   });
 
+  it("在等的被收起來了：展開它上面的那幾層，其他收起來的不動", async () => {
+    const under = (one: Row, parent: string, depth = 1): Row => ({ ...one, parent, depth });
+    await openWith(
+      two([row({ address: "t1" }), under(waiting("t218"), "t1"), row({ address: "t30" }), under(row({ address: "t31" }), "t30")], []),
+    );
+    for (const address of ["t1", "t30"]) await userEvent.click(screen.getByRole("button", { name: `收起 ${address} 開的終端機` }));
+    await pressed("j");
+    expect(selected()).toBe("t218");
+    expect(screen.getByRole("button", { name: "收起 t1 開的終端機" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "展開 t30 開的終端機" })).toBeTruthy();
+    // 選取的那一個又被收起來時，再按一次也看得到。
+    await userEvent.click(screen.getByRole("button", { name: "收起 t1 開的終端機" }));
+    expect(selected()).toBeUndefined();
+    await pressed("j");
+    expect(selected()).toBe("t218");
+  });
+
   it("沒有選取任何一列：從最上面開始", async () => {
     await openWith(two([row({ address: "t20" }), waiting("t11")], [waiting("t13")]));
     await pressed("j");

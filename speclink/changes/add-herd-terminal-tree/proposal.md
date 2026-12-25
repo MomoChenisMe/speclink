@@ -40,7 +40,6 @@
     - apps/herd/src/__tests__/terminalTree.test.ts
   - Modified:
     - apps/herd/src/App.tsx
-    - apps/herd/src/herdState.ts
     - apps/herd/src/components/ProjectColumn.tsx
     - apps/herd/src/components/TerminalRow.tsx
     - apps/herd/src/components/CloseButton.tsx
@@ -48,6 +47,7 @@
     - apps/herd/src/__tests__/projectColumn.test.tsx
     - apps/herd/src/__tests__/closeAgent.test.tsx
     - apps/herd/src/__tests__/waiting.test.tsx
+    - apps/herd/src/__tests__/projectSettings.test.tsx
     - apps/herd/src/__tests__/searchDialog.test.tsx
   - Removed: (none)
 - Affected crates and apps: 前端 workspace `@speclink/herd`。`speclink-herd-core` 已經送出每一列在第幾層，不用改。不新增相依

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Row } from "../herdState";
-import { fakeTerminals, main } from "./fakeTerminals";
+import { fakeTerminals, listed, main, openCard } from "./fakeTerminals";
 import { onMac } from "./onMac";
 import { group, herdState, openApp, openMenu, project, row, rowsIn, select } from "./openApp";
 
@@ -120,15 +120,60 @@ describe("每一列顯示編號、狀態與正在做的事", () => {
     await app.expectAccessible();
   });
 
-  it("一般的終端機：用終端機的圖示，寫出取的名字與目前執行的程式", async () => {
-    const { item } = await only({
-      agent: "terminal",
-      program: "zsh",
-      state: null,
-      name: { kind: "text", text: "dev-server" },
-      step: { kind: "text", text: "zsh" },
+  describe("一般的終端機只占一行", () => {
+    const shell: Partial<Row> = { agent: "terminal", program: "node", state: null };
+    const named = (text: string): Partial<Row> => ({ ...shell, name: { kind: "text", text }, step: { kind: "text", text: "node" } });
+    /** 看得到的文字；目前執行的程式只念出來。 */
+    const seen = (item: HTMLElement) => {
+      const copy = item.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll(".sr-only").forEach((one) => one.remove());
+      return copy.textContent!.trim().split(/\s+/);
+    };
+
+    it("一行寫出圖示、名稱與編號；程式名稱在提示裡，也念得出來", async () => {
+      const { app, item, dot } = await only(named("dev-server"));
+      expect(screen.getByRole("button", { name: "終端機 dev-server t17p node" })).toBe(item);
+      expect(seen(item)).toEqual(["dev-server", "t17p"]);
+      expect(dot).toBeNull();
+      expect(item.classList).toContain("h-7");
+      expect(within(item).getByText("dev-server").title).toBe("dev-server · node");
+      await app.expectAccessible();
     });
-    expect(screen.getByRole("button", { name: "終端機 dev-server t17p zsh" })).toBe(item);
+
+    it("名稱是一般粗細，選取時也是；太長時截短，編號不會", async () => {
+      const long = "跑匯出的端對端測試並把結果寫進報告".repeat(3);
+      const { item } = await only(named(long));
+      const name = within(item).getByText(long);
+      expect(name.classList).toContain("truncate");
+      expect(name.classList).not.toContain("font-semibold");
+      expect(within(item).getByText("t17p").closest(".shrink-0")).toBeTruthy();
+      await userEvent.click(item);
+      expect(item.getAttribute("aria-current")).toBe("page");
+      expect(item.classList).toContain("font-normal");
+      expect(item.classList).not.toContain("font-medium");
+    });
+
+    it("名稱就是目前執行的程式：只寫一次", async () => {
+      const { item } = await only({ ...shell, program: "zsh", name: { kind: "text", text: "zsh" }, step: null });
+      expect(screen.getByRole("button", { name: "終端機 zsh t17p" })).toBe(item);
+      expect(within(item).getByText("zsh").title).toBe("zsh");
+    });
+
+    it("縮排的也是一行，念得出由哪一個開啟", async () => {
+      openApp(
+        herdState({ projects: [project("acme-web", [row({ address: "t1" }), row({ ...named("e2e"), address: "t2", parent: "t1", depth: 1 })])] }),
+      );
+      const [, item] = rowsIn(await group("acme-web"));
+      expect(screen.getByRole("button", { name: "終端機 e2e t2 node 由 t1 開啟" })).toBe(item);
+      expect(seen(item)).toEqual(["e2e", "t2"]);
+    });
+
+    it("回報過狀態的不明程式算 agent，仍是兩行", async () => {
+      const { item } = await only({ agent: "other", program: "mytool" });
+      expect(seen(item)).toEqual(["修正登入頁的錯字", "t17p", "測試都通過了"]);
+      expect(item.classList).not.toContain("h-7");
+      expect(within(item).getByText("修正登入頁的錯字").classList).toContain("font-semibold");
+    });
   });
 
   it("名稱與訊息都很長：兩者可以截短，編號、圓點與狀態文字不會", async () => {
@@ -156,7 +201,6 @@ describe("每一列顯示編號、狀態與正在做的事", () => {
     ["pi", "Pi"],
     ["antigravity", "Antigravity"],
     ["other", "其他 agent"],
-    ["terminal", "終端機"],
   ] as const)("%s 的圖示念作 %s；什麼都沒說時，正在做的事也寫它", async (agent, name) => {
     const { item } = await only({ agent, step: null, state: "idle" });
     expect(within(item).getByRole("img", { name })).toBeTruthy();
@@ -190,8 +234,8 @@ describe("子終端機縮排在開它的那個底下", () => {
     const lines = await shown();
     expect(lines.map(({ address, indent }) => [address, indent])).toEqual([
       ["t218", "0px"],
-      ["t219", "14px"],
-      ["t220", "14px"],
+      ["t219", "18px"],
+      ["t220", "18px"],
       ["t2", "0px"],
     ]);
     expect(screen.getByRole("button", { name: "終端機 e2e t219 測試都通過了 由 t218 開啟" })).toBeTruthy();
@@ -205,8 +249,220 @@ describe("子終端機縮排在開它的那個底下", () => {
     const rows = [0, 1, 2, 3, 4, 5, 6].map((depth) => row({ address: `t${depth + 1}`, parent: `t${depth}`, depth }));
     openApp(herdState({ projects: [project("acme-web", rows)] }));
     const lines = await shown();
-    expect(lines.map(({ indent }) => indent)).toEqual(["0px", "14px", "28px", "42px", "56px", "56px", "56px"]);
+    expect(lines.map(({ indent }) => indent)).toEqual(["0px", "18px", "36px", "54px", "72px", "72px", "72px"]);
     expect(lines[6].item.textContent).toContain("由 t6 開啟");
+  });
+});
+
+describe("連接線畫出是誰開的", () => {
+  const child = (address: string, parent: string, depth: number, extra: Partial<Row> = {}) => row({ address, parent, depth, ...extra });
+  const px = (length: string) => Number(length.replace("px", ""));
+
+  /** 每一列的直線與轉角在左欄的什麼位置，由左到右；第 1 層是 24，往裡一層多 18。 */
+  const linesOf = async () => {
+    const places = rowsIn(await group("acme-web")).map((item) => {
+      const box = item.parentElement!;
+      const parts = [...box.querySelectorAll<HTMLElement>("[aria-hidden=true].pointer-events-none > *")];
+      const at = (ones: HTMLElement[]) => ones.map(({ style }) => px(box.style.marginLeft) + px(style.left)).sort((a, b) => a - b);
+      const isCorner = (one: HTMLElement) => one.classList.contains("border-b");
+      return [
+        item.textContent!.match(/t\d+/)![0],
+        { corner: at(parts.filter(isCorner)), straight: at(parts.filter((one) => !isCorner(one))) },
+      ];
+    });
+    return Object.fromEntries(places);
+  };
+
+  it("一個 agent 開了兩個 agent：直線穿過孫層，到最後一個為止", async () => {
+    const app = openApp(
+      herdState({
+        projects: [project("acme-web", [row({ address: "t1" }), child("t2", "t1", 1), child("t3", "t2", 2, { agent: "terminal", state: null }), child("t4", "t1", 1)])],
+      }),
+    );
+    expect(await linesOf()).toEqual({
+      // 沒有連到上面的線，只從自己的圖示往下接。
+      t1: { corner: [], straight: [24] },
+      t2: { corner: [24], straight: [24, 42] },
+      t3: { corner: [42], straight: [24] },
+      t4: { corner: [24], straight: [] },
+    });
+    await app.expectAccessible();
+  });
+
+  it("開它的結束了：移到最外層的沒有連接線，直線只連到還在的", async () => {
+    openApp(herdState({ projects: [project("acme-web", [row({ address: "t1" }), child("t4", "t1", 1), child("t3", "t2", 0)])] }));
+    expect(await linesOf()).toEqual({
+      t1: { corner: [], straight: [24] },
+      t4: { corner: [24], straight: [] },
+      t3: { corner: [], straight: [] },
+    });
+  });
+
+  it("超過 4 層的和第 4 層畫在同一個位置", async () => {
+    const rows = [0, 1, 2, 3, 4, 5].map((depth) => child(`t${depth + 1}`, `t${depth}`, depth));
+    openApp(herdState({ projects: [project("acme-web", rows)] }));
+    const lines = await linesOf();
+    expect(lines.t4).toEqual({ corner: [60], straight: [78] });
+    expect(lines.t5).toEqual({ corner: [78], straight: [78] });
+    expect(lines.t6).toEqual({ corner: [78], straight: [] });
+  });
+
+  it("不接收滑鼠，也不念出來：橫線在那一列按鈕的範圍裡，點下去就是點那一列", async () => {
+    openApp(herdState({ projects: [project("acme-web", [row({ address: "t1" }), child("t2", "t1", 1)])] }));
+    const [, item] = rowsIn(await group("acme-web"));
+    const lines = item.nextElementSibling as HTMLElement;
+    expect(lines.classList).toContain("pointer-events-none");
+    expect(lines.getAttribute("aria-hidden")).toBe("true");
+    // 按鈕從縮排之後開始，轉角在它的左內距裡。
+    expect(px((lines.firstElementChild as HTMLElement).style.left)).toBeGreaterThan(0);
+  });
+});
+
+describe("收起一列底下的終端機", () => {
+  const child = (address: string, parent: string, depth: number, extra: Partial<Row> = {}) => row({ address, parent, depth, ...extra });
+  const test = (address: string, parent = "t218", depth = 1) =>
+    child(address, parent, depth, { agent: "terminal", state: null, name: { kind: "text", text: `e2e-${address}` } });
+  const t218 = row({ address: "t218" });
+  const five = [t218, ...["t219", "t220", "t221", "t222"].map((address) => test(address))];
+  /** `t1` 開了 `t218`，`t218` 開了 `t219`。 */
+  const nested = [row({ address: "t1" }), child("t218", "t1", 1), test("t219", "t218", 2)];
+
+  const column = async () => within(await group("acme-web"));
+  const collapse = async (address: string) => userEvent.click((await column()).getByRole("button", { name: `收起 ${address} 開的終端機` }));
+  const expand = async (address: string) => userEvent.click((await column()).getByRole("button", { name: `展開 ${address} 開的終端機` }));
+  /** 由上到下的每一項：編號，或收起的那一行。 */
+  const shown = async () =>
+    (await column())
+      .getAllByRole("button", { name: /t\d+ .*|^收起 \d+ 個/ })
+      .filter((one) => !one.hasAttribute("aria-expanded") && !one.hasAttribute("data-close"))
+      .map((one) => one.textContent!.match(/^收起.*|t\d+/)![0]);
+  const current = () => document.querySelector("aside [aria-current]")?.textContent?.match(/t\d+/)?.[0];
+
+  it("四個測試用的終端機換成一行；那一列仍是選取的，主區與終端機都不受影響", async () => {
+    const { app, terminals, input } = await openCard(five);
+    await waitFor(() => expect(terminals.region("t218").contains(document.activeElement)).toBe(true));
+    const arrow = (await column()).getByRole("button", { name: "收起 t218 開的終端機" });
+    expect(arrow.getAttribute("aria-expanded")).toBe("true");
+    await app.expectAccessible();
+
+    await collapse("t218");
+    expect(await shown()).toEqual(["t218", "收起 4 個"]);
+    expect([arrow.getAttribute("aria-label"), arrow.getAttribute("aria-expanded")]).toEqual(["展開 t218 開的終端機", "false"]);
+    expect(current()).toBe("t218");
+    expect(app.calls("close_agents")).toEqual([]);
+    expect(terminals.latest("t218").closed).toBe(false);
+    // 正在打字的終端機沒有失去焦點。
+    await userEvent.keyboard("ls");
+    await waitFor(() => expect(input()).toBe("ls"));
+    await app.expectAccessible();
+
+    await expand("t218");
+    expect(await shown()).toEqual(["t218", "t219", "t220", "t221", "t222"]);
+  });
+
+  it("沒有開其他終端機的列沒有小箭頭", async () => {
+    openApp(listed([...five, row({ address: "t300" })]));
+    expect((await column()).getAllByRole("button", { name: /開的終端機$/ })).toHaveLength(1);
+  });
+
+  it("主區正在看的那一個被收起來：主區不變，左欄沒有選取的列，專案的方塊仍是主色", async () => {
+    const { terminals } = await openCard(five);
+    await select("t219");
+    await terminals.ready("t219");
+    await collapse("t218");
+    expect(current()).toBeUndefined();
+    expect(main().getByText("t219")).toBeTruthy();
+    expect((await group("acme-web")).querySelector("button > [aria-hidden]")!.classList).toContain("bg-primary");
+  });
+
+  it("展開外層時，裡層自己收起的仍是收起來的", async () => {
+    openApp(listed(nested));
+    await collapse("t218");
+    await collapse("t1");
+    expect(await shown()).toEqual(["t1", "收起 2 個"]);
+    await expand("t1");
+    expect(await shown()).toEqual(["t1", "t218", "收起 1 個"]);
+  });
+
+  it("收起來之後又開了新的：仍收著，數量加一；hc 停了再接回來也是", async () => {
+    const app = openApp(listed(five));
+    await collapse("t218");
+    const more = listed([...five, test("t223")]);
+    await app.send(more);
+    expect(await shown()).toEqual(["t218", "收起 5 個"]);
+    await app.send({ ...listed([]), connection: { state: "notRunning", version: null } });
+    await app.send(more);
+    expect(await shown()).toEqual(["t218", "收起 5 個"]);
+  });
+
+  it("開它的結束了：還在執行的出現在最外層", async () => {
+    const app = openApp(listed(five));
+    await collapse("t218");
+    await app.send(listed([{ ...test("t219"), depth: 0 }]));
+    expect(await shown()).toEqual(["t219"]);
+  });
+
+  it("打開設定再回來，仍是收起來的；重新打開 app 後全部展開", async () => {
+    openApp(listed(five));
+    await collapse("t218");
+    await userEvent.click(screen.getByRole("button", { name: "設定" }));
+    await userEvent.click(screen.getByRole("button", { name: "完成" }));
+    expect(await shown()).toEqual(["t218", "收起 4 個"]);
+    cleanup();
+    openApp(listed(five));
+    expect(await shown()).toHaveLength(5);
+  });
+
+  it("連接線：收起的那一行接在開它們的那一列底下，畫在第一個子項的位置", async () => {
+    openApp(listed([...nested, child("t4", "t1", 1)]));
+    await collapse("t218");
+    const line = (await column()).getByRole("button", { name: "收起 1 個" });
+    expect(line.classList).toContain("h-7");
+    expect(line.parentElement!.style.marginLeft).toBe("36px");
+    // 自己的轉角，和穿過它接到 `t4` 的外層直線。
+    expect(line.nextElementSibling!.children).toHaveLength(2);
+  });
+
+  describe("收起來時寫出有幾個與誰要處理", () => {
+    const inside = (blocked: number, error: number) =>
+      [0, 1, 2, 3, 4].map((at) =>
+        child(`t${300 + at}`, "t1", 1, { state: at < blocked ? "blocked" : at < blocked + error ? "error" : "working" }),
+      );
+    const opened = (blocked: number, error: number) => listed([row({ address: "t1" }), ...inside(blocked, error)]);
+
+    it.each([
+      [0, 0, "收起 5 個", "muted-foreground"],
+      [1, 0, "收起 5 個 · 1 個在等你", "status-warning"],
+      [0, 2, "收起 5 個 · 2 個出錯了", "destructive"],
+      [1, 2, "收起 5 個 · 1 個在等你 · 2 個出錯了", "status-warning"],
+    ])("%i 個在等、%i 個出錯：「%s」", async (blocked, error, text, color) => {
+      const app = openApp(opened(blocked, error));
+      await collapse("t1");
+      const line = (await column()).getByRole("button", { name: text });
+      const label = within(line).getByText(text);
+      expect(label.classList).toContain(`text-${color}`);
+      // 太長時截短，停在上面看得到全文。
+      expect(label.closest("[title]")!.getAttribute("title")).toBe(text);
+      await app.expectAccessible();
+    });
+
+    it("裡面的 agent 開始等使用者：那一行跟著改變，列的數量不變", async () => {
+      const app = openApp(opened(0, 0));
+      await collapse("t1");
+      expect(await shown()).toEqual(["t1", "收起 5 個"]);
+      await app.send(opened(1, 0));
+      expect(await shown()).toEqual(["t1", "收起 5 個 · 1 個在等你"]);
+    });
+
+    it("用鍵盤按那一行：展開，焦點在小箭頭，主區沒有改變", async () => {
+      await openCard([t218, row({ address: "t1" }), ...inside(0, 0)]);
+      await collapse("t1");
+      act(() => screen.getByRole("button", { name: "收起 5 個" }).focus());
+      await userEvent.keyboard("{Enter}");
+      expect(await shown()).toHaveLength(7);
+      expect(document.activeElement).toBe((await column()).getByRole("button", { name: "收起 t1 開的終端機" }));
+      expect(current()).toBe("t218");
+    });
   });
 });
 
@@ -230,7 +486,6 @@ describe("名稱優先取變更或討論", () => {
     const [item] = rowsIn(await group("acme-web"));
     const [name] = within(item).getAllByText(kind);
     expect(name.title).toBe(kind);
-    expect(name.classList).toContain("font-semibold");
   });
 
   it("其他的名稱照一般字型", async () => {

@@ -49,6 +49,7 @@ import { useListings, type Entry } from "./search";
 import { shortcutText, useEscape, useShortcuts } from "./shortcuts";
 import { UNTIL_CLOSED } from "./showError";
 import type { OpenSkills, PickerRequest } from "./skillPicker";
+import { openersOf } from "./terminalTree";
 import { ProjectSettingsPage } from "./views/ProjectSettingsPage";
 import { ProjectView } from "./views/ProjectView";
 import { SettingsView } from "./views/SettingsView";
@@ -121,6 +122,11 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   /** 放終端機與右欄的地方。 */
   const [area, setArea] = useState<HTMLDivElement | null>(null);
   const room = useRoom(area);
+  /** 左欄把底下收起來的終端機編號；已經結束的留著也沒關係。 */
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const expand = (addresses: string[]) => setCollapsed((now) => new Set([...now].filter((one) => !addresses.includes(one))));
+  const toggleCollapsed = (address: string) =>
+    collapsed.has(address) ? expand([address]) : setCollapsed((now) => new Set([...now, address]));
   const [adding, setAdding] = useState(false);
   const focused = useWindowFocused();
   const [layer, setLayer] = useState<Layer | null>(null);
@@ -232,6 +238,8 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const select = (project: string, next: Row) =>
     go({ project, row: next, ended: false }, null, () => {
       setPicks(picks + 1);
+      // 左欄要看得到它：收在哪幾層底下，就展開哪幾層。
+      expand(openersOf(projects.find(({ path }) => path === project)?.rows ?? [], next.address));
       setRecent([...recent.filter((address) => address !== next.address && isListed(address)), next.address].slice(-KEEP));
     });
   const configure = (project: Pick<Project, "path" | "name">, section?: ProjectSettingsSection) => {
@@ -468,6 +476,8 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         connected={connected}
         reading={reading}
         selected={current}
+        collapsed={collapsed}
+        onToggle={toggleCollapsed}
         page={inSettings ? null : (configuring?.project.path ?? page)}
         viewing={viewing}
         inSettings={inSettings}

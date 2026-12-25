@@ -1,0 +1,98 @@
+{
+  "version": 2,
+  "change": "add-herd-terminal-tree",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 階層的失敗測試：新增 apps/herd/src/__tests__/terminalTree.test.ts，測設計 D1 的 `treeOf` 與 `openersOf`。涵蓋設計「資料」一節的三種收起情況、6 層時超過 4 層的 `lines` 長度是 4、收起的數量包含每一層與在等和出錯各幾個、收起的編號不在清單上或底下已經沒有終端機、開它的不見了之後移到最外層。驗證：`npm test -w apps/herd -- terminalTree` 執行後這些測試失敗，原因是模組還不存在",
+      "files": [
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/__tests__/terminalTree.test.ts",
+        "apps/herd/src/terminalTree.ts"
+      ]
+    },
+    {
+      "task_id": "3",
+      "task_desc": "2.1 一行的失敗測試：在 apps/herd/src/__tests__/projectColumn.test.tsx 為需求「每一列顯示編號、狀態與正在做的事」的「一般的終端機」寫測試：沒有第二行、名稱是一般粗細、滑鼠提示有程式名稱、無障礙名稱含程式名稱與由誰開啟、最外層的 `zsh` 也是一行、回報過狀態的不明程式仍是兩行；在 apps/herd/src/__tests__/closeAgent.test.tsx 測一行的列也能關閉、「關閉？」照舊要按第二次。驗證：`npm test -w apps/herd -- projectColumn closeAgent` 執行後新的斷言失敗",
+      "files": [
+        "apps/herd/src/__tests__/closeAgent.test.tsx",
+        "apps/herd/src/__tests__/projectColumn.test.tsx",
+        "apps/herd/src/components/CloseButton.tsx",
+        "apps/herd/src/components/TerminalRow.tsx"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "2.3 連接線的失敗測試：在 apps/herd/src/__tests__/projectColumn.test.tsx 為需求「連接線畫出是誰開的」的三個情境寫測試：每一列有幾條直線與橫線、最外層沒有、`aria-hidden`、點橫線的位置會選取那一列；把縮排的斷言從 14px 改成 18px。驗證：`npm test -w apps/herd -- projectColumn` 執行後新的斷言失敗",
+      "files": [
+        "apps/herd/src/components/TreeLines.tsx"
+      ]
+    },
+    {
+      "task_id": "7",
+      "task_desc": "3.1 收起的失敗測試：在 apps/herd/src/__tests__/projectColumn.test.tsx 為需求「收起一列底下的終端機」與「收起來時寫出有幾個與誰要處理」的每個情境寫測試，包含摘要四種文字與顏色、`aria-expanded`、按摘要展開後焦點在小箭頭、打開設定再回來仍是收起的；在 apps/herd/src/__tests__/closeAgent.test.tsx 測「關閉？」出現時小箭頭隱藏。驗證：`npm test -w apps/herd -- projectColumn closeAgent` 執行後新的斷言失敗",
+      "files": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/projectSettings.test.tsx",
+        "apps/herd/src/__tests__/searchDialog.test.tsx",
+        "apps/herd/src/__tests__/waiting.test.tsx",
+        "apps/herd/src/i18n/messages.ts"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAPM6J1BMZ2WDZJD9JWSV3TG",
+      "taskDesc": "1.1 階層的失敗測試：新增 apps/herd/src/__tests__/terminalTree.test.ts，測設計 D1 的 `treeOf` 與 `openersOf`。涵蓋設計「資料」一節的三種收起情況、6 層時超過 4 層的 `lines` 長度是 4、收起的數量包含每一層與在等和出錯各幾個、收起的編號不在清單上或底下已經沒有終端機、開它的不見了之後移到最外層。驗證：`npm test -w apps/herd -- terminalTree` 執行後這些測試失敗，原因是模組還不存在",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "9f4493cc88bd451e2bdeffc9086b6cd1cbc38633",
+      "touchedFiles": [
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/__tests__/terminalTree.test.ts",
+        "apps/herd/src/terminalTree.ts"
+      ],
+      "recordedAt": "2026-12-25T14:29:46Z"
+    },
+    {
+      "taskId": "tsk_01MAPM6J1BA3S10WKZSNMZCXNA",
+      "taskDesc": "2.1 一行的失敗測試：在 apps/herd/src/__tests__/projectColumn.test.tsx 為需求「每一列顯示編號、狀態與正在做的事」的「一般的終端機」寫測試：沒有第二行、名稱是一般粗細、滑鼠提示有程式名稱、無障礙名稱含程式名稱與由誰開啟、最外層的 `zsh` 也是一行、回報過狀態的不明程式仍是兩行；在 apps/herd/src/__tests__/closeAgent.test.tsx 測一行的列也能關閉、「關閉？」照舊要按第二次。驗證：`npm test -w apps/herd -- projectColumn closeAgent` 執行後新的斷言失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "9f4493cc88bd451e2bdeffc9086b6cd1cbc38633",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/closeAgent.test.tsx",
+        "apps/herd/src/__tests__/projectColumn.test.tsx",
+        "apps/herd/src/components/CloseButton.tsx",
+        "apps/herd/src/components/TerminalRow.tsx"
+      ],
+      "recordedAt": "2026-12-25T14:31:36Z"
+    },
+    {
+      "taskId": "tsk_01MAPM6J1B9M472X1EW71P5Y47",
+      "taskDesc": "2.3 連接線的失敗測試：在 apps/herd/src/__tests__/projectColumn.test.tsx 為需求「連接線畫出是誰開的」的三個情境寫測試：每一列有幾條直線與橫線、最外層沒有、`aria-hidden`、點橫線的位置會選取那一列；把縮排的斷言從 14px 改成 18px。驗證：`npm test -w apps/herd -- projectColumn` 執行後新的斷言失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "9f4493cc88bd451e2bdeffc9086b6cd1cbc38633",
+      "touchedFiles": [
+        "apps/herd/src/components/TreeLines.tsx"
+      ],
+      "recordedAt": "2026-12-25T14:34:57Z"
+    },
+    {
+      "taskId": "tsk_01MAPM6J1BYM188QCVS1T0EPRX",
+      "taskDesc": "3.1 收起的失敗測試：在 apps/herd/src/__tests__/projectColumn.test.tsx 為需求「收起一列底下的終端機」與「收起來時寫出有幾個與誰要處理」的每個情境寫測試，包含摘要四種文字與顏色、`aria-expanded`、按摘要展開後焦點在小箭頭、打開設定再回來仍是收起的；在 apps/herd/src/__tests__/closeAgent.test.tsx 測「關閉？」出現時小箭頭隱藏。驗證：`npm test -w apps/herd -- projectColumn closeAgent` 執行後新的斷言失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "9f4493cc88bd451e2bdeffc9086b6cd1cbc38633",
+      "touchedFiles": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/projectSettings.test.tsx",
+        "apps/herd/src/__tests__/searchDialog.test.tsx",
+        "apps/herd/src/__tests__/waiting.test.tsx",
+        "apps/herd/src/i18n/messages.ts"
+      ],
+      "recordedAt": "2026-12-25T14:43:00Z"
+    }
+  ]
+}

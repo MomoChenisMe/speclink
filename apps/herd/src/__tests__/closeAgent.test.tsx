@@ -51,6 +51,33 @@ describe("從左欄關閉", () => {
     await app.expectAccessible();
   });
 
+  it("一行的終端機：按鈕垂直置中；正在執行程式的照樣要再按一次", async () => {
+    const terminal: Partial<Row> = { agent: "terminal", program: "node", state: null, step: { kind: "text", text: "node" } };
+    const app = openApp(only(terminal), answering(NEEDS_CONFIRM));
+    // 一列高 28px：24px 的按鈕離上緣 2px，20px 的「關閉？」離上緣 4px。
+    expect((await column()).getByRole("button", { name: "關閉 t17p" }).classList).toContain("top-0.5");
+    await press("關閉 t17p");
+    expect((await column()).getByRole("button", { name: "關閉？" }).classList).toContain("top-1");
+    await app.expectAccessible();
+    await press("關閉？");
+    expect(app.calls("close_agents").map(({ confirmed }) => confirmed)).toEqual([false, true]);
+  });
+
+  it("有小箭頭的列：小箭頭排在關閉按鈕前面，「關閉？」出現時隱藏", async () => {
+    openApp(
+      herdState({ projects: [project("acme-web", [row(), row({ address: "t18k", parent: "t17p", depth: 1 })])] }),
+      answering(NEEDS_CONFIRM),
+    );
+    const arrow = (await column()).getByRole("button", { name: "收起 t17p 開的終端機" });
+    const close = (await column()).getByRole("button", { name: "關閉 t17p" });
+    expect(arrow.nextElementSibling).toBe(close);
+    // 關閉按鈕從右緣 2px 到 26px，小箭頭在它的左邊。
+    expect([close.className, arrow.className]).toEqual([expect.stringContaining("right-0.5"), expect.stringContaining("right-[26px]")]);
+    await press("關閉 t17p");
+    expect((await column()).getByRole("button", { name: "關閉？" }).dataset.close).toBe("asking");
+    expect(arrow.classList).toContain("group-has-data-[close=asking]:invisible");
+  });
+
   it("正在工作的：第一次變成「關閉？」，3 秒沒有再按就恢復", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const app = openApp(only({}), answering(NEEDS_CONFIRM));

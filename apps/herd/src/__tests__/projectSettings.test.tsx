@@ -410,6 +410,24 @@ describe("沒有儲存的修改", () => {
     expect(main().queryByRole("heading", { name: "專案說明" })).toBeNull();
   });
 
+  it("⌘J 要到收起來的 agent：選「繼續編輯」時不展開，選「捨棄」才展開", async () => {
+    onMac();
+    const state = herdState({
+      projects: [project("acme-web", [row({ address: "t1" }), row({ address: "t218", parent: "t1", depth: 1, state: "blocked" })])],
+    });
+    await open({}, projectSettings(), state);
+    const arrow = () => screen.getByRole("button", { name: /t1 開的終端機$/ }).getAttribute("aria-expanded");
+    await userEvent.click(screen.getByRole("button", { name: "收起 t1 開的終端機" }));
+    await edit();
+    await act(async () => void press("j"));
+    await answer("繼續編輯");
+    expect([draft(), arrow()]).toEqual(["我的說明", "false"]);
+    await act(async () => void press("j"));
+    await answer("捨棄");
+    expect(arrow()).toBe("true");
+    expect(document.querySelector("aside [aria-current]")!.textContent).toContain("t218");
+  });
+
   it.each<[string, () => Promise<unknown>]>([
     ["回去", () => userEvent.click(button("回到原本的畫面"))],
     ["打開別的專案", () => openPage("acme-api")],
