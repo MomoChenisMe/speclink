@@ -33,11 +33,15 @@
 - Affected code:
   - New:
     - packages/ui/src/components/QualityDoc.tsx
+    - packages/ui/src/components/FindingRow.tsx
+    - packages/ui/src/components/DetailMenu.tsx
     - packages/ui/src/__tests__/qualityDoc.test.tsx
     - packages/ui/src/__tests__/detailColumn.test.tsx
     - apps/herd/src/components/SideDetail.tsx
     - apps/herd/src/components/WorkBar.tsx
     - apps/herd/src/components/SendSelection.tsx
+    - apps/herd/src/components/RevertChange.tsx
+    - apps/herd/src/__tests__/openBeside.tsx
     - apps/herd/src/__tests__/sideDetail.test.tsx
     - apps/herd/src/__tests__/sendSelection.test.tsx
   - Modified:
@@ -48,11 +52,23 @@
     - packages/ui/src/components/DiscussionDetailPage.tsx
     - packages/ui/src/components/TaskList.tsx
     - packages/ui/src/components/TicketView.tsx
+    - packages/ui/src/components/RoundsDoc.tsx
+    - packages/ui/src/components/changeDocSummary.tsx
+    - packages/ui/src/components/ui/tabs.tsx
     - packages/ui/src/__tests__/taskList.test.tsx
     - apps/herd/src/App.tsx
     - apps/herd/src/detail.ts
     - apps/herd/src/work.ts
+    - apps/herd/src/board.ts
+    - apps/herd/src/panelRules.ts
     - apps/herd/src/components/TerminalCard.tsx
+    - apps/herd/src/components/TerminalView.tsx
+    - apps/herd/src/components/NextStep.tsx
+    - apps/herd/src/components/DetailHeader.tsx
+    - apps/herd/src/views/BoardView.tsx
+    - apps/herd/src/views/ChangePage.tsx
+    - apps/herd/src/views/DetailPage.tsx
+    - apps/herd/src/__tests__/openTerminal.ts
     - apps/herd/src/terminal/paste.ts
     - apps/herd/src/terminal/session.ts
     - apps/herd/src/i18n/messages.ts

@@ -20,6 +20,8 @@ export interface PasteOptions {
 export interface Paste {
   /** 貼上存在終端機旁邊的檔案路徑，不送出。現在不收輸入時不貼，回傳 false。 */
   pasteFile: (path: string) => boolean;
+  /** 貼上文字，不送出，並把焦點移過去。沒有貼時回傳原因，是介面字典的鍵。 */
+  pasteText: (text: string) => string | null;
   stop: () => void;
 }
 
@@ -31,6 +33,14 @@ export function takePaste(term: Terminal, host: HTMLElement, { address, isLive, 
     if (stopped || !isLive()) return false;
     paste(path);
     return true;
+  };
+  const pasteText = (text: string) => {
+    if (stopped || !isLive()) return "side.send.offline";
+    // 程式分不出是貼上的時候，每個換行都是一次 Enter。
+    if (!term.modes.bracketedPasteMode) return "side.send.wouldSubmit";
+    paste(text);
+    term.focus();
+    return null;
   };
   const pasteImage = async (image: File) => {
     if (!isLive()) return;
@@ -53,6 +63,7 @@ export function takePaste(term: Terminal, host: HTMLElement, { address, isLive, 
   host.addEventListener("paste", onPaste, true);
   return {
     pasteFile,
+    pasteText,
     stop: () => {
       stopped = true;
       host.removeEventListener("paste", onPaste, true);

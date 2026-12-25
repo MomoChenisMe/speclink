@@ -1,7 +1,7 @@
 // 從看板把工作交給 agent。要做什麼、交給誰由 panelRules.ts 決定；欄位的意義見 apps/herd/core/src 的 work.rs 與 flockbell.rs。
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { changeStage, useI18n } from "@speclink/ui";
+import { changeStage, useI18n, type ChangeItem } from "@speclink/ui";
 import { toast } from "sonner";
 
 import { agents, type AgentsHandle, type SendError, type SkillMissing, type Start, type StartError } from "./agents";
@@ -45,6 +45,18 @@ export function stepsToOffer({ changes }: Board, rows: Row[], rules: WorkRules, 
     const label = t(`step.${next.skill}`);
     return [{ address, change: change.name, stage: changeStage(change), completed, total, label, text: plan.text }];
   });
+}
+
+/**
+ * 手上的事做完之後接什麼，是介面字典的鍵；封存之後沒有下一步，是 null。
+ * `item` 是變更或討論，`skill` 是 agent 正在用的技能。
+ */
+export function nextAfter(rules: WorkRules, item: { change?: ChangeItem }, skill: string | null): string | null {
+  // 提案寫好之後，由使用者決定什麼時候開工。
+  if (skill === "speclink-propose") return "work.start";
+  if (!item.change) return "step.propose";
+  const next = rules.after(item.change, skill);
+  return next && `step.${next}`;
 }
 
 /** 送出後過這麼久它還沒開始做，就可以再按一次。 */

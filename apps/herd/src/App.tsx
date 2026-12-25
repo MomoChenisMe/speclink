@@ -30,11 +30,13 @@ import { ProjectColumn } from "./components/ProjectColumn";
 import { ProjectHeader } from "./components/ProjectHeader";
 import type { Draft } from "./components/Say";
 import { ShortcutHints } from "./components/ShortcutHints";
+import { SideDetail, useRoom } from "./components/SideDetail";
 import { SkillPicker } from "./components/SkillPicker";
 import { TerminalCard } from "./components/TerminalCard";
+import type { GiveText } from "./components/SendSelection";
 import type { DropImages } from "./components/TerminalView";
 import { useCoreUpdate } from "./coreUpdate";
-import type { Detail } from "./detail";
+import { useShownDocs, workOf, type Detail } from "./detail";
 import { explain, useDropZone } from "./dropZone";
 import { useGuide, type Written } from "./guide";
 import { addProjects, herd, nextWaiting, useHerdState, type HerdState, type Project, type Row } from "./herdState";
@@ -98,6 +100,12 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   /** 從「變更」頁打開的詳情，最後一個是正在看的；換到別的專案或終端機時清空。 */
   const [details, setDetails] = useState<Detail[]>([]);
   const [detailSlot, setDetailSlot] = useState<HTMLDivElement | null>(null);
+  const docs = useShownDocs();
+  /** 使用者自己收起了右欄。 */
+  const [sideClosed, setSideClosed] = useState(false);
+  /** 放終端機與右欄的地方。 */
+  const [area, setArea] = useState<HTMLDivElement | null>(null);
+  const room = useRoom(area);
   const [adding, setAdding] = useState(false);
   const focused = useWindowFocused();
   const [layer, setLayer] = useState<Layer | null>(null);
@@ -169,6 +177,12 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   // 只是 hc 停了的話，留著最後的畫面等它接回來。設定頁與專案設定開著時先收起來，連線留著。
   const canShow = !layer && (connected || connection.state === "notRunning");
   const shown = selected && canShow ? (row ?? selected.row) : null;
+  /** 正在看的 agent 所在的專案，要有 Speclink；斷線時清單是空的，留著最後一次的。 */
+  const sideProject = useRef<Project | null>(null);
+  if (connected) sideProject.current = owner && settingsProjects.has(owner.path) ? owner : null;
+  const about = shown && workOf(shown);
+  /** 右欄可以顯示的：終端機裡的 agent、它標記的變更或討論，與所在的專案。 */
+  const beside = about && sideProject.current && { about, row: shown, project: sideProject.current };
   const watching = focused && shown ? shown.address : null;
   useEffect(() => void herd.setWatching(watching).catch(() => {}), [watching]);
   /** 左欄選取的那一列。 */
@@ -233,8 +247,25 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     setDetails([...details, detail]);
     launcher.leave();
   };
-  const back = () => setDetails(details.slice(0, -1));
   const [detail, previous]: (Detail | undefined)[] = [...details].reverse();
+  const back = () => {
+    const from = detail?.from;
+    if (!from) return setDetails(details.slice(0, -1));
+    const now = projects.flatMap(({ rows }) => rows).find(({ address }) => address === from.address);
+    select(selection!.project, now ?? from);
+  };
+  const hasRoom = beside !== null && room[beside.about.kind];
+  const isSideOpen = hasRoom && !sideClosed;
+  /** 把右欄的東西打開成整頁。 */
+  const openFull = (detail: Detail) => {
+    if (!beside) return;
+    const { project, row } = beside;
+    go({ project: project.path, row: null, ended: false }, null, () => setDetails([{ ...detail, from: row }]));
+  };
+  const toggleSide = () => {
+    setSideClosed(isSideOpen);
+    if (beside && !hasRoom) openFull(beside.about);
+  };
   /** 主區正在顯示的專案，包括上面打開了詳情的；設定頁開著或 hc 沒連上時沒有。 */
   const openedProject = !layer && connected && shownProject;
   const goToWaiting = () => {
@@ -280,6 +311,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     });
   };
   const dropImages = useRef<DropImages>(null);
+  const giveText = useRef<GiveText>(null);
   const over = useDropZone({
     projects: (paths) => void addDropped(paths),
     terminal: (paths) => dropImages.current?.(paths),
@@ -346,6 +378,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             onOpen={(next) => select(shownProject.path, next)}
             onStatus={settingsProjects.note}
             detail={detail}
+            docs={docs}
             onOpenDetail={openDetail}
             onCloseDetails={(top) => setDetails((now) => (now[now.length - 1] === top ? [] : now))}
           />
@@ -411,7 +444,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             )}
             {openedProject &&
               (detail ? (
-                <DetailHeader mode={boardMode} previous={previous} onBack={back} slotRef={setDetailSlot} />
+                <DetailHeader mode={boardMode} previous={previous} fromTerminal={detail.from !== undefined} onBack={back} slotRef={setDetailSlot} />
               ) : (
                 <ProjectHeader project={openedProject}>
                   <Button type="button" variant="outline" size="sm" title={shortcutText("skills") ?? undefined} onClick={({ currentTarget }) => openSkillsHere(currentTarget)}>
@@ -437,19 +470,36 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
           </Callout>
         )}
         {kept.length > 0 && (
-          <TerminalCard
-            row={shown}
-            project={selected?.project ?? null}
-            kept={kept}
-            connection={connection}
-            focused={focused}
-            picks={picks}
-            onEnded={end}
-            onClosed={(closed, reopens) => selected && actions.closed(selected.project, [closed], reopens)}
-            closeRef={closeButton}
-            dropping={over === "terminal"}
-            dropRef={dropImages}
-          />
+          <div ref={setArea} data-terminal-area hidden={!shown} className="flex min-h-0 flex-1">
+            <TerminalCard
+              row={shown}
+              project={selected?.project ?? null}
+              kept={kept}
+              connection={connection}
+              focused={focused}
+              picks={picks}
+              onEnded={end}
+              onClosed={(closed, reopens) => selected && actions.closed(selected.project, [closed], reopens)}
+              closeRef={closeButton}
+              side={beside && { name: beside.about.name, isOpen: isSideOpen, disabled: !hasRoom && !connected, onToggle: toggleSide }}
+              dropping={over === "terminal"}
+              dropRef={dropImages}
+              giveRef={giveText}
+            />
+            {beside && isSideOpen && (
+              <SideDetail
+                {...beside}
+                connected={connected}
+                list={agentList.list}
+                work={work}
+                startIn={startIn.value}
+                docs={docs}
+                onOpen={openFull}
+                onClose={toggleSide}
+                onGive={(address, text) => giveText.current!(address, text)}
+              />
+            )}
+          </div>
         )}
         {shown && <ShortcutHints />}
         {!shown && <div className="flex min-h-0 flex-1 flex-col">{content()}</div>}

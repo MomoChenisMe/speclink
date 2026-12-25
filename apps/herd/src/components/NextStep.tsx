@@ -35,6 +35,8 @@ export interface NextStepProps {
   onSkills?: (button: HTMLElement | null) => void;
   /** 選單裡技能以外的項目。 */
   children?: ReactNode;
+  /** 該收到的 agent 在忙時，停用的按鈕寫什麼，與為什麼還不能按；沒有給時只寫它停下來之後才有。 */
+  whenBusy?: { label: string; reason?: string };
   /** 按下之後做什麼；沒有給時直接交出去。 */
   onRun?: (plan: Plan, label: string) => void;
 }
@@ -50,6 +52,7 @@ export function NextStep({
   waiting,
   onSkills,
   children,
+  whenBusy,
   onRun,
 }: NextStepProps) {
   const { path, rows } = project;
@@ -99,6 +102,16 @@ export function NextStep({
     if (!next) return null;
     const { plan } = next;
     if (plan.kind === "busy") {
+      if (whenBusy) {
+        return (
+          <>
+            <StepButton disabled aria-describedby={id}>
+              {whenBusy.label}
+            </StepButton>
+            <StepNote id={id}>{whenBusy.reason ?? whereText(plan)}</StepNote>
+          </>
+        );
+      }
       const row = rowOf(plan.address);
       // 停下來之後就會有下一步的，不必說它在做什麼。
       return <StepNote>{row && isBusy(row) ? t("work.later") : whereText(plan)}</StepNote>;

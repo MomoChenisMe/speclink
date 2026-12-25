@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render as rtlRender, screen, fireEvent } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement, ReactNode } from "react";
 
@@ -791,5 +791,61 @@ describe("stable task IDs", () => {
       "- [x] [M] 手動驗證匯入結果\n",
     );
     expect(setTaskMark("- [x] [P] 舊任務\n", 1, false)).toBe("- [ ] [P] 舊任務\n");
+  });
+});
+
+// add-herd-side-detail design D2：一欄版面的收合與標記；都沒給時和以前相同。
+describe("做完的群組收成一行", () => {
+  const DONE_FIRST =
+    "## 1. 資料\n\n- [x] 1.1 建立資料表\n- [x] 1.2 搬資料\n- [x] 1.3 補索引\n\n## 2. 匯出\n\n- [x] 2.1 分批\n- [ ] 2.2 下載\n";
+  const group = (name: string) => screen.getByText(name).closest("[data-task-group]") as HTMLElement;
+  const fold = (name: string) => within(group(name)).queryByRole("button", { name: new RegExp(name) });
+
+  it("做完的那一組是一行，寫出名稱與 3/3；沒做完的展開，也沒有收合鈕", () => {
+    render(<TaskList markdown={DONE_FIRST} collapseDone />);
+    expect(fold("資料")!.getAttribute("aria-expanded")).toBe("false");
+    expect(group("資料").textContent).toBe("1資料3/3");
+    expect(screen.queryByText("建立資料表")).toBeNull();
+    expect(fold("匯出")).toBeNull();
+    expect(screen.getByText("下載")).toBeTruthy();
+  });
+
+  it("打開後記住：內容更新後仍開著，也可以再收起來", () => {
+    const view = render(<TaskList markdown={DONE_FIRST} collapseDone />);
+    fireEvent.click(fold("資料")!);
+    expect(screen.getByText("建立資料表")).toBeTruthy();
+    view.rerender(<TaskList markdown={DONE_FIRST.replace("[ ] 2.2", "[x] 2.2")} collapseDone />);
+    expect(fold("資料")!.getAttribute("aria-expanded")).toBe("true");
+    // 剛做完的那一組收成一行。
+    expect(fold("匯出")!.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(fold("資料")!);
+    expect(screen.queryByText("建立資料表")).toBeNull();
+  });
+
+  it("可以拖排時也一樣，卡頭仍是落點", () => {
+    render(<TaskList markdown={DONE_FIRST} collapseDone onReorder={vi.fn()} />);
+    expect(fold("資料")!.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByLabelText("拖曳任務 1")).toBeNull();
+    expect(screen.getByLabelText("拖曳任務 5")).toBeTruthy();
+  });
+
+  it("沒有給時做完的群組照舊展開，沒有收合鈕", () => {
+    render(<TaskList markdown={DONE_FIRST} />);
+    expect(fold("資料")).toBeNull();
+    expect(screen.getByText("建立資料表")).toBeTruthy();
+  });
+});
+
+describe("正在做的那一列", () => {
+  it("標籤只在指定的那一列；換到下一項時跟著移動，沒給時沒有", () => {
+    const { container, rerender } = render(<TaskList markdown={MD} active={{ ordinal: 1, label: "t17p 正在做" }} />);
+    const marked = () => [...container.querySelectorAll("[data-task-active]")].map((one) => one.closest("label")!.textContent);
+    expect(marked()).toHaveLength(1);
+    expect(marked()[0]).toContain("first");
+    expect(marked()[0]).toContain("t17p 正在做");
+    rerender(<TaskList markdown={MD} active={{ ordinal: 3, label: "t17p 正在做" }} />);
+    expect(marked()[0]).toContain("third");
+    rerender(<TaskList markdown={MD} />);
+    expect(marked()).toEqual([]);
   });
 });

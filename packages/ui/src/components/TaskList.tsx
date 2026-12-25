@@ -22,12 +22,13 @@ import { CheckCheck, ChevronDown, ChevronRight, GripVertical, Hand, LocateFixed,
 import { splitTaskText } from "../docModel";
 import { useI18n } from "../i18n";
 import { SEMANTIC_SURFACE, SEMANTIC_TONE } from "../tone";
-import { InlineMarks, NAME_CHIP_CLS, SECTION_HEADING_CLS } from "./DocParts";
+import { ExpandToggle, InlineMarks, NAME_CHIP_CLS, SECTION_HEADING_CLS } from "./DocParts";
 import { Markdown } from "./Markdown";
 import { parseTaskDoc, resolveDropTarget, taskKey, type TaskDocItem } from "../tasks";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { Checkbox } from "./ui/checkbox";
+import { StatusPill } from "./ui/status-pill";
 
 export interface TaskListProps {
   markdown: string | null;
@@ -47,7 +48,7 @@ export interface TaskListProps {
   onDragActiveChange?: (active: boolean) => void;
   /** 唯讀呈現（封存檢視）：核取方塊 disabled、不渲染拖曳把手與工具列。 */
   readOnly?: boolean;
-  /** 批次設定全部任務完成狀態（true＝全部已完成、false＝重置任務）。 */
+  /** 批次設定全部任務完成狀態（true＝全部已完成、false＝重置任務）。未提供時工具列沒有這兩顆按鈕。 */
   onSetAll?: (done: boolean) => void;
   /** 點任務標題後的 D 籤（design D5）：宿主切到設計文件並展開該決策卡；缺席時 D 籤不可點。 */
   onJumpDecision?: (id: string) => void;
@@ -56,6 +57,10 @@ export interface TaskListProps {
   locate?: { ordinal: number; seq: number } | null;
   /** 定位處理完——頁據此清掉請求。 */
   onLocated?: () => void;
+  /** 做完的群組預設收成一行，可以打開。 */
+  collapseDone?: boolean;
+  /** 在第 ordinal 個任務標出 `label`：有 agent 正在做這一項。 */
+  active?: { ordinal: number; label: string };
 }
 
 type TaskItem = Extract<TaskDocItem, { kind: "task" }>;
@@ -89,6 +94,7 @@ function TaskRowBody({
   onJumpDecision,
   open = false,
   onToggleOpen,
+  active,
   titleOnly,
 }: {
   item: TaskItem;
@@ -98,6 +104,8 @@ function TaskRowBody({
   onJumpDecision?: (id: string) => void;
   open?: boolean;
   onToggleOpen?: () => void;
+  /** 正在做這一項的標籤。 */
+  active?: string;
   titleOnly?: boolean;
 }) {
   const { t } = useI18n();
@@ -144,6 +152,11 @@ function TaskRowBody({
                 {id}
               </span>
             ),
+          )}
+          {active && (
+            <StatusPill data-task-active tone="progress" className="mt-0.5">
+              {active}
+            </StatusPill>
           )}
           {item.manual && (
             <span
@@ -234,6 +247,7 @@ function PlainTaskRow({
   onJumpDecision,
   open,
   onToggleOpen,
+  active,
   highlight,
   rowRef,
 }: {
@@ -243,6 +257,7 @@ function PlainTaskRow({
   onJumpDecision?: (id: string) => void;
   open: boolean;
   onToggleOpen: () => void;
+  active?: string;
   highlight?: boolean;
   rowRef?: (el: HTMLElement | null) => void;
 }) {
@@ -265,28 +280,25 @@ function PlainTaskRow({
         onJumpDecision={onJumpDecision}
         open={open}
         onToggleOpen={onToggleOpen}
+        active={active}
       />
     </label>
   );
 }
 
-/** 群組卡頭：左端序號籤、16px 粗體標題（本頁目錄錨點）、右端小進度「已完成/總數」。 */
-function GroupHeader({
-  text,
-  done,
-  total,
-  nodeRef,
-  style,
-}: {
+interface GroupHeaderProps {
   text: string;
   done: number;
   total: number;
-  nodeRef?: Ref<HTMLDivElement>;
-  style?: CSSProperties;
-}) {
+  /** 可以收成一行的群組：開著沒有，與按下卡頭時切換。 */
+  fold?: { open: boolean; onToggle: () => void };
+}
+
+/** 群組卡頭：左端序號籤、16px 粗體標題（本頁目錄錨點）、右端小進度「已完成/總數」；可以收合時整條是切換鈕。 */
+function GroupHeader({ text, done, total, fold, nodeRef, style }: GroupHeaderProps & { nodeRef?: Ref<HTMLDivElement>; style?: CSSProperties }) {
   const numbered = GROUP_ORDINAL_RE.exec(text);
-  return (
-    <div ref={nodeRef} style={style} className="flex items-start gap-2 border-b border-border/70 px-4 py-3">
+  const content = (
+    <>
       {numbered && <span className={ORDINAL_CHIP_CLS}>{numbered[1]}</span>}
       <h3 data-doc-heading className={`min-w-0 flex-1 ${SECTION_HEADING_CLS}`}>
         {numbered ? numbered[2] : text}
@@ -294,13 +306,27 @@ function GroupHeader({
       <span data-task-group-progress className="mt-0.5 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
         {`${done}/${total}`}
       </span>
+    </>
+  );
+  if (fold) {
+    return (
+      <div ref={nodeRef} style={style} className={fold.open ? "border-b border-border/70" : undefined}>
+        <ExpandToggle open={fold.open} onToggle={fold.onToggle} className="gap-2 rounded-xl px-4 py-2.5">
+          {content}
+        </ExpandToggle>
+      </div>
+    );
+  }
+  return (
+    <div ref={nodeRef} style={style} className="flex items-start gap-2 border-b border-border/70 px-4 py-3">
+      {content}
     </div>
   );
 }
 
 /** 可拖排時的群組卡頭：不可拖，但以 disabled sortable 項參與讓位序列（design D6）——
  * 拖曳中任務與標題保持相對順序、讓位視覺不穿越群組邊界；卡頭本身可為落點（組首）。 */
-function SortableGroupHeader({ id, ...props }: { id: string; text: string; done: number; total: number }) {
+function SortableGroupHeader({ id, ...props }: GroupHeaderProps & { id: string }) {
   const { setNodeRef, transform, transition } = useSortable({ id, disabled: true });
   return <GroupHeader {...props} nodeRef={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} />;
 }
@@ -313,6 +339,7 @@ function SortableTaskRow({
   onJumpDecision,
   open,
   onToggleOpen,
+  active,
   highlight,
   rowRef,
 }: {
@@ -322,6 +349,7 @@ function SortableTaskRow({
   onJumpDecision?: (id: string) => void;
   open: boolean;
   onToggleOpen: () => void;
+  active?: string;
   /** 「下一個未完成」的短暫高亮標記。 */
   highlight?: boolean;
   /** 列元素回報（定位捲動用）。 */
@@ -372,6 +400,7 @@ function SortableTaskRow({
         onJumpDecision={onJumpDecision}
         open={open}
         onToggleOpen={onToggleOpen}
+        active={active}
       />
     </label>
   );
@@ -390,6 +419,8 @@ export function TaskList({
   onJumpDecision,
   locate,
   onLocated,
+  collapseDone,
+  active: working,
 }: TaskListProps) {
   const { t } = useI18n();
   const items = parseTaskDoc(markdown);
@@ -414,6 +445,18 @@ export function TaskList({
   const isOpen = (item: TaskItem) => manualOpen.get(taskKey(item))?.open ?? !item.done;
   const toggleOpen = (item: TaskItem) =>
     setManualOpen(new Map(manualOpen).set(taskKey(item), { open: !isOpen(item), done: item.done }));
+  // 使用者打開的做完群組，以標題為鍵：內容重讀後仍記得。
+  const [openedGroups, setOpenedGroups] = useState<ReadonlySet<string>>(new Set());
+  const foldOf = (text: string): GroupHeaderProps["fold"] => {
+    const open = openedGroups.has(text);
+    const onToggle = () => {
+      const next = new Set(openedGroups);
+      if (open) next.delete(text);
+      else next.add(text);
+      setOpenedGroups(next);
+    };
+    return { open, onToggle };
+  };
   // 「下一個未完成」的短暫高亮（ordinal）；列元素表供定位捲動。
   const [highlightOrdinal, setHighlightOrdinal] = useState<number | null>(null);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -506,6 +549,7 @@ export function TaskList({
         onJumpDecision={onJumpDecision}
         open={isOpen(item)}
         onToggleOpen={() => toggleOpen(item)}
+        active={working?.ordinal === item.ordinal ? working.label : undefined}
         highlight={highlightOrdinal === item.ordinal}
         rowRef={rowRef(item.ordinal)}
       />
@@ -518,6 +562,7 @@ export function TaskList({
         onJumpDecision={onJumpDecision}
         open={isOpen(item)}
         onToggleOpen={() => toggleOpen(item)}
+        active={working?.ordinal === item.ordinal ? working.label : undefined}
         highlight={highlightOrdinal === item.ordinal}
         rowRef={rowRef(item.ordinal)}
       />
@@ -543,11 +588,14 @@ export function TaskList({
             </div>
           );
         }
-        const header = { text: seg.text, done: seg.tasks.filter((x) => x.done).length, total: seg.tasks.length };
+        const done = seg.tasks.filter((x) => x.done).length;
+        const finished = done > 0 && done === seg.tasks.length;
+        const header = { text: seg.text, done, total: seg.tasks.length, fold: collapseDone && finished ? foldOf(seg.text) : undefined };
+        const shown = !header.fold || header.fold.open;
         return (
           <Card key={`g-${seg.index}`} size="nested" data-task-group>
             {sortable ? <SortableGroupHeader id={`g-${seg.index}`} {...header} /> : <GroupHeader {...header} />}
-            {seg.tasks.length > 0 && <div className="flex flex-col px-2 py-1.5">{seg.tasks.map(renderRow)}</div>}
+            {shown && seg.tasks.length > 0 && <div className="flex flex-col px-2 py-1.5">{seg.tasks.map(renderRow)}</div>}
           </Card>
         );
       })}
@@ -584,16 +632,18 @@ export function TaskList({
     <>
     <p className="mb-1.5 text-xs text-muted-foreground">{t(sortable ? "detail.tasksHint" : "detail.tasksHintToggle")}</p>
     <div className="mb-2 flex items-center gap-1 rounded-md border border-border px-2 py-1.5">
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className={toolbarBtn}
-        disabled={allDone || busy}
-        onClick={() => onSetAll?.(true)}
-      >
-        <CheckCheck className="h-3.5 w-3.5" /> {t("tasks.completeAll")}
-      </Button>
+      {onSetAll && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className={toolbarBtn}
+          disabled={allDone || busy}
+          onClick={() => onSetAll(true)}
+        >
+          <CheckCheck className="h-3.5 w-3.5" /> {t("tasks.completeAll")}
+        </Button>
+      )}
       <Button
         type="button"
         variant="ghost"
@@ -607,17 +657,21 @@ export function TaskList({
           n
         </kbd>
       </Button>
-      <div className="flex-1" />
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className={toolbarBtn}
-        disabled={busy}
-        onClick={() => onSetAll?.(false)}
-      >
-        <RotateCcw className="h-3.5 w-3.5" /> {t("tasks.resetAll")}
-      </Button>
+      {onSetAll && (
+        <>
+          <div className="flex-1" />
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className={toolbarBtn}
+            disabled={busy}
+            onClick={() => onSetAll(false)}
+          >
+            <RotateCcw className="h-3.5 w-3.5" /> {t("tasks.resetAll")}
+          </Button>
+        </>
+      )}
     </div>
     </>
   );

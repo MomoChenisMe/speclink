@@ -13,7 +13,7 @@ import { useI18n } from "../i18n";
 import { changeStage } from "../stage";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Card } from "./ui/card";
+import { DropdownMenuItem } from "./ui/dropdown-menu";
 import { StatusPill, type StatusPillTone } from "./ui/status-pill";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "./ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip";
@@ -21,6 +21,7 @@ import { Markdown } from "./Markdown";
 import { DocSkeleton } from "./skeletons";
 import { discussionChipStage, isCollapsedPromoted } from "./DiscussionColumn";
 import { IdentityName, STAGE_PILL_TONE, StatusRow, type DocumentTarget } from "./DetailHeader";
+import { DetailMenu, MenuAction } from "./DetailMenu";
 import {
   DOC_TITLE_KEYS,
   DetailActions,
@@ -31,6 +32,8 @@ import {
   DocBody,
   DocHeader,
   DocTiles,
+  ReadingCard,
+  type DetailLayout,
   type DetailRelation,
 } from "./DetailShell";
 import { ImproveChip } from "./ImproveStamp";
@@ -50,6 +53,14 @@ import { isImproveKind } from "./improveStyle";
 
 export interface DiscussionDetailPageProps {
   discussion: DiscussionItem | null;
+  /** 排法；缺席＝整頁。一欄時不畫身分區、出處與數字格，封存收進「⋯」。 */
+  layout?: DetailLayout;
+  /** 目前的文件由外面指定；缺席＝頁自己記。 */
+  tab?: string;
+  /** 使用者換到另一份文件。 */
+  onTabChange?: (tab: string) => void;
+  /** 記錄讀完了，讀不到也算；重讀後會再通知。 */
+  onLoaded?: () => void;
   /** 刷新世代——遞增即重載討論記錄內容（未傳＝0，行為等同僅開啟時載入）。 */
   refreshGen?: number;
   /** 記錄全文與引擎解析的刀（slug 定址）。 */
@@ -85,7 +96,7 @@ export interface DiscussionDetailPageProps {
 
 /** 標題列狀態籤（design D7）：判準與看板討論卡一致——尚無結論的已轉出、保留中的已轉出
  * 同為警示色；其餘已轉出與已結論為主色；討論中為中性。 */
-function statusPill(d: DiscussionItem): { labelKey: string; tone: StatusPillTone } {
+export function discussionStatusPill(d: DiscussionItem): { labelKey: string; tone: StatusPillTone } {
   if (d.status === "promoted") {
     if (d.concluded === false) return { labelKey: "discussion.statusPromotedUnconcluded", tone: "warning" };
     if (!isCollapsedPromoted(d)) return { labelKey: "discussion.statusPromotedHeld", tone: "warning" };
@@ -266,6 +277,10 @@ export function DiscussionDocs({
  */
 export function DiscussionDetailPage({
   discussion,
+  layout,
+  tab: pickedTab,
+  onTabChange,
+  onLoaded,
   refreshGen,
   loadDocument,
   changes,
@@ -283,11 +298,16 @@ export function DiscussionDetailPage({
   failureText,
 }: DiscussionDetailPageProps) {
   const { t, tn } = useI18n();
+  const column = layout === "column";
   const [doc, setDoc] = useState<DiscussionDocument | null | undefined>();
   // 記錄讀不到時宿主的說明；只在沒有內容可顯示時畫出來。
   const [failure, setFailure] = useState<string>();
-  // 使用者選的文件；null＝依預設規則（記錄載入前後、結論有無都跟著走）。
-  const [picked, setPicked] = useState<string | null>(null);
+  // 使用者選的文件；null＝依預設規則（記錄載入前後、結論有無都跟著走）。外面有指定時以外面的為準。
+  const [ownTab, setOwnTab] = useState<string | null>(null);
+  const pick = (next: string) => {
+    setOwnTab(next);
+    onTabChange?.(next);
+  };
   // 未轉出提示框「前往」的捲動請求（seq 遞增，同一刀可重複跳）；結論文件處理完即清除。
   const [cutJump, setCutJump] = useState<ConclusionDocProps["jump"]>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -306,6 +326,7 @@ export function DiscussionDetailPage({
         if (requestSeq.current !== seq) return;
         setDoc(v);
         setFailure(undefined);
+        onLoaded?.();
       })
       // 失敗收斂：還沒有東西可顯示才落終態空文案（undefined 停著＝永久骨架）；
       // 已有內容維持前值——重載的短暫失敗不得抹成假空態。
@@ -313,13 +334,14 @@ export function DiscussionDetailPage({
         if (requestSeq.current !== seq) return;
         setDoc((prev) => (prev === undefined ? null : prev));
         setFailure(failureText?.(reason));
+        onLoaded?.();
       });
   };
 
   // 開啟／換討論：清空後載入，文件回到預設。
   useEffect(() => {
     if (!slug) return;
-    setPicked(null);
+    setOwnTab(null);
     loadRecord(gen, slug, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
@@ -349,7 +371,7 @@ export function DiscussionDetailPage({
     onLocateCut: (id) => setCutJump((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 })),
   });
   const { sections } = data;
-  const pill = statusPill(discussion);
+  const pill = discussionStatusPill(discussion);
   const hold = discussion.hold === true;
 
   const childStage = (name: string): { label: string; tone: StatusPillTone; alive: boolean } => {
@@ -381,7 +403,13 @@ export function DiscussionDetailPage({
   // 封存動詞：concluded 才可及；保留在途（hold）時停用並說明最後一刀轉出後自動封存。
   const archiveAction =
     onArchiveDiscussion && (discussion.status === "concluded" || hold) ? (
-      hold ? (
+      column ? (
+        <DetailMenu>
+          <DropdownMenuItem className="h-auto py-1.5" disabled={hold} onSelect={() => onArchiveDiscussion(discussion.slug)}>
+            <MenuAction icon={<Archive />} label={t("common.archive")} reason={hold ? t("ddetail.holdHint") : undefined} />
+          </DropdownMenuItem>
+        </DetailMenu>
+      ) : hold ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <span className="inline-flex" tabIndex={0}>
@@ -401,7 +429,7 @@ export function DiscussionDetailPage({
 
   const promoteCount = discussion.promotedTo.length;
   // 受控文件：關聯列要能切到背景。
-  const tab = discussionDoc(picked, sections);
+  const tab = discussionDoc(pickedTab ?? ownTab, sections);
   const summary = discussionDocSummary(tab, data, { t, tn });
   const prior = sections ? countPriorDiscussions(sections.context) : null;
   const relations: DetailRelation[] =
@@ -412,7 +440,7 @@ export function DiscussionDetailPage({
             mark: "related",
             label: t("ddetail.relations"),
             children: (
-              <button type="button" className="min-w-0" onClick={() => setPicked("context")}>
+              <button type="button" className="min-w-0" onClick={() => pick("context")}>
                 <Badge variant="outline" className="hover:bg-accent">
                   {tn("ddetail.priorDiscussions", prior)}
                 </Badge>
@@ -423,11 +451,37 @@ export function DiscussionDetailPage({
 
   const promoteTrigger = (
     <TabsTrigger value="promote">
-      <Rocket className="h-3.5 w-3.5" /> {t("ddrawer.tabPromote")}
+      <Rocket className="h-3.5 w-3.5" /> {t(column ? "ddrawer.stripPromote" : "ddrawer.tabPromote")}
       <Badge variant="secondary" className="ml-auto">
         {promoteCount}
       </Badge>
     </TabsTrigger>
+  );
+
+  const docs = (
+    <TabsList variant={column ? "strip" : "tree"} aria-label={t("detail.tree")}>
+      {sections ? (
+        <>
+          <TabsTrigger value="conclusion">
+            <Flag className="h-3.5 w-3.5" /> {t("ddrawer.tabConclusion")}
+          </TabsTrigger>
+          <TabsTrigger value="rounds">
+            <MessagesSquare className="h-3.5 w-3.5" /> {t(column ? "ddrawer.stripRounds" : "ddrawer.tabRounds")}
+            <Badge variant="secondary" className="ml-auto">
+              {discussion.rounds}
+            </Badge>
+          </TabsTrigger>
+          <TabsTrigger value="context">
+            <FileText className="h-3.5 w-3.5" /> {t("ddrawer.tabContext")}
+          </TabsTrigger>
+        </>
+      ) : (
+        <TabsTrigger value="record">
+          <FileText className="h-3.5 w-3.5" /> {t("ddrawer.tabRecord")}
+        </TabsTrigger>
+      )}
+      {promoteTrigger}
+    </TabsList>
   );
 
   const tree = (
@@ -456,29 +510,7 @@ export function DiscussionDetailPage({
       />
 
       <DetailTreeLabel>{t("detail.tree")}</DetailTreeLabel>
-      <TabsList variant="tree" aria-label={t("detail.tree")}>
-        {sections ? (
-          <>
-            <TabsTrigger value="conclusion">
-              <Flag className="h-3.5 w-3.5" /> {t("ddrawer.tabConclusion")}
-            </TabsTrigger>
-            <TabsTrigger value="rounds">
-              <MessagesSquare className="h-3.5 w-3.5" /> {t("ddrawer.tabRounds")}
-              <Badge variant="secondary" className="ml-auto">
-                {discussion.rounds}
-              </Badge>
-            </TabsTrigger>
-            <TabsTrigger value="context">
-              <FileText className="h-3.5 w-3.5" /> {t("ddrawer.tabContext")}
-            </TabsTrigger>
-          </>
-        ) : (
-          <TabsTrigger value="record">
-            <FileText className="h-3.5 w-3.5" /> {t("ddrawer.tabRecord")}
-          </TabsTrigger>
-        )}
-        {promoteTrigger}
-      </TabsList>
+      {docs}
 
       <DetailTreeLabel>{t("detail.status")}</DetailTreeLabel>
       <DetailStatus>
@@ -506,27 +538,34 @@ export function DiscussionDetailPage({
 
   return (
     <TooltipProvider>
-      <Tabs value={tab} onValueChange={setPicked} orientation="vertical" activationMode="manual" className="h-full">
+      <Tabs
+        value={tab}
+        onValueChange={pick}
+        orientation={column ? "horizontal" : "vertical"}
+        activationMode="manual"
+        className="h-full"
+      >
         <DetailShell
           data-discussion-detail
-          tree={tree}
+          layout={layout}
+          tree={column ? docs : tree}
           activeDoc={`${discussion.slug}\u0000${tab}`}
           tocKey={`${tab}\u0000${doc?.content ?? ""}`}
           bodyRef={bodyRef}
         >
           {(archiveAction || primaryAction) && (
-            <DetailActions>
+            <DetailActions layout={layout}>
               {archiveAction}
               {primaryAction}
             </DetailActions>
           )}
-          <Card className="flex flex-col gap-5 p-6">
+          <ReadingCard layout={layout}>
             <DocHeader
               title={t(DOC_TITLE_KEYS[tab])}
               actions={renderDocumentActions?.({ doc: { discussion: discussion.slug }, content: doc?.content ?? null })}
-              provenance={discussionDocProvenance(tab, data, { t, tn })}
+              provenance={column ? [] : discussionDocProvenance(tab, data, { t, tn })}
             />
-            <DocTiles tiles={summary.tiles} />
+            <DocTiles tiles={column ? [] : summary.tiles} />
             {summary.callout && <div data-doc-callout>{summary.callout}</div>}
             <DocBody ref={bodyRef}>
               <DiscussionDocs
@@ -550,7 +589,7 @@ export function DiscussionDetailPage({
                 onJumped={() => setCutJump(null)}
               />
             </DocBody>
-          </Card>
+          </ReadingCard>
         </DetailShell>
       </Tabs>
     </TooltipProvider>

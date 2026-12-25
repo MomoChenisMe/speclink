@@ -67,13 +67,14 @@ function RoundCard({ round, open, onToggle }: { round: DiscussionRound; open: bo
           MODE_DOT[round.mode] ?? "bg-muted-foreground/50",
         )}
       />
-      <div className="overflow-hidden rounded-xl border border-border">
+      <div className="@container overflow-hidden rounded-xl border border-border">
         <h3>
           <button
             type="button"
             aria-expanded={open}
             onClick={onToggle}
-            className="flex w-full min-w-0 cursor-(--cursor-interaction) items-center gap-2 px-4 py-2.5 text-left transition-colors hover:bg-foreground/5"
+            // 窄的時候焦點自己一行，放在輪次、模式與日期下面。
+            className="flex w-full min-w-0 cursor-(--cursor-interaction) items-center gap-2 px-4 py-2.5 text-left transition-colors hover:bg-foreground/5 @max-[480px]:flex-wrap"
           >
             {/* 輪次籤是靜態編號，與同列 mode／日期同層級——走中性，不佔用主色。 */}
             <span
@@ -83,7 +84,7 @@ function RoundCard({ round, open, onToggle }: { round: DiscussionRound; open: bo
               {t("rounds.roundN").replace("{n}", String(round.round))}
             </span>
             {/* 收合時一行截斷、展開時折行完整顯示（長焦點不被裁掉）。 */}
-            <span data-round-focus className={cn("min-w-0 flex-1 text-sm font-medium", open ? "break-words" : "truncate")}>
+            <span data-round-focus className={cn("min-w-0 flex-1 text-sm font-medium @max-[480px]:order-last @max-[480px]:basis-full", open ? "break-words" : "truncate")}>
               {focus.trim() && <InlineMarks text={focus.trim()} />}
             </span>
             <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
@@ -92,7 +93,7 @@ function RoundCard({ round, open, onToggle }: { round: DiscussionRound; open: bo
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{round.date}</span>
             <ChevronDown
               aria-hidden="true"
-              className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")}
+              className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform @max-[480px]:ml-auto", open && "rotate-180")}
             />
           </button>
         </h3>

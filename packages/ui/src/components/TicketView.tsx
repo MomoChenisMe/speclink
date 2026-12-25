@@ -9,7 +9,6 @@ import {
   type TicketRound,
   type TicketStation,
 } from "../adapter";
-import { findingAxis } from "../docModel";
 import { useI18n } from "../i18n";
 import { cn } from "../lib/utils";
 import { SEMANTIC_SURFACE } from "../tone";
@@ -17,6 +16,7 @@ import { BaselineSmellList } from "./BaselineSmellList";
 import { Badge } from "./ui/badge";
 import { Callout } from "./ui/callout";
 import { ExpandToggle, SECTION_HEADING_CLS } from "./DocParts";
+import { FindingRow, STATION_LABEL_KEY } from "./FindingRow";
 import { SeverityTag } from "./SeverityTag";
 import type { DocSummary } from "./DetailShell";
 import { DocSkeleton } from "./skeletons";
@@ -27,19 +27,9 @@ const PHASE_KEY = {
   validation: "ticket.phase.validation",
 } as const;
 
-/** 描述行尾的結構 token `(accepted)`，允許尾端空白；只在行尾辨識，行中出現原樣顯示。 */
-const ACCEPTED_TAIL = /\s*\(accepted\)\s*$/;
-
-/** 描述原文 → 顯示文字＋是否標「已接受」（design D4）。 */
-function splitAcceptedToken(text: string): { shown: string; accepted: boolean } {
-  return ACCEPTED_TAIL.test(text)
-    ? { shown: text.replace(ACCEPTED_TAIL, ""), accepted: true }
-    : { shown: text, accepted: false };
-}
-
 /** 工單分頁的載入三態（design D3）：undefined＝載入在途、null＝載入完成無工單
  * （不存在、遠端 404、讀取或解析失敗）、物件＝有內容。 */
-type TicketDoc = StationTicket | null | undefined;
+export type TicketDoc = StationTicket | null | undefined;
 
 /** 兩站工單的載入狀態（design D3／D5，兩個抽屜共用）：`key` 為 change 名或封存
  * 目錄名，null＝抽屜關閉或無主體（留住內容陪滑出動畫）；`present` 為分頁是否出現
@@ -110,17 +100,17 @@ export interface TicketViewProps {
   ticket: StationTicket;
 }
 
-const SEVERITIES: TicketFinding["severity"][] = ["CRITICAL", "WARNING", "SUGGESTION"];
+export const SEVERITIES: TicketFinding["severity"][] = ["CRITICAL", "WARNING", "SUGGESTION"];
 
-/** 一輪三級嚴重度各自的條數。 */
-function severityCounts(round: TicketRound): Record<TicketFinding["severity"], number> {
+/** 三級嚴重度各自的條數。 */
+export function severityCounts(findings: TicketFinding[]): Record<TicketFinding["severity"], number> {
   const counts = { CRITICAL: 0, WARNING: 0, SUGGESTION: 0 };
-  for (const f of round.findings) counts[f.severity] += 1;
+  for (const f of findings) counts[f.severity] += 1;
   return counts;
 }
 
 /** 依序號升序的輪次（引擎不保證檔內順序）。 */
-const sortedRounds = (ticket: StationTicket) => [...ticket.rounds].sort((a, b) => a.index - b.index);
+export const sortedRounds = (ticket: StationTicket) => [...ticket.rounds].sort((a, b) => a.index - b.index);
 
 /**
  * 工單文件的籤、數字磚與可蓋章提示框（spec「詳情頁的工單分頁」；design D8）：籤槽為「第 N 輪」與
@@ -135,7 +125,7 @@ export function ticketSummary(
   if (!ticket || ticket.rounds.length === 0) return { badges: null, tiles: [], callout: null };
   const rounds = sortedRounds(ticket);
   const last = rounds[rounds.length - 1];
-  const counts = severityCounts(last);
+  const counts = severityCounts(last.findings);
   const [before, after] = t("ticket.stampHow").split("{cmd}");
   return {
     badges: (
@@ -189,24 +179,35 @@ export function TicketView({ station, ticket }: TicketViewProps) {
   );
 }
 
-function roundLabel(t: (key: string) => string, index: number): string {
+export function roundLabel(t: (key: string) => string, index: number): string {
   return t("ticket.round").replace("{n}", String(index));
 }
 
 /** 輪卡（與排程文件同一種邊框卡片）：卡頭 16px「第 N 輪」（本頁目錄錨點）、階段詞、範圍檔數、條數與
- * 各嚴重度計數籤；展開後先列套用規則列（該輪有記錄時）、再列範圍路徑與 finding。 */
-function RoundBlock({ round, smells, defaultOpen }: { round: TicketRound; smells: string[]; defaultOpen: boolean }) {
+ * 各嚴重度計數籤；展開後先列套用規則列（該輪有記錄時）、再列範圍路徑與 finding。兩站的輪排在一起時
+ * 以 `station` 在卡頭寫出站名。 */
+export function RoundBlock({
+  round,
+  smells,
+  defaultOpen,
+  station,
+}: {
+  round: TicketRound;
+  smells: string[];
+  defaultOpen: boolean;
+  station?: TicketStation;
+}) {
   const { t, tn } = useI18n();
   const [open, setOpen] = useState(defaultOpen);
   const phase = round.phase ? t(PHASE_KEY[round.phase]) : null;
-  const counts = severityCounts(round);
+  const counts = severityCounts(round.findings);
   const meta = [
     phase,
     tn("ticket.scopeFiles", round.scope.length),
     tn("ticket.findings", round.findings.length),
   ].filter(Boolean);
   return (
-    <li data-ticket-round={round.index} className="overflow-hidden rounded-md border border-border/60 bg-muted/20">
+    <li data-ticket-round={round.index} data-station={station} className="overflow-hidden rounded-md border border-border/60 bg-muted/20">
       <ExpandToggle
         data-ticket-round-header
         data-ticket-round-toggle
@@ -215,6 +216,7 @@ function RoundBlock({ round, smells, defaultOpen }: { round: TicketRound; smells
         className="flex-wrap gap-x-2 gap-y-1 px-3 py-2"
       >
         <h3 data-doc-heading className={SECTION_HEADING_CLS}>
+          {station && `${t(STATION_LABEL_KEY[station])} · `}
           {roundLabel(t, round.index)}
         </h3>
         <span className="text-xs tabular-nums text-muted-foreground">{meta.map((m) => ` · ${m}`).join("")}</span>
@@ -327,37 +329,5 @@ function RulesRow({ rules, smells }: { rules: ReviewRules; smells: string[] }) {
         </div>
       )}
     </div>
-  );
-}
-
-function FindingRow({ finding }: { finding: TicketFinding }) {
-  const { t } = useI18n();
-  // 先切行尾 accepted token、再取開頭的軸向前綴（「Standards: (accepted) 語意不清」的 token 在行中，原樣）。
-  const { shown: tail, accepted } = splitAcceptedToken(finding.text);
-  const { axis, text: shown } = findingAxis(tail);
-  return (
-    <li data-ticket-finding className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
-      <SeverityTag data-ticket-severity severity={finding.severity} />
-      {axis && (
-        <Badge data-ticket-axis variant="outline" className="shrink-0">
-          {axis}
-        </Badge>
-      )}
-      <span data-ticket-path className="min-w-0 break-all font-mono text-[11px] text-muted-foreground">
-        {finding.path}
-      </span>
-      {accepted && (
-        <span
-          data-ticket-accepted
-          className="shrink-0 rounded border border-border/60 px-1 py-0.5 text-[10px] font-medium text-muted-foreground"
-        >
-          {t("ticket.accepted")}
-        </span>
-      )}
-      {/* 描述原文：不翻譯、不截斷、可換行。 */}
-      <span data-ticket-text className="min-w-0 basis-full whitespace-pre-wrap break-words">
-        {shown}
-      </span>
-    </li>
   );
 }

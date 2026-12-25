@@ -1,0 +1,502 @@
+// 終端機旁邊的右欄：什麼時候出現、寬度不夠時、內容、最下面那一列，以及放大再縮回來。
+// 一欄版面自己的內容見 packages/ui 的 detailColumn 與 qualityDoc 測試。
+import { waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { main } from "./fakeTerminals";
+import { board, row, select, speclinkStatus, work } from "./openApp";
+import { beside, docTab, goTo, inSide, isOn, NARROW, openBeside, showing, side, toggle, WIDE } from "./openBeside";
+import { change, COPY, flow, ready, ROOT, stamped, started, talk } from "./openBoard";
+
+const TASKS = ["## 1. 佇列", "", "- [x] 1.1 建立佇列", "- [ ] 1.2 逐列寫出", "- [ ] [M] 1.3 匯出十萬筆看看"].join("\n");
+const FILES = {
+  "bulk-export/proposal.md": "## Why\n\n大量匯出會逾時。\n",
+  "bulk-export/tasks.md": TASKS,
+  "add-team-invites/proposal.md": "## Why\n\n團隊要能邀請新成員。\n",
+  "add-team-invites/tasks.md": "## 1. 邀請\n\n- [ ] 1.1 寄出邀請信\n",
+};
+const applying = (name: string) => work({ change: name, skill: "speclink-apply" });
+const t17p = row({ work: applying("bulk-export") });
+const t18k = row({ address: "t18k", created: 2, work: applying("add-team-invites") });
+const BOARD = board([started("bulk-export"), started("add-team-invites")]);
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("什麼時候出現", () => {
+  it("標記了變更的 agent：終端機右邊是它的任務", async () => {
+    const { app } = await openBeside([t17p], BOARD, FILES);
+    await showing("bulk-export");
+    expect(isOn("任務")).toBe(true);
+    expect(await inSide().findByText("逐列寫出")).toBeTruthy();
+    expect(main().getByRole("region", { name: "t17p 的畫面" })).toBeTruthy();
+    await app.expectAccessible();
+  });
+
+  it.each([
+    ["一般終端機", row({ agent: "terminal", work: applying("bulk-export") }), {}],
+    ["沒有標記的 agent", row(), {}],
+    ["沒有 Speclink 的專案", t17p, { project_speclink: () => speclinkStatus({ state: "none" }) }],
+    ["規格在伺服器上的專案", t17p, { project_speclink: () => speclinkStatus({ state: "remote" }) }],
+  ])("%s：終端機用整個寬度，也沒有打開右欄的按鈕", async (_, one, commands) => {
+    const { app } = await openBeside([one], BOARD, FILES, commands);
+    expect(side()).toBeNull();
+    expect(toggle("打開", "bulk-export")).toBeNull();
+    expect(app.calls("change_document")).toEqual([]);
+  });
+
+  it("換標記：右欄換成新的那一個，終端機沒有重新打開", async () => {
+    const { app, terminals, setRows } = await openBeside([t17p], BOARD, FILES);
+    await showing("bulk-export");
+    const screenBefore = terminals.region("t17p");
+    await terminals.print("t17p", "正在寫匯出");
+    screenBefore.querySelector("textarea")!.focus();
+
+    await setRows([{ ...t17p, work: applying("add-team-invites") }]);
+    await showing("add-team-invites");
+    expect(await inSide().findByText("寄出邀請信")).toBeTruthy();
+    await setRows([{ ...t17p, work: work() }]);
+    expect(side()).toBeNull();
+
+    expect(terminals.region("t17p")).toBe(screenBefore);
+    expect(document.activeElement).toBe(screenBefore.querySelector("textarea"));
+    expect(terminals.text("t17p")).toBe("正在寫匯出");
+    expect([terminals.opened.length, app.calls("terminal_close").length]).toEqual([1, 0]);
+  });
+
+  it("換 agent：讀完之前先留著上一份，而且不能按", async () => {
+    let answer = () => {};
+    const { app } = await openBeside([t17p, t18k], BOARD, FILES, {
+      change_document: ({ change, artifact }) => {
+        const text = FILES[`${change}/${artifact}` as keyof typeof FILES] ?? null;
+        return change === "bulk-export" ? text : new Promise((done) => (answer = chain(answer, () => done(text))));
+      },
+    });
+    await showing("bulk-export");
+    await select("t18k");
+    await waitFor(() => expect(app.calls("change_document").some(({ change }) => change === "add-team-invites")).toBe(true));
+    expect(beside()).toBe("bulk-export");
+    expect(side()!.closest("[inert]")).not.toBeNull();
+    answer();
+    await showing("add-team-invites");
+    expect(side()!.closest("[inert]")).toBeNull();
+    expect(document.querySelectorAll("[data-side-detail]")).toHaveLength(1);
+  });
+
+  it("新的那一份讀很久：1 秒內仍然換過去", async () => {
+    await openBeside([t17p, t18k], BOARD, FILES, {
+      change_document: ({ change, artifact }) =>
+        change === "bulk-export" ? (FILES[`${change}/${artifact}` as keyof typeof FILES] ?? null) : new Promise(() => {}),
+    });
+    await showing("bulk-export");
+    await select("t18k");
+    await showing("add-team-invites");
+  });
+
+  it("只讀正在看的那一個", async () => {
+    const { app } = await openBeside([t17p, t18k], BOARD, FILES);
+    await showing("bulk-export");
+    expect(new Set(app.calls("change_document").map(({ change }) => change))).toEqual(new Set(["bulk-export"]));
+  });
+
+  it("標記的變更已經封存：說明它封存了，按「收起」後只剩終端機", async () => {
+    const archived = [{ name: "bulk-export", datedName: "2026-12-24-bulk-export", date: "2026-12-24" }];
+    const { app } = await openBeside([t17p], board([], { archivedChanges: archived } as never));
+    await showing("bulk-export");
+    expect(inSide().getByText("bulk-export 已經封存")).toBeTruthy();
+    await app.expectAccessible();
+    await userEvent.click(inSide().getByRole("button", { name: "收起" }));
+    expect(side()).toBeNull();
+    expect(toggle("打開", "bulk-export")).toBeTruthy();
+  });
+
+  it("標記的變更還沒建立：說明寫好提案之後才會有，建立之後自動出現", async () => {
+    const { change } = await openBeside([t17p], board());
+    await showing("bulk-export");
+    expect(inSide().getByText("還沒有 bulk-export")).toBeTruthy();
+    await change({ board: BOARD, files: FILES });
+    expect(await inSide().findByText("逐列寫出")).toBeTruthy();
+  });
+
+  it("讀不到專案的規格：右欄寫出原因，終端機照常", async () => {
+    const { backend, app, setRows } = await openBeside([row()], BOARD, FILES);
+    backend.problem = "error.noSpecs";
+    await setRows([t17p]);
+    await showing("bulk-export");
+    expect(await inSide().findByText("讀不到這個專案的規格")).toBeTruthy();
+    expect(main().getByRole("region", { name: "t17p 的畫面" })).toBeTruthy();
+    expect(app.calls("terminal_close")).toEqual([]);
+  });
+
+  it("連線中斷時右欄留著", async () => {
+    const { app } = await openBeside([t17p], BOARD, FILES);
+    await showing("bulk-export");
+    await app.send({ connection: { state: "notRunning", version: null }, projects: [], found: [], notice: null, reading: false });
+    expect(beside()).toBe("bulk-export");
+    expect(inSide().getByText("逐列寫出")).toBeTruthy();
+  });
+});
+
+describe("放不下的時候", () => {
+  it("視窗縮小：右欄收起，終端機沒有重新打開；放大後右欄回來", async () => {
+    const { terminals, resize } = await openBeside([t17p], BOARD, FILES);
+    await showing("bulk-export");
+    const screenBefore = terminals.region("t17p");
+    await resize(NARROW);
+    expect(side()).toBeNull();
+    expect(toggle("打開", "bulk-export")).toBeTruthy();
+    await resize(WIDE);
+    await showing("bulk-export");
+    expect(terminals.region("t17p")).toBe(screenBefore);
+    expect(terminals.opened).toHaveLength(1);
+  });
+
+  it("討論的右欄比較窄，同樣的寬度可能放得下討論、放不下變更", async () => {
+    const talking = row({ work: work({ discussion: "bulk-export-plan", skill: "speclink-discuss" }) });
+    const { setRows } = await openBeside([talking], board([started("bulk-export")], { discussions: { active: [talk("bulk-export-plan")], archived: [] } }), FILES, {}, 1130);
+    await showing("bulk-export-plan");
+    await setRows([t17p]);
+    expect(side()).toBeNull();
+  });
+
+  it("很窄時按打開：詳情以整頁顯示，按「終端機」回來", async () => {
+    const { terminals } = await openBeside([t17p], BOARD, FILES, {}, NARROW);
+    await userEvent.click(toggle("打開", "bulk-export")!);
+    await waitFor(() => expect(document.querySelector("[data-change-detail] h1")?.textContent).toBe("bulk-export"));
+    expect(within(document.querySelector<HTMLElement>("[data-change-detail]")!).getByRole("tab", { name: /^任務/ }).getAttribute("aria-selected")).toBe("true");
+    await userEvent.click(main().getByRole("button", { name: "終端機" }));
+    expect(terminals.region("t17p").closest("[hidden]")).toBeNull();
+    expect(document.querySelector("[data-change-detail]")).toBeNull();
+  });
+
+  it("自己收起：換 agent 之後仍然收著，再打開才回來", async () => {
+    await openBeside([t17p, t18k], BOARD, FILES);
+    await showing("bulk-export");
+    await userEvent.click(toggle("收起", "bulk-export")!);
+    expect(side()).toBeNull();
+    await select("t18k");
+    expect(side()).toBeNull();
+    await userEvent.click(toggle("打開", "add-team-invites")!);
+    await showing("add-team-invites");
+    await select("t17p");
+    await showing("bulk-export");
+  });
+});
+
+describe("看到哪一份", () => {
+  it("每個 agent 記住自己的", async () => {
+    await openBeside([t17p, t18k], BOARD, FILES);
+    await showing("bulk-export");
+    await goTo("規格");
+    expect(isOn("規格")).toBe(true);
+    await select("t18k");
+    await showing("add-team-invites");
+    expect(isOn("任務")).toBe(true);
+    await select("t17p");
+    await showing("bulk-export");
+    expect(isOn("規格")).toBe(true);
+  });
+
+  it("還沒有任務，或正在寫提案時先看提案", async () => {
+    const proposing = row({ work: work({ change: "bulk-export", skill: "speclink-propose" }) });
+    const { setRows } = await openBeside([proposing], BOARD, FILES);
+    await showing("bulk-export");
+    expect(isOn("提案")).toBe(true);
+    await setRows([t17p]);
+    expect(isOn("任務")).toBe(true);
+    expect(docTab("提案")).toBeTruthy();
+  });
+});
+
+describe("任務頁標出正在做的那一項", () => {
+  /** 6 項程式任務做了 `done` 項，最後是一項手動任務。 */
+  const tasks = (done: number) =>
+    ["## 1. 匯出", "", ...[1, 2, 3, 4, 5, 6].map((n) => `- [${n <= done ? "x" : " "}] 1.${n} 第 ${n} 步`), "- [ ] [M] 1.7 匯出十萬筆看看"].join("\n");
+  const doing = (done: number) => ({
+    board: board([started("bulk-export", done, { totalTasks: 7, codeTotal: 6, codeComplete: done, codeRemaining: 6 - done })]),
+    files: { "bulk-export/tasks.md": tasks(done) },
+  });
+  /** 標出來的那幾項，連同標籤。 */
+  const marked = () => [...side()!.querySelectorAll("[data-task-active]")].map((one) => one.closest("label")!.textContent);
+  const hint = () => side()!.querySelector("[data-doc-callout]");
+
+  it("標在第一項還沒完成的程式任務；它完成後移到下一項", async () => {
+    const { change } = await openBeside([t17p], doing(3).board, doing(3).files);
+    await showing("bulk-export");
+    await waitFor(() => expect(marked()).toHaveLength(1));
+    expect(marked()[0]).toContain("第 4 步");
+    expect(marked()[0]).toContain("t17p");
+    await change(doing(4));
+    await waitFor(() => expect(marked()[0]).toContain("第 5 步"));
+  });
+
+  it.each([
+    ["停下來", { state: "done" }],
+    ["在等使用者", { state: "blocked", waiting: "question" }],
+    ["在做別的事", { work: work({ change: "bulk-export", skill: "speclink-quality" }) }],
+  ] as const)("agent %s時沒有標", async (_, now) => {
+    const { setRows } = await openBeside([t17p], doing(3).board, doing(3).files);
+    await showing("bulk-export");
+    await waitFor(() => expect(marked()).toHaveLength(1));
+    await setRows([{ ...t17p, ...now }]);
+    expect(marked()).toEqual([]);
+  });
+
+  it("好幾個 agent 在實作時，只標最早開的", async () => {
+    const later = row({ address: "t18k", created: 5, work: work({ change: "bulk-export", skill: "speclink-apply-with-worktree" }) });
+    await openBeside([later, { ...t17p, created: 3 }], doing(3).board, doing(3).files);
+    await showing("bulk-export");
+    await waitFor(() => expect(marked()).toHaveLength(1));
+    expect(marked()[0]).toContain("t17p");
+  });
+
+  it("程式任務都完成之後才提示手動任務；之前那一項仍有「手動」的標籤", async () => {
+    const { change } = await openBeside([t17p], doing(4).board, doing(4).files);
+    await showing("bulk-export");
+    expect(within(inSide().getByText("匯出十萬筆看看").closest("label")!).getByText("手動")).toBeTruthy();
+    expect(hint()).toBeNull();
+    await change(doing(6));
+    await waitFor(() => expect(hint()).not.toBeNull());
+    expect(marked()).toEqual([]);
+  });
+});
+
+describe("討論的右欄", () => {
+  const record = (rounds: number, conclusion = "") =>
+    [
+      "# Discussion: bulk-export-plan",
+      "",
+      "## Context",
+      "",
+      "使用者一次只能匯出一筆",
+      "",
+      "## Rounds",
+      "",
+      ...Array.from({ length: rounds }, (_, n) => `### Round ${n + 1} — interview (2026-12-0${n + 1})\n\n- **Focus**: 第 ${n + 1} 個問題\n`),
+      "## Conclusion",
+      "",
+      conclusion,
+    ].join("\n");
+  const t20b = row({ address: "t20b", work: work({ discussion: "bulk-export-plan", skill: "speclink-discuss" }) });
+  const talking = (extra = {}) => board([], { discussions: { active: [talk("bulk-export-plan", { rounds: 2, ...extra })], archived: [] } });
+  const rounds = () => [...side()!.querySelectorAll("[data-round]")].map((one) => one.getAttribute("data-round"));
+
+  it("還沒有結論：先顯示過程，最新的一輪在前面；記錄第三輪之後自動出現", async () => {
+    const { app, change } = await openBeside([t20b], talking(), { "bulk-export-plan": record(2) });
+    await showing("bulk-export-plan");
+    expect(inSide().getAllByRole("tab").map((one) => one.textContent!.trim().replace(/\d+$/, ""))).toEqual(["結論", "過程", "背景", "變更"]);
+    expect(isOn("過程")).toBe(true);
+    expect(rounds()).toEqual(["2", "1"]);
+    await app.expectAccessible();
+    await change({ files: { "bulk-export-plan": record(3) } });
+    await waitFor(() => expect(rounds()).toEqual(["3", "2", "1"]));
+  });
+
+  it("有結論之後先看結論", async () => {
+    const { change } = await openBeside([t20b], talking(), { "bulk-export-plan": record(2) });
+    await showing("bulk-export-plan");
+    await change({ board: talking({ status: "concluded" }), files: { "bulk-export-plan": record(2, "- **Decision**: 一批五十筆") } });
+    await waitFor(() => expect(isOn("結論")).toBe(true));
+    expect(await inSide().findByText(/一批五十筆/)).toBeTruthy();
+  });
+
+  it("剛開始、還沒有記錄：說明談出內容後才會有，沒有錯誤訊息；記錄之後自動出現", async () => {
+    const { app, change } = await openBeside([t20b], board());
+    await showing("bulk-export-plan");
+    expect(inSide().getByText("談出內容之後，這裡就會有這場討論的記錄。")).toBeTruthy();
+    expect(inSide().queryByRole("alert")).toBeNull();
+    await app.expectAccessible();
+    await change({ board: talking(), files: { "bulk-export-plan": record(1) } });
+    await waitFor(() => expect(rounds()).toEqual(["1"]));
+  });
+
+  it("從記錄裡點開變更：以整頁顯示，按「終端機」回來", async () => {
+    const promoted = { status: "promoted", promotedTo: ["bulk-export"] } as const;
+    const { terminals } = await openBeside(
+      [t20b],
+      { ...talking(promoted), changes: [started("bulk-export")] },
+      { ...FILES, "bulk-export-plan": record(2, "- **Decision**: 一批五十筆") },
+    );
+    await showing("bulk-export-plan");
+    await goTo("變更");
+    await userEvent.click(inSide().getByRole("button", { name: "開啟卡片" }));
+    await waitFor(() => expect(document.querySelector("[data-change-detail] h1")?.textContent).toBe("bulk-export"));
+    await userEvent.click(main().getByRole("button", { name: "終端機" }));
+    expect(terminals.region("t20b").closest("[hidden]")).toBeNull();
+  });
+});
+
+describe("最下面寫出做完接什麼", () => {
+  const bar = () => within(side()!.querySelector<HTMLElement>("[data-work-bar]")!);
+  const barText = () => side()!.querySelector("[data-work-bar]")!.textContent!;
+  /** 那一列的按鈕，與它旁邊寫的原因。 */
+  const step = () => {
+    const button = bar().getByRole<HTMLButtonElement>("button");
+    const why = button.getAttribute("aria-describedby");
+    return { label: button.textContent!.trim(), disabled: button.disabled, why: why && document.getElementById(why)!.textContent };
+  };
+  const inWorktree = (done: number, extra = {}) =>
+    flow([started("bulk-export", done, { worktree: COPY, codeComplete: done, codeRemaining: 8 - done, ...extra })]);
+  const finished = flow([change("bulk-export", { ...ready, worktree: COPY })]);
+
+  it("還在做：寫出做完接合併，按鈕停用，原因是還剩幾項", async () => {
+    const { app } = await openBeside([t17p], inWorktree(3), FILES);
+    await showing("bulk-export");
+    expect(barText()).toContain("t17p 工作中");
+    expect(barText()).toContain("做完接：合併");
+    expect(step()).toEqual({ label: "合併", disabled: true, why: "還剩 5 項" });
+    await app.expectAccessible();
+  });
+
+  it("做完了：可以按，送出的和卡片上的那一顆相同", async () => {
+    const done = { ...t17p, state: "done", seen: true } as const;
+    const { app } = await openBeside([done], finished, FILES);
+    await showing("bulk-export");
+    expect(step()).toMatchObject({ label: "合併", disabled: false });
+    await userEvent.click(bar().getByRole("button"));
+    expect(app.calls("send_work")).toEqual([
+      { project: ROOT, address: "t17p", text: "/speclink-worktree-merge bulk-export", work: { change: "bulk-export", skill: "worktree-merge" } },
+    ]);
+    // 剛送出，還沒開始做：不能連按兩次。
+    await waitFor(() => expect(step().disabled).toBe(true));
+  });
+
+  it("在等使用者：停用，並說明要先回答", async () => {
+    await openBeside([{ ...t17p, state: "blocked", waiting: "question" }], inWorktree(3), FILES);
+    await showing("bulk-export");
+    expect(step()).toEqual({ label: "合併", disabled: true, why: "t17p 在等你回答" });
+  });
+
+  it.each([
+    ["在主資料夾實作", "speclink-apply", {}, "品質關卡"],
+    ["在合併", "speclink-worktree-merge", { ...ready, worktree: COPY }, "品質關卡"],
+    ["在跑品質關卡", "speclink-quality", ready, "封存並提交"],
+    ["在更新文件", "speclink-ingest", { restaleFrom: ["export-format"] }, "品質關卡"],
+    ["在寫提案", "speclink-propose", { totalTasks: 0, completedTasks: 0, stage: "proposed" }, "開工"],
+  ] as const)("%s：做完接對應的那一步", async (_, skill, extra, next) => {
+    await openBeside([row({ work: work({ change: "bulk-export", skill }) })], flow([started("bulk-export", 3, extra as never)]), FILES);
+    await showing("bulk-export");
+    expect(barText()).toContain(`做完接：${next}`);
+    expect(step()).toMatchObject({ label: next, disabled: true });
+  });
+
+  it("封存之後沒有下一步，不寫做完接什麼", async () => {
+    const archiving = row({ work: work({ change: "bulk-export", skill: "speclink-archive" }) });
+    await openBeside([archiving], flow([change("bulk-export", { ...ready, ...stamped })]), FILES);
+    await showing("bulk-export");
+    expect(barText()).not.toContain("做完接");
+    expect(step()).toEqual({ label: "封存並提交", disabled: true, why: "t17p 還在做事" });
+  });
+
+  it("中途停下來：按鈕是接著做，仍寫出全部做完之後接什麼", async () => {
+    await openBeside([{ ...t17p, state: "done" }], inWorktree(3), FILES);
+    await showing("bulk-export");
+    expect(barText()).toContain("做完接：合併");
+    expect(step()).toMatchObject({ label: "接著做", disabled: false });
+  });
+
+  it("寫完提案停下來：可以直接開工", async () => {
+    const proposed = row({ state: "done", work: work({ change: "bulk-export", skill: "speclink-propose" }) });
+    const { app } = await openBeside([proposed], board([change("bulk-export")]), FILES);
+    await showing("bulk-export");
+    await userEvent.click(bar().getByRole("button", { name: /開工/ }));
+    expect(app.calls("start_agent")).toHaveLength(1);
+  });
+
+  it("討論：談的時候停用，談完可以寫提案；還沒有記錄時也有這一列", async () => {
+    const t20b = row({ address: "t20b", work: work({ discussion: "bulk-export-plan", skill: "speclink-discuss" }) });
+    const { app, change, setRows } = await openBeside([t20b], board());
+    await showing("bulk-export-plan");
+    expect(barText()).toContain("做完接：寫提案");
+    expect(step()).toEqual({ label: "寫提案", disabled: true, why: "t20b 還在做事" });
+    await change({ board: board([], { discussions: { active: [talk("bulk-export-plan", { status: "concluded" })], archived: [] } }) });
+    await setRows([{ ...t20b, state: "done" }]);
+    await waitFor(() => expect(step()).toMatchObject({ label: "寫提案", disabled: false }));
+    await userEvent.click(bar().getByRole("button"));
+    expect(app.calls("send_work")[0]).toMatchObject({ address: "t20b", text: "/speclink-propose --from-discussion bulk-export-plan" });
+  });
+
+  it("連線中斷時停用", async () => {
+    const { app } = await openBeside([{ ...t17p, state: "done" }], finished, FILES);
+    await showing("bulk-export");
+    await app.send({ connection: { state: "notRunning", version: null }, projects: [], found: [], notice: null, reading: false });
+    expect(step()).toEqual({ label: "合併", disabled: true, why: "現在沒有連線" });
+  });
+});
+
+describe("放大成整頁再縮回來", () => {
+  const page = () => document.querySelector<HTMLElement>("[data-change-detail]:has(h1), [data-discussion-detail]:has(h1)");
+  const pageTab = (name: string) => within(page()!).getByRole("tab", { name: new RegExp(`^${name}`) });
+  const expand = async () => {
+    await userEvent.click(inSide().getByRole("button", { name: "放大" }));
+    await waitFor(() => expect(page()).not.toBeNull());
+  };
+
+  it("停在同一份；按「終端機」回來，焦點在終端機，接著之前的內容", async () => {
+    const { app, terminals } = await openBeside([t17p], BOARD, FILES);
+    await showing("bulk-export");
+    await terminals.print("t17p", "正在寫匯出");
+    await goTo("規格");
+    await expand();
+    expect(side()).toBeNull();
+    expect(pageTab("規格").getAttribute("aria-selected")).toBe("true");
+    await app.expectAccessible();
+
+    await userEvent.click(main().getByRole("button", { name: "終端機" }));
+    await showing("bulk-export");
+    expect(isOn("規格")).toBe(true);
+    const screenNow = terminals.region("t17p");
+    expect(screenNow.closest("[hidden]")).toBeNull();
+    expect(document.activeElement).toBe(screenNow.querySelector("textarea"));
+    expect(terminals.text("t17p")).toBe("正在寫匯出");
+    expect([terminals.opened.length, app.calls("terminal_close").length]).toEqual([1, 0]);
+  });
+
+  it("在整頁換了一份，縮回來也是那一份", async () => {
+    await openBeside([t17p], BOARD, FILES);
+    await showing("bulk-export");
+    await expand();
+    expect(pageTab("任務").getAttribute("aria-selected")).toBe("true");
+    await userEvent.click(pageTab("設計"));
+    await userEvent.click(main().getByRole("button", { name: "終端機" }));
+    await showing("bulk-export");
+    expect(isOn("設計")).toBe(true);
+  });
+
+  it("沒有結論的討論也停在過程；按 Esc 一樣回到終端機", async () => {
+    const t20b = row({ address: "t20b", work: work({ discussion: "bulk-export-plan", skill: "speclink-discuss" }) });
+    const record = "# Discussion: x\n\n## Context\n\n背景\n\n## Rounds\n\n### Round 1 — interview (2026-12-01)\n\n- **Focus**: 一批多少\n\n## Conclusion\n";
+    const { terminals } = await openBeside([t20b], board([], { discussions: { active: [talk("bulk-export-plan")], archived: [] } }), { "bulk-export-plan": record });
+    await showing("bulk-export-plan");
+    await expand();
+    await waitFor(() => expect(pageTab("討論過程").getAttribute("aria-selected")).toBe("true"));
+    await userEvent.keyboard("{Escape}");
+    expect(terminals.region("t20b").closest("[hidden]")).toBeNull();
+  });
+
+  it("放大之後再打開別的：先回到放大的那一頁，再回到終端機", async () => {
+    const related = board([started("bulk-export", 3, { fromDiscussions: ["export-format"] })], { discussions: { active: [talk("export-format")], archived: [] } });
+    const { terminals } = await openBeside([t17p], related, FILES);
+    await showing("bulk-export");
+    await expand();
+    await userEvent.click(within(page()!).getByRole("button", { name: /export-format/ }));
+    await userEvent.click(await main().findByRole("button", { name: "返回 bulk-export" }));
+    await userEvent.click(main().getByRole("button", { name: "終端機" }));
+    expect(terminals.region("t17p").closest("[hidden]")).toBeNull();
+  });
+
+  it("放大時 agent 結束了：回去說明它已經結束", async () => {
+    const { setRows } = await openBeside([t17p], BOARD, FILES);
+    await showing("bulk-export");
+    await expand();
+    await setRows([]);
+    await userEvent.click(main().getByRole("button", { name: "終端機" }));
+    expect(await main().findByText("t17p 已經結束")).toBeTruthy();
+  });
+});
+
+/** 先做 `one`，再做 `two`。 */
+const chain = (one: () => void, two: () => void) => () => {
+  one();
+  two();
+};

@@ -3,18 +3,21 @@ import { ChangeDetailPage, ConfirmDialog, siblingChangesOf, useI18n, type Change
 
 import type { Board } from "../board";
 import { detail } from "../detail";
+import type { Row } from "../herdState";
 import { useShowError } from "../showError";
 import type { DetailPageProps, SharedProps } from "./DetailPage";
 
 export interface ChangePageProps extends Pick<DetailPageProps, "project" | "refresh" | "onRevert" | "onOpen" | "onHome"> {
   change: ChangeItem;
   board: Board;
+  /** 正在實作它的 agent；任務裡會標出正在做的那一項。 */
+  worker?: Row;
   /** 變更與討論的詳情相同的部分。 */
   shared: SharedProps;
 }
 
 /** 變更的整頁詳情。 */
-export function ChangePage({ change, board, shared, project, refresh, onRevert, onOpen, onHome }: ChangePageProps) {
+export function ChangePage({ change, board, worker, shared, project, refresh, onRevert, onOpen, onHome }: ChangePageProps) {
   const { path } = project;
   const { name, fromDiscussions = [] } = change;
   const { changes, discussions } = board;
@@ -48,6 +51,7 @@ export function ChangePage({ change, board, shared, project, refresh, onRevert, 
     <>
       <ChangeDetailPage
         {...shared}
+        working={worker && t("side.working").replace("{address}", worker.address)}
         hideArchive
         change={change}
         changes={changes}

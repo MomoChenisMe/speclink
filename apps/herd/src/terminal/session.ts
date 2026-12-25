@@ -37,6 +37,7 @@ export interface Session {
   update: (shown: boolean, active: boolean) => void;
   focus: () => void;
   pasteFile: Paste["pasteFile"];
+  pasteText: Paste["pasteText"];
   dispose: () => void;
 }
 
@@ -311,6 +312,7 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
       update,
       focus: () => term.focus(),
       pasteFile: paste.pasteFile,
+      pasteText: paste.pasteText,
       dispose: () => {
         clearTimeout(retry);
         cancelAnimationFrame(frame);
@@ -350,6 +352,7 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
     },
     focus: () => view?.focus(),
     pasteFile: (path) => view?.pasteFile(path) ?? false,
+    pasteText: (text) => (view ? view.pasteText(text) : "side.send.offline"),
     dispose: () => {
       gone = true;
       view?.dispose();

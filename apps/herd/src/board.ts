@@ -42,8 +42,10 @@ interface Shown {
   problem: string | null;
 }
 
-/** 看板讀到的，以及到目前為止讀過幾次。 */
-type Reads = Shown & { reads: number };
+/** `project` 的看板，以及到目前為止讀過幾次。 */
+type Reads = Shown & { project: string; reads: number };
+
+const unread = (project: string): Reads => ({ project, data: null, problem: null, reads: 0 });
 
 /**
  * 讀一個專案的看板。一次只讀一份，舊的回應才不會蓋掉新的；讀的時候又要讀的，合成讀完之後的那一次。
@@ -126,15 +128,21 @@ export function followProject(project: string, onChange: () => void) {
   return { ready: changed.ready, follow: () => void follow(), stop };
 }
 
-/** 專案的看板，檔案改變時自動更新。使用者每次點專案，`visit` 都不同，會重讀一次。 */
+/** 專案的看板，檔案改變時自動更新；換專案時從還沒讀到開始。使用者每次點專案，`visit` 都不同，會重讀一次。 */
 export function useBoard(project: string, visit: number) {
-  const [shown, setShown] = useState<Reads>({ data: null, problem: null, reads: 0 });
+  const [latest, setLatest] = useState(() => unread(project));
+  const { data, problem, reads } = latest.project === project ? latest : unread(project);
   const dragging = useRef(false);
   const run = useRef({ read: async () => {}, catchUp: () => {}, follow: () => {} });
 
   useEffect(() => {
     // 拖曳中換掉卡片會打斷拖曳。
-    const { read, catchUp, stop } = boardReader(project, (next) => setShown((now) => ({ ...now, ...next, reads: now.reads + 1 })), () => dragging.current);
+    const show = (next: Partial<Shown>) =>
+      setLatest((now) => {
+        const before = now.project === project ? now : unread(project);
+        return { ...before, ...next, reads: before.reads + 1 };
+      });
+    const { read, catchUp, stop } = boardReader(project, show, () => dragging.current);
     const changes = followProject(project, () => void read());
     // 剛打開時不等監看，掛好之後再補讀：監看要排隊，上一個專案很慢時會卡住這一個。
     void changes.ready.then(read);
@@ -152,7 +160,7 @@ export function useBoard(project: string, visit: number) {
     dragging.current = active;
     if (!active) run.current.catchUp();
   }, []);
-  return { ...shown, refresh, hold };
+  return { data, problem, reads, refresh, hold };
 }
 
 /** 不一定在主區的專案的看板；裡面有 agent 標記了變更時，後端會通知改變。 */

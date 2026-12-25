@@ -123,6 +123,7 @@ export type { DocumentTreeProps, TreeSelection } from "./components/DocumentTree
 export { DocumentViewer } from "./components/DocumentViewer";
 export type { DocumentViewerProps } from "./components/DocumentViewer";
 export { TicketView, type TicketViewProps } from "./components/TicketView";
+export { QualityDoc, hasQuality, type QualityDocProps } from "./components/QualityDoc";
 export { SeverityTag } from "./components/SeverityTag";
 export { BaselineSmellList } from "./components/BaselineSmellList";
 
@@ -160,7 +161,11 @@ export {
   discussionChipStage,
   type DiscussionColumnProps,
 } from "./components/DiscussionColumn";
-export { DiscussionDetailPage, type DiscussionDetailPageProps } from "./components/DiscussionDetailPage";
+export {
+  DiscussionDetailPage,
+  discussionStatusPill,
+  type DiscussionDetailPageProps,
+} from "./components/DiscussionDetailPage";
 
 // 清單 + 分頁 + 富文本
 export { Markdown, type MarkdownProps } from "./components/Markdown";
@@ -233,6 +238,7 @@ export { specDeltaCounts, sumDeltaCounts, formatDeltaCounts, type DeltaCounts } 
 export { ChangeDetailPage, type ChangeDetailPageProps } from "./components/ChangeDetailPage";
 export {
   IdentityName,
+  STAGE_PILL_TONE,
   displayName,
   type DocumentLocation,
   type DocumentRef,
@@ -241,6 +247,7 @@ export {
 export { DocumentActionsMenu } from "./components/DocumentActionsMenu";
 export {
   DetailShell,
+  DOC_HEADINGS,
   DetailIdentity,
   DetailTreeLabel,
   DetailStatus,
@@ -250,6 +257,7 @@ export {
   DetailActions,
   DetailActionsSlot,
   DetailActionsSlotProvider,
+  type DetailLayout,
   type DetailShellProps,
   type DetailIdentityProps,
   type DetailRelation,

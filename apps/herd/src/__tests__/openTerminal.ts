@@ -4,6 +4,8 @@ import { afterEach, vi } from "vitest";
 
 const opened: { term: Terminal; box: HTMLElement }[] = [];
 const [CELL_WIDTH, CELL_HEIGHT] = [10, 20];
+/** 終端機卡與右欄合起來的寬度；平常是 0，看不出放不放得下右欄，就不會打開。 */
+export const mainArea = { width: 0 };
 
 /** jsdom 不排版，xterm.js 會要的幾個尺寸由這裡給：每一格 10×20。沒顯示的元素是 0。 */
 export function giveSizes(cols = 80, rows = 24) {
@@ -15,6 +17,7 @@ export function giveSizes(cols = 80, rows = 24) {
     });
   const giveClient = (name: "clientWidth" | "clientHeight", length: number) =>
     vi.spyOn(Element.prototype, name, "get").mockImplementation(function (this: Element) {
+      if (name === "clientWidth" && this.matches("[data-terminal-area]")) return this.closest("[hidden]") ? 0 : mainArea.width;
       return isScreen(this) && !this.closest("[hidden]") ? length : 0;
     });
   // xterm.js 一次量 32 個字。
@@ -69,6 +72,7 @@ function keyOf(code: string): KeyboardEventInit {
 }
 
 afterEach(() => {
+  mainArea.width = 0;
   for (const { term, box } of opened.splice(0)) {
     term.dispose();
     // 只拿走自己放的：app 的選單與對話框也在 body 裡，由 React 自己收。

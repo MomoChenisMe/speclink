@@ -6,18 +6,13 @@ import {
   BoardViewSwitch,
   Callout,
   changeStage,
-  ConfirmDialog,
   KanbanBoard,
   planBlockedBy,
   planBlockedLabel,
-  RevertBlockedDialog,
-  RevertBlockedError,
   SEMANTIC_TONE,
-  toRevertError,
   useI18n,
   type BoardMode,
   type ChangeItem,
-  type RevertBlockedInfo,
 } from "@speclink/ui";
 
 import type { AgentActions } from "../agents";
@@ -27,10 +22,11 @@ import { CardAgent } from "../components/CardAgent";
 import { DetailItem, RevertItem } from "../components/CardMenu";
 import { NextStep } from "../components/NextStep";
 import { PlusButton } from "../components/PlusButton";
+import { RevertChange } from "../components/RevertChange";
 import type { Draft } from "../components/Say";
 import { StartAllButton, StartAllNotice } from "../components/StartAll";
 import { reasonText } from "../components/StepButton";
-import type { Detail } from "../detail";
+import type { Detail, ShownDocs } from "../detail";
 import type { Project, Row } from "../herdState";
 import { changeAgents, discussionAgents, workRules } from "../panelRules";
 import { useShowError } from "../showError";
@@ -57,6 +53,7 @@ export interface BoardViewProps {
   onOpen: (row: Row) => void;
   /** 蓋在上面的整頁詳情；沒有時看到的是看板或路線圖。 */
   detail: Detail | undefined;
+  docs: ShownDocs;
   onOpenDetail: (detail: Detail) => void;
   /** 直接回到看板或路線圖；`top` 已經不是正在看的那一頁時，什麼也不做。 */
   onCloseDetails: (top: Detail) => void;
@@ -67,7 +64,7 @@ export interface BoardViewProps {
  * 沒有 agent 在做的，點了打開整頁詳情。
  */
 export function BoardView(props: BoardViewProps) {
-  const { project, visit, mode, onMode, actions, work, startIn, onSkills, drafts, onDraft, onOpen, detail, onOpenDetail, onCloseDetails } = props;
+  const { project, visit, mode, onMode, actions, work, startIn, onSkills, drafts, onDraft, onOpen, detail, docs, onOpenDetail, onCloseDetails } = props;
   const { path, rows } = project;
   const { t } = useI18n();
   const showError = useShowError();
@@ -78,7 +75,6 @@ export function BoardView(props: BoardViewProps) {
   const [expanded, setExpanded] = useState<string[]>([]);
   /** 使用者正在確認要不要退回的變更。 */
   const [reverting, setReverting] = useState<string | null>(null);
-  const [refused, setRefused] = useState<RevertBlockedInfo | null>(null);
   const changes = data?.changes ?? [];
   const discussions = data?.discussions ?? { active: [], archived: [] };
   const rules = data && workRules(data, project, actions.list, work.coming(path));
@@ -102,20 +98,6 @@ export function BoardView(props: BoardViewProps) {
   const revealSearch = () => {
     flushSync(() => onMode("cards"));
     window.dispatchEvent(new Event("speclink:focus-search"));
-  };
-
-  const revert = async (change: string) => {
-    try {
-      await board.revert(path, change);
-    } catch (reason) {
-      const error = toRevertError(reason);
-      if (error instanceof RevertBlockedError) {
-        setRefused({ change, checkedTasks: error.checkedTasks, touchedFiles: error.touchedFiles });
-      } else {
-        showError(error.message);
-      }
-    }
-    refresh();
   };
 
   /** 開始一場新的討論；接下來要由使用者說明題目，所以主區換成它。 */
@@ -260,15 +242,7 @@ export function BoardView(props: BoardViewProps) {
           onOpenDiscussion={openDiscussion}
         />
       </div>
-      <ConfirmDialog
-        open={reverting !== null}
-        onOpenChange={(open) => !open && setReverting(null)}
-        title={t("board.revertTitle")}
-        description={t("board.revertDesc").replace("{name}", reverting ?? "")}
-        confirmLabel={t("board.revertConfirm")}
-        onConfirm={() => void (reverting && revert(reverting))}
-      />
-      <RevertBlockedDialog info={refused} onClose={() => setRefused(null)} />
+      <RevertChange project={path} change={reverting} onClose={() => setReverting(null)} refresh={refresh} />
     </div>
   );
   return (
@@ -282,6 +256,7 @@ export function BoardView(props: BoardViewProps) {
       {detail && (
         <DetailPage
           detail={detail}
+          docs={docs}
           mode={mode}
           project={project}
           board={data}

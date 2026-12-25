@@ -1,6 +1,15 @@
 import type { ReactNode } from "react";
 import { Archive, FileX2 } from "lucide-react";
-import { Button, EmptyState, planBlockedBy, planBlockedLabel, useI18n, type BoardMode, type DocumentTarget } from "@speclink/ui";
+import {
+  Button,
+  EmptyState,
+  planBlockedBy,
+  planBlockedLabel,
+  useI18n,
+  type BoardMode,
+  type ChangeDetailPageProps,
+  type DocumentTarget,
+} from "@speclink/ui";
 
 import { AgentIcon } from "../agentIcons";
 import type { StartIn } from "../appSettings";
@@ -9,7 +18,7 @@ import { NextStep, type NextStepProps } from "../components/NextStep";
 import { OpenDocument } from "../components/OpenDocument";
 import { StepNote } from "../components/StepButton";
 import { RowState, stepText } from "../components/TerminalRow";
-import type { Detail } from "../detail";
+import { firstChangeDoc, firstDiscussionDoc, type Detail, type ShownDocs } from "../detail";
 import { herd, type Project, type Row } from "../herdState";
 import { linksTo } from "../links";
 import { changeAgents, discussionAgents, type WorkRules } from "../panelRules";
@@ -21,6 +30,8 @@ import { DiscussionPage } from "./DiscussionPage";
 
 export interface DetailPageProps {
   detail: Detail;
+  /** 從終端機旁邊打開的，停在那裡看的那一份。 */
+  docs: ShownDocs;
   /** 從看板還是路線圖打開的。 */
   mode: BoardMode;
   project: Project;
@@ -45,22 +56,31 @@ export interface DetailPageProps {
   onHome: () => void;
 }
 
-/** 變更與討論的詳情相同的部分。 */
-export interface SharedProps {
-  refreshGen: number;
-  primaryAction: ReactNode;
-  failureText: (reason: unknown) => string;
-  renderDocumentActions: (target: DocumentTarget | null) => ReactNode;
+/** 變更與討論的詳情相同的部分，整頁與右欄都用。 */
+export type SharedProps = Pick<
+  ChangeDetailPageProps,
+  "layout" | "tab" | "onTabChange" | "onLoaded" | "refreshGen" | "primaryAction" | "failureText" | "renderDocumentActions"
+>;
+
+/** 重讀文件的時機、讀不到時的說明與「開啟」選單。`reads` 是看板讀過幾次。 */
+export function useDocumentProps(project: string, reads: number) {
+  const { t } = useI18n();
+  return {
+    refreshGen: reads,
+    failureText: (reason: unknown) => t("detail.unreadable").replace("{reason}", t(String(reason))),
+    renderDocumentActions: (target: DocumentTarget | null) => <OpenDocument project={project} target={target} />,
+  };
 }
 
 /** 主區的整頁詳情；封存或刪除之後，說明它到哪裡去了。 */
 export function DetailPage(props: DetailPageProps) {
-  const { detail, project, board, problem, rules, reads, work, startIn, onSkills, onEnter } = props;
+  const { detail, docs, project, board, problem, rules, reads, work, startIn, onSkills, onEnter } = props;
   const { t } = useI18n();
   const showError = useShowError();
+  const documents = useDocumentProps(project.path, reads);
 
   const shared = (agents: Row[], step: Pick<NextStepProps, "about" | "steps" | "start" | "waiting">): SharedProps => ({
-    refreshGen: reads,
+    ...documents,
     primaryAction: (
       <>
         {agents.map((row) => (
@@ -75,9 +95,9 @@ export function DetailPage(props: DetailPageProps) {
         />
       </>
     ),
-    failureText: (reason) => t("detail.unreadable").replace("{reason}", t(String(reason))),
-    renderDocumentActions: (target) => <OpenDocument project={project.path} target={target} />,
   });
+  const { from } = detail;
+  const placed = (first: string) => from && docs(from.address, detail, first);
 
   const page = () => {
     if (!board || !rules) return problem ? null : <p className="px-4 text-muted-foreground">{t("column.reading")}</p>;
@@ -94,13 +114,13 @@ export function DetailPage(props: DetailPageProps) {
         // 有下一步時，它旁邊已經寫了在等哪些。
         waiting: before.length > 0 && !steps.next && <StepNote>{planBlockedLabel(before, t)}</StepNote>,
       };
-      return <ChangePage {...props} key={name} change={change} board={board} shared={shared(changeAgents(change, project.rows), step)} />;
+      return <ChangePage {...props} key={name} change={change} board={board} shared={{ ...shared(changeAgents(change, project.rows), step), ...placed(firstChangeDoc(change, from?.work.skill ?? null)) }} />;
     }
     const { active, archived } = board.discussions;
     const discussion = active.find((one) => one.slug === name);
     if (!discussion) return <Gone {...props} archived={archived.some((one) => one.slug === name)} />;
     const step = { about: { discussion: name }, steps: rules.discussion(discussion) };
-    return <DiscussionPage {...props} key={name} discussion={discussion} board={board} shared={shared(discussionAgents(discussion, project.rows), step)} />;
+    return <DiscussionPage {...props} key={name} discussion={discussion} board={board} shared={{ ...shared(discussionAgents(discussion, project.rows), step), ...placed(firstDiscussionDoc(discussion)) }} />;
   };
 
   return (

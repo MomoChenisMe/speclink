@@ -1,5 +1,5 @@
-import { useEffect, useState, type Ref } from "react";
-import { CircleStop, FolderOpen } from "lucide-react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { CircleStop, FolderOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { Button, Callout, Card, cn, CopyButton, useI18n } from "@speclink/ui";
 
 import { DROP_OUTLINE, dropZone } from "../dropZone";
@@ -10,6 +10,7 @@ import { shortcutText } from "../shortcuts";
 import { CloseButton } from "./CloseButton";
 import { StartButton } from "./ConnectionNotice";
 import { NoteTitle } from "./NoteTitle";
+import type { GiveText } from "./SendSelection";
 import { TerminalView, type DropImages } from "./TerminalView";
 import { RowState, RowTitle, stepText } from "./TerminalRow";
 import { WorkMenu } from "./WorkMenu";
@@ -33,15 +34,19 @@ export interface TerminalCardProps {
   onClosed: (row: Row, reopens: boolean) => void;
   /** 關閉按鈕；快捷鍵按的是同一個。 */
   closeRef: Ref<HTMLButtonElement>;
+  /** 右欄：在顯示哪一個、開著沒有；沒有東西可以顯示時是 null。 */
+  side: { name: string; isOpen: boolean; disabled: boolean; onToggle: () => void } | null;
   /** 正拖著東西經過這張卡。 */
   dropping: boolean;
   /** 把拖進來的檔案當成圖片，貼進正在顯示的終端機。 */
   dropRef: Ref<DropImages>;
+  /** 把右欄的文字放進正在顯示的終端機。 */
+  giveRef: Ref<GiveText>;
 }
 
 /** 終端機卡：上方是身分、在做的事與動作，下面是終端機。 */
 export function TerminalCard(props: TerminalCardProps) {
-  const { row, project, kept, connection, focused, picks, onEnded, onClosed, closeRef, dropping, dropRef } = props;
+  const { row, project, kept, connection, focused, picks, onEnded, onClosed, closeRef, side, dropping, dropRef, giveRef } = props;
   const { t } = useI18n();
   const showError = useShowError();
   /** `whileWorking` 是中斷的結果，只在 agent 還在工作時才成立。 */
@@ -61,6 +66,15 @@ export function TerminalCard(props: TerminalCardProps) {
     return () => clearTimeout(timer);
   }, [unseen, address]);
 
+  const pasteText = useRef<(text: string) => string | null>(null);
+  useImperativeHandle(giveRef, () => (to, text) => {
+    // 查出處的時候，使用者可能已經換到別的終端機，agent 也可能開始問問題。
+    if (to !== address) return t("side.send.moved").replace("{address}", to);
+    if (row?.state === "blocked") return t("side.send.blocked").replace("{address}", to);
+    const refused = connected ? pasteText.current!(text) : "side.send.offline";
+    return refused && t(refused);
+  });
+
   const interrupt = async (where: string) => {
     setProblem(null);
     setInterrupting((now) => [...now, where]);
@@ -75,17 +89,19 @@ export function TerminalCard(props: TerminalCardProps) {
   };
 
   const openFolder = openFolderLabel(t);
+  const sideLabel = side && t(side.isOpen ? "side.close" : "side.open").replace("{name}", side.name);
+  const SideIcon = side?.isOpen ? PanelRightClose : PanelRightOpen;
   return (
     <Card
       {...dropZone("terminal")}
       size="nested"
       hidden={!row}
-      className={cn("relative m-2 flex min-h-0 flex-1 flex-col overflow-hidden", dropping && DROP_OUTLINE)}
+      className={cn("relative m-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden", dropping && DROP_OUTLINE)}
     >
       {row && (
         <div
           data-tauri-drag-region="deep"
-          className="flex h-10 shrink-0 select-none items-center gap-2 border-b border-border px-3"
+          className="@container flex h-10 shrink-0 select-none items-center gap-2 border-b border-border px-3"
         >
           <RowTitle row={row} />
           {/* 換終端機時重新開始，不沿用上一個的「已複製」。 */}
@@ -93,11 +109,11 @@ export function TerminalCard(props: TerminalCardProps) {
           {project && row.agent !== "terminal" && (
             <WorkMenu key={project} project={project} row={row} disabled={!connected} />
           )}
-          {/* 只用剩下的寬度：訊息再長，名稱也不會跟著被截短。放不下時資料夾先縮。 */}
+          {/* 只用剩下的寬度：訊息再長，名稱也不會跟著被截短。放不下時資料夾先縮，旁邊開著右欄時不顯示。 */}
           <span title={stepText(row, t)} className="grow basis-24 truncate">
             {stepText(row, t)}
           </span>
-          <span title={row.folder} className="max-w-[40%] shrink-3 truncate text-xs text-muted-foreground">
+          <span title={row.folder} className="max-w-[40%] shrink-3 truncate text-xs text-muted-foreground @max-[760px]:hidden">
             {row.folder}
           </span>
           <Button
@@ -121,6 +137,20 @@ export function TerminalCard(props: TerminalCardProps) {
           >
             <FolderOpen aria-hidden="true" className="h-4 w-4" />
           </Button>
+          {side && sideLabel && (
+            <Button
+              type="button"
+              variant="subtle"
+              size="icon-sm"
+              className="shrink-0"
+              aria-label={sideLabel}
+              title={sideLabel}
+              disabled={side.disabled}
+              onClick={side.onToggle}
+            >
+              <SideIcon aria-hidden="true" className="h-4 w-4" />
+            </Button>
+          )}
           <RowState row={row} />
           {/* 換終端機時重新開始，不沿用上一個的「關閉？」。 */}
           <CloseButton
@@ -150,6 +180,7 @@ export function TerminalCard(props: TerminalCardProps) {
               )
             }
             dropRef={one === address ? dropRef : undefined}
+            textRef={one === address ? pasteText : undefined}
             onProblem={reportProblem}
             onEnded={onEnded}
           />

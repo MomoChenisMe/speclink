@@ -17,6 +17,8 @@ const tabsListVariants = cva("flex w-full items-center", {
       segmented: "w-auto h-7 rounded-lg bg-muted p-0.5",
       /** 文件樹：詳情頁左欄的直向整寬節點清單（design D2）；Tabs 根要給 orientation="vertical"。 */
       tree: "flex-col items-stretch",
+      /** 橫排的文件清單：詳情的一欄版面最上面那一排，放不下時橫向捲動。 */
+      strip: "overflow-x-auto border-b border-border px-3 py-1.5",
     },
   },
   defaultVariants: { variant: "underline" },
@@ -35,12 +37,15 @@ const SEGMENTED_TRIGGER =
  * 同一串（以 data-state 標作用中），樣式只改這裡。 */
 export const TREE_NODE_CLS =
   "flex h-[30px] w-full items-center gap-2 rounded-lg px-2.5 text-left text-[13px] text-foreground transition-colors hover:bg-foreground/5 data-[state=active]:bg-primary/12 data-[state=active]:font-medium data-[state=active]:text-primary [&_svg]:shrink-0";
+/** 橫排的文件節點：和文件樹同款，寬度依內容。 */
+const STRIP_TRIGGER = cn(TREE_NODE_CLS, "w-auto shrink-0 gap-1.5");
 
 const TRIGGER_CLS: Record<TabsListVariant, string> = {
   underline: UNDERLINE_TRIGGER,
   card: UNDERLINE_TRIGGER,
   segmented: SEGMENTED_TRIGGER,
   tree: TREE_NODE_CLS,
+  strip: STRIP_TRIGGER,
 };
 
 /**

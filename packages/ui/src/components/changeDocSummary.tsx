@@ -25,6 +25,7 @@ import { DELTA_COLORS, DELTA_LABEL_KEYS } from "./DeltaBadges";
 import type { DocSummary, DocTile } from "./DetailShell";
 import { planSummary } from "./PlanDoc";
 import { impactFileCount } from "./ProposalDoc";
+import { qualitySummary } from "./QualityDoc";
 import { ticketSummary } from "./TicketView";
 
 type Doc = string | null | undefined;
@@ -71,6 +72,8 @@ export function changeDocSummary(tab: string, data: ChangeDocData, i18n: Transla
       return specsSummary(data.specDocs, t);
     case "plan":
       return data.change ? planSummary(data.change, i18n) : EMPTY;
+    case "quality":
+      return qualitySummary(data.tickets, t);
     case "review":
     case "verify": {
       const summary = ticketSummary(tab, data.tickets[tab], t);

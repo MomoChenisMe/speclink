@@ -21,13 +21,15 @@ export interface TerminalViewProps {
   offline: ReactNode;
   /** 把拖進來的檔案當成圖片貼上。 */
   dropRef?: Ref<DropImages>;
+  /** 貼上文字，不送出；沒有貼時回傳原因。 */
+  textRef?: Ref<Session["pasteText"]>;
   onProblem: (address: string, reason: string) => void;
   onEnded: (address: string) => void;
 }
 
 /** 一個終端機的畫面。 */
 export function TerminalView(props: TerminalViewProps) {
-  const { address, shown, focused, picks, offline, dropRef, onProblem, onEnded } = props;
+  const { address, shown, focused, picks, offline, dropRef, textRef, onProblem, onEnded } = props;
   const { t } = useI18n();
   const showError = useShowError();
   const host = useRef<HTMLDivElement>(null);
@@ -79,6 +81,7 @@ export function TerminalView(props: TerminalViewProps) {
     if (refused.length > 0) onProblem(address, explain(refused, t));
   };
   useImperativeHandle(dropRef, () => (paths) => void dropImages(paths));
+  useImperativeHandle(textRef, () => (text) => (session.current ? session.current.pasteText(text) : "side.send.offline"));
 
   return (
     <div

@@ -1,19 +1,69 @@
 // 變更與討論的整頁詳情的資料與動作。欄位的意義見 apps/herd/core/src/detail.rs，和 Speclink Desktop 的詳情頁相同。
+import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type {
-  AnalyzeReport,
-  ChangeMetaInfo,
-  DiscussionDocument,
-  DocumentLocation,
-  StationTicket,
-  VerbDrawerResult,
+import {
+  hasQuality,
+  type AnalyzeReport,
+  type ChangeItem,
+  type ChangeMetaInfo,
+  type DiscussionDocument,
+  type DiscussionItem,
+  type DocumentLocation,
+  type StationTicket,
+  type VerbDrawerResult,
 } from "@speclink/ui";
+
+import type { Row } from "./herdState";
+import { changeAgents } from "./panelRules";
 
 /** 主區打開的一頁詳情。 */
 export interface Detail {
   kind: "change" | "discussion";
   name: string;
+  /** 從哪個 agent 的終端機旁邊打開的；離開這一頁時回到它。 */
+  from?: Row;
 }
+
+/** agent 標記的變更或討論；一般終端機與沒有標記的是 null。 */
+export function workOf({ agent, work }: Row): Detail | null {
+  if (agent === "terminal") return null;
+  if (work.change) return { kind: "change", name: work.change };
+  return work.discussion ? { kind: "discussion", name: work.discussion } : null;
+}
+
+const APPLYING = ["speclink-apply", "speclink-apply-with-worktree"];
+
+/** 正在實作這個變更的 agent；有好幾個時是最早開的。 */
+export const implementer = (change: ChangeItem, rows: Row[]): Row | undefined =>
+  changeAgents(change, rows)
+    .filter(({ state, work }) => state === "working" && APPLYING.includes(work.skill ?? ""))
+    .sort((a, b) => a.created - b.created)[0];
+
+const STATIONS = ["speclink-quality", "speclink-review", "speclink-verify"];
+
+/** 使用者還沒選時，在終端機旁邊先看變更的哪一份；`skill` 是 agent 正在用的技能。 */
+export function firstChangeDoc(change: ChangeItem, skill: string | null): string {
+  if (hasQuality(change) && STATIONS.includes(skill ?? "")) return "quality";
+  return change.totalTasks === 0 || skill === "speclink-propose" ? "proposal" : "tasks";
+}
+
+/** 使用者還沒選時，在終端機旁邊先看討論的哪一份。 */
+export const firstDiscussionDoc = ({ status, concluded }: DiscussionItem) =>
+  status === "open" || concluded === false ? "rounds" : "conclusion";
+
+/**
+ * 每個 agent 的每個變更與討論停在哪一份，右欄與放大後的整頁用同一個；關掉 app 就忘記。
+ * 回傳的函式給詳情頁目前的文件，使用者還沒換過時是 `first`。
+ */
+export function useShownDocs() {
+  const [chosen, setChosen] = useState<Record<string, string | undefined>>({});
+  return (address: string, { kind, name }: Detail, first: string) => {
+    const key = JSON.stringify([address, kind, name]);
+    return { tab: chosen[key] ?? first, onTabChange: (tab: string) => setChosen((all) => ({ ...all, [key]: tab })) };
+  };
+}
+
+export type ShownDocs = ReturnType<typeof useShownDocs>;
 
 /** 要用別的 app 打開的那一份；在哪裡由後端查。`artifact` 是變更資料夾裡的檔案。 */
 export type HerdDocument = { kind: "change"; name: string; artifact: string } | { kind: "discussion"; name: string };

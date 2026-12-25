@@ -1,0 +1,73 @@
+// 打開 acme-web 裡第一個 agent 的終端機，右欄放得下；看板與文件由測試給，也可以中途改。
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect } from "vitest";
+
+import type { Board } from "../board";
+import type { Row } from "../herdState";
+import { fakeTerminals, listed } from "./fakeTerminals";
+import { board, openApp, select } from "./openApp";
+import { mainArea } from "./openTerminal";
+
+/** 變更資料夾裡的檔案，以 `變更/檔案` 為鍵；討論的記錄以名稱為鍵。 */
+export type Files = Record<string, string | undefined>;
+
+/** 兩邊都放得下的寬度，與只放得下終端機的。 */
+export const [WIDE, NARROW] = [1400, 900];
+
+export async function openBeside(
+  rows: Row[],
+  first: Board = board(),
+  files: Files = {},
+  commands: Parameters<typeof openApp>[1] = {},
+  width = WIDE,
+) {
+  const terminals = fakeTerminals();
+  mainArea.width = width;
+  const backend = { board: first, files, problem: null as string | null };
+  const app = openApp(listed(rows), {
+    ...terminals.commands,
+    read_board: () => (backend.problem === null ? backend.board : Promise.reject(backend.problem)),
+    change_document: ({ change, artifact }) => backend.files[`${change}/${artifact}`] ?? null,
+    discussion_document: ({ slug }) => {
+      const content = backend.files[slug as string];
+      return content === undefined ? null : { content, cuts: [] };
+    },
+    ...commands,
+  });
+  await select(rows[0].address);
+  await terminals.ready(rows[0].address);
+  // 問到這個專案有沒有 Speclink 之後，才知道有沒有右欄。
+  await waitFor(() => expect(app.calls("project_speclink")).not.toHaveLength(0));
+  await act(async () => {});
+  return {
+    app,
+    terminals,
+    backend,
+    /** agent 改了檔案或看板。 */
+    change: async (next: Partial<typeof backend>) => {
+      Object.assign(backend, next);
+      await app.sendChanged("acme-web");
+    },
+    setRows: (next: Row[]) => app.send(listed(next)),
+    /** 視窗變寬或變窄。 */
+    resize: async (next: number) => {
+      mainArea.width = next;
+      await terminals.resizeTo(next === WIDE ? 90 : 80, 30);
+    },
+  };
+}
+
+/** 正在看的那一份詳情；沒有右欄時是 null。讀取新的一份時，還看得到上一份。 */
+export const side = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-side-detail]")].find((one) => !one.closest("[hidden]")) ?? null;
+export const inSide = () => within(side()!);
+/** 右欄正在看哪一個；沒有右欄時是 null。 */
+export const beside = () => side()?.getAttribute("aria-label")?.replace(/ 的詳情$/, "") ?? null;
+/** 等到右欄換成這一個。 */
+export const showing = (name: string) => waitFor(() => expect(beside()).toBe(name));
+export const docTab = (name: string) => inSide().getByRole("tab", { name: new RegExp(`^${name}`) });
+export const isOn = (name: string) => docTab(name).getAttribute("aria-selected") === "true";
+export const goTo = (name: string) => userEvent.click(docTab(name));
+/** 終端機卡上方打開與收起右欄的按鈕。 */
+export const toggle = (verb: "打開" | "收起", name: string) => screen.queryByRole("button", { name: `${verb} ${name} 的詳情` });
