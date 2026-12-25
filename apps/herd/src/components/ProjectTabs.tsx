@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { Archive, BookOpen, FileText, GitBranch } from "lucide-react";
-import { Tabs, TabsContent, TabsList, TabsTrigger, useI18n, type BoardMode } from "@speclink/ui";
+import { Tabs, TabsContent, TabsList, TabsTrigger, useI18n } from "@speclink/ui";
+
+import type { ViewMode } from "../board";
 
 /** 名稱、順序與圖示和 Speclink Desktop 的左欄相同。 */
 const PAGES = [
@@ -13,8 +15,10 @@ const PAGES = [
 export type ProjectPage = (typeof PAGES)[number]["id"];
 
 /** 整頁詳情會回到哪裡；接在介面字典的 `detail.backTo` 與 `detail.to` 後面。 */
-export const homeOf = (page: ProjectPage, mode: BoardMode) =>
-  page === "changes" ? (mode === "cards" ? "Board" : "Roadmap") : { archived: "Archived", specs: "Specs", manual: "Manual" }[page];
+export const homeOf = (page: ProjectPage, mode: ViewMode) =>
+  page === "changes"
+    ? { cards: "Board", roadmap: "Roadmap", checks: "Checks" }[mode]
+    : { archived: "Archived", specs: "Specs", manual: "Manual" }[page];
 
 export interface ProjectTabsProps {
   page: ProjectPage;

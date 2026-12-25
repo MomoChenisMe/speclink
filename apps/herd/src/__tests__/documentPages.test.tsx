@@ -74,6 +74,25 @@ describe("專案主區的四頁", () => {
     expect(list.scrollTop).toBe(40);
   });
 
+  it("手動驗收切到別頁時留著位置但先不重讀，切回來才補讀", async () => {
+    const tasks = "- [x] 1.1 匯出\n- [ ] [M] 1.2 試一次匯出";
+    const first = board([change("bulk-export", { totalTasks: 2, completedTasks: 1, codeTotal: 1, codeComplete: 1, codeRemaining: 0 })]);
+    const read_manual_checks = () => ({ changes: [{ name: "bulk-export", tasks }], failed: [], passed: [] });
+    const { app } = await openBoard(first, [], { ...reads(acme()), read_manual_checks });
+    await userEvent.click(main().getByRole("tab", { name: /^手動驗收/ }));
+    const list = (await main().findByRole("region", { name: "現在可以試" })).parentElement!;
+    list.scrollTop = 40;
+    await goTo("規格");
+    await waitFor(() => expect(listed("data-spec")).toHaveLength(2));
+    const before = app.calls("read_manual_checks").length;
+    await app.sendChanged("acme-web");
+    expect(app.calls("read_manual_checks")).toHaveLength(before);
+    await goTo("變更");
+    await waitFor(() => expect(app.calls("read_manual_checks").length).toBeGreaterThan(before));
+    expect(main().getByRole("region", { name: "現在可以試" }).parentElement).toBe(list);
+    expect(list.scrollTop).toBe(40);
+  });
+
   it("從終端機點專案名稱回來時是「變更」", async () => {
     const { terminals } = await open(undefined, [row({ address: "t17p" })]);
     await goTo("手冊");
