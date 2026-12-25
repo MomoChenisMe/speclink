@@ -4,3 +4,6 @@ created_by: MomoChen <momochenisme@gmail.com>
 created_with: claude
 from_discussion: herd-board-beside-new-agent
 depends_on: align-herd-agent-view, restyle-herd-project-view, restyle-herd-skill-picker
+started_at: 2026-12-26T03:34:55+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/add-herd-side-board

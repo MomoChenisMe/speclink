@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Row } from "../herdState";
 import { KNOWS_PASTE, main, pasted, received } from "./fakeTerminals";
 import { board, row, select, work } from "./openApp";
-import { goTo, inSide, layOutSelection, openBeside, showing, side, type Files } from "./openBeside";
+import { beside, goTo, inSide, layOutSelection, openBeside, showing, side, type Files } from "./openBeside";
 import { started, talk } from "./openBoard";
 
 const SPEC = [
@@ -41,7 +41,7 @@ const open = async (one: Row = t17p, files = FILES, commands = {}, data = board(
     document_location: locate,
     ...commands,
   });
-  await showing((one.work.change ?? one.work.discussion)!);
+  await showing(one.work.change ?? one.work.discussion ?? "看板");
   await opened.terminals.print(one.address, KNOWS_PASTE);
   const { app } = opened;
   return {
@@ -177,6 +177,18 @@ describe("放進輸入區的內容", () => {
     await choose("一批五十筆。");
     await send();
     await waitFor(() => expect(input()).toBe(pasted("speclink/discussions/bulk-export-plan.md「記錄」\n> 一批五十筆。\n\n")));
+  });
+
+  it("從看板清單打開的一項：交給左邊還沒標記的 agent，右欄仍是那一項", async () => {
+    const { app, input } = await open(row({ address: "t21c", state: "idle" }));
+    await userEvent.click(inSide().getByRole("button", { name: "bulk-export" }));
+    await showing("bulk-export");
+    await choose("建立佇列");
+    await send();
+    await waitFor(() => expect(input()).toBe(pasted("speclink/changes/bulk-export/tasks.md「佇列」\n> 建立佇列\n\n")));
+    expect(app.calls("terminal_input").every(({ view }) => view === 1)).toBe(true);
+    expect(beside()).toBe("bulk-export");
+    expect(app.calls("send_work")).toEqual([]);
   });
 
   it("品質的發現：出處是那一站的紀錄", async () => {

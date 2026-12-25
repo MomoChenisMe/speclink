@@ -39,13 +39,15 @@ describe("什麼時候出現", () => {
 
   it.each([
     ["一般終端機", row({ agent: "terminal", work: applying("bulk-export") }), {}],
-    ["沒有標記的 agent", row(), {}],
+    ["還沒標記的一般終端機", row({ agent: "terminal" }), {}],
     ["沒有 Speclink 的專案", t17p, { project_speclink: () => speclinkStatus({ state: "none" }) }],
     ["規格在伺服器上的專案", t17p, { project_speclink: () => speclinkStatus({ state: "remote" }) }],
+    ["沒有 Speclink 的專案裡還沒標記的 agent", row(), { project_speclink: () => speclinkStatus({ state: "none" }) }],
+    ["規格在伺服器上的專案裡還沒標記的 agent", row(), { project_speclink: () => speclinkStatus({ state: "remote" }) }],
   ])("%s：終端機用整個寬度，也沒有打開右欄的按鈕", async (_, one, commands) => {
     const { app } = await openBeside([one], BOARD, FILES, commands);
     expect(side()).toBeNull();
-    expect(toggle("打開", "bulk-export")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^打開 ?(bulk-export|看板)/ })).toBeNull();
     expect(app.calls("change_document")).toEqual([]);
   });
 
@@ -60,12 +62,26 @@ describe("什麼時候出現", () => {
     await showing("add-team-invites");
     expect(await inSide().findByText("寄出邀請信")).toBeTruthy();
     await setRows([{ ...t17p, work: work() }]);
-    expect(side()).toBeNull();
+    await showing("看板");
 
     expect(terminals.region("t17p")).toBe(screenBefore);
     expect(document.activeElement).toBe(screenBefore.querySelector("textarea"));
     expect(terminals.text("t17p")).toBe("正在寫匯出");
     expect([terminals.opened.length, app.calls("terminal_close").length]).toEqual([1, 0]);
+  });
+
+  it("還沒標記的 agent：右邊是看板清單，不必按任何按鈕；開始做之後換成那一項，輸入沒有中斷", async () => {
+    const { app, terminals, setRows } = await openBeside([row({ state: "idle" })], BOARD, FILES);
+    await showing("看板");
+    expect(inSide().getByRole("button", { name: "bulk-export" })).toBeTruthy();
+    expect(side()!.querySelector("[data-work-bar]")).toBeNull();
+    await app.expectAccessible();
+    const input = terminals.region("t17p").querySelector("textarea")!;
+    input.focus();
+    await setRows([t17p]);
+    await showing("bulk-export");
+    expect(document.activeElement).toBe(input);
+    expect(terminals.opened).toHaveLength(1);
   });
 
   it("換 agent：讀完之前先留著上一份，而且不能按", async () => {
@@ -123,9 +139,7 @@ describe("什麼時候出現", () => {
   });
 
   it("讀不到專案的規格：右欄寫出原因，終端機照常", async () => {
-    const { backend, app, setRows } = await openBeside([row()], BOARD, FILES);
-    backend.problem = "error.noSpecs";
-    await setRows([t17p]);
+    const { app } = await openBeside([t17p], BOARD, FILES, { read_board: () => Promise.reject("error.noSpecs") });
     await showing("bulk-export");
     expect(await inSide().findByText("讀不到這個專案的規格")).toBeTruthy();
     expect(main().getByRole("region", { name: "t17p 的畫面" })).toBeTruthy();
@@ -212,6 +226,74 @@ describe("放不下的時候", () => {
     await showing("add-team-invites");
     await select("t17p");
     await showing("bulk-export");
+  });
+});
+
+describe("看板清單放大成完整的看板", () => {
+  const t21c = row({ address: "t21c", created: 3, state: "idle" });
+  const press = async (name: string) => userEvent.click(screen.getByRole("button", { name }));
+  const isBoard = () => waitFor(() => expect(document.querySelector('[data-column="proposed"]')).not.toBeNull());
+
+  it("標題寫「看板」，右邊依序是查規格、放大與收起", async () => {
+    await openBeside([t21c], BOARD, FILES);
+    await showing("看板");
+    const header = side()!.querySelector<HTMLElement>("[data-tauri-drag-region]")!;
+    expect(within(header).getByRole("heading").textContent).toBe("看板");
+    expect(within(header).getAllByRole("button").map((one) => one.getAttribute("aria-label"))).toEqual(["查規格和手冊", "放大", "收起"]);
+  });
+
+  it("放大：主區換成這個專案的四欄看板，即使「變更」頁停在路線圖；從左欄點回來時清單還在", async () => {
+    await openBeside([t21c], BOARD, FILES);
+    await userEvent.click(main().getByRole("button", { name: "返回看板" }));
+    await userEvent.click(await main().findByRole("tab", { name: /路線圖/ }));
+    await select("t21c");
+    await showing("看板");
+    await userEvent.click(inSide().getByRole("button", { name: "放大" }));
+    await isBoard();
+    expect(document.querySelector('[data-column="proposed"]')!.closest("[hidden]")).toBeNull();
+    expect(side()).toBeNull();
+    await waitFor(() => expect(document.activeElement?.textContent).toMatch(/^變更/));
+    await select("t21c");
+    await showing("看板");
+  });
+
+  it("沒有連線時按放大：留在終端機，並說明原因", async () => {
+    const { app, terminals } = await openBeside([t21c], BOARD, FILES);
+    await showing("看板");
+    await app.send(DISCONNECTED);
+    await userEvent.click(inSide().getByRole("button", { name: "放大" }));
+    expect(await screen.findByText("現在沒有連線", { selector: "[data-sonner-toast] *" })).toBeTruthy();
+    expect(terminals.region("t21c").closest("[hidden]")).toBeNull();
+  });
+
+  it("放不下時收起；按「打開看板」打開完整的看板", async () => {
+    await openBeside([t21c], BOARD, FILES, {}, NARROW);
+    expect(side()).toBeNull();
+    await press("打開看板");
+    await isBoard();
+  });
+
+  it("收起過右欄之後進入新的 agent：仍然收著，按「打開看板」才出現", async () => {
+    await openBeside([t17p, t21c], BOARD, FILES);
+    await showing("bulk-export");
+    await userEvent.click(toggle("收起", "bulk-export")!);
+    await select("t21c");
+    expect(side()).toBeNull();
+    await press("打開看板");
+    await showing("看板");
+    await userEvent.click(inSide().getByRole("button", { name: "收起" }));
+    expect(side()).toBeNull();
+    expect(screen.getByRole("button", { name: "打開看板" })).toBeTruthy();
+  });
+
+  it.each([
+    [1116, "380px"],
+    [1172, "422px"],
+    [1652, "440px"],
+  ])("主區寬 %i：和變更的詳情一樣寬，%s", async (width, wide) => {
+    await openBeside([t21c], BOARD, FILES, {}, width);
+    await showing("看板");
+    expect(sideWidthNow()).toBe(wide);
   });
 });
 

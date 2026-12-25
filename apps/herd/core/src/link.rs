@@ -129,6 +129,9 @@ impl From<String> for SendError {
     }
 }
 
+/// 剛開好的 agent 畫面一直在動時，最多送這麼多次。hc 每次等 5 秒，開好 10 秒之後就不再等畫面。
+const TRIES_WHILE_STARTING: usize = 3;
+
 /// 把一句話交給 agent。hc 會等使用者打完草稿，再貼上並按 Enter。有 `only_if` 時，狀態不同就不送。
 pub fn send(target: &Target, address: &str, text: &str, only_if: Option<&str>) -> Result<(), SendError> {
     // 只有空白時，送出去等於替使用者按 Enter。
@@ -139,7 +142,16 @@ pub fn send(target: &Target, address: &str, text: &str, only_if: Option<&str>) -
     if let Some(state) = only_if {
         params["if"] = json!(state);
     }
-    match call(target, target.timing.send, "terminal.send", params) {
+    let send = || call(target, target.timing.send, "terminal.send", params.clone());
+    let mut answer = send();
+    for _ in 1..TRIES_WHILE_STARTING {
+        match &answer {
+            // 這個回答保證什麼都沒打，再送不會重複；其他的錯誤不知道有沒有打進去。
+            Err(CallError::Rejected { kind, message }) if kind == "unavailable" && message.contains("still starting") => answer = send(),
+            _ => break,
+        }
+    }
+    match answer {
         Ok(_) => Ok(()),
         Err(CallError::Rejected { kind, .. }) if kind == "blocked" => Err(SendError::Blocked),
         Err(CallError::Rejected { kind, .. }) if kind == "status_mismatch" => Err(SendError::Busy),

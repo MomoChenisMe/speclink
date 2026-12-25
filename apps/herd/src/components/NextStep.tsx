@@ -24,24 +24,27 @@ interface CardSteps {
   /** 這張卡片是哪個變更或討論。 */
   about: About;
   steps: Steps;
+  /** 開工的做法；不能開工時沒有。 */
+  start?: StartChoice[] | null;
   /** 按下之後做什麼；沒有給時直接交出去。 */
   onRun?: (plan: Plan, label: string) => void;
 }
 
 /** 這些步驟會交給誰、現在能不能做。 */
-function useDelivery({ project: { path, rows }, work, about, steps: { next, others }, onRun }: CardSteps) {
+function useDelivery({ project: { path, rows }, work, about, steps: { next, others }, start, onRun }: CardSteps) {
   const { t } = useI18n();
   const waitsFor = work.pending(path, about);
   /** 正在開，或排著等開工時的說明；這時不能再開別的來做它。 */
   const pending = waitsFor && t(waitsFor);
 
   /** 剛收到一步、還沒開始的 agent；這時也不能開別的來做它。 */
-  const justSent = [next, ...others]
+  const justSent = [next, ...others, ...(start ?? [])]
     .flatMap((action) => (action?.plan.kind === "send" ? [action.plan.address] : []))
     .find(work.isSent);
 
   return {
     pending,
+    justSent,
     isOpening: waitsFor !== null && waitsFor !== "work.queued",
     /** 會交給誰，或為什麼不能做。 */
     whereText: (plan: Plan) => {
@@ -91,8 +94,6 @@ export function StepItems({ onSkills, children, ...card }: StepItemsProps) {
 
 export interface NextStepProps extends CardSteps {
   startIn: StartIn;
-  /** 開工的做法；不能開工時沒有。 */
-  start?: StartChoice[] | null;
   /** 沒有 agent 在做時，停下來的原因。 */
   waiting?: ReactNode;
   /** 放「⋯」的地方，由外面記住時才給。 */
@@ -112,14 +113,14 @@ export interface NextStepProps extends CardSteps {
 
 /** 卡片上建議的那一顆、會交給誰，以及放其他技能的「⋯」。 */
 export function NextStep(props: NextStepProps) {
-  const { startIn, start, waiting, menuRef, onSkills, children, whenBusy, note = "beside", ...card } = props;
-  const { project, about, steps } = card;
+  const { startIn, waiting, menuRef, onSkills, children, whenBusy, note = "beside", ...card } = props;
+  const { project, about, steps, start } = card;
   const { next } = steps;
   const { t } = useI18n();
   const id = useId();
   const ownMenu = useRef<HTMLButtonElement>(null);
   const menuButton = menuRef ?? ownMenu;
-  const { pending, isOpening, whereText, canRun, run } = useDelivery(card);
+  const { pending, justSent, isOpening, whereText, canRun, run } = useDelivery(card);
 
   const main = () => {
     if (pending) {
@@ -127,6 +128,16 @@ export function NextStep(props: NextStepProps) {
         <StepButton disabled aria-busy={isOpening}>
           {pending}
         </StepButton>
+      );
+    }
+    if (start && justSent) {
+      return (
+        <>
+          <StepButton disabled aria-describedby={id}>
+            {t("work.start")}
+          </StepButton>
+          <StepNote id={id}>{t("work.justSent").replace("{address}", justSent)}</StepNote>
+        </>
       );
     }
     // 做法不同了就重新問。

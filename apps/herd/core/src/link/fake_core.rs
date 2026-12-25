@@ -28,6 +28,8 @@ struct Shared {
     methods: Vec<&'static str>,
     /// 拒絕的方法，與錯誤的分類。
     refused: Vec<(&'static str, &'static str)>,
+    /// 接下來幾次送出時，agent 的畫面還沒靜下來。
+    starting: usize,
     terminals: Value,
     screen: String,
     calls: Vec<(String, Value)>,
@@ -81,6 +83,7 @@ impl FakeCore {
                 "terminal.get",
             ],
             refused: Vec::new(),
+            starting: 0,
             terminals: json!([]),
             screen: String::new(),
             calls: Vec::new(),
@@ -149,6 +152,11 @@ impl FakeCore {
     /// 拒絕，並附上錯誤的分類。
     pub fn refuse_as(&self, method: &'static str, kind: &'static str) {
         self.shared.lock().unwrap().refused.push((method, kind));
+    }
+
+    /// 剛開好的 agent：接下來 `times` 次送出都還在啟動，什麼都沒打。
+    pub fn still_starting(&self, times: usize) {
+        self.shared.lock().unwrap().starting = times;
     }
 
     pub fn set_terminals(&self, terminals: Value) {
@@ -320,6 +328,11 @@ fn answer(stream: &UnixStream, shared: &Mutex<Shared>, request: &Value) -> Value
         })),
         "terminal.run" if state.names.iter().any(|name| request["params"]["name"] == **name) => {
             Err(json!({ "code": -32000, "message": "taken", "data": { "kind": "name_taken" } }))
+        }
+        "terminal.send" if state.starting > 0 => {
+            state.starting -= 1;
+            let message = "t18k is still starting: its output has not settled";
+            Err(json!({ "code": -32000, "message": message, "data": { "kind": "unavailable", "hint": "nothing was typed" } }))
         }
         _ if refused.is_some() => Err(json!({ "code": -32000, "message": "not now", "data": { "kind": refused } })),
         _ if prepared.is_some() => Ok(prepared.unwrap()),

@@ -280,10 +280,10 @@ describe("拖分隔線", () => {
     expect([sideWidthNow(), readSideWidth()]).toEqual(["522px", 522]);
   });
 
-  it("拖到一半右欄不見了：終端機填滿整個主區", async () => {
+  it("拖到一半 agent 結束、右欄不見了：終端機填滿整個主區", async () => {
     const { drag, setRows, screensWidth } = await open();
     await drag(750, 600);
-    await setRows([{ ...t17p, work: work() }]);
+    await setRows([{ ...t17p, agent: "terminal", work: work() }]);
     expect(side()).toBeNull();
     expect(screensWidth()).toBe(AREA - 18);
   });

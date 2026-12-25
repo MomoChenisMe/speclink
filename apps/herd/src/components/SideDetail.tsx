@@ -19,18 +19,23 @@ import type { StartIn } from "../appSettings";
 import { useBoard } from "../board";
 import { firstChangeDoc, firstDiscussionDoc, implementer, type Detail, type Lookups, type Marked, type ShownDocs } from "../detail";
 import type { Project, Row } from "../herdState";
+import { isFocusNowhere } from "../landing";
 import { useMeasured } from "../measured";
 import { isOnScreen } from "../onScreen";
-import { workRules } from "../panelRules";
+import { startupLeft, workRules, type WorkRules } from "../panelRules";
+import type { SideBoardState } from "../sideBoard";
 import { hasRoomFor, sideWidth } from "../sideWidth";
+import type { OpenSkills } from "../skillPicker";
 import type { WorkHandle } from "../work";
 import { ChangePage } from "../views/ChangePage";
 import { Gone } from "../views/DetailPage";
 import { DiscussionPage } from "../views/DiscussionPage";
+import { BackButton } from "./BackButton";
 import { LookupButton, LookupPanel } from "./LookupPanel";
 import { useDocumentProps } from "./OpenDocument";
 import { RevertChange } from "./RevertChange";
 import type { GiveText } from "./SendSelection";
+import { SideBoard } from "./SideBoard";
 import { SideContent, SideFrame } from "./SideFrame";
 import { SideResizer } from "./SideResizer";
 import { WorkBar } from "./WorkBar";
@@ -87,8 +92,10 @@ const SWITCH_WITHIN_MS = 800;
 
 export interface SideDetailProps {
   column: SideColumnWidth;
-  /** `row` 標記的變更或討論。 */
-  about: Marked;
+  /** `row` 標記的變更或討論；它還沒有標記時是 null，顯示看板清單。 */
+  about: Marked | null;
+  /** 看板清單停在哪裡。 */
+  board: SideBoardState;
   /** 終端機裡的 agent。 */
   row: Row;
   project: Project;
@@ -100,17 +107,37 @@ export interface SideDetailProps {
   lookups: Lookups;
   /** 打開這個專案的「AI 工具」。 */
   onTools: () => void;
-  /** 以整頁顯示。 */
-  onOpen: (detail: Detail) => void;
+  onSkills: OpenSkills;
+  /** 進入看板清單上的一個 agent。 */
+  onEnter: (row: Row) => void;
+  /** 以整頁顯示；null 是完整的看板。 */
+  onOpen: (detail: Detail | null) => void;
   onClose: () => void;
   /** 把選到的文字放進終端機。 */
   onGive: GiveText;
 }
 
-/** 終端機右邊的一欄：agent 正在做的變更或討論，或「查規格和手冊」。換成別的時，讀完之前先留著上一份。 */
+/** 這麼多毫秒之後重畫一次，0 是不必：剛開好的 agent 到時候就能收工作，不會有別的資料改變。 */
+function useRedrawIn(left: number) {
+  const [drawn, redraw] = useState(0);
+  const isWaiting = left > 0;
+  useEffect(() => {
+    if (!isWaiting) return;
+    const timer = setTimeout(() => redraw(drawn + 1), left);
+    return () => clearTimeout(timer);
+  }, [isWaiting, drawn]);
+}
+
+/**
+ * 終端機右邊的一欄：agent 正在做的變更或討論，還沒有標記時是看板清單與從那裡打開的一項；或「查規格和手冊」。
+ * 換成別的時，讀完之前先留著上一份。
+ */
 export function SideDetail(props: SideDetailProps) {
-  const { about, row, project, list, work, onTools, onOpen, onGive, column } = props;
-  const key = JSON.stringify([project.path, about.kind, about.name]);
+  const { about, board, row, project, list, work, onTools, onOpen, onGive, column } = props;
+  /** 正在看的一項；null 是看板清單。 */
+  const item = about ?? board.picked(row.address);
+  const keyOf = (one: Marked | null) => JSON.stringify([project.path, one?.kind, one?.name]);
+  const key = keyOf(item);
   const reading = useBoard(project.path, 0);
   const [loaded, setLoaded] = useState<string | null>(null);
   const last = useRef<{ key: string; pane: ReactNode } | null>(null);
@@ -119,7 +146,9 @@ export function SideDetail(props: SideDetailProps) {
     return () => clearTimeout(timer);
   }, [key]);
 
-  const { data, reads } = reading;
+  const { data, problem, reads } = reading;
+  const rules = data && workRules(data, project, list, work.coming(project.path), row);
+  useRedrawIn(startupLeft(row));
   const lookup = props.lookups(row.address);
   const box = useRef<HTMLDivElement>(null);
   const toggleLookup = () => {
@@ -131,17 +160,41 @@ export function SideDetail(props: SideDetailProps) {
     (search ?? toggle)?.focus();
   };
 
-  const now = { key, pane: <Pane {...props} {...reading} onLoaded={() => setLoaded(key)} onLookUp={toggleLookup} /> };
-  if (loaded === key) last.current = now;
+  const goBack = (to: Marked) => {
+    flushSync(() => board.pick(row.address, undefined));
+    const cards = [...box.current!.querySelectorAll<HTMLElement>("[data-side-board] :is([data-change], [data-discussion])")];
+    const card = cards.find(({ dataset }) => (to.kind === "change" ? dataset.change : dataset.discussion) === to.name);
+    card?.querySelector<HTMLElement>("[data-name]")!.focus({ preventScroll: true });
+  };
+
+  const shared = { ...props, ...reading, rules, onLookUp: toggleLookup };
+  const listing = {
+    key: keyOf(null),
+    pane: <SideBoard {...shared} state={board} onPick={(one) => board.pick(row.address, one)} onExpand={() => onOpen(null)} />,
+  };
+  const now = item
+    ? { key, pane: <Pane {...shared} about={item} onLoaded={() => setLoaded(key)} onBack={about ? undefined : () => goBack(item)} /> }
+    : listing;
+  // 清單的資料就是這裡讀的，不必等。
+  if (item ? loaded === key : data !== null || problem !== null) last.current = now;
   const previous = last.current?.key === key ? null : last.current;
+  /** 打開一項時清單藏在後面，回來時停在原本的位置。它排最前面：在頁面上移動會讓它忘記捲到哪裡。 */
+  const layers = new Map([...(about ? [] : [listing]), ...(previous ? [previous] : []), now].map((one) => [one.key, one]));
+  const visible = previous?.key ?? key;
+  useEffect(() => {
+    // 用鍵盤打開的，焦點跟著清單藏起來了：接到返回的按鈕。
+    if (!about && item && visible === key && (isFocusNowhere() || !isOnScreen(document.activeElement))) {
+      box.current!.querySelector<HTMLElement>("[data-side-back] button")!.focus();
+    }
+  }, [visible]);
   return (
-    <SideColumn {...column} kind={about.kind} boxRef={box}>
-      {(previous ? [previous, now] : [now]).map((one) => (
+    <SideColumn {...column} kind={about?.kind ?? "change"} boxRef={box}>
+      {[...layers.values()].map((one) => (
         // 查規格時只藏起來，回來時停在原本的位置。上一份只給人看：它的按鈕會動到別的變更。
         <div
           key={one.key}
-          hidden={lookup.isOpen || (previous !== null && one === now)}
-          inert={lookup.isOpen || one === previous}
+          hidden={lookup.isOpen || one.key !== visible}
+          inert={lookup.isOpen || one.key !== key}
           className="flex min-w-0 flex-1"
         >
           {one.pane}
@@ -154,7 +207,7 @@ export function SideDetail(props: SideDetailProps) {
           row={row}
           reads={reads}
           archivedChanges={data?.archivedChanges ?? []}
-          writing={{ project, rules: data && workRules(data, project, list, work.coming(project.path)), list, work, onTools }}
+          writing={{ project, rules, list, work, onTools }}
           onToggle={toggleLookup}
           onOpen={onOpen}
           onGive={onGive}
@@ -164,10 +217,17 @@ export function SideDetail(props: SideDetailProps) {
   );
 }
 
-type PaneProps = SideDetailProps & ReturnType<typeof useBoard> & { onLoaded: () => void; onLookUp: () => void };
+interface PaneProps extends Omit<SideDetailProps, "about">, ReturnType<typeof useBoard> {
+  about: Marked;
+  rules: WorkRules | null;
+  onLoaded: () => void;
+  onLookUp: () => void;
+  /** 回到看板清單；不是從那裡打開的沒有。 */
+  onBack?: () => void;
+}
 
 function Pane(props: PaneProps) {
-  const { about, row, project, connected, list, work, startIn, docs, onOpen, onClose, onGive, data, problem, reads, refresh, onLoaded, onLookUp } = props;
+  const { about, row, project, connected, rules, work, startIn, docs, onOpen, onClose, onGive, onBack, data, problem, reads, refresh, onLoaded, onLookUp } = props;
   const { kind, name } = about;
   const { t } = useI18n();
   const documents = useDocumentProps(project.path, reads);
@@ -180,8 +240,9 @@ function Pane(props: PaneProps) {
     kind === "change"
       ? data?.archivedChanges.some((one) => one.name === name)
       : data?.discussions.archived.some(({ slug }) => slug === name);
-  /** 還沒有記錄的討論也看得到做完接什麼。 */
-  const talk = kind === "discussion" && !isArchived ? (discussion ?? { slug: name, topic: "", status: "open" }) : undefined;
+  /** agent 標記的討論還沒有記錄時，也看得到做完接什麼。 */
+  const unwritten = onBack ? undefined : ({ slug: name, topic: "", status: "open" } as const);
+  const talk = kind === "discussion" && !isArchived ? (discussion ?? unwritten) : undefined;
 
   // 找到的由詳情頁說讀完了沒有。
   const isSettled = !isFound && (data !== null || problem !== null);
@@ -222,7 +283,8 @@ function Pane(props: PaneProps) {
       );
     }
     if (!data) return !problem && <p className="p-4 text-muted-foreground">{t("column.reading")}</p>;
-    return <Gone about={about} isArchived={Boolean(isArchived)} isMarked leave={t("side.hide")} onLeave={onClose} />;
+    const leave = onBack ? { leave: t("detail.toBoard"), onLeave: onBack } : { leave: t("side.hide"), onLeave: onClose };
+    return <Gone about={about} isArchived={Boolean(isArchived)} isMarked={!onBack} {...leave} />;
   };
 
   const pill = change
@@ -234,6 +296,12 @@ function Pane(props: PaneProps) {
       divided={!doc}
       header={
         <>
+          {onBack && (
+            // 不佔位置的一層：返回鈕的寬度上限是照標題列算的。
+            <span data-side-back className="contents">
+              <BackButton label={t("roadmap.view.cards")} name={t("side.backToBoard")} onBack={onBack} />
+            </span>
+          )}
           <h2 title={name} className="truncate font-mono text-[13px] font-semibold">
             {name}
           </h2>
@@ -267,13 +335,13 @@ function Pane(props: PaneProps) {
       <SideContent about={doc ? about : null} project={project.path} address={row.address} onGive={onGive}>
         <DetailActionsSlotProvider value={slot}>{content()}</DetailActionsSlotProvider>
       </SideContent>
-      {data && (change || talk) && (
+      {rules && (change || talk) && (
         <WorkBar
-          row={row}
+          row={onBack ? undefined : row}
           project={project}
           connected={connected}
           item={change ? { change } : { discussion: talk! }}
-          rules={workRules(data, project, list, work.coming(project.path))}
+          rules={rules}
           work={work}
           startIn={startIn}
         />

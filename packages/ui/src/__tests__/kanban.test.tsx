@@ -32,6 +32,7 @@ vi.mock("@dnd-kit/core", async (importOriginal) => {
 
 import { act } from "@testing-library/react";
 
+import { ChangeCard } from "../components/ChangeCard";
 import { KanbanBoard, DRAG_ACTIVATION_DISTANCE } from "../components/KanbanBoard";
 import { archiveZoneVisible, cardDndId, invalidDropTargets, resolveCardDrop, type ColumnCards } from "../boardDnd";
 import { parseTasks } from "../tasks";
@@ -1551,5 +1552,41 @@ describe("宿主沒有提供的動作不出現，底部內容由宿主提供", (
     for (const wrapper of document.querySelectorAll('[aria-roledescription="sortable"]')) {
       expect(wrapper.getAttribute("role")).toBe("group");
     }
+  });
+});
+
+// 規格 herd-terminal「看板清單的卡片寫出做到哪裡與誰在做」與「把名稱放進旁邊 agent 的輸入區」。
+describe("看板以外的清單用同一張變更卡", () => {
+  const one = changes[1];
+  const buttons = () => screen.getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent);
+
+  it("名稱旁的動作排在複製按鈕後面，按它不會打開卡片", async () => {
+    const onOpen = vi.fn();
+    const onGive = vi.fn();
+    render(<ChangeCard change={one} onOpen={onOpen} nameActions={<button onClick={onGive}>放進輸入區</button>} />);
+    expect(buttons()).toEqual(["複製名稱", "放進輸入區"]);
+    await userEvent.click(screen.getByRole("button", { name: "放進輸入區" }));
+    expect(onGive).toHaveBeenCalledOnce();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("名稱是按鈕：按 Enter 或點它都只打開一次", async () => {
+    const onOpen = vi.fn();
+    render(<ChangeCard change={one} onOpen={onOpen} opensFromName />);
+    expect(buttons()).toEqual(["working-y", "複製名稱"]);
+    await userEvent.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "working-y" }));
+    await userEvent.keyboard("{Enter}");
+    expect(onOpen.mock.calls).toEqual([["working-y"]]);
+    await userEvent.click(screen.getByRole("button", { name: "working-y" }));
+    expect(onOpen).toHaveBeenCalledTimes(2);
+  });
+
+  it("都沒有給時，名稱列的結構和以前相同", () => {
+    render(<ChangeCard change={one} onOpen={vi.fn()} />);
+    const name = document.querySelector("[data-name]")!;
+    expect(name.tagName).toBe("SPAN");
+    expect([...name.parentElement!.children].map((child) => child.tagName)).toEqual(["SPAN", "BUTTON", "SPAN"]);
+    expect(name.className).toBe("font-mono font-semibold text-sm leading-tight min-w-0 truncate");
   });
 });

@@ -16,7 +16,7 @@ import { SEMANTIC_TONE } from "../tone";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardHeader } from "./ui/card";
 import { CardFooterSlot } from "./CardFooterSlot";
-import { CardNameRow } from "./CardNameRow";
+import { CardNameRow, type CardNameOptions } from "./CardNameRow";
 import { HighlightText } from "./HighlightText";
 import { IconStamp } from "./IconStamp";
 import { LastUpdated } from "./LastUpdated";
@@ -24,7 +24,7 @@ import { REVIEW_ICON, REVIEW_LABEL_KEY, REVIEW_TONE, type ReviewBadgeStatus } fr
 import { VERIFY_ICON, VERIFY_LABEL_KEY, VERIFY_TONE, type VerifyBadgeStatus } from "./verifyStyle";
 import { TooltipProvider } from "./ui/tooltip";
 
-export interface ChangeCardProps {
+export interface ChangeCardProps extends CardNameOptions {
   change: ChangeItem;
   onOpen?: (name: string) => void;
   /** 封存請求（僅「已就緒」階段的卡片顯示封存鈕；未提供時不渲染）。 */
@@ -54,6 +54,8 @@ export function ChangeCard({
   hit,
   floating,
   footer,
+  nameActions,
+  opensFromName,
 }: ChangeCardProps) {
   const { t } = useI18n();
   const pct =
@@ -78,7 +80,13 @@ export function ChangeCard({
       onClick={() => onOpen?.(change.name)}
     >
       <CardHeader className="p-3 flex-row items-start gap-1.5">
-        <CardNameRow text={change.name} copyLabel={t("common.copyName")} highlight={highlight} />
+        <CardNameRow
+          text={change.name}
+          copyLabel={t("common.copyName")}
+          highlight={highlight}
+          nameActions={nameActions}
+          opensFromName={opensFromName}
+        />
         {change.createdBy && (
           <IconStamp
             label={change.createdBy}

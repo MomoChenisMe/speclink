@@ -17,7 +17,7 @@
 
 不變的：看板、路線圖、整頁詳情與技能跳窗把工作交給誰；一般終端機、沒有 Speclink 的專案、規格在團隊伺服器上的專案，終端機仍用整個寬度。查過而不必改的規格：完整的看板（herd-board）、左欄與開 agent 的動作（herd-app）、技能跳窗的對象規則（herd-skill-picker）。
 
-相容性影響：不改任何 `speclink` 指令、`--json` 輸出、設定欄位或技能，也沒有新的後端命令。分組的收合狀態存在 app 自己的瀏覽器儲存區，不進專案也不進 Speclink Herd 的設定檔。`@speclink/ui` 的兩種看板卡片各多兩個可省略的欄位，Speclink Desktop 與 server 後台的外觀不變。沒有新增引擎命令、動詞、文件種類或技能步驟，所以沒有三種形態的差別。
+相容性影響：不改任何 `speclink` 指令、`--json` 輸出、設定欄位或技能，也沒有新的後端命令；後端只在 agent 還在啟動、什麼都沒打進去時自己再送一次。分組的收合狀態存在 app 自己的瀏覽器儲存區，不進專案也不進 Speclink Herd 的設定檔。`@speclink/ui` 的兩種看板卡片各多兩個可省略的欄位，Speclink Desktop 與 server 後台的外觀不變。沒有新增引擎命令、動詞、文件種類或技能步驟，所以沒有三種形態的差別。
 
 ## Capabilities
 
@@ -40,18 +40,23 @@
     - apps/herd/src/__tests__/sideBoard.test.tsx
   - Modified:
     - apps/herd/src/App.tsx
-    - apps/herd/src/detail.ts
+    - apps/herd/core/src/link.rs
+    - apps/herd/core/src/link/fake_core.rs
+    - apps/herd/core/src/link/tests.rs
     - apps/herd/src/panelRules.ts
     - apps/herd/src/components/SideDetail.tsx
     - apps/herd/src/components/WorkBar.tsx
     - apps/herd/src/components/NextStep.tsx
     - apps/herd/src/components/StartWork.tsx
+    - apps/herd/src/components/StepButton.tsx
     - apps/herd/src/components/TerminalCard.tsx
     - apps/herd/src/views/BoardView.tsx
     - apps/herd/src/i18n/messages.ts
     - apps/herd/src/__tests__/sideDetail.test.tsx
     - apps/herd/src/__tests__/panelRules.test.ts
     - apps/herd/src/__tests__/startWork.test.tsx
+    - apps/herd/src/__tests__/sendSelection.test.tsx
+    - apps/herd/src/__tests__/sideWidth.test.tsx
     - packages/ui/src/components/CardNameRow.tsx
     - packages/ui/src/components/ChangeCard.tsx
     - packages/ui/src/components/DiscussionColumn.tsx
@@ -59,5 +64,5 @@
     - packages/ui/src/__tests__/kanban.test.tsx
     - packages/ui/src/__tests__/discussionColumn.test.tsx
   - Removed: (none)
-- Affected crates and apps: 前端 workspace `@speclink/herd` 與 `@speclink/ui`。`@speclink/desktop` 與 `@speclink/server-web` 只經過共用卡片，外觀不變。不新增相依，沒有 Rust 的改動
+- Affected crates and apps: crate `speclink-herd-core`，前端 workspace `@speclink/herd` 與 `@speclink/ui`。`@speclink/desktop` 與 `@speclink/server-web` 只經過共用卡片，外觀不變。不新增相依
 - 相依：`align-herd-agent-view` 先做（右欄的外框、寬度與拖曳），`restyle-herd-project-view` 也先做（按鈕與 agent 那一列的新樣子，並改到同一條「下一步送給正在做的 agent」），`restyle-herd-skill-picker` 也先做（它改「交給目前的 agent」的算法，這裡沿用同一個）

@@ -55,8 +55,11 @@ export function StepButton({ plan, target, children, ...props }: StepButtonProps
   );
 }
 
-/** 會交給誰的說法寫在哪裡：按鈕旁邊，或按鈕的滑鼠提示與無障礙說明。 */
-export type NotePlace = "beside" | "tooltip";
+/**
+ * 會交給誰的說法寫在哪裡：按鈕旁邊，或按鈕的滑鼠提示與無障礙說明。`beside` 的「開工」只帶標誌，旁邊不寫；
+ * `always` 連「開工」也寫，用在它不一定開新的時。
+ */
+export type NotePlace = "beside" | "always" | "tooltip";
 
 /** 滑鼠提示裡會交給誰；要開新的時寫出是哪一種。 */
 export const targetText = (plan: ReadyPlan, t: Translate) =>

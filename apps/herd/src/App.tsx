@@ -52,8 +52,9 @@ import { useListings, type Entry } from "./search";
 import { useEscape, useShortcuts } from "./shortcuts";
 import { UNTIL_CLOSED } from "./showError";
 import { readSideWidth, writeSideWidth } from "./sideWidth";
-import type { Opener, OpenSkills, PickerRequest } from "./skillPicker";
 import { SETTINGS_CATEGORIES, type SettingsCategory, type SettingsPageProps } from "./settingsCatalog";
+import { useSideBoard } from "./sideBoard";
+import type { Opener, OpenSkills, PickerRequest } from "./skillPicker";
 import { openersOf } from "./terminalTree";
 import { ProjectSettingsPage } from "./views/ProjectSettingsPage";
 import { ProjectView } from "./views/ProjectView";
@@ -130,6 +131,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const [detailSlot, setDetailSlot] = useState<HTMLDivElement | null>(null);
   const docs = useShownDocs();
   const lookups = useLookups();
+  const sideBoard = useSideBoard(projects.flatMap(({ rows }) => rows));
   /** 使用者自己收起了右欄。 */
   const [sideClosed, setSideClosed] = useState(false);
   /** 主區；終端機與右欄合起來和它一樣寬。 */
@@ -231,9 +233,11 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   /** 正在看的 agent 所在的專案，要有 Speclink；斷線時清單是空的，留著最後一次的。 */
   const sideProject = useRef<Project | null>(null);
   if (connected) sideProject.current = owner && settingsProjects.has(owner.path) ? owner : null;
-  const about = shown && workOf(shown);
-  /** 右欄可以顯示的：終端機裡的 agent、它標記的變更或討論，與所在的專案。 */
-  const beside = about && sideProject.current && { about, row: shown, project: sideProject.current };
+  /** 右欄可以顯示的：終端機裡的 agent、它標記的變更或討論，與所在的專案。還沒有標記時顯示看板清單。 */
+  const beside =
+    shown && shown.agent !== TERMINAL && sideProject.current
+      ? { about: workOf(shown), row: shown, project: sideProject.current }
+      : null;
   /** 從哪個專案的看板進入終端機的；它留在終端機後面，返回時捲動位置才會不變。 */
   const behind = useRef<string | null>(null);
   /** 看板開著的選單或對話框裡，正拿著焦點的那一個；沒有開著時是 null，或已經不在畫面上。 */
@@ -337,12 +341,18 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   };
   const hasRoom = beside !== null && fitsSide;
   const isSideOpen = hasRoom && !sideClosed;
-  /** 把右欄的東西打開成整頁。 */
-  const openFull = (detail: Detail) => {
+  /** 把右欄的東西打開成整頁；null 是完整的看板。 */
+  const openFull = (detail: Detail | null) => {
     if (!beside) return;
     // 斷線時看板讀不到，離開終端機只會看到空的一頁。
     if (!connected) return void toast(t("side.offline"), { id: "side-offline" });
     const { project, row } = beside;
+    if (!detail) {
+      return openProject(project.path, "changes", () => {
+        setBoardMode("cards");
+        landOn(project.path);
+      });
+    }
     go({ project: project.path, row: null, ended: false }, null, () => setDetails([{ ...detail, from: row }]));
   };
   const toggleSide = () => {
@@ -587,7 +597,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
                 closeRef={closeButton}
                 backTo={selected && settingsProjects.hasBoard(selected.project) ? boardMode : "agents"}
                 onBack={() => selected && openProject(selected.project, "changes", () => landOn(selected.project))}
-                side={beside && { name: beside.about.name, isOpen: isSideOpen, disabled: !hasRoom && !connected, onToggle: toggleSide }}
+                side={beside && { name: beside.about?.name, isOpen: isSideOpen, disabled: !hasRoom && !connected, onToggle: toggleSide }}
                 resizing={resizing}
                 dropping={over === "terminal"}
                 dropRef={dropImages}
@@ -598,6 +608,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             {beside && isSideOpen && (
               <SideDetail
                 {...beside}
+                board={sideBoard}
                 column={{
                   area: main,
                   chosen: sideWidth,
@@ -614,6 +625,8 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
                 docs={docs}
                 lookups={lookups}
                 onTools={() => configure(beside.project, "speclink")}
+                onSkills={openSkills}
+                onEnter={(next) => select(beside.project.path, next)}
                 onOpen={openFull}
                 onClose={toggleSide}
                 onGive={(address, text) => giveText.current!(address, text)}

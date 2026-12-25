@@ -47,8 +47,8 @@ export interface TerminalCardProps {
   /** 按返回會看到專案的哪一種畫面：「變更」頁的一種看法，或 agent 的清單。 */
   backTo: ViewMode | "agents";
   onBack: () => void;
-  /** 右欄：在顯示哪一個、開著沒有；沒有東西可以顯示時是 null。 */
-  side: { name: string; isOpen: boolean; disabled: boolean; onToggle: () => void } | null;
+  /** 右欄：在顯示哪一個（沒有名稱的是看板清單）、開著沒有；沒有東西可以顯示時是 null。 */
+  side: { name?: string; isOpen: boolean; disabled: boolean; onToggle: () => void } | null;
   /** 正在拖右欄的寬度：終端機維持開始拖時的寬度，放開後才重新填滿。 */
   resizing: boolean;
   /** 正拖著東西經過這張卡。 */
@@ -123,7 +123,7 @@ export function TerminalCard(props: TerminalCardProps) {
   };
 
   const openFolder = openFolderLabel(t);
-  const sideLabel = side && t(side.isOpen ? "side.close" : "side.open").replace("{name}", side.name);
+  const sideLabel = side && t(`side.${side.isOpen ? "close" : "open"}${side.name ? "" : "Board"}`).replace("{name}", () => side.name!);
   const SideIcon = side?.isOpen ? PanelRightClose : PanelRightOpen;
   return (
     <Card

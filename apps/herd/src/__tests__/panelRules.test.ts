@@ -1,7 +1,7 @@
 // Herdr 面板的規則接到看板的資料之後，算出來的開工、下一步與對象。規則本身的測試在 scripts/herdr/panel-model.test.mjs；
 // 這裡釘住資料怎麼轉，以及 Speclink Herd 和面板不同的地方。
 import type { ChangeItem } from "@speclink/ui";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import engineTools from "../../../../crates/engine/speclink-core/src/workspace/skills.rs?raw";
 import skillFolders from "../../core/src/skills.rs?raw";
@@ -23,7 +23,9 @@ import {
   workRules,
   type Action,
   type FoundSkill,
+  type Plan,
   type Recipient,
+  type Steps,
   type StepWork,
 } from "../panelRules";
 import { agentList, board, project, row, work } from "./openApp";
@@ -35,11 +37,13 @@ interface Given {
   coming?: StepWork[];
   worktree?: boolean;
   extra?: Partial<Board>;
+  /** 右欄左邊的 agent。 */
+  beside?: Row;
 }
 
 /** acme-web 這時的規則；沒有指定時專案開著 worktree 流程。 */
-const rules = (changes: ChangeItem[], { rows = [], list = agentList(), coming = [], worktree = true, extra }: Given = {}) =>
-  workRules(board(changes, { worktree, ...extra }), project("acme-web", rows), list, coming);
+const rules = (changes: ChangeItem[], { rows = [], list = agentList(), coming = [], worktree = true, extra, beside }: Given = {}) =>
+  workRules(board(changes, { worktree, ...extra }), project("acme-web", rows), list, coming, beside);
 
 const applying = (name: string) => work({ change: name, skill: "speclink-apply" });
 const idle = (extra: Partial<Row> = {}) => row({ state: "idle", ...extra });
@@ -804,6 +808,150 @@ describe("技能跳窗一開始選的技能", () => {
     expect(rules([], { extra }).suggested({ discussion: "x" })).toBe("propose");
     expect(rules([]).suggested({ change: "gone" })).toBeNull();
     expect(rules([]).suggested({ discussion: "gone" })).toBeNull();
+  });
+});
+
+describe("旁邊有一個還沒標記的 agent", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  const t21c = (extra: Partial<Row> = {}) => idle({ address: "t21c", created: 5, ...extra });
+  const t18k = (extra: Partial<Row> = {}) => idle({ address: "t18k", work: applying("add-export-queue"), ...extra });
+  /** `one` 開在右欄的左邊，`others` 是同專案的其他 agent。 */
+  const beside = (one: Row, others: Row[] = [], given: Given = {}): Given => ({ ...given, rows: [one, ...others], beside: one });
+  /** 交給誰：編號、`new`，或不能做的原因。 */
+  const goesTo = (plan: Plan) => {
+    if (plan.kind === "send") return plan.address;
+    return plan.kind === "none" ? plan.reason : plan.kind;
+  };
+  const starts = (item: ChangeItem, given: Given, more: ChangeItem[] = []) =>
+    rules([item, ...more], given).start(item)?.map(({ where, plan }) => [where, goesTo(plan)]) ?? null;
+  const step = ({ next, others: rest }: Steps, skill: string) => goesTo([next, ...rest].find((one) => one?.skill === skill)!.plan);
+
+  const queue = change("add-export-queue");
+  const bulk = started("bulk-export", 3, { worktree: COPY });
+  const both = (to: string) => [["worktree", to], ["main", to]];
+
+  // 規格 herd-start-work「把工作交給旁邊閒著的 agent」的對照表。
+  it.each<[string, Row, string]>([
+    ["閒置", t21c(), "t21c"],
+    ["剛完成別的事，沒有標記", t21c({ state: "done" }), "t21c"],
+    ["工作中", t21c({ state: "working" }), "new"],
+    ["在等使用者", t21c({ state: "blocked", waiting: "question" }), "new"],
+    ["出錯", t21c({ state: "error" }), "new"],
+    ["自己加的 agent，沒有 Speclink 技能", t21c({ agent: "antigravity" }), "new"],
+    ["一般終端機", t21c({ agent: "terminal" }), "new"],
+    ["工作資料夾在 bulk-export 的 worktree 裡", t21c({ folder: COPY.path, inWorktree: true }), "new"],
+    ["在專案裡面的另一個 worktree", t21c({ folder: `${ROOT}/.claude/worktrees/fix`, inWorktree: true }), "new"],
+    ["最後碰過的是 bulk-export", t21c({ work: work({ focus: "bulk-export" }) }), "new"],
+    ["正在代測一項手動任務", t21c({ work: work({ check: "test:tsk_1" }) }), "new"],
+  ])("沒有人在做，它%s：交給 %s", (_, one, to) => {
+    expect(starts(queue, beside(one), [bulk])).toEqual(both(to));
+  });
+
+  it("交給它的是它那一種寫法，並記下是哪個變更", () => {
+    const [first] = rules([queue], beside(t21c({ agent: "codex" }))).start(queue)!;
+    expect(first.plan).toEqual({
+      kind: "send",
+      address: "t21c",
+      text: "$speclink-apply-with-worktree add-export-queue",
+      work: { change: "add-export-queue", skill: "apply-with-worktree" },
+    });
+  });
+
+  it("t18k 在做：閒著時送給它，工作中時等它停下來，都不交給旁邊的", () => {
+    const one = started("add-export-queue", 7, coded);
+    expect(rules([one], beside(t21c(), [t18k()])).steps(one).next).toEqual({
+      skill: "quality",
+      plan: expect.objectContaining({ kind: "send", address: "t18k" }),
+    });
+    expect(rules([one], beside(t21c(), [t18k({ state: "working" })])).steps(one).next?.plan.kind).toBe("busy");
+  });
+
+  it("t18k 在那個變更的 worktree 裡，要合併：照舊開新的", () => {
+    const one = started("bulk-export", 7, { ...coded, worktree: COPY });
+    const inside = t18k({ folder: COPY.path, inWorktree: true, work: applying("bulk-export") });
+    expect(step(rules([one], beside(t21c(), [inside])).steps(one), "worktree-merge")).toBe("new");
+  });
+
+  it("正在開別的 agent 來做它：不交給旁邊的", () => {
+    const coming = [{ change: "add-export-queue", skill: "quality" }];
+    const one = started("add-export-queue", 7, coded);
+    expect(step(rules([one], beside(t21c(), [], { coming })).steps(one), "quality")).toBe("new");
+    const talking = [{ discussion: "export-format", skill: "discuss" }];
+    expect(step(rules([], beside(t21c(), [], { coming: talking })).discussion(talk("export-format")), "discuss")).toBe("new");
+  });
+
+  it("worktree 還沒合併、沒有人在做：合併交給它，要在 worktree 裡做的開新的", () => {
+    const one = started("cleanup-api-errors", 7, { ...coded, worktree: COPY });
+    const { steps } = rules([one], beside(t21c()));
+    expect(step(steps(one), "worktree-merge")).toBe("t21c");
+    expect(step(steps(one), "quality")).toBe("new");
+  });
+
+  it("已經有 worktree：不必選，由它從主資料夾接續", () => {
+    const one = started("improve-search-ranking", 3, { worktree: COPY });
+    const [only, ...rest] = rules([one], beside(t21c())).start(one)!;
+    expect(rest).toEqual([]);
+    expect(only).toEqual({
+      where: "worktree",
+      plan: expect.objectContaining({ kind: "send", address: "t21c", text: "/speclink-apply-with-worktree improve-search-ranking" }),
+    });
+  });
+
+  it("主資料夾有變更還沒做完：仍然不能在主資料夾做，worktree 可以交給它", () => {
+    const busy = row({ address: "t17p", work: applying("improve-search-ranking") });
+    const others = started("improve-search-ranking");
+    expect(starts(queue, beside(t21c(), [busy]), [others])).toEqual([
+      ["worktree", "t21c"],
+      ["main", { key: "work.occupied", name: "improve-search-ranking" }],
+    ]);
+  });
+
+  it("「⋯」裡的技能也交給它；只有 Claude Code 能用的，不交給 Codex", () => {
+    const all = (one: Row) => rules([queue], beside(one)).steps(queue).others.map(({ skill, plan }) => [skill, goesTo(plan)]);
+    expect(all(t21c())).toEqual(expect.arrayContaining([["analyze", "t21c"], ["ingest", "t21c"]]));
+    expect(all(t21c({ agent: "codex" }))).toEqual(expect.arrayContaining([["analyze", "new"], ["ingest", "t21c"]]));
+  });
+
+  it("討論：繼續討論與寫提案交給它，只寫一刀的也是；它不在主資料夾時開新的", () => {
+    const done = talk("bulk-export-plan", { status: "concluded" });
+    const cut = { discussion: "bulk-export-plan", cut: "cut 1", title: "", changes: [], unpromoted: ["add-export-queue"] };
+    const mine = rules([], beside(t21c()));
+    expect(mine.discussion(done).next?.plan).toEqual({
+      kind: "send",
+      address: "t21c",
+      text: "/speclink-propose --from-discussion bulk-export-plan",
+      work: { discussion: "bulk-export-plan", skill: "propose" },
+    });
+    expect(step(mine.discussion(done), "discuss")).toBe("t21c");
+    expect(mine.cut(cut)).toEqual(expect.objectContaining({ kind: "send", address: "t21c", text: "/speclink-propose --from-discussion bulk-export-plan add-export-queue" }));
+    const away = rules([], beside(t21c({ folder: `${ROOT}/.claude/worktrees/fix`, inWorktree: true })));
+    expect(step(away.discussion(done), "propose")).toBe("new");
+  });
+
+  it("沒有給、給了已經結束的或別的專案的：和看板相同，開新的", () => {
+    expect(starts(queue, { rows: [t21c()] })).toEqual(both("new"));
+    expect(starts(queue, { rows: [], beside: t21c() })).toEqual(both("new"));
+    expect(starts(queue, { rows: [t21c()], beside: t21c({ address: "t99z", folder: "/work/acme-api" }) })).toEqual(both("new"));
+  });
+
+  // 規格 herd-start-work「旁邊的 agent 還在啟動時先等一下」。
+  it.each<[string, number, unknown]>([
+    ["開好 1 秒", 1000, { key: "work.startingUp", name: "t21c" }],
+    ["開好滿 3 秒", 3000, "new"],
+    ["開好的時間在未來", -5000, "new"],
+  ])("還看不出狀態，%s", (_, age, to) => {
+    vi.useFakeTimers({ now: 1_766_700_000_000 });
+    const one = t21c({ state: null, created: Date.now() - age });
+    expect(starts(queue, beside(one))).toEqual(both(to as string));
+  });
+
+  it("還看不出狀態，但本來就不會交給它的：不必等", () => {
+    vi.useFakeTimers({ now: 1_766_700_000_000 });
+    const starting = (extra: Partial<Row>) => t21c({ state: null, created: Date.now() - 1000, ...extra });
+    expect(starts(queue, beside(starting({ agent: "antigravity" })))).toEqual(both("new"));
+    const one = started("cleanup-api-errors", 7, { ...coded, worktree: COPY });
+    expect(step(rules([one], beside(starting({}))).steps(one), "quality")).toBe("new");
   });
 });
 

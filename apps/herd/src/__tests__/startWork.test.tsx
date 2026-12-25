@@ -1,11 +1,14 @@
 // 從看板把工作交給 agent：開工、下一步、其他技能與討論。會做什麼、交給誰的規則見 panelRules.test.ts。
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ChangeItem } from "@speclink/ui";
+import { I18nProvider, type ChangeItem } from "@speclink/ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Board } from "../board";
+import { StartWork } from "../components/StartWork";
 import type { Row } from "../herdState";
+import { APP_MESSAGES } from "../i18n/messages";
+import type { Plan, StartChoice } from "../panelRules";
 import { main } from "./fakeTerminals";
 import { agentList, board, herdState, project, row, work } from "./openApp";
 import { agentsOn, cardOf, change, coded, column, COPY, flow, openBoard, openCardMenu, ready, ROOT, stamped, started, talk } from "./openBoard";
@@ -223,6 +226,59 @@ describe("開工前選擇在哪裡做", () => {
       prompt: "/speclink-apply-with-worktree bulk-export",
       folder: ROOT,
     });
+  });
+});
+
+// 終端機右邊的看板清單：旁邊的 agent 收得到時，「開工」交給它；規則見 panelRules.test.ts。
+describe("「開工」交給現有的 agent", () => {
+  const send: Plan = { kind: "send", address: "t21c", text: "/speclink-apply bulk-export", work: { change: "bulk-export", skill: "apply" } };
+  const open: Plan = { kind: "new", agent: "claude", text: "", folder: ROOT, work: {} };
+  const none = (key: string, name: string): Plan => ({ kind: "none", reason: { key, name } });
+  const onStart = vi.fn();
+  /** 可以選在哪裡做的「開工」，旁邊寫出會交給誰。 */
+  const show = (worktree: Plan, main: Plan) => {
+    const choices: StartChoice[] = [{ where: "worktree", plan: { ...worktree } }, { where: "main", plan: { ...main } }];
+    onStart.mockClear();
+    render(
+      <I18nProvider locale="zh-TW" messages={APP_MESSAGES}>
+        <StartWork choices={choices} startIn="ask" onStart={onStart} note="always" />
+      </I18nProvider>,
+    );
+  };
+  const its = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+
+  it("可以按，沒有標誌，旁邊寫送給誰；選在哪裡做時也寫著", async () => {
+    show(send, send);
+    expect(within(its("開工")).queryByRole("img")).toBeNull();
+    expect(screen.getByText("送給 t21c")).toBeTruthy();
+    await userEvent.click(its("開工"));
+    expect([its("用 worktree").disabled, its("主資料夾").disabled]).toEqual([false, false]);
+    expect(document.activeElement).toBe(its("用 worktree"));
+    expect(screen.getByText("送給 t21c")).toBeTruthy();
+    await userEvent.click(its("主資料夾"));
+    expect(onStart.mock.calls).toEqual([[send, "主資料夾"]]);
+  });
+
+  it("主資料夾有人在做：另一種仍然寫送給誰", async () => {
+    show(send, none("work.occupied", "add-sso-login"));
+    await userEvent.click(its("開工"));
+    expect([its("用 worktree").disabled, its("主資料夾").disabled]).toEqual([false, true]);
+    expect(screen.getByText("送給 t21c")).toBeTruthy();
+    expect(screen.getByText("add-sso-login 還沒做完")).toBeTruthy();
+  });
+
+  it("要開新的：帶標誌，旁邊寫開新的 agent", async () => {
+    show(open, open);
+    expect(within(its("Claude Code 開工")).getByRole("img", { name: "Claude Code" })).toBeTruthy();
+    expect(screen.getByText("開新的 agent")).toBeTruthy();
+    await userEvent.click(its("Claude Code 開工"));
+    expect(screen.getByText("開新的 agent")).toBeTruthy();
+  });
+
+  it("它正在啟動：停用，並寫出原因", () => {
+    show(none("work.startingUp", "t21c"), none("work.startingUp", "t21c"));
+    expect(its("開工").disabled).toBe(true);
+    expect(document.getElementById(its("開工").getAttribute("aria-describedby")!)!.textContent).toBe("t21c 正在啟動");
   });
 });
 

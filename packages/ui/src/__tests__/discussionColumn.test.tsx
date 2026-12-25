@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { act, render as rtlRender, screen, fireEvent, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactElement, ReactNode } from "react";
 
 import { I18nProvider, MESSAGES } from "../i18n";
@@ -13,7 +14,7 @@ function render(ui: ReactElement) {
 }
 
 import { KanbanBoard } from "../components/KanbanBoard";
-import { DiscussionColumn, discussionChipStage } from "../components/DiscussionColumn";
+import { DiscussionCard, DiscussionColumn, discussionChipStage } from "../components/DiscussionColumn";
 import { DISCUSSION_TONE } from "../stage";
 import type { ChangeItem, ArchivedItem, DiscussionItem, DiscussionLists } from "../adapter";
 
@@ -815,5 +816,38 @@ describe("英文介面的討論卡輪數", () => {
     });
     const card = screen.getByText("open-topic").closest("[data-discussion]") as HTMLElement;
     expect(within(card).getByText(/1 round/).textContent).not.toContain("rounds");
+  });
+});
+
+// 規格 herd-terminal「看板清單的卡片寫出做到哪裡與誰在做」與「把名稱放進旁邊 agent 的輸入區」。
+describe("看板以外的清單用同一張討論卡", () => {
+  const buttons = () => screen.getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent);
+
+  it("名稱旁的動作排在複製按鈕後面，按它不會打開卡片；名稱是按鈕，按 Enter 打開", async () => {
+    const onOpen = vi.fn();
+    render(<DiscussionCard d={openD} onOpenDiscussion={onOpen} opensFromName nameActions={<button>放進輸入區</button>} />);
+    expect(buttons()).toEqual(["open-topic", MESSAGES["zh-TW"]["discussion.copySlug"], "放進輸入區"]);
+    await userEvent.click(screen.getByRole("button", { name: "放進輸入區" }));
+    expect(onOpen).not.toHaveBeenCalled();
+    screen.getByRole("button", { name: "open-topic" }).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(onOpen.mock.calls).toEqual([["open-topic"]]);
+  });
+
+  it("看板會自己收走的討論：寫「已轉出」，不說它沒有結論；留在上區的照舊", () => {
+    const promoted = (extra: Partial<DiscussionItem>) => ({ ...openD, status: "promoted" as const, promotedTo: ["bulk-export"], ...extra });
+    const { rerender } = render(<DiscussionCard d={promoted({ concluded: true })} />);
+    expect(screen.getByText("已轉出")).toBeTruthy();
+    rerender(<DiscussionCard d={promoted({ concluded: true, hold: true })} />);
+    expect(screen.getByText("已轉出・保留中")).toBeTruthy();
+    rerender(<DiscussionCard d={promoted({ concluded: false })} />);
+    expect(screen.getByText("已轉出・尚無結論")).toBeTruthy();
+  });
+
+  it("都沒有給時，名稱列的結構和以前相同", () => {
+    render(<DiscussionCard d={openD} onOpenDiscussion={vi.fn()} />);
+    const name = document.querySelector("[data-name]")!;
+    expect(name.tagName).toBe("SPAN");
+    expect([...name.parentElement!.children].map((child) => child.tagName)).toEqual(["SPAN", "BUTTON", "SPAN"]);
   });
 });

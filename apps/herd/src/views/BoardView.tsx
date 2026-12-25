@@ -350,8 +350,8 @@ export function BoardView(props: BoardViewProps) {
   );
 }
 
-/** 沒有 agent 在做時，停下來的原因，一個一行；沒有原因時是 null。 */
-function waitingFor(change: ChangeItem, t: (key: string) => string) {
+/** 沒有 agent 在做時，停下來的原因，一個一行；沒有原因時是 null。`isNamed` 寫出在等哪些變更，不只寫幾個。 */
+export function waitingFor(change: ChangeItem, t: (key: string) => string, isNamed = false) {
   const before = planBlockedBy(change);
   const manual = awaitingManualCount(change);
   if (before.length === 0 && manual === 0) return null;
@@ -360,7 +360,7 @@ function waitingFor(change: ChangeItem, t: (key: string) => string) {
       {before.length > 0 && (
         <p title={planBlockedLabel(before, t)} className="flex items-center gap-1.5 text-muted-foreground">
           <Lock aria-hidden="true" className="h-3.5 w-3.5" />
-          <span>{t("board.blocked").replace("{n}", String(before.length))}</span>
+          <span>{isNamed ? planBlockedLabel(before, t) : t("board.blocked").replace("{n}", String(before.length))}</span>
         </p>
       )}
       {manual > 0 && (

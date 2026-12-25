@@ -14,7 +14,7 @@ import { BoardColumn, type ColumnTone } from "./BoardColumn";
 import { ColumnLoadFailed, ColumnSkeleton } from "./skeletons";
 import { Card, CardContent, CardHeader } from "./ui/card";
 import { CardFooterSlot } from "./CardFooterSlot";
-import { CardNameRow } from "./CardNameRow";
+import { CardNameRow, type CardNameOptions } from "./CardNameRow";
 import { HighlightText } from "./HighlightText";
 import { IconStamp } from "./IconStamp";
 import { LastUpdated } from "./LastUpdated";
@@ -118,10 +118,12 @@ const STATUS_BADGE: Record<string, { labelKey: string; cls: string }> = {
  * 全卡的狀態標：尚無結論（concluded 為 false）的 promoted 卡標「已轉出・尚無結論」；
  * 其餘還留在上區的 promoted 卡只可能是被 hold 留下的（判準與收合列同一份），
  * 換標為「已轉出・保留中」、色系不變。非 promoted 態沿狀態表。
+ * 收合列的討論在看板上是細列，不走這裡；看板以外的清單用全卡時標「已轉出」。
  */
 function statusBadge(d: DiscussionItem): { labelKey: string; cls: string } {
   const base = STATUS_BADGE[d.status] ?? STATUS_BADGE.open;
-  if (d.status === "promoted" && d.concluded !== false && !isCollapsedPromoted(d)) {
+  if (isCollapsedPromoted(d)) return { ...STATUS_BADGE.concluded, labelKey: "ddrawer.stationPromoted" };
+  if (d.status === "promoted" && d.concluded !== false) {
     return { ...base, labelKey: "discussion.statusPromotedHeld" };
   }
   return base;
@@ -146,13 +148,16 @@ export function DiscussionCard({
   hit,
   floating,
   footer,
+  nameActions,
+  opensFromName,
 }: {
   d: DiscussionItem;
   hit?: SearchHit;
   footer?: ReactNode;
   /** 拖曳時浮起的複本：不顯示最後更新。 */
   floating?: boolean;
-} & Pick<DiscussionColumnProps, "onOpenDiscussion" | "onArchiveDiscussion" | "highlight">) {
+} & CardNameOptions &
+  Pick<DiscussionColumnProps, "onOpenDiscussion" | "onArchiveDiscussion" | "highlight">) {
   const { t, tn } = useI18n();
   const badge = statusBadge(d);
   return (
@@ -166,7 +171,13 @@ export function DiscussionCard({
       <CardHeader className="p-3 flex-row items-start gap-1.5">
         {/* slug（檔名）為標題——CLI 動詞把手，等寬強調；topic 降為卡身描述（LANGUAGE.md
             受控例外）。名稱列與變更卡共用（骨架統一）。 */}
-        <CardNameRow text={d.slug} copyLabel={t("discussion.copySlug")} highlight={highlight} />
+        <CardNameRow
+          text={d.slug}
+          copyLabel={t("discussion.copySlug")}
+          highlight={highlight}
+          nameActions={nameActions}
+          opensFromName={opensFromName}
+        />
         <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${badge.cls}`}>
           {t(badge.labelKey)}
         </span>

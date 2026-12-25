@@ -372,6 +372,21 @@ mod with_a_core {
     }
 
     #[test]
+    fn a_line_reaches_an_agent_that_is_still_starting() {
+        let core = FakeCore::start();
+        core.answer("terminal.send", json!({ "turn": 0, "started": true }));
+        core.still_starting(2);
+        assert_eq!(send(&target(&core), "t18k", "/speclink-apply add-export-queue", Some("idle")), Ok(()));
+        let line = json!({ "terminal": "t18k", "text": "/speclink-apply add-export-queue", "if": "idle" });
+        assert_eq!(core.calls("terminal.send"), [line.clone(), line.clone(), line]);
+        // 一直靜不下來就不再送，說出核心的原因。
+        core.still_starting(9);
+        let failed = SendError::Failed { reason: "t18k is still starting: its output has not settled".to_string() };
+        assert_eq!(send(&target(&core), "t18k", "/speclink-apply add-export-queue", Some("idle")), Err(failed));
+        assert_eq!(core.calls("terminal.send").len(), 6);
+    }
+
+    #[test]
     fn a_sentence_that_was_not_sent_says_why_and_is_not_tried_again() {
         let failed = |reason: &str| SendError::Failed { reason: reason.to_string() };
         for (kind, error) in [("blocked", SendError::Blocked), ("finished", failed("not now")), ("cancelled", failed("not now"))] {
