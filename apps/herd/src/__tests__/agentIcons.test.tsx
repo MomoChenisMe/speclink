@@ -7,10 +7,10 @@ import type { Agent } from "../herdState";
 import { APP_MESSAGES } from "../i18n/messages";
 
 /** 畫出一種 agent 的標誌，用產品名找到它。 */
-function icon(agent: Agent, name: string) {
+function icon(agent: Agent, name: string, inherit = false) {
   render(
     <I18nProvider locale="zh-TW" messages={APP_MESSAGES}>
-      <AgentIcon agent={agent} />
+      <AgentIcon agent={agent} inherit={inherit} />
     </I18nProvider>,
   );
   return screen.getByRole("img", { name });
@@ -44,5 +44,12 @@ describe("agent 的標誌是彩色", () => {
     expect(logo.tagName).toBe("svg");
     expect(logo.classList).toContain("text-muted-foreground");
     expect(logo.getAttribute("fill")).toBe("none");
+  });
+
+  it("在選單裡，線條圖示和其他項目的圖示同色；標誌不受影響", () => {
+    expect(icon("terminal", "終端機", true).classList).not.toContain("text-muted-foreground");
+    expect(icon("other", "其他 agent", true).classList).not.toContain("text-muted-foreground");
+    expect(icon("pi", "Pi", true).classList).toContain("text-foreground");
+    expect(icon("claude", "Claude Code", true).tagName).toBe("IMG");
   });
 });

@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::programs::{find_program, search_dirs};
 
-/// 這裡的先後是「Herdr 用法」列出規則檔的順序；其他清單的順序是 `ALL`。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AgentKind {

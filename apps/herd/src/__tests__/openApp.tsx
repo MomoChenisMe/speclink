@@ -40,6 +40,7 @@ export function row(extra: Partial<Row> = {}): Row {
     step: { kind: "text", text: "測試都通過了" },
     folder: "/work/acme-web",
     created: 1,
+    parent: null,
     children: 0,
     depth: 0,
     inWorktree: false,
@@ -278,6 +279,9 @@ export const openMenu = async (name: string) => {
   await userEvent.click(within(await group(name)).getByRole("button", { name: `${name} 的選單` }));
   return within(await screen.findByRole("menu"));
 };
+
+/** 打開中的選單是由哪個按鈕打開的。選單開著時它對螢幕閱讀器是隱藏的，不能用名稱找。 */
+export const menuButton = () => document.querySelector("button[aria-haspopup=menu][data-state=open]")!;
 
 /** 專案選單最下面的三列。選單開著時，後面的內容對螢幕閱讀器是隱藏的。 */
 type MenuLine = "＋ 預設開" | "模型" | "思考程度";

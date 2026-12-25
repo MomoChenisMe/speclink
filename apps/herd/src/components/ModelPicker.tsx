@@ -16,12 +16,13 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  MenuNote,
   useI18n,
 } from "@speclink/ui";
 import { ChevronDown } from "lucide-react";
 
 import type { AgentsHandle, KnownAgent } from "../agents";
-import { choiceParts, effortsOf, effortText, modelLabel, withModel, type ModelChoice } from "../models";
+import { choiceParts, effortsOf, effortText, modelLabel, modelText, withModel, type ModelChoice } from "../models";
 import { useShowError } from "../showError";
 import { isComposing } from "../terminal/keys";
 import { ExactInput } from "./ExactInput";
@@ -34,8 +35,6 @@ export const MODEL_MENU = `max-w-96 ${TALL_MENU}`;
 interface ModelPickerProps {
   agent: KnownAgent;
   actions: AgentsHandle;
-  /** 使用者要自己填模型名稱；選單會關閉，所以對話框由外面打開。 */
-  onType: () => void;
 }
 
 /** 目前的選擇。太長時只截短模型的名稱，思考程度一直看得到。 */
@@ -63,7 +62,7 @@ function Options({ options }: { options: Option[] }) {
       <span title={name} className="truncate">
         {name}
       </span>
-      {note && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{note}</span>}
+      {note && <MenuNote className="shrink-0">{note}</MenuNote>}
     </DropdownMenuRadioItem>
   ));
 }
@@ -73,12 +72,17 @@ function useChoices({ id }: KnownAgent, { models, readModels, setModel }: Agents
   const { t } = useI18n();
   const showError = useShowError();
   useEffect(() => readModels(id), [readModels, id]);
-  const usual: Option = { value: "", name: t("models.default") };
+  const usual: Option = { value: "", name: modelText(null, t) };
   return { models: models[id], usual, pick: (choice: ModelChoice) => void setModel(id, choice).catch(showError) };
 }
 
+interface ModelOptionsProps extends ModelPickerProps {
+  /** 使用者要自己填模型名稱；選單會關閉，所以對話框由外面打開。 */
+  onType: () => void;
+}
+
 /** 選單的內容：一種 agent 的模型。 */
-export function ModelOptions({ agent, actions, onType }: ModelPickerProps) {
+export function ModelOptions({ agent, actions, onType }: ModelOptionsProps) {
   const { t } = useI18n();
   const status = useId();
   const { models, usual, pick } = useChoices(agent, actions);
@@ -110,9 +114,15 @@ export function ModelOptions({ agent, actions, onType }: ModelPickerProps) {
   );
 }
 
+interface EffortOptionsProps extends ModelPickerProps {
+  /** 選單裡沒有 `ModelOptions`：清單還在讀或取不到，要在這裡說明。 */
+  alone?: boolean;
+}
+
 /** 選單的內容：一種 agent 的思考程度，只列出目前的模型支援的。 */
-export function EffortOptions({ agent, actions }: Omit<ModelPickerProps, "onType">) {
+export function EffortOptions({ agent, actions, alone }: EffortOptionsProps) {
   const { t } = useI18n();
+  const status = useId();
   const { models, usual, pick } = useChoices(agent, actions);
   const { model, effort } = agent;
 
@@ -141,17 +151,21 @@ export function EffortOptions({ agent, actions }: Omit<ModelPickerProps, "onType
       <DropdownMenuRadioGroup
         ref={levels}
         aria-label={t("models.effort")}
+        aria-describedby={alone && !models ? status : undefined}
         value={effort ?? ""}
         onValueChange={(level) => pick({ model, effort: level || null })}
       >
         <Options options={[usual, ...efforts]} />
       </DropdownMenuRadioGroup>
+      {alone && !models && (
+        <DropdownMenuLabel id={status}>{t(reading ? "column.reading" : "models.noneForEffort")}</DropdownMenuLabel>
+      )}
     </>
   );
 }
 
 /** 寫著目前選擇的按鈕，按了選模型與思考程度。 */
-export function ModelButton({ agent, actions }: Omit<ModelPickerProps, "onType">) {
+export function ModelButton({ agent, actions }: ModelPickerProps) {
   const { t } = useI18n();
   const [typing, setTyping] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -178,7 +192,7 @@ export function ModelButton({ agent, actions }: Omit<ModelPickerProps, "onType">
   );
 }
 
-interface ModelNameDialogProps extends Omit<ModelPickerProps, "onType"> {
+interface ModelNameDialogProps extends ModelPickerProps {
   /** 打開選單的按鈕；選單已經關了，關閉對話框時把焦點還給它。 */
   opener: RefObject<HTMLButtonElement | null>;
   onClose: () => void;

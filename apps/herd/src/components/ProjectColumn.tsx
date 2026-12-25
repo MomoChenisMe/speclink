@@ -5,10 +5,10 @@ import logo from "../../src-tauri/icons/source.svg";
 import type { AgentActions } from "../agents";
 import type { CoreUpdateHandle } from "../coreUpdate";
 import { DROP_OUTLINE, dropZone } from "../dropZone";
-import { openerOf, type Branch, type Project, type Row } from "../herdState";
+import type { Branch, Project, Row } from "../herdState";
 import type { useSettingsProjects } from "../projectSettings";
 import { useRemoveProject } from "../removeProject";
-import { shortcutText } from "../shortcuts";
+import { shortcutText, withShortcut } from "../shortcuts";
 import { CoreUpdateNotice } from "./CoreUpdateNotice";
 import { NewAgentButton } from "./NewAgentButton";
 import { ProjectMenu } from "./ProjectMenu";
@@ -84,7 +84,7 @@ export function ProjectColumn(props: ProjectColumnProps) {
           variant="subtle"
           size="icon-sm"
           aria-label={t("search.title")}
-          title={[t("search.open"), shortcutText("search")].filter(Boolean).join(" ")}
+          title={withShortcut(t("search.open"), "search")}
           // 用滑鼠按時不拿走焦點：關閉搜尋之後，還給原本在打字的地方。
           onMouseDown={(event) => event.preventDefault()}
           onClick={onSearch}
@@ -128,11 +128,10 @@ export function ProjectColumn(props: ProjectColumnProps) {
                 </>
               }
             />
-            {project.rows.map((row, index) => (
+            {project.rows.map((row) => (
               <TerminalRow
                 key={row.address}
                 row={row}
-                opener={openerOf(project.rows, index)}
                 selected={selected}
                 onSelect={() => onSelect(project, row)}
                 onClosed={(reopens) => actions.closed(project.path, [row], reopens)}
@@ -151,8 +150,7 @@ export function ProjectColumn(props: ProjectColumnProps) {
           label={t("settings.title")}
           badge={
             shortcutText("settings") && (
-              // 等寬字型沒有「⌘」，會畫得比旁邊的字小一號。
-              <MenuShortcut aria-hidden="true" className="font-sans text-xs">
+              <MenuShortcut plain aria-hidden="true">
                 {shortcutText("settings")}
               </MenuShortcut>
             )

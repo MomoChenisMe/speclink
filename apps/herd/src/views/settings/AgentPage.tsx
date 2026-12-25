@@ -47,7 +47,7 @@ export function AgentPage({ agents: actions, startIn }: SettingsPageProps) {
                 value={list?.default ?? ""}
                 options={choices.map(({ id, name }) => ({ value: id, label: name }))}
                 disabled={busy}
-                onChange={(id) => void run(agents.setDefault(id))}
+                onChange={actions.setDefault}
               />
             }
           />
@@ -85,7 +85,7 @@ export function AgentPage({ agents: actions, startIn }: SettingsPageProps) {
                     aria-label={name}
                     checked={!hidden}
                     disabled={busy || isDefault}
-                    onCheckedChange={(on) => void run(agents.setHidden(id, !on))}
+                    onCheckedChange={(on) => void run(() => agents.setHidden(id, !on))}
                   />
                 </>
               }
@@ -109,14 +109,14 @@ export function AgentPage({ agents: actions, startIn }: SettingsPageProps) {
                 size="sm"
                 disabled={busy}
                 aria-label={t("agents.removeOf").replace("{name}", name)}
-                onClick={() => void run(agents.removeCustom(id))}
+                onClick={() => void run(() => agents.removeCustom(id))}
               >
                 {t("agents.remove")}
               </Button>
             }
           />
         ))}
-        <AddAgent busy={busy} onAdd={(name, command) => run(agents.addCustom(name, command))} />
+        <AddAgent busy={busy} onAdd={(name, command) => run(() => agents.addCustom(name, command))} />
       </SettingsCard>
     </>
   );

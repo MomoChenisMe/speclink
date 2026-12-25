@@ -1,6 +1,6 @@
 import { useId, useRef, type ReactNode } from "react";
 import { WandSparkles } from "lucide-react";
-import { DropdownMenuItem, DropdownMenuSeparator, useI18n } from "@speclink/ui";
+import { DropdownMenuItem, DropdownMenuSeparator, MenuNote, useI18n } from "@speclink/ui";
 
 import type { StartIn } from "../appSettings";
 import type { Project } from "../herdState";
@@ -134,7 +134,7 @@ export function NextStep({
                 return (
                   <DropdownMenuItem key={skill} disabled={!canRun(plan)} onSelect={() => run(plan, label)}>
                     <span className="shrink-0">{label}</span>
-                    <span className="ml-auto max-w-52 pl-3 text-right text-xs text-muted-foreground">{whereText(plan)}</span>
+                    <MenuNote className="max-w-52 pl-3 text-right">{whereText(plan)}</MenuNote>
                   </DropdownMenuItem>
                 );
               })}

@@ -126,7 +126,7 @@ export function whyUnsent(error: Exclude<WorkError, SkillMissing>, address: stri
 
 export function useWork(
   { projects, connection, reading }: HerdState,
-  { modelsSaved }: AgentsHandle,
+  { choicesSaved }: AgentsHandle,
   { watch, explain }: Pick<ReturnType<typeof useLauncher>, "watch" | "explain">,
 ) {
   const { t } = useI18n();
@@ -205,7 +205,7 @@ export function useWork(
       setOpenings((all) => all.map((one) => (one.key === key ? { ...one, ...change } : one)));
     const wanted: Start = { agent, prompt: text, folder, work };
     try {
-      await modelsSaved();
+      await choicesSaved();
       const address = await agents.start(project, wanted);
       update({ address });
       give(address);

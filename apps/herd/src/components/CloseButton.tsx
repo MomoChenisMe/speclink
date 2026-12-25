@@ -5,6 +5,7 @@ import { Button, cn, REVEAL_ON_GROUP_HOVER, SEMANTIC_TONE, useI18n } from "@spec
 import { agents } from "../agents";
 import type { Row } from "../herdState";
 import { useShowError } from "../showError";
+import { withShortcut, type ShortcutName } from "../shortcuts";
 
 /** 「關閉？」等使用者再按一次的時間。 */
 const CONFIRM_MS = 3000;
@@ -15,7 +16,7 @@ export interface CloseButtonProps {
   /** 疊在左欄那一列的圓點上，滑鼠移到列上才出現。所在的列要有 `group` 與 `relative`。 */
   overlay?: boolean;
   /** 滑鼠停在上面時，寫在名稱後面的按鍵。 */
-  shortcut?: string | null;
+  shortcut?: ShortcutName;
   disabled?: boolean;
   ref?: Ref<HTMLButtonElement>;
 }
@@ -71,7 +72,7 @@ export function CloseButton({ row, onClosed, overlay = false, shortcut, disabled
         disabled={busy || disabled}
         data-close={asking ? "asking" : ""}
         aria-label={asking ? undefined : label}
-        title={asking ? undefined : [label, shortcut].filter(Boolean).join(" ")}
+        title={asking ? undefined : withShortcut(label, shortcut)}
         // 連按兩下的第二下不算：「關閉？」就出現在滑鼠底下，會變成一次就關掉。
         onClick={({ detail }) => detail < 2 && void press()}
         className={cn(

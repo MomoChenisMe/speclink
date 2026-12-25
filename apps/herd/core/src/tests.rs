@@ -135,7 +135,7 @@ fn the_state_has_the_shape_the_window_expects() {
                 "rows": [{
                     "address": "t1", "agent": "terminal", "program": "", "state": null, "waiting": null, "seen": false,
                     "name": { "kind": "text", "text": "dev" }, "step": null,
-                    "folder": setup.root.join("acme-web"), "created": 1, "children": 0, "depth": 0, "inWorktree": false,
+                    "folder": setup.root.join("acme-web"), "created": 1, "parent": null, "children": 0, "depth": 0, "inWorktree": false,
                     "work": { "change": null, "discussion": null, "skill": null, "focus": null, "check": null },
                 }],
                 "reopens": false,

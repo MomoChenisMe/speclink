@@ -109,12 +109,14 @@ export interface AgentsHandle extends ModelsHandle {
   list: AgentList | null;
   /** `recheck` 時重新找一次裝了哪些 agent。 */
   refresh: (recheck: boolean) => void;
-  /** 改設定，並換成改過的清單；失敗時說明原因。回傳有沒有成功。 */
-  change: (action: Promise<AgentList>) => Promise<boolean>;
+  /** 改設定，並換成改過的清單；失敗時說明原因。前面改的都存好才開始。回傳有沒有成功。 */
+  change: (action: () => Promise<AgentList>) => Promise<boolean>;
+  /** 換預設的；沒有存好時說明原因，並恢復成原本的。 */
+  setDefault: (agent: string) => void;
   /** 換這種 agent 的模型與思考程度，之後開的都用它；沒有存好時 reject 原因，並恢復成原本的。 */
   setModel: (agent: AgentId, choice: ModelChoice) => Promise<void>;
-  /** 等選過的模型都存好；存不起來的，等它恢復成原本的。 */
-  modelsSaved: () => Promise<void>;
+  /** 等改過的都存好，或確定存不起來。 */
+  choicesSaved: () => Promise<void>;
 }
 
 /** 使用者沒有說用哪一種時：預設的，其次是裝了、沒有隱藏的，都沒有時是第一個。 */
@@ -149,41 +151,48 @@ export function useAgents(): AgentsHandle {
   const showError = useShowError();
   /** 改過幾次。重讀的回應可能比較晚到，不能蓋掉剛改的。 */
   const changes = useRef(0);
-  const changed = useCallback((next: AgentList) => {
-    changes.current += 1;
-    setList(next);
+  const saving = useRef<Promise<void>>(Promise.resolve());
+  /** 一次存一個：一起送出的話先後不一定，最後留下的可能不是最後改的。 */
+  const save = useCallback((action: () => Promise<AgentList>) => {
+    const saved = saving.current.then(action).then((next) => {
+      changes.current += 1;
+      setList(next);
+    });
+    saving.current = saved.catch(() => {});
+    return saved;
   }, []);
   const change = useCallback(
-    (action: Promise<AgentList>) =>
-      action.then(
-        (next) => {
-          changed(next);
-          return true;
-        },
+    (action: () => Promise<AgentList>) =>
+      save(action).then(
+        () => true,
         (reason) => {
           showError(reason);
           return false;
         },
       ),
-    [changed, showError],
+    [save, showError],
   );
   /** 選了、還沒存好的。先當成目前的選擇，才能接著選另一項。 */
   const [picked, setPicked] = useState<Partial<Record<AgentId, ModelChoice>>>({});
-  /** 一次存一個，最後留下的才會是最後選的。 */
-  const saving = useRef<Promise<void>>(Promise.resolve());
+  const [usual, setUsual] = useState<Pick<AgentList, "default"> | null>(null);
+  const setDefault = useCallback(
+    (agent: string) => {
+      const choice = { default: agent };
+      setUsual(choice);
+      void change(() => agents.setDefault(agent)).then(() => setUsual((now) => (now === choice ? null : now)));
+    },
+    [change],
+  );
   const setModel = useCallback(
     (agent: AgentId, choice: ModelChoice) => {
       setPicked((all) => ({ ...all, [agent]: choice }));
-      const saved = saving.current
-        .then(() => agents.setModel(agent, choice))
-        .then(changed)
-        .finally(() => setPicked((all) => (all[agent] === choice ? { ...all, [agent]: undefined } : all)));
-      saving.current = saved.catch(() => {});
-      return saved;
+      return save(() => agents.setModel(agent, choice)).finally(() =>
+        setPicked((all) => (all[agent] === choice ? { ...all, [agent]: undefined } : all)),
+      );
     },
-    [changed],
+    [save],
   );
-  const modelsSaved = useCallback(() => saving.current, []);
+  const choicesSaved = useCallback(() => saving.current, []);
   const refresh = useCallback(
     (recheck: boolean) => {
       const before = changes.current;
@@ -195,10 +204,10 @@ export function useAgents(): AgentsHandle {
   );
   useEffect(() => refresh(false), [refresh]);
   const shown = useMemo(
-    () => list && { ...list, agents: list.agents.map((agent) => ({ ...agent, ...picked[agent.id] })) },
-    [list, picked],
+    () => list && { ...list, ...usual, agents: list.agents.map((agent) => ({ ...agent, ...picked[agent.id] })) },
+    [list, usual, picked],
   );
-  return { list: shown, refresh, change, setModel, modelsSaved, ...useModels() };
+  return { list: shown, refresh, change, setDefault, setModel, choicesSaved, ...useModels() };
 }
 
 /** 有人打開了指到某個 agent 的網址。 */

@@ -4,6 +4,8 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "../../lib/utils";
 
+const SUBTLE = "text-muted-foreground hover:bg-foreground/5 hover:text-foreground";
+
 const buttonVariants = cva(
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
   {
@@ -15,7 +17,9 @@ const buttonVariants = cva(
           "border border-input bg-background hover:bg-accent hover:text-accent-foreground",
         ghost: "hover:bg-accent hover:text-accent-foreground",
         /** 圖示鈕：靜態無底，hover 才浮出淡底。 */
-        subtle: "text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
+        subtle: SUBTLE,
+        /** 打開選單的圖示鈕：和 `subtle` 相同，選單還開著時淡底也留著。 */
+        menu: `${SUBTLE} data-[state=open]:bg-foreground/5 data-[state=open]:text-foreground`,
         /** 開關圖示鈕（看板篩選）：8px 圓角、靜態無底；展開態（aria-expanded）淺灰底深字。 */
         toggle:
           "rounded-lg text-muted-foreground hover:bg-foreground/5 hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",

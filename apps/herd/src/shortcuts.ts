@@ -28,6 +28,10 @@ export function shortcutText(name: ShortcutName): string | null {
   return `⌘${shift ? "⇧" : ""}${key.toUpperCase()}`;
 }
 
+/** 提示的文字：名稱後面接按鍵；沒有給快捷鍵，或這個平台沒有時只有名稱。 */
+export const withShortcut = (label: string, name?: ShortcutName) =>
+  [label, name && shortcutText(name)].filter(Boolean).join(" ");
+
 function pressed(event: KeyboardEvent): ShortcutName | undefined {
   if (!event.metaKey || event.ctrlKey || event.altKey) return undefined;
   const key = textOf(event);

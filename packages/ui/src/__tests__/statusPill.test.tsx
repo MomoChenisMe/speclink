@@ -121,3 +121,19 @@ describe("章籤 tone 對照", () => {
     });
   });
 });
+
+it("StatusText 預設不截短；版面可以由所在的那一行決定", () => {
+  render(
+    <>
+      <StatusText tone="warning">在等你允許</StatusText>
+      <StatusText tone="warning" title="實作" className="flex min-w-0 flex-1">
+        實作
+      </StatusText>
+    </>,
+  );
+  const [whole, line] = [screen.getByText("在等你允許"), screen.getByText("實作")];
+  expect(whole.classList).toContain("shrink-0");
+  expect(line.classList).not.toContain("shrink-0");
+  expect([...line.classList]).toEqual(expect.arrayContaining(["min-w-0", "flex-1", "text-status-warning"]));
+  expect(line.title).toBe("實作");
+});

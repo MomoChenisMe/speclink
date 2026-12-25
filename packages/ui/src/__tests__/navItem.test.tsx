@@ -163,7 +163,17 @@ describe("NavItem", () => {
     expect(item.getAttribute("aria-current")).toBe("page");
   });
 
-  // Desktop 的專案欄與 server 後台用一行的排法，樣式類別逐字固定。
+  it("清單列變體：一定有兩行，字比預設的小一號，圖示不管是不是 SVG 都對齊第一行", () => {
+    render(<NavItem variant="entry" icon={<img alt="Codex" />} label="bulk-export" detail="實作" active className="pl-4" />);
+    const item = screen.getByRole("button", { name: "Codex bulk-export 實作" });
+    expect(classes(item)).toEqual(
+      expect.arrayContaining(["py-[7px]", "pl-4", "text-xs", "leading-[18px]", "[&>:first-child]:mt-px", "text-primary"]),
+    );
+    expect(classes(item)).not.toEqual(expect.arrayContaining(["text-[13px]"]));
+    expect(classes(screen.getByText("實作"))).toEqual(expect.arrayContaining(["text-[11.5px]", "text-muted-foreground"]));
+  });
+
+  // Desktop 的專案欄與 server 後台用一行的排法。
   it("沒有給新欄位時，一行排法的樣式類別不變", () => {
     const base =
       "flex w-full gap-2 rounded-lg text-[13px] transition-colors [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 items-center";
@@ -177,10 +187,11 @@ describe("NavItem", () => {
       </>,
     );
     const items = [...container.children];
-    expect(items.map((item) => item.className)).toEqual([
-      `${base} px-2.5 h-8 ${idle}`,
-      `${base} px-2.5 h-8 ${active}`,
-      `${base} pl-[34px] pr-2.5 h-7 ${idle}`,
+    const set = (names: string) => names.split(" ").sort();
+    expect(items.map((item) => set(item.className))).toEqual([
+      set(`${base} px-2.5 h-8 ${idle}`),
+      set(`${base} px-2.5 h-8 ${active}`),
+      set(`${base} pl-[34px] pr-2.5 h-7 ${idle}`),
     ]);
     for (const item of items) {
       expect(item.children).toHaveLength(1);

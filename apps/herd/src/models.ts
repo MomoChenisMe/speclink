@@ -59,8 +59,12 @@ export function withModel(agent: KnownAgent, models: Model[] | null | undefined,
   return { model, effort: effort && effortsOf(agent, models, model).includes(effort) ? effort : null };
 }
 
-/** 思考程度的中文；不認得的原樣顯示。 */
-export function effortText(effort: string, t: Translate): string {
+/** 選的模型；沒有選時寫「照 agent 的預設」。 */
+export const modelText = (model: string | null, t: Translate): string => model ?? t("models.default");
+
+/** 思考程度的中文；沒有選時寫「照 agent 的預設」，不認得的原樣顯示。 */
+export function effortText(effort: string | null, t: Translate): string {
+  if (!effort) return t("models.default");
   const key = `effort.${effort}`;
   const known = t(key);
   return known === key ? effort : known;
@@ -70,10 +74,10 @@ export const isDefaultChoice = ({ model, effort }: ModelChoice) => model === nul
 
 /** 目前的選擇，例如「opus・高」：模型的名稱，與接在後面的思考程度。 */
 export function choiceParts(choice: ModelChoice, t: Translate): { name: string; level: string } {
-  return { name: choice.model ?? t("models.default"), level: choice.effort ? `・${effortText(choice.effort, t)}` : "" };
+  return { name: modelText(choice.model, t), level: choice.effort ? `・${effortText(choice.effort, t)}` : "" };
 }
 
-/** 打開選單的那一項或按鈕的名稱。 */
+/** 打開選單的按鈕的名稱。 */
 export function modelLabel(agent: KnownAgent, t: Translate): string {
   const { name, level } = choiceParts(agent, t);
   return t("models.of")

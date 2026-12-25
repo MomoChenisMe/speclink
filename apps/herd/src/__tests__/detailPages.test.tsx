@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { drop } from "./fakeDrag";
-import { main } from "./fakeTerminals";
+import { listed, main } from "./fakeTerminals";
 import { onMac, press as pressShortcut } from "./onMac";
 import { board, group, herdState, openMenu, project, row, speclinkStatus, work } from "./openApp";
 import { cardOf, change, coded, column, COPY, flow, openBoard, openProject, ready, ROOT, stamped, started, talk } from "./openBoard";
@@ -79,6 +79,17 @@ describe("打開整頁詳情", () => {
     expect(column("proposed").closest("[inert]")).not.toBeNull();
     expect(main().queryByRole("heading", { name: "提案中" })).toBeNull();
     await app.expectAccessible();
+  });
+
+  it("hc 停了：主區換成連線說明，左欄仍標示在看哪個專案；接上之後回到同一個詳情", async () => {
+    const { app } = await openQueue();
+    const section = await group("acme-web");
+    const marks = () => [".bg-primary", ".bg-primary\\/12"].map((mark) => section.querySelectorAll(mark).length);
+    expect(marks()).toEqual([1, 1]);
+    await app.send({ ...listed([]), connection: { state: "notRunning", version: null } });
+    expect([page(), marks()]).toEqual([null, [1, 1]]);
+    await app.send(listed([]));
+    await waitFor(() => expect(shown()).toBe("add-export-queue"));
   });
 
   it("點沒有 agent 的討論：顯示那場討論", async () => {

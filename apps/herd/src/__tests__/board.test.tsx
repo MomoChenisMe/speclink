@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { drop, pickUp } from "./fakeDrag";
 import { main } from "./fakeTerminals";
-import { answering, board, group, herdState, openApp, project, row, rowsIn, speclinkStatus, work } from "./openApp";
+import { answering, board, group, herdState, menuButton, openApp, project, row, rowsIn, speclinkStatus, work } from "./openApp";
 import { agentOn, agentsOn, cardOf, cardsIn, change, column, openBoard, openProject, started, talk } from "./openBoard";
 
 vi.mock("@dnd-kit/core", async (original) => (await import("./fakeDrag")).withFakeDrag(await original()));
@@ -530,6 +530,7 @@ describe("卡片上的 agent 選單", () => {
     const copied = vi.fn(async () => {});
     vi.stubGlobal("navigator", { userAgent: navigator.userAgent, clipboard: { writeText: copied } });
     const menu = await openCardMenu("bulk-export", "t17p");
+    expect(menuButton().classList).toContain("data-[state=open]:bg-foreground/5");
     expect(menu.getAllByRole("menuitem").map((one) => one.textContent)).toEqual([
       "中斷",
       "打開資料夾",

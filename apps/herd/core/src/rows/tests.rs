@@ -225,7 +225,6 @@ fn a_row_serializes_to_the_shape_the_window_expects() {
         "labels": { "speclink.skill": "speclink-apply", "speclink.change": "bulk-export" },
         "status": { "state": "blocked", "kind": "permission", "app": "claude-code" },
         "created_ms": 1798005622324u64,
-        // 前端只看 `depth`，不送出開它的是誰。
         "parent": "t16n",
     }));
     assert_eq!(
@@ -241,6 +240,7 @@ fn a_row_serializes_to_the_shape_the_window_expects() {
             "step": { "kind": "skill", "skill": "speclink-apply" },
             "folder": "/work/acme-web-worktrees/bulk-export",
             "created": 1798005622324u64,
+            "parent": "t16n",
             "children": 0,
             "depth": 0,
             "inWorktree": false,
@@ -261,6 +261,7 @@ fn a_row_serializes_to_the_shape_the_window_expects() {
             "step": null,
             "folder": "/work/acme-web",
             "created": 1,
+            "parent": null,
             "children": 0,
             "depth": 0,
             "inWorktree": false,
@@ -314,6 +315,13 @@ fn a_terminal_comes_right_below_the_one_that_opened_it() {
         (tree([("t1", None), ("t3", Some("t2")), ("t4", Some("t1"))]), "t1 0, t4 1, t3 0"),
         // 開它的在別的專案或不在左欄，也是不在這份清單裡。
         (tree([("t1a2", Some("t9z")), ("t21d", Some("t9z"))]), "t1a2 0, t21d 0"),
+        // hc 沒有保證開它的比較早：重開之後時間可能重算。
+        (tree([("t2", Some("t1")), ("t3", Some("t1")), ("t1", None), ("t4", None)]), "t1 0, t2 1, t3 1, t4 0"),
+        // `parent` 來自 hc。繞成一圈的沒有最外層，仍然不能從左欄消失：接在最後，由最早開的開始排。
+        (
+            tree([("t1", Some("t2")), ("t2", Some("t1")), ("t3", Some("t1")), ("t4", Some("t4")), ("t5", None)]),
+            "t5 0, t1 0, t2 1, t3 1, t4 0",
+        ),
         // 層數照實算，畫面自己決定縮排停在哪裡。
         (
             tree([("t1", None), ("t2", Some("t1")), ("t3", Some("t2")), ("t4", Some("t3")), ("t5", Some("t4")), ("t6", Some("t5"))]),
@@ -324,16 +332,6 @@ fn a_terminal_comes_right_below_the_one_that_opened_it() {
         let rows: Vec<_> = rows.into_iter().map(|(address, depth)| format!("{address} {depth}")).collect();
         assert_eq!(rows.join(", "), expected);
     }
-}
-
-/// `parent` 來自 hc。繞成一圈的沒有最外層，仍然不能從左欄消失。
-#[test]
-fn terminals_that_opened_each_other_stay_on_the_list() {
-    let shown = |address: &str| (address.to_string(), 0);
-    assert_eq!(
-        tree([("t1", Some("t2")), ("t2", Some("t1")), ("t3", Some("t1")), ("t4", Some("t4")), ("t5", None)]),
-        ["t5", "t1", "t2", "t3", "t4"].map(shown)
-    );
 }
 
 #[test]

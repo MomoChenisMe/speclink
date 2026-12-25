@@ -438,11 +438,12 @@ impl Guide {
     }
 }
 
-/// 裝了的 agent，照這一頁的順序（`AgentKind` 的先後）。
+/// 「Herdr 用法」列出規則檔的順序，和 `AgentKind::ALL` 不同。
+const PAGE_ORDER: [AgentKind; 4] = [AgentKind::Claude, AgentKind::Codex, AgentKind::Pi, AgentKind::Antigravity];
+
+/// 裝了的 agent，照這一頁的順序。
 fn in_order(agents: &Agents) -> Vec<&Installed> {
-    let mut installed: Vec<&Installed> = agents.installed.iter().collect();
-    installed.sort_by_key(|agent| agent.kind);
-    installed
+    PAGE_ORDER.iter().filter_map(|kind| agents.installed.iter().find(|agent| agent.kind == *kind)).collect()
 }
 
 /// 規則檔現在的內容；檔案不存在時是 `None`。

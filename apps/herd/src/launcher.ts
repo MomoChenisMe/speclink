@@ -22,7 +22,7 @@ interface Awaited {
 /** `onTools` 打開這個專案的「AI 工具」，在那裡安裝技能。 */
 export function useLauncher(
   { connection, projects, reading }: HerdState,
-  { list, modelsSaved }: AgentsHandle,
+  { list, choicesSaved }: AgentsHandle,
   onTools: (project: Pick<Project, "path" | "name">) => void,
 ) {
   const { t } = useI18n();
@@ -102,7 +102,7 @@ export function useLauncher(
     return true;
   };
   const startIn = (project: string, start: Start, done?: (error: StartError | null) => void) =>
-    open(project, () => modelsSaved().then(() => agents.start(project, start)), start, done);
+    open(project, () => choicesSaved().then(() => agents.start(project, start)), start, done);
   const reopen = (project: string) => open(project, () => agents.reopen(project));
 
   /** 說明關掉了什麼，能重新打開時附上按鈕。 */

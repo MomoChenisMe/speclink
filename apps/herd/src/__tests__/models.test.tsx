@@ -180,6 +180,27 @@ describe("模型的清單", () => {
     expect(app.calls("list_models")).toHaveLength(1);
   });
 
+  it("只打開「思考程度」：清單還在讀或取不到時也說明，取得之後只留模型支援的", async () => {
+    const chosen = agentList({ codex: { model: "gpt-6-luna" } }, { default: "codex" });
+    let answer = (_: unknown) => {};
+    const app = openApp(state(), { ...remembering(chosen), list_models: () => new Promise((resolve) => (answer = resolve)) });
+    await openMenu("acme-web");
+    const efforts = await openLine("思考程度");
+    const described = (description: string) => efforts.queryByRole("group", { name: "思考程度", description });
+    expect(described("讀取中…")).toBeTruthy();
+    await app.expectAccessible({ menuOpen: true });
+    await act(async () => answer({ models: null }));
+    expect(described("沒有取得清單，不知道這個模型支援哪些")).toBeTruthy();
+    expect(names(efforts, "思考程度")).toEqual(["照 agent 的預設", "低", "高", "最高", "ultra"]);
+
+    await userEvent.keyboard("{Escape}{Escape}");
+    await openMenu("acme-web");
+    const again = await openLine("思考程度");
+    await act(async () => answer({ models: CODEX }));
+    expect(names(again, "思考程度")).toEqual(["照 agent 的預設", "低", "高"]);
+    expect(again.queryByText(/讀取中|沒有取得清單/)).toBeNull();
+  });
+
   it.each([
     ["沒有清單", () => ({ models: null })],
     ["後端失敗", () => Promise.reject("no")],

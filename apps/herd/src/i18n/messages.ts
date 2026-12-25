@@ -326,6 +326,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "models.model": "模型",
     "models.effort": "思考程度",
     "models.none": "沒有取得清單，可以自己填",
+    "models.noneForEffort": "沒有取得清單，不知道這個模型支援哪些",
     "models.unlisted": "不在清單裡",
     "models.unsupported": "這個模型不支援",
     "models.type": "自己填…",

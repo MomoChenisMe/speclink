@@ -17,6 +17,8 @@ const badgeVariants = cva(
         inverse: "border-transparent bg-foreground text-background",
         /** 無底灰字（需求文的「說明」標籤）：與其他變體同寬同高，所以和它們排成一欄時文字對齊。 */
         plain: "border-transparent text-muted-foreground",
+        /** 編號、代號：方角、等寬字，底色很淡，放在有底色的列上也看得出來。 */
+        code: "rounded border-transparent bg-foreground/5 px-1 py-0.5 font-mono leading-none text-muted-foreground",
       },
     },
     defaultVariants: { variant: "secondary" },

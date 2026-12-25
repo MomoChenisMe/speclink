@@ -1,7 +1,7 @@
-import { Badge, cn, NavItem, SEMANTIC_TONE, StatusDot, StatusText, useI18n, type StatusPillLabel } from "@speclink/ui";
+import { Badge, NavItem, StatusDot, StatusText, useI18n, type StatusPillLabel } from "@speclink/ui";
 
 import { AgentIcon } from "../agentIcons";
-import type { Row } from "../herdState";
+import { needsUser, type Row } from "../herdState";
 import { CloseButton } from "./CloseButton";
 
 // 名稱、步驟與狀態怎麼寫，左欄、專案頁和終端機卡用同一份。
@@ -77,29 +77,12 @@ export function RowState({ row }: { row: Row }) {
   );
 }
 
-/** 終端機的編號。 */
-export function RowNumber({ address }: { address: string }) {
-  return (
-    <Badge variant="muted" className="rounded bg-foreground/5 px-1 py-0.5 font-mono leading-none">
-      {address}
-    </Badge>
-  );
-}
-
-/** 要使用者處理的狀態：左欄除了圓點，還要寫出文字，整行用這個顏色。 */
-const URGENT: Partial<Record<NonNullable<Row["state"]>, string>> = {
-  blocked: SEMANTIC_TONE.warning,
-  error: SEMANTIC_TONE.danger,
-};
-
 /** 一層縮排的寬度，與最多縮幾層；左欄不寬，再深就看不到名稱了。 */
 const INDENT = 14;
 const MAX_INDENTS = 4;
 
 export interface TerminalRowProps {
   row: Row;
-  /** 開啟它的終端機編號；最外層的沒有。 */
-  opener?: string;
   /** 主區正在看的終端機編號；換成別的時，還在等的「關閉？」就取消。 */
   selected: string | null;
   onSelect: () => void;
@@ -107,26 +90,24 @@ export interface TerminalRowProps {
 }
 
 /** 左欄的一列。第一行是圖示、名稱、編號與狀態圓點，第二行是正在做的事。滑鼠移到列上時，圓點換成關閉按鈕。 */
-export function TerminalRow({ row, opener, selected, onSelect, onClosed }: TerminalRowProps) {
+export function TerminalRow({ row, selected, onSelect, onClosed }: TerminalRowProps) {
   const { t } = useI18n();
   const state = stateLabel(row);
   const step = stepText(row, t);
   const status = state && t(state.key);
-  const urgent = row.state && URGENT[row.state];
+  /** 要使用者處理的，除了圓點還要寫出文字，整行和圓點同色。 */
+  const urgent = needsUser(row);
   return (
     <div className="group relative" style={{ marginLeft: Math.min(row.depth, MAX_INDENTS) * INDENT }}>
       <NavItem
-        icon={
-          <span className="mt-px flex">
-            <AgentIcon agent={row.agent} />
-          </span>
-        }
+        variant="entry"
+        icon={<AgentIcon agent={row.agent} />}
         label={<RowName row={row} />}
         title={nameText(row, t)}
         badge={
           <>
             <span className="flex group-has-data-[close=asking]:invisible">
-              <RowNumber address={row.address} />
+              <Badge variant="code">{row.address}</Badge>
             </span>
             {/* 沒有圓點也留位置，關閉按鈕才不會蓋住編號。 */}
             <span className="ml-0.5 flex w-2 group-hover:invisible group-has-data-[close=asking]:invisible group-has-[[data-close]:focus-visible]:invisible">
@@ -135,9 +116,10 @@ export function TerminalRow({ row, opener, selected, onSelect, onClosed }: Termi
           </>
         }
         detail={
-          <span
+          <StatusText
+            tone={urgent && state ? state.tone : "neutral"}
             title={[step, status].filter(Boolean).join(" · ")}
-            className={cn("flex min-w-0 pt-px text-[11.5px] leading-normal", urgent)}
+            className="flex min-w-0 flex-1"
           >
             <span className="truncate">{step}</span>
             {status &&
@@ -149,12 +131,12 @@ export function TerminalRow({ row, opener, selected, onSelect, onClosed }: Termi
               ) : (
                 <span className="sr-only"> {status}</span>
               ))}
-            {opener && <span className="sr-only"> {t("column.openedBy").replace("{address}", opener)}</span>}
-          </span>
+            {row.depth > 0 && <span className="sr-only"> {t("column.openedBy").replace("{address}", row.parent ?? "")}</span>}
+          </StatusText>
         }
         active={row.address === selected}
         onClick={onSelect}
-        className="py-[7px] pl-4 text-xs leading-[18px]"
+        className="pl-4"
       />
       <CloseButton key={selected} overlay row={row} onClosed={onClosed} />
     </div>

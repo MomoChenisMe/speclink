@@ -6,7 +6,6 @@ import { DROP_OUTLINE, dropZone, explainRefused } from "../dropZone";
 import { herd, INTERRUPT_NOTE, type Connection, type Refused, type Row } from "../herdState";
 import { openFolderLabel } from "../openFolder";
 import { useShowError } from "../showError";
-import { shortcutText } from "../shortcuts";
 import { CloseButton } from "./CloseButton";
 import { StartButton } from "./ConnectionNotice";
 import { NoteTitle } from "./NoteTitle";
@@ -172,7 +171,7 @@ export function TerminalCard(props: TerminalCardProps) {
             key={`close ${row.address}`}
             ref={closeRef}
             row={row}
-            shortcut={shortcutText("close")}
+            shortcut="close"
             disabled={!connected}
             onClosed={(reopens) => onClosed(row, reopens)}
           />

@@ -48,7 +48,9 @@ export interface Row {
   created: number;
   /** 關閉它時會一起結束的終端機數量。 */
   children: number;
-  /** 在第幾層，0 是最外層；開它的是哪一個見 `openerOf`。 */
+  /** 開它的終端機編號。那一個不一定在同一個專案的列裡，不在時 `depth` 是 0。 */
+  parent: string | null;
+  /** 在第幾層，0 是最外層。 */
   depth: number;
   /** 工作資料夾在 worktree 裡。 */
   inWorktree: boolean;
@@ -142,9 +144,11 @@ export async function addProjects(paths: string[]): Promise<Refused[]> {
   return left;
 }
 
-/** 開啟第 `index` 列的終端機編號：前面最近的、少一層的那一列；最外層的沒有。 */
-export const openerOf = (rows: Row[], index: number): string | undefined =>
-  rows.slice(0, index).reverse().find(({ depth }) => depth === rows[index].depth - 1)?.address;
+/** 依開啟的先後。清單上的是左欄由上到下，子終端機在開它的那個底下，兩者的順序不同。 */
+export const byCreated = (rows: Row[]): Row[] => [...rows].sort((a, b) => a.created - b.created);
+
+/** 停下來等使用者處理：在等回答，或出錯了。 */
+export const needsUser = ({ state }: Row) => state === "blocked" || state === "error";
 
 /** 有好幾個 agent 在做同一件事時進入哪一個：在等使用者的，都沒有在等時是最早開的。 */
 export const toEnter = (agents: Row[]): Row | undefined => agents.find(({ state }) => state === "blocked") ?? agents[0];

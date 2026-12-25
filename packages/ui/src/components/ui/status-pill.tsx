@@ -82,7 +82,13 @@ export function StatusDot({
   );
 }
 
-/** 狀態文字：沒有底色，字級跟著所在的那一行；不截短。 */
-export function StatusText({ tone, children }: { tone: StatusPillTone; children: React.ReactNode }) {
-  return <span className={cn("shrink-0 whitespace-nowrap", TONE_CLASS[tone].text)}>{children}</span>;
+export interface StatusTextProps extends React.HTMLAttributes<HTMLSpanElement> {
+  tone: StatusPillTone;
+  /** 只放版面，例如讓裡面的一段可以截短。 */
+  className?: string;
+}
+
+/** 狀態文字：沒有底色，字級跟著所在的那一行；沒有另外給版面時不截短。 */
+export function StatusText({ tone, className, ...props }: StatusTextProps) {
+  return <span className={cn("shrink-0 whitespace-nowrap", TONE_CLASS[tone].text, className)} {...props} />;
 }

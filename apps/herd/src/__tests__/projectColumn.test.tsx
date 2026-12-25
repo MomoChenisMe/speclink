@@ -91,8 +91,9 @@ describe("每一列顯示編號、狀態與正在做的事", () => {
     const { line, text: seen } = second(item);
     expect(seen).toBe(written ? `測試都通過了 · ${text}` : "測試都通過了");
     // 要使用者處理的整行同色，其他的照一般的灰字；沒有寫出來的，提示與螢幕閱讀器都有。
-    expect(line.classList.contains(`text-${color}`)).toBe(written);
-    expect(line.title).toBe(`測試都通過了 · ${text}`);
+    expect(line.classList).toContain(`text-${written ? color : "muted-foreground"}`);
+    // 停在這一行的任何地方都有提示，不只是有字的地方。
+    expect([line.title, line.classList.contains("flex-1")]).toEqual([`測試都通過了 · ${text}`, true]);
     expect(item.textContent).toContain(text);
   });
 
@@ -178,9 +179,10 @@ describe("子終端機縮排在開它的那個底下", () => {
         projects: [
           project("acme-web", [
             row({ address: "t218", created: 1 }),
-            row({ address: "t219", created: 3, depth: 1, agent: "terminal", state: null, name: { kind: "text", text: "e2e" } }),
-            row({ address: "t220", created: 4, depth: 1 }),
-            row({ address: "t2", created: 2 }),
+            row({ address: "t219", created: 3, parent: "t218", depth: 1, agent: "terminal", state: null, name: { kind: "text", text: "e2e" } }),
+            row({ address: "t220", created: 4, parent: "t218", depth: 1 }),
+            // 開它的已經結束，或在別的專案。
+            row({ address: "t2", created: 2, parent: "t1" }),
           ]),
         ],
       }),
@@ -200,7 +202,7 @@ describe("子終端機縮排在開它的那個底下", () => {
   });
 
   it("超過 4 層：照順序排，縮排停在第 4 層，仍念得出由哪一個開啟", async () => {
-    const rows = [0, 1, 2, 3, 4, 5, 6].map((depth) => row({ address: `t${depth + 1}`, depth }));
+    const rows = [0, 1, 2, 3, 4, 5, 6].map((depth) => row({ address: `t${depth + 1}`, parent: `t${depth}`, depth }));
     openApp(herdState({ projects: [project("acme-web", rows)] }));
     const lines = await shown();
     expect(lines.map(({ indent }) => indent)).toEqual(["0px", "14px", "28px", "42px", "56px", "56px", "56px"]);
@@ -374,7 +376,9 @@ describe("左欄最下面", () => {
     onMac();
     openApp(herdState({ projects: [project("acme-web")] }));
     expect((await item("加入專案")).querySelector("svg")!.classList).toContain("lucide-folder-plus");
-    expect((await item("設定")).querySelector("kbd")!.textContent).toBe("⌘,");
+    const keys = (await item("設定")).querySelector("kbd")!;
+    expect(keys.textContent).toBe("⌘,");
+    expect(keys.classList).not.toContain("font-mono");
   });
 
   it("沒有快捷鍵的平台不寫按鍵", async () => {

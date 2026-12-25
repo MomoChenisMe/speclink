@@ -24,7 +24,7 @@ export function CardMenu({ name, buttonRef, children }: CardMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button ref={buttonRef} type="button" variant="subtle" size="icon-xs" aria-label={t("column.menu").replace("{name}", name)}>
+        <Button ref={buttonRef} type="button" variant="menu" size="icon-xs" aria-label={t("column.menu").replace("{name}", name)}>
           <Ellipsis aria-hidden="true" className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>

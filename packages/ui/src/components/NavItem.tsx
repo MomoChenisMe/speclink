@@ -11,8 +11,9 @@ export interface NavItemProps {
   title?: string;
   /** `sub`：上層分類底下的子項——無圖示、28px 高、文字左緣與預設變體的文字對齊
    *  （左內距 10px＋圖示 16px＋間距 8px＝34px）。
-   *  `group`：底下還有其他項目的一列——34px 高、名稱粗體，作用中只換底色。 */
-  variant?: "default" | "sub" | "group";
+   *  `group`：底下還有其他項目的一列——34px 高、名稱粗體，作用中只換底色。
+   *  `entry`：清單裡的一列，要給 `detail`——兩行都比預設的小一號，圖示對齊第一行。 */
+  variant?: keyof typeof STYLES;
   active?: boolean;
   /** 右端計數徽章（如已封存數）；未給即不渲染。 */
   count?: number;
@@ -32,8 +33,20 @@ export interface NavItemProps {
   className?: string;
 }
 
-const PADDING = { default: "px-2.5", sub: "pl-[34px] pr-2.5", group: "px-2" };
-const HEIGHT = { default: "h-8", sub: "h-7", group: "h-[34px]" };
+/** 有第二行時的排法。 */
+const TWO_LINES = { item: "py-1.5 leading-5 [&>svg]:mt-0.5", detail: "text-xs" };
+/** 每一種列的樣式：`line` 是只有一行時的高度，`lines` 是有第二行時的排法，`active` 是作用中的字。 */
+const STYLES = {
+  default: { item: "px-2.5", line: "h-8", lines: TWO_LINES, active: "font-medium text-primary" },
+  sub: { item: "pl-[34px] pr-2.5", line: "h-7", lines: TWO_LINES, active: "font-medium text-primary" },
+  group: { item: "px-2 font-semibold", line: "h-[34px]", lines: TWO_LINES, active: "text-foreground" },
+  entry: {
+    item: "px-2.5 text-xs",
+    line: "h-8",
+    lines: { item: "py-[7px] leading-[18px] [&>:first-child]:mt-px", detail: "pt-px text-[11.5px] leading-normal" },
+    active: "font-medium text-primary",
+  },
+};
 
 /** 導覽項（design D4）：desktop 專案欄與 server-web 管理面導覽共用。 */
 export function NavItem({
@@ -54,7 +67,8 @@ export function NavItem({
 }: NavItemProps) {
   const Comp = asChild ? Slot : "button";
   const fill = active ? "bg-primary/12" : "hover:bg-foreground/5";
-  const ink = active && variant !== "group" ? "font-medium text-primary" : "text-foreground";
+  const style = STYLES[variant];
+  const ink = active ? style.active : "text-foreground";
   const item = (
     <Comp
       type={asChild ? undefined : "button"}
@@ -63,11 +77,10 @@ export function NavItem({
       onClick={onClick}
       className={cn(
         "flex w-full gap-2 rounded-lg text-[13px] transition-colors [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0",
-        detail === undefined ? "items-center" : "items-start py-1.5 text-left leading-5 [&>svg]:mt-0.5",
-        PADDING[variant],
-        detail === undefined && HEIGHT[variant],
-        variant === "group" && "font-semibold",
-        action ? ["min-w-0 flex-1", ink] : [active ? [fill, ink] : [ink, fill], className],
+        style.item,
+        detail === undefined ? ["items-center", style.line] : ["items-start text-left", style.lines.item],
+        ink,
+        action ? "min-w-0 flex-1" : [fill, className],
       )}
     >
       {variant !== "sub" && icon}
@@ -87,7 +100,7 @@ export function NavItem({
             </span>{" "}
             {badge && <span className="ml-auto flex shrink-0 items-center gap-1.5">{badge}</span>}
           </span>{" "}
-          <span className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground">{detail}</span>
+          <span className={cn("flex items-center gap-1.5 font-normal text-muted-foreground", style.lines.detail)}>{detail}</span>
         </span>
       )}
       {count !== undefined && (

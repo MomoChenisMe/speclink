@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeTerminals } from "./fakeTerminals";
 import { onMac } from "./onMac";
-import { agentList, group, herdState, menuLine, openApp, openLine, openMenu, project, row, rowsIn } from "./openApp";
+import { agentList, group, herdState, menuButton, menuLine, openApp, openLine, openMenu, project, row, rowsIn } from "./openApp";
 
 const DISPLAY = { bg: "#ffffff", fg: "#1f2328", cursor: "#1f2328", cell: [1, 1] };
 const two = (rows = [row()]) => herdState({ projects: [project("acme-web", rows), project("acme-api")] });
@@ -196,6 +196,12 @@ describe("選擇要開哪一種", () => {
     expect(usual.getByRole("menuitemradio", { checked: true }).textContent).toBe("Claude Code");
     // 說明不算在名稱裡，念完名稱才念。
     expect(menu.getByRole("menuitem", { name: "Claude Code", description: "預設 ⌘T", hidden: true })).toBeTruthy();
+    // 按鍵和旁邊的「預設」、左欄底部的 ⌘, 同字型。
+    const keys = menu.getByText("⌘T");
+    expect(keys.tagName).toBe("KBD");
+    expect(keys.classList).not.toContain("font-mono");
+    // 選單開著時，小箭頭留著底色。
+    expect(menuButton().classList).toContain("data-[state=open]:bg-foreground/5");
     await app.expectAccessible({ menuOpen: true });
   });
 
@@ -230,6 +236,48 @@ describe("選擇要開哪一種", () => {
     expect(app.calls("start_agent")).toEqual([]);
     expect(items().slice(0, 2)).toEqual(["Claude Code", "Codex 預設"]);
     expect(await usualIn("acme-api")).toBe("＋ 預設開 Codex");
+  });
+
+  it("終端機與自己加的 agent 的圖示和選單其他項目同色", async () => {
+    onMac();
+    openApp(two(), { list_agents: () => agentList({}, { custom: [{ id: "custom-1", name: "審查員", command: "claude" }] }) });
+    const menu = await openMenu("acme-web");
+    /** 圖示到選單項之間，改變字色的樣式類別。 */
+    const colors = (name: string) => {
+      const item = menu.getByRole("menuitem", { name });
+      const found: string[] = [];
+      for (let one: Element = item.querySelector("svg")!; one !== item; one = one.parentElement!) {
+        found.push(...[...one.classList].filter((name) => /text-(\w+-)?foreground/.test(name)));
+      }
+      return found;
+    };
+    for (const name of ["終端機", "審查員", "在 Finder 打開"]) expect([name, colors(name)]).toEqual([name, []]);
+  });
+
+  it("還沒存好就接著選另一個：先寫出新的選擇，一次存一個，留下最後選的", async () => {
+    let list = agentList();
+    const saves: (() => void)[] = [];
+    const set_default_agent = ({ agent }: Record<string, unknown>) =>
+      new Promise((done) => saves.push(() => done((list = agentList({}, { default: agent as string })))));
+    const app = openApp(two(), { list_agents: () => list, set_default_agent, start_agent: () => "t18k" });
+    await openMenu("acme-web");
+    const usual = await openLine("＋ 預設開");
+    await userEvent.click(usual.getByRole("menuitemradio", { name: "Codex" }));
+    expect(usual.getByRole("menuitemradio", { checked: true }).textContent).toBe("Codex");
+    await userEvent.click(usual.getByRole("menuitemradio", { name: "Pi" }));
+    expect(menuLine("＋ 預設開")!.textContent).toBe("＋ 預設開 Pi");
+    expect(app.calls("set_default_agent")).toEqual([{ agent: "codex" }]);
+
+    // 按「＋」由後端決定預設的是誰，要等它存好。
+    await userEvent.keyboard("{Escape}{Escape}");
+    await userEvent.click(await plus("acme-web"));
+    await act(async () => saves[0]());
+    expect(app.calls("set_default_agent")).toEqual([{ agent: "codex" }, { agent: "pi" }]);
+    expect(app.calls("start_agent")).toEqual([]);
+    await act(async () => saves[1]());
+    expect(app.calls("start_agent")).toHaveLength(1);
+    await openMenu("acme-web");
+    expect(menuLine("＋ 預設開")!.textContent).toBe("＋ 預設開 Pi");
   });
 
   it("後來才裝好的：打開選單時換成後端現在知道的清單，不必重開 app", async () => {
@@ -437,6 +485,23 @@ describe("把某種 agent 從選單拿掉", () => {
     expect(screen.getByRole("switch", { name: "Pi" }).getAttribute("aria-checked")).toBe("false");
     expect(rowsIn(await group("acme-web"))).toHaveLength(1);
     expect((await openMenu("acme-web")).queryByText("Pi")).toBeNull();
+  });
+
+  it("剛換掉的預設，還沒存好就關掉它：等新的預設存好才送出", async () => {
+    let saved = () => {};
+    const app = openApp(two(), {
+      set_default_agent: () => new Promise((done) => (saved = () => done(agentList({}, { default: "codex" })))),
+      set_agent_hidden: () => agentList({ claude: { hidden: true } }, { default: "codex" }),
+    });
+    await openAgentPage();
+    await userEvent.click(await screen.findByRole("combobox", { name: "按「＋」時開" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Codex" }));
+    await userEvent.click(screen.getByRole("switch", { name: "Claude Code" }));
+    expect(app.calls("set_agent_hidden")).toEqual([]);
+    await act(async () => saved());
+    expect(app.calls("set_agent_hidden")).toEqual([{ agent: "claude", hidden: true }]);
+    expect(screen.getByRole("switch", { name: "Claude Code" }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole<HTMLButtonElement>("switch", { name: "Codex" }).disabled).toBe(true);
   });
 
   it("目前的預設不能關，旁邊說明要先換預設", async () => {

@@ -218,7 +218,7 @@ export {
   ContextMenuLabel,
   ContextMenuSeparator,
 } from "./components/ui/context-menu";
-export { Kbd, MenuShortcut } from "./components/ui/kbd";
+export { Kbd, MenuNote, MenuShortcut } from "./components/ui/kbd";
 export { PageHeader } from "./components/ui/page-header";
 export { Breadcrumbs, type Crumb } from "./components/Breadcrumbs";
 export { DetailNav } from "./components/DetailNav";

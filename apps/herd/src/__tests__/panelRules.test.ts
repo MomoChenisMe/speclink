@@ -298,6 +298,21 @@ describe("送給誰", () => {
     expect(next(item, { rows })?.plan).toMatchObject({ kind: "send", address: "t19a" });
   });
 
+  it("好幾個都可以收時，送給最早開的，不是左欄最上面的", () => {
+    // t5 是 t1 開的，左欄上排在 t3 前面，但比 t3 晚開。
+    const listed = (state: Row["state"], extra: Row["work"]) => [
+      row({ address: "t1", created: 1, state }),
+      row({ address: "t5", created: 5, depth: 1, state, work: extra }),
+      row({ address: "t3", created: 3, state, work: extra }),
+    ];
+    const doing = applying("bulk-export");
+    expect(next(item, { rows: listed("idle", doing) })?.plan).toMatchObject({ kind: "send", address: "t3" });
+    expect(next(item, { rows: listed("working", doing) })?.plan).toMatchObject({ kind: "busy", address: "t3" });
+    expect(rules([item], { rows: listed("idle", doing) }).fix(item, "fix:tsk_1")).toMatchObject({ kind: "send", address: "t3" });
+    const talking = listed("idle", work({ discussion: "export-format" }));
+    expect(rules([item], { rows: talking }).discussion(talk("export-format")).next?.plan).toMatchObject({ kind: "send", address: "t3" });
+  });
+
   it("在工作或在等使用者：不能送，也不開新的", () => {
     for (const state of ["working", "blocked", "error", null] as const) {
       const plan = next(item, { rows: [row({ state, work: applying("bulk-export") })] })?.plan;

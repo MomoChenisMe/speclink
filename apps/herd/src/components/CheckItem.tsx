@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { Button, InlineMarks, Input, useI18n, type ChangeItem, type StatusPillLabel } from "@speclink/ui";
 
 import type { Check } from "../checks";
-import type { Project, Row } from "../herdState";
+import { byCreated, needsUser, type Project, type Row } from "../herdState";
 import { isBusy, isFree, oneLine, type ReadyPlan, type WorkRules } from "../panelRules";
 import { useShowError } from "../showError";
 import type { WorkHandle } from "../work";
@@ -74,7 +74,8 @@ export function PassButton({ describedBy, passed, onPass }: { describedBy: strin
 const fixing = ({ item }: Check) => `fix:${item}`;
 const testing = ({ item }: Check) => `test:${item}`;
 /** 標籤是 `label` 的 agent；有好幾個時是最後開的。 */
-const agentOn = (rows: Row[], label: string) => rows.filter(({ agent, work }) => agent !== "terminal" && work.check === label).pop();
+const agentOn = (rows: Row[], label: string) =>
+  byCreated(rows.filter(({ agent, work }) => agent !== "terminal" && work.check === label)).pop();
 
 interface CheckAgentsProps {
   check: Check;
@@ -91,7 +92,7 @@ export function CheckAgents({ check, rows, work, canTry, onOpen }: CheckAgentsPr
   const tester = agentOn(rows, testing(check));
   /** 停下來等使用者或出錯的，照它自己的寫。 */
   const statusOf = (row: Row, during: string, after: StatusPillLabel | null): StatusPillLabel | null => {
-    if (row.state === "blocked" || row.state === "error") return stateLabel(row);
+    if (needsUser(row)) return stateLabel(row);
     if (row.state === "working" || work.isStarting(row.address)) return { key: during, tone: "progress" };
     return isFree(row) ? after : null;
   };

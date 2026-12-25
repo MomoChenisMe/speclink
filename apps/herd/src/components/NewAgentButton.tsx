@@ -2,7 +2,7 @@ import { useI18n } from "@speclink/ui";
 
 import type { AgentActions } from "../agents";
 import type { Project } from "../herdState";
-import { shortcutText } from "../shortcuts";
+import { withShortcut } from "../shortcuts";
 import { PlusButton } from "./PlusButton";
 
 export interface NewAgentButtonProps {
@@ -19,7 +19,7 @@ export function NewAgentButton({ project: { path, name }, connected, actions }: 
   return (
     <PlusButton
       label={label}
-      title={[label, shortcutText("newAgent")].filter(Boolean).join(" ")}
+      title={withShortcut(label, "newAgent")}
       busy={starting === path}
       // 資料夾不見了也能按，按了才說得出原因。
       disabled={!connected || starting !== null}

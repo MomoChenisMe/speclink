@@ -186,6 +186,13 @@ describe("打開搜尋", () => {
     await app.expectAccessible();
   });
 
+  it("還沒輸入時照左欄由上到下：子終端機接在開它的那個後面，不依開啟的先後", async () => {
+    const at = (address: string, created: number, extra = {}) =>
+      row({ address, created, name: { kind: "text", text: `工作 ${address}` }, ...extra });
+    await openSearch({}, {}, { web: [at("t1", 1), at("t3", 3, { parent: "t1", depth: 1 }), at("t2", 2)] });
+    expect(options()).toEqual(["工作 t1", "工作 t3", "工作 t2"]);
+  });
+
   it("還沒輸入，也沒有 agent：說明可以找什麼", async () => {
     const { app } = await openSearch({});
     expect(options()).toEqual([]);

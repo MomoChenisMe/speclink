@@ -109,6 +109,20 @@ describe("原語扁平化：button／card／badge／tabs", () => {
     expect(classes(btn)).toContain("hover:bg-foreground/5");
   });
 
+  it("menu 變體比 subtle 只多一件事：打開選單時和 hover 一樣有底、深字", () => {
+    const own = (variant: "subtle" | "menu") => {
+      render(<Button variant={variant} size="icon-xs" aria-label={variant} />);
+      return classes(screen.getByRole("button", { name: variant }));
+    };
+    const [subtle, menu] = [own("subtle"), own("menu")];
+    expect(subtle.filter((name) => name.startsWith("data-"))).toEqual([]);
+    expect(menu).toEqual(expect.arrayContaining(subtle));
+    expect(menu.filter((name) => !subtle.includes(name))).toEqual([
+      "data-[state=open]:bg-foreground/5",
+      "data-[state=open]:text-foreground",
+    ]);
+  });
+
   it("destructive 為實心紅、danger 為淡紅底紅字", () => {
     render(
       <>
@@ -175,6 +189,13 @@ describe("原語扁平化：button／card／badge／tabs", () => {
     const cls = classes(screen.getByText("m"));
     expect(cls).toEqual(expect.arrayContaining(["rounded-full", "bg-muted", "text-muted-foreground"]));
     expect(cls).not.toContain("text-foreground");
+  });
+
+  it("Badge code 變體為方角、等寬、淡底灰字", () => {
+    render(<Badge variant="code">t17p</Badge>);
+    const cls = classes(screen.getByText("t17p"));
+    expect(cls).toEqual(expect.arrayContaining(["rounded", "bg-foreground/5", "font-mono", "text-muted-foreground"]));
+    expect(cls).not.toContain("rounded-full");
   });
 
   // desktop-requirement-block-readability：需求文的「不可」「說明」標籤用的兩個中性變體，呼叫端不蓋顏色。

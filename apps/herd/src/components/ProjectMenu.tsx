@@ -13,13 +13,15 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  MenuNote,
+  MenuShortcut,
   useI18n,
 } from "@speclink/ui";
 
 import { AgentIcon } from "../agentIcons";
-import { agents, offered, TERMINAL } from "../agents";
+import { offered, TERMINAL } from "../agents";
 import { herd, type Agent, type Row } from "../herdState";
-import { choiceParts, effortText } from "../models";
+import { effortText, modelText } from "../models";
 import { openFolderLabel } from "../openFolder";
 import { useShowError } from "../showError";
 import { shortcutText, type ShortcutName } from "../shortcuts";
@@ -39,23 +41,28 @@ interface NotedItemProps extends ComponentPropsWithoutRef<typeof DropdownMenuIte
   label: string;
   /** 右邊的說明。 */
   note?: ReactNode;
+  /** 寫在說明後面的按鍵；沒有快捷鍵的平台不寫。 */
+  shortcut?: ShortcutName;
 }
 
 /** 選單的一項。說明不算在名稱裡，螢幕閱讀器念完名稱才念。 */
-function NotedItem({ icon, label, note, ...props }: NotedItemProps) {
+function NotedItem({ icon, label, note, shortcut, ...props }: NotedItemProps) {
   const id = useId();
+  const keys = shortcut && shortcutText(shortcut);
   return (
-    <DropdownMenuItem aria-describedby={note ? id : undefined} {...props}>
+    <DropdownMenuItem aria-describedby={note || keys ? id : undefined} {...props}>
       {icon}
       <span title={label} className="truncate">
         {label}
       </span>
-      {note && (
+      {(note || keys) && (
         <>
           {" "}
-          <span id={id} aria-hidden="true" className="ml-auto flex shrink-0 gap-1 pl-2 text-xs text-muted-foreground">
+          <MenuNote id={id} aria-hidden="true" className="flex shrink-0 gap-1 pl-2">
             {note}
-          </span>
+            {note && keys && " "}
+            {keys && <MenuShortcut plain>{keys}</MenuShortcut>}
+          </MenuNote>
         </>
       )}
     </DropdownMenuItem>
@@ -76,9 +83,9 @@ function ChoiceLine({ label, value, className, children }: ChoiceLineProps) {
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
         <span className="shrink-0">{label}</span>{" "}
-        <span title={value} className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground">
+        <MenuNote title={value} className="min-w-0 flex-1 truncate text-right">
           {value}
-        </span>
+        </MenuNote>
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className={className}>{children}</DropdownMenuSubContent>
     </DropdownMenuSub>
@@ -111,16 +118,17 @@ export function ProjectMenu({ project, connected, actions, onOpen, onSettings, o
     opened.current = true;
     work();
   };
-  const startItem = (id: string, label: string, kind: Agent, shortcut: ShortcutName | null, note?: string) => (
+  const startItem = (id: string, label: string, kind: Agent, shortcut?: ShortcutName, note?: string) => (
     <NotedItem
       key={id}
       icon={
-        <span aria-hidden="true" className="[&>svg]:text-foreground">
-          <AgentIcon agent={kind} />
+        <span aria-hidden="true">
+          <AgentIcon agent={kind} inherit />
         </span>
       }
       label={label}
-      note={[note, shortcut && shortcutText(shortcut)].filter(Boolean).join(" ")}
+      note={note}
+      shortcut={shortcut}
       disabled={!connected || missing || busy}
       onSelect={() => open(() => actions.start(path, { agent: id }))}
     />
@@ -139,10 +147,10 @@ export function ProjectMenu({ project, connected, actions, onOpen, onSettings, o
           <Button
             ref={arrow}
             type="button"
-            variant="subtle"
+            variant="menu"
             size="icon-xs"
             aria-label={t("column.menu").replace("{name}", name)}
-            className="w-4 data-[state=open]:bg-foreground/5 data-[state=open]:text-foreground"
+            className="w-4"
           >
             <ChevronDown aria-hidden="true" className="h-3 w-3" />
           </Button>
@@ -159,7 +167,7 @@ export function ProjectMenu({ project, connected, actions, onOpen, onSettings, o
           {choices.map(({ id, name, kind }) =>
             id === list?.default
               ? startItem(id, name, kind, "newAgent", t("new.usual"))
-              : startItem(id, name, kind, null),
+              : startItem(id, name, kind),
           )}
           {choices.length > 0 && <DropdownMenuSeparator />}
           {startItem(TERMINAL, t("agent.terminal"), "terminal", "newTerminal")}
@@ -206,7 +214,7 @@ export function ProjectMenu({ project, connected, actions, onOpen, onSettings, o
                 <DropdownMenuRadioGroup
                   aria-label={t("new.default")}
                   value={list?.default ?? ""}
-                  onValueChange={(id) => void actions.change(agents.setDefault(id))}
+                  onValueChange={actions.setDefault}
                 >
                   {choices.map(({ id, name }) => (
                     // 選了之後選單不關，可以接著替它選模型。
@@ -220,15 +228,15 @@ export function ProjectMenu({ project, connected, actions, onOpen, onSettings, o
           )}
           {usual && (
             <>
-              <ChoiceLine label={t("models.model")} value={choiceParts(usual, t).name} className={MODEL_MENU}>
+              <ChoiceLine label={t("models.model")} value={modelText(usual.model, t)} className={MODEL_MENU}>
                 <ModelOptions agent={usual} actions={actions} onType={() => setTyping(usual.id)} />
               </ChoiceLine>
               <ChoiceLine
                 label={t("models.effort")}
-                value={usual.effort ? effortText(usual.effort, t) : t("models.default")}
+                value={effortText(usual.effort, t)}
                 className={MODEL_MENU}
               >
-                <EffortOptions agent={usual} actions={actions} />
+                <EffortOptions agent={usual} actions={actions} alone />
               </ChoiceLine>
             </>
           )}

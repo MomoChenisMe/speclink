@@ -11,7 +11,7 @@ import {
 import * as model from "../../../integrations/herdr/mods/speclink/model.js";
 import { pickAgent, type AgentList } from "./agents";
 import type { Board } from "./board";
-import type { Agent, AgentId, Project, Row } from "./herdState";
+import { byCreated, type Agent, type AgentId, type Project, type Row } from "./herdState";
 
 /** 面板算出來的一種做法，只列用得到的欄位。 */
 type PanelPlan =
@@ -95,14 +95,14 @@ const asPanel = ({ address, agent, state, waiting, folder, work }: Row) => ({
 /** 在代測手動任務。它的工作資料夾可能在變更的 worktree 裡，也可能自己標記了變更，但都不算在做那個變更。 */
 export const isTest = ({ check }: { check?: string | null }) => check?.startsWith("test:") ?? false;
 
-/** 會做變更與討論的；一般終端機不算 agent。 */
-const workers = (rows: Row[]) => rows.filter(({ agent, work }) => agent !== "terminal" && !isTest(work));
+/** 會做變更與討論的，依開啟的先後：好幾個都可以收時，面板的規則取第一個。一般終端機不算 agent。 */
+const workers = (rows: Row[]) => byCreated(rows.filter(({ agent, work }) => agent !== "terminal" && !isTest(work)));
 
-/** 規則挑出來的，依開啟的先後；`rows` 是左欄由上到下，子終端機在開它的那個底下。 */
+/** 規則挑出來的，依開啟的先後。 */
 function pick(rows: Row[], rule: (agents: PanelAgent[]) => PanelAgent[]): Row[] {
   const agents = workers(rows);
   const picked = new Set(rule(agents.map(asPanel)).map(({ address }) => address));
-  return agents.filter(({ address }) => picked.has(address)).sort((a, b) => a.created - b.created);
+  return agents.filter(({ address }) => picked.has(address));
 }
 
 /**

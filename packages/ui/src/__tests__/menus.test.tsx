@@ -24,7 +24,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "../components/ui/context-menu";
-import { Kbd, MenuShortcut } from "../components/ui/kbd";
+import { Kbd, MenuNote, MenuShortcut } from "../components/ui/kbd";
 
 const classes = (el: Element) => (el.getAttribute("class") ?? "").split(/\s+/);
 
@@ -170,5 +170,32 @@ describe("Kbd", () => {
     const cls = classes(screen.getByText("Ctrl+S"));
     expect(cls).toEqual(expect.arrayContaining(["font-mono", "text-[11px]", "opacity-80"]));
     expect(cls).not.toContain("text-muted-foreground");
+  });
+});
+
+describe("選單項右端的說明與快捷鍵", () => {
+  it("沒有另外指定時，快捷鍵是靠右的 Kbd：等寬 11px 灰字", () => {
+    render(<MenuShortcut>⌘R</MenuShortcut>);
+    const keys = screen.getByText("⌘R");
+    expect(keys.tagName).toBe("KBD");
+    expect(classes(keys).sort()).toEqual(
+      ["font-mono", "ml-auto", "text-[11px]", "text-muted-foreground", "tracking-wide"].sort(),
+    );
+  });
+
+  it("plain 的快捷鍵和說明同字型、同大小、灰字；不用等寬字型，「⌘」才不會被擠小", () => {
+    render(
+      <>
+        <MenuNote>預設</MenuNote>
+        <MenuShortcut plain>⌘T</MenuShortcut>
+      </>,
+    );
+    const [note, keys] = [screen.getByText("預設"), screen.getByText("⌘T")];
+    expect([note.tagName, keys.tagName]).toEqual(["SPAN", "KBD"]);
+    for (const one of [note, keys]) {
+      expect(classes(one)).toEqual(expect.arrayContaining(["ml-auto", "text-xs", "text-muted-foreground"]));
+    }
+    expect(classes(keys)).toContain("[font-family:inherit]");
+    expect(classes(keys)).not.toContain("font-mono");
   });
 });

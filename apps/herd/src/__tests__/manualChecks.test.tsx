@@ -517,6 +517,16 @@ describe("請 agent 代測", () => {
     expect(await agentsAt(BACK)).toEqual(["t22d 測試都通過了 測完了"]);
   });
 
+  it("代測過兩次：寫出最後開的那一個，不是左欄最下面的", async () => {
+    // t25 是 t20 開的，左欄上排在 t22d 前面，但比它晚開。
+    await openChecks(TWO, undefined, [
+      row({ address: "t20", created: 1 }),
+      testing(LOGOUT, { address: "t25", created: 5, parent: "t20", depth: 1 }),
+      testing(LOGOUT, { created: 2 }),
+    ]);
+    expect(await agentsAt(BACK)).toEqual([expect.stringMatching(/^t25 /)]);
+  });
+
   it("代測的 agent 結束之後，恢復成沒有人在測", async () => {
     const { setRows } = await openChecks(TWO, undefined, [testing(LOGOUT)]);
     expect(await agentsAt(BACK)).toHaveLength(1);

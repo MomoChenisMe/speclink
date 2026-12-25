@@ -115,6 +115,37 @@
         "apps/herd/core/src/projects/tests.rs",
         "apps/herd/src-tauri/src/alerts/tests.rs"
       ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "1.4 依開啟先後的地方：先在 apps/herd/src/__tests__/panelRules.test.ts 為需求「列的順序不隨狀態改變」的情境「下一步送給最早開的」、在 apps/herd/src/__tests__/manualChecks.test.tsx 為「寫出最後開的」寫失敗的測試，在 apps/herd/src/__tests__/searchDialog.test.tsx 斷言搜尋照左欄的新順序；再照設計 D5 讓 apps/herd/src/panelRules.ts 與 apps/herd/src/components/CheckItem.tsx 改用 `byCreated`、apps/herd/core/src/rows.rs 送出 `parent` 並簡化排序。驗證：`cargo test -p speclink-herd-core` 與 `npm test -w apps/herd` 通過",
+      "files": [
+        "apps/herd/src/__tests__/manualChecks.test.tsx",
+        "apps/herd/src/agents.ts",
+        "apps/herd/src/components/CheckItem.tsx",
+        "apps/herd/src/components/NewAgentButton.tsx",
+        "apps/herd/src/components/NextStep.tsx",
+        "apps/herd/src/components/TerminalCard.tsx",
+        "apps/herd/src/launcher.ts",
+        "apps/herd/src/models.ts",
+        "apps/herd/src/shortcuts.ts",
+        "apps/herd/src/views/settings/AgentPage.tsx",
+        "apps/herd/src/work.ts",
+        "packages/ui/src/__tests__/menus.test.tsx",
+        "packages/ui/src/__tests__/ui.test.tsx",
+        "packages/ui/src/components/ui/badge.tsx",
+        "packages/ui/src/components/ui/button.tsx",
+        "packages/ui/src/components/ui/kbd.tsx",
+        "packages/ui/src/index.ts"
+      ]
+    },
+    {
+      "task_id": "7",
+      "task_desc": "2.3 外觀由共用元件提供：先在 packages/ui/src/__tests__ 的 ui、menus、navItem、statusPill 測試為設計 D3 與 D4 的 `Badge` `code`、`Button` `menu`、`MenuNote` 與 `MenuShortcut` 的 `plain`、`NavItem` `entry`、`StatusText` 的版面寫失敗的測試，再改元件，並拿掉 apps/herd 裡用 className 蓋掉的樣式。`menu` 與 `plain` 只有 Speclink Herd 給：Desktop 與 server 後台沒有給，樣式類別和改動前相同，由 packages/ui 的測試固定（`subtle` 沒有打開時的底色、`MenuShortcut` 是等寬 11px）；Speclink Herd 有給，由 apps/herd 的 newAgent、projectColumn、board 測試固定。設定頁與空白主區單獨列出的按鍵（apps/desktop/src/views/settings/GeneralPage.tsx、apps/herd/src/views/settings/GeneralPage.tsx、apps/herd/src/components/ShortcutHints.tsx）不改：Desktop 的正式規格要求「以等寬按鍵樣式呈現」，三處要維持同一個樣子。驗證：`npm test -w packages/ui`、`npm test -w apps/desktop`、`npm test -w apps/server-web` 與 `npm test -w apps/herd` 通過，後三者的測試沒有為此放寬",
+      "files": [
+        "apps/herd/src/__tests__/board.test.tsx",
+        "apps/herd/src/components/CardMenu.tsx"
+      ]
     }
   ],
   "entries": [
@@ -275,6 +306,45 @@
         "apps/herd/src-tauri/src/alerts/tests.rs"
       ],
       "recordedAt": "2026-12-25T13:09:52Z"
+    },
+    {
+      "taskId": "tsk_01MAPQ0G3720XX4P8JDXJYP50Q",
+      "taskDesc": "1.4 依開啟先後的地方：先在 apps/herd/src/__tests__/panelRules.test.ts 為需求「列的順序不隨狀態改變」的情境「下一步送給最早開的」、在 apps/herd/src/__tests__/manualChecks.test.tsx 為「寫出最後開的」寫失敗的測試，在 apps/herd/src/__tests__/searchDialog.test.tsx 斷言搜尋照左欄的新順序；再照設計 D5 讓 apps/herd/src/panelRules.ts 與 apps/herd/src/components/CheckItem.tsx 改用 `byCreated`、apps/herd/core/src/rows.rs 送出 `parent` 並簡化排序。驗證：`cargo test -p speclink-herd-core` 與 `npm test -w apps/herd` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "2de9f39707f24a5c14e0daaaaf90e81c54eae4a9",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/manualChecks.test.tsx",
+        "apps/herd/src/agents.ts",
+        "apps/herd/src/components/CheckItem.tsx",
+        "apps/herd/src/components/NewAgentButton.tsx",
+        "apps/herd/src/components/NextStep.tsx",
+        "apps/herd/src/components/TerminalCard.tsx",
+        "apps/herd/src/launcher.ts",
+        "apps/herd/src/models.ts",
+        "apps/herd/src/shortcuts.ts",
+        "apps/herd/src/views/settings/AgentPage.tsx",
+        "apps/herd/src/work.ts",
+        "packages/ui/src/__tests__/menus.test.tsx",
+        "packages/ui/src/__tests__/ui.test.tsx",
+        "packages/ui/src/components/ui/badge.tsx",
+        "packages/ui/src/components/ui/button.tsx",
+        "packages/ui/src/components/ui/kbd.tsx",
+        "packages/ui/src/index.ts"
+      ],
+      "recordedAt": "2026-12-25T13:48:36Z"
+    },
+    {
+      "taskId": "tsk_01MAPQ0G38WD12VQ9AMBKB5XPG",
+      "taskDesc": "2.3 外觀由共用元件提供：先在 packages/ui/src/__tests__ 的 ui、menus、navItem、statusPill 測試為設計 D3 與 D4 的 `Badge` `code`、`Button` `menu`、`MenuNote` 與 `MenuShortcut` 的 `plain`、`NavItem` `entry`、`StatusText` 的版面寫失敗的測試，再改元件，並拿掉 apps/herd 裡用 className 蓋掉的樣式。`menu` 與 `plain` 只有 Speclink Herd 給：Desktop 與 server 後台沒有給，樣式類別和改動前相同，由 packages/ui 的測試固定（`subtle` 沒有打開時的底色、`MenuShortcut` 是等寬 11px）；Speclink Herd 有給，由 apps/herd 的 newAgent、projectColumn、board 測試固定。設定頁與空白主區單獨列出的按鍵（apps/desktop/src/views/settings/GeneralPage.tsx、apps/herd/src/views/settings/GeneralPage.tsx、apps/herd/src/components/ShortcutHints.tsx）不改：Desktop 的正式規格要求「以等寬按鍵樣式呈現」，三處要維持同一個樣子。驗證：`npm test -w packages/ui`、`npm test -w apps/desktop`、`npm test -w apps/server-web` 與 `npm test -w apps/herd` 通過，後三者的測試沒有為此放寬",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "2de9f39707f24a5c14e0daaaaf90e81c54eae4a9",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/board.test.tsx",
+        "apps/herd/src/components/CardMenu.tsx"
+      ],
+      "recordedAt": "2026-12-25T14:21:47Z"
     }
   ]
 }

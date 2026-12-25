@@ -57,6 +57,8 @@ describe("專案頁列出每個 agent", () => {
     });
     expect(card("t17p").getByText("bulk-export").classList).toContain("font-mono");
     expect(card("t17p").getByText("測試通過").textContent).toBe("  測試通過");
+    // 左欄平常只有圓點，這裡仍然寫出狀態文字。
+    expect(card("t17p").getByText("工作中").classList).not.toContain("sr-only");
     expect(card("t19m").getByText("讀不到它的畫面")).toBeTruthy();
     expect(app.calls("read_cards")[0]).toEqual({ addresses: ["t17p", "t18k", "t19m"] });
     expect(document.querySelector("[aria-current]")!.textContent).toContain("acme-web");
