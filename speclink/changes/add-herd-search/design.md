@@ -6,7 +6,8 @@
 - 各種清單都有名稱與一行說明：`list_changes_at`、`list_discussions_at`、`list_specs_at`、`list_manual_pages_at`、`archived_changes_at`。規格的清單只有需求的數量，沒有標題
 - 規格的需求標題固定是 `### Requirement: ` 開頭的一行，`speclink-core` 已有解析
 - 快捷鍵只有 `apps/herd/src/shortcuts.ts` 一張表，設定頁列出的快捷鍵也從這裡來；對話框開著時會擋下快捷鍵
-- `packages/ui` 沒有指令面板的元件，也沒有相依 `cmdk`
+- `packages/ui` 沒有指令面板的元件，也沒有相依 `cmdk`；對話框只有 `AlertDialog`，沒有 `Dialog`
+- 變更在 worktree 裡做的，看板靠 worktree 的資料夾認出是哪個 agent 在做，不只看標籤
 
 ## Goals / Non-Goals
 
@@ -26,7 +27,9 @@
 
 ### D1：先讀成一份名單，在前端比對
 
-`apps/herd/core/src/search.rs` 的 `search_entries` 逐一專案讀出名單：種類、名稱、一行說明；規格另外帶需求標題。不讀任何文件的內文以外的部分，也不回傳全文。
+`apps/herd/core/src/search.rs` 的 `search_entries` 逐一專案讀出名單：種類、名稱、一行說明；規格另外帶需求標題。不回傳任何文件的全文。
+
+讀取沿用 `speclink-desktop-core` 的清單，和看板、規格、手冊與已封存四頁是同一份資料。變更的一行說明是卡片上那一行，沒有說明的規格不寫佔位的文字。討論只列還沒封存的。名單多帶變更的 worktree 資料夾，打開變更時才能立刻知道有沒有 agent 在做，不必先讀那個專案的看板。
 
 前端拿到後在記憶體裡比對。3,000 個項目逐一比對字串只要幾毫秒，不必做索引。
 
@@ -46,11 +49,13 @@ agent 的名單來自 `herd-state` 事件，不經過 `search_entries`，所以�
 
 ### D4：比對與排序放在一個純函式
 
-`apps/herd/src/search.ts` 的 `match(entries, query, currentProject)`：以空白切成詞，每個詞都要出現在名稱、說明或需求標題其中之一；先比名稱符合，再比目前的專案，最後照原本清單的順序。已封存取最近的在前。
+`apps/herd/src/search.ts` 的 `match(entries, query, currentProject)`：以空白切成詞，每個詞都要出現在名稱、說明或需求標題其中之一，用 `@speclink/ui` 的 `matchesQuery` 比對；先比名稱符合，再比目前的專案，最後照原本清單的順序。已封存取最近的在前。
+
+一項只寫一行：說明與需求標題裡符合最多詞的那一個，一樣多時寫說明。agent 寫正在做的事，已封存的寫日期，這兩個不比對。
 
 ### D5：對話框用既有的元件
 
-`SearchDialog.tsx` 用 `Dialog` 與 `Input`，清單依 WAI-ARIA 的 combobox 做法：焦點留在輸入框，用 `aria-activedescendant` 指出選到的那一項。
+`SearchDialog.tsx` 用 `AlertDialog` 與 `Input`，和 Speclink Herd 其他對話框相同，不為它新增 `Dialog`；差別只有點外面不會關閉，所以輸入框旁邊有關閉按鈕。清單依 WAI-ARIA 的 combobox 做法：焦點留在輸入框，用 `aria-activedescendant` 指出選到的那一項。
 
 輸入法選字時的方向鍵與 Enter 不處理，沿用終端機那邊判斷輸入法組字中的做法。
 
@@ -58,7 +63,9 @@ agent 的名單來自 `herd-state` 事件，不經過 `search_entries`，所以�
 
 ### D6：打開的動作沿用既有的導覽
 
-選到一項後呼叫 `App.tsx` 既有的導覽：進入終端機、詳情堆疊、四頁。換專案時先換專案再推入那一份，所以左上角回到那個專案的清單。
+選到一項後呼叫 `App.tsx` 既有的導覽：進入終端機、詳情堆疊、四頁。換專案時先換專案再推入那一份，所以左上角回到那個專案的清單。變更與討論有好幾個 agent 在做時，進入哪一個和點看板的卡片相同。
+
+手冊停在哪一頁改由 `App.tsx` 記住，搜尋才能指定。變更或討論剛被封存時，沿用詳情頁「已經封存」的說明，多一個按鈕打開封存的那一份。
 
 ⌘K 加進 `shortcuts.ts`；它在搜尋自己開著時也有作用，在其他對話框開著時沒有。
 
@@ -66,14 +73,14 @@ agent 的名單來自 `herd-state` 事件，不經過 `search_entries`，所以�
 
 **Tauri command**
 
-- `search_entries`：參數是一個 `Channel`；每讀完一個專案送出 `{ project, entries: [{ kind, name, line, headings? }], failed: string | null }`，全部讀完時結束
+- `search_entries`：參數是一個 `Channel`；每讀完一個專案送出 `{ project, entries: [{ kind, name, line, headings?, worktree? }], failed: string | null }`，全部讀完時結束
 
-`kind` 是 `change`、`discussion`、`spec`、`manual`、`archived`。手冊的 `name` 是檔名、`line` 是標題。
+`kind` 是 `change`、`discussion`、`spec`、`manual`、`archived`。手冊的 `name` 是檔名、`line` 是標題；已封存的 `name` 是封存目錄的名稱，帶日期；`worktree` 是變更所在的 worktree 資料夾。最後一份名單可能在 command 結束之後才到，所以前端看哪些專案還沒有名單，不看 command 結束了沒。
 
 **失敗時**
 
-- 一個專案讀不到：那一份的 `failed` 是原因，其他專案照常
-- 沒有 Speclink 的專案：`entries` 是空的，不算失敗
+- 一個專案讀不到：那一份的 `failed` 是原因，其他專案照常；只有一部分讀不到時，`entries` 仍有讀得到的
+- 沒有 Speclink、還沒啟用，或規格在團隊伺服器上的專案：`entries` 是空的，不算失敗
 
 **怎麼確認完成**
 
@@ -84,6 +91,18 @@ agent 的名單來自 `herd-state` 事件，不經過 `search_entries`，所以�
 
 - 範圍內：搜尋的名單、比對、對話框、快捷鍵
 - 範圍外：各頁自己的搜尋框、`speclink discuss search`、Desktop 的搜尋
+
+## 銳角檢查的結論
+
+- 讀取的範圍：`search_entries` 不收路徑，只讀左欄清單上的專案，前端指定不了別的資料夾。每次重讀都重新確認資料夾還在、規格在本機
+- 回傳的內容：只有名稱、一行說明與需求標題，沒有全文；名稱與說明都不寫進記錄檔
+- 由專案檔案來的文字：名稱、說明、標題與讀不到的原因一律當純文字顯示，不經過 Markdown，裡面的 HTML 或網址不會有作用；太長的截短在一行裡
+- 輸入的文字：只在記憶體裡比對子字串，不是正規表示式，也不送到後端；畫面上帶回輸入的文字時不解讀 `$&` 這類替換記號
+- 打開的對象：只能是名單裡的一項，用種類、專案與名稱指定，不會因為名單更新而換成別的；真正讀檔時由各頁原本的 command 再檢查一次名稱
+- 打開之前剛改變：agent 的名單永遠是最新的，已經結束的不會列出；變更與討論封存或刪除之後，詳情頁說明它到哪裡去了
+- 按鍵：選字的 Enter、按住不放的 Enter 都不會打開；有沒儲存的專案設定時，先問要不要捨棄
+- 記住的規格：修改時間或檔案大小變了就重新解析，讀不到內容的不記住。只有內容換了、兩者都相同時才會是舊的，影響的只有搜尋的結果
+- 已知的限制：專案一個一個讀，其中一個在沒有回應的網路磁碟上時，排在它後面的會一直顯示還在讀；agent 與已經讀到的照常可以找
 
 ## Risks / Trade-offs
 

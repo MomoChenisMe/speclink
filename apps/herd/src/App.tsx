@@ -31,6 +31,7 @@ import { ProjectHeader } from "./components/ProjectHeader";
 import type { ProjectPage } from "./components/ProjectTabs";
 import type { Draft } from "./components/Say";
 import { ShortcutHints } from "./components/ShortcutHints";
+import { SearchDialog } from "./components/SearchDialog";
 import { SideDetail, useRoom } from "./components/SideDetail";
 import { SkillPicker } from "./components/SkillPicker";
 import { TerminalCard } from "./components/TerminalCard";
@@ -40,9 +41,11 @@ import { useCoreUpdate } from "./coreUpdate";
 import { useLookups, useShownDocs, workOf, type Detail } from "./detail";
 import { explainRefused, useDropZone } from "./dropZone";
 import { useGuide, type Written } from "./guide";
-import { addProjects, ALREADY_LISTED, herd, nextWaiting, useHerdState, type HerdState, type Project, type Row } from "./herdState";
+import { addProjects, ALREADY_LISTED, herd, nextWaiting, toEnter, useHerdState, type HerdState, type Project, type Row } from "./herdState";
 import { useLauncher } from "./launcher";
+import { changeAgents, discussionAgents } from "./panelRules";
 import { quitApp, useQuitGuard, useSettingsProjects } from "./projectSettings";
+import { useListings, type Entry } from "./search";
 import { shortcutText, useEscape, useShortcuts } from "./shortcuts";
 import { UNTIL_CLOSED } from "./showError";
 import type { OpenSkills, PickerRequest } from "./skillPicker";
@@ -53,6 +56,9 @@ import { isMarked, useWork } from "./work";
 
 /** 保持連線的終端機數量。 */
 const KEEP = 8;
+
+/** 搜尋的每一種內容在四頁的哪一頁。 */
+const PAGE_OF = { change: "changes", discussion: "changes", spec: "specs", manual: "manual", archived: "archived" } as const;
 
 /** 主區選到的終端機；`row` 是最後一次看到的資料，`ended` 是它已經結束。`row` 是 null 時是專案頁。 */
 interface Selection {
@@ -100,6 +106,9 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const [pages, setPages] = useState<Record<string, ProjectPage | undefined>>({});
   const pageOf = (path: string) => pages[path] ?? "changes";
   const showPage = (path: string, page: ProjectPage) => setPages((all) => ({ ...all, [path]: page }));
+  /** 每個專案的手冊停在哪一頁，是檔名；沒有的是首頁。 */
+  const [manualPages, setManualPages] = useState<Record<string, string | undefined>>({});
+  const showManualPage = (path: string, slug: string) => setManualPages((all) => ({ ...all, [path]: slug }));
   /** 「變更」頁目前的看法，所有專案共用。 */
   const [boardMode, setBoardMode] = useState<ViewMode>("cards");
   /** 從四頁打開的詳情，最後一個是正在看的；換到別的專案或終端機時清空。 */
@@ -135,6 +144,9 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const closeButton = useRef<HTMLButtonElement>(null);
   /** 開著的技能跳窗。 */
   const [picking, setPicking] = useState<PickerRequest | null>(null);
+  /** 搜尋開著時，是沒有打開任何一項就關閉之後要做的。 */
+  const [searching, setSearching] = useState<{ onReturn: () => void } | null>(null);
+  const { listings, problem: unlisted } = useListings(projects, searching !== null);
   /** 這一刻的 `picks`；跳窗關閉之後才會用到。 */
   const latestPicks = useRef(picks);
   latestPicks.current = picks;
@@ -285,18 +297,37 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     if (next) select(next.project, next.row);
     else toast(t("main.nobodyWaiting"), { id: "nobody-waiting" });
   };
-  const openSkills: OpenSkills = (preset, opener) => {
-    const restoreFocus = () => {
-      // 主區換了，或使用者已經點了別的地方時，焦點不能搶回來。
-      const isNowhere = document.activeElement === null || document.activeElement === document.body;
-      if (isNowhere && latestPicks.current === picks) (opener as HTMLElement | null)?.focus();
-    };
-    setPicking({ ...preset, project: here!, restoreFocus });
+  /** 對話框關閉之後，把焦點還給 `opener`。 */
+  const returnTo = (opener: Element | null) => () => {
+    // 主區換了，或使用者已經點了別的地方時，焦點不能搶回來。
+    const isNowhere = document.activeElement === null || document.activeElement === document.body;
+    if (isNowhere && latestPicks.current === picks) (opener as HTMLElement | null)?.focus();
   };
+  const openSkills: OpenSkills = (preset, opener) => setPicking({ ...preset, project: here!, restoreFocus: returnTo(opener) });
   /** 主區是 agent 時，搭配它在做的變更或討論；是整頁詳情時，搭配正在看的那一個。 */
   const openSkillsHere = (opener: Element | null) => {
     const isWork = openedProject && (detail?.kind === "change" || detail?.kind === "discussion");
     openSkills(shown ? { agent: shown } : { targets: isWork ? [{ [detail.kind]: detail.name }] : [] }, opener);
+  };
+  const toggleSearch = () => {
+    if (searching) return setSearching(null);
+    const giveBack = returnTo(document.activeElement);
+    // 搜尋開著時，剛開好的 agent 可能換掉了主區：焦點給它的終端機。
+    setSearching({ onReturn: () => (latestPicks.current === picks ? giveBack() : setPicks((now) => now + 1)) });
+  };
+  /** 打開在搜尋選到的那一項；有 agent 在做的變更與討論進入它的終端機。 */
+  const openFound = ({ kind, project: { path, rows }, name, row, worktree }: Entry) => {
+    setSearching(null);
+    if (kind === "agent") return select(path, row!);
+    const at = worktree ? { path: worktree } : null;
+    const inDiscussion = kind === "discussion" ? discussionAgents({ slug: name }, rows) : [];
+    const agent = toEnter(kind === "change" ? changeAgents({ name, worktree: at }, rows) : inDiscussion);
+    if (agent) return select(path, agent);
+    go({ project: path, row: null, ended: false }, null, () => {
+      showPage(path, PAGE_OF[kind]);
+      if (kind === "manual") showManualPage(path, name);
+      else setDetails([{ kind, name }]);
+    });
   };
   useShortcuts({
     newAgent: canStart ? () => actions.start(here) : undefined,
@@ -304,6 +335,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     close: shown ? () => closeButton.current?.click() : undefined,
     // 還沒讀到清單時，不知道有沒有人在等。
     nextWaiting: connected && !reading ? goToWaiting : undefined,
+    search: toggleSearch,
     skills: canStart ? () => openSkillsHere(document.activeElement) : undefined,
     settings: openSettings,
   });
@@ -381,6 +413,8 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             visit={visits}
             page={pageOf(shownProject.path)}
             onPage={(page) => showPage(shownProject.path, page)}
+            manualPage={manualPages[shownProject.path]}
+            onManualPage={(slug) => showManualPage(shownProject.path, slug)}
             mode={boardMode}
             onMode={setBoardMode}
             reading={reading}
@@ -441,6 +475,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         onProjectSettings={configure}
         onAdd={() => setAdding(true)}
         onSettings={openSettings}
+        onSearch={toggleSearch}
         actions={actions}
       />
       <main className="flex min-w-0 flex-1 flex-col">
@@ -548,6 +583,17 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
           }}
         />
       )}
+      {searching && (
+        <SearchDialog
+          projects={projects}
+          listings={listings}
+          problem={unlisted}
+          current={here}
+          onOpen={openFound}
+          onClose={() => setSearching(null)}
+          onReturn={searching.onReturn}
+        />
+      )}
       {launcher.installing && agentList.list && (
         <InstallAgentDialog
           agents={agentList.list.agents}
@@ -556,7 +602,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         />
       )}
       {adding && <AddProjectDialog found={found} reading={reading} onClose={() => setAdding(false)} />}
-      {guide.status && guide.asking.length > 0 && !asked && !adding && !picking && !coreUpdate.open && (
+      {guide.status && guide.asking.length > 0 && !asked && !adding && !picking && !searching && !coreUpdate.open && (
         <GuideConsentDialog
           agents={guide.asking}
           content={guide.status.content}

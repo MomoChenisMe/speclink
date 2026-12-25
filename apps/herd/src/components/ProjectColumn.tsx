@@ -1,5 +1,5 @@
-import { Plus, Settings } from "lucide-react";
-import { cn, detectPlatform, NavItem, ProjectTile, SectionHeader, useI18n } from "@speclink/ui";
+import { Plus, Search, Settings } from "lucide-react";
+import { cn, detectPlatform, Kbd, NavItem, ProjectTile, SectionHeader, useI18n } from "@speclink/ui";
 
 import logo from "../../src-tauri/icons/source.svg";
 import type { AgentActions } from "../agents";
@@ -8,6 +8,7 @@ import { DROP_OUTLINE, dropZone } from "../dropZone";
 import type { Branch, Project, Row } from "../herdState";
 import type { useSettingsProjects } from "../projectSettings";
 import { useRemoveProject } from "../removeProject";
+import { shortcutText } from "../shortcuts";
 import { CoreUpdateNotice } from "./CoreUpdateNotice";
 import { NewAgentButton } from "./NewAgentButton";
 import { ProjectMenu } from "./ProjectMenu";
@@ -34,6 +35,7 @@ export interface ProjectColumnProps {
   onProjectSettings: (project: Project) => void;
   onAdd: () => void;
   onSettings: () => void;
+  onSearch: () => void;
   actions: AgentActions;
 }
 
@@ -58,7 +60,7 @@ function BranchLabel({ branch: { name, ahead } }: { branch: Branch }) {
 /** 左欄：依專案列出 agent 與終端機。 */
 export function ProjectColumn(props: ProjectColumnProps) {
   const { projects, connected, reading, selected, page, inSettings, dropping, coreUpdate } = props;
-  const { onSelect, onOpenProject, settingsProjects, onProjectSettings, onAdd, onSettings, actions } = props;
+  const { onSelect, onOpenProject, settingsProjects, onProjectSettings, onAdd, onSettings, onSearch, actions } = props;
   const { t } = useI18n();
   const isMac = detectPlatform() === "macos";
   const remove = useRemoveProject();
@@ -75,6 +77,10 @@ export function ProjectColumn(props: ProjectColumnProps) {
       >
         <img src={logo} alt="" className="h-5 w-5" />
         <span className="text-sm font-medium">Speclink Herd</span>
+      </div>
+      {/* 用滑鼠按時不拿走焦點：關閉搜尋之後，還給原本在打字的地方。 */}
+      <div className="px-2 pt-2" onMouseDown={(event) => event.preventDefault()}>
+        <NavItem icon={<Search />} label={t("search.title")} badge={<Kbd className="ml-auto">{shortcutText("search")}</Kbd>} onClick={onSearch} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2">
         {projects.map((project) => (

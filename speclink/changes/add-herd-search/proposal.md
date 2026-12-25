@@ -22,11 +22,12 @@
 
 ### Modified Capabilities
 
-(none)
+- `herd-settings`: 「一般」列出的快捷鍵多一個搜尋 ⌘K
+- `herd-detail-pages`: 變更已經封存時，詳情頁除了回去的按鈕，也能打開封存的那一份
 
 ## Impact
 
-- Affected specs: 新增 `herd-search`
+- Affected specs: 新增 `herd-search`；修改 `herd-settings`、`herd-detail-pages`
 - Affected code:
   - New:
     - apps/herd/core/src/search.rs
@@ -42,4 +43,9 @@
     - apps/herd/src/shortcuts.ts
     - apps/herd/src/components/ProjectColumn.tsx
     - apps/herd/src/i18n/messages.ts
+    - apps/herd/src/herdState.ts
+    - apps/herd/src/panelRules.ts
+    - apps/herd/src/views/BoardView.tsx
+    - apps/herd/src/views/DetailPage.tsx
+    - apps/herd/src/views/ManualView.tsx
   - Removed: (none)

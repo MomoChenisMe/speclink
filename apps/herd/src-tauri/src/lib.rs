@@ -20,6 +20,7 @@ use speclink_herd_core::link::{Interrupted, SendError};
 use speclink_herd_core::models::{ModelChoice, ModelList};
 use speclink_herd_core::project_settings::{Content, ProjectSettings, SchemaEntry, WorkflowPolicyFields};
 use speclink_herd_core::projects::{Added, Removed};
+use speclink_herd_core::search::Listing;
 use speclink_herd_core::settings::{NotifyKind, SettingsFile, StartIn, View};
 use speclink_herd_core::skills::Skills;
 use speclink_herd_core::stream::{Display, Event, Request, Size};
@@ -517,6 +518,19 @@ async fn archived_ticket(
     background(move || herd.archived_ticket(&project, &change, &station)).await
 }
 
+/// 搜尋的名單：讀完一個專案就送進 `listings` 一次，全部讀完才回來。
+#[tauri::command]
+async fn search_entries(herd: State<'_, Herd>, listings: Channel<Listing>) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || {
+        herd.search_entries(|listing| {
+            let _ = listings.send(listing);
+        });
+        Ok(())
+    })
+    .await
+}
+
 #[tauri::command]
 async fn document_location(
     herd: State<'_, Herd>,
@@ -942,6 +956,7 @@ pub fn run() {
             archived_document,
             archived_capabilities,
             archived_ticket,
+            search_entries,
             document_location,
             open_document,
             reveal_document,

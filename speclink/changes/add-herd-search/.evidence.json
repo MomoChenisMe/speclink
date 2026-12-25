@@ -1,0 +1,98 @@
+{
+  "version": 2,
+  "change": "add-herd-search",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 名單的失敗測試：在 apps/herd/core/src/search/tests.rs 為設計 D1、D2 寫測試：五種項目的名稱與說明、規格的需求標題、有 worktree 的變更、沒有 Speclink 的專案、資料夾不見、逐一專案送回、檔案沒改時不重新解析、改了之後更新。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "files": [
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/src-tauri/src/lib.rs",
+        "apps/herd/core/src/search.rs",
+        "apps/herd/core/src/search/tests.rs"
+      ]
+    },
+    {
+      "task_id": "3",
+      "task_desc": "2.1 比對與排序：先在 apps/herd/src/__tests__/search.test.ts 為需求「找得到的內容」「結果的排列」與設計 D3、D4 寫失敗測試（大小寫、兩個詞、需求標題、名稱優先、目前的專案優先、每組 5 項、還沒輸入時列出 agent），並用 3,000 個項目確認需求「專案很多時仍然很快」的時間，再完成 apps/herd/src/search.ts。驗證：`npm test -w apps/herd` 的 search 測試通過",
+      "files": [
+        "apps/herd/src/__tests__/search.test.ts",
+        "apps/herd/src/search.ts"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "3.1 對話框：先在 apps/herd/src/__tests__/searchDialog.test.tsx 為需求「打開搜尋」與設計 D5 寫失敗測試（⌘K 開與關、焦點回到原處、在終端機裡不送出、輸入法選字、其他對話框開著時、分批到達時選擇不變、讀不到的專案、jest-axe），再完成 apps/herd/src/components/SearchDialog.tsx，並接上 apps/herd/src/shortcuts.ts 與 apps/herd/src/components/ProjectColumn.tsx。驗證：`npm test -w apps/herd` 的 searchDialog 測試通過",
+      "files": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/onMac.ts",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/projectSettings.test.tsx",
+        "apps/herd/src/__tests__/settings.test.tsx",
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/herdState.ts",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/panelRules.ts",
+        "apps/herd/src/shortcuts.ts",
+        "apps/herd/src/views/BoardView.tsx",
+        "apps/herd/src/views/DetailPage.tsx",
+        "apps/herd/src/views/ManualView.tsx",
+        "apps/herd/src/__tests__/searchDialog.test.tsx",
+        "apps/herd/src/components/SearchDialog.tsx"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAMDC5SZP6RAT753252J6ZX3",
+      "taskDesc": "1.1 名單的失敗測試：在 apps/herd/core/src/search/tests.rs 為設計 D1、D2 寫測試：五種項目的名稱與說明、規格的需求標題、有 worktree 的變更、沒有 Speclink 的專案、資料夾不見、逐一專案送回、檔案沒改時不重新解析、改了之後更新。驗證：`cargo test -p speclink-herd-core` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "9d2cb94232ec816168e0a28912dcc75dfc406b48",
+      "touchedFiles": [
+        "apps/herd/core/src/lib.rs",
+        "apps/herd/src-tauri/src/lib.rs",
+        "apps/herd/core/src/search.rs",
+        "apps/herd/core/src/search/tests.rs"
+      ],
+      "recordedAt": "2026-12-25T05:24:12Z"
+    },
+    {
+      "taskId": "tsk_01MAMDC5SZPWNA2VCHRKVAKDWB",
+      "taskDesc": "2.1 比對與排序：先在 apps/herd/src/__tests__/search.test.ts 為需求「找得到的內容」「結果的排列」與設計 D3、D4 寫失敗測試（大小寫、兩個詞、需求標題、名稱優先、目前的專案優先、每組 5 項、還沒輸入時列出 agent），並用 3,000 個項目確認需求「專案很多時仍然很快」的時間，再完成 apps/herd/src/search.ts。驗證：`npm test -w apps/herd` 的 search 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "9d2cb94232ec816168e0a28912dcc75dfc406b48",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/search.test.ts",
+        "apps/herd/src/search.ts"
+      ],
+      "recordedAt": "2026-12-25T05:27:57Z"
+    },
+    {
+      "taskId": "tsk_01MAMDC5SZY4JWA02YH4JFDXTW",
+      "taskDesc": "3.1 對話框：先在 apps/herd/src/__tests__/searchDialog.test.tsx 為需求「打開搜尋」與設計 D5 寫失敗測試（⌘K 開與關、焦點回到原處、在終端機裡不送出、輸入法選字、其他對話框開著時、分批到達時選擇不變、讀不到的專案、jest-axe），再完成 apps/herd/src/components/SearchDialog.tsx，並接上 apps/herd/src/shortcuts.ts 與 apps/herd/src/components/ProjectColumn.tsx。驗證：`npm test -w apps/herd` 的 searchDialog 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "9d2cb94232ec816168e0a28912dcc75dfc406b48",
+      "touchedFiles": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/onMac.ts",
+        "apps/herd/src/__tests__/openApp.tsx",
+        "apps/herd/src/__tests__/projectSettings.test.tsx",
+        "apps/herd/src/__tests__/settings.test.tsx",
+        "apps/herd/src/components/ProjectColumn.tsx",
+        "apps/herd/src/herdState.ts",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/panelRules.ts",
+        "apps/herd/src/shortcuts.ts",
+        "apps/herd/src/views/BoardView.tsx",
+        "apps/herd/src/views/DetailPage.tsx",
+        "apps/herd/src/views/ManualView.tsx",
+        "apps/herd/src/__tests__/searchDialog.test.tsx",
+        "apps/herd/src/components/SearchDialog.tsx"
+      ],
+      "recordedAt": "2026-12-25T05:35:21Z"
+    }
+  ]
+}

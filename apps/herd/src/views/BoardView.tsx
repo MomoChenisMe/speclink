@@ -28,7 +28,7 @@ import type { Draft } from "../components/Say";
 import { StartAllButton, StartAllNotice } from "../components/StartAll";
 import { reasonText } from "../components/StepButton";
 import type { Detail, ShownDocs } from "../detail";
-import type { Project, Row } from "../herdState";
+import { toEnter, type Project, type Row } from "../herdState";
 import { changeAgents, discussionAgents, workRules } from "../panelRules";
 import { useShowError } from "../showError";
 import type { OpenSkills } from "../skillPicker";
@@ -47,6 +47,9 @@ export interface BoardViewProps {
   /** 停在四頁的哪一頁。 */
   page: ProjectPage;
   onPage: (page: ProjectPage) => void;
+  /** 手冊停在哪一頁，是檔名；沒有的是首頁。 */
+  manualPage: string | undefined;
+  onManualPage: (slug: string) => void;
   /** 「變更」頁顯示看板、路線圖還是手動驗收。 */
   mode: ViewMode;
   onMode: (mode: ViewMode) => void;
@@ -76,7 +79,7 @@ export interface BoardViewProps {
  * 沒有 agent 在做的，點了打開整頁詳情。
  */
 export function BoardView(props: BoardViewProps) {
-  const { project, visit, page, onPage, mode, onMode, actions, work, startIn, onSkills, onTools, drafts, onDraft, onOpen, detail, docs, onOpenDetail, onCloseDetails } = props;
+  const { project, visit, page, onPage, manualPage, onManualPage, mode, onMode, actions, work, startIn, onSkills, onTools, drafts, onDraft, onOpen, detail, docs, onOpenDetail, onCloseDetails } = props;
   const { path, rows } = project;
   const { t } = useI18n();
   const showError = useShowError();
@@ -97,9 +100,9 @@ export function BoardView(props: BoardViewProps) {
   /** 能一起開工的；一批還在開時不再開另一批。 */
   const startable = batch && !batch.stopped ? [] : (rules?.batch() ?? []);
 
-  /** 點卡片或路線圖的列：進入在等使用者的 agent，都沒有在等時是最早開的；沒有 agent 時打開詳情。 */
+  /** 點卡片或路線圖的列：有 agent 在做時進入它，沒有時打開詳情。 */
   const enter = (agents: Row[], detail: Detail) => {
-    const next = agents.find(({ state }) => state === "blocked") ?? agents[0];
+    const next = toEnter(agents);
     if (next) onOpen(next);
     else onOpenDetail(detail);
   };
@@ -291,7 +294,7 @@ export function BoardView(props: BoardViewProps) {
           changes: listing,
           archived: <ArchivedPage board={data} problem={problem} onRetry={() => void refresh()} onOpen={onOpenDetail} />,
           specs: <SpecsPage {...opened} />,
-          manual: <ManualView {...opened} writing={{ project, rules, list: actions.list, work, onTools }} />,
+          manual: <ManualView {...opened} page={manualPage} onPageChange={onManualPage} writing={{ project, rules, list: actions.list, work, onTools }} />,
         }}
       </ProjectTabs>
       <RevertChange project={path} change={reverting} onClose={() => setReverting(null)} refresh={refresh} />

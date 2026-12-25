@@ -190,6 +190,7 @@ const DEFAULTS: Record<string, (args: Args) => unknown> = {
   archived_capabilities: () => [],
   read_skills: ({ agent }) => scan(agent as AgentId),
   read_cards: ({ addresses }) => (addresses as string[]).map((address) => ({ address, lines: [] })),
+  search_entries: () => null,
   "plugin:app|version": () => "0.24.0",
 };
 

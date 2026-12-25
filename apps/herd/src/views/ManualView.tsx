@@ -37,12 +37,12 @@ export function ManualDoc({ project, reads, specs, writing, ...props }: ManualDo
   );
 }
 
-export interface ManualViewProps extends SpecsPageProps {
+export interface ManualViewProps extends SpecsPageProps, Pick<ManualPageProps, "page" | "onPageChange"> {
   writing: Writing;
 }
 
 /** 「手冊」頁。 */
-export function ManualView({ project, reads, onOpen, writing }: ManualViewProps) {
+export function ManualView({ project, reads, onOpen, writing, page, onPageChange }: ManualViewProps) {
   const { t } = useI18n();
   const links = useWebLinks();
   const { data: index, problem, read } = useManual(project, reads);
@@ -76,6 +76,8 @@ export function ManualView({ project, reads, onOpen, writing }: ManualViewProps)
             index={index}
             specs={specs.data}
             writing={writing}
+            page={page}
+            onPageChange={onPageChange}
             onOpenSpec={(name) => onOpen({ kind: "spec", name })}
           />
         </div>

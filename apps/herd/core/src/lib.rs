@@ -23,6 +23,7 @@ pub mod reopen;
 pub mod rows;
 mod saved;
 mod screen;
+pub mod search;
 pub mod settings;
 pub mod skills;
 pub mod stream;
@@ -48,6 +49,7 @@ use link::{Connection, ConnectionState, Interrupted, SendError, Target, Timing};
 use projects::{Added, Found, Notice, Project, ProjectList, Removed};
 use reopen::Last;
 use rows::{Agent, RowState};
+use search::ParsedSpecs;
 use settings::SettingsFile;
 use stream::{End, Event, Request, Size, Stream};
 
@@ -114,6 +116,7 @@ struct Inner {
     document: Mutex<Document>,
     /// 今天通過的手動任務。
     passed: PassedFile,
+    parsed_specs: ParsedSpecs,
     on_change: Box<dyn Fn(&State) + Send + Sync>,
 }
 
@@ -205,6 +208,7 @@ impl Herd {
             watching: Watching::default(),
             document: Mutex::default(),
             passed: PassedFile::open(config.checks_file),
+            parsed_specs: Mutex::default(),
             on_change: Box::new(on_change),
         }));
         let follower = herd.clone();

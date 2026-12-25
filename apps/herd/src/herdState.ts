@@ -138,6 +138,9 @@ export async function addProjects(paths: string[]): Promise<Refused[]> {
   return left;
 }
 
+/** 有好幾個 agent 在做同一件事時進入哪一個：在等使用者的，都沒有在等時是最早開的。 */
+export const toEnter = (agents: Row[]): Row | undefined => agents.find(({ state }) => state === "blocked") ?? agents[0];
+
 /** 左欄上排在 `after` 之後、下一個在等使用者的，到底後從頭繼續。 */
 export function nextWaiting(projects: Project[], after: string | null) {
   const rows = projects.flatMap(({ path, rows }) => rows.map((row) => ({ project: path, row })));

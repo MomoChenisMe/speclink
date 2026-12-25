@@ -16,7 +16,7 @@ import { useDocumentProps } from "../components/OpenDocument";
 import { homeOf, type ProjectPage } from "../components/ProjectTabs";
 import { StepNote } from "../components/StepButton";
 import { RowState, stepText } from "../components/TerminalRow";
-import { firstChangeDoc, firstDiscussionDoc, titleOf, workOf, type Detail, type ShownDocs } from "../detail";
+import { changeDetail, discussionDetail, firstChangeDoc, firstDiscussionDoc, titleOf, workOf, type Detail, type ShownDocs } from "../detail";
 import type { Project, Row } from "../herdState";
 import { useWebLinks } from "../links";
 import { changeAgents, discussionAgents, type WorkRules } from "../panelRules";
@@ -89,16 +89,18 @@ export function DetailPage(props: DetailPageProps) {
       </>
     ),
   });
-  /** 不在看板上時的說明；`archived` 是它已經封存。 */
-  const gone = (archived: boolean) => {
+  /** 不在看板上時的說明；`found` 是現在找得到的那一份，種類不同就是已經封存。 */
+  const gone = (found = detail) => {
+    const isArchived = found.kind !== detail.kind;
     const marked = from && workOf(from);
     return (
       <Gone
         about={detail}
-        isArchived={archived}
+        isArchived={isArchived}
         isMarked={marked?.kind === detail.kind && marked.name === name}
         leave={t(`detail.to${homeOf(page, mode)}`)}
         onLeave={onHome}
+        onOpenArchived={() => onOpen(found)}
       />
     );
   };
@@ -109,7 +111,7 @@ export function DetailPage(props: DetailPageProps) {
     if (!board || !rules) return problem ? null : <p className="px-4 text-muted-foreground">{t("column.reading")}</p>;
     if (detail.kind === "change") {
       const change = board.changes.find((one) => one.name === name);
-      if (!change) return gone(board.archivedChanges.some((one) => one.name === name));
+      if (!change) return gone(changeDetail(board, name));
       const steps = rules.steps(change);
       const before = planBlockedBy(change);
       const step = {
@@ -124,15 +126,15 @@ export function DetailPage(props: DetailPageProps) {
     }
     if (detail.kind === "archived") {
       const change = board.archivedChanges.find(({ datedName }) => datedName === name);
-      return change ? <ArchivedDetail {...opened} key={`archived ${name}`} change={change} board={board} /> : gone(false);
+      return change ? <ArchivedDetail {...opened} key={`archived ${name}`} change={change} board={board} /> : gone();
     }
     const { active, archived } = board.discussions;
     if (detail.kind === "archivedDiscussion") {
       const discussion = archived.find(({ slug }) => slug === name);
-      return discussion ? <ArchivedDetail {...opened} key={`discussion ${name}`} discussion={discussion} board={board} /> : gone(false);
+      return discussion ? <ArchivedDetail {...opened} key={`discussion ${name}`} discussion={discussion} board={board} /> : gone();
     }
     const discussion = active.find((one) => one.slug === name);
-    if (!discussion) return gone(archived.some((one) => one.slug === name));
+    if (!discussion) return gone(discussionDetail(board, name));
     const step = { about: { discussion: name }, steps: rules.discussion(discussion) };
     const agents = discussionAgents(discussion, project.rows);
     return <DiscussionPage {...props} key={name} discussion={discussion} board={board} shared={shared(firstDiscussionDoc(discussion), agents, step)} />;
@@ -165,10 +167,12 @@ interface GoneProps {
   /** 離開這裡的按鈕。 */
   leave: string;
   onLeave: () => void;
+  /** 打開封存的那一份；右欄沒有。 */
+  onOpenArchived?: () => void;
 }
 
 /** 看板上沒有它時的說明，整頁與右欄都用。 */
-export function Gone({ about, isArchived, isMarked, leave, onLeave }: GoneProps) {
+export function Gone({ about, isArchived, isMarked, leave, onLeave, onOpenArchived }: GoneProps) {
   const { t } = useI18n();
   const { kind } = about;
   const name = titleOf(about);
@@ -187,9 +191,16 @@ export function Gone({ about, isArchived, isMarked, leave, onLeave }: GoneProps)
       icon={isArchived ? Archive : FileX2}
       title={t(isArchived ? "detail.archived" : "detail.deleted").replace("{name}", name)}
       action={
-        <Button type="button" onClick={onLeave}>
-          {leave}
-        </Button>
+        <div className="flex gap-2">
+          <Button type="button" onClick={onLeave}>
+            {leave}
+          </Button>
+          {isArchived && onOpenArchived && (
+            <Button type="button" variant="outline" onClick={onOpenArchived}>
+              {t("detail.openArchived")}
+            </Button>
+          )}
+        </div>
       }
       className="h-full"
     />

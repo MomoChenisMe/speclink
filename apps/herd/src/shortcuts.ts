@@ -10,6 +10,7 @@ const SHORTCUTS = {
   newTerminal: { key: "t", shift: true },
   close: { key: "w", shift: false },
   nextWaiting: { key: "j", shift: false },
+  search: { key: "k", shift: false },
   skills: { key: "n", shift: true },
   settings: { key: ",", shift: false },
 };
@@ -45,8 +46,9 @@ export function useShortcuts(actions: Partial<Record<ShortcutName, () => void>>)
       const act = latest.current[name];
       // 按住 ⌘W 時，第一下關掉 agent 之後就沒有動作了，後面重複的不能變成關閉視窗。
       // 對話框與選單（包括下拉選單）開著時鍵盤焦點留在裡面，換掉主區的話，接著打的字會被它們收走。
-      const open = document.querySelector("[role=alertdialog], [role=dialog], [role=menu], [role=listbox]");
-      const idle = event.repeat || open !== null;
+      // 標了這個快捷鍵的對話框，是它自己打開的，再按一次可以關閉。
+      const open = [...document.querySelectorAll("[role=alertdialog], [role=dialog], [role=menu], [role=listbox]")];
+      const idle = event.repeat || open.some((one) => !one.closest(`[data-shortcut=${name}]`));
       if (!act && !idle) return;
       event.preventDefault();
       if (!idle) act?.();

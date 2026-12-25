@@ -415,6 +415,10 @@ describe("沒有儲存的修改", () => {
     ["打開別的專案", () => openPage("acme-api")],
     ["打開別的專案的設定", () => openFromMenu("acme-api")],
     ["打開設定", () => userEvent.click(screen.getByRole("button", { name: "設定" }))],
+    ["打開在搜尋找到的 agent", async () => {
+      await userEvent.click(screen.getByRole("button", { name: "搜尋" }));
+      await userEvent.keyboard("t18k{Enter}");
+    }],
   ])("%s之前先問", async (_, leave) => {
     await open();
     await edit();

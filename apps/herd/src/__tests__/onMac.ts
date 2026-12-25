@@ -8,6 +8,7 @@ export function onMac() {
 
 const KEYS = {
   j: { code: "KeyJ", keyCode: 74 },
+  k: { code: "KeyK", keyCode: 75 },
   n: { code: "KeyN", keyCode: 78 },
   t: { code: "KeyT", keyCode: 84 },
   w: { code: "KeyW", keyCode: 87 },
