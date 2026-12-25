@@ -127,7 +127,8 @@ interface KanbanBoardBaseProps {
    * 缺席＝搜尋列照舊單獨一列。 */
   title?: string;
   description?: string;
-  /** 緊接在頁標題後面的內容，要有 title 才有位置（Speclink Herd 的看法切換）。 */
+  /** 緊接在頁標題後面的內容，要有 title 才有位置（Speclink Herd 的看法切換）。有它時依賴成環的說明排在標題列
+   * 下面，切換看法時標題才不會移動。 */
   titleExtra?: ReactNode;
   /** 頁首的「看板｜路線圖」切換（宿主給 BoardViewSwitch）：放在頁首最右端、搜尋列之後——
    * 路線圖的頁首只有這個切換，兩種檢視的切換才停在同一個位置。 */
@@ -483,6 +484,7 @@ export function KanbanBoard({
     </BoardSearchBar>
   );
 
+  const cycleNote = planError && <PlanCycleNote planError={planError} />;
   const headerActions =
     viewSwitch || searchBar ? (
       <>
@@ -510,12 +512,13 @@ export function KanbanBoard({
           {reorderUnavailableReason}
         </div>
       )}
-      {planError && <PlanCycleNote planError={planError} />}
+      {!titleExtra && cycleNote}
       {title ? (
-        <PageHeader title={title} description={description} badge={titleExtra} actions={headerActions} />
+        <PageHeader title={title} description={description} extra={titleExtra} actions={headerActions} />
       ) : (
         headerActions
       )}
+      {titleExtra && cycleNote}
       {/* relative wrapper 供封存落點浮層錨定於「可視」右緣（design D8）——浮層
           在捲動容器之外、不進 flex 流，欄寬零變動且不隨水平捲動漂移。 */}
       <div className="relative flex-1 min-h-0">

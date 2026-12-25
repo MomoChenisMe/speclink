@@ -22,8 +22,8 @@ export function StartAllButton({ count, agent, onClick, onChoose }: StartAllButt
     // 欄最窄 220px，標題要放得下，兩個按鈕就排緊一點。
     <span className="-mr-1 flex items-center">
       <Button type="button" variant="secondary" size="sm" joined="start" className="gap-1.5 pl-2 pr-1" onClick={onClick}>
-        {/* 看板比 976px 窄時，一欄不到 235px。 */}
-        <span className="@max-[976px]/board:hidden">
+        {/* 標題列裡面比 209px 窄時，一欄不到 235px。 */}
+        <span className="@max-[209px]/column:hidden">
           <AgentIcon agent={agent} />
         </span>{" "}
         {t("all.start").replace("{n}", String(count))}

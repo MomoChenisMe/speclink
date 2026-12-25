@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { useId, type ComponentProps } from "react";
 import { Button } from "@speclink/ui";
 
 import { AgentIcon } from "../agentIcons";
@@ -20,17 +20,39 @@ export function planText(plan: ReadyPlan, justSent: string | undefined, t: Trans
   return recipientText(plan.kind === "send" ? plan.address : undefined, t);
 }
 
-/** 卡片上把工作交出去的按鈕；會照 `plan` 開新的 agent 時，畫出是哪一種。 */
-export function StepButton({ plan, children, ...props }: { plan?: Plan } & ComponentProps<typeof Button>) {
+export interface StepButtonProps extends ComponentProps<typeof Button> {
+  /** 會照它開新的 agent 時，畫出是哪一種。 */
+  plan?: Plan;
+  /** 會交給誰，寫在滑鼠提示與無障礙說明裡；寫在按鈕旁邊時不給。 */
+  target?: string;
+}
+
+/** 卡片上把工作交出去的按鈕。 */
+export function StepButton({ plan, target, children, ...props }: StepButtonProps) {
+  const id = useId();
   return (
-    <Button type="button" variant="secondary" size="sm" className="gap-1.5" {...props}>
-      {plan?.kind === "new" && (
-        <>
-          <AgentIcon agent={plan.agent} />{" "}
-        </>
+    <>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        className="gap-1.5"
+        {...props}
+        {...(target && { title: target, "aria-describedby": id })}
+      >
+        {plan?.kind === "new" && (
+          <>
+            <AgentIcon agent={plan.agent} />{" "}
+          </>
+        )}
+        {children}
+      </Button>
+      {target && (
+        <span id={id} hidden>
+          {target}
+        </span>
       )}
-      {children}
-    </Button>
+    </>
   );
 }
 
@@ -40,13 +62,6 @@ export type NotePlace = "beside" | "tooltip";
 /** 滑鼠提示裡會交給誰；要開新的時寫出是哪一種。 */
 export const targetText = (plan: ReadyPlan, t: Translate) =>
   plan.kind === "new" ? t("picker.new").replace("{agent}", t(`agent.${plan.agent}`)) : planText(plan, undefined, t);
-
-/** 給按鈕的 `aria-describedby` 用、畫面上看不到的說明。 */
-export const HiddenNote = ({ id, children }: { id: string; children: string }) => (
-  <span id={id} hidden>
-    {children}
-  </span>
-);
 
 /** 按鈕旁邊的說明。 */
 export const StepNote = ({ id, children }: { id?: string; children: string }) => (

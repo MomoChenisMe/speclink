@@ -42,6 +42,12 @@ export function stepText({ step, agent }: Row, t: (key: string) => string): stri
   return step.kind === "skill" ? skillText(step.skill, t) : step.text;
 }
 
+/** 正在做的事，後面接狀態；沒有狀態時只有前者。 */
+export function doingText(row: Row, t: (key: string) => string): string {
+  const state = stateLabel(row);
+  return [stepText(row, t), state && t(state.key)].filter(Boolean).join(" · ");
+}
+
 /** 這一列的名稱；還不知道叫什麼時寫 agent 的種類。 */
 export function nameText({ name, agent }: Row, t: (key: string) => string): string {
   return name.text || t(`agent.${agent}`);
@@ -203,7 +209,7 @@ export function TerminalRow({ item, selected, onSelect, onToggle, onClosed }: Te
           oneLine ? undefined : (
             <StatusText
               tone={urgent && state ? state.tone : "neutral"}
-              title={[step, status].filter(Boolean).join(" · ")}
+              title={doingText(row, t)}
               className="flex min-w-0 flex-1"
             >
               <span className="truncate">{step}</span>

@@ -46,7 +46,7 @@
 ### Requirement: 看規格並在變更的資料夾開終端機
 <!-- BEFORE: 展開之前看不到有幾個情境 -->
 
-每個變更 SHALL 可以展開「規格怎麼寫」，列出它的規格情境；展開之前 SHALL 寫出有幾個情境，規格讀不到時 SHALL NOT 寫數量，展開後說明原因；也 SHALL 可以在它的資料夾開一個終端機，有 worktree 時是 worktree 的資料夾。
+每個變更 SHALL 可以展開「規格怎麼寫」，列出它的規格情境；展開之前 SHALL 寫出有幾個情境；沒有規格或規格讀不到時 SHALL NOT 寫數量，展開後說明原因；也 SHALL 可以在它的資料夾開一個終端機，有 worktree 時是 worktree 的資料夾。
 
 #### Scenario: 對照規格
 

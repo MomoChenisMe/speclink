@@ -3,12 +3,12 @@ import { SlidersHorizontal, WandSparkles } from "lucide-react";
 import { Button, TabsList, useI18n } from "@speclink/ui";
 
 import { shortcutText } from "../shortcuts";
+import type { OpenSkills } from "../skillPicker";
 
 export interface ProjectBarProps {
   /** 左邊的頁籤；要放在 `Tabs` 裡。 */
   children: ReactNode;
-  /** 打開技能跳窗；`button` 是關閉後焦點要回到的地方。 */
-  onSkills: (button: HTMLElement) => void;
+  onSkills: OpenSkills;
   /** 打開專案設定；這個專案沒有時不畫。 */
   onSettings?: () => void;
   /** 排在最右邊。 */
@@ -20,7 +20,7 @@ export function ProjectBar({ children, onSkills, onSettings, action }: ProjectBa
   const { t } = useI18n();
   const actions = (
     <>
-      <Button type="button" variant="subtle" size="sm" title={shortcutText("skills") ?? undefined} onClick={({ currentTarget }) => onSkills(currentTarget)}>
+      <Button type="button" variant="subtle" size="sm" title={shortcutText("skills") ?? undefined} onClick={({ currentTarget }) => onSkills({ targets: [] }, currentTarget)}>
         <WandSparkles aria-hidden="true" className="h-3.5 w-3.5" />
         {t("picker.title")}
       </Button>
@@ -35,7 +35,7 @@ export function ProjectBar({ children, onSkills, onSettings, action }: ProjectBa
   );
   return (
     <div data-tauri-drag-region="deep" className="shrink-0 select-none">
-      <TabsList variant="strip" aria-label={t("page.label")} actions={actions} className="h-[46px] px-2.5 py-0">
+      <TabsList variant="strip" aria-label={t("page.label")} actions={actions} className="h-[46px] px-2.5 py-0 [&>[role=tablist]]:gap-0.5">
         {children}
       </TabsList>
     </div>

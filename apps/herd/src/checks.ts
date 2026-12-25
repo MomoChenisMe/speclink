@@ -1,7 +1,7 @@
 // 手動驗收的資料：跨變更的手動任務，與今天在這裡通過的。欄位的意義見 apps/herd/core/src/checks.rs。
 import { useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { parseSpecSections, parseTaskDoc, specPath, splitDeltaSections, splitTaskText, type ChangeItem } from "@speclink/ui";
+import { fenceFlags, parseSpecSections, parseTaskDoc, specPath, splitDeltaSections, splitTaskText, type ChangeItem } from "@speclink/ui";
 
 import { detail } from "./detail";
 import { useLatest } from "./latest";
@@ -91,10 +91,17 @@ export function useSpecs(project: string, change: string, reads: number) {
   return { specs, problem };
 }
 
+/** 拿掉程式碼區塊：`splitDeltaSections` 會把裡面的 `## ` 當成下一段的標題。 */
+const withoutFences = (text: string) => {
+  const lines = text.split(/\r?\n/);
+  const inFence = fenceFlags(lines);
+  return lines.filter((_, index) => !inFence[index]).join("\n");
+};
+
 /** 規格新增與修改的需求一共有幾個情境；移除的不算。 */
 export const scenarioCount = (specs: { text: string | null }[]) =>
   specs
-    .flatMap(({ text }) => splitDeltaSections(text ?? ""))
+    .flatMap(({ text }) => splitDeltaSections(withoutFences(text ?? "")))
     .filter(({ op }) => op === "added" || op === "modified")
     .flatMap(({ content }) => parseSpecSections(content)?.requirements ?? [])
     .reduce((sum, { scenarios }) => sum + scenarios.length, 0);

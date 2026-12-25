@@ -1,0 +1,226 @@
+schema: spec-driven
+created: 2026-12-25T19:10:31+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: herd-match-design
+depends_on: restyle-herd-sidebar
+board_rank: i
+started_at: 2026-12-25T22:25:05+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/restyle-herd-project-view
+landed_commit: a961553ca1d58fd1c9421349879b7056c632b985
+landed_at: 2026-12-26T00:45:26+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+ready_at: 2026-12-26T01:31:45+08:00
+reviewed_at: 2026-12-26T01:42:45+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_with: claude
+reviewed_tasks_total: 16
+reviewed_rounds: 4
+reviewed_outstanding: 0
+reviewed_scope:
+  - path: apps/herd/src/App.tsx
+    hash: c3aa6808ca5a6b31edae2ebcc658eb5d57f5f199be4c42b17d4afe66a5d97ff8
+  - path: apps/herd/src/__tests__/board.test.tsx
+    hash: 9a6a1882802d81f79abc3d34ece90278ea5c9c1be52ea78fe679e978a951987a
+  - path: apps/herd/src/__tests__/closeAgent.test.tsx
+    hash: dbd8777c4cf891157ab0b98ed7e079b3a0d8778c6b19dd58df65ff6079f69ce7
+  - path: apps/herd/src/__tests__/detailPages.test.tsx
+    hash: 2f8390f5a1b4d77461a1c24d7b80283d2690fe336f563234f6423d09dedde188
+  - path: apps/herd/src/__tests__/documentPages.test.tsx
+    hash: d65ba12418e29319a6a6923183b39da1b122e864ab899805dce4f4703c5f62e4
+  - path: apps/herd/src/__tests__/manualChecks.test.tsx
+    hash: 77616717176c79ae31f8e1576d0b8e9ed69acc0d60f445394be3b036e76cb20f
+  - path: apps/herd/src/__tests__/projectColumn.test.tsx
+    hash: 76ef031849646d3023fd4bb3d02babb161a5218533d1d4f405389e4a5378d562
+  - path: apps/herd/src/__tests__/projectSettings.test.tsx
+    hash: 94465d938ae356988f0fc442925e8f4c3c982ea6d4ca75d6191ff63c5da441d6
+  - path: apps/herd/src/__tests__/projectView.test.tsx
+    hash: 484da6fce8e5bef90bd47b1bfd46a8f813e2407f269afdd45bf627a434b4f065
+  - path: apps/herd/src/__tests__/roadmap.test.tsx
+    hash: 6493ccb3145fdbcfe7fde50cc196ea1bcdcfe71afe106e54b93b9ab381f7d8ca
+  - path: apps/herd/src/__tests__/searchDialog.test.tsx
+    hash: f3634fc8b7491aeead0774a47489c259b857c4120ec8a4922b9921673248aa25
+  - path: apps/herd/src/__tests__/startAll.test.tsx
+    hash: 1605dbd2d23d193b183d80139e7adc11c81aa3fda3d8e6c5649cf67bb65ce6a3
+  - path: apps/herd/src/__tests__/startWork.test.tsx
+    hash: 7b2a174141d1eb843b677d9905beb6b9851f247d2c33bf9bf7c1131bb5fc24cd
+  - path: apps/herd/src/checks.ts
+    hash: 09996ac524cb2e6003d4eb73bfb87daf3d937f3de1218a46fc0e8939671c0349
+  - path: apps/herd/src/components/AgentCard.tsx
+    hash: cfe4c78060664353dd7f10cb1d0c924f546e46609a5753dbd1e525670f6e0905
+  - path: apps/herd/src/components/AgentChip.tsx
+    hash: bdd139a1046f5b79a82a7dc37e8cd4b7ef2d590dfe7c2923bff53a6f7203c1a7
+  - path: apps/herd/src/components/CardAgent.tsx
+    hash: 15115d55b04f28f44b8d0d95113b096715a4521648c182352b01e4720b667278
+  - path: apps/herd/src/components/CheckItem.tsx
+    hash: f94cadd53f5cd498e6d23ac87379b946d865e983451c1a14ff2acf5c3261a4b2
+  - path: apps/herd/src/components/CloseButton.tsx
+    hash: ae64e6c6dca2509ef3d62d560a21258955e22749f0eb98875b1761a044e60c4d
+  - path: apps/herd/src/components/NextStep.tsx
+    hash: 7aad67d51e4af21e0a07fcc298f354bf740f1e2de0484c13e6ab092ba977691a
+  - path: apps/herd/src/components/PlusButton.tsx
+    hash: a0c20dc6bb5015ee8fcbc83af35b70c511264d432624b817a597555a2cd87a4a
+  - path: apps/herd/src/components/ProjectBar.tsx
+    hash: cea8177bd86dbcc8cd7ec92638e52639fef5b1d54ed6d3bd4a15db790af42939
+  - path: apps/herd/src/components/ProjectHeader.tsx
+    hash: 095d1b02604d4547170a585d187fd12d9e4c198529e18fb8192a1f03c03f51b1
+  - path: apps/herd/src/components/ProjectTabs.tsx
+    hash: adac91bc47364dcbc9bfbf9a7b321914ce3e5437f31d63418d27a2fcf3e6f386
+  - path: apps/herd/src/components/StartAll.tsx
+    hash: 8e350f35bae3acebd89452608e5e45f51fad05e7ee89780702970fea2d304d74
+  - path: apps/herd/src/components/StartWork.tsx
+    hash: 90c2996328ba89fcfb07b8fd11f55af79fc23862b8120e55b54f1e72fff3978e
+  - path: apps/herd/src/components/StepButton.tsx
+    hash: 8b62eaf4e6c50c5f33d82b4704910a5866204826304da1816bcf28c78588ff88
+  - path: apps/herd/src/components/TerminalRow.tsx
+    hash: 1d1962ee7f1c8a67045cdc51853d5884b3e5a9f4cd471951c2498c2efc878a59
+  - path: apps/herd/src/components/WriteCut.tsx
+    hash: ca16b03efa71511515af6a345c35a885d67f8e6f9813f54ac1b7528c28fc74b2
+  - path: apps/herd/src/i18n/messages.ts
+    hash: ec7e0179e5db02aef477a34005eef38a29919cf368ab45cc9ecde24d5f7300f8
+  - path: apps/herd/src/views/BoardView.tsx
+    hash: baad5a426811564ee79aa9de0eb5c2feafc97ce17fecad76977bcfbdffaf9274
+  - path: apps/herd/src/views/EnableSpeclink.tsx
+    hash: e68b2e69cde117f375d9380663823541910d1a5242ce899d5e51b6e6bf715d62
+  - path: apps/herd/src/views/ManualChecksPage.tsx
+    hash: 27f0bd7918bfebbd2a5e3153033f0cca824e4b01e12540606cf8e8367e9b15d5
+  - path: apps/herd/src/views/ProjectView.tsx
+    hash: 0464e1427dc39684daf726315db1ebcbaa2f9d26f2259603de3d8919d8135bb5
+  - path: apps/herd/src/views/RoadmapPage.tsx
+    hash: c5a8100ae8634ed18f7f9d045d1eb611d2cc134b52924ce5dae47abc968ed83f
+  - path: packages/ui/src/__tests__/button.test.tsx
+    hash: 19ea04c89406d6388da6e7fcd1e87c4f7e43bdcc01d19d983e2504279acecfb1
+  - path: packages/ui/src/__tests__/kanban.test.tsx
+    hash: 471374ed74fac1f63cdcf989b15e695d9045fe442010b83511b998b03515fe8e
+  - path: packages/ui/src/__tests__/pageHeader.test.tsx
+    hash: 6bf12409a01a2d002234f50cbb4b6b274e7d196c3f1ef5873b28faaa661e53ae
+  - path: packages/ui/src/__tests__/roadmapView.test.tsx
+    hash: 33fa89870f38d2f36d8ad8662e7630d6bb1c6f431d0b5503a6e7d7ff72f4b25a
+  - path: packages/ui/src/__tests__/tabs.test.tsx
+    hash: c621d97dbeef2e197131973ddd57bf629963e8e65267dcb67d15ae331ae5a868
+  - path: packages/ui/src/components/BoardColumn.tsx
+    hash: 7e8a4d6af482954b808c0af1e5c8bc26869a4c80c7d2d4173acc2a5492de5599
+  - path: packages/ui/src/components/CardFooterSlot.tsx
+    hash: d61bb1bc665f5c1f12a2dcc49ae48b07a7c559a6f98e5fbdbedab88374567cf8
+  - path: packages/ui/src/components/DiscussionColumn.tsx
+    hash: 32990e3a11dec1402a326d5b7525334bff1eba770fb87f51ae5273689cd65c4e
+  - path: packages/ui/src/components/KanbanBoard.tsx
+    hash: d1504e125a654673dc84166bad73e975663c9f3a59471bd7e3b943c403447908
+  - path: packages/ui/src/components/RoadmapView.tsx
+    hash: d5e76a2b5ce2d128f0a027a4fb95729eec98c43eddb6b56f4013fbfbc7410383
+  - path: packages/ui/src/components/ui/button.tsx
+    hash: 7889afaba0bf499fd21157eff27707ae94fe523037ba2fc3e02b9e6e77024e0b
+  - path: packages/ui/src/components/ui/page-header.tsx
+    hash: 2b86fe6eb139951123fb50bad38b05a159e9152718a380ca786c9cfa6a10d1ae
+  - path: packages/ui/src/components/ui/tabs.tsx
+    hash: df6da19068e69a5bf1a699ecdb25e7a2947e5b27cbc3992bc6aeba8600f4c7a1
+  - path: packages/ui/src/index.ts
+    hash: 03e3e75b12f77bf4b2651ab054e521d67ab680ea82f0f295565215688f583090
+verified_at: 2026-12-26T01:42:45+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_with: claude
+verified_tasks_total: 16
+verified_rounds: 4
+verified_outstanding: 0
+verified_scope:
+  - path: apps/herd/src/App.tsx
+    hash: c3aa6808ca5a6b31edae2ebcc658eb5d57f5f199be4c42b17d4afe66a5d97ff8
+  - path: apps/herd/src/__tests__/board.test.tsx
+    hash: 9a6a1882802d81f79abc3d34ece90278ea5c9c1be52ea78fe679e978a951987a
+  - path: apps/herd/src/__tests__/closeAgent.test.tsx
+    hash: dbd8777c4cf891157ab0b98ed7e079b3a0d8778c6b19dd58df65ff6079f69ce7
+  - path: apps/herd/src/__tests__/detailPages.test.tsx
+    hash: 2f8390f5a1b4d77461a1c24d7b80283d2690fe336f563234f6423d09dedde188
+  - path: apps/herd/src/__tests__/documentPages.test.tsx
+    hash: d65ba12418e29319a6a6923183b39da1b122e864ab899805dce4f4703c5f62e4
+  - path: apps/herd/src/__tests__/manualChecks.test.tsx
+    hash: 77616717176c79ae31f8e1576d0b8e9ed69acc0d60f445394be3b036e76cb20f
+  - path: apps/herd/src/__tests__/projectColumn.test.tsx
+    hash: 76ef031849646d3023fd4bb3d02babb161a5218533d1d4f405389e4a5378d562
+  - path: apps/herd/src/__tests__/projectSettings.test.tsx
+    hash: 94465d938ae356988f0fc442925e8f4c3c982ea6d4ca75d6191ff63c5da441d6
+  - path: apps/herd/src/__tests__/projectView.test.tsx
+    hash: 484da6fce8e5bef90bd47b1bfd46a8f813e2407f269afdd45bf627a434b4f065
+  - path: apps/herd/src/__tests__/roadmap.test.tsx
+    hash: 6493ccb3145fdbcfe7fde50cc196ea1bcdcfe71afe106e54b93b9ab381f7d8ca
+  - path: apps/herd/src/__tests__/searchDialog.test.tsx
+    hash: f3634fc8b7491aeead0774a47489c259b857c4120ec8a4922b9921673248aa25
+  - path: apps/herd/src/__tests__/startAll.test.tsx
+    hash: 1605dbd2d23d193b183d80139e7adc11c81aa3fda3d8e6c5649cf67bb65ce6a3
+  - path: apps/herd/src/__tests__/startWork.test.tsx
+    hash: 7b2a174141d1eb843b677d9905beb6b9851f247d2c33bf9bf7c1131bb5fc24cd
+  - path: apps/herd/src/checks.ts
+    hash: 09996ac524cb2e6003d4eb73bfb87daf3d937f3de1218a46fc0e8939671c0349
+  - path: apps/herd/src/components/AgentCard.tsx
+    hash: cfe4c78060664353dd7f10cb1d0c924f546e46609a5753dbd1e525670f6e0905
+  - path: apps/herd/src/components/AgentChip.tsx
+    hash: bdd139a1046f5b79a82a7dc37e8cd4b7ef2d590dfe7c2923bff53a6f7203c1a7
+  - path: apps/herd/src/components/CardAgent.tsx
+    hash: 15115d55b04f28f44b8d0d95113b096715a4521648c182352b01e4720b667278
+  - path: apps/herd/src/components/CheckItem.tsx
+    hash: f94cadd53f5cd498e6d23ac87379b946d865e983451c1a14ff2acf5c3261a4b2
+  - path: apps/herd/src/components/CloseButton.tsx
+    hash: ae64e6c6dca2509ef3d62d560a21258955e22749f0eb98875b1761a044e60c4d
+  - path: apps/herd/src/components/NextStep.tsx
+    hash: 7aad67d51e4af21e0a07fcc298f354bf740f1e2de0484c13e6ab092ba977691a
+  - path: apps/herd/src/components/PlusButton.tsx
+    hash: a0c20dc6bb5015ee8fcbc83af35b70c511264d432624b817a597555a2cd87a4a
+  - path: apps/herd/src/components/ProjectBar.tsx
+    hash: cea8177bd86dbcc8cd7ec92638e52639fef5b1d54ed6d3bd4a15db790af42939
+  - path: apps/herd/src/components/ProjectHeader.tsx
+    hash: 095d1b02604d4547170a585d187fd12d9e4c198529e18fb8192a1f03c03f51b1
+  - path: apps/herd/src/components/ProjectTabs.tsx
+    hash: adac91bc47364dcbc9bfbf9a7b321914ce3e5437f31d63418d27a2fcf3e6f386
+  - path: apps/herd/src/components/StartAll.tsx
+    hash: 8e350f35bae3acebd89452608e5e45f51fad05e7ee89780702970fea2d304d74
+  - path: apps/herd/src/components/StartWork.tsx
+    hash: 90c2996328ba89fcfb07b8fd11f55af79fc23862b8120e55b54f1e72fff3978e
+  - path: apps/herd/src/components/StepButton.tsx
+    hash: 8b62eaf4e6c50c5f33d82b4704910a5866204826304da1816bcf28c78588ff88
+  - path: apps/herd/src/components/TerminalRow.tsx
+    hash: 1d1962ee7f1c8a67045cdc51853d5884b3e5a9f4cd471951c2498c2efc878a59
+  - path: apps/herd/src/components/WriteCut.tsx
+    hash: ca16b03efa71511515af6a345c35a885d67f8e6f9813f54ac1b7528c28fc74b2
+  - path: apps/herd/src/i18n/messages.ts
+    hash: ec7e0179e5db02aef477a34005eef38a29919cf368ab45cc9ecde24d5f7300f8
+  - path: apps/herd/src/views/BoardView.tsx
+    hash: baad5a426811564ee79aa9de0eb5c2feafc97ce17fecad76977bcfbdffaf9274
+  - path: apps/herd/src/views/EnableSpeclink.tsx
+    hash: e68b2e69cde117f375d9380663823541910d1a5242ce899d5e51b6e6bf715d62
+  - path: apps/herd/src/views/ManualChecksPage.tsx
+    hash: 27f0bd7918bfebbd2a5e3153033f0cca824e4b01e12540606cf8e8367e9b15d5
+  - path: apps/herd/src/views/ProjectView.tsx
+    hash: 0464e1427dc39684daf726315db1ebcbaa2f9d26f2259603de3d8919d8135bb5
+  - path: apps/herd/src/views/RoadmapPage.tsx
+    hash: c5a8100ae8634ed18f7f9d045d1eb611d2cc134b52924ce5dae47abc968ed83f
+  - path: packages/ui/src/__tests__/button.test.tsx
+    hash: 19ea04c89406d6388da6e7fcd1e87c4f7e43bdcc01d19d983e2504279acecfb1
+  - path: packages/ui/src/__tests__/kanban.test.tsx
+    hash: 471374ed74fac1f63cdcf989b15e695d9045fe442010b83511b998b03515fe8e
+  - path: packages/ui/src/__tests__/pageHeader.test.tsx
+    hash: 6bf12409a01a2d002234f50cbb4b6b274e7d196c3f1ef5873b28faaa661e53ae
+  - path: packages/ui/src/__tests__/roadmapView.test.tsx
+    hash: 33fa89870f38d2f36d8ad8662e7630d6bb1c6f431d0b5503a6e7d7ff72f4b25a
+  - path: packages/ui/src/__tests__/tabs.test.tsx
+    hash: c621d97dbeef2e197131973ddd57bf629963e8e65267dcb67d15ae331ae5a868
+  - path: packages/ui/src/components/BoardColumn.tsx
+    hash: 7e8a4d6af482954b808c0af1e5c8bc26869a4c80c7d2d4173acc2a5492de5599
+  - path: packages/ui/src/components/CardFooterSlot.tsx
+    hash: d61bb1bc665f5c1f12a2dcc49ae48b07a7c559a6f98e5fbdbedab88374567cf8
+  - path: packages/ui/src/components/DiscussionColumn.tsx
+    hash: 32990e3a11dec1402a326d5b7525334bff1eba770fb87f51ae5273689cd65c4e
+  - path: packages/ui/src/components/KanbanBoard.tsx
+    hash: d1504e125a654673dc84166bad73e975663c9f3a59471bd7e3b943c403447908
+  - path: packages/ui/src/components/RoadmapView.tsx
+    hash: d5e76a2b5ce2d128f0a027a4fb95729eec98c43eddb6b56f4013fbfbc7410383
+  - path: packages/ui/src/components/ui/button.tsx
+    hash: 7889afaba0bf499fd21157eff27707ae94fe523037ba2fc3e02b9e6e77024e0b
+  - path: packages/ui/src/components/ui/page-header.tsx
+    hash: 2b86fe6eb139951123fb50bad38b05a159e9152718a380ca786c9cfa6a10d1ae
+  - path: packages/ui/src/components/ui/tabs.tsx
+    hash: df6da19068e69a5bf1a699ecdb25e7a2947e5b27cbc3992bc6aeba8600f4c7a1
+  - path: packages/ui/src/index.ts
+    hash: 03e3e75b12f77bf4b2651ab054e521d67ab680ea82f0f295565215688f583090
+archived_at: 2026-12-26T01:42:58+08:00
+archived_by: MomoChen <momochenisme@gmail.com>

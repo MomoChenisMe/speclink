@@ -66,7 +66,7 @@ export const TabsList = React.forwardRef<
     <div className={cn(tabsListVariants({ variant }), className)}>
       <TabsPrimitive.List
         ref={ref}
-        className={cn("flex items-center", variant === "tree" && "w-full flex-col items-stretch gap-0.5", (variant === "strip" || variant === "views") && "shrink-0 gap-0.5")}
+        className={cn("flex items-center", variant === "tree" && "w-full flex-col items-stretch gap-0.5", variant === "strip" && "shrink-0", variant === "views" && "shrink-0 gap-0.5")}
         {...props}
       />
       {actions && <div className="ml-auto flex items-center gap-1">{actions}</div>}

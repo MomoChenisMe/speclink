@@ -442,7 +442,11 @@ describe("在詳情裡開工與跑下一步", () => {
   it("看完就開工：主區停在詳情，右上角寫出 agent；按它進入終端機", async () => {
     const { app, setRows, terminals } = await openBoard(flow([queue]), [], { ...reading(), start_agent: () => "t18k" });
     await open("add-export-queue");
-    await userEvent.click(actions().getByRole("button", { name: /開工$/ }));
+    // 一定會開新的，所以只帶標誌，旁邊和提示都不寫。
+    const start = actions().getByRole("button", { name: "Claude Code 開工" });
+    expect(start.title).toBe("");
+    expect(actions().queryByText(/^開新的/)).toBeNull();
+    await userEvent.click(start);
     await userEvent.click(actions().getByRole("button", { name: "用 worktree" }));
     expect(app.calls("start_agent")).toMatchObject([
       { start: { prompt: "/speclink-apply-with-worktree add-export-queue", work: { change: "add-export-queue" } } },

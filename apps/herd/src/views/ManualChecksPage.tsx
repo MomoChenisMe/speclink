@@ -1,13 +1,13 @@
 import { useId, useState, type ReactNode } from "react";
-import { ChevronRight, Hand, Lock, SquareTerminal } from "lucide-react";
+import { Hand, Lock, SquareTerminal } from "lucide-react";
 import {
   Button,
   Callout,
   Card,
   changeStage,
-  cn,
   DeltaCapSection,
   EmptyState,
+  ExpandToggle,
   PageHeader,
   STAGE_PILL_TONE,
   StatusPill,
@@ -20,7 +20,7 @@ import { codeLeft, scenarioCount, sectionsOf, useManualChecks, useSpecs, type Ch
 import { AgentChip } from "../components/AgentChip";
 import { CheckAgents, CheckItem, CheckToTry, PassButton } from "../components/CheckItem";
 import type { Draft } from "../components/Say";
-import type { Project, Row } from "../herdState";
+import { toEnter, type Project, type Row } from "../herdState";
 import { changeAgents, type WorkRules } from "../panelRules";
 import type { WorkHandle } from "../work";
 import type { PageHeading } from "./BoardView";
@@ -76,8 +76,9 @@ export function ManualChecksPage(props: ManualChecksPageProps) {
   return (
     // 寬度在捲動區外面量：放在每張卡上時，WebKit 第一次排版的卡片是空的，藏起來再顯示後捲動位置會變成 0。
     <div className="@container flex min-h-0 flex-1 flex-col gap-3">
-      <PageHeader title={heading.title} badge={heading.titleExtra} />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <PageHeader title={heading.title} extra={heading.titleExtra} />
+      {/* relative：裡面 `sr-only` 的文字以捲動區定位，才不會把整個視窗撐高。 */}
+      <div className="relative min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex min-h-full max-w-[860px] flex-col gap-4 pb-2 pt-1">
           {problem && (
             <Callout role="alert" tone="warning" title={t("checks.unreadable")} className="my-0">
@@ -174,6 +175,8 @@ function Group({ change, checks, project, reads, onOpen, onOpenChange, onTermina
   const [expanded, setExpanded] = useState(false);
   const { specs, problem } = useSpecs(project.path, name, reads);
   const agents = changeAgents(change, project.rows);
+  /** 點名稱會進入的 agent；沒有時打開整頁詳情。 */
+  const entered = toEnter(agents);
   const stage = changeStage(change);
   return (
     <Card role="group" aria-label={name} className="flex flex-col overflow-hidden">
@@ -181,7 +184,7 @@ function Group({ change, checks, project, reads, onOpen, onOpenChange, onTermina
         <h3 className="flex min-w-0 font-mono text-[13px] font-semibold">
           <button
             type="button"
-            title={`${t("checks.openChange")} ${name}`}
+            title={entered ? `${t("detail.enter")} ${entered.address}` : `${t("checks.openChange")} ${name}`}
             onClick={() => onOpenChange(name)}
             className="truncate rounded-sm outline-none transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
@@ -214,13 +217,11 @@ function Group({ change, checks, project, reads, onOpen, onOpenChange, onTermina
       )}
       <ul className="flex flex-col">{checks.map((check) => children(check, change))}</ul>
       {/* 排在最後：展開時上面的項目不會移動。 */}
-      <button
-        type="button"
-        aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}
-        className="flex items-center gap-2 px-3.5 py-2.5 text-left outline-none transition-colors hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      <ExpandToggle
+        open={expanded}
+        onToggle={() => setExpanded(!expanded)}
+        className="gap-2 px-3.5 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        <ChevronRight aria-hidden="true" className={cn("h-3.5 w-3.5 shrink-0 transition-transform", expanded && "rotate-90")} />
         <span className="flex-1">{t("checks.specs")}</span>
         {specs && !problem && specs.length > 0 && (
           <>
@@ -228,7 +229,7 @@ function Group({ change, checks, project, reads, onOpen, onOpenChange, onTermina
             <span className="text-xs text-muted-foreground">{t("checks.scenarios").replace("{n}", String(scenarioCount(specs)))}</span>
           </>
         )}
-      </button>
+      </ExpandToggle>
       {expanded && (
         <div className="flex flex-col border-t border-border p-4 *:last:mb-0">
           {problem && (

@@ -94,7 +94,7 @@ export function ProjectView(props: ProjectViewProps) {
   return (
     <Tabs value={enables ? tab : "agents"} onValueChange={setTab} hidden={detail !== undefined} className="flex min-h-0 flex-1 flex-col">
       <ProjectBar
-        onSkills={(button) => onSkills({ targets: [] }, button)}
+        onSkills={onSkills}
         onSettings={onSettings}
         action={<OpenAgent project={path} actions={actions} size="sm" />}
       >

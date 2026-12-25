@@ -1,8 +1,8 @@
 import { useId, useState, type FormEvent, type ReactNode } from "react";
-import { Check } from "lucide-react";
+import { Check as CheckIcon } from "lucide-react";
 import { Badge, Button, InlineMarks, Input, useI18n, type ChangeItem, type StatusPillLabel } from "@speclink/ui";
 
-import type { Check as CheckInfo } from "../checks";
+import type { Check } from "../checks";
 import { byCreated, needsUser, type Project, type Row } from "../herdState";
 import { isBusy, isFree, oneLine, type ReadyPlan, type WorkRules } from "../panelRules";
 import { useShowError } from "../showError";
@@ -13,7 +13,7 @@ import { planText, StepButton, StepNote } from "./StepButton";
 import { stateLabel } from "./TerminalRow";
 
 export interface CheckItemProps {
-  check: CheckInfo;
+  check: Check;
   /** 文字旁邊的動作，`titleId` 用來說明是哪一項的；卡片窄的時候換到文字下面。 */
   actions?: (titleId: string) => ReactNode;
   /** 排在文字與動作下面。 */
@@ -31,7 +31,7 @@ export function CheckItem({ check: { number, title, how, verify }, actions, chil
           {number}
         </Badge>
       )}
-      <div className="grid min-w-0 flex-1 gap-x-3 gap-y-2 @min-[640px]:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-x-3 gap-y-2 @min-[640px]:grid-cols-[minmax(0,1fr)_auto]">
         <div className="flex flex-col gap-0.5">
           <h4 id={id} className="text-sm">
             <InlineMarks text={title} />
@@ -76,20 +76,20 @@ export function PassButton({ describedBy, passed, onPass }: { describedBy: strin
       aria-describedby={describedBy}
       onClick={() => void pass()}
     >
-      {!passed && <Check aria-hidden="true" className="h-3.5 w-3.5" />}
+      {!passed && <CheckIcon aria-hidden="true" className="h-3.5 w-3.5" />}
       {t(passed ? "checks.undo" : "checks.pass")}
     </Button>
   );
 }
 
-const fixing = ({ item }: CheckInfo) => `fix:${item}`;
-const testing = ({ item }: CheckInfo) => `test:${item}`;
+const fixing = ({ item }: Check) => `fix:${item}`;
+const testing = ({ item }: Check) => `test:${item}`;
 /** 標籤是 `label` 的 agent；有好幾個時是最後開的。 */
 const agentOn = (rows: Row[], label: string) =>
   byCreated(rows.filter(({ agent, work }) => agent !== "terminal" && work.check === label)).pop();
 
 interface CheckAgentsProps {
-  check: CheckInfo;
+  check: Check;
   rows: Row[];
   work: WorkHandle;
   /** 這一項現在可以試；還在等程式寫完時不是。 */
@@ -132,7 +132,7 @@ export function CheckAgents({ check, rows, work, canTry, onOpen }: CheckAgentsPr
 }
 
 export interface CheckToTryProps {
-  check: CheckInfo;
+  check: Check;
   change: ChangeItem;
   project: Project;
   rules: WorkRules;
@@ -202,7 +202,7 @@ const fill = (template: string, values: Record<string, string>) =>
   oneLine(template.replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole));
 
 interface ProblemProps {
-  check: CheckInfo;
+  check: Check;
   plan: ReadyPlan;
   /** 專案的路徑。 */
   project: string;

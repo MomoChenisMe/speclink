@@ -173,7 +173,7 @@ describe("分成三段列出手動任務", () => {
     const before = reads();
     await app.sendChanged("acme-web");
     expect(reads()).toBe(before);
-    await userEvent.click(screen.getByRole("button", { name: "返回手動驗收" }));
+    await userEvent.keyboard("{Escape}");
     expect([shown(), nameIn(NOW, "add-sso-login") === name, scroller.scrollTop]).toEqual([undefined, true, 80]);
     expect(within(section(NOW)!).getByRole("button", { name: /^規格怎麼寫/ }).getAttribute("aria-expanded")).toBe("true");
     await waitFor(() => expect(reads()).toBeGreaterThan(before));
@@ -182,6 +182,7 @@ describe("分成三段列出手動任務", () => {
   it("點變更的名稱：有 agent 在做的進入它的終端機，和看板的卡片相同", async () => {
     const { terminals } = await openChecks(TWO, undefined, [row({ work: work({ change: "bulk-export", skill: "speclink-apply" }) })]);
     await findSection(WAITING);
+    expect(nameIn(WAITING, "bulk-export").title).toBe("進入終端機 t17p");
     await userEvent.click(nameIn(WAITING, "bulk-export"));
     await terminals.ready("t17p");
     expect(document.querySelector("[data-change-detail]")).toBeNull();
@@ -207,6 +208,10 @@ describe("分成三段列出手動任務", () => {
     // 量寬度的那一層要在捲動區外面：在裡面時，WebKit 第一次排版的內容是空的，藏起來再顯示後捲動位置會變成 0。
     expect(beside.closest(".overflow-y-auto")!.closest("[class*='@container']")).not.toBeNull();
     expect(beside.closest(".overflow-y-auto")!.querySelector("[class*='@container']")).toBeNull();
+    // 窄的時候也要指定欄寬，終端機的長行才會截短，不會把整項撐寬。
+    expect(beside.parentElement!.className.split(" ")).toContain("grid-cols-[minmax(0,1fr)]");
+    // 捲動區要是裡面 `sr-only` 的定位基準，整個視窗才不會跟著變高。
+    expect(beside.closest(".overflow-y-auto")!.classList).toContain("relative");
   });
 
   it("每一項寫出標題、做法與怎樣算通過", async () => {
@@ -702,6 +707,12 @@ describe("看規格並在變更的資料夾開終端機", () => {
     expect(await (await cardIn("add-sso-login")).findByRole("button", { name: "規格怎麼寫 3 個情境" })).toBeTruthy();
   });
 
+  it("程式碼區塊裡的標題不會讓後面的情境少算", async () => {
+    const quoted = SPEC.replace("#### Scenario:", "```markdown\n## 0.3.0\n#### Scenario: 範例\n```\n\n#### Scenario:");
+    await openChecks(TWO, undefined, [], { ...spec, change_document: () => quoted });
+    expect(await (await cardIn("add-sso-login")).findByRole("button", { name: "規格怎麼寫 2 個情境" })).toBeTruthy();
+  });
+
   it("還在等程式寫完的也看得到", async () => {
     await openChecks(TWO, undefined, [], spec);
     const card = await cardIn("bulk-export", WAITING);
@@ -712,8 +723,10 @@ describe("看規格並在變更的資料夾開終端機", () => {
   it("沒有規格的變更：說明沒有", async () => {
     await openChecks();
     const card = await cardIn("add-sso-login");
-    await userEvent.click(card.getByRole("button", { name: /^規格怎麼寫/ }));
+    await userEvent.click(card.getByRole("button", { name: "規格怎麼寫" }));
     expect(await card.findByText("這個變更沒有規格。")).toBeTruthy();
+    // 讀完之後也不寫數量。
+    expect(card.getByRole("button", { name: "規格怎麼寫" })).toBeTruthy();
   });
 
   it("讀不到規格：說明原因，不說成沒有", async () => {

@@ -8,7 +8,7 @@ import { busyReason, isBusy, type About, type Plan, type StartChoice, type Steps
 import type { WorkHandle } from "../work";
 import { CardMenu } from "./CardMenu";
 import { StartWork } from "./StartWork";
-import { HiddenNote, planText, reasonText, StepButton, StepNote, targetText, type NotePlace } from "./StepButton";
+import { planText, reasonText, StepButton, StepNote, targetText, type NotePlace } from "./StepButton";
 
 /** 選單裡的說法和左欄的技能名稱不同的。 */
 const IN_MENU: Record<string, string> = {
@@ -117,13 +117,13 @@ export function NextStep({
         <StepButton
           plan={plan}
           disabled={!canRun(plan)}
-          title={target}
-          aria-describedby={target || plan.kind === "none" ? id : undefined}
+          target={target}
+          aria-describedby={plan.kind === "none" ? id : undefined}
           onClick={() => run(plan, label)}
         >
           {label}
         </StepButton>
-        {target ? <HiddenNote id={id}>{target}</HiddenNote> : <StepNote id={id}>{whereText(plan)}</StepNote>}
+        {!target && <StepNote id={id}>{whereText(plan)}</StepNote>}
       </>
     );
   };

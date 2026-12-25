@@ -51,11 +51,23 @@ describe("PageHeader", () => {
     expect(classes(row)).toEqual(expect.arrayContaining(["flex", "items-center", "gap-2"]));
   });
 
+  // restyle-herd-project-view design D2：看法切換不能縮小，標題列放不下時要換行，不能擠壞標題或疊在動作底下。
+  it("給 extra 時接在標題後面，標題不折行，放不下時動作槽換到下一列", () => {
+    render(<PageHeader title="變更" extra={<span data-testid="extra" />} actions={<button>搜尋</button>} />);
+    const title = screen.getByRole("heading", { level: 2, name: "變更" });
+    expect(title.nextElementSibling).toBe(screen.getByTestId("extra"));
+    expect(classes(title)).toContain("whitespace-nowrap");
+    const column = title.closest("[data-page-header]")!.firstElementChild!;
+    expect(classes(column)).toContain("basis-auto");
+    expect(classes(column)).not.toContain("basis-64");
+  });
+
   it("不給 badge 時標題直接在標題欄內（DOM 與加槽前相同）", () => {
     render(<PageHeader level={1} title="使用者" description="說明" />);
     const title = screen.getByRole("heading", { level: 1, name: "使用者" });
     const column = title.parentElement as HTMLElement;
-    expect(classes(column)).toEqual(expect.arrayContaining(["min-w-0", "grow", "basis-64"]));
+    expect(column.className).toBe("min-w-0 grow basis-64");
+    expect(title.className).toBe("text-2xl font-normal");
     expect(column.children).toHaveLength(2);
   });
 

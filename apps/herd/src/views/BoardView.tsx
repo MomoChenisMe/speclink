@@ -227,7 +227,7 @@ export function BoardView(props: BoardViewProps) {
           onDismiss={() => work.dismissAll(path)}
         />
       )}
-      <div {...hiddenUnless(mode === "cards")} className="@container/board flex min-h-0 flex-1 flex-col">
+      <div {...hiddenUnless(mode === "cards")} className="flex min-h-0 flex-1 flex-col">
         <KanbanBoard
           {...heading}
           changes={changes}
@@ -325,7 +325,7 @@ export function BoardView(props: BoardViewProps) {
         onPage={onPage}
         archived={problem ? undefined : data?.archivedChanges.length}
         covered={detail !== undefined}
-        onSkills={(button) => onSkills({ targets: [] }, button)}
+        onSkills={onSkills}
         onSettings={onSettings}
       >
         {{

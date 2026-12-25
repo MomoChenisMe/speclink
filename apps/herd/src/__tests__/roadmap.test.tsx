@@ -90,6 +90,16 @@ describe("在看板與路線圖之間切換", () => {
     await waitFor(() => expect(targets()).toEqual([[QUEUE, "true"], [STORAGE, "true"], [PAGE, "false"]]));
   });
 
+  it("依賴成環時切換：三種看法的標題前面都沒有別的，標題不會移動", async () => {
+    await openBoard(board([change("bulk-export")], { planError: "bulk-export → bulk-export" }));
+    for (const name of ["看板", "路線圖", "手動驗收"]) {
+      await userEvent.click(tab(name));
+      const header = views().getByRole("tab", { selected: true }).closest("[data-page-header]")!;
+      expect(header.previousElementSibling, name).toBeNull();
+      expect(shown()).toBe(name);
+    }
+  });
+
   it("從路線圖進入終端機，再點專案：仍是路線圖", async () => {
     const { terminals } = await openRoadmap(board([started("bulk-export")]), [doing("bulk-export", "t17p")]);
     await userEvent.click(line("bulk-export").getByRole("button", { name: /t17p/ }));
@@ -191,6 +201,8 @@ describe("路線圖的列寫出誰在做", () => {
       "3/8 · 進行中 · 實作 · 在問你問題",
     ]);
     expect(within(second(PAGE)).getByText("實作 · 在問你問題").className).toContain("text-status-warning");
+    // 步驟可能是 agent 回報的一長串：和其他列一樣換行，不蓋到右邊的動作。
+    expect(within(second(PAGE)).getByText("實作 · 在問你問題").className.split(" ")).toContain("whitespace-normal");
     expect(chip(line(PAGE), "t19a").querySelector("[class*='bg-status-warning']")).not.toBeNull();
     expect(second(QUEUE).innerHTML).not.toContain("text-status-warning");
     await app.expectAccessible();
@@ -565,11 +577,11 @@ describe("從路線圖寫提案", () => {
     expectUnknownCut("t33x");
   });
 
-  it("還在討論：寫出那個 agent，沒有按鈕，和看板的討論卡相同", async () => {
+  it("還在討論：只有那個 agent，和變更的列相同", async () => {
     await openRoadmap(planned(), [agent({ state: "working" })]);
     expect(chip(cutLine("cut 4"), "t20b").title).toBe("討論 · 工作中");
     expect(cutLine("cut 4").queryByRole("button", { name: /寫提案$/ })).toBeNull();
-    for (const place of [cutLine("cut 4"), within(cardOf(PLAN))]) expect(place.getByText("停下來之後才有下一步")).toBeTruthy();
+    expect(cutLine("cut 4").queryByText("停下來之後才有下一步")).toBeNull();
   });
 
   it("沒有送到：說明原因，兩刀都恢復原狀；之後它自己開始寫，不說是 cut 4", async () => {

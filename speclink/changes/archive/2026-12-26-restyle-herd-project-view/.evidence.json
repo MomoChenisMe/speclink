@@ -65,6 +65,15 @@
         "apps/herd/src/components/AgentChip.tsx",
         "packages/ui/src/__tests__/button.test.tsx"
       ]
+    },
+    {
+      "task_id": "16",
+      "task_desc": "5.3 在自己的電腦上看一次：安裝後打開一個有好幾個變更的專案，依序看看板、路線圖與手動驗收。驗證：不必讀說明就知道哪一顆會開新的 agent；路線圖上看得出誰在做、做到哪一步；手動驗收的按鈕和文字在同一列；Speclink Desktop 的看板與路線圖沒有改變",
+      "files": [
+        "apps/herd/src/components/TerminalRow.tsx",
+        "packages/ui/src/__tests__/pageHeader.test.tsx",
+        "packages/ui/src/components/ui/page-header.tsx"
+      ]
     }
   ],
   "entries": [
@@ -143,6 +152,19 @@
         "packages/ui/src/__tests__/button.test.tsx"
       ],
       "recordedAt": "2026-12-25T15:06:06Z"
+    },
+    {
+      "taskId": "tsk_01MAPF041C2FQK42SCVMSXSGSW",
+      "taskDesc": "5.3 在自己的電腦上看一次：安裝後打開一個有好幾個變更的專案，依序看看板、路線圖與手動驗收。驗證：不必讀說明就知道哪一顆會開新的 agent；路線圖上看得出誰在做、做到哪一步；手動驗收的按鈕和文字在同一列；Speclink Desktop 的看板與路線圖沒有改變",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "d489aaf73f681083d068cebf5d6a73d9a6a62df4",
+      "touchedFiles": [
+        "apps/herd/src/components/TerminalRow.tsx",
+        "packages/ui/src/__tests__/pageHeader.test.tsx",
+        "packages/ui/src/components/ui/page-header.tsx"
+      ],
+      "recordedAt": "2026-12-25T17:31:45Z"
     }
   ]
 }

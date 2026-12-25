@@ -104,6 +104,20 @@ describe("專案頁列出每個 agent", () => {
     expect(rowsIn(await group("acme-web"))[1].getAttribute("aria-current")).toBe("page");
   });
 
+  it("整格都可以按，焦點框畫在裡面，不會被卡片裁掉", async () => {
+    await openPage(listed(three));
+    const enter = card("t19m").getByRole("button", { name: / t19m / });
+    expect(enter.className.split(" ")).toEqual(expect.arrayContaining(["after:absolute", "after:inset-0", "focus-visible:after:ring-inset"]));
+    // 撐滿的是卡片：同一排有比較高的一格時，下面多出來的地方也按得到。
+    const cell = enter.closest(".relative")!;
+    expect(cell.className).toContain("rounded-xl");
+    expect(cell.className).toContain("hover:border-foreground/20");
+    // 關閉與傳話疊在它上面。
+    for (const one of [card("t17p").getByRole("button", { name: "關閉 t17p" }), card("t17p").getByRole("textbox")]) {
+      expect(one.closest(".z-10")).not.toBeNull();
+    }
+  });
+
   it("可以從格子關閉；正在工作的要再按一次，仍停在專案頁", async () => {
     const { app } = await openPage(listed(), answering({ outcome: "needsConfirm", children: 2 }));
     await userEvent.click(card("t17p").getByRole("button", { name: "關閉 t17p" }));

@@ -39,7 +39,8 @@ export function WriteCut(props: WriteCutProps) {
   return (
     <>
       <AgentChip row={busy} onOpen={() => onOpen(busy)} />
-      {!writer && <Write {...props} plan={plan} />}
+      {/* 還在忙的只有它自己，停下來之後才有「寫提案」；其他的說明為什麼不能按。 */}
+      {!writer && !isBusy(busy) && <Write {...props} plan={plan} />}
       {writer && !given && <Later note={t("work.writing").replace("{name}", writer.address)} />}
     </>
   );

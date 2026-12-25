@@ -71,9 +71,11 @@ describe("「提案中」標題的「全部開工」", () => {
   ])("帶會開的 agent 的標誌，欄太窄時省略：%s", async (_, list, name) => {
     await openBoard(flow([change(QUEUE), change(STORAGE)]), [], { list_agents: () => list });
     const logo = within(await waitFor(() => all(2))).getByRole("img", { name });
-    // jsdom 算不出欄寬：看板寬到讓一欄有 235px 才畫。
-    expect(logo.closest("[class*='@max-[976px]/board:hidden']")).not.toBeNull();
-    expect(logo.closest("[class*='@container/board']")).not.toBeNull();
+    // jsdom 算不出欄寬：一欄有 235px 才畫，那時標題列裡面是 209px。
+    expect(logo.closest("[class*='@max-[209px]/column:hidden']")).not.toBeNull();
+    expect(logo.closest("[class*='@container/column']")!.contains(within(column("proposed")).getByRole("heading"))).toBe(true);
+    // 在舊的 WebKit，量寬度的外層會讓裡面拖曳中的卡片偏移。
+    expect(column("proposed").closest("[class*='@container']")).toBeNull();
   });
 
   it("只剩一個：標題沒有，那張卡片仍有「開工」", async () => {

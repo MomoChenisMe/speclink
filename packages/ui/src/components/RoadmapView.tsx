@@ -408,45 +408,52 @@ function CutRow({
   renderAction?: (cut: UnpromotedCutItem) => ReactNode;
 }) {
   const { t } = useI18n();
+  const name = (
+    <>
+      {/* 範圍句只在停留時以提示呈現，列上不寫。 */}
+      <span
+        data-cut-unpromoted
+        title={cut.title || undefined}
+        className="font-mono text-xs text-foreground [overflow-wrap:anywhere]"
+      >
+        {cut.unpromoted.join(t("common.listSeparator"))}
+      </span>
+      <span data-cut-head className="min-w-0 truncate text-[11px] text-muted-foreground">
+        {canOpen ? (
+          <button
+            type="button"
+            className="font-mono text-primary underline-offset-2 hover:underline"
+            onClick={() => onOpenDiscussion(cut.discussion)}
+          >
+            {cut.discussion}
+          </button>
+        ) : (
+          <span className="font-mono">{cut.discussion}</span>
+        )}
+        {` · ${cut.cut}`}
+      </span>
+    </>
+  );
   return (
     <div
       data-roadmap-cut
       style={{ gridTemplateColumns: layout.columns }}
       className={cn("grid border-t", first ? "border-border" : "border-border/60")}
     >
-      <span className={NAME_CELL_CLS}>
-        <span className={cn(NAME_CLS, "flex-1")}>
-          {/* 範圍句只在停留時以提示呈現，列上不寫。 */}
-          <span
-            data-cut-unpromoted
-            title={cut.title || undefined}
-            className="font-mono text-xs text-foreground [overflow-wrap:anywhere]"
-          >
-            {cut.unpromoted.join(t("common.listSeparator"))}
-          </span>
-          <span data-cut-head className="min-w-0 truncate text-[11px] text-muted-foreground">
-            {canOpen ? (
-              <button
-                type="button"
-                className="font-mono text-primary underline-offset-2 hover:underline"
-                onClick={() => onOpenDiscussion(cut.discussion)}
-              >
-                {cut.discussion}
-              </button>
-            ) : (
-              <span className="font-mono">{cut.discussion}</span>
-            )}
-            {` · ${cut.cut}`}
-          </span>
-          {/* 轉出指令與討論詳情頁同一個指令籤；欄窄時指令在籤內折行。 */}
-          {!renderAction && (
-            <span className="mt-1 block min-w-0 [overflow-wrap:anywhere]">
-              <CommandChip command={`/speclink-propose --from-discussion ${cut.discussion}`} />
-            </span>
-          )}
+      {renderAction ? (
+        <span className={NAME_CELL_CLS}>
+          <span className={cn(NAME_CLS, "flex-1")}>{name}</span>
+          <RowAction>{renderAction(cut)}</RowAction>
         </span>
-        <RowAction>{renderAction?.(cut)}</RowAction>
-      </span>
+      ) : (
+        <span className={NAME_CLS}>
+          {name}
+          {/* 轉出指令與討論詳情頁同一個指令籤；欄窄時指令在籤內折行。 */}
+          <span className="mt-1 block min-w-0 [overflow-wrap:anywhere]">
+            <CommandChip command={`/speclink-propose --from-discussion ${cut.discussion}`} />
+          </span>
+        </span>
+      )}
       {layout.waves.map((w) => (
         <span key={w} data-wave-cell={w} className={waveCellCls(w)} />
       ))}
@@ -768,14 +775,15 @@ export function RoadmapView({
   }
   // 圖例說明表上的記號：有表才有圖例。
   const showLegend = !loading && !failed && hasTable;
+  const cycleNote = planError && <PlanCycleNote planError={planError} />;
 
   return (
     <div data-roadmap className="flex h-full min-h-0 flex-col gap-3">
-      {planError && <PlanCycleNote planError={planError} />}
+      {!titleExtra && cycleNote}
       <PageHeader
         title={title}
         description={description}
-        badge={titleExtra}
+        extra={titleExtra}
         actions={
           <>
             {headerAction}
@@ -783,6 +791,7 @@ export function RoadmapView({
           </>
         }
       />
+      {titleExtra && cycleNote}
       {unplaced.length > 0 && (
         <p data-roadmap-unplaced className="text-xs text-muted-foreground">
           {tn("roadmap.unplaced", unplaced.length)}

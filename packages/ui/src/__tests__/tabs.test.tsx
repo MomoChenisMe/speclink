@@ -127,6 +127,17 @@ describe("Tabs views 變體與計數籤的顏色", () => {
     );
   });
 
+  it("`strip` 的清單和以前相同", () => {
+    render(
+      <Tabs defaultValue="a">
+        <TabsList variant="strip">
+          <TabsTrigger value="a">提案</TabsTrigger>
+        </TabsList>
+      </Tabs>,
+    );
+    expect(screen.getByRole("tablist").className).toBe("flex items-center shrink-0");
+  });
+
   it("原本的膠囊切換樣式不變", () => {
     render(list("segmented"));
     expect(screen.getByRole("tablist").parentElement!.className).toBe("flex items-center w-auto h-7 rounded-lg bg-muted p-0.5");

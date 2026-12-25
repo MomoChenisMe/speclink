@@ -39,6 +39,7 @@
   - New:
     - apps/herd/src/components/ProjectBar.tsx
     - apps/herd/src/components/AgentChip.tsx
+    - packages/ui/src/__tests__/button.test.tsx
   - Modified:
     - apps/herd/src/App.tsx
     - apps/herd/src/checks.ts
@@ -53,6 +54,8 @@
     - apps/herd/src/components/WriteCut.tsx
     - apps/herd/src/components/CheckItem.tsx
     - apps/herd/src/components/PlusButton.tsx
+    - apps/herd/src/components/CloseButton.tsx
+    - apps/herd/src/components/TerminalRow.tsx
     - apps/herd/src/views/ProjectView.tsx
     - apps/herd/src/views/BoardView.tsx
     - apps/herd/src/views/RoadmapPage.tsx
@@ -66,13 +69,24 @@
     - apps/herd/src/__tests__/documentPages.test.tsx
     - apps/herd/src/__tests__/startAll.test.tsx
     - apps/herd/src/__tests__/startWork.test.tsx
+    - apps/herd/src/__tests__/closeAgent.test.tsx
+    - apps/herd/src/__tests__/detailPages.test.tsx
+    - apps/herd/src/__tests__/projectColumn.test.tsx
+    - apps/herd/src/__tests__/projectSettings.test.tsx
+    - apps/herd/src/__tests__/searchDialog.test.tsx
     - packages/ui/src/components/KanbanBoard.tsx
     - packages/ui/src/components/RoadmapView.tsx
     - packages/ui/src/components/CardFooterSlot.tsx
+    - packages/ui/src/components/BoardColumn.tsx
+    - packages/ui/src/components/DiscussionColumn.tsx
     - packages/ui/src/components/ui/tabs.tsx
+    - packages/ui/src/components/ui/button.tsx
+    - packages/ui/src/components/ui/page-header.tsx
+    - packages/ui/src/index.ts
     - packages/ui/src/__tests__/kanban.test.tsx
     - packages/ui/src/__tests__/roadmapView.test.tsx
     - packages/ui/src/__tests__/tabs.test.tsx
+    - packages/ui/src/__tests__/pageHeader.test.tsx
   - Removed: (none)
 - Affected crates and apps: 前端 workspace `@speclink/herd` 與 `@speclink/ui`。`@speclink/desktop` 與 `@speclink/server-web` 只受共用元件影響，外觀不變。不新增相依
 - 相依：`restyle-herd-sidebar` 先做，這裡用到它的彩色標誌與編號標籤。`restyle-herd-settings-and-dialogs` 的專案設定用到這裡的上方一列

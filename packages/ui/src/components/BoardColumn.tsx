@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 
+import { cn } from "../lib/utils";
+
 /** 欄的色相組（圖示、色相條、圖示色、計數徽章色），全部取 stage.ts 的 stage-* token。 */
 export interface ColumnTone {
   icon: LucideIcon;
@@ -34,7 +36,7 @@ export function BoardColumn({
   tone: ColumnTone;
   /** 計數徽章；null＝計數未知（首訪載入中或失敗），顯示 0 會謊報空，徽章整個不出。 */
   count: number | null;
-  /** 標題列上、計數左邊的動作；沒有給時標題列不變。 */
+  /** 標題列上、計數左邊的動作；沒有給時標題列不變。欄窄時要省略什麼，照容器 `column`（標題列扣掉內距）的寬度決定。 */
   action?: ReactNode;
   /** 標題列上、計數右邊的動作；沒有給時標題列不變。 */
   trailing?: ReactNode;
@@ -51,7 +53,7 @@ export function BoardColumn({
       className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-border bg-sidebar"
     >
       <div className={`h-[3px] shrink-0 ${tone.bar}`} />
-      <div className="flex items-center gap-2 bg-card px-3 py-2.5 border-b border-border/70 shrink-0">
+      <div className={cn("flex items-center gap-2 bg-card px-3 py-2.5 border-b border-border/70 shrink-0", action && "@container/column")}>
         <Icon className={`h-3.5 w-3.5 ${tone.iconCls}`} />
         <h2 className="text-xs font-semibold text-foreground">{title}</h2>
         <div className="flex-1" />

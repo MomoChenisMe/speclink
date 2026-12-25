@@ -51,23 +51,23 @@
 
 ### D2：切換檢視放在標題後面
 
-`KanbanBoard` 與 `RoadmapView` 加一個可省略的 `titleExtra`，直接交給 `PageHeader` 的 `badge`（接在標題後面同一列）。Speclink Herd 改用它放切換，不再給 `viewSwitch` 與 `description`；`description` 在 `RoadmapView` 改成可省略。Desktop 照舊用 `viewSwitch`。
+`KanbanBoard` 與 `RoadmapView` 加一個可省略的 `titleExtra`，交給 `PageHeader` 新的 `extra`（接在標題後面同一列）。和 `badge` 分開：切換不能縮小，所以有 `extra` 時標題不折行，標題列放不下時搜尋與篩選換到下一列，不蓋住切換。Speclink Herd 改用它放切換，不再給 `viewSwitch` 與 `description`；`description` 在 `RoadmapView` 改成可省略。Desktop 照舊用 `viewSwitch`。
 
-`BoardViewSwitch` 加可省略的 `variant: "views"`：外框 34px、每顆 28px、有圖示（`Columns3`、`Route`、手動驗收由宿主給 `Hand`）、選取時主色字。對應 `TabsList` 的新變體 `views`。數量標籤加可省略的 `countTone: "manual"`，用 `SEMANTIC_SURFACE.manual`。三個檢視共用同一個標題列，切換時位置不動，焦點接續的規則不變。
+`BoardViewSwitch` 加可省略的 `variant: "views"`：外框 34px、每顆 28px、有圖示（`Columns3`、`Route`、手動驗收由宿主給 `Hand`）、選取時主色字。對應 `TabsList` 的新變體 `views`。數量標籤加可省略的 `countTone: "manual"`，用 `SEMANTIC_SURFACE.manual`。三個檢視共用同一個標題列，切換時位置不動，焦點接續的規則不變。看板與路線圖的「依賴成環」說明原本在標題列上面，有 `titleExtra` 時改排在下面，切到沒有這段說明的手動驗收時標題才不會移動；Desktop 沒有給，照舊在上面。
 
 ### D3：agent 那一段接在卡片底部
 
-`CardFooterSlot` 改成貼齊卡片左右與底部，上方一條分隔線、底色 `bg-sidebar`。裡面由上到下是：一個以上的 agent（彼此用分隔線隔開）、下一步或開工、停下來的原因。
+`CardFooterSlot` 改成貼齊卡片左右與底部，上方一條分隔線、底色 `bg-sidebar`。裡面由上到下是：一個以上的 agent（彼此用分隔線隔開）、停下來的原因、下一步或開工。
 
-`AgentLine` 不再是 `Card`，拿掉外框與底色：第一行是標誌、編號標籤、圓點與狀態文字，右邊是展開、「⋯」與關閉；第二行是正在做的事。等使用者或出錯時，狀態文字與第二行換成狀態的顏色，其他時候狀態文字是灰色。點第一、二行進入它的終端機，滑過有主色淡底。`Screen` 與傳一句話的輸入框在下面。專案頁的一格（`AgentCard`）用同一個 `AgentLine`，上面是名稱。
+`AgentLine` 不再是 `Card`，拿掉外框與底色：第一行是標誌、編號標籤、圓點與狀態文字，右邊是展開、「⋯」與關閉；第二行是正在做的事。等使用者或出錯時，狀態文字與第二行換成狀態的顏色，其他時候狀態文字是灰色。點第一、二行進入它的終端機，滑過有主色淡底。`Screen` 與傳一句話的輸入框在下面。專案頁的一格（`AgentCard`）用同一個 `AgentLine`，上面是名稱；整格都可以按，和其他可以按的卡片一樣有滑過的樣子，焦點框畫在卡片裡面。關閉的按鈕由 `AgentLine` 自己畫，手動驗收裡的沒有。
 
-討論欄的「＋」移到數量右邊，用討論欄的顏色；「全部開工」仍在數量左邊。欄寬不到 235 時「全部開工」不畫標誌，標題才放得下。
+討論欄的「＋」移到數量右邊，用討論欄的顏色；「全部開工」仍在數量左邊。欄寬不到 235 時「全部開工」不畫標誌，標題才放得下。寬度由 `BoardColumn` 的標題列量（容器 `column`，有動作的欄才有）：量在整個看板外面的話，舊的 WebKit（Safari 18.4 以前）會讓拖曳中的卡片偏移。
 
 ### D4：會送給誰寫在按鈕的提示裡
 
-`NextStep` 在卡片與路線圖上不再寫「開新的」「送給 t18k」：會開新的時，按鈕帶那一種 agent 的標誌；送給現有的時沒有標誌，那個 agent 就在按鈕上面。兩種都把完整的說法放在 `title` 與 `aria-describedby`。不能按的原因、開工中、剛送出、在等什麼，照舊寫成看得見的文字。
+`NextStep` 在卡片與路線圖上不再寫「開新的」「送給 t18k」：會開新的時，按鈕帶那一種 agent 的標誌；送給現有的時沒有標誌，那個 agent 就在按鈕上面。兩種都把完整的說法放在 `title` 與 `aria-describedby`，由 `StepButton` 的 `target` 一起畫。按「開工」後選在哪裡做的兩顆不重複標誌與提示，「開工」上已經有了。不能按的原因、開工中、剛送出、在等什麼，照舊寫成看得見的文字。
 
-右欄（`SideDetail`）的 `NextStep` 維持寫在旁邊，那裡的按鈕離 agent 比較遠。分別由 `NextStep` 的可省略欄位 `note: "beside" | "tooltip"` 決定，預設 `beside`。
+右欄（`SideDetail`）與整頁詳情（`DetailPage`）的 `NextStep` 維持寫在旁邊，那裡的按鈕離 agent 比較遠；旁邊只寫「送給 t18k」或「開新的 agent」，哪一種看按鈕上的標誌。「開工」（`StartWork`）一定會開新的，能按時在那裡只有標誌，旁邊和提示都不寫；不能按時直接寫出原因。分別由 `NextStep` 的可省略欄位 `note: "beside" | "tooltip"` 決定，預設 `beside`。
 
 ### D5：路線圖的動作放進變更那一欄
 
@@ -78,8 +78,8 @@
 Speclink Herd 給的內容：
 
 - 動作：每個 agent 一顆 `AgentChip`（標誌、編號、圓點），有下一步時連同「⋯」排在後面；該收到下一步的 agent 還在忙時只有膠囊，不寫「停下來之後才有下一步」；沒有 agent 時是「開工」或下一步，加「⋯」。放不下時換行
-- 說明：點這一列會進入的那個 agent 正在做的事；它在等使用者或出錯時接狀態文字，換成狀態的顏色。其他 agent 正在做的事在各自膠囊的滑鼠提示裡
-- 尚未轉出的刀：「寫提案」，或正在寫的 agent 的膠囊
+- 說明：點這一列會進入的那個 agent 正在做的事，太長時換行；它在等使用者或出錯時接狀態文字，換成狀態的顏色。其他 agent 正在做的事在各自膠囊的滑鼠提示裡
+- 尚未轉出的刀：「寫提案」，或正在寫的 agent 的膠囊；討論的 agent 還在忙時也只有膠囊，和變更的列相同
 
 「⋯」的內容和看板卡片相同，所以一起放「退回提案中」；`RevertChange` 本來就在 `BoardView`，兩個檢視共用。
 
@@ -87,13 +87,13 @@ Speclink Herd 給的內容：
 
 標題列以下的內容置中，最寬 860。每個變更一張 `Card`：
 
-- 標題列（`bg-sidebar`）：名稱（按下去和點看板的卡片相同，用同一個 `openChange`：有 agent 在做時進入它的終端機，沒有時打開整頁詳情）、階段標籤（`StatusPill`，用 Desktop 的階段顏色）、在做它的 agent（`AgentChip`）、開終端機的圖示鈕
+- 標題列（`bg-sidebar`）：名稱（按下去和點看板的卡片相同，用同一個 `openChange`：有 agent 在做時進入它的終端機，沒有時打開整頁詳情；滑鼠提示寫出是哪一種）、階段標籤（`StatusPill`，用 Desktop 的階段顏色）、在做它的 agent（`AgentChip`）、開終端機的圖示鈕
 - 還在等程式寫完的，多一列鎖頭與「程式還沒寫完，剩 3 項任務，t18k 正在做。寫完就能試。」
 - 每一項：任務編號標籤、標題、做法與怎樣算通過，右邊是「通過」「有問題」「請 agent 代測」。卡片窄於 640 時按鈕換到下一行；寬度由整頁量一次（`@container` 放在捲動區外面），放在每張卡上時，WebKit 藏起來再顯示後捲動位置會變成 0。編號取自 `splitTaskText` 的 `number`，沒有編號的任務不畫標籤
 - 處理或代測這一項的 agent（`AgentLine`）、回報問題的輸入框排在文字下面
-- 最後一列是「規格怎麼寫」，右邊寫「2 個情境」，整列都可以按
+- 最後一列是「規格怎麼寫」，右邊寫「2 個情境」，整列都可以按；用和展開後的情境列同一個 `ExpandToggle`
 
-情境數要讀規格才知道，所以規格改成畫出卡片時就讀，不等展開；`useSpecs` 本來就跟著看板的讀取次數重讀，不多一個監看。情境數用 `parseSpecSections` 切出新增與修改的需求後相加，不含移除的需求。讀不到時不寫數量，展開後寫原因。
+情境數要讀規格才知道，所以規格改成畫出卡片時就讀，不等展開；`useSpecs` 本來就跟著看板的讀取次數重讀，不多一個監看。情境數用 `parseSpecSections` 切出新增與修改的需求後相加，不含移除的需求。`splitDeltaSections` 會把程式碼區塊裡的 `## ` 當成下一段，所以先拿掉程式碼區塊再算；不改共用的那一份，Desktop 的顯示才不會變。沒有規格或讀不到時不寫數量，展開後說明。
 
 從這裡打開詳情時，清單只藏起來而不拿掉，捲動位置與展開的規格才會留著；蓋著時不重讀，回來再補，和切到別頁時相同。
 
@@ -116,15 +116,16 @@ Speclink Herd 給的內容：
 | `BoardViewSwitch` | `variant: "views"`；`extra.icon` |
 | `TabsList` | 變體 `views` |
 | `TabsTrigger` | `countTone: "manual"` |
-| `BoardColumn` | `trailing`（數量右邊的動作） |
+| `BoardColumn` | `trailing`（數量右邊的動作）；有 `action` 時標題列是容器 `column` |
+| `PageHeader` | `extra`（標題後面不能縮小的控件） |
 | `Button` | `joined: "start" \| "end"`（兩顆併成一塊時，相接的那一側沒有圓角） |
 
-`RoadmapView` 給了 `renderStationAction` 或 `renderCutAction` 時，動作畫在變更那一欄；兩個都沒有給時，列的結構和現在相同。
+`RoadmapView` 給了 `renderStationAction` 或 `renderCutAction` 時，動作畫在變更那一欄；兩個都沒有給時，變更與尚未轉出的列，結構都和現在相同。
 
 **失敗時**
 
 - 看板讀不到：上方一列照常，「已封存」不寫數量，原因照舊寫在內容區
-- 規格讀不到：「規格怎麼寫」不寫數量，展開後寫原因
+- 規格讀不到，或這個變更沒有規格：「規格怎麼寫」不寫數量，展開後說明
 
 **怎麼確認完成**
 
@@ -136,7 +137,7 @@ Speclink Herd 給的內容：
 **範圍**
 
 - 範圍內：專案主區的上方一列、三個檢視、專案頁與啟用頁
-- 範圍外：整頁詳情、右欄、技能跳窗、設定與專案設定
+- 範圍外：整頁詳情、右欄、技能跳窗、設定與專案設定。整頁詳情右上角的 agent 按鈕（`AgentButton`）和 `AgentChip` 很像，但多寫了正在做的事與狀態，這次不合併
 
 ## 並排比對
 
@@ -155,11 +156,11 @@ Speclink Herd 給的內容：
 | 「技能」「專案設定」 | 30、圖示 16 | 28、圖示 14 | `Button` 的 `subtle` |
 | agent 那一段右邊的圖示鈕 | 22 | 24 | `Button` 的 `icon-xs` |
 | 標誌 | 14、15 | 16 | 全 app 的標誌同一個尺寸 |
-| 頁籤的字 | 12.5 | 13 | `TabsList` 的 `strip`，和詳情頁的文件清單同一個樣式 |
+| 頁籤的字 | 12.5 | 13 | `TabsList` 的 `strip`，和右欄詳情的文件清單同一個樣式 |
 
 ### 顏色
 
-用色的位置相同，數值用主題的顏色，深色才會跟著換；灰字是 `muted-foreground`，比設計稿淺一點。沒選到的頁籤是一般文字的顏色，設計稿是灰色：`strip` 和 Desktop 詳情頁的文件清單共用，不為這裡另開一種。
+用色的位置相同，數值用主題的顏色，深色才會跟著換；灰字是 `muted-foreground`，比設計稿淺一點。沒選到的頁籤是一般文字的顏色，設計稿是灰色：`strip` 和 Speclink Herd 右欄詳情的文件清單共用，不為這裡另開一種（Desktop 的詳情頁用直排的 `tree`）。
 
 ### 圖示
 

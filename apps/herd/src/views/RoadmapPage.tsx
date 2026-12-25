@@ -4,7 +4,7 @@ import { planBlockedBy, RoadmapView, StatusText, useI18n, type ChangeItem } from
 import type { StartIn } from "../appSettings";
 import type { Board } from "../board";
 import { AgentChip } from "../components/AgentChip";
-import { stateLabel, stepText } from "../components/TerminalRow";
+import { doingText, stateLabel, stepText } from "../components/TerminalRow";
 import { WriteCut } from "../components/WriteCut";
 import { needsUser, toEnter, type Project, type Row } from "../herdState";
 import { changeAgents, isBusy, type WorkRules } from "../panelRules";
@@ -75,8 +75,8 @@ export function RoadmapPage({
     const state = stateLabel(row);
     if (!state || !needsUser(row)) return stepText(row, t);
     return (
-      <StatusText tone={state.tone}>
-        {stepText(row, t)} · {t(state.key)}
+      <StatusText tone={state.tone} className="whitespace-normal">
+        {doingText(row, t)}
       </StatusText>
     );
   };

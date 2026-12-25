@@ -553,6 +553,10 @@ describe("RoadmapView 列上的動作（renderStationAction、renderCutAction、
     const table = document.querySelector<HTMLElement>("[data-roadmap-table]")!;
     expect(station("add-a").parentElement).toBe(table);
     expect(table.className).toContain("overflow-hidden");
+    // 尚未轉出的刀：變更那一欄只有一層。
+    const cut = document.querySelector("[data-roadmap-cut]")!;
+    expect(cut.firstElementChild!.className).toBe("flex min-w-0 flex-col gap-0.5 px-3 py-2");
+    expect(cut.querySelector("[data-cut-unpromoted]")!.parentElement).toBe(cut.firstElementChild);
     // 200（變更）＋ 2 × 88（波次）＋ 80（尚未轉出）＋ 2（外框）。
     expect(table.parentElement!.style.minWidth).toBe("458px");
   });
@@ -696,6 +700,29 @@ describe("RoadmapView 列上的動作（renderStationAction、renderCutAction、
     const heading = screen.getByRole("heading", { name: "變更" });
     expect(heading.nextElementSibling).toBe(screen.getByTestId("extra"));
     expect(document.querySelector("[data-page-header] p")).toBeNull();
+    expect(document.querySelector("[data-page-header]")!.firstElementChild!.className).toContain("basis-auto");
+  });
+
+  it("有 titleExtra 時，成環的說明在標題列下面，標題不會移動；沒有時照舊在上面", () => {
+    const roadmap = (titleExtra?: ReactNode) => (
+      <RoadmapView
+        title="變更"
+        titleExtra={titleExtra}
+        changes={[]}
+        next={null}
+        unpromotedCuts={[]}
+        planError="a -> a"
+        discussions={PANEL_DISCUSSIONS}
+        onOpenChange={vi.fn()}
+        onOpenDiscussion={vi.fn()}
+      />
+    );
+    const isAbove = () =>
+      Boolean(screen.getByRole("note").compareDocumentPosition(document.querySelector("[data-page-header]")!) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const { rerender } = render(roadmap());
+    expect(isAbove()).toBe(true);
+    rerender(roadmap(<span />));
+    expect(isAbove()).toBe(false);
   });
 
   it("headerAction 在切換鈕的左邊", () => {

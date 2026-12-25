@@ -426,6 +426,9 @@ describe("KanbanBoard 欄標題的動作位置", () => {
     expect(order("proposed", "全部開工") & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(order("discussions", "開始討論") & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     expect([header("in-progress").innerHTML, header("ready").innerHTML]).toEqual(before.slice(2));
+    // 欄位多寬由標題列自己量，只在有動作時：量寬度的外層在舊的 WebKit 會讓拖曳中的卡片偏移，不能放在整個看板外面。
+    const measured = ["discussions", "proposed", "in-progress", "ready"].filter((id) => header(id).className.includes("@container/column"));
+    expect(measured).toEqual(["proposed"]);
   });
 
   it("載入中沒有計數時，動作仍在", () => {
@@ -1380,6 +1383,18 @@ describe("KanbanBoard 標題後面的內容", () => {
     const heading = screen.getByRole("heading", { name: "變更" });
     expect(heading.nextElementSibling).toBe(screen.getByTestId("extra"));
     expect(heading.parentElement!.contains(screen.getByPlaceholderText("搜尋看板卡片…"))).toBe(false);
+    // 放不下時動作區換到下一列，不擠壞標題。
+    expect(document.querySelector("[data-page-header]")!.firstElementChild!.className).toContain("basis-auto");
+  });
+
+  it("有 titleExtra 時，成環的說明在標題列下面，標題不會移動；沒有時照舊在上面", () => {
+    const board = (titleExtra?: ReactNode) => <KanbanBoard changes={changes} title="變更" planError="a -> a" titleExtra={titleExtra} />;
+    const isAbove = () =>
+      Boolean(screen.getByRole("note").compareDocumentPosition(document.querySelector("[data-page-header]")!) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const { rerender } = render(board());
+    expect(isAbove()).toBe(true);
+    rerender(board(<span />));
+    expect(isAbove()).toBe(false);
   });
 
   it("沒有給時標題列的結構和以前相同", () => {

@@ -3,7 +3,7 @@ import { Button, useI18n } from "@speclink/ui";
 
 import type { StartIn } from "../appSettings";
 import type { Plan, StartChoice } from "../panelRules";
-import { HiddenNote, reasonText, StepButton, StepNote, targetText, type NotePlace } from "./StepButton";
+import { reasonText, StepButton, StepNote, targetText, type NotePlace } from "./StepButton";
 
 export interface StartWorkProps {
   /** 至少有一種做法。 */
@@ -59,14 +59,13 @@ export function StartWork({ choices, startIn, onStart, note }: StartWorkProps) {
       <StepButton
         plan={usable?.plan}
         disabled={!usable}
-        title={target}
-        aria-describedby={target || !usable ? id : undefined}
+        target={target}
+        aria-describedby={usable ? undefined : id}
         autoFocus={asking === "cancelled"}
         onClick={() => (wanted ? onStart(wanted.plan, label) : setAsking("yes"))}
       >
         {label}
       </StepButton>
-      {target && <HiddenNote id={id}>{target}</HiddenNote>}
       {!usable && why}
     </>
   );

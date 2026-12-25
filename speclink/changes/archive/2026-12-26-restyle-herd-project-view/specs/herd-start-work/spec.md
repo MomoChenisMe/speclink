@@ -34,7 +34,9 @@
 
 下一步 SHALL 送給正在做這個變更的 agent；沒有時 SHALL 開一個新的。
 
-看板的卡片與路線圖上，會開新的時按鈕 SHALL 帶那一種 agent 的標誌，送給現有的時 SHALL NOT 帶標誌；會送給誰或開哪一種 SHALL 寫在按鈕的滑鼠提示與無障礙說明裡。終端機右邊的詳情 SHALL 寫在按鈕旁邊。
+看板的卡片與路線圖上，會開新的時按鈕 SHALL 帶那一種 agent 的標誌，送給現有的時 SHALL NOT 帶標誌；會送給誰或開哪一種 SHALL 寫在按鈕的滑鼠提示與無障礙說明裡。按「開工」後選在哪裡做的按鈕 SHALL NOT 重複標誌與提示。
+
+整頁詳情與終端機右邊的詳情上，能按的下一步旁邊 SHALL 寫出會送給誰或開新的；能按的「開工」SHALL 只帶那一種 agent 的標誌，旁邊與滑鼠提示都不寫；不能按時 SHALL 直接寫出原因。
 
 下一步 SHALL NOT 送給沒有在做這個變更的 agent，即使它閒著。
 
@@ -46,6 +48,11 @@
 
 - **WHEN** 沒有 agent 在做 `add-sso-login`，而 `t18k` 剛做完 `bulk-export`，兩張卡片的下一步都是「品質關卡」
 - **THEN** `add-sso-login` 的按鈕帶 Claude Code 的標誌，滑鼠提示寫會開新的；`bulk-export` 的按鈕沒有標誌，滑鼠提示寫送給 `t18k`
+
+#### Scenario: 原因仍寫在卡片上
+
+- **WHEN** 專案不用 worktree，`t18k` 做 `bulk-export` 時出錯停下來，`t17p` 正在主資料夾做 `improve-search-ranking`
+- **THEN** `bulk-export` 的卡片寫出 `t18k` 遇到錯誤，`add-export-queue` 的卡片寫出 `improve-search-ranking` 還沒做完，都不必移動滑鼠
 
 #### Scenario: 旁邊有閒著的 agent
 
