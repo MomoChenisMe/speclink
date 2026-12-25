@@ -204,7 +204,9 @@ describe("分成三段列出手動任務", () => {
     // jsdom 算不出位置：卡片寬到 640px 時，文字與按鈕是同一列的兩格。
     expect(beside.parentElement!.className).toContain("@min-[640px]:grid-cols-[minmax(0,1fr)_auto]");
     expect(beside.contains(within(item).getByRole("group", { name: "t17p" }))).toBe(false);
-    expect(beside.closest("[class*='@container']")).not.toBeNull();
+    // 量寬度的那一層要在捲動區外面：在裡面時，WebKit 第一次排版的內容是空的，藏起來再顯示後捲動位置會變成 0。
+    expect(beside.closest(".overflow-y-auto")!.closest("[class*='@container']")).not.toBeNull();
+    expect(beside.closest(".overflow-y-auto")!.querySelector("[class*='@container']")).toBeNull();
   });
 
   it("每一項寫出標題、做法與怎樣算通過", async () => {

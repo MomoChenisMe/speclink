@@ -74,7 +74,8 @@ export function ManualChecksPage(props: ManualChecksPageProps) {
   };
   const isEmpty = data !== null && changes !== null && [now, waiting, today, data.failed].every((some) => some.length === 0);
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    // 寬度在捲動區外面量：放在每張卡上時，WebKit 第一次排版的卡片是空的，藏起來再顯示後捲動位置會變成 0。
+    <div className="@container flex min-h-0 flex-1 flex-col gap-3">
       <PageHeader title={heading.title} badge={heading.titleExtra} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex min-h-full max-w-[860px] flex-col gap-4 pb-2 pt-1">
@@ -175,7 +176,7 @@ function Group({ change, checks, project, reads, onOpen, onOpenChange, onTermina
   const agents = changeAgents(change, project.rows);
   const stage = changeStage(change);
   return (
-    <Card role="group" aria-label={name} className="@container flex flex-col overflow-hidden">
+    <Card role="group" aria-label={name} className="flex flex-col overflow-hidden">
       <div className="flex min-h-11 items-center gap-2 border-b border-border bg-sidebar py-1.5 pl-3.5 pr-2">
         <h3 className="flex min-w-0 font-mono text-[13px] font-semibold">
           <button

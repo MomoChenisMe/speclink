@@ -20,7 +20,7 @@ export interface CheckItemProps {
   children?: ReactNode;
 }
 
-/** 一項手動任務：編號、標題、做法與怎樣算通過。所在的卡片要是 `@container`。 */
+/** 一項手動任務：編號、標題、做法與怎樣算通過。所在的頁面要是 `@container`，而且在捲動區外面。 */
 export function CheckItem({ check: { number, title, how, verify }, actions, children }: CheckItemProps) {
   const { t } = useI18n();
   const id = useId();

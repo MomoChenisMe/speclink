@@ -27,4 +27,9 @@
 
 - [x] 5.1 並排比對：以 1400×780 的視窗截圖，和設計稿的「看板」「路線圖」「手動驗收」「沒有Speclink」「規格」「手冊」「已封存」並排，亮色與深色各一次，把每一個還不同的地方與處理方式寫進 speclink/changes/restyle-herd-project-view/design.md 的「並排比對」一節。驗證：那一節七個畫面各有尺寸、顏色、圖示、間距的結論，沒有未處理的落差 <!-- speclink-task:tsk_01MAPF041C4JDVR12SMMPV03ET -->
 - [x] 5.2 整體驗證：主區與共用元件一起通過。驗證：`npm test -w apps/herd`、`npm test -w packages/ui`、`npm test -w apps/desktop`、`npm test -w apps/server-web`、`cargo test -p speclink-herd-core` 與 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 全部通過 <!-- speclink-task:tsk_01MAPF041CEKS2P7W982YR5NE9 -->
-- [ ] [M] 5.3 在自己的電腦上看一次：安裝後打開一個有好幾個變更的專案，依序看看板、路線圖與手動驗收。驗證：不必讀說明就知道哪一顆會開新的 agent；路線圖上看得出誰在做、做到哪一步；手動驗收的按鈕和文字在同一列；Speclink Desktop 的看板與路線圖沒有改變 <!-- speclink-task:tsk_01MAPF041C2FQK42SCVMSXSGSW -->
+- [x] [M] 5.3 在自己的電腦上看一次：安裝後打開一個有好幾個變更的專案，依序看看板、路線圖與手動驗收。驗證：不必讀說明就知道哪一顆會開新的 agent；路線圖上看得出誰在做、做到哪一步；手動驗收的按鈕和文字在同一列；Speclink Desktop 的看板與路線圖沒有改變 <!-- speclink-task:tsk_01MAPF041C2FQK42SCVMSXSGSW -->
+  - 測法（2026-12-26，agent 代測，使用者已核可）：打包的測試版 Herd（另一個名稱與識別碼、家目錄與設定另開、隔離的 hc 核心）加拋棄式專案，共七個變更與一則討論；用注入的測試程式按真的畫面，沒有安裝到 `/Applications`，也沒有長時間使用。三頁的亮色與深色截圖都用眼睛看過
+  - 哪一顆會開新的 agent：「開工」「寫提案」「全部開工」與沒有人在做的「品質關卡」有 Claude 標誌，提示是「開新的 Claude Code」。按 add-hello 的「開工」→「用 worktree」，多出一個真的 Claude Code 終端機。bulk-export 的「品質關卡」沒有標誌，提示是「送給 t12」，按下後文字送到 t12，終端機沒有變多
+  - 路線圖：每一列有 agent 的標誌、終端機代號與狀態圓點，旁邊是做到哪一步。真的 agent 做 add-hello 時，該列依序是「0/1・進行中・實作・在等你允許」「0/1・進行中・實作」「1/1・已就緒・實作」。工作中、出錯、在問問題、閒著這四種狀態由替身 agent 演出
+  - 手動驗收：三顆按鈕和標題的上緣在同一個高度（視窗寬 1400）；視窗寬 860 時按鈕換到文字下一行。按變更名稱會打開詳情，返回後清單還在。實測抓到返回後捲動位置跳回最上面，已修正並在重新打包的版本確認留在原位
+  - Speclink Desktop：同一個測試版 Desktop 與同一個專案，輪流載入合併前（5f4f50a7）與合併後（a961553c）的前端；看板與路線圖、亮色與深色共四組截圖逐點相同。逐個元素比對時，只有「尚未轉出」的列多一層大小相同的外框。故意改一處透明度，比對抓得到
