@@ -1,29 +1,35 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   AlertDialog,
-  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
   AlertDialogTitle,
   Button,
+  buttonVariants,
   Callout,
+  changeStage,
+  cn,
+  detectPlatform,
+  discussionStatusPill,
   Input,
+  Kbd,
+  modKey,
   SectionHeader,
+  STRIP_TRIGGER,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
   useI18n,
 } from "@speclink/ui";
+import { X } from "lucide-react";
 
 import { pickAgent, type AgentList } from "../agents";
 import { AgentIcon } from "../agentIcons";
 import { useBoard } from "../board";
-import type { Project, Row } from "../herdState";
+import type { AgentId, Project } from "../herdState";
 import {
-  cannotTake,
+  cannotGive,
   fitsAgent,
   mySkillGroups,
   mySkills,
@@ -32,11 +38,10 @@ import {
   SKILL_GROUPS,
   usesSkills,
   waysOf,
-  withSkills,
   workRules,
   type About,
+  type Order,
   type Reason,
-  type Recipient,
   type Target,
 } from "../panelRules";
 import {
@@ -55,10 +60,13 @@ import { isComposing } from "../terminal/keys";
 import type { WorkHandle } from "../work";
 import { CheckRow } from "./CheckRow";
 import { MySkills } from "./MySkills";
+import type { GiveText } from "./SendSelection";
 import { SkillList } from "./SkillList";
 import { InstallSkills, missingText } from "./SkillsMissing";
-import { reasonText, recipientText } from "./StepButton";
-import { RowName, RowState, stepText } from "./TerminalRow";
+import { reasonText } from "./StepButton";
+
+/** 跳窗關閉後焦點到哪裡：打開它的地方、新開的 agent、目前的終端機。 */
+type FocusTo = "opener" | "opened" | "terminal";
 
 interface SkillPickerProps {
   project: Project;
@@ -68,9 +76,13 @@ interface SkillPickerProps {
   launcher: Launcher;
   /** 關掉跳窗，打開這個專案的「AI 工具」，在那裡安裝技能。 */
   onTools: () => void;
-  /** `isEntering` 是主區正要換到新開的 agent。 */
-  onClose: (isEntering: boolean) => void;
+  /** 把文字放進主區的 agent 的輸入區。 */
+  onGive: GiveText;
+  onClose: (focusTo: FocusTo) => void;
 }
+
+/** 後面的 U+FE0E 是要文字的樣子；沒有它，內文字型會換成彩色的表情符號。 */
+const ENTER = "↩\uFE0E";
 
 /** 勾選的變更或討論。 */
 type Ticked = Pick<Target, "kind" | "name">;
@@ -86,25 +98,47 @@ const isSame = (one: Ticked) => (other: Ticked) => one.kind === other.kind && on
 const itemOf = (skill: string) =>
   SKILL_GROUPS.flatMap(({ skills }) => skills).find((one) => one.skill === skill || waysOf(one.skill).includes(skill))!;
 
-/** 會做的事，或不能送出的原因；還在讀取時兩個都沒有。`target` 是不能做的那一個。 */
-type Planned = { out: Outgoing } | { reason: Reason; target?: string } | null;
+/** 每一組標題前的色點，和看板上那個階段的顏色相同。 */
+const GROUP_TONE: Record<string, string> = {
+  規劃: "bg-stage-discussion",
+  實作: "bg-stage-in-progress",
+  品質: "bg-status-warning",
+  收尾: "bg-stage-ready",
+  專案: "bg-muted-foreground",
+};
+
+/** 不能做的原因；`target` 是不能做的那一個。 */
+interface Refused {
+  reason: Reason;
+  target?: string;
+}
+/** 按下按鈕會做的事，或不能按的原因；還在讀取時兩個都沒有。 */
+type Planned<Act> = { out: Act } | Refused | null;
+/** 要放進輸入區的文字。 */
+type Text = { text: string };
 
 /** 一個分頁自己的部分，其他的兩頁共用。 */
 interface Page {
   list: ReactNode;
-  /** 選中的技能。 */
-  chosen?: { name: string; about: string } | null;
-  /** 做法與搭配的對象。 */
+  /** 選中的技能做什麼。 */
+  about?: string;
+  ways?: ReactNode;
+  /** 搭配的對象。 */
   pairing?: ReactNode;
-  planned: Planned;
+  /** 補充說明是討論的主題，放在搭配的對象上面。 */
+  isTopic?: boolean;
+  /** 開新的 agent 來做。 */
+  opening: Planned<Outgoing>;
+  /** 放進主區的 agent 的輸入區。 */
+  giving: Planned<Text>;
   /** 專案裡沒有這種 agent 的這個技能。 */
   lacksSkill?: boolean;
-  /** 開新的時，會開幾個。 */
+  /** 會開幾個。 */
   count?: number;
 }
 
-/** 技能跳窗：挑一個技能、搭配的變更或討論，以及要交給誰。 */
-export function SkillPicker({ project, request, list, work, launcher, onTools, onClose }: SkillPickerProps) {
+/** 技能跳窗：挑一個技能與搭配的變更或討論，再開新的 agent 來做，或把指令放進主區的 agent 的輸入區。 */
+export function SkillPicker({ project, request, list, work, launcher, onTools, onGive, onClose }: SkillPickerProps) {
   const { path, name: projectName } = project;
   const { t } = useI18n();
   const [status, setStatus] = useState<SpeclinkStatus | null>(null);
@@ -120,11 +154,11 @@ export function SkillPicker({ project, request, list, work, launcher, onTools, o
   const [ownName, setOwnName] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   /** 還沒選過時是 null，用預設的那一種。 */
-  const [to, setTo] = useState<Recipient | null>(null);
+  const [picked, setPicked] = useState<AgentId | null>(null);
   const [note, setNote] = useState("");
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const deliver = useDeliver(project, work, launcher);
-  const entering = useRef(false);
+  const focusTo = useRef<FocusTo>("opener");
 
   useEffect(() => {
     // 讀不到時，「我的技能」會說明原因。
@@ -135,19 +169,24 @@ export function SkillPicker({ project, request, list, work, launcher, onTools, o
   /** 斷線時左欄是空的，留著斷線前的。 */
   const lastRows = useRef(project.rows);
   if (work.isLive) lastRows.current = project.rows;
+  const currentRows = lastRows.current;
+  const coming = work.coming(path);
+  const currentRules = useMemo(
+    () => (isReady && data ? workRules(data, { path, rows: currentRows }, list, coming) : null),
+    // `coming` 每次都是新的陣列；內容沒有變就不重算，打字時才不會一直算。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isReady, data, path, currentRows, list, JSON.stringify(coming)],
+  );
   const latest = {
-    rows: lastRows.current,
-    rules: isReady && data ? workRules(data, { path, rows: lastRows.current }, list, work.coming(path)) : null,
-    /** 現有的那一個現在不能收的原因。 */
-    cannotUse: (row: Row): Reason | null =>
-      cannotTake(row) ?? (work.isSent(row.address) ? { key: "work.justSent", name: row.address } : null),
+    rows: currentRows,
+    rules: currentRules,
     batch: work.batch(path),
     isConnected: work.isConnected,
     isLive: work.isLive,
   };
   /** 按下送出那一刻的。送出中照它畫，正在開的那一個才不會被說成別人在做。 */
   const [pressed, setPressed] = useState<typeof latest | null>(null);
-  const { rows, rules, cannotUse, batch, isConnected, isLive } = pressed ?? latest;
+  const { rows, rules, batch, isConnected, isLive } = pressed ?? latest;
 
   if (rules && !isPreset) {
     setIsPreset(true);
@@ -158,15 +197,22 @@ export function SkillPicker({ project, request, list, work, launcher, onTools, o
     if (skill === null) setSkill((abouts[0] && rules.suggested(abouts[0])) ?? "discuss");
   }
 
-  const usable = list ? withSkills(list) : [];
-  const picked = to?.row ?? null;
-  const live = picked && rows.find(({ address, agent }) => address === picked.address && agent !== "terminal");
+  /** 打開時主區的 agent；主區是別的東西時沒有。跳窗開著時不換，它可能已經結束。 */
+  const mine = request.agent && request.agent.agent !== "terminal" ? request.agent : null;
+  const live = mine && rows.find(({ address, agent }) => address === mine.address && agent !== "terminal");
   // 同一個終端機可能結束了原本的 agent，改跑另一種。
-  const agent = live && usesSkills(live.agent) ? live.agent : (to?.agent ?? pickAgent(usable, list?.default ?? null)?.id ?? "claude");
-  const recipient: Recipient = { agent, row: live ?? picked };
-  const scan = useSkillScan(path, status && (picked || list) ? agent : null);
-  const own = useMemo(() => mySkills(scan?.skills ?? []), [scan]);
-  const ownGroups = useMemo(() => mySkillGroups(own, query), [own, query]);
+  const own = (live ?? mine)?.agent;
+  // 主區的那一種就算在設定裡隱藏了，也要能選。
+  const kinds = (list?.agents ?? []).filter(({ id, installed, hidden, skills }) => installed && skills && (!hidden || id === own));
+  const agent = picked ?? (own && usesSkills(own) ? own : (pickAgent(kinds, list?.default ?? null)?.id ?? "claude"));
+  /** 現在不能開新的，或不能放進輸入區，和選了哪個技能無關的原因。 */
+  const cannotOpen: Reason | null = !isConnected ? { key: "picker.offline" } : !isLive ? { key: "column.reading" } : null;
+  const cannotPlace: Reason | null = !isConnected
+    ? { key: "side.send.offline" }
+    : (cannotOpen ?? (live ? cannotGive(live, agent) : { key: "error.terminalGone" }));
+  const scan = useSkillScan(path, status && list ? agent : null);
+  const ownSkills = useMemo(() => mySkills(scan?.skills ?? []), [scan]);
+  const ownGroups = useMemo(() => mySkillGroups(ownSkills, query), [ownSkills, query]);
 
   /** 改了內容之後，上次沒有送出的說明就過時了。送出中不能改。 */
   const edit =
@@ -177,23 +223,55 @@ export function SkillPicker({ project, request, list, work, launcher, onTools, o
       change(...args);
     };
 
+  /** 現在能放進輸入區的那一個。 */
+  const placeable = !cannotPlace && live ? live : null;
+  const pairsOf = (skill: string) => {
+    const opens = rules?.targets(skill, { agent, row: null }) ?? [];
+    const gives = (placeable && rules?.targets(skill, { agent, row: placeable })) ?? [];
+    // 開新的與放到輸入框，有一邊能搭配就能選；都不能時，原因是開新的那一邊的。
+    const either = opens.map((one) => (gives.some((other) => !other.reason && isSame(one)(other)) ? { ...one, reason: null } : one));
+    return { opens, gives, targets: [...either.filter(({ reason }) => !reason), ...either.filter(({ reason }) => reason)] };
+  };
+  /** 每個技能現在能搭配幾個；有好幾種做法的，選中時照選的那一種算。 */
+  const fits = useMemo(() => {
+    const chosen = skill && itemOf(skill).skill;
+    const all = SKILL_GROUPS.flatMap(({ skills }) => skills.map(({ skill: one }) => one));
+    return new Map(all.map((one) => [one, pairsOf(one === chosen ? skill! : one).targets.filter(({ reason }) => !reason).length]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rules, agent, placeable, skill]);
+
   const speclinkPage = (): Page => {
-    const targets = (skill && rules?.targets(skill, recipient)) || [];
-    const chosen = targets.filter((one) => ticked.some(isSame(one)));
-    const plan = (): Planned => {
-      if (!rules || !skill) return null;
-      const order = rules.order(skill, chosen, recipient, note);
-      if (order.kind === "none") return order;
-      const out = outgoingOf(order, skill);
+    const isTicked = (target: Target) => ticked.some(isSame(target));
+    const { opens, gives, targets } = skill ? pairsOf(skill) : { opens: [], gives: [], targets: [] };
+    const orderFor = (of: Target[], row: typeof live): Order | null =>
+      rules && skill ? rules.order(skill, of.filter(isTicked), { agent, row: row ?? null }, note) : null;
+    const opening = (): Planned<Outgoing> => {
+      const order = orderFor(opens, null);
+      if (order?.kind !== "open") return order as Refused | null;
+      const out = outgoingOf(order, skill!);
       // 每個專案一次只跑一批，再開一批會蓋掉前一批還沒輪到的。
       const isSecond = out.kind === "open" && inTurns(out.plans).length > 0 && batch && !batch.stopped;
       return isSecond ? { reason: { key: "picker.batchRunning" } } : { out };
     };
+    const giving = (): Planned<Text> => {
+      const order = orderFor(gives, live);
+      return order?.kind === "send" ? { out: order } : (order as Refused | null);
+    };
     const toggle = (target: Target) => {
-      if (ticked.some(isSame(target))) return setTicked(ticked.filter((one) => !isSame(target)(one)));
-      // 討論一次接續一場；現有的 agent 一次只能做一個。
-      const isOnly = target.kind === "discussion" || recipient.row !== null;
-      setTicked([...(isOnly ? ticked.filter(({ kind }) => kind !== target.kind) : ticked), target]);
+      if (isTicked(target)) return setTicked(ticked.filter((one) => !isSame(target)(one)));
+      // 討論一次接續一場。
+      setTicked([...(target.kind === "discussion" ? ticked.filter(({ kind }) => kind !== target.kind) : ticked), target]);
+    };
+    /** 現在的階段與進度。 */
+    const noteOf = ({ kind, name }: Target) => {
+      if (kind === "discussion") {
+        const found = data?.discussions.active.find(({ slug }) => slug === name);
+        return found && t(discussionStatusPill(found).labelKey);
+      }
+      const found = data?.changes.find((one) => one.name === name);
+      if (!found) return undefined;
+      const { completedTasks, totalTasks } = found;
+      return `${t(`stage.${changeStage(found)}`)}${totalTasks ? ` ${completedTasks}/${totalTasks}` : ""}`;
     };
     const item = skill === null ? null : itemOf(skill);
     return {
@@ -203,49 +281,55 @@ export function SkillPicker({ project, request, list, work, launcher, onTools, o
           label={t("picker.title")}
           groups={SKILL_GROUPS.map(({ group, skills }) => ({
             label: group,
-            items: skills.map(({ skill, about }) => ({ id: skill, name: t(`skill.speclink-${skill}`), about })),
+            tone: GROUP_TONE[group],
+            collapsed: group === "專案" ? t("picker.expand").replace("{n}", String(skills.length)) : undefined,
+            items: skills.map(({ skill, about }) => {
+              const n = fits.get(skill);
+              return {
+                id: skill,
+                name: skill,
+                about: n ? t("picker.fits").replace("{about}", about).replace("{n}", String(n)) : about,
+                end: n ? <span className="font-mono text-xs text-muted-foreground">{n}</span> : null,
+              };
+            }),
           }))}
           value={item && item.skill}
           onPick={edit(setSkill)}
         />
       ),
-      chosen: item && { name: t(`skill.speclink-${item.skill}`), about: item.about },
+      about: item?.about,
+      ways: skill && rules && <Ways skill={skill} onPick={edit(setSkill)} />,
       pairing: (
         <>
           {problem && (
-            <Callout role="alert" tone="warning" title={t("board.unreadable")} className="my-0">
+            <Callout role="alert" tone="warning" title={t("board.unreadable")} className="mb-0 mt-2.5">
               {t(problem)}
             </Callout>
           )}
-          {!data && !problem && <p className="text-muted-foreground">{t("column.reading")}</p>}
-          {skill && rules && (
-            <>
-              <Ways skill={skill} onPick={edit(setSkill)} />
-              <Targets skill={skill} targets={targets} ticked={ticked} onToggle={edit(toggle)} />
-            </>
-          )}
+          {!data && !problem && <p className="mt-2.5 text-muted-foreground">{t("column.reading")}</p>}
+          {skill && rules && <Targets skill={skill} targets={targets} noteOf={noteOf} ticked={ticked} onToggle={edit(toggle)} />}
         </>
       ),
-      planned: plan(),
+      isTopic: skill === "discuss",
+      opening: opening(),
+      giving: giving(),
       lacksSkill: skill !== null && status !== null && scan !== null && !scan.problem && fitsAgent(skill, agent) && !hasSpeclinkSkill(scan, status, agent, skill),
-      count: chosen.length,
+      count: targets.filter(isTicked).length,
     };
   };
 
   const ownPage = (): Page => {
     // 只能送出看得到的。
     const chosen = ownGroups.flatMap(({ skills }) => skills).find(({ name }) => name === ownName);
-    const plan = (): Planned => {
-      if (!recipient.row && usable.length === 0) return { reason: { key: list ? "install.title" : "column.reading" } };
-      if (!chosen) return { reason: { key: "picker.chooseSkill" } };
-      const text = mySkillText(chosen.name, note, agent);
-      const { address } = recipient.row ?? {};
-      return { out: address ? { kind: "send", address, text, work: null } : { kind: "own", agent, text } };
+    const giving: Planned<Text> = chosen ? { out: { text: mySkillText(chosen.name, note, agent) } } : { reason: { key: "picker.chooseSkill" } };
+    const opening = (): Planned<Outgoing> => {
+      if (kinds.length === 0) return { reason: { key: list ? "install.title" : "column.reading" } };
+      return "out" in giving ? { out: { kind: "own", agent, ...giving.out } } : giving;
     };
     const search = (next: string) => {
       setQuery(next);
       // 選好的被濾掉時，改選找到的第一個。
-      const names = mySkillGroups(own, next).flatMap(({ skills }) => skills.map(({ name }) => name));
+      const names = mySkillGroups(ownSkills, next).flatMap(({ skills }) => skills.map(({ name }) => name));
       if (ownName === null || !names.includes(ownName)) setOwnName(names[0] ?? null);
     };
     return {
@@ -253,186 +337,229 @@ export function SkillPicker({ project, request, list, work, launcher, onTools, o
         <MySkills
           agent={t(`agent.${agent}`)}
           scan={scan}
-          isEmpty={own.length === 0}
+          isEmpty={ownSkills.length === 0}
           groups={ownGroups}
           query={query}
           onSearch={edit(search)}
           value={ownName}
           onPick={edit(setOwnName)}
-          autoFocus={!isReady && !to}
+          autoFocus={!isReady && !picked}
         />
       ),
-      chosen,
-      planned: plan(),
+      about: chosen?.about,
+      opening: opening(),
+      giving,
     };
   };
 
   const isOwn = status !== null && (!isReady || tab === "mine");
   const page = isOwn ? ownPage() : speclinkPage();
-  /** 不管選了哪個技能都不能送出的原因：不知道現在有哪些 agent，或選好的那一個不能收。 */
-  const blocked = (): Reason | null => {
-    if (!isConnected) return { key: "picker.offline" };
-    if (!isLive) return { key: "column.reading" };
-    if (!picked) return null;
-    return live ? cannotUse(live) : { key: "error.terminalGone" };
-  };
-  const reason = blocked();
-  const planned: Planned = reason ? { reason } : page.planned;
-  const out = planned && "out" in planned && !page.lacksSkill ? planned.out : null;
-  const texts = out ? (out.kind === "open" ? out.plans.map(({ text }) => text) : [out.text]) : [];
+  const opening = cannotOpen ? { reason: cannotOpen } : page.opening;
+  const giving = cannotPlace ? { reason: cannotPlace } : page.giving;
+  const outOf = <Act,>(planned: Planned<Act>) => (planned && "out" in planned && !page.lacksSkill ? planned.out : null);
+  const out = outOf(opening);
+  const given = mine && outOf(giving);
+  const texts = out ? (out.kind === "open" ? out.plans.map(({ text }) => text) : [out.text]) : given ? [given.text] : [];
 
-  const send = async (event: FormEvent) => {
-    event.preventDefault();
+  const close = (to: FocusTo) => {
+    focusTo.current = to;
+    onClose(to);
+  };
+  const open = async () => {
     if (!out || pressed) return;
     setPressed(latest);
     setRefusal(null);
     const refused = await deliver(out);
-    if (!refused) {
-      entering.current = out.kind === "own" || (out.kind === "open" && out.follow);
-      return onClose(entering.current);
-    }
+    if (!refused) return close(out.kind === "own" || out.follow ? "opened" : "opener");
     setPressed(null);
     setRefusal(refused);
     // 已經開的不再勾著，再按一次就是把剩下的開完。
     if (out.kind === "open") setTicked(ticksOf(refused.left.map(({ work }) => work)));
   };
+  const give = () => {
+    if (!given || pressed) return;
+    const refused = onGive(mine.address, given.text);
+    if (refused) return setRefusal({ title: refused, left: [] });
+    close("terminal");
+  };
+
+  const platform = detectPlatform();
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Enter") return;
+    // 選字的 Enter 不算；按住不放的只算第一下，打開跳窗的那一下可能還按著。
+    if (event.repeat || isComposing(event.nativeEvent)) return event.preventDefault();
+    const { metaKey, ctrlKey, shiftKey, altKey } = event;
+    const [mod, other] = platform === "macos" ? [metaKey, ctrlKey] : [ctrlKey, metaKey];
+    if (other || shiftKey || altKey) return;
+    // 按鈕與勾選框上的 Enter 是它自己的動作。
+    if (!mod && (event.target as Element).closest("button")) return;
+    event.preventDefault();
+    if (mod) void open();
+    else give();
+  };
 
   const { count = 1 } = page;
-  const action =
-    !recipient.row && count > 1 ? t("picker.openMany").replace("{n}", String(count)) : recipientText(recipient.row?.address, t);
+  const whyId = useId();
+  const whyOf = (planned: Planned<unknown>) =>
+    planned && "reason" in planned ? { target: planned.target, text: reasonText(planned.reason, t) } : null;
+  const whyGive = mine && whyOf(giving);
+  const whyOpen = whyOf(opening);
+  const isSameWhy = whyGive !== null && whyGive.text === whyOpen?.text && whyGive.target === whyOpen.target;
+  /** 不能按的原因，由左到右；兩顆的原因相同時只寫一次。`button` 是哪一顆，只有一顆或相同時不寫。 */
+  const whys = [
+    ...(whyGive && !isSameWhy ? [{ id: `${whyId}-give`, button: t("picker.give"), ...whyGive }] : []),
+    ...(whyOpen ? [{ id: `${whyId}-open`, button: mine && !isSameWhy ? t("work.openNew") : null, ...whyOpen }] : []),
+  ];
 
-  const body = (
-    <>
-      <div className="flex min-h-0 w-64 shrink-0 flex-col gap-2">{page.list}</div>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
-        {page.chosen && (
-          <div>
-            <h3 className="font-medium">{page.chosen.name}</h3>
-            <p className="text-xs text-muted-foreground">{page.chosen.about}</p>
-          </div>
-        )}
-        {page.pairing}
-        <Recipients rows={rows} kinds={usable.map(({ id }) => id)} value={recipient} cannotUse={cannotUse} onPick={edit(setTo)} />
-        {page.lacksSkill && (
-          <Callout role="status" tone="warning" title={missingText(projectName, agent, t)} className="my-0">
-            <InstallSkills agent={agent} onTools={onTools} />
-          </Callout>
-        )}
-        <label className="flex flex-col gap-1">
-          <span className="text-xs font-semibold text-muted-foreground">{t("picker.note")}</span>
-          <Input
-            autoComplete="off"
-            placeholder={t("picker.noteOptional")}
-            value={note}
-            onChange={({ target }) => edit(setNote)(target.value)}
-          />
-        </label>
-      </div>
-    </>
+  const noteField = (
+    <Input
+      autoComplete="off"
+      aria-label={t("picker.note")}
+      placeholder={t(page.isTopic ? "picker.noteTopic" : "picker.noteOptional")}
+      value={note}
+      onChange={({ target }) => edit(setNote)(target.value)}
+      className="mt-2.5 h-[34px] text-[13px]"
+    />
   );
-  const columns = "flex min-h-0 flex-1 gap-4";
 
   return (
-    <AlertDialog open onOpenChange={() => !pressed && onClose(false)}>
+    <AlertDialog open onOpenChange={() => !pressed && close("opener")}>
       <AlertDialogContent
-        className="h-[min(680px,calc(100vh-2rem))] w-[760px]"
+        className="h-[min(620px,calc(100vh-2rem))] w-[720px] gap-0 overflow-hidden p-0 text-[13px]"
         onOpenAutoFocus={(event) => {
-          // 預設會到「取消」。清單出現之後會自己取得焦點，這之前先留在跳窗裡。
+          // 清單出現之後會自己取得焦點，這之前先留在跳窗裡。
           event.preventDefault();
           (event.currentTarget as HTMLElement).focus();
         }}
         onEscapeKeyDown={(event) => isComposing(event) && event.preventDefault()}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          // 新開的 agent 出現時，焦點由它的終端機接手。
-          if (!entering.current) request.restoreFocus();
+          // 其他兩種由終端機自己取得焦點。
+          if (focusTo.current === "opener") request.restoreFocus();
         }}
+        onKeyDown={onKeyDown}
       >
-        <form
-          className="flex min-h-0 flex-1 flex-col gap-4 text-[13px]"
-          onSubmit={(event) => void send(event)}
-          onKeyDown={(event) => {
-            // 選字的 Enter 不能送出，按住不放的只算第一下。
-            if (event.key === "Enter" && (event.repeat || isComposing(event.nativeEvent))) event.preventDefault();
-          }}
-        >
-          <Tabs value={isOwn ? "mine" : "speclink"} onValueChange={edit(setTab)} className="flex min-h-0 flex-1 flex-col gap-4">
-            <div className="flex items-start gap-3">
-              <AlertDialogHeader className="min-w-0 flex-1 gap-0.5">
-                <AlertDialogTitle>{t("picker.title")}</AlertDialogTitle>
-                <AlertDialogDescription>{projectName}</AlertDialogDescription>
-              </AlertDialogHeader>
-              {isReady && (
-                <TabsList variant="segmented">
-                  <TabsTrigger value="speclink">Speclink</TabsTrigger>
-                  <TabsTrigger value="mine">{t("picker.mine")}</TabsTrigger>
-                </TabsList>
-              )}
-            </div>
-            {!status && <p className="flex-1 text-muted-foreground">{t("column.reading")}</p>}
-            {isReady && (
-              <TabsContent value={isOwn ? "mine" : "speclink"} className={columns}>
-                {body}
-              </TabsContent>
+        <AlertDialogTitle className="sr-only">{t("picker.title")}</AlertDialogTitle>
+        <AlertDialogDescription className="sr-only">{projectName}</AlertDialogDescription>
+        <Tabs value={isOwn ? "mine" : "speclink"} onValueChange={edit(setTab)} className="flex min-h-0 flex-1 flex-col">
+          <TabsList
+            variant="strip"
+            className="h-[46px] shrink-0 px-2.5 py-0"
+            actions={
+              <>
+                {kinds.length > 0 && <Kinds kinds={kinds.map(({ id }) => id)} value={agent} onPick={edit(setPicked)} />}
+                <Button
+                  type="button"
+                  variant="subtle"
+                  size="icon-sm"
+                  aria-label={t("picker.close")}
+                  title={t("picker.closeHint")}
+                  disabled={pressed !== null}
+                  onClick={() => close("opener")}
+                >
+                  <X aria-hidden="true" className="h-4 w-4" />
+                </Button>
+              </>
+            }
+          >
+            {(!status || isReady) && <TabsTrigger value="speclink">Speclink</TabsTrigger>}
+            <TabsTrigger value="mine">
+              {t("picker.mine")}
+              {scan && !scan.problem && <span className="text-[11.5px]"> {ownSkills.length}</span>}
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value={isOwn ? "mine" : "speclink"} className="flex min-h-0 flex-1">
+            {status ? (
+              <>
+                <div className="flex min-h-0 w-[210px] shrink-0 flex-col border-r border-border">{page.list}</div>
+                <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-3">
+                  {page.about && <p className="text-muted-foreground">{page.about}</p>}
+                  {page.ways}
+                  {page.isTopic && noteField}
+                  {page.pairing}
+                  {!page.isTopic && noteField}
+                  {page.lacksSkill && (
+                    <Callout role="status" tone="warning" title={missingText(projectName, agent, t)} className="mb-0 mt-3">
+                      <InstallSkills agent={agent} onTools={onTools} />
+                    </Callout>
+                  )}
+                </div>
+              </>
+            ) : (
+              <p className="p-4 text-muted-foreground">{t("column.reading")}</p>
             )}
-            {status && !isReady && <div className={columns}>{body}</div>}
-          </Tabs>
-          <div className="flex flex-col gap-2 border-t border-border pt-3">
-            {refusal && <NotSent refusal={refusal} project={projectName} onTools={onTools} />}
-            {texts.length > 0 && (
-              <ul aria-label={t("picker.outgoing")} className="max-h-24 overflow-y-auto font-mono text-xs">
-                {texts.map((text) => (
-                  <li key={text} className="break-words">
-                    {text}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {planned && "reason" in planned && (
-              <p role="status" className="text-xs text-muted-foreground">
-                {planned.target && <span className="font-mono">{planned.target}：</span>}
-                {reasonText(planned.reason, t)}
+          </TabsContent>
+        </Tabs>
+        <div className="flex shrink-0 flex-col gap-[9px] border-t border-border px-3.5 py-2.5">
+          {texts.length > 0 && (
+            // 最多三行，再多的捲動。
+            <ul aria-label={t("picker.outgoing")} className="max-h-12 overflow-y-auto font-mono text-xs">
+              {texts.map((text) => (
+                <li key={text} className="break-words">
+                  {text}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div role="status" className="flex flex-col gap-1 text-xs text-muted-foreground empty:-mt-[9px]">
+            {whys.map(({ id, button, target, text }) => (
+              <p key={id}>
+                {button && <span className="mr-2 font-medium text-foreground">{button}</span>}
+                <span id={id}>
+                  {target && <span className="font-mono">{target}：</span>}
+                  {text}
+                </span>
               </p>
-            )}
+            ))}
           </div>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={pressed !== null}>{t("common.cancel")}</AlertDialogCancel>
-            <Button type="submit" disabled={!out || pressed !== null}>
-              {pressed ? t("card.sending") : action}
+          {refusal && <NotSent refusal={refusal} project={projectName} onTools={onTools} />}
+          <div className="flex justify-end gap-2">
+            {mine && (
+              <Button
+                type="button"
+                variant="outline"
+                size="toolbar"
+                disabled={!given || pressed !== null}
+                aria-describedby={whyGive ? `${whyId}-${isSameWhy ? "open" : "give"}` : undefined}
+                onClick={give}
+              >
+                {t("picker.give")} <Kbd variant="inherit" className="font-sans">{ENTER}</Kbd>
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="toolbar"
+              disabled={!out || pressed !== null}
+              aria-describedby={whyOpen ? `${whyId}-open` : undefined}
+              onClick={() => void open()}
+            >
+              {pressed ? t("card.sending") : count > 1 ? t("picker.openMany").replace("{n}", String(count)) : t("picker.open")}{" "}
+              <Kbd variant="inherit" className="font-sans">{modKey(platform)}{ENTER}</Kbd>
             </Button>
-          </AlertDialogFooter>
-        </form>
+          </div>
+        </div>
       </AlertDialogContent>
     </AlertDialog>
   );
 }
 
-/** 一組選項的標題。 */
-function Section({ role, label, children }: { role: "group" | "radiogroup"; label: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    <div role={role} aria-labelledby={id}>
-      <div id={id}>
-        <SectionHeader label={label} className="mb-1" />
-      </div>
-      {children}
-    </div>
-  );
-}
-
-interface RadioRowProps {
+interface ChoiceProps {
+  /** 沒選到與選到（`data-state="active"`）的樣子。 */
+  look: string;
   group: string;
   checked: boolean;
-  disabled?: boolean;
   onPick: () => void;
   children: ReactNode;
 }
 
-/** 單選的一項，整列都能按。 */
-function RadioRow({ group, checked, disabled, onPick, children }: RadioRowProps) {
+/** 並排單選的一項；方向鍵由瀏覽器處理。 */
+function Choice({ look, group, checked, onPick, children }: ChoiceProps) {
   return (
-    <label className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1 hover:bg-foreground/5">
-      <input type="radio" name={group} checked={checked} disabled={disabled} onChange={onPick} className="h-4 w-4 shrink-0 accent-primary" />
+    <label
+      data-state={checked ? "active" : "inactive"}
+      className={cn(look, "relative has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring")}
+    >
+      <input type="radio" name={group} checked={checked} onChange={onPick} className="sr-only" />
       {children}
     </label>
   );
@@ -444,117 +571,99 @@ function Ways({ skill, onPick }: { skill: string; onPick: (skill: string) => voi
   const ways = waysOf(itemOf(skill).skill);
   if (ways.length === 0) return null;
   return (
-    <Section role="radiogroup" label={t("picker.ways")}>
-      <div className="flex flex-wrap">
-        {ways.map((way) => (
-          <RadioRow key={way} group={group} checked={way === skill} onPick={() => onPick(way)}>
-            {t(`picker.way.${way}`)}
-          </RadioRow>
-        ))}
-      </div>
-    </Section>
+    <div role="radiogroup" aria-label={t("picker.ways")} className="mt-2 flex flex-wrap gap-1.5">
+      {ways.map((way) => (
+        <Choice
+          key={way}
+          look={buttonVariants({ variant: "choice", size: "sm" })}
+          group={group}
+          checked={way === skill}
+          onPick={() => onPick(way)}
+        >
+          {t(`picker.way.${way}`)}
+        </Choice>
+      ))}
+    </div>
   );
 }
 
 interface TargetsProps {
   skill: string;
   targets: Target[];
+  /** 能選的右邊寫什麼。 */
+  noteOf: (target: Target) => string | undefined;
   ticked: Ticked[];
   onToggle: (target: Target) => void;
 }
 
-/** 搭配的變更或討論。已經勾了的，後來不能選時還可以取消。 */
-function Targets({ skill, targets, ticked, onToggle }: TargetsProps) {
+/** 搭配的變更或討論；不能用的沒有勾選框。已經勾了的，後來不能選時還可以取消。 */
+function Targets({ skill, targets, noteOf, ticked, onToggle }: TargetsProps) {
   const { t } = useI18n();
   const id = useId();
   const pair = pairOf(skill);
   if (!pair) return null;
   const isChange = pair === "change";
+  const row = "-mx-2 min-h-[34px] gap-[9px] py-0";
   return (
-    <Section role="group" label={t(isChange ? "picker.changes" : "picker.discussions")}>
-      {targets.length === 0 && <p className="px-2 text-muted-foreground">{t(isChange ? "picker.noChanges" : "picker.noDiscussions")}</p>}
+    <div role="group" aria-labelledby={id} className="mt-3.5">
+      <div id={id}>
+        <SectionHeader label={t(isChange ? "picker.changes" : "picker.discussions")} className="mb-1.5" />
+      </div>
+      {targets.length === 0 && <p className="text-muted-foreground">{t(isChange ? "picker.noChanges" : "picker.noDiscussions")}</p>}
       {targets.map((target, index) => {
         const { name, topic, reason } = target;
         const isTicked = ticked.some(isSame(target));
-        const why = `${id}-${index}`;
-        return (
-          <CheckRow
-            key={name}
-            label={name}
-            describedBy={reason ? why : undefined}
-            checked={isTicked}
-            disabled={reason !== null && !isTicked}
-            onChange={() => onToggle(target)}
-          >
-            <span title={name} className="min-w-0 truncate font-mono">
+        const noteId = `${id}-${index}`;
+        const content = (
+          <>
+            <span title={topic ?? name} className="min-w-0 truncate font-mono text-[12.5px] font-medium">
               {name}
             </span>
-            {topic && <span className="min-w-0 truncate text-xs text-muted-foreground">{topic}</span>}
-            {reason && (
-              <span id={why} className="ml-auto max-w-1/2 shrink-0 text-right text-xs text-muted-foreground">
-                {reasonText(reason, t)}
-              </span>
-            )}
+            <span id={noteId} className={cn("ml-auto shrink-0 text-right text-xs text-muted-foreground", reason && "max-w-1/2")}>
+              {reason ? reasonText(reason, t) : noteOf(target)}
+            </span>
+          </>
+        );
+        if (reason && !isTicked) {
+          return (
+            <div key={name} className={cn("flex items-center px-2 text-muted-foreground", row)}>
+              <span className="w-4 shrink-0" />
+              {content}
+            </div>
+          );
+        }
+        return (
+          <CheckRow key={name} label={name} describedBy={noteId} checked={isTicked} onChange={() => onToggle(target)} className={row}>
+            {content}
           </CheckRow>
         );
       })}
-    </Section>
+    </div>
   );
 }
 
-interface RecipientsProps {
-  rows: Row[];
-  kinds: Recipient["agent"][];
-  value: Recipient;
-  cannotUse: (row: Row) => Reason | null;
-  onPick: (to: Recipient) => void;
-}
-
-/** 開新的哪一種，或這個專案現有的哪一個。 */
-function Recipients({ rows, kinds, value, cannotUse, onPick }: RecipientsProps) {
+/** 給哪一種 agent；和左邊的分頁同一種樣子。 */
+function Kinds({ kinds, value, onPick }: { kinds: AgentId[]; value: AgentId; onPick: (agent: AgentId) => void }) {
   const { t } = useI18n();
-  const group = useId();
+  const id = useId();
   return (
-    <Section role="radiogroup" label={t("picker.to")}>
+    <div role="radiogroup" aria-labelledby={id} className="flex items-center gap-1">
+      <span id={id} className="pr-1 text-muted-foreground">
+        {t("picker.to")}
+      </span>
       {kinds.map((agent) => (
-        <RadioRow key={agent} group={group} checked={!value.row && value.agent === agent} onPick={() => onPick({ agent, row: null })}>
+        <Choice key={agent} look={STRIP_TRIGGER} group={id} checked={value === agent} onPick={() => onPick(agent)}>
           <span aria-hidden="true" className="flex">
             <AgentIcon agent={agent} />
           </span>
-          {t("picker.new").replace("{agent}", t(`agent.${agent}`))}
-        </RadioRow>
+          {t(`agent.${agent}`)}
+        </Choice>
       ))}
-      {rows
-        .filter(({ agent }) => agent !== "terminal")
-        .map((row) => {
-          const { address } = row;
-          const reason = cannotUse(row);
-          return (
-            <RadioRow
-              key={address}
-              group={group}
-              checked={value.row?.address === address}
-              disabled={reason !== null}
-              onPick={() => onPick({ agent: row.agent as Recipient["agent"], row })}
-            >
-              <AgentIcon agent={row.agent} /> <span className="shrink-0 text-muted-foreground">{address}</span>{" "}
-              <span className="min-w-0 truncate">
-                <RowName row={row} />
-              </span>{" "}
-              <span className="min-w-0 truncate text-xs text-muted-foreground">{stepText(row, t)}</span>{" "}
-              <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs">
-                {reason && <span className="text-muted-foreground">{reasonText(reason, t)}</span>}
-                {/* 其他原因本身就說得出它在做什麼。 */}
-                {(!reason || reason.key === "picker.noSkills") && <RowState row={row} />}
-              </span>
-            </RadioRow>
-          );
-        })}
-    </Section>
+    </div>
   );
 }
 
-/** 沒有全部送出：是哪一個、為什麼，與還沒開的。 */
+/** 沒有放進輸入區，或沒有全部開起來：是哪一個、為什麼，與還沒開的。 */
 function NotSent({ refusal: { title, reason, missing, left }, project, onTools }: { refusal: Refusal; project: string; onTools: () => void }) {
   const { t } = useI18n();
   const rest = left.slice(1).map(({ work }) => work.change);

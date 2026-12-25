@@ -9,7 +9,7 @@ import type { HerdState, Project } from "../herdState";
 import { fakeTerminals, main } from "./fakeTerminals";
 import { onMac, press } from "./onMac";
 import { agentList, group, herdState, openApp, openMenu, project, row, scan, select, speclinkStatus } from "./openApp";
-import { isClosed, openByKeys, option, picker, submit } from "./pickerParts";
+import { isClosed, OPEN, openByKeys, option, pick, picker, submit } from "./pickerParts";
 
 type Commands = Parameters<typeof openApp>[1];
 
@@ -201,9 +201,9 @@ describe("打開專案設定", () => {
     await open(commands);
     await edit();
     await openByKeys();
-    await waitFor(() => option("查規格"));
-    await userEvent.click(option("查規格"));
-    if (commands!.start_agent) await userEvent.click(submit("開新的 agent"));
+    await waitFor(() => option("discuss"));
+    await pick("lookup");
+    if (commands!.start_agent) await userEvent.click(submit(OPEN));
     await userEvent.click(await picker().findByRole("button", { name: "到「AI 工具」安裝" }));
     await isClosed();
     await heading("AI 工具");
@@ -292,7 +292,7 @@ describe("打開專案設定", () => {
     await heading("專案說明");
     await openByKeys();
     expect(picker().getByText("acme-api")).toBeTruthy();
-    await waitFor(() => option("查規格"));
+    await waitFor(() => option("discuss"));
   });
 });
 

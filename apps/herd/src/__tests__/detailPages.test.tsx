@@ -153,7 +153,7 @@ describe("從詳情打開技能跳窗", () => {
     const menu = await menuOf(actions(), `${name} 的選單`);
     await userEvent.click(menu.getByRole("menuitem", { name: "更多技能" }));
     await waitFor(() => expect(isTicked(name)).toBe(true));
-    await userEvent.click(picker().getByRole("button", { name: "取消" }));
+    await userEvent.click(picker().getByRole("button", { name: "關閉" }));
     await waitFor(() => expect(document.activeElement).toBe(more));
     expect(shown()).toBe(name);
     await app.expectAccessible();

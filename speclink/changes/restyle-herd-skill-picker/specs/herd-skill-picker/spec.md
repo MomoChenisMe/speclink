@@ -1,5 +1,33 @@
 ## MODIFIED Requirements
 
+### Requirement: 從三個地方打開技能跳窗
+<!-- BEFORE: 關閉後一律回到打開前的焦點 -->
+
+技能跳窗 SHALL 可以從下列地方打開，並先選好相關的內容：
+
+| 從哪裡 | 先選好的 |
+| --- | --- |
+| 專案主區右上角的「技能」，或 ⌘⇧N | 目前專案；主區是 agent 時，是它在做的變更或討論；主區是整頁詳情時，是正在看的那一個 |
+| 看板卡片或整頁詳情「⋯」的「更多技能」 | 那個變更或討論 |
+| 看板或路線圖「全部開工」旁的小箭頭 | 用 worktree 實作，並勾好現在能同時做的變更 |
+
+焦點在終端機時 ⌘⇧N 也 SHALL 有作用。關閉後焦點 SHALL 回到打開前的地方，只有兩種例外：指令放進目前 agent 的輸入區時，焦點 SHALL 到它的終端機；主區換到新開的 agent 時，焦點 SHALL 到新的終端機。
+
+#### Scenario: 只開其中兩個
+
+- **WHEN** 現在能同時做的有三個，使用者按「全部開工」的小箭頭、取消勾選其中一個，再按開始
+- **THEN** 開了兩個 agent，一個的 worktree 建好後才開下一個
+
+#### Scenario: 從終端機打開
+
+- **WHEN** 主區是在做 `bulk-export` 的 `t17p`，使用者按 ⌘⇧N
+- **THEN** 跳窗打開，搭配的變更是 `bulk-export`
+
+#### Scenario: 從整頁詳情打開
+
+- **WHEN** 主區是 `add-export-queue` 的整頁詳情，使用者按 ⌘⇧N，再按 Esc
+- **THEN** 跳窗打開時搭配的變更是 `add-export-queue`；按 Esc 只關掉跳窗，詳情還在
+
 ### Requirement: 依用途分組的 Speclink 技能
 <!-- BEFORE: 清單寫中文名稱與一行說明，五組都展開，沒有能搭配幾個的數字 -->
 
@@ -44,7 +72,7 @@
 
 #### Scenario: 選種類
 
-- **WHEN** 使用者從看板打開跳窗，選 `analyze`、`add-export-page` 與 Codex，再按「開新的 agent 並開工」
+- **WHEN** 使用者從看板打開跳窗，選 `ingest`、`add-export-page` 與 Codex，再按「開新的 agent 並開工」
 - **THEN** 開了一個新的 Codex 並收到指令，左欄多一列 `add-export-page`
 
 #### Scenario: 主區是 agent

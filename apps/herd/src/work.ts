@@ -246,13 +246,9 @@ export function useWork(
   const stopAll = (project: string, stopped: StopReason) =>
     setBatches((all) => ({ ...all, [project]: all[project] && { ...all[project], stopped } }));
 
-  /** 送給現有的 agent；回傳沒有送出的原因。`work` 是 null 時是使用者自己的技能，標籤不變。`cut` 是只寫這一刀。 */
-  const deliver = async (
-    project: string,
-    { address, text, work }: Pick<SendPlan, "address" | "text"> & { work: StepWork | null },
-    cut?: string,
-  ): Promise<WorkError | null> => {
-    const key = keyOf(project, work ?? {});
+  /** 送給現有的 agent；回傳沒有送出的原因。`cut` 是只寫這一刀。 */
+  const deliver = async (project: string, { address, text, work }: SendPlan, cut?: string): Promise<WorkError | null> => {
+    const key = keyOf(project, work);
     if (held.current.has(address)) return { kind: "busy" };
     held.current.add(address);
     setSent((all) => [...all, address]);
@@ -332,7 +328,6 @@ export function useWork(
     },
     /** 和 `run` 相同，但由呼叫端說明沒有做到的原因。 */
     launch,
-    deliver,
     explain,
     batch: (project: string): Batch | null => batches[project] ?? null,
     startAll: (project: string, plans: NewPlan[]) => void launchAll(project, plans).then(report(project)),

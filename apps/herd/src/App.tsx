@@ -631,9 +631,11 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             setPicking(null);
             configure(pickingIn, "speclink");
           }}
+          onGive={(address, text) => giveText.current!(address, text)}
           // 送出中專案可能被移出清單，回應到的時候，開著的已經是另一個跳窗。
-          onClose={(isEntering) => {
-            if (isEntering) entering.current = picking;
+          onClose={(focusTo) => {
+            if (focusTo === "opened") entering.current = picking;
+            if (focusTo === "terminal") setPicks((now) => now + 1);
             setPicking((now) => (now === picking ? null : now));
           }}
         />

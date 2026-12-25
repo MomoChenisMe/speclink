@@ -12,7 +12,7 @@ function render(ui: ReactElement) {
   return rtlRender(ui, { wrapper: zhWrapper });
 }
 
-import { Button } from "../components/ui/button";
+import { Button, buttonVariants } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { Card } from "../components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
@@ -88,6 +88,13 @@ const staticClasses = (el: Element) => classes(el).filter((c) => !c.includes(":"
 
 // 原語扁平化（desktop-design-foundation design D5）。
 describe("原語扁平化：button／card／badge／tabs", () => {
+  it("Button 的 choice 是並排單選的一項：沒選到時和 outline 相同，選到的是主色框與淡底", () => {
+    const [outline, choice] = (["outline", "choice"] as const).map((variant) => buttonVariants({ variant, size: "sm" }).split(" "));
+    const added = choice.filter((one) => !outline.includes(one));
+    expect(outline.every((one) => choice.includes(one))).toBe(true);
+    expect(added.sort()).toEqual(["data-[state=active]:bg-primary/10", "data-[state=active]:border-primary", "data-[state=active]:text-primary"]);
+  });
+
   it("Button 圓角 rounded-md、焦點為 2px ring", () => {
     render(<Button>go</Button>);
     const btn = screen.getByRole("button", { name: "go" });

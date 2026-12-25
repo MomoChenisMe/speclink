@@ -6,9 +6,9 @@ import { useI18n } from "@speclink/ui";
 import { startProblem, type StartError } from "./agents";
 import type { AgentId, Project, Row } from "./herdState";
 import type { useLauncher } from "./launcher";
-import type { About, FoundSkill, NewPlan, Order, SendPlan, StepWork } from "./panelRules";
+import type { About, FoundSkill, NewPlan, Order } from "./panelRules";
 import type { SpeclinkStatus } from "./speclink";
-import { whyUnsent, type WorkError, type WorkHandle } from "./work";
+import type { WorkHandle } from "./work";
 
 /** 打開時先選好的內容。 */
 export interface Preset {
@@ -71,13 +71,10 @@ export function inTurns(plans: NewPlan[]): NewPlan[] {
   return some.length > 1 ? some : [];
 }
 
-/** 按下送出會做的事；`follow` 是主區換到它的終端機，`work` 是 null 時是使用者自己的技能。 */
-export type Outgoing =
-  | { kind: "open"; plans: NewPlan[]; follow: boolean }
-  | { kind: "own"; agent: AgentId; text: string }
-  | (Pick<SendPlan, "kind" | "address" | "text"> & { work: StepWork | null });
+/** 開新的 agent 會做的事；`follow` 是主區換到它的終端機，`own` 是使用者自己的技能。 */
+export type Outgoing = { kind: "open"; plans: NewPlan[]; follow: boolean } | { kind: "own"; agent: AgentId; text: string };
 
-/** 沒有全部送出。 */
+/** 沒有放進輸入區，或沒有全部開起來。 */
 export interface Refusal {
   title: string;
   /** 原因；缺少技能時由 `missing` 說明。 */
@@ -89,7 +86,7 @@ export interface Refusal {
 
 export type Launcher = Pick<ReturnType<typeof useLauncher>, "launchAndEnter" | "enter">;
 
-/** 送出跳窗裡選好的。都送出時回傳 null。 */
+/** 照跳窗裡選好的開新的 agent。都開好時回傳 null。 */
 export function useDeliver({ path }: Project, work: WorkHandle, launcher: Launcher) {
   const { t } = useI18n();
 
@@ -100,16 +97,8 @@ export function useDeliver({ path }: Project, work: WorkHandle, launcher: Launch
     const title = name ? t("all.stopped.notOpened").replace("{name}", name) : t("start.gone");
     return refused(error ?? { kind: "failed", reason: "work.opening" }, title, left);
   };
-  const notSent = (error: WorkError, address: string): Refusal => {
-    const title = t("picker.notSent").replace("{address}", address);
-    return error.kind === "skillMissing" ? refused(error, title) : { title, reason: whyUnsent(error, address, t), left: [] };
-  };
 
   return async (out: Outgoing): Promise<Refusal | null> => {
-    if (out.kind === "send") {
-      const error = await work.deliver(path, out);
-      return error && notSent(error, out.address);
-    }
     if (out.kind === "own") {
       const error = await launcher.launchAndEnter(path, { agent: out.agent, prompt: out.text });
       return error && refused(error, t("start.gone"));
@@ -130,6 +119,5 @@ export function useDeliver({ path }: Project, work: WorkHandle, launcher: Launch
   };
 }
 
-/** `order` 換成按下送出要做的事。 */
-export const outgoingOf = (order: Exclude<Order, { kind: "none" }>, skill: string): Outgoing =>
-  order.kind === "open" ? { ...order, follow: NEEDS_USER.includes(skill) } : order;
+/** `order` 換成按下「開新的」要做的事。 */
+export const outgoingOf = (order: Extract<Order, { kind: "open" }>, skill: string): Outgoing => ({ ...order, follow: NEEDS_USER.includes(skill) });

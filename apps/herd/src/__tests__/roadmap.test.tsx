@@ -85,9 +85,9 @@ describe("在看板與路線圖之間切換", () => {
     const targets = () => picker().getAllByRole("checkbox").map((one) => [one.getAttribute("aria-label"), one.getAttribute("aria-checked")]);
     await clickSkills();
     await waitFor(() => picker().getByRole("listbox"));
-    await userEvent.click(picker().getByRole("button", { name: "取消" }));
+    await userEvent.click(picker().getByRole("button", { name: "關閉" }));
     await userEvent.click(within(roadmap()).getByRole("button", { name: "選要開工的變更" }));
-    await waitFor(() => expect(targets()).toEqual([[QUEUE, "true"], [STORAGE, "true"], [PAGE, "false"]]));
+    await waitFor(() => expect(targets()).toEqual([[QUEUE, "true"], [STORAGE, "true"]]));
   });
 
   it("依賴成環時切換：三種看法的標題前面都沒有別的，標題不會移動", async () => {

@@ -7,7 +7,12 @@ import type { Plan, ReadyPlan, Reason } from "../panelRules";
 type Translate = (key: string) => string;
 
 /** 不能做的原因；`t` 找不到的字照原樣。 */
-export const reasonText = ({ key, name }: Reason, t: Translate) => t(key).replace(/\{(name|address)\}/, name ?? "");
+export function reasonText({ key, name, agents }: Reason, t: Translate) {
+  const text = t(key).replace(/\{(name|address)\}/, name ?? "");
+  if (!agents) return text;
+  const [agent, picked] = agents.map((one) => t(`agent.${one}`));
+  return text.replace("{agent}", agent).replace("{picked}", picked);
+}
 
 /** 會交給誰；`address` 是 undefined 時開新的。 */
 export const recipientText = (address: string | undefined, t: Translate) =>

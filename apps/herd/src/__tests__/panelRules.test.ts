@@ -11,7 +11,7 @@ import type { Board } from "../board";
 import type { AgentId, Row } from "../herdState";
 import { APP_MESSAGES } from "../i18n/messages";
 import {
-  cannotTake,
+  cannotGive,
   changeAgents,
   discussionAgents,
   mySkillGroups,
@@ -534,7 +534,7 @@ describe("技能跳窗的技能", () => {
     expect(quality.skills.map(({ skill }) => skill)).toEqual(["quality"]);
   });
 
-  it("每個技能與做法都有中文名稱，技能還有一行說明", () => {
+  it("每個技能都有中文名稱與一行說明，每個做法都有名稱", () => {
     const chinese = expect.stringMatching(/[\u4e00-\u9fff]/);
     const messages = APP_MESSAGES["zh-TW"];
     const all = SKILL_GROUPS.flatMap(({ skills }) => skills);
@@ -542,7 +542,7 @@ describe("技能跳窗的技能", () => {
     for (const { skill, about } of all) {
       expect(messages[`skill.speclink-${skill}`], skill).toEqual(chinese);
       expect(about, skill).toEqual(chinese);
-      for (const way of waysOf(skill)) expect(messages[`picker.way.${way}`], way).toEqual(chinese);
+      for (const way of waysOf(skill)) expect(messages[`picker.way.${way}`], way).toBeTruthy();
     }
   });
 
@@ -616,7 +616,14 @@ describe("技能跳窗搭配的對象", () => {
     expect(targets("lookup", [change("a")])).toEqual([]);
   });
 
-  describe("交給現有的 agent", () => {
+  describe("給目前的 agent", () => {
+    it("它正在做的變更可以給它自己，但不能再開一個新的來做", () => {
+      const rows = [row({ address: "t21c", work: applying("a") })];
+      const own = existing({ state: "working", work: applying("a") });
+      expect(targets("ingest", [started("a")], { rows }, own)).toEqual([["a", null]]);
+      expect(targets("ingest", [started("a")], { rows })).toEqual([["a", { key: "已經有 agent 在做" }]]);
+    });
+
     it("它自己在主資料夾做到一半的，可以接著做；別人的不行", () => {
       const rows = [idle({ address: "t21c", work: applying("a") })];
       expect(targets("apply", [started("a"), change("b")], { rows }, existing({ work: applying("a") }))).toEqual([
@@ -650,16 +657,16 @@ describe("技能跳窗搭配的對象", () => {
   });
 });
 
-it.each<[string, Partial<Row>, unknown]>([
-  ["閒著", {}, null],
-  ["做完了", { state: "done" }, null],
-  ["在忙", { state: "working" }, { key: "work.busy", name: "t21c" }],
-  ["在等使用者", { state: "blocked" }, { key: "work.asking", name: "t21c" }],
-  ["出錯停下來", { state: "error" }, { key: "work.stuck", name: "t21c" }],
-  ["看不出來", { state: null }, { key: "work.unclear", name: "t21c" }],
-  ["不能用技能", { agent: "antigravity" }, { key: "picker.noSkills" }],
-])("現有的 agent %s：能不能收", (_, extra, reason) => {
-  expect(cannotTake(existing(extra).row!)).toEqual(reason);
+it.each<[string, Partial<Row>, AgentId, unknown]>([
+  ["閒著", {}, "claude", null],
+  ["做完了", { state: "done" }, "claude", null],
+  ["在做事", { state: "working" }, "claude", null],
+  ["在等使用者", { state: "blocked" }, "claude", { key: "side.send.blocked", name: "t21c" }],
+  ["種類和上面選的不同", {}, "codex", { key: "picker.otherKind", name: "t21c", agents: ["claude", "codex"] }],
+  ["在等使用者，種類也不同", { state: "blocked" }, "codex", { key: "side.send.blocked", name: "t21c" }],
+  ["不能用技能", { agent: "antigravity" }, "claude", { key: "picker.otherKind", name: "t21c", agents: ["antigravity", "claude"] }],
+])("目前的 agent %s：能不能放進它的輸入區", (_, extra, agent, reason) => {
+  expect(cannotGive(idle({ address: "t21c", ...extra }), agent)).toEqual(reason);
 });
 
 describe("技能跳窗會送出的", () => {
@@ -692,7 +699,7 @@ describe("技能跳窗會送出的", () => {
     });
   });
 
-  it("交給現有的：送給它，用它的寫法", () => {
+  it("放給目前的：用它的寫法", () => {
     expect(order("quality", ["a"], done, {}, existing({ agent: "codex" }))).toEqual({
       kind: "send",
       address: "t21c",
@@ -732,7 +739,17 @@ describe("技能跳窗會送出的", () => {
     ["兩個封存", "archive", ["a", "b"], done, {}, fresh(), { reason: { key: "picker.oneInMain" } }],
     ["兩個提交", "commit", ["a", "b"], done, {}, fresh(), { reason: { key: "picker.oneInMain" } }],
     ["兩個合併", "worktree-merge", ["a", "b"], done.map((one) => ({ ...one, worktree: COPY })), {}, fresh(), { reason: { key: "picker.oneInMain" } }],
-    ["兩個交給同一個", "quality", ["a", "b"], done, {}, existing(), { reason: { key: "picker.oneForAgent" } }],
+    ["兩個放給同一個", "quality", ["a", "b"], done, {}, existing(), { reason: { key: "picker.oneForAgent" } }],
+    ["兩個放給同一個，其中一個也不能做", "archive", ["a", "c"], [...done, started("c", 5)], {}, existing(), { reason: { key: "picker.oneForAgent" } }],
+    [
+      "它的資料夾不是變更所在的地方",
+      "review",
+      ["a"],
+      [{ ...done[0], worktree: COPY }],
+      {},
+      existing(),
+      { target: "a", reason: { key: "picker.elsewhere" } },
+    ],
     ["還不知道裝了哪些 agent", "lookup", [], [], { list: null }, fresh(), { reason: { key: "還在確認可用的 agent" } }],
   ])("%s：不能送出，說明原因", (_, skill, names, changes, given, to, expected) => {
     expect(order(skill, names, changes, given, to)).toEqual({ kind: "none", ...expected });

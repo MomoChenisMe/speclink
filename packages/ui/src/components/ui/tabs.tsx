@@ -42,8 +42,8 @@ const VIEWS_TRIGGER =
  * 同一串（以 data-state 標作用中），樣式只改這裡。 */
 export const TREE_NODE_CLS =
   "flex h-[30px] w-full items-center gap-2 rounded-lg px-2.5 text-left text-[13px] text-foreground transition-colors hover:bg-foreground/5 data-[state=active]:bg-primary/12 data-[state=active]:font-medium data-[state=active]:text-primary [&_svg]:shrink-0";
-/** 橫排的文件節點：和文件樹同款，寬度依內容。 */
-const STRIP_TRIGGER = cn(TREE_NODE_CLS, "w-auto shrink-0 gap-1.5");
+/** 橫排的文件節點：和文件樹同款，寬度依內容。放在 `strip` 同一列上的單選也用這一串（以 data-state 標選到的）。 */
+export const STRIP_TRIGGER = cn(TREE_NODE_CLS, "w-auto shrink-0 gap-1.5");
 
 const TRIGGER_CLS: Record<TabsListVariant, string> = {
   underline: UNDERLINE_TRIGGER,

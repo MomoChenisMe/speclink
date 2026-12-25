@@ -6,6 +6,8 @@ import { cn } from "../../lib/utils";
 
 const SUBTLE = "text-muted-foreground hover:bg-foreground/5 hover:text-foreground";
 
+const OUTLINE = "border border-input bg-background hover:bg-accent hover:text-accent-foreground";
+
 const buttonVariants = cva(
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
   {
@@ -13,8 +15,9 @@ const buttonVariants = cva(
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/90",
         secondary: "bg-primary/10 text-primary hover:bg-primary/15",
-        outline:
-          "border border-input bg-background hover:bg-accent hover:text-accent-foreground",
+        outline: OUTLINE,
+        /** 並排單選的一項：選到的（`data-state="active"`）是主色框與淡底，其他和 `outline` 相同。 */
+        choice: `${OUTLINE} data-[state=active]:border-primary data-[state=active]:bg-primary/10 data-[state=active]:text-primary`,
         ghost: "hover:bg-accent hover:text-accent-foreground",
         /** 圖示鈕：靜態無底，hover 才浮出淡底。 */
         subtle: SUBTLE,

@@ -170,7 +170,7 @@ export {
 
 // 清單 + 分頁 + 富文本
 export { Markdown, type MarkdownProps } from "./components/Markdown";
-export { Tabs, TabsList, TabsTrigger, TabsContent } from "./components/ui/tabs";
+export { STRIP_TRIGGER, Tabs, TabsList, TabsTrigger, TabsContent } from "./components/ui/tabs";
 export { Input } from "./components/ui/input";
 export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "./components/ui/tooltip";
 export {

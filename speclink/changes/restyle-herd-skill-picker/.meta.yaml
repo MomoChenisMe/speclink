@@ -5,3 +5,6 @@ created_with: claude
 from_discussion: herd-match-design
 depends_on: restyle-herd-sidebar
 board_rank: m
+started_at: 2026-12-25T22:25:21+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/restyle-herd-skill-picker

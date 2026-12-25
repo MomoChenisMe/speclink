@@ -135,10 +135,11 @@ export interface StepWork {
 /** 哪個變更或討論。 */
 export type About = Pick<StepWork, "change" | "discussion">;
 
-/** 不能做的原因：介面字典的鍵，裡面的 `{name}` 或 `{address}` 換成 `name`。 */
+/** 不能做的原因：介面字典的鍵，裡面的 `{name}` 或 `{address}` 換成 `name`，`{agent}` 與 `{picked}` 依序換成 `agents` 的產品名。 */
 export interface Reason {
   key: string;
   name?: string;
+  agents?: [Agent, AgentId];
 }
 
 /** 這一步會怎麼做。 */
@@ -195,7 +196,7 @@ export function pairOf(skill: string): Target["kind"] | null {
   return pair ? PAIRS[pair] : null;
 }
 
-/** 要交給誰：開一個新的 `agent`，或現有的那一個。 */
+/** 要給誰：開一個新的 `agent`，或放進現有的那一個的輸入區。 */
 export interface Recipient {
   agent: AgentId;
   row: Row | null;
@@ -283,10 +284,11 @@ export const busyReason = ({ address, state }: Pick<Row, "address" | "state">): 
   name: address,
 });
 
-/** 現有的 agent 現在不能收技能的原因；可以收時是 null。 */
-export function cannotTake(row: Row): Reason | null {
-  if (!usesSkills(row.agent)) return { key: "picker.noSkills" };
-  return isFree(row) ? null : busyReason(row);
+/** 指令現在不能放進這個 agent 輸入區的原因；可以放時是 null。`picked` 是要給的種類。 */
+export function cannotGive({ address, agent, state }: Row, picked: AgentId): Reason | null {
+  // 放進去的字會被當成答案。
+  if (state === "blocked") return { key: "side.send.blocked", name: address };
+  return agent === picked ? null : { key: "picker.otherKind", name: address, agents: [agent, picked] };
 }
 
 /** 在主資料夾做、會動到共用的檔案，不能兩個一起做的；實作由面板的規則擋。 */
@@ -446,9 +448,13 @@ export function workRules(board: Board, { path: root, rows }: Pick<Project, "pat
     ];
   };
 
-  /** 技能跳窗用面板「開新分頁」的規則；交給現有的 agent 時，用它那一種的寫法。 */
+  /** 技能跳窗用面板「開新分頁」的規則，只用選好的那一種 agent。 */
   const contextFor = ({ agent, row }: Recipient, target: PanelTarget | null) => {
-    if (!row) return { ...context, preferred: agent };
+    if (!row) {
+      // 主區是在設定裡隱藏的那一種時，選好的就是它。
+      const isInstalled = list?.agents.some(({ id, installed, skills }) => id === agent && installed && skills);
+      return { ...context, known: isInstalled ? onlyThis(agent) : context.known, preferred: agent };
+    }
     // 它自己正在做這一個，不算「別的 agent 在做」。
     const isOwn = target !== null && target.name === row.work[target.kind];
     const agents = context.agents.filter((one) => !(isOwn && "address" in one && one.address === row.address));
@@ -488,16 +494,16 @@ export function workRules(board: Board, { path: root, rows }: Pick<Project, "pat
     });
     return [...all.filter(({ reason }) => !reason), ...all.filter(({ reason }) => reason)];
   };
-  /** 現有的 agent 能不能收，由呼叫端先用 `cannotTake` 檢查。 */
+  /** 現有的 agent 能不能收，由呼叫端先用 `cannotGive` 檢查。 */
   const order = (skill: string, chosen: Target[], to: Recipient, note: string): Order => {
     const none = (reason: Reason, target?: string): Order => ({ kind: "none", reason, ...(target && { target }) });
     if (chosen.length === 0 && pairOf(skill) === "change") {
       const isAny = targets(skill, to).some(({ reason }) => !reason);
       return none({ key: isAny ? "picker.chooseChange" : "picker.noneAvailable" });
     }
+    if (to.row && chosen.length > 1) return none({ key: "picker.oneForAgent" });
     const refused = chosen.find(({ reason }) => reason);
     if (refused) return none(refused.reason!, refused.name);
-    if (to.row && chosen.length > 1) return none({ key: "picker.oneForAgent" });
     const pairs = pairsOf(skill).filter(({ kind, name }) => chosen.some((one) => one.kind === kind && one.name === name));
     const plans: Plan[] = [];
     for (const pair of pairs.length > 0 ? pairs : [null]) {

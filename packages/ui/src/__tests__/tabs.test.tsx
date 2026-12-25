@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import { STRIP_TRIGGER, Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 
 function renderTree() {
   return render(
@@ -142,5 +142,18 @@ describe("Tabs views 變體與計數籤的顏色", () => {
     render(list("segmented"));
     expect(screen.getByRole("tablist").parentElement!.className).toBe("flex items-center w-auto h-7 rounded-lg bg-muted p-0.5");
     expect(screen.getByRole("tablist").className).toBe("flex items-center");
+  });
+});
+
+describe("STRIP_TRIGGER", () => {
+  it("和 strip 變體的分頁是同一串樣式：同一列上的單選看起來和分頁相同", () => {
+    render(
+      <Tabs defaultValue="a">
+        <TabsList variant="strip">
+          <TabsTrigger value="a">提案</TabsTrigger>
+        </TabsList>
+      </Tabs>,
+    );
+    expect(screen.getByRole("tab").className).toBe(STRIP_TRIGGER);
   });
 });

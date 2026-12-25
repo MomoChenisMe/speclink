@@ -123,3 +123,41 @@
 ## Open Questions
 
 沒有未決的問題。
+
+## 實測
+
+2026-12-25，Claude Code 2.1.358、codex-cli 0.179.0-alpha.5.1、hc 0.1.23。用另外開的 hc 核心（自己的 socket 與狀態資料夾）在一個只有一筆變更的暫存專案裡開真的 Claude Code 與 Codex。畫面是這個變更建出來的前端，跑在無畫面的瀏覽器裡，終端機的輸入與輸出經 `hc attach` 接到真的 agent；沒有經過 app 的 Rust 後端，那一段留給任務 4.4。
+
+| | Claude Code | Codex |
+| --- | --- | --- |
+| 從跳窗按 Enter | 輸入區出現 `/speclink-lookup 登入失敗幾次會鎖住帳號`，沒有送出 | 輸入區出現 `$speclink-lookup 登入失敗幾次會鎖住帳號`，沒有送出 |
+| 送進終端機的位元組 | 整段包在貼上標記（`ESC[200~`、`ESC[201~`）裡，沒有換行 | 相同 |
+| 跳窗與焦點 | 跳窗關上，焦點在終端機 | 相同 |
+| 再按 Enter | 當成技能執行，回答查不到規格，沒有改檔案 | 相同，讀的是 `.agents/skills/speclink-lookup/SKILL.md` |
+| 搭配變更的技能 | `/speclink-analyze add-export-queue` 有執行 | `$speclink-drift add-export-queue` 有執行（`analyze` 只有 Claude Code 能用，跳窗寫出原因、不能勾） |
+| 標籤 | `speclink.change=add-export-queue`、`speclink.skill=speclink-analyze` | `speclink.change=add-export-queue`、`speclink.skill=speclink-drift` |
+
+兩種都認得貼進去的指令，所以 D2 不必加原因。
+
+`lookup` 那一次兩邊都沒有標籤。標籤由使用者電腦上安裝的 hook（`~/.config/herdr-app/mods/speclink/label-skill.mjs`）在送出訊息時貼上，裝著的是舊版，不認得 `lookup`；同一則訊息交給 `integrations/herdr/mods/speclink/model.js` 現在的 `hookLabels`，會回 `speclink.skill=speclink-lookup`。重新安裝面板後就會貼，這個變更不必改。
+
+## 並排比對
+
+視窗 1400×780，無畫面的 Chromium，兩倍解析度。比對的狀態：剛打開、選 `apply`、選 `lookup`、選 `discuss`、「我的技能」、勾好幾個、放不進去、沒有安裝技能。設計稿只有亮色；深色拿同一組狀態對照結構與語意色。
+
+**相同**：跳窗 720×620、上方 46、左邊 210、清單一行 27、搭配的一列 34、輸入框 34、最下面的按鈕 32、色點 7；分組的順序與顏色、指令名用等寬字、右邊的數字與 0 不寫、「專案」收成一行、不能用的一列沒有勾選框並寫原因、關閉鈕與按鍵提示的位置。
+
+**照討論結論或這份設計，刻意不同**
+
+| 地方 | 設計稿 | 現在 |
+| --- | --- | --- |
+| 選到的分頁與 agent 種類 | 灰底，沒選到是灰字 | 共用元件 `strip` 的主色淡底，沒選到是深色字（D5） |
+| 收尾的技能 | 沒有 `worktree-merge` | 有，這個技能本來就在 |
+| 補充說明 | 部分技能才有 | 每個技能都有 |
+| 指令與原因 | 原因取代指令 | 分兩行，兩顆按鈕的原因不同時各寫一行，相同時只寫一次 |
+
+**用共用元件的樣子而有的小差異**（不另外覆蓋）：做法的按鈕高 28（設計稿 26）；最下面按鈕的字 14（設計稿 13）；圖示 16（設計稿 15）；跳窗的圓角、陰影與 1px 邊線；勾選框的邊線比較淺；等寬字型用主題的；清單有焦點時，選到的那一行多一條細框。
+
+**設計稿沒寫到或寫法不同，選了的做法**：`apply` 的兩種做法照設計稿寫「主資料夾」「worktree」；`quality` 的做法照規格維持「只跑審查」「只跑驗證」，設計稿是「只 review」「只 verify」；討論右邊寫真正的狀態（「已結論」等），題目放在提示；原因太長時換成兩行，不截斷；深色時 Codex 的標誌有白底，是原廠的圖檔。
+
+**修掉的落差**：分組標題矮 2；來源標籤「外掛」會換行；`↩` 變成彩色圖案；兩顆按鈕相同的原因寫了兩次。

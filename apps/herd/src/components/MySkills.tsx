@@ -24,16 +24,16 @@ interface MySkillsProps {
 /** 使用者自己裝的技能，可以用名稱與說明搜尋。 */
 export function MySkills({ agent, scan, isEmpty, groups, query, onSearch, value, onPick, autoFocus }: MySkillsProps) {
   const { t } = useI18n();
-  if (!scan) return <p className="px-2 text-muted-foreground">{t("column.reading")}</p>;
+  if (!scan) return <p className="p-4 text-muted-foreground">{t("column.reading")}</p>;
   if (scan.problem) {
     return (
-      <Callout role="alert" tone="warning" title={t("mine.unreadable").replace("{agent}", agent)} className="my-0">
+      <Callout role="alert" tone="warning" title={t("mine.unreadable").replace("{agent}", agent)} className="m-2">
         {t(scan.problem)}
       </Callout>
     );
   }
   const failed = scan.failed > 0 && (
-    <p className="px-2 text-xs text-muted-foreground">{t("mine.failed").replace("{n}", String(scan.failed))}</p>
+    <p className="px-4 py-2 text-xs text-muted-foreground">{t("mine.failed").replace("{n}", String(scan.failed))}</p>
   );
   if (isEmpty) {
     const looked = t("mine.looked").replace("{agent}", agent).replace("{folders}", scan.folders.join("、"));
@@ -47,8 +47,8 @@ export function MySkills({ agent, scan, isEmpty, groups, query, onSearch, value,
   const items = ({ name, about, source }: MySkill) => ({
     id: name,
     name,
-    about,
-    badge: <Badge variant="muted">{t(`mine.${source}`)}</Badge>,
+    about: [t(`mine.${source}`), about].filter(Boolean).join("，"),
+    end: <Badge variant="muted" className="shrink-0">{t(`mine.${source}`)}</Badge>,
   });
   return (
     <>

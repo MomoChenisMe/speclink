@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { cn } from "@speclink/ui";
 
 import { isComposing } from "../terminal/keys";
 import { OptionGroup, OptionName, OptionRow, useActiveOption } from "./OptionList";
@@ -6,13 +7,24 @@ import { OptionGroup, OptionName, OptionRow, useActiveOption } from "./OptionLis
 export interface SkillItem {
   id: string;
   name: string;
+  /** 說明；停在上面時顯示，用聽的時候接在名稱後面。 */
   about: string;
-  badge?: ReactNode;
+  /** 名稱右邊的，例如能搭配幾個。 */
+  end?: ReactNode;
+}
+
+export interface SkillGroup {
+  label: string;
+  /** 標題前的色點。 */
+  tone?: string;
+  /** 沒有選到這一組時只列這一行；選到時展開。 */
+  collapsed?: string;
+  items: SkillItem[];
 }
 
 interface SkillListProps {
   label: string;
-  groups: { label: string; items: SkillItem[] }[];
+  groups: SkillGroup[];
   /** 選中的那一項的 `id`。 */
   value: string | null;
   onPick: (id: string) => void;
@@ -22,7 +34,9 @@ interface SkillListProps {
   children?: ReactNode;
 }
 
-/** 分組的技能清單。方向鍵移動就是選中，Enter 送出所在的表單。 */
+const ROW = "flex h-[27px] items-center py-0 text-[12.5px]";
+
+/** 分組的技能清單，一行一項。方向鍵移動就是選中，Enter 由跳窗處理。 */
 export function SkillList({ label, groups, value, onPick, autoFocus, children }: SkillListProps) {
   const box = useRef<HTMLDivElement>(null);
   const items = groups.flatMap((group) => group.items);
@@ -38,12 +52,6 @@ export function SkillList({ label, groups, value, onPick, autoFocus, children }:
   const onKeyDown = (event: KeyboardEvent) => {
     if (isComposing(event.nativeEvent) || items.length === 0) return;
     const inList = event.target === box.current;
-    if (event.key === "Enter" && inList) {
-      event.preventDefault();
-      // 打開跳窗的那一下可能還按著。
-      if (!event.repeat) box.current!.closest("form")?.requestSubmit();
-      return;
-    }
     const last = items.length - 1;
     const next = {
       ArrowDown: Math.min(at + 1, last),
@@ -55,10 +63,9 @@ export function SkillList({ label, groups, value, onPick, autoFocus, children }:
     onPick(items[next].id);
   };
 
-  let index = 0;
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2" onKeyDown={onKeyDown}>
-      {children}
+    <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
+      {children && <div className="flex flex-col gap-2 px-2 pt-2">{children}</div>}
       {items.length > 0 && (
         <div
           ref={box}
@@ -66,23 +73,39 @@ export function SkillList({ label, groups, value, onPick, autoFocus, children }:
           aria-label={label}
           aria-activedescendant={activeId}
           tabIndex={0}
-          className="min-h-0 flex-1 overflow-y-auto rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+          className={cn(
+            "group/list min-h-0 flex-1 overflow-y-auto px-2 pb-2.5 pt-1 focus-visible:outline-none",
+            // 焦點標在選到的那一項上；還沒有選時標在整個清單。
+            at < 0 && "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/30",
+          )}
         >
-          {groups.map((group) => (
-            <OptionGroup key={group.label} label={group.label}>
-              {group.items.map((item) => {
-                const isActive = item.id === value;
-                return (
-                  <OptionRow key={item.id} id={optionId(index++)} isActive={isActive} onClick={() => onPick(item.id)} className="flex flex-col">
-                    <span className="flex items-center gap-1.5">
-                      <OptionName isActive={isActive}>{item.name}</OptionName> {item.badge}
-                    </span>
-                    <span title={item.about} className="truncate text-xs text-muted-foreground">
-                      {item.about}
-                    </span>
-                  </OptionRow>
-                );
-              })}
+          {groups.map(({ label, tone, collapsed, items: some }) => (
+            <OptionGroup key={label} label={label} tone={tone}>
+              {collapsed && !some.some(({ id }) => id === value) ? (
+                <OptionRow isActive={false} onClick={() => onPick(some[0].id)} className={cn(ROW, "text-muted-foreground")}>
+                  {collapsed}
+                </OptionRow>
+              ) : (
+                some.map((item) => {
+                  const isActive = item.id === value;
+                  return (
+                    <OptionRow
+                      key={item.id}
+                      id={optionId(items.indexOf(item))}
+                      aria-label={item.name}
+                      title={item.about}
+                      isActive={isActive}
+                      onClick={() => onPick(item.id)}
+                      className={cn(ROW, "justify-between gap-2", isActive && "ring-inset ring-primary/40 group-focus-visible/list:ring-1")}
+                    >
+                      <OptionName isActive={isActive} className="font-mono">
+                        {item.name}
+                      </OptionName>
+                      {item.end}
+                    </OptionRow>
+                  );
+                })
+              )}
             </OptionGroup>
           ))}
         </div>

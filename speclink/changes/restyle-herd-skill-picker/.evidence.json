@@ -1,0 +1,136 @@
+{
+  "version": 2,
+  "change": "restyle-herd-skill-picker",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 能不能放的失敗測試：在 apps/herd/src/__tests__/panelRules.test.ts 為設計 D1 與 D2 寫測試：主區的 agent 正在做的變更可以給它自己但不能再開一個、選了好幾個變更、資料夾不對、種類不同；在 apps/herd/src/__tests__/skillPicker.test.tsx 為需求「把指令放到目前的 agent」的五個情境寫測試，並斷言放成功後焦點在終端機、放失敗時選好的內容還在。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "files": [
+        "apps/herd/src/__tests__/panelRules.test.ts",
+        "apps/herd/src/__tests__/pickerParts.ts",
+        "apps/herd/src/__tests__/skillPicker.test.tsx",
+        "apps/herd/src/components/StepButton.tsx",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/panelRules.ts",
+        "apps/herd/src/skillPicker.ts"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 放到輸入框：照設計 D1、D2、D3 改 apps/herd/src/components/SkillPicker.tsx、apps/herd/src/panelRules.ts、apps/herd/src/skillPicker.ts、apps/herd/src/App.tsx 與 apps/herd/src/i18n/messages.ts，用 `App.tsx` 現有的 `giveText`。驗證：`npm test -w apps/herd` 的 skillPicker、panelRules 與 sendSelection 測試通過",
+      "files": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/mySkills.test.tsx",
+        "apps/herd/src/__tests__/projectSettings.test.tsx",
+        "apps/herd/src/components/SkillPicker.tsx",
+        "apps/herd/src/work.ts"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "2.2 按鍵：照設計 D4 改 apps/herd/src/components/SkillPicker.tsx 與 apps/herd/src/components/SkillList.tsx，按鍵文字用 `@speclink/ui` 的 `modKey` 與 `Kbd`。驗證：`npm test -w apps/herd` 的 skillPicker 與 mySkills 測試通過",
+      "files": [
+        "apps/herd/src/components/SkillList.tsx"
+      ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "3.1 清單的失敗測試：在 apps/herd/src/__tests__/skillPicker.test.tsx 為需求「依用途分組的 Speclink 技能」寫測試：指令名、選了之後的中文用途、能搭配的個數與 0 不寫、色點、「專案」組收成一行並在點選與方向鍵移到時展開。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "files": [
+        "apps/herd/src/__tests__/detailPages.test.tsx",
+        "apps/herd/src/__tests__/roadmap.test.tsx",
+        "packages/ui/src/__tests__/tabs.test.tsx",
+        "packages/ui/src/__tests__/ui.test.tsx",
+        "packages/ui/src/components/ui/button.tsx",
+        "packages/ui/src/components/ui/tabs.tsx"
+      ]
+    },
+    {
+      "task_id": "7",
+      "task_desc": "3.2 左邊的清單：照設計 D5 改 apps/herd/src/components/SkillList.tsx、apps/herd/src/components/OptionList.tsx 與 apps/herd/src/components/MySkills.tsx；`OptionGroup` 沒有給 `tone` 時和現在相同。驗證：`npm test -w apps/herd` 的 skillPicker、mySkills、searchDialog 測試通過",
+      "files": [
+        "apps/herd/src/__tests__/searchDialog.test.tsx",
+        "apps/herd/src/components/CheckRow.tsx",
+        "apps/herd/src/components/MySkills.tsx",
+        "apps/herd/src/components/OptionList.tsx",
+        "packages/ui/src/index.ts"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAPF9ZXX8SSF7RVZS6HE0R6D",
+      "taskDesc": "1.1 能不能放的失敗測試：在 apps/herd/src/__tests__/panelRules.test.ts 為設計 D1 與 D2 寫測試：主區的 agent 正在做的變更可以給它自己但不能再開一個、選了好幾個變更、資料夾不對、種類不同；在 apps/herd/src/__tests__/skillPicker.test.tsx 為需求「把指令放到目前的 agent」的五個情境寫測試，並斷言放成功後焦點在終端機、放失敗時選好的內容還在。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "9f4493cc88bd451e2bdeffc9086b6cd1cbc38633",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/panelRules.test.ts",
+        "apps/herd/src/__tests__/pickerParts.ts",
+        "apps/herd/src/__tests__/skillPicker.test.tsx",
+        "apps/herd/src/components/StepButton.tsx",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/panelRules.ts",
+        "apps/herd/src/skillPicker.ts"
+      ],
+      "recordedAt": "2026-12-25T14:34:26Z"
+    },
+    {
+      "taskId": "tsk_01MAPF9ZXX1HB6B8VFDCECNJZS",
+      "taskDesc": "1.2 放到輸入框：照設計 D1、D2、D3 改 apps/herd/src/components/SkillPicker.tsx、apps/herd/src/panelRules.ts、apps/herd/src/skillPicker.ts、apps/herd/src/App.tsx 與 apps/herd/src/i18n/messages.ts，用 `App.tsx` 現有的 `giveText`。驗證：`npm test -w apps/herd` 的 skillPicker、panelRules 與 sendSelection 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "9f4493cc88bd451e2bdeffc9086b6cd1cbc38633",
+      "touchedFiles": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/mySkills.test.tsx",
+        "apps/herd/src/__tests__/projectSettings.test.tsx",
+        "apps/herd/src/components/SkillPicker.tsx",
+        "apps/herd/src/work.ts"
+      ],
+      "recordedAt": "2026-12-25T14:58:00Z"
+    },
+    {
+      "taskId": "tsk_01MAPF9ZXX2D30EM2FEPZ17NQP",
+      "taskDesc": "2.2 按鍵：照設計 D4 改 apps/herd/src/components/SkillPicker.tsx 與 apps/herd/src/components/SkillList.tsx，按鍵文字用 `@speclink/ui` 的 `modKey` 與 `Kbd`。驗證：`npm test -w apps/herd` 的 skillPicker 與 mySkills 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "9f4493cc88bd451e2bdeffc9086b6cd1cbc38633",
+      "touchedFiles": [
+        "apps/herd/src/components/SkillList.tsx"
+      ],
+      "recordedAt": "2026-12-25T15:04:35Z"
+    },
+    {
+      "taskId": "tsk_01MAPF9ZXX1Q9Z8W5435WE6KHX",
+      "taskDesc": "3.1 清單的失敗測試：在 apps/herd/src/__tests__/skillPicker.test.tsx 為需求「依用途分組的 Speclink 技能」寫測試：指令名、選了之後的中文用途、能搭配的個數與 0 不寫、色點、「專案」組收成一行並在點選與方向鍵移到時展開。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "9f4493cc88bd451e2bdeffc9086b6cd1cbc38633",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/detailPages.test.tsx",
+        "apps/herd/src/__tests__/roadmap.test.tsx",
+        "packages/ui/src/__tests__/tabs.test.tsx",
+        "packages/ui/src/__tests__/ui.test.tsx",
+        "packages/ui/src/components/ui/button.tsx",
+        "packages/ui/src/components/ui/tabs.tsx"
+      ],
+      "recordedAt": "2026-12-25T15:09:05Z"
+    },
+    {
+      "taskId": "tsk_01MAPF9ZXXXDZDZ7835M4DZKDQ",
+      "taskDesc": "3.2 左邊的清單：照設計 D5 改 apps/herd/src/components/SkillList.tsx、apps/herd/src/components/OptionList.tsx 與 apps/herd/src/components/MySkills.tsx；`OptionGroup` 沒有給 `tone` 時和現在相同。驗證：`npm test -w apps/herd` 的 skillPicker、mySkills、searchDialog 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "9f4493cc88bd451e2bdeffc9086b6cd1cbc38633",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/searchDialog.test.tsx",
+        "apps/herd/src/components/CheckRow.tsx",
+        "apps/herd/src/components/MySkills.tsx",
+        "apps/herd/src/components/OptionList.tsx",
+        "packages/ui/src/index.ts"
+      ],
+      "recordedAt": "2026-12-25T15:46:57Z"
+    }
+  ]
+}
