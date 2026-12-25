@@ -3,7 +3,7 @@ import { SpecDetailPage, SpecList, useI18n, type ArchivedItem, type DetailLayout
 import { locate, useDocumentProps } from "../components/OpenDocument";
 import { Unreadable } from "../components/Unreadable";
 import type { Detail } from "../detail";
-import { library, useList } from "../library";
+import { library, useSpecList } from "../library";
 
 export interface SpecsPageProps {
   /** 專案的資料夾。 */
@@ -16,10 +16,10 @@ export interface SpecsPageProps {
 /** 「規格」頁：正式規格的清單。 */
 export function SpecsPage({ project, reads, onOpen }: SpecsPageProps) {
   const { t } = useI18n();
-  const { data, problem, retry } = useList(() => library.specs(project), reads);
+  const { data, problem, read } = useSpecList(project, reads);
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4">
-      {problem && <Unreadable reason={problem} onRetry={retry} />}
+      {problem && <Unreadable reason={problem} onRetry={() => void read()} />}
       {data ? (
         <SpecList
           title={t("page.specs")}

@@ -6,6 +6,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  type HTMLAttributes,
   type ReactElement,
   type ReactNode,
   type RefObject,
@@ -68,6 +69,14 @@ export interface DetailShellProps {
   children: ReactNode;
 }
 
+/** 一欄時的閱讀區：自己捲動，內容最寬 640px。`className` 只放它占的高度。 */
+export const ColumnReading = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(({ className, children, ...props }, ref) => (
+  <div ref={ref} data-detail-reading className={cn("overflow-y-auto p-5", className)} {...props}>
+    <div className="mx-auto flex w-full max-w-[640px] flex-col gap-5">{children}</div>
+  </div>
+));
+ColumnReading.displayName = "ColumnReading";
+
 /**
  * 詳情頁三欄骨架（design D1；spec「詳情頁的文件樹、閱讀卡與本頁目錄」）：左欄 240px 文件樹
  * （獨立捲動）、中欄閱讀區（置中 768px，自己捲動）、右欄 200px 本頁目錄。右欄以 container
@@ -100,9 +109,9 @@ export function DetailShell({ layout = "page", tree, activeDoc, tocKey, bodyRef,
         <div ref={stripRef} className="shrink-0">
           {tree}
         </div>
-        <div data-detail-reading ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto p-5">
-          <div className="mx-auto flex w-full max-w-[640px] flex-col gap-5">{children}</div>
-        </div>
+        <ColumnReading ref={scrollerRef} className="min-h-0 flex-1">
+          {children}
+        </ColumnReading>
       </div>
     );
   }

@@ -951,9 +951,8 @@ describe("ManualPage 閱讀卡標題區、出處行、數字磚與提示框", ()
   });
 });
 
-// Speclink Herd 的兩個新位置（add-herd-document-pages design D4）：Desktop 都不給，畫面不變。
+// Speclink Herd 的新位置（add-herd-document-pages design D3、D4）：Desktop 都不給，畫面不變。
 describe("ManualPage 給宿主放動作的位置", () => {
-  const EMPTY: ManualIndex = { present: false, reason: null, pages: [], uncoveredNew: [], malformed: [] };
   const again = (page: ManualPageItem) => <button type="button">重生 {page.slug}</button>;
 
   it("過期提示框的最下面是 renderStaleAction，收到正在看的那一頁；沒有過期的頁沒有", async () => {
@@ -967,23 +966,22 @@ describe("ManualPage 給宿主放動作的位置", () => {
     expect(screen.queryByRole("button", { name: /^重生/ })).toBeNull();
   });
 
-  it("沒有手冊時，emptyAction 在說明下面；remote 沒有手冊可以產生，不放", () => {
-    const emptyAction = <button type="button">產生手冊</button>;
-    const view = renderManual({ index: EMPTY, emptyAction });
-    const action = screen.getByRole("button", { name: "產生手冊" });
-    expect(screen.getByText(/手冊技能/).compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    view.unmount();
-    renderManual({ index: { ...EMPTY, reason: "remote" }, emptyAction });
-    expect(screen.queryByRole("button", { name: "產生手冊" })).toBeNull();
-  });
-
-  it("都沒有給時，過期提示框與空狀態裡沒有任何按鈕", async () => {
-    const view = renderManual({ index: STALE_INDEX, capabilities: ["x"] }, loader(STALE_BODIES));
+  it("沒有給時，過期提示框裡沒有任何按鈕", async () => {
+    renderManual({ index: STALE_INDEX, capabilities: ["x"] }, loader(STALE_BODIES));
     await screen.findByText("過期內文。");
     expect(within(staleCallout()!).queryAllByRole("button")).toEqual([]);
-    view.unmount();
-    renderManual({ index: EMPTY });
-    expect(screen.queryAllByRole("button")).toEqual([]);
+  });
+
+  it("內文讀不到時寫出 failureText 給的原因；換到讀得到的頁就沒有了", async () => {
+    const failureText = (reason: unknown) => `讀不到：${(reason as Error).message}`;
+    renderManual({ failureText }, loader({ editor: () => Promise.reject(new Error("io")) }));
+    await screen.findByText("歡迎。");
+    fireEvent.click(row("editor"));
+    await screen.findByText("讀不到：io");
+    expect(screen.queryByText("內文載入失敗")).toBeNull();
+    fireEvent.click(row("about"));
+    await screen.findByText("取材範圍。");
+    expect(screen.queryByText("讀不到：io")).toBeNull();
   });
 });
 

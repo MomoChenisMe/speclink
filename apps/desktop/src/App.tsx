@@ -42,7 +42,7 @@ import {
   projectSettingsTrail,
   useI18n,
   siblingChangesOf,
-  discussionChipStage,
+  promotedLinks,
   type Crumb,
   type DocumentTarget,
   type Verb,
@@ -827,19 +827,8 @@ function AppInner({
     slug,
     topic: allDiscussions.find((d) => d.slug === slug)?.topic ?? slug,
   }));
-  // 封存討論抽屜的衍生列（drawer-provenance-links design D4）：自封存討論清單項的 promotedTo
-  // 派生三態——封存清單命中→副標封存日期；活躍清單命中→副標看板階段詞；皆無→不可點「無封存記錄」。
-  // 順序沿 promotedTo 原序（轉出順序、出身在前）。
-  const archivedPromotedChanges = (archivedDiscussion?.promotedTo ?? []).map(
-        (name) => {
-          const archivedHit = s.archived.find((a) => a.name === name);
-          if (archivedHit) return { slug: name, topic: archivedHit.date };
-          if (s.changes.some((c) => c.name === name)) {
-            return { slug: name, topic: t(discussionChipStage(name, s.changes, s.archived)) };
-          }
-          return { slug: name, topic: t("rdrawer.noArchiveRecord"), disabled: true };
-        },
-      );
+  // 封存討論抽屜的衍生列（drawer-provenance-links design D4）：自封存討論清單項的 promotedTo 派生三態。
+  const archivedPromotedChanges = promotedLinks(archivedDiscussion?.promotedTo ?? [], s.changes, s.archived, t);
   // 討論文件的名稱籤（desktop-discussion-doc-views design D8）：正式規格名與全部討論 slug。
   const specNames = s.specs.map((x) => x.id);
   const discussionSlugs = allDiscussions.map((d) => d.slug);

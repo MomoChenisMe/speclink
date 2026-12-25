@@ -138,6 +138,9 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   /** 這一刻的 `picks`；跳窗關閉之後才會用到。 */
   const latestPicks = useRef(picks);
   latestPicks.current = picks;
+  /** 這一刻的 `selection`；結束程式要等一下，等的時候使用者可能去了別的地方。 */
+  const latestSelection = useRef(selection);
+  latestSelection.current = selection;
   /** 關掉之後，主區正要換到它開的 agent。 */
   const entering = useRef<PickerRequest | null>(null);
   useEffect(() => {
@@ -240,7 +243,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     closed: (project, rows, ...result) => {
       // 關掉的是主區正在看的：換成專案頁，看得到這個專案還有哪些。
       const isClosed = (address?: string) => rows.some((item) => item.address === address);
-      if (isClosed(selection?.row?.address)) showPage(project, "changes");
+      if (isClosed(latestSelection.current?.row?.address)) showPage(project, "changes");
       setSelection((now) => (isClosed(now?.row?.address) ? { project, row: null, ended: false } : now));
       launcher.announceClosed(project, rows, ...result);
     },

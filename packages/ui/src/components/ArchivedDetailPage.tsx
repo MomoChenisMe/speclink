@@ -2,9 +2,11 @@ import { useRef, useState, type Dispatch, type ReactNode, type SetStateAction } 
 import { Code2, FileText, Flag, ListChecks, MessagesSquare, PenTool, Rocket } from "lucide-react";
 
 import type { ArchivedItem, ChangeItem, DiscussionDocument, StationTicket, TicketStation } from "../adapter";
+import { archivedName } from "../archived";
 import { useI18n } from "../i18n";
 import { parseTasks } from "../tasks";
-import { settle, useGenerationLoad } from "../lib/useGenerationLoad";
+import { specPath } from "../delta";
+import { keepUnread, settle, useFailures, useGenerationLoad, useShownDoc, type FailureText } from "../lib/useGenerationLoad";
 import { Badge } from "./ui/badge";
 import { StatusPill } from "./ui/status-pill";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
@@ -12,7 +14,7 @@ import { TooltipProvider } from "./ui/tooltip";
 import { changeDocSummary } from "./changeDocSummary";
 import { DeltaCapSection } from "./DeltaBadges";
 import { DesignDoc } from "./DesignDoc";
-import type { PathReveal } from "./DocParts";
+import { DocNote, type PathReveal } from "./DocParts";
 import { discussionDoc, DiscussionDocs, DiscussionStageRow, PromotedChangeChip } from "./DiscussionDetailPage";
 import { discussionDocData, discussionDocProvenance, discussionDocSummary, discussionNames } from "./discussionDocSummary";
 import { IdentityName, StatusRow, documentArtifact, type DocumentTarget } from "./DetailHeader";
@@ -97,7 +99,7 @@ export interface ArchivedDetailPageProps {
   specNames?: string[];
   discussionSlugs?: string[];
   /** 文件讀不到時的說明，寫在那一份文件的位置；未提供時沿用「沒有這份文件」的說法。 */
-  failureText?: (reason: unknown) => string;
+  failureText?: FailureText;
 }
 
 type Doc = string | null | undefined;
@@ -133,8 +135,6 @@ const TAB_FILES: Record<string, string> = {
   verify: "verify.md",
 };
 
-const specPath = (cap: string) => `specs/${cap}/spec.md`;
-
 /** 封存變更變體（design D3）。 */
 function ArchivedChangeView({ datedName, ...props }: ArchivedDetailPageProps & { datedName: string }) {
   const { t, tn } = useI18n();
@@ -143,29 +143,19 @@ function ArchivedChangeView({ datedName, ...props }: ArchivedDetailPageProps & {
   const [tasksMd, setTasksMd] = useState<Doc>();
   // undefined＝capability 清單與其規格文件尚未載完（與「無規格差異」的空物件分流）。
   const [specDocs, setSpecDocs] = useState<Record<string, string | null> | undefined>();
-  // 讀不到的文件與宿主的說明，讀到了就清掉。鍵是檔案路徑；`specs` 是規格的清單。
-  const [failures, setFailures] = useState<Partial<Record<string, string>>>({});
   const [tab, setTab] = useState("proposal");
   // 能力籤→規格段、D 籤→決策卡、「前往」→任務列的跳轉請求（與變更詳情頁同一套；換變更時以 key 重掛）。
   const nav = useDocNav(setTab);
   const bodyRef = useRef<HTMLDivElement>(null);
   const gen = props.refreshGen ?? 0;
   const { failureText } = props;
+  // 鍵是檔案路徑；`specs` 是規格的清單。
+  const { failures, noting } = useFailures(failureText);
 
   useGenerationLoad(gen, (isLatest) => {
-    const noting = <T,>(path: string, reading: Promise<T>) => {
-      const note = (why?: string) => {
-        if (isLatest()) setFailures((all) => ({ ...all, [path]: why }));
-      };
-      reading.then(
-        () => note(),
-        (reason) => note(failureText?.(reason)),
-      );
-      return reading;
-    };
-    const read = (artifact: string) => noting(artifact, props.loadDocument(datedName, artifact));
-    // 說得出原因時，一份讀不到不影響其他份；說不出來時整頁沿用「沒有規格」。
-    const readSpec = (path: string) => (failureText ? read(path).catch(() => null) : read(path));
+    const read = (artifact: string) => noting(artifact, props.loadDocument(datedName, artifact), isLatest);
+    // 說得出原因時，一份讀不到（undefined）不影響其他份；說不出來時整頁沿用「沒有規格」。
+    const readSpec = (path: string) => (failureText ? read(path).catch(() => undefined) : read(path));
     const fresh = (apply: (v: string | null) => void) => (v: string | null) => {
       if (isLatest()) apply(v);
     };
@@ -174,12 +164,10 @@ function ArchivedChangeView({ datedName, ...props }: ArchivedDetailPageProps & {
     load("proposal.md", setProposal);
     load("design.md", setDesign);
     load("tasks.md", setTasksMd);
-    void noting("specs", props.loadCapabilities(datedName))
+    void noting("specs", props.loadCapabilities(datedName), isLatest)
       .then(async (caps) => {
-        const entries = await Promise.all(
-          caps.map(async (cap) => [cap, await readSpec(specPath(cap))] as const),
-        );
-        if (isLatest()) setSpecDocs(Object.fromEntries(entries));
+        const docs = await Promise.all(caps.map(async (cap) => [cap, await readSpec(specPath(cap))] as const));
+        if (isLatest()) setSpecDocs((prev) => keepUnread(docs, prev));
       })
       .catch(settle(setSpecDocs, {}, isLatest));
   });
@@ -252,7 +240,7 @@ function ArchivedChangeView({ datedName, ...props }: ArchivedDetailPageProps & {
     <>
       {/* 標題為變更名、複製含日期前綴的封存目錄名；無動作——封存是唯讀定格。 */}
       <DetailIdentity
-        title={datedName.replace(/^\d{4}-\d{2}-\d{2}-/, "")}
+        title={archivedName(datedName)}
         copyLabel={t("archived.copyName")}
         copyValue={datedName}
         badges={<ArchivedPill />}
@@ -372,7 +360,7 @@ function ArchivedChangeView({ datedName, ...props }: ArchivedDetailPageProps & {
                 {tasksMd === undefined ? (
                   <DocSkeleton />
                 ) : tasksMd === null && failures["tasks.md"] ? (
-                  <div className="py-6 text-sm text-muted-foreground">{failures["tasks.md"]}</div>
+                  <DocNote>{failures["tasks.md"]}</DocNote>
                 ) : (
                   <TaskList
                     markdown={tasksMd}
@@ -387,7 +375,7 @@ function ArchivedChangeView({ datedName, ...props }: ArchivedDetailPageProps & {
                 {specDocs === undefined ? (
                   <DocSkeleton />
                 ) : specCaps.length === 0 ? (
-                  <div className="py-6 text-sm text-muted-foreground">{failures.specs ?? t("archived.noSpecs")}</div>
+                  <DocNote>{failures.specs ?? t("archived.noSpecs")}</DocNote>
                 ) : (
                   Object.entries(specDocs).map(([cap, doc]) => (
                     <DeltaCapSection
@@ -423,25 +411,11 @@ function ArchivedChangeView({ datedName, ...props }: ArchivedDetailPageProps & {
 /** 封存討論變體（design D3）。 */
 function ArchivedDiscussionView({ slug, ...props }: ArchivedDetailPageProps & { slug: string }) {
   const { t, tn } = useI18n();
-  const [doc, setDoc] = useState<DiscussionDocument | null | undefined>();
-  // 讀不到的原因；讀到了就清掉。
-  const [failure, setFailure] = useState<string>();
+  const { doc, failure, show } = useShownDoc<DiscussionDocument>(props.failureText);
   // 使用者選的文件；null＝依預設規則（記錄載入前後、結論有無都跟著走）。
   const [picked, setPicked] = useState<string | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  useGenerationLoad(props.refreshGen ?? 0, (isLatest) => {
-    void props
-      .loadDiscussionDocument(slug)
-      .then((v) => {
-        if (!isLatest()) return;
-        setDoc(v);
-        setFailure(undefined);
-      })
-      .catch((reason) => {
-        if (isLatest()) setFailure(props.failureText?.(reason));
-        settle(setDoc, null, isLatest)();
-      });
-  });
+  useGenerationLoad(props.refreshGen ?? 0, (isLatest) => void show(props.loadDiscussionDocument(slug), isLatest));
 
   const promoted = props.promotedChanges ?? [];
   const { changes, archivedChanges, onOpenPromotedChange } = props;

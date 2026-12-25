@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useI18n } from "@speclink/ui";
 
 import { pickAgent, startProblem, type AgentList, type StartError } from "../agents";
@@ -24,6 +24,7 @@ export interface WriteManualProps {
 export function WriteManual({ project, rules, list, work, page, onTools }: WriteManualProps) {
   const { t } = useI18n();
   const [problem, setProblem] = useState<StartError | null>(null);
+  const box = useRef<HTMLDivElement>(null);
   const agent = (list && pickAgent(withSkills(list), list.default)?.id) ?? "claude";
   const scope = page === null ? "" : t("manual.scope").replace("{page}", () => page);
   const order = rules?.order("manual", [], { agent, row: null }, scope);
@@ -39,10 +40,14 @@ export function WriteManual({ project, rules, list, work, page, onTools }: Write
 
   const write = async () => {
     setProblem(null);
-    setProblem(await work.writeManual(project.path, page, plan!));
+    const error = await work.writeManual(project.path, page, plan!);
+    setProblem(error);
+    // 使用者已經換到別的地方，看不到按鈕旁邊的說明；藏起來的頁仍然掛著。
+    const isShown = box.current !== null && !box.current.closest("[hidden]");
+    if (error && !isShown) work.explain(project.path, error);
   };
   return (
-    <div className="mt-2 flex flex-col items-start gap-1.5 text-xs">
+    <div ref={box} className="mt-2 flex flex-col items-start gap-1.5 text-xs">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <StepButton plan={plan ?? undefined} disabled={!plan || mine !== undefined} onClick={() => void write()}>
           {t(page === null ? "manual.write" : "manual.rewrite")}

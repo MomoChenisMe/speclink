@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { ArchivedDetailPage, ArchivedList, discussionChipStage, useI18n } from "@speclink/ui";
+import { ArchivedDetailPage, ArchivedList, promotedLinks, useI18n, type ArchivedItem, type DiscussionItem } from "@speclink/ui";
 
 import type { Board } from "../board";
 import { useDocumentProps } from "../components/OpenDocument";
 import { Unreadable } from "../components/Unreadable";
 import { changeDetail, detail, discussionDetail, sourcesOf, type Detail } from "../detail";
-import { library, useList } from "../library";
+import { library, useSpecNames } from "../library";
 import type { SpecsPageProps } from "./SpecsPage";
 
 export interface ArchivedPageProps {
@@ -43,36 +43,25 @@ export function ArchivedPage({ board, problem, onRetry, onOpen }: ArchivedPagePr
   );
 }
 
-export interface ArchivedDetailProps extends SpecsPageProps {
-  /** 已封存的變更或討論。 */
-  about: Detail;
-  board: Board;
-}
+/** 已封存的變更或討論，兩個裡面只有一個。 */
+type Archived = { change: ArchivedItem; discussion?: never } | { change?: never; discussion: DiscussionItem };
+
+export type ArchivedDetailProps = SpecsPageProps & Archived & { board: Board };
 
 /** 已封存的變更或討論的詳情，只能看。 */
-export function ArchivedDetail({ project, reads, onOpen, about: { kind, name }, board }: ArchivedDetailProps) {
+export function ArchivedDetail({ project, reads, onOpen, change, discussion, board }: ArchivedDetailProps) {
   const { t } = useI18n();
   const documents = useDocumentProps(project, reads);
-  /** 背景裡提到的規格要有這一份才打得開；讀不到時只是不能點。 */
-  const { data: specs } = useList(() => library.specs(project), reads);
+  const specNames = useSpecNames(project, reads);
   const { changes, archivedChanges } = board;
-  const discussions = [...board.discussions.active, ...board.discussions.archived];
-  const change = kind === "archived" ? archivedChanges.find(({ datedName }) => datedName === name) : undefined;
-  const discussion = kind === "archivedDiscussion" ? discussions.find(({ slug }) => slug === name) : undefined;
+  const { active, archived } = board.discussions;
+  const { createdBy, created } = change ?? discussion;
   const openDiscussion = (slug: string) => onOpen(discussionDetail(board, slug));
-
-  /** 討論轉出的變更現在到哪裡了。 */
-  const promoted = (slug: string) => {
-    const archived = archivedChanges.find((one) => one.name === slug);
-    if (archived) return { slug, topic: archived.date };
-    if (changes.some((one) => one.name === slug)) return { slug, topic: t(discussionChipStage(slug, changes, archivedChanges)) };
-    return { slug, topic: t("rdrawer.noArchiveRecord"), disabled: true };
-  };
 
   return (
     <ArchivedDetailPage
       {...documents}
-      target={kind === "archived" ? { kind: "change", datedName: name } : { kind: "discussion", slug: name }}
+      target={change ? { kind: "change", datedName: change.datedName } : { kind: "discussion", slug: discussion.slug }}
       loadDocument={(change, artifact) => library.archivedDocument(project, change, artifact)}
       loadCapabilities={(change) => library.archivedCapabilities(project, change)}
       loadStationTicket={(change, station) => library.archivedTicket(project, change, station)}
@@ -80,20 +69,20 @@ export function ArchivedDetail({ project, reads, onOpen, about: { kind, name }, 
       sourceDiscussions={sourcesOf(board, change?.fromDiscussions)}
       onOpenDiscussion={openDiscussion}
       onOpenContextDiscussion={openDiscussion}
-      promotedChanges={discussion?.promotedTo.map(promoted)}
+      promotedChanges={promotedLinks(discussion?.promotedTo ?? [], changes, archivedChanges, t)}
       onOpenPromotedChange={(name) => onOpen(changeDetail(board, name))}
       onOpenSpec={(name) => onOpen({ kind: "spec", name })}
       reviewStatus={change?.reviewStatus}
       verifyStatus={change?.verifyStatus}
       discussionKind={discussion?.kind}
       discussionTopic={discussion?.topic}
-      createdBy={(change ?? discussion)?.createdBy}
-      created={(change ?? discussion)?.created}
+      createdBy={createdBy}
+      created={created}
       archivedDate={change?.date}
       changes={changes}
       archivedChanges={archivedChanges}
-      specNames={specs?.map(({ id }) => id)}
-      discussionSlugs={discussions.map(({ slug }) => slug)}
+      specNames={specNames}
+      discussionSlugs={[...active, ...archived].map(({ slug }) => slug)}
     />
   );
 }

@@ -9,6 +9,9 @@ export interface DeltaCounts {
 const SECTION_RE = /^##\s+(ADDED|MODIFIED|REMOVED|RENAMED)\s+Requirements\s*$/;
 const REQ_RE = /^###\s+Requirement:/;
 
+/** 一份規格在變更資料夾裡的路徑。 */
+export const specPath = (capability: string) => `specs/${capability}/spec.md`;
+
 /** 解析 delta spec markdown：各 `## <OP> Requirements` 區段內 `### Requirement:` 的數量。 */
 export function specDeltaCounts(markdown: string | null | undefined): DeltaCounts {
   const counts: DeltaCounts = { added: 0, modified: 0, removed: 0, renamed: 0 };

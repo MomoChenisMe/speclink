@@ -528,7 +528,6 @@ describe("已封存詳情頁文件三態", () => {
   });
 });
 
-// desktop-change-doc-views design D9：已封存變更共用同一批渲染器與推導（唯讀、無排程）。
 // add-herd-document-pages design D3：宿主可以說明讀不到的原因，Desktop 不給。
 describe("已封存的文件讀不到時的說明", () => {
   const failureText = (reason: unknown) => `讀不到：${reason}`;
@@ -555,11 +554,19 @@ describe("已封存的文件讀不到時的說明", () => {
   it("只有一份規格讀不到：原因寫在那一份底下，其他的照常", async () => {
     const loadDocument = vi.fn(async (_: string, artifact: string) => (artifact.includes("cap-x") ? unreadable() : SPEC_DELTA));
     const loadCapabilities = vi.fn(async () => ["cap-x", "cap-y"]);
-    render(<ArchivedDetailPage {...(makeProps({ loadDocument, loadCapabilities, failureText }) as never)} />);
+    const props = makeProps({ loadDocument, loadCapabilities, failureText });
+    const { rerender } = render(<ArchivedDetailPage {...(props as never)} refreshGen={0} />);
     openTab(/^規格/);
     const capability = (name: string) => document.querySelector(`[data-spec-cap="${name}"]`)!;
     await waitFor(() => expect(capability("cap-x").textContent).toContain("讀不到：Permission denied"));
     expect(capability("cap-y").textContent).toContain("新需求");
+
+    // 換成另一份讀不到：讀得到的更新，已經讀到的那一份留著。
+    loadDocument.mockImplementation(async (_: string, artifact: string) => (artifact.includes("cap-y") ? unreadable() : SPEC_DELTA));
+    rerender(<ArchivedDetailPage {...(props as never)} refreshGen={1} />);
+    await waitFor(() => expect(capability("cap-x").textContent).toContain("新需求"));
+    expect(capability("cap-y").textContent).toContain("新需求");
+    expect(screen.queryByText(/讀不到/)).toBeNull();
   });
 
   it("封存討論的記錄讀不到時寫出原因", async () => {
@@ -568,6 +575,7 @@ describe("已封存的文件讀不到時的說明", () => {
   });
 });
 
+// desktop-change-doc-views design D9：已封存變更共用同一批渲染器與推導（唯讀、無排程）。
 describe("已封存變更的文件渲染器", () => {
   const flat = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
   const docs: Record<string, string> = {

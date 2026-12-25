@@ -7,7 +7,7 @@ import type { ArchivedItem, ChangeItem } from "../adapter";
 import { cutCards, type CutCard } from "../discussionModel";
 import { engineCut } from "./engineCuts";
 import { I18nProvider, MESSAGES } from "../i18n";
-import { PromotedDoc, promotedRows, type PromotedRow } from "../components/PromotedDoc";
+import { PromotedDoc, promotedLinks, promotedRows, type PromotedRow } from "../components/PromotedDoc";
 
 const wrapper = ({ children }: { children: ReactNode }) => <I18nProvider locale="zh-TW">{children}</I18nProvider>;
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper });
@@ -66,6 +66,16 @@ describe("promotedRows", () => {
     rows[2].onOpen!();
     expect(openArchived).toHaveBeenCalledWith("archived-ok");
     expect(rows[4].onOpen).toBeUndefined();
+  });
+});
+
+describe("promotedLinks", () => {
+  it("已封存的寫日期，作用中的寫看板階段，都沒有的不能點；順序不變", () => {
+    expect(promotedLinks(["gone", "archived-ok", "in-review"], changes, archived, t)).toEqual([
+      { slug: "gone", topic: "無封存記錄", disabled: true },
+      { slug: "archived-ok", topic: "2026-10-05" },
+      { slug: "in-review", topic: "進行中" },
+    ]);
   });
 });
 

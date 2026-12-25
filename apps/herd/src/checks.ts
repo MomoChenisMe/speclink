@@ -1,9 +1,10 @@
 // 手動驗收的資料：跨變更的手動任務，與今天在這裡通過的。欄位的意義見 apps/herd/core/src/checks.rs。
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { parseTaskDoc, splitTaskText, type ChangeItem } from "@speclink/ui";
+import { parseTaskDoc, specPath, splitTaskText, type ChangeItem } from "@speclink/ui";
 
 import { detail } from "./detail";
+import { useLatest } from "./latest";
 
 export interface ManualChecks {
   /** `tasks` 是任務清單的原文。 */
@@ -78,28 +79,11 @@ export function sectionsOf({ changes, passed }: ManualChecks, items: ChangeItem[
   return { now, waiting, today };
 }
 
-/** 讀一份資料，`reads` 不同時重讀。讀不到時留著原本的內容，`problem` 是最近一次的原因。`load` 要固定，換了就是另一份。 */
-function useLatest<Data>(load: () => Promise<Data>, reads: number) {
-  const [shown, setShown] = useState<{ data: Data | null; problem: string | null }>({ data: null, problem: null });
-  /** 第幾次讀。只用最後一次的回應，舊的才不會蓋掉新的。 */
-  const latest = useRef(0);
-  const read = useCallback(async () => {
-    const mine = ++latest.current;
-    const next = await load().then(
-      (data) => ({ data, problem: null }),
-      (reason) => ({ problem: String(reason) }),
-    );
-    if (mine === latest.current) setShown((now) => ({ ...now, ...next }));
-  }, [load]);
-  useEffect(() => void read(), [read, reads]);
-  return { ...shown, read };
-}
-
 /** 一個變更的規格，依能力排列；還沒讀到時是 null。看板每多讀一次，`reads` 就不同，這裡也重讀一次。 */
 export function useSpecs(project: string, change: string, reads: number) {
   const load = useCallback(async () => {
     const names = await detail.capabilities(project, change);
-    return Promise.all(names.map(async (name) => ({ name, text: await detail.document(project, change, `specs/${name}/spec.md`) })));
+    return Promise.all(names.map(async (name) => ({ name, text: await detail.document(project, change, specPath(name)) })));
   }, [project, change]);
   const { data: specs, problem } = useLatest(load, reads);
   return { specs, problem };

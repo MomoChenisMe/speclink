@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FileText, History } from "lucide-react";
 
 import type { SpecItem } from "../adapter";
@@ -24,6 +24,10 @@ export function sortSpecs(specs: SpecItem[]): SpecItem[] {
   });
 }
 
+/** 規格列的說明：Purpose 摘要；還是佔位文字時是琥珀色的「Purpose 待補」。 */
+export const specPurpose = ({ purposeTbd, purposeExcerpt }: SpecItem, t: (key: string) => string): ReactNode =>
+  purposeTbd ? <span className={`font-medium ${SEMANTIC_TONE.warning}`}>{t("specs.purposeTbd")}</span> : (purposeExcerpt ?? undefined);
+
 /** 規格列（spec「規格與封存卡片收合資訊」；design D3）：等寬名稱＋複製鈕、描述列為
  * Purpose 摘要一行截斷（佔位時改顯琥珀「Purpose 待補」警示）、meta 為需求數、溯源
  * 變更數（>0 才顯示）與相對修改時間。點整列開唯讀規格檢視，無行內展開。 */
@@ -39,13 +43,7 @@ function SpecRow({ item, onOpen }: { item: SpecItem; onOpen: (capability: string
       data-spec={item.id}
       title={item.id}
       copy={{ value: item.id, label: t("common.copyName") }}
-      description={
-        item.purposeTbd ? (
-          <span className={`font-medium ${SEMANTIC_TONE.warning}`}>{t("specs.purposeTbd")}</span>
-        ) : (
-          (item.purposeExcerpt ?? undefined)
-        )
-      }
+      description={specPurpose(item, t)}
       meta={
         <>
           <IconStamp label={reqLabel} className="inline-flex items-center gap-1 tabular-nums">

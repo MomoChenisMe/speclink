@@ -99,7 +99,7 @@ export function ProjectView(props: ProjectViewProps) {
   }
   return (
     <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
-      <TabsList className="px-4">
+      <TabsList variant="strip" className="shrink-0 pt-0">
         <TabsTrigger value="agents">{t("project.agents")}</TabsTrigger>
         <TabsTrigger value="speclink">Speclink</TabsTrigger>
       </TabsList>

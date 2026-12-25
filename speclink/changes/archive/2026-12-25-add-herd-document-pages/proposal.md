@@ -33,9 +33,11 @@ agent 問到既有的行為時，使用者要翻規格或手冊才能回答；�
   - New:
     - apps/herd/core/src/library.rs
     - apps/herd/core/src/library/tests.rs
+    - apps/herd/src/latest.ts
     - apps/herd/src/library.ts
     - apps/herd/src/components/ProjectTabs.tsx
     - apps/herd/src/components/LookupPanel.tsx
+    - apps/herd/src/components/SideFrame.tsx
     - apps/herd/src/components/Unreadable.tsx
     - apps/herd/src/components/WriteManual.tsx
     - apps/herd/src/views/SpecsPage.tsx
@@ -44,6 +46,8 @@ agent 問到既有的行為時，使用者要翻規格或手冊才能回答；�
     - apps/herd/src/__tests__/documentPages.test.tsx
     - apps/herd/src/__tests__/lookupPanel.test.tsx
     - apps/herd/src/__tests__/openLibrary.ts
+    - packages/ui/src/archived.ts
+    - packages/ui/src/__tests__/archived.test.ts
   - Modified:
     - apps/herd/core/src/lib.rs
     - apps/herd/core/src/board.rs
@@ -55,10 +59,13 @@ agent 問到既有的行為時，使用者要翻規格或手冊才能回答；�
     - apps/herd/src/components/OpenDocument.tsx
     - apps/herd/src/components/SendSelection.tsx
     - apps/herd/src/components/SideDetail.tsx
+    - apps/herd/src/components/WriteCut.tsx
     - apps/herd/src/views/BoardView.tsx
     - apps/herd/src/views/ChangePage.tsx
     - apps/herd/src/views/DetailPage.tsx
     - apps/herd/src/views/DiscussionPage.tsx
+    - apps/herd/src/views/ProjectView.tsx
+    - apps/herd/src/checks.ts
     - apps/herd/src/detail.ts
     - apps/herd/src/links.ts
     - apps/herd/src/work.ts
@@ -68,11 +75,22 @@ agent 問到既有的行為時，使用者要翻規格或手冊才能回答；�
     - apps/herd/src/__tests__/detailPages.test.tsx
     - apps/herd/src/__tests__/roadmap.test.tsx
     - apps/herd/src/__tests__/sendSelection.test.tsx
+    - apps/desktop/src/App.tsx
     - packages/ui/src/index.ts
+    - packages/ui/src/delta.ts
+    - packages/ui/src/lib/useGenerationLoad.ts
     - packages/ui/src/components/ArchivedDetailPage.tsx
+    - packages/ui/src/components/ChangeDetailPage.tsx
+    - packages/ui/src/components/DetailShell.tsx
+    - packages/ui/src/components/DiscussionDetailPage.tsx
+    - packages/ui/src/components/DocParts.tsx
     - packages/ui/src/components/ManualPage.tsx
+    - packages/ui/src/components/PromotedDoc.tsx
     - packages/ui/src/components/SpecDetailPage.tsx
+    - packages/ui/src/components/SpecList.tsx
+    - packages/ui/src/components/ui/tabs.tsx
     - packages/ui/src/__tests__/archivedDetailPage.test.tsx
     - packages/ui/src/__tests__/manualPage.test.tsx
+    - packages/ui/src/__tests__/promotedDoc.test.tsx
     - packages/ui/src/__tests__/specDetailPage.test.tsx
   - Removed: (none)

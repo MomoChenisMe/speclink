@@ -4,7 +4,6 @@ import { Maximize2 } from "lucide-react";
 import {
   Button,
   Callout,
-  Card,
   changeStage,
   CopyButton,
   DetailActionsSlot,
@@ -19,10 +18,8 @@ import type { AgentList } from "../agents";
 import type { StartIn } from "../appSettings";
 import { useBoard } from "../board";
 import { firstChangeDoc, firstDiscussionDoc, implementer, type Detail, type Lookups, type Marked, type ShownDocs } from "../detail";
-import { herd, type Project, type Row } from "../herdState";
-import { linksTo } from "../links";
+import type { Project, Row } from "../herdState";
 import { workRules } from "../panelRules";
-import { useShowError } from "../showError";
 import type { WorkHandle } from "../work";
 import { ChangePage } from "../views/ChangePage";
 import { Gone } from "../views/DetailPage";
@@ -30,7 +27,8 @@ import { DiscussionPage } from "../views/DiscussionPage";
 import { LookupButton, LookupPanel } from "./LookupPanel";
 import { useDocumentProps } from "./OpenDocument";
 import { RevertChange } from "./RevertChange";
-import { SendSelection, type GiveText } from "./SendSelection";
+import type { GiveText } from "./SendSelection";
+import { SideContent, SideFrame } from "./SideFrame";
 import { WorkBar } from "./WorkBar";
 
 type Kind = Marked["kind"];
@@ -103,10 +101,12 @@ export function SideDetail(props: SideDetailProps) {
   const box = useRef<HTMLDivElement>(null);
   const toggleLookup = () => {
     flushSync(() => lookup.change({ isOpen: !lookup.isOpen }));
-    // 按下的那一顆已經藏起來了。打開清單時，焦點已經在搜尋框。
-    const isPlaced = box.current!.contains(document.activeElement) && !document.activeElement!.closest("[hidden]");
-    const toggles = [...box.current!.querySelectorAll<HTMLElement>("[data-lookup-toggle]")];
-    if (!isPlaced) toggles.find((one) => !one.closest("[hidden]"))?.focus();
+    // 按下的那一顆已經藏起來了：清單打開時接著打字搜尋，其他時候換到看得見的那一顆。
+    const isShown = (one: HTMLElement) => !one.closest("[hidden]");
+    const [toggle, search] = ["[data-lookup-toggle]", "[data-lookup-list] input"].map((which) =>
+      [...box.current!.querySelectorAll<HTMLElement>(which)].find(isShown),
+    );
+    (search ?? toggle)?.focus();
   };
 
   const now = { key, pane: <Pane {...props} {...reading} onLoaded={() => setLoaded(key)} onLookUp={toggleLookup} /> };
@@ -148,10 +148,8 @@ function Pane(props: PaneProps) {
   const { about, row, project, connected, list, work, startIn, docs, onOpen, onClose, onGive, data, problem, reads, refresh, onLoaded, onLookUp } = props;
   const { kind, name } = about;
   const { t } = useI18n();
-  const showError = useShowError();
   const documents = useDocumentProps(project.path, reads);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
-  const area = useRef<HTMLDivElement>(null);
   const [reverting, setReverting] = useState<string | null>(null);
   const change = kind === "change" ? data?.changes.find((one) => one.name === name) : undefined;
   const discussion = kind === "discussion" ? data?.discussions.active.find(({ slug }) => slug === name) : undefined;
@@ -209,48 +207,42 @@ function Pane(props: PaneProps) {
     ? { labelKey: `stage.${changeStage(change)}`, tone: STAGE_PILL_TONE[changeStage(change)] }
     : discussion && discussionStatusPill(discussion);
   return (
-    <Card
-      role="region"
-      aria-label={t("side.label").replace("{name}", name)}
-      data-side-detail
-      size="nested"
-      className="flex min-w-0 flex-1 flex-col overflow-hidden"
+    <SideFrame
+      label={t("side.label").replace("{name}", name)}
+      header={
+        <>
+          <h2 title={name} className="truncate font-mono text-[13px] font-semibold">
+            {name}
+          </h2>
+          <CopyButton value={name} label={t(kind === "change" ? "common.copyName" : "discussion.copySlug")} />
+          {pill && <StatusPill tone={pill.tone}>{t(pill.labelKey)}</StatusPill>}
+          <DetailActionsSlot ref={setSlot} className="ml-auto pr-0" />
+          <LookupButton isOpen={false} onToggle={onLookUp} />
+          {isFound && (
+            <Button
+              type="button"
+              variant="subtle"
+              size="icon-sm"
+              className="shrink-0"
+              aria-label={t("side.expand")}
+              title={t("side.expand")}
+              disabled={!connected}
+              onClick={() => onOpen(about)}
+            >
+              <Maximize2 aria-hidden="true" className="h-4 w-4" />
+            </Button>
+          )}
+        </>
+      }
     >
-      <div
-        data-tauri-drag-region="deep"
-        className="flex h-10 shrink-0 select-none items-center gap-2 border-b border-border px-3"
-      >
-        <h2 title={name} className="truncate font-mono text-[13px] font-semibold">
-          {name}
-        </h2>
-        <CopyButton value={name} label={t(kind === "change" ? "common.copyName" : "discussion.copySlug")} />
-        {pill && <StatusPill tone={pill.tone}>{t(pill.labelKey)}</StatusPill>}
-        <DetailActionsSlot ref={setSlot} className="ml-auto pr-0" />
-        <LookupButton isOpen={false} onToggle={onLookUp} />
-        {isFound && (
-          <Button
-            type="button"
-            variant="subtle"
-            size="icon-sm"
-            className="shrink-0"
-            aria-label={t("side.expand")}
-            title={t("side.expand")}
-            disabled={!connected}
-            onClick={() => onOpen(about)}
-          >
-            <Maximize2 aria-hidden="true" className="h-4 w-4" />
-          </Button>
-        )}
-      </div>
       {problem && (
         <Callout role="alert" tone="warning" title={t("board.unreadable")} className="m-3 mb-0">
           {t(problem)}
         </Callout>
       )}
-      <div ref={area} className="relative min-h-0 flex-1" {...linksTo((url) => void herd.openUrl(url).catch(showError))}>
+      <SideContent about={doc ? about : null} project={project.path} address={row.address} onGive={onGive}>
         <DetailActionsSlotProvider value={slot}>{content()}</DetailActionsSlotProvider>
-        {doc && <SendSelection area={area} about={about} project={project.path} address={row.address} onGive={onGive} />}
-      </div>
+      </SideContent>
       {data && (change || talk) && (
         <WorkBar
           row={row}
@@ -263,6 +255,6 @@ function Pane(props: PaneProps) {
         />
       )}
       <RevertChange project={project.path} change={reverting} onClose={() => setReverting(null)} refresh={refresh} />
-    </Card>
+    </SideFrame>
   );
 }

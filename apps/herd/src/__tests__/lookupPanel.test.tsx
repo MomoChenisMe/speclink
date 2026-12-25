@@ -1,15 +1,15 @@
 // 終端機旁邊的「查規格和手冊」：搜尋、在右欄讀一份、一步一步回去，以及每個 agent 各記一份。
 // 規格與手冊一欄版面自己的內容見 packages/ui 的 specDetailPage 與 manualPage 測試。
-import { waitFor, within } from "@testing-library/react";
+import { act, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Row } from "../herdState";
 import { main } from "./fakeTerminals";
 import { board, row, select, work } from "./openApp";
-import { beside, goTo, inSide, isOn, layOutSelection, openBeside, showing, side } from "./openBeside";
+import { beside, goTo, inSide, isOn, layOutSelection, NARROW, openBeside, showing, side, WIDE } from "./openBeside";
 import { started } from "./openBoard";
-import { acme, archivedItem, manualIndex, reads, type Library } from "./openLibrary";
+import { acme, archivedItem, manualIndex, reads, specItem, type Library } from "./openLibrary";
 
 const LOOKUP = "查規格和手冊";
 const FILES = {
@@ -87,12 +87,40 @@ describe("在右欄查規格和手冊", () => {
   it.each([
     ["手冊的標題", "首頁", [[], ["手冊首頁"]]],
     ["手冊的關鍵字", "CSV", [["export-csv"], ["匯出"]]],
+    ["手冊的分區", "日常操作", [[], ["手冊首頁", "匯出"]]],
     ["規格的說明", "limit 的說明", [["api-rate-limit"], []]],
   ])("也找得到%s", async (_, text, expected) => {
     await open();
     await lookUp();
     await userEvent.type(search(), text);
     expect([listed("規格"), listed("手冊")]).toEqual(expected);
+  });
+
+  it("還沒寫說明的規格：和規格頁一樣寫「Purpose 待補」，不露出佔位的文字", async () => {
+    const library = acme();
+    library.specs[1] = specItem("export-csv", { purposeTbd: true, purposeExcerpt: "TBD - created by archiving change add-export" });
+    await open(library);
+    await lookUp();
+    expect(inSide().getByText("Purpose 待補")).toBeTruthy();
+    expect(inSide().queryByText(/^TBD/)).toBeNull();
+    await userEvent.type(search(), "archiving");
+    expect(listed("規格")).toEqual([]);
+    await userEvent.clear(search());
+    await userEvent.type(search(), "待補");
+    expect(listed("規格")).toEqual(["export-csv"]);
+  });
+
+  it("右欄收掉再出現時，不搶走終端機的焦點", async () => {
+    const { terminals, resize } = await open();
+    await lookUp();
+    await act(async () => terminals.termOf("t17p").focus());
+    const typing = document.activeElement;
+    expect(terminals.region("t17p").contains(typing)).toBe(true);
+    await resize(NARROW);
+    expect(side()).toBeNull();
+    await resize(WIDE);
+    await showing(LOOKUP);
+    expect(document.activeElement).toBe(typing);
   });
 
   it("找不到：說明沒有符合的，可以清掉文字", async () => {
@@ -181,6 +209,20 @@ describe("在右欄查規格和手冊", () => {
     await waitFor(() => expect(listed("規格")).toEqual(["export-csv"]));
   });
 
+  it("正在看的那一頁手冊不在了：說明找不到，不換成別的頁；可以回到清單", async () => {
+    const { app, library, change } = await open();
+    await lookUp();
+    await look("匯出");
+    await inSide().findByText("按「匯出」下載。");
+    library.manual = manualIndex(library.manual.pages[0]);
+    await change({});
+    expect(await inSide().findByText("找不到這一頁手冊")).toBeTruthy();
+    expect(inSide().queryByText(/從這裡開始/)).toBeNull();
+    await app.expectAccessible();
+    await back("清單");
+    expect(listed("手冊")).toEqual(["手冊首頁"]);
+  });
+
   it("規格的清單讀不到：說明原因，可以再試一次；手冊照常", async () => {
     const library = acme();
     library.problems.specs = "Permission denied (os error 13)";
@@ -206,7 +248,7 @@ describe("請 agent 寫手冊", () => {
     await look("匯出");
     await userEvent.click(await inSide().findByRole("button", { name: /請 agent 重生這一頁$/ }));
     expect(await inSide().findByText("t30 正在重生這一頁")).toBeTruthy();
-    expect(app.calls("start_agent")).toEqual([{ start: expect.objectContaining({ prompt: "/speclink-manual 只重生 export.md 這一頁" }) }]);
+    expect(app.calls("start_agent")).toEqual([{ start: expect.objectContaining({ prompt: "/speclink-manual 只重生 export.md 這一頁，其他頁都不要改，包括 index.md 與 about.md" }) }]);
     expect(terminals.opened).toHaveLength(1);
   });
 

@@ -32,7 +32,8 @@ import type {
   Verb,
   VerbDrawerResult,
 } from "../adapter";
-import { specDeltaCounts, sumDeltaCounts } from "../delta";
+import { specDeltaCounts, specPath, sumDeltaCounts } from "../delta";
+import { keepUnread, settle, useFailures, type FailureText } from "../lib/useGenerationLoad";
 import {
   changeStage,
   planBlockedBy,
@@ -53,7 +54,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "./ui/tabs";
 import { SourceChipRow } from "./SourceDiscussionChip";
 import { changeDocSummary } from "./changeDocSummary";
 import { DesignDoc } from "./DesignDoc";
-import type { PathReveal } from "./DocParts";
+import { DocNote, type PathReveal } from "./DocParts";
 import { ProposalDoc } from "./ProposalDoc";
 import { DocSkeleton } from "./skeletons";
 import { PlanDoc } from "./PlanDoc";
@@ -172,12 +173,11 @@ export interface ChangeDetailPageProps {
   /** 宿主不提供封存：已就緒的主要鈕與「⋯」選單都沒有。 */
   hideArchive?: boolean;
   /** 文件讀不到時的說明，寫在那一份文件的位置；未提供時沿用「沒有這份文件」的說法。 */
-  failureText?: (reason: unknown) => string;
+  failureText?: FailureText;
 }
 
 type Doc = string | null | undefined;
 
-const specPath = (cap: string) => `specs/${cap}/spec.md`;
 const ticketPath = (station: string) => `${station}.md`;
 
 /** disabled 元素不可靠地接收 hover；用可互動 wrapper 承接 tooltip trigger。 */
@@ -293,8 +293,8 @@ export function ChangeDetailPage({
   const [tasksMd, setTasksMd] = useState<Doc>();
   // undefined＝capability 清單與其規格文件尚未載完（與「無 delta 規格」的空物件分流）。
   const [specDocs, setSpecDocs] = useState<Record<string, string | null> | undefined>();
-  // 讀不到的文件與宿主的說明，讀到了就清掉。以分頁為鍵；其中一份規格是它的路徑。
-  const [failures, setFailures] = useState<Partial<Record<string, string>>>({});
+  // 以分頁為鍵；其中一份規格是它的路徑。
+  const { failures, noting, clearFailures } = useFailures(failureText);
   // 受控分頁：工單分頁退場時要能把當前分頁切回「提案」（design D3）。外面有指定時以外面的為準。
   const [ownTab, setOwnTab] = useState("proposal");
   const setTab = (next: string) => {
@@ -326,7 +326,7 @@ export function ChangeDetailPage({
     const seq = ++requestSeq.current;
     loadedGen.current = g;
     if (clear) {
-      setFailures({});
+      clearFailures();
       setMeta(null);
       setProposal(undefined);
       setDesign(undefined);
@@ -335,51 +335,33 @@ export function ChangeDetailPage({
       setSettled(null);
       setRoster(loadDependsCandidates ? undefined : null);
     }
+    const isLatest = () => requestSeq.current === seq;
     const fresh = <T,>(apply: (v: T) => void) => (v: T) => {
-      if (requestSeq.current === seq) apply(v);
+      if (isLatest()) apply(v);
     };
-    // 失敗收斂：還沒有東西可顯示才落終態空文案（undefined 停著＝永久骨架）；
-    // 已有內容維持前值——重載的短暫失敗不得抹成假空態。
-    const keepOrEmpty = <T,>(apply: Dispatch<SetStateAction<T | null | undefined>>) => () => {
-      if (requestSeq.current === seq) apply((prev) => (prev === undefined ? null : prev));
-    };
-    const noting = <T,>(doc: string, reading: Promise<T>) => {
-      const note = (why?: string) => {
-        if (requestSeq.current !== seq) return;
-        setFailures((prev) => (prev[doc] === why ? prev : { ...prev, [doc]: why }));
-      };
-      reading.then(() => note(), (reason) => note(failureText?.(reason)));
-      return reading;
-    };
+    const read = (tab: string, artifact: string, apply: Dispatch<SetStateAction<Doc>>) =>
+      noting(tab, loadDocument(target, artifact), isLatest).then(fresh(apply)).catch(settle(apply, null, isLatest));
     void loadMeta(target).then(fresh(setMeta)).catch(() => undefined);
     if (loadDependsCandidates) {
       // 失敗：首載退回自清單派生（null），重載維持前一次的名冊。
-      void loadDependsCandidates(target).then(fresh(setRoster)).catch(keepOrEmpty(setRoster));
+      void loadDependsCandidates(target).then(fresh(setRoster)).catch(settle(setRoster, null, isLatest));
     }
-    const proposalRead = noting("proposal", loadDocument(target, "proposal.md")).then(fresh(setProposal)).catch(keepOrEmpty(setProposal));
-    const designRead = noting("design", loadDocument(target, "design.md")).then(fresh(setDesign)).catch(keepOrEmpty(setDesign));
-    const tasksRead = noting("tasks", loadDocument(target, "tasks.md")).then(fresh(setTasksMd)).catch(keepOrEmpty(setTasksMd));
+    const proposalRead = read("proposal", "proposal.md", setProposal);
+    const designRead = read("design", "design.md", setDesign);
+    const tasksRead = read("tasks", "tasks.md", setTasksMd);
     // 說得出原因時，一份讀不到（undefined）不影響其他份；說不出來時整頁沿用「沒有規格」。
     const loadSpec = (cap: string) => {
-      const reading = noting(specPath(cap), loadDocument(target, specPath(cap)));
+      const reading = noting(specPath(cap), loadDocument(target, specPath(cap)), isLatest);
       return failureText ? reading.catch(() => undefined) : reading;
     };
     const loadSpecs = async () => {
       const caps = await loadCapabilities(target);
       return Promise.all(caps.map(async (cap) => [cap, await loadSpec(cap)] as const));
     };
-    const specsRead = noting("specs", loadSpecs())
-      .then(
-        fresh((docs) =>
-          setSpecDocs((prev) => Object.fromEntries(docs.map(([cap, doc]) => [cap, doc === undefined ? (prev?.[cap] ?? null) : doc]))),
-        ),
-      )
+    const specsRead = noting("specs", loadSpecs(), isLatest)
+      .then(fresh((docs) => setSpecDocs((prev) => keepUnread(docs, prev))))
       // 首載失敗收斂為空集（undefined 停著＝永久骨架）；重載失敗維持前值，不抹成假空態。
-      .catch(() => {
-        if (requestSeq.current === seq) {
-          setSpecDocs((prev) => (prev === undefined ? {} : prev));
-        }
-      });
+      .catch(settle(setSpecDocs, {}, isLatest));
     void Promise.all([proposalRead, designRead, tasksRead, specsRead]).then(fresh(() => setSettled(target)));
   };
 
@@ -925,7 +907,7 @@ export function ChangeDetailPage({
                 {tasksMd === undefined ? (
                   <DocSkeleton />
                 ) : tasksMd === null && failures.tasks ? (
-                  <div className="py-6 text-sm text-muted-foreground">{failures.tasks}</div>
+                  <DocNote>{failures.tasks}</DocNote>
                 ) : (
                   <TaskList
                     markdown={tasksMd}
@@ -950,7 +932,7 @@ export function ChangeDetailPage({
                 {specDocs === undefined ? (
                   <DocSkeleton />
                 ) : specCaps.length === 0 ? (
-                  <div className="py-6 text-sm text-muted-foreground">{failures.specs ?? t("list.noDeltaSpecs")}</div>
+                  <DocNote>{failures.specs ?? t("list.noDeltaSpecs")}</DocNote>
                 ) : (
                   Object.entries(specDocs).map(([cap, doc]) => (
                     <DeltaCapSection

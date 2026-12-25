@@ -2,7 +2,7 @@ import { DiscussionDetailPage, type DiscussionItem } from "@speclink/ui";
 
 import type { Board } from "../board";
 import { detail, discussionDetail } from "../detail";
-import { library, useList } from "../library";
+import { useSpecNames } from "../library";
 import type { DetailPageProps, SharedProps } from "./DetailPage";
 
 export interface DiscussionPageProps extends Pick<DetailPageProps, "project" | "onOpen"> {
@@ -15,8 +15,7 @@ export interface DiscussionPageProps extends Pick<DetailPageProps, "project" | "
 /** 討論的詳情，整頁與右欄都用。 */
 export function DiscussionPage({ discussion, board, shared, project, onOpen }: DiscussionPageProps) {
   const { active, archived } = board.discussions;
-  /** 記錄裡提到的規格要有這一份才打得開；讀不到時只是不能點。 */
-  const { data: specs } = useList(() => library.specs(project.path), shared.refreshGen);
+  const specNames = useSpecNames(project.path, shared.refreshGen);
   return (
     <DiscussionDetailPage
       {...shared}
@@ -28,7 +27,7 @@ export function DiscussionPage({ discussion, board, shared, project, onOpen }: D
       onOpenChangeCard={(name) => onOpen({ kind: "change", name })}
       onOpenArchivedChange={(name) => onOpen({ kind: "archived", name })}
       onOpenDiscussion={(slug) => onOpen(discussionDetail(board, slug))}
-      specNames={specs?.map(({ id }) => id)}
+      specNames={specNames}
       onOpenSpec={(name) => onOpen({ kind: "spec", name })}
       specDir={board.specDir}
     />

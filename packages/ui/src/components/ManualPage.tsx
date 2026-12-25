@@ -3,12 +3,13 @@ import { BookOpen, ChevronLeft, ChevronRight, CloudOff } from "lucide-react";
 
 import type { ManualIndex, ManualPageItem } from "../adapter";
 import { useI18n } from "../i18n";
+import type { FailureText } from "../lib/useGenerationLoad";
 import { cn } from "../lib/utils";
 import { countHeadings, manualLinkSlug, splitLeadingHeading, stripSourcesLine } from "../manualDoc";
 import { parseSpecSections } from "../specSections";
 import { calendarDay, traceSpan, type TracePoint } from "../specSummary";
 import type { DocumentRef, DocumentTarget } from "./DetailHeader";
-import { DocBody, DocHeader, DocTiles, ReadingCard, type DetailLayout, type DocTile } from "./DetailShell";
+import { ColumnReading, DocBody, DocHeader, DocTiles, ReadingCard, type DetailLayout, type DocTile } from "./DetailShell";
 import { InlineMarks } from "./DocParts";
 import { ManualToc } from "./ManualToc";
 import { ManualTree } from "./ManualTree";
@@ -53,14 +54,15 @@ export interface ManualPageProps {
   onPageChange?: (slug: string) => void;
   /** 宿主放在過期提示框最下面的動作。 */
   renderStaleAction?: (page: ManualPageItem) => ReactNode;
-  /** 宿主放在「尚無手冊」說明下面的動作。 */
-  emptyAction?: ReactNode;
+  /** 內文讀不到時的說明，寫在內文的位置；未提供時只說載入失敗。 */
+  failureText?: FailureText;
 }
 
-/** 已載入的頁內文；body 為 null＝載入失敗或頁不存在。 */
+/** 已載入的頁內文；body 為 null＝載入失敗或頁不存在，`failure` 是宿主的說明。 */
 interface LoadedDoc {
   slug: string;
   body: string | null;
+  failure?: string;
 }
 
 /** 上一頁／下一頁兩向的差異：DOM 錨點、aria-label、小字標籤鍵與對齊。 */
@@ -153,7 +155,7 @@ export function ManualPage({
   page: pickedPage,
   onPageChange,
   renderStaleAction,
-  emptyAction,
+  failureText,
 }: ManualPageProps) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
@@ -199,8 +201,8 @@ export function ManualPage({
       (body) => {
         if (seq.current === mine) setDoc({ slug: currentSlug, body });
       },
-      () => {
-        if (seq.current === mine) setDoc({ slug: currentSlug, body: null });
+      (reason) => {
+        if (seq.current === mine) setDoc({ slug: currentSlug, body: null, failure: failureText?.(reason) });
       },
     );
   }, [currentSlug, refreshGen]);
@@ -287,7 +289,6 @@ export function ManualPage({
         <p className="max-w-md text-sm text-muted-foreground">
           {remote ? t("manual.remoteDesc") : t("manual.emptyDesc")}
         </p>
-        {!remote && emptyAction}
       </div>
     );
   }
@@ -391,7 +392,7 @@ export function ManualPage({
           ) : loaded.body === null ? (
             <div data-manual-load-failed className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
               <CloudOff className="h-4 w-4 shrink-0" />
-              <span>{t("manual.loadFailed")}</span>
+              <span>{loaded.failure ?? t("manual.loadFailed")}</span>
             </div>
           ) : (
             <Markdown content={markdownBody} />
@@ -402,11 +403,9 @@ export function ManualPage({
   );
   if (column) {
     return (
-      <div ref={bodyRef} data-detail-reading className="h-full overflow-y-auto p-5" onClick={onBodyClick}>
-        <div className="mx-auto w-full max-w-[640px]">
-          <ReadingCard layout={layout}>{article}</ReadingCard>
-        </div>
-      </div>
+      <ColumnReading ref={bodyRef} className="h-full" onClick={onBodyClick}>
+        <ReadingCard layout={layout}>{article}</ReadingCard>
+      </ColumnReading>
     );
   }
   return (

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 /**
  * 詳情頁的文件載入：開啟時全量載入、世代遞增時就地重載（不清空）。`load` 收到「此回應仍是最新」
@@ -21,4 +21,47 @@ export function settle<T>(apply: Dispatch<SetStateAction<T | undefined>>, empty:
   return () => {
     if (isLatest()) apply((prev) => (prev === undefined ? empty : prev));
   };
+}
+
+/** 一次讀回來的好幾份文件；其中讀不到的（undefined）留著上一次的內容。 */
+export const keepUnread = (docs: (readonly [string, string | null | undefined])[], prev: Record<string, string | null> | undefined) =>
+  Object.fromEntries(docs.map(([name, doc]) => [name, doc === undefined ? (prev?.[name] ?? null) : doc]));
+
+/** 宿主對「讀不到」的說明；沒有給時各頁沿用「沒有這份文件」的說法。 */
+export type FailureText = (reason: unknown) => string;
+
+/** 一份文件與它讀不到時的說明。`show` 換上一次讀取的結果：讀到了就清掉說明，讀不到時依 `settle` 收斂。 */
+export function useShownDoc<T>(failureText: FailureText | undefined) {
+  // undefined＝還沒載完；null＝沒有這份文件，或讀不到。
+  const [doc, setDoc] = useState<T | null | undefined>();
+  const [failure, setFailure] = useState<string>();
+  const show = (reading: Promise<T | null>, isLatest: () => boolean) =>
+    reading.then(
+      (next) => {
+        if (!isLatest()) return;
+        setDoc(next);
+        setFailure(undefined);
+      },
+      (reason) => {
+        if (isLatest()) setFailure(failureText?.(reason));
+        settle(setDoc, null, isLatest)();
+      },
+    );
+  return { doc, failure, show, clear: () => setDoc(undefined) };
+}
+
+/** 一頁有好幾份文件時，各份讀不到的說明；鍵由頁面自己定，讀到了就清掉。`noting` 原樣交回那一次讀取。 */
+export function useFailures(failureText: FailureText | undefined) {
+  const [failures, setFailures] = useState<Partial<Record<string, string>>>({});
+  const noting = <T>(key: string, reading: Promise<T>, isLatest: () => boolean) => {
+    const note = (why?: string) => {
+      if (isLatest()) setFailures((all) => (all[key] === why ? all : { ...all, [key]: why }));
+    };
+    reading.then(
+      () => note(),
+      (reason) => note(failureText?.(reason)),
+    );
+    return reading;
+  };
+  return { failures, noting, clearFailures: () => setFailures({}) };
 }

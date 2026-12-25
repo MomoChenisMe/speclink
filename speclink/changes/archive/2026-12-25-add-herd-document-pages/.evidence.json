@@ -86,6 +86,30 @@
         "apps/herd/src/__tests__/lookupPanel.test.tsx",
         "apps/herd/src/components/LookupPanel.tsx"
       ]
+    },
+    {
+      "task_id": "9",
+      "task_desc": "3.6 重生指令寫明其他頁都不要改：先改 apps/herd/src/__tests__/documentPages.test.tsx 與 apps/herd/src/__tests__/lookupPanel.test.tsx 裡指令的全文，確認失敗，再改 apps/herd/src/i18n/messages.ts。驗證：`npm test -w apps/herd` 的 documentPages 與 lookupPanel 測試通過",
+      "files": [
+        "apps/desktop/src/App.tsx",
+        "apps/herd/src/checks.ts",
+        "apps/herd/src/components/WriteCut.tsx",
+        "apps/herd/src/views/ProjectView.tsx",
+        "packages/ui/src/__tests__/promotedDoc.test.tsx",
+        "packages/ui/src/components/ChangeDetailPage.tsx",
+        "packages/ui/src/components/DetailShell.tsx",
+        "packages/ui/src/components/DiscussionDetailPage.tsx",
+        "packages/ui/src/components/DocParts.tsx",
+        "packages/ui/src/components/PromotedDoc.tsx",
+        "packages/ui/src/components/SpecList.tsx",
+        "packages/ui/src/components/ui/tabs.tsx",
+        "packages/ui/src/delta.ts",
+        "packages/ui/src/lib/useGenerationLoad.ts",
+        "apps/herd/src/components/SideFrame.tsx",
+        "apps/herd/src/latest.ts",
+        "packages/ui/src/__tests__/archived.test.ts",
+        "packages/ui/src/archived.ts"
+      ]
     }
   ],
   "entries": [
@@ -201,6 +225,34 @@
         "apps/herd/src/components/LookupPanel.tsx"
       ],
       "recordedAt": "2026-12-25T03:39:53Z"
+    },
+    {
+      "taskId": "tsk_01MANQCB9EX042V28RZC8PQ41B",
+      "taskDesc": "3.6 重生指令寫明其他頁都不要改：先改 apps/herd/src/__tests__/documentPages.test.tsx 與 apps/herd/src/__tests__/lookupPanel.test.tsx 裡指令的全文，確認失敗，再改 apps/herd/src/i18n/messages.ts。驗證：`npm test -w apps/herd` 的 documentPages 與 lookupPanel 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "09dd2c7105a66d319fd72045ddd03e63d13eaeba",
+      "touchedFiles": [
+        "apps/desktop/src/App.tsx",
+        "apps/herd/src/checks.ts",
+        "apps/herd/src/components/WriteCut.tsx",
+        "apps/herd/src/views/ProjectView.tsx",
+        "packages/ui/src/__tests__/promotedDoc.test.tsx",
+        "packages/ui/src/components/ChangeDetailPage.tsx",
+        "packages/ui/src/components/DetailShell.tsx",
+        "packages/ui/src/components/DiscussionDetailPage.tsx",
+        "packages/ui/src/components/DocParts.tsx",
+        "packages/ui/src/components/PromotedDoc.tsx",
+        "packages/ui/src/components/SpecList.tsx",
+        "packages/ui/src/components/ui/tabs.tsx",
+        "packages/ui/src/delta.ts",
+        "packages/ui/src/lib/useGenerationLoad.ts",
+        "apps/herd/src/components/SideFrame.tsx",
+        "apps/herd/src/latest.ts",
+        "packages/ui/src/__tests__/archived.test.ts",
+        "packages/ui/src/archived.ts"
+      ],
+      "recordedAt": "2026-12-25T04:52:46Z"
     }
   ]
 }

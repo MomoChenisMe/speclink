@@ -17,10 +17,9 @@ import { homeOf, type ProjectPage } from "../components/ProjectTabs";
 import { StepNote } from "../components/StepButton";
 import { RowState, stepText } from "../components/TerminalRow";
 import { firstChangeDoc, firstDiscussionDoc, titleOf, workOf, type Detail, type ShownDocs } from "../detail";
-import { herd, type Project, type Row } from "../herdState";
-import { linksTo } from "../links";
+import type { Project, Row } from "../herdState";
+import { useWebLinks } from "../links";
 import { changeAgents, discussionAgents, type WorkRules } from "../panelRules";
-import { useShowError } from "../showError";
 import type { OpenSkills } from "../skillPicker";
 import type { WorkHandle } from "../work";
 import { ArchivedDetail } from "./ArchivedPage";
@@ -67,7 +66,7 @@ export type SharedProps = Pick<
 export function DetailPage(props: DetailPageProps) {
   const { detail, docs, page, mode, project, board, problem, rules, reads, work, startIn, onSkills, onEnter, onOpen, onHome } = props;
   const { t } = useI18n();
-  const showError = useShowError();
+  const links = useWebLinks();
   const documents = useDocumentProps(project.path, reads);
 
   const { name, from } = detail;
@@ -123,11 +122,14 @@ export function DetailPage(props: DetailPageProps) {
       const first = firstChangeDoc(change, from?.work.skill ?? null);
       return <ChangePage {...props} key={name} change={change} board={board} shared={shared(first, changeAgents(change, project.rows), step)} />;
     }
+    if (detail.kind === "archived") {
+      const change = board.archivedChanges.find(({ datedName }) => datedName === name);
+      return change ? <ArchivedDetail {...opened} key={`archived ${name}`} change={change} board={board} /> : gone(false);
+    }
     const { active, archived } = board.discussions;
-    if (detail.kind !== "discussion") {
-      const isThere =
-        detail.kind === "archived" ? board.archivedChanges.some(({ datedName }) => datedName === name) : archived.some(({ slug }) => slug === name);
-      return isThere ? <ArchivedDetail {...opened} key={`${detail.kind} ${name}`} about={detail} board={board} /> : gone(false);
+    if (detail.kind === "archivedDiscussion") {
+      const discussion = archived.find(({ slug }) => slug === name);
+      return discussion ? <ArchivedDetail {...opened} key={`discussion ${name}`} discussion={discussion} board={board} /> : gone(false);
     }
     const discussion = active.find((one) => one.slug === name);
     if (!discussion) return gone(archived.some((one) => one.slug === name));
@@ -137,7 +139,7 @@ export function DetailPage(props: DetailPageProps) {
   };
 
   return (
-    <div className="min-h-0 flex-1" {...linksTo((url) => void herd.openUrl(url).catch(showError))}>
+    <div className="min-h-0 flex-1" {...links}>
       {content()}
     </div>
   );

@@ -19,6 +19,11 @@ export const SUB_LABEL_CLS = "text-sm font-semibold";
 /** 列內 Markdown：段落不留上下距（列本身已有間距）。 */
 export const ROW_MD_CLS = "min-w-0 flex-1 [&_p]:my-0";
 
+/** 文件位置上的一句說明：沒有內容，或讀不到。 */
+export const DocNote = ({ children }: { children: ReactNode }) => (
+  <div className="py-6 text-sm text-muted-foreground">{children}</div>
+);
+
 /** 一個二級標題段：`h2` 帶本頁目錄錨點、右端計數籤，段間細線（末段無線）。 */
 export function DocSection({
   sectionKey,

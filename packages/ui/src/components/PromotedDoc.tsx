@@ -80,6 +80,21 @@ export function rowStage(rows: PromotedRow[]): (name: string) => CutStage | null
   };
 }
 
+/** 討論轉出的變更各自在哪裡，順序不變：已封存的副標是封存日期，作用中的是看板階段，都沒有的不能點。 */
+export function promotedLinks(
+  names: string[],
+  changes: ChangeItem[],
+  archivedChanges: ArchivedItem[],
+  t: (key: string) => string,
+): SourceLinkItem[] {
+  return names.map((slug) => {
+    const archived = archivedChanges.find((a) => a.name === slug);
+    if (archived) return { slug, topic: archived.date };
+    if (changes.some((c) => c.name === slug)) return { slug, topic: t(discussionChipStage(slug, changes, archivedChanges)) };
+    return { slug, topic: t("rdrawer.noArchiveRecord"), disabled: true };
+  });
+}
+
 /** 宿主沒給兩份清單時的退回：宿主派生的三態籤（副標當階段籤文字），所在未知、無任務與日期。 */
 export function promotedRowsFromLinks(items: SourceLinkItem[], onOpen?: (name: string) => void): PromotedRow[] {
   return items.map((item) => ({

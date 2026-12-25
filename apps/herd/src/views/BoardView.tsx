@@ -259,8 +259,8 @@ export function BoardView(props: BoardViewProps) {
           onOpenDiscussion={openDiscussion}
         />
       </div>
-      {/* 只有看著時才讀，所以不是藏起來；換到別頁時留著捲動位置，但先不重讀。 */}
-      {mode === "checks" && !detail && (
+      {/* 只有看著時才讀，所以不是藏起來；換到別頁時留著捲動位置，但先不重讀，在那裡打開詳情也一樣。 */}
+      {mode === "checks" && (!detail || page !== "changes") && (
         <ManualChecksPage
           project={project}
           changes={data && changes}

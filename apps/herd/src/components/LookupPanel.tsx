@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from "react";
-import { BookSearch, SearchX } from "lucide-react";
+import { BookSearch, FileX2, SearchX } from "lucide-react";
 import {
   Button,
   Card,
@@ -8,19 +8,19 @@ import {
   matchesQuery,
   SearchField,
   SectionHeader,
+  specPurpose,
   useI18n,
   type ArchivedItem,
 } from "@speclink/ui";
 
 import type { Detail, LookupDoc, Lookups } from "../detail";
-import { herd, type Row } from "../herdState";
-import { library, useList } from "../library";
-import { linksTo } from "../links";
-import { useShowError } from "../showError";
+import type { Row } from "../herdState";
+import { useManual, useSpecList } from "../library";
 import { ManualDoc, type Writing } from "../views/ManualView";
 import { SpecDetail } from "../views/SpecsPage";
 import { BackButton } from "./BackButton";
-import { SendSelection, type GiveText } from "./SendSelection";
+import type { GiveText } from "./SendSelection";
+import { SideContent, SideFrame } from "./SideFrame";
 import { Unreadable } from "./Unreadable";
 import { WriteManual } from "./WriteManual";
 
@@ -64,19 +64,24 @@ export function LookupPanel({ lookup, row, reads, archivedChanges, writing, onTo
   const { query, trail, change } = lookup;
   const project = writing.project.path;
   const { t } = useI18n();
-  const showError = useShowError();
-  const area = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const specs = useList(() => library.specs(project), reads);
-  const manual = useList(() => library.manual(project), reads);
+  const specs = useSpecList(project, reads);
+  const manual = useManual(project, reads);
   const [doc, previous]: (LookupDoc | undefined)[] = [...trail].reverse();
   const go = (next: LookupDoc) => change({ trail: [...trail, next] });
+  const pageOf = ({ kind, name }: LookupDoc) => (kind === "manual" ? manual.data?.pages.find(({ slug }) => slug === name) : undefined);
   /** 手冊寫的是那一頁的標題。 */
-  const nameOf = ({ kind, name }: LookupDoc) =>
-    (kind === "manual" && manual.data?.pages.find(({ slug }) => slug === name)?.title) || name;
+  const nameOf = (doc: LookupDoc) => pageOf(doc)?.title ?? doc.name;
+  /** 正在看的那一頁手冊改了名稱，或已經刪除。 */
+  const isGone = doc?.kind === "manual" && manual.data !== null && !pageOf(doc);
 
-  const foundSpecs = specs.data?.filter(({ id, purposeExcerpt }) => matchesQuery(query, id, purposeExcerpt));
-  const foundPages = manual.data?.pages.filter(({ title, slug, keywords }) => matchesQuery(query, title, slug, ...keywords));
+  // 比對的是列上看得到的字：還沒寫說明的規格是「Purpose 待補」，不是佔位的原文。
+  const foundSpecs = specs.data?.filter(({ id, purposeTbd, purposeExcerpt }) =>
+    matchesQuery(query, id, purposeTbd ? t("specs.purposeTbd") : purposeExcerpt),
+  );
+  const foundPages = manual.data?.pages.filter(({ title, slug, section, keywords }) =>
+    matchesQuery(query, title, slug, section, ...keywords),
+  );
   const isNowhere = query.trim() !== "" && foundSpecs?.length === 0 && foundPages?.length === 0;
   const clear = () => {
     change({ query: "" });
@@ -84,30 +89,25 @@ export function LookupPanel({ lookup, row, reads, archivedChanges, writing, onTo
   };
 
   return (
-    <Card
-      role="region"
-      aria-label={t("lookup.title")}
-      data-side-detail
-      size="nested"
-      className="flex min-w-0 flex-1 flex-col overflow-hidden"
+    <SideFrame
+      label={t("lookup.title")}
+      header={
+        <>
+          {doc && (
+            <BackButton
+              label={previous ? t("detail.backTo").replace("{name}", () => nameOf(previous)) : t("lookup.backToList")}
+              onBack={() => change({ trail: trail.slice(0, -1) })}
+            />
+          )}
+          <h2 title={doc && nameOf(doc)} className="truncate text-[13px] font-semibold">
+            {doc ? nameOf(doc) : t("lookup.title")}
+          </h2>
+          <span className="ml-auto flex shrink-0">
+            <LookupButton isOpen onToggle={onToggle} />
+          </span>
+        </>
+      }
     >
-      <div
-        data-tauri-drag-region="deep"
-        className="flex h-10 shrink-0 select-none items-center gap-2 border-b border-border px-3"
-      >
-        {doc && (
-          <BackButton
-            label={previous ? t("detail.backTo").replace("{name}", () => nameOf(previous)) : t("lookup.backToList")}
-            onBack={() => change({ trail: trail.slice(0, -1) })}
-          />
-        )}
-        <h2 title={doc && nameOf(doc)} className="truncate text-[13px] font-semibold">
-          {doc ? nameOf(doc) : t("lookup.title")}
-        </h2>
-        <span className="ml-auto flex shrink-0">
-          <LookupButton isOpen onToggle={onToggle} />
-        </span>
-      </div>
       {/* 看其中一份時清單只藏起來，回來時停在原本的位置。 */}
       <div
         ref={list}
@@ -117,7 +117,6 @@ export function LookupPanel({ lookup, row, reads, archivedChanges, writing, onTo
         className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4"
       >
         <SearchField
-          autoFocus={!doc}
           label={t("lookup.search")}
           placeholder={t("lookup.search")}
           value={query}
@@ -136,8 +135,13 @@ export function LookupPanel({ lookup, row, reads, archivedChanges, writing, onTo
         ) : (
           <>
             <Group label={t("page.specs")} source={specs} count={foundSpecs?.length}>
-              {foundSpecs?.map(({ id, purposeExcerpt }) => (
-                <ListRow key={id} title={id} description={purposeExcerpt} onClick={() => go({ kind: "spec", name: id })} />
+              {foundSpecs?.map((spec) => (
+                <ListRow
+                  key={spec.id}
+                  title={spec.id}
+                  description={specPurpose(spec, t)}
+                  onClick={() => go({ kind: "spec", name: spec.id })}
+                />
               ))}
             </Group>
             <Group
@@ -167,8 +171,10 @@ export function LookupPanel({ lookup, row, reads, archivedChanges, writing, onTo
         )}
       </div>
       {doc && (
-        <div ref={area} className="relative min-h-0 flex-1" {...linksTo((url) => void herd.openUrl(url).catch(showError))}>
-          {doc.kind === "spec" ? (
+        <SideContent about={isGone ? null : doc} project={project} address={row.address} onGive={onGive}>
+          {isGone ? (
+            <EmptyState icon={FileX2} title={t("lookup.gone")} description={t("lookup.goneDesc")} className="h-full" />
+          ) : doc.kind === "spec" ? (
             <SpecDetail
               key={doc.name}
               layout="column"
@@ -193,16 +199,15 @@ export function LookupPanel({ lookup, row, reads, archivedChanges, writing, onTo
           ) : (
             <p className="p-4 text-muted-foreground">{manual.problem ? t(manual.problem) : t("column.reading")}</p>
           )}
-          <SendSelection key={`${doc.kind} ${doc.name}`} area={area} about={doc} project={project} address={row.address} onGive={onGive} />
-        </div>
+        </SideContent>
       )}
-    </Card>
+    </SideFrame>
   );
 }
 
 interface GroupProps {
   label: string;
-  source: { data: unknown; problem: string | null; retry: () => void };
+  source: { data: unknown; problem: string | null; read: () => Promise<void> };
   /** 找到幾份；還沒讀到時沒有。 */
   count: number | undefined;
   /** 沒有任何一份時要說的。 */
@@ -211,13 +216,13 @@ interface GroupProps {
 }
 
 /** 其中一份清單；一份也沒找到、也沒有要說的事時不顯示。 */
-function Group({ label, source: { data, problem, retry }, count, empty, children }: GroupProps) {
+function Group({ label, source: { data, problem, read }, count, empty, children }: GroupProps) {
   const { t } = useI18n();
   if (count === 0 && !problem && !empty) return null;
   return (
     <section aria-label={label} className="flex flex-col gap-2">
       <SectionHeader label={label} count={count} />
-      {problem && <Unreadable reason={problem} onRetry={retry} />}
+      {problem && <Unreadable reason={problem} onRetry={() => void read()} />}
       {data === null && !problem && <p className="text-muted-foreground">{t("column.reading")}</p>}
       {empty}
       {count ? (

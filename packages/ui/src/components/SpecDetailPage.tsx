@@ -7,7 +7,7 @@ import { cn } from "../lib/utils";
 import { parseSpecSections } from "../specSections";
 import { calendarDay, specStats, specTiles, traceTiles } from "../specSummary";
 import { parseTraceSources } from "../trace";
-import { settle, useGenerationLoad } from "../lib/useGenerationLoad";
+import { useGenerationLoad, useShownDoc, type FailureText } from "../lib/useGenerationLoad";
 import { Badge, badgeVariants } from "./ui/badge";
 import { Callout } from "./ui/callout";
 import { StatusPill } from "./ui/status-pill";
@@ -50,7 +50,7 @@ export interface SpecDetailPageProps {
    * 提示框引用它；缺席或查無時出處行不列路徑、提示框改用不帶路徑的說法。 */
   locateDocument?: (doc: DocumentRef) => Promise<{ relative: string } | null>;
   /** 文件讀不到時的說明，寫在那一份文件的位置；未提供時沿用「沒有這份文件」的說法。 */
-  failureText?: (reason: unknown) => string;
+  failureText?: FailureText;
 }
 
 type Doc = string | null | undefined;
@@ -129,9 +129,7 @@ function SpecDetailView({
 }: SpecDetailPageProps & { capability: string }) {
   const { t, tn } = useI18n();
   const column = layout === "column";
-  const [doc, setDoc] = useState<Doc>();
-  // 讀不到的原因；讀到了就清掉。
-  const [failure, setFailure] = useState<string>();
+  const { doc, failure, show } = useShownDoc<string>(failureText);
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState("spec");
   const [docPath, setDocPath] = useState<string | null>(null);
@@ -140,18 +138,7 @@ function SpecDetailView({
   const bodyRef = useRef<HTMLDivElement>(null);
 
   // 開啟全量載入；外部世代重載不清空、回應到達後單次替換（不重置捲動與搜尋）。
-  useGenerationLoad(refreshGen ?? 0, (isLatest) => {
-    void loadDocument(capability)
-      .then((v) => {
-        if (!isLatest()) return;
-        setDoc(v);
-        setFailure(undefined);
-      })
-      .catch((reason) => {
-        if (isLatest()) setFailure(failureText?.(reason));
-        settle(setDoc, null, isLatest)();
-      });
-  });
+  useGenerationLoad(refreshGen ?? 0, (isLatest) => void show(loadDocument(capability), isLatest));
 
   const loaded = doc !== undefined;
   const sections = doc ? parseSpecSections(doc) : null;

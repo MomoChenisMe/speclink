@@ -151,6 +151,8 @@ export {
   type Stage,
 } from "./stage";
 export { siblingChangesOf } from "./siblings";
+export { archivedName } from "./archived";
+export { promotedLinks } from "./components/PromotedDoc";
 export { parseTasks, type TaskLine } from "./tasks";
 export type { ArtifactStatus, StatusReport } from "./adapter";
 export { ChangeCard, type ChangeCardProps } from "./components/ChangeCard";
@@ -158,7 +160,6 @@ export { KanbanBoard, type KanbanBoardProps } from "./components/KanbanBoard";
 export { RoadmapView, BoardViewSwitch, type BoardMode, type RoadmapViewProps } from "./components/RoadmapView";
 export {
   DiscussionColumn,
-  discussionChipStage,
   type DiscussionColumnProps,
 } from "./components/DiscussionColumn";
 export {
@@ -234,7 +235,7 @@ export {
 
 // 富詳情
 export type { ChangeMetaInfo } from "./adapter";
-export { specDeltaCounts, sumDeltaCounts, formatDeltaCounts, type DeltaCounts } from "./delta";
+export { specDeltaCounts, specPath, sumDeltaCounts, formatDeltaCounts, type DeltaCounts } from "./delta";
 export { ChangeDetailPage, changeArtifactAt, type ChangeDetailPageProps } from "./components/ChangeDetailPage";
 export {
   IdentityName,
@@ -350,7 +351,7 @@ export {
 } from "./components/verifyStyle";
 
 // 規格頁
-export { SpecList, sortSpecs, type SpecListProps } from "./components/SpecList";
+export { SpecList, sortSpecs, specPurpose, type SpecListProps } from "./components/SpecList";
 export { SpecDetailPage, type SpecDetailPageProps } from "./components/SpecDetailPage";
 export {
   parseSpecSections,

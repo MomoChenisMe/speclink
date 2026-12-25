@@ -34,7 +34,10 @@ const heading = (name: string) => main().findByRole("heading", { level: 1, name 
 const press = (key: string, extra: KeyboardEventInit = {}) =>
   act(async () => void fireEvent.keyDown(document.body, { key, ...extra }));
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe("專案主區的四頁", () => {
   it("依序是變更、已封存、規格、手冊，圖示和 Desktop 相同；先打開變更", async () => {
@@ -74,7 +77,8 @@ describe("專案主區的四頁", () => {
     expect(list.scrollTop).toBe(40);
   });
 
-  it("手動驗收切到別頁時留著位置但先不重讀，切回來才補讀", async () => {
+  /** 停在手動驗收並往下捲，再切到「規格」。 */
+  const leaveChecks = async () => {
     const tasks = "- [x] 1.1 匯出\n- [ ] [M] 1.2 試一次匯出";
     const first = board([change("bulk-export", { totalTasks: 2, completedTasks: 1, codeTotal: 1, codeComplete: 1, codeRemaining: 0 })]);
     const read_manual_checks = () => ({ changes: [{ name: "bulk-export", tasks }], failed: [], passed: [] });
@@ -84,6 +88,11 @@ describe("專案主區的四頁", () => {
     list.scrollTop = 40;
     await goTo("規格");
     await waitFor(() => expect(listed("data-spec")).toHaveLength(2));
+    return { app, list };
+  };
+
+  it("手動驗收切到別頁時留著位置但先不重讀，切回來才補讀", async () => {
+    const { app, list } = await leaveChecks();
     const before = app.calls("read_manual_checks").length;
     await app.sendChanged("acme-web");
     expect(app.calls("read_manual_checks")).toHaveLength(before);
@@ -91,6 +100,45 @@ describe("專案主區的四頁", () => {
     await waitFor(() => expect(app.calls("read_manual_checks").length).toBeGreaterThan(before));
     expect(main().getByRole("region", { name: "現在可以試" }).parentElement).toBe(list);
     expect(list.scrollTop).toBe(40);
+  });
+
+  it("手動驗收捲到一半，在別頁打開詳情再關掉：不重讀，切回來時位置還在", async () => {
+    const { app, list } = await leaveChecks();
+    const before = app.calls("read_manual_checks").length;
+    await userEvent.click(here().getByRole("button", { name: "api-rate-limit" }));
+    await heading("api-rate-limit");
+    await userEvent.click(back("規格"));
+    expect(app.calls("read_manual_checks")).toHaveLength(before);
+    await goTo("變更");
+    expect(main().getByRole("region", { name: "現在可以試" }).parentElement).toBe(list);
+    expect(list.scrollTop).toBe(40);
+  });
+
+  it.each([
+    ["在終端機按關閉，等它結束時去看手冊：停在手冊", true, "手冊"],
+    ["從左欄關閉，等它結束時點進它：回到「變更」", false, "變更"],
+  ])("%s", async (_, fromTerminal, expected) => {
+    let finish = () => {};
+    const close_agents = () =>
+      new Promise((done) => (finish = () => done([{ address: "t17p", outcome: "closed", reopens: true }])));
+    const { terminals } = await openBoard(board(), [row({ address: "t17p" })], { ...reads(acme()), close_agents });
+    const enter = async () => {
+      await select("t17p");
+      await terminals.ready("t17p");
+    };
+    const close = (place: ReturnType<typeof main>) => userEvent.click(place.getByRole("button", { name: "關閉 t17p" }));
+    if (fromTerminal) {
+      await enter();
+      await close(main());
+      await openProject();
+      await goTo("手冊");
+    } else {
+      await goTo("手冊");
+      await close(within(await group("acme-web")));
+      await enter();
+    }
+    await act(async () => finish());
+    await waitFor(() => expect(isOn(expected)).toBe(true));
   });
 
   it("從終端機點專案名稱回來時是「變更」", async () => {
@@ -125,9 +173,19 @@ describe("專案主區的四頁", () => {
     const app = openApp(herdState({ projects: [project("acme-web")] }), { project_speclink: () => status });
     await openProject();
     await waitFor(() => expect(app.calls("project_speclink")).not.toHaveLength(0));
-    await waitFor(() => expect(main().queryByText("正在讀取")).toBeNull());
+    await waitFor(() => expect(main().queryByText("讀取中…")).toBeNull());
     expect(screen.queryByRole("tablist", { name: "專案的頁面" })).toBeNull();
     expect(app.calls("read_board")).toEqual([]);
+  });
+
+  it("還沒啟用 Speclink 的專案，它的頁籤和這四頁是同一種樣式", async () => {
+    const project_speclink = ({ project }: Record<string, unknown>) => speclinkStatus({ state: project === ROOT ? "ready" : "none" });
+    openApp(herdState({ projects: [project("acme-web"), project("api-docs")] }), { project_speclink });
+    const styleOf = async (tab: string) => (await main().findByRole("tab", { name: tab, selected: false })).className;
+    await openProject();
+    const style = await styleOf("規格");
+    await openProject("api-docs");
+    expect(await styleOf("Agent")).toBe(style);
   });
 });
 
@@ -139,7 +197,7 @@ describe("三頁的內容", () => {
     await userEvent.click(here().getByRole("button", { name: "api-rate-limit" }));
     expect(await heading("api-rate-limit")).toBeTruthy();
     // 內文與本頁目錄都有。
-    expect(await main().findAllByText("每分鐘的上限")).toHaveLength(2);
+    await waitFor(() => expect(main().getAllByText("每分鐘的上限")).toHaveLength(2));
     expect(main().getByText("第 61 次")).toBeTruthy();
     expect(app.calls("spec_document")).toContainEqual({ project: ROOT, name: "api-rate-limit" });
     expect(screen.queryByRole("tablist", { name: "專案的頁面" })).toBeNull();
@@ -231,6 +289,30 @@ describe("三頁的內容", () => {
     await userEvent.click(within(here().getByRole("alert")).getByRole("button", { name: "再試一次" }));
     await waitFor(() => expect(isShown()).toBe(true));
     expect(main().queryByRole("alert")).toBeNull();
+  });
+
+  it("規格的清單讀不到：手冊照常可看，也說明出處為什麼打不開", async () => {
+    const library = acme();
+    library.problems.specs = "Permission denied (os error 13)";
+    await openWith(library);
+    await goTo("手冊");
+    expect(await main().findByText(/從這裡開始/)).toBeTruthy();
+    expect(within(await here().findByRole("alert")).getByText("Permission denied (os error 13)")).toBeTruthy();
+    await userEvent.click(main().getByRole("button", { name: /^匯出/ }));
+    await main().findByText("按「匯出」下載。");
+    expect(main().queryByRole("button", { name: "api-rate-limit" })).toBeNull();
+  });
+
+  it("一頁手冊讀不到：說明原因，其他頁照常", async () => {
+    const library = acme();
+    library.files["manual/export"] = new Error("Permission denied (os error 13)");
+    await openWith(library);
+    await goTo("手冊");
+    await userEvent.click(await main().findByRole("button", { name: /^匯出/ }));
+    expect(await main().findByText("讀不到這份文件：Permission denied (os error 13)")).toBeTruthy();
+    await userEvent.click(main().getByRole("button", { name: /^手冊首頁/ }));
+    expect(await main().findByText(/從這裡開始/)).toBeTruthy();
+    expect(main().queryByText(/讀不到這份文件/)).toBeNull();
   });
 
   it("清單讀過之後才讀不到：上一次的還在，並說明原因", async () => {
@@ -425,7 +507,7 @@ describe("請 agent 重生過期的手冊", () => {
     const { app, library, page, setRows } = await openStale(() => new Promise<string>((done) => (opened = done)));
     await app.expectAccessible();
     await userEvent.dblClick(rewrite());
-    const start = { project: ROOT, agent: "claude", prompt: "/speclink-manual 只重生 export.md 這一頁", folder: ROOT, work: { skill: "manual" } };
+    const start = { project: ROOT, agent: "claude", prompt: "/speclink-manual 只重生 export.md 這一頁，其他頁都不要改，包括 index.md 與 about.md", folder: ROOT, work: { skill: "manual" } };
     expect(app.calls("start_agent")).toEqual([{ start: expect.objectContaining(start) }]);
     expect(rewrite().disabled).toBe(true);
     expect(main().getByText("正在開 agent")).toBeTruthy();
@@ -459,6 +541,33 @@ describe("請 agent 重生過期的手冊", () => {
     await setRows(after);
     await waitFor(() => expect(rewrite().disabled).toBe(false));
     expect(main().queryByText(/正在重生/)).toBeNull();
+    await userEvent.click(rewrite());
+    expect(app.calls("start_agent")).toHaveLength(2);
+  });
+
+  it("剛開好、還沒開始做時閒著：不當成停下來，做過之後閒下來才是", async () => {
+    const { setRows, settled } = await openStale();
+    await userEvent.click(rewrite());
+    await setRows([writing("t30", { state: "idle" })]);
+    await settled();
+    expect(main().getByText("t30 正在重生這一頁")).toBeTruthy();
+    expect(rewrite().disabled).toBe(true);
+    await setRows([writing("t30")]);
+    await setRows([writing("t30", { state: "idle" })]);
+    await waitFor(() => expect(rewrite().disabled).toBe(false));
+    expect(main().queryByText(/正在重生/)).toBeNull();
+  });
+
+  it("開好之後一直沒有開始做：過了 30 秒可以再按", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { app, setRows, settled } = await openStale();
+    await userEvent.click(rewrite());
+    await setRows([writing("t30", { state: "idle" })]);
+    await settled();
+    await act(() => vi.advanceTimersByTimeAsync(20000));
+    expect(rewrite().disabled).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(10000));
+    expect(rewrite().disabled).toBe(false);
     await userEvent.click(rewrite());
     expect(app.calls("start_agent")).toHaveLength(2);
   });
@@ -515,6 +624,24 @@ describe("請 agent 重生過期的手冊", () => {
     await userEvent.click(rewrite());
     expect(main().queryByRole("alert")).toBeNull();
     expect(main().getByText("t30 正在重生這一頁")).toBeTruthy();
+  });
+
+  it.each([
+    ["手冊的另一頁", async () => {
+      await userEvent.click(main().getByRole("button", { name: /^手冊首頁/ }));
+      await main().findByText(/從這裡開始/);
+    }],
+    ["「變更」", () => goTo("變更")],
+  ])("還在開時換到%s才開不起來：以提示說明原因", async (_, leave) => {
+    let refuse = () => {};
+    await openStale(() => new Promise((_, reject) => (refuse = () => reject({ kind: "failed", reason: "hc 沒有回應" }))));
+    await userEvent.click(rewrite());
+    await leave();
+    expect(screen.queryByText("hc 沒有回應")).toBeNull();
+    await act(async () => refuse());
+    const shown = (await screen.findAllByText("hc 沒有回應")).filter((one) => !one.closest("[hidden]"));
+    expect(shown).toHaveLength(1);
+    expect(main().queryByRole("alert")).toBeNull();
   });
 
   it("沒有手冊時請 agent 產生，寫好後就是手冊", async () => {

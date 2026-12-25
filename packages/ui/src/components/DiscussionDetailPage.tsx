@@ -10,6 +10,7 @@ import {
 } from "../adapter";
 import { countPriorDiscussions, type DiscussionSections } from "../discussionModel";
 import { useI18n } from "../i18n";
+import { useShownDoc, type FailureText } from "../lib/useGenerationLoad";
 import { changeStage } from "../stage";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -89,7 +90,7 @@ export interface DiscussionDetailPageProps {
   /** 宿主自己的主要動作，排在標題列動作的最右邊。 */
   primaryAction?: ReactNode;
   /** 記錄讀不到時的說明，寫在記錄的位置；未提供時沿用「無內容」。 */
-  failureText?: (reason: unknown) => string;
+  failureText?: FailureText;
 }
 
 /** 標題列狀態籤（design D7）：判準與看板討論卡一致——尚無結論的已轉出、保留中的已轉出
@@ -300,9 +301,8 @@ export function DiscussionDetailPage({
 }: DiscussionDetailPageProps) {
   const { t, tn } = useI18n();
   const column = layout === "column";
-  const [doc, setDoc] = useState<DiscussionDocument | null | undefined>();
-  // 記錄讀不到時宿主的說明；只在沒有內容可顯示時畫出來。
-  const [failure, setFailure] = useState<string>();
+  // 說明只在沒有內容可顯示時畫出來。
+  const { doc, failure, show, clear: clearDoc } = useShownDoc<DiscussionDocument>(failureText);
   // 使用者選的文件；null＝依預設規則（記錄載入前後、結論有無都跟著走）。外面有指定時以外面的為準。
   const [ownTab, setOwnTab] = useState<string | null>(null);
   const pick = (next: string) => {
@@ -324,24 +324,13 @@ export function DiscussionDetailPage({
     const seq = ++requestSeq.current;
     loadedGen.current = g;
     if (clear) {
-      setDoc(undefined);
+      clearDoc();
       setSettled(null);
     }
-    void loadDocument(target)
-      .then((v) => {
-        if (requestSeq.current !== seq) return;
-        setDoc(v);
-        setFailure(undefined);
-        setSettled(target);
-      })
-      // 失敗收斂：還沒有東西可顯示才落終態空文案（undefined 停著＝永久骨架）；
-      // 已有內容維持前值——重載的短暫失敗不得抹成假空態。
-      .catch((reason) => {
-        if (requestSeq.current !== seq) return;
-        setDoc((prev) => (prev === undefined ? null : prev));
-        setFailure(failureText?.(reason));
-        setSettled(target);
-      });
+    const isLatest = () => requestSeq.current === seq;
+    void show(loadDocument(target), isLatest).then(() => {
+      if (isLatest()) setSettled(target);
+    });
   };
   const isSettled = slug !== null && settled === slug;
   useEffect(() => {

@@ -30,8 +30,10 @@ export function WriteCut(props: WriteCutProps) {
   if (given && given.cut !== cut.cut) return <Later note={t("work.writing").replace("{name}", given.cut)} />;
 
   const plan = rules.cut(cut);
+  /** 新開的還沒開始寫時會先閒著。 */
+  const isWriting = (row: Row) => isBusy(row) || (given?.isNew === true && row.state === "idle");
   /** 在寫的 agent。交出去時記住了就看那一筆，剛開始做時它的標記還沒換；沒有記住時不知道它在寫哪一刀。 */
-  const writer = given ? rows.find((row) => row.address === given.address && isBusy(row)) : rules.writer(discussion);
+  const writer = given ? rows.find((row) => row.address === given.address && isWriting(row)) : rules.writer(discussion);
   const busy = writer ?? (plan.kind === "busy" && rows.find((row) => row.address === plan.address));
   if (!busy) return <Write {...props} plan={plan} />;
   return (

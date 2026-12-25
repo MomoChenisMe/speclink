@@ -62,6 +62,8 @@ export function nextAfter(rules: WorkRules, { change, discussion }: WorkItem, sk
 
 /** 送出後過這麼久它還沒開始做，就可以再按一次。 */
 const STARTS_WITHIN_MS = 5000;
+/** 新開的 agent 要先啟動，過這麼久還沒開始做才當成停下來。 */
+const BEGINS_WITHIN_MS = 30000;
 
 /** 正在開的 agent。 */
 interface Opening {
@@ -87,22 +89,21 @@ export interface Batch {
   stopped: StopReason | null;
 }
 
-/** 交給 agent 寫的那一刀；開好之前 `address` 是 null。 */
-interface GivenCut {
-  cut: string;
-  address: string | null;
-}
+/** 只做技能的一部分：提案的一刀，或手冊的一頁（檔名）。`page` 是 null 時寫整份手冊。 */
+type Part = { cut: string; page?: never } | { cut?: never; page: string | null };
 
-/** 交給 agent 寫的手冊；開好之前 `address` 是 null。 */
-interface GivenPage {
+/** 交給 agent 寫的那一部分，寫完或停下來就不再記得；開好之前 `address` 是 null。 */
+type Given = Part & {
+  /** 同一件事只記最近一次。 */
   key: string;
   project: string;
-  page: string | null;
   address: string | null;
-}
+  /** 新開的、還沒看過它開始做：這時閒著不是停下來。 */
+  isNew: boolean;
+};
 
 /** 在寫手冊的 agent。`page` 是哪一頁的檔名；整份都寫，或不知道是哪一頁時是 null。 */
-export type ManualWriter = Pick<GivenPage, "page" | "address">;
+type ManualWriter = Pick<Given, "page" | "address">;
 
 /** 開一個 agent 的結果。`error` 是沒有開起來的原因；同一件事已經在開時，兩個都沒有。 */
 export interface Opened {
@@ -113,6 +114,9 @@ export interface Opened {
 /** 同一個變更同時只開一個 agent 來做；代測的不算在做它，每一項各開一個。 */
 const keyOf = (project: string, { change, discussion, check }: StepWork) =>
   JSON.stringify([project, change, discussion, isTest({ check }) ? check : null]);
+
+/** 同一頁手冊同時只開一個 agent 來寫。 */
+const pageKey = (project: string, page: string | null) => JSON.stringify([project, "manual", page]);
 
 /** 沒有送給 `address` 的原因，不含缺少技能的。 */
 export function whyUnsent(error: Exclude<WorkError, SkillMissing>, address: string, t: Translate): string {
@@ -131,11 +135,10 @@ export function useWork(
   const [sent, setSent] = useState<string[]>([]);
   /** 以專案為鍵；停下來的留著，讓使用者看原因。 */
   const [batches, setBatches] = useState<Record<string, Batch | undefined>>({});
-  /** 每場討論正在寫的是哪一刀；沒有在寫，或交出去的是整場討論時沒有。 */
-  const [cuts, setCuts] = useState<Record<string, GivenCut | undefined>>({});
-  const setCut = (key: string, given?: GivenCut) => setCuts((all) => ({ ...all, [key]: given }));
-  /** 每個專案正在寫的手冊。 */
-  const [writing, setWriting] = useState<GivenPage[]>([]);
+  /** 正在寫的提案與手冊；交出去的是整場討論時沒有。 */
+  const [given, setGiven] = useState<Given[]>([]);
+  const forget = (key: string) => setGiven((all) => all.filter((one) => one.key !== key));
+  const remember = (next: Given) => setGiven((all) => [...all.filter(({ key }) => key !== next.key), next]);
   /** 已經按下的。畫面還沒更新時，使用者可能又按了一次。 */
   const held = useRef(new Set<string>());
   /** 開過幾個沒有對象的。 */
@@ -158,17 +161,26 @@ export function useWork(
     setOpenings((all) => all.filter((one) => !over.includes(one)));
   });
   /** 交給它的還沒開始，或還在做。 */
-  const isOn = (address: string | null) => {
+  const isOn = ({ address, isNew }: Given) => {
     if (!address || openings.some((one) => one.address === address)) return true;
     const row = rowOf(address);
     // agent 結束而終端機還在時，那一列變成一般終端機。
-    return row !== undefined && row.agent !== "terminal" && (row.state === null || isBusy(row) || sent.includes(address));
+    if (row === undefined || row.agent === "terminal") return false;
+    return row.state === null || isBusy(row) || sent.includes(address) || (isNew && row.state === "idle");
   };
+  /** 開始做了，或等太久了：之後閒著就是停下來。 */
+  const settle = (begun: (one: Given) => boolean) =>
+    setGiven((all) => all.map((one) => (one.isNew && begun(one) ? { ...one, isNew: false } : one)));
   useEffect(() => {
     if (!isLive) return;
     // 它停下來或結束之後就不再算數：同一個 agent 再開始寫時，不一定是同一刀或同一頁。
-    for (const [key, given] of Object.entries(cuts)) if (given && !isOn(given.address)) setCut(key);
-    if (!writing.every(({ address }) => isOn(address))) setWriting((all) => all.filter(({ address }) => isOn(address)));
+    const over = given.filter((one) => !isOn(one));
+    if (over.length > 0) setGiven((all) => all.filter((one) => !over.includes(one)));
+    const hasBegun = ({ address }: Given) => {
+      const row = rowOf(address);
+      return row !== undefined && isBusy(row);
+    };
+    if (given.some((one) => one.isNew && hasBegun(one))) settle(hasBegun);
   });
   useEffect(() => {
     if (!isLive) return;
@@ -178,15 +190,17 @@ export function useWork(
     }
   });
 
-  /** 開一個做這件事的 agent，主區不換；`cut` 是只寫這一刀。 */
-  const launch = async (project: string, { agent, text, folder, work }: NewPlan, cut?: string): Promise<Opened> => {
-    // 用在整個專案的技能可以同時做好幾個，不算同一件事。
+  /** 開一個做這件事的 agent，主區不換；`part` 是只寫其中一部分。 */
+  const launch = async (project: string, { agent, text, folder, work }: NewPlan, part?: Part): Promise<Opened> => {
+    // 用在整個專案的技能可以同時做好幾個，不算同一件事；手冊的同一頁才算。
     const isNamed = work.change !== undefined || work.discussion !== undefined;
-    const key = isNamed ? keyOf(project, work) : `${project} ${++unnamed.current}`;
+    const isPage = part?.page !== undefined;
+    const key = isNamed ? keyOf(project, work) : isPage ? pageKey(project, part.page) : `${project} ${++unnamed.current}`;
     if (held.current.has(key)) return { address: null };
     held.current.add(key);
     setOpenings((all) => [...all, { key, project, work, address: null, checked: false }]);
-    if (cut) setCut(key, { cut, address: null });
+    const give = (address: string | null) => part && remember({ ...part, key, project, address, isNew: true });
+    give(null);
     const update = (change: Partial<Opening>) =>
       setOpenings((all) => all.map((one) => (one.key === key ? { ...one, ...change } : one)));
     const wanted: Start = { agent, prompt: text, folder, work };
@@ -194,28 +208,16 @@ export function useWork(
       await modelsSaved();
       const address = await agents.start(project, wanted);
       update({ address });
-      if (cut) setCut(key, { cut, address });
+      give(address);
+      if (part) setTimeout(() => settle((one) => one.address === address), BEGINS_WITHIN_MS);
       void watch(address, wanted).then(() => update({ checked: true }));
       return { address };
     } catch (error) {
       held.current.delete(key);
       setOpenings((all) => all.filter((one) => one.key !== key));
-      if (cut) setCut(key);
+      if (part) forget(key);
       return { address: null, error: error as StartError };
     }
-  };
-  /** 開一個寫手冊的 agent，`page` 是 null 時寫整份；回傳沒有開起來的原因。 */
-  const writeManual = async (project: string, page: string | null, plan: NewPlan): Promise<StartError | null> => {
-    const key = JSON.stringify([project, "manual", page]);
-    if (held.current.has(key)) return null;
-    held.current.add(key);
-    const given = { key, project, page, address: null };
-    const replace = (next: GivenPage[]) => setWriting((all) => [...all.filter((one) => one.key !== key), ...next]);
-    replace([given]);
-    const { address, error } = await launch(project, plan);
-    held.current.delete(key);
-    replace(address ? [{ ...given, address }] : []);
-    return error ?? null;
   };
   /** 沒有開起來時說明原因；回傳有沒有開起來。 */
   const report = (project: string) => ({ address, error }: Opened) => {
@@ -254,7 +256,7 @@ export function useWork(
     if (held.current.has(address)) return { kind: "busy" };
     held.current.add(address);
     setSent((all) => [...all, address]);
-    if (cut) setCut(key, { cut, address });
+    if (cut) remember({ cut, key, project, address, isNew: false });
     const release = () => {
       held.current.delete(address);
       setSent((all) => all.filter((one) => one !== address));
@@ -265,7 +267,7 @@ export function useWork(
       return null;
     } catch (reason) {
       release();
-      if (cut) setCut(key);
+      if (cut) forget(key);
       return reason as WorkError;
     }
   };
@@ -307,25 +309,31 @@ export function useWork(
     /** 剛開好或剛送出：這時閒著是還沒開始做，不是做完了。 */
     isStarting: (address: string) => sent.includes(address) || openings.some((one) => one.address === address),
     /** 這場討論正在寫哪一刀、交給了誰；沒有在寫，或不知道是哪一刀時是 null。 */
-    givenCut: (project: string, discussion: string): GivenCut | null => cuts[keyOf(project, { discussion })] ?? null,
+    givenCut: (project: string, discussion: string) => {
+      const key = keyOf(project, { discussion });
+      return given.find((one): one is Given & { cut: string } => one.cut !== undefined && one.key === key) ?? null;
+    },
     /** 這個專案裡正在寫手冊的。 */
     manualWriters: (project: string): ManualWriter[] => {
-      const given = writing.filter((one) => one.project === project);
+      const known = given.filter((one) => one.project === project && one.page !== undefined);
       const { rows = [] } = projects.find(({ path }) => path === project) ?? {};
       const others = rows.filter(
-        (row) => row.agent !== "terminal" && row.work.skill === "speclink-manual" && isBusy(row) && !given.some(({ address }) => address === row.address),
+        (row) => row.agent !== "terminal" && row.work.skill === "speclink-manual" && isBusy(row) && !known.some(({ address }) => address === row.address),
       );
-      return [...given, ...others.map(({ address }) => ({ page: null, address }))];
+      return [...known, ...others.map(({ address }) => ({ page: null, address }))];
     },
-    writeManual,
+    /** 開一個寫手冊的 agent，`page` 是 null 時寫整份；回傳沒有開起來的原因。 */
+    writeManual: async (project: string, page: string | null, plan: NewPlan): Promise<StartError | null> =>
+      (await launch(project, plan, { page })).error ?? null,
     /** `cut` 是只寫這一刀的提案。沒有做到時說明原因，並回傳 false。 */
     run: async (project: string, plan: Plan, label: string, cut?: string): Promise<boolean> => {
-      if (plan.kind === "new") return launch(project, plan, cut).then(report(project));
+      if (plan.kind === "new") return launch(project, plan, cut ? { cut } : undefined).then(report(project));
       return plan.kind === "send" && send(project, plan, label, cut);
     },
     /** 和 `run` 相同，但由呼叫端說明沒有做到的原因。 */
     launch,
     deliver,
+    explain,
     batch: (project: string): Batch | null => batches[project] ?? null,
     startAll: (project: string, plans: NewPlan[]) => void launchAll(project, plans).then(report(project)),
     /** 和 `startAll` 相同，但由呼叫端說明第一個沒有開起來的原因。 */

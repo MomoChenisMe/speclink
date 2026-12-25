@@ -1,5 +1,8 @@
 import type { MouseEvent } from "react";
 
+import { herd } from "./herdState";
+import { useShowError } from "./showError";
+
 const linkOf = (event: MouseEvent) => (event.target as HTMLElement).closest("a");
 
 /** 給顯示 Markdown 的容器：按連結時交給 `open`，不讓視窗自己換頁。 */
@@ -16,3 +19,9 @@ export const linksTo = (open: (url: string) => void) => ({
     if (linkOf(event)) event.preventDefault();
   },
 });
+
+/** 和 `linksTo` 相同，由瀏覽器打開；打不開時說明原因。 */
+export function useWebLinks() {
+  const showError = useShowError();
+  return linksTo((url) => void herd.openUrl(url).catch(showError));
+}

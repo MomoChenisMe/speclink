@@ -59,7 +59,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
 
     "manual.rewrite": "請 agent 重生這一頁",
     "manual.write": "請 agent 產生手冊",
-    "manual.scope": "只重生 {page}.md 這一頁",
+    "manual.scope": "只重生 {page}.md 這一頁，其他頁都不要改，包括 index.md 與 about.md",
     "manual.rewriting": "{address} 正在重生這一頁",
     "manual.writing": "{address} 正在寫手冊",
 
@@ -403,6 +403,8 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "lookup.backToList": "返回清單",
     "lookup.none": "沒有符合「{query}」的規格或手冊",
     "lookup.clear": "清掉文字",
+    "lookup.gone": "找不到這一頁手冊",
+    "lookup.goneDesc": "它可能改了檔名，或已經刪除。",
     "side.then": "做完接：{step}",
     "side.left": "還剩 {n} 項",
     "side.offline": "現在沒有連線",

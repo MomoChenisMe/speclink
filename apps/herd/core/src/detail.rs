@@ -8,8 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use speclink_core::store::Store;
-use speclink_desktop_core::{discussions, fs_actions, init_core_context, manage, manual, query, verbs};
+use speclink_desktop_core::{discussions, fs_actions, manage, manual, query, verbs};
 
 pub use speclink_desktop_core::discussions::DiscussionDocument;
 pub use speclink_desktop_core::query::DocumentLocation;
@@ -82,12 +81,7 @@ impl Herd {
 
     /// 專案裡有這場討論；已經封存的也可以。
     fn any_discussion(&self, project: &Path, slug: &str) -> Result<(), String> {
-        self.local_specs(project)?;
-        let found = init_core_context(project).is_some_and(|context| {
-            let (live, archived) = (context.store.list_live_discussions(), context.store.list_archived_discussions());
-            live.iter().chain(&archived).any(|one| one.slug == slug)
-        });
-        if found { Ok(()) } else { Err("error.discussionGone".to_string()) }
+        self.discussion_in(project, slug, |store| [store.list_live_discussions(), store.list_archived_discussions()].concat())
     }
 
     /// `task` 是任務的 ID；沒有 ID 的任務用它是第幾項，從 1 開始。

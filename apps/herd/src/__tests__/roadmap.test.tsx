@@ -394,9 +394,16 @@ describe("從路線圖寫提案", () => {
     expect(cutLine("cut 4").getByText("開新的 agent")).toBeTruthy();
     await pressWrite("cut 4");
     await waitFor(() => expect(app.calls("start_agent")[0].start).toMatchObject({ prompt: only(PAGE), folder: ROOT, work: wrote }));
-    expect(cutLine("cut 4").getByRole<HTMLButtonElement>("button", { name: "正在開 agent" }).disabled).toBe(true);
-    expect(write("cut 5").disabled).toBe(true);
-    expect(cutLine("cut 5").getByText("要等 cut 4 寫完")).toBeTruthy();
+    const expectOpening = () => {
+      expect(cutLine("cut 4").getByRole<HTMLButtonElement>("button", { name: "正在開 agent" }).disabled).toBe(true);
+      expect(cutLine("cut 4").queryByRole("group")).toBeNull();
+      expect(write("cut 5").disabled).toBe(true);
+      expect(cutLine("cut 5").getByText("要等 cut 4 寫完")).toBeTruthy();
+    };
+    expectOpening();
+    // 左欄先出現的是還在載入 shell 的一般終端機。
+    await setRows([writing({ address: "t21c", agent: "terminal", state: null })]);
+    expectOpening();
     await setRows([writing({ address: "t21c" })]);
     expect(cutLine("cut 4").getByRole("group", { name: "t21c" })).toBeTruthy();
     expect(cutLine("cut 5").getByText("要等 cut 4 寫完")).toBeTruthy();
@@ -453,6 +460,20 @@ describe("從路線圖寫提案", () => {
     await waitFor(() => expect(app.calls("send_work")).toHaveLength(1));
     await setRows([agent({ state: "working" })]);
     expectWritingFirst("t20b");
+  });
+
+  it("新開的 agent 還沒開始寫時閒著：仍然是它在寫 cut 4，做過之後閒下來才可以再按", async () => {
+    let settle: (failed: boolean) => void = () => {};
+    const failed_to_start = () => new Promise<boolean>((done) => (settle = done));
+    const { app, setRows } = await openRoadmap(planned(), [], { start_agent: () => "t21c", failed_to_start });
+    await pressWrite("cut 4");
+    await waitFor(() => expect(app.calls("failed_to_start")).toHaveLength(1));
+    await setRows([writing({ address: "t21c", state: "idle" })]);
+    await act(async () => settle(false));
+    expectWritingFirst("t21c");
+    await setRows([writing({ address: "t21c" })]);
+    await setRows([writing({ address: "t21c", state: "idle" })]);
+    expect([write("cut 4").disabled, write("cut 5").disabled]).toEqual([false, false]);
   });
 
   it("談這場討論的有兩個 agent：一個收下之後，不會再交給另一個", async () => {

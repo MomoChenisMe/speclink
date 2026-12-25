@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
+  archivedName,
   hasQuality,
   type AnalyzeReport,
   type ChangeItem,
@@ -50,7 +51,7 @@ export function workOf({ agent, work }: Row): Marked | null {
 }
 
 /** 給人看的名稱。 */
-export const titleOf = ({ kind, name }: Detail) => (kind === "archived" ? name.replace(/^\d{4}-\d{2}-\d{2}-/, "") : name);
+export const titleOf = ({ kind, name }: Detail) => (kind === "archived" ? archivedName(name) : name);
 
 /** 這個變更的詳情；已經封存的是唯讀的那一頁。 */
 export function changeDetail({ changes, archivedChanges }: Board, name: string): Detail {

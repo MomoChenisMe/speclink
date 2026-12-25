@@ -1,7 +1,9 @@
 // 規格、手冊與已封存三頁的資料，只讀不寫。欄位的意義見 apps/herd/core/src/library.rs，和 Speclink Desktop 的三頁相同。
-import { useEffect, useRef, useState } from "react";
+import { useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ManualIndex, SpecItem, StationTicket } from "@speclink/ui";
+
+import { useLatest } from "./latest";
 
 /** 失敗時 reject 一行字串：介面字典的鍵，或系統的原文；用 t() 顯示。沒有那一份時是 null。 */
 export const library = {
@@ -18,32 +20,13 @@ export const library = {
     invoke<StationTicket | null>("archived_ticket", { project, change, station }),
 };
 
-interface Shown<T> {
-  /** 最後一次讀到的；還沒讀到時是 null。 */
-  data: T | null;
-  /** 最近一次讀不到的原因。 */
-  problem: string | null;
-}
+/** 正式規格的清單；`reads` 是看板讀過幾次，每多一次就重讀。 */
+export const useSpecList = (project: string, reads: number) =>
+  useLatest(useCallback(() => library.specs(project), [project]), reads);
 
-/** 一份清單；`reads` 是看板讀過幾次，每多一次就重讀。 */
-export function useList<T>(read: () => Promise<T>, reads: number): Shown<T> & { retry: () => void } {
-  const [shown, setShown] = useState<Shown<T>>({ data: null, problem: null });
-  const [retries, setRetries] = useState(0);
-  /** 要求過幾次，和畫面上的是第幾次的回應。 */
-  const asked = useRef(0);
-  const answered = useRef(0);
-  useEffect(() => {
-    const mine = ++asked.current;
-    const show = (next: Partial<Shown<T>>) => {
-      // 舊的回應不能蓋掉新的。
-      if (mine < answered.current) return;
-      answered.current = mine;
-      setShown((now) => ({ ...now, ...next }));
-    };
-    read().then(
-      (data) => show({ data, problem: null }),
-      (reason) => show({ problem: String(reason) }),
-    );
-  }, [reads, retries]);
-  return { ...shown, retry: () => setRetries((n) => n + 1) };
-}
+/** 手冊有哪些頁；和 `useSpecList` 一樣跟著看板重讀。 */
+export const useManual = (project: string, reads: number) =>
+  useLatest(useCallback(() => library.manual(project), [project]), reads);
+
+/** 內文提到的規格要有這一份才打得開；還沒讀到或讀不到時沒有，只是不能點。 */
+export const useSpecNames = (project: string, reads: number) => useSpecList(project, reads).data?.map(({ id }) => id);

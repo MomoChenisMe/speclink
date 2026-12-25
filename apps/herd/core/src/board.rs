@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use speclink_core::config::WorkflowConfig;
 use speclink_core::discuss::{conclusion_text, cuts::parse_cuts};
-use speclink_core::store::Store;
+use speclink_core::store::{DiscussionDoc, Store};
 use speclink_desktop_core::watch::WatchSlot;
 use speclink_desktop_core::{cache, discussions, init_core_context, manage, query, search};
 
@@ -112,9 +112,18 @@ impl Herd {
 
     /// 專案裡有這場還沒封存的討論。
     pub(crate) fn live_discussion(&self, project: &Path, slug: &str) -> Result<(), String> {
+        self.discussion_in(project, slug, |store| store.list_live_discussions())
+    }
+
+    /// `among` 列出的討論裡有這一場。
+    pub(crate) fn discussion_in(
+        &self,
+        project: &Path,
+        slug: &str,
+        among: impl Fn(&dyn Store) -> Vec<DiscussionDoc>,
+    ) -> Result<(), String> {
         self.local_specs(project)?;
-        let context = init_core_context(project);
-        let found = context.is_some_and(|context| context.store.list_live_discussions().iter().any(|live| live.slug == slug));
+        let found = init_core_context(project).is_some_and(|context| among(&context.store).iter().any(|one| one.slug == slug));
         if found { Ok(()) } else { Err("error.discussionGone".to_string()) }
     }
 

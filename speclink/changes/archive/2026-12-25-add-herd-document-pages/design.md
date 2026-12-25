@@ -26,9 +26,9 @@
 
 ### D1：四頁的導覽是一個元件
 
-`ProjectTabs.tsx` 畫在 `ProjectHeader` 下面，用 `Tabs` 的橫排樣式，由 `BoardView` 掛上：確認專案有 Speclink 之後才有它。目前在哪一頁放在 `App.tsx`，每個專案各記一份，只在這次執行期間保留。四頁都打開過後保持掛載並藏起來，沒打開過的不掛載，也就不讀取。
+`ProjectTabs.tsx` 畫在 `ProjectHeader` 下面，用 `Tabs` 的橫排樣式（`strip`），由 `BoardView` 掛上：確認專案有 Speclink 之後才有它。還沒有 Speclink 的專案的「Agent」「Speclink」兩頁（`ProjectView`）改用同一種樣式，換專案時頁籤才不會跳動。目前在哪一頁放在 `App.tsx`，每個專案各記一份，只在這次執行期間保留。四頁都打開過後保持掛載並藏起來，沒打開過的不掛載，也就不讀取。
 
-「變更」頁停在手動驗收時也一樣留著，但手動驗收只有看著時才讀：切到別頁時停住，切回來再補讀一次。
+「變更」頁停在手動驗收時也一樣留著，但手動驗收只有看著時才讀：切到別頁時停住，在那一頁打開詳情也一樣，切回來再補讀一次。
 
 整頁詳情開著時蓋住四頁，標題列換成詳情的，四頁的導覽一起藏起來；回去之後停在原本那一頁。
 
@@ -50,21 +50,25 @@
 
 變更與討論的詳情裡，相關的討論與變更已經封存時，打開的是唯讀的那一頁。堆疊到底時，左上角寫出底下是哪一頁。
 
-規格與已封存變更的檔案讀不到時，內容的位置寫出原因：`SpecDetailPage` 與 `ArchivedDetailPage` 多一個可省略的 `failureText`，做法和 `ChangeDetailPage` 相同；Desktop 不給，畫面不變。
+規格與已封存變更的檔案讀不到時，內容的位置寫出原因：`SpecDetailPage`、`ArchivedDetailPage` 與 `ManualPage` 多一個可省略的 `failureText`，做法和 `ChangeDetailPage` 相同；Desktop 不給，畫面不變。
+
+規格與已封存的文件重讀失敗時，留著上一次讀到的內容，包括已封存變更的每一份規格。手冊的一頁不同，說明取代原本的內文：`desktop-manual-page` 規定載入失敗時在內容區顯示失敗的文字，兩個 app 用同一份元件，這裡不另外分出一種行為。
+
+回到上一頁詳情時重新讀取，並從頭顯示。堆疊只記是哪一份，不留著每一層的畫面。
 
 ### D4：手冊的提示框多一個位置
 
-`ManualPage` 多兩個可省略的欄位：`renderStaleAction(page)` 畫在過期提示框的最下面；`emptyAction` 畫在沒有手冊時的說明下面。Desktop 都不給，畫面不變。
+`ManualPage` 多一個可省略的欄位 `renderStaleAction(page)`，畫在過期提示框的最下面。Desktop 不給，畫面不變。沒有手冊時由 `ManualView` 自己畫 `EmptyState`，文字和 Desktop 相同，多一顆「請 agent 產生手冊」。
 
-「請 agent 重生這一頁」走 `start_agent`，技能是 `manual`，參數是「只重生 <頁面檔名> 這一頁」。寫好與否看索引的 `stale` 是否變成否，不看 agent 說了什麼。正在做的判斷：技能標籤是手冊、由這一頁按下、還沒停下來的 agent；是哪一頁由送出時記住。不知道是哪一頁的，例如 app 重開之後，只寫出有 agent 在寫手冊，按鈕照常可以按。agent 停下來而那一頁仍然過期時，按鈕恢復。
+「請 agent 重生這一頁」走 `start_agent`，技能是 `manual`，參數是「只重生 <頁面檔名> 這一頁，其他頁都不要改，包括 index.md 與 about.md」。後半句要寫出來：技能的規則是重生任何一頁時，連帶改寫這兩頁。寫好與否看索引的 `stale` 是否變成否，不看 agent 說了什麼。正在做的判斷：技能標籤是手冊、由這一頁按下、還沒停下來的 agent；是哪一頁由送出時記住，和「寫一刀的提案」共用 `work.ts` 的同一份紀錄。新開的 agent 啟動時會先閒著，看到它開始做之前不當成停下來，最久等 30 秒。不知道是哪一頁的，例如 app 重開之後，只寫出有 agent 在寫手冊，按鈕照常可以按。agent 停下來而那一頁仍然過期時，按鈕恢復。
 
-按鈕與說明是 `WriteManual.tsx`，過期提示框、沒有手冊時與右欄的查詢共用。送不出去的原因寫在按鈕旁邊，不跳出提示。
+按鈕與說明是 `WriteManual.tsx`，過期提示框、沒有手冊時與右欄的查詢共用。送不出去的原因寫在按鈕旁邊，不跳出提示；按下之後換到別的地方、那顆按鈕已經不在時，才以提示說明。
 
 ### D5：右欄的查詢
 
-`LookupPanel` 由 `SideDetail` 切換，上面一個搜尋框，下面分「規格」與「手冊」兩組，比對名稱、標題與一行說明。點進去後在同一個位置顯示 `SpecDetailPage` 或 `ManualPage` 的一欄版面。`SpecDetailPage` 因此也接受 `layout`，做法和 `add-herd-side-detail` 相同；`ManualPage` 也接受 `layout`，一欄時不畫頁面清單、本頁目錄與底列，看哪一頁由外面指定。
+`LookupPanel` 由 `SideDetail` 切換，上面一個搜尋框，下面分「規格」與「手冊」兩組：規格比對名稱與列上的說明，還沒寫說明的比對「Purpose 待補」；手冊比對標題、檔名、分區與關鍵字。點進去後在同一個位置顯示 `SpecDetailPage` 或 `ManualPage` 的一欄版面。`SpecDetailPage` 因此也接受 `layout`，做法和 `add-herd-side-detail` 相同；`ManualPage` 也接受 `layout`，一欄時不畫頁面清單、本頁目錄與底列，看哪一頁由外面指定。
 
-每個 agent 各記自己是不是在查、查到哪一份與搜尋文字。原本那份詳情保持掛載，所以回來時停在原本的位置。從手冊點出處時在右欄顯示那份規格，回去的按鈕一次回一步；改過規格的已封存變更放不進一欄，以整頁打開，和右欄的其他連結相同。
+每個 agent 各記自己是不是在查、查到哪一份與搜尋文字。原本那份詳情保持掛載，所以回來時停在原本的位置。右欄收起再出現時不移動輸入焦點；只有使用者自己打開查詢時，焦點才移到搜尋框。正在看的那一頁手冊已經不在索引裡時，說明找不到這一頁，不讓元件退回首頁。從手冊點出處時在右欄顯示那份規格，回去的按鈕一次回一步；改過規格的已封存變更放不進一欄，以整頁打開，和右欄的其他連結相同。
 
 ### D6：「交給 agent」跟著看得見的選取
 
@@ -76,7 +80,7 @@
 
 ### D7：沿用的元件
 
-`SpecList`、`SpecDetailPage`、`ManualPage`、`ArchivedList`、`ArchivedDetailPage`、`Tabs`、`SearchField`、`ListRow`、`EmptyState`、`Callout`、`Button`、`DocumentActionsMenu`。不新增 `@speclink/ui` 元件。
+`SpecList`、`SpecDetailPage`、`ManualPage`、`ArchivedList`、`ArchivedDetailPage`、`Tabs`、`SearchField`、`ListRow`、`EmptyState`、`Callout`、`Button`、`DocumentActionsMenu`。不新增對外的 `@speclink/ui` 元件；兩頁以上重複的部分抽成套件內共用（`ColumnReading`、`DocNote`、`useShownDoc`、`useFailures`、`keepUnread`），對外只多幾個函式（`archivedName`、`matchesQuery`、`promotedLinks`、`specPath`、`specPurpose`），兩個 app 因此用同一份規則。
 
 ## Implementation Contract
 
@@ -87,14 +91,14 @@
 
 **失敗時**
 
-- 清單讀不到：那一頁說明原因並可以重試，其他頁不受影響
-- 讀不到一份規格或已封存的文件：那一份的位置寫出原因，其他照常
-- 重生送不出去：提示框寫出原因，和開工相同；缺少技能時附上怎麼安裝
+- 清單讀不到：那一頁說明原因並可以重試，其他頁不受影響；規格的清單讀不到時，手冊頁也寫出原因，因為出處要有它才打得開，手冊的內容照常
+- 讀不到一份規格、一頁手冊或已封存的文件：那一份的位置寫出原因，其他照常
+- 重生送不出去：提示框寫出原因，和開工相同；缺少技能時附上怎麼安裝；已經離開那一頁時以提示說明
 
 **怎麼確認完成**
 
 - `cargo test -p speclink-herd-core`：每一種讀取、清單外的專案、含路徑分隔的名稱、沒有手冊、三種新的文件位置
-- `npm test -w packages/ui`：手冊的兩個新位置給與不給、`SpecDetailPage` 與 `ManualPage` 的一欄版面、讀不到時的說明
+- `npm test -w packages/ui`：手冊的新位置給與不給、`SpecDetailPage` 與 `ManualPage` 的一欄版面、讀不到時的說明
 - `npm test -w apps/herd`：每條需求的情境，加 jest-axe
 - `npm test -w apps/desktop`：三頁的測試不變
 

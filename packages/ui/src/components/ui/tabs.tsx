@@ -17,7 +17,7 @@ const tabsListVariants = cva("flex w-full items-center", {
       segmented: "w-auto h-7 rounded-lg bg-muted p-0.5",
       /** 文件樹：詳情頁左欄的直向整寬節點清單（design D2）；Tabs 根要給 orientation="vertical"。 */
       tree: "flex-col items-stretch",
-      /** 橫排的文件清單：詳情的一欄版面最上面那一排，放不下時橫向捲動。 */
+      /** 橫排的節點清單：詳情的一欄版面最上面的文件清單，與 Speclink Herd 專案主區的頁籤；放不下時橫向捲動。 */
       strip: "overflow-x-auto border-b border-border px-3 py-1.5",
     },
   },
