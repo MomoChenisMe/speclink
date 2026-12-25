@@ -55,9 +55,9 @@ describe("從左欄關閉", () => {
     const terminal: Partial<Row> = { agent: "terminal", program: "node", state: null, step: { kind: "text", text: "node" } };
     const app = openApp(only(terminal), answering(NEEDS_CONFIRM));
     // 一列高 28px：24px 的按鈕離上緣 2px，20px 的「關閉？」離上緣 4px。
-    expect((await column()).getByRole("button", { name: "關閉 t17p" }).classList).toContain("top-0.5");
+    expect((await column()).getByRole("button", { name: "關閉 t17p" }).style.top).toBe("2px");
     await press("關閉 t17p");
-    expect((await column()).getByRole("button", { name: "關閉？" }).classList).toContain("top-1");
+    expect((await column()).getByRole("button", { name: "關閉？" }).style.top).toBe("4px");
     await app.expectAccessible();
     await press("關閉？");
     expect(app.calls("close_agents").map(({ confirmed }) => confirmed)).toEqual([false, true]);
@@ -71,11 +71,16 @@ describe("從左欄關閉", () => {
     const arrow = (await column()).getByRole("button", { name: "收起 t17p 開的終端機" });
     const close = (await column()).getByRole("button", { name: "關閉 t17p" });
     expect(arrow.nextElementSibling).toBe(close);
+    expect(arrow.closest(".group")!.querySelector("[data-close=asking]")).toBeNull();
+    // 三個都對齊第一行：中線離上緣 16px。
+    expect([close.style.top, arrow.style.top]).toEqual(["4px", "7px"]);
     // 關閉按鈕從右緣 2px 到 26px，小箭頭在它的左邊。
     expect([close.className, arrow.className]).toEqual([expect.stringContaining("right-0.5"), expect.stringContaining("right-[26px]")]);
     await press("關閉 t17p");
-    expect((await column()).getByRole("button", { name: "關閉？" }).dataset.close).toBe("asking");
+    // 小箭頭在同一個 `group` 裡找得到「關閉？」時才隱藏。
+    const asking = (await column()).getByRole("button", { name: "關閉？" });
     expect(arrow.classList).toContain("group-has-data-[close=asking]:invisible");
+    expect(arrow.closest(".group")!.querySelector("[data-close=asking]")).toBe(asking);
   });
 
   it("正在工作的：第一次變成「關閉？」，3 秒沒有再按就恢復", async () => {

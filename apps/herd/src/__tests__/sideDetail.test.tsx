@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { HerdState } from "../herdState";
 import { main } from "./fakeTerminals";
-import { board, row, select, speclinkStatus, work } from "./openApp";
+import { board, group, herdState, project, row, select, speclinkStatus, work } from "./openApp";
 import { beside, docTab, goTo, inSide, isOn, NARROW, openBeside, showing, side, toggle, WIDE } from "./openBeside";
 import { change, coded, COPY, flow, openProject, ready, ROOT, stamped, started, talk } from "./openBoard";
 
@@ -596,6 +596,19 @@ describe("放大成整頁再縮回來", () => {
     expect(document.activeElement).toBe(screenNow.querySelector("textarea"));
     expect(terminals.text("t17p")).toBe("正在寫匯出");
     expect([terminals.opened.length, app.calls("terminal_close").length]).toEqual([1, 0]);
+  });
+
+  it("看整頁的時候 agent 換到了別的專案，在那裡是收起來的：回來時展開它", async () => {
+    const { app } = await openBeside([t17p], BOARD, FILES);
+    const [t1, t2] = [row({ address: "t1" }), row({ address: "t2", parent: "t1", depth: 1 })];
+    await app.send(herdState({ projects: [project("acme-web", [t17p]), project("acme-api", [t1, t2])] }));
+    await userEvent.click(within(await group("acme-api")).getByRole("button", { name: "收起 t1 開的終端機" }));
+    await showing("bulk-export");
+    await expand();
+    await app.send(herdState({ projects: [project("acme-web"), project("acme-api", [t1, t2, { ...t17p, parent: "t1", depth: 1 }])] }));
+    await userEvent.click(main().getByRole("button", { name: "終端機" }));
+    expect(within(await group("acme-api")).getByRole("button", { name: "收起 t1 開的終端機" })).toBeTruthy();
+    expect(document.querySelector("aside [aria-current]")!.textContent).toContain("t17p");
   });
 
   it("在整頁換了一份，縮回來也是那一份", async () => {

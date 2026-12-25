@@ -1,4 +1,4 @@
-import { useEffect, useState, type Ref } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { X } from "lucide-react";
 import { Button, cn, REVEAL_ON_GROUP_HOVER, SEMANTIC_TONE, useI18n } from "@speclink/ui";
 
@@ -10,17 +10,13 @@ import { withShortcut, type ShortcutName } from "../shortcuts";
 /** 「關閉？」等使用者再按一次的時間。 */
 const CONFIRM_MS = 3000;
 
-/** 疊在左欄的列上時離上緣多遠：中線對齊第一行。`asking` 是「關閉？」，比較矮，只蓋住第一行。 */
-const TOP = {
-  oneLine: { idle: "top-0.5", asking: "top-1" },
-  twoLines: { idle: "top-1", asking: "top-1.5" },
-};
-
 export interface CloseButtonProps {
   row: Row;
   onClosed: (reopens: boolean) => void;
-  /** 疊在左欄那一列的圓點上，滑鼠移到列上才出現；寫的是那一列有幾行。所在的列要有 `group` 與 `relative`。 */
-  overlay?: keyof typeof TOP;
+  /** 疊在左欄那一列的圓點上，滑鼠移到列上才出現；寫的是第一行的中線離列的上緣多遠。所在的列要有 `group` 與 `relative`。 */
+  overlay?: number;
+  /** 換了就取消「關閉？」，包括還沒等到回應的；按鈕仍是同一個，焦點不會不見。 */
+  resetKey?: string;
   /** 滑鼠停在上面時，寫在名稱後面的按鍵。 */
   shortcut?: ShortcutName;
   disabled?: boolean;
@@ -28,12 +24,19 @@ export interface CloseButtonProps {
 }
 
 /** 關閉一個終端機。它在忙時先變成「關閉？」，再按一次才關閉；忙不忙由後端決定。 */
-export function CloseButton({ row, onClosed, overlay, shortcut, disabled, ref }: CloseButtonProps) {
+export function CloseButton({ row, onClosed, overlay, resetKey, shortcut, disabled, ref }: CloseButtonProps) {
   const { t } = useI18n();
   const showError = useShowError();
   /** 在等使用者再按一次；`children` 是會一起結束的數量。 */
   const [asking, setAsking] = useState<{ children: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [lastKey, setLastKey] = useState(resetKey);
+  if (resetKey !== lastKey) {
+    setLastKey(resetKey);
+    setAsking(null);
+  }
+  const latestKey = useRef(resetKey);
+  latestKey.current = resetKey;
 
   useEffect(() => {
     if (!asking || busy) return;
@@ -47,9 +50,10 @@ export function CloseButton({ row, onClosed, overlay, shortcut, disabled, ref }:
       const [result] = await agents.close([row], asking !== null);
       setAsking(null);
       if (result.outcome === "closed") onClosed(result.reopens);
+      if (result.outcome === "failed") showError(result.reason);
+      if (latestKey.current !== resetKey) return;
       if (result.outcome === "needsConfirm") setAsking({ children: result.children });
       if (result.outcome === "changed") setAsking({ children: row.children });
-      if (result.outcome === "failed") showError(result.reason);
     } catch (reason) {
       setAsking(null);
       showError(reason);
@@ -83,10 +87,12 @@ export function CloseButton({ row, onClosed, overlay, shortcut, disabled, ref }:
         onClick={({ detail }) => detail < 2 && void press()}
         className={cn(
           "shrink-0",
-          overlay && ["absolute right-0.5", TOP[overlay].idle],
-          overlay && asking && ["right-1.5 h-5 px-1.5", TOP[overlay].asking],
+          overlay && "absolute right-0.5",
+          overlay && asking && "right-1.5 h-5 px-1.5",
           overlay && !asking && !busy && REVEAL_ON_GROUP_HOVER,
         )}
+        // 按鈕高 24px，「關閉？」高 20px，只蓋住第一行。
+        style={overlay ? { top: overlay - (asking ? 10 : 12) } : undefined}
       >
         {asking ? t("close.confirm") : <X aria-hidden="true" className="h-4 w-4" />}
       </Button>

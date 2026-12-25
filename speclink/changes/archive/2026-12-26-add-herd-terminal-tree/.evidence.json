@@ -38,6 +38,15 @@
         "apps/herd/src/__tests__/waiting.test.tsx",
         "apps/herd/src/i18n/messages.ts"
       ]
+    },
+    {
+      "task_id": "11",
+      "task_desc": "3.5 焦點、連按與換專案：先在 apps/herd/src/__tests__/projectColumn.test.tsx 寫失敗測試，涵蓋「收起的那一行」連按兩下不換主區、「關閉？」還在時展開、焦點在裡層時收起外層、底下的都結束時焦點移到那一列、那一行念得出由誰開啟；在 apps/herd/src/__tests__/sideDetail.test.tsx 與 apps/herd/src/__tests__/projectSettings.test.tsx 測 agent 換到別的專案之後才展開、從專案設定回來維持收起；在 packages/ui/src/__tests__/navItem.test.tsx 測 `entry` 沒有第二行時 28px 高。再照設計 D3、D5、D6 與 D7 改 apps/herd/src/components/TerminalRow.tsx、apps/herd/src/components/TreeLines.tsx、apps/herd/src/components/CloseButton.tsx、apps/herd/src/App.tsx 與 packages/ui/src/components/NavItem.tsx。驗證：`npm test -w apps/herd -- projectColumn closeAgent sideDetail projectSettings` 與 `npm test -w packages/ui -- navItem` 通過",
+      "files": [
+        "apps/herd/src/__tests__/sideDetail.test.tsx",
+        "packages/ui/src/__tests__/navItem.test.tsx",
+        "packages/ui/src/components/NavItem.tsx"
+      ]
     }
   ],
   "entries": [
@@ -93,6 +102,19 @@
         "apps/herd/src/i18n/messages.ts"
       ],
       "recordedAt": "2026-12-25T14:43:00Z"
+    },
+    {
+      "taskId": "tsk_01MAPXSHE0BRWVWBWC6DM114AR",
+      "taskDesc": "3.5 焦點、連按與換專案：先在 apps/herd/src/__tests__/projectColumn.test.tsx 寫失敗測試，涵蓋「收起的那一行」連按兩下不換主區、「關閉？」還在時展開、焦點在裡層時收起外層、底下的都結束時焦點移到那一列、那一行念得出由誰開啟；在 apps/herd/src/__tests__/sideDetail.test.tsx 與 apps/herd/src/__tests__/projectSettings.test.tsx 測 agent 換到別的專案之後才展開、從專案設定回來維持收起；在 packages/ui/src/__tests__/navItem.test.tsx 測 `entry` 沒有第二行時 28px 高。再照設計 D3、D5、D6 與 D7 改 apps/herd/src/components/TerminalRow.tsx、apps/herd/src/components/TreeLines.tsx、apps/herd/src/components/CloseButton.tsx、apps/herd/src/App.tsx 與 packages/ui/src/components/NavItem.tsx。驗證：`npm test -w apps/herd -- projectColumn closeAgent sideDetail projectSettings` 與 `npm test -w packages/ui -- navItem` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "9bc24f3cae534ad75c573c28dc33ee4afe76552b",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/sideDetail.test.tsx",
+        "packages/ui/src/__tests__/navItem.test.tsx",
+        "packages/ui/src/components/NavItem.tsx"
+      ],
+      "recordedAt": "2026-12-25T15:41:12Z"
     }
   ]
 }

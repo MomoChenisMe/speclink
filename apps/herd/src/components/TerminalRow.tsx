@@ -1,3 +1,5 @@
+import { useCallback, useRef, type MouseEvent } from "react";
+import { flushSync } from "react-dom";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Badge, Button, cn, NavItem, StatusDot, StatusText, useI18n, type StatusPillLabel } from "@speclink/ui";
 
@@ -5,7 +7,7 @@ import { AgentIcon } from "../agentIcons";
 import { needsUser, type Row } from "../herdState";
 import type { CollapsedItem, RowItem } from "../terminalTree";
 import { CloseButton } from "./CloseButton";
-import { INDENT, TreeLines } from "./TreeLines";
+import { TreeLines } from "./TreeLines";
 
 // 名稱、步驟與狀態怎麼寫，左欄、專案頁和終端機卡用同一份。
 
@@ -80,11 +82,28 @@ export function RowState({ row }: { row: Row }) {
   );
 }
 
-/** 小箭頭的 id；收起的那一行按下後會消失，焦點要移到那裡。 */
+/** 一列與它的小箭頭的 id；有焦點的東西消失時，焦點要移到那裡。 */
+const rowId = (address: string) => `terminal-${address}`;
 const arrowId = (address: string) => `opened-by-${address}`;
+const focusOn = (id: string) => document.getElementById(id)?.focus();
 
-/** 圖示的中線離列的上緣多遠。 */
+/** 小箭頭或收起的那一行因為底下的都結束了而消失時，還在上面的焦點移到 `address` 那一列。 */
+const useHandBackFocus = (address: string) =>
+  useCallback(
+    (one: HTMLElement | null) => () => {
+      if (one === document.activeElement) focusOn(rowId(address));
+    },
+    [address],
+  );
+
+/** 圖示的中線離列的上緣多遠；收起的那一行和一般終端機同高。 */
 const CENTER = { oneLine: 14, twoLines: 16 };
+
+/** 縮排只看得出在誰底下，螢幕閱讀器另外念出是誰開的。 */
+function OpenedBy({ address }: { address: string }) {
+  const { t } = useI18n();
+  return <span className="sr-only"> {t("column.openedBy").replace("{address}", address)}</span>;
+}
 
 export interface TerminalRowProps {
   item: RowItem;
@@ -106,6 +125,7 @@ const isOneLine = ({ agent }: Row) => agent === "terminal";
 export function TerminalRow({ item, selected, onSelect, onToggle, onClosed }: TerminalRowProps) {
   const { t } = useI18n();
   const { row, lines, expandable, collapsed } = item;
+  const handBack = useHandBackFocus(row.address);
   const oneLine = isOneLine(row);
   const center = CENTER[oneLine ? "oneLine" : "twoLines"];
   const name = nameText(row, t);
@@ -114,7 +134,7 @@ export function TerminalRow({ item, selected, onSelect, onToggle, onClosed }: Te
   const status = state && t(state.key);
   /** 要使用者處理的，除了圓點還要寫出文字，整行和圓點同色。 */
   const urgent = needsUser(row);
-  const openedBy = row.depth > 0 && <span className="sr-only"> {t("column.openedBy").replace("{address}", row.parent ?? "")}</span>;
+  const openedBy = row.depth > 0 && <OpenedBy address={row.parent ?? ""} />;
   const marks = (
     <>
       <span className="flex group-has-data-[close=asking]:invisible">
@@ -128,12 +148,43 @@ export function TerminalRow({ item, selected, onSelect, onToggle, onClosed }: Te
       </span>
     </>
   );
+  /** 這一列出現之後還沒被按過。 */
+  const fresh = useRef(true);
+  /** 在收起的那一行連按兩下時，第二下會落在剛出現的這一列：不管落在哪個按鈕都不算，也不拿走焦點。 */
+  const ignoreSecondPress = (event: MouseEvent) => {
+    if (event.detail < 2) fresh.current = false;
+    else if (fresh.current) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+  const toggle = () => {
+    const focused = document.activeElement;
+    flushSync(onToggle);
+    // 焦點在被收起來的裡面：移到小箭頭，鍵盤才不會從頭開始。
+    if (focused && !focused.isConnected) focusOn(arrowId(row.address));
+  };
   return (
-    <div className="group relative" style={{ marginLeft: lines.length * INDENT }}>
+    <TreeLines
+      lines={lines}
+      center={center}
+      expandable={expandable}
+      className="group"
+      onMouseDownCapture={ignoreSecondPress}
+      onClickCapture={ignoreSecondPress}
+    >
       <NavItem
         variant="entry"
         icon={<AgentIcon agent={row.agent} />}
-        label={<RowName row={row} />}
+        label={
+          oneLine ? (
+            <span className="font-normal">
+              <RowName row={row} />
+            </span>
+          ) : (
+            <RowName row={row} />
+          )
+        }
         // 沒有 `step` 時，名稱就是程式名稱，不必再寫一次。
         title={oneLine && row.step ? `${name} · ${step}` : name}
         badge={
@@ -170,12 +221,14 @@ export function TerminalRow({ item, selected, onSelect, onToggle, onClosed }: Te
           )
         }
         active={row.address === selected}
-        onClick={onSelect}
-        className={cn("pl-4", oneLine && "h-7 font-normal")}
-      />
-      <TreeLines lines={lines} center={center} expandable={expandable} />
+        className="pl-4"
+        asChild
+      >
+        <button id={rowId(row.address)} type="button" onClick={onSelect} />
+      </NavItem>
       {expandable && (
         <Button
+          ref={handBack}
           id={arrowId(row.address)}
           type="button"
           variant="subtle"
@@ -184,15 +237,16 @@ export function TerminalRow({ item, selected, onSelect, onToggle, onClosed }: Te
           aria-label={t(collapsed ? "column.expand" : "column.collapse").replace("{address}", row.address)}
           // 用滑鼠按時不拿走焦點：使用者可能正在終端機裡打字。
           onMouseDown={(event) => event.preventDefault()}
-          onClick={onToggle}
+          onClick={toggle}
           className="absolute right-[26px] h-[18px] w-[18px] group-has-data-[close=asking]:invisible"
           style={{ top: center - 9 }}
         >
           {collapsed ? <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" /> : <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />}
         </Button>
       )}
-      <CloseButton key={selected} overlay={oneLine ? "oneLine" : "twoLines"} row={row} onClosed={onClosed} />
-    </div>
+      {/* 展開時也取消「關閉？」：它在的時候小箭頭是隱藏的，焦點移不過去。 */}
+      <CloseButton resetKey={`${selected} ${collapsed}`} overlay={center} row={row} onClosed={onClosed} />
+    </TreeLines>
   );
 }
 
@@ -200,22 +254,26 @@ export function TerminalRow({ item, selected, onSelect, onToggle, onClosed }: Te
 export function CollapsedRow({ item, onExpand }: { item: CollapsedItem; onExpand: () => void }) {
   const { t } = useI18n();
   const { opener, count, waiting, failed, lines } = item;
+  const handBack = useHandBackFocus(opener);
   const parts: [string, number][] = [["column.collapsed", count], ["column.collapsedWaiting", waiting], ["column.collapsedFailed", failed]];
   const text = parts.filter(([, n]) => n > 0).map(([key, n]) => t(key).replace("{n}", String(n))).join(" · ");
+  const expand = () => {
+    flushSync(onExpand);
+    focusOn(arrowId(opener));
+  };
   return (
-    <div className="relative" style={{ marginLeft: lines.length * INDENT }}>
+    <TreeLines lines={lines} center={CENTER.oneLine}>
       <NavItem
         variant="entry"
         label={<StatusText tone={waiting ? "warning" : failed ? "destructive" : "neutral"}>{text}</StatusText>}
         title={text}
-        onClick={() => {
-          onExpand();
-          document.getElementById(arrowId(opener))?.focus();
-        }}
+        badge={<OpenedBy address={opener} />}
         // 比圖示多 2px：文字的左緣沒有圖示那樣的留白。
-        className="h-7 pl-[18px]"
-      />
-      <TreeLines lines={lines} center={CENTER.oneLine} />
-    </div>
+        className="pl-[18px]"
+        asChild
+      >
+        <button ref={handBack} type="button" aria-expanded={false} onClick={expand} />
+      </NavItem>
+    </TreeLines>
   );
 }

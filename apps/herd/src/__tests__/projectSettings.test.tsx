@@ -394,6 +394,18 @@ describe("六頁", () => {
   });
 });
 
+it("主區正在看的那一個是收起來的：從專案設定回來不算換，仍是收起來的", async () => {
+  const { terminals } = start({}, projectSettings(), herdState({ projects: [project("acme-web", [row({ address: "t1" }), row({ address: "t218", parent: "t1", depth: 1 })])] }));
+  await select("t218");
+  await terminals.ready("t218");
+  await userEvent.click(screen.getByRole("button", { name: "收起 t1 開的終端機" }));
+  await openFromMenu("acme-web");
+  await userEvent.click(button("回到原本的畫面"));
+  expect(main().getByText("t218")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "展開 t1 開的終端機" })).toBeTruthy();
+  expect(document.querySelector("aside [aria-current]")).toBeNull();
+});
+
 describe("沒有儲存的修改", () => {
   it("點左欄的 agent 先問；「繼續編輯」留在原地，「捨棄」才過去", async () => {
     const { app, terminals } = await open();
@@ -425,6 +437,21 @@ describe("沒有儲存的修改", () => {
     await act(async () => void press("j"));
     await answer("捨棄");
     expect(arrow()).toBe("true");
+    expect(document.querySelector("aside [aria-current]")!.textContent).toContain("t218");
+  });
+
+  it("問的時候 agent 換到了別的專案：選「捨棄」後，在新的專案裡展開它", async () => {
+    onMac();
+    const t218 = row({ address: "t218", parent: "t1", state: "blocked" });
+    const api = [row({ address: "t1" }), row({ address: "t2", parent: "t1", depth: 1 })];
+    const { app } = await open({}, projectSettings(), herdState({ projects: [project("acme-web", [t218]), project("acme-api", api)] }));
+    await userEvent.click(screen.getByRole("button", { name: "收起 t1 開的終端機" }));
+    await edit();
+    await act(async () => void press("j"));
+    await question();
+    await app.send(herdState({ projects: [project("acme-web"), project("acme-api", [...api, { ...t218, depth: 1 }])] }));
+    await answer("捨棄");
+    expect(within(await group("acme-api")).getByRole("button", { name: "收起 t1 開的終端機" })).toBeTruthy();
     expect(document.querySelector("aside [aria-current]")!.textContent).toContain("t218");
   });
 

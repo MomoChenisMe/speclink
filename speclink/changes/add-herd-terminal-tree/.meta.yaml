@@ -1,8 +1,0 @@
-schema: spec-driven
-created: 2026-12-25T20:51:07+08:00
-created_by: MomoChen <momochenisme@gmail.com>
-created_with: claude
-depends_on: restyle-herd-sidebar
-started_at: 2026-12-25T22:25:05+08:00
-started_by: MomoChen <momochenisme@gmail.com>
-branch: speclink/add-herd-terminal-tree

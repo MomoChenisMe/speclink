@@ -18,7 +18,7 @@
 - 收起來時，底下換成一行「收起 5 個」；裡面有在等使用者或出錯的，同一行寫出有幾個並上色。按這一行也能展開
 - 主區換成收起來的終端機時自動展開，例如按 ⌘J、從搜尋或看板進入
 
-相容性影響：不改任何 `speclink` 指令、`--json` 輸出、設定欄位或技能，也不改 Speclink Desktop 與 `@speclink/ui`。收起的狀態只在這次打開期間有效，不寫進任何檔案。沒有新增引擎命令、動詞、文件種類或技能步驟，所以沒有三種形態的差別。
+相容性影響：不改任何 `speclink` 指令、`--json` 輸出、設定欄位或技能，也不改 Speclink Desktop。`@speclink/ui` 只有 `NavItem` 的 `entry` 變體改成可以沒有第二行，那時高 28px；目前只有 Speclink Herd 用這個變體。收起的狀態只在這次打開期間有效，不寫進任何檔案。沒有新增引擎命令、動詞、文件種類或技能步驟，所以沒有三種形態的差別。
 
 ## Capabilities
 
@@ -49,6 +49,9 @@
     - apps/herd/src/__tests__/waiting.test.tsx
     - apps/herd/src/__tests__/projectSettings.test.tsx
     - apps/herd/src/__tests__/searchDialog.test.tsx
+    - apps/herd/src/__tests__/sideDetail.test.tsx
+    - packages/ui/src/components/NavItem.tsx
+    - packages/ui/src/__tests__/navItem.test.tsx
   - Removed: (none)
-- Affected crates and apps: 前端 workspace `@speclink/herd`。`speclink-herd-core` 已經送出每一列在第幾層，不用改。不新增相依
+- Affected crates and apps: 前端 workspace `@speclink/herd` 與 `@speclink/ui`。`speclink-herd-core` 已經送出每一列在第幾層，不用改。不新增相依
 - 相依：`restyle-herd-sidebar` 先做，這裡改的是它做好的列與縮排

@@ -159,6 +159,9 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   /** 這一刻的 `selection`；結束程式要等一下，等的時候使用者可能去了別的地方。 */
   const latestSelection = useRef(selection);
   latestSelection.current = selection;
+  /** 這一刻的 `projects`；問完要不要捨棄修改才換過去時，列可能已經在別的地方。 */
+  const latestProjects = useRef(projects);
+  latestProjects.current = projects;
   /** 關掉之後，主區正要換到它開的 agent。 */
   const entering = useRef<PickerRequest | null>(null);
   useEffect(() => {
@@ -238,8 +241,8 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const select = (project: string, next: Row) =>
     go({ project, row: next, ended: false }, null, () => {
       setPicks(picks + 1);
-      // 左欄要看得到它：收在哪幾層底下，就展開哪幾層。
-      expand(openersOf(projects.find(({ path }) => path === project)?.rows ?? [], next.address));
+      // 左欄要看得到它：收在哪幾層底下，就展開哪幾層。它可能已經不在 `project`，所以每個專案都找。
+      expand(openersOf(latestProjects.current.flatMap(({ rows }) => rows), next.address));
       setRecent([...recent.filter((address) => address !== next.address && isListed(address)), next.address].slice(-KEEP));
     });
   const configure = (project: Pick<Project, "path" | "name">, section?: ProjectSettingsSection) => {

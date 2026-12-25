@@ -163,7 +163,7 @@ describe("NavItem", () => {
     expect(item.getAttribute("aria-current")).toBe("page");
   });
 
-  it("清單列變體：一定有兩行，字比預設的小一號，圖示不管是不是 SVG 都對齊第一行", () => {
+  it("清單列變體：字比預設的小一號，有第二行時圖示不管是不是 SVG 都對齊第一行", () => {
     render(<NavItem variant="entry" icon={<img alt="Codex" />} label="bulk-export" detail="實作" active className="pl-4" />);
     const item = screen.getByRole("button", { name: "Codex bulk-export 實作" });
     expect(classes(item)).toEqual(
@@ -171,6 +171,14 @@ describe("NavItem", () => {
     );
     expect(classes(item)).not.toEqual(expect.arrayContaining(["text-[13px]"]));
     expect(classes(screen.getByText("實作"))).toEqual(expect.arrayContaining(["text-[11.5px]", "text-muted-foreground"]));
+  });
+
+  // add-herd-terminal-tree design D3：Speclink Herd 左欄的一般終端機。
+  it("清單列變體沒有第二行時：28px 高", () => {
+    render(<NavItem variant="entry" label="dev-server" />);
+    const item = screen.getByRole("button", { name: "dev-server" });
+    expect(classes(item)).toEqual(expect.arrayContaining(["h-7", "items-center", "text-xs"]));
+    expect(classes(item)).not.toContain("h-8");
   });
 
   // Desktop 的專案欄與 server 後台用一行的排法。

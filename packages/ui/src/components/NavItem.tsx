@@ -12,7 +12,7 @@ export interface NavItemProps {
   /** `sub`：上層分類底下的子項——無圖示、28px 高、文字左緣與預設變體的文字對齊
    *  （左內距 10px＋圖示 16px＋間距 8px＝34px）。
    *  `group`：底下還有其他項目的一列——34px 高、名稱粗體，作用中只換底色。
-   *  `entry`：清單裡的一列，要給 `detail`——兩行都比預設的小一號，圖示對齊第一行。 */
+   *  `entry`：清單裡的一列——字比預設的小一號；有 `detail` 時圖示對齊第一行，沒有時 28px 高。 */
   variant?: keyof typeof STYLES;
   active?: boolean;
   /** 右端計數徽章（如已封存數）；未給即不渲染。 */
@@ -42,7 +42,7 @@ const STYLES = {
   group: { item: "px-2 font-semibold", line: "h-[34px]", lines: TWO_LINES, active: "text-foreground" },
   entry: {
     item: "px-2.5 text-xs",
-    line: "h-8",
+    line: "h-7",
     lines: { item: "py-[7px] leading-[18px] [&>:first-child]:mt-px", detail: "pt-px text-[11.5px] leading-normal" },
     active: "font-medium text-primary",
   },

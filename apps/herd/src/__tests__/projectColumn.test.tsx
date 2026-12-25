@@ -1,11 +1,14 @@
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Row } from "../herdState";
 import { fakeTerminals, listed, main, openCard } from "./fakeTerminals";
 import { onMac } from "./onMac";
-import { group, herdState, openApp, openMenu, project, row, rowsIn, select } from "./openApp";
+import { answering, group, herdState, NEEDS_CONFIRM, openApp, openMenu, project, row, rowsIn, select } from "./openApp";
+
+/** `parent` 開的，縮了 `depth` 層。 */
+const child = (address: string, parent: string, depth: number, extra: Partial<Row> = {}) => row({ address, parent, depth, ...extra });
 
 afterEach(() => void vi.useRealTimers());
 
@@ -136,7 +139,7 @@ describe("每一列顯示編號、狀態與正在做的事", () => {
       expect(seen(item)).toEqual(["dev-server", "t17p"]);
       expect(dot).toBeNull();
       expect(item.classList).toContain("h-7");
-      expect(within(item).getByText("dev-server").title).toBe("dev-server · node");
+      expect(within(item).getByText("dev-server").closest("[title]")!.getAttribute("title")).toBe("dev-server · node");
       await app.expectAccessible();
     });
 
@@ -144,19 +147,19 @@ describe("每一列顯示編號、狀態與正在做的事", () => {
       const long = "跑匯出的端對端測試並把結果寫進報告".repeat(3);
       const { item } = await only(named(long));
       const name = within(item).getByText(long);
-      expect(name.classList).toContain("truncate");
-      expect(name.classList).not.toContain("font-semibold");
+      expect(name.closest(".truncate")).toBeTruthy();
+      expect(name.closest(".font-semibold")).toBeNull();
       expect(within(item).getByText("t17p").closest(".shrink-0")).toBeTruthy();
       await userEvent.click(item);
       expect(item.getAttribute("aria-current")).toBe("page");
-      expect(item.classList).toContain("font-normal");
-      expect(item.classList).not.toContain("font-medium");
+      // 選取的那一列是中等粗細，名稱自己維持一般粗細。
+      expect(name.classList).toContain("font-normal");
     });
 
     it("名稱就是目前執行的程式：只寫一次", async () => {
       const { item } = await only({ ...shell, program: "zsh", name: { kind: "text", text: "zsh" }, step: null });
       expect(screen.getByRole("button", { name: "終端機 zsh t17p" })).toBe(item);
-      expect(within(item).getByText("zsh").title).toBe("zsh");
+      expect(within(item).getByText("zsh").closest("[title]")!.getAttribute("title")).toBe("zsh");
     });
 
     it("縮排的也是一行，念得出由哪一個開啟", async () => {
@@ -255,7 +258,6 @@ describe("子終端機縮排在開它的那個底下", () => {
 });
 
 describe("連接線畫出是誰開的", () => {
-  const child = (address: string, parent: string, depth: number, extra: Partial<Row> = {}) => row({ address, parent, depth, ...extra });
   const px = (length: string) => Number(length.replace("px", ""));
 
   /** 每一列的直線與轉角在左欄的什麼位置，由左到右；第 1 層是 24，往裡一層多 18。 */
@@ -310,32 +312,39 @@ describe("連接線畫出是誰開的", () => {
   it("不接收滑鼠，也不念出來：橫線在那一列按鈕的範圍裡，點下去就是點那一列", async () => {
     openApp(herdState({ projects: [project("acme-web", [row({ address: "t1" }), child("t2", "t1", 1)])] }));
     const [, item] = rowsIn(await group("acme-web"));
-    const lines = item.nextElementSibling as HTMLElement;
-    expect(lines.classList).toContain("pointer-events-none");
-    expect(lines.getAttribute("aria-hidden")).toBe("true");
-    // 按鈕從縮排之後開始，轉角在它的左內距裡。
-    expect(px((lines.firstElementChild as HTMLElement).style.left)).toBeGreaterThan(0);
+    const corner = item.parentElement!.querySelector<HTMLElement>(".border-b")!;
+    expect(corner.closest(".pointer-events-none")!.getAttribute("aria-hidden")).toBe("true");
+    // 按鈕從縮排之後開始，8px 寬的轉角整個在它 16px 的左內距裡。
+    expect(item.classList).toContain("pl-4");
+    expect(corner.classList).toContain("w-2");
+    expect(px(corner.style.left)).toBeGreaterThan(0);
+    expect(px(corner.style.left) + 8).toBeLessThanOrEqual(16);
   });
 });
 
 describe("收起一列底下的終端機", () => {
-  const child = (address: string, parent: string, depth: number, extra: Partial<Row> = {}) => row({ address, parent, depth, ...extra });
-  const test = (address: string, parent = "t218", depth = 1) =>
+  /** 跑測試用的一般終端機。 */
+  const testTerminal = (address: string, parent = "t218", depth = 1) =>
     child(address, parent, depth, { agent: "terminal", state: null, name: { kind: "text", text: `e2e-${address}` } });
   const t218 = row({ address: "t218" });
-  const five = [t218, ...["t219", "t220", "t221", "t222"].map((address) => test(address))];
+  const five = [t218, ...["t219", "t220", "t221", "t222"].map((address) => testTerminal(address))];
   /** `t1` 開了 `t218`，`t218` 開了 `t219`。 */
-  const nested = [row({ address: "t1" }), child("t218", "t1", 1), test("t219", "t218", 2)];
+  const nested = [row({ address: "t1" }), child("t218", "t1", 1), testTerminal("t219", "t218", 2)];
 
   const column = async () => within(await group("acme-web"));
   const collapse = async (address: string) => userEvent.click((await column()).getByRole("button", { name: `收起 ${address} 開的終端機` }));
   const expand = async (address: string) => userEvent.click((await column()).getByRole("button", { name: `展開 ${address} 開的終端機` }));
-  /** 由上到下的每一項：編號，或收起的那一行。 */
+  const arrowOf = async (address: string) => (await column()).getByRole("button", { name: new RegExp(`^(收起|展開) ${address} 開的終端機$`) });
+  /** `opener` 底下收起的那一行。 */
+  const lineOf = async (opener: string, text: string) => (await column()).getByRole("button", { name: `${text} 由 ${opener} 開啟` });
+  const closeOf = async (address: string) => (await column()).getByRole("button", { name: `關閉 ${address}` });
+  const rowOf = async (address: string) => rowsIn(await group("acme-web")).find((one) => within(one).queryByText(address))!;
+  /** 由上到下的每一項：編號，或收起的那一行看得到的字。 */
   const shown = async () =>
-    (await column())
-      .getAllByRole("button", { name: /t\d+ .*|^收起 \d+ 個/ })
-      .filter((one) => !one.hasAttribute("aria-expanded") && !one.hasAttribute("data-close"))
-      .map((one) => one.textContent!.match(/^收起.*|t\d+/)![0]);
+    [...(await group("acme-web")).querySelectorAll<HTMLElement>("button")]
+      .filter((one) => rowsIn(one.parentElement!).includes(one) || /^收起 \d+ 個/.test(one.textContent!))
+      .map((one) => one.textContent!.match(/^收起.*(?= 由)|t\d+/)?.[0])
+      .filter(Boolean);
   const current = () => document.querySelector("aside [aria-current]")?.textContent?.match(/t\d+/)?.[0];
 
   it("四個測試用的終端機換成一行；那一列仍是選取的，主區與終端機都不受影響", async () => {
@@ -373,6 +382,11 @@ describe("收起一列底下的終端機", () => {
     expect(current()).toBeUndefined();
     expect(main().getByText("t219")).toBeTruthy();
     expect((await group("acme-web")).querySelector("button > [aria-hidden]")!.classList).toContain("bg-primary");
+    // 從設定回到原本的終端機不算換，仍是收起來的。
+    await userEvent.click(screen.getByRole("button", { name: "設定" }));
+    await userEvent.click(screen.getByRole("button", { name: "完成" }));
+    expect(main().getByText("t219")).toBeTruthy();
+    expect([current(), await shown()]).toEqual([undefined, ["t218", "收起 4 個"]]);
   });
 
   it("展開外層時，裡層自己收起的仍是收起來的", async () => {
@@ -387,7 +401,7 @@ describe("收起一列底下的終端機", () => {
   it("收起來之後又開了新的：仍收著，數量加一；hc 停了再接回來也是", async () => {
     const app = openApp(listed(five));
     await collapse("t218");
-    const more = listed([...five, test("t223")]);
+    const more = listed([...five, testTerminal("t223")]);
     await app.send(more);
     expect(await shown()).toEqual(["t218", "收起 5 個"]);
     await app.send({ ...listed([]), connection: { state: "notRunning", version: null } });
@@ -398,7 +412,7 @@ describe("收起一列底下的終端機", () => {
   it("開它的結束了：還在執行的出現在最外層", async () => {
     const app = openApp(listed(five));
     await collapse("t218");
-    await app.send(listed([{ ...test("t219"), depth: 0 }]));
+    await app.send(listed([{ ...testTerminal("t219"), depth: 0 }]));
     expect(await shown()).toEqual(["t219"]);
   });
 
@@ -416,11 +430,11 @@ describe("收起一列底下的終端機", () => {
   it("連接線：收起的那一行接在開它們的那一列底下，畫在第一個子項的位置", async () => {
     openApp(listed([...nested, child("t4", "t1", 1)]));
     await collapse("t218");
-    const line = (await column()).getByRole("button", { name: "收起 1 個" });
+    const line = await lineOf("t218", "收起 1 個");
     expect(line.classList).toContain("h-7");
     expect(line.parentElement!.style.marginLeft).toBe("36px");
     // 自己的轉角，和穿過它接到 `t4` 的外層直線。
-    expect(line.nextElementSibling!.children).toHaveLength(2);
+    expect(line.parentElement!.querySelector("[aria-hidden=true]")!.children).toHaveLength(2);
   });
 
   describe("收起來時寫出有幾個與誰要處理", () => {
@@ -438,7 +452,7 @@ describe("收起一列底下的終端機", () => {
     ])("%i 個在等、%i 個出錯：「%s」", async (blocked, error, text, color) => {
       const app = openApp(opened(blocked, error));
       await collapse("t1");
-      const line = (await column()).getByRole("button", { name: text });
+      const line = await lineOf("t1", text);
       const label = within(line).getByText(text);
       expect(label.classList).toContain(`text-${color}`);
       // 太長時截短，停在上面看得到全文。
@@ -450,19 +464,153 @@ describe("收起一列底下的終端機", () => {
       const app = openApp(opened(0, 0));
       await collapse("t1");
       expect(await shown()).toEqual(["t1", "收起 5 個"]);
+      const line = await lineOf("t1", "收起 5 個");
+      act(() => line.focus());
       await app.send(opened(1, 0));
       expect(await shown()).toEqual(["t1", "收起 5 個 · 1 個在等你"]);
+      expect(document.activeElement).toBe(line);
     });
 
     it("用鍵盤按那一行：展開，焦點在小箭頭，主區沒有改變", async () => {
       await openCard([t218, row({ address: "t1" }), ...inside(0, 0)]);
       await collapse("t1");
-      act(() => screen.getByRole("button", { name: "收起 5 個" }).focus());
+      const line = await lineOf("t1", "收起 5 個");
+      expect(line.getAttribute("aria-expanded")).toBe("false");
+      act(() => line.focus());
       await userEvent.keyboard("{Enter}");
       expect(await shown()).toHaveLength(7);
       expect(document.activeElement).toBe((await column()).getByRole("button", { name: "收起 t1 開的終端機" }));
       expect(current()).toBe("t218");
     });
+  });
+
+  /** 在 `opener` 收起的那一行連按兩下，第二下落在 `find` 找到的地方；它有沒有被當成按下。 */
+  const pressTwice = async (opener: string, text: string, find: () => Promise<HTMLElement>) => {
+    fireEvent.click(await lineOf(opener, text), { detail: 1 });
+    const second = await find();
+    // 按下時不拿走小箭頭的焦點。
+    expect(fireEvent.mouseDown(second, { detail: 2 })).toBe(false);
+    fireEvent.click(second, { detail: 2 });
+    expect(document.activeElement).toBe(await arrowOf(opener));
+  };
+
+  it.each(["t218", "t219"])("主區是 %s，在收起的那一行連按兩下：只展開，第二下落在第一個子項上也不換主區", async (address) => {
+    const { terminals } = await openCard(five);
+    await select(address);
+    await terminals.ready(address);
+    await collapse("t218");
+    await pressTwice("t218", "收起 4 個", () => rowOf("t219"));
+    expect(await shown()).toHaveLength(5);
+    expect(current()).toBe(address);
+    expect(main().getByText(address)).toBeTruthy();
+  });
+
+  it.each([
+    ["小箭頭", () => arrowOf("t218")],
+    ["關閉按鈕", () => closeOf("t218")],
+  ])("在收起的那一行連按兩下，第二下落在第一個子項的%s：也只展開；之後照常可以按", async (_, find) => {
+    const app = openApp(listed(nested), answering(NEEDS_CONFIRM));
+    await collapse("t1");
+    await pressTwice("t1", "收起 2 個", find);
+    expect(await shown()).toEqual(["t1", "t218", "t219"]);
+    expect(app.calls("close_agents")).toEqual([]);
+    // 小箭頭從它自己開始連按時，兩下都算。
+    await userEvent.dblClick(await arrowOf("t218"));
+    expect(await shown()).toEqual(["t1", "t218", "t219"]);
+    await collapse("t218");
+    expect(await shown()).toEqual(["t1", "t218", "收起 1 個"]);
+  });
+
+  it("在列上連按兩下：換成那個終端機，焦點在裡面；正在看的那一列也是", async () => {
+    const { terminals } = await openCard(five);
+    await select("t219");
+    await terminals.ready("t219");
+    for (const address of ["t218", "t218", "t219"]) {
+      await userEvent.dblClick(await rowOf(address));
+      expect(current()).toBe(address);
+      await waitFor(() => expect(terminals.region(address).contains(document.activeElement)).toBe(true));
+    }
+  });
+
+  it("焦點在同一列的關閉按鈕：收起、展開、底下的都結束，焦點都留在原地", async () => {
+    const { app } = await openCard(five);
+    const close = await closeOf("t218");
+    act(() => close.focus());
+    await collapse("t218");
+    expect(document.activeElement).toBe(close);
+    await expand("t218");
+    expect(document.activeElement).toBe(close);
+    await collapse("t218");
+    await app.send(listed([t218]));
+    expect(document.activeElement).toBe(close);
+  });
+
+  it("焦點在關閉按鈕，主區正在看的那一個自己結束：焦點留在原地", async () => {
+    const { app, terminals } = await openCard(five);
+    await select("t219");
+    await terminals.ready("t219");
+    const close = await closeOf("t218");
+    act(() => close.focus());
+    await app.send(listed(five.filter(({ address }) => address !== "t219")));
+    expect(current()).toBeUndefined();
+    expect(document.activeElement).toBe(close);
+  });
+
+  it("按了關閉還沒回應就展開：之後不再問「關閉？」，焦點留在小箭頭", async () => {
+    let answer = (_: unknown) => {};
+    await openCard(five, { close_agents: () => new Promise((resolve) => (answer = resolve)) });
+    await collapse("t218");
+    await userEvent.click(await closeOf("t218"));
+    await userEvent.click(await lineOf("t218", "收起 4 個"));
+    await act(async () => answer([{ address: "t218", outcome: "needsConfirm", children: 4 }]));
+    expect(document.querySelector("[data-close=asking]")).toBeNull();
+    expect(document.activeElement).toBe(await arrowOf("t218"));
+    expect((await closeOf("t218")).hasAttribute("disabled")).toBe(false);
+  });
+
+  it("「關閉？」還在時按收起的那一行：先恢復原狀，焦點才移到小箭頭", async () => {
+    const { app } = await openCard(five, answering({ outcome: "needsConfirm", children: 4 }));
+    await collapse("t218");
+    await userEvent.click(await closeOf("t218"));
+    const asking = () => document.querySelector("[data-close=asking]");
+    expect(asking()).toBeTruthy();
+    const arrow = await arrowOf("t218");
+    // 「關閉？」在的時候小箭頭是隱藏的，瀏覽器不讓它得到焦點。
+    const seen: unknown[] = [];
+    arrow.addEventListener("focus", () => seen.push(asking()));
+    await userEvent.click(await lineOf("t218", "收起 4 個"));
+    expect(seen).toEqual([null]);
+    expect(document.activeElement).toBe(arrow);
+    expect(await closeOf("t218")).toBeTruthy();
+    expect(app.calls("close_agents")).toHaveLength(1);
+  });
+
+  it.each([
+    ["裡層的小箭頭", () => arrowOf("t218")],
+    ["裡層收起的那一行", () => lineOf("t218", "收起 1 個")],
+    ["裡層的列", () => rowOf("t218")],
+  ])("焦點在%s時收起外層：焦點移到按下的小箭頭", async (_, find) => {
+    openApp(listed(nested));
+    await collapse("t218");
+    const inner = await find();
+    act(() => inner.focus());
+    await collapse("t1");
+    expect(inner.isConnected).toBe(false);
+    expect(document.activeElement).toBe(await arrowOf("t1"));
+  });
+
+  it.each([
+    ["小箭頭", () => arrowOf("t218")],
+    ["收起的那一行", () => lineOf("t218", "收起 4 個")],
+  ])("焦點在%s時，底下的都結束了：焦點移到開它們的那一列，主區不變", async (_, find) => {
+    const { app } = await openCard([row({ address: "t1" }), ...five]);
+    await collapse("t218");
+    const gone = await find();
+    act(() => gone.focus());
+    await app.send(listed([row({ address: "t1" }), t218]));
+    expect(gone.isConnected).toBe(false);
+    expect(document.activeElement).toBe(await rowOf("t218"));
+    expect(current()).toBe("t1");
   });
 });
 
@@ -485,7 +633,7 @@ describe("名稱優先取變更或討論", () => {
     openApp(herdState({ projects: [project("acme-web", [row({ agent, name: { kind: "text", text: "" }, step: null })])] }));
     const [item] = rowsIn(await group("acme-web"));
     const [name] = within(item).getAllByText(kind);
-    expect(name.title).toBe(kind);
+    expect(name.closest("[title]")!.getAttribute("title")).toBe(kind);
   });
 
   it("其他的名稱照一般字型", async () => {

@@ -1,0 +1,92 @@
+schema: spec-driven
+created: 2026-12-25T20:51:07+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+depends_on: restyle-herd-sidebar
+started_at: 2026-12-25T22:25:05+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/add-herd-terminal-tree
+landed_commit: 72b3c2f41b9af8ae2f6773c4822d00b5ac33af09
+landed_at: 2026-12-25T23:13:51+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+ready_at: 2026-12-26T00:28:41+08:00
+reviewed_at: 2026-12-26T00:29:59+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_with: claude
+reviewed_tasks_total: 14
+reviewed_rounds: 4
+reviewed_outstanding: 0
+reviewed_scope:
+  - path: apps/herd/src/App.tsx
+    hash: 6c1e0565d677263f9da7e3ddd7e4e2525ab39d2868c239a143f25ca23c7dc994
+  - path: apps/herd/src/__tests__/closeAgent.test.tsx
+    hash: 8ee8143dff5eca48607267c37b8580e35730f151121dfbcdbb12edb71a032473
+  - path: apps/herd/src/__tests__/projectColumn.test.tsx
+    hash: c046b298dbeefe6a04e75b74b67398c38fb7cb4b427f35b8f7451c51f27cbd84
+  - path: apps/herd/src/__tests__/projectSettings.test.tsx
+    hash: 0e688bacb563dfd12c63eea28967976b1bf84fe745dc328895a5f6a28ebb75f7
+  - path: apps/herd/src/__tests__/searchDialog.test.tsx
+    hash: 72ce563332f62a510273463c6dfe2d1c08d2d6ae1e677c1a226631ae45c4289d
+  - path: apps/herd/src/__tests__/sideDetail.test.tsx
+    hash: cec941c90bf06797009acfc75672245a7f37d534c332e54e0da6848e91e0301f
+  - path: apps/herd/src/__tests__/terminalTree.test.ts
+    hash: 538afbede75e79e700bb85508c314d95ef83a695ac36b242d70ceedb4d8aaf89
+  - path: apps/herd/src/__tests__/waiting.test.tsx
+    hash: bfd058336745b22e6b8ce2ca46389616df2ace37d427bf803aaeb02bbb0747f9
+  - path: apps/herd/src/components/CloseButton.tsx
+    hash: dad98d27079aedf664a0dd6a01d7f750060f4f2009cb3af4b245c5a93db155a6
+  - path: apps/herd/src/components/ProjectColumn.tsx
+    hash: 30053f04ca38d28775b265cce6fd2b231dbda6dd7494ba880e43ad431d5ba8cf
+  - path: apps/herd/src/components/TerminalRow.tsx
+    hash: 1794a3d4b6d3e5a631e2a6669269689da3ac2585f287260afc3b227a8ad53301
+  - path: apps/herd/src/components/TreeLines.tsx
+    hash: dec0cb47aaece9cc9c9791992fb9ba86e957dfa9d2692d9aa66de0d9b710aec6
+  - path: apps/herd/src/i18n/messages.ts
+    hash: 7e7899331ba256cf3ca72e57233d01efc107f7b2b50e517d2fa00bc6d03ce517
+  - path: apps/herd/src/terminalTree.ts
+    hash: 583442da0efbdc7a332cdd6c55743445f6360f0486fb07f82258378890f17943
+  - path: packages/ui/src/__tests__/navItem.test.tsx
+    hash: c72aceabec172c69fe08bce4fdff0d94fe20ca8e104d7b626e5c7db11e195b99
+  - path: packages/ui/src/components/NavItem.tsx
+    hash: 0a02768ec7381dc91891610fff795dcddf2aa74da065c4797199714ddf1955b6
+verified_at: 2026-12-26T00:29:59+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_with: claude
+verified_tasks_total: 14
+verified_rounds: 4
+verified_outstanding: 0
+verified_scope:
+  - path: apps/herd/src/App.tsx
+    hash: 6c1e0565d677263f9da7e3ddd7e4e2525ab39d2868c239a143f25ca23c7dc994
+  - path: apps/herd/src/__tests__/closeAgent.test.tsx
+    hash: 8ee8143dff5eca48607267c37b8580e35730f151121dfbcdbb12edb71a032473
+  - path: apps/herd/src/__tests__/projectColumn.test.tsx
+    hash: c046b298dbeefe6a04e75b74b67398c38fb7cb4b427f35b8f7451c51f27cbd84
+  - path: apps/herd/src/__tests__/projectSettings.test.tsx
+    hash: 0e688bacb563dfd12c63eea28967976b1bf84fe745dc328895a5f6a28ebb75f7
+  - path: apps/herd/src/__tests__/searchDialog.test.tsx
+    hash: 72ce563332f62a510273463c6dfe2d1c08d2d6ae1e677c1a226631ae45c4289d
+  - path: apps/herd/src/__tests__/sideDetail.test.tsx
+    hash: cec941c90bf06797009acfc75672245a7f37d534c332e54e0da6848e91e0301f
+  - path: apps/herd/src/__tests__/terminalTree.test.ts
+    hash: 538afbede75e79e700bb85508c314d95ef83a695ac36b242d70ceedb4d8aaf89
+  - path: apps/herd/src/__tests__/waiting.test.tsx
+    hash: bfd058336745b22e6b8ce2ca46389616df2ace37d427bf803aaeb02bbb0747f9
+  - path: apps/herd/src/components/CloseButton.tsx
+    hash: dad98d27079aedf664a0dd6a01d7f750060f4f2009cb3af4b245c5a93db155a6
+  - path: apps/herd/src/components/ProjectColumn.tsx
+    hash: 30053f04ca38d28775b265cce6fd2b231dbda6dd7494ba880e43ad431d5ba8cf
+  - path: apps/herd/src/components/TerminalRow.tsx
+    hash: 1794a3d4b6d3e5a631e2a6669269689da3ac2585f287260afc3b227a8ad53301
+  - path: apps/herd/src/components/TreeLines.tsx
+    hash: dec0cb47aaece9cc9c9791992fb9ba86e957dfa9d2692d9aa66de0d9b710aec6
+  - path: apps/herd/src/i18n/messages.ts
+    hash: 7e7899331ba256cf3ca72e57233d01efc107f7b2b50e517d2fa00bc6d03ce517
+  - path: apps/herd/src/terminalTree.ts
+    hash: 583442da0efbdc7a332cdd6c55743445f6360f0486fb07f82258378890f17943
+  - path: packages/ui/src/__tests__/navItem.test.tsx
+    hash: c72aceabec172c69fe08bce4fdff0d94fe20ca8e104d7b626e5c7db11e195b99
+  - path: packages/ui/src/components/NavItem.tsx
+    hash: 0a02768ec7381dc91891610fff795dcddf2aa74da065c4797199714ddf1955b6
+archived_at: 2026-12-26T00:30:03+08:00
+archived_by: MomoChen <momochenisme@gmail.com>
