@@ -2,7 +2,7 @@ import { useI18n } from "@speclink/ui";
 
 import type { StartIn } from "../appSettings";
 import type { Project, Row } from "../herdState";
-import { isApplying, type Plan, type WorkRules } from "../panelRules";
+import { isApplying, isTest, type Plan, type WorkRules } from "../panelRules";
 import { nextAfter, type WorkHandle, type WorkItem } from "../work";
 import { NextStep } from "./NextStep";
 import { RowState } from "./TerminalRow";
@@ -29,7 +29,8 @@ export function WorkBar({ row, project, connected, item, rules, work, startIn }:
   // 在忙的不一定是終端機裡的這一個。
   const address = step?.plan.kind === "busy" ? step.plan.address : row.address;
   const doer = project.rows.find((one) => one.address === address) ?? row;
-  const after = nextAfter(rules, item, doer.work.skill);
+  // 代測完輪到使用者，沒有接下來的一步。
+  const after = isTest(doer.work) ? null : nextAfter(rules, item, doer.work.skill);
   const left = change?.codeRemaining ?? 0;
 
   const start = change ? rules.start(change) : null;

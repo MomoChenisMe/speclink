@@ -91,7 +91,7 @@ Speclink Herd「變更」頁裡的手動驗收：把各個變更的手動任務�
 
 「現在可以試」的每一項 SHALL 有「請 agent 代測」。按下後 SHALL 在這個變更的資料夾開一個新的 agent，請它實際操作那一項並回報結果。交給它的內容 SHALL 寫明只要回報、不要在任務清單打勾，測不了時說明原因。
 
-代測的 agent SHALL NOT 算成在做這個變更，下一步 SHALL NOT 送給它。那一項 SHALL 寫出誰在測、測完了沒與畫面的最後幾行，按它 SHALL 進入終端機。
+代測的 agent SHALL NOT 算成在做這個變更，下一步 SHALL NOT 送給它；它的終端機旁邊顯示變更時，SHALL NOT 寫做完接什麼。那一項 SHALL 寫出誰在測、測完了沒與畫面的最後幾行，按它 SHALL 進入終端機。
 
 #### Scenario: 代測完成
 

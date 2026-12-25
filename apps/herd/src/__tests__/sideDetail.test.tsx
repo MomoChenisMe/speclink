@@ -8,7 +8,7 @@ import type { HerdState } from "../herdState";
 import { main } from "./fakeTerminals";
 import { board, row, select, speclinkStatus, work } from "./openApp";
 import { beside, docTab, goTo, inSide, isOn, NARROW, openBeside, showing, side, toggle, WIDE } from "./openBeside";
-import { change, coded, COPY, flow, ready, ROOT, stamped, started, talk } from "./openBoard";
+import { change, coded, COPY, flow, openProject, ready, ROOT, stamped, started, talk } from "./openBoard";
 
 const TASKS = ["## 1. 佇列", "", "- [x] 1.1 建立佇列", "- [ ] 1.2 逐列寫出", "- [ ] [M] 1.3 匯出十萬筆看看"].join("\n");
 const FILES = {
@@ -529,6 +529,18 @@ describe("最下面寫出做完接什麼", () => {
     expect(bar().queryByRole("button")).toBeNull();
   });
 
+  it("代測手動任務的 agent 標記了變更：不寫做完接什麼，下一步也不送給它", async () => {
+    const tested = started("bulk-export", 7, { ...coded, worktree: COPY });
+    const t22d = row({ address: "t22d", state: "done", seen: true, folder: COPY.path, work: work({ change: "bulk-export", check: "test:tsk_1" }) });
+    const { app } = await openBeside([t22d], flow([tested]), FILES);
+    await showing("bulk-export");
+    expect(barText()).toContain("t22d");
+    expect(barText()).not.toContain("做完接");
+    await userEvent.click(bar().getByRole("button"));
+    expect(app.calls("send_work")).toEqual([]);
+    expect(app.calls("start_agent")).toMatchObject([{ start: { folder: ROOT, work: { change: "bulk-export", skill: "worktree-merge" } } }]);
+  });
+
   it("連線中斷時停用", async () => {
     const { app } = await openBeside([{ ...t17p, state: "done" }], finished, FILES);
     await showing("bulk-export");
@@ -605,6 +617,19 @@ describe("放大成整頁再縮回來", () => {
     await userEvent.click(await main().findByRole("button", { name: "返回 bulk-export" }));
     await userEvent.click(main().getByRole("button", { name: "終端機" }));
     expect(terminals.region("t17p").closest("[hidden]")).toBeNull();
+  });
+
+  it("「變更」頁停在手動驗收，放大時變更封存了：按鈕寫回到手動驗收，也真的回到那裡", async () => {
+    const { change } = await openBeside([t17p], BOARD, FILES);
+    await openProject();
+    await userEvent.click(await main().findByRole("tab", { name: /^手動驗收/ }));
+    await select("t17p");
+    await showing("bulk-export");
+    await expand();
+    const archived = [{ datedName: "2026-12-25-bulk-export", date: "2026-12-25", name: "bulk-export" }];
+    await change({ board: board([], { archivedChanges: archived }) });
+    await userEvent.click(await main().findByRole("button", { name: "回到手動驗收" }));
+    expect(main().getByRole("tab", { name: /^手動驗收/ }).getAttribute("aria-selected")).toBe("true");
   });
 
   it("放大時 agent 結束了：回去說明它已經結束", async () => {

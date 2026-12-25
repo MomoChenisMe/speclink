@@ -60,6 +60,8 @@
     - apps/herd/src/components/DetailHeader.tsx
     - apps/herd/src/components/CardAgent.tsx
     - apps/herd/src/components/WriteCut.tsx
+    - apps/herd/src/components/WorkBar.tsx
+    - apps/herd/src/__tests__/sideDetail.test.tsx
     - apps/herd/src/i18n/messages.ts
     - packages/ui/src/index.ts
     - packages/ui/src/components/RoadmapView.tsx

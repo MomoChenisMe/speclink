@@ -93,7 +93,7 @@ const asPanel = ({ address, agent, state, waiting, folder, work }: Row) => ({
 });
 
 /** 在代測手動任務。它的工作資料夾可能在變更的 worktree 裡，也可能自己標記了變更，但都不算在做那個變更。 */
-const isTest = ({ check }: { check?: string | null }) => check?.startsWith("test:") ?? false;
+export const isTest = ({ check }: { check?: string | null }) => check?.startsWith("test:") ?? false;
 
 /** 會做變更與討論的；一般終端機不算 agent。 */
 const workers = (rows: Row[]) => rows.filter(({ agent, work }) => agent !== "terminal" && !isTest(work));

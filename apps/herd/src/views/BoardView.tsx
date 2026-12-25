@@ -56,7 +56,7 @@ export interface BoardViewProps {
   detail: Detail | undefined;
   docs: ShownDocs;
   onOpenDetail: (detail: Detail) => void;
-  /** 直接回到看板或路線圖；`top` 已經不是正在看的那一頁時，什麼也不做。 */
+  /** 直接回到「變更」頁；`top` 已經不是正在看的那一頁時，什麼也不做。 */
   onCloseDetails: (top: Detail) => void;
 }
 

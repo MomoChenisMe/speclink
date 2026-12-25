@@ -73,6 +73,14 @@
         "apps/herd/src/panelRules.ts",
         "apps/herd/src/work.ts"
       ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "2.3 回報問題與代測：先為需求「把問題交給 agent」「請 agent 代測」與設計 D4、D5 寫失敗測試（交給它的內容、忙碌時保留文字、測完了的顯示、代測的 agent 不出現在卡片與下一步、同時三項），再擴充 apps/herd/src/panelRules.ts 與 apps/herd/src/herdState.ts 並接上畫面。驗證：`npm test -w apps/herd` 的 manualChecks、panelRules 與 board 測試通過",
+      "files": [
+        "apps/herd/src/__tests__/sideDetail.test.tsx",
+        "apps/herd/src/components/WorkBar.tsx"
+      ]
     }
   ],
   "entries": [
@@ -167,6 +175,18 @@
         "apps/herd/src/work.ts"
       ],
       "recordedAt": "2026-12-25T00:54:24Z"
+    },
+    {
+      "taskId": "tsk_01MAMD7T4MHVTVY543HHFVN765",
+      "taskDesc": "2.3 回報問題與代測：先為需求「把問題交給 agent」「請 agent 代測」與設計 D4、D5 寫失敗測試（交給它的內容、忙碌時保留文字、測完了的顯示、代測的 agent 不出現在卡片與下一步、同時三項），再擴充 apps/herd/src/panelRules.ts 與 apps/herd/src/herdState.ts 並接上畫面。驗證：`npm test -w apps/herd` 的 manualChecks、panelRules 與 board 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "0d203290895464ac25974284d6c7ff8c6664b630",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/sideDetail.test.tsx",
+        "apps/herd/src/components/WorkBar.tsx"
+      ],
+      "recordedAt": "2026-12-25T03:33:39Z"
     }
   ]
 }

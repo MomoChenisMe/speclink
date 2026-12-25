@@ -30,7 +30,7 @@ export interface DetailPageProps {
   detail: Detail;
   /** 從終端機旁邊打開的，停在那裡看的那一份。 */
   docs: ShownDocs;
-  /** 從看板還是路線圖打開的。 */
+  /** 「變更」頁停在哪一種看法，離開後會看到它。 */
   mode: ViewMode;
   project: Project;
   /** 最後一次讀到的看板；還沒讀到時是 null。 */
@@ -50,7 +50,7 @@ export interface DetailPageProps {
   onEnter: (row: Row) => void;
   /** 再打開一頁詳情。 */
   onOpen: (detail: Detail) => void;
-  /** 直接回到看板或路線圖；這一頁已經離開時，什麼也不做。 */
+  /** 直接回到「變更」頁；這一頁已經離開時，什麼也不做。 */
   onHome: () => void;
 }
 
@@ -69,6 +69,9 @@ export function useDocumentProps(project: string, reads: number) {
     renderDocumentActions: (target: DocumentTarget | null) => <OpenDocument project={project} target={target} />,
   };
 }
+
+/** 離開詳情之後會看到的。 */
+const HOME: Record<ViewMode, string> = { cards: "detail.toBoard", roadmap: "detail.toRoadmap", checks: "detail.toChecks" };
 
 /** 主區的整頁詳情；封存或刪除之後，說明它到哪裡去了。 */
 export function DetailPage(props: DetailPageProps) {
@@ -105,7 +108,7 @@ export function DetailPage(props: DetailPageProps) {
         about={detail}
         isArchived={archived}
         isMarked={marked?.kind === detail.kind && marked.name === name}
-        leave={t(mode === "cards" ? "detail.toBoard" : "detail.toRoadmap")}
+        leave={t(HOME[mode])}
         onLeave={onHome}
       />
     );

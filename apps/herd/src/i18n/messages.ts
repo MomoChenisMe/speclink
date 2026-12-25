@@ -105,6 +105,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "detail.deleted": "找不到 {name}，它可能已經刪除，或檔案讀不到",
     "detail.toBoard": "回到看板",
     "detail.toRoadmap": "回到路線圖",
+    "detail.toChecks": "回到手動驗收",
     "detail.deleteTitle": "刪除變更？",
     "detail.deleteDesc": "會永久刪除 {name} 的整個資料夾，包括提案、設計、規格與任務，沒有辦法復原。",
     "detail.deleteConfirm": "刪除",
