@@ -1,5 +1,5 @@
 import { Plus, Search, Settings } from "lucide-react";
-import { cn, detectPlatform, Kbd, NavItem, ProjectTile, SectionHeader, useI18n } from "@speclink/ui";
+import { cn, detectPlatform, MenuShortcut, NavItem, ProjectTile, SectionHeader, useI18n } from "@speclink/ui";
 
 import logo from "../../src-tauri/icons/source.svg";
 import type { AgentActions } from "../agents";
@@ -80,7 +80,12 @@ export function ProjectColumn(props: ProjectColumnProps) {
       </div>
       {/* 用滑鼠按時不拿走焦點：關閉搜尋之後，還給原本在打字的地方。 */}
       <div className="px-2 pt-2" onMouseDown={(event) => event.preventDefault()}>
-        <NavItem icon={<Search />} label={t("search.title")} badge={<Kbd className="ml-auto">{shortcutText("search")}</Kbd>} onClick={onSearch} />
+        <NavItem
+          icon={<Search />}
+          label={t("search.title")}
+          badge={shortcutText("search") && <MenuShortcut aria-hidden="true">{shortcutText("search")}</MenuShortcut>}
+          onClick={onSearch}
+        />
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2">
         {projects.map((project) => (

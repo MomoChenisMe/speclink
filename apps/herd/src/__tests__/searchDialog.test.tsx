@@ -8,16 +8,11 @@ import type { Board } from "../board";
 import type { Project } from "../herdState";
 import type { ListedEntry, Listing } from "../search";
 import { fakeTerminals, main, openCard } from "./fakeTerminals";
+import { API, item, listing, WEB } from "./listings";
 import { onMac, press } from "./onMac";
-import { board, group, herdState, openApp, openMenu, project, row, work } from "./openApp";
+import { board, group, herdState, openApp, openMenu, project, row, speclinkStatus, work } from "./openApp";
 import { change, COPY, openProject, talk } from "./openBoard";
 import { acme, archivedItem, reads } from "./openLibrary";
-
-const WEB = "/work/acme-web";
-const API = "/work/acme-api";
-
-const item = (kind: ListedEntry["kind"], name: string, line: string | null = null, extra: Partial<ListedEntry> = {}): ListedEntry => ({ kind, name, line, ...extra });
-const listing = (path: string, ...entries: ListedEntry[]): Listing => ({ project: path, entries, failed: null });
 
 /** 由測試決定什麼時候讀完一個專案；每次呼叫是 `runs` 的一項。 */
 function fakeListings() {
@@ -124,6 +119,20 @@ describe("打開搜尋", () => {
     expect(dialog()).toBeTruthy();
   });
 
+  it.each([
+    ["還在讀的說明", () => inDialog().getByRole("status")],
+    ["對話框的空白處", () => dialog()!],
+    ["對話框後面的底色", () => dialog()!.previousElementSibling!],
+  ])("按到%s，焦點仍然在輸入框", async (_, place) => {
+    await openWith([project("acme-web")]);
+    await toggle();
+    await userEvent.keyboard("exp");
+    // 對話框開著時 body 不收點擊，底色自己收；jsdom 看不出來。
+    await userEvent.click(place(), { pointerEventsCheck: 0 });
+    await userEvent.keyboard("ort");
+    expect(input().value).toBe("export");
+  });
+
   it("其他對話框或選單開著時沒有作用", async () => {
     await openWith([project("acme-web")]);
     await openMenu("acme-web");
@@ -141,17 +150,22 @@ describe("打開搜尋", () => {
     await openWith([project("acme-web")]);
     await toggle();
     expect(dialog()).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "搜尋" }));
+    const button = screen.getByRole("button", { name: "搜尋" });
+    expect(button.querySelector("kbd")).toBeNull();
+    await userEvent.click(button);
     expect(dialog()).toBeTruthy();
   });
 
-  it("搜尋開著時，剛開的 agent 出現了：關閉後焦點在它的終端機", async () => {
+  it("搜尋開著打字時，剛開的 agent 出現了：接著打的字還在同一行，關閉後焦點在它的終端機", async () => {
     const { app, terminals } = await openWith([project("acme-web")], { start_agent: () => "t18k" });
     await act(async () => void press("t"));
     await toggle();
+    await userEvent.keyboard("exp");
     await app.send(herdState({ projects: [project("acme-web", [row({ address: "t18k" })])] }));
     await terminals.ready("t18k");
     expect(document.activeElement).toBe(input());
+    await userEvent.keyboard("ort");
+    expect(input().value).toBe("export");
     await userEvent.keyboard("{Escape}");
     await isClosed();
     await waitFor(() => expect(terminals.region("t18k").contains(document.activeElement)).toBe(true));
@@ -286,6 +300,42 @@ describe("名單分批讀進來", () => {
     expect(chosen()).toBe("export-api");
     await type("-api");
     expect(options()).toEqual(["export-api"]);
+  });
+
+  it("選到的那一項不見了：不改選別的，按 Enter 沒有作用；再按方向鍵時從原本的位置接著選", async () => {
+    const all = ["t1", "t2", "t3", "t4"].map((address) => row({ address, name: { kind: "text", text: `工作 ${address}` } }));
+    const { app } = await openWith([project("acme-web", all)]);
+    await toggle();
+    await userEvent.keyboard("{ArrowDown>2/}");
+    expect(chosen()).toBe("工作 t3");
+    const without = herdState({ projects: [project("acme-web", all.filter(({ address }) => address !== "t3"))] });
+    for (const [arrow, next] of [["ArrowDown", "工作 t4"], ["ArrowUp", "工作 t2"]]) {
+      await app.send(without);
+      expect(options()).toEqual(["工作 t1", "工作 t2", "工作 t4"]);
+      expect(inDialog().queryByRole("option", { selected: true })).toBeNull();
+      expect(input().getAttribute("aria-activedescendant")).toBeNull();
+      await app.expectAccessible();
+      await key("Enter");
+      expect(dialog()).toBeTruthy();
+      await key(arrow);
+      expect(chosen()).toBe(next);
+      await app.send(herdState({ projects: [project("acme-web", all)] }));
+      await key(arrow === "ArrowDown" ? "ArrowUp" : "ArrowDown");
+      expect(chosen()).toBe("工作 t3");
+    }
+  });
+
+  it("選到的是最後一項、它不見了：往下選到現在的最後一項；改了文字就重新選第一項", async () => {
+    const { names } = await openSearch({ web: [item("change", "export-a"), item("change", "export-b"), item("change", "export-c")] });
+    await type("export");
+    await userEvent.keyboard("{ArrowDown>2/}");
+    expect(chosen()).toBe("export-c");
+    await names.send(listing(WEB, item("change", "export-a"), item("change", "export-b")));
+    await key("ArrowDown");
+    expect(chosen()).toBe("export-b");
+    await names.send(listing(WEB, item("change", "export-a")));
+    await type("-");
+    expect(chosen()).toBe("export-a");
   });
 
   it("還在讀、已經讀到的裡面沒有符合的：不說沒有找到", async () => {
@@ -464,6 +514,39 @@ describe("打開選到的那一項", () => {
     await app.expectAccessible();
     await userEvent.click(main().getByRole("button", { name: "打開已封存的那一份" }));
     expect(await main().findByText("有人一直重試。")).toBeTruthy();
+  });
+
+  it("名稱以前也封存過：打開的是最近的那一份", async () => {
+    const earlier = archivedItem("add-rate-limit", { datedName: "2026-06-01-add-rate-limit", date: "2026-06-01" });
+    const archived = board([], { archivedChanges: [earlier, archivedItem("add-rate-limit")] });
+    const { app } = await openSearch({ web: [item("change", "add-rate-limit")] }, boards(archived));
+    await openFirst("rate");
+    await userEvent.click(await main().findByRole("button", { name: "打開已封存的那一份" }));
+    expect(await main().findByText("有人一直重試。")).toBeTruthy();
+    expect(app.calls("archived_document").filter(({ change }) => change !== "2026-12-20-add-rate-limit")).toEqual([]);
+  });
+
+  it("主區是剛剛還沒有 Speclink 的專案：重新確認之後打開那一份", async () => {
+    let state: "none" | "ready" = "none";
+    const web = board([change("bulk-export")]);
+    const { names } = await openWith([project("acme-web")], { ...boards(web), project_speclink: () => speclinkStatus({ state }) });
+    await openProject("acme-web");
+    expect(await main().findByRole("tab", { name: "Speclink" })).toBeTruthy();
+    state = "ready";
+    await toggle();
+    await names.send(listing(WEB, item("change", "bulk-export")));
+    await openFirst("bulk");
+    expect(await heading("bulk-export")).toBeTruthy();
+  });
+
+  it("hc 沒有連上：主區先說明連線的狀況，接回來之後是選到的那一份", async () => {
+    const { app } = await openSearch({ web: [item("spec", "api-rate-limit")] }, boards(board()));
+    await app.send(herdState({ connection: { state: "notRunning", version: null }, projects: [project("acme-web")] }));
+    await openFirst("rate");
+    expect(main().queryByRole("heading", { level: 1, name: "api-rate-limit" })).toBeNull();
+    expect(await main().findByText("hc 沒在執行")).toBeTruthy();
+    await app.send(herdState({ projects: [project("acme-web")] }));
+    expect(await heading("api-rate-limit")).toBeTruthy();
   });
 
   it("剛被封存的討論也一樣；刪除的沒有那一份可以打開", async () => {

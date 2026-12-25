@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   archivedName,
   hasQuality,
+  latestArchived,
   type AnalyzeReport,
   type ChangeItem,
   type ChangeMetaInfo,
@@ -53,9 +54,9 @@ export function workOf({ agent, work }: Row): Marked | null {
 /** 給人看的名稱。 */
 export const titleOf = ({ kind, name }: Detail) => (kind === "archived" ? archivedName(name) : name);
 
-/** 這個變更的詳情；已經封存的是唯讀的那一頁。 */
+/** 這個變更的詳情；已經封存的是唯讀的那一頁，名稱重複用過時是最近的那一份。 */
 export function changeDetail({ changes, archivedChanges }: Board, name: string): Detail {
-  const archived = changes.some((one) => one.name === name) ? undefined : archivedChanges.find((one) => one.name === name);
+  const archived = changes.some((one) => one.name === name) ? undefined : latestArchived(archivedChanges, name);
   return archived ? { kind: "archived", name: archived.datedName } : { kind: "change", name };
 }
 

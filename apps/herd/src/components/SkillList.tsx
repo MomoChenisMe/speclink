@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { cn, SectionHeader } from "@speclink/ui";
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 
 import { isComposing } from "../terminal/keys";
+import { OptionGroup, OptionName, OptionRow, useActiveOption } from "./OptionList";
 
 export interface SkillItem {
   id: string;
@@ -24,21 +24,16 @@ interface SkillListProps {
 
 /** 分組的技能清單。方向鍵移動就是選中，Enter 送出所在的表單。 */
 export function SkillList({ label, groups, value, onPick, autoFocus, children }: SkillListProps) {
-  const id = useId();
   const box = useRef<HTMLDivElement>(null);
   const items = groups.flatMap((group) => group.items);
   const at = items.findIndex((item) => item.id === value);
-  const optionId = (index: number) => `${id}-${index}`;
+  const { optionId, activeId } = useActiveOption(at);
 
   useEffect(() => {
     if (autoFocus) box.current?.focus();
     // 只有剛出現的時候。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const active = at < 0 ? undefined : optionId(at);
-  useEffect(() => {
-    if (active) document.getElementById(active)?.scrollIntoView?.({ block: "nearest" });
-  }, [active]);
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (isComposing(event.nativeEvent) || items.length === 0) return;
@@ -69,37 +64,26 @@ export function SkillList({ label, groups, value, onPick, autoFocus, children }:
           ref={box}
           role="listbox"
           aria-label={label}
-          aria-activedescendant={active}
+          aria-activedescendant={activeId}
           tabIndex={0}
           className="min-h-0 flex-1 overflow-y-auto rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
         >
           {groups.map((group) => (
-            <div key={group.label} role="group" aria-label={group.label} className="pb-2">
-              <div aria-hidden="true">
-                <SectionHeader label={group.label} className="px-2 py-1" />
-              </div>
+            <OptionGroup key={group.label} label={group.label}>
               {group.items.map((item) => {
                 const isActive = item.id === value;
                 return (
-                  <div
-                    key={item.id}
-                    id={optionId(index++)}
-                    role="option"
-                    aria-selected={isActive}
-                    onClick={() => onPick(item.id)}
-                    className={cn("flex flex-col rounded-lg px-2 py-1", isActive ? "bg-primary/12" : "hover:bg-foreground/5")}
-                  >
+                  <OptionRow key={item.id} id={optionId(index++)} isActive={isActive} onClick={() => onPick(item.id)} className="flex flex-col">
                     <span className="flex items-center gap-1.5">
-                      <span className={cn("min-w-0 truncate", isActive && "font-medium text-primary")}>{item.name}</span>{" "}
-                      {item.badge}
+                      <OptionName isActive={isActive}>{item.name}</OptionName> {item.badge}
                     </span>
                     <span title={item.about} className="truncate text-xs text-muted-foreground">
                       {item.about}
                     </span>
-                  </div>
+                  </OptionRow>
                 );
               })}
-            </div>
+            </OptionGroup>
           ))}
         </div>
       )}

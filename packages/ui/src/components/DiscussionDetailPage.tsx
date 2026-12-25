@@ -8,6 +8,7 @@ import {
   type DiscussionDocument,
   type DiscussionItem,
 } from "../adapter";
+import { latestArchived } from "../archived";
 import { countPriorDiscussions, type DiscussionSections } from "../discussionModel";
 import { useI18n } from "../i18n";
 import { useShownDoc, type FailureText } from "../lib/useGenerationLoad";
@@ -195,7 +196,7 @@ export function PromotedChangeChip({ name, badge, onOpen }: PromotedChangeProps)
 /** 背景的已封存變更籤以變更名開啟：換成封存目錄名再交給宿主。 */
 export function openArchivedByName(archived: ArchivedItem[], open: (datedName: string) => void) {
   return (name: string) => {
-    const hit = archived.find((a) => a.name === name);
+    const hit = latestArchived(archived, name);
     if (hit) open(hit.datedName);
   };
 }

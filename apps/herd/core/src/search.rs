@@ -9,7 +9,7 @@ use std::time::SystemTime;
 
 use serde::Serialize;
 use serde_json::Value;
-use speclink_core::listing::spec_detail;
+use speclink_core::listing::{requirement_names, spec_detail};
 use speclink_core::store::Store;
 use speclink_desktop_core::query::purpose_is_placeholder;
 use speclink_desktop_core::{cache, discussions, init_core_context, manual, query};
@@ -84,8 +84,7 @@ fn changes(project: &Path) -> Vec<Entry> {
 
 fn spec(name: &str, text: &str) -> Entry {
     let line = spec_detail(text).purpose_excerpt.filter(|purpose| !purpose_is_placeholder(Some(purpose)));
-    let headings = text.lines().filter_map(|line| line.trim().strip_prefix("### Requirement:"));
-    let headings = headings.map(|heading| heading.trim().to_string()).collect();
+    let headings = requirement_names(text).map(str::to_string).collect();
     Entry { kind: Kind::Spec, name: name.to_string(), line, headings: Some(headings), worktree: None }
 }
 
@@ -128,7 +127,10 @@ impl Herd {
         let mut before = self.0.parsed_specs.lock().unwrap().remove(project).unwrap_or_default();
         let mut parsed = HashMap::new();
         let mut entries = Vec::new();
-        for name in store.list_canonical_capabilities() {
+        // 資料夾給的順序不固定。
+        let mut names = store.list_canonical_capabilities();
+        names.sort();
+        for name in names {
             let metadata = fs::metadata(store.canonical_spec_path(&name)).ok();
             let file = metadata.and_then(|file| Some((file.modified().ok()?, file.len())));
             let same = before.remove(&name).filter(|parsed| Some(parsed.file) == file).map(|parsed| parsed.entry);

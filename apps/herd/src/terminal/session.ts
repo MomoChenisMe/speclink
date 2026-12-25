@@ -283,6 +283,10 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
     unmeasured = !measure();
     connect();
 
+    /** 對話框開著時不拿走它的焦點：打到一半的字會被選起來，接著打就蓋掉了。 */
+    const focus = () => {
+      if (!document.querySelector("[role=alertdialog][data-state=open]")) term.focus();
+    };
     let wasShown = false;
     let wasActive = active;
     const update = () => {
@@ -300,7 +304,7 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
           connect();
         }
         term.refresh(0, term.rows - 1);
-        term.focus();
+        focus();
       }
       // 用快捷鍵離開時沒有點任何地方，不放開的話會繼續收到按鍵。
       if (!shown && wasShown) term.blur();
@@ -310,7 +314,7 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
 
     view = {
       update,
-      focus: () => term.focus(),
+      focus,
       pasteFile: paste.pasteFile,
       pasteText: paste.pasteText,
       dispose: () => {

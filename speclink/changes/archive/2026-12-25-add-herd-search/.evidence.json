@@ -40,6 +40,34 @@
         "apps/herd/src/__tests__/searchDialog.test.tsx",
         "apps/herd/src/components/SearchDialog.tsx"
       ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "5.1 選取與焦點：先在 apps/herd/src/__tests__/searchDialog.test.tsx 為需求「用鍵盤選並打開」新增的兩個情境與設計 D2、D5、D6 寫失敗測試（選到的那一項不見了、hc 沒有連上、打字時剛開的 agent 出現、按到空白處、主區停在剛剛還沒有 Speclink 的專案），再改 apps/herd/src/components/SearchDialog.tsx、apps/herd/src/terminal/session.ts、apps/herd/src/App.tsx 與 apps/herd/src/views/ProjectView.tsx；清單的樣子抽成 apps/herd/src/components/OptionList.tsx，和 apps/herd/src/components/SkillList.tsx 共用。驗證：`npm test -w apps/herd` 全部通過，輸出不含 `not wrapped in act`",
+      "files": [
+        "apps/desktop/src/App.tsx",
+        "apps/herd/src/__tests__/detailPages.test.tsx",
+        "apps/herd/src/components/SkillList.tsx",
+        "apps/herd/src/detail.ts",
+        "apps/herd/src/terminal/session.ts",
+        "apps/herd/src/views/ProjectView.tsx",
+        "crates/engine/speclink-core/src/lifecycle/listing.rs",
+        "packages/ui/src/__tests__/archived.test.ts",
+        "packages/ui/src/__tests__/promotedDoc.test.tsx",
+        "packages/ui/src/archived.ts",
+        "packages/ui/src/components/DiscussionDetailPage.tsx",
+        "packages/ui/src/components/PromotedDoc.tsx",
+        "packages/ui/src/index.ts",
+        "apps/herd/src/__tests__/listings.ts",
+        "apps/herd/src/components/OptionList.tsx"
+      ]
+    },
+    {
+      "task_id": "9",
+      "task_desc": "5.2 名稱封存過好幾次時取最近的那一份：先在 packages/ui/src/__tests__/archived.test.ts、packages/ui/src/__tests__/promotedDoc.test.tsx 與 apps/herd/src/__tests__/searchDialog.test.tsx 寫失敗測試，再依設計 D6 在 packages/ui/src/archived.ts 新增 `latestArchived`，討論頁、apps/desktop/src/App.tsx 與 apps/herd/src/detail.ts 都改用它。驗證：`npm test -w packages/ui`、`npm test -w apps/desktop`、`npm test -w apps/server-web` 與 `npm test -w apps/herd` 通過",
+      "files": [
+        "apps/desktop/src/__tests__/App.test.tsx"
+      ]
     }
   ],
   "entries": [
@@ -93,6 +121,42 @@
         "apps/herd/src/components/SearchDialog.tsx"
       ],
       "recordedAt": "2026-12-25T05:35:21Z"
+    },
+    {
+      "taskId": "tsk_01MANZAWP972FSVCZB1JPFE6G7",
+      "taskDesc": "5.1 選取與焦點：先在 apps/herd/src/__tests__/searchDialog.test.tsx 為需求「用鍵盤選並打開」新增的兩個情境與設計 D2、D5、D6 寫失敗測試（選到的那一項不見了、hc 沒有連上、打字時剛開的 agent 出現、按到空白處、主區停在剛剛還沒有 Speclink 的專案），再改 apps/herd/src/components/SearchDialog.tsx、apps/herd/src/terminal/session.ts、apps/herd/src/App.tsx 與 apps/herd/src/views/ProjectView.tsx；清單的樣子抽成 apps/herd/src/components/OptionList.tsx，和 apps/herd/src/components/SkillList.tsx 共用。驗證：`npm test -w apps/herd` 全部通過，輸出不含 `not wrapped in act`",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "85137d9b9016be0995c2502bbd2f901ce56ba0e7",
+      "touchedFiles": [
+        "apps/desktop/src/App.tsx",
+        "apps/herd/src/__tests__/detailPages.test.tsx",
+        "apps/herd/src/components/SkillList.tsx",
+        "apps/herd/src/detail.ts",
+        "apps/herd/src/terminal/session.ts",
+        "apps/herd/src/views/ProjectView.tsx",
+        "crates/engine/speclink-core/src/lifecycle/listing.rs",
+        "packages/ui/src/__tests__/archived.test.ts",
+        "packages/ui/src/__tests__/promotedDoc.test.tsx",
+        "packages/ui/src/archived.ts",
+        "packages/ui/src/components/DiscussionDetailPage.tsx",
+        "packages/ui/src/components/PromotedDoc.tsx",
+        "packages/ui/src/index.ts",
+        "apps/herd/src/__tests__/listings.ts",
+        "apps/herd/src/components/OptionList.tsx"
+      ],
+      "recordedAt": "2026-12-25T06:52:05Z"
+    },
+    {
+      "taskId": "tsk_01MANZAWP9CN6R5RWX4G11KCXH",
+      "taskDesc": "5.2 名稱封存過好幾次時取最近的那一份：先在 packages/ui/src/__tests__/archived.test.ts、packages/ui/src/__tests__/promotedDoc.test.tsx 與 apps/herd/src/__tests__/searchDialog.test.tsx 寫失敗測試，再依設計 D6 在 packages/ui/src/archived.ts 新增 `latestArchived`，討論頁、apps/desktop/src/App.tsx 與 apps/herd/src/detail.ts 都改用它。驗證：`npm test -w packages/ui`、`npm test -w apps/desktop`、`npm test -w apps/server-web` 與 `npm test -w apps/herd` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "85137d9b9016be0995c2502bbd2f901ce56ba0e7",
+      "touchedFiles": [
+        "apps/desktop/src/__tests__/App.test.tsx"
+      ],
+      "recordedAt": "2026-12-25T06:57:11Z"
     }
   ]
 }

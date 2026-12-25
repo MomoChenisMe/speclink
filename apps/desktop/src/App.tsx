@@ -39,6 +39,7 @@ import {
   SEMANTIC_TONE,
   Toaster,
   cn,
+  latestArchived,
   projectSettingsTrail,
   useI18n,
   siblingChangesOf,
@@ -839,7 +840,7 @@ function AppInner({
       : s.openArchived({ kind: "discussion", slug });
   // 點衍生籤：已封存→封存抽屜（底層不切頁）；活躍→詳情抽屜（openDetail 依正典落回看板）。
   const openPromotedChange = (name: string) => {
-    const archivedHit = s.archived.find((a) => a.name === name);
+    const archivedHit = latestArchived(s.archived, name);
     if (archivedHit) s.openArchived({ kind: "change", datedName: archivedHit.datedName });
     else if (s.changes.some((c) => c.name === name)) s.openDetail(name);
   };

@@ -3,15 +3,11 @@ import { describe, expect, it } from "vitest";
 
 import { APP_MESSAGES } from "../i18n/messages";
 import { entriesOf, lineOf, match, type ListedEntry, type Listing } from "../search";
+import { API, item, listing, WEB } from "./listings";
 import { project, row } from "./openApp";
 
 const t = (key: string) => APP_MESSAGES["zh-TW"][key] ?? key;
-const WEB = "/work/acme-web";
-const API = "/work/acme-api";
-
-const item = (kind: ListedEntry["kind"], name: string, line: string | null = null, extra: Partial<ListedEntry> = {}): ListedEntry => ({ kind, name, line, ...extra });
 const spec = (name: string, line: string | null, ...headings: string[]) => item("spec", name, line, { headings });
-const listing = (path: string, ...entries: ListedEntry[]): Listing => ({ project: path, entries, failed: null });
 
 const agents = {
   web: [row({ address: "t17p" }), row({ address: "t18k", state: "blocked", name: { kind: "speclink", text: "bulk-export" } })],
@@ -144,6 +140,13 @@ describe("結果的排列", () => {
     const api = listing(API, item("archived", "2026-07-02-login"), item("archived", "2026-06-15-login"));
     const newest = ["acme-api 2026-07-02-login", "acme-web 2026-06-30-login", "acme-api 2026-06-15-login", "acme-web 2026-06-01-login-page"];
     expect(find("login", [web, api], "")).toEqual([["archived", ...newest]]);
+  });
+
+  it("封存的資料夾名稱沒有日期：排在最後，不把名稱當成日期", () => {
+    const old = item("archived", "legacy-import-login");
+    const web = listing(WEB, old, item("archived", "2026-06-30-login"));
+    expect(find("login", [web], "")).toEqual([["archived", "acme-web 2026-06-30-login", "acme-web legacy-import-login"]]);
+    expect(lineOf(entriesOf([project("acme-web")], { [WEB]: listing(WEB, old) }, t)[0], "login")).toBeNull();
   });
 });
 

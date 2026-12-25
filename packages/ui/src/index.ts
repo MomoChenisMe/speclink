@@ -151,7 +151,7 @@ export {
   type Stage,
 } from "./stage";
 export { siblingChangesOf } from "./siblings";
-export { archivedName } from "./archived";
+export { archivedName, latestArchived } from "./archived";
 export { promotedLinks } from "./components/PromotedDoc";
 export { parseTasks, type TaskLine } from "./tasks";
 export type { ArtifactStatus, StatusReport } from "./adapter";

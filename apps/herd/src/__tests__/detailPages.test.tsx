@@ -401,13 +401,14 @@ describe("詳情的內容", () => {
   });
 
   it.each([
-    ["封存了", [{ datedName: "2026-12-25-add-export-queue", date: "2026-12-25", name: "add-export-queue" }], "add-export-queue 已經封存"],
-    ["刪除了", [], "找不到 add-export-queue，它可能已經刪除，或檔案讀不到"],
-  ])("詳情開著時變更被%s：說明原因，並回得去看板", async (_, archivedChanges, title) => {
+    ["封存了", [{ datedName: "2026-12-25-add-export-queue", date: "2026-12-25", name: "add-export-queue" }], "add-export-queue 已經封存", ["回到看板", "打開已封存的那一份"]],
+    ["刪除了", [], "找不到 add-export-queue，它可能已經刪除，或檔案讀不到", ["回到看板"]],
+  ])("詳情開著時變更被%s：說明原因，並回得去看板", async (_, archivedChanges, title, buttons) => {
     const { app, backend } = await openQueue();
     backend.board = board([], { archivedChanges });
     await app.sendChanged("acme-web");
-    expect(await main().findByText(title)).toBeTruthy();
+    const said = (await main().findByText(title)).parentElement!;
+    expect(within(said).getAllByRole("button").map((one) => one.textContent)).toEqual(buttons);
     expect(page()).toBeNull();
     await app.expectAccessible();
     await userEvent.click(main().getByRole("button", { name: "回到看板" }));

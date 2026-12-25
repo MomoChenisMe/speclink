@@ -544,7 +544,7 @@ pub fn split_dated_name(dated_name: &str) -> (&str, &str) {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SpecDetail {
-    /// The lines that start with `### Requirement:` once trimmed.
+    /// How many [`requirement_names`] the text has.
     pub requirement_count: usize,
     /// The first non-empty line of a `## Purpose` section, trimmed and not cut.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -603,6 +603,16 @@ fn trace_blocks(text: &str) -> impl Iterator<Item = TraceBlock<'_>> {
     })
 }
 
+/// The name of the requirement that this line starts, if it does.
+fn requirement_name(line: &str) -> Option<&str> {
+    line.trim().strip_prefix("### Requirement:").map(str::trim)
+}
+
+/// The names of the requirements in a spec's text, in document order.
+pub fn requirement_names(text: &str) -> impl Iterator<Item = &str> {
+    text.lines().filter_map(requirement_name)
+}
+
 /// The summary of a canonical spec's full text. It reads lines only: no store,
 /// no path, and any text gives a value.
 ///
@@ -616,7 +626,7 @@ pub fn spec_detail(text: &str) -> SpecDetail {
     let mut in_purpose = false;
     for line in text.lines() {
         let trimmed = line.trim();
-        if trimmed.starts_with("### Requirement:") {
+        if requirement_name(trimmed).is_some() {
             requirement_count += 1;
         }
         if let Some(heading) = trimmed.strip_prefix("## ") {
@@ -920,6 +930,13 @@ mod tests {
         assert_eq!(detail.requirement_count, 2);
         assert_eq!(detail.purpose_excerpt.as_deref(), Some("登入與工作階段的行為契約。"));
         assert_eq!(detail.last_change.map(|c| (c.change, c.date)), pair("add-sso", "2026-11-20"));
+    }
+
+    #[test]
+    fn requirement_names_are_the_titles_in_document_order() {
+        let text = "## Requirements\n\n### Requirement: 登入\r\n\n#### Scenario: x\n\n  ### Requirement:單一登入  \n\n### Requirements\n";
+        assert_eq!(super::requirement_names(text).collect::<Vec<_>>(), ["登入", "單一登入"]);
+        assert_eq!(super::spec_detail(text).requirement_count, 2);
     }
 
     #[test]

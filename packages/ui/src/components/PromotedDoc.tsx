@@ -1,6 +1,7 @@
 import { ArrowUpRight } from "lucide-react";
 
 import type { ArchivedItem, ChangeItem } from "../adapter";
+import { latestArchived } from "../archived";
 import type { CutCard } from "../discussionModel";
 import type { CutStage } from "./ConclusionDoc";
 import { useI18n } from "../i18n";
@@ -52,7 +53,7 @@ export function promotedRows(
         onOpen: openActive && (() => openActive(name)),
       };
     }
-    const archived = archivedChanges.find((a) => a.name === name);
+    const archived = latestArchived(archivedChanges, name);
     if (archived) {
       return {
         name,
@@ -88,7 +89,7 @@ export function promotedLinks(
   t: (key: string) => string,
 ): SourceLinkItem[] {
   return names.map((slug) => {
-    const archived = archivedChanges.find((a) => a.name === slug);
+    const archived = latestArchived(archivedChanges, slug);
     if (archived) return { slug, topic: archived.date };
     if (changes.some((c) => c.name === slug)) return { slug, topic: t(discussionChipStage(slug, changes, archivedChanges)) };
     return { slug, topic: t("rdrawer.noArchiveRecord"), disabled: true };

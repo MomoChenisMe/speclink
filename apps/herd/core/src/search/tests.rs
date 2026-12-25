@@ -56,6 +56,34 @@ fn every_kind_has_its_name_and_the_line_that_describes_it() {
 }
 
 #[test]
+fn specs_are_listed_by_name_whatever_order_the_folder_gives() {
+    let names = ["orders", "export-csv", "zones", "api-rate-limit", "login", "billing", "manual", "audit-log"];
+    let (setup, _) = with_web(|_, web| {
+        for name in names {
+            write(web, &format!("speclink/specs/{name}/spec.md"), &spec("用途。", &[]));
+        }
+    });
+    let mut sorted = names;
+    sorted.sort_unstable();
+    let listed: Vec<_> = of_kind(&setup, "spec").iter().map(|spec| spec["name"].as_str().unwrap().to_string()).collect();
+    assert_eq!(listed, sorted);
+}
+
+#[test]
+fn the_rest_of_a_document_is_not_in_the_list() {
+    let (setup, _) = with_web(|_, web| {
+        change(web, "bulk-export", "", &[false]);
+        write(web, "speclink/changes/bulk-export/proposal.md", "## Why\n\n客戶要整批匯出。\n\n佇列滿了就逾時。\n\n## What Changes\n\n- 改成背景執行\n");
+        write(web, SPEC, &spec("把資料匯出成 CSV。", &["檔名帶日期"]));
+    });
+    let sent = read(&setup)[0].to_string();
+    assert!(sent.contains("客戶要整批匯出。") && sent.contains("檔名帶日期"), "{sent}");
+    for text in ["逾時", "背景執行", "照做"] {
+        assert!(!sent.contains(text), "{text}: {sent}");
+    }
+}
+
+#[test]
 fn a_change_in_a_worktree_is_read_from_there() {
     let (setup, web) = with_web(|_, web| {
         change(web, "bulk-export", "", &[false]);

@@ -12,7 +12,7 @@
 - 結果依種類分組，寫出是哪個專案；方向鍵選、Enter 打開、Esc 關閉
 - 各頁自己的搜尋框不變，只找那一頁
 
-相容性影響：不改任何 `speclink` 指令、`--json` 輸出、設定欄位或技能；`speclink discuss search` 與 Speclink Desktop 的搜尋不變。沒有新增引擎命令、動詞、文件種類或技能步驟；只找規格在本機的專案，規格在團隊伺服器上的專案這次只找得到 agent（已知缺口，屬於公開版那一步）。
+相容性影響：不改任何 `speclink` 指令、`--json` 輸出、設定欄位或技能；`speclink discuss search` 與 Speclink Desktop 的搜尋不變。同一個名稱的變更封存過好幾次時，Desktop 的討論頁寫出與打開的改成最近的那一份，原本是最舊的。沒有新增引擎命令、動詞、文件種類或技能步驟；只找規格在本機的專案，規格在團隊伺服器上的專案這次只找得到 agent（已知缺口，屬於公開版那一步）。
 
 ## Capabilities
 
@@ -34,6 +34,8 @@
     - apps/herd/core/src/search/tests.rs
     - apps/herd/src/search.ts
     - apps/herd/src/components/SearchDialog.tsx
+    - apps/herd/src/components/OptionList.tsx
+    - apps/herd/src/__tests__/listings.ts
     - apps/herd/src/__tests__/search.test.ts
     - apps/herd/src/__tests__/searchDialog.test.tsx
   - Modified:
@@ -48,4 +50,22 @@
     - apps/herd/src/views/BoardView.tsx
     - apps/herd/src/views/DetailPage.tsx
     - apps/herd/src/views/ManualView.tsx
+    - apps/herd/src/views/ProjectView.tsx
+    - apps/herd/src/components/SkillList.tsx
+    - apps/herd/src/detail.ts
+    - apps/herd/src/terminal/session.ts
+    - apps/herd/src/__tests__/settings.test.tsx
+    - apps/herd/src/__tests__/projectSettings.test.tsx
+    - apps/herd/src/__tests__/detailPages.test.tsx
+    - apps/herd/src/__tests__/openApp.tsx
+    - apps/herd/src/__tests__/onMac.ts
+    - crates/engine/speclink-core/src/lifecycle/listing.rs
+    - packages/ui/src/archived.ts
+    - packages/ui/src/index.ts
+    - packages/ui/src/components/PromotedDoc.tsx
+    - packages/ui/src/components/DiscussionDetailPage.tsx
+    - packages/ui/src/__tests__/archived.test.ts
+    - packages/ui/src/__tests__/promotedDoc.test.tsx
+    - apps/desktop/src/App.tsx
+    - apps/desktop/src/__tests__/App.test.tsx
   - Removed: (none)

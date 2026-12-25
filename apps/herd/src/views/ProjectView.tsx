@@ -25,8 +25,10 @@ export function ProjectView(props: ProjectViewProps) {
   const { t } = useI18n();
   const showError = useShowError();
   const [status, setStatus] = useState<SpeclinkStatus | null>(null);
+  /** 確認過的是哪一次 `visit`；還沒確認過時是 null。 */
+  const [checked, setChecked] = useState(missing ? visit : null);
   /** 還不知道要顯示看板還是格子。 */
-  const [checking, setChecking] = useState(!missing);
+  const checking = checked === null;
   /** 找不找得到 `speclink` 指令；還沒問到時是 null。 */
   const [command, setCommand] = useState<boolean | null>(null);
   const [tab, setTab] = useState("agents");
@@ -50,17 +52,18 @@ export function ProjectView(props: ProjectViewProps) {
   useEffect(() => {
     if (missing) return;
     void check().then((next) => {
-      setChecking(false);
+      setChecked(visit);
       // 只有剛打開時決定停在哪一頁；再點一次專案時留在使用者選的那一頁。
       if (!opened.current && next && !next.later) setTab("speclink");
       opened.current = true;
     });
   }, [check, missing, visit]);
   const hasBoard = status?.state === "ready";
-  // 詳情疊在看板上；看板沒有了，標題列也要換回專案的。
+  // 詳情疊在看板上；看板沒有了，標題列也要換回專案的。正在重新確認時，等問到了再決定。
+  const isChecked = missing || checked === visit;
   useEffect(() => {
-    if (detail && !checking && !hasBoard) onCloseDetails(detail);
-  }, [detail, checking, hasBoard, onCloseDetails]);
+    if (detail && isChecked && !hasBoard) onCloseDetails(detail);
+  }, [detail, isChecked, hasBoard, onCloseDetails]);
   // 可能要等好幾秒，只有能啟用的專案才問，也不擋住畫面。
   const enables = status?.state === "none" || status?.state === "needsAdopt";
   useEffect(() => {

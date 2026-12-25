@@ -2409,6 +2409,8 @@ describe("溯源與衍生變更接線（desktop-readonly-detail-pages）", () =>
         { name: "live-child", status: "in-progress", totalTasks: 3, completedTasks: 1 },
       ])),
       listArchived: vi.fn().mockResolvedValue([
+        // 同一個名稱以前也封存過：寫的日期與打開的都是最近的那一份。
+        { datedName: "2026-06-01-arch-child", date: "2026-06-01", name: "arch-child", createdBy: null, fromDiscussions: [] },
         { datedName: "2026-09-02-arch-child", date: "2026-09-02", name: "arch-child", createdBy: null, fromDiscussions: ["old-topic"] },
       ]),
       listDiscussions: vi.fn().mockResolvedValue({

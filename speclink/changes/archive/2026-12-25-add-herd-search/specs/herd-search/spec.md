@@ -74,7 +74,9 @@ Speclink Herd 左上角的搜尋：一次找清單上所有專案的 agent、變
 - 變更與討論：有 agent 在做時進入終端機，沒有時是整頁詳情
 - 規格、手冊與已封存：那一份的內容
 
-打開別的專案的項目時，主區 SHALL 換到那個專案。
+打開別的專案的項目時，主區 SHALL 換到那個專案。hc 沒有連上時，主區 SHALL 先說明連線的狀況，接回來之後顯示那一份。
+
+選到的那一項不見了（例如 agent 結束）時 SHALL NOT 改選別的，Enter SHALL 沒有作用；再按方向鍵時 SHALL 從原本的位置接著選。
 
 #### Scenario: 打開別的專案的規格
 
@@ -85,6 +87,16 @@ Speclink Herd 左上角的搜尋：一次找清單上所有專案的 agent、變
 
 - **WHEN** 使用者按 Enter 時，那個變更剛被封存
 - **THEN** 主區說明它已經封存，並可以打開已封存的那一份
+
+#### Scenario: 選到的 agent 結束了
+
+- **WHEN** 搜尋列出四個 agent，使用者選到第三個，它在按 Enter 之前結束
+- **THEN** 沒有選到任何一項，Enter 不會打開別的 agent；按一次向下鍵時選到原本的第四個
+
+#### Scenario: 沒有連線時打開規格
+
+- **WHEN** hc 停了，使用者用搜尋打開 `api-rate-limit`
+- **THEN** 主區說明 hc 沒在執行；接回來之後是 `api-rate-limit` 的內容
 
 ### Requirement: 專案很多時仍然很快
 

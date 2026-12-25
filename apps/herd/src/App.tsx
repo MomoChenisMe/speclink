@@ -316,14 +316,18 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     setSearching({ onReturn: () => (latestPicks.current === picks ? giveBack() : setPicks((now) => now + 1)) });
   };
   /** 打開在搜尋選到的那一項；有 agent 在做的變更與討論進入它的終端機。 */
-  const openFound = ({ kind, project: { path, rows }, name, row, worktree }: Entry) => {
+  const openFound = (found: Entry) => {
     setSearching(null);
-    if (kind === "agent") return select(path, row!);
+    const { path, rows } = found.project;
+    if (found.kind === "agent") return select(path, found.row);
+    const { kind, name, worktree } = found;
     const at = worktree ? { path: worktree } : null;
     const inDiscussion = kind === "discussion" ? discussionAgents({ slug: name }, rows) : [];
     const agent = toEnter(kind === "change" ? changeAgents({ name, worktree: at }, rows) : inDiscussion);
     if (agent) return select(path, agent);
     go({ project: path, row: null, ended: false }, null, () => {
+      // 專案頁可能還停在舊的狀態，例如剛剛還沒有 Speclink。
+      setVisits(visits + 1);
       showPage(path, PAGE_OF[kind]);
       if (kind === "manual") showManualPage(path, name);
       else setDetails([{ kind, name }]);

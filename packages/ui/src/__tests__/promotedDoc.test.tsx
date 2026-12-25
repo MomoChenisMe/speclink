@@ -79,6 +79,13 @@ describe("promotedLinks", () => {
   });
 });
 
+it("名稱封存過兩次：列與連結都是最近的那一份", () => {
+  const earlier: ArchivedItem = { datedName: "2026-06-01-archived-ok", date: "2026-06-01", name: "archived-ok" };
+  const both = [earlier, ...archived];
+  expect(promotedRows(["archived-ok"], [], both, t)[0].date).toBe("2026-10-05");
+  expect(promotedLinks(["archived-ok"], [], both, t)).toEqual([{ slug: "archived-ok", topic: "2026-10-05" }]);
+});
+
 describe("PromotedDoc", () => {
   const rows = (names: string[]) => promotedRows(names, changes, archived, t, vi.fn(), vi.fn());
 
