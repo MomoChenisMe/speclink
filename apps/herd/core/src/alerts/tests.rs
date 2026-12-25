@@ -1,28 +1,16 @@
 use std::path::PathBuf;
 
+use serde_json::json;
+
 use super::*;
-use crate::agents::AgentKind;
 use crate::link::Connection;
 use crate::projects::Project;
-use crate::rows::{Agent, Name, NameKind, Waiting, Work};
+use crate::rows::{self, Waiting};
 use RowState::{Blocked, Done, Error, Idle, Working};
 
 fn row(address: &str, state: Option<RowState>) -> Row {
-    Row {
-        address: address.to_string(),
-        agent: Agent::Known(AgentKind::Claude),
-        program: "claude".to_string(),
-        name: Name { kind: NameKind::Speclink, text: "bulk-export".to_string() },
-        step: None,
-        state,
-        waiting: None,
-        seen: false,
-        folder: "/work/acme-web".to_string(),
-        created: 1,
-        children: 0,
-        in_worktree: false,
-        work: Work { change: None, discussion: None, skill: None, focus: None },
-    }
+    let terminal = serde_json::from_value(json!({ "address": address })).unwrap();
+    Row { state, ..rows::row(&terminal) }
 }
 
 fn project(name: &str, rows: &[Row]) -> Project {
@@ -211,6 +199,12 @@ fn agents_that_are_still_the_same_after_a_reconnect_are_not_told() {
     assert_eq!(after(&[before.clone(), stopped(), before.clone()]), []);
     let changed = web(&[("t1", Blocked), ("t2", Done)]);
     assert_eq!(after(&[before, stopped(), changed]), one("t2", Done), "斷線期間變的仍然要說");
+}
+
+/// 打開 app 時 hc 還沒啟動：清單上有專案，還不知道裡面有誰。
+#[test]
+fn agents_that_were_already_waiting_when_hc_answers_are_not_told() {
+    assert_eq!(after(&[stopped(), web(&[("t1", Blocked)])]), []);
 }
 
 #[test]

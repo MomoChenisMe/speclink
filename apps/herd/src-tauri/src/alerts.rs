@@ -18,7 +18,8 @@ const RECHECK: Duration = Duration::from_secs(10);
 
 /// 佇列對外做的事。
 trait System: Send + 'static {
-    fn notify(&self) -> Notify;
+    /// 設定裡的兩個開關。
+    fn switches(&self) -> Notify;
     fn flockbell(&self) -> bool;
     /// flockbell 開了或結束了。
     fn flockbell_changed(&self, running: bool);
@@ -61,7 +62,7 @@ impl Queue {
                     system.flockbell_changed(running);
                 }
                 let Some(state) = &last else { continue };
-                let now = Now { watching: watching.as_deref(), notify: system.notify(), flockbell: running };
+                let now = Now { watching: watching.as_deref(), notify: system.switches(), flockbell: running };
                 alerts.next(state, now).iter().for_each(|alert| system.show(alert));
                 let count = waiting(state, now);
                 if count != badge {
@@ -110,7 +111,7 @@ struct Computer {
 }
 
 impl System for Computer {
-    fn notify(&self) -> Notify {
+    fn switches(&self) -> Notify {
         self.settings.view().notify
     }
 
@@ -168,7 +169,7 @@ mod platform {
 
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use objc2::rc::Retained;
+    use objc2::rc::{autoreleasepool, Retained};
     use objc2::runtime::ProtocolObject;
     use objc2::{define_class, msg_send, AnyThread, DefinedClass};
     use objc2_app_kit::NSRunningApplication;
@@ -249,7 +250,10 @@ mod platform {
     }
 
     pub fn is_running(bundle: &str) -> bool {
-        !NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(bundle)).is_empty()
+        // 佇列的執行緒不會結束，系統在上面留下的暫存物件要自己清掉，不然每查一次就多一些。
+        autoreleasepool(|_| {
+            !NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(bundle)).is_empty()
+        })
     }
 
     pub fn badge(app: &AppHandle, count: usize) {

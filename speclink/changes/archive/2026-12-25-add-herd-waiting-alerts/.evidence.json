@@ -50,6 +50,14 @@
         "apps/herd/src/views/settings/GeneralPage.tsx",
         "apps/herd/src/components/ShortcutHints.tsx"
       ]
+    },
+    {
+      "task_id": "12",
+      "task_desc": "5.2 選單開著時快捷鍵不作用：先在 apps/herd/src/__tests__/shortcuts.test.tsx 寫失敗測試（⌘T、⌘⇧T、⌘W、⌘J、⌘, 都攔截、都沒有動作、選單還在），再照設計 D6 改 apps/herd/src/shortcuts.ts，符合需求「用快捷鍵開啟與關閉」「跳到下一個在等使用者的 agent」「用快捷鍵打開設定」。驗證：`npm test -w apps/herd` 通過",
+      "files": [
+        "apps/herd/src/__tests__/detailPages.test.tsx",
+        "apps/herd/src/__tests__/projectSettings.test.tsx"
+      ]
     }
   ],
   "entries": [
@@ -117,6 +125,18 @@
         "apps/herd/src/components/ShortcutHints.tsx"
       ],
       "recordedAt": "2026-12-24T18:45:50Z"
+    },
+    {
+      "taskId": "tsk_01MAMWT393Y7N2JXYED3WNGAHG",
+      "taskDesc": "5.2 選單開著時快捷鍵不作用：先在 apps/herd/src/__tests__/shortcuts.test.tsx 寫失敗測試（⌘T、⌘⇧T、⌘W、⌘J、⌘, 都攔截、都沒有動作、選單還在），再照設計 D6 改 apps/herd/src/shortcuts.ts，符合需求「用快捷鍵開啟與關閉」「跳到下一個在等使用者的 agent」「用快捷鍵打開設定」。驗證：`npm test -w apps/herd` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "b26287a65b8afbe2b3f30a250511417af765bf8c",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/detailPages.test.tsx",
+        "apps/herd/src/__tests__/projectSettings.test.tsx"
+      ],
+      "recordedAt": "2026-12-25T03:19:09Z"
     }
   ]
 }

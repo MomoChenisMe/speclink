@@ -75,7 +75,7 @@ Apple 之後拿掉 `NSUserNotificationCenter` 時，換成 `objc2-user-notificat
 
 ### D3：用識別碼看 flockbell 有沒有在執行
 
-macOS 用 `NSRunningApplication` 以識別碼 `dev.momochenisme.flockbell` 查詢，不列出其他程式。每次狀態改變時查一次，另外每 10 秒查一次，才能在 flockbell 開啟或結束後更新 Dock 數字。只有後端查：和上一次不同時送出事件 `flockbell-running`，設定頁的說明跟著它變，前端不另外輪詢。
+macOS 用 `NSRunningApplication` 以識別碼 `dev.momochenisme.flockbell` 查詢，不列出其他程式。每次狀態改變時查一次，另外每 10 秒查一次，才能在 flockbell 開啟或結束後更新 Dock 數字。只有後端查：和上一次不同時送出事件 `flockbell-running`，設定頁的說明跟著它變，前端不另外輪詢。查詢在一條不會結束的執行緒上，每次查完都要清掉系統留下的暫存物件：2026-12-25 量到 flockbell 開著時不清的話，每查一次多留約 290 位元組。
 
 不採用的做法：請 flockbell 在 hc 裡寫下自己在執行。要先改另一個 repo，而且它當掉時記錄會留著。
 
@@ -91,9 +91,9 @@ core 的 `on_change` 是鎖著狀態呼叫的，不能在裡面做會等待的�
 
 `shortcuts.ts` 的表多兩列，行為由 `App.tsx` 傳入。「下一個在等的」是一個純函式，輸入各專案的列與目前選取的編號。沒有人在等時用既有的 `sonner` 通知說明，固定同一個代號，連按不會疊出好幾則。還沒連上或還沒讀完清單時不知道有沒有人在等，⌘J 不攔截。
 
-整張表在對話框或選單開著時都不作用，但仍然攔截，⌘W 才不會關掉視窗。兩者都把鍵盤焦點留在自己裡面，換掉主區的話，接著打的字與 Enter 會被它們收走。
+整張表在對話框或選單（包括展開的下拉選單）開著時都不作用，但仍然攔截，⌘W 才不會關掉視窗。兩者都把鍵盤焦點留在自己裡面，換掉主區的話，接著打的字與 Enter 會被它們收走。
 
-「一般」的快捷鍵列表與終端機卡下方的提示都從這張表產生，所以列出來的一定是有作用的。提示列用 `@speclink/ui` 的 `Kbd`，列表用 `SettingsCard` 與 `SettingsRow`；不新增 `@speclink/ui` 元件。macOS 以外這兩處都不顯示。
+「一般」的快捷鍵列表與終端機卡下方的提示都從這張表產生，所以列出來的一定是有作用的。`add-herd-skill-picker` 之後在表上加了技能 ⌘⇧N，列表共六列。看板與路線圖的 ⌘F、專案設定的 ⌘S 只在那一頁有作用，由 `@speclink/ui` 的元件處理，不在表上。提示列用 `@speclink/ui` 的 `Kbd`，列表用 `SettingsCard` 與 `SettingsRow`；不新增 `@speclink/ui` 元件。macOS 以外這兩處都不顯示。
 
 ## Implementation Contract
 

@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use speclink_herd_core::link::{Connection, ConnectionState};
 use speclink_herd_core::projects::Project;
-use speclink_herd_core::rows::{Name, NameKind, Step, Work};
+use speclink_herd_core::rows;
 
 use super::*;
 
@@ -18,22 +18,14 @@ fn message(key: &str) -> &'static str {
     start.split_once('"').unwrap().0
 }
 
+/// 在做 `bulk-export`、說了一句話的 agent。
 fn row(address: &str, state: RowState, waiting: Option<Waiting>) -> Row {
-    Row {
-        address: address.to_string(),
-        agent: Agent::Known(AgentKind::Claude),
-        program: "claude".to_string(),
-        name: Name { kind: NameKind::Speclink, text: "bulk-export".to_string() },
-        step: Some(Step::Text { text: "密碼是 1234".to_string() }),
-        state: Some(state),
-        waiting,
-        seen: false,
-        folder: "/work/acme-web".to_string(),
-        created: 1,
-        children: 0,
-        in_worktree: false,
-        work: Work { change: None, discussion: None, skill: None, focus: None },
-    }
+    let terminal = serde_json::from_value(serde_json::json!({
+        "address": address,
+        "labels": { "speclink.change": "bulk-export" },
+        "status": { "state": "working", "msg": "密碼是 1234" },
+    }));
+    Row { state: Some(state), waiting, ..rows::row(&terminal.unwrap()) }
 }
 
 fn state(rows: &[Row]) -> State {
@@ -107,13 +99,13 @@ enum Call {
 /// 假的系統：記下每一次呼叫。
 struct Fake {
     calls: Sender<Call>,
-    notify: Arc<Mutex<Notify>>,
+    switches: Arc<Mutex<Notify>>,
     flockbell: Arc<Mutex<bool>>,
 }
 
 impl System for Fake {
-    fn notify(&self) -> Notify {
-        *self.notify.lock().unwrap()
+    fn switches(&self) -> Notify {
+        *self.switches.lock().unwrap()
     }
     fn flockbell(&self) -> bool {
         let _ = self.calls.send(Call::Flockbell);
@@ -133,17 +125,17 @@ impl System for Fake {
 struct Setup {
     queue: Queue,
     calls: Receiver<Call>,
-    notify: Arc<Mutex<Notify>>,
+    switches: Arc<Mutex<Notify>>,
     flockbell: Arc<Mutex<bool>>,
 }
 
 impl Setup {
     fn new(recheck: Duration) -> Self {
         let (sender, calls) = channel();
-        let notify = Arc::new(Mutex::new(Notify { waiting: true, done: true }));
+        let switches = Arc::new(Mutex::new(Notify { waiting: true, done: true }));
         let flockbell = Arc::new(Mutex::new(false));
-        let fake = Fake { calls: sender, notify: notify.clone(), flockbell: flockbell.clone() };
-        Setup { queue: Queue::open(fake, recheck), calls, notify, flockbell }
+        let fake = Fake { calls: sender, switches: switches.clone(), flockbell: flockbell.clone() };
+        Setup { queue: Queue::open(fake, recheck), calls, switches, flockbell }
     }
 
     /// 接下來看得到的動作，不含查 flockbell。
@@ -190,7 +182,7 @@ fn turning_a_kind_off_clears_the_badge_at_once() {
     let setup = Setup::new(LONG);
     setup.queue.state(&asking());
     assert_eq!(setup.next(), Call::Badge(1));
-    setup.notify.lock().unwrap().waiting = false;
+    setup.switches.lock().unwrap().waiting = false;
     setup.queue.recount();
     assert_eq!(setup.next(), Call::Badge(0));
 }

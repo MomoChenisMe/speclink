@@ -140,17 +140,33 @@ it.each([
     open: () => userEvent.click(screen.getByRole("button", { name: "加入專案" })),
   },
   { what: "選單", role: "menu", open: () => openMenu("acme-web") },
+  {
+    what: "下拉選單",
+    role: "listbox",
+    open: async () => {
+      await userEvent.click(screen.getByRole("button", { name: "設定" }));
+      await userEvent.click(screen.getByRole("combobox", { name: "外觀" }));
+    },
+  },
 ])("$what 開著時：都沒有作用，⌘W 也不會關閉視窗", async ({ role, open }) => {
   const { app } = await openCard([row(), row({ address: "t11", state: "blocked", waiting: "question" })]);
   await open();
   await screen.findByRole(role);
-  const handled = [press("t"), press("t", { shiftKey: true }), press("w"), press("j"), press(",")];
-  expect(handled).toEqual([true, true, true, true, true]);
+  /** 左欄選取的那一列，與主區是不是設定頁。 */
+  const shown = () => [
+    document.querySelector("aside [aria-current]")?.textContent,
+    document.querySelector("main")!.textContent!.includes("跟隨系統"),
+  ];
+  const before = shown();
+  const shift = { shiftKey: true };
+  const handled = [press("t"), press("t", shift), press("w"), press("j"), press("n", shift), press(",")];
+  expect(handled).toEqual([true, true, true, true, true, true]);
   // 真的有動作的話，開 agent 會晚一拍才送出。
   await act(() => new Promise((done) => setTimeout(done)));
   expect(screen.getByRole(role)).toBeTruthy();
-  // 主區沒有換成在等的 `t11`，也沒有換成設定頁。
-  expect(document.querySelector("aside [aria-current]")?.textContent).toContain("t17p");
+  // 主區沒有換成在等的 `t11`，也沒有換成設定頁，技能跳窗也沒有打開。
+  expect(shown()).toEqual(before);
+  expect(screen.queryByRole("alertdialog", { name: "技能" })).toBeNull();
   expect([app.calls("start_agent"), app.calls("close_agents")]).toEqual([[], []]);
 });
 

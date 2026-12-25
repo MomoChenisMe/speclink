@@ -1,4 +1,5 @@
-// 快捷鍵只有這一張表，也只有這裡在聽；要顯示按鍵的地方也從這裡取文字。表上的只在 macOS 有作用，Esc 每個平台都有。
+// app 自己的快捷鍵只有這一張表，也只有這裡在聽；要顯示按鍵的地方也從這裡取文字。表上的只在 macOS 有作用，Esc 每個平台都有。
+// 看板與路線圖的 ⌘F、專案設定的 ⌘S 屬於那一頁，由 @speclink/ui 的元件處理。
 import { useEffect, useRef } from "react";
 import { detectPlatform } from "@speclink/ui";
 
@@ -43,8 +44,9 @@ export function useShortcuts(actions: Partial<Record<ShortcutName, () => void>>)
       if (!name) return;
       const act = latest.current[name];
       // 按住 ⌘W 時，第一下關掉 agent 之後就沒有動作了，後面重複的不能變成關閉視窗。
-      // 對話框與選單開著時鍵盤焦點留在裡面，換掉主區的話，接著打的字會被它們收走。
-      const idle = event.repeat || document.querySelector("[role=alertdialog], [role=dialog], [role=menu]") !== null;
+      // 對話框與選單（包括下拉選單）開著時鍵盤焦點留在裡面，換掉主區的話，接著打的字會被它們收走。
+      const open = document.querySelector("[role=alertdialog], [role=dialog], [role=menu], [role=listbox]");
+      const idle = event.repeat || open !== null;
       if (!act && !idle) return;
       event.preventDefault();
       if (!idle) act?.();

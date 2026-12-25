@@ -1,8 +1,10 @@
+# herd-notifications Specification
+
 ## Purpose
 
 Speclink Herd 在視窗以外提醒使用者的方式：什麼時候跳系統通知、通知寫什麼、點了去哪裡、Dock 數字怎麼算，以及 flockbell 開著時讓給它。邊界在於此 capability 不含左欄與終端機卡裡的狀態顯示，也不含 flockbell 自己的行為。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: agent 開始等使用者時通知
 
@@ -20,6 +22,13 @@ Speclink Herd 在視窗以外提醒使用者的方式：什麼時候跳系統通
 - **WHEN** 使用者回答了 `bulk-export`，它繼續工作，之後又問了另一個問題
 - **THEN** 再出現一則通知
 
+
+<!-- @trace
+source: add-herd-waiting-alerts
+updated: 2026-12-25T11:25:21+08:00
+-->
+
+---
 ### Requirement: agent 做完或出錯時通知
 
 清單上某個專案的 agent 從其他狀態變成做完或出錯時，Speclink Herd SHALL 跳出一則系統通知，寫出那一列的名稱、專案與狀態。做完的結果，使用者已經在別的 app 看過時 SHALL NOT 通知；出錯不看有沒有看過。
@@ -29,6 +38,13 @@ Speclink Herd 在視窗以外提醒使用者的方式：什麼時候跳系統通
 - **WHEN** `bulk-export` 從工作中變成做完，使用者還沒看過
 - **THEN** 出現一則通知，標題是 `bulk-export`，內容是 `acme-web` 與「做完了」
 
+
+<!-- @trace
+source: add-herd-waiting-alerts
+updated: 2026-12-25T11:25:21+08:00
+-->
+
+---
 ### Requirement: 不重複打擾
 
 下列情況 SHALL NOT 跳出通知：
@@ -59,9 +75,16 @@ Speclink Herd 在視窗以外提醒使用者的方式：什麼時候跳系統通
 - **WHEN** `bulk-export` 在等使用者，它從左欄消失後又出現，仍在等
 - **THEN** 沒有第二則通知
 
+
+<!-- @trace
+source: add-herd-waiting-alerts
+updated: 2026-12-25T11:25:21+08:00
+-->
+
+---
 ### Requirement: 點通知到那個 agent
 
-點通知時，Speclink Herd SHALL 到最前面，主區換成那個 agent 的終端機。視窗關著時 SHALL 先打開視窗。
+點通知時，Speclink Herd SHALL 到最前面，主區換成那個 agent 的終端機。視窗關著時 SHALL 先打開視窗。專案設定有沒儲存的修改時，換掉主區之前 SHALL 先問要不要捨棄，和點左欄的 agent 相同。
 
 Speclink Herd 已經結束時，點舊的通知只會打開它，不會換到那個 agent。
 
@@ -75,6 +98,13 @@ Speclink Herd 已經結束時，點舊的通知只會打開它，不會換到那
 - **WHEN** 使用者點一則舊的通知，那個 agent 已經關掉
 - **THEN** Speclink Herd 到最前面並說明它已經結束，沒有開啟或關閉任何東西
 
+
+<!-- @trace
+source: add-herd-waiting-alerts
+updated: 2026-12-25T11:25:21+08:00
+-->
+
+---
 ### Requirement: Dock 圖示寫出幾個在等
 
 macOS 的 Dock 圖示 SHALL 顯示清單上的專案裡有幾個 agent 在等使用者。沒有任何一個在等時 SHALL NOT 顯示數字。
@@ -91,6 +121,13 @@ macOS 的 Dock 圖示 SHALL 顯示清單上的專案裡有幾個 agent 在等使
 - **WHEN** 有兩個 agent 在等，herdr-core 停止
 - **THEN** Dock 圖示沒有數字
 
+
+<!-- @trace
+source: add-herd-waiting-alerts
+updated: 2026-12-25T11:25:21+08:00
+-->
+
+---
 ### Requirement: flockbell 開著時由它通知
 
 flockbell 正在執行時，Speclink Herd SHALL NOT 跳出通知，也 SHALL NOT 顯示 Dock 數字。flockbell 結束後，Speclink Herd SHALL 在 15 秒內恢復，SHALL NOT 補發這段期間的通知。
@@ -104,3 +141,8 @@ flockbell 正在執行時，Speclink Herd SHALL NOT 跳出通知，也 SHALL NOT
 
 - **WHEN** 有一個 agent 在等使用者，使用者結束 flockbell
 - **THEN** 15 秒內 Dock 出現 1，沒有補發通知
+
+<!-- @trace
+source: add-herd-waiting-alerts
+updated: 2026-12-25T11:25:21+08:00
+-->

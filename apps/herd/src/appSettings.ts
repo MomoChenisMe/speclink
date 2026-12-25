@@ -20,35 +20,39 @@ export function loadSettings(): Promise<AppSettings> {
   return invoke<AppSettings>("get_settings").catch(() => ({ backup: null, startIn: "ask" }));
 }
 
+/** 存一項設定：存好之後才做 `saved`，失敗時說明原因。`busy` 是還在存。 */
+function useSave() {
+  const [busy, setBusy] = useState(false);
+  const showError = useShowError();
+  const save = async (command: string, value: Record<string, unknown>, saved: () => void) => {
+    setBusy(true);
+    await invoke<void>(command, value).then(saved, showError);
+    setBusy(false);
+  };
+  return { busy, save };
+}
+
 export type NotifyKind = "waiting" | "done";
 export type NotifySettings = Record<NotifyKind, boolean>;
 
-/** 要收到哪些通知；還沒讀到時 `notify` 是 null。`set` 存好之後才換，失敗時說明原因。`busy` 是還在存。 */
+/** 要收到哪些通知；還沒讀到時 `notify` 是 null。 */
 export function useNotifySettings() {
   const [notify, setNotify] = useState<NotifySettings | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, save } = useSave();
   const showError = useShowError();
   useEffect(() => {
     invoke<{ notify: NotifySettings }>("get_settings").then((settings) => setNotify(settings.notify), showError);
   }, [showError]);
-  const set = async (kind: NotifyKind, on: boolean) => {
-    setBusy(true);
-    await invoke<void>("set_notify", { kind, on }).then(() => setNotify((now) => now && { ...now, [kind]: on }), showError);
-    setBusy(false);
-  };
+  const set = (kind: NotifyKind, on: boolean) =>
+    save("set_notify", { kind, on }, () => setNotify((now) => now && { ...now, [kind]: on }));
   return { notify, busy, set };
 }
 
-/** 按「開工」時在哪裡做。`choose` 存好之後才換，失敗時說明原因。`busy` 是還在存。 */
+/** 按「開工」時在哪裡做。 */
 export function useStartIn(saved: StartIn) {
   const [value, setValue] = useState(saved);
-  const [busy, setBusy] = useState(false);
-  const showError = useShowError();
-  const choose = async (next: StartIn) => {
-    setBusy(true);
-    await invoke<void>("set_start_in", { value: next }).then(() => setValue(next), showError);
-    setBusy(false);
-  };
+  const { busy, save } = useSave();
+  const choose = (next: StartIn) => save("set_start_in", { value: next }, () => setValue(next));
   return { value, busy, choose };
 }
 

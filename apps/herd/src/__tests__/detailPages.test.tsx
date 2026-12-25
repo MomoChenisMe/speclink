@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { drop } from "./fakeDrag";
 import { main } from "./fakeTerminals";
-import { onMac } from "./onMac";
+import { onMac, press as pressShortcut } from "./onMac";
 import { board, group, herdState, openMenu, project, row, speclinkStatus, work } from "./openApp";
 import { cardOf, change, coded, column, COPY, flow, openBoard, openProject, ready, ROOT, stamped, started, talk } from "./openBoard";
 import { isTicked, openByKeys, picker } from "./pickerParts";
@@ -114,6 +114,15 @@ describe("打開整頁詳情", () => {
     expect(menu.queryByRole("menuitem", { name: "看整頁詳情" })).toBeNull();
     expect(screen.getByRole("menu").lastElementChild!.textContent).toBe("更多技能");
   });
+});
+
+it("整頁詳情開著時按 ⌘T：開在它的專案，不是清單上的第一個", async () => {
+  onMac();
+  const { app } = await openBoard(board([queue]), [], { ...reading(), start_agent: () => new Promise(() => {}) });
+  await app.send(herdState({ projects: [project("acme-api"), project("acme-web")] }));
+  await open("add-export-queue");
+  await act(async () => void pressShortcut("t"));
+  expect(app.calls("start_agent")).toMatchObject([{ start: { project: ROOT } }]);
 });
 
 describe("從詳情打開技能跳窗", () => {

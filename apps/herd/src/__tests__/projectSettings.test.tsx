@@ -433,6 +433,19 @@ describe("沒有儲存的修改", () => {
     else expect(button("完成")).toBeTruthy();
   });
 
+  it("點通知之前先問；選「捨棄」才到那個 agent", async () => {
+    const { app, terminals } = await open();
+    await edit();
+    await app.openAgent("t18k");
+    await answer("繼續編輯");
+    expect(draft()).toBe("我的說明");
+    expect(terminals.opened).toEqual([]);
+    await app.openAgent("t18k");
+    await answer("捨棄");
+    await terminals.ready("t18k");
+    expect(main().queryByRole("heading", { name: "專案說明" })).toBeNull();
+  });
+
   it("六頁之間切換不問，修改留著；存好之後離開也不問", async () => {
     await open();
     await edit();

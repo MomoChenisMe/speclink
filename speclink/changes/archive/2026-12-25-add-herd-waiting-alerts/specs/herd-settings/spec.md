@@ -26,7 +26,7 @@ flockbell 正在執行時，這兩個開關旁 SHALL 說明目前由它通知；
 
 ### Requirement: 列出快捷鍵
 
-在 macOS 上，「一般」SHALL 列出 Speclink Herd 自己的六個快捷鍵與用途：開 agent、開終端機、關閉、跳到下一個在等的、技能、設定。還沒有做的功能 SHALL NOT 列出。
+在 macOS 上，「一般」SHALL 列出 Speclink Herd 自己的六個快捷鍵與用途：開 agent、開終端機、關閉、跳到下一個在等的、技能、設定。看板與路線圖的 ⌘F、專案設定的 ⌘S 屬於那一頁，和還沒有做的功能一樣 SHALL NOT 列出。
 
 #### Scenario: 查快捷鍵
 

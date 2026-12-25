@@ -6,7 +6,9 @@
 
 沒有任何 agent 在等時，主區 SHALL 不變，畫面 SHALL 短暫說明沒有 agent 在等。
 
-還沒連上 herdr-core 或還沒讀完清單時，不知道有沒有人在等，⌘J SHALL NOT 有作用。對話框或選單開著時也 SHALL NOT 有作用。
+專案設定有沒儲存的修改時，換掉主區之前 SHALL 先問要不要捨棄，和點左欄的 agent 相同。
+
+還沒連上 herdr-core 或還沒讀完清單時，不知道有沒有人在等，⌘J SHALL NOT 有作用。對話框或選單（包括展開的下拉選單）開著時也 SHALL NOT 有作用。
 
 #### Scenario: 依序處理三個
 
@@ -30,7 +32,7 @@
 
 ### Requirement: 用快捷鍵打開設定
 
-在 macOS 上按 ⌘, 時，Speclink Herd SHALL 打開設定頁，和按左欄下方的「設定」相同。對話框或選單開著時 SHALL NOT 有作用。
+在 macOS 上按 ⌘, 時，Speclink Herd SHALL 打開設定頁，和按左欄下方的「設定」相同，專案設定有沒儲存的修改時也一樣先問要不要捨棄。對話框或選單（包括展開的下拉選單）開著時 SHALL NOT 有作用。
 
 #### Scenario: 在終端機裡按
 
