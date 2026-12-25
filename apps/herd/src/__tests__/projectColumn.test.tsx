@@ -6,7 +6,7 @@ import type { Board } from "../board";
 import type { Row, Work } from "../herdState";
 import { fakeTerminals, listed, main, openCard } from "./fakeTerminals";
 import { onMac } from "./onMac";
-import { change, COPY, openProject, ready, stamped, started, talk } from "./openBoard";
+import { change, COPY, openBoard, openProject, ready, stamped, started, talk } from "./openBoard";
 import { answering, board, group, herdState, NEEDS_CONFIRM, openApp, openMenu, project, row, rowsIn, select, work } from "./openApp";
 
 /** `parent` 開的，縮了 `depth` 層。 */
@@ -387,6 +387,21 @@ describe("左欄的進度跟著檔案更新", () => {
     await app.sendWorkChanged("acme-web");
     await shows("t17p", at(5));
     expect(reads()).toBe(2);
+  });
+
+  it("看著同一個專案的終端機：看板藏在後面不重讀，左欄照樣跟著改變", async () => {
+    const { app, backend, terminals } = await openBoard(board([exporting(4)]), [applying("bulk-export")]);
+    await select("t17p");
+    await terminals.ready("t17p");
+    await shows("t17p", at(4));
+    const reads = () => app.calls("read_board").length;
+    const before = reads();
+    backend.board = board([exporting(5)]);
+    await app.sendChanged("acme-web");
+    expect(reads()).toBe(before);
+    await app.sendWorkChanged("acme-web");
+    await shows("t17p", at(5));
+    expect(reads()).toBe(before + 1);
   });
 
   it("有一次讀不到：保留上一次的進度，也不顯示錯誤", async () => {

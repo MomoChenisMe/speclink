@@ -255,7 +255,7 @@ Speclink Herd 畫出 agent 標誌的地方 SHALL 用各家自己的彩色標誌�
 
 ### Requirement: 工作中的圓點轉圈
 
-Speclink Herd 畫出 agent 狀態圓點的地方，工作中 SHALL 是藍色的轉圈圈，其他狀態 SHALL 是圓點。左欄、看板的卡片、路線圖、手動驗收、終端機卡、搜尋與技能跳窗 SHALL 都一樣。
+Speclink Herd 畫出 agent 狀態圓點的地方，工作中 SHALL 是藍色的轉圈圈，其他狀態 SHALL 是圓點。左欄、看板的卡片、路線圖、手動驗收、終端機卡與搜尋 SHALL 都一樣。
 
 系統要求減少動態效果時 SHALL NOT 轉動，仍 SHALL 是圓環，和其他狀態的圓點分得開。
 

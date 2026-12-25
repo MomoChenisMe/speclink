@@ -88,9 +88,9 @@ describe("終端機卡上方和左欄寫同一個名稱", () => {
 });
 
 describe("回到專案", () => {
-  /** 打開卡片上的「⋯」。 */
-  const openMenu = async (name: string) => {
-    await userEvent.click(within(cardOf(name)).getByRole("button", { name: `${name} 的選單` }));
+  /** 打開卡片上的「⋯」；沒有下一步那一列時，項目在 `button` 那個 agent 的「⋯」裡。 */
+  const openMenu = async (name: string, button = name) => {
+    await userEvent.click(within(cardOf(name)).getByRole("button", { name: `${button} 的選單` }));
     return within(await screen.findByRole("menu"));
   };
   const doingExport = row({ work: work({ change: "bulk-export", skill: "speclink-apply" }) });
@@ -166,7 +166,7 @@ describe("回到專案", () => {
     const [look, icon] = [button("返回看板").className, button("返回看板").querySelector("svg")!];
     expect(icon.classList).toContain("shrink-0");
     await userEvent.click(button("返回看板"));
-    await userEvent.click((await openMenu("bulk-export")).getByRole("menuitem", { name: "看整頁詳情" }));
+    await userEvent.click((await openMenu("bulk-export", "t17p")).getByRole("menuitem", { name: "看整頁詳情" }));
     const back = await main().findByRole("button", { name: "返回看板" });
     expect(back.className).toBe(look);
     expect(back.querySelector("svg")!.getAttribute("class")).toBe(icon.getAttribute("class"));

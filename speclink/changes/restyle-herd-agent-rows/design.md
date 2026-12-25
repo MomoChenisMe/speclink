@@ -39,7 +39,7 @@
 
 `StatusDot` 的 `pulse` 換成 `busy`：畫成一個圓環，外徑 12px、框 2px，一段是本色，其餘是本色的 25%，用 Tailwind 的 `animate-spin`；`motion-reduce:animate-none` 時停住，仍是圓環。圓環用負的外距讓它只占 8px，和圓點一樣大，所以左欄的小箭頭、編號與關閉按鈕都不必移動。
 
-`StatusPillLabel` 多一個可省略的 `busy`。`stateLabel` 在 `working` 時給 `busy: true`，畫圓點的地方把它傳給 `StatusDot`：`TerminalRow`、`RowState`（終端機卡、搜尋、技能跳窗、工作列與詳情頁都用它）、`AgentLine` 與 `AgentChip`。手動驗收的「正在處理」「代測中」由 `CheckAgents` 自己組狀態，也給 `busy`。
+`StatusPillLabel` 多一個可省略的 `busy`。`stateLabel` 在 `working` 時給 `busy: true`，畫圓點的地方把它傳給 `StatusDot`：`TerminalRow`、`RowState`（終端機卡、搜尋、工作列與詳情頁都用它）、`AgentLine` 與 `AgentChip`。手動驗收的「正在處理」「代測中」由 `CheckAgents` 自己組狀態，也給 `busy`。
 
 不採用的做法：在 `TerminalRow` 另外畫 lucide 的 `LoaderCircle`。同一個 agent 在左欄轉、在看板卡片上不轉，像是兩種狀態。
 

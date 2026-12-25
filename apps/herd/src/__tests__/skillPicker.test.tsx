@@ -1111,15 +1111,12 @@ describe("從三個地方打開", () => {
   it("卡片的項目併在忙著的 agent 的「⋯」裡：從那裡打開，關閉後焦點回到那顆「⋯」", async () => {
     await openBoard(flow([done]), [
       free({ address: "t18k", state: "working", work: work({ change: "bulk-export", skill: "speclink-apply" }) }),
-      free({ address: "t19m", agent: "antigravity", state: "working" }),
     ]);
     const more = within(cardOf("bulk-export")).getByRole("button", { name: "t18k 的選單" });
     await userEvent.click(more);
     await userEvent.click(await screen.findByRole("menuitem", { name: "更多技能" }));
     await waitFor(() => expect(isTicked("bulk-export")).toBe(true));
-    // 寫出狀態的那一列，工作中的轉圈。
-    expect(recipient(/t19m/).closest("label")!.querySelector(".animate-spin")).toBeTruthy();
-    await userEvent.click(submit("取消"));
+    await userEvent.click(submit("關閉"));
     await isClosed();
     await waitFor(() => expect(document.activeElement).toBe(more));
   });
