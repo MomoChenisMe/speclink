@@ -62,19 +62,24 @@ hc 沒有替已經開著的終端機改名的指令，只有 `hc label`。標籤
 
 ### D3：哪些字算討論名稱
 
-`promptLabels` 判斷 `/speclink-discuss` 與 `/speclink-propose --from-discussion` 後面的第一段字：
+`promptLabels` 判斷 `/speclink-discuss` 與 `/speclink-propose --from-discussion` 後面的字。引擎建立變更與指定討論名稱時，只收小寫英數、以單一連字號分隔的寫法（`newcmd.rs` 的 `is_kebab_case`、`discuss.rs` 的 `is_valid_slug_override`），下面稱為「名稱的寫法」：
 
-| 第一段字 | 結果 |
+| 後面的字 | 結果 |
 | --- | --- |
-| 只有英數與連字號，而且以英數開頭 | 當成討論名稱 |
-| 含有中文等非 ASCII 的字，而且專案裡有這場進行中的討論 | 當成討論名稱 |
+| 只有一段，而且是名稱的寫法 | 當成討論名稱 |
+| 第一段是名稱的寫法、後面還有別的字，而且專案裡有這場進行中的討論 | 當成討論名稱 |
+| 第一段含有中文等非 ASCII 的字，而且專案裡有這場進行中的討論 | 當成討論名稱 |
 | 其他（網址、檔案路徑、題目、沒有寫） | 不當成名稱，只標技能 |
 
-新的討論名稱一定是英文與連字號，但以前的可以是中文，所以中文要查。`/speclink-propose` 沒有寫 `--from-discussion` 時，後面是要做的事，不是討論，所以只標技能。
+後面還有別的字時要查，因為那多半是一句題目：「herd 左欄的名稱太長」的第一段字不是名稱。只有一段時不查，因為新的討論還沒有記錄。以題目建立的討論名稱可以有中文，所以中文也要查。
 
-查的方式是在事件的 `cwd` 執行 `speclink discuss list --json`，比對 `slug` 完全相同；它在連到遠端的專案也能用，直接看檔案則不行。只有第一段字含非 ASCII 字、又沒有 `/` 時才查，所以平常的訊息不會多一個程序。找不到 `speclink`、逾時（2 秒）或讀不懂時，當成沒有這場討論。
+變更的技能指令（例如 `/speclink-ingest plan.md`）第一段字也要是名稱的寫法才貼成 `speclink.change`，否則當成沒有寫名稱，只標技能、不動原本的變更。這一支不查專案裡有沒有這個變更：第一個參數本來就是變更名稱，英文句子的第一個字仍可能被貼上，agent 跑第一個 `speclink` 指令時就會換成真的。
 
-`model.js` 維持純邏輯：`promptLabels` 與 `hookLabels` 多一個可省略的參數，是「有沒有這場討論」的函式，沒給時一律當成沒有。執行指令的部分放在新的 `integrations/herdr/mods/speclink/live-discussion.mjs`，`label-skill.mjs` 與 `pi-labels.ts` 都用它。
+`/speclink-propose` 沒有寫 `--from-discussion` 時，後面是要做的事，不是討論，所以只標技能。
+
+查的方式是在事件的 `cwd` 執行 `speclink discuss list --json`，比對 `slug` 完全相同；它在連到遠端的專案也能用，直接看檔案則不行。只有討論類的技能指令、而且第一段字屬於上表第二或第三列（沒有 `/`）時才查，所以平常的訊息不會多一個程序。找不到 `speclink`、逾時（2 秒）或讀不懂時，當成沒有這場討論。
+
+`model.js` 維持純邏輯：要查外面才知道的事由呼叫端給函式，沒給時一律當成沒有。`promptLabels` 收 `hasDiscussion`，`hookLabels` 收 `{ hasDiscussion, isReopened }`（後者見 D6）。執行指令的部分放在新的 `integrations/herdr/mods/speclink/live-discussion.mjs`，`label-skill.mjs` 與 `pi-labels.ts` 都用它。
 
 ### D4：認不出名稱時，要不要清掉以前的名稱
 
@@ -89,13 +94,26 @@ hc 沒有替已經開著的終端機改名的指令，只有 `hc label`。標籤
 
 `reopen.rs` 的 `KEPT` 加上這個標籤，重新打開的 agent 接的是同一段對話，名稱也要相同。
 
+### D6：重新打開的 agent 保留標籤
+
+Speclink Herd 的「重新打開」以 `claude --resume <編號>` 接回對話，並帶回原本的標籤（D5）。Claude Code 這時會送出 `SessionStart`、`source` 是 `resume`，和使用者在對話裡執行 `/resume` 相同，hook 會把剛帶回來的標籤全部清掉。
+
+`label-skill.mjs` 收到 `resume` 時，用 `hc get <終端機> --json` 看兩件事，兩件都成立才算「剛接回它原本的對話」，不清標籤：
+
+- 標籤 `speclink-herd.session` 等於事件的 `session_id`
+- `turn` 是 0：這個終端機開啟之後還沒有做過事。做過別的工作再以 `/resume` 換回最初的對話時，編號也相同，但那時的標籤是別的工作的
+
+查不到、逾時（1 秒）或輸出讀不懂時，當成換了對話，照舊清掉。只有 Speclink Herd 開的終端機有 `speclink-herd.session`，其他終端機的行為不變。Pi 的 extension 不用查：Pi 以參數接回對話時，事件的原因是 `startup`，本來就不清。
+
+不採用的做法：`resume` 一律不清。在對話裡用 `/resume` 換到別段時，左欄會寫著上一段的工作。
+
 ## Implementation Contract
 
 **行為**
 
 - 規則檔的段落換成第 2 版；已經同意過的 agent 由既有的自動更新處理
 - 名稱的來源照 `herd-app` 的表
-- hook 照 `herdr-work-labels` 的兩條需求
+- hook 照 `herdr-work-labels` 的需求
 
 **標籤**
 
@@ -105,7 +123,8 @@ hc 沒有替已經開著的終端機改名的指令，只有 `hc label`。標籤
 
 **hook 的介面**
 
-- `hookLabels(event, hasDiscussion)`、`promptLabels(prompt, hasDiscussion)`：`hasDiscussion` 是 `(slug) => boolean`，可省略
+- `promptLabels(prompt, hasDiscussion)`：`hasDiscussion` 是 `(slug) => boolean`，可省略
+- `hookLabels(event, { hasDiscussion, isReopened })`：兩個都可省略；`isReopened` 是 `(session) => boolean`，只在 `SessionStart` 的 `resume` 時呼叫
 - `live-discussion.mjs` 匯出 `hasDiscussion(cwd)`，回傳上面那個函式；`cwd` 沒有值時用程序目前的資料夾
 
 **失敗時**
@@ -113,12 +132,14 @@ hc 沒有替已經開著的終端機改名的指令，只有 `hc label`。標籤
 - hook 查不到、逾時或 `hc` 貼不上：不輸出任何東西，也不擋住使用者的訊息，和現在相同
 - `speclink-herd.task` 只有空白：當成沒有值，看下一個來源
 
-- hook 從指令讀不出完整的名稱（接著變數、網址）：不貼，和認不得的指令相同
+- hook 從指令讀不出完整的名稱（接著變數、網址，或不是名稱的寫法）：不貼，和認不得的指令相同
+- 指令有 `--from-discussion` 但讀不出討論的名稱：只貼變更，不動 `speclink.discussion`；CLI 自己的回報比 hook 早到，清掉的話會蓋掉對的
+- hook 查不到是不是重新打開：當成換了對話，清掉標籤
 
 **怎麼確認完成**
 
 - `cargo test -p speclink-herd-core`：名稱來源表的每一列、交出工作與重新打開的標籤、規則的文字與版本
-- `node --test scripts/*.test.mjs scripts/*/*.test.mjs`：D3 的每一種第一段字、D4 的兩種事件、`hasDiscussion` 對假的 `speclink` 的四種結果（有、沒有、逾時、輸出不是 JSON）
+- `node --test scripts/*.test.mjs scripts/*/*.test.mjs`：D3 的每一種第一段字、D4 的兩種事件、`hasDiscussion` 對假的 `speclink` 的四種結果（有、沒有、逾時、輸出不是 JSON）、D6 的三種情形（剛接回、做過事才換回、`hc` 查不到）
 
 **範圍**
 
@@ -128,9 +149,10 @@ hc 沒有替已經開著的終端機改名的指令，只有 `hc label`。標籤
 ## Risks / Trade-offs
 
 - [agent 沒有照規則標記] → 名稱退回它回報的標題，和現在相同；從 app 按出來的工作不受影響
-- [英文題目的第一個字會被當成名稱，例如 `/speclink-discuss should we use SSE`] → 討論建立時，CLI 回報的標籤會換成真的名稱；規則也要 agent 一想好名稱就標
+- [只有一個英文字的題目會被當成名稱，例如 `/speclink-discuss docs`] → 討論建立時，CLI 回報的標籤會換成真的名稱；規則也要 agent 一想好名稱就標
+- [新討論的名稱後面還寫了別的字時，一開始不會貼上] → 專案裡還沒有這場討論，分不出是名稱還是題目；agent 標記或建立記錄之後就有
 - [使用者電腦上的 hook 還是舊的] → 重新安裝 Herdr 面板；README 寫明，任務最後由使用者確認
-- [中文名稱要多跑一次 `speclink`] → 只在第一段字含非 ASCII 字時執行，2 秒逾時，hook 本身的上限是 5 秒
+- [有時要多跑一次 `speclink`] → 只在討論類的技能指令、第一段字像名稱又不能確定時執行，2 秒逾時，hook 本身的上限是 5 秒
 - [跨平台] → `execFileSync` 不經過 shell，三個平台相同；Windows 的 npm 安裝版是 `speclink.cmd`，`execFileSync` 找不到時當成沒有這場討論，只標技能
 - [既有輸出的回歸] → 不碰 CLI 的輸出與 golden；hook 沒有輸出
 - [規則變長] → 有測試固定在 20 行以內
@@ -141,9 +163,10 @@ hc 沒有替已經開著的終端機改名的指令，只有 `hc label`。標籤
 
 | 位置 | 值從哪裡來 | 會不會貼到不像名稱的字 | 結論 |
 | --- | --- | --- | --- |
-| `integrations/herdr/mods/speclink/model.js` 的 `promptLabels`，使用者的訊息 | 技能指令後面的第一段字 | 會，就是這次回報的錯 | 照 D3 修 |
+| `integrations/herdr/mods/speclink/model.js` 的 `promptLabels`，使用者的訊息，討論類的技能 | 技能指令後面的第一段字 | 會，就是這次回報的錯 | 照 D3 修 |
+| 同一個函式，變更的技能 | 技能指令後面的第一段字 | 會：`/speclink-ingest plan.md` 貼成 `speclink.change=plan.md` | 照 D3 修：是名稱的寫法才算 |
 | 同檔的 `hookLabels`，模型叫用技能 | 技能的參數，走同一個判斷 | 會 | 照 D3、D4 修 |
-| 同檔的 `commandLabels`，agent 跑的 `speclink` 指令 | 從指令的文字比對 | 會：`OUT=$(speclink new change add-a)` 貼成 `add-a)`，而且在 CLI 回報之後才貼，會蓋掉正確的名稱；`add-${n}` 與網址也整串貼上 | 一併修：名稱只有英數、`.`、`_`、`-` 與非 ASCII 的字，後面要接空白、引號或 shell 的符號，否則不貼 |
+| 同檔的 `commandLabels`，agent 跑的 `speclink` 指令 | 從指令的文字比對 | 會：`OUT=$(speclink new change add-a)` 貼成 `add-a)`，而且在 CLI 回報之後才貼，會蓋掉正確的名稱；`add-${n}` 與網址也整串貼上 | 一併修：變更要是名稱的寫法；討論以小寫英數開頭，後面可以有連字號與非 ASCII 的字。名稱（和包住它的引號）後面要接空白、shell 的符號或結尾，否則不貼 |
 | 同檔的 `skillLabels`，面板與技能跳窗 | 看板上的變更與討論 | 不會 | 不改。交給現有的 agent 時不清 `speclink-herd.task`：那個 agent 收到指令時，它的 hook 或規則會清 |
 | 同檔開新分頁的標籤（`change.name`、`discussion.slug`） | 看板上的變更與討論 | 不會 | 不改 |
 | `apps/herd/core/src/work.rs` 的 `StepWork::labels`；`launch.rs` 開新的 agent 用同一份 | 前端交來的名稱，貼之前 `check_work` 確認它在專案裡 | 不會 | 只加 D5 的清除 |
@@ -160,11 +183,13 @@ hc 沒有替已經開著的終端機改名的指令，只有 `hc label`。標籤
 | 外部輸入 | 檢查 | 結論 |
 | --- | --- | --- |
 | 訊息的第一段字 | 會不會被當成指令或參數執行 | 不會。`hc` 與 `speclink` 都以 `execFileSync` 的參數陣列執行，不經過 shell；這段字不交給 `speclink`，只拿來比對查到的 `slug`；交給 `hc label` 時一定接在 `speclink.discussion=` 後面，不會變成旗標 |
-| 訊息的第一段字 | 每一則訊息都多跑一個程序 | 不會。只有討論類的技能、含非 ASCII 字又沒有 `/` 時才查，有測試固定 |
+| 訊息的第一段字 | 每一則訊息都多跑一個程序 | 不會。只有討論類的技能、第一段字像名稱又不能確定時才查，有測試固定 |
 | 事件的 `cwd` | 沒有值、不存在或不是字串 | 沒有值時用程序目前的資料夾；其他的執行失敗，當成沒有這場討論 |
 | 事件的 `cwd` | 在不可信的資料夾執行 `speclink` | `speclink discuss list` 只讀，而 agent 本來就在同一個資料夾執行。macOS 與 Linux 只從 PATH 找執行檔；Windows 會先找目前的資料夾，hook 原本執行 `hc` 時就是如此，這次不另外處理 |
 | `speclink` 的輸出 | 不是 JSON、少了欄位、型別不對、結束碼不是 0 | 都當成沒有這場討論，有測試固定 |
 | `speclink` 的執行 | 卡住，或不理會結束訊號 | 2 秒後以 `SIGKILL` 結束，有測試固定。加上貼標籤的 3 秒，不超過 hook 的上限 5 秒 |
+| 事件的 `session_id` | 沒有值，而終端機也沒有 `speclink-herd.session` | 沒有值時一律當成換了對話，不會因為兩邊都沒有就算相同 |
+| `hc get` 的執行 | 卡住 | 1 秒後結束，加上貼標籤的 3 秒，不超過 hook 的上限 5 秒 |
 | `speclink-herd.task` 的值 | 終端機裡的程式都能寫，可能很長或帶標記語言 | 只當成文字顯示：左欄、終端機卡與通知都不解讀它，和 agent 回報的標題相同。它不能冒充變更或討論：排在兩者之後，種類是一般文字，不會變成可以點的變更 |
 | `speclink-herd.task` 的值 | 只有空白 | 當成沒有值，看下一個來源 |
 

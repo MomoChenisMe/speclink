@@ -17,6 +17,7 @@
 - 從 Speclink Herd 交出新工作時，清掉那個 agent 以前寫的那一句；重新打開剛關掉的 agent 時，把那一句帶回來
 - Herdr 面板附的 hook 不再把網址、檔案路徑或題目當成討論名稱，只標技能
 - 同一個 hook 從 agent 跑的 `speclink` 指令讀名稱時，不再把後面的 shell 符號一起貼上（`OUT=$(speclink new change add-a)` 以前貼成 `add-a)`）
+- 同一個 hook 不再把檔名等字當成變更名稱（`/speclink-ingest plan.md` 以前貼成 `plan.md`）；從討論建立變更而讀不出討論名稱時，不再清掉討論的標籤；在 Speclink Herd 重新打開 Claude Code 時，不再清掉剛帶回來的標籤
 
 相容性影響：不改任何 `speclink` 指令、`--json` 輸出、設定欄位或產生的技能。以前同意過「Herdr 用法」的使用者，打開新版後規則檔裡的那一段會自動換成第 2 版並通知，可以看差異與還原，這是既有的行為。使用者電腦上的 hook 是安裝的副本，要重新安裝 Herdr 面板才會換成新的。
 

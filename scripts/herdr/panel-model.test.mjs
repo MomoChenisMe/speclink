@@ -394,6 +394,10 @@ test('hookLabels：依事件決定看哪個欄位', () => {
   const cleared = ['speclink.change=', 'speclink.discussion=', 'speclink.skill=', 'speclink-herd.task='];
   assert.deepEqual(hookLabels({ hook_event_name: 'SessionStart', source: 'clear' }), cleared);
   assert.deepEqual(hookLabels({ hook_event_name: 'SessionStart', source: 'resume' }), cleared);
+  const isReopened = (session) => session === 's1';
+  assert.equal(hookLabels({ hook_event_name: 'SessionStart', source: 'resume', session_id: 's1' }, { isReopened }), null, '重新打開的 agent 接的是同一段對話');
+  assert.deepEqual(hookLabels({ hook_event_name: 'SessionStart', source: 'resume', session_id: 's2' }, { isReopened }), cleared);
+  assert.deepEqual(hookLabels({ hook_event_name: 'SessionStart', source: 'clear', session_id: 's1' }, { isReopened }), cleared);
   assert.equal(hookLabels({ hook_event_name: 'SessionStart', source: 'startup' }), null, 'hc run 開的 agent 一開始就有標籤，不能清');
   assert.equal(hookLabels({ hook_event_name: 'SessionStart', source: 'compact' }), null, '壓縮不換對話');
 });
@@ -406,24 +410,42 @@ test('hook：只有像名稱的字才當成討論名稱，其他的只標技能'
     ['/speclink-discuss export-plan', 'discuss', 'export-plan'],
     ['/speclink-discuss new-topic', 'discuss', 'new-topic'],
     ['/speclink-discuss 提示詞分開', 'discuss', '提示詞分開'],
+    ['/speclink-discuss export-plan 接著談匯出的格式', 'discuss', 'export-plan'],
     ['/speclink-discuss 大量匯出要不要放到背景跑？', 'discuss', ''],
+    ['/speclink-discuss herd 左欄的名稱太長', 'discuss', ''],
+    ['/speclink-discuss SSE', 'discuss', ''],
     ['/speclink-discuss https://example.com/plan', 'discuss', ''],
     ['/speclink-discuss docs/plans/export.md', 'discuss', ''],
     ['/speclink-discuss', 'discuss', ''],
     ['/speclink-propose --from-discussion export-plan', 'propose', 'export-plan'],
+    ['/speclink-propose --from-discussion=export-plan', 'propose', 'export-plan'],
+    ['/speclink-propose --from-discussion=提示詞分開 只寫第一刀', 'propose', '提示詞分開'],
     ['$speclink-discuss https://example.com/plan', 'discuss', ''],
     ['/skill:speclink-discuss https://example.com/plan', 'discuss', ''],
     ['/speclink-propose --from-discussion 提示詞分開', 'propose', '提示詞分開'],
     // 沒有寫 --from-discussion 時，後面是要做的事，不是討論。
     ['/speclink-propose add dark mode', 'propose', ''],
     ['/speclink-propose --from-discussion', 'propose', ''],
+    ['/speclink-propose --from-discussions export-plan', 'propose', ''],
     ['/speclink-discuss export_plan', 'discuss', ''],
+    ['/speclink-discuss export--plan', 'discuss', ''],
+    ['/speclink-discuss=export-plan', 'discuss', ''],
     ['/speclink-discuss -plan', 'discuss', ''],
   ]) {
     const labels = [`speclink.skill=speclink-${skill}`, 'speclink.change=', `speclink.discussion=${slug}`];
     assert.deepEqual(promptLabels(prompt, live), labels, prompt);
-    assert.deepEqual(hookLabels({ hook_event_name: 'UserPromptSubmit', prompt }, live), [...labels, 'speclink-herd.task='], prompt);
+    assert.deepEqual(hookLabels({ hook_event_name: 'UserPromptSubmit', prompt }, { hasDiscussion: live }), [...labels, 'speclink-herd.task='], prompt);
   }
+});
+
+test('hook：只有名稱的寫法才當成變更名稱，其他的不動原本的變更', () => {
+  for (const word of ['plan.md', 'docs/plan.md', 'Add-A', 'add_a', 'add--a', 'add-', 'https://example.com/plan', '請接著做']) {
+    const labels = ['speclink.skill=speclink-ingest', 'speclink.discussion='];
+    assert.deepEqual(promptLabels(`/speclink-ingest ${word}`), labels, word);
+    assert.deepEqual(hookLabels({ hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: 'speclink-ingest', args: word } }), labels, word);
+  }
+  for (const word of ['a.md', 'Add-A', 'add_a', 'add--a', 'add-計畫']) assert.equal(commandLabels(`speclink archive ${word}`), null, word);
+  for (const word of ['Talk', 'plan.md', 'export_plan']) assert.equal(commandLabels(`speclink discuss context ${word}`), null, word);
 });
 
 test('hook：不用查就知道的不去查專案裡的討論', () => {
@@ -432,14 +454,17 @@ test('hook：不用查就知道的不去查專案裡的討論', () => {
   for (const word of ['export-plan', 'https://example.com/plan', 'docs/計畫/匯出.md', '--flag', '']) promptLabels(`/speclink-discuss ${word}`, ask);
   promptLabels('/speclink-apply 請接著做', ask);
   promptLabels('/speclink-propose 加上深色模式', ask);
+  promptLabels('/speclink-propose add-a 加上深色模式', ask);
+  promptLabels('/speclink-discuss SSE 要不要換掉', ask);
   promptLabels('提示詞分開', ask);
   assert.deepEqual(asked, []);
   promptLabels('/speclink-discuss 提示詞分開', ask);
-  assert.deepEqual(asked, ['提示詞分開']);
+  promptLabels('/speclink-discuss herd 左欄的名稱太長', ask);
+  assert.deepEqual(asked, ['提示詞分開', 'herd']);
 });
 
 test('hook：agent 先標好討論再自己叫用技能，沒寫出名稱時只改技能', () => {
-  const call = (skill, args) => hookLabels({ hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: `speclink-${skill}`, args } }, live);
+  const call = (skill, args) => hookLabels({ hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: `speclink-${skill}`, args } }, { hasDiscussion: live });
   assert.deepEqual(call('discuss', '大量匯出要不要放到背景跑？'), ['speclink.skill=speclink-discuss']);
   assert.deepEqual(call('discuss'), ['speclink.skill=speclink-discuss']);
   assert.deepEqual(call('propose', '加上深色模式'), ['speclink.skill=speclink-propose']);
@@ -517,8 +542,17 @@ test('commandLabels：名稱只到 shell 的符號為止，讀不出完整名稱
   assert.deepEqual(commandLabels('(cd /x && speclink archive add-a)'), change('add-a'));
   assert.deepEqual(commandLabels('speclink archive add-a>/dev/null'), change('add-a'));
   assert.deepEqual(commandLabels('speclink archive add-a; echo ok'), change('add-a'));
+  assert.deepEqual(commandLabels('OUT="$(speclink new change "add-a")"'), change('add-a'));
+  assert.deepEqual(commandLabels(`bash -c 'cd /x && speclink archive "add-a"'`), change('add-a'));
   assert.deepEqual(commandLabels('speclink discuss context export-計畫'), ['speclink.change=', 'speclink.discussion=export-計畫']);
-  for (const command of ['speclink task done --change add-${n} 1', 'speclink discuss context https://example.com/plan', 'speclink archive specs/a.md']) {
+  for (const command of [
+    'speclink task done --change add-${n} 1',
+    'speclink task done --change add-"$n" 1',
+    `speclink archive add-'b'`,
+    'speclink discuss context plan-"${d}"',
+    'speclink discuss context https://example.com/plan',
+    'speclink archive specs/a.md',
+  ]) {
     assert.equal(commandLabels(command), null, command);
   }
 });
@@ -529,6 +563,11 @@ test('commandLabels：從討論建立變更時，討論標籤留著', () => {
   assert.deepEqual(commandLabels('S=~/.local/bin/speclink; $S new change add-a --from-discussion "talk" --last'), both('add-a', 'talk'));
   // 同一行的別的指令提到 --from-discussion 不算
   assert.deepEqual(commandLabels('speclink new change add-a --agent claude; echo --from-discussion talk'), ['speclink.change=add-a', 'speclink.discussion=']);
+  assert.deepEqual(commandLabels('speclink new change add-a --agent claude \\\n  --from-discussion talk'), both('add-a', 'talk'), '以反斜線換行');
+  // 讀不出是哪一場時不動討論標籤：CLI 自己回報的比 hook 早到，清掉的話會蓋掉對的。
+  for (const slug of ['提示詞分開', "'talk'", '"$SLUG"', '$SLUG', 'talk-${n}', 'https://example.com/plan', 'plan.md']) {
+    assert.deepEqual(commandLabels(`speclink new change add-a --from-discussion ${slug}`), ['speclink.change=add-a'], slug);
+  }
 });
 
 test('changeAgents：寫完提案停下來的 agent 不算在做這個變更，還在寫或在等回答時才算', () => {

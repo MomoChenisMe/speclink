@@ -1,0 +1,101 @@
+schema: spec-driven
+created: 2026-12-25T19:10:31+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: herd-match-design
+board_rank: c
+started_at: 2026-12-25T19:56:31+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/fix-herd-work-labels
+landed_commit: fbb688d9381e1b035afe80caf44443e1def721f6
+landed_at: 2026-12-25T20:08:40+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+ready_at: 2026-12-25T20:41:01+08:00
+reviewed_at: 2026-12-25T21:03:55+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_with: claude
+reviewed_tasks_total: 19
+reviewed_rounds: 3
+reviewed_outstanding: 0
+reviewed_scope:
+  - path: apps/herd/core/assets/herdr-guide.zh-TW.md
+    hash: 9b7cd67d030f005b39a0d3079234a593689d4f406d38fdc7508a29c80986cbc2
+  - path: apps/herd/core/src/board/tests.rs
+    hash: f0cd00b56fdbbc09c6fddee5990ee703846dfc8acece385f1da89e2a982996b7
+  - path: apps/herd/core/src/guide.rs
+    hash: fd8d70a192dbdab3da3740092bc481edbd8aa882fc9b92cd5b2dd815f6889afc
+  - path: apps/herd/core/src/guide/tests.rs
+    hash: 018397e2c9dd565bd5bc9dd4591ec04f88b8c9b661704817ccce86185d1457a6
+  - path: apps/herd/core/src/reopen.rs
+    hash: fa01ac3ef811318ced31645c22a1266356d0df45ca51a191255ac21656f28626
+  - path: apps/herd/core/src/reopen/tests.rs
+    hash: 675a4394cfe49ef0e8b46206dd04341cdd5688be95a9bfb71fb6a2dadca61082
+  - path: apps/herd/core/src/rows.rs
+    hash: 4c40e87063cf2f8d617d3a286588e9ab93a6bdca9a3bbb7e5451a3676d1e36cd
+  - path: apps/herd/core/src/rows/tests.rs
+    hash: df2acd9aa3a9333064097131299c930ed488b2385b873ffcefe9e5e97953c313
+  - path: apps/herd/core/src/work.rs
+    hash: 30182430d2ddbe5289e1c635745e966d3df51a9e437fa2fe32c2e3b7dd61a14d
+  - path: apps/herd/core/src/work/tests.rs
+    hash: baea9015ec96f9ba22084946c6d686f35a4a6c691a4efcc648ef66ee002d9a09
+  - path: integrations/herdr/README.en.md
+    hash: 29b88fe3c4a0954d2d9106c53e3ec788025a626179a5a6ae17da5ed29a78b7aa
+  - path: integrations/herdr/README.md
+    hash: 25eb723d48030c1b7a818d45839d7bef5ec88e6f7dc461f511529c4de9c7e044
+  - path: integrations/herdr/mods/speclink/label-skill.mjs
+    hash: 60a6f4cf21c8e700fcd9b94fff6e7377ff872da6e197aac45abfaa6f75e4c19e
+  - path: integrations/herdr/mods/speclink/live-discussion.mjs
+    hash: c0a5035c19791a2d0b7b4d6ebab151f46c88543a3f167b5115ea330a2d90ee44
+  - path: integrations/herdr/mods/speclink/model.js
+    hash: 595a8bb276b8c91686067cb836e9dc1666108ef482c34384b96492c26789ba3c
+  - path: integrations/herdr/mods/speclink/pi-labels.ts
+    hash: 5ba9a04006d1e27bfe6c0b710f5882c7e83cba889ef2581cead8a2b336fda405
+  - path: scripts/herdr/live-discussion.test.mjs
+    hash: 75709870ac016379ab2508aab8c06d482a02f6b9455005fad653d6bbc1105d52
+  - path: scripts/herdr/panel-model.test.mjs
+    hash: 4d8289a1de5e5e754ecfa4354e5b917edbfa951bb62134e781efbeaf44a8b3de
+verified_at: 2026-12-25T21:03:56+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_with: claude
+verified_tasks_total: 19
+verified_rounds: 3
+verified_outstanding: 0
+verified_scope:
+  - path: apps/herd/core/assets/herdr-guide.zh-TW.md
+    hash: 9b7cd67d030f005b39a0d3079234a593689d4f406d38fdc7508a29c80986cbc2
+  - path: apps/herd/core/src/board/tests.rs
+    hash: f0cd00b56fdbbc09c6fddee5990ee703846dfc8acece385f1da89e2a982996b7
+  - path: apps/herd/core/src/guide.rs
+    hash: fd8d70a192dbdab3da3740092bc481edbd8aa882fc9b92cd5b2dd815f6889afc
+  - path: apps/herd/core/src/guide/tests.rs
+    hash: 018397e2c9dd565bd5bc9dd4591ec04f88b8c9b661704817ccce86185d1457a6
+  - path: apps/herd/core/src/reopen.rs
+    hash: fa01ac3ef811318ced31645c22a1266356d0df45ca51a191255ac21656f28626
+  - path: apps/herd/core/src/reopen/tests.rs
+    hash: 675a4394cfe49ef0e8b46206dd04341cdd5688be95a9bfb71fb6a2dadca61082
+  - path: apps/herd/core/src/rows.rs
+    hash: 4c40e87063cf2f8d617d3a286588e9ab93a6bdca9a3bbb7e5451a3676d1e36cd
+  - path: apps/herd/core/src/rows/tests.rs
+    hash: df2acd9aa3a9333064097131299c930ed488b2385b873ffcefe9e5e97953c313
+  - path: apps/herd/core/src/work.rs
+    hash: 30182430d2ddbe5289e1c635745e966d3df51a9e437fa2fe32c2e3b7dd61a14d
+  - path: apps/herd/core/src/work/tests.rs
+    hash: baea9015ec96f9ba22084946c6d686f35a4a6c691a4efcc648ef66ee002d9a09
+  - path: integrations/herdr/README.en.md
+    hash: 29b88fe3c4a0954d2d9106c53e3ec788025a626179a5a6ae17da5ed29a78b7aa
+  - path: integrations/herdr/README.md
+    hash: 25eb723d48030c1b7a818d45839d7bef5ec88e6f7dc461f511529c4de9c7e044
+  - path: integrations/herdr/mods/speclink/label-skill.mjs
+    hash: 60a6f4cf21c8e700fcd9b94fff6e7377ff872da6e197aac45abfaa6f75e4c19e
+  - path: integrations/herdr/mods/speclink/live-discussion.mjs
+    hash: c0a5035c19791a2d0b7b4d6ebab151f46c88543a3f167b5115ea330a2d90ee44
+  - path: integrations/herdr/mods/speclink/model.js
+    hash: 595a8bb276b8c91686067cb836e9dc1666108ef482c34384b96492c26789ba3c
+  - path: integrations/herdr/mods/speclink/pi-labels.ts
+    hash: 5ba9a04006d1e27bfe6c0b710f5882c7e83cba889ef2581cead8a2b336fda405
+  - path: scripts/herdr/live-discussion.test.mjs
+    hash: 75709870ac016379ab2508aab8c06d482a02f6b9455005fad653d6bbc1105d52
+  - path: scripts/herdr/panel-model.test.mjs
+    hash: 4d8289a1de5e5e754ecfa4354e5b917edbfa951bb62134e781efbeaf44a8b3de
+archived_at: 2026-12-25T21:03:56+08:00
+archived_by: MomoChen <momochenisme@gmail.com>

@@ -8,7 +8,7 @@ const terminal = process.env.HC_TERMINAL_ID;
 
 function label(event: Parameters<typeof hookLabels>[0], cwd?: string) {
   try {
-    const labels = hookLabels(event, hasDiscussion(cwd));
+    const labels = hookLabels(event, { hasDiscussion: hasDiscussion(cwd) });
     if (labels) execFileSync("hc", ["label", terminal as string, ...labels], { stdio: "ignore", timeout: 3000 });
   } catch {
     // 貼不上標籤不能擋住使用者送出訊息。

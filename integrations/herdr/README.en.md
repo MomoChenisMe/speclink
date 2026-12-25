@@ -123,25 +123,28 @@ The panel knows about work that starts from the panel or the Skills pop-up. For 
 
 Each hook has one job:
 
-- **`UserPromptSubmit`**: when a message starts with `/speclink-…`, it records the skill, and the change or discussion that the first argument names. The table below shows what counts as the name of a discussion.
-- **`PostToolUse`**: when the model calls a skill, it records the skill and the arguments. When the model calls discuss or propose and the arguments give no name, it records only the skill, because the agent can have set the name just before. When the agent runs a speclink command that changes a change or discussion, it records the name. So the panel also finds a command with no name, a request in plain words, a change that propose creates, and a slug that discuss creates. It also finds a command with a path (`~/.local/bin/speclink`) or in a variable (`S=…; $S discuss …`). Queries such as `show` and `status` do not count, because they can be only a mention. This hook runs in the background and does not slow the command. When a change comes from a discussion (`new change … --from-discussion`), the discussion label stays.
-- **`SessionStart`**: `/clear` and `/resume` change the conversation, so it removes the old labels.
+- **`UserPromptSubmit`**: when a message starts with `/speclink-…`, it records the skill, and the change or discussion that the first argument names. What counts as a name is described below.
+- **`PostToolUse`**: when the model calls a skill, it records the skill and the arguments. When the model calls discuss or propose and the arguments give no name, it records only the skill, because the agent can have set the name just before. When the agent runs a speclink command that changes a change or discussion, it records the name. So the panel also finds a command with no name, a request in plain words, a change that propose creates, and a slug that discuss creates. It also finds a command with a path (`~/.local/bin/speclink`) or in a variable (`S=…; $S discuss …`). Queries such as `show` and `status` do not count, because they can be only a mention. This hook runs in the background and does not slow the command. When a change comes from a discussion (`new change … --from-discussion`), the discussion label stays, also when the command gives the discussion as a variable or in Chinese.
+- **`SessionStart`**: `/clear` and `/resume` change the conversation, so it removes the old labels. Reopen in Speclink Herd is different: it brings back the same conversation, so the labels stay.
 
-The first argument after `/speclink-discuss` or `/speclink-propose --from-discussion` is the name of a discussion only when it looks like a name:
+A name has lowercase letters and digits, with single hyphens between them, for example `export-plan`. This is the form that speclink accepts when it creates a change or a discussion. When the first argument of a skill for changes does not have this form (for example `/speclink-ingest plan.md`), the hook records only the skill, and the change stays as it was.
 
-| First argument | What the hook records |
+For the words after `/speclink-discuss` or `/speclink-propose --from-discussion`, the hook uses these rules:
+
+| Words | What the hook records |
 | --- | --- |
-| Only letters, digits and hyphens, and starts with a letter or a digit, for example `export-plan` | the skill and the name of the discussion |
-| Has characters outside ASCII, for example Chinese, and the project has a discussion with this name that is not archived | the skill and the name of the discussion |
+| One word, and it has the form of a name | the skill and the name of the discussion |
+| The first word has the form of a name, more words follow, and the project has a discussion with this name that is not archived | the skill and the name of the discussion |
+| The first word has characters outside ASCII, for example Chinese, and the project has a discussion with this name that is not archived | the skill and the name of the discussion |
 | Anything else, for example a URL, a file path or a question | only the skill |
 
-When the argument has characters outside ASCII, the hook runs `speclink discuss list --json` in the project one time and waits 2 seconds at most. If it does not find the discussion, it records no name.
+For the second and third rows, the hook runs `speclink discuss list --json` in the project one time and waits 2 seconds at most. If it does not find the discussion, it records no name.
 
-`UserPromptSubmit` and `SessionStart` also remove `speclink-herd.task`. The agent writes one line there about its work, and Speclink Herd shows that line as the name in the left column. The line is out of date when the work changes.
+When you send a `/speclink-…` command, or change the conversation with `/clear` or `/resume`, the hook also removes `speclink-herd.task`. The agent writes one line there about its work, and Speclink Herd shows that line as the name in the left column. The line is out of date when the work changes. Other messages do not remove it.
 
 The hooks use the files that you copied when you installed the panel. When these files change in this repository, install the panel again to get the new ones. See "Update the mod".
 
-The hooks write no output and do not stop the message. Outside Herdr they do nothing. A conversation that `--resume` brings back shows up only after its next command.
+The hooks write no output and do not stop the message. Outside Herdr they do nothing. Outside Speclink Herd, a conversation that `--resume` brings back shows up only after its next command.
 
 **Codex:** add this to `~/.codex/hooks.json` and change the path to your absolute path. When Codex starts, it asks if you trust this hook. The hook works only after you trust it. It recognizes `$speclink-…` at the start of a message.
 
@@ -394,7 +397,7 @@ Herdr's own `main` layout cannot dock a mod: `"place": "right"` in `mod.json` ha
 ## Development
 
 ```bash
-node --test scripts/herdr/panel-model.test.mjs
+node --test scripts/herdr/*.test.mjs
 herdr-app check ~/.config/herdr-app/mods/speclink
 herdr-app check ~/.config/herdr-app/mods/speclink-new
 ```

@@ -123,25 +123,28 @@
 
 三個 hook 各管一件事：
 
-- **`UserPromptSubmit`**：訊息開頭是 `/speclink-…` 時記下技能，以及第一個參數寫的變更或討論。哪些字算討論名稱見下表。
-- **`PostToolUse`**：模型自己叫用技能時，記下技能和參數。叫用 discuss 或 propose 而參數沒寫出名稱時只記下技能，因為 agent 可能剛標好名稱。agent 跑了會動到變更或討論的 speclink 指令時，記下名稱。所以指令沒帶名稱、用一般句子下指令、提案新建的變更、討論新建的 slug 都認得出來。指令帶路徑（`~/.local/bin/speclink`）或先存進變數（`S=…; $S discuss …`）也認得。`show`、`status` 這類查詢不算，可能只是提到。它在背景跑，不會拖慢指令。從討論建立變更（`new change … --from-discussion`）時，討論標籤會留著。
-- **`SessionStart`**：`/clear` 和 `/resume` 換了對話，清掉舊的標籤。
+- **`UserPromptSubmit`**：訊息開頭是 `/speclink-…` 時記下技能，以及第一個參數寫的變更或討論。哪些字算名稱見下面。
+- **`PostToolUse`**：模型自己叫用技能時，記下技能和參數。叫用 discuss 或 propose 而參數沒寫出名稱時只記下技能，因為 agent 可能剛標好名稱。agent 跑了會動到變更或討論的 speclink 指令時，記下名稱。所以指令沒帶名稱、用一般句子下指令、提案新建的變更、討論新建的 slug 都認得出來。指令帶路徑（`~/.local/bin/speclink`）或先存進變數（`S=…; $S discuss …`）也認得。`show`、`status` 這類查詢不算，可能只是提到。它在背景跑，不會拖慢指令。從討論建立變更（`new change … --from-discussion`）時，討論標籤會留著，指令裡的討論名稱是變數或中文時也一樣。
+- **`SessionStart`**：`/clear` 和 `/resume` 換了對話，清掉舊的標籤。在 Speclink Herd 按「重新打開」不算：接回的是同一段對話，標籤留著。
 
-`/speclink-discuss` 或 `/speclink-propose --from-discussion` 後面的第一個參數要像名稱，才當成討論名稱：
+名稱的寫法是小寫英數，以單一連字號分隔，和 speclink 建立變更與討論時收的相同，例如 `export-plan`。變更的技能（例如 `/speclink-ingest plan.md`）第一個參數不是這種寫法時，只記下技能，原本的變更不變。
 
-| 第一個參數 | 記下什麼 |
+`/speclink-discuss` 或 `/speclink-propose --from-discussion` 後面的字這樣判斷：
+
+| 後面的字 | 記下什麼 |
 | --- | --- |
-| 只有英數與連字號，以英數開頭，例如 `export-plan` | 技能和討論名稱 |
-| 有中文等非英文的字，而且專案裡有同名、還沒封存的討論 | 技能和討論名稱 |
+| 只有一段，而且是名稱的寫法 | 技能和討論名稱 |
+| 第一段是名稱的寫法、後面還有別的字，而且專案裡有同名、還沒封存的討論 | 技能和討論名稱 |
+| 第一段有中文等非英文的字，而且專案裡有同名、還沒封存的討論 | 技能和討論名稱 |
 | 其他，例如網址、檔案路徑、一句題目 | 只有技能 |
 
-有中文時，hook 會在專案裡跑一次 `speclink discuss list --json`，最多等 2 秒；查不到就當成沒有這場討論。
+第二、三列要查專案時，hook 會跑一次 `speclink discuss list --json`，最多等 2 秒；查不到就當成沒有這場討論。
 
-`UserPromptSubmit` 和 `SessionStart` 也會清掉 `speclink-herd.task`。那是 agent 自己寫的一句在做什麼，Speclink Herd 拿來當左欄的名稱；換了工作就不算數。
+送出 `/speclink-…` 指令，或以 `/clear`、`/resume` 換了對話時，hook 也會清掉 `speclink-herd.task`。那是 agent 自己寫的一句在做什麼，Speclink Herd 拿來當左欄的名稱；換了工作就不算數。其他訊息不會清掉它。
 
 hook 用的是安裝時複製的檔案。這個 repo 裡的改了之後，要重新安裝面板才會換成新的，見「更新 mod」。
 
-它們不會輸出任何東西，也不會擋住訊息。不在 Herdr 裡時什麼都不做。`--resume` 接回的對話要等下一個指令才認得出來。
+它們不會輸出任何東西，也不會擋住訊息。不在 Herdr 裡時什麼都不做。在 Speclink Herd 以外用 `--resume` 接回的對話，要等下一個指令才認得出來。
 
 **Codex：** 在 `~/.codex/hooks.json` 加上這段，路徑換成你的絕對路徑。開 Codex 時它會問要不要信任這個 hook，選信任才會生效。它認得訊息開頭的 `$speclink-…`。
 
@@ -394,7 +397,7 @@ Herdr 內建的 `main` 版面不能停靠：`mod.json` 寫 `"place": "right"` �
 ## 開發
 
 ```bash
-node --test scripts/herdr/panel-model.test.mjs
+node --test scripts/herdr/*.test.mjs
 herdr-app check ~/.config/herdr-app/mods/speclink
 herdr-app check ~/.config/herdr-app/mods/speclink-new
 ```

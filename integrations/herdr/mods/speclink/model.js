@@ -239,36 +239,47 @@ export function skillLabels(skill, name) {
   return [...labels, "speclink.change=", `speclink.discussion=${pair === "討論" && name ? name : ""}`];
 }
 
+// speclink 建立變更與討論時收的寫法：小寫英數，以單一連字號分隔。
+const KEBAB = "[a-z0-9]+(?:-[a-z0-9]+)*";
+const isKebab = (word) => new RegExp(`^${KEBAB}$`).test(word);
+
 // 送出的訊息是 speclink 技能指令時，讀出技能和它搭配的變更或討論，其他訊息回傳 null。名稱只認第一個參數，
 // 不像名稱的不算。疊加的指令（/speclink-archive + /speclink-commit x）算第一個技能。
-function readPrompt(prompt, hasDiscussion) {
-  const match = prompt.trimStart().match(/^(?:\/skill:|\/|\$)speclink-([a-z-]+)(?:\s+\+\s+(?:\/skill:|\/|\$)speclink-[a-z-]+)?(\s+--from-discussion)?(?:\s+(\S+))?/);
+function readPrompt(prompt, hasDiscussion = () => false) {
+  const text = prompt.trimStart().replace(/(\s--from-discussion)=/, "$1 ");
+  const match = text.match(/^(?:\/skill:|\/|\$)speclink-([a-z-]+)(?:\s+\+\s+(?:\/skill:|\/|\$)speclink-[a-z-]+)?(\s+--from-discussion)?(?:\s+(\S+)(\s+\S)?)?/);
   if (!match || !ALL_SKILLS.has(match[1])) return null;
-  const [, skill, fromDiscussion, word = ""] = match;
+  const [, skill, fromDiscussion, word = "", more] = match;
   const isName =
     pairOf(skill) === "變更"
-      ? /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(word)
-      : (skill === "discuss" || fromDiscussion) && isDiscussionName(word, hasDiscussion);
+      ? isKebab(word)
+      : (skill === "discuss" || fromDiscussion) && isDiscussionName(word, more, hasDiscussion);
   return { skill, name: isName ? word : undefined };
 }
 
-// 討論的名稱只有英數和連字號。以前的可以有中文，但中文多半是題目，所以要專案裡真的有這場討論才算。
-const isDiscussionName = (word, hasDiscussion) =>
-  /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(word) || (/[^\x00-\x7F]/.test(word) && !word.includes("/") && hasDiscussion(word));
+// 後面還有別的字（more），或有中文的，多半是一句題目，要專案裡真的有這場討論才算。以題目建立的討論名稱可以有中文。
+function isDiscussionName(word, more, hasDiscussion) {
+  if (isKebab(word)) return !more || hasDiscussion(word);
+  return /[^\x00-\x7F]/.test(word) && !word.includes("/") && hasDiscussion(word);
+}
 
-// hook 用：送出的訊息要貼的標籤，不是 speclink 技能指令時是 null。hasDiscussion 查專案裡有沒有這場還沒封存的討論。
-export function promptLabels(prompt, hasDiscussion = () => false) {
+// hook 用：送出的訊息要貼的標籤，不是 speclink 技能指令時是 null。hasDiscussion 查專案裡有沒有這場還沒封存的討論，
+// 沒給時當成沒有。
+export function promptLabels(prompt, hasDiscussion) {
   const read = readPrompt(prompt, hasDiscussion);
   return read && skillLabels(read.skill, read.name);
 }
 
 // 從 speclink 指令看出 agent 在做哪個變更或討論。只認會動到它的指令，show、status 這類可能只是查一下。
 // 指令要在開頭，或接在 ; & | ( 後面，所以 commit 訊息裡提到的不算；heredoc 的內文也不看。
-// 名稱後面要接空白、引號或 shell 的符號：$(speclink new change x) 的 ) 不是名稱，接著變數或網址的不是完整的名稱。
-const NAME = String.raw`"?([A-Za-z0-9](?:[\w.-]|[^\x00-\x7F])*)(?=[\s"';&|()<>]|$)`;
+// 名稱和包住它的引號後面要接空白或 shell 的符號：$(speclink new change x) 的 ) 不是名稱，接著變數或網址的不是完整的名稱。
+const whole = (name) => String.raw`"?(${name})(?=["']*(?:[\s;&|()<>]|$))`;
+const CHANGE = whole(KEBAB);
+// 討論的名稱可以有中文，但開頭是英數的才認：commit 訊息裡以「speclink archive 之後」開頭的一行不是指令。
+const DISCUSSION = whole(String.raw`[a-z0-9](?:[a-z0-9-]|[^\x00-\x7F])*`);
 // speclink 可能帶路徑（~/.local/bin/speclink）。
 const BIN = String.raw`["']?(?:[^\s;&|()"']*/)?speclink["']?`;
-const speclinkAt = (verb) => new RegExp(String.raw`(?:^|[;&|(]\s*)(?:\w+=\S*\s+)*${BIN}\s+${verb}\s+${NAME}`, "m");
+const speclinkAt = (name) => (verb) => new RegExp(String.raw`(?:^|[;&|(]\s*)(?:\w+=\S*\s+)*${BIN}\s+${verb}\s+${name}`, "m");
 const CHANGE_COMMANDS = [
   "new\\s+change",
   "instructions\\s+apply\\s+--change",
@@ -276,8 +287,8 @@ const CHANGE_COMMANDS = [
   "in-progress\\s+add",
   "(?:review|verify)\\s+prepare",
   "archive",
-].map(speclinkAt);
-const DISCUSSION_COMMANDS = ["discuss\\s+new\\s+.*--slug", "discuss\\s+(?:context|add-round|conclude)"].map(speclinkAt);
+].map(speclinkAt(CHANGE));
+const DISCUSSION_COMMANDS = ["discuss\\s+new\\s+.*--slug", "discuss\\s+(?:context|add-round|conclude)"].map(speclinkAt(DISCUSSION));
 
 // 也可能先存進變數：S=~/.local/bin/speclink; $S discuss …
 function expandAlias(text) {
@@ -286,12 +297,18 @@ function expandAlias(text) {
 }
 
 // 從討論建立變更：寫提案的 agent 還屬於那場討論，討論標籤要留著。同一段指令（到 ; & | 為止）裡的才算。
-const FROM_DISCUSSION = new RegExp(String.raw`${BIN}\s+new\s+change\s+[^;&|\n]*--from-discussion[\s=]+${NAME}`);
+const FROM_DISCUSSION = new RegExp(String.raw`${BIN}\s+new\s+change\s+[^;&|\n]*--from-discussion(?:[\s=]+${DISCUSSION})?`);
 
 export function commandLabels(command) {
-  const text = expandAlias(command.split("<<")[0]);
+  // 反斜線加換行是同一段指令。
+  const text = expandAlias(command.split("<<")[0].replace(/\\\r?\n/g, " "));
   const change = CHANGE_COMMANDS.map((pattern) => text.match(pattern)?.[1]).find(Boolean);
-  if (change) return [`speclink.change=${change}`, `speclink.discussion=${text.match(FROM_DISCUSSION)?.[1] ?? ""}`];
+  if (change) {
+    const from = text.match(FROM_DISCUSSION);
+    // 讀不出是哪一場討論時不動它：speclink 自己回報的先貼好了，清掉的話會蓋掉對的。
+    if (from && !from[1]) return [`speclink.change=${change}`];
+    return [`speclink.change=${change}`, `speclink.discussion=${from?.[1] ?? ""}`];
+  }
   const discussion = DISCUSSION_COMMANDS.map((pattern) => text.match(pattern)?.[1]).find(Boolean);
   return discussion ? ["speclink.change=", `speclink.discussion=${discussion}`] : null;
 }
@@ -299,15 +316,20 @@ export function commandLabels(command) {
 // agent 自己寫的一句在做什麼，Speclink Herd 拿來當名稱。使用者換了工作或對話就不算數。
 const NO_TASK = "speclink-herd.task=";
 
-// Claude Code hook 收到的事件要貼哪些標籤，不用貼時是 null。hasDiscussion 和 promptLabels 的相同。
-// /clear 和 /resume 換了對話，舊的標籤不算數。模型自己叫用技能時，Skill 工具帶著技能和參數。
-export function hookLabels({ hook_event_name: event, source, prompt, tool_name: tool, tool_input: input }, hasDiscussion = () => false) {
+// Claude Code hook 收到的事件要貼哪些標籤，不用貼時是 null。hasDiscussion 和 promptLabels 的相同；isReopened 查這個終端機
+// 是不是剛開啟就接回它原本的對話（Speclink Herd 的「重新打開」），這時的標籤是跟著對話帶回來的。
+// 其他的 /clear 和 /resume 換了對話，舊的標籤不算數。模型自己叫用技能時，Skill 工具帶著技能和參數。
+export function hookLabels(
+  { hook_event_name: event, source, session_id: session, prompt, tool_name: tool, tool_input: input },
+  { hasDiscussion, isReopened = () => false } = {},
+) {
   if (event === "UserPromptSubmit") {
     const labels = promptLabels(prompt ?? "", hasDiscussion);
     return labels && [...labels, NO_TASK];
   }
   if (event === "SessionStart") {
-    return source === "clear" || source === "resume" ? ["speclink.change=", "speclink.discussion=", "speclink.skill=", NO_TASK] : null;
+    const isNewTalk = source === "clear" || (source === "resume" && !isReopened(session));
+    return isNewTalk ? ["speclink.change=", "speclink.discussion=", "speclink.skill=", NO_TASK] : null;
   }
   if (tool === "Skill") {
     const read = readPrompt(`/${input?.skill} ${input?.args ?? ""}`, hasDiscussion);
