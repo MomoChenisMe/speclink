@@ -199,6 +199,35 @@ describe("看板清單的卡片寫出做到哪裡與誰在做", () => {
     expect(main().getByRole("region", { name: "t17p 的畫面" })).toBeTruthy();
   });
 
+  it("agent 在忙：沒有另外一列放下一步，「⋯」在它旁邊；停下來才有下一步與卡片自己的「⋯」", async () => {
+    const busy = { ...t17p, state: "working" as const };
+    const { app, setRows } = await openBeside([t21c, busy], board([started("bulk-export", 7, coded)]));
+    await showing("看板");
+    const agent = () => within(card("bulk-export").getByRole("group", { name: "t17p" }));
+    expect(card("bulk-export").queryByRole("button", { name: /品質關卡/ })).toBeNull();
+    expect(card("bulk-export").getAllByRole("button", { name: "bulk-export 的選單" })).toHaveLength(1);
+    await userEvent.click(agent().getByRole("button", { name: "bulk-export 的選單" }));
+    const items = within(await screen.findByRole("menu")).getAllByRole("menuitem");
+    expect(items.map((one) => one.textContent).slice(-2)).toEqual(["更多技能", "退回提案中"]);
+    await userEvent.keyboard("{Escape}");
+    await app.expectAccessible();
+    await setRows([t21c, { ...t17p, state: "idle" }]);
+    expect(await card("bulk-export").findByRole("button", { name: /品質關卡/ })).toBeTruthy();
+    expect(agent().queryByRole("button", { name: "bulk-export 的選單" })).toBeNull();
+    expect(card("bulk-export").getAllByRole("button", { name: "bulk-export 的選單" })).toHaveLength(1);
+  });
+
+  it("agent 在問問題：那一列寫出在等什麼，工作中的只有圓點", async () => {
+    const asking = { ...t17p, state: "blocked" as const, waiting: "question" as const };
+    const { setRows } = await openBeside([t21c, asking], board([started("bulk-export")]));
+    await showing("看板");
+    const agent = within(card("bulk-export").getByRole("group", { name: "t17p" }));
+    expect(agent.getByText(/在問你問題/).classList).not.toContain("sr-only");
+    await setRows([t21c, { ...t17p, state: "working" }]);
+    // 只有螢幕閱讀器念得出來。
+    expect((await agent.findByText("工作中")).classList).toContain("sr-only");
+  });
+
   it("還不能開始的：卡片變淡，寫出在等哪一個，沒有「開工」", async () => {
     const waiting = change("add-export-page", { wave: 2, blockedBy: ["add-export-queue"] });
     await openBeside([t21c], board([change("add-export-queue"), waiting]));
@@ -433,15 +462,18 @@ describe("從看板清單把工作交給旁邊的 agent", () => {
   });
 
   it("斷線時停用並寫出原因，也沒有「⋯」；接回來就能按", async () => {
-    const data = board([queue, started("bulk-export", 7, coded)], talks(talk("export-format")));
-    const { app, setRows } = await openBeside([t21c], data);
+    const data = board([queue, started("bulk-export", 7, coded), started("add-sso-login", 1, { worktree: COPY })], talks(talk("export-format")));
+    const busy = row({ address: "t18k", state: "working", folder: COPY.path, work: applying("add-sso-login") });
+    const { app, setRows } = await openBeside([t21c, busy], data);
     await showing("看板");
     await app.send(DISCONNECTED);
     for (const which of ["add-export-queue", "bulk-export", "export-format"]) {
       expect(cardOf(which).textContent).toContain("現在沒有連線");
       expect(card(which).getAllByRole<HTMLButtonElement>("button").filter((one) => one.closest("[data-card-footer]") && !one.disabled)).toEqual([]);
     }
-    await setRows([t21c]);
+    // 在忙的 agent 旁邊也沒有。
+    expect(card("add-sso-login").queryByRole("button", { name: "add-sso-login 的選單" })).toBeNull();
+    await setRows([t21c, busy]);
     expect(button("add-export-queue", "開工").disabled).toBe(false);
   });
 });

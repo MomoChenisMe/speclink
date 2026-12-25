@@ -52,7 +52,7 @@ agent 剛開好、登入的 shell 還在載入時，左欄還認不出它是 age
 
 `SideBoard` 直接用 `@speclink/ui` 的 `ChangeCard` 與 `DiscussionCard`（這次匯出），和看板同一份。分組標題用 `SectionHeader` 加 lucide 的 `ChevronDown`，數量用 `STAGE_BADGE` 與 `DISCUSSION_TONE` 的顏色；分階段用 `changeStage`，「已轉出」用看板的 `isCollapsedPromoted`（這次匯出）。不另外做一種小卡片：同一個變更在兩個地方長得不一樣，使用者要學兩次。
 
-卡片下方由 `SideBoard` 給：每個 agent 一個 `AgentLine`（`restyle-herd-project-view` 改過的樣子，點了進入它），再來是 `NextStep`，`note` 用 `always`：旁邊一律寫出送給誰或開新的，看得到的寫法不靠滑鼠提示。等別的變更時用 `planBlockedLabel` 寫出名稱；看板的欄位窄，照舊只寫要等幾個。「⋯」的內容和看板相同，也有「退回提案中」。「已轉出」的討論沒有下方的內容，狀態寫「已轉出」：看板把它畫成一行，沒有狀態可以沿用。依賴互相等的提示（`PlanCycleNote`，這次匯出）也照看板列在最上面。沒有連線時不畫「⋯」，裡面沒有能做的。
+卡片下方用看板的 `AgentFooter`（`restyle-herd-agent-rows` 拆出來的）：什麼時候有下一步那一列、「⋯」併進哪一個 agent、焦點移到哪裡，都由它決定，兩邊才不會不同。每個 agent 是一個 `AgentLine`，點了進入它；最後幾行、傳一句話、中斷與關閉留在完整的看板，所以它的「⋯」只在卡片的項目併進來時才有，名稱是那張卡片的。`AgentFooter` 的 `CardStep` 多一個可省略的 `note`，清單用 `always`：旁邊一律寫出送給誰或開新的，看得到的寫法不靠滑鼠提示。等別的變更時用 `planBlockedLabel` 寫出名稱；看板的欄位窄，照舊只寫要等幾個。「⋯」的內容和看板相同，也有「退回提案中」。「已轉出」的討論沒有下方的內容，狀態寫「已轉出」：看板把它畫成一行，沒有狀態可以沿用。依賴互相等的提示（`PlanCycleNote`，這次匯出）也照看板列在最上面。沒有連線時不畫「⋯」，裡面沒有能做的：`CardStep` 的 `onSkills` 改成可省略，沒有給就不畫。
 
 兩種卡片各多兩個可省略的欄位：
 
@@ -167,6 +167,8 @@ agent 剛開好、登入的 shell 還在載入時，左欄還認不出它是 age
 | 380px 時被截掉的按鈕 | 沒有：右欄每顆按鈕都在欄內，裡面的文字也沒有被截短 |
 
 修掉一處：返回按鈕的寬度上限是外層的 40%，多包一層之後「看板」兩個字不見，只剩箭頭與一段空白。外層改成不佔位置。
+
+接上 `restyle-herd-agent-rows` 與 `restyle-herd-settings-and-dialogs` 之後，同樣的畫面全部重拍、重量一次，上表的結論不變。不同的只有在忙的 agent：看板與右欄都是一行編號與轉圈圈、一行正在做的事，沒有另外一列放下一步。看板的「⋯」旁邊還有展開與關閉，右欄只有「⋯」。
 
 ## 實測
 

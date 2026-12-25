@@ -11,9 +11,9 @@ import type { CardAgentProps } from "./CardAgent";
 import { NextStep, StepItems, type NextStepProps } from "./NextStep";
 
 /** 一張卡片的下一步與「⋯」裡的項目。 */
-export type CardStep = Pick<NextStepProps, "about" | "steps" | "start" | "waiting" | "children"> & {
-  /** 用這張卡片打開技能跳窗。 */
-  onSkills: (opener: Opener) => void;
+export type CardStep = Pick<NextStepProps, "about" | "steps" | "start" | "waiting" | "children" | "note"> & {
+  /** 用這張卡片打開技能跳窗。沒有給時不畫「⋯」。 */
+  onSkills?: (opener: Opener) => void;
 };
 
 export interface AgentFooterProps {
@@ -33,12 +33,14 @@ export function AgentFooter({ agents, project, work, startIn, card, renderAgent 
   const menu = useRef<HTMLButtonElement>(null);
   const hasStep = offersStep(steps, agents, work.pending(project.path, about) !== null);
   const entered = hasStep ? undefined : toEnter(agents);
-  const openSkills = () => {
-    const opener = menu.current;
-    // 跳窗開著時 agent 可能開始忙，打開它的那一顆就不在了。
-    onSkills(() => (opener?.isConnected ? opener : menu.current));
-  };
-  const items = (
+  const openSkills =
+    onSkills &&
+    (() => {
+      const opener = menu.current;
+      // 跳窗開著時 agent 可能開始忙，打開它的那一顆就不在了。
+      onSkills(() => (opener?.isConnected ? opener : menu.current));
+    });
+  const items = openSkills && (
     <StepItems project={project} work={work} about={about} steps={steps} onSkills={openSkills}>
       {children}
     </StepItems>

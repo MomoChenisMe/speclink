@@ -47,6 +47,7 @@
     - apps/herd/src/components/SideDetail.tsx
     - apps/herd/src/components/WorkBar.tsx
     - apps/herd/src/components/NextStep.tsx
+    - apps/herd/src/components/AgentFooter.tsx
     - apps/herd/src/components/StartWork.tsx
     - apps/herd/src/components/StepButton.tsx
     - apps/herd/src/components/TerminalCard.tsx
@@ -65,4 +66,4 @@
     - packages/ui/src/__tests__/discussionColumn.test.tsx
   - Removed: (none)
 - Affected crates and apps: crate `speclink-herd-core`，前端 workspace `@speclink/herd` 與 `@speclink/ui`。`@speclink/desktop` 與 `@speclink/server-web` 只經過共用卡片，外觀不變。不新增相依
-- 相依：`align-herd-agent-view` 先做（右欄的外框、寬度與拖曳），`restyle-herd-project-view` 也先做（按鈕與 agent 那一列的新樣子，並改到同一條「下一步送給正在做的 agent」），`restyle-herd-skill-picker` 也先做（它改「交給目前的 agent」的算法，這裡沿用同一個）
+- 相依：`align-herd-agent-view` 先做（右欄的外框、寬度與拖曳），`restyle-herd-project-view` 也先做（按鈕與 agent 那一列的新樣子，並改到同一條「下一步送給正在做的 agent」），`restyle-herd-skill-picker` 也先做（它改「交給目前的 agent」的算法，這裡沿用同一個），`restyle-herd-agent-rows` 也先做（卡片下方何時有下一步那一列，與「⋯」放在哪裡）

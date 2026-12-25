@@ -70,6 +70,13 @@
         "apps/herd/core/src/link/fake_core.rs",
         "apps/herd/core/src/link/tests.rs"
       ]
+    },
+    {
+      "task_id": "7",
+      "task_desc": "3.2 清單：照設計 D2 與 D3 新增 apps/herd/src/sideBoard.ts 與 apps/herd/src/components/SideBoard.tsx；「⋯」裡的「退回提案中」和 apps/herd/src/views/BoardView.tsx 用同一份。驗證：`npm test -w apps/herd` 的 sideBoard 與 board 測試通過，jest-axe 沒有錯誤",
+      "files": [
+        "apps/herd/src/components/AgentFooter.tsx"
+      ]
     }
   ],
   "entries": [
@@ -169,6 +176,17 @@
         "apps/herd/core/src/link/tests.rs"
       ],
       "recordedAt": "2026-12-25T20:37:15Z"
+    },
+    {
+      "taskId": "tsk_01MAPSC6R3F7RARZM22MXQFXKB",
+      "taskDesc": "3.2 清單：照設計 D2 與 D3 新增 apps/herd/src/sideBoard.ts 與 apps/herd/src/components/SideBoard.tsx；「⋯」裡的「退回提案中」和 apps/herd/src/views/BoardView.tsx 用同一份。驗證：`npm test -w apps/herd` 的 sideBoard 與 board 測試通過，jest-axe 沒有錯誤",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "ef0838ab5a4809cd597c47e0997fdd3fc75e7992",
+      "touchedFiles": [
+        "apps/herd/src/components/AgentFooter.tsx"
+      ],
+      "recordedAt": "2026-12-25T22:18:56Z"
     }
   ]
 }

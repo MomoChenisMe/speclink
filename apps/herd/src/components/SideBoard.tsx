@@ -25,12 +25,12 @@ import { asOffline, changeAgents, discussionAgents, type WorkRules } from "../pa
 import { useShowError } from "../showError";
 import { boardGroups, type BoardGroup, type BoardItem, type GroupId, type SideBoardState } from "../sideBoard";
 import type { OpenSkills } from "../skillPicker";
-import { FOOTER_STEP, waitingFor } from "../views/BoardView";
+import { waitingFor } from "../views/BoardView";
 import type { WorkHandle } from "../work";
+import { AgentFooter } from "./AgentFooter";
 import { AgentLine } from "./CardAgent";
-import { RevertItem } from "./CardMenu";
+import { CardMenu, RevertItem } from "./CardMenu";
 import { LookupButton } from "./LookupPanel";
-import { NextStep } from "./NextStep";
 import { RevertChange } from "./RevertChange";
 import type { GiveText } from "./SendSelection";
 import { SideFrame } from "./SideFrame";
@@ -81,14 +81,6 @@ export function SideBoard(props: SideBoardProps) {
   /** 使用者正在確認要不要退回的變更。 */
   const [reverting, setReverting] = useState<string | null>(null);
 
-  const agentLines = (agents: Row[]) =>
-    agents.length > 0 && (
-      <div className="flex flex-col divide-y divide-border border-b border-border">
-        {agents.map((one) => (
-          <AgentLine key={one.address} row={one} onOpen={() => onEnter(one)} />
-        ))}
-      </div>
-    );
   const cardOf = ({ change, discussion }: BoardItem) => {
     const about = change ? { change: change.name } : { discussion: discussion.slug };
     const name = change?.name ?? discussion!.slug;
@@ -96,25 +88,36 @@ export function SideBoard(props: SideBoardProps) {
     const steps = change ? rules!.steps(change) : rules!.discussion(discussion);
     const start = change ? rules!.start(change) : null;
     const footer = (
-      <>
-        {agentLines(agents)}
-        <div className={FOOTER_STEP}>
-          <NextStep
-            project={project}
-            work={work}
-            startIn={startIn}
-            about={about}
-            steps={connected ? steps : { next: steps.next && asOffline(steps.next), others: [] }}
-            start={connected ? start : start && [asOffline(start[0])]}
-            waiting={change && agents.length === 0 && waitingFor(change, t, true)}
-            note="always"
-            // 斷線時「⋯」裡沒有可以做的。
-            onSkills={connected ? (button) => onSkills({ targets: [about] }, button) : undefined}
-          >
-            {change && changeStage(change) === "in-progress" && <RevertItem onSelect={() => setReverting(name)} />}
-          </NextStep>
-        </div>
-      </>
+      <AgentFooter
+        agents={agents}
+        project={project}
+        work={work}
+        startIn={startIn}
+        card={{
+          about,
+          steps: connected ? steps : { next: steps.next && asOffline(steps.next), others: [] },
+          start: connected ? start : start && [asOffline(start[0])],
+          waiting: change && agents.length === 0 && waitingFor(change, t, true),
+          note: "always",
+          // 斷線時「⋯」裡沒有可以做的。
+          onSkills: connected ? (opener) => onSkills({ targets: [about] }, opener) : undefined,
+          children: change && changeStage(change) === "in-progress" && <RevertItem onSelect={() => setReverting(name)} />,
+        }}
+        renderAgent={(one, { cardItems, menuRef }) => (
+          <AgentLine
+            key={one.address}
+            row={one}
+            onOpen={() => onEnter(one)}
+            actions={
+              cardItems && (
+                <CardMenu name={name} buttonRef={menuRef}>
+                  {cardItems}
+                </CardMenu>
+              )
+            }
+          />
+        )}
+      />
     );
     const shared = { opensFromName: true, nameActions: <GiveName name={name} address={row.address} onGive={onGive} /> };
     return change ? (
