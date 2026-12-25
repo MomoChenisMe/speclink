@@ -6,7 +6,8 @@ const linkOf = (event: MouseEvent) => (event.target as HTMLElement).closest("a")
 export const linksTo = (open: (url: string) => void) => ({
   onClick: (event: MouseEvent) => {
     const url = linkOf(event)?.getAttribute("href");
-    if (url === undefined) return;
+    // 手冊連到別頁的連結，手冊自己已經換過去了。
+    if (url === undefined || event.defaultPrevented) return;
     event.preventDefault();
     if (url) open(url);
   },

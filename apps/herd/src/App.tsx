@@ -28,6 +28,7 @@ import { GuideUpdated } from "./components/GuideUpdated";
 import { InstallAgentDialog } from "./components/InstallAgentDialog";
 import { ProjectColumn } from "./components/ProjectColumn";
 import { ProjectHeader } from "./components/ProjectHeader";
+import type { ProjectPage } from "./components/ProjectTabs";
 import type { Draft } from "./components/Say";
 import { ShortcutHints } from "./components/ShortcutHints";
 import { SideDetail, useRoom } from "./components/SideDetail";
@@ -36,7 +37,7 @@ import { TerminalCard } from "./components/TerminalCard";
 import type { GiveText } from "./components/SendSelection";
 import type { DropImages } from "./components/TerminalView";
 import { useCoreUpdate } from "./coreUpdate";
-import { useShownDocs, workOf, type Detail } from "./detail";
+import { useLookups, useShownDocs, workOf, type Detail } from "./detail";
 import { explain, useDropZone } from "./dropZone";
 import { useGuide, type Written } from "./guide";
 import { addProjects, herd, nextWaiting, useHerdState, type HerdState, type Project, type Row } from "./herdState";
@@ -95,12 +96,17 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const [picks, setPicks] = useState(0);
   /** 使用者點專案名稱的次數。再點一次同一個專案時，它的頁面會重讀。 */
   const [visits, setVisits] = useState(0);
+  /** 每個專案停在四頁的哪一頁；沒有的是「變更」。 */
+  const [pages, setPages] = useState<Record<string, ProjectPage | undefined>>({});
+  const pageOf = (path: string) => pages[path] ?? "changes";
+  const showPage = (path: string, page: ProjectPage) => setPages((all) => ({ ...all, [path]: page }));
   /** 「變更」頁目前的看法，所有專案共用。 */
   const [boardMode, setBoardMode] = useState<ViewMode>("cards");
-  /** 從「變更」頁打開的詳情，最後一個是正在看的；換到別的專案或終端機時清空。 */
+  /** 從四頁打開的詳情，最後一個是正在看的；換到別的專案或終端機時清空。 */
   const [details, setDetails] = useState<Detail[]>([]);
   const [detailSlot, setDetailSlot] = useState<HTMLDivElement | null>(null);
   const docs = useShownDocs();
+  const lookups = useLookups();
   /** 使用者自己收起了右欄。 */
   const [sideClosed, setSideClosed] = useState(false);
   /** 放終端機與右欄的地方。 */
@@ -234,6 +240,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     closed: (project, rows, ...result) => {
       // 關掉的是主區正在看的：換成專案頁，看得到這個專案還有哪些。
       const isClosed = (address?: string) => rows.some((item) => item.address === address);
+      if (isClosed(selection?.row?.address)) showPage(project, "changes");
       setSelection((now) => (isClosed(now?.row?.address) ? { project, row: null, ended: false } : now));
       launcher.announceClosed(project, rows, ...result);
     },
@@ -285,8 +292,8 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   };
   /** 主區是 agent 時，搭配它在做的變更或討論；是整頁詳情時，搭配正在看的那一個。 */
   const openSkillsHere = (opener: Element | null) => {
-    const detailed = openedProject && detail ? [{ [detail.kind]: detail.name }] : [];
-    openSkills(shown ? { agent: shown } : { targets: detailed }, opener);
+    const isWork = openedProject && (detail?.kind === "change" || detail?.kind === "discussion");
+    openSkills(shown ? { agent: shown } : { targets: isWork ? [{ [detail.kind]: detail.name }] : [] }, opener);
   };
   useShortcuts({
     newAgent: canStart ? () => actions.start(here) : undefined,
@@ -368,6 +375,8 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             key={shownProject.path}
             project={shownProject}
             visit={visits}
+            page={pageOf(shownProject.path)}
+            onPage={(page) => showPage(shownProject.path, page)}
             mode={boardMode}
             onMode={setBoardMode}
             reading={reading}
@@ -375,6 +384,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             work={work}
             startIn={startIn.value}
             onSkills={openSkills}
+            onTools={() => configure(shownProject, "speclink")}
             drafts={drafts}
             onDraft={(address, draft) => setDrafts((now) => ({ ...now, [address]: draft }))}
             onOpen={(next) => select(shownProject.path, next)}
@@ -419,7 +429,10 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         dropping={over === "projects"}
         coreUpdate={coreUpdate}
         onSelect={(project, next) => select(project.path, next)}
-        onOpenProject={({ path }) => go({ project: path, row: null, ended: false }, null, () => setVisits(visits + 1))}
+        onOpenProject={({ path }) => go({ project: path, row: null, ended: false }, null, () => {
+          setVisits(visits + 1);
+          showPage(path, "changes");
+        })}
         settingsProjects={settingsProjects}
         onProjectSettings={configure}
         onAdd={() => setAdding(true)}
@@ -446,7 +459,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             )}
             {openedProject &&
               (detail ? (
-                <DetailHeader mode={boardMode} previous={previous} fromTerminal={detail.from !== undefined} onBack={back} slotRef={setDetailSlot} />
+                <DetailHeader page={pageOf(openedProject.path)} mode={boardMode} previous={previous} fromTerminal={detail.from !== undefined} onBack={back} slotRef={setDetailSlot} />
               ) : (
                 <ProjectHeader project={openedProject}>
                   <Button type="button" variant="outline" size="sm" title={shortcutText("skills") ?? undefined} onClick={({ currentTarget }) => openSkillsHere(currentTarget)}>
@@ -496,6 +509,8 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
                 work={work}
                 startIn={startIn.value}
                 docs={docs}
+                lookups={lookups}
+                onTools={() => configure(beside.project, "speclink")}
                 onOpen={openFull}
                 onClose={toggleSide}
                 onGive={(address, text) => giveText.current!(address, text)}

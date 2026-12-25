@@ -1,4 +1,4 @@
-// 變更與討論的整頁詳情的資料與動作。欄位的意義見 apps/herd/core/src/detail.rs，和 Speclink Desktop 的詳情頁相同。
+// 整頁詳情有哪些，以及變更與討論的詳情的資料與動作。欄位的意義見 apps/herd/core/src/detail.rs，和 Speclink Desktop 的詳情頁相同。
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -13,22 +13,61 @@ import {
   type VerbDrawerResult,
 } from "@speclink/ui";
 
+import type { Board } from "./board";
 import type { Row } from "./herdState";
 import { changeAgents, isApplying } from "./panelRules";
 
+/** 還沒封存的變更或討論，agent 可以標記它。 */
+export interface Marked {
+  kind: "change" | "discussion";
+  name: string;
+}
+
+/** 右欄看得到的一份。手冊的 `name` 是檔名。 */
+export type SideDoc = Marked | LookupDoc;
+
+/** 一份正式規格或一頁手冊。 */
+export interface LookupDoc {
+  kind: "spec" | "manual";
+  name: string;
+}
+
 /** 主區打開的一頁詳情。 */
 export interface Detail {
-  kind: "change" | "discussion";
+  /** `archived` 是已封存的變更。 */
+  kind: Marked["kind"] | "spec" | "archived" | "archivedDiscussion";
+  /** 已封存的變更是封存目錄的名稱，帶日期。 */
   name: string;
   /** 從哪個 agent 的終端機旁邊打開的；離開這一頁時回到它。 */
   from?: Row;
 }
 
 /** agent 標記的變更或討論；一般終端機與沒有標記的是 null。 */
-export function workOf({ agent, work }: Row): Detail | null {
+export function workOf({ agent, work }: Row): Marked | null {
   if (agent === "terminal") return null;
   if (work.change) return { kind: "change", name: work.change };
   return work.discussion ? { kind: "discussion", name: work.discussion } : null;
+}
+
+/** 給人看的名稱。 */
+export const titleOf = ({ kind, name }: Detail) => (kind === "archived" ? name.replace(/^\d{4}-\d{2}-\d{2}-/, "") : name);
+
+/** 這個變更的詳情；已經封存的是唯讀的那一頁。 */
+export function changeDetail({ changes, archivedChanges }: Board, name: string): Detail {
+  const archived = changes.some((one) => one.name === name) ? undefined : archivedChanges.find((one) => one.name === name);
+  return archived ? { kind: "archived", name: archived.datedName } : { kind: "change", name };
+}
+
+/** 這場討論的詳情；已經封存的是唯讀的那一頁。 */
+export function discussionDetail({ discussions: { active, archived } }: Board, slug: string): Detail {
+  const has = (list: DiscussionItem[]) => list.some((one) => one.slug === slug);
+  return { kind: !has(active) && has(archived) ? "archivedDiscussion" : "discussion", name: slug };
+}
+
+/** 變更的來源討論；記錄已經不在的，用它的名稱當題目。 */
+export function sourcesOf({ discussions: { active, archived } }: Board, slugs: string[] = []) {
+  const all = [...active, ...archived];
+  return slugs.map((slug) => ({ slug, topic: all.find((one) => one.slug === slug)?.topic ?? slug }));
 }
 
 /** 正在實作這個變更的 agent；有好幾個時是最早開的。 */
@@ -63,8 +102,31 @@ export function useShownDocs() {
 
 export type ShownDocs = ReturnType<typeof useShownDocs>;
 
-/** 要用別的 app 打開的那一份；在哪裡由後端查。`artifact` 是變更資料夾裡的檔案。 */
-export type HerdDocument = { kind: "change"; name: string; artifact: string } | { kind: "discussion"; name: string };
+/** 右欄的「查規格和手冊」。 */
+interface Lookup {
+  isOpen: boolean;
+  query: string;
+  /** 從清單一路點過來的，最後一份是正在看的；空的是清單。 */
+  trail: LookupDoc[];
+}
+
+const NOT_LOOKED: Lookup = { isOpen: false, query: "", trail: [] };
+
+/** 每個終端機各記自己查到哪裡。 */
+export function useLookups() {
+  const [all, setAll] = useState<Record<string, Lookup | undefined>>({});
+  return (address: string) => ({
+    ...(all[address] ?? NOT_LOOKED),
+    change: (next: Partial<Lookup>) => setAll((all) => ({ ...all, [address]: { ...(all[address] ?? NOT_LOOKED), ...next } })),
+  });
+}
+
+export type Lookups = ReturnType<typeof useLookups>;
+
+/** 要用別的 app 打開的那一份；在哪裡由後端查。`artifact` 是變更資料夾裡的檔案，手冊的 `name` 是檔名。 */
+export type HerdDocument =
+  | { kind: "change" | "archived"; name: string; artifact: string }
+  | { kind: "discussion" | "spec" | "manual"; name: string };
 
 /** 失敗時 reject 一行字串：介面字典的鍵，或系統與引擎的原文；用 t() 顯示。 */
 export const detail = {

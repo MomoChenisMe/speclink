@@ -950,3 +950,74 @@ describe("ManualPage 閱讀卡標題區、出處行、數字磚與提示框", ()
     expect(body.textContent).toContain("歡迎。");
   });
 });
+
+// Speclink Herd 的兩個新位置（add-herd-document-pages design D4）：Desktop 都不給，畫面不變。
+describe("ManualPage 給宿主放動作的位置", () => {
+  const EMPTY: ManualIndex = { present: false, reason: null, pages: [], uncoveredNew: [], malformed: [] };
+  const again = (page: ManualPageItem) => <button type="button">重生 {page.slug}</button>;
+
+  it("過期提示框的最下面是 renderStaleAction，收到正在看的那一頁；沒有過期的頁沒有", async () => {
+    renderManual({ index: STALE_INDEX, capabilities: ["x"], renderStaleAction: again }, loader(STALE_BODIES));
+    await screen.findByText("過期內文。");
+    const action = within(staleCallout()!).getByRole("button", { name: "重生 stale-page" });
+    const hint = within(staleCallout()!).getByText(/重生這一頁/);
+    expect(hint.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(row("fresh"));
+    await screen.findByText("新鮮內文。");
+    expect(screen.queryByRole("button", { name: /^重生/ })).toBeNull();
+  });
+
+  it("沒有手冊時，emptyAction 在說明下面；remote 沒有手冊可以產生，不放", () => {
+    const emptyAction = <button type="button">產生手冊</button>;
+    const view = renderManual({ index: EMPTY, emptyAction });
+    const action = screen.getByRole("button", { name: "產生手冊" });
+    expect(screen.getByText(/手冊技能/).compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    view.unmount();
+    renderManual({ index: { ...EMPTY, reason: "remote" }, emptyAction });
+    expect(screen.queryByRole("button", { name: "產生手冊" })).toBeNull();
+  });
+
+  it("都沒有給時，過期提示框與空狀態裡沒有任何按鈕", async () => {
+    const view = renderManual({ index: STALE_INDEX, capabilities: ["x"] }, loader(STALE_BODIES));
+    await screen.findByText("過期內文。");
+    expect(within(staleCallout()!).queryAllByRole("button")).toEqual([]);
+    view.unmount();
+    renderManual({ index: EMPTY });
+    expect(screen.queryAllByRole("button")).toEqual([]);
+  });
+});
+
+// 終端機旁邊的一欄（add-herd-document-pages design D5）：看哪一頁由外面指定。
+describe("ManualPage 的一欄版面", () => {
+  const reading = () => document.querySelector("[data-detail-reading]") as HTMLElement;
+
+  it("只有指定的那一頁：沒有頁面清單、本頁目錄、數字磚與底列；出處仍然可以打開", async () => {
+    const { onOpenSpec } = renderManual({ layout: "column", page: "first-login" });
+    await screen.findByText("用 GitHub 登入。");
+    expect(within(reading()).getByRole("heading", { level: 2, name: "第一次登入" })).toBeTruthy();
+    for (const mark of ["manual-tree", "manual-toc", "manual-footer", "manual-card", "doc-tile"]) {
+      expect(document.querySelector(`[data-${mark}]`), mark).toBeNull();
+    }
+    fireEvent.click(within(reading()).getByRole("button", { name: "github-oauth" }));
+    expect(onOpenSpec).toHaveBeenCalledWith("github-oauth");
+  });
+
+  it("內文連到別頁時通知外面，外面沒有換就不動；連到不存在的頁不通知", async () => {
+    const onPageChange = vi.fn();
+    const linked = loader({ index: async () => "# 手冊\n\n看[登入](first-login.md)或[沒有這頁](nowhere.md)。" });
+    renderManual({ layout: "column", page: "index", onPageChange }, linked);
+    fireEvent.click(await screen.findByText("沒有這頁"));
+    fireEvent.click(screen.getByText("登入"));
+    expect(onPageChange.mock.calls).toEqual([["first-login"]]);
+    expect(within(reading()).getByRole("heading", { level: 2, name: "手冊" })).toBeTruthy();
+  });
+
+  it("過期提示框和整頁相同，也有宿主的動作", async () => {
+    renderManual(
+      { layout: "column", page: "stale-page", index: STALE_INDEX, capabilities: ["x"], renderStaleAction: () => <button type="button">重生</button> },
+      loader(STALE_BODIES),
+    );
+    await waitFor(() => expect(within(reading()).getByRole("button", { name: "重生" })).toBeTruthy());
+    expect(reading().querySelector('[data-callout="stale"]')!.textContent).toContain("本頁產生於 2026-09-01");
+  });
+});

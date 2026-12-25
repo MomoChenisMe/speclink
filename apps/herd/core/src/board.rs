@@ -57,8 +57,8 @@ impl Default for Watching {
     }
 }
 
-/// 變更與討論的名稱：不能指到別的資料夾。
-fn plain_name(name: &str) -> Result<(), String> {
+/// 變更、討論、規格與手冊頁的名稱：不能指到別的資料夾。
+pub(crate) fn plain_name(name: &str) -> Result<(), String> {
     if query::is_single_segment(name) { Ok(()) } else { Err("error.badName".to_string()) }
 }
 

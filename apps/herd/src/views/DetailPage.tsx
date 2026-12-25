@@ -6,31 +6,34 @@ import {
   planBlockedLabel,
   useI18n,
   type ChangeDetailPageProps,
-  type DocumentTarget,
 } from "@speclink/ui";
 
 import { AgentIcon } from "../agentIcons";
 import type { StartIn } from "../appSettings";
 import type { Board, ViewMode } from "../board";
 import { NextStep, type NextStepProps } from "../components/NextStep";
-import { OpenDocument } from "../components/OpenDocument";
+import { useDocumentProps } from "../components/OpenDocument";
+import { homeOf, type ProjectPage } from "../components/ProjectTabs";
 import { StepNote } from "../components/StepButton";
 import { RowState, stepText } from "../components/TerminalRow";
-import { firstChangeDoc, firstDiscussionDoc, workOf, type Detail, type ShownDocs } from "../detail";
+import { firstChangeDoc, firstDiscussionDoc, titleOf, workOf, type Detail, type ShownDocs } from "../detail";
 import { herd, type Project, type Row } from "../herdState";
 import { linksTo } from "../links";
 import { changeAgents, discussionAgents, type WorkRules } from "../panelRules";
 import { useShowError } from "../showError";
 import type { OpenSkills } from "../skillPicker";
 import type { WorkHandle } from "../work";
+import { ArchivedDetail } from "./ArchivedPage";
 import { ChangePage } from "./ChangePage";
 import { DiscussionPage } from "./DiscussionPage";
+import { SpecDetail } from "./SpecsPage";
 
 export interface DetailPageProps {
   detail: Detail;
   /** 從終端機旁邊打開的，停在那裡看的那一份。 */
   docs: ShownDocs;
-  /** 「變更」頁停在哪一種看法，離開後會看到它。 */
+  /** 從四頁的哪一頁打開的；「變更」頁再看停在哪一種看法。 */
+  page: ProjectPage;
   mode: ViewMode;
   project: Project;
   /** 最後一次讀到的看板；還沒讀到時是 null。 */
@@ -50,32 +53,19 @@ export interface DetailPageProps {
   onEnter: (row: Row) => void;
   /** 再打開一頁詳情。 */
   onOpen: (detail: Detail) => void;
-  /** 直接回到「變更」頁；這一頁已經離開時，什麼也不做。 */
+  /** 直接回到打開它的那一頁；這一頁詳情已經離開時，什麼也不做。 */
   onHome: () => void;
 }
 
 /** 變更與討論的詳情相同的部分，整頁與右欄都用。 */
 export type SharedProps = Pick<
   ChangeDetailPageProps,
-  "layout" | "tab" | "onTabChange" | "onLoaded" | "refreshGen" | "primaryAction" | "failureText" | "renderDocumentActions"
->;
-
-/** 重讀文件的時機、讀不到時的說明與「開啟」選單。`reads` 是看板讀過幾次。 */
-export function useDocumentProps(project: string, reads: number) {
-  const { t } = useI18n();
-  return {
-    refreshGen: reads,
-    failureText: (reason: unknown) => t("detail.unreadable").replace("{reason}", t(String(reason))),
-    renderDocumentActions: (target: DocumentTarget | null) => <OpenDocument project={project} target={target} />,
-  };
-}
-
-/** 離開詳情之後會看到的。 */
-const HOME: Record<ViewMode, string> = { cards: "detail.toBoard", roadmap: "detail.toRoadmap", checks: "detail.toChecks" };
+  "layout" | "tab" | "onTabChange" | "onLoaded" | "primaryAction" | "failureText" | "renderDocumentActions"
+> & { refreshGen: number };
 
 /** 主區的整頁詳情；封存或刪除之後，說明它到哪裡去了。 */
 export function DetailPage(props: DetailPageProps) {
-  const { detail, docs, mode, project, board, problem, rules, reads, work, startIn, onSkills, onEnter, onHome } = props;
+  const { detail, docs, page, mode, project, board, problem, rules, reads, work, startIn, onSkills, onEnter, onOpen, onHome } = props;
   const { t } = useI18n();
   const showError = useShowError();
   const documents = useDocumentProps(project.path, reads);
@@ -108,13 +98,15 @@ export function DetailPage(props: DetailPageProps) {
         about={detail}
         isArchived={archived}
         isMarked={marked?.kind === detail.kind && marked.name === name}
-        leave={t(HOME[mode])}
+        leave={t(`detail.to${homeOf(page, mode)}`)}
         onLeave={onHome}
       />
     );
   };
 
-  const page = () => {
+  const content = () => {
+    const opened = { project: project.path, reads, onOpen };
+    if (detail.kind === "spec") return <SpecDetail {...opened} key={name} name={name} archivedChanges={board?.archivedChanges ?? []} />;
     if (!board || !rules) return problem ? null : <p className="px-4 text-muted-foreground">{t("column.reading")}</p>;
     if (detail.kind === "change") {
       const change = board.changes.find((one) => one.name === name);
@@ -132,6 +124,11 @@ export function DetailPage(props: DetailPageProps) {
       return <ChangePage {...props} key={name} change={change} board={board} shared={shared(first, changeAgents(change, project.rows), step)} />;
     }
     const { active, archived } = board.discussions;
+    if (detail.kind !== "discussion") {
+      const isThere =
+        detail.kind === "archived" ? board.archivedChanges.some(({ datedName }) => datedName === name) : archived.some(({ slug }) => slug === name);
+      return isThere ? <ArchivedDetail {...opened} key={`${detail.kind} ${name}`} about={detail} board={board} /> : gone(false);
+    }
     const discussion = active.find((one) => one.slug === name);
     if (!discussion) return gone(archived.some((one) => one.slug === name));
     const step = { about: { discussion: name }, steps: rules.discussion(discussion) };
@@ -141,7 +138,7 @@ export function DetailPage(props: DetailPageProps) {
 
   return (
     <div className="min-h-0 flex-1" {...linksTo((url) => void herd.openUrl(url).catch(showError))}>
-      {page()}
+      {content()}
     </div>
   );
 }
@@ -169,8 +166,10 @@ interface GoneProps {
 }
 
 /** 看板上沒有它時的說明，整頁與右欄都用。 */
-export function Gone({ about: { kind, name }, isArchived, isMarked, leave, onLeave }: GoneProps) {
+export function Gone({ about, isArchived, isMarked, leave, onLeave }: GoneProps) {
   const { t } = useI18n();
+  const { kind } = about;
+  const name = titleOf(about);
   if (isMarked && !isArchived) {
     return (
       <EmptyState

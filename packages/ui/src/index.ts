@@ -330,6 +330,7 @@ export {
   type ListPagerProps,
 } from "./components/ListPager";
 export { SearchField, type SearchFieldProps } from "./components/SearchField";
+export { matchesQuery } from "./search";
 export { ArchivedList, type ArchivedListProps } from "./components/ArchivedList";
 export { ArchivedDetailPage, type ArchivedDetailPageProps, type ArchivedTarget } from "./components/ArchivedDetailPage";
 export { ReviewArchiveDialog, type ReviewArchiveDialogProps } from "./components/ReviewArchiveDialog";

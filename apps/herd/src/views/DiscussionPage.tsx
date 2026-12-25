@@ -1,7 +1,8 @@
 import { DiscussionDetailPage, type DiscussionItem } from "@speclink/ui";
 
 import type { Board } from "../board";
-import { detail } from "../detail";
+import { detail, discussionDetail } from "../detail";
+import { library, useList } from "../library";
 import type { DetailPageProps, SharedProps } from "./DetailPage";
 
 export interface DiscussionPageProps extends Pick<DetailPageProps, "project" | "onOpen"> {
@@ -13,6 +14,9 @@ export interface DiscussionPageProps extends Pick<DetailPageProps, "project" | "
 
 /** 討論的詳情，整頁與右欄都用。 */
 export function DiscussionPage({ discussion, board, shared, project, onOpen }: DiscussionPageProps) {
+  const { active, archived } = board.discussions;
+  /** 記錄裡提到的規格要有這一份才打得開；讀不到時只是不能點。 */
+  const { data: specs } = useList(() => library.specs(project.path), shared.refreshGen);
   return (
     <DiscussionDetailPage
       {...shared}
@@ -20,10 +24,12 @@ export function DiscussionPage({ discussion, board, shared, project, onOpen }: D
       loadDocument={(slug) => detail.discussion(project.path, slug)}
       changes={board.changes}
       archivedChanges={board.archivedChanges}
-      // 記錄裡提到的討論，只有還沒封存的可以點開。
-      discussionSlugs={board.discussions.active.map(({ slug }) => slug)}
+      discussionSlugs={[...active, ...archived].map(({ slug }) => slug)}
       onOpenChangeCard={(name) => onOpen({ kind: "change", name })}
-      onOpenDiscussion={(slug) => onOpen({ kind: "discussion", name: slug })}
+      onOpenArchivedChange={(name) => onOpen({ kind: "archived", name })}
+      onOpenDiscussion={(slug) => onOpen(discussionDetail(board, slug))}
+      specNames={specs?.map(({ id }) => id)}
+      onOpenSpec={(name) => onOpen({ kind: "spec", name })}
       specDir={board.specDir}
     />
   );

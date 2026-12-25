@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ChangeDetailPage, ConfirmDialog, siblingChangesOf, useI18n, type ChangeItem, type VerbDrawerResult } from "@speclink/ui";
 
 import type { Board } from "../board";
-import { detail } from "../detail";
+import { detail, discussionDetail, sourcesOf } from "../detail";
 import type { Row } from "../herdState";
 import { useShowError } from "../showError";
 import type { DetailPageProps, SharedProps } from "./DetailPage";
@@ -20,7 +20,7 @@ export interface ChangePageProps extends Pick<DetailPageProps, "project" | "refr
 export function ChangePage({ change, board, worker, shared, project, refresh, onRevert, onOpen, onHome }: ChangePageProps) {
   const { path } = project;
   const { name, fromDiscussions = [] } = change;
-  const { changes, discussions } = board;
+  const { changes } = board;
   const { t } = useI18n();
   const showError = useShowError();
   const [analysis, setAnalysis] = useState<VerbDrawerResult | null>(null);
@@ -46,7 +46,6 @@ export function ChangePage({ change, board, worker, shared, project, refresh, on
     void refresh();
   };
 
-  const all = [...discussions.active, ...discussions.archived];
   return (
     <>
       <ChangeDetailPage
@@ -78,12 +77,10 @@ export function ChangePage({ change, board, worker, shared, project, refresh, on
         onMoveTask={(change, ...move) => write(detail.moveTask(path, change, ...move))}
         onSetAllTasks={(change, done) => write(detail.setAllTasks(path, change, done))}
         onSetDepends={(change, on, remove) => void write(detail.setDepends(path, change, on, remove))}
-        sourceDiscussions={fromDiscussions.map((slug) => ({
-          slug,
-          topic: all.find((one) => one.slug === slug)?.topic ?? slug,
-        }))}
+        sourceDiscussions={sourcesOf(board, fromDiscussions)}
         siblingChanges={siblingChangesOf(changes, fromDiscussions, name)}
-        onOpenDiscussion={(slug) => onOpen({ kind: "discussion", name: slug })}
+        onOpenDiscussion={(slug) => onOpen(discussionDetail(board, slug))}
+        onOpenSpec={(name) => onOpen({ kind: "spec", name })}
         onOpenSibling={(name) => onOpen({ kind: "change", name })}
       />
       <ConfirmDialog

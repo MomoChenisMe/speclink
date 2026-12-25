@@ -1,7 +1,7 @@
 // 打開 acme-web 裡第一個 agent 的終端機，右欄放得下；看板與文件由測試給，也可以中途改。
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 
 import type { Board } from "../board";
 import type { Row } from "../herdState";
@@ -14,6 +14,33 @@ export type Files = Record<string, string | undefined>;
 
 /** 兩邊都放得下的寬度，與只放得下終端機的。 */
 export const [WIDE, NARROW] = [1400, 900];
+
+/** 右欄內容與裡面閱讀區的範圍；上面的 40px 是文件清單。 */
+const [CONTENT, READING] = [new DOMRect(400, 100, 500, 500), new DOMRect(400, 140, 500, 460)];
+/** 選取的一行，從畫面的 `top` 開始，高 20px。 */
+const lineAt = (top: number) => new DOMRect(500, top, 120, 20);
+
+/** jsdom 不排版：右欄的範圍是固定的，選取的每一行由測試放。用完要呼叫 `restore`。 */
+export function layOutSelection() {
+  const none = new DOMRect();
+  const measured = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this.matches("[data-detail-reading]")) return READING;
+    return this.querySelector("[data-detail-reading]") ? CONTENT : none;
+  });
+  const selected = { lines: [lineAt(300)] };
+  Range.prototype.getClientRects = () => selected.lines as unknown as DOMRectList;
+  return {
+    /** 捲動之後，選取的每一行在畫面上的位置。 */
+    scrollTo: async (...tops: number[]) => {
+      selected.lines = tops.map(lineAt);
+      await act(async () => void fireEvent.scroll(side()!.querySelector("[data-detail-reading]")!));
+    },
+    restore: () => {
+      measured.mockRestore();
+      Reflect.deleteProperty(Range.prototype, "getClientRects");
+    },
+  };
+}
 
 export async function openBeside(
   rows: Row[],

@@ -297,6 +297,11 @@ fn a_document_is_named_by_its_kind() {
     let change = json!({ "kind": "change", "name": "bulk-export", "artifact": "proposal.md" });
     assert_eq!(from(change), Some(in_change("bulk-export", PROPOSAL)));
     assert_eq!(from(json!({ "kind": "discussion", "name": "export-format" })), Some(in_discussion("export-format")));
+    let archived = json!({ "kind": "archived", "name": "2026-06-30-cleanup", "artifact": "tasks.md" });
+    let expected = Document::Archived { name: "2026-06-30-cleanup".to_string(), artifact: TASKS.to_string() };
+    assert_eq!(from(archived), Some(expected));
+    assert_eq!(from(json!({ "kind": "spec", "name": "export-csv" })), Some(Document::Spec { name: "export-csv".to_string() }));
+    assert_eq!(from(json!({ "kind": "manual", "name": "export" })), Some(Document::Manual { name: "export".to_string() }));
     assert_eq!(from(json!({ "kind": "change", "name": "bulk-export" })), None);
     assert_eq!(from(json!({ "kind": "path", "name": "/etc/hosts" })), None);
 }

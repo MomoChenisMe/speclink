@@ -414,12 +414,13 @@ describe("詳情的內容", () => {
     expect(isOnBoard()).toBe(true);
   });
 
-  it("來源討論已經封存：點了之後說明，再回得去變更", async () => {
+  it("來源討論已經封存：打開唯讀的記錄，再回得去變更", async () => {
     const lists = { active: [], archived: [talk("export-format")] };
     await openBoard(board([change("add-export-queue", { fromDiscussions: ["export-format"] })], { discussions: lists }), [], reading());
     await open("add-export-queue");
     await userEvent.click(inPage().getByRole("button", { name: /export-format/ }));
-    expect(await main().findByText("export-format 已經封存")).toBeTruthy();
+    expect(await main().findByRole("heading", { level: 1, name: "export-format" })).toBeTruthy();
+    expect(page()).toBeNull();
     await userEvent.click(back(" add-export-queue"));
     expect(shown()).toBe("add-export-queue");
   });

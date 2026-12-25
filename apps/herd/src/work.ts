@@ -93,6 +93,17 @@ interface GivenCut {
   address: string | null;
 }
 
+/** 交給 agent 寫的手冊；開好之前 `address` 是 null。 */
+interface GivenPage {
+  key: string;
+  project: string;
+  page: string | null;
+  address: string | null;
+}
+
+/** 在寫手冊的 agent。`page` 是哪一頁的檔名；整份都寫，或不知道是哪一頁時是 null。 */
+export type ManualWriter = Pick<GivenPage, "page" | "address">;
+
 /** 開一個 agent 的結果。`error` 是沒有開起來的原因；同一件事已經在開時，兩個都沒有。 */
 export interface Opened {
   address: string | null;
@@ -123,6 +134,8 @@ export function useWork(
   /** 每場討論正在寫的是哪一刀；沒有在寫，或交出去的是整場討論時沒有。 */
   const [cuts, setCuts] = useState<Record<string, GivenCut | undefined>>({});
   const setCut = (key: string, given?: GivenCut) => setCuts((all) => ({ ...all, [key]: given }));
+  /** 每個專案正在寫的手冊。 */
+  const [writing, setWriting] = useState<GivenPage[]>([]);
   /** 已經按下的。畫面還沒更新時，使用者可能又按了一次。 */
   const held = useRef(new Set<string>());
   /** 開過幾個沒有對象的。 */
@@ -144,16 +157,18 @@ export function useWork(
     for (const { key } of over) held.current.delete(key);
     setOpenings((all) => all.filter((one) => !over.includes(one)));
   });
+  /** 交給它的還沒開始，或還在做。 */
+  const isOn = (address: string | null) => {
+    if (!address || openings.some((one) => one.address === address)) return true;
+    const row = rowOf(address);
+    // agent 結束而終端機還在時，那一列變成一般終端機。
+    return row !== undefined && row.agent !== "terminal" && (row.state === null || isBusy(row) || sent.includes(address));
+  };
   useEffect(() => {
     if (!isLive) return;
-    // 它停下來或結束之後就不再算數：同一個 agent 再開始寫時，不一定是同一刀。
-    for (const [key, given] of Object.entries(cuts)) {
-      if (!given?.address || openings.some(({ address }) => address === given.address)) continue;
-      const row = rowOf(given.address);
-      // agent 結束而終端機還在時，那一列變成一般終端機。
-      const isOn = row && row.agent !== "terminal" && (row.state === null || isBusy(row) || sent.includes(row.address));
-      if (!isOn) setCut(key);
-    }
+    // 它停下來或結束之後就不再算數：同一個 agent 再開始寫時，不一定是同一刀或同一頁。
+    for (const [key, given] of Object.entries(cuts)) if (given && !isOn(given.address)) setCut(key);
+    if (!writing.every(({ address }) => isOn(address))) setWriting((all) => all.filter(({ address }) => isOn(address)));
   });
   useEffect(() => {
     if (!isLive) return;
@@ -188,6 +203,19 @@ export function useWork(
       if (cut) setCut(key);
       return { address: null, error: error as StartError };
     }
+  };
+  /** 開一個寫手冊的 agent，`page` 是 null 時寫整份；回傳沒有開起來的原因。 */
+  const writeManual = async (project: string, page: string | null, plan: NewPlan): Promise<StartError | null> => {
+    const key = JSON.stringify([project, "manual", page]);
+    if (held.current.has(key)) return null;
+    held.current.add(key);
+    const given = { key, project, page, address: null };
+    const replace = (next: GivenPage[]) => setWriting((all) => [...all.filter((one) => one.key !== key), ...next]);
+    replace([given]);
+    const { address, error } = await launch(project, plan);
+    held.current.delete(key);
+    replace(address ? [{ ...given, address }] : []);
+    return error ?? null;
   };
   /** 沒有開起來時說明原因；回傳有沒有開起來。 */
   const report = (project: string) => ({ address, error }: Opened) => {
@@ -280,6 +308,16 @@ export function useWork(
     isStarting: (address: string) => sent.includes(address) || openings.some((one) => one.address === address),
     /** 這場討論正在寫哪一刀、交給了誰；沒有在寫，或不知道是哪一刀時是 null。 */
     givenCut: (project: string, discussion: string): GivenCut | null => cuts[keyOf(project, { discussion })] ?? null,
+    /** 這個專案裡正在寫手冊的。 */
+    manualWriters: (project: string): ManualWriter[] => {
+      const given = writing.filter((one) => one.project === project);
+      const { rows = [] } = projects.find(({ path }) => path === project) ?? {};
+      const others = rows.filter(
+        (row) => row.agent !== "terminal" && row.work.skill === "speclink-manual" && isBusy(row) && !given.some(({ address }) => address === row.address),
+      );
+      return [...given, ...others.map(({ address }) => ({ page: null, address }))];
+    },
+    writeManual,
     /** `cut` 是只寫這一刀的提案。沒有做到時說明原因，並回傳 false。 */
     run: async (project: string, plan: Plan, label: string, cut?: string): Promise<boolean> => {
       if (plan.kind === "new") return launch(project, plan, cut).then(report(project));

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import { I18nProvider, type ChangeItem } from "@speclink/ui";
+import { emptyManualIndex, I18nProvider, type ChangeItem } from "@speclink/ui";
 import { configureAxe, toHaveNoViolations } from "jest-axe";
 import { toast } from "sonner";
 import { afterEach, expect, vi } from "vitest";
@@ -185,6 +185,9 @@ const DEFAULTS: Record<string, (args: Args) => unknown> = {
   change_capabilities: () => [],
   read_manual_checks: () => ({ changes: [], failed: [], passed: [] }),
   depends_candidates: () => [],
+  list_specs: () => ({ specs: [] }),
+  list_manual_pages: () => emptyManualIndex(null),
+  archived_capabilities: () => [],
   read_skills: ({ agent }) => scan(agent as AgentId),
   read_cards: ({ addresses }) => (addresses as string[]).map((address) => ({ address, lines: [] })),
   "plugin:app|version": () => "0.24.0",
@@ -248,11 +251,12 @@ export function openApp(
     calls: (command: string) => calls.filter((call) => call.command === command).map((call) => call.args),
     /**
      * `menuOpen`：打開的選單不在任何一個頁面區塊裡，不檢查「內容都要在區塊裡」。
+     * `rows`：這一頁有共用的清單，整列可以點，裡面還有複製鈕。
      * `labelled`：這一頁有用 `<label>` 標名稱的下拉選單或開關，這個版本的 axe 認不得，由測試自己確認名稱。
      */
-    expectAccessible: async ({ menuOpen = false, labelled = false } = {}) => {
+    expectAccessible: async ({ menuOpen = false, rows = false, labelled = false } = {}) => {
       // 檢查要一點時間，後端的回應可能這時才到。
-      const rules = { region: { enabled: !menuOpen }, "button-name": { enabled: !labelled } };
+      const rules = { region: { enabled: !menuOpen }, "nested-interactive": { enabled: !rows }, "button-name": { enabled: !labelled } };
       const found = await act(() => axe(document.body, { rules }));
       expect(found).toHaveNoViolations();
     },

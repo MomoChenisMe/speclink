@@ -529,6 +529,45 @@ describe("已封存詳情頁文件三態", () => {
 });
 
 // desktop-change-doc-views design D9：已封存變更共用同一批渲染器與推導（唯讀、無排程）。
+// add-herd-document-pages design D3：宿主可以說明讀不到的原因，Desktop 不給。
+describe("已封存的文件讀不到時的說明", () => {
+  const failureText = (reason: unknown) => `讀不到：${reason}`;
+  const unreadable = () => Promise.reject("Permission denied");
+  const all = {
+    loadDocument: vi.fn(unreadable),
+    loadCapabilities: vi.fn(unreadable),
+    loadStationTicket: vi.fn(unreadable),
+    reviewStatus: "reviewedNotPassed",
+  };
+  const openTab = (name: RegExp) => fireEvent.mouseDown(screen.getByRole("tab", { name }));
+
+  it("封存變更的每一份都寫出原因；沒有給說明時和以前相同", async () => {
+    const view = render(<ArchivedDetailPage {...(makeProps({ ...all, failureText }) as never)} />);
+    for (const name of [/^提案/, /^設計/, /^任務/, /^規格/, /^審查/]) {
+      openTab(name);
+      expect(await screen.findByText("讀不到：Permission denied"), String(name)).toBeTruthy();
+    }
+    view.unmount();
+    render(<ArchivedDetailPage {...(makeProps(all) as never)} />);
+    expect(await screen.findByText("（無提案文件）")).toBeTruthy();
+  });
+
+  it("只有一份規格讀不到：原因寫在那一份底下，其他的照常", async () => {
+    const loadDocument = vi.fn(async (_: string, artifact: string) => (artifact.includes("cap-x") ? unreadable() : SPEC_DELTA));
+    const loadCapabilities = vi.fn(async () => ["cap-x", "cap-y"]);
+    render(<ArchivedDetailPage {...(makeProps({ loadDocument, loadCapabilities, failureText }) as never)} />);
+    openTab(/^規格/);
+    const capability = (name: string) => document.querySelector(`[data-spec-cap="${name}"]`)!;
+    await waitFor(() => expect(capability("cap-x").textContent).toContain("讀不到：Permission denied"));
+    expect(capability("cap-y").textContent).toContain("新需求");
+  });
+
+  it("封存討論的記錄讀不到時寫出原因", async () => {
+    render(<ArchivedDetailPage {...(discussionProps({ loadDiscussionDocument: vi.fn(unreadable), failureText }) as never)} />);
+    expect(await screen.findByText("讀不到：Permission denied")).toBeTruthy();
+  });
+});
+
 describe("已封存變更的文件渲染器", () => {
   const flat = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
   const docs: Record<string, string> = {

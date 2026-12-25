@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { Maximize2 } from "lucide-react";
 import {
   Button,
@@ -17,20 +18,22 @@ import {
 import type { AgentList } from "../agents";
 import type { StartIn } from "../appSettings";
 import { useBoard } from "../board";
-import { firstChangeDoc, firstDiscussionDoc, implementer, type Detail, type ShownDocs } from "../detail";
+import { firstChangeDoc, firstDiscussionDoc, implementer, type Detail, type Lookups, type Marked, type ShownDocs } from "../detail";
 import { herd, type Project, type Row } from "../herdState";
 import { linksTo } from "../links";
 import { workRules } from "../panelRules";
 import { useShowError } from "../showError";
 import type { WorkHandle } from "../work";
 import { ChangePage } from "../views/ChangePage";
-import { Gone, useDocumentProps } from "../views/DetailPage";
+import { Gone } from "../views/DetailPage";
 import { DiscussionPage } from "../views/DiscussionPage";
+import { LookupButton, LookupPanel } from "./LookupPanel";
+import { useDocumentProps } from "./OpenDocument";
 import { RevertChange } from "./RevertChange";
 import { SendSelection, type GiveText } from "./SendSelection";
 import { WorkBar } from "./WorkBar";
 
-type Kind = Detail["kind"];
+type Kind = Marked["kind"];
 
 /** 終端機的 80 欄（一欄最寬 8.5px），加上兩張卡的邊、終端機的內距與捲軸。 */
 const TERMINAL_WIDTH = 736;
@@ -64,7 +67,7 @@ const SWITCH_WITHIN_MS = 800;
 
 export interface SideDetailProps {
   /** `row` 標記的變更或討論。 */
-  about: Detail;
+  about: Marked;
   /** 終端機裡的 agent。 */
   row: Row;
   project: Project;
@@ -73,6 +76,9 @@ export interface SideDetailProps {
   work: WorkHandle;
   startIn: StartIn;
   docs: ShownDocs;
+  lookups: Lookups;
+  /** 打開這個專案的「AI 工具」。 */
+  onTools: () => void;
   /** 以整頁顯示。 */
   onOpen: (detail: Detail) => void;
   onClose: () => void;
@@ -80,9 +86,9 @@ export interface SideDetailProps {
   onGive: GiveText;
 }
 
-/** 終端機右邊的一欄：agent 正在做的變更或討論。換成別的時，讀完之前先留著上一份。 */
+/** 終端機右邊的一欄：agent 正在做的變更或討論，或「查規格和手冊」。換成別的時，讀完之前先留著上一份。 */
 export function SideDetail(props: SideDetailProps) {
-  const { about, project } = props;
+  const { about, row, project, list, work, onTools, onOpen, onGive } = props;
   const key = JSON.stringify([project.path, about.kind, about.name]);
   const reading = useBoard(project.path, 0);
   const [loaded, setLoaded] = useState<string | null>(null);
@@ -92,25 +98,54 @@ export function SideDetail(props: SideDetailProps) {
     return () => clearTimeout(timer);
   }, [key]);
 
-  const now = { key, pane: <Pane {...props} {...reading} onLoaded={() => setLoaded(key)} /> };
+  const { data, reads } = reading;
+  const lookup = props.lookups(row.address);
+  const box = useRef<HTMLDivElement>(null);
+  const toggleLookup = () => {
+    flushSync(() => lookup.change({ isOpen: !lookup.isOpen }));
+    // 按下的那一顆已經藏起來了。打開清單時，焦點已經在搜尋框。
+    const isPlaced = box.current!.contains(document.activeElement) && !document.activeElement!.closest("[hidden]");
+    const toggles = [...box.current!.querySelectorAll<HTMLElement>("[data-lookup-toggle]")];
+    if (!isPlaced) toggles.find((one) => !one.closest("[hidden]"))?.focus();
+  };
+
+  const now = { key, pane: <Pane {...props} {...reading} onLoaded={() => setLoaded(key)} onLookUp={toggleLookup} /> };
   if (loaded === key) last.current = now;
   const previous = last.current?.key === key ? null : last.current;
   return (
-    <div style={WIDTH[about.kind]} className="my-2 mr-2 flex shrink-0">
+    <div ref={box} style={WIDTH[about.kind]} className="my-2 mr-2 flex shrink-0">
       {(previous ? [previous, now] : [now]).map((one) => (
-        // 上一份只給人看：它的按鈕會動到別的變更。
-        <div key={one.key} hidden={previous !== null && one === now} inert={one === previous} className="flex min-w-0 flex-1">
+        // 查規格時只藏起來，回來時停在原本的位置。上一份只給人看：它的按鈕會動到別的變更。
+        <div
+          key={one.key}
+          hidden={lookup.isOpen || (previous !== null && one === now)}
+          inert={lookup.isOpen || one === previous}
+          className="flex min-w-0 flex-1"
+        >
           {one.pane}
         </div>
       ))}
+      {lookup.isOpen && (
+        <LookupPanel
+          key={`${project.path} ${row.address}`}
+          lookup={lookup}
+          row={row}
+          reads={reads}
+          archivedChanges={data?.archivedChanges ?? []}
+          writing={{ project, rules: data && workRules(data, project, list, work.coming(project.path)), list, work, onTools }}
+          onToggle={toggleLookup}
+          onOpen={onOpen}
+          onGive={onGive}
+        />
+      )}
     </div>
   );
 }
 
-type PaneProps = SideDetailProps & ReturnType<typeof useBoard> & { onLoaded: () => void };
+type PaneProps = SideDetailProps & ReturnType<typeof useBoard> & { onLoaded: () => void; onLookUp: () => void };
 
 function Pane(props: PaneProps) {
-  const { about, row, project, connected, list, work, startIn, docs, onOpen, onClose, onGive, data, problem, reads, refresh, onLoaded } = props;
+  const { about, row, project, connected, list, work, startIn, docs, onOpen, onClose, onGive, data, problem, reads, refresh, onLoaded, onLookUp } = props;
   const { kind, name } = about;
   const { t } = useI18n();
   const showError = useShowError();
@@ -191,6 +226,7 @@ function Pane(props: PaneProps) {
         <CopyButton value={name} label={t(kind === "change" ? "common.copyName" : "discussion.copySlug")} />
         {pill && <StatusPill tone={pill.tone}>{t(pill.labelKey)}</StatusPill>}
         <DetailActionsSlot ref={setSlot} className="ml-auto pr-0" />
+        <LookupButton isOpen={false} onToggle={onLookUp} />
         {isFound && (
           <Button
             type="button"

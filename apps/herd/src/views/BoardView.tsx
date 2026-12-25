@@ -22,6 +22,7 @@ import { CardAgent } from "../components/CardAgent";
 import { DetailItem, RevertItem } from "../components/CardMenu";
 import { NextStep } from "../components/NextStep";
 import { PlusButton } from "../components/PlusButton";
+import { ProjectTabs, type ProjectPage } from "../components/ProjectTabs";
 import { RevertChange } from "../components/RevertChange";
 import type { Draft } from "../components/Say";
 import { StartAllButton, StartAllNotice } from "../components/StartAll";
@@ -32,15 +33,21 @@ import { changeAgents, discussionAgents, workRules } from "../panelRules";
 import { useShowError } from "../showError";
 import type { OpenSkills } from "../skillPicker";
 import type { WorkHandle } from "../work";
+import { ArchivedPage } from "./ArchivedPage";
 import { DetailPage } from "./DetailPage";
 import { ManualChecksPage } from "./ManualChecksPage";
+import { ManualView } from "./ManualView";
 import { RoadmapPage } from "./RoadmapPage";
+import { SpecsPage } from "./SpecsPage";
 
 export interface BoardViewProps {
   project: Project;
   /** 使用者每次點專案都不同。 */
   visit: number;
-  /** 顯示看板、路線圖還是手動驗收。 */
+  /** 停在四頁的哪一頁。 */
+  page: ProjectPage;
+  onPage: (page: ProjectPage) => void;
+  /** 「變更」頁顯示看板、路線圖還是手動驗收。 */
   mode: ViewMode;
   onMode: (mode: ViewMode) => void;
   actions: AgentActions;
@@ -48,25 +55,28 @@ export interface BoardViewProps {
   startIn: StartIn;
   /** 打開技能跳窗；`opener` 是關閉後焦點要回到的地方。 */
   onSkills: OpenSkills;
+  /** 打開這個專案的「AI 工具」。 */
+  onTools: () => void;
   /** 還沒送出的話，以終端機編號為鍵；手動驗收的問題見 `CheckToTry`。 */
   drafts: Record<string, Draft | undefined>;
   onDraft: (key: string, draft: Draft | undefined) => void;
   onOpen: (row: Row) => void;
-  /** 蓋在上面的整頁詳情；沒有時看到的是看板、路線圖或手動驗收。 */
+  /** 蓋在四頁上面的整頁詳情。 */
   detail: Detail | undefined;
   docs: ShownDocs;
   onOpenDetail: (detail: Detail) => void;
-  /** 直接回到「變更」頁；`top` 已經不是正在看的那一頁時，什麼也不做。 */
+  /** 直接回到打開它的那一頁；`top` 已經不是正在看的那一頁時，什麼也不做。 */
   onCloseDetails: (top: Detail) => void;
 }
 
 /**
+ * 專案主區的四頁，與蓋在上面的整頁詳情。
  * 「變更」頁：看板把變更與討論分四欄，卡片寫出誰在做、做到哪一步；路線圖依波次排列同一份資料；
  * 手動驗收列出要使用者自己試的。
  * 沒有 agent 在做的，點了打開整頁詳情。
  */
 export function BoardView(props: BoardViewProps) {
-  const { project, visit, mode, onMode, actions, work, startIn, onSkills, drafts, onDraft, onOpen, detail, docs, onOpenDetail, onCloseDetails } = props;
+  const { project, visit, page, onPage, mode, onMode, actions, work, startIn, onSkills, onTools, drafts, onDraft, onOpen, detail, docs, onOpenDetail, onCloseDetails } = props;
   const { path, rows } = project;
   const { t } = useI18n();
   const showError = useShowError();
@@ -75,6 +85,9 @@ export function BoardView(props: BoardViewProps) {
   const hits = useSearch(path, query);
   /** 展開了最後幾行的 agent。 */
   const [expanded, setExpanded] = useState<string[]>([]);
+  /** 手動驗收跟著看板讀到第幾次；換到別頁時停住，回來再補。 */
+  const [checksReads, setChecksReads] = useState(reads);
+  if (page === "changes" && checksReads !== reads) setChecksReads(reads);
   /** 使用者正在確認要不要退回的變更。 */
   const [reverting, setReverting] = useState<string | null>(null);
   const changes = data?.changes ?? [];
@@ -168,11 +181,11 @@ export function BoardView(props: BoardViewProps) {
       onChoose={(button) => onSkills({ skill: "apply-with-worktree", targets: startable.map((plan) => plan.work) }, button)}
     />
   );
-  /** 沒有在看的只藏起來，搜尋與捲動位置才會留著：打開詳情時是整個看板，平常是另一種看法。 */
+  /** 看板與路線圖沒有在看的那一個只藏起來，搜尋與捲動位置才會留著。 */
   const hiddenUnless = (shown: boolean) => ({ hidden: !shown, inert: !shown });
 
   const listing = (
-    <div {...hiddenUnless(!detail)} className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4">
       {batch && (
         <StartAllNotice
           batch={batch}
@@ -194,7 +207,7 @@ export function BoardView(props: BoardViewProps) {
           query={query}
           onQuery={setQuery}
           fulltextHits={hits}
-          onRevealSearch={mode === "cards" || detail ? undefined : revealSearch}
+          onRevealSearch={mode === "cards" || detail || page !== "changes" ? undefined : revealSearch}
           onOpenChange={openChange}
           onOpenDiscussion={openDiscussion}
           onReorder={(...move) => void board.reorder(path, ...move).catch(showError).then(refresh)}
@@ -246,13 +259,13 @@ export function BoardView(props: BoardViewProps) {
           onOpenDiscussion={openDiscussion}
         />
       </div>
-      {/* 只有看著時才讀，所以不是藏起來。 */}
+      {/* 只有看著時才讀，所以不是藏起來；換到別頁時留著捲動位置，但先不重讀。 */}
       {mode === "checks" && !detail && (
         <ManualChecksPage
           project={project}
           changes={data && changes}
           loading={loading}
-          reads={reads}
+          reads={checksReads}
           refresh={refresh}
           viewSwitch={viewSwitch}
           rules={rules}
@@ -263,21 +276,30 @@ export function BoardView(props: BoardViewProps) {
           onOpen={onOpen}
         />
       )}
-      <RevertChange project={path} change={reverting} onClose={() => setReverting(null)} refresh={refresh} />
     </div>
   );
+  const opened = { project: path, reads, onOpen: onOpenDetail };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {problem && (
+      {problem && (detail || page === "changes") && (
         <Callout role="alert" tone="warning" title={t("board.unreadable")} className="mx-4 mt-0">
           {t(problem)}
         </Callout>
       )}
-      {listing}
+      <ProjectTabs page={page} onPage={onPage} covered={detail !== undefined}>
+        {{
+          changes: listing,
+          archived: <ArchivedPage board={data} problem={problem} onRetry={() => void refresh()} onOpen={onOpenDetail} />,
+          specs: <SpecsPage {...opened} />,
+          manual: <ManualView {...opened} writing={{ project, rules, list: actions.list, work, onTools }} />,
+        }}
+      </ProjectTabs>
+      <RevertChange project={path} change={reverting} onClose={() => setReverting(null)} refresh={refresh} />
       {detail && (
         <DetailPage
           detail={detail}
           docs={docs}
+          page={page}
           mode={mode}
           project={project}
           board={data}

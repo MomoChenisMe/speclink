@@ -13,6 +13,7 @@ pub mod flockbell;
 pub mod guide;
 pub mod hc;
 pub mod launch;
+pub mod library;
 pub mod link;
 pub mod models;
 mod programs;

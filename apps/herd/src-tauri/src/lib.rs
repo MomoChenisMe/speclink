@@ -466,6 +466,58 @@ async fn delete_change(herd: State<'_, Herd>, project: PathBuf, change: String) 
 }
 
 #[tauri::command]
+async fn list_specs(herd: State<'_, Herd>, project: PathBuf) -> Result<Value, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.list_specs(&project)).await
+}
+
+#[tauri::command]
+async fn spec_document(herd: State<'_, Herd>, project: PathBuf, name: String) -> Result<Option<String>, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.spec_document(&project, &name)).await
+}
+
+#[tauri::command]
+async fn list_manual_pages(herd: State<'_, Herd>, project: PathBuf) -> Result<Value, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.list_manual_pages(&project)).await
+}
+
+#[tauri::command]
+async fn manual_page(herd: State<'_, Herd>, project: PathBuf, slug: String) -> Result<Option<String>, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.manual_page(&project, &slug)).await
+}
+
+#[tauri::command]
+async fn archived_document(
+    herd: State<'_, Herd>,
+    project: PathBuf,
+    change: String,
+    artifact: String,
+) -> Result<Option<String>, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.archived_document(&project, &change, &artifact)).await
+}
+
+#[tauri::command]
+async fn archived_capabilities(herd: State<'_, Herd>, project: PathBuf, change: String) -> Result<Vec<String>, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.archived_capabilities(&project, &change)).await
+}
+
+#[tauri::command]
+async fn archived_ticket(
+    herd: State<'_, Herd>,
+    project: PathBuf,
+    change: String,
+    station: String,
+) -> Result<Option<Value>, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.archived_ticket(&project, &change, &station)).await
+}
+
+#[tauri::command]
 async fn document_location(
     herd: State<'_, Herd>,
     project: PathBuf,
@@ -883,6 +935,13 @@ pub fn run() {
             move_task,
             set_change_depends,
             delete_change,
+            list_specs,
+            spec_document,
+            list_manual_pages,
+            manual_page,
+            archived_document,
+            archived_capabilities,
+            archived_ticket,
             document_location,
             open_document,
             reveal_document,

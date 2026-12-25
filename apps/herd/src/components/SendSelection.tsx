@@ -2,7 +2,7 @@ import { useEffect, useState, type RefObject } from "react";
 import { MessageSquareQuote } from "lucide-react";
 import { Button, changeArtifactAt, DOC_HEADINGS, useI18n } from "@speclink/ui";
 
-import { detail, type Detail, type HerdDocument } from "../detail";
+import { detail, type HerdDocument, type SideDoc } from "../detail";
 import { oneLine } from "../panelRules";
 import { useShowError } from "../showError";
 
@@ -13,12 +13,15 @@ export type GiveText = (address: string, text: string) => string | null;
 const LONGEST = 4000;
 /** 按鈕的高度，加上它和選取之間的空隙。 */
 const ABOVE = 34;
+/** 按鈕離邊緣最少這麼遠。 */
+const EDGE = 8;
 /** 按鈕的寬度，加上它和左邊的空隙；靠近左邊時不會超出去。 */
 const BUTTON_WIDTH = 120;
 
 /** 選取的開頭在哪一個檔案裡；畫面上的內容不是從檔案來的時候是 null。 */
-function documentAt({ kind, name }: Detail, start: Element): HerdDocument | null {
-  if (kind === "discussion") return { kind, name };
+function documentAt({ kind, name }: SideDoc, start: Element): HerdDocument | null {
+  // 規格的溯源是從它的內容整理出來的。
+  if (kind !== "change") return start.closest("[data-doc-tab=trace]") ? null : { kind, name };
   const artifact = changeArtifactAt(start);
   return artifact === null ? null : { kind, name, artifact };
 }
@@ -54,7 +57,7 @@ const readingIn = (area: Element | null) => area?.querySelector("[data-detail-re
 export interface SendSelectionProps {
   /** 右欄的內容；要有定位，按鈕疊在它上面。 */
   area: RefObject<HTMLElement | null>;
-  about: Detail;
+  about: SideDoc;
   project: string;
   /** 要交給的 agent。 */
   address: string;
@@ -72,14 +75,17 @@ export function SendSelection({ area, about, project, address, onGive }: SendSel
     let isPicking = false;
     const follow = () => {
       const range = isPicking ? null : selectedIn(area.current);
-      const end = range && [...range.getClientRects()].filter(({ width }) => width > 0).pop();
+      if (!range) return setPlace(null);
+      const view = readingIn(area.current)!.getBoundingClientRect();
+      // 跟著看得見的最後一行；整段都捲出去時收起來，捲回來再出現。
+      const end = [...range.getClientRects()].filter(({ width, top, bottom }) => width > 0 && bottom > view.top && top < view.bottom).pop();
       if (!end) return setPlace(null);
       const box = area.current!.getBoundingClientRect();
-      // 結尾捲到看不見的地方時，停在邊上。
-      const within = (value: number, most: number) => Math.max(8, Math.min(value, most));
+      const within = (value: number, least: number, most: number) => Math.max(least, Math.min(value, most));
       setPlace({
-        top: within(end.top - box.top - ABOVE, box.height - ABOVE),
-        right: within(box.right - end.right, box.width - BUTTON_WIDTH),
+        // 閱讀區上面是文件清單，不能蓋住。
+        top: within(end.top - box.top - ABOVE, view.top - box.top + EDGE, box.height - ABOVE),
+        right: within(box.right - end.right, EDGE, box.width - BUTTON_WIDTH),
       });
     };
     const press = (event: Event) => {

@@ -12,9 +12,10 @@ import { clickSkills, picker } from "./pickerParts";
 
 const [QUEUE, STORAGE, PAGE] = ["add-export-queue", "add-export-storage", "add-export-page"];
 
-const tab = (name: string) => main().getByRole("tab", { name });
+const views = () => within(main().getByRole("tablist", { name: "看板檢視" }));
+const tab = (name: string) => views().getByRole("tab", { name });
 /** 目前顯示的是哪一種看法。 */
-const shown = () => main().getByRole("tab", { selected: true }).textContent;
+const shown = () => views().getByRole("tab", { selected: true }).textContent;
 const roadmap = () => document.querySelector<HTMLElement>("[data-roadmap]")!;
 /** 路線圖上的一列，包含最右邊的動作。 */
 const line = (name: string) =>

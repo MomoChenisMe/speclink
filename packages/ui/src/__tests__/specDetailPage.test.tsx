@@ -1085,6 +1085,65 @@ describe("規格詳情頁文件三態", () => {
   });
 });
 
+// add-herd-document-pages design D3：宿主可以說明讀不到的原因，Desktop 不給（上一組的最後一個）。
+describe("規格讀不到時的說明", () => {
+  const failureText = (reason: unknown) => `讀不到：${reason}`;
+
+  it("內容的位置寫出原因；讀到之後換成內容", async () => {
+    const loadDocument = vi.fn<() => Promise<string>>().mockRejectedValueOnce("Permission denied").mockResolvedValue(SPEC_MD);
+    const props = makeProps({ loadDocument, failureText });
+    const { rerender } = render(<SpecDetailPage {...(props as never)} refreshGen={0} />);
+    expect(await screen.findByText("讀不到：Permission denied")).toBeTruthy();
+    expect(screen.queryByText("（無內容）")).toBeNull();
+    rerender(<SpecDetailPage {...(props as never)} refreshGen={1} />);
+    expect(await screen.findByText("桌面 app 的行為。")).toBeTruthy();
+    expect(screen.queryByText(/^讀不到/)).toBeNull();
+  });
+
+  it("重讀失敗時留著上一次的內容；規格不存在仍是「無內容」", async () => {
+    const loadDocument = vi.fn<() => Promise<string>>().mockResolvedValueOnce(SPEC_MD).mockRejectedValue("Permission denied");
+    const props = makeProps({ loadDocument, failureText });
+    const view = render(<SpecDetailPage {...(props as never)} refreshGen={0} />);
+    await screen.findByText("桌面 app 的行為。");
+    view.rerender(<SpecDetailPage {...(props as never)} refreshGen={1} />);
+    await waitFor(() => expect(loadDocument).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("桌面 app 的行為。")).toBeTruthy();
+    view.unmount();
+    render(<SpecDetailPage {...(makeProps({ loadDocument: vi.fn(async () => null), failureText }) as never)} />);
+    expect(await screen.findByText("（無內容）")).toBeTruthy();
+  });
+});
+
+// 終端機旁邊的一欄（add-herd-document-pages design D5）：排法和變更、討論的一欄相同。
+describe("規格的一欄版面", () => {
+  const reading = () => document.querySelector("[data-detail-reading]") as HTMLElement;
+
+  it("文件清單橫排在最上面；身分區、狀態、本頁目錄、出處、數字磚與外框都不畫", async () => {
+    render(<SpecDetailPage {...(makeProps({ layout: "column", loadDocument: vi.fn(async () => THREE_MD) }) as never)} />);
+    await screen.findByText("示範規格。");
+    const list = screen.getByRole("tablist", { name: "文件" });
+    expect(list.getAttribute("aria-orientation")).toBe("horizontal");
+    expect(within(list).getAllByRole("tab").map((one) => one.textContent!.replace(/\s+/g, ""))).toEqual(["規格3", "溯源2"]);
+    expect(list.compareDocumentPosition(reading()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const mark of ["detail-tree", "detail-identity", "status-card", "detail-toc", "doc-provenance", "doc-tile"]) {
+      expect(document.querySelector(`[data-${mark}]`), mark).toBeNull();
+    }
+    expect(reading().querySelector(".border.rounded-2xl")).toBeNull();
+    expect(sections()).toHaveLength(3);
+  });
+
+  it("也可以搜尋需求、看溯源並打開改過它的變更", async () => {
+    const props = makeProps({ layout: "column" });
+    render(<SpecDetailPage {...(props as never)} />);
+    await screen.findByText("桌面 app 的行為。");
+    fireEvent.change(screen.getByPlaceholderText("搜尋需求…"), { target: { value: "其他" } });
+    expect(sections()).toHaveLength(1);
+    await openTraceTab();
+    fireEvent.click(traceRows()[0]);
+    expect(props.onOpenArchivedChange).toHaveBeenCalledWith("2026-07-01-change-one");
+  });
+});
+
 // fix-english-status-labels-and-plurals：英文介面數量為 1 時用單數（desktop-config「英文計數文案依數量使用單數或複數」）。
 describe("英文介面的計數單複數", () => {
   const ONE_SCENARIO_MD = `# plain Specification

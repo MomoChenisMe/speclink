@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Row } from "../herdState";
 import { main } from "./fakeTerminals";
 import { board, row, select, work } from "./openApp";
-import { goTo, inSide, openBeside, showing, side, type Files } from "./openBeside";
+import { goTo, inSide, layOutSelection, openBeside, showing, side, type Files } from "./openBeside";
 import { started, talk } from "./openBoard";
 
 const SPEC = [
@@ -81,12 +81,12 @@ const choose = async (first: string, last = first) => {
 const button = () => screen.queryByRole("button", { name: "交給 agent" });
 const send = () => userEvent.click(button()!);
 
+let layout: ReturnType<typeof layOutSelection>;
 beforeEach(() => {
-  // jsdom 不排版。
-  Range.prototype.getClientRects = () => [new DOMRect(500, 300, 120, 20)] as unknown as DOMRectList;
+  layout = layOutSelection();
 });
 afterEach(() => {
-  Reflect.deleteProperty(Range.prototype, "getClientRects");
+  layout.restore();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -345,6 +345,39 @@ describe("什麼時候出現", () => {
       document.dispatchEvent(new Event("selectionchange"));
     });
     expect(button()).toBeNull();
+  });
+
+  it.each([
+    ["往下捲，選取到了上緣外面", 90],
+    ["剛好整行捲出上緣", 120],
+    ["往上捲，選取到了下緣外面", 640],
+    ["剛好整行捲出下緣", 600],
+  ])("%s：先收起來，選取還在；捲回來時再出現", async (_, top) => {
+    await open();
+    await choose("建立佇列");
+    expect(button()!.style.top).toBe("166px");
+    await layout.scrollTo(top);
+    expect(button()).toBeNull();
+    expect(document.getSelection()!.toString()).toBe("建立佇列");
+    await layout.scrollTo(300);
+    expect(button()!.style.top).toBe("166px");
+  });
+
+  it("選了好幾行，只剩一部分看得見：跟著看得見的最後一行", async () => {
+    await open();
+    await choose("建立佇列");
+    await layout.scrollTo(100, 200, 400);
+    expect(button()!.style.top).toBe("266px");
+    await layout.scrollTo(400, 500, 700);
+    expect(button()!.style.top).toBe("366px");
+  });
+
+  it("看得見的那一行貼著上緣：按鈕不會蓋住上面的文件清單", async () => {
+    await open();
+    await choose("建立佇列");
+    await layout.scrollTo(125);
+    // 文件清單高 40px。
+    expect(button()!.style.top).toBe("48px");
   });
 
   it("選到的內容不見了：按鈕也不見", async () => {

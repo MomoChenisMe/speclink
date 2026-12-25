@@ -13,7 +13,17 @@ import { Callout } from "./ui/callout";
 import { StatusPill } from "./ui/status-pill";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { StatusRow, type DocumentRef, type DocumentTarget } from "./DetailHeader";
-import { DetailIdentity, DetailShell, DetailStatus, DetailTreeLabel, DocBody, DocHeader, DocTiles, ReadingCard } from "./DetailShell";
+import {
+  DetailIdentity,
+  DetailShell,
+  DetailStatus,
+  DetailTreeLabel,
+  DocBody,
+  DocHeader,
+  DocTiles,
+  ReadingCard,
+  type DetailLayout,
+} from "./DetailShell";
 import { InlineMarks, Lead, SECTION_HEADING_CLS } from "./DocParts";
 import { ListRow } from "./ListRow";
 import { Markdown } from "./Markdown";
@@ -24,6 +34,8 @@ import { DocSkeleton } from "./skeletons";
 export interface SpecDetailPageProps {
   /** 目標 capability id；null＝未選定（不渲染）。 */
   capability: string | null;
+  /** 排法；缺席＝整頁。一欄時不畫身分區、狀態、出處與數字磚。 */
+  layout?: DetailLayout;
   /** 刷新世代——遞增即就地重載（不清空、latest-wins；未傳＝0）。 */
   refreshGen?: number;
   /** 讀取正式規格 spec.md 全文（capability 定址）；缺件回 null。 */
@@ -37,6 +49,8 @@ export interface SpecDetailPageProps {
   /** spec.md 的實際相對路徑（宿主向 core 查詢，跟著專案的 spec 目錄名走）：出處行首段與 Purpose 待補
    * 提示框引用它；缺席或查無時出處行不列路徑、提示框改用不帶路徑的說法。 */
   locateDocument?: (doc: DocumentRef) => Promise<{ relative: string } | null>;
+  /** 文件讀不到時的說明，寫在那一份文件的位置；未提供時沿用「沒有這份文件」的說法。 */
+  failureText?: (reason: unknown) => string;
 }
 
 type Doc = string | null | undefined;
@@ -104,15 +118,20 @@ export function SpecDetailPage(props: SpecDetailPageProps) {
 
 function SpecDetailView({
   capability,
+  layout,
   refreshGen,
   loadDocument,
   archivedChanges,
   onOpenArchivedChange,
   renderDocumentActions,
   locateDocument,
+  failureText,
 }: SpecDetailPageProps & { capability: string }) {
   const { t, tn } = useI18n();
+  const column = layout === "column";
   const [doc, setDoc] = useState<Doc>();
+  // 讀不到的原因；讀到了就清掉。
+  const [failure, setFailure] = useState<string>();
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState("spec");
   const [docPath, setDocPath] = useState<string | null>(null);
@@ -124,9 +143,14 @@ function SpecDetailView({
   useGenerationLoad(refreshGen ?? 0, (isLatest) => {
     void loadDocument(capability)
       .then((v) => {
-        if (isLatest()) setDoc(v);
+        if (!isLatest()) return;
+        setDoc(v);
+        setFailure(undefined);
       })
-      .catch(settle(setDoc, null, isLatest));
+      .catch((reason) => {
+        if (isLatest()) setFailure(failureText?.(reason));
+        settle(setDoc, null, isLatest)();
+      });
   });
 
   const loaded = doc !== undefined;
@@ -163,7 +187,29 @@ function SpecDetailView({
     };
   }, [capability]);
 
-  const tree = (
+  const docList = (
+    <TabsList variant={column ? "strip" : "tree"} aria-label={t("detail.tree")}>
+      <TabsTrigger value="spec">
+        <FileText className="h-3.5 w-3.5" /> {t("sdetail.tabSpec")}
+        {loaded && (
+          <Badge variant="secondary" className="ml-auto">
+            {stats.requirements}
+          </Badge>
+        )}
+      </TabsTrigger>
+      <TabsTrigger value="trace">
+        <History className="h-3.5 w-3.5" /> {t("sdetail.tabTrace")}
+        {loaded && (
+          <Badge variant="secondary" className="ml-auto">
+            {sources.length}
+          </Badge>
+        )}
+      </TabsTrigger>
+    </TabsList>
+  );
+  const tree = column ? (
+    docList
+  ) : (
     <>
       <DetailIdentity
         title={capability}
@@ -213,24 +259,7 @@ function SpecDetailView({
       />
 
       <DetailTreeLabel>{t("detail.tree")}</DetailTreeLabel>
-      <TabsList variant="tree" aria-label={t("detail.tree")}>
-        <TabsTrigger value="spec">
-          <FileText className="h-3.5 w-3.5" /> {t("sdetail.tabSpec")}
-          {loaded && (
-            <Badge variant="secondary" className="ml-auto">
-              {stats.requirements}
-            </Badge>
-          )}
-        </TabsTrigger>
-        <TabsTrigger value="trace">
-          <History className="h-3.5 w-3.5" /> {t("sdetail.tabTrace")}
-          {loaded && (
-            <Badge variant="secondary" className="ml-auto">
-              {sources.length}
-            </Badge>
-          )}
-        </TabsTrigger>
-      </TabsList>
+      {docList}
 
       <DetailTreeLabel>{t("detail.status")}</DetailTreeLabel>
       <DetailStatus>
@@ -276,29 +305,45 @@ function SpecDetailView({
     </div>
   );
 
+  const search = <SearchField value={query} onChange={setQuery} placeholder={t("sdetail.searchRequirements")} />;
+  const documentActions = renderDocumentActions?.({ doc: { spec: capability }, content: doc ?? null });
   return (
-    <Tabs value={tab} onValueChange={setTab} orientation="vertical" activationMode="manual" className="h-full">
+    <Tabs
+      value={tab}
+      onValueChange={setTab}
+      orientation={column ? "horizontal" : "vertical"}
+      activationMode="manual"
+      className="h-full"
+    >
       <DetailShell
         data-spec-detail
+        layout={layout}
         tree={tree}
         activeDoc={tab}
         tocKey={`${tab}\u0000${doc ?? ""}\u0000${needle}\u0000${toggles}`}
         bodyRef={bodyRef}
       >
         <TabsContent value="spec">
-          <ReadingCard>
+          <ReadingCard layout={layout} tab="spec">
             <DocHeader
               title={t("sdetail.tabSpec")}
               badges={count(stats.requirements)}
               actions={
-                <div className="flex items-center gap-1.5">
-                  <SearchField value={query} onChange={setQuery} placeholder={t("sdetail.searchRequirements")} />
-                  {renderDocumentActions?.({ doc: { spec: capability }, content: doc ?? null })}
-                </div>
+                column ? (
+                  documentActions
+                ) : (
+                  <div className="flex items-center gap-1.5">
+                    {search}
+                    {documentActions}
+                  </div>
+                )
               }
-              provenance={[docPath && <span className="font-mono">{docPath}</span>, t("sdetail.canonical"), updatedLine]}
+              provenance={
+                column ? [] : [docPath && <span className="font-mono">{docPath}</span>, t("sdetail.canonical"), updatedLine]
+              }
             />
-            <DocTiles tiles={specTiles(stats, t)} />
+            {/* 一欄的標題列放不下搜尋框，另起一行。 */}
+            {column ? search : <DocTiles tiles={specTiles(stats, t)} />}
             {callouts}
             {/* 沒有需求標題（或文件缺席）時整篇單一 markdown 檢視退回：不接 bodyRef，本頁目錄無錨點。 */}
             <DocBody ref={sections ? bodyRef : undefined}>
@@ -306,7 +351,7 @@ function SpecDetailView({
               {!loaded ? (
                 <DocSkeleton />
               ) : !sections ? (
-                <Markdown content={doc} empty={t("common.noContent")} />
+                <Markdown content={doc} empty={failure ?? t("common.noContent")} />
               ) : (
                 <div className="flex flex-col gap-6">
                   <section data-purpose className="flex flex-col gap-2.5">
@@ -349,14 +394,14 @@ function SpecDetailView({
           </ReadingCard>
         </TabsContent>
         <TabsContent value="trace">
-          <ReadingCard>
+          <ReadingCard layout={layout} tab="trace">
             {/* 推導文件不對應檔案：無「開啟 ▾」。 */}
             <DocHeader
               title={t("sdetail.tabTrace")}
               badges={count(sources.length)}
-              provenance={[t("sdetail.traceDerived"), t("sdetail.traceOrder")]}
+              provenance={column ? [] : [t("sdetail.traceDerived"), t("sdetail.traceOrder")]}
             />
-            <DocTiles tiles={traceTiles(stats, t)} />
+            {!column && <DocTiles tiles={traceTiles(stats, t)} />}
             <DocBody>
               {!loaded ? (
                 <DocSkeleton />
