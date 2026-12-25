@@ -6,7 +6,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.74.0"
+  version: "v1.75.0"
   generatedBy: "Speclink"
 ---
 
@@ -25,7 +25,7 @@ Have a focused discussion about a topic and reach a conclusion. Every discussion
 - A change name: "add-dark-mode" (discuss in context of that change)
 - An architecture decision: "how to structure the plugin system"
 - A vague idea that needs sharpening: "real-time collaboration"
-- A document path: `docs/plans/realtime.md` — a plan you wrote by hand, a plan-mode output, a doc under the repo, or any readable path (see "Document input" in Step 3)
+- A document path: `docs/plans/realtime.md` (see "Document input" in Step 3)
 
 **Not every topic is a discussion.** If the request is really a question — the user wants to understand how something works or whether something is feasible, and no decision hangs on the answer — answer it directly in the conversation and do not open a discussion record. A discussion exists to settle something; understanding-seeking without a verdict is ask-shaped, not discuss-shaped. When in doubt, start talking without a record: the record is created only at the first substantive round (Step 5), so nothing is lost by waiting.
 
@@ -84,8 +84,6 @@ Run `speclink language show`. It prints the project's canonical vocabulary — t
 
 - **The command succeeds** → scan the canonical terms and their avoided synonyms. Prefer the canonical term when you summarize, capture conclusions, or update artifacts. If you notice a relevant `avoid` synonym in the user's topic or in the artifacts you read, plan to surface that as vocabulary drift in the conclusion (Step 7).
 - **The command fails (no vocabulary document)** → continue silently with the normal flow. A missing vocabulary is not an error; do not announce it, do not block, and do not stop to ask the user to create it.
-
-This step runs before the scout, the assumptions list, any question to the user, and the conclusion capture.
 
 ### Step 1: Extract search terms
 
@@ -186,10 +184,10 @@ Extract every claim the document makes as a tree node, then triage each claim ag
 | **Contradicted**  | The document says X, the code does Y     | Name the difference for that claim — doc says X, code does Y — with the evidence for Y   |
 | **Real decision** | Nothing in the environment can settle it | Send it to the user, carrying your proposed answer and its Evidence                     |
 
-- **Contradictions are itemized, one claim at a time.** For each contradicted claim, state what the document asserts, what the code actually does, and the evidence for the latter. Summarizing the document, or a blanket "parts of this are out of date", is not triage.
+- **Contradictions are itemized, one claim at a time.** Summarizing the document, or a blanket "parts of this are out of date", is not triage.
 - **Confirmed nodes do not need a user round.** They are settled facts — say so and move on.
 - **Only real decisions reach the user**, one at a time, in dependency order (see "How to discuss").
-- The triage IS the first round's Position, and it replaces the "list 3-5 assumptions" opening — the document already listed them.
+- The triage IS the first round's Position.
 
 Recording follows the **Source doc convention** in Step 5.
 
@@ -221,7 +219,7 @@ _This section governs every question you ask the user — the grill stage questi
 
 **Open by laying out the decision space.** Before asking anything, map the decision tree: the root node is "what is this topic actually deciding?", expanded into its sub-decisions with the dependency edges between them. Present the map up front (an ASCII tree works well) so the user sees the shape of the whole problem before the first question. When the assumptions list already laid that space out, the list IS the map — a lone node fallback question mid-assumptions names its node instead of re-drawing the tree.
 
-**Traverse in dependency order — one question at a time.** Don't dump a list of 10 questions. Ask exactly one question per exchange, picked by dependency order: resolve upstream decisions first, because the shape of downstream questions depends on the upstream answers. Listen, then move to the next node. If the user's initial description or previous answers already settle a node, mark it resolved and skip it — don't ask what you already know.
+**Traverse in dependency order — one question at a time.** Ask exactly one question per exchange, picked by dependency order: resolve upstream decisions first, because the shape of downstream questions depends on the upstream answers. Listen, then move to the next node. If the user's initial description or previous answers already settle a node, mark it resolved and skip it — don't ask what you already know.
 
 **No blank questions — every question carries its evidence.** This is a hard rule with two shapes, one per question class:
 
@@ -350,7 +348,7 @@ speclink discuss add-round <slug> --mode assumptions --stdin <<'ROUND_EOF'
 ROUND_EOF
 ```
 
-Use `--mode assumptions` for rounds that presented an assumptions list and `--mode interview` for question-driven rounds (grill stage or node fallback). Omit a line rather than pad it (e.g. no `**Ruled out**` when nothing was eliminated). Keep each round terse — it is a durable summary following the Document rules, not a transcript. This is the mechanism that keeps a long discussion from drifting off-topic: each round is anchored to the record.
+Use `--mode assumptions` for rounds that presented an assumptions list and `--mode interview` for question-driven rounds (grill stage or node fallback). Omit a line rather than pad it (e.g. no `**Ruled out**` when nothing was eliminated). Keep each round terse, following the Document rules.
 
 ## Step 7: Converge
 
@@ -373,7 +371,7 @@ The conclusion should be one of:
 **If the user wants to move faster.** Sometimes the user signals impatience — "let's just go with X", "I don't want to overthink this", "can we move on?". The user owns the stopping point: the decision tree is a map, not a contract, and convergence never requires every branch to be resolved. Respect their pace:
 
 1. **First time** → briefly flag an important unresolved question, if there is one — one sentence, not a lecture. "Before we commit to X, worth noting that Y could affect Z. Want to address it or move forward?"
-2. **They push again** → respect it. Skip remaining questions, go straight to convergence with the best conclusion you can form from what's been discussed, and record the branches left untraversed under **Deferred** in the conclusion. Don't push back a second time.
+2. **They push again** → respect it. Skip remaining questions, go straight to convergence with the best conclusion you can form from what's been discussed, and record the branches left untraversed under **Deferred** in the conclusion.
 
 The goal is thoroughness, not interrogation. One nudge maximum.
 
@@ -381,7 +379,7 @@ The goal is thoroughness, not interrogation. One nudge maximum.
 
 ### Capture decisions
 
-When the discussion converges, proactively present a conclusion summary — don't wait to be asked; propose it, and let the user opt out. The summary uses the Conclusion shape and template in Step 8.
+When the discussion converges, proactively present a conclusion summary — don't wait to be asked. The summary uses the Conclusion shape and template in Step 8.
 
 Where to capture:
 
@@ -453,7 +451,7 @@ Pick the exit that matches the conclusion:
   speclink discuss link <slug> <existing-change>
   ```
 
-  `link` forges the change-side chain (`from_discussion` in the change metadata) without scaffolding anything, so drawer links and auto-archive engage — the discussion is archived automatically when the last linked change is archived and its conclusion is written. Unlike promote, `link` does not mark the discussion 已轉出 (`promoted`): that reflection is sealed by `/speclink-ingest`, which folds the decision into the change's artifacts and then runs `speclink discuss seal` — so the discussion flips to promoted only once its content has actually landed, never at link time. Then run `/speclink-ingest <existing-change>` to fold the decision in and seal. Without the link, a concluded-then-ingested discussion sits on the board forever with nothing to archive it.
+  `link` forges the change-side chain (`from_discussion` in the change metadata) without scaffolding anything, so drawer links and auto-archive engage — the discussion is archived automatically when the last linked change is archived and its conclusion is written. Unlike promote, `link` does not mark the discussion 已轉出 (`promoted`): that reflection is sealed by `/speclink-ingest`, which folds the decision into the change's artifacts and then runs `speclink discuss seal` — so the discussion flips to promoted only once its content has actually landed, never at link time. Then run `/speclink-ingest <existing-change>` to fold the decision in and seal.
 - **The conclusion is "don't do this"** (a valid outcome) → conclude anyway (Step 8), then close the record out:
 
   ```bash

@@ -22,6 +22,32 @@
 
 ## 4. 確認與升版
 
-- [ ] 4.1 刪除內容總確認：把五個技能清單中全部 `removed` 的段落列成一張表給使用者看（原文摘要、理由、保留在哪），等使用者回答；使用者指出不該刪的，還原並重跑檢查與該技能的題目。驗證：完成註記記下使用者的回答與還原的段落；檢查腳本 exit 0 <!-- speclink-task:tsk_01MAGSYVQHEQVXVP6BSGGD6395 -->
-- [ ] 4.2 資產進版與 golden：crates/engine/speclink-core/src/workspace/init.rs 的 ASSET_VERSION 以開工時的版號為基準進一版，把 crates/engine/speclink-core/tests/it/skill_authoring.rs 登記的強調字上限降到改寫後的實際次數，刻意更新 crates/engine/speclink-core/tests/golden 與 crates/engine/speclink-core/tests/golden/assets.lock；先 `cargo build -p speclink-cli` 再以新建的執行檔重新產生本 repo 的技能檔。驗證：`cargo test -p speclink-core --test it` 不帶更新開關通過，golden 的差異只落在這次改寫的技能（station-shared.md 的內容也出現在哪些技能由差異確認）與版號行 <!-- speclink-task:tsk_01MAGSYVQHHBQ9EKDDSB30XX22 -->
-- [ ] 4.3 收尾驗證：重跑檢查腳本，並回報每個技能的字數變化與三種去向的數量，包含幾乎沒有變短的技能；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過。驗證：檢查腳本 exit 0 的輸出貼進完成註記，node 測試通過 <!-- speclink-task:tsk_01MAGSYVQH947AW8W90ZJT4PET -->
+- [x] 4.1 刪除內容總確認：把五個技能清單中全部 `removed` 的段落列成一張表給使用者看（原文摘要、理由、保留在哪），等使用者回答；使用者指出不該刪的，還原並重跑檢查與該技能的題目。驗證：完成註記記下使用者的回答與還原的段落；檢查腳本 exit 0 <!-- speclink-task:tsk_01MAGSYVQHEQVXVP6BSGGD6395 -->
+  - 完成註記（2026-12-25）：inventory/removed.md 列出全部 44 處刪除（原文、理由、保留在哪），使用者看過後回答「同意」，沒有要還原的段落。拿不準而保留的 23 處另列在 inventory/unsure.md。檢查腳本 exit 0。
+- [x] 4.2 資產進版與 golden：crates/engine/speclink-core/src/workspace/init.rs 的 ASSET_VERSION 以開工時的版號為基準進一版，把 crates/engine/speclink-core/tests/it/skill_authoring.rs 登記的強調字上限降到改寫後的實際次數，刻意更新 crates/engine/speclink-core/tests/golden 與 crates/engine/speclink-core/tests/golden/assets.lock；先 `cargo build -p speclink-cli` 再以新建的執行檔重新產生本 repo 的技能檔。驗證：`cargo test -p speclink-core --test it` 不帶更新開關通過，golden 的差異只落在這次改寫的技能（station-shared.md 的內容也出現在哪些技能由差異確認）與版號行 <!-- speclink-task:tsk_01MAGSYVQHHBQ9EKDDSB30XX22 -->
+  - 完成註記（2026-12-25）：ASSET_VERSION 從 v1.74.0 進到 v1.75.0。強調字上限 apply.md 8 → 7、verify.md 20 → 19，其餘六份原稿的實際次數沒有變。重新產生的技能檔除了版號行，內文只有 speclink-discuss、speclink-propose、speclink-apply、speclink-apply-with-worktree、speclink-review、speclink-verify 六個有差異（.claude 與 .agents 相同）；station-shared.md 沒有改動，沒有帶動其他技能。`cargo test -p speclink-core --test it` 不帶更新開關 203 項全過。
+- [x] 4.3 收尾驗證：重跑檢查腳本，並回報每個技能的字數變化與三種去向的數量，包含幾乎沒有變短的技能；`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過。驗證：檢查腳本 exit 0 的輸出貼進完成註記，node 測試通過 <!-- speclink-task:tsk_01MAGSYVQH947AW8W90ZJT4PET -->
+  - 完成註記（2026-12-25）：`node --test scripts/*.test.mjs scripts/*/*.test.mjs` 645 項全過。五個技能都只縮短了 1% 到 2%，沒有明顯變短的技能：原稿本來就少有重複，拿不準的又一律保留。檢查腳本 exit 0 的輸出：
+
+    ```text
+    原稿                          kept  merged removed   字數
+    review.md                      127       6       8   4439 → 4368（-71）
+    verify.md                      184       5       9   3890 → 3812（-78）
+    station-shared.md               63       0       0   2334 → 2334（0）
+    propose.md                     246       6      12   5803 → 5718（-85）
+    discuss.md                     227       4      11   7845 → 7709（-136）
+    apply.md                       188       1       3   3842 → 3799（-43）
+    apply-worktree-pre.md           95       0       0   1715 → 1715（0）
+    apply-worktree-post.md          68       0       1   1461 → 1437（-24）
+
+    技能（共用的原稿會重複計入）
+    review                         190       6       8   6773 → 6702（-71）
+    verify                         247       5       9   6224 → 6146（-78）
+    propose                        246       6      12   5803 → 5718（-85）
+    discuss                        227       4      11   7845 → 7709（-136）
+    apply                          188       1       3   3842 → 3799（-43）
+    apply-with-worktree            351       1       4   7018 → 6951（-67）
+
+    kept 以段落計，merged 與 removed 以清單列計。
+    改寫（不是單純刪字）的 merged：0
+    ```

@@ -67,6 +67,25 @@
         "crates/engine/speclink-core/assets/skills/apply-worktree-post.md",
         "crates/engine/speclink-core/assets/skills/apply.md"
       ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "4.1 刪除內容總確認：把五個技能清單中全部 `removed` 的段落列成一張表給使用者看（原文摘要、理由、保留在哪），等使用者回答；使用者指出不該刪的，還原並重跑檢查與該技能的題目。驗證：完成註記記下使用者的回答與還原的段落；檢查腳本 exit 0",
+      "files": [
+        "crates/engine/speclink-core/src/workspace/init.rs",
+        "crates/engine/speclink-core/tests/golden/assets.lock",
+        "crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/codex.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/copilot.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/cursor.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/pi.snapshot.md",
+        "crates/engine/speclink-core/tests/it/skill_authoring.rs"
+      ]
     }
   ],
   "entries": [
@@ -155,6 +174,29 @@
         "crates/engine/speclink-core/assets/skills/apply.md"
       ],
       "recordedAt": "2026-12-24T18:35:47Z"
+    },
+    {
+      "taskId": "tsk_01MAGSYVQHEQVXVP6BSGGD6395",
+      "taskDesc": "4.1 刪除內容總確認：把五個技能清單中全部 `removed` 的段落列成一張表給使用者看（原文摘要、理由、保留在哪），等使用者回答；使用者指出不該刪的，還原並重跑檢查與該技能的題目。驗證：完成註記記下使用者的回答與還原的段落；檢查腳本 exit 0",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "ba905d04bc394a658e5098b247a8f9e661601be2",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/workspace/init.rs",
+        "crates/engine/speclink-core/tests/golden/assets.lock",
+        "crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/codex.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/copilot.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/cursor.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/pi.snapshot.md",
+        "crates/engine/speclink-core/tests/it/skill_authoring.rs"
+      ],
+      "recordedAt": "2026-12-25T01:23:12Z"
     }
   ]
 }

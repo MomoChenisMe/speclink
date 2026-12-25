@@ -32,7 +32,7 @@ const EMPHASIS_CAPS: &[(&str, usize)] = &[
     ("analyze.md", 1),
     ("apply-worktree-post.md", 4),
     ("apply-worktree-pre.md", 21),
-    ("apply.md", 8),
+    ("apply.md", 7),
     ("archive.md", 4),
     ("artifact-write-back.md", 0),
     ("audit.md", 1),
@@ -59,7 +59,7 @@ const EMPHASIS_CAPS: &[(&str, usize)] = &[
     ("tdd.md", 4),
     ("trace.md", 3),
     ("verify-intro.md", 1),
-    ("verify.md", 20),
+    ("verify.md", 19),
     ("worktree-merge.md", 13),
 ];
 
