@@ -42,12 +42,14 @@ import { useLookups, useShownDocs, workOf, type Detail } from "./detail";
 import { explainRefused, useDropZone } from "./dropZone";
 import { useGuide, type Written } from "./guide";
 import { addProjects, ALREADY_LISTED, herd, nextWaiting, toEnter, useHerdState, type HerdState, type Project, type Row } from "./herdState";
+import { useLanding } from "./landing";
 import { useLauncher } from "./launcher";
 import { changeAgents, discussionAgents } from "./panelRules";
 import { quitApp, useQuitGuard, useSettingsProjects } from "./projectSettings";
 import { useListings, type Entry } from "./search";
 import { useEscape, useShortcuts } from "./shortcuts";
 import { UNTIL_CLOSED } from "./showError";
+import { readSideWidth, writeSideWidth } from "./sideWidth";
 import type { OpenSkills, PickerRequest } from "./skillPicker";
 import { openersOf } from "./terminalTree";
 import { ProjectSettingsPage } from "./views/ProjectSettingsPage";
@@ -121,7 +123,11 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const [sideClosed, setSideClosed] = useState(false);
   /** 放終端機與右欄的地方。 */
   const [area, setArea] = useState<HTMLDivElement | null>(null);
-  const room = useRoom(area);
+  const fitsSide = useRoom(area);
+  /** 使用者拖過的右欄寬度，所有 agent 共用；沒拖過時是 null。 */
+  const [sideWidth, setSideWidth] = useState(readSideWidth);
+  /** 正在拖右欄的寬度。 */
+  const [resizing, setResizing] = useState(false);
   /** 左欄把底下收起來的終端機編號；已經結束的留著也沒關係。 */
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const expand = (addresses: string[]) => setCollapsed((now) => new Set([...now].filter((one) => !addresses.includes(one))));
@@ -185,7 +191,6 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     });
   }, [updated, refresh, t]);
   const page = selection && !selection.row ? selection.project : null;
-  const shownProject = projects.find((project) => project.path === page);
   const isListedProject = (path: string) => projects.some((project) => project.path === path);
   // 專案移出清單後，離開它的專案頁；它底下已經結束的也是。
   if (selection && (page || selection.ended) && !isListedProject(selection.project)) setSelection(null);
@@ -213,6 +218,13 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const about = shown && workOf(shown);
   /** 右欄可以顯示的：終端機裡的 agent、它標記的變更或討論，與所在的專案。 */
   const beside = about && sideProject.current && { about, row: shown, project: sideProject.current };
+  /** 從哪個專案的看板進入終端機的；它留在終端機後面，返回時捲動位置才會不變。 */
+  const behind = useRef<string | null>(null);
+  if (page) behind.current = settingsProjects.hasBoard(page) ? page : null;
+  else if (!connected || !shown || selection?.project !== behind.current) behind.current = null;
+  const shownProject = projects.find((project) => project.path === (page ?? behind.current));
+  const main = useRef<HTMLElement>(null);
+  const landOn = useLanding(main, page);
   const watching = focused && shown ? shown.address : null;
   useEffect(() => void herd.setWatching(watching).catch(() => {}), [watching]);
   /** 左欄選取的那一列。 */
@@ -232,6 +244,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         setSelection(next);
         setDetails([]);
       }
+      landOn(null);
       setLayer(above);
       then?.();
     };
@@ -244,6 +257,12 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
       // 左欄要看得到它：收在哪幾層底下，就展開哪幾層。它可能已經不在 `project`，所以每個專案都找。
       expand(openersOf(latestProjects.current.flatMap(({ rows }) => rows), next.address));
       setRecent([...recent.filter((address) => address !== next.address && isListed(address)), next.address].slice(-KEEP));
+    });
+  const openProject = (path: string, then?: () => void) =>
+    go({ project: path, row: null, ended: false }, null, () => {
+      setVisits(visits + 1);
+      showPage(path, "changes");
+      then?.();
     });
   const configure = (project: Pick<Project, "path" | "name">, section?: ProjectSettingsSection) => {
     if (project.path !== configuring?.project.path) go(null, { project, section: section ?? "context" });
@@ -289,7 +308,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     const now = projects.flatMap(({ rows }) => rows).find(({ address }) => address === from.address);
     select(selection!.project, now ?? from);
   };
-  const hasRoom = beside !== null && room[beside.about.kind];
+  const hasRoom = beside !== null && fitsSide;
   const isSideOpen = hasRoom && !sideClosed;
   /** 把右欄的東西打開成整頁。 */
   const openFull = (detail: Detail) => {
@@ -304,7 +323,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     if (beside && !hasRoom) openFull(beside.about);
   };
   /** 主區正在顯示的專案，包括上面打開了詳情的；設定頁開著或 hc 沒連上時沒有。 */
-  const openedProject = !layer && connected && shownProject;
+  const openedProject = !layer && connected && page !== null && shownProject;
   /** 最上面的一列由這裡畫；終端機卡與專案的頁面有自己的。 */
   const hasBar = !shown && (!openedProject || detail !== undefined);
   const goToWaiting = () => {
@@ -430,6 +449,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             key={shownProject.path}
             project={shownProject}
             visit={visits}
+            away={shown !== null}
             page={pageOf(shownProject.path)}
             onPage={(page) => showPage(shownProject.path, page)}
             manualPage={manualPages[shownProject.path]}
@@ -490,10 +510,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         dropping={over === "projects"}
         coreUpdate={coreUpdate}
         onSelect={(project, next) => select(project.path, next)}
-        onOpenProject={({ path }) => go({ project: path, row: null, ended: false }, null, () => {
-          setVisits(visits + 1);
-          showPage(path, "changes");
-        })}
+        onOpenProject={({ path }) => openProject(path)}
         settingsProjects={settingsProjects}
         onProjectSettings={configure}
         onAdd={() => setAdding(true)}
@@ -501,7 +518,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         onSearch={toggleSearch}
         actions={actions}
       />
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main ref={main} className={cn("flex min-w-0 flex-1 flex-col", shown && "bg-sidebar")}>
         {hasBar && (
           <div data-tauri-drag-region="deep" className="flex min-h-12 shrink-0 select-none items-center gap-2 px-4 py-1">
             {inSettings && (
@@ -536,24 +553,37 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         )}
         {kept.length > 0 && (
           <div ref={setArea} data-terminal-area hidden={!shown} className="flex min-h-0 flex-1">
-            <TerminalCard
-              row={shown}
-              project={selected?.project ?? null}
-              kept={kept}
-              connection={connection}
-              focused={focused}
-              picks={picks}
-              onEnded={end}
-              onClosed={(closed, reopens) => selected && actions.closed(selected.project, [closed], reopens)}
-              closeRef={closeButton}
-              side={beside && { name: beside.about.name, isOpen: isSideOpen, disabled: !hasRoom && !connected, onToggle: toggleSide }}
-              dropping={over === "terminal"}
-              dropRef={dropImages}
-              giveRef={giveText}
-            />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <TerminalCard
+                row={shown}
+                project={selected?.project ?? null}
+                kept={kept}
+                connection={connection}
+                focused={focused}
+                picks={picks}
+                onEnded={end}
+                onClosed={(closed, reopens) => selected && actions.closed(selected.project, [closed], reopens)}
+                closeRef={closeButton}
+                backTo={selected && settingsProjects.hasBoard(selected.project) ? boardMode : "agents"}
+                onBack={() => selected && openProject(selected.project, () => landOn(selected.project))}
+                side={beside && { name: beside.about.name, isOpen: isSideOpen, disabled: !hasRoom && !connected, onToggle: toggleSide }}
+                held={resizing}
+                dropping={over === "terminal"}
+                dropRef={dropImages}
+                giveRef={giveText}
+              />
+              {shown && <ShortcutHints />}
+            </div>
             {beside && isSideOpen && (
               <SideDetail
                 {...beside}
+                area={area}
+                dragged={sideWidth}
+                onDragged={(width) => {
+                  setSideWidth(width);
+                  writeSideWidth(width);
+                }}
+                onHold={setResizing}
                 connected={connected}
                 list={agentList.list}
                 work={work}
@@ -568,8 +598,11 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             )}
           </div>
         )}
-        {shown && <ShortcutHints />}
-        {!shown && <div className="flex min-h-0 flex-1 flex-col">{content()}</div>}
+        {(!shown || shownProject) && (
+          <div hidden={shown !== null} inert={shown !== null} className="flex min-h-0 flex-1 flex-col">
+            {content()}
+          </div>
+        )}
       </main>
       {projects
         .filter(({ path, rows }) => rows.some(isMarked) || work.batch(path))

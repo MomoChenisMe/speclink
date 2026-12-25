@@ -238,6 +238,8 @@ export function openApp(
   return {
     /** 後端送出新的一整份狀態。 */
     send: (state: HerdState) => act(() => emit("herd-state", state)),
+    /** 之後這個 command 改成這樣回應。 */
+    answer: (command: string, respond: (args: Args) => unknown) => void (commands = { ...commands, [command]: respond }),
     /** 有人打開了指到這個 agent 的網址。 */
     openAgent: (address: string) => act(() => emit("open-agent", address)),
     /** 後端啟動時自動更新了這些規則檔。 */

@@ -89,6 +89,8 @@ export async function openBeside(
 export const side = () =>
   [...document.querySelectorAll<HTMLElement>("[data-side-detail]")].find((one) => !one.closest("[hidden]")) ?? null;
 export const inSide = () => within(side()!);
+/** 右欄現在的寬度，例如 `422px`。 */
+export const sideWidthNow = () => document.querySelector<HTMLElement>("[data-side-column]")!.style.width;
 /** 右欄正在看哪一個；沒有右欄時是 null。 */
 export const beside = () => side()?.getAttribute("aria-label")?.replace(/ 的詳情$/, "") ?? null;
 /** 等到右欄換成這一個。 */

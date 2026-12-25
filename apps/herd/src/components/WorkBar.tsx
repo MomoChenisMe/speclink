@@ -36,7 +36,7 @@ export function WorkBar({ row, project, connected, item, rules, work, startIn }:
   /** 斷線時送不出去，也不知道 agent 還在不在做。 */
   const offline: Plan = { kind: "none", reason: { key: "side.offline" } };
   return (
-    <div data-work-bar className="flex min-h-14 shrink-0 items-center gap-3 border-t border-border px-3 py-2">
+    <div data-work-bar className="flex min-h-[62px] shrink-0 items-center gap-3 border-t border-border px-5 py-2.5">
       <div className="flex min-w-0 shrink-0 flex-col gap-0.5">
         <span className="flex items-center gap-1.5 font-medium">
           {row.address} <RowState row={row} />

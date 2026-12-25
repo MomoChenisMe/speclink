@@ -98,6 +98,13 @@ describe("TicketView（design D4 呈現規則）", () => {
     expect(text(rows[1].querySelector("[data-ticket-text]"))).toBe("Style: 可簡化");
   });
 
+  it("路徑在第一行、說明前面；路徑放最後是品質頁自己的排法", () => {
+    const { container } = render(<TicketView station="review" ticket={TWO_ROUNDS} />);
+    const row = container.querySelector("[data-ticket-finding]")!;
+    expect([...row.children].map((one) => one.textContent)).toEqual(["WARNING", "Standards", "src/b.rs", "已接受", "命名不一致"]);
+    expect(row.className).toBe("flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs");
+  });
+
   it("展開的輪先列 scope 路徑（原樣、等寬）再列 findings；收合輪不列", () => {
     const { container } = render(<TicketView station="review" ticket={TWO_ROUNDS} />);
     const r2 = round(container, 2);

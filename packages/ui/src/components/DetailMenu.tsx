@@ -5,13 +5,19 @@ import { useI18n } from "../i18n";
 import { Button } from "./ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 
+export interface DetailMenuProps {
+  /** 按鈕沒有外框，和旁邊的圖示鈕同一種；省略時有外框。 */
+  frameless?: boolean;
+  children: ReactNode;
+}
+
 /** 變更詳情標題列的「⋯」選單，兩種版面共用。 */
-export function DetailMenu({ children }: { children: ReactNode }) {
+export function DetailMenu({ frameless = false, children }: DetailMenuProps) {
   const { t } = useI18n();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon-sm" aria-label={t("detail.more")}>
+        <Button variant={frameless ? "menu" : "outline"} size="icon-sm" aria-label={t("detail.more")}>
           <MoreHorizontal className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>

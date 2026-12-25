@@ -556,7 +556,7 @@ export function ChangeDetailPage({
   );
   const columnActions = (
     <>
-      <DetailMenu>
+      <DetailMenu frameless>
         <MenuAction {...analyze} />
         {revert && <MenuAction {...revert} />}
         {onSetAllTasks && columnTasks.length > 0 && (

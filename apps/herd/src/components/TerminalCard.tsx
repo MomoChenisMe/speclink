@@ -1,7 +1,8 @@
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { CircleStop, FolderOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { ChevronLeft, CircleStop, FolderOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { Button, Callout, Card, cn, CopyButton, useI18n } from "@speclink/ui";
 
+import type { ViewMode } from "../board";
 import { DROP_OUTLINE, dropZone, explainRefused } from "../dropZone";
 import { herd, INTERRUPT_NOTE, type Connection, type Refused, type Row } from "../herdState";
 import { openFolderLabel } from "../openFolder";
@@ -13,6 +14,14 @@ import type { GiveText } from "./SendSelection";
 import { TerminalView, type DropImages } from "./TerminalView";
 import { RowState, RowTitle, stepText } from "./TerminalRow";
 import { WorkMenu } from "./WorkMenu";
+
+/** 返回的按鈕寫什麼，與它的名稱。 */
+const BACK_TO = {
+  cards: { label: "roadmap.view.cards", name: "detail.toBoard" },
+  roadmap: { label: "roadmap.view.roadmap", name: "detail.toRoadmap" },
+  checks: { label: "checks.title", name: "detail.toChecks" },
+  agents: { label: "project.agents", name: "detail.toAgents" },
+};
 
 /** 看多久算看過。 */
 const SEEN_AFTER_MS = 1000;
@@ -33,8 +42,13 @@ export interface TerminalCardProps {
   onClosed: (row: Row, reopens: boolean) => void;
   /** 關閉按鈕；快捷鍵按的是同一個。 */
   closeRef: Ref<HTMLButtonElement>;
+  /** 按返回會看到專案的哪一種畫面：「變更」頁的一種看法，或 agent 的清單。 */
+  backTo: ViewMode | "agents";
+  onBack: () => void;
   /** 右欄：在顯示哪一個、開著沒有；沒有東西可以顯示時是 null。 */
   side: { name: string; isOpen: boolean; disabled: boolean; onToggle: () => void } | null;
+  /** 正在拖右欄的寬度：終端機維持開始拖時的寬度，放開後才重新填滿。 */
+  held: boolean;
   /** 正拖著東西經過這張卡。 */
   dropping: boolean;
   /** 把拖進來的檔案當成圖片，貼進正在顯示的終端機。 */
@@ -54,7 +68,7 @@ interface Problem {
 
 /** 終端機卡：上方是身分、在做的事與動作，下面是終端機。 */
 export function TerminalCard(props: TerminalCardProps) {
-  const { row, project, kept, connection, focused, picks, onEnded, onClosed, closeRef, side, dropping, dropRef, giveRef } = props;
+  const { row, project, kept, connection, focused, picks, onEnded, onClosed, closeRef, backTo, onBack, side, held, dropping, dropRef, giveRef } = props;
   const { t } = useI18n();
   const showError = useShowError();
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -79,6 +93,10 @@ export function TerminalCard(props: TerminalCardProps) {
     const timer = setTimeout(() => void herd.markSeen(address).catch(() => {}), SEEN_AFTER_MS);
     return () => clearTimeout(timer);
   }, [unseen, address]);
+
+  const screens = useRef<HTMLDivElement>(null);
+  const [heldWidth, setHeldWidth] = useState<number>();
+  useLayoutEffect(() => setHeldWidth(held ? screens.current!.clientWidth : undefined), [held]);
 
   const pasteText = useRef<(text: string) => string | null>(null);
   useImperativeHandle(giveRef, () => (to, text) => {
@@ -117,6 +135,13 @@ export function TerminalCard(props: TerminalCardProps) {
           data-tauri-drag-region="deep"
           className="@container flex h-10 shrink-0 select-none items-center gap-2 border-b border-border px-3"
         >
+          {/* 停用的按鈕收不到滑鼠，提示寫在外層。 */}
+          <span title={t(connected ? BACK_TO[backTo].name : "side.offline")} className="flex shrink-0">
+            <Button type="button" variant="outline" size="sm" aria-label={t(BACK_TO[backTo].name)} disabled={!connected} onClick={onBack}>
+              <ChevronLeft aria-hidden="true" className="h-3.5 w-3.5" />
+              {t(BACK_TO[backTo].label)}
+            </Button>
+          </span>
           <RowTitle row={row} />
           {/* 換終端機時重新開始，不沿用上一個的「已複製」。 */}
           <CopyButton key={row.address} value={row.address} label={t("terminal.copyAddress")} />
@@ -134,11 +159,12 @@ export function TerminalCard(props: TerminalCardProps) {
             type="button"
             variant="outline"
             size="sm"
+            title={t("terminal.interrupt")}
             disabled={!connected || row.state !== "working" || interrupting.includes(row.address)}
             onClick={() => void interrupt(row.address)}
           >
             <CircleStop aria-hidden="true" className="h-3.5 w-3.5" />
-            {t("terminal.interrupt")}
+            <span className="@max-[640px]:sr-only">{t("terminal.interrupt")}</span>
           </Button>
           <Button
             type="button"
@@ -177,7 +203,7 @@ export function TerminalCard(props: TerminalCardProps) {
           />
         </div>
       )}
-      <div className="relative min-h-0 flex-1">
+      <div ref={screens} data-terminal-screens style={{ width: heldWidth }} className="relative min-h-0 flex-1">
         {kept.map((one) => (
           <TerminalView
             key={one}

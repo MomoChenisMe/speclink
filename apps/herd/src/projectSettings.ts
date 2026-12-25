@@ -75,11 +75,10 @@ export function settingsOf(
 
 /** 哪些專案有本機的 Speclink，可以打開專案設定；讀不懂設定檔的也可以，原因寫在裡面。 */
 export function useSettingsProjects(projects: Project[]) {
-  const [found, setFound] = useState<Record<string, boolean>>({});
+  const [found, setFound] = useState<Record<string, SpeclinkStatus["state"] | undefined>>({});
   /** 別的地方也問到了這個專案的狀態。 */
   const note = useCallback(
-    (path: string, { state }: SpeclinkStatus) =>
-      setFound((all) => ({ ...all, [path]: state === "ready" || state === "broken" })),
+    (path: string, { state }: SpeclinkStatus) => setFound((all) => ({ ...all, [path]: state })),
     [],
   );
   // 問不到時當成沒有改變：只是少一個入口，不必打斷使用者。
@@ -89,7 +88,13 @@ export function useSettingsProjects(projects: Project[]) {
   useEffect(() => {
     if (paths) paths.split("\n").forEach(check);
   }, [paths, check]);
-  return { has: (path: string) => present.includes(path) && !!found[path], note, check };
+  return {
+    has: (path: string) => present.includes(path) && (found[path] === "ready" || found[path] === "broken"),
+    /** 專案的頁面是看板，不是 agent 的清單；斷線時清單是空的，照最後一次問到的。 */
+    hasBoard: (path: string) => found[path] === "ready" && !projects.some((project) => project.path === path && project.missing),
+    note,
+    check,
+  };
 }
 
 /** 有沒儲存的修改時，要結束 app 會先收到 `onAsk`；沒有時直接結束。 */

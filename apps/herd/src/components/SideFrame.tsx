@@ -1,28 +1,30 @@
 import { useRef, type ReactNode } from "react";
-import { Card } from "@speclink/ui";
+import { cn } from "@speclink/ui";
 
 import type { SideDoc } from "../detail";
 import { useWebLinks } from "../links";
 import { SendSelection, type GiveText } from "./SendSelection";
 
-/** 終端機右邊一欄的外框：`header` 是標題列，下面依序是內容。 */
-export function SideFrame({ label, header, children }: { label: string; header: ReactNode; children: ReactNode }) {
+export interface SideFrameProps {
+  label: string;
+  header: ReactNode;
+  /** 標題列下面畫一條線；下面接著文件清單時不畫，兩排看起來才是一組。 */
+  divided: boolean;
+  children: ReactNode;
+}
+
+/** 終端機右邊一欄的外框，貼齊視窗的上下與右邊：`header` 是標題列，下面依序是內容。 */
+export function SideFrame({ label, header, divided, children }: SideFrameProps) {
   return (
-    <Card
-      role="region"
-      aria-label={label}
-      data-side-detail
-      size="nested"
-      className="flex min-w-0 flex-1 flex-col overflow-hidden"
-    >
+    <section aria-label={label} data-side-detail className="flex min-w-0 flex-1 flex-col border-l border-border bg-card">
       <div
         data-tauri-drag-region="deep"
-        className="flex h-10 shrink-0 select-none items-center gap-2 border-b border-border px-3"
+        className={cn("flex h-[46px] shrink-0 select-none items-center gap-2 pl-5 pr-2.5", divided && "border-b border-border")}
       >
         {header}
       </div>
       {children}
-    </Card>
+    </section>
   );
 }
 

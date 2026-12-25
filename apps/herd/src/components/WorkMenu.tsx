@@ -82,9 +82,9 @@ export function WorkMenu({ project, row, disabled }: WorkMenuProps) {
           title={text}
           className="min-w-0 max-w-48 shrink"
         >
-          <Tag aria-hidden="true" className="h-3.5 w-3.5" />
+          <Tag aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
           <span className={marked ? "truncate font-mono" : "truncate"}>{text}</span>
-          <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
+          <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className={TALL_MENU}>

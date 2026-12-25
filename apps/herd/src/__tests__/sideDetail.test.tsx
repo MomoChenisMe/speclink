@@ -6,8 +6,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { HerdState } from "../herdState";
 import { main } from "./fakeTerminals";
+import { onMac } from "./onMac";
 import { board, group, herdState, project, row, select, speclinkStatus, work } from "./openApp";
-import { beside, docTab, goTo, inSide, isOn, NARROW, openBeside, showing, side, toggle, WIDE } from "./openBeside";
+import { beside, docTab, goTo, inSide, isOn, NARROW, openBeside, showing, side, sideWidthNow, toggle, WIDE } from "./openBeside";
 import { change, coded, COPY, flow, openProject, ready, ROOT, stamped, started, talk } from "./openBoard";
 
 const TASKS = ["## 1. 佇列", "", "- [x] 1.1 建立佇列", "- [ ] 1.2 逐列寫出", "- [ ] [M] 1.3 匯出十萬筆看看"].join("\n");
@@ -154,25 +155,27 @@ describe("放不下的時候", () => {
     expect(terminals.opened).toHaveLength(1);
   });
 
-  it("占主區的一部分：終端機放不下 80 欄時先讓出寬度；討論比變更窄", async () => {
-    const { setRows } = await openBeside([t17p], BOARD, FILES);
-    const width = () => {
-      const { minWidth, width, maxWidth } = side()!.parentElement!.parentElement!.style;
-      return [minWidth, width, maxWidth];
-    };
+  it("占主區的一部分，討論比變更窄；視窗變窄時跟著變窄，但終端機一直有 80 欄", async () => {
+    const { setRows, resize } = await openBeside([t17p], BOARD, FILES, {}, 1652);
     await showing("bulk-export");
-    expect(width()).toEqual(["420px", "min(44%, 640px)", "calc(100% - 736px)"]);
+    expect(sideWidthNow()).toBe("440px");
+    await resize(1172);
+    expect(sideWidthNow()).toBe("422px");
     await setRows([row({ work: work({ discussion: "bulk-export-plan", skill: "speclink-discuss" }) })]);
     await showing("bulk-export-plan");
-    expect(width()).toEqual(["380px", "min(36%, 560px)", "calc(100% - 736px)"]);
+    expect(sideWidthNow()).toBe("400px");
   });
 
-  it("討論的右欄比較窄，同樣的寬度可能放得下討論、放不下變更", async () => {
-    const talking = row({ work: work({ discussion: "bulk-export-plan", skill: "speclink-discuss" }) });
-    const { setRows } = await openBeside([talking], board([started("bulk-export")], { discussions: { active: [talk("bulk-export-plan")], archived: [] } }), FILES, {}, 1130);
-    await showing("bulk-export-plan");
-    await setRows([t17p]);
+  it.each([
+    ["變更", work({ change: "bulk-export", skill: "speclink-apply" }), "bulk-export"],
+    ["討論", work({ discussion: "bulk-export-plan", skill: "speclink-discuss" }), "bulk-export-plan"],
+  ])("%s：放得下 80 欄加上最窄的右欄才打開", async (_, doing, name) => {
+    const { resize } = await openBeside([row({ work: doing })], BOARD, FILES, {}, 1116);
+    await showing(name);
+    expect(sideWidthNow()).toBe("380px");
+    await resize(1115);
     expect(side()).toBeNull();
+    expect(toggle("打開", name)).toBeTruthy();
   });
 
   it("很窄時按打開：詳情以整頁顯示，按「終端機」回來", async () => {
@@ -209,6 +212,46 @@ describe("放不下的時候", () => {
     await showing("add-team-invites");
     await select("t17p");
     await showing("bulk-export");
+  });
+});
+
+describe("右欄是貼齊主區右邊的面板", () => {
+  it("沒有卡片的圓角與留白，左邊一條線；下面接著文件清單，標題列沒有底線", async () => {
+    await openBeside([t17p], BOARD, FILES);
+    await showing("bulk-export");
+    const [panel, column] = [side()!, document.querySelector("[data-side-column]")!];
+    expect(panel.className).not.toMatch(/rounded|shadow/);
+    expect(panel.classList).toContain("border-l");
+    expect(panel.classList).toContain("bg-card");
+    expect(column.className).not.toMatch(/(^| )m[trblxy]?-/);
+    expect(panel.firstElementChild!.className).not.toContain("border-b");
+    expect(panel.firstElementChild!.classList).toContain("h-[46px]");
+  });
+
+  it("標題列右邊依序是查規格、更多、放大，都沒有外框", async () => {
+    await openBeside([t17p], BOARD, FILES);
+    await showing("bulk-export");
+    const header = side()!.firstElementChild as HTMLElement;
+    const buttons = within(header).getAllByRole("button").slice(1);
+    expect(buttons.map((one) => one.getAttribute("aria-label"))).toEqual(["查規格和手冊", "更多動作", "放大"]);
+    for (const one of buttons) expect(one.className).not.toMatch(/(^| )border( |$)/);
+  });
+
+  it("還沒有那個變更、下面沒有文件清單時，標題列有底線", async () => {
+    await openBeside([t17p], board());
+    await showing("bulk-export");
+    expect(side()!.firstElementChild!.classList).toContain("border-b");
+  });
+
+  it("快捷鍵的提示只在終端機那一塊，不伸到右欄下面", async () => {
+    onMac();
+    await openBeside([t17p], BOARD, FILES);
+    await showing("bulk-export");
+    const hints = main().getByRole("list", { name: "快捷鍵" });
+    const block = hints.parentElement!;
+    expect(block.contains(main().getByRole("region", { name: "t17p 的畫面" }))).toBe(true);
+    expect(block.contains(side())).toBe(false);
+    expect(block.parentElement).toBe(document.querySelector("[data-terminal-area]"));
   });
 });
 

@@ -18,7 +18,7 @@ import { Callout } from "./ui/callout";
 import { ExpandToggle, SECTION_HEADING_CLS } from "./DocParts";
 import { FindingRow } from "./FindingRow";
 import { SeverityTag } from "./SeverityTag";
-import { DOC_TITLE_KEYS, type DocSummary } from "./DetailShell";
+import type { DocSummary } from "./DetailShell";
 import { DocSkeleton } from "./skeletons";
 
 /** 階段詞：discovery →「首輪」、validation →「複驗」（LANGUAGE.md 詞條）；legacy 輪無。 */
@@ -184,19 +184,8 @@ export function roundLabel(t: (key: string) => string, index: number): string {
 }
 
 /** 輪卡（與排程文件同一種邊框卡片）：卡頭 16px「第 N 輪」（本頁目錄錨點）、階段詞、範圍檔數、條數與
- * 各嚴重度計數籤；展開後先列套用規則列（該輪有記錄時）、再列範圍路徑與 finding。兩站的輪排在一起時
- * 以 `station` 在卡頭寫出站名。 */
-export function RoundBlock({
-  round,
-  smells,
-  defaultOpen,
-  station,
-}: {
-  round: TicketRound;
-  smells: string[];
-  defaultOpen: boolean;
-  station?: TicketStation;
-}) {
+ * 各嚴重度計數籤；展開後先列套用規則列（該輪有記錄時）、再列範圍路徑與 finding。 */
+function RoundBlock({ round, smells, defaultOpen }: { round: TicketRound; smells: string[]; defaultOpen: boolean }) {
   const { t, tn } = useI18n();
   const [open, setOpen] = useState(defaultOpen);
   const phase = round.phase ? t(PHASE_KEY[round.phase]) : null;
@@ -207,7 +196,7 @@ export function RoundBlock({
     tn("ticket.findings", round.findings.length),
   ].filter(Boolean);
   return (
-    <li data-ticket-round={round.index} data-station={station} className="overflow-hidden rounded-md border border-border/60 bg-muted/20">
+    <li data-ticket-round={round.index} className="overflow-hidden rounded-md border border-border/60 bg-muted/20">
       <ExpandToggle
         data-ticket-round-header
         data-ticket-round-toggle
@@ -216,7 +205,6 @@ export function RoundBlock({
         className="flex-wrap gap-x-2 gap-y-1 px-3 py-2"
       >
         <h3 data-doc-heading className={SECTION_HEADING_CLS}>
-          {station && `${t(DOC_TITLE_KEYS[station])} · `}
           {roundLabel(t, round.index)}
         </h3>
         <span className="text-xs tabular-nums text-muted-foreground">{meta.map((m) => ` · ${m}`).join("")}</span>

@@ -1,6 +1,7 @@
 import type { TicketFinding, TicketStation } from "../adapter";
 import { findingAxis } from "../docModel";
 import { useI18n } from "../i18n";
+import { cn } from "../lib/utils";
 import { DOC_TITLE_KEYS } from "./DetailShell";
 import { SeverityTag } from "./SeverityTag";
 import { Badge } from "./ui/badge";
@@ -15,29 +16,43 @@ function splitAcceptedToken(text: string): { shown: string; accepted: boolean } 
     : { shown: text, accepted: false };
 }
 
-/** 一條發現：色章、軸向籤、等寬路徑、原文描述與行尾 accepted 籤；兩站的發現排在一起時以 `station` 寫出站名，
- * 宿主由 `data-station` 認得它在哪一站的紀錄裡。 */
-export function FindingRow({ finding, station }: { finding: TicketFinding; station?: TicketStation }) {
+export interface FindingRowProps {
+  finding: TicketFinding;
+  /** 兩站的發現排在一起時給：寫出站名，宿主也由 `data-station` 認得它在哪一站的紀錄裡。 */
+  station?: TicketStation;
+  /** 路徑放在說明下面自己一行；省略時在第一行。 */
+  pathLast?: boolean;
+}
+
+/** 一條發現：色章、軸向籤、等寬路徑、原文描述與行尾 accepted 籤。 */
+export function FindingRow({ finding, station, pathLast = false }: FindingRowProps) {
   const { t } = useI18n();
   // 先切行尾 accepted token、再取開頭的軸向前綴（「Standards: (accepted) 語意不清」的 token 在行中，原樣）。
   const { shown: tail, accepted } = splitAcceptedToken(finding.text);
   const { axis, text: shown } = findingAxis(tail);
+  const path = (
+    <span data-ticket-path className={cn("min-w-0 break-all font-mono text-[11px] text-muted-foreground", pathLast && "basis-full")}>
+      {finding.path}
+    </span>
+  );
   return (
-    <li data-ticket-finding data-station={station} className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
+    <li
+      data-ticket-finding
+      data-station={station}
+      className={cn("flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs", pathLast && "gap-x-2 gap-y-1")}
+    >
       <SeverityTag data-ticket-severity severity={finding.severity} />
       {station && (
-        <Badge data-ticket-station variant="secondary" className="shrink-0">
+        <span data-ticket-station className="shrink-0 text-muted-foreground">
           {t(DOC_TITLE_KEYS[station])}
-        </Badge>
+        </span>
       )}
       {axis && (
         <Badge data-ticket-axis variant="outline" className="shrink-0">
           {axis}
         </Badge>
       )}
-      <span data-ticket-path className="min-w-0 break-all font-mono text-[11px] text-muted-foreground">
-        {finding.path}
-      </span>
+      {!pathLast && path}
       {accepted && (
         <span
           data-ticket-accepted
@@ -47,9 +62,10 @@ export function FindingRow({ finding, station }: { finding: TicketFinding; stati
         </span>
       )}
       {/* 描述原文：不翻譯、不截斷、可換行。 */}
-      <span data-ticket-text className="min-w-0 basis-full whitespace-pre-wrap break-words">
+      <span data-ticket-text className={cn("min-w-0 basis-full whitespace-pre-wrap break-words", pathLast && "text-[13px] leading-normal")}>
         {shown}
       </span>
+      {pathLast && path}
     </li>
   );
 }

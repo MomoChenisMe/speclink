@@ -46,11 +46,24 @@ async function open(tickets: Partial<Record<TicketStation, StationTicket | Error
   return { ...view, props, page: view.container.querySelector("[data-quality-doc]") as HTMLElement };
 }
 
-const station = (root: HTMLElement, name: TicketStation) => root.querySelector(`[data-status-${name}]`)!.textContent;
+/** 沒有在進行，或還沒有結果的那一站寫的狀態；沒有這一列時是 null。 */
+const station = (root: HTMLElement, name: TicketStation) => root.querySelector(`[data-status-${name}]`)?.textContent ?? null;
 /** 最新一輪的每一項：站、嚴重度與內容。 */
 const latest = (root: HTMLElement) =>
   [...root.querySelectorAll("[data-quality-latest] [data-ticket-finding]")].map((row) =>
     ["station", "severity", "text"].map((part) => row.querySelector(`[data-ticket-${part}]`)!.textContent).join(" "),
+  );
+
+/** 每一張卡的標題與條數，由上到下。 */
+const cards = (root: HTMLElement) =>
+  [...root.querySelectorAll<HTMLElement>("[data-quality-round]")].map((card) =>
+    ["title", "count"].map((part) => card.querySelector(`[data-round-${part}]`)!.textContent).join(" "),
+  );
+/** 較早的輪次；沒打開時只有一行。 */
+const earlier = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>("[data-quality-earlier] [data-quality-round]")];
+const findingsIn = (card: HTMLElement) =>
+  [...card.querySelectorAll("[data-ticket-finding]")].map((row) =>
+    ["station", "text"].map((part) => row.querySelector(`[data-ticket-${part}]`)!.textContent).join(" "),
   );
 
 describe("品質合成一頁", () => {
@@ -63,38 +76,69 @@ describe("品質合成一頁", () => {
     expect(page.closest("[data-detail-reading]")!.querySelector("[data-doc-tiles]")!.textContent).toBe("2CRITICAL0WARNING2SUGGESTION");
   });
 
-  it("最新一輪取每站自己的最後一輪；較早的輪次依站與序號各收成一行，可以打開", async () => {
+  it("每一條依序是嚴重度、哪一站、說明，最後才是路徑", async () => {
+    const { page } = await open({ review: { rounds: [round(1, [finding("WARNING", "Standards: 名稱不一致", "src/a.rs")])] } });
+    const parts = [...page.querySelector("[data-ticket-finding]")!.children].map((one) => one.textContent);
+    expect(parts).toEqual(["WARNING", "審查", "Standards", "名稱不一致", "src/a.rs"]);
+  });
+
+  it("第二輪：最上面的卡片寫第 2 輪與 3 條，下面一行是第 1 輪與 4 條，打開後看得到那 4 條", async () => {
     const { page } = await open({
       // 檔案裡的順序不一定照序號。
-      review: { rounds: [round(3, [finding("WARNING", "還在")]), round(1, [finding("CRITICAL", "修好了")]), round(2, [])] },
-      verify: { rounds: [round(1, [finding("WARNING", "舊的")]), round(2, [finding("CRITICAL", "新的")])] },
+      review: { rounds: [round(2, [finding("CRITICAL", "甲"), finding("SUGGESTION", "乙")]), round(1, [finding("WARNING", "丙"), finding("CRITICAL", "丁")])] },
+      verify: { rounds: [round(1, [finding("CRITICAL", "戊"), finding("SUGGESTION", "己")]), round(2, [finding("WARNING", "庚")])] },
     });
-    expect(latest(page)).toEqual(["驗證 CRITICAL 新的", "審查 WARNING 還在"]);
-    const earlier = [...page.querySelectorAll("[data-quality-earlier] [data-ticket-round]")] as HTMLElement[];
-    expect(earlier.map((one) => one.querySelector("h3")!.textContent)).toEqual(["審查 · 第 1 輪", "審查 · 第 2 輪", "驗證 · 第 1 輪"]);
-    expect(within(earlier[0]).queryByText("修好了")).toBeNull();
-    fireEvent.click(within(earlier[0]).getByRole("button", { name: /第 1 輪/ }));
-    expect(within(earlier[0]).getByText("修好了")).toBeTruthy();
+    expect(cards(page)).toEqual(["第 2 輪 3 條", "第 1 輪 4 條"]);
+    expect(latest(page)).toEqual(["審查 CRITICAL 甲", "驗證 WARNING 庚", "審查 SUGGESTION 乙"]);
+    // 兩站都在進行：不另外寫狀態。
+    expect([station(page, "review"), station(page, "verify")]).toEqual([null, null]);
+    const [first] = earlier(page);
+    expect(findingsIn(first)).toEqual([]);
+    const open1 = within(first).getByRole("button", { name: /第 1 輪/ });
+    expect(open1.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(open1);
+    expect(findingsIn(first)).toEqual(["審查 丁", "驗證 戊", "審查 丙", "驗證 己"]);
+    fireEvent.click(open1);
+    expect(findingsIn(first)).toEqual([]);
+  });
+
+  it("兩站的輪數不同：最新的卡片各寫自己的輪數，驗證第 1 輪的必修沒有被收起來；較早的由新到舊", async () => {
+    const { page } = await open({
+      review: { rounds: [round(1, [finding("CRITICAL", "最早")]), round(2, []), round(3, [finding("WARNING", "還在")])] },
+      verify: { rounds: [round(1, [finding("CRITICAL", "必修")])] },
+    });
+    expect(cards(page)).toEqual(["審查第 3 輪、驗證第 1 輪 2 條", "第 2 輪 0 條", "第 1 輪 1 條"]);
+    expect(latest(page)).toEqual(["驗證 CRITICAL 必修", "審查 WARNING 還在"]);
+    // 不寫修好了沒有：紀錄裡沒有這件事。
+    expect(page.textContent).not.toContain("修好");
   });
 
   it("打開較早的一輪在看時，另一站多記一輪：仍然開著", async () => {
     const verify = { rounds: [round(1, [finding("WARNING", "舊的")]), round(2, [])] };
-    const review = { rounds: [round(1, [])] };
-    const { rerender, props } = await open({ review, verify });
+    const review = { rounds: [round(1, [finding("WARNING", "審查的")])] };
+    const { rerender, props, page } = await open({ review, verify });
     const old = () => screen.queryByText("舊的");
-    fireEvent.click(screen.getByRole("button", { name: /驗證 · 第 1 輪/ }));
+    fireEvent.click(screen.getByRole("button", { name: /第 1 輪/ }));
     expect(old()).toBeTruthy();
     const more = { review: { rounds: [...review.rounds, round(2, [])] }, verify };
     rerender(<ChangeDetailPage {...props} refreshGen={1} loadStationTicket={async (_change, one) => more[one]} />);
-    await waitFor(() => expect(screen.getByRole("button", { name: /審查 · 第 1 輪/ })).toBeTruthy());
+    await waitFor(() => expect(cards(page)).toEqual(["第 2 輪 0 條", "第 1 輪 2 條"]));
     expect(old()).toBeTruthy();
+    expect(screen.getByText("審查的")).toBeTruthy();
   });
 
   it("只跑過審查：只有審查的發現，並寫出驗證還沒跑", async () => {
     const { page } = await open({ review: { rounds: [round(1, [finding("WARNING", "甲")])] } });
     expect(latest(page)).toEqual(["審查 WARNING 甲"]);
-    expect(station(page, "review")).toContain("第 1 輪");
+    expect(cards(page)).toEqual(["第 1 輪 1 條"]);
+    expect(station(page, "review")).toBeNull();
     expect(station(page, "verify")).toBe("驗證還沒跑");
+  });
+
+  it("由上到下是狀態、最新一輪、較早的輪次、在哪裡回答", async () => {
+    const { page } = await open({ review: { rounds: [round(1, []), round(2, [])] } });
+    const marks = [...page.children].map((one) => ["quality-status", "quality-latest", "quality-earlier"].find((mark) => one.hasAttribute(`data-${mark}`)) ?? one.tagName);
+    expect(marks).toEqual(["quality-status", "quality-latest", "quality-earlier", "P"]);
   });
 
   it("都沒跑過時，上面一排沒有「品質」，改看任務", async () => {
@@ -159,8 +203,7 @@ describe("品質合成一頁", () => {
       />,
     );
     await act(async () => {});
-    expect(station(page, "review")).toContain("第 2 輪");
-    expect(page.querySelector("[data-quality-earlier]")!.textContent).toContain("審查 · 第 1 輪");
+    expect(cards(page)).toEqual(["第 2 輪 0 條", "第 1 輪 1 條"]);
   });
 });
 

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Hand, Lock } from "lucide-react";
 import {
@@ -54,6 +54,8 @@ export interface BoardViewProps {
   project: Project;
   /** 使用者每次點專案都不同。 */
   visit: number;
+  /** 主區正在看這個專案的終端機：頁面留在後面，捲動位置才會不變，但先不重讀。 */
+  away: boolean;
   /** 停在四頁的哪一頁。 */
   page: ProjectPage;
   onPage: (page: ProjectPage) => void;
@@ -91,11 +93,12 @@ export interface BoardViewProps {
  * 沒有 agent 在做的，點了打開整頁詳情。
  */
 export function BoardView(props: BoardViewProps) {
-  const { project, visit, page, onPage, manualPage, onManualPage, mode, onMode, actions, work, startIn, onSkills, onTools, onSettings, drafts, onDraft, onOpen, detail, docs, onOpenDetail, onCloseDetails } = props;
+  const { project, visit, away, page, onPage, manualPage, onManualPage, mode, onMode, actions, work, startIn, onSkills, onTools, onSettings, drafts, onDraft, onOpen, detail, docs, onOpenDetail, onCloseDetails } = props;
   const { path, rows } = project;
   const { t } = useI18n();
   const showError = useShowError();
   const { data, problem, reads, refresh, hold } = useBoard(path, visit);
+  useEffect(() => hold(away), [hold, away]);
   const [query, setQuery] = useState("");
   const hits = useSearch(path, query);
   /** 展開了最後幾行的 agent。 */
@@ -151,7 +154,7 @@ export function BoardView(props: BoardViewProps) {
             changes={changes}
             draft={drafts[address]}
             onDraft={(draft) => onDraft(address, draft)}
-            expanded={expanded.includes(address)}
+            expanded={!away && expanded.includes(address)}
             onExpand={(shown) =>
               setExpanded((now) => (shown ? [...now, address] : now.filter((one) => one !== address)))
             }
@@ -239,7 +242,7 @@ export function BoardView(props: BoardViewProps) {
           query={query}
           onQuery={setQuery}
           fulltextHits={hits}
-          onRevealSearch={mode === "cards" || detail || page !== "changes" ? undefined : revealSearch}
+          onRevealSearch={mode === "cards" || detail || away || page !== "changes" ? undefined : revealSearch}
           onOpenChange={openChange}
           onOpenDiscussion={openDiscussion}
           onReorder={(...move) => void board.reorder(path, ...move).catch(showError).then(refresh)}

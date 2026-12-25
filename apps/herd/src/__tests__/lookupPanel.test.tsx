@@ -61,6 +61,9 @@ describe("在右欄查規格和手冊", () => {
     expect(listed("規格")).toEqual(["api-rate-limit", "export-csv"]);
     expect(listed("手冊")).toEqual(["手冊首頁", "匯出"]);
     expect(inSide().getByText("export-csv 的說明")).toBeTruthy();
+    // 同樣是貼齊的面板；下面不是文件清單，標題列有底線。
+    expect(side()!.className).not.toMatch(/rounded|shadow/);
+    expect(side()!.firstElementChild!.classList).toContain("border-b");
     await app.expectAccessible();
 
     await userEvent.type(search(), "rate");

@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from "react";
-import { BookSearch, FileX2, SearchX } from "lucide-react";
+import { BookOpen, FileX2, SearchX } from "lucide-react";
 import {
   Button,
   Card,
@@ -39,7 +39,7 @@ export function LookupButton({ isOpen, onToggle }: { isOpen: boolean; onToggle: 
       title={t("lookup.title")}
       onClick={onToggle}
     >
-      <BookSearch aria-hidden="true" className="h-4 w-4" />
+      <BookOpen aria-hidden="true" className="h-4 w-4" />
     </Button>
   );
 }
@@ -91,6 +91,7 @@ export function LookupPanel({ lookup, row, reads, archivedChanges, writing, onTo
   return (
     <SideFrame
       label={t("lookup.title")}
+      divided
       header={
         <>
           {doc && (
@@ -114,7 +115,7 @@ export function LookupPanel({ lookup, row, reads, archivedChanges, writing, onTo
         data-lookup-list
         hidden={doc !== undefined}
         inert={doc !== undefined}
-        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4"
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4"
       >
         <SearchField
           label={t("lookup.search")}

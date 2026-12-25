@@ -29,8 +29,12 @@ function documentAt({ kind, name }: SideDoc, start: Element): HerdDocument | nul
 /** 選取的開頭所在的標題：它自己，或在它前面、離它最近的那一個；前面沒有時是空的。 */
 function headingAt(reading: Element, start: Node): string {
   const before = [...reading.querySelectorAll(`[data-doc-header] h2, [data-scenario] > button, ${DOC_HEADINGS}`)].filter(
-    // 任務頁藏起來時內容還在。
-    (heading) => !heading.closest("[hidden]") && heading.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING,
+    (heading) =>
+      // 任務頁藏起來時內容還在。
+      !heading.closest("[hidden]") &&
+      // 品質頁一輪一張卡，標題只管那張卡裡的文字。
+      heading.closest("[data-quality-round]")?.contains(start) !== false &&
+      heading.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING,
   );
   return before.pop()?.textContent?.trim() ?? "";
 }

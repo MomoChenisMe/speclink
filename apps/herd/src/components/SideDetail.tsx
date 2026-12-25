@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { flushSync } from "react-dom";
 import { Maximize2 } from "lucide-react";
 import {
@@ -20,6 +20,7 @@ import { useBoard } from "../board";
 import { firstChangeDoc, firstDiscussionDoc, implementer, type Detail, type Lookups, type Marked, type ShownDocs } from "../detail";
 import type { Project, Row } from "../herdState";
 import { workRules } from "../panelRules";
+import { sideWidth } from "../sideWidth";
 import type { WorkHandle } from "../work";
 import { ChangePage } from "../views/ChangePage";
 import { Gone } from "../views/DetailPage";
@@ -29,41 +30,70 @@ import { useDocumentProps } from "./OpenDocument";
 import { RevertChange } from "./RevertChange";
 import type { GiveText } from "./SendSelection";
 import { SideContent, SideFrame } from "./SideFrame";
+import { SideResizer } from "./SideResizer";
 import { WorkBar } from "./WorkBar";
 
-type Kind = Marked["kind"];
-
-/** 終端機的 80 欄（一欄最寬 8.5px），加上兩張卡的邊、終端機的內距與捲軸。 */
-const TERMINAL_WIDTH = 736;
-/** 占主區的一部分；終端機放不下 80 欄時先讓出寬度，但不會比最窄的更窄。 */
-const width = (least: number, share: string, most: number) =>
-  ({ minWidth: least, width: `min(${share}, ${most}px)`, maxWidth: `calc(100% - ${TERMINAL_WIDTH}px)` }) satisfies CSSProperties;
-const WIDTH = { change: width(420, "44%", 640), discussion: width(380, "36%", 560) };
-
-/** `area` 是終端機與右欄合起來的地方；回傳放不放得下終端機加上右欄。藏起來的時候量不到，沿用上一次的。 */
-export function useRoom(area: HTMLElement | null): Record<Kind, boolean> {
-  const [room, setRoom] = useState({ change: false, discussion: false });
+/** 量 `area` 的寬度，改變時再量一次。藏起來的時候量不到，沿用上一次的。 */
+function useMeasured(area: HTMLElement | null, onWidth: (width: number) => void) {
   useLayoutEffect(() => {
     if (!area) return;
     const measure = () => {
-      const width = area.clientWidth;
-      if (width === 0) return;
-      const fits = (kind: Kind) => width >= TERMINAL_WIDTH + WIDTH[kind].minWidth;
-      const next = { change: fits("change"), discussion: fits("discussion") };
-      setRoom((now) => (now.change === next.change && now.discussion === next.discussion ? now : next));
+      if (area.clientWidth > 0) onWidth(area.clientWidth);
     };
     measure();
     const resized = new ResizeObserver(measure);
     resized.observe(area);
     return () => resized.disconnect();
   }, [area]);
-  return room;
+}
+
+/** `area` 是終端機與右欄合起來的地方；回傳放不放得下終端機加上右欄。 */
+export function useRoom(area: HTMLElement | null): boolean {
+  const [hasRoom, setHasRoom] = useState(false);
+  // 變更與討論最窄都一樣寬，拖過多寬也不影響。
+  useMeasured(area, (width) => setHasRoom(sideWidth(width, "change", null) !== null));
+  return hasRoom;
+}
+
+interface SideColumnProps {
+  /** 終端機與右欄合起來的地方。 */
+  area: HTMLElement | null;
+  kind: Marked["kind"];
+  /** 使用者拖過的寬度；沒拖過時是 null。 */
+  dragged: number | null;
+  onDragged: (width: number | null) => void;
+  /** 開始拖與拖完。拖的時候右欄跟著游標，終端機不重新排版。 */
+  onHold: (isHeld: boolean) => void;
+  boxRef: Ref<HTMLDivElement>;
+  children: ReactNode;
+}
+
+/** 右欄的寬度與分隔線。拖的時候只有這一層重畫，裡面的文件不重畫。 */
+function SideColumn({ area, kind, dragged, onDragged, onHold, boxRef, children }: SideColumnProps) {
+  const [areaWidth, setAreaWidth] = useState(0);
+  useMeasured(area, setAreaWidth);
+  /** 正在拖的寬度；沒有在拖時是 null。 */
+  const [live, setLive] = useState<number | null>(null);
+  const isHeld = live !== null;
+  useLayoutEffect(() => {
+    if (!isHeld) return;
+    onHold(true);
+    // 拖到一半右欄不見了也算拖完。
+    return () => onHold(false);
+  }, [isHeld]);
+  const size = sideWidth(areaWidth, kind, live ?? dragged);
+  return (
+    <div ref={boxRef} data-side-column style={{ width: size?.now }} className="relative flex shrink-0">
+      {size && <SideResizer size={size} onDrag={setLive} onChange={onDragged} />}
+      {children}
+    </div>
+  );
 }
 
 /** 換成別的時，最多等這麼久才換掉上一份。 */
 const SWITCH_WITHIN_MS = 800;
 
-export interface SideDetailProps {
+export interface SideDetailProps extends Pick<SideColumnProps, "area" | "dragged" | "onDragged" | "onHold"> {
   /** `row` 標記的變更或討論。 */
   about: Marked;
   /** 終端機裡的 agent。 */
@@ -86,7 +116,7 @@ export interface SideDetailProps {
 
 /** 終端機右邊的一欄：agent 正在做的變更或討論，或「查規格和手冊」。換成別的時，讀完之前先留著上一份。 */
 export function SideDetail(props: SideDetailProps) {
-  const { about, row, project, list, work, onTools, onOpen, onGive } = props;
+  const { about, row, project, list, work, onTools, onOpen, onGive, area, dragged, onDragged, onHold } = props;
   const key = JSON.stringify([project.path, about.kind, about.name]);
   const reading = useBoard(project.path, 0);
   const [loaded, setLoaded] = useState<string | null>(null);
@@ -113,7 +143,7 @@ export function SideDetail(props: SideDetailProps) {
   if (loaded === key) last.current = now;
   const previous = last.current?.key === key ? null : last.current;
   return (
-    <div ref={box} style={WIDTH[about.kind]} className="my-2 mr-2 flex shrink-0">
+    <SideColumn {...{ area, dragged, onDragged, onHold }} kind={about.kind} boxRef={box}>
       {(previous ? [previous, now] : [now]).map((one) => (
         // 查規格時只藏起來，回來時停在原本的位置。上一份只給人看：它的按鈕會動到別的變更。
         <div
@@ -138,7 +168,7 @@ export function SideDetail(props: SideDetailProps) {
           onGive={onGive}
         />
       )}
-    </div>
+    </SideColumn>
   );
 }
 
@@ -209,6 +239,7 @@ function Pane(props: PaneProps) {
   return (
     <SideFrame
       label={t("side.label").replace("{name}", name)}
+      divided={!doc}
       header={
         <>
           <h2 title={name} className="truncate font-mono text-[13px] font-semibold">
@@ -216,22 +247,23 @@ function Pane(props: PaneProps) {
           </h2>
           <CopyButton value={name} label={t(kind === "change" ? "common.copyName" : "discussion.copySlug")} />
           {pill && <StatusPill tone={pill.tone}>{t(pill.labelKey)}</StatusPill>}
-          <DetailActionsSlot ref={setSlot} className="ml-auto pr-0" />
-          <LookupButton isOpen={false} onToggle={onLookUp} />
-          {isFound && (
-            <Button
-              type="button"
-              variant="subtle"
-              size="icon-sm"
-              className="shrink-0"
-              aria-label={t("side.expand")}
-              title={t("side.expand")}
-              disabled={!connected}
-              onClick={() => onOpen(about)}
-            >
-              <Maximize2 aria-hidden="true" className="h-4 w-4" />
-            </Button>
-          )}
+          <span className="ml-auto flex shrink-0 items-center gap-0.5">
+            <LookupButton isOpen={false} onToggle={onLookUp} />
+            <DetailActionsSlot ref={setSlot} className="pr-0" />
+            {isFound && (
+              <Button
+                type="button"
+                variant="subtle"
+                size="icon-sm"
+                aria-label={t("side.expand")}
+                title={t("side.expand")}
+                disabled={!connected}
+                onClick={() => onOpen(about)}
+              >
+                <Maximize2 aria-hidden="true" className="h-4 w-4" />
+              </Button>
+            )}
+          </span>
         </>
       }
     >
