@@ -6,7 +6,7 @@ Change no file between the stamps and the commit. An archive or a stamp is refus
 
 **The usual way**: this message does not begin with `Hold`, and every task is checked. Take the closing option **Stamp, archive and commit**. The menu does not have it → take **Go to the closing stamps**, then run `/speclink-commit {{change}}` with **Archive first, then commit together**.
 
-**Hold**: this message begins with `Hold`, or a task is still unchecked. Stamp both stations and commit, do not archive. Other changes need the main folder now, so leave it clean: the report of the landing can change the data file of the change after the commit; commit that file as well. The answer of the user reaches you through `{{lead}}`.
+**Hold**: this message begins with `Hold`, or a task is still unchecked. Stamp both stations and commit, do not archive. Other changes need the main folder now, so leave no file of {{change}} uncommitted there: the report of the landing can change the data file of the change after the commit; commit that file as well. The answer of the user reaches you through `{{lead}}`.
 
 **Questions on the way, answered**
 

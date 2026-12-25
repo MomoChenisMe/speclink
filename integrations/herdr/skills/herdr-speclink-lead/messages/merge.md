@@ -5,7 +5,15 @@ The main folder is yours alone until {{change}} is archived. Do all of this in o
 1. **Check the spec deltas again.** Another change can have been archived since you started. In the worktree, run `speclink validate {{change}}` and repeat what `/speclink-apply-with-worktree` says under "Check the delta specs against the canonical specs", with the canonical specs of the main folder. Add what your delta does not have, and commit it on the branch.
 2. **Merge** with `/speclink-worktree-merge {{change}}`, then run `speclink validate {{change}}` in the main folder.
    - A conflict is yours to solve. The behavior of both sides stays, the affected tests run again, and the report names every place. The two sides ask for opposite things → ask before you go on.
-   - Files that are not yours are uncommitted in the main folder → do not touch them. Send `{{lead}}` the list and stop.
+   - The main folder can hold uncommitted files of others. Never change, commit, restore or stash them. Run this check right before the merge:
+
+     ```sh
+     cd <main folder>
+     git status --porcelain | grep -v '^??'
+     git -c core.quotepath=false diff --name-only --no-renames --diff-filter=A HEAD speclink/{{change}} | while read -r file; do [ ! -e "$file" ] || echo "$file"; done
+     ```
+
+     It prints nothing → all of them are new files, and the branch has no file with the same name. Merge around them, also where `/speclink-worktree-merge` says to stop because the main folder is not clean. It prints a file → send `{{lead}}` the list and stop.
 3. **Test the `[M]` tasks**, as below.
 4. **Run the quality stations** until neither has a must-fix finding, as below.
 
@@ -44,4 +52,4 @@ Stop in the middle only in two cases, and send the way you recommend: two requir
 - how many rounds, what you fixed, which suggestions are left
 - the tests you ran after the last fix, and their results
 - where the result differs from the design or from the conclusion of the discussion, and why
-- the files that the closing commit will hold: `git status --porcelain --untracked-files=all`
+- the files that the closing commit will hold: `git status --porcelain --untracked-files=all` without the files of others

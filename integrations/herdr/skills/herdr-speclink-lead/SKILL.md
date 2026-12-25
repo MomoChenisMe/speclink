@@ -122,13 +122,13 @@ $EXTRA" && hc run --bg --json --outlive-parent --name "${CHANGE:0:32}" --cwd "$R
 It belongs to one change at a time: from the release of its merge, or its start there, until its last commit is in `git log` and `git status --porcelain` shows none of its files.
 
 - Several changes wait for it → the one with the highest `holdsUp` goes first; equal numbers → plan order.
-- Files that belong to no change of yours are uncommitted there → a merge cannot run, and untracked files count too. Do not commit, restore or stash them. Tell the user which files are in the way, and let the worktrees go on.
+- Uncommitted files there that belong to no change of yours: never commit, restore or stash them. The check in step 2 of `messages/merge.md` prints nothing → they are all new files, and the branch has none with the same name: release the merge, and they stay as they are. It prints a file → that file blocks the merge: tell the user which files are in the way, and let the worktrees go on.
 
 ### Releases
 
 | The agent reports | Check yourself | Then |
 | --- | --- | --- |
-| Code done and committed in the worktree | `git -C <worktree> status --porcelain` is empty, the commit is on the branch, the main folder is free and clean | Send `merge.md`, label `speclink-worktree-merge` |
+| Code done and committed in the worktree | `git -C <worktree> status --porcelain` is empty, the commit is on the branch, the main folder is free, and no file blocks the merge | Send `merge.md`, label `speclink-worktree-merge` |
 | Both stations have no must-fix finding | The list below | Send `close.md`, label `speclink-archive` |
 | Archived and committed, or proposals committed | The commit is in `git log`, the change is gone from `speclink plan`, none of its files is in `git status --porcelain` | `hc kill <address> >/dev/null; hc rm <address>`, then the next change |
 
@@ -141,7 +141,7 @@ Put the `fill` line and its variables from **Start an agent** in front of it. A 
 Before you send `close.md`, look at the result itself. The report alone is not enough:
 
 1. **It fits what was decided.** Read the conclusion of its discussion (`speclink discuss show <slug>`), its proposal and its design (`speclink artifact cat proposal --change <change>`), then the files it really changed: `git log --stat` since the merge, `git diff`, and `speclink evidence show <change> --json | jq .files`. Nothing that the conclusion keeps as it is has changed.
-2. **No file is missing.** Every file in `git status --porcelain --untracked-files=all` is in the list of files that the agent will commit, and belongs to this change.
+2. **No file is missing.** Every file of this change in `git status --porcelain --untracked-files=all` is in the list of files that the agent will commit, and that list has no file of others.
 3. **The affected tests ran after the last fix**, and passed.
 4. **Each `[M]` task** says how it was tested. One that is not tested is unchecked and says what is missing.
 

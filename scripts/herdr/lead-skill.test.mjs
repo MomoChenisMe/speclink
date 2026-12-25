@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -128,6 +128,49 @@ test('開工前的檢查看得出資料夾有沒有信任過，而且不改設�
   for (const projects of [{ '/work/acme-web': no }, { '/work/acme': yes, '/work/acme-web/docs': yes }, {}, null]) {
     assert.equal(check(projects), 'not trusted: /work/acme-web', JSON.stringify(projects));
   }
+});
+
+test('合併前的檢查：只有新增、又不同名的檔案不擋住合併', { skip: process.platform === 'win32' }, (t) => {
+  const block = commands(read('messages/merge.md')).find((text) => text.includes('--diff-filter=A'));
+  assert.ok(block);
+  const root = mkdtempSync(path.join(tmpdir(), 'lead-merge-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args) => {
+    const run = spawnSync('git', ['-c', 'user.name=Ann', '-c', 'user.email=ann@example.com', ...args], { cwd: root, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+  };
+  const write = (name, body) => {
+    mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    writeFileSync(path.join(root, name), body);
+  };
+  write('README.md', 'acme\n');
+  write('.gitignore', 'local/\n');
+  git('init', '-q', '-b', 'main');
+  git('add', '-A');
+  git('commit', '-qm', 'start');
+  git('checkout', '-qb', 'speclink/add-search');
+  for (const name of ['docs/search.md', 'docs/搜尋.md', 'local/index.md']) write(name, 'branch\n');
+  write('README.md', 'acme with search\n');
+  git('add', '-A', '-f');
+  git('commit', '-qm', 'search');
+  git('checkout', '-q', 'main');
+
+  const sh = block.replaceAll('<main folder>', `'${root}'`).replaceAll('{{change}}', 'add-search');
+  /** 主資料夾多了這些還沒提交的檔案時，檢查印出來的每一行。 */
+  const check = (files) => {
+    for (const name of files) write(name, 'mine\n');
+    const out = spawnSync('bash', ['-c', sh], { encoding: 'utf8' });
+    assert.equal(out.stderr, '');
+    git('checkout', '-q', '--', '.');
+    git('clean', '-qfdx');
+    return out.stdout.trim().split('\n').filter(Boolean);
+  };
+  assert.deepEqual(check([]), []);
+  assert.deepEqual(check(['speclink/changes/add-chart/proposal.md', 'docs/notes.md']), []);
+  assert.deepEqual(check(['README.md', 'docs/notes.md']), ['M README.md']);
+  assert.deepEqual(check(['docs/search.md']), ['docs/search.md']);
+  assert.deepEqual(check(['docs/搜尋.md']), ['docs/搜尋.md']);
+  assert.deepEqual(check(['local/index.md']), ['local/index.md']);
 });
 
 test('任何指令都不代按權限視窗', () => {
