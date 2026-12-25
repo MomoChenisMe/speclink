@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type SetStateAction } from "react";
 
 import {
   REVIEW_LISTS,
@@ -45,16 +45,20 @@ type TicketDoc = StationTicket | null | undefined;
  * 目錄名，null＝抽屜關閉或無主體（留住內容陪滑出動畫）；`present` 為分頁是否出現
  * ——出現時載入、隨 `gen` 重載、消失時清回未載入；換 `key` 先清回骨架再載。
  * latest-wins：每站一個序號，清空與換主體也推進序號，晚到的舊回應一律丟棄。
- * 失敗與無工單同一終態 null（spec：讀取或解析失敗顯示空態而非錯誤）。 */
+ * 失敗與無工單同一終態 null（spec：讀取或解析失敗顯示空態而非錯誤）；給了 `failureText` 的宿主
+ * 則在 `failures` 拿到原因，已經讀到的工單留著。 */
 export function useStationTickets(
   key: string | null,
   present: Record<TicketStation, boolean>,
   gen: number,
   load: ((key: string, station: TicketStation) => Promise<StationTicket | null>) | undefined,
-): Record<TicketStation, TicketDoc> {
+  failureText?: (reason: unknown) => string,
+): { tickets: Record<TicketStation, TicketDoc>; failures: Record<TicketStation, string | undefined> } {
+  const review = useStationTicket("review", key, present.review, gen, load, failureText);
+  const verify = useStationTicket("verify", key, present.verify, gen, load, failureText);
   return {
-    review: useStationTicket("review", key, present.review, gen, load),
-    verify: useStationTicket("verify", key, present.verify, gen, load),
+    tickets: { review: review.doc, verify: verify.doc },
+    failures: { review: review.failure, verify: verify.failure },
   };
 }
 
@@ -64,8 +68,10 @@ function useStationTicket(
   present: boolean,
   gen: number,
   load: ((key: string, station: TicketStation) => Promise<StationTicket | null>) | undefined,
-): TicketDoc {
+  failureText: ((reason: unknown) => string) | undefined,
+): { doc: TicketDoc; failure: string | undefined } {
   const [doc, setDoc] = useState<TicketDoc>(undefined);
+  const [failure, setFailure] = useState<string>();
   const seq = useRef(0);
   const shownKey = useRef<string | null>(null);
   useEffect(() => {
@@ -74,22 +80,27 @@ function useStationTicket(
     if (!present || key !== shownKey.current) setDoc(undefined);
     shownKey.current = key;
     if (!present) return;
-    const settle = (v: TicketDoc) => {
-      if (seq.current === mine) setDoc(v);
+    const settle = (next: SetStateAction<TicketDoc>, why?: string) => {
+      if (seq.current !== mine) return;
+      setDoc(next);
+      setFailure(why);
     };
-    (load ? load(key, station) : Promise.resolve(null)).then(settle).catch(() => settle(null));
+    (load ? load(key, station) : Promise.resolve(null)).then(
+      (ticket) => settle(ticket),
+      (reason) => (failureText ? settle((shown) => shown ?? null, failureText(reason)) : settle(null)),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, present, gen]);
-  return doc;
+  return { doc, failure };
 }
 
 /** 兩個抽屜共用的分頁內容：三態依「抽屜文件載入以 skeleton 呈現」——載入中骨架、
- * 無工單空態文案、有內容交 [`TicketView`]。 */
-export function TicketTabBody({ station, ticket }: { station: TicketStation; ticket: TicketDoc }) {
+ * 無工單空態文案（讀不到時是 `failure`）、有內容交 [`TicketView`]。 */
+export function TicketTabBody({ station, ticket, failure }: { station: TicketStation; ticket: TicketDoc; failure?: string }) {
   const { t } = useI18n();
   if (ticket === undefined) return <DocSkeleton />;
   if (ticket === null) {
-    return <div className="text-muted-foreground text-sm py-6">{t("ticket.empty")}</div>;
+    return <div className="text-muted-foreground text-sm py-6">{failure ?? t("ticket.empty")}</div>;
   }
   return <TicketView station={station} ticket={ticket} />;
 }

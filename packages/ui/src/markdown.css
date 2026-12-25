@@ -1,0 +1,47 @@
+/* 文件（`Markdown` 元件）的排版，Speclink Desktop 與 Speclink Herd 共用，兩邊的詳情頁才會相同。 */
+
+/* markdown 排版由 Streamdown 承擔（清單、表格容器、程式碼框）；.markdown 為薄覆寫掛鉤，
+   只留基準字級與行高、teal code chip、刪除線灰字與 GFM 任務清單。 */
+.markdown {
+  font-size: 1rem;
+  line-height: 1.7;
+}
+/* teal code chip（主色底） */
+.markdown code:not(pre code) {
+  font-family: "Cascadia Code", "Consolas", ui-monospace, monospace;
+  font-size: 0.86em; padding: 0.12em 0.4em; border-radius: 5px;
+  background: color-mix(in oklch, var(--primary) 14%, transparent);
+}
+/* 規格需求文的 SHALL／MUST 關鍵字（rehypeSpecKeywords）：等寬灰底，與 teal code chip 區分。 */
+.markdown code.spec-kw {
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+/* zh-TW 介面換成「必須」「不可」的關鍵字（rehypeSpecKeywords 的替換模式）：粗體、一般字色，只用中性色。 */
+.markdown .spec-kw-word {
+  font-weight: 600;
+  color: var(--foreground);
+}
+.markdown del { color: var(--muted-foreground); }
+/* GFM 任務清單 checkbox（懸掛縮排對齊、完成項刪除線）；Streamdown 的清單符號在行內，
+   不需要負邊界把 checkbox 拉回外側。 */
+.markdown li:has(> input[type="checkbox"]) {
+  list-style: none;
+  padding: 0.15em 0 0.15em 1.6em;
+  position: relative;
+}
+.markdown input[type="checkbox"] {
+  accent-color: var(--primary);
+  position: absolute;
+  left: 0;
+  top: 0.42em;
+}
+.markdown li:has(> input[type="checkbox"]:checked) {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in oklch, var(--muted-foreground) 55%, transparent);
+}
+.markdown li:has(> input[type="checkbox"]:checked) code {
+  color: var(--muted-foreground);
+  background: color-mix(in oklch, var(--muted-foreground) 12%, transparent);
+}

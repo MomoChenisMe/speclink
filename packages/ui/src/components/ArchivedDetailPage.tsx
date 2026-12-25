@@ -168,7 +168,7 @@ function ArchivedChangeView({ datedName, ...props }: ArchivedDetailPageProps & {
   // 工單分頁條件（spec「已封存詳情頁的工單分頁」）：帶走化石工單而無章的結局才出現、才載入。
   const carriedReview = props.reviewStatus === "reviewedNotPassed";
   const carriedVerify = props.verifyStatus === "verifiedNotPassed";
-  const tickets = useStationTickets(datedName, { review: carriedReview, verify: carriedVerify }, gen, props.loadStationTicket);
+  const { tickets } = useStationTickets(datedName, { review: carriedReview, verify: carriedVerify }, gen, props.loadStationTicket);
 
   // 結局籤（spec「已封存側的審查標示」「已封存側的驗證標示」）：只在「狀態」區的「品質關卡」
   // 列渲染——身分區只放「已封存」籤。

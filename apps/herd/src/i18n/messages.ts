@@ -68,7 +68,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "detail.enter": "進入終端機",
     "detail.unreadable": "讀不到這份文件：{reason}",
     "detail.archived": "{name} 已經封存",
-    "detail.deleted": "找不到 {name}，它已經刪除",
+    "detail.deleted": "找不到 {name}，它可能已經刪除，或檔案讀不到",
     "detail.toBoard": "回到看板",
     "detail.toRoadmap": "回到路線圖",
     "detail.deleteTitle": "刪除變更？",

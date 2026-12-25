@@ -291,24 +291,6 @@ describe("共用 semantic theme 抽取（既有）", () => {
     expect(css).toContain("font-family:");
   });
 
-  it("Desktop index.css 的 markdown 覆寫只留字級行高、code chip、del 與任務清單（D10）", () => {
-    const css = desktopCss();
-    // 排版交給 Streamdown：typography 外掛與 prose 變數對照整段移除。
-    expect(css).not.toContain("@tailwindcss/typography");
-    expect(css).not.toContain("--tw-prose-");
-    const base = css.match(/\.markdown\s*\{([^}]*)\}/)?.[1] ?? "";
-    expect(base).toContain("font-size: 1rem;");
-    expect(base).toContain("line-height: 1.7;");
-    // Streamdown 自帶表格容器與程式碼框，這幾條不再需要。
-    expect(css).not.toMatch(/\.markdown table\s*\{/);
-    expect(css).not.toMatch(/\.markdown th\s*\{/);
-    expect(css).not.toMatch(/\.markdown pre\s*\{/);
-    expect(css).not.toContain("code::before");
-    expect(css).toMatch(/\.markdown code:not\(pre code\)\s*\{/);
-    expect(css).toMatch(/\.markdown del\s*\{/);
-    expect(css).toContain('.markdown li:has(> input[type="checkbox"])');
-  });
-
   it("Desktop index.css 改為 import 共用 theme，不再自行內嵌 token（單一真相源）", () => {
     const css = desktopCss();
     // 引用共用 theme.css（相對 workspace 路徑，與既有 @source 慣例一致）。

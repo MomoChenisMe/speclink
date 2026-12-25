@@ -7,7 +7,7 @@
 ## What Changes
 
 - 點沒有 agent 的卡片與路線圖的列，主區顯示變更的整頁詳情；點討論卡顯示討論的整頁詳情。內容與版面和 Desktop 相同
-- 左上角回到原本的看板或路線圖，右上角放和卡片相同的開工或下一步
+- 左上角回到原本的看板或路線圖，右上角放和卡片相同的開工或下一步。專案設定的返回鈕改成同一種樣子：箭頭加文字
 - 其他動作照 Desktop：分析、退回提案中、刪除、勾選與移動任務、改前置。沒有直接封存
 - 「開啟」選單照 Desktop：用預設的 app 打開目前那一份文件、在 Finder 顯示、複製路徑
 
@@ -32,39 +32,53 @@
     - apps/herd/core/src/detail/tests.rs
     - apps/herd/src/detail.ts
     - apps/herd/src/links.ts
+    - apps/herd/src/components/BackButton.tsx
     - apps/herd/src/components/DetailHeader.tsx
     - apps/herd/src/components/OpenDocument.tsx
     - apps/herd/src/views/DetailPage.tsx
     - apps/herd/src/views/ChangePage.tsx
     - apps/herd/src/views/DiscussionPage.tsx
     - apps/herd/src/__tests__/detailPages.test.tsx
+    - apps/herd/src/__tests__/fakeDrag.tsx
     - packages/ui/src/components/DocumentActionsMenu.tsx
     - packages/ui/src/__tests__/documentActionsMenu.test.tsx
+    - packages/ui/src/markdown.css
+    - packages/ui/src/__tests__/markdownStyles.test.ts
   - Modified:
     - apps/herd/core/src/lib.rs
     - apps/herd/core/src/board/tests.rs
     - apps/herd/src-tauri/src/lib.rs
     - apps/herd/src/App.tsx
+    - apps/herd/src/index.css
     - apps/herd/src/board.ts
     - apps/herd/src/shortcuts.ts
     - apps/herd/src/components/CardMenu.tsx
     - apps/herd/src/components/CoreUpdateNotice.tsx
+    - apps/herd/src/components/NextStep.tsx
     - apps/herd/src/views/BoardView.tsx
+    - apps/herd/src/views/ProjectView.tsx
     - apps/herd/src/views/RoadmapPage.tsx
     - apps/herd/src/i18n/messages.ts
     - apps/herd/src/__tests__/openApp.tsx
     - apps/herd/src/__tests__/board.test.tsx
+    - apps/herd/src/__tests__/coreUpdates.test.tsx
+    - apps/herd/src/__tests__/projectSettings.test.tsx
     - apps/herd/src/__tests__/roadmap.test.tsx
     - apps/herd/src/__tests__/startWork.test.tsx
     - packages/ui/src/index.ts
     - packages/ui/src/i18n.tsx
+    - packages/ui/src/components/ArchivedDetailPage.tsx
     - packages/ui/src/components/ChangeDetailPage.tsx
+    - packages/ui/src/components/DeltaBadges.tsx
     - packages/ui/src/components/DetailHeader.tsx
     - packages/ui/src/components/DetailShell.tsx
     - packages/ui/src/components/DiscussionDetailPage.tsx
+    - packages/ui/src/components/TicketView.tsx
     - packages/ui/src/__tests__/changeDetailPage.test.tsx
     - packages/ui/src/__tests__/discussionDetailPage.test.tsx
+    - packages/ui/src/__tests__/theme.test.ts
     - apps/desktop/src/App.tsx
+    - apps/desktop/src/index.css
     - apps/desktop/src/store.ts
     - apps/desktop/src/adapter/fsActions.ts
     - apps/desktop/src/i18n/messages.ts

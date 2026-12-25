@@ -1,8 +1,10 @@
+# herd-detail-pages Specification
+
 ## Purpose
 
 Speclink Herd 裡變更與討論的整頁詳情：看提案、規格、設計、任務、排程與品質關卡的紀錄，並在同一頁開工或跑下一步。邊界在於此 capability 不含終端機旁邊的右欄、規格與手冊的頁面，也不含開工與下一步的規則。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 從看板與路線圖打開整頁詳情
 
@@ -20,9 +22,16 @@ Speclink Herd 裡變更與討論的整頁詳情：看提案、規格、設計、
 - **WHEN** `bulk-export` 有 `t17p` 在做，使用者從卡片的「⋯」選「看整頁詳情」
 - **THEN** 主區是 `bulk-export` 的整頁詳情，`t17p` 繼續工作
 
+
+<!-- @trace
+source: add-herd-detail-pages
+updated: 2026-12-25T08:25:21+08:00
+-->
+
+---
 ### Requirement: 回到原本的地方
 
-整頁詳情的左上角 SHALL 有回去的按鈕，寫出會回到看板還是路線圖。按下它或按 Esc SHALL 回到進入前的看法，捲動位置與搜尋文字不變。選單或對話框開著時，Esc SHALL 只關掉它。
+整頁詳情的左上角 SHALL 有回去的按鈕，寫出會回到看板還是路線圖；上一頁是另一頁詳情時，SHALL 寫出它的名稱。按下它或按 Esc SHALL 回到進入前的看法，捲動位置與搜尋文字不變；中途打開過設定或專案設定時，看板的搜尋與捲動位置 MAY 從頭開始。選單或對話框開著時，Esc SHALL 只關掉它。
 
 #### Scenario: 從路線圖進入
 
@@ -34,6 +43,13 @@ Speclink Herd 裡變更與討論的整頁詳情：看提案、規格、設計、
 - **WHEN** 使用者從 `add-export-queue` 點它的來源討論，再按左上角的按鈕
 - **THEN** 回到 `add-export-queue` 的詳情，再按一次才回到看板
 
+
+<!-- @trace
+source: add-herd-detail-pages
+updated: 2026-12-25T08:25:21+08:00
+-->
+
+---
 ### Requirement: 詳情的內容照 Desktop
 
 整頁詳情的文件清單、內容、狀態與本頁目錄 SHALL 和 Speclink Desktop 的詳情頁相同。檔案改變時內容 SHALL 在 2 秒內更新，捲動位置不變。
@@ -53,6 +69,13 @@ Speclink Herd 裡變更與討論的整頁詳情：看提案、規格、設計、
 - **WHEN** 變更還沒有設計文件，使用者點「設計」
 - **THEN** 內容說明這個變更沒有設計文件
 
+
+<!-- @trace
+source: add-herd-detail-pages
+updated: 2026-12-25T08:25:21+08:00
+-->
+
+---
 ### Requirement: 在詳情裡開工與跑下一步
 
 整頁詳情的右上角 SHALL 有和卡片相同的開工或下一步，能不能按、會問什麼與送給誰都 SHALL 相同。按下後主區 SHALL 停在詳情，並寫出是哪個 agent 在做；按它 SHALL 進入終端機。
@@ -67,6 +90,13 @@ Speclink Herd 裡變更與討論的整頁詳情：看提案、規格、設計、
 - **WHEN** `add-export-page` 在等前面兩個變更
 - **THEN** 右上角沒有「開工」，寫出在等哪兩個
 
+
+<!-- @trace
+source: add-herd-detail-pages
+updated: 2026-12-25T08:25:21+08:00
+-->
+
+---
 ### Requirement: 詳情裡的其他動作
 
 變更的詳情 SHALL 有分析、退回提案中、刪除、勾選任務、移動任務、全部已完成、重置任務與修改前置，行為和 Desktop 相同；退回與刪除 SHALL 先確認。
@@ -88,6 +118,13 @@ Speclink Herd 裡變更與討論的整頁詳情：看提案、規格、設計、
 - **WHEN** 任務檔案不能寫入，使用者勾了一項
 - **THEN** 那一項恢復成沒有勾，畫面說明原因
 
+
+<!-- @trace
+source: add-herd-detail-pages
+updated: 2026-12-25T08:25:21+08:00
+-->
+
+---
 ### Requirement: 用別的 app 打開文件
 
 整頁詳情 SHALL 有「開啟」選單，對象是目前那一份文件：用預設的 app 打開、在 Finder 顯示、複製路徑。變更在 worktree 裡時，SHALL 是 worktree 裡的那一份。
@@ -101,3 +138,8 @@ Speclink Herd 裡變更與討論的整頁詳情：看提案、規格、設計、
 
 - **WHEN** 文件在打開之前被刪除
 - **THEN** 選單的項目停用，沒有打開別的檔案
+
+<!-- @trace
+source: add-herd-detail-pages
+updated: 2026-12-25T08:25:21+08:00
+-->

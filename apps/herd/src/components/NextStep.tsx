@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { Children, useId, type ReactNode } from "react";
 import { DropdownMenuItem, DropdownMenuSeparator, useI18n } from "@speclink/ui";
 
 import type { StartIn } from "../appSettings";
@@ -111,7 +111,9 @@ export function NextStep({
   };
 
   const step = main();
-  const hasMenu = !hideMenu && (others.length > 0 || children);
+  // 條件不成立的項目是 false，不算有。
+  const hasMore = Children.toArray(children).length > 0;
+  const hasMenu = !hideMenu && (others.length > 0 || hasMore);
   if (!step && !waiting && !hasMenu) return null;
   return (
     <div className="flex flex-col gap-1.5 text-xs">
@@ -131,7 +133,7 @@ export function NextStep({
                   </DropdownMenuItem>
                 );
               })}
-              {others.length > 0 && children && <DropdownMenuSeparator />}
+              {others.length > 0 && hasMore && <DropdownMenuSeparator />}
               {children}
             </CardMenu>
           </span>

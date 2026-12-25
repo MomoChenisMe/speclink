@@ -3,7 +3,7 @@
 //! 專案在清單上，而且那個變更或討論還沒封存。
 
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -35,18 +35,14 @@ impl Herd {
     /// 還沒寫的文件是 `None`；檔案在、讀不到時是錯誤。
     pub fn change_document(&self, project: &Path, change: &str, artifact: &str) -> Result<Option<String>, String> {
         self.active_change(project, change)?;
-        if let Some(text) = query::document_at(project, change, artifact) {
-            return Ok(Some(text));
-        }
         let location = query::document_location_at(project, change, artifact);
-        match location.map(|found| fs::read_to_string(found.path)) {
-            Some(Err(error)) if error.kind() != ErrorKind::NotFound => Err(error.to_string()),
-            _ => Ok(None),
-        }
+        if_there(location, fs::read_to_string)
     }
 
+    /// 還沒寫規格時是空的；規格的資料夾在、讀不到時是錯誤。
     pub fn change_capabilities(&self, project: &Path, change: &str) -> Result<Vec<String>, String> {
         self.active_change(project, change)?;
+        if_there(query::document_location_at(project, change, "specs"), fs::read_dir)?;
         Ok(query::change_capabilities_at(project, change))
     }
 
@@ -55,10 +51,10 @@ impl Herd {
         Ok(manage::change_meta_at(project, change))
     }
 
-    /// `station` 是 `review` 或 `verify`；沒有紀錄時是 `None`。
+    /// `station` 是 `review` 或 `verify`；沒有紀錄時是 `None`，紀錄在、讀不到時是錯誤。
     pub fn station_ticket(&self, project: &Path, change: &str, station: &str) -> Result<Option<Value>, String> {
-        self.active_change(project, change)?;
-        Ok(query::station_ticket_at(project, change, station))
+        let text = self.change_document(project, change, &format!("{station}.md"))?;
+        Ok(text.and_then(|text| query::ticket_json_from_text(station, &text)))
     }
 
     pub fn analyze_change(&self, project: &Path, change: &str) -> Result<Analysis, String> {
@@ -139,6 +135,19 @@ impl Herd {
         let path = self.document_to_reveal(project, document)?;
         fs_actions::check_default_open(&path.to_string_lossy())?;
         Ok(path)
+    }
+}
+
+/// 讀那個位置；還沒有時是 `None`，有、讀不到時是錯誤。
+fn if_there<T>(
+    location: Option<DocumentLocation>,
+    read: impl FnOnce(String) -> io::Result<T>,
+) -> Result<Option<T>, String> {
+    let Some(found) = location else { return Ok(None) };
+    match read(found.path) {
+        Ok(content) => Ok(Some(content)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.to_string()),
     }
 }
 

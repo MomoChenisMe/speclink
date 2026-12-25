@@ -81,7 +81,10 @@ export function CoreUpdateNotes({ notes }: { notes: string | null }) {
         className="min-h-24 self-stretch overflow-y-auto rounded-lg border border-border px-4 py-3 text-[13px]"
         {...linksTo((url) => /^https:\/\//i.test(url) && openUrl(url))}
       >
-        <Markdown content={notes.slice(0, MAX_NOTES).replace(/!+\[/g, "[")} />
+        <Markdown
+          content={notes.slice(0, MAX_NOTES).replace(/!+\[/g, "[")}
+          className="text-[13px]! leading-normal!"
+        />
       </div>
       {notes.length > MAX_NOTES && (
         <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => openUrl(CHANGELOG_URL)}>

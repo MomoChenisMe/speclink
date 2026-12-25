@@ -4,10 +4,13 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { drop } from "./fakeDrag";
 import { main } from "./fakeTerminals";
 import { onMac } from "./onMac";
-import { board, group, herdState, openMenu, project, row, work } from "./openApp";
+import { board, group, herdState, openMenu, project, row, speclinkStatus, work } from "./openApp";
 import { cardOf, change, coded, column, COPY, flow, openBoard, openProject, ready, ROOT, stamped, started, talk } from "./openBoard";
+
+vi.mock("@dnd-kit/core", async (original) => (await import("./fakeDrag")).withFakeDrag(await original()));
 
 const TASK = { first: "tsk_01MAMD0MDXA1NDTSN8150PN1HA", second: "tsk_01MAMD0MDX5B2NDDNQAY3B5XTW" };
 const TASKS = [
@@ -33,6 +36,8 @@ const reading = (files = filesOf()) => ({
 const applying = (name: string) => work({ change: name, skill: "speclink-apply" });
 const step = { kind: "skill", skill: "speclink-apply" } as const;
 const queue = change("add-export-queue");
+/** 只有 `export-format` 這一場討論。 */
+const TALKING = { active: [talk("export-format")], archived: [] };
 
 /** 詳情的外框；沒有打開詳情時是 null。 */
 const page = () => document.querySelector<HTMLElement>("[data-change-detail], [data-discussion-detail]");
@@ -48,6 +53,12 @@ const open = async (name: string) => {
   await userEvent.click(cardOf(name));
   await waitFor(() => expect(shown()).toBe(name));
 };
+/** 看板上只有 `add-export-queue`，打開它的詳情。 */
+const openQueue = async (commands: Parameters<typeof openBoard>[2] = reading(), rows: Parameters<typeof openBoard>[1] = []) => {
+  const opened = await openBoard(board([queue]), rows, commands);
+  await open("add-export-queue");
+  return opened;
+};
 const goTo = async (doc: string) => userEvent.click(inPage().getByRole("tab", { name: new RegExp(`^${doc}`) }));
 const menuOf = async (scope: ReturnType<typeof within>, name: string) => {
   await userEvent.click(scope.getByRole("button", { name }));
@@ -60,8 +71,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("打開整頁詳情", () => {
   it("點沒有 agent 的變更：主區換成它的詳情，先顯示提案；看板藏起來", async () => {
-    const { app } = await openBoard(board([queue]), [], reading());
-    await open("add-export-queue");
+    const { app } = await openQueue();
     expect(await inPage().findByText("大量匯出會逾時。")).toBeTruthy();
     expect(inPage().getByRole("tab", { name: "提案" }).getAttribute("aria-selected")).toBe("true");
     expect(app.calls("change_document")).toContainEqual({ project: ROOT, change: "add-export-queue", artifact: "proposal.md" });
@@ -71,8 +81,7 @@ describe("打開整頁詳情", () => {
   });
 
   it("點沒有 agent 的討論：顯示那場討論", async () => {
-    const lists = { active: [talk("export-format")], archived: [] };
-    const { app } = await openBoard(board([], { discussions: lists }), [], reading());
+    const { app } = await openBoard(board([], { discussions: TALKING }), [], reading());
     await open("export-format");
     expect(await inPage().findByText("先排隊再寫檔。")).toBeTruthy();
     expect(app.calls("discussion_document")).toContainEqual({ project: ROOT, slug: "export-format" });
@@ -80,12 +89,11 @@ describe("打開整頁詳情", () => {
   });
 
   it("有 agent 在做的：點卡片進入終端機；從「⋯」選「看整頁詳情」，agent 不受影響", async () => {
-    const lists = { active: [talk("export-format")], archived: [] };
     const rows = [
       row({ work: applying("bulk-export") }),
       row({ address: "t19a", work: work({ discussion: "export-format", skill: "speclink-discuss" }) }),
     ];
-    const { app, terminals } = await openBoard(board([started("bulk-export")], { discussions: lists }), rows, reading());
+    const { app, terminals } = await openBoard(board([started("bulk-export")], { discussions: TALKING }), rows, reading());
     for (const name of ["bulk-export", "export-format"]) {
       const menu = await menuOf(within(cardOf(name)), `${name} 的選單`);
       await userEvent.click(menu.getByRole("menuitem", { name: "看整頁詳情" }));
@@ -99,10 +107,11 @@ describe("打開整頁詳情", () => {
     await terminals.ready("t17p");
   });
 
-  it("沒有 agent 的卡片：選單裡沒有「看整頁詳情」", async () => {
+  it("沒有 agent 的卡片：選單裡沒有「看整頁詳情」，最下面也沒有多一條線", async () => {
     await openBoard(board([queue]));
     const menu = await menuOf(within(cardOf("add-export-queue")), "add-export-queue 的選單");
     expect(menu.queryByRole("menuitem", { name: "看整頁詳情" })).toBeNull();
+    expect(menu.queryByRole("separator")).toBeNull();
   });
 });
 
@@ -125,15 +134,13 @@ describe("回到原本的地方", () => {
 
   it("macOS 上 Esc 也一樣", async () => {
     onMac();
-    await openBoard(board([queue]), [], reading());
-    await open("add-export-queue");
+    await openQueue();
     await press("Escape");
     expect(isOnBoard()).toBe(true);
   });
 
   it("選單或對話框開著時，Esc 只關掉它", async () => {
-    await openBoard(board([queue]), [], reading());
-    await open("add-export-queue");
+    await openQueue();
     await menuOf(actions(), "更多動作");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
@@ -152,8 +159,7 @@ describe("回到原本的地方", () => {
     ["按住不放時重複的", { repeat: true }],
     ["加了修飾鍵的", { metaKey: true }],
   ])("%s Esc 不算", async (_, extra) => {
-    await openBoard(board([queue]), [], reading());
-    await open("add-export-queue");
+    await openQueue();
     await press("Escape", extra);
     expect(shown()).toBe("add-export-queue");
   });
@@ -180,8 +186,7 @@ describe("回到原本的地方", () => {
   });
 
   it("從左欄點別的：不再回到詳情", async () => {
-    const { terminals } = await openBoard(board([queue]), [row()], reading());
-    await open("add-export-queue");
+    const { terminals } = await openQueue(reading(), [row()]);
     await openProject();
     expect(isOnBoard()).toBe(true);
 
@@ -202,13 +207,23 @@ describe("回到原本的地方", () => {
       },
     ],
   ])("打開%s再按 Esc：只離開設定，還是同一頁詳情", async (_, openSettings) => {
-    await openBoard(board([queue]), [], reading());
-    await open("add-export-queue");
+    await openQueue();
     await openSettings();
     await waitFor(() => expect(page()).toBeNull());
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     await press("Escape");
     await waitFor(() => expect(shown()).toBe("add-export-queue"));
+  });
+
+  it("詳情收起來的時候專案的設定壞了：回來是專案頁，標題列也是專案的", async () => {
+    let state: "ready" | "broken" = "ready";
+    await openQueue({ ...reading(), project_speclink: () => speclinkStatus({ state, reason: "讀不懂" } as never) });
+    await userEvent.click(screen.getByRole("button", { name: "設定" }));
+    state = "broken";
+    await press("Escape");
+    expect(await main().findByText("讀不懂")).toBeTruthy();
+    await waitFor(() => expect(main().getByRole("heading", { name: "acme-web" })).toBeTruthy());
+    expect(main().queryByRole("button", { name: /^返回/ })).toBeNull();
   });
 
   it("打開詳情之後，剛才按下去開的 agent 不會把主區換走", async () => {
@@ -281,15 +296,17 @@ describe("詳情的內容", () => {
     expect(await inPage().findByText("尚無前置")).toBeTruthy();
   });
 
-  it("檔案改變：內容跟著更新，停在原本那一份文件", async () => {
+  it("檔案改變：內容跟著更新，停在原本那一份文件，捲動位置不變", async () => {
     const files = filesOf();
-    const { app } = await openBoard(board([queue]), [], reading(files));
-    await open("add-export-queue");
+    const { app } = await openQueue(reading(files));
     await goTo("任務");
     await inPage().findByText("逐列寫出");
+    const scroller = page()!.querySelector("[data-detail-reading]")!;
+    scroller.scrollTop = 90;
     files["tasks.md"] = TASKS.replace("逐列寫出", "一次寫完");
     await app.sendChanged("acme-web");
     expect(await inPage().findByText("一次寫完")).toBeTruthy();
+    expect(scroller.isConnected && scroller.scrollTop).toBe(90);
     expect(inPage().getByRole("tab", { name: /^任務/ }).getAttribute("aria-selected")).toBe("true");
   });
 
@@ -307,12 +324,11 @@ describe("詳情的內容", () => {
 
   it("一份文件讀不到：寫出原因，其他文件照常可以看", async () => {
     const files = reading();
-    await openBoard(board([queue]), [], {
+    await openQueue({
       ...files,
       change_document: (args: Record<string, unknown>) =>
         args.artifact === "design.md" ? Promise.reject("Permission denied (os error 13)") : files.change_document(args),
     });
-    await open("add-export-queue");
     expect(await inPage().findByText("大量匯出會逾時。")).toBeTruthy();
     await goTo("設計");
     expect(await inPage().findByText("讀不到這份文件：Permission denied (os error 13)")).toBeTruthy();
@@ -320,11 +336,10 @@ describe("詳情的內容", () => {
 
   it("文件裡的連結用瀏覽器打開，不讓視窗自己換頁；不是網址的說明打不開", async () => {
     const files = filesOf({ "proposal.md": "## Why\n\n見 [設計稿](https://example.com/a) 與 [設計](design.md)。\n" });
-    const { app } = await openBoard(board([queue]), [], {
+    const { app } = await openQueue({
       ...reading(files),
       open_url: ({ url }) => (url === "design.md" ? Promise.reject("error.notWebAddress") : null),
     });
-    await open("add-export-queue");
     // 回傳 false 是已經攔下來。
     const link = async (name: string) => inPage().findByRole("link", { name });
     await act(async () => expect(fireEvent.click(await link("設計稿"))).toBe(false));
@@ -337,15 +352,13 @@ describe("詳情的內容", () => {
   });
 
   it("討論的記錄讀不到：寫出原因", async () => {
-    const lists = { active: [talk("export-format")], archived: [] };
-    await openBoard(board([], { discussions: lists }), [], { discussion_document: () => Promise.reject("error.discussionGone") });
+    await openBoard(board([], { discussions: TALKING }), [], { discussion_document: () => Promise.reject("error.discussionGone") });
     await open("export-format");
     expect(await inPage().findByText("讀不到這份文件：找不到這場討論，它可能剛封存或刪除")).toBeTruthy();
   });
 
   it("看板讀不到了：寫出原因，已經讀到的內容留著", async () => {
-    const { app, backend } = await openBoard(board([queue]), [], reading());
-    await open("add-export-queue");
+    const { app, backend } = await openQueue();
     await inPage().findByText("大量匯出會逾時。");
     backend.failure = "error.noSpecs";
     await app.sendChanged("acme-web");
@@ -355,10 +368,9 @@ describe("詳情的內容", () => {
 
   it.each([
     ["封存了", [{ datedName: "2026-12-25-add-export-queue", date: "2026-12-25", name: "add-export-queue" }], "add-export-queue 已經封存"],
-    ["刪除了", [], "找不到 add-export-queue，它已經刪除"],
+    ["刪除了", [], "找不到 add-export-queue，它可能已經刪除，或檔案讀不到"],
   ])("詳情開著時變更被%s：說明原因，並回得去看板", async (_, archivedChanges, title) => {
-    const { app, backend } = await openBoard(board([queue]), [], reading());
-    await open("add-export-queue");
+    const { app, backend } = await openQueue();
     backend.board = board([], { archivedChanges });
     await app.sendChanged("acme-web");
     expect(await main().findByText(title)).toBeTruthy();
@@ -432,12 +444,11 @@ describe("詳情裡的其他動作", () => {
 
   it("分析：結果顯示在頁內；失敗時寫出原因", async () => {
     let fail = false;
-    const { app } = await openBoard(board([queue]), [], {
+    const { app } = await openQueue({
       ...reading(),
       analyze_change: () =>
         fail ? Promise.reject("error.changeGone") : { validate: { valid: true, errors: [] }, analyze: REPORT },
     });
-    await open("add-export-queue");
     await userEvent.click(actions().getByRole("button", { name: "分析" }));
     expect(await inPage().findByText("結構驗證通過")).toBeTruthy();
     expect(app.calls("analyze_change")).toEqual([{ project: ROOT, change: "add-export-queue" }]);
@@ -486,9 +497,24 @@ describe("詳情裡的其他動作", () => {
     await waitFor(() => expect(cardOf("add-export-history")).toBeNull());
   });
 
-  it("刪不掉：停在詳情，寫出原因", async () => {
-    await openBoard(board([queue]), [], { ...reading(), delete_change: () => Promise.reject("Permission denied") });
+  it("還在刪的時候去看別的變更：刪完後停在正在看的那一頁", async () => {
+    let finish = () => {};
+    const { app } = await openBoard(board([queue, change("add-export-page")]), [], {
+      ...reading(),
+      delete_change: () => new Promise<void>((done) => (finish = done)),
+    });
     await open("add-export-queue");
+    await userEvent.click((await remove()).getByRole("button", { name: "刪除" }));
+    await waitFor(() => expect(app.calls("delete_change")).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await press("Escape");
+    await open("add-export-page");
+    await act(async () => finish());
+    expect(shown()).toBe("add-export-page");
+  });
+
+  it("刪不掉：停在詳情，寫出原因", async () => {
+    await openQueue({ ...reading(), delete_change: () => Promise.reject("Permission denied") });
     await userEvent.click((await remove()).getByRole("button", { name: "刪除" }));
     expect(await screen.findByText("Permission denied")).toBeTruthy();
     expect(shown()).toBe("add-export-queue");
@@ -538,6 +564,38 @@ describe("詳情裡的其他動作", () => {
     await waitFor(() => expect(app.calls("read_board").length).toBeGreaterThan(reads));
   });
 
+  it("移動任務：說出從第幾項移到第幾項；讀到移動之後的看板前，清單不能再動", async () => {
+    const cards = board([started("bulk-export")]);
+    /** 還在讀看板的；叫了就讀完。 */
+    const pending: (() => void)[] = [];
+    let slow = false;
+    const { app } = await openBoard(cards, [], {
+      ...reading(filesOf({ "tasks.md": `${TASKS}\n\n## 2. 收尾\n\n- [ ] 2.1 寫說明\n` })),
+      read_board: () => (slow ? new Promise((done) => pending.push(() => done(cards))) : cards),
+    });
+    const finishOne = async () => {
+      await waitFor(() => expect(pending).toHaveLength(1));
+      await act(async () => pending.pop()!());
+    };
+    await open("bulk-export");
+    await goTo("任務");
+    await inPage().findByText("逐列寫出");
+    const locked = () => inPage().getByRole<HTMLButtonElement>("button", { name: "重置任務" }).disabled;
+    expect(locked()).toBe(false);
+    slow = true;
+    // agent 剛改了檔案，看板已經在讀了。
+    await app.sendChanged("acme-web");
+    await waitFor(() => expect(pending).toHaveLength(1));
+    // 放在下一組的標題上：排到那一組的最前面。
+    drop(2, "g-3");
+    await waitFor(() => expect(app.calls("move_task")).toHaveLength(1));
+    expect(app.calls("move_task")).toEqual([{ project: ROOT, change: "bulk-export", from: 2, to: 3, before: true }]);
+    await finishOne();
+    expect(locked()).toBe(true);
+    await finishOne();
+    await waitFor(() => expect(locked()).toBe(false));
+  });
+
   it("移除前置；引擎拒絕時寫出原因", async () => {
     let fail = false;
     const { app } = await openBoard(
@@ -576,8 +634,8 @@ describe("詳情裡的其他動作", () => {
 describe("用別的 app 打開文件", () => {
   const SPEC = "speclink/changes/bulk-export/specs/export-queue/spec.md";
   const located = { path: `${COPY.path}/${SPEC}`, relative: SPEC };
-  const openMenu = () => menuOf(inPage(), "開啟");
-  const document = { kind: "change", name: "bulk-export", artifact: "specs/export-queue/spec.md" };
+  const openWith = () => menuOf(inPage(), "開啟");
+  const specFile = { kind: "change", name: "bulk-export", artifact: "specs/export-queue/spec.md" };
 
   it("只說是哪一份文件，不傳路徑；複製的是後端查到的位置", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
@@ -591,13 +649,13 @@ describe("用別的 app 打開文件", () => {
     await goTo("規格");
     await inPage().findAllByText("排隊匯出");
     for (const label of ["以預設 App 開啟", "在 Finder 顯示", "複製路徑"]) {
-      const menu = await openMenu();
+      const menu = await openWith();
       await waitFor(() => expect(menu.getByRole("menuitem", { name: label }).getAttribute("aria-disabled")).toBeNull());
       await userEvent.click(menu.getByRole("menuitem", { name: label }));
     }
-    expect(app.calls("document_location")[0]).toEqual({ project: ROOT, document });
-    expect(app.calls("open_document")).toEqual([{ project: ROOT, document }]);
-    expect(app.calls("reveal_document")).toEqual([{ project: ROOT, document }]);
+    expect(app.calls("document_location")[0]).toEqual({ project: ROOT, document: specFile });
+    expect(app.calls("open_document")).toEqual([{ project: ROOT, document: specFile }]);
+    expect(app.calls("reveal_document")).toEqual([{ project: ROOT, document: specFile }]);
     expect(writeText).toHaveBeenCalledWith(located.path);
   });
 
@@ -605,34 +663,34 @@ describe("用別的 app 打開文件", () => {
     ["檔案不見了", () => null],
     ["變更剛封存", () => Promise.reject("error.changeGone")],
   ])("%s：每一項都停用", async (_, location) => {
-    const { app } = await openBoard(board([queue]), [], { ...reading(), document_location: location });
-    await open("add-export-queue");
-    const menu = await openMenu();
+    const { app } = await openQueue({ ...reading(), document_location: location });
+    const menu = await openWith();
     await waitFor(() => expect(app.calls("document_location")).toHaveLength(1));
     const items = menu.getAllByRole("menuitem");
     expect(items).toHaveLength(3);
     for (const one of items) expect(one.getAttribute("aria-disabled")).toBe("true");
   });
 
-  it("打不開：寫出原因", async () => {
-    const lists = { active: [talk("export-format")], archived: [] };
-    const { app } = await openBoard(board([], { discussions: lists }), [], {
+  it.each([
+    ["檔案剛剛才不見", "error.documentGone", "找不到這份文件，它可能剛移走或刪除"],
+    ["其實是別種檔案", "fs.notDocument", "只能以預設 App 開啟 markdown 文件"],
+  ])("打不開，%s：寫出原因", async (_, reason, text) => {
+    const { app } = await openBoard(board([], { discussions: TALKING }), [], {
       ...reading(),
       document_location: () => ({ path: "/x.md", relative: "x.md" }),
-      open_document: () => Promise.reject("error.documentGone"),
+      open_document: () => Promise.reject(reason),
     });
     await open("export-format");
-    const menu = await openMenu();
+    const menu = await openWith();
     await waitFor(() => expect(menu.getAllByRole("menuitem")[0].getAttribute("aria-disabled")).toBeNull());
     await userEvent.click(menu.getAllByRole("menuitem")[0]);
     expect(app.calls("open_document")).toEqual([{ project: ROOT, document: { kind: "discussion", name: "export-format" } }]);
-    expect(await screen.findByText("找不到這份文件，它可能剛移走或刪除")).toBeTruthy();
+    expect(await screen.findByText(text)).toBeTruthy();
   });
 });
 
 it("hc 停了：詳情收起來，接回來之後還在；這時按 Esc 不會把它關掉", async () => {
-  const { app } = await openBoard(board([queue]), [], reading());
-  await open("add-export-queue");
+  const { app } = await openQueue();
   await app.send(herdState({ connection: { state: "notRunning", version: null }, projects: [project("acme-web")] }));
   expect(page()).toBeNull();
   await press("Escape");

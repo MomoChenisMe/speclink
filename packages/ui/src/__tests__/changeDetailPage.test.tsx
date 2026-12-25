@@ -1495,9 +1495,6 @@ describe("規格分頁載入失敗的收斂", () => {
   });
 });
 
-// spec desktop-app「詳情抽屜的工單分頁」：條件式「審查」「驗證」分頁（排程之後、
-// 審查在前）、分頁出現時以 (change, station) 載入、隨 refreshGen 重載、狀態翻為
-// 非進行中即退場並切回「提案」、載入失敗與無工單皆為空態文案而非錯誤。
 // add-herd-detail-pages design D1：宿主給了說法時，讀不到的那一份寫出原因，不說它不存在。
 describe("宿主說明讀取失敗的原因", () => {
   const failureText = (reason: unknown) => `讀不到：${String(reason)}`;
@@ -1536,8 +1533,58 @@ describe("宿主說明讀取失敗的原因", () => {
     expect(await body().findByTestId("tasklist-stub")).toBeTruthy();
     expect(body().queryByText(/讀不到/)).toBeNull();
   });
+
+  it("一份規格讀不到：原因寫在那一份的位置，其他規格與計數照常", async () => {
+    const loadDocument = vi.fn(async (_c: string, artifact: string) => {
+      if (artifact === "specs/billing/spec.md") throw "權限不足";
+      return artifact === "specs/auth/spec.md" ? "## ADDED Requirements\n\n### Requirement: 登入\n\n內文\n" : null;
+    });
+    const props = makeProps({ loadDocument, loadCapabilities: vi.fn(async () => ["auth", "billing"]), failureText });
+    const { rerender } = render(<ChangeDetailPage {...(props as never)} refreshGen={0} />);
+    await screen.findByText("MomoChen");
+    select(/規格/);
+    const spec = (cap: string) => within(document.querySelector(`[data-spec-cap="${cap}"]`) as HTMLElement);
+    await waitFor(() => expect(spec("billing").getByText("讀不到：權限不足")).toBeTruthy());
+    expect(spec("auth").getByText("登入")).toBeTruthy();
+    expect(spec("auth").queryByText(/讀不到/)).toBeNull();
+
+    // 換成另一份讀不到：讀得到的更新，已經讀到的那一份留著。
+    loadDocument.mockImplementation(async (_c: string, artifact: string) => {
+      if (artifact === "specs/auth/spec.md") throw "權限不足";
+      return artifact === "specs/billing/spec.md" ? "## ADDED Requirements\n\n### Requirement: 開發票\n\n內文\n" : null;
+    });
+    rerender(<ChangeDetailPage {...(props as never)} refreshGen={1} />);
+    await waitFor(() => expect(spec("billing").getByText("開發票")).toBeTruthy());
+    expect(spec("auth").getByText("登入")).toBeTruthy();
+    expect(body().queryByText(/讀不到/)).toBeNull();
+  });
+
+  it("品質關卡的紀錄讀不到：寫出原因；讀到之後又讀不到時留著紀錄", async () => {
+    const ticket = { rounds: [{ index: 1, phase: "discovery", scope: ["src/a.rs"], findings: [] }] };
+    const loadStationTicket = vi.fn((): Promise<unknown> => Promise.reject("權限不足"));
+    const reviewing = { name: "x", status: "in-progress", totalTasks: 2, completedTasks: 1, reviewStatus: "inReview" };
+    const props = makeProps({ change: reviewing, loadStationTicket, failureText });
+    const { rerender } = render(<ChangeDetailPage {...(props as never)} refreshGen={0} />);
+    await screen.findByText("MomoChen");
+    select(/審查/);
+    expect(await body().findByText("讀不到：權限不足")).toBeTruthy();
+
+    loadStationTicket.mockResolvedValue(ticket);
+    rerender(<ChangeDetailPage {...(props as never)} refreshGen={1} />);
+    await waitFor(() => expect(document.querySelector("[data-ticket-view]")).not.toBeNull());
+    expect(body().queryByText(/讀不到/)).toBeNull();
+
+    loadStationTicket.mockRejectedValue("權限不足");
+    rerender(<ChangeDetailPage {...(props as never)} refreshGen={2} />);
+    await waitFor(() => expect(loadStationTicket).toHaveBeenCalledTimes(3));
+    await act(async () => {});
+    expect(document.querySelector("[data-ticket-view]")).not.toBeNull();
+  });
 });
 
+// spec desktop-app「詳情抽屜的工單分頁」：條件式「審查」「驗證」分頁（排程之後、
+// 審查在前）、分頁出現時以 (change, station) 載入、隨 refreshGen 重載、狀態翻為
+// 非進行中即退場並切回「提案」、載入失敗與無工單皆為空態文案而非錯誤。
 describe("詳情抽屜的工單分頁", () => {
   const HASH = `sha256:${"a".repeat(64)}`;
   const SCOPE = ["src/a.rs", "src/b.rs", "src/c.rs"];

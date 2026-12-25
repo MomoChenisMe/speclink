@@ -46,29 +46,43 @@ interface Shown {
 type Reads = Shown & { reads: number };
 
 /**
- * 讀一個專案的看板。一次只讀一份：讀的時候又要讀，就讀完再讀一次，舊的回應才不會蓋掉新的。
- * `isHeld` 成立時先不讀也不換掉畫面，放開之後呼叫 `catchUp`。
+ * 讀一個專案的看板。一次只讀一份，舊的回應才不會蓋掉新的；讀的時候又要讀的，合成讀完之後的那一次。
+ * `read` 等到呼叫之後才開始的那一次讀完。`isHeld` 成立時先不讀也不換掉畫面，放開之後呼叫 `catchUp`。
  */
 function boardReader(project: string, show: (next: Partial<Shown>) => void, isHeld = () => false) {
   let live = true;
-  let reading = false;
-  let stale = false;
-  const read = async () => {
-    stale = true;
-    if (reading) return;
-    reading = true;
-    while (live && stale && !isHeld()) {
-      stale = false;
-      const next = await board.read(project).then(
-        (data): Partial<Shown> => ({ data, problem: null }),
-        (reason): Partial<Shown> => ({ problem: String(reason) }),
-      );
-      if (isHeld()) stale = true;
-      else if (live) show(next);
-    }
-    reading = false;
+  /** 擋著的時候要讀的，放開之後要補。 */
+  let missed = false;
+  let reading: Promise<void> | null = null;
+  let next: Promise<void> | null = null;
+  const readOnce = async () => {
+    const found = await board.read(project).then(
+      (data): Partial<Shown> => ({ data, problem: null }),
+      (reason): Partial<Shown> => ({ problem: String(reason) }),
+    );
+    reading = null;
+    if (isHeld()) missed = true;
+    else if (live) show(found);
   };
-  return { read, catchUp: () => void (stale && read()), stop: () => void (live = false) };
+  const read = async (): Promise<void> => {
+    if (!live) return;
+    if (isHeld()) {
+      missed = true;
+      return;
+    }
+    if (!reading) return (reading = readOnce());
+    next ??= reading.then(() => {
+      next = null;
+      return read();
+    });
+    return next;
+  };
+  const catchUp = () => {
+    if (!missed) return;
+    missed = false;
+    void read();
+  };
+  return { read, catchUp, stop: () => void (live = false) };
 }
 
 /** 後端以 `event` 說這個專案改變時呼叫 `onChange`。`ready` 是開始聽了：先聽才讀，中間的改變才不會漏掉。 */

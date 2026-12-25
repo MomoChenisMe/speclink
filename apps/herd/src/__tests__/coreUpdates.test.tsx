@@ -398,6 +398,11 @@ describe("更新說明是不可信的內容", () => {
     return { app, opened, region: within(opened).getByRole("region", { name: "更新說明" }) };
   };
 
+  it("字級維持 13px，不跟著文件頁的字級變大", async () => {
+    const { region } = await notesOf("## 新功能");
+    expect(region.querySelector(".markdown")!.className).toContain("text-[13px]!");
+  });
+
   it("不執行 HTML、不載入圖片", async () => {
     const { region } = await notesOf(
       [

@@ -1,17 +1,6 @@
 import type { ReactNode } from "react";
 import { Archive, FileX2 } from "lucide-react";
-import {
-  Button,
-  Callout,
-  EmptyState,
-  planBlockedBy,
-  planBlockedLabel,
-  StatusDot,
-  StatusText,
-  useI18n,
-  type BoardMode,
-  type DocumentTarget,
-} from "@speclink/ui";
+import { Button, EmptyState, planBlockedBy, planBlockedLabel, useI18n, type BoardMode, type DocumentTarget } from "@speclink/ui";
 
 import { AgentIcon } from "../agentIcons";
 import type { StartIn } from "../appSettings";
@@ -19,7 +8,7 @@ import type { Board } from "../board";
 import { NextStep, type NextStepProps } from "../components/NextStep";
 import { OpenDocument } from "../components/OpenDocument";
 import { StepNote } from "../components/StepButton";
-import { stateLabel, stepText } from "../components/TerminalRow";
+import { RowState, stepText } from "../components/TerminalRow";
 import type { Detail } from "../detail";
 import { herd, type Project, type Row } from "../herdState";
 import { linksTo } from "../links";
@@ -36,7 +25,7 @@ export interface DetailPageProps {
   project: Project;
   /** 最後一次讀到的看板；還沒讀到時是 null。 */
   board: Board | null;
-  /** 看板這一次讀不到的原因。 */
+  /** 看板這一次讀不到的原因；由外層寫出來。 */
   problem: string | null;
   rules: WorkRules | null;
   /** 看板讀過幾次；每多一次，文件也重讀一次。 */
@@ -49,7 +38,7 @@ export interface DetailPageProps {
   onEnter: (row: Row) => void;
   /** 再打開一頁詳情。 */
   onOpen: (detail: Detail) => void;
-  /** 直接回到看板或路線圖。 */
+  /** 直接回到看板或路線圖；這一頁已經離開時，什麼也不做。 */
   onHome: () => void;
 }
 
@@ -106,16 +95,8 @@ export function DetailPage(props: DetailPageProps) {
   };
 
   return (
-    <div
-      className="absolute inset-0 flex flex-col bg-background"
-      {...linksTo((url) => void herd.openUrl(url).catch(showError))}
-    >
-      {problem && (
-        <Callout role="alert" tone="warning" title={t("board.unreadable")} className="mx-4 mt-0">
-          {t(problem)}
-        </Callout>
-      )}
-      <div className="min-h-0 flex-1">{page()}</div>
+    <div className="min-h-0 flex-1" {...linksTo((url) => void herd.openUrl(url).catch(showError))}>
+      {page()}
     </div>
   );
 }
@@ -123,17 +104,11 @@ export function DetailPage(props: DetailPageProps) {
 /** 正在做它的 agent；按下去進入它的終端機。 */
 function AgentButton({ row, onEnter }: { row: Row; onEnter: () => void }) {
   const { t } = useI18n();
-  const state = stateLabel(row);
   return (
     <Button type="button" variant="outline" size="sm" title={t("detail.enter")} className="gap-1.5" onClick={onEnter}>
       <AgentIcon agent={row.agent} /> <span>{row.address}</span>{" "}
       <span className="max-w-40 truncate text-muted-foreground">{stepText(row, t)}</span>{" "}
-      {state && (
-        <>
-          <StatusDot tone={state.tone} />
-          <StatusText tone={state.tone}>{t(state.key)}</StatusText>
-        </>
-      )}
+      <RowState row={row} />
     </Button>
   );
 }

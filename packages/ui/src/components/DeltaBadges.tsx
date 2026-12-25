@@ -94,9 +94,9 @@ function DeltaSectionBody({ op, content }: { op: keyof DeltaCounts; content: str
  * REMOVED／RENAMED 內文照 Markdown。無 delta 標題的文件整篇照常渲染。
  * ChangeDetailPage 與 ArchivedDetailPage 的規格文件共用。
  */
-export function DeltaSpecView({ markdown }: { markdown: string | null }) {
+export function DeltaSpecView({ markdown, empty }: { markdown: string | null; empty?: string }) {
   const { t } = useI18n();
-  if (!markdown || !markdown.trim()) return <Markdown content={markdown} />;
+  if (!markdown || !markdown.trim()) return <Markdown content={markdown} empty={empty} />;
   return (
     <div className="flex flex-col gap-4">
       {splitDeltaSections(markdown).map((s, i) =>
@@ -154,12 +154,15 @@ export function CapabilityHeader({
 export function DeltaCapSection({
   cap,
   doc,
+  empty,
   jump,
   onJumped,
   onOpenSpec,
 }: {
   cap: string;
   doc: string | null;
+  /** 沒有內容時的說明；未提供時沿用「無內容」。 */
+  empty?: string;
   jump: { cap: string } | null;
   onJumped: () => void;
   onOpenSpec?: (capability: string) => void;
@@ -174,7 +177,7 @@ export function DeltaCapSection({
     <div ref={ref} data-spec-cap={cap} className="mb-6 flex flex-col gap-3">
       <CapabilityHeader cap={cap} counts={specDeltaCounts(doc)} onOpenSpec={onOpenSpec} />
       {/* 逐項空態（capability 有列出、其 spec.md 為空）不套整體性文案。 */}
-      <DeltaSpecView markdown={doc} />
+      <DeltaSpecView markdown={doc} empty={empty} />
     </div>
   );
 }

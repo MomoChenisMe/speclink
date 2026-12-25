@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, CircleCheck, FolderPlus, MousePointerClick } from "lucide-react";
+import { CircleCheck, FolderPlus, MousePointerClick } from "lucide-react";
 import {
   Button,
   Callout,
@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { TERMINAL, useAgents, type AgentActions } from "./agents";
 import { useStartIn, type AppSettings } from "./appSettings";
 import { AddProjectDialog } from "./components/AddProjectDialog";
+import { BackButton } from "./components/BackButton";
 import { ConnectionNotice } from "./components/ConnectionNotice";
 import { CoreUpdateDialog } from "./components/CoreUpdateNotice";
 import { DetailHeader } from "./components/DetailHeader";
@@ -217,8 +218,8 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   };
   const back = () => setDetails(details.slice(0, -1));
   const [detail, previous]: (Detail | undefined)[] = [...details].reverse();
-  /** 主區現在是專案頁，或上面打開的詳情。 */
-  const inProject = !layer && connected && shownProject;
+  /** 主區正在顯示的專案，包括上面打開了詳情的；設定頁開著或 hc 沒連上時沒有。 */
+  const openedProject = !layer && connected && shownProject;
   const goToWaiting = () => {
     const next = nextWaiting(projects, current);
     if (next) select(next.project, next.row);
@@ -232,7 +233,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     nextWaiting: connected && !reading ? goToWaiting : undefined,
     settings: openSettings,
   });
-  useEscape(inSettings ? closeSettings : configuring ? closeProjectSettings : inProject && detail ? back : undefined);
+  useEscape(inSettings ? closeSettings : configuring ? closeProjectSettings : openedProject && detail ? back : undefined);
 
   /** 加入拖進左欄的資料夾；全部都加入時不必說什麼。 */
   const addDropped = async (paths: string[]) => {
@@ -314,7 +315,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             onStatus={settingsProjects.note}
             detail={detail}
             onOpenDetail={openDetail}
-            onCloseDetails={() => setDetails([])}
+            onCloseDetails={(top) => setDetails((now) => (now[now.length - 1] === top ? [] : now))}
           />
         </DetailActionsSlotProvider>
       );
@@ -371,27 +372,18 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             )}
             {configuring && (
               <>
-                <Button
-                  type="button"
-                  variant="subtle"
-                  size="icon-sm"
-                  aria-label={t("projectSettings.back")}
-                  title={t("projectSettings.back")}
-                  onClick={closeProjectSettings}
-                >
-                  <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-                </Button>
+                <BackButton label={t("projectSettings.back")} onBack={closeProjectSettings} />
                 <span className="shrink-0 text-muted-foreground">{t("projectSettings.title")}</span>
                 <ProjectHeader project={configuring.project} />
               </>
             )}
-            {inProject &&
+            {openedProject &&
               (detail ? (
                 <DetailHeader mode={boardMode} previous={previous} onBack={back} slotRef={setDetailSlot} />
               ) : (
-                <ProjectHeader project={inProject}>
-                  {settingsProjects.has(inProject.path) && (
-                    <Button type="button" variant="outline" size="sm" onClick={() => configure(inProject)}>
+                <ProjectHeader project={openedProject}>
+                  {settingsProjects.has(openedProject.path) && (
+                    <Button type="button" variant="outline" size="sm" onClick={() => configure(openedProject)}>
                       {t("projectSettings.title")}
                     </Button>
                   )}

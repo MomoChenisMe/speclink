@@ -166,6 +166,8 @@ export interface ChangeDetailPageProps {
 
 type Doc = string | null | undefined;
 
+const specPath = (cap: string) => `specs/${cap}/spec.md`;
+
 /** disabled 元素不可靠地接收 hover；用可互動 wrapper 承接 tooltip trigger。 */
 function UnavailableAction({ reason, children }: { reason?: string; children: ReactElement }) {
   if (!reason) return children;
@@ -253,7 +255,7 @@ function documentTarget(
   if (tab === "specs") {
     const caps = Object.keys(specDocs ?? {});
     const cap = specCap && caps.includes(specCap) ? specCap : caps[0];
-    return cap ? { doc: { change: name, artifact: `specs/${cap}/spec.md` }, content: specDocs?.[cap] ?? null } : null;
+    return cap ? { doc: { change: name, artifact: specPath(cap) }, content: specDocs?.[cap] ?? null } : null;
   }
   if (tab === "review" || tab === "verify") return { doc: { change: name, artifact: `${tab}.md` } };
   const artifact = TAB_FILES[tab];
@@ -306,7 +308,7 @@ export function ChangeDetailPage({
   const [tasksMd, setTasksMd] = useState<Doc>();
   // undefined＝capability 清單與其規格文件尚未載完（與「無 delta 規格」的空物件分流）。
   const [specDocs, setSpecDocs] = useState<Record<string, string | null> | undefined>();
-  // 讀不到的文件（以分頁為鍵）與宿主的說明；讀到了就清掉。
+  // 讀不到的文件與宿主的說明，讀到了就清掉。以分頁為鍵；其中一份規格是它的路徑。
   const [failures, setFailures] = useState<Partial<Record<string, string>>>({});
   // 受控分頁：工單分頁退場時要能把當前分頁切回「提案」（design D3）。
   const [tab, setTab] = useState("proposal");
@@ -365,15 +367,21 @@ export function ChangeDetailPage({
     void noting("proposal", loadDocument(target, "proposal.md")).then(fresh(setProposal)).catch(settled(setProposal));
     void noting("design", loadDocument(target, "design.md")).then(fresh(setDesign)).catch(settled(setDesign));
     void noting("tasks", loadDocument(target, "tasks.md")).then(fresh(setTasksMd)).catch(settled(setTasksMd));
+    // 說得出原因時，一份讀不到（undefined）不影響其他份；說不出來時整頁沿用「沒有規格」。
+    const loadSpec = (cap: string) => {
+      const reading = noting(specPath(cap), loadDocument(target, specPath(cap)));
+      return failureText ? reading.catch(() => undefined) : reading;
+    };
     const loadSpecs = async () => {
       const caps = await loadCapabilities(target);
-      const entries = await Promise.all(
-        caps.map(async (cap) => [cap, await loadDocument(target, `specs/${cap}/spec.md`)] as const),
-      );
-      return Object.fromEntries(entries);
+      return Promise.all(caps.map(async (cap) => [cap, await loadSpec(cap)] as const));
     };
     void noting("specs", loadSpecs())
-      .then(fresh(setSpecDocs))
+      .then(
+        fresh((docs) =>
+          setSpecDocs((prev) => Object.fromEntries(docs.map(([cap, doc]) => [cap, doc === undefined ? (prev?.[cap] ?? null) : doc]))),
+        ),
+      )
       // 首載失敗收斂為空集（undefined 停著＝永久骨架）；重載失敗維持前值，不抹成假空態。
       .catch(() => {
         if (requestSeq.current === seq) {
@@ -402,7 +410,13 @@ export function ChangeDetailPage({
   const inReview = change?.reviewStatus === "inReview";
   const inVerify = change?.verifyStatus === "inVerify";
   // 兩站工單（design D3）：分頁出現時載入、隨世代重載、分頁消失時清回未載入。
-  const tickets = useStationTickets(name, { review: inReview, verify: inVerify }, gen, loadStationTicket);
+  const { tickets, failures: ticketFailures } = useStationTickets(
+    name,
+    { review: inReview, verify: inVerify },
+    gen,
+    loadStationTicket,
+    failureText,
+  );
   // 開啟／換 change 從「提案」起。
   useEffect(() => {
     setTab("proposal");
@@ -907,6 +921,7 @@ export function ChangeDetailPage({
                       key={cap}
                       cap={cap}
                       doc={doc}
+                      empty={failures[specPath(cap)]}
                       jump={nav.specJump}
                       onJumped={nav.clearSpecJump}
                       onOpenSpec={newCaps.includes(cap) ? undefined : onOpenSpec}
@@ -919,12 +934,12 @@ export function ChangeDetailPage({
               </TabsContent>
               {inReview && (
                 <TabsContent value="review">
-                  <TicketTabBody station="review" ticket={tickets.review} />
+                  <TicketTabBody station="review" ticket={tickets.review} failure={ticketFailures.review} />
                 </TabsContent>
               )}
               {inVerify && (
                 <TabsContent value="verify">
-                  <TicketTabBody station="verify" ticket={tickets.verify} />
+                  <TicketTabBody station="verify" ticket={tickets.verify} failure={ticketFailures.verify} />
                 </TabsContent>
               )}
             </DocBody>

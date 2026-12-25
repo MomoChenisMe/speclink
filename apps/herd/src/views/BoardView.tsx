@@ -6,7 +6,6 @@ import {
   BoardViewSwitch,
   Callout,
   changeStage,
-  cn,
   ConfirmDialog,
   KanbanBoard,
   planBlockedBy,
@@ -56,7 +55,8 @@ export interface BoardViewProps {
   /** 蓋在上面的整頁詳情；沒有時看到的是看板或路線圖。 */
   detail: Detail | undefined;
   onOpenDetail: (detail: Detail) => void;
-  onCloseDetails: () => void;
+  /** 直接回到看板或路線圖；`top` 已經不是正在看的那一頁時，什麼也不做。 */
+  onCloseDetails: (top: Detail) => void;
 }
 
 /**
@@ -174,25 +174,11 @@ export function BoardView(props: BoardViewProps) {
   const startAll = startable.length > 0 && (
     <StartAllButton count={startable.length} onClick={() => work.startAll(path, startable)} />
   );
-  /** 兩種看法都留在畫面上、只藏起一種，搜尋與捲動位置才會留著。 */
-  const only = (one: BoardMode) => ({
-    hidden: mode !== one,
-    inert: mode !== one,
-    className: "flex min-h-0 flex-1 flex-col",
-  });
+  /** 沒有在看的只藏起來，搜尋與捲動位置才會留著：打開詳情時是整個看板，平常是另一種看法。 */
+  const hiddenUnless = (shown: boolean) => ({ hidden: !shown, inert: !shown });
 
   const listing = (
-    // 詳情打開時只藏起來，捲動位置與搜尋才會留著。
-    <div
-      inert={detail !== undefined}
-      aria-hidden={detail !== undefined}
-      className={cn("flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4", detail && "invisible")}
-    >
-      {problem && (
-        <Callout role="alert" tone="warning" title={t("board.unreadable")} className="my-0">
-          {t(problem)}
-        </Callout>
-      )}
+    <div {...hiddenUnless(!detail)} className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4">
       {batch && (
         <StartAllNotice
           batch={batch}
@@ -200,7 +186,7 @@ export function BoardView(props: BoardViewProps) {
           onDismiss={() => work.dismissAll(path)}
         />
       )}
-      <div {...only("cards")}>
+      <div {...hiddenUnless(mode === "cards")} className="flex min-h-0 flex-1 flex-col">
         <KanbanBoard
           title={t("board.title")}
           description={t("board.desc")}
@@ -250,7 +236,7 @@ export function BoardView(props: BoardViewProps) {
           }}
         />
       </div>
-      <div {...only("roadmap")}>
+      <div {...hiddenUnless(mode === "roadmap")} className="flex min-h-0 flex-1 flex-col">
         <RoadmapPage
           project={project}
           data={data}
@@ -277,7 +263,12 @@ export function BoardView(props: BoardViewProps) {
     </div>
   );
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col">
+      {problem && (
+        <Callout role="alert" tone="warning" title={t("board.unreadable")} className="mx-4 mt-0">
+          {t(problem)}
+        </Callout>
+      )}
       {listing}
       {detail && (
         <DetailPage
@@ -294,7 +285,7 @@ export function BoardView(props: BoardViewProps) {
           onRevert={setReverting}
           onEnter={onOpen}
           onOpen={onOpenDetail}
-          onHome={onCloseDetails}
+          onHome={() => onCloseDetails(detail)}
         />
       )}
     </div>

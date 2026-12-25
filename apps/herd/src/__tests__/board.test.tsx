@@ -3,22 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { cardDndId } from "@speclink/ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { drop, pickUp } from "./fakeDrag";
 import { main } from "./fakeTerminals";
 import { answering, board, group, herdState, openApp, project, row, rowsIn, speclinkStatus, work } from "./openApp";
 import { agentOn, agentsOn, cardOf, cardsIn, change, column, openBoard, openProject, started, talk } from "./openBoard";
 
-// jsdom 沒有版面，拖不動卡片：攔下拖曳套件收到的回呼，直接說「拖到哪裡放開」。
-const dnd = vi.hoisted(() => ({ props: {} as Record<string, (event: unknown) => void> }));
-vi.mock("@dnd-kit/core", async (original) => {
-  const actual = await original<typeof import("@dnd-kit/core")>();
-  const DndContext = (props: Parameters<typeof actual.DndContext>[0]) => {
-    dnd.props = props as never;
-    return <actual.DndContext {...props} />;
-  };
-  return { ...actual, DndContext };
-});
-const pickUp = (id: string) => act(() => dnd.props.onDragStart({ active: { id } }));
-const drop = (id: string, over: string) => act(() => dnd.props.onDragEnd({ active: { id }, over: { id: over } }));
+vi.mock("@dnd-kit/core", async (original) => (await import("./fakeDrag")).withFakeDrag(await original()));
 const chg = (name: string) => cardDndId("change", name);
 
 const search = () => main().getByPlaceholderText<HTMLInputElement>("搜尋看板卡片…");

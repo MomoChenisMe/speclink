@@ -20,7 +20,7 @@ export interface ProjectViewProps extends BoardViewProps {
 
 /** 專案頁：規格在本機的是看板，其他的是每個 agent 一格。還沒有 Speclink 的專案多一頁，可以在那裡啟用。 */
 export function ProjectView(props: ProjectViewProps) {
-  const { project, visit, onStatus } = props;
+  const { project, visit, onStatus, detail, onCloseDetails } = props;
   const { path, missing } = project;
   const { t } = useI18n();
   const showError = useShowError();
@@ -56,6 +56,11 @@ export function ProjectView(props: ProjectViewProps) {
       opened.current = true;
     });
   }, [check, missing, visit]);
+  const hasBoard = status?.state === "ready";
+  // 詳情疊在看板上；看板沒有了，標題列也要換回專案的。
+  useEffect(() => {
+    if (detail && !checking && !hasBoard) onCloseDetails(detail);
+  }, [detail, checking, hasBoard, onCloseDetails]);
   // 可能要等好幾秒，只有能啟用的專案才問，也不擋住畫面。
   const enables = status?.state === "none" || status?.state === "needsAdopt";
   useEffect(() => {
@@ -73,7 +78,7 @@ export function ProjectView(props: ProjectViewProps) {
   };
 
   if (checking) return <p className="px-4 text-muted-foreground">{t("column.reading")}</p>;
-  if (status?.state === "ready") return <BoardView {...props} />;
+  if (hasBoard) return <BoardView {...props} />;
   const grid = <Agents {...props} />;
   if (!enables) {
     return (

@@ -1,7 +1,8 @@
 @import "tailwindcss";
 
-/* 和 Speclink Desktop 共用同一份顏色與字型。 */
+/* 和 Speclink Desktop 共用同一份顏色、字型與文件排版。 */
 @import "../../../packages/ui/src/theme.css";
+@import "../../../packages/ui/src/markdown.css";
 
 /* 共用元件庫在 node_modules（Tailwind 預設不掃），明確納入其 class 來源。 */
 @source "../../../packages/ui/src";

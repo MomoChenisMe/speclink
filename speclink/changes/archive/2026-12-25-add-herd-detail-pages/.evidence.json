@@ -76,6 +76,32 @@
         "apps/herd/src/__tests__/roadmap.test.tsx",
         "apps/herd/src/views/RoadmapPage.tsx"
       ]
+    },
+    {
+      "task_id": "9",
+      "task_desc": "3.4 文件排版和 Desktop 相同：先在 packages/ui/src/__tests__/markdownStyles.test.ts 寫測試（共用樣式檔有程式碼字樣、規格關鍵字與任務清單，兩個 app 都匯入它而且自己不另外寫），在 apps/herd/src/__tests__/coreUpdates.test.tsx 寫測試（更新說明的字級維持 13px），再照設計 D7 把樣式移到 packages/ui/src/markdown.css，修改 apps/desktop/src/index.css、apps/herd/src/index.css 與 apps/herd/src/components/CoreUpdateNotice.tsx。驗證：`npm test -w packages/ui`、`npm test -w apps/herd` 與 `npm test -w apps/desktop` 全部通過",
+      "files": [
+        "apps/desktop/src/index.css",
+        "apps/herd/src/__tests__/coreUpdates.test.tsx",
+        "apps/herd/src/index.css",
+        "packages/ui/src/__tests__/theme.test.ts",
+        "packages/ui/src/__tests__/markdownStyles.test.ts",
+        "packages/ui/src/markdown.css"
+      ]
+    },
+    {
+      "task_id": "7",
+      "task_desc": "3.2 內容與動作：先為需求「詳情的內容照 Desktop」「在詳情裡開工與跑下一步」「詳情裡的其他動作」「用別的 app 打開文件」與設計 D5 寫失敗測試（已封存、已刪除、寫入失敗恢復、沒有封存鈕、被擋的說明），再用設計 D6 列出的元件完成 apps/herd/src/detail.ts、apps/herd/src/views/ChangePage.tsx 與 apps/herd/src/views/DiscussionPage.tsx，文字放進 apps/herd/src/i18n/messages.ts。驗證：`npm test -w apps/herd` 全部通過，輸出不含 `not wrapped in act`",
+      "files": [
+        "apps/herd/src/__tests__/projectSettings.test.tsx",
+        "apps/herd/src/components/NextStep.tsx",
+        "apps/herd/src/views/ProjectView.tsx",
+        "packages/ui/src/components/ArchivedDetailPage.tsx",
+        "packages/ui/src/components/DeltaBadges.tsx",
+        "packages/ui/src/components/TicketView.tsx",
+        "apps/herd/src/__tests__/fakeDrag.tsx",
+        "apps/herd/src/components/BackButton.tsx"
+      ]
     }
   ],
   "entries": [
@@ -177,6 +203,40 @@
         "apps/herd/src/views/RoadmapPage.tsx"
       ],
       "recordedAt": "2026-12-24T23:41:43Z"
+    },
+    {
+      "taskId": "tsk_01MAN7H45DYENZ4W9B2GMQZR3H",
+      "taskDesc": "3.4 文件排版和 Desktop 相同：先在 packages/ui/src/__tests__/markdownStyles.test.ts 寫測試（共用樣式檔有程式碼字樣、規格關鍵字與任務清單，兩個 app 都匯入它而且自己不另外寫），在 apps/herd/src/__tests__/coreUpdates.test.tsx 寫測試（更新說明的字級維持 13px），再照設計 D7 把樣式移到 packages/ui/src/markdown.css，修改 apps/desktop/src/index.css、apps/herd/src/index.css 與 apps/herd/src/components/CoreUpdateNotice.tsx。驗證：`npm test -w packages/ui`、`npm test -w apps/herd` 與 `npm test -w apps/desktop` 全部通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "c2dbb0d793b6520ddec9659002fc6879380f181c",
+      "touchedFiles": [
+        "apps/desktop/src/index.css",
+        "apps/herd/src/__tests__/coreUpdates.test.tsx",
+        "apps/herd/src/index.css",
+        "packages/ui/src/__tests__/theme.test.ts",
+        "packages/ui/src/__tests__/markdownStyles.test.ts",
+        "packages/ui/src/markdown.css"
+      ],
+      "recordedAt": "2026-12-24T23:55:39Z"
+    },
+    {
+      "taskId": "tsk_01MAMD0MDXGJDBBEK0GTDJTQRA",
+      "taskDesc": "3.2 內容與動作：先為需求「詳情的內容照 Desktop」「在詳情裡開工與跑下一步」「詳情裡的其他動作」「用別的 app 打開文件」與設計 D5 寫失敗測試（已封存、已刪除、寫入失敗恢復、沒有封存鈕、被擋的說明），再用設計 D6 列出的元件完成 apps/herd/src/detail.ts、apps/herd/src/views/ChangePage.tsx 與 apps/herd/src/views/DiscussionPage.tsx，文字放進 apps/herd/src/i18n/messages.ts。驗證：`npm test -w apps/herd` 全部通過，輸出不含 `not wrapped in act`",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "c2dbb0d793b6520ddec9659002fc6879380f181c",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/projectSettings.test.tsx",
+        "apps/herd/src/components/NextStep.tsx",
+        "apps/herd/src/views/ProjectView.tsx",
+        "packages/ui/src/components/ArchivedDetailPage.tsx",
+        "packages/ui/src/components/DeltaBadges.tsx",
+        "packages/ui/src/components/TicketView.tsx",
+        "apps/herd/src/__tests__/fakeDrag.tsx",
+        "apps/herd/src/components/BackButton.tsx"
+      ],
+      "recordedAt": "2026-12-25T00:16:55Z"
     }
   ]
 }

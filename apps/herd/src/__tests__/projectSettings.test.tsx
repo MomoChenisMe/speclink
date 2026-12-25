@@ -103,6 +103,8 @@ describe("打開專案設定", () => {
     expect(app.calls("read_project_settings")[0]).toEqual({ project: ACME });
     await app.expectAccessible();
 
+    // 和詳情的返回鈕相同：箭頭加文字。
+    expect(button("回到原本的畫面").textContent).toBe("回到原本的畫面");
     await userEvent.click(button("回到原本的畫面"));
     expect(await heading("提案中")).toBeTruthy();
   });

@@ -25,11 +25,10 @@ fn text_in(folder: &Path, change: &str, artifact: &str) -> String {
     fs::read_to_string(path_in(folder, change, artifact)).unwrap()
 }
 
-/// 每一項任務是「做完沒有」與它的說明。
-fn tasks_in(folder: &Path, change: &str) -> Vec<(bool, String)> {
+/// 每一項任務做完沒有。
+fn done_in(folder: &Path, change: &str) -> Vec<bool> {
     let text = text_in(folder, change, TASKS);
-    let lines = text.lines().filter_map(|line| line.strip_prefix("- ["));
-    lines.map(|line| (line.starts_with('x'), line[3..].to_string())).collect()
+    text.lines().filter_map(|line| line.strip_prefix("- [")).map(|line| line.starts_with('x')).collect()
 }
 
 const DONE: bool = true;
@@ -77,14 +76,26 @@ fn every_part_of_a_change_reads_like_the_desktop_page() {
 }
 
 #[test]
-fn a_file_that_is_there_but_unreadable_is_not_reported_as_missing() {
-    let (setup, web) = with_web(|_, web| change(web, "bulk-export", "", &[false]));
-    let proposal = path_in(&web, "bulk-export", PROPOSAL);
-    fs::set_permissions(&proposal, fs::Permissions::from_mode(0o000)).unwrap();
-    let read = setup.herd.change_document(&web, "bulk-export", PROPOSAL);
-    fs::set_permissions(&proposal, fs::Permissions::from_mode(0o644)).unwrap();
-    assert!(read.is_err(), "{read:?}");
-    assert!(setup.herd.change_document(&web, "bulk-export", TASKS).unwrap().is_some());
+fn what_is_there_but_unreadable_is_not_reported_as_missing() {
+    let (setup, web) = with_web(|_, web| {
+        change(web, "bulk-export", "", &[false]);
+        write(web, "speclink/changes/bulk-export/specs/export-csv/spec.md", "## ADDED Requirements\n");
+        write(web, "speclink/changes/bulk-export/review.md", "# Review — bulk-export\n");
+    });
+    let herd = &setup.herd;
+    let name = "bulk-export";
+    let locked = |artifact: &str, read: &dyn Fn() -> Option<String>| {
+        let path = path_in(&web, name, artifact);
+        let mode = fs::metadata(&path).unwrap().permissions();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+        let error = read();
+        fs::set_permissions(&path, mode).unwrap();
+        assert!(error.is_some_and(|error| error.contains("denied")), "{artifact}");
+    };
+    locked(PROPOSAL, &|| herd.change_document(&web, name, PROPOSAL).err());
+    locked("specs", &|| herd.change_capabilities(&web, name).err());
+    locked("review.md", &|| herd.station_ticket(&web, name, "review").err());
+    assert!(herd.change_document(&web, name, TASKS).unwrap().is_some());
 }
 
 #[test]
@@ -100,8 +111,8 @@ fn a_change_with_a_worktree_is_read_and_written_there() {
     assert!(text.contains("副本"), "{text}");
 
     herd.set_task_done(&web, "bulk-export", "2", DONE).unwrap();
-    let done = |folder: &Path| tasks_in(folder, "bulk-export").iter().map(|(done, _)| *done).collect::<Vec<_>>();
-    assert_eq!((done(&copy), done(&web)), (vec![false, true], vec![false, false]));
+    assert_eq!(done_in(&copy, "bulk-export"), [false, true]);
+    assert_eq!(done_in(&web, "bulk-export"), [false, false]);
 
     let found = herd.document_location(&web, &in_change("bulk-export", PROPOSAL)).unwrap().unwrap();
     assert_eq!(Path::new(&found.path), path_in(&copy, "bulk-export", PROPOSAL));
@@ -126,7 +137,7 @@ fn a_task_is_ticked_by_its_id_even_after_the_agent_moved_it() {
     let agents = WITH_IDS.replace("- [ ] 1.1", "- [ ] 1.0 新的\n- [x] 1.1");
     write(&web, "speclink/changes/bulk-export/tasks.md", &agents);
     herd.set_task_done(&web, "bulk-export", "tsk_01MAMD0MDX5B2NDDNQAY3B5XTW", DONE).unwrap();
-    let done = || tasks_in(&web, "bulk-export").iter().map(|(done, _)| *done).collect::<Vec<_>>();
+    let done = || done_in(&web, "bulk-export");
     assert_eq!(done(), [false, true, true, false]);
 
     // 沒有 ID 的用序號。
@@ -141,7 +152,7 @@ fn a_task_is_ticked_by_its_id_even_after_the_agent_moved_it() {
 fn all_tasks_are_ticked_reset_and_moved_like_on_the_desktop() {
     let (setup, web) = with_web(|_, web| change(web, "bulk-export", "", &[true, false, false]));
     let herd = &setup.herd;
-    let done = || tasks_in(&web, "bulk-export").iter().map(|(done, _)| *done).collect::<Vec<_>>();
+    let done = || done_in(&web, "bulk-export");
     herd.set_all_tasks(&web, "bulk-export", DONE).unwrap();
     assert_eq!(done(), [true, true, true]);
     herd.set_all_tasks(&web, "bulk-export", !DONE).unwrap();
