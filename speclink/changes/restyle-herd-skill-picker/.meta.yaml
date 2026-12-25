@@ -1,0 +1,7 @@
+schema: spec-driven
+created: 2026-12-25T19:10:32+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: herd-match-design
+depends_on: restyle-herd-sidebar
+board_rank: m
