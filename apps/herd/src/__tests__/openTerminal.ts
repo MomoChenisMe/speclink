@@ -4,7 +4,7 @@ import { afterEach, vi } from "vitest";
 
 const opened: { term: Terminal; box: HTMLElement }[] = [];
 const [CELL_WIDTH, CELL_HEIGHT] = [10, 20];
-/** 終端機卡與右欄合起來的寬度；平常是 0，看不出放不放得下右欄，就不會打開。 */
+/** 主區的寬度，終端機卡與右欄合起來和它一樣寬；平常是 0，看不出放不放得下右欄，就不會打開。 */
 export const mainArea = { width: 0 };
 /** 終端機那一塊的寬度：固定住時是那個寬度，平常是右欄剩下的，扣掉卡片外的留白與邊。 */
 const screensWidth = (screens: HTMLElement) => {
@@ -22,7 +22,7 @@ export function giveSizes(cols = 80, rows = 24) {
     });
   const giveClient = (name: "clientWidth" | "clientHeight", length: number) =>
     vi.spyOn(Element.prototype, name, "get").mockImplementation(function (this: Element) {
-      if (name === "clientWidth" && this.matches("[data-terminal-area]")) return this.closest("[hidden]") ? 0 : mainArea.width;
+      if (name === "clientWidth" && this.matches("main")) return mainArea.width;
       if (name === "clientWidth" && this.matches("[data-terminal-screens]")) return screensWidth(this as HTMLElement);
       return isScreen(this) && !this.closest("[hidden]") ? length : 0;
     });

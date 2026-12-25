@@ -33,13 +33,11 @@ import { SideContent, SideFrame } from "./SideFrame";
 import { SideResizer } from "./SideResizer";
 import { WorkBar } from "./WorkBar";
 
-/** 量 `area` 的寬度，改變時再量一次。藏起來的時候量不到，沿用上一次的。 */
+/** 量 `area` 的寬度，改變時再量一次。 */
 function useMeasured(area: HTMLElement | null, onWidth: (width: number) => void) {
   useLayoutEffect(() => {
     if (!area) return;
-    const measure = () => {
-      if (area.clientWidth > 0) onWidth(area.clientWidth);
-    };
+    const measure = () => onWidth(area.clientWidth);
     measure();
     const resized = new ResizeObserver(measure);
     resized.observe(area);
@@ -47,7 +45,7 @@ function useMeasured(area: HTMLElement | null, onWidth: (width: number) => void)
   }, [area]);
 }
 
-/** `area` 是終端機與右欄合起來的地方；回傳放不放得下終端機加上右欄。 */
+/** `area` 和終端機與右欄合起來一樣寬；回傳放不放得下終端機加上右欄。 */
 export function useRoom(area: HTMLElement | null): boolean {
   const [hasRoom, setHasRoom] = useState(false);
   // 變更與討論最窄都一樣寬，拖過多寬也不影響。
@@ -56,7 +54,7 @@ export function useRoom(area: HTMLElement | null): boolean {
 }
 
 interface SideColumnProps {
-  /** 終端機與右欄合起來的地方。 */
+  /** 和終端機與右欄合起來一樣寬，而且一直看得到。 */
   area: HTMLElement | null;
   kind: Marked["kind"];
   /** 使用者拖過的寬度；沒拖過時是 null。 */
@@ -70,7 +68,8 @@ interface SideColumnProps {
 
 /** 右欄的寬度與分隔線。拖的時候只有這一層重畫，裡面的文件不重畫。 */
 function SideColumn({ area, kind, dragged, onDragged, onHold, boxRef, children }: SideColumnProps) {
-  const [areaWidth, setAreaWidth] = useState(0);
+  // 第一次畫就要是對的寬度：終端機緊接著就會量自己有多大，晚一步 agent 會多重畫一次。
+  const [areaWidth, setAreaWidth] = useState(() => area?.clientWidth ?? 0);
   useMeasured(area, setAreaWidth);
   /** 正在拖的寬度；沒有在拖時是 null。 */
   const [live, setLive] = useState<number | null>(null);

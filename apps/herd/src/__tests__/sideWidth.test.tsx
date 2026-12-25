@@ -1,11 +1,13 @@
 // 右欄的寬度：怎麼算、記在哪裡，以及拖分隔線、用鍵盤調整。
 import { act, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { FitAddon } from "@xterm/addon-fit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { board, row, select, work } from "./openApp";
 import { inSide, openBeside, showing, side, sideWidthNow } from "./openBeside";
 import { started, talk } from "./openBoard";
+import { mainArea } from "./openTerminal";
 import { readSideWidth, sideWidth, writeSideWidth } from "../sideWidth";
 
 afterEach(() => {
@@ -123,6 +125,25 @@ describe("拖分隔線", () => {
     expect(readSideWidth()).toBe(606);
     expect(document.activeElement).toBe(typing);
     await app.expectAccessible();
+  });
+
+  it("從專案頁進入終端機：右欄一開始就是對的寬度，終端機只排版一次；在專案頁時改了視窗大小也一樣", async () => {
+    await openBeside([t17p], BOARD, FILES, {}, AREA);
+    await showing("bulk-export");
+    /** 終端機每次量自己有多大時，右欄是多寬。 */
+    const measured: string[] = [];
+    vi.spyOn(FitAddon.prototype, "proposeDimensions").mockImplementation(() => {
+      measured.push(sideWidthNow());
+      return { cols: 80, rows: 24 };
+    });
+    for (const [area, width] of [[AREA, "422px"], [1652, "440px"]] as const) {
+      await userEvent.click(screen.getByRole("button", { name: "回到看板" }));
+      mainArea.width = area;
+      measured.length = 0;
+      await select("t17p");
+      await showing("bulk-export");
+      expect(measured).toEqual([width]);
+    }
   });
 
   it("跟著游標走，往右停在最窄；按下去的時候不拿走焦點", async () => {

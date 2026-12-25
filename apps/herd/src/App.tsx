@@ -121,9 +121,9 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const lookups = useLookups();
   /** 使用者自己收起了右欄。 */
   const [sideClosed, setSideClosed] = useState(false);
-  /** 放終端機與右欄的地方。 */
-  const [area, setArea] = useState<HTMLDivElement | null>(null);
-  const fitsSide = useRoom(area);
+  /** 主區；終端機與右欄合起來和它一樣寬。 */
+  const [main, setMain] = useState<HTMLElement | null>(null);
+  const fitsSide = useRoom(main);
   /** 使用者拖過的右欄寬度，所有 agent 共用；沒拖過時是 null。 */
   const [sideWidth, setSideWidth] = useState(readSideWidth);
   /** 正在拖右欄的寬度。 */
@@ -223,7 +223,6 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   if (page) behind.current = settingsProjects.hasBoard(page) ? page : null;
   else if (!connected || !shown || selection?.project !== behind.current) behind.current = null;
   const shownProject = projects.find((project) => project.path === (page ?? behind.current));
-  const main = useRef<HTMLElement>(null);
   const [landing, landOn] = useLanding(main, page);
   const watching = focused && shown ? shown.address : null;
   useEffect(() => void herd.setWatching(watching).catch(() => {}), [watching]);
@@ -519,7 +518,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         onSearch={toggleSearch}
         actions={actions}
       />
-      <main ref={main} className={cn("flex min-w-0 flex-1 flex-col", shown && "bg-sidebar")}>
+      <main ref={setMain} className={cn("flex min-w-0 flex-1 flex-col", shown && "bg-sidebar")}>
         {hasBar && (
           <div data-tauri-drag-region="deep" className="flex min-h-12 shrink-0 select-none items-center gap-2 px-4 py-1">
             {inSettings && (
@@ -553,7 +552,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
           </Callout>
         )}
         {kept.length > 0 && (
-          <div ref={setArea} data-terminal-area hidden={!shown} className="flex min-h-0 flex-1">
+          <div data-terminal-area hidden={!shown} className="flex min-h-0 flex-1">
             <div className="flex min-w-0 flex-1 flex-col">
               <TerminalCard
                 row={shown}
@@ -578,7 +577,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             {beside && isSideOpen && (
               <SideDetail
                 {...beside}
-                area={area}
+                area={main}
                 dragged={sideWidth}
                 onDragged={(width) => {
                   setSideWidth(width);
