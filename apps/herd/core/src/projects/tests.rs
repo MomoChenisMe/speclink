@@ -92,6 +92,18 @@ fn a_terminal_belongs_to_the_longest_project_that_contains_it() {
 }
 
 #[test]
+fn a_terminal_says_whether_it_is_in_a_worktree() {
+    let work = Work::new();
+    let web = work.repo("acme-web");
+    // Claude Code 自己建的 worktree 放在專案裡面。
+    work.worktree("acme-web/.claude/worktrees/fix", "acme-web");
+    for (folder, expected) in [("acme-web", false), ("acme-web/src", false), ("acme-web/.claude/worktrees/fix/src", true)] {
+        let projects = assign(&[web.clone()], &[terminal("t1", &work.folder(folder))]);
+        assert_eq!(projects[0].rows[0].in_worktree, expected, "{folder}");
+    }
+}
+
+#[test]
 fn a_submodule_is_a_project_of_its_own() {
     let work = Work::new();
     let web = work.repo("acme-web");

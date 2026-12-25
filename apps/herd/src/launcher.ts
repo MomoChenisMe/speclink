@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "@speclink/ui";
 import { toast } from "sonner";
 
-import { agents, useAskedAgent, type AgentActions, type AgentsHandle, type Start, type StartError } from "./agents";
+import { agents, startProblem, useAskedAgent, type AgentActions, type AgentsHandle, type Start, type StartError } from "./agents";
 import { useShowSkillsMissing } from "./components/SkillsMissing";
 import type { HerdState, Project } from "./herdState";
 import { isDefaultChoice } from "./models";
@@ -73,7 +73,7 @@ export function useLauncher(
     const name = projects.find(({ path }) => path === project)?.name ?? project;
     if (error.kind === "notInstalled") setInstalling(project);
     else if (error.kind === "skillMissing") showSkillsMissing(name, error.agent, () => latest.current.onTools({ path: project, name }));
-    else showError(error.kind === "failed" ? error.reason : `start.${error.kind}`);
+    else showError(startProblem(error));
   };
 
   /** 正在開別的時候不開；回傳有沒有開。`done` 收到沒有開起來的原因，開好時是 null。 */
@@ -133,11 +133,13 @@ export function useLauncher(
     /** 正在哪個專案開；開好之前不能再開別的。 */
     starting,
     start: (project: string, start: Start = {}) => void startIn(project, start),
-    /** 和 `start` 相同，但由呼叫端說明沒有開起來的原因；開好時是 null。 */
-    launch: (project: string, start: Start) =>
+    /** 和 `start` 相同，主區會切換過去，但由呼叫端說明沒有開起來的原因；開好時是 null。 */
+    launchAndEnter: (project: string, start: Start) =>
       new Promise<StartError | null>((done) => {
         if (!startIn(project, start, done)) done({ kind: "failed", reason: "work.opening" });
       }),
+    /** 別處剛開好的 agent：出現時切換過去。 */
+    enter: (project: string, address: string) => setAwaited({ project, address, follow: true }),
     reopen,
     announceClosed,
     watch,

@@ -11,6 +11,7 @@ import type { Board } from "../board";
 import type { AgentId, Row } from "../herdState";
 import { APP_MESSAGES } from "../i18n/messages";
 import {
+  cannotTake,
   mySkillGroups,
   mySkills,
   mySkillText,
@@ -492,6 +493,15 @@ describe("技能跳窗搭配的對象", () => {
     expect(targets("propose", [change("a")], { extra })).toEqual([["done", null]]);
   });
 
+  it.each<[string, Given, unknown]>([
+    ["有 agent 正在談", { rows: [row({ work: work({ discussion: "open", skill: "speclink-discuss" }) })] }, { key: "已經有 agent 在做" }],
+    ["正在開 agent 來談", { coming: [{ discussion: "open", skill: "discuss" }] }, { key: "已經有 agent 在做" }],
+    ["談完停著", { rows: [idle({ work: work({ discussion: "open", skill: "speclink-discuss" }) })] }, null],
+  ])("討論%s：和變更一樣，正在談的不能再開一個", (_, given, reason) => {
+    const extra = { discussions: { active: [talk("open")], archived: [] } };
+    expect(targets("discuss", [], { ...given, extra })).toEqual([["open", reason]]);
+  });
+
   it("用在整個專案的技能沒有對象", () => {
     expect(targets("lookup", [change("a")])).toEqual([]);
   });
@@ -513,12 +523,33 @@ describe("技能跳窗搭配的對象", () => {
       expect(targets("review", [inside], {}, existing({ work: applying("a") }))).toEqual([["a", null]]);
     });
 
+    it("它在專案裡面的另一個 worktree：不能做要在主資料夾做的", () => {
+      const elsewhere = { folder: `${ROOT}/.claude/worktrees/fix`, inWorktree: true };
+      const own = { ...elsewhere, work: applying("a") };
+      for (const extra of [elsewhere, own]) {
+        expect(targets("archive", [started("a", 8, ready)], {}, existing(extra))).toEqual([["a", { key: "picker.elsewhere" }]]);
+      }
+      expect(targets("archive", [started("a", 8, ready)], {}, existing({ folder: `${ROOT}/src` }))).toEqual([["a", null]]);
+    });
+
     it("它在 worktree 裡：不能做要在主資料夾做的合併", () => {
       const inside = started("a", 8, { ...ready, worktree: COPY });
       expect(targets("worktree-merge", [inside], {}, existing({ folder: COPY.path }))).toEqual([["a", { key: "picker.elsewhere" }]]);
       expect(targets("worktree-merge", [inside], {}, existing())).toEqual([["a", null]]);
     });
   });
+});
+
+it.each<[string, Partial<Row>, unknown]>([
+  ["閒著", {}, null],
+  ["做完了", { state: "done" }, null],
+  ["在忙", { state: "working" }, { key: "work.busy", name: "t21c" }],
+  ["在等使用者", { state: "blocked" }, { key: "work.asking", name: "t21c" }],
+  ["出錯停下來", { state: "error" }, { key: "work.stuck", name: "t21c" }],
+  ["看不出來", { state: null }, { key: "work.unclear", name: "t21c" }],
+  ["不能用技能", { agent: "antigravity" }, { key: "picker.noSkills" }],
+])("現有的 agent %s：能不能收", (_, extra, reason) => {
+  expect(cannotTake(existing(extra).row!)).toEqual(reason);
 });
 
 describe("技能跳窗會送出的", () => {
@@ -592,8 +623,6 @@ describe("技能跳窗會送出的", () => {
     ["兩個提交", "commit", ["a", "b"], done, {}, fresh(), { reason: { key: "picker.oneInMain" } }],
     ["兩個合併", "worktree-merge", ["a", "b"], done.map((one) => ({ ...one, worktree: COPY })), {}, fresh(), { reason: { key: "picker.oneInMain" } }],
     ["兩個交給同一個", "quality", ["a", "b"], done, {}, existing(), { reason: { key: "picker.oneForAgent" } }],
-    ["現有的那一個開始忙", "lookup", [], [], {}, existing({ state: "working" }), { reason: { key: "work.busy", name: "t21c" } }],
-    ["現有的那一個在等使用者", "lookup", [], [], {}, existing({ state: "blocked" }), { reason: { key: "work.asking", name: "t21c" } }],
     ["還不知道裝了哪些 agent", "lookup", [], [], { list: null }, fresh(), { reason: { key: "還在確認可用的 agent" } }],
   ])("%s：不能送出，說明原因", (_, skill, names, changes, given, to, expected) => {
     expect(order(skill, names, changes, given, to)).toEqual({ kind: "none", ...expected });
@@ -669,11 +698,11 @@ describe("我的技能", () => {
 
   it("掃的資料夾和面板那一份相同", () => {
     const own = Object.fromEntries([...engineTools.matchAll(/Tool::(\w+) => "(\.[^"]+\/skills)"/g)].map(([, tool, folder]) => [tool, folder]));
-    const also = [...skillFolders.matchAll(/\(AgentKind::(\w+), Source::(\w+), "([^"]+)"\)/g)];
-    expect(also.length).toBeGreaterThan(5);
+    const others = [...skillFolders.matchAll(/\(AgentKind::(\w+), Source::(\w+), "([^"]+)"\)/g)];
+    expect(others.length).toBeGreaterThan(5);
     for (const [kind, id] of [["Claude", "claude"], ["Codex", "codex"], ["Pi", "pi"], ["Antigravity", "antigravity"]]) {
-      const others = also.filter(([, agent]) => agent === kind).map(([, , source, dir]) => ({ source: source.toLowerCase(), dir }));
-      const mine = own[kind] ? [{ source: "project", dir: own[kind] }, ...others] : others;
+      const its = others.filter(([, agent]) => agent === kind).map(([, , source, dir]) => ({ source: source.toLowerCase(), dir }));
+      const mine = own[kind] ? [{ source: "project", dir: own[kind] }, ...its] : its;
       expect(mine, id).toEqual(panelFolders(id).map(({ source, dir }: { source: string; dir: string }) => ({ source, dir })));
     }
   });

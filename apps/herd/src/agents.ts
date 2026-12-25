@@ -58,6 +58,10 @@ export type StartError =
   | SkillMissing
   | { kind: "failed"; reason: string };
 
+/** 沒有開起來的原因，介面字典的鍵或原文；缺少技能的要另外說明怎麼裝。 */
+export const startProblem = (error: Exclude<StartError, SkillMissing>) =>
+  error.kind === "failed" ? error.reason : error.kind === "notInstalled" ? "install.title" : `start.${error.kind}`;
+
 export type Closed = { address: string } & (
   | { outcome: "closed"; reopens: boolean }
   | { outcome: "needsConfirm"; children: number }

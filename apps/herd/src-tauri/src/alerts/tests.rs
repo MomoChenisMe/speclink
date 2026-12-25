@@ -31,6 +31,7 @@ fn row(address: &str, state: RowState, waiting: Option<Waiting>) -> Row {
         folder: "/work/acme-web".to_string(),
         created: 1,
         children: 0,
+        in_worktree: false,
         work: Work { change: None, discussion: None, skill: None, focus: None },
     }
 }

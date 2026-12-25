@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "@speclink/ui";
 
-import type { SkillMissing, StartError } from "./agents";
-import type { AgentId, Project } from "./herdState";
+import { startProblem, type StartError } from "./agents";
+import type { AgentId, Project, Row } from "./herdState";
 import type { useLauncher } from "./launcher";
 import type { About, FoundSkill, NewPlan, Order, SendPlan, StepWork } from "./panelRules";
 import type { SpeclinkStatus } from "./speclink";
@@ -14,13 +14,18 @@ import { whyUnsent, type WorkError, type WorkHandle } from "./work";
 export interface Preset {
   skill?: string;
   targets?: About[];
+  /** 搭配這個 agent 在做的，不看 `targets`。 */
+  agent?: Row;
 }
 
-/** 打開技能跳窗。 */
+/** 打開技能跳窗。`opener` 是關閉後焦點要回到的地方：Safari 點按鈕不會給它焦點，所以由打開的地方說。 */
+export type OpenSkills = (preset: Preset, opener: Element | null) => void;
+
+/** 打開著的技能跳窗。 */
 export interface PickerRequest extends Preset {
   project: string;
-  /** 關閉後焦點要回到哪裡。Safari 點按鈕不會給它焦點，所以由打開的地方說。 */
-  opener: Element | null;
+  /** 把焦點還給打開它的地方。 */
+  restoreFocus: () => void;
 }
 
 /** 一種 agent 在這個專案能用的技能。 */
@@ -57,11 +62,16 @@ export function hasSpeclinkSkill({ skills }: SkillScan, { tools }: SpeclinkStatu
   return skill.split("+").every(has);
 }
 
-/** 開了之後要由使用者說明的技能，主區換到它的終端機。 */
+/** 開了之後要由使用者說明的技能。 */
 const NEEDS_USER = ["discuss", "improve"];
-export const needsUser = (skill: string) => NEEDS_USER.includes(skill);
 
-/** 按下送出會做的事；`work` 是 null 時是使用者自己的技能。 */
+/** 要輪流開的：各自要建 worktree，前一個建好才開下一個。不到兩個時不必等。 */
+export function inTurns(plans: NewPlan[]): NewPlan[] {
+  const some = plans.filter(({ work }) => work.skill === "apply-with-worktree");
+  return some.length > 1 ? some : [];
+}
+
+/** 按下送出會做的事；`follow` 是主區換到它的終端機，`work` 是 null 時是使用者自己的技能。 */
 export type Outgoing =
   | { kind: "open"; plans: NewPlan[]; follow: boolean }
   | { kind: "own"; agent: AgentId; text: string }
@@ -77,17 +87,14 @@ export interface Refusal {
   left: NewPlan[];
 }
 
-type Launcher = Pick<ReturnType<typeof useLauncher>, "launch">;
+export type Launcher = Pick<ReturnType<typeof useLauncher>, "launchAndEnter" | "enter">;
 
 /** 送出跳窗裡選好的。都送出時回傳 null。 */
 export function useDeliver({ path }: Project, work: WorkHandle, launcher: Launcher) {
   const { t } = useI18n();
 
-  const refused = (error: Exclude<StartError, SkillMissing> | SkillMissing, title: string, left: NewPlan[] = []): Refusal => {
-    if (error.kind === "skillMissing") return { title, missing: error.agent, left };
-    const key = error.kind === "failed" ? error.reason : error.kind === "notInstalled" ? "install.title" : `start.${error.kind}`;
-    return { title, reason: t(key), left };
-  };
+  const refused = (error: StartError, title: string, left: NewPlan[] = []): Refusal =>
+    error.kind === "skillMissing" ? { title, missing: error.agent, left } : { title, reason: t(startProblem(error)), left };
   const notOpened = (error: StartError | undefined, { work }: NewPlan, left: NewPlan[]): Refusal => {
     const name = work.change ?? work.discussion;
     const title = name ? t("all.stopped.notOpened").replace("{name}", name) : t("start.gone");
@@ -104,33 +111,25 @@ export function useDeliver({ path }: Project, work: WorkHandle, launcher: Launch
       return error && notSent(error, out.address);
     }
     if (out.kind === "own") {
-      const error = await launcher.launch(path, { agent: out.agent, prompt: out.text });
+      const error = await launcher.launchAndEnter(path, { agent: out.agent, prompt: out.text });
       return error && refused(error, t("start.gone"));
     }
-    const { plans, follow } = out;
-    if (follow) {
-      const [plan] = plans;
-      const { agent, text, folder } = plan;
-      const error = await launcher.launch(path, { agent, prompt: text, folder, work: plan.work });
-      return error && notOpened(error, plan, plans);
-    }
-    // 各自要建 worktree 的，前一個建好才開下一個；第一個開好之後，由看板上的說明接手。
-    if (plans.length > 1 && plans[0].work.skill === "apply-with-worktree") {
-      const { address, error } = await work.launchAll(path, plans);
-      if (address) return null;
-      work.dismissAll(path);
-      return notOpened(error, plans[0], plans);
-    }
-    for (const [index, plan] of plans.entries()) {
+    const turns = inTurns(out.plans);
+    const atOnce = out.plans.filter((plan) => !turns.includes(plan));
+    for (const [index, plan] of atOnce.entries()) {
       const { address, error } = await work.launch(path, plan);
-      if (!address) return notOpened(error, plan, plans.slice(index));
+      if (!address) return notOpened(error, plan, [...atOnce.slice(index), ...turns]);
+      if (out.follow) launcher.enter(path, address);
     }
-    return null;
+    if (turns.length === 0) return null;
+    // 只等第一個開好，之後由看板上的說明接手。
+    const { address, error } = await work.launchAll(path, turns);
+    if (address) return null;
+    work.dismissAll(path);
+    return notOpened(error, turns[0], turns);
   };
 }
 
-/** `order` 換成按下送出要做的事；不能送出時是 null。 */
-export const outgoingOf = (order: Order, skill: string): Outgoing | null => {
-  if (order.kind === "none") return null;
-  return order.kind === "open" ? { ...order, follow: needsUser(skill) } : order;
-};
+/** `order` 換成按下送出要做的事。 */
+export const outgoingOf = (order: Exclude<Order, { kind: "none" }>, skill: string): Outgoing =>
+  order.kind === "open" ? { ...order, follow: NEEDS_USER.includes(skill) } : order;

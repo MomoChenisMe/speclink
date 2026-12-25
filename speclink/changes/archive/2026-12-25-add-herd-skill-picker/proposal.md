@@ -30,33 +30,59 @@
   - New:
     - apps/herd/core/src/skills.rs
     - apps/herd/core/src/skills/tests.rs
-    - apps/herd/src/skillPicker.ts
-    - apps/herd/src/components/SkillPicker.tsx
-    - apps/herd/src/components/SkillList.tsx
-    - apps/herd/src/components/MySkills.tsx
-    - apps/herd/src/__tests__/skillPicker.test.tsx
     - apps/herd/src/__tests__/mySkills.test.tsx
+    - apps/herd/src/__tests__/pickerParts.ts
+    - apps/herd/src/__tests__/skillPicker.test.tsx
+    - apps/herd/src/components/MySkills.tsx
+    - apps/herd/src/components/SkillList.tsx
+    - apps/herd/src/components/SkillPicker.tsx
+    - apps/herd/src/skillPicker.ts
   - Modified:
+    - apps/herd/core/src/alerts/tests.rs
     - apps/herd/core/src/lib.rs
+    - apps/herd/core/src/projects.rs
+    - apps/herd/core/src/projects/tests.rs
+    - apps/herd/core/src/rows.rs
+    - apps/herd/core/src/rows/tests.rs
+    - apps/herd/core/src/tests.rs
     - apps/herd/core/src/work.rs
     - apps/herd/core/src/work/tests.rs
+    - apps/herd/src-tauri/src/alerts/tests.rs
     - apps/herd/src-tauri/src/lib.rs
     - apps/herd/src/App.tsx
-    - apps/herd/src/shortcuts.ts
-    - apps/herd/src/work.ts
-    - apps/herd/src/launcher.ts
-    - apps/herd/src/board.ts
-    - apps/herd/src/panelRules.ts
+    - apps/herd/src/__tests__/detailPages.test.tsx
+    - apps/herd/src/__tests__/models.test.tsx
+    - apps/herd/src/__tests__/onMac.ts
+    - apps/herd/src/__tests__/openApp.tsx
     - apps/herd/src/__tests__/panelRules.test.ts
-    - apps/herd/src/views/BoardView.tsx
-    - apps/herd/src/views/DetailPage.tsx
-    - apps/herd/src/views/RoadmapPage.tsx
-    - apps/herd/src/components/NextStep.tsx
+    - apps/herd/src/__tests__/projectColumn.test.tsx
+    - apps/herd/src/__tests__/projectSettings.test.tsx
+    - apps/herd/src/__tests__/roadmap.test.tsx
+    - apps/herd/src/__tests__/settings.test.tsx
+    - apps/herd/src/__tests__/startWork.test.tsx
+    - apps/herd/src/agents.ts
+    - apps/herd/src/board.ts
     - apps/herd/src/components/CardMenu.tsx
     - apps/herd/src/components/CheckRow.tsx
     - apps/herd/src/components/FollowWork.tsx
+    - apps/herd/src/components/ModelPicker.tsx
+    - apps/herd/src/components/NextStep.tsx
     - apps/herd/src/components/SkillsMissing.tsx
-    - apps/herd/src/components/StepButton.tsx
     - apps/herd/src/components/StartAll.tsx
+    - apps/herd/src/components/StepButton.tsx
+    - apps/herd/src/herdState.ts
     - apps/herd/src/i18n/messages.ts
+    - apps/herd/src/launcher.ts
+    - apps/herd/src/panelRules.ts
+    - apps/herd/src/shortcuts.ts
+    - apps/herd/src/terminal/ime.ts
+    - apps/herd/src/terminal/keys.ts
+    - apps/herd/src/views/BoardView.tsx
+    - apps/herd/src/views/DetailPage.tsx
+    - apps/herd/src/views/ProjectSettingsPage.tsx
+    - apps/herd/src/views/RoadmapPage.tsx
+    - apps/herd/src/work.ts
+    - packages/ui/src/__tests__/listRow.test.tsx
+    - packages/ui/src/components/SearchField.tsx
+    - speclink/changes/add-herd-waiting-alerts/specs/herd-settings/spec.md
   - Removed: (none)

@@ -32,10 +32,12 @@ export function textOf({ key, code, keyCode, shiftKey, altKey }: KeyboardEvent):
   return /^Key([A-Z])$/.exec(code)?.[1].toLowerCase() ?? /^Digit(\d)$/.exec(code)?.[1] ?? SYMBOLS[code];
 }
 
+/** 輸入法正在處理這個鍵。Safari 在選完字之後才送出那個按鍵，那時只剩 229 認得出來。 */
+export const isComposing = ({ isComposing, keyCode }: KeyboardEvent) => isComposing || keyCode === 229;
+
 /** 要送出的位元組；null 是交給 xterm.js，它送的和 Herdr 相同。 */
 export function keyBytes(event: KeyboardEvent, { kitty, modifyOtherKeys }: Keyboard): string | null {
-  // 輸入法正在處理這個鍵。
-  if (event.isComposing || event.keyCode === 229) return null;
+  if (isComposing(event)) return null;
   const { code, shiftKey, altKey, ctrlKey } = event;
   const modifiers = 1 + (shiftKey ? 1 : 0) + (altKey ? 2 : 0) + (ctrlKey ? 4 : 0);
   const named = NAMED[code];

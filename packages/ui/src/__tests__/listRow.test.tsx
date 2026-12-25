@@ -237,6 +237,13 @@ describe("ListCard（列表卡）", () => {
 });
 
 describe("SearchField（全圓搜尋框）", () => {
+  it("autoFocus：一出現就取得焦點；沒有給時不搶", () => {
+    render(<SearchField label="一般" value="" onChange={() => {}} />);
+    expect(document.activeElement).toBe(document.body);
+    render(<SearchField label="搜尋" value="" onChange={() => {}} autoFocus />);
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "搜尋" }));
+  });
+
   it("輸入框 class 含 rounded-full 與 280px 寬，帶搜尋圖示；輸入以字串回呼 onChange", () => {
     const onChange = vi.fn();
     render(<SearchField value="" onChange={onChange} placeholder="搜尋規格…" />);

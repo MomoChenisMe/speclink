@@ -98,6 +98,9 @@ function onChanged(event: string, project: string, onChange: () => void) {
   return { ready, stop };
 }
 
+/** 正在監看的專案，每個地方一項。後端一次只看一個；技能跳窗和它後面的看板會同時看同一個。 */
+const followed: string[] = [];
+
 /**
  * 監看一個專案，改變時呼叫 `onChange`；`follow` 再監看一次並呼叫。
  * 先聽、再監看、最後才呼叫，中間的改變才不會漏掉。
@@ -113,10 +116,12 @@ export function followProject(project: string, onChange: () => void) {
     if (live) onChange();
   };
   const changed = onChanged("project-changed", project, () => void follow());
+  followed.push(project);
   const stop = () => {
     live = false;
     changed.stop();
-    void board.watch(null).catch(() => {});
+    followed.splice(followed.indexOf(project), 1);
+    if (!followed.includes(project)) void board.watch(null).catch(() => {});
   };
   return { ready: changed.ready, follow: () => void follow(), stop };
 }

@@ -11,8 +11,10 @@ import {
 } from "@speclink/ui";
 
 import { pickAgent, type AgentActions } from "../agents";
+import { missingText } from "../components/SkillsMissing";
 import { StepNote } from "../components/StepButton";
 import type { AgentId, Project } from "../herdState";
+import { withSkills } from "../panelRules";
 import { readProjectSettings, settingsOf } from "../projectSettings";
 
 export interface ProjectSettingsPageProps {
@@ -102,13 +104,13 @@ function AskAgent({ project, connected, actions, unsaved, skilled, onTools }: As
   const id = useId();
   const { list, starting, start } = actions;
   if (!list) return null;
-  const usable = list.agents.filter(({ installed, hidden, skills }) => installed && !hidden && skills);
+  const usable = withSkills(list);
   const agent = pickAgent(usable.filter((one) => skilled.includes(one.id)), list.default);
   /** 要先替它安裝技能的那一種。 */
   const lacking = agent ? undefined : pickAgent(usable, list.default);
   const reason = () => {
     if (unsaved) return t("projectSettings.saveFirst");
-    if (lacking) return t("skills.missing").replace("{project}", project.name).replace("{agent}", t(`agent.${lacking.id}`));
+    if (lacking) return missingText(project.name, lacking.id, t);
     return agent ? null : t("projectSettings.noAgent");
   };
   const why = reason();

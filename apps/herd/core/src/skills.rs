@@ -43,7 +43,7 @@ pub struct Skills {
 
 /// 除了專案裡自己的技能資料夾（`skills_folder`），每種 agent 還讀哪些，取自各自的文件。順序就是同名時誰優先。
 /// 和 Herdr 面板 `model.js` 的 `SKILL_FOLDERS` 必須相同，由 panelRules.test.ts 比對。
-const ALSO: [(AgentKind, Source, &str); 6] = [
+const OTHER_FOLDERS: [(AgentKind, Source, &str); 6] = [
     (AgentKind::Claude, Source::Personal, "~/.claude/skills"),
     (AgentKind::Codex, Source::Personal, "~/.agents/skills"),
     (AgentKind::Codex, Source::Personal, "~/.codex/skills"),
@@ -61,8 +61,8 @@ const HEADER_LIMIT: u64 = 64 * 1024;
 fn read(project: &Path, home: Option<&Path>, agent: AgentKind) -> Skills {
     let mut found = Skills::default();
     let own = skills_folder(agent).map(|folder| (Source::Project, folder));
-    let also = ALSO.iter().filter(|(kind, ..)| *kind == agent).map(|(_, source, folder)| (*source, *folder));
-    for (source, folder) in own.into_iter().chain(also) {
+    let others = OTHER_FOLDERS.iter().filter(|(kind, ..)| *kind == agent).map(|(_, source, folder)| (*source, *folder));
+    for (source, folder) in own.into_iter().chain(others) {
         if let Some(path) = place(project, home, folder) {
             found.folders.push(folder.to_string());
             found.scan(source, &path, folder, "");
@@ -99,11 +99,14 @@ impl Skills {
             let base = base.to_string_lossy();
             match fields(&file) {
                 Some(mut fields) => self.skills.push(Skill {
-                    name: format!("{prefix}{}", fields.remove("name").unwrap_or_else(|| base.to_string())),
+                    name: format!("{prefix}{}", fields.get("name").and_then(|name| plain(name)).unwrap_or(&base)),
                     source,
                     path: format!("{shown}/{base}"),
                     description: fields.remove("description").unwrap_or_default(),
-                    invocable: fields.get("user-invocable").is_none_or(|value| value != "false"),
+                    invocable: !fields
+                        .get("user-invocable")
+                        .and_then(|value| plain(value))
+                        .is_some_and(|value| value.eq_ignore_ascii_case("false")),
                 }),
                 None => self.failed += 1,
             }
@@ -142,6 +145,17 @@ fn fields(file: &Path) -> Option<HashMap<String, String>> {
         }
     }
     None
+}
+
+/// 短的欄位的值：去掉成對的引號，或沒有引號時後面的註解。沒有內容時是 `None`。
+fn plain(value: &str) -> Option<&str> {
+    let quote = value.chars().next().filter(|first| ['"', '\''].contains(first));
+    let text = match quote {
+        Some(quote) => value[1..].split(quote).next()?,
+        None if value.starts_with('#') => "",
+        None => value.split(" #").next()?,
+    };
+    Some(text.trim()).filter(|text| !text.is_empty())
 }
 
 fn is_key(key: &str) -> bool {

@@ -1,8 +1,7 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { cn } from "@speclink/ui";
+import { cn, SectionHeader } from "@speclink/ui";
 
-/** 輸入法正在選字。Safari 在選完字之後才送出那個按鍵，那時只剩 229 認得出來。 */
-export const isComposing = ({ isComposing, keyCode }: globalThis.KeyboardEvent) => isComposing || keyCode === 229;
+import { isComposing } from "../terminal/keys";
 
 export interface SkillItem {
   id: string;
@@ -46,7 +45,8 @@ export function SkillList({ label, groups, value, onPick, autoFocus, children }:
     const inList = event.target === box.current;
     if (event.key === "Enter" && inList) {
       event.preventDefault();
-      box.current!.closest("form")?.requestSubmit();
+      // 打開跳窗的那一下可能還按著。
+      if (!event.repeat) box.current!.closest("form")?.requestSubmit();
       return;
     }
     const last = items.length - 1;
@@ -75,8 +75,8 @@ export function SkillList({ label, groups, value, onPick, autoFocus, children }:
         >
           {groups.map((group) => (
             <div key={group.label} role="group" aria-label={group.label} className="pb-2">
-              <div aria-hidden="true" className="px-2 py-1 text-xs font-semibold text-muted-foreground">
-                {group.label}
+              <div aria-hidden="true">
+                <SectionHeader label={group.label} className="px-2 py-1" />
               </div>
               {group.items.map((item) => {
                 const isActive = item.id === value;

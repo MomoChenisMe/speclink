@@ -23,6 +23,7 @@ import { ChevronDown } from "lucide-react";
 import type { AgentsHandle, KnownAgent } from "../agents";
 import { choiceParts, effortsOf, effortText, modelLabel, withModel, type ModelChoice } from "../models";
 import { useShowError } from "../showError";
+import { isComposing } from "../terminal/keys";
 import { ExactInput } from "./ExactInput";
 
 /** 項目多的選單：視窗矮的時候可以捲動。 */
@@ -200,6 +201,7 @@ export function ModelNameDialog({ agent, actions, opener, onClose }: ModelNameDi
           event.preventDefault();
           input.current?.focus();
         }}
+        onEscapeKeyDown={(event) => isComposing(event) && event.preventDefault()}
         onCloseAutoFocus={() => opener.current?.focus()}
       >
         <AlertDialogHeader>

@@ -4,7 +4,7 @@ import { DropdownMenuItem, DropdownMenuSeparator, useI18n } from "@speclink/ui";
 
 import type { StartIn } from "../appSettings";
 import type { Project } from "../herdState";
-import type { About, Plan, StartChoice, Steps } from "../panelRules";
+import { busyReason, isBusy, type About, type Plan, type StartChoice, type Steps } from "../panelRules";
 import type { WorkHandle } from "../work";
 import { CardMenu } from "./CardMenu";
 import { StartWork } from "./StartWork";
@@ -16,9 +16,6 @@ const IN_MENU: Record<string, string> = {
   "archive+commit": "step.archive+commit",
   discuss: "step.discuss",
 };
-
-/** 不能收的 agent 在做什麼；列出來的停下來之後，就會有下一步。 */
-const BUSY: Partial<Record<string, string>> = { working: "work.busy", blocked: "work.asking" };
 
 export interface NextStepProps {
   project: Project;
@@ -72,7 +69,7 @@ export function NextStep({
     .find(work.isSent);
   const justSentText = justSent && t("work.justSent").replace("{address}", justSent);
 
-  const stateOf = (address: string) => rows.find((row) => row.address === address)?.state ?? "";
+  const rowOf = (address: string) => rows.find((row) => row.address === address);
   /** 會交給誰，或為什麼不能做。 */
   const whereText = (plan: Plan) => {
     switch (plan.kind) {
@@ -82,10 +79,8 @@ export function NextStep({
         return pending || justSentText || t("work.openNew");
       case "none":
         return reasonText(plan.reason, t);
-      case "busy": {
-        const state = stateOf(plan.address);
-        return t(BUSY[state] ?? (state === "error" ? "work.stuck" : "work.unclear")).replace("{address}", plan.address);
-      }
+      case "busy":
+        return reasonText(busyReason({ address: plan.address, state: rowOf(plan.address)?.state ?? null }), t);
     }
   };
   const canRun = ({ kind }: Plan) => !justSent && (kind === "send" || (kind === "new" && !pending));
@@ -103,7 +98,11 @@ export function NextStep({
     if (start) return <StartWork key={start.length} choices={start} startIn={startIn} onStart={run} />;
     if (!next) return null;
     const { plan } = next;
-    if (plan.kind === "busy") return <StepNote>{BUSY[stateOf(plan.address)] ? t("work.later") : whereText(plan)}</StepNote>;
+    if (plan.kind === "busy") {
+      const row = rowOf(plan.address);
+      // 停下來之後就會有下一步的，不必說它在做什麼。
+      return <StepNote>{row && isBusy(row) ? t("work.later") : whereText(plan)}</StepNote>;
+    }
     const label = t(`step.${next.skill}`);
     return (
       <>

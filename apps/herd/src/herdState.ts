@@ -46,6 +46,8 @@ export interface Row {
   created: number;
   /** 關閉它時會一起結束的終端機數量。 */
   children: number;
+  /** 工作資料夾在 worktree 裡。 */
+  inWorktree: boolean;
   work: Work;
 }
 

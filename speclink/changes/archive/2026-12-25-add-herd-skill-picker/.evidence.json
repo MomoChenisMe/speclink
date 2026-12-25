@@ -63,6 +63,29 @@
         "apps/herd/src/views/DetailPage.tsx",
         "apps/herd/src/views/RoadmapPage.tsx"
       ]
+    },
+    {
+      "task_id": "9",
+      "task_desc": "3.2 和面板對照：在同一個專案打開 Speclink Herd 與 Herdr 面板的技能跳窗，比對技能、能選的變更與原因，再各跑一次：一個不常用的技能、一次兩個變更、一個自己的技能。驗證：兩邊的內容與限制相同；每個 agent 收到的文字和跳窗寫的一樣。**結果（2026-12-25，通過）**：用自己打包的測試版（另一個名稱與識別碼、另一個家目錄與設定）和 Herdr 0.1.21 的副本（載入 repo 的面板），連同一個隔離的 hc 0.1.23 核心與拋棄式專案（6 個變更、2 場討論、1 份規格）。兩邊各用程式逐項讀出跳窗的內容再比對：分組、17 個技能的說明、21 種做法能選的變更或討論、不能選的原因、選一個與選好幾個時送出的文字都相同；Claude Code、Codex、Pi 三種 agent 的「我的技能」清單也相同。不同的只有設計寫明的：不能用的變更 Herd 列在後面並寫原因、主資料夾的提交不能一次選兩個以上、沒選變更時不能送出、提到技能代號的說明換成中文說法。從 Herd 真的開 Claude Code（haiku）跑：查規格加一句話、檢查文件一次兩個變更（各開一個 agent）、專案自己的技能 `release-notes` 加一句話，另外把 `release-notes` 交給閒著的 agent；5 次收到的文字（啟動參數與對話紀錄）都和跳窗寫的一樣，自己的技能沒有貼 `speclink.*` 標籤。右上角「技能」、⌘⇧N（agent、路線圖、整頁詳情）、卡片與詳情選單的「更多技能」都打得開，並帶好技能與變更。沒做的：面板那邊只比對它會送出的文字，沒有真的從面板開 agent；沒有螢幕錄製授權，排版以量測元件位置確認沒有重疊或超出，沒有截圖。**品質關卡修正後重測（2026-12-25，通過）**：重新打包的測試版，連同樣隔離的核心與拋棄式專案。正在談的討論不能再開另一個；技能檔的名稱加了引號也送得對；搜尋濾掉選好的就改選找到的第一個，找不到時不能送出；沒有標籤、資料夾在 worktree 裡的 agent 按 ⌘⇧N 會帶好它的變更與「合併」。選「在主資料夾」勾一個沒有 worktree、兩個已有 worktree 的變更：先開主資料夾的，再輪流開另外兩個；前一批還在開時不能再開另一批，排著的那一個後來照常開了。跳窗開著時停掉隔離核心：說沒有連上、內容留著，接回來就能送出。取消後焦點回到「技能」。「我的技能」與「討論」各開一個真的 Claude Code（haiku），主區都換到它的終端機、焦點在終端機裡，收到的文字和跳窗寫的一樣。整批開工的那幾個用替身 agent（記下收到的參數，不花用量），沒有真的實作；「連上了、還在讀清單」只有自動測試",
+      "files": [
+        "apps/herd/core/src/alerts/tests.rs",
+        "apps/herd/core/src/projects.rs",
+        "apps/herd/core/src/projects/tests.rs",
+        "apps/herd/core/src/rows.rs",
+        "apps/herd/core/src/rows/tests.rs",
+        "apps/herd/core/src/tests.rs",
+        "apps/herd/src-tauri/src/alerts/tests.rs",
+        "apps/herd/src/__tests__/models.test.tsx",
+        "apps/herd/src/agents.ts",
+        "apps/herd/src/components/ModelPicker.tsx",
+        "apps/herd/src/herdState.ts",
+        "apps/herd/src/terminal/ime.ts",
+        "apps/herd/src/terminal/keys.ts",
+        "apps/herd/src/views/ProjectSettingsPage.tsx",
+        "packages/ui/src/__tests__/listRow.test.tsx",
+        "packages/ui/src/components/SearchField.tsx",
+        "apps/herd/src/__tests__/pickerParts.ts"
+      ]
     }
   ],
   "entries": [
@@ -143,6 +166,33 @@
         "apps/herd/src/views/RoadmapPage.tsx"
       ],
       "recordedAt": "2026-12-25T00:32:06Z"
+    },
+    {
+      "taskId": "tsk_01MAMDE3T4NZ8RGMDFW3N0ABKP",
+      "taskDesc": "3.2 和面板對照：在同一個專案打開 Speclink Herd 與 Herdr 面板的技能跳窗，比對技能、能選的變更與原因，再各跑一次：一個不常用的技能、一次兩個變更、一個自己的技能。驗證：兩邊的內容與限制相同；每個 agent 收到的文字和跳窗寫的一樣。**結果（2026-12-25，通過）**：用自己打包的測試版（另一個名稱與識別碼、另一個家目錄與設定）和 Herdr 0.1.21 的副本（載入 repo 的面板），連同一個隔離的 hc 0.1.23 核心與拋棄式專案（6 個變更、2 場討論、1 份規格）。兩邊各用程式逐項讀出跳窗的內容再比對：分組、17 個技能的說明、21 種做法能選的變更或討論、不能選的原因、選一個與選好幾個時送出的文字都相同；Claude Code、Codex、Pi 三種 agent 的「我的技能」清單也相同。不同的只有設計寫明的：不能用的變更 Herd 列在後面並寫原因、主資料夾的提交不能一次選兩個以上、沒選變更時不能送出、提到技能代號的說明換成中文說法。從 Herd 真的開 Claude Code（haiku）跑：查規格加一句話、檢查文件一次兩個變更（各開一個 agent）、專案自己的技能 `release-notes` 加一句話，另外把 `release-notes` 交給閒著的 agent；5 次收到的文字（啟動參數與對話紀錄）都和跳窗寫的一樣，自己的技能沒有貼 `speclink.*` 標籤。右上角「技能」、⌘⇧N（agent、路線圖、整頁詳情）、卡片與詳情選單的「更多技能」都打得開，並帶好技能與變更。沒做的：面板那邊只比對它會送出的文字，沒有真的從面板開 agent；沒有螢幕錄製授權，排版以量測元件位置確認沒有重疊或超出，沒有截圖。**品質關卡修正後重測（2026-12-25，通過）**：重新打包的測試版，連同樣隔離的核心與拋棄式專案。正在談的討論不能再開另一個；技能檔的名稱加了引號也送得對；搜尋濾掉選好的就改選找到的第一個，找不到時不能送出；沒有標籤、資料夾在 worktree 裡的 agent 按 ⌘⇧N 會帶好它的變更與「合併」。選「在主資料夾」勾一個沒有 worktree、兩個已有 worktree 的變更：先開主資料夾的，再輪流開另外兩個；前一批還在開時不能再開另一批，排著的那一個後來照常開了。跳窗開著時停掉隔離核心：說沒有連上、內容留著，接回來就能送出。取消後焦點回到「技能」。「我的技能」與「討論」各開一個真的 Claude Code（haiku），主區都換到它的終端機、焦點在終端機裡，收到的文字和跳窗寫的一樣。整批開工的那幾個用替身 agent（記下收到的參數，不花用量），沒有真的實作；「連上了、還在讀清單」只有自動測試",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "c1a9d0339191c2e0e735c60e36d6218f31ceeeb8",
+      "touchedFiles": [
+        "apps/herd/core/src/alerts/tests.rs",
+        "apps/herd/core/src/projects.rs",
+        "apps/herd/core/src/projects/tests.rs",
+        "apps/herd/core/src/rows.rs",
+        "apps/herd/core/src/rows/tests.rs",
+        "apps/herd/core/src/tests.rs",
+        "apps/herd/src-tauri/src/alerts/tests.rs",
+        "apps/herd/src/__tests__/models.test.tsx",
+        "apps/herd/src/agents.ts",
+        "apps/herd/src/components/ModelPicker.tsx",
+        "apps/herd/src/herdState.ts",
+        "apps/herd/src/terminal/ime.ts",
+        "apps/herd/src/terminal/keys.ts",
+        "apps/herd/src/views/ProjectSettingsPage.tsx",
+        "packages/ui/src/__tests__/listRow.test.tsx",
+        "packages/ui/src/components/SearchField.tsx",
+        "apps/herd/src/__tests__/pickerParts.ts"
+      ],
+      "recordedAt": "2026-12-25T01:47:06Z"
     }
   ]
 }

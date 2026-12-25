@@ -26,6 +26,9 @@ pub struct Row {
     pub created: u64,
     /// 關閉它時會一起結束的終端機數量。要看整份清單才知道，`row` 先寫 0。
     pub children: usize,
+    /// 工作資料夾在 worktree 裡。要讀檔案才知道，`row` 先寫 `false`。
+    #[serde(rename = "inWorktree")]
+    pub in_worktree: bool,
     pub work: Work,
 }
 
@@ -125,6 +128,7 @@ pub fn row(terminal: &Terminal) -> Row {
         folder: terminal.folder().to_string(),
         created: terminal.created_ms,
         children: 0,
+        in_worktree: false,
         work: work(terminal),
     }
 }

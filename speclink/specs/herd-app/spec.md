@@ -182,7 +182,14 @@ agent：
 | `speclink-archive` | 封存 |
 | `speclink-worktree-merge` | 合併 |
 | `speclink-commit` | 提交 |
-| `speclink-manual`（表上沒有的） | manual |
+| `speclink-improve` | 找改善點 |
+| `speclink-audit` | 安全檢查 |
+| `speclink-trace` | 查來龍去脈 |
+| `speclink-lookup` | 查規格 |
+| `speclink-manual` | 產生手冊 |
+| `speclink-baseline` | 建立初始規格 |
+| `speclink-config` | 整理專案說明 |
+| `speclink-example`（表上沒有的） | example |
 
 #### Scenario: agent 沒有 Speclink 的標籤
 
@@ -196,8 +203,8 @@ agent：
 
 
 <!-- @trace
-source: restyle-herd-left-column
-updated: 2026-12-24T21:29:21+08:00
+source: add-herd-skill-picker
+updated: 2026-12-25T09:47:57+08:00
 -->
 
 ---

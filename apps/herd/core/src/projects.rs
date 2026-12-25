@@ -212,7 +212,11 @@ fn assign(listed: &[PathBuf], located: &[(&Terminal, Place)]) -> Vec<Project> {
             .filter(|&index| place.folder.starts_with(&roots[index]))
             .max_by_key(|&index| roots[index].components().count());
         if let Some(index) = owner {
-            projects[index].rows.push(Row { children: children(&all, &terminal.address), ..rows::row(terminal) });
+            projects[index].rows.push(Row {
+                children: children(&all, &terminal.address),
+                in_worktree: place.in_worktree,
+                ..rows::row(terminal)
+            });
         }
     }
     for project in &mut projects {
@@ -246,26 +250,27 @@ fn located(terminals: &[Terminal]) -> Vec<(&Terminal, Place)> {
         .collect()
 }
 
-/// 一個資料夾的位置。在 worktree 裡時，兩個欄位都換成主資料夾的。
+/// 一個資料夾的位置。在 worktree 裡時，兩個路徑都換成主資料夾的。
 #[derive(Debug, Clone)]
 struct Place {
     folder: PathBuf,
     /// 所在的 git 專案；不在任何 git 專案裡時是 `None`。
     repo: Option<PathBuf>,
+    in_worktree: bool,
 }
 
 fn locate(folder: &Path) -> Place {
     let folder = real(folder);
     let Some(top) = folder.ancestors().find(|dir| dir.join(".git").exists()) else {
-        return Place { folder, repo: None };
+        return Place { folder, repo: None, in_worktree: false };
     };
     match main_folder(top) {
         Some(main) => {
             let inside = folder.strip_prefix(top).expect("top 是 folder 的上層");
             let mapped = if inside.as_os_str().is_empty() { main.clone() } else { main.join(inside) };
-            Place { folder: mapped, repo: Some(main) }
+            Place { folder: mapped, repo: Some(main), in_worktree: true }
         }
-        None => Place { repo: Some(top.to_path_buf()), folder },
+        None => Place { repo: Some(top.to_path_buf()), folder, in_worktree: false },
     }
 }
 

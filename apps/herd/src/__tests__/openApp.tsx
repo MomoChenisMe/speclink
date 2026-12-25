@@ -41,6 +41,7 @@ export function row(extra: Partial<Row> = {}): Row {
     folder: "/work/acme-web",
     created: 1,
     children: 0,
+    inWorktree: false,
     work: work(),
     ...extra,
   };
@@ -100,19 +101,17 @@ export function agentList(changes: Partial<Record<AgentId, Partial<KnownAgent>>>
   return { agents: KNOWN.map((agent) => ({ ...agent, ...changes[agent.id] })), custom: [], default: "claude", ...extra };
 }
 
+/** 每種 agent 的 Speclink 技能放在哪裡。 */
+const SKILLS_IN: Partial<Record<AgentId, string>> = { claude: ".claude/skills", codex: ".agents/skills", pi: ".pi/skills" };
+
 /** 專案有沒有 Speclink；沒有指定時是已經有了。 */
 export function speclinkStatus(extra: Partial<SpeclinkStatus> = {}): SpeclinkStatus {
-  const tools = [
-    { id: "claude", folder: ".claude/skills" },
-    { id: "codex", folder: ".agents/skills" },
-    { id: "pi", folder: ".pi/skills" },
-  ] as const;
-  return { state: "ready", later: false, tools: [...tools], ...extra } as SpeclinkStatus;
+  const tools = Object.entries(SKILLS_IN).map(([id, folder]) => ({ id, folder }));
+  return { state: "ready", later: false, tools, ...extra } as SpeclinkStatus;
 }
 
 const SKILLS = ["discuss", "propose", "ingest", "apply", "apply-with-worktree", "analyze", "drift", "quality", "review", "verify"]
   .concat(["archive", "worktree-merge", "commit", "improve", "audit", "trace", "lookup", "manual", "baseline", "config"]);
-const SKILLS_IN: Partial<Record<AgentId, string>> = { claude: ".claude/skills", codex: ".agents/skills", pi: ".pi/skills" };
 
 /** 一種 agent 掃到的技能：Speclink 的全部，加上 `mine`。 */
 export function scan(agent: AgentId, mine: (Partial<FoundSkill> & { name: string })[] = [], extra: Partial<SkillScan> = {}): SkillScan {

@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -346,6 +346,15 @@ describe("自己填模型名稱", () => {
     await userEvent.type(await field(), "opus{Enter}");
     return { app, settle: (reason?: string) => act(async () => settle(reason)) };
   };
+
+  it("輸入法選字時的 Esc 是取消選字，不關閉", async () => {
+    openApp(state(), remembering());
+    await userEvent.click((await openPicker("Claude Code")).getByRole("menuitem", { name: "自己填…" }));
+    fireEvent.keyDown(await field(), { key: "Escape", keyCode: 229 });
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    fireEvent.keyDown(await field(), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  });
 
   it("還沒存好時不能改字，也不能再送一次", async () => {
     const { app, settle } = await submitted();

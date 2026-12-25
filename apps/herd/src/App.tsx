@@ -42,7 +42,7 @@ import { useLauncher } from "./launcher";
 import { quitApp, useQuitGuard, useSettingsProjects } from "./projectSettings";
 import { shortcutText, useEscape, useShortcuts } from "./shortcuts";
 import { UNTIL_CLOSED } from "./showError";
-import type { PickerRequest } from "./skillPicker";
+import type { OpenSkills, PickerRequest } from "./skillPicker";
 import { ProjectSettingsPage } from "./views/ProjectSettingsPage";
 import { ProjectView } from "./views/ProjectView";
 import { SettingsView } from "./views/SettingsView";
@@ -121,6 +121,17 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const closeButton = useRef<HTMLButtonElement>(null);
   /** 開著的技能跳窗。 */
   const [picking, setPicking] = useState<PickerRequest | null>(null);
+  /** 這一刻的 `picks`；跳窗關閉之後才會用到。 */
+  const latestPicks = useRef(picks);
+  latestPicks.current = picks;
+  /** 關掉之後，主區正要換到它開的 agent。 */
+  const entering = useRef<PickerRequest | null>(null);
+  useEffect(() => {
+    // 沒有等到那個 agent 時，焦點才還給打開跳窗的地方；等的時候打的字不能送進原本的終端機。
+    if (launcher.starting !== null) return;
+    entering.current?.restoreFocus();
+    entering.current = null;
+  }, [launcher.starting]);
   const pickingIn = projects.find(({ path }) => path === picking?.project);
   if (picking && !pickingIn) setPicking(null);
   /** 這次打開已經問過要不要寫入「Herdr 用法」。設定檔壞掉時不知道使用者以前怎麼選，這次就不問。 */
@@ -231,11 +242,18 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     if (next) select(next.project, next.row);
     else toast(t("main.nobodyWaiting"), { id: "nobody-waiting" });
   };
+  const openSkills: OpenSkills = (preset, opener) => {
+    const restoreFocus = () => {
+      // 主區換了，或使用者已經點了別的地方時，焦點不能搶回來。
+      const isNowhere = document.activeElement === null || document.activeElement === document.body;
+      if (isNowhere && latestPicks.current === picks) (opener as HTMLElement | null)?.focus();
+    };
+    setPicking({ ...preset, project: here!, restoreFocus });
+  };
   /** 主區是 agent 時，搭配它在做的變更或討論；是整頁詳情時，搭配正在看的那一個。 */
-  const openSkills = (opener: Element | null) => {
-    const { change, discussion } = shown?.work ?? {};
-    const about = change ? { change } : discussion ? { discussion } : openedProject && detail && { [detail.kind]: detail.name };
-    setPicking({ project: here!, targets: about ? [about] : [], opener });
+  const openSkillsHere = (opener: Element | null) => {
+    const detailed = openedProject && detail ? [{ [detail.kind]: detail.name }] : [];
+    openSkills(shown ? { agent: shown } : { targets: detailed }, opener);
   };
   useShortcuts({
     newAgent: canStart ? () => actions.start(here) : undefined,
@@ -243,7 +261,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     close: shown ? () => closeButton.current?.click() : undefined,
     // 還沒讀到清單時，不知道有沒有人在等。
     nextWaiting: connected && !reading ? goToWaiting : undefined,
-    skills: canStart ? () => openSkills(document.activeElement) : undefined,
+    skills: canStart ? () => openSkillsHere(document.activeElement) : undefined,
     settings: openSettings,
   });
   useEscape(inSettings ? closeSettings : configuring ? closeProjectSettings : openedProject && detail ? back : undefined);
@@ -322,7 +340,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             actions={actions}
             work={work}
             startIn={startIn.value}
-            onSkills={(preset, opener) => setPicking({ ...preset, project: shownProject.path, opener })}
+            onSkills={openSkills}
             drafts={drafts}
             onDraft={(address, draft) => setDrafts((now) => ({ ...now, [address]: draft }))}
             onOpen={(next) => select(shownProject.path, next)}
@@ -396,7 +414,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
                 <DetailHeader mode={boardMode} previous={previous} onBack={back} slotRef={setDetailSlot} />
               ) : (
                 <ProjectHeader project={openedProject}>
-                  <Button type="button" variant="outline" size="sm" title={shortcutText("skills") ?? undefined} onClick={({ currentTarget }) => openSkills(currentTarget)}>
+                  <Button type="button" variant="outline" size="sm" title={shortcutText("skills") ?? undefined} onClick={({ currentTarget }) => openSkillsHere(currentTarget)}>
                     {t("picker.title")}
                   </Button>
                   {settingsProjects.has(openedProject.path) && (
@@ -452,7 +470,11 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             setPicking(null);
             configure(pickingIn, "speclink");
           }}
-          onClose={() => setPicking(null)}
+          // 送出中專案可能被移出清單，回應到的時候，開著的已經是另一個跳窗。
+          onClose={(isEntering) => {
+            if (isEntering) entering.current = picking;
+            setPicking((now) => (now === picking ? null : now));
+          }}
         />
       )}
       {launcher.installing && agentList.list && (
@@ -463,7 +485,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         />
       )}
       {adding && <AddProjectDialog found={found} reading={reading} onClose={() => setAdding(false)} />}
-      {guide.status && guide.asking.length > 0 && !asked && !adding && !coreUpdate.open && (
+      {guide.status && guide.asking.length > 0 && !asked && !adding && !picking && !coreUpdate.open && (
         <GuideConsentDialog
           agents={guide.asking}
           content={guide.status.content}

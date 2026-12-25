@@ -1,6 +1,8 @@
 // 補上 xterm.js 6.0.0 在 WebKit 裡的輸入法缺口。升版時逐一關掉重測。
 import type { Terminal } from "@xterm/xterm";
 
+import { isComposing } from "./keys";
+
 /** xterm.js 送出一個字最多需要的時間，超過就當成它漏掉了。 */
 const WAIT_MS = 30;
 const MODIFIERS = ["Shift", "Control", "Alt", "Meta", "CapsLock"];
@@ -67,8 +69,8 @@ function sendMissedText(term: Terminal, box: HTMLElement): () => void {
  * 接下來用輸入法打的字就不在最後面，會送成別的字；所以按 ⌘ 時先清空。
  */
 function forgetTypedText(term: Terminal, box: HTMLElement): () => void {
-  const onKeyDown = ({ metaKey, isComposing, keyCode }: KeyboardEvent) => {
-    if (metaKey && !isComposing && keyCode !== 229 && term.textarea) term.textarea.value = "";
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.metaKey && !isComposing(event) && term.textarea) term.textarea.value = "";
   };
   box.addEventListener("keydown", onKeyDown, true);
   return () => box.removeEventListener("keydown", onKeyDown, true);

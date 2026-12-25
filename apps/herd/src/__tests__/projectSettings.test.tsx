@@ -9,6 +9,7 @@ import type { HerdState, Project } from "../herdState";
 import { fakeTerminals, main } from "./fakeTerminals";
 import { onMac, press } from "./onMac";
 import { agentList, group, herdState, openApp, openMenu, project, row, scan, select, speclinkStatus } from "./openApp";
+import { isClosed, openByKeys, option, picker, submit } from "./pickerParts";
 
 type Commands = Parameters<typeof openApp>[1];
 
@@ -199,13 +200,12 @@ describe("打開專案設定", () => {
     onMac();
     await open(commands);
     await edit();
-    await act(async () => void press("n", { key: "N", shiftKey: true }));
-    const picker = within(await screen.findByRole("alertdialog", { name: "技能" }));
-    expect(picker.getByText("acme-web")).toBeTruthy();
-    await userEvent.click(await picker.findByRole("option", { name: /^查規格/ }));
-    if (commands!.start_agent) await userEvent.click(picker.getByRole("button", { name: "開新的 agent" }));
-    await userEvent.click(await picker.findByRole("button", { name: "到「AI 工具」安裝" }));
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await openByKeys();
+    await waitFor(() => option("查規格"));
+    await userEvent.click(option("查規格"));
+    if (commands!.start_agent) await userEvent.click(submit("開新的 agent"));
+    await userEvent.click(await picker().findByRole("button", { name: "到「AI 工具」安裝" }));
+    await isClosed();
     await heading("AI 工具");
     await page("專案說明");
     expect(draft()).toBe("我的說明");
@@ -268,6 +268,17 @@ describe("打開專案設定", () => {
     await act(async () => void press("t"));
     await waitFor(() => expect(app.calls("start_agent")).toHaveLength(1));
     expect(app.calls("start_agent")[0]).toMatchObject({ start: { project: "/work/acme-api" } });
+  });
+
+  it("⌘⇧N 的技能跳窗用正在設定的專案", async () => {
+    onMac();
+    start();
+    await openPage();
+    await openFromMenu("acme-api");
+    await heading("專案說明");
+    await openByKeys();
+    expect(picker().getByText("acme-api")).toBeTruthy();
+    await waitFor(() => option("查規格"));
   });
 });
 

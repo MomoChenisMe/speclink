@@ -176,6 +176,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "picker.onlyClaude": "這個技能只有 Claude Code 能用",
     "picker.elsewhere": "它的工作資料夾不是這個變更所在的地方，請開新的 agent",
     "picker.noSkills": "不能用技能",
+    "picker.offline": "沒有連上 hc，接回來之後才能送出",
     "picker.chooseSkill": "先選一個技能",
     "picker.batchRunning": "前一批還在開，等它開完再按",
     "picker.chooseChange": "先選一個變更",
@@ -191,6 +192,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "mine.none": "沒有其他技能",
     "mine.looked": "{agent} 會讀的地方都找過了：{folders}",
     "mine.notFound": "沒有符合的技能",
+    "mine.unreadable": "讀不到 {agent} 的技能",
     "mine.failed": "另外有 {n} 個技能檔讀不懂，沒有列出來",
 
     "skills.missing": "{project} 沒有 {agent} 的 Speclink 技能",

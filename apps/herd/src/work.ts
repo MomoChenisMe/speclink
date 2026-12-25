@@ -112,8 +112,9 @@ export function useWork(
   const held = useRef(new Set<string>());
   /** 開過幾個沒有對象的。 */
   const unnamed = useRef(0);
+  const isConnected = connection.state === "connected";
   /** 左欄是最新的。斷線時清單是空的，不能拿來判斷什麼不見了。 */
-  const isLive = connection.state === "connected" && !reading;
+  const isLive = isConnected && !reading;
   const rowOf = (address: string | null) => projects.flatMap(({ rows }) => rows).find((row) => row.address === address);
   /** 左欄認得出是 agent 了；登入的 shell 載入完之前還是一般終端機。剛起來還沒回報狀態時再等一下，不急著說看不出來。 */
   const hasArrived = ({ address, checked }: Opening) => {
@@ -274,6 +275,7 @@ export function useWork(
     stopAll,
     /** 收起停下來的說明。 */
     dismissAll: (project: string) => setBatches((all) => ({ ...all, [project]: undefined })),
+    isConnected,
     isLive,
     /** 出現過，現在不在左欄。 */
     hasEnded: (address: string) => isLive && !rowOf(address) && !openings.some((one) => one.address === address),

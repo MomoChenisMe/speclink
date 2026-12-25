@@ -132,6 +132,38 @@ fn a_skill_says_its_name_description_and_whether_it_can_be_run() {
 }
 
 #[test]
+fn quotes_comments_and_empty_values_are_read_like_the_agent_does() {
+    let place = Place::new();
+    let read = |header: &str| {
+        place.write(".claude/skills/a-folder/SKILL.md", &format!("---\n{header}\n---\n"));
+        let skill = place.read(AgentKind::Claude).skills.remove(0);
+        (skill.name, skill.invocable)
+    };
+    for (header, name) in [
+        (r#"name: "deploy""#, "deploy"),
+        ("name: 'deploy'", "deploy"),
+        (r##"name: "deploy" # 正式環境"##, "deploy"),
+        ("name: deploy # 正式環境", "deploy"),
+        ("name: deploy#2", "deploy#2"),
+        ("name:", "a-folder"),
+        ("name: # 還沒取", "a-folder"),
+        (r#"name: """#, "a-folder"),
+    ] {
+        assert_eq!(read(header), (name.to_string(), true), "{header}");
+    }
+    for (value, invocable) in [
+        ("false", false),
+        (r#""false""#, false),
+        ("False", false),
+        ("false # 只給 agent 用", false),
+        ("true", true),
+        ("", true),
+    ] {
+        assert_eq!(read(&format!("user-invocable: {value}")).1, invocable, "{value}");
+    }
+}
+
+#[test]
 fn a_plugin_counts_when_it_is_installed_and_enabled() {
     let place = Place::new();
     let mine = place.plugin("mine");

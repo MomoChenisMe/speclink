@@ -14,7 +14,7 @@ import { herd, type Project, type Row } from "../herdState";
 import { linksTo } from "../links";
 import { changeAgents, discussionAgents, type WorkRules } from "../panelRules";
 import { useShowError } from "../showError";
-import type { Preset } from "../skillPicker";
+import type { OpenSkills } from "../skillPicker";
 import type { WorkHandle } from "../work";
 import { ChangePage } from "./ChangePage";
 import { DiscussionPage } from "./DiscussionPage";
@@ -35,7 +35,7 @@ export interface DetailPageProps {
   work: WorkHandle;
   startIn: StartIn;
   /** 打開技能跳窗；`opener` 是關閉後焦點要回到的地方。 */
-  onSkills: (preset: Preset, opener: Element | null) => void;
+  onSkills: OpenSkills;
   onRevert: (change: string) => void;
   /** 進入這個 agent 的終端機。 */
   onEnter: (row: Row) => void;

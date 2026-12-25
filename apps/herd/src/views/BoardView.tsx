@@ -34,7 +34,7 @@ import type { Detail } from "../detail";
 import type { Project, Row } from "../herdState";
 import { changeAgents, discussionAgents, workRules } from "../panelRules";
 import { useShowError } from "../showError";
-import type { Preset } from "../skillPicker";
+import type { OpenSkills } from "../skillPicker";
 import type { WorkHandle } from "../work";
 import { DetailPage } from "./DetailPage";
 import { RoadmapPage } from "./RoadmapPage";
@@ -50,7 +50,7 @@ export interface BoardViewProps {
   work: WorkHandle;
   startIn: StartIn;
   /** 打開技能跳窗；`opener` 是關閉後焦點要回到的地方。 */
-  onSkills: (preset: Preset, opener: Element | null) => void;
+  onSkills: OpenSkills;
   /** 還沒送出的話，以終端機編號為鍵。 */
   drafts: Record<string, Draft>;
   onDraft: (address: string, draft: Draft) => void;

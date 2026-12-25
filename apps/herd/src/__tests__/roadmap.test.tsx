@@ -8,6 +8,7 @@ import type { Row } from "../herdState";
 import { main } from "./fakeTerminals";
 import { board, herdState, project, row, work } from "./openApp";
 import { cardOf, cardsIn, change, coded, column, COPY, flow, openBoard, openProject, ROOT, started, talk } from "./openBoard";
+import { clickSkills, picker } from "./pickerParts";
 
 const [QUEUE, STORAGE, PAGE] = ["add-export-queue", "add-export-storage", "add-export-page"];
 
@@ -71,9 +72,8 @@ describe("在看板與路線圖之間切換", () => {
 
   it("右上角的「技能」與「全部開工」的小箭頭和看板相同", async () => {
     await openRoadmap(flow(twoWaves()));
-    const picker = () => within(screen.getByRole("alertdialog", { name: "技能" }));
     const targets = () => picker().getAllByRole("checkbox").map((one) => [one.getAttribute("aria-label"), one.getAttribute("aria-checked")]);
-    await userEvent.click(main().getByRole("button", { name: "技能" }));
+    await clickSkills();
     await waitFor(() => picker().getByRole("listbox"));
     await userEvent.click(picker().getByRole("button", { name: "取消" }));
     await userEvent.click(within(roadmap()).getByRole("button", { name: "選要開工的變更" }));

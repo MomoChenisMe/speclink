@@ -6,31 +6,34 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Board } from "../board";
 import type { Row } from "../herdState";
 import { fakeTerminals, listed, main } from "./fakeTerminals";
-import { onMac, press } from "./onMac";
-import { agentList, board, openApp, row, scan, select, work } from "./openApp";
+import { onMac } from "./onMac";
+import { agent as guideOf, agentList, board, guideStatus, openApp, project, row, scan, select, work } from "./openApp";
 import { cardOf, change, column, COPY, flow, openBoard, ready, ROOT, started, talk } from "./openBoard";
+import {
+  clickSkills,
+  isClosed,
+  isTicked,
+  note,
+  openByKeys,
+  option,
+  outgoing,
+  picker,
+  pressSkills,
+  recipient,
+  recipients,
+  submit,
+  target,
+  type Commands,
+} from "./pickerParts";
 
 afterEach(() => vi.unstubAllGlobals());
 
-type Commands = Parameters<typeof openBoard>[2];
-
-const picker = () => within(screen.getByRole("alertdialog", { name: "技能" }));
-const isClosed = () => waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 const list = () => picker().getByRole("listbox", { name: "技能" });
-const option = (name: string) => within(list()).getByRole("option", { name: new RegExp(`^${name}`) });
 const pick = (name: string) => userEvent.click(option(name));
 const way = (name: string) => within(picker().getByRole("radiogroup", { name: "做法" })).getByRole<HTMLInputElement>("radio", { name });
-const target = (name: string) => picker().getByRole<HTMLButtonElement>("checkbox", { name });
 const tick = async (...names: string[]) => {
   for (const name of names) await userEvent.click(target(name));
 };
-const isTicked = (name: string) => target(name).getAttribute("aria-checked") === "true";
-const agents = () => within(picker().getByRole("radiogroup", { name: "交給誰" }));
-const agent = (name: RegExp) => agents().getByRole<HTMLInputElement>("radio", { name });
-const note = () => picker().getByRole<HTMLInputElement>("textbox", { name: "補一句話" });
-/** 會送出的文字，一行一個。 */
-const outgoing = () => within(picker().getByRole("list", { name: "會送出的文字" })).getAllByRole("listitem").map((one) => one.textContent);
-const submit = (name: string | RegExp) => picker().getByRole<HTMLButtonElement>("button", { name });
 const prompts = (app: ReturnType<typeof openApp>) =>
   app.calls("start_agent").map(({ start }) => (start as { prompt: string }).prompt);
 
@@ -38,7 +41,7 @@ const prompts = (app: ReturnType<typeof openApp>) =>
 async function openPicker(first: Board, rows: Row[] = [], commands: Commands = {}) {
   let next = 18;
   const opened = await openBoard(first, rows, { start_agent: () => `t${next++}k`, ...commands });
-  await userEvent.click(main().getByRole("button", { name: "技能" }));
+  await clickSkills();
   await waitFor(() => list());
   return opened;
 }
@@ -92,7 +95,7 @@ describe("Speclink 的技能", () => {
   it("用在整個專案的可以接連開好幾個", async () => {
     const { app } = await openPicker(flow([]));
     for (const skill of ["查規格", "查來龍去脈"]) {
-      if (!screen.queryByRole("alertdialog")) await userEvent.click(main().getByRole("button", { name: "技能" }));
+      if (!screen.queryByRole("alertdialog")) await clickSkills();
       await waitFor(() => list());
       await pick(skill);
       await userEvent.click(submit("開新的 agent"));
@@ -133,11 +136,36 @@ describe("Speclink 的技能", () => {
   });
 
   it("讀不到看板：說明原因，還能用自己的技能", async () => {
-    const { backend } = await openBoard(flow([]));
+    const { app, backend } = await openBoard(flow([]), [], {
+      start_agent: () => "t18k",
+      read_skills: () => scan("claude", [{ name: "release-notes" }]),
+    });
     backend.failure = "speclink/config.yaml 讀不懂";
-    await userEvent.click(main().getByRole("button", { name: "技能" }));
+    await clickSkills();
     expect(await picker().findByText("speclink/config.yaml 讀不懂")).toBeTruthy();
-    expect(picker().getByRole("tab", { name: "我的技能" })).toBeTruthy();
+    await userEvent.click(picker().getByRole("tab", { name: "我的技能" }));
+    await waitFor(() => option("release-notes"));
+    await userEvent.click(option("release-notes"));
+    await userEvent.click(submit("開新的 agent"));
+    await isClosed();
+    expect(prompts(app)).toEqual(["/release-notes"]);
+  });
+
+  it("開著的時候變更不見了：清單跟著更新，後面的看板也是", async () => {
+    const { app, backend } = await openPicker(flow([done, change("add-sso-login")]));
+    await pick("檢查文件");
+    await tick("add-sso-login");
+    backend.board = flow([done]);
+    await app.sendChanged("acme-web");
+    await waitFor(() => expect(picker().queryByRole("checkbox", { name: "add-sso-login" })).toBeNull());
+    expect(submit("開新的 agent").disabled).toBe(true);
+    await userEvent.click(submit("取消"));
+    await isClosed();
+    // 跳窗關掉之後，後面的看板繼續更新。
+    backend.board = flow([done, change("add-team-invites")]);
+    await app.sendChanged("acme-web");
+    await waitFor(() => expect(cardOf("add-team-invites")).toBeTruthy());
+    expect(app.calls("watch_board")).not.toContainEqual({ project: null });
   });
 });
 
@@ -156,6 +184,16 @@ describe("只用鍵盤", () => {
     await userEvent.keyboard("{Enter}");
     await isClosed();
     expect(prompts(app)).toEqual(["/speclink-config"]);
+  });
+
+  it("按住不放的 Enter 不算：打開選單的那一下不會順便送出", async () => {
+    const { app } = await openPicker(flow([]));
+    await pick("查規格");
+    for (const on of [list(), note()]) {
+      expect(fireEvent.keyDown(on, { key: "Enter", repeat: true })).toBe(false);
+    }
+    expect(app.calls("start_agent")).toEqual([]);
+    expect(picker()).toBeTruthy();
   });
 
   it("左右鍵切換分頁時，焦點留在分頁上", async () => {
@@ -199,14 +237,15 @@ describe("交給誰", () => {
       row({ address: "t20b", agent: "antigravity", state: "idle" }),
       row({ address: "t22d", agent: "terminal", state: null }),
     ]);
-    const text = (address: string) => agent(new RegExp(address)).closest("label")!.textContent;
+    const text = (address: string) => recipient(new RegExp(address)).closest("label")!.textContent;
     expect(text("t21c")).toMatch(/測試都通過了.*閒著/);
-    expect(agent(/t21c/).disabled).toBe(false);
+    expect(recipient(/t21c/).disabled).toBe(false);
     expect(text("t17p")).toMatch(/實作.*t17p 還在做事/);
     expect(text("t19a")).toContain("t19a 在等你回答");
-    expect(text("t20b")).toContain("不能用技能");
-    for (const address of [/t17p/, /t19a/, /t20b/]) expect(agent(address).disabled).toBe(true);
-    expect(agents().queryByRole("radio", { name: /t22d/ })).toBeNull();
+    // 其他原因本身說得出它在做什麼，這一個要另外寫。
+    expect(text("t20b")).toMatch(/不能用技能.*閒著/);
+    for (const address of [/t17p/, /t19a/, /t20b/]) expect(recipient(address).disabled).toBe(true);
+    expect(recipients().queryByRole("radio", { name: /t22d/ })).toBeNull();
     await app.expectAccessible();
   });
 
@@ -214,7 +253,7 @@ describe("交給誰", () => {
     const { app } = await openPicker(flow([page]), [free()]);
     await pick("檢查文件");
     await tick("add-export-page");
-    await userEvent.click(agent(/t21c/));
+    await userEvent.click(recipient(/t21c/));
     expect(outgoing()).toEqual(["/speclink-analyze add-export-page"]);
     await userEvent.click(submit("送給 t21c"));
     await isClosed();
@@ -228,7 +267,7 @@ describe("交給誰", () => {
     const { app } = await openPicker(flow([page]), [free()], { send_work: () => Promise.reject({ kind: "busy" }) });
     await pick("檢查文件");
     await tick("add-export-page");
-    await userEvent.click(agent(/t21c/));
+    await userEvent.click(recipient(/t21c/));
     await userEvent.type(note(), "只看規格");
     await userEvent.click(submit("送給 t21c"));
     const alert = await picker().findByRole("alert");
@@ -245,7 +284,7 @@ describe("交給誰", () => {
   it("選好之後它開始忙，或關掉了：不能送出，也不會改開新的", async () => {
     const { app, setRows } = await openPicker(flow([page]), [free()]);
     await pick("查規格");
-    await userEvent.click(agent(/t21c/));
+    await userEvent.click(recipient(/t21c/));
     await setRows([free({ state: "working" })]);
     expect(submit("送給 t21c").disabled).toBe(true);
     await setRows([]);
@@ -255,12 +294,82 @@ describe("交給誰", () => {
     expect([app.calls("send_work"), app.calls("start_agent")]).toEqual([[], []]);
   });
 
+  it("選好之後斷線：不說它結束了；接回來就能送出", async () => {
+    const { app } = await openPicker(flow([page]), [free()]);
+    await pick("查規格");
+    await userEvent.click(recipient(/t21c/));
+    const lost = { ...listed([]), connection: { state: "notRunning", version: null } } as const;
+    await app.send(lost);
+    expect(picker().getByText("沒有連上 hc，接回來之後才能送出")).toBeTruthy();
+    expect(recipient(/t21c/).checked).toBe(true);
+    expect(submit("送給 t21c").disabled).toBe(true);
+    await app.send(listed([free()]));
+    expect(submit("送給 t21c").disabled).toBe(false);
+  });
+
+  it("要開新的時斷線：一樣不能送出，接回來才可以", async () => {
+    const { app } = await openPicker(flow([page]), [free()]);
+    await pick("查規格");
+    await app.send({ ...listed([]), connection: { state: "notRunning", version: null } });
+    expect(picker().getByText("沒有連上 hc，接回來之後才能送出")).toBeTruthy();
+    expect(submit("開新的 agent").disabled).toBe(true);
+    await app.send(listed([free()]));
+    expect(submit("開新的 agent").disabled).toBe(false);
+  });
+
+  it("連上了、還在讀清單：說讀取中，不說沒有連上；讀好就能送出", async () => {
+    const { app } = await openPicker(flow([page]));
+    await pick("查規格");
+    await app.send({ ...listed([]), reading: true });
+    expect(picker().getByRole("status").textContent).toBe("讀取中…");
+    expect(submit("開新的 agent").disabled).toBe(true);
+    await app.send(listed([]));
+    expect(submit("開新的 agent").disabled).toBe(false);
+  });
+
+  it("選好的終端機改跑 Codex：用 Codex 的寫法", async () => {
+    const { setRows } = await openPicker(flow([page]), [free()]);
+    await pick("查規格");
+    await userEvent.click(recipient(/t21c/));
+    expect(outgoing()).toEqual(["/speclink-lookup"]);
+    await setRows([free({ agent: "codex" })]);
+    await waitFor(() => expect(outgoing()).toEqual(["$speclink-lookup"]));
+    // agent 結束，只剩一般終端機。
+    await setRows([free({ agent: "terminal", state: null })]);
+    expect(submit("送給 t21c").disabled).toBe(true);
+  });
+
+  it("討論正在談：不能再開一個來談，說明原因", async () => {
+    const discussions = { active: [talk("export-format")], archived: [] };
+    const talking = row({ work: work({ discussion: "export-format", skill: "speclink-discuss" }) });
+    const { app } = await openPicker(flow([], { discussions }), [talking]);
+    await pick("討論");
+    expect(target("export-format").disabled).toBe(true);
+    expect(picker().getByText("已經有 agent 在做")).toBeTruthy();
+    // 不選就是談新的。
+    await userEvent.click(submit("開新的 agent"));
+    await isClosed();
+    expect(prompts(app)).toEqual(["/speclink-discuss"]);
+  });
+
+  it("剛開來談的討論：左欄看得到它之前，卡片上也不能再開一個", async () => {
+    const discussions = { active: [talk("export-format")], archived: [] };
+    const { app } = await openPicker(flow([], { discussions }));
+    await pick("討論");
+    await tick("export-format");
+    await userEvent.click(submit("開新的 agent"));
+    await isClosed();
+    expect(app.calls("start_agent")).toHaveLength(1);
+    const pending = within(cardOf("export-format")).getByRole<HTMLButtonElement>("button", { name: "正在開 agent" });
+    expect(pending.disabled).toBe(true);
+  });
+
   it("專案沒有 Codex 的技能：不能送出，說明要安裝哪一份，附上可以複製的指令", async () => {
     const none = { ...scan("codex"), skills: [] };
     const { app } = await openPicker(flow([page]), [], { read_skills: ({ agent }) => (agent === "codex" ? none : scan("claude")) });
     await pick("查規格");
     expect(submit("開新的 agent").disabled).toBe(false);
-    await userEvent.click(agent(/Codex/));
+    await userEvent.click(recipient(/Codex/));
     expect(await picker().findByText("acme-web 沒有 Codex 的 Speclink 技能")).toBeTruthy();
     expect(submit("開新的 agent").disabled).toBe(true);
     expect(picker().getByText(/tools 加上 codex/)).toBeTruthy();
@@ -271,14 +380,14 @@ describe("交給誰", () => {
 
   it("每種 agent 的技能只掃一次", async () => {
     const { app } = await openPicker(flow([page]));
-    for (const name of [/Codex/, /Claude Code/, /Codex/]) await userEvent.click(agent(name));
+    for (const name of [/Codex/, /Claude Code/, /Codex/]) await userEvent.click(recipient(name));
     expect(app.calls("read_skills")).toEqual([{ project: ROOT, agent: "claude" }, { project: ROOT, agent: "codex" }]);
   });
 
   it("只列裝了、沒有隱藏、能用技能的；先選預設的", async () => {
     const chosen = agentList({ claude: { hidden: true } }, { default: "pi" });
     await openPicker(flow([page]), [], { list_agents: () => chosen });
-    const names = agents().getAllByRole<HTMLInputElement>("radio").map((one) => [one.labels![0].textContent, one.checked]);
+    const names = recipients().getAllByRole<HTMLInputElement>("radio").map((one) => [one.labels![0].textContent, one.checked]);
     expect(names).toEqual([["開新的 Codex", false], ["開新的 Pi", true]]);
   });
 
@@ -306,6 +415,22 @@ describe("交給誰", () => {
     await userEvent.type(note(), "{Enter}{Enter}{Escape}");
     expect(app.calls("start_agent")).toHaveLength(1);
     expect(submit("送出中").disabled).toBe(true);
+    await act(async () => answer("t18k"));
+    await isClosed();
+  });
+
+  it("送出中的畫面是按下時的內容，不說成別人在做", async () => {
+    let answer = (_: string) => {};
+    const slow = { start_agent: () => new Promise<string>((done) => (answer = done)) };
+    await openPicker(flow([page, change("add-sso-login")]), [], slow);
+    await pick("檢查文件");
+    await tick("add-export-page");
+    await userEvent.click(submit("開新的 agent"));
+    expect(submit("送出中")).toBeTruthy();
+    expect(outgoing()).toEqual(["/speclink-analyze add-export-page"]);
+    expect(picker().queryByText("已經有 agent 在做")).toBeNull();
+    await userEvent.type(note(), "只看規格");
+    expect(note().value).toBe("");
     await act(async () => answer("t18k"));
     await isClosed();
   });
@@ -361,13 +486,49 @@ describe("一次好幾個變更", () => {
     await choose("add-export-page", "add-sso-login");
     await userEvent.click(submit("開 2 個 agent"));
     await isClosed();
-    await userEvent.click(main().getByRole("button", { name: "技能" }));
+    await clickSkills();
     await waitFor(() => list());
     await choose("bulk-export", "add-team-invites");
     expect(submit("開 2 個 agent").disabled).toBe(true);
     expect(picker().getByText("前一批還在開，等它開完再按")).toBeTruthy();
     await tick("add-team-invites");
     expect(submit("開新的 agent").disabled).toBe(false);
+  });
+
+  it("前一批還在開：選「在主資料夾」勾兩個已經有 worktree 的，也不能送出", async () => {
+    const copyOf = (name: string) => ({ branch: `speclink/${name}`, path: `/work/acme-web.worktrees/${name}` });
+    const copied = ["bulk-export", "cleanup"].map((name) => started(name, 3, { worktree: copyOf(name) }));
+    const { app } = await openPicker(flow([change("add-export-page"), change("add-sso-login"), ...copied]));
+    await pick("實作");
+    await userEvent.click(way("用 worktree"));
+    await tick("add-export-page", "add-sso-login");
+    await userEvent.click(submit("開 2 個 agent"));
+    await isClosed();
+    await clickSkills();
+    await waitFor(() => list());
+    await pick("實作");
+    expect(way("在主資料夾").checked).toBe(true);
+    await tick("bulk-export", "cleanup");
+    expect(submit("開 2 個 agent").disabled).toBe(true);
+    expect(picker().getByText("前一批還在開，等它開完再按")).toBeTruthy();
+    expect(app.calls("start_agent")).toHaveLength(1);
+  });
+
+  it("一批裡有一個在主資料夾做：先開它，不等它建 worktree", async () => {
+    const copyOf = (name: string) => ({ branch: `speclink/${name}`, path: `/work/acme-web.worktrees/${name}` });
+    const [first, last] = ["bulk-export", "cleanup"].map((name) => started(name, 3, { worktree: copyOf(name) }));
+    const { app, setRows } = await openPicker(flow([first, started("add-sso-login"), last]));
+    await pick("實作");
+    await tick("bulk-export", "add-sso-login", "cleanup");
+    await userEvent.click(submit("開 3 個 agent"));
+    await isClosed();
+    await setRows([row({ address: "t19k", work: work({ change: "bulk-export", skill: "speclink-apply-with-worktree" }) })]);
+    await waitFor(() => expect(prompts(app)).toHaveLength(3));
+    expect(prompts(app)).toEqual([
+      "/speclink-apply add-sso-login",
+      "/speclink-apply-with-worktree bulk-export",
+      "/speclink-apply-with-worktree cleanup",
+    ]);
   });
 
   it("第二個開不起來：說明是哪一個與原因，已經開的不動，還沒開的不再開", async () => {
@@ -407,7 +568,7 @@ describe("一次好幾個變更", () => {
     await openPicker(flow(names.map((name) => started(name, 8, ready))), [free()]);
     await pick("品質關卡");
     await tick("add-export-page", "add-sso-login");
-    await userEvent.click(agent(/t21c/));
+    await userEvent.click(recipient(/t21c/));
     expect(submit("送給 t21c").disabled).toBe(true);
     expect(picker().getByText(/一次只能選一個/)).toBeTruthy();
     await tick("bulk-export");
@@ -427,12 +588,12 @@ describe("從三個地方打開", () => {
     await terminals.ready("t17p");
     await waitFor(() => expect(terminals.region("t17p").contains(document.activeElement)).toBe(true));
     const before = document.activeElement;
-    await act(async () => void press("n", { key: "N", shiftKey: true }));
+    await openByKeys();
     await waitFor(() => expect(isTicked("bulk-export")).toBe(true));
     // 它正在做這個變更，所以現在不能再交給別人；寫得出原因。
     expect(picker().getAllByText(/已經有 agent 在做/).length).toBeGreaterThan(0);
     // 開著時再按一次沒有作用，也沒有送進終端機。
-    expect(press("n", { key: "N", shiftKey: true })).toBe(true);
+    expect(pressSkills()).toBe(true);
     expect(screen.getAllByRole("alertdialog")).toHaveLength(1);
     await userEvent.keyboard("{Escape}");
     await isClosed();
@@ -465,7 +626,7 @@ describe("從三個地方打開", () => {
     await select("t17p");
     await terminals.ready("t17p");
     screen.getByRole("complementary").querySelector<HTMLElement>("[aria-current]")!.focus();
-    await act(async () => void press("n", { key: "N", shiftKey: true }));
+    await openByKeys();
     await waitFor(() => expect(document.activeElement).toBe(list()));
     await userEvent.keyboard("{Enter}");
     // 狀態比 command 的回應先到。
@@ -485,9 +646,78 @@ describe("從三個地方打開", () => {
     const discussions = { active: [talk("export-format", { status: "concluded" })], archived: [] };
     openApp(listed([talking]), { ...terminals.commands, read_board: () => flow([], { discussions }) });
     await select("t17p");
-    await act(async () => void press("n", { key: "N", shiftKey: true }));
+    await openByKeys();
     await waitFor(() => expect(isTicked("export-format")).toBe(true));
     expect(outgoing()).toEqual(["/speclink-propose --from-discussion export-format"]);
+  });
+
+  it.each<[string, Partial<Row>]>([
+    ["在變更的 worktree 裡", { folder: `${COPY.path}/src` }],
+    ["最後碰過那個變更", { work: work({ focus: "bulk-export" }) }],
+  ])("主區的 agent 沒有標籤、%s：和看板一樣算它在做", async (_, extra) => {
+    onMac();
+    const terminals = fakeTerminals();
+    const copy = started("bulk-export", 8, { ...ready, worktree: COPY });
+    openApp(listed([row({ state: "idle", ...extra })]), {
+      ...terminals.commands,
+      read_board: () => flow([change("add-sso-login"), copy]),
+    });
+    await select("t17p");
+    await openByKeys();
+    await waitFor(() => expect(isTicked("bulk-export")).toBe(true));
+    // 建議的下一步，不是沒有對象時的「討論」。
+    expect(option("合併").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("新的 agent 一開就結束：主區沒有換，焦點才回到打開前的地方", async () => {
+    let answer = (_: boolean) => {};
+    const failed_to_start = () => new Promise<boolean>((done) => (answer = done));
+    await openPicker(flow([]), [], { failed_to_start });
+    await pick("找改善點");
+    await userEvent.click(submit("開新的 agent"));
+    await isClosed();
+    // 還在等它出現：這時打的字不能送到別的地方。
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => answer(true));
+    expect(document.activeElement).toBe(main().getByRole("button", { name: "技能" }));
+  });
+
+  it("規則檔的詢問窗等跳窗關掉才出現", async () => {
+    const asking = guideStatus([guideOf("claude", { enabled: null, state: "absent" })]);
+    let status = guideStatus();
+    const { app } = await openPicker(flow([]), [], { guide_status: () => status });
+    status = asking;
+    // hc 接回來時會再看一次。
+    await app.send({ ...listed([]), connection: { state: "notRunning", version: null } });
+    await app.send(listed([]));
+    await waitFor(() => expect(app.calls("guide_status").length).toBeGreaterThan(1));
+    expect(screen.getAllByRole("alertdialog")).toHaveLength(1);
+    await userEvent.click(submit("取消"));
+    await waitFor(() => expect(screen.getByRole("alertdialog").getAttribute("aria-labelledby")).toBeTruthy());
+    expect(screen.queryByRole("alertdialog", { name: "技能" })).toBeNull();
+  });
+
+  it("送出中專案移出清單，又在別的專案打開：前一次的回應不會關掉後來的", async () => {
+    onMac();
+    let answer = (_: string) => {};
+    const [web, api] = [project("acme-web"), project("acme-api")];
+    const app = openApp({ ...listed([]), projects: [web, api] }, {
+      ...fakeTerminals().commands,
+      read_board: () => flow([]),
+      start_agent: () => new Promise<string>((done) => (answer = done)),
+    });
+    await screen.findByRole("main");
+    await openByKeys();
+    await waitFor(() => list());
+    await pick("查規格");
+    await userEvent.click(submit("開新的 agent"));
+    await app.send({ ...listed([]), projects: [api] });
+    await isClosed();
+    await openByKeys();
+    await waitFor(() => list());
+    await act(async () => answer("t18k"));
+    expect(picker().getByText("acme-api")).toBeTruthy();
   });
 
   it("卡片「⋯」的「更多技能」：搭配那個變更；關閉後焦點回到「⋯」", async () => {
@@ -529,9 +759,9 @@ describe("從三個地方打開", () => {
     onMac();
     const app = openApp(listed([]), { read_board: () => board() });
     await app.send({ ...listed([]), projects: [] });
-    expect(press("n", { key: "N", shiftKey: true })).toBe(false);
+    expect(pressSkills()).toBe(false);
     await app.send(listed([]));
-    await act(async () => void press("n", { key: "N", shiftKey: true }));
+    await openByKeys();
     await waitFor(() => list());
     await app.send({ ...listed([]), projects: [] });
     await isClosed();

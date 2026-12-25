@@ -1,13 +1,14 @@
 // 「我的技能」：使用者自己裝的技能。分組與過濾的規則見 panelRules.test.ts，掃資料夾見 apps/herd/core/src/skills/tests.rs。
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AgentId } from "../herdState";
-import { fakeTerminals, listed, main } from "./fakeTerminals";
-import { onMac, press } from "./onMac";
+import { fakeTerminals, listed } from "./fakeTerminals";
+import { onMac } from "./onMac";
 import { agentList, openApp, row, scan, speclinkStatus, work } from "./openApp";
 import { change, flow, openBoard, ROOT } from "./openBoard";
+import { clickSkills, isClosed, note, openByKeys, option, picker, recipient, submit, type Commands } from "./pickerParts";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -18,22 +19,15 @@ const MINE = [
   { name: "tools:shot", description: "擷取畫面", source: "plugin" as const, path: "~/.claude/plugins/cache/tools/skills/shot" },
 ];
 
-const picker = () => within(screen.getByRole("alertdialog", { name: "技能" }));
-const isClosed = () => waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 const options = () => picker().queryAllByRole("option").map((one) => one.textContent);
-const option = (name: string) => picker().getByRole("option", { name: new RegExp(`^${name}`) });
-const agent = (name: RegExp) => picker().getByRole<HTMLInputElement>("radio", { name });
-const search = () => picker().getByRole<HTMLInputElement>("searchbox", { name: "找名稱或說明" });
-const note = () => picker().getByRole("textbox", { name: "補一句話" });
-const submit = (name: string) => picker().getByRole<HTMLButtonElement>("button", { name });
-
-type Commands = Parameters<typeof openBoard>[2];
+const search = () => picker().getByRole<HTMLInputElement>("textbox", { name: "找名稱或說明" });
+const chosen = () => picker().queryByRole("option", { selected: true })?.textContent ?? null;
 
 /** 打開 acme-web 的「我的技能」；`found` 是每種 agent 掃到的。 */
 async function openMine(rows: Parameters<typeof openBoard>[1] = [], commands: Commands = {}) {
   const read_skills = ({ agent }: Record<string, unknown>) => scan(agent as AgentId, agent === "claude" ? MINE : []);
   const opened = await openBoard(flow([change("bulk-export")]), rows, { start_agent: () => "t18k", read_skills, ...commands });
-  await userEvent.click(main().getByRole("button", { name: "技能" }));
+  await clickSkills();
   await userEvent.click(await picker().findByRole("tab", { name: "我的技能" }));
   return opened;
 }
@@ -71,7 +65,7 @@ describe("我的技能", () => {
 
   it("交給現有的：不改它原本的標籤", async () => {
     const { app } = await openMine([row({ address: "t21c", state: "idle", work: work({ change: "bulk-export" }) })]);
-    await userEvent.click(agent(/t21c/));
+    await userEvent.click(recipient(/t21c/));
     await waitFor(() => option("release-notes"));
     await userEvent.click(option("release-notes"));
     await userEvent.click(submit("送給 t21c"));
@@ -82,8 +76,11 @@ describe("我的技能", () => {
   it("用名稱與說明搜尋；上下鍵移動，Enter 送出", async () => {
     const { app } = await openMine();
     await waitFor(() => expect(options()).toHaveLength(3));
+    expect(chosen()).toBeNull();
     await userEvent.type(search(), "發版");
     expect(options()).toHaveLength(1);
+    // 找到的第一個就是選中的，按 Enter 就會執行它。
+    expect(chosen()).toContain("release-notes");
     await userEvent.clear(search());
     await userEvent.type(search(), "PDF");
     expect(options()).toHaveLength(1);
@@ -97,11 +94,28 @@ describe("我的技能", () => {
     expect(app.calls("start_agent")).toEqual([{ start: expect.objectContaining({ prompt: "/release-notes" }) }]);
   });
 
+  it("搜尋濾掉了選好的：Enter 不會送出看不見的那一個", async () => {
+    const { app } = await openMine();
+    await waitFor(() => option("release-notes"));
+    await userEvent.click(option("release-notes"));
+    await userEvent.type(search(), "沒有這種{Enter}");
+    expect(submit("開新的 agent").disabled).toBe(true);
+    expect(app.calls("start_agent")).toEqual([]);
+    await userEvent.clear(search());
+    await userEvent.click(option("release-notes"));
+    // 還看得到的不換掉。
+    await userEvent.type(search(), "e");
+    expect(chosen()).toContain("release-notes");
+    await userEvent.type(search(), "{Backspace}pdf{Enter}");
+    await isClosed();
+    expect(app.calls("start_agent")).toEqual([{ start: expect.objectContaining({ prompt: "/pdf" }) }]);
+  });
+
   it("換一種 agent：清單換成它的；沒有任何其他技能時寫出找過哪些地方", async () => {
     const { app } = await openMine();
     await waitFor(() => option("release-notes"));
     await userEvent.click(option("release-notes"));
-    await userEvent.click(agent(/Codex/));
+    await userEvent.click(recipient(/Codex/));
     expect(await picker().findByText("沒有其他技能")).toBeTruthy();
     expect(picker().getByText(/Codex 會讀的地方都找過了：\.agents\/skills、~\/\.agents\/skills/)).toBeTruthy();
     // 選過的技能 Codex 沒有，不能照樣送出。
@@ -117,7 +131,9 @@ describe("我的技能", () => {
 
   it("整個讀不到：說明原因，不說成沒有技能", async () => {
     await openMine([], { read_skills: () => Promise.reject("error.notOffered") });
-    expect((await picker().findByRole("alert")).textContent).toContain("只能用");
+    const alert = await picker().findByRole("alert");
+    expect(alert.textContent).toContain("讀不到 Claude Code 的技能");
+    expect(alert.textContent).toContain("只能用");
     expect(picker().queryByText("沒有其他技能")).toBeNull();
   });
 
@@ -130,15 +146,15 @@ describe("我的技能", () => {
       start_agent: () => "t18k",
     });
     await screen.findByRole("main");
-    await act(async () => void press("n", { key: "N", shiftKey: true }));
+    await openByKeys();
     await waitFor(() => option("release-notes"));
     expect(picker().queryByRole("tab")).toBeNull();
     expect(document.activeElement).toBe(search());
     await app.expectAccessible();
     // 換一種 agent 時，焦點留在剛選的那一種。
-    await userEvent.click(agent(/Codex/));
+    await userEvent.click(recipient(/Codex/));
     await waitFor(() => option("release-notes"));
-    expect(document.activeElement).toBe(agent(/Codex/));
+    expect(document.activeElement).toBe(recipient(/Codex/));
     await userEvent.click(option("release-notes"));
     await userEvent.click(submit("開新的 agent"));
     await isClosed();

@@ -8,10 +8,12 @@ export interface SearchFieldProps {
   placeholder?: string;
   /** 輸入框的無障礙名稱（server-web 列表頁沒有可見標籤）。 */
   label?: string;
+  /** 一出現就取得焦點。 */
+  autoFocus?: boolean;
 }
 
 /** 全圓搜尋框（design D3；與看板同款）：左側搜尋圖示＋280px 圓角輸入框。 */
-export function SearchField({ value, onChange, placeholder, label }: SearchFieldProps) {
+export function SearchField({ value, onChange, placeholder, label, autoFocus }: SearchFieldProps) {
   return (
     <div className="relative">
       <Search
@@ -20,6 +22,7 @@ export function SearchField({ value, onChange, placeholder, label }: SearchField
       />
       <Input
         aria-label={label}
+        autoFocus={autoFocus}
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}

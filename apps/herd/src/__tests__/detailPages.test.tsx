@@ -6,9 +6,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { drop } from "./fakeDrag";
 import { main } from "./fakeTerminals";
-import { onMac, press as shortcut } from "./onMac";
+import { onMac } from "./onMac";
 import { board, group, herdState, openMenu, project, row, speclinkStatus, work } from "./openApp";
 import { cardOf, change, coded, column, COPY, flow, openBoard, openProject, ready, ROOT, stamped, started, talk } from "./openBoard";
+import { isTicked, openByKeys, picker } from "./pickerParts";
 
 vi.mock("@dnd-kit/core", async (original) => (await import("./fakeDrag")).withFakeDrag(await original()));
 
@@ -116,15 +117,13 @@ describe("打開整頁詳情", () => {
 });
 
 describe("從詳情打開技能跳窗", () => {
-  const picker = () => within(screen.getByRole("alertdialog", { name: "技能" }));
-  const isTicked = (name: string) => picker().getByRole("checkbox", { name }).getAttribute("aria-checked") === "true";
   const discussions = { active: [talk("export-format", { status: "concluded" })], archived: [] };
 
   it.each(["add-export-queue", "export-format"])("%s：⌘⇧N 與「⋯」的「更多技能」都先選好它，Esc 只關掉跳窗", async (name) => {
     onMac();
     const { app } = await openBoard(board([queue, change("add-export-page")], { discussions }), [], reading());
     await open(name);
-    await act(async () => void shortcut("n", { key: "N", shiftKey: true }));
+    await openByKeys();
     await waitFor(() => expect(isTicked(name)).toBe(true));
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());

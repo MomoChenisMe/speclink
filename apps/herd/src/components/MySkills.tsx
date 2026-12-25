@@ -1,8 +1,7 @@
-import { useState } from "react";
 import { PackageSearch } from "lucide-react";
-import { Badge, EmptyState, Input, useI18n } from "@speclink/ui";
+import { Badge, Callout, EmptyState, SearchField, useI18n } from "@speclink/ui";
 
-import { mySkillGroups, type MySkill } from "../panelRules";
+import type { MySkill } from "../panelRules";
 import type { Scanned } from "../skillPicker";
 import { SkillList } from "./SkillList";
 
@@ -11,22 +10,32 @@ interface MySkillsProps {
   agent: string;
   /** 還沒掃完時是 null。 */
   scan: Scanned | null;
-  skills: MySkill[];
+  /** 沒有任何自己的技能；不是搜尋找不到。 */
+  isEmpty: boolean;
+  /** 符合搜尋的，依用途分組。 */
+  groups: { label: string; skills: MySkill[] }[];
+  query: string;
+  onSearch: (query: string) => void;
   value: string | null;
   onPick: (name: string) => void;
   autoFocus: boolean;
 }
 
-/** 使用者自己裝的技能，依用途分組，可以用名稱與說明搜尋。 */
-export function MySkills({ agent, scan, skills, value, onPick, autoFocus }: MySkillsProps) {
+/** 使用者自己裝的技能，可以用名稱與說明搜尋。 */
+export function MySkills({ agent, scan, isEmpty, groups, query, onSearch, value, onPick, autoFocus }: MySkillsProps) {
   const { t } = useI18n();
-  const [query, setQuery] = useState("");
   if (!scan) return <p className="px-2 text-muted-foreground">{t("column.reading")}</p>;
-  if (scan.problem) return <p role="alert">{t(scan.problem)}</p>;
+  if (scan.problem) {
+    return (
+      <Callout role="alert" tone="warning" title={t("mine.unreadable").replace("{agent}", agent)} className="my-0">
+        {t(scan.problem)}
+      </Callout>
+    );
+  }
   const failed = scan.failed > 0 && (
     <p className="px-2 text-xs text-muted-foreground">{t("mine.failed").replace("{n}", String(scan.failed))}</p>
   );
-  if (skills.length === 0) {
+  if (isEmpty) {
     const looked = t("mine.looked").replace("{agent}", agent).replace("{folders}", scan.folders.join("、"));
     return (
       <>
@@ -35,27 +44,21 @@ export function MySkills({ agent, scan, skills, value, onPick, autoFocus }: MySk
       </>
     );
   }
-  const groups = mySkillGroups(skills, query).map(({ label, skills }) => ({
-    label,
-    items: skills.map(({ name, about, source }) => ({
-      id: name,
-      name,
-      about,
-      badge: <Badge variant="muted">{t(`mine.${source}`)}</Badge>,
-    })),
-  }));
+  const items = ({ name, about, source }: MySkill) => ({
+    id: name,
+    name,
+    about,
+    badge: <Badge variant="muted">{t(`mine.${source}`)}</Badge>,
+  });
   return (
     <>
-      <SkillList label={t("picker.mine")} groups={groups} value={value} onPick={onPick}>
-        <Input
-          type="search"
-          autoFocus={autoFocus}
-          aria-label={t("mine.search")}
-          placeholder={t("mine.search")}
-          autoComplete="off"
-          value={query}
-          onChange={({ target }) => setQuery(target.value)}
-        />
+      <SkillList
+        label={t("picker.mine")}
+        groups={groups.map(({ label, skills }) => ({ label, items: skills.map(items) }))}
+        value={value}
+        onPick={onPick}
+      >
+        <SearchField label={t("mine.search")} placeholder={t("mine.search")} value={query} onChange={onSearch} autoFocus={autoFocus} />
         {groups.length === 0 && <p className="px-2 text-muted-foreground">{t("mine.notFound")}</p>}
       </SkillList>
       {failed}

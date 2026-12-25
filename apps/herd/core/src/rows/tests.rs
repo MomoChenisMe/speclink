@@ -213,6 +213,7 @@ fn a_row_serializes_to_the_shape_the_window_expects() {
             "folder": "/work/acme-web-worktrees/bulk-export",
             "created": 1798005622324u64,
             "children": 0,
+            "inWorktree": false,
             "work": { "change": "bulk-export", "discussion": null, "skill": "speclink-apply", "focus": null },
         })
     );
@@ -231,6 +232,7 @@ fn a_row_serializes_to_the_shape_the_window_expects() {
             "folder": "/work/acme-web",
             "created": 1,
             "children": 0,
+            "inWorktree": false,
             "work": { "change": null, "discussion": null, "skill": null, "focus": null },
         })
     );
