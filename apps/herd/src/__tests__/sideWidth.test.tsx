@@ -87,8 +87,11 @@ describe("拖分隔線", () => {
       laidOut = width;
       await terminals.resizeTo(Math.floor(width / 8.5), 30);
     };
-    const pointer = async (type: string, x = 0, target: Element = divider()) => {
-      await act(async () => void fireEvent(target, new MouseEvent(type, { clientX: x, button: 0, bubbles: true, cancelable: true })));
+    /** 按住主鍵的指標；`extra` 改成別的情形。 */
+    const pointer = async (type: string, x = 0, { pointerId = 1, ...extra }: PointerEventInit = {}) => {
+      const buttons = type === "pointerdown" || type === "pointermove" ? 1 : 0;
+      const event = new MouseEvent(type, { clientX: x, button: 0, buttons, bubbles: true, cancelable: true, ...extra });
+      await act(async () => void fireEvent(divider(), Object.assign(event, { pointerId })));
       await layOut();
     };
     return {
@@ -137,7 +140,7 @@ describe("拖分隔線", () => {
       return { cols: 80, rows: 24 };
     });
     for (const [area, width] of [[AREA, "422px"], [1652, "440px"]] as const) {
-      await userEvent.click(screen.getByRole("button", { name: "回到看板" }));
+      await userEvent.click(screen.getByRole("button", { name: "返回看板" }));
       mainArea.width = area;
       measured.length = 0;
       await select("t17p");
@@ -166,7 +169,7 @@ describe("拖分隔線", () => {
     await pointer("pointerup", 750);
     expect(readSideWidth()).toBeNull();
     // 沒有按著時，經過它不會變寬。
-    await pointer("pointermove", 600);
+    await pointer("pointermove", 600, { buttons: 0 });
     expect(sideWidthNow()).toBe("422px");
   });
 
@@ -245,6 +248,36 @@ describe("拖分隔線", () => {
     await pointer(interrupted, 600);
     expect(sideWidthNow()).toBe("422px");
     expect(readSideWidth()).toBeNull();
+  });
+
+  it.each([
+    ["右鍵", { button: 2, buttons: 2 }],
+    ["Control＋點，在 macOS 是右鍵", { ctrlKey: true }],
+  ])("%s：不開始拖", async (_, how) => {
+    const { pointer } = await open();
+    await pointer("pointerdown", 750, how);
+    await pointer("pointermove", 600);
+    expect(sideWidthNow()).toBe("422px");
+  });
+
+  it("放開的時候沒有通知：指標再經過時已經沒有按著，回到開始拖時的寬度", async () => {
+    const { drag, pointer, screensWidth } = await open();
+    const before = screensWidth();
+    await drag(750, 600);
+    await pointer("pointermove", 500, { buttons: 0 });
+    expect([sideWidthNow(), screensWidth(), readSideWidth()]).toEqual(["422px", before, null]);
+    await pointer("pointermove", 400);
+    expect(sideWidthNow()).toBe("422px");
+  });
+
+  it("拖到一半第二指碰到畫面：只跟著第一指", async () => {
+    const { drag, pointer } = await open();
+    await drag(750, 700);
+    for (const type of ["pointerdown", "pointermove", "pointerup"]) await pointer(type, 100, { pointerId: 2 });
+    expect([sideWidthNow(), readSideWidth()]).toEqual(["472px", null]);
+    await pointer("pointermove", 650);
+    await pointer("pointerup", 650);
+    expect([sideWidthNow(), readSideWidth()]).toEqual(["522px", 522]);
   });
 
   it("拖到一半右欄不見了：終端機填滿整個主區", async () => {

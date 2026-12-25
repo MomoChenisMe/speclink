@@ -20,8 +20,9 @@ export function SideResizer({ size: { now, least, most }, onDrag, onChange }: Si
   const { t } = useI18n();
   /** 從哪裡、多寬開始拖的；沒有在拖，或已經取消時是 null。 */
   const from = useRef<{ x: number; width: number } | null>(null);
-  /** 滑鼠還按著，包括取消之後。 */
-  const [pressed, setPressed] = useState(false);
+  /** 按著分隔線的指標，包括取消之後；沒有按著時是 null。拖到一半碰到畫面的其他手指都不算。 */
+  const [holder, setHolder] = useState<number | null>(null);
+  const isPressed = holder !== null;
   const within = (width: number) => Math.min(Math.max(Math.round(width), least), most);
   const widthAt = (x: number) => within(from.current!.width + from.current!.x - x);
 
@@ -32,10 +33,10 @@ export function SideResizer({ size: { now, least, most }, onDrag, onChange }: Si
   };
   const release = () => {
     cancel();
-    setPressed(false);
+    setHolder(null);
   };
   useEffect(() => {
-    if (!pressed) return;
+    if (!isPressed) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       // 焦點還在終端機：這個 Esc 送進去的話，會中斷 agent。
@@ -45,7 +46,7 @@ export function SideResizer({ size: { now, least, most }, onDrag, onChange }: Si
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [pressed]);
+  }, [isPressed]);
 
   const onKeyDown = (event: KeyPress) => {
     const next = { ArrowLeft: now + STEP, ArrowRight: now - STEP, Home: least, End: most }[event.key];
@@ -64,27 +65,34 @@ export function SideResizer({ size: { now, least, most }, onDrag, onChange }: Si
       aria-valuemin={least}
       aria-valuemax={most}
       aria-valuetext={`${now} px`}
-      data-pressed={pressed || undefined}
+      data-pressed={isPressed || undefined}
       // 落在終端機卡外面的留白與右欄的邊上，不會擋到選字。按著時蓋住整個視窗，游標經過哪裡都一樣。
       className="absolute inset-y-0 -left-[7px] z-10 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:right-0 after:w-0.5 hover:after:bg-primary/40 focus-visible:after:bg-primary data-pressed:before:fixed data-pressed:before:inset-0 data-pressed:after:bg-primary"
       // 不拿走終端機的鍵盤焦點，拖完接著打字。
       onMouseDown={(event) => event.preventDefault()}
       onPointerDown={(event) => {
-        if (event.button !== 0) return;
+        // macOS 的 Control＋點是右鍵。
+        if (isPressed || event.button !== 0 || event.ctrlKey) return;
         event.currentTarget.setPointerCapture(event.pointerId);
         from.current = { x: event.clientX, width: now };
-        setPressed(true);
+        setHolder(event.pointerId);
         onDrag(now);
       }}
-      onPointerMove={({ clientX }) => from.current && onDrag(widthAt(clientX))}
-      onPointerUp={({ clientX }) => {
+      onPointerMove={({ clientX, buttons, pointerId }) => {
+        if (pointerId !== holder) return;
+        // 放開的時候沒有通知，例如系統的選單擋住了。
+        if (buttons === 0) release();
+        else if (from.current) onDrag(widthAt(clientX));
+      }}
+      onPointerUp={({ clientX, pointerId }) => {
+        if (pointerId !== holder) return;
         const chosen = from.current && widthAt(clientX);
         // 沒有動過就不算拖過，連按兩下的每一下也是。
         if (chosen !== null && chosen !== from.current!.width) onChange(chosen);
         release();
       }}
-      onPointerCancel={release}
-      onLostPointerCapture={release}
+      onPointerCancel={({ pointerId }) => pointerId === holder && release()}
+      onLostPointerCapture={({ pointerId }) => pointerId === holder && release()}
       onDoubleClick={() => onChange(null)}
       onKeyDown={onKeyDown}
     />

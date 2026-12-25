@@ -6,7 +6,7 @@ import type { ProjectSettingsProvider, SettingsSnapshot } from "@speclink/ui";
 
 import { followProject } from "./board";
 import type { AgentId, Project } from "./herdState";
-import { speclink, type SpeclinkStatus } from "./speclink";
+import { isBoard, speclink, type SpeclinkStatus } from "./speclink";
 
 export interface ProjectSettings extends SettingsSnapshot {
   /** 在這個專案裡有「更新設定」技能的 agent。 */
@@ -73,7 +73,7 @@ export function settingsOf(
   };
 }
 
-/** 哪些專案有本機的 Speclink，可以打開專案設定；讀不懂設定檔的也可以，原因寫在裡面。 */
+/** 每個專案的 Speclink：哪些可以打開專案設定（讀不懂設定檔的也可以，原因寫在裡面），哪些的頁面是看板。 */
 export function useSettingsProjects(projects: Project[]) {
   const [found, setFound] = useState<Record<string, SpeclinkStatus["state"] | undefined>>({});
   /** 別的地方也問到了這個專案的狀態。 */
@@ -91,7 +91,7 @@ export function useSettingsProjects(projects: Project[]) {
   return {
     has: (path: string) => present.includes(path) && (found[path] === "ready" || found[path] === "broken"),
     /** 專案的頁面是看板，不是 agent 的清單；斷線時清單是空的，照最後一次問到的。 */
-    hasBoard: (path: string) => found[path] === "ready" && !projects.some((project) => project.path === path && project.missing),
+    hasBoard: (path: string) => isBoard(found[path]) && !projects.some((project) => project.path === path && project.missing),
     note,
     check,
   };

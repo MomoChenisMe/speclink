@@ -1,5 +1,5 @@
 // app 自己的快捷鍵只有這一張表，也只有這裡在聽；要顯示按鍵的地方也從這裡取文字。表上的只在 macOS 有作用，Esc 每個平台都有。
-// 看板與路線圖的 ⌘F、專案設定的 ⌘S 屬於那一頁，由 @speclink/ui 的元件處理。
+// 看板與路線圖的 ⌘F、專案設定的 ⌘S 屬於那一頁，由 @speclink/ui 的元件處理。拖右欄的分隔線時，Esc 由分隔線先收走。
 import { useEffect, useRef } from "react";
 import { detectPlatform } from "@speclink/ui";
 

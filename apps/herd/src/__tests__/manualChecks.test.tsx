@@ -205,7 +205,7 @@ describe("分成三段列出手動任務", () => {
     await act(() => vi.advanceTimersByTimeAsync(6000));
     expect(reads()).toEqual(before);
 
-    await userEvent.click(screen.getByRole("button", { name: "回到手動驗收" }));
+    await userEvent.click(screen.getByRole("button", { name: "返回手動驗收" }));
     expect([section(NOW)!.closest(".overflow-y-auto") === scroller, scroller.scrollTop]).toEqual([true, 80]);
     expect(within(section(NOW)!).getByRole("button", { name: /^規格怎麼寫/ }).getAttribute("aria-expanded")).toBe("true");
     await waitFor(() => expect(reads().every((count, index) => count > before[index])).toBe(true));

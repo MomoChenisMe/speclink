@@ -280,7 +280,7 @@ describe("拖曳調整卡片順序", () => {
     const before = reads();
     await app.sendChanged("acme-web");
     expect(reads()).toBe(before);
-    await userEvent.click(main().getByRole("button", { name: "回到看板" }));
+    await userEvent.click(main().getByRole("button", { name: "返回看板" }));
     await waitFor(() => expect(reads()).toBeGreaterThan(before));
   });
 
@@ -525,7 +525,7 @@ describe("在卡片上看最後幾行並傳一句話", () => {
     const reads = () => app.calls("read_cards").length;
     const tab = (name: RegExp) => userEvent.click(main().getByRole("tab", { name }));
     const away = [
-      { leave: () => select("t18k"), back: () => userEvent.click(main().getByRole("button", { name: "回到看板" })) },
+      { leave: () => select("t18k"), back: () => userEvent.click(main().getByRole("button", { name: "返回看板" })) },
       { leave: () => tab(/^規格/), back: () => tab(/^變更/) },
       { leave: () => userEvent.click(within(cardOf("add-team-invites")).getByText("add-team-invites")), back: () => userEvent.keyboard("{Escape}") },
     ];
@@ -553,6 +553,20 @@ describe("在卡片上看最後幾行並傳一句話", () => {
     await openBoard(cards, [done], { send_text: () => Promise.reject({ kind: "blocked" }) });
     await peek("bulk-export", "t18k");
     await userEvent.type(input("bulk-export", "t18k"), "補測試{Enter}");
+    expect(input("bulk-export", "t18k").value).toBe("補測試");
+    expect(agentOn("bulk-export", "t18k").getByRole("alert").textContent).toBe("t18k 在等你回答，請進入終端機回答。");
+  });
+
+  it("送出後進入終端機，才知道沒有送到：看不到卡片上的說明，所以另外通知；回來時文字與說明都在", async () => {
+    let fail = (_: unknown) => {};
+    const { terminals } = await openBoard(cards, [done], { send_text: () => new Promise((_, reject) => (fail = reject)) });
+    await peek("bulk-export", "t18k");
+    await userEvent.type(input("bulk-export", "t18k"), "補測試{Enter}");
+    await select("t18k");
+    await terminals.ready("t18k");
+    await act(async () => fail({ kind: "blocked" }));
+    expect(await screen.findByText("t18k 沒有收到你傳的話")).toBeTruthy();
+    await userEvent.click(main().getByRole("button", { name: "返回看板" }));
     expect(input("bulk-export", "t18k").value).toBe("補測試");
     expect(agentOn("bulk-export", "t18k").getByRole("alert").textContent).toBe("t18k 在等你回答，請進入終端機回答。");
   });

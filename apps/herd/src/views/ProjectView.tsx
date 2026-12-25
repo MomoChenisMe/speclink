@@ -7,7 +7,7 @@ import { AgentCard } from "../components/AgentCard";
 import { useLines } from "../components/LastLines";
 import { BlankBar, ProjectBar } from "../components/ProjectBar";
 import { useShowError } from "../showError";
-import { speclink, type SpeclinkStatus } from "../speclink";
+import { isBoard, speclink, type SpeclinkStatus } from "../speclink";
 import { BoardView, type BoardViewProps } from "./BoardView";
 import { EnableSpeclink } from "./EnableSpeclink";
 
@@ -62,7 +62,7 @@ export function ProjectView(props: ProjectViewProps) {
       opened.current = true;
     });
   }, [check, missing, visit]);
-  const hasBoard = status?.state === "ready";
+  const hasBoard = isBoard(status?.state);
   // 詳情疊在看板上；看板沒有了，標題列也要換回專案的。正在重新確認時，等問到了再決定。
   const isChecked = missing || checked === visit;
   useEffect(() => {

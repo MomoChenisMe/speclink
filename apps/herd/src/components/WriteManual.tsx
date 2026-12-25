@@ -3,6 +3,7 @@ import { useI18n } from "@speclink/ui";
 
 import { pickAgent, startProblem, type AgentList, type StartError } from "../agents";
 import type { Project } from "../herdState";
+import { isOnScreen } from "../onScreen";
 import { withSkills, type WorkRules } from "../panelRules";
 import type { WorkHandle } from "../work";
 import { InstallSkills, missingText } from "./SkillsMissing";
@@ -43,8 +44,7 @@ export function WriteManual({ project, rules, list, work, page, onTools }: Write
     const error = await work.writeManual(project.path, page, plan!);
     setProblem(error);
     // 使用者已經換到別的地方，看不到按鈕旁邊的說明；藏起來的頁仍然掛著。
-    const isShown = box.current !== null && !box.current.closest("[hidden]");
-    if (error && !isShown) work.explain(project.path, error);
+    if (error && !isOnScreen(box.current)) work.explain(project.path, error);
   };
   return (
     <div ref={box} className="mt-2 flex flex-col items-start gap-1.5 text-xs">

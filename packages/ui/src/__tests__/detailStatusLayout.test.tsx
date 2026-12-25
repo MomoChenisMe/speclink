@@ -28,6 +28,13 @@ describe("詳情頁狀態列的標籤欄", () => {
     expect(section.className).toContain("grid-cols-[max-content_minmax(0,1fr)]");
   });
 
+  it("放在卡片裡時，左右內距和卡片的標題列相同；平常不變", () => {
+    const plain = renderStatus().container.querySelector("[data-status-card]")!;
+    expect(plain.className).toBe("grid grid-cols-[max-content_minmax(0,1fr)] divide-y divide-border");
+    const { container } = render(<DetailStatus inCard>{null}</DetailStatus>);
+    expect(container.querySelector("[data-status-card]")!.className).toBe(`${plain.className} [&>*]:px-3`);
+  });
+
   it("每一列跨兩欄並以 subgrid 共用容器的欄", () => {
     const { container } = renderStatus();
     for (const mark of ["requirements", "sources"]) {

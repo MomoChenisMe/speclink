@@ -21,25 +21,26 @@ type Tickets = Record<TicketStation, TicketDoc>;
 export const hasQuality = ({ reviewStatus = "none", verifyStatus = "none" }: ChangeItem) =>
   reviewStatus !== "none" || verifyStatus !== "none";
 
-const lastRound = (ticket: TicketDoc): TicketRound | undefined => (ticket ? sortedRounds(ticket).pop() : undefined);
+/** 一站的每一輪，由舊到新；沒有工單時是空的。 */
+const roundsOf = (ticket: TicketDoc): TicketRound[] => (ticket ? sortedRounds(ticket) : []);
 
 /** 一條發現，與它是哪一站的。 */
 type StationFinding = { station: TicketStation; finding: TicketFinding };
 
 /** 兩站的發現合在一起，由嚴重到輕。 */
-function merged(roundsOf: (station: TicketStation) => TicketRound[]): StationFinding[] {
+function merged(pick: (station: TicketStation) => TicketRound[]): StationFinding[] {
   const all = STATIONS.flatMap((station) =>
-    roundsOf(station).flatMap(({ findings }) => findings.map((finding) => ({ station, finding }))),
+    pick(station).flatMap(({ findings }) => findings.map((finding) => ({ station, finding }))),
   );
   return SEVERITIES.flatMap((severity) => all.filter(({ finding }) => finding.severity === severity));
 }
 
 /** 每一站自己最後一輪的發現。 */
-const latestFindings = (tickets: Tickets) => merged((station) => (tickets[station] ? sortedRounds(tickets[station]).slice(-1) : []));
+const latestFindings = (tickets: Tickets) => merged((station) => roundsOf(tickets[station]).slice(-1));
 
 /** 品質的籤與數字磚：目前是第幾輪，與最新一輪三級各幾條。 */
 export function qualitySummary(tickets: Tickets, t: (key: string) => string): DocSummary {
-  const rounds = STATIONS.flatMap((station) => lastRound(tickets[station])?.index ?? []);
+  const rounds = STATIONS.flatMap((station) => roundsOf(tickets[station]).slice(-1).map(({ index }) => index));
   if (rounds.length === 0) return { badges: null, tiles: [], callout: null };
   const counts = severityCounts(latestFindings(tickets).map(({ finding }) => finding));
   return {
@@ -85,9 +86,9 @@ function RoundCard({ title, findings, collapsible }: { title: string; findings: 
         (findings.length === 0 ? (
           <p className="border-t border-border px-3 py-2 text-[13px] text-muted-foreground">{t("ticket.noFindings")}</p>
         ) : (
-          <ul className="divide-y divide-border border-t border-border [&>li]:px-3 [&>li]:py-2.5">
+          <ul className="divide-y divide-border border-t border-border">
             {findings.map(({ station, finding }, i) => (
-              <FindingRow key={i} finding={finding} station={station} pathLast />
+              <FindingRow key={i} finding={finding} station={station} inCard />
             ))}
           </ul>
         ))}
@@ -116,22 +117,16 @@ export function QualityDoc({ change, tickets, failures }: QualityDocProps) {
     }
     return muted(tickets[station] ? t("quality.noRounds") : (failures?.[station] ?? t("ticket.empty")));
   };
-  const latest = STATIONS.flatMap((station) => {
-    const round = lastRound(tickets[station]);
-    return round ? [{ station, index: round.index }] : [];
-  });
+  const latest = STATIONS.flatMap((station) => roundsOf(tickets[station]).slice(-1).map(({ index }) => ({ station, index })));
   const quiet = STATIONS.filter((station) => !latest.some((one) => one.station === station));
   const isSameRound = latest.every(({ index }) => index === latest[0].index);
-  const earlier: Record<TicketStation, TicketRound[]> = {
-    review: sortedRounds(tickets.review ?? { rounds: [] }).slice(0, -1),
-    verify: sortedRounds(tickets.verify ?? { rounds: [] }).slice(0, -1),
-  };
-  const earlierRounds = [...new Set(STATIONS.flatMap((station) => earlier[station].map(({ index }) => index)))].sort((a, b) => b - a);
+  const earlier = (station: TicketStation) => roundsOf(tickets[station]).slice(0, -1);
+  const earlierRounds = [...new Set(STATIONS.flatMap(earlier).map(({ index }) => index))].sort((a, b) => b - a);
   return (
     <div data-quality-doc className="flex flex-col gap-2.5">
       {quiet.length > 0 && (
-        <Card size="nested" data-quality-status className="[&_[data-status-card]>div]:px-3">
-          <DetailStatus>
+        <Card size="nested" data-quality-status>
+          <DetailStatus inCard>
             {quiet.map((station) => (
               <StatusRow key={station} mark={station} label={t(DOC_TITLE_KEYS[station])} wrap>
                 {status(station)}
@@ -164,7 +159,7 @@ export function QualityDoc({ change, tickets, failures }: QualityDocProps) {
               key={index}
               collapsible
               title={roundLabel(t, index)}
-              findings={merged((station) => earlier[station].filter((round) => round.index === index))}
+              findings={merged((station) => earlier(station).filter((round) => round.index === index))}
             />
           ))}
         </section>

@@ -18,6 +18,9 @@ export type SpeclinkStatus = {
   | { state: "broken"; reason: string }
 );
 
+/** 專案的頁面是看板，不是 agent 的清單。 */
+export const isBoard = (state: SpeclinkStatus["state"] | undefined) => state === "ready";
+
 /** 失敗時 reject 一行字串：介面字典的鍵，或系統與引擎的原文；用 t() 顯示。 */
 export const speclink = {
   status: (project: string) => invoke<SpeclinkStatus>("project_speclink", { project }),

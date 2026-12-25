@@ -7,7 +7,7 @@ import type { Connection, Row } from "../herdState";
 import { announced, fakeTerminals, listed, main, openCard } from "./fakeTerminals";
 import { onMac } from "./onMac";
 import { board, herdState, openApp, project, row, select, speclinkStatus, work } from "./openApp";
-import { cardsIn, change, column, openBoard } from "./openBoard";
+import { agentOn, cardOf, cardsIn, change, column, openBoard, started } from "./openBoard";
 
 const button = (name: string) => main().getByRole<HTMLButtonElement>("button", { name });
 /** 正在做某個變更的 agent。 */
@@ -29,7 +29,7 @@ describe("終端機卡上方和左欄寫同一個名稱", () => {
       read_board: () => Promise.reject("error.noSpecs"),
     });
     const [back, icon] = header().children;
-    expect(within(back as HTMLElement).getByRole("button", { name: "回到看板" })).toBeTruthy();
+    expect(within(back as HTMLElement).getByRole("button", { name: "返回看板" })).toBeTruthy();
     expect(main().getByRole("img", { name: "Codex" })).toBe(icon);
     expect(header().textContent).toMatch(/^看板\s*bulk-export\s*t18k\s*實作\s*\/work\/acme-web\s*中斷\s*工作中$/);
     for (const text of ["bulk-export", "t18k", "實作", "工作中"]) {
@@ -87,9 +87,14 @@ describe("終端機卡上方和左欄寫同一個名稱", () => {
 });
 
 describe("回到專案", () => {
+  /** 打開卡片上的「⋯」。 */
+  const openMenu = async (name: string) => {
+    await userEvent.click(within(cardOf(name)).getByRole("button", { name: `${name} 的選單` }));
+    return within(await screen.findByRole("menu"));
+  };
   const doingExport = row({ work: work({ change: "bulk-export", skill: "speclink-apply" }) });
   const tab = (name: string) => main().getByRole("tab", { name: new RegExp(`^${name}`) });
-  /** 點看板上的一個 agent，進入它的終端機。 */
+  /** 從左欄進入終端機。 */
   const enter = async (terminals: ReturnType<typeof fakeTerminals>, address: string) => {
     await select(address);
     await terminals.ready(address);
@@ -100,12 +105,13 @@ describe("回到專案", () => {
     await userEvent.type(main().getByRole("textbox"), "export");
     const list = column("proposed").querySelector<HTMLElement>(".overflow-y-auto")!;
     list.scrollTop = 120;
-    await enter(terminals, "t17p");
-    expect(button("回到看板").textContent).toBe("看板");
+    await userEvent.click(agentOn("bulk-export", "t17p").getByRole("button", { name: /t17p.*工作中/ }));
+    await terminals.ready("t17p");
+    expect(button("返回看板").textContent).toBe("看板");
     expect(main().queryByRole("tab", { name: "變更" })).toBeNull();
     await app.expectAccessible();
 
-    await userEvent.click(button("回到看板"));
+    await userEvent.click(button("返回看板"));
     expect(column("proposed").querySelector(".overflow-y-auto")).toBe(list);
     expect(list.scrollTop).toBe(120);
     expect(list.closest("[hidden]")).toBeNull();
@@ -126,33 +132,77 @@ describe("回到專案", () => {
     await app.sendChanged("acme-web");
     expect(reads()).toBe(before);
     await userEvent.keyboard("{Meta>}f{/Meta}");
-    expect(button("回到路線圖").textContent).toBe("路線圖");
-    await userEvent.click(button("回到路線圖"));
+    expect(button("返回路線圖").textContent).toBe("路線圖");
+    await userEvent.click(button("返回路線圖"));
     await waitFor(() => expect(reads()).toBeGreaterThan(before));
     expect(tab("路線圖").getAttribute("aria-selected")).toBe("true");
   });
 
-  it.each(["路線圖", "手動驗收"])("從%s進去：按鈕寫它的名稱，按下後回到那裡", async (view) => {
+  it.each([
+    // 那一列，與列上的 agent，點哪一個都進入它的終端機。
+    ["路線圖", () => userEvent.click(main().getAllByRole("button", { name: /t17p/ })[0])],
+    ["手動驗收", () => select("t17p")],
+  ])("從%s進去：按鈕寫它的名稱，按下後回到那裡", async (view, go) => {
     const { terminals } = await openBoard(board([change("bulk-export")]), [doingExport]);
     await userEvent.click(tab(view));
-    await enter(terminals, "t17p");
-    expect(button(`回到${view}`).textContent).toBe(view);
-    await userEvent.click(button(`回到${view}`));
+    await go();
+    await terminals.ready("t17p");
+    expect(button(`返回${view}`).textContent).toBe(view);
+    await userEvent.click(button(`返回${view}`));
     expect(tab(view).getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(tab("變更"));
   });
 
   it("沒打開過專案的頁面就從左欄進去：回到「變更」頁，畫出來之後焦點在它的頁籤", async () => {
     await openCard();
-    await userEvent.click(await main().findByRole("button", { name: "回到看板" }));
+    await userEvent.click(await main().findByRole("button", { name: "返回看板" }));
     await waitFor(() => expect(document.activeElement).toBe(tab("變更")));
+  });
+
+  it("和整頁詳情的返回是同一種按鈕；文字截短時箭頭不縮小", async () => {
+    const { terminals } = await openBoard(board([change("bulk-export")]), [doingExport]);
+    await enter(terminals, "t17p");
+    const [look, icon] = [button("返回看板").className, button("返回看板").querySelector("svg")!];
+    expect(icon.classList).toContain("shrink-0");
+    await userEvent.click(button("返回看板"));
+    await userEvent.click((await openMenu("bulk-export")).getByRole("menuitem", { name: "看整頁詳情" }));
+    const back = await main().findByRole("button", { name: "返回看板" });
+    expect(back.className).toBe(look);
+    expect(back.querySelector("svg")!.getAttribute("class")).toBe(icon.getAttribute("class"));
+  });
+
+  it.each(["選單", "對話框"])("看板的%s開著時，剛開的 agent 出現了：它跟著關掉，鍵盤焦點在終端機", async (kind) => {
+    const { terminals, setRows } = await openBoard(board([started("bulk-export", 0)]), [], { start_agent: () => "t18k" });
+    await userEvent.click(screen.getByRole("button", { name: "在 acme-web 開新的 agent" }));
+    const menu = await openMenu("bulk-export");
+    if (kind === "對話框") {
+      await userEvent.click(menu.getByRole("menuitem", { name: "退回提案中" }));
+      await screen.findByRole("alertdialog");
+    }
+    await setRows([row({ address: "t18k" })]);
+    await terminals.ready("t18k");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    const typing = terminals.region("t18k").querySelector("textarea");
+    await waitFor(() => expect(document.activeElement).toBe(typing));
+    await userEvent.click(button("返回看板"));
+    await waitFor(() => expect(cardsIn("in-progress")).toEqual(["bulk-export"]));
+  });
+
+  it("從設定頁直接點同專案的 agent：終端機後面沒有看板", async () => {
+    const { terminals } = await openBoard(board([change("bulk-export")]), [doingExport]);
+    await userEvent.click(screen.getByRole("button", { name: /^設定/ }));
+    await enter(terminals, "t17p");
+    expect(column("proposed")).toBeNull();
+    await userEvent.click(button("返回看板"));
+    await waitFor(() => expect(cardsIn("proposed")).toEqual(["bulk-export"]));
   });
 
   it("停在手冊時從左欄進去：回到「變更」頁", async () => {
     const { terminals } = await openBoard(board(), [row()]);
     await userEvent.click(tab("手冊"));
     await enter(terminals, "t17p");
-    await userEvent.click(button("回到看板"));
+    await userEvent.click(button("返回看板"));
     expect(tab("變更").getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(tab("變更"));
   });
@@ -161,9 +211,9 @@ describe("回到專案", () => {
     let answer = () => {};
     const status = () => new Promise((done) => (answer = () => done(speclinkStatus())));
     const { app } = await openCard();
-    await main().findByRole("button", { name: "回到看板" });
+    await main().findByRole("button", { name: "返回看板" });
     app.answer("project_speclink", status);
-    await userEvent.click(button("回到看板"));
+    await userEvent.click(button("返回看板"));
     const elsewhere = screen.getByRole("button", { name: /^設定/ });
     act(() => elsewhere.focus());
     await act(async () => answer());
@@ -179,8 +229,8 @@ describe("回到專案", () => {
       project_speclink: () => speclinkStatus({ state: "none", later }),
     });
     await enter(terminals, "t1b8");
-    expect(button("回到 Agent").textContent).toBe("Agent");
-    await userEvent.click(button("回到 Agent"));
+    expect(button("返回 Agent").textContent).toBe("Agent");
+    await userEvent.click(button("返回 Agent"));
     await waitFor(() => expect(document.activeElement).toBe(tab("Agent")));
     expect(main().getByRole("button", { name: "關閉 t1b8" })).toBeTruthy();
     expect(app.calls("terminal_close")).toEqual([]);
@@ -188,10 +238,10 @@ describe("回到專案", () => {
 
   it("連線中斷：停用並說明原因，主區仍是終端機", async () => {
     const { app } = await openCard();
-    await main().findByRole("button", { name: "回到看板" });
+    await main().findByRole("button", { name: "返回看板" });
     await app.send(herdState({ connection: { state: "notRunning", version: null } }));
-    expect(button("回到看板").disabled).toBe(true);
-    expect(button("回到看板").closest<HTMLElement>("[title]")!.title).toBe("現在沒有連線");
+    expect(button("返回看板").disabled).toBe(true);
+    expect(button("返回看板").closest<HTMLElement>("[title]")!.title).toBe("現在沒有連線");
     expect(main().getByRole("region", { name: "t17p 的畫面" })).toBeTruthy();
     await app.expectAccessible();
   });

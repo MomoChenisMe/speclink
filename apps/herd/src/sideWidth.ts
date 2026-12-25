@@ -15,18 +15,21 @@ export interface SideWidth {
   most: number;
 }
 
-/** `dragged` 是使用者拖過的寬度，沒拖過時是 null。放不下終端機 80 欄加上最窄的右欄時回傳 null。 */
-export function sideWidth(area: number, kind: Marked["kind"], dragged: number | null): SideWidth | null {
-  if (area < TERMINAL_80 + LEAST) return null;
+/** 放得下終端機 80 欄加上最窄的右欄。 */
+export const hasRoomFor = (area: number) => area >= TERMINAL_80 + LEAST;
+
+/** `chosen` 是使用者決定的寬度，還沒決定過時是 null。放不下右欄時回傳 null。 */
+export function sideWidth(area: number, kind: Marked["kind"], chosen: number | null): SideWidth | null {
+  if (!hasRoomFor(area)) return null;
   const most = area - TERMINAL_60;
   const { share, most: widest } = DEFAULT[kind];
-  const wanted = dragged === null ? Math.min(area * share, widest, area - TERMINAL_80) : Math.min(dragged, most);
+  const wanted = chosen === null ? Math.min(area * share, widest, area - TERMINAL_80) : Math.min(chosen, most);
   return { now: Math.round(Math.max(wanted, LEAST)), least: LEAST, most };
 }
 
 const STORAGE_KEY = "speclink-herd.side-width";
 
-/** 使用者拖過的寬度；沒拖過、值被改壞，或儲存區不能用時是 null。 */
+/** 使用者決定的寬度；還沒決定過、值被改壞，或儲存區不能用時是 null。 */
 export function readSideWidth(storage: Storage = localStorage): number | null {
   try {
     const width = Number(storage.getItem(STORAGE_KEY));
@@ -36,7 +39,7 @@ export function readSideWidth(storage: Storage = localStorage): number | null {
   }
 }
 
-/** 記住拖過的寬度，null 是忘記它。儲存區不能用時略過：這次照常，下次打開回到預設。 */
+/** 記住使用者決定的寬度，null 是忘記它。儲存區不能用時略過：這次照常，下次打開回到預設。 */
 export function writeSideWidth(width: number | null, storage: Storage = localStorage): void {
   try {
     if (width === null) storage.removeItem(STORAGE_KEY);

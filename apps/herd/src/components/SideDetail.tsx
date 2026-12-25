@@ -19,8 +19,9 @@ import type { StartIn } from "../appSettings";
 import { useBoard } from "../board";
 import { firstChangeDoc, firstDiscussionDoc, implementer, type Detail, type Lookups, type Marked, type ShownDocs } from "../detail";
 import type { Project, Row } from "../herdState";
+import { isOnScreen } from "../onScreen";
 import { workRules } from "../panelRules";
-import { sideWidth } from "../sideWidth";
+import { hasRoomFor, sideWidth } from "../sideWidth";
 import type { WorkHandle } from "../work";
 import { ChangePage } from "../views/ChangePage";
 import { Gone } from "../views/DetailPage";
@@ -48,42 +49,45 @@ function useMeasured(area: HTMLElement | null, onWidth: (width: number) => void)
 /** `area` 和終端機與右欄合起來一樣寬；回傳放不放得下終端機加上右欄。 */
 export function useRoom(area: HTMLElement | null): boolean {
   const [hasRoom, setHasRoom] = useState(false);
-  // 變更與討論最窄都一樣寬，拖過多寬也不影響。
-  useMeasured(area, (width) => setHasRoom(sideWidth(width, "change", null) !== null));
+  useMeasured(area, (width) => setHasRoom(hasRoomFor(width)));
   return hasRoom;
 }
 
-interface SideColumnProps {
+/** 右欄多寬，由主區決定。 */
+export interface SideColumnWidth {
   /** 和終端機與右欄合起來一樣寬，而且一直看得到。 */
   area: HTMLElement | null;
-  kind: Marked["kind"];
-  /** 使用者拖過的寬度；沒拖過時是 null。 */
-  dragged: number | null;
-  onDragged: (width: number | null) => void;
+  /** 使用者決定的寬度；還沒決定過時是 null。 */
+  chosen: number | null;
+  onChoose: (width: number | null) => void;
   /** 開始拖與拖完。拖的時候右欄跟著游標，終端機不重新排版。 */
-  onHold: (isHeld: boolean) => void;
+  onResizing: (isResizing: boolean) => void;
+}
+
+interface SideColumnProps extends SideColumnWidth {
+  kind: Marked["kind"];
   boxRef: Ref<HTMLDivElement>;
   children: ReactNode;
 }
 
 /** 右欄的寬度與分隔線。拖的時候只有這一層重畫，裡面的文件不重畫。 */
-function SideColumn({ area, kind, dragged, onDragged, onHold, boxRef, children }: SideColumnProps) {
+function SideColumn({ area, chosen, onChoose, onResizing, kind, boxRef, children }: SideColumnProps) {
   // 第一次畫就要是對的寬度：終端機緊接著就會量自己有多大，晚一步 agent 會多重畫一次。
   const [areaWidth, setAreaWidth] = useState(() => area?.clientWidth ?? 0);
   useMeasured(area, setAreaWidth);
   /** 正在拖的寬度；沒有在拖時是 null。 */
-  const [live, setLive] = useState<number | null>(null);
-  const isHeld = live !== null;
+  const [dragged, setDragged] = useState<number | null>(null);
+  const isResizing = dragged !== null;
   useLayoutEffect(() => {
-    if (!isHeld) return;
-    onHold(true);
+    if (!isResizing) return;
+    onResizing(true);
     // 拖到一半右欄不見了也算拖完。
-    return () => onHold(false);
-  }, [isHeld]);
-  const size = sideWidth(areaWidth, kind, live ?? dragged);
+    return () => onResizing(false);
+  }, [isResizing]);
+  const size = sideWidth(areaWidth, kind, dragged ?? chosen);
   return (
     <div ref={boxRef} data-side-column style={{ width: size?.now }} className="relative flex shrink-0">
-      {size && <SideResizer size={size} onDrag={setLive} onChange={onDragged} />}
+      {size && <SideResizer size={size} onDrag={setDragged} onChange={onChoose} />}
       {children}
     </div>
   );
@@ -92,7 +96,8 @@ function SideColumn({ area, kind, dragged, onDragged, onHold, boxRef, children }
 /** 換成別的時，最多等這麼久才換掉上一份。 */
 const SWITCH_WITHIN_MS = 800;
 
-export interface SideDetailProps extends Pick<SideColumnProps, "area" | "dragged" | "onDragged" | "onHold"> {
+export interface SideDetailProps {
+  column: SideColumnWidth;
   /** `row` 標記的變更或討論。 */
   about: Marked;
   /** 終端機裡的 agent。 */
@@ -115,7 +120,7 @@ export interface SideDetailProps extends Pick<SideColumnProps, "area" | "dragged
 
 /** 終端機右邊的一欄：agent 正在做的變更或討論，或「查規格和手冊」。換成別的時，讀完之前先留著上一份。 */
 export function SideDetail(props: SideDetailProps) {
-  const { about, row, project, list, work, onTools, onOpen, onGive, area, dragged, onDragged, onHold } = props;
+  const { about, row, project, list, work, onTools, onOpen, onGive, column } = props;
   const key = JSON.stringify([project.path, about.kind, about.name]);
   const reading = useBoard(project.path, 0);
   const [loaded, setLoaded] = useState<string | null>(null);
@@ -131,9 +136,8 @@ export function SideDetail(props: SideDetailProps) {
   const toggleLookup = () => {
     flushSync(() => lookup.change({ isOpen: !lookup.isOpen }));
     // 按下的那一顆已經藏起來了：清單打開時接著打字搜尋，其他時候換到看得見的那一顆。
-    const isShown = (one: HTMLElement) => !one.closest("[hidden]");
     const [toggle, search] = ["[data-lookup-toggle]", "[data-lookup-list] input"].map((which) =>
-      [...box.current!.querySelectorAll<HTMLElement>(which)].find(isShown),
+      [...box.current!.querySelectorAll<HTMLElement>(which)].find(isOnScreen),
     );
     (search ?? toggle)?.focus();
   };
@@ -142,7 +146,7 @@ export function SideDetail(props: SideDetailProps) {
   if (loaded === key) last.current = now;
   const previous = last.current?.key === key ? null : last.current;
   return (
-    <SideColumn {...{ area, dragged, onDragged, onHold }} kind={about.kind} boxRef={box}>
+    <SideColumn {...column} kind={about.kind} boxRef={box}>
       {(previous ? [previous, now] : [now]).map((one) => (
         // 查規格時只藏起來，回來時停在原本的位置。上一份只給人看：它的按鈕會動到別的變更。
         <div

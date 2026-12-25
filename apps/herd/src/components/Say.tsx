@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef, type FormEvent } from "react";
+import { useId, useRef, type FormEvent } from "react";
 import { Button, cn, Input, SEMANTIC_TONE, useI18n } from "@speclink/ui";
 import { toast } from "sonner";
 
 import { agents, type SendError } from "../agents";
 import type { Row } from "../herdState";
+import { isOnScreen } from "../onScreen";
 
 /** 在一格裡打的一句話。 */
 export interface Draft {
@@ -27,11 +28,7 @@ export function Say({ row: { address, state }, draft = BLANK, onDraft }: SayProp
   const { t } = useI18n();
   const id = useId();
   const { text, sending = false, problem } = draft;
-  const shown = useRef(false);
-  useEffect(() => {
-    shown.current = true;
-    return () => void (shown.current = false);
-  }, []);
+  const form = useRef<HTMLFormElement>(null);
   const waiting = t("card.waiting").replace("{address}", address);
   const blocked = state === "blocked";
   const note = blocked ? waiting : problem;
@@ -47,12 +44,12 @@ export function Say({ row: { address, state }, draft = BLANK, onDraft }: SayProp
       const why = error.kind === "blocked" ? waiting : t(error.reason);
       onDraft({ text, problem: why });
       // 使用者已經離開這一格，看不到裡面的說明。
-      if (!shown.current) toast.error(t("card.notSent").replace("{address}", address), { description: why });
+      if (!isOnScreen(form.current)) toast.error(t("card.notSent").replace("{address}", address), { description: why });
     }
   };
 
   return (
-    <form onSubmit={(event) => void send(event)} className="relative z-10 flex flex-col gap-1">
+    <form ref={form} onSubmit={(event) => void send(event)} className="relative z-10 flex flex-col gap-1">
       <div className="flex gap-2">
         <Input
           aria-label={t("card.sendTo").replace("{address}", address)}

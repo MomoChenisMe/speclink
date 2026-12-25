@@ -42,7 +42,7 @@ import { useLookups, useShownDocs, workOf, type Detail } from "./detail";
 import { explainRefused, useDropZone } from "./dropZone";
 import { useGuide, type Written } from "./guide";
 import { addProjects, ALREADY_LISTED, herd, nextWaiting, toEnter, useHerdState, type HerdState, type Project, type Row } from "./herdState";
-import { useLanding } from "./landing";
+import { isFocusNowhere, useLanding } from "./landing";
 import { useLauncher } from "./launcher";
 import { changeAgents, discussionAgents } from "./panelRules";
 import { quitApp, useQuitGuard, useSettingsProjects } from "./projectSettings";
@@ -124,7 +124,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   /** 主區；終端機與右欄合起來和它一樣寬。 */
   const [main, setMain] = useState<HTMLElement | null>(null);
   const fitsSide = useRoom(main);
-  /** 使用者拖過的右欄寬度，所有 agent 共用；沒拖過時是 null。 */
+  /** 使用者決定的右欄寬度，所有 agent 共用；還沒決定過時是 null。 */
   const [sideWidth, setSideWidth] = useState(readSideWidth);
   /** 正在拖右欄的寬度。 */
   const [resizing, setResizing] = useState(false);
@@ -220,7 +220,9 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const beside = about && sideProject.current && { about, row: shown, project: sideProject.current };
   /** 從哪個專案的看板進入終端機的；它留在終端機後面，返回時捲動位置才會不變。 */
   const behind = useRef<string | null>(null);
-  if (page) behind.current = settingsProjects.hasBoard(page) ? page : null;
+  /** 看板開著的選單或對話框裡，正拿著焦點的那一個；沒有開著時是 null，或已經不在畫面上。 */
+  const floating = useRef<Element | null>(null);
+  if (page && !layer) behind.current = settingsProjects.hasBoard(page) ? page : null;
   else if (!connected || !shown || selection?.project !== behind.current) behind.current = null;
   const shownProject = projects.find((project) => project.path === (page ?? behind.current));
   const [landing, landOn] = useLanding(main, page);
@@ -250,17 +252,22 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     if (unsaved) setAsking(() => move);
     else move();
   };
-  const select = (project: string, next: Row) =>
+  const select = (project: string, next: Row) => {
+    // 選單與對話框畫在看板外面，不會跟著藏起來，會收走接著打的字：這次不留看板，它們才會一起關掉。
+    if (floating.current?.isConnected) behind.current = null;
     go({ project, row: next, ended: false }, null, () => {
       setPicks(picks + 1);
       // 左欄要看得到它：收在哪幾層底下，就展開哪幾層。它可能已經不在 `project`，所以每個專案都找。
       expand(openersOf(latestProjects.current.flatMap(({ rows }) => rows), next.address));
       setRecent([...recent.filter((address) => address !== next.address && isListed(address)), next.address].slice(-KEEP));
     });
-  const openProject = (path: string, then?: () => void) =>
+  };
+  /** 打開專案的一頁；`then` 是換過去之後要做的。 */
+  const openProject = (path: string, at: ProjectPage, then?: () => void) =>
     go({ project: path, row: null, ended: false }, null, () => {
+      // 專案頁可能還停在舊的狀態，例如剛剛還沒有 Speclink。
       setVisits(visits + 1);
-      showPage(path, "changes");
+      showPage(path, at);
       then?.();
     });
   const configure = (project: Pick<Project, "path" | "name">, section?: ProjectSettingsSection) => {
@@ -333,8 +340,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   /** 對話框關閉之後，把焦點還給 `opener`。 */
   const returnTo = (opener: Element | null) => () => {
     // 主區換了，或使用者已經點了別的地方時，焦點不能搶回來。
-    const isNowhere = document.activeElement === null || document.activeElement === document.body;
-    if (isNowhere && latestPicks.current === picks) (opener as HTMLElement | null)?.focus();
+    if (isFocusNowhere() && latestPicks.current === picks) (opener as HTMLElement | null)?.focus();
   };
   const openSkills: OpenSkills = (preset, opener) => setPicking({ ...preset, project: here!, restoreFocus: returnTo(opener) });
   /** 主區是 agent 時，搭配它在做的變更或討論；是整頁詳情時，搭配正在看的那一個。 */
@@ -358,10 +364,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     const inDiscussion = kind === "discussion" ? discussionAgents({ slug: name }, rows) : [];
     const agent = toEnter(kind === "change" ? changeAgents({ name, worktree: at }, rows) : inDiscussion);
     if (agent) return select(path, agent);
-    go({ project: path, row: null, ended: false }, null, () => {
-      // 專案頁可能還停在舊的狀態，例如剛剛還沒有 Speclink。
-      setVisits(visits + 1);
-      showPage(path, PAGE_OF[kind]);
+    openProject(path, PAGE_OF[kind], () => {
       if (kind === "manual") showManualPage(path, name);
       else setDetails([{ kind, name }]);
     });
@@ -510,7 +513,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         dropping={over === "projects"}
         coreUpdate={coreUpdate}
         onSelect={(project, next) => select(project.path, next)}
-        onOpenProject={({ path }) => openProject(path)}
+        onOpenProject={({ path }) => openProject(path, "changes")}
         settingsProjects={settingsProjects}
         onProjectSettings={configure}
         onAdd={() => setAdding(true)}
@@ -565,9 +568,9 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
                 onClosed={(closed, reopens) => selected && actions.closed(selected.project, [closed], reopens)}
                 closeRef={closeButton}
                 backTo={selected && settingsProjects.hasBoard(selected.project) ? boardMode : "agents"}
-                onBack={() => selected && openProject(selected.project, () => landOn(selected.project))}
+                onBack={() => selected && openProject(selected.project, "changes", () => landOn(selected.project))}
                 side={beside && { name: beside.about.name, isOpen: isSideOpen, disabled: !hasRoom && !connected, onToggle: toggleSide }}
-                held={resizing}
+                resizing={resizing}
                 dropping={over === "terminal"}
                 dropRef={dropImages}
                 giveRef={giveText}
@@ -577,13 +580,15 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             {beside && isSideOpen && (
               <SideDetail
                 {...beside}
-                area={main}
-                dragged={sideWidth}
-                onDragged={(width) => {
-                  setSideWidth(width);
-                  writeSideWidth(width);
+                column={{
+                  area: main,
+                  chosen: sideWidth,
+                  onChoose: (width) => {
+                    setSideWidth(width);
+                    writeSideWidth(width);
+                  },
+                  onResizing: setResizing,
                 }}
-                onHold={setResizing}
                 connected={connected}
                 list={agentList.list}
                 work={work}
@@ -599,7 +604,13 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
           </div>
         )}
         {(!shown || shownProject) && (
-          <div hidden={shown !== null} inert={shown !== null} className="flex min-h-0 flex-1 flex-col">
+          <div
+            hidden={shown !== null}
+            inert={shown !== null}
+            // 選單與對話框畫在別的地方，但它們的事件仍然會傳到這裡。
+            onFocus={({ currentTarget, target }) => (floating.current = currentTarget.contains(target) ? null : target)}
+            className="flex min-h-0 flex-1 flex-col"
+          >
             {content()}
           </div>
         )}

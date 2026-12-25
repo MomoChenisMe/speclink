@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
-import { ChevronLeft, CircleStop, FolderOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { CircleStop, FolderOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { Button, Callout, Card, cn, CopyButton, useI18n } from "@speclink/ui";
 
 import type { ViewMode } from "../board";
@@ -7,20 +7,22 @@ import { DROP_OUTLINE, dropZone, explainRefused } from "../dropZone";
 import { herd, INTERRUPT_NOTE, type Connection, type Refused, type Row } from "../herdState";
 import { openFolderLabel } from "../openFolder";
 import { useShowError } from "../showError";
+import { BackButton } from "./BackButton";
 import { CloseButton } from "./CloseButton";
 import { StartButton } from "./ConnectionNotice";
 import { NoteTitle } from "./NoteTitle";
+import { homeOf } from "./ProjectTabs";
 import type { GiveText } from "./SendSelection";
 import { TerminalView, type DropImages } from "./TerminalView";
 import { RowState, RowTitle, stepText } from "./TerminalRow";
 import { WorkMenu } from "./WorkMenu";
 
-/** 返回的按鈕寫什麼，與它的名稱。 */
+/** 返回的按鈕上寫什麼。 */
 const BACK_TO = {
-  cards: { label: "roadmap.view.cards", name: "detail.toBoard" },
-  roadmap: { label: "roadmap.view.roadmap", name: "detail.toRoadmap" },
-  checks: { label: "checks.title", name: "detail.toChecks" },
-  agents: { label: "project.agents", name: "detail.toAgents" },
+  cards: "roadmap.view.cards",
+  roadmap: "roadmap.view.roadmap",
+  checks: "checks.title",
+  agents: "project.agents",
 };
 
 /** 看多久算看過。 */
@@ -48,7 +50,7 @@ export interface TerminalCardProps {
   /** 右欄：在顯示哪一個、開著沒有；沒有東西可以顯示時是 null。 */
   side: { name: string; isOpen: boolean; disabled: boolean; onToggle: () => void } | null;
   /** 正在拖右欄的寬度：終端機維持開始拖時的寬度，放開後才重新填滿。 */
-  held: boolean;
+  resizing: boolean;
   /** 正拖著東西經過這張卡。 */
   dropping: boolean;
   /** 把拖進來的檔案當成圖片，貼進正在顯示的終端機。 */
@@ -68,7 +70,7 @@ interface Problem {
 
 /** 終端機卡：上方是身分、在做的事與動作，下面是終端機。 */
 export function TerminalCard(props: TerminalCardProps) {
-  const { row, project, kept, connection, focused, picks, onEnded, onClosed, closeRef, backTo, onBack, side, held, dropping, dropRef, giveRef } = props;
+  const { row, project, kept, connection, focused, picks, onEnded, onClosed, closeRef, backTo, onBack, side, resizing, dropping, dropRef, giveRef } = props;
   const { t } = useI18n();
   const showError = useShowError();
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -95,8 +97,8 @@ export function TerminalCard(props: TerminalCardProps) {
   }, [unseen, address]);
 
   const screens = useRef<HTMLDivElement>(null);
-  const [heldWidth, setHeldWidth] = useState<number>();
-  useLayoutEffect(() => setHeldWidth(held ? screens.current!.clientWidth : undefined), [held]);
+  const [fixedWidth, setFixedWidth] = useState<number>();
+  useLayoutEffect(() => setFixedWidth(resizing ? screens.current!.clientWidth : undefined), [resizing]);
 
   const pasteText = useRef<(text: string) => string | null>(null);
   useImperativeHandle(giveRef, () => (to, text) => {
@@ -135,13 +137,12 @@ export function TerminalCard(props: TerminalCardProps) {
           data-tauri-drag-region="deep"
           className="@container flex h-10 shrink-0 select-none items-center gap-2 border-b border-border px-3"
         >
-          {/* 停用的按鈕收不到滑鼠，提示寫在外層。 */}
-          <span title={t(connected ? BACK_TO[backTo].name : "side.offline")} className="flex shrink-0">
-            <Button type="button" variant="outline" size="sm" aria-label={t(BACK_TO[backTo].name)} disabled={!connected} onClick={onBack}>
-              <ChevronLeft aria-hidden="true" className="h-3.5 w-3.5" />
-              {t(BACK_TO[backTo].label)}
-            </Button>
-          </span>
+          <BackButton
+            label={t(BACK_TO[backTo])}
+            name={t(`detail.backTo${backTo === "agents" ? "Agents" : homeOf("changes", backTo)}`)}
+            blocked={connected ? undefined : t("side.offline")}
+            onBack={onBack}
+          />
           <RowTitle row={row} />
           {/* 換終端機時重新開始，不沿用上一個的「已複製」。 */}
           <CopyButton key={row.address} value={row.address} label={t("terminal.copyAddress")} />
@@ -203,7 +204,7 @@ export function TerminalCard(props: TerminalCardProps) {
           />
         </div>
       )}
-      <div ref={screens} data-terminal-screens style={{ width: heldWidth }} className="relative min-h-0 flex-1">
+      <div ref={screens} data-terminal-screens style={{ width: fixedWidth }} className="relative min-h-0 flex-1">
         {kept.map((one) => (
           <TerminalView
             key={one}
