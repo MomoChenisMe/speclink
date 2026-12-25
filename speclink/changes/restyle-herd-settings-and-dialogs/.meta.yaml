@@ -8,3 +8,7 @@ board_rank: u
 started_at: 2026-12-26T01:44:58+08:00
 started_by: MomoChen <momochenisme@gmail.com>
 branch: speclink/restyle-herd-settings-and-dialogs
+landed_commit: 29f160d1cd86e8925f75efe0c4585b9e4159a739
+landed_at: 2026-12-26T05:05:31+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+ready_at: 2026-12-26T05:12:31+08:00
