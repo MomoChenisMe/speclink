@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CircleArrowUp, ExternalLink } from "lucide-react";
 import {
   AlertDialog,
@@ -101,6 +101,8 @@ export function CoreUpdateDialog({ update }: { update: CoreUpdateHandle }) {
   const { t } = useI18n();
   const { state, busy, failure } = update;
   const content = useRef<HTMLDivElement>(null);
+  /** 打開之前拿著焦點的，關閉之後還給它；從提示卡打開時是使用者正在打字的終端機。 */
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
   // 按鈕停用時會丟掉焦點，之後按 Tab 會跑到對話框後面。
   useEffect(() => {
     if (busy) content.current?.focus();
@@ -119,6 +121,7 @@ export function CoreUpdateDialog({ update }: { update: CoreUpdateHandle }) {
           event.preventDefault();
           content.current?.focus();
         }}
+        onCloseAutoFocus={() => opener?.focus()}
       >
         <AlertDialogHeader>
           <AlertDialogTitle>
@@ -147,7 +150,7 @@ export function CoreUpdateDialog({ update }: { update: CoreUpdateHandle }) {
         )}
         <AlertDialogFooter>
           {hasNew && !skipped && (
-            <Button type="button" variant="ghost" className="mr-auto" disabled={busy} onClick={() => void update.skip()}>
+            <Button type="button" variant="ghost" size="toolbar" className="mr-auto" disabled={busy} onClick={() => void update.skip()}>
               {t("update.skip")}
             </Button>
           )}
@@ -157,7 +160,7 @@ export function CoreUpdateDialog({ update }: { update: CoreUpdateHandle }) {
             <AlertDialogAction>{t("update.close")}</AlertDialogAction>
           )}
           {(kind === "available" || busy) && (
-            <Button type="button" disabled={busy} onClick={() => void update.update()}>
+            <Button type="button" size="toolbar" disabled={busy} onClick={() => void update.update()}>
               {t(busy ? "update.busyButton" : "update.start")}
             </Button>
           )}

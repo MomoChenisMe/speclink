@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { CircleCheck, FolderPlus, MousePointerClick } from "lucide-react";
 import {
+  AlertDialogLook,
   Button,
   Callout,
   cn,
@@ -93,7 +95,13 @@ function useWindowFocused(): boolean {
 
 export function App({ settings }: { settings: AppSettings }) {
   const state = useHerdState();
-  return state && <Main state={state} settings={settings} />;
+  return (
+    state && (
+      <AlertDialogLook value="roomy">
+        <Main state={state} settings={settings} />
+      </AlertDialogLook>
+    )
+  );
 }
 
 function Main({ state, settings }: { state: HerdState; settings: AppSettings }) {
@@ -160,6 +168,8 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const startIn = useStartIn(settings.startIn);
   const [drafts, setDrafts] = useState<Record<string, Draft | undefined>>({});
   const closeButton = useRef<HTMLButtonElement>(null);
+  /** 左欄的「設定」。 */
+  const settingsButton = useRef<HTMLButtonElement>(null);
   /** 開著的技能跳窗。 */
   const [picking, setPicking] = useState<PickerRequest | null>(null);
   /** 搜尋開著時，是沒有打開任何一項就關閉之後要做的。 */
@@ -281,7 +291,12 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     // 已經在設定這個專案：只是換一頁，沒儲存的修改都留著。
     else if (section) setLayer({ ...configuring, section });
   };
-  const closeSettings = () => inSettings && setLayer(layer.under);
+  const closeSettings = () => {
+    if (!inSettings) return;
+    flushSync(() => setLayer(layer.under));
+    // 回到終端機時焦點已經在它裡面。
+    if (isFocusNowhere()) settingsButton.current?.focus();
+  };
   const closeProjectSettings = () => go(null);
   const end = (address: string) => {
     setRecent((now) => now.filter((one) => one !== address));
@@ -409,10 +424,10 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     terminal: (paths) => dropImages.current?.(paths),
   });
 
-  const settingsPage: SettingsPageProps = { connection, guide, agents: agentList, coreUpdate, startIn };
+  const settingsProps: SettingsPageProps = { connection, guide, agents: agentList, coreUpdate, startIn };
   const content = () => {
     if (inSettings) {
-      return <SettingsView category={layer.category} page={settingsPage} />;
+      return <SettingsView category={layer.category} pageProps={settingsProps} />;
     }
     if (configuring) {
       const { path } = configuring.project;
@@ -431,6 +446,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
           actions={actions}
           unsaved={unsaved}
           onUnsaved={setUnsaved}
+          onRead={settingsProjects.check}
         />
       );
     }
@@ -506,35 +522,36 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
 
   return (
     <div className="flex h-screen bg-background text-[13px] text-foreground">
-      {inSettings ? (
+      <ProjectColumn
+        hidden={inSettings}
+        projects={projects}
+        boards={boards}
+        connected={connected}
+        reading={reading}
+        selected={current}
+        collapsed={collapsed}
+        onToggle={toggleCollapsed}
+        page={configuring?.project.path ?? page}
+        viewing={viewing}
+        dropping={over === "projects"}
+        coreUpdate={coreUpdate}
+        onSelect={(project, next) => select(project.path, next)}
+        onOpenProject={({ path }) => openProject(path, "changes")}
+        settingsProjects={settingsProjects}
+        onProjectSettings={configure}
+        onAdd={() => setAdding(true)}
+        onSettings={openSettings}
+        settingsRef={settingsButton}
+        onSearch={toggleSearch}
+        actions={actions}
+      />
+      {inSettings && (
         <SettingsColumn
-          page={settingsPage}
+          pageProps={settingsProps}
           current={layer.category}
           onSelect={(category) => setLayer({ ...layer, category })}
           onBack={closeSettings}
           onSearch={toggleSearch}
-        />
-      ) : (
-        <ProjectColumn
-          projects={projects}
-          boards={boards}
-          connected={connected}
-          reading={reading}
-          selected={current}
-          collapsed={collapsed}
-          onToggle={toggleCollapsed}
-          page={configuring?.project.path ?? page}
-          viewing={viewing}
-          dropping={over === "projects"}
-          coreUpdate={coreUpdate}
-          onSelect={(project, next) => select(project.path, next)}
-          onOpenProject={({ path }) => openProject(path, "changes")}
-          settingsProjects={settingsProjects}
-          onProjectSettings={configure}
-          onAdd={() => setAdding(true)}
-          onSettings={openSettings}
-          onSearch={toggleSearch}
-          actions={actions}
         />
       )}
       <main ref={setMain} className={cn("flex min-w-0 flex-1 flex-col", shown && "bg-sidebar")}>

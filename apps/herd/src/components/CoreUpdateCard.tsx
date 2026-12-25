@@ -6,16 +6,18 @@ import type { CoreUpdateHandle, CoreUpdateState } from "../coreUpdate";
 import { UNTIL_CLOSED } from "../showError";
 import { newVersionText } from "./CoreUpdateNotice";
 
-/** 有新版時右下角的提示卡，留到使用者按下按鈕。它是 app 的通知之一，和其他通知排在一起，不會互相蓋住。 */
+/** 有新版時右下角的提示卡，留到使用者按下按鈕。它是 app 的通知之一：別的通知出現時先被蓋住，那一則不見了再回來。 */
 export function CoreUpdateCard({ update }: { update: CoreUpdateHandle }) {
+  const { t } = useI18n();
   const { state, announced } = update;
   useEffect(() => {
     if (!state || !announced) return;
     // 每次出現都是新的一則：剛收起的那一則還在淡出時，用同一個編號叫不回來。
-    const id = toast(<Content state={state} update={update} />, {
+    const id = toast(newVersionText(state, t), {
       ...UNTIL_CLOSED,
       dismissible: false,
       closeButton: false,
+      description: <Content state={state} update={update} />,
       classNames: { content: "w-full" },
       style: { "--width": "330px" } as CSSProperties,
     });
@@ -29,9 +31,8 @@ function Content({ state, update }: { state: CoreUpdateState; update: CoreUpdate
   const { t } = useI18n();
   const { kind, current, latest } = state;
   return (
-    <div role="status" className="flex flex-col gap-0.5">
-      <p className="font-semibold">{newVersionText(state, t)}</p>
-      <p className="font-normal text-muted-foreground">{t(`update.card.${kind}`).replace("{version}", current ?? "")}</p>
+    <div className="flex flex-col text-foreground">
+      <p className="text-muted-foreground">{t(`update.card.${kind}`).replace("{version}", current ?? "")}</p>
       <div className="mt-2 flex gap-2">
         {kind === "available" && (
           <Button type="button" variant="outline" size="sm" onClick={() => void update.update()}>

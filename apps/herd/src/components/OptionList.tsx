@@ -1,4 +1,4 @@
-// 分組清單共用的樣子：分組的標題、選到的那一項怎麼標，以及把它捲進畫面。按鍵做什麼由各清單自己決定。
+// 分組清單共用的樣子：分組的標題、選到的那一項的底色，以及把它捲進畫面。按鍵做什麼由各清單自己決定。
 import { useEffect, useId, type ComponentProps, type ReactNode } from "react";
 import { cn, SectionHeader } from "@speclink/ui";
 
@@ -41,8 +41,4 @@ export function OptionGroup({ label, tone, children }: OptionGroupProps) {
 export function OptionRow({ isActive, className, ...props }: ComponentProps<"div"> & { isActive: boolean }) {
   const tone = isActive ? "bg-primary/12" : "hover:bg-foreground/5";
   return <div role="option" aria-selected={isActive} className={cn("rounded-lg px-2 py-1", tone, className)} {...props} />;
-}
-
-export function OptionName({ isActive, className, ...props }: ComponentProps<"span"> & { isActive: boolean }) {
-  return <span className={cn("truncate", isActive && "font-medium text-primary", className)} {...props} />;
 }

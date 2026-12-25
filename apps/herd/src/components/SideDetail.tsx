@@ -19,6 +19,7 @@ import type { StartIn } from "../appSettings";
 import { useBoard } from "../board";
 import { firstChangeDoc, firstDiscussionDoc, implementer, type Detail, type Lookups, type Marked, type ShownDocs } from "../detail";
 import type { Project, Row } from "../herdState";
+import { useMeasured } from "../measured";
 import { isOnScreen } from "../onScreen";
 import { workRules } from "../panelRules";
 import { hasRoomFor, sideWidth } from "../sideWidth";
@@ -34,22 +35,10 @@ import { SideContent, SideFrame } from "./SideFrame";
 import { SideResizer } from "./SideResizer";
 import { WorkBar } from "./WorkBar";
 
-/** 量 `area` 的寬度，改變時再量一次。 */
-function useMeasured(area: HTMLElement | null, onWidth: (width: number) => void) {
-  useLayoutEffect(() => {
-    if (!area) return;
-    const measure = () => onWidth(area.clientWidth);
-    measure();
-    const resized = new ResizeObserver(measure);
-    resized.observe(area);
-    return () => resized.disconnect();
-  }, [area]);
-}
-
 /** `area` 和終端機與右欄合起來一樣寬；回傳放不放得下終端機加上右欄。 */
 export function useRoom(area: HTMLElement | null): boolean {
   const [hasRoom, setHasRoom] = useState(false);
-  useMeasured(area, (width) => setHasRoom(hasRoomFor(width)));
+  useMeasured(area, ({ clientWidth }) => setHasRoom(hasRoomFor(clientWidth)));
   return hasRoom;
 }
 
@@ -74,7 +63,7 @@ interface SideColumnProps extends SideColumnWidth {
 function SideColumn({ area, chosen, onChoose, onResizing, kind, boxRef, children }: SideColumnProps) {
   // 第一次畫就要是對的寬度：終端機緊接著就會量自己有多大，晚一步 agent 會多重畫一次。
   const [areaWidth, setAreaWidth] = useState(() => area?.clientWidth ?? 0);
-  useMeasured(area, setAreaWidth);
+  useMeasured(area, ({ clientWidth }) => setAreaWidth(clientWidth));
   /** 正在拖的寬度；沒有在拖時是 null。 */
   const [dragged, setDragged] = useState<number | null>(null);
   const isResizing = dragged !== null;

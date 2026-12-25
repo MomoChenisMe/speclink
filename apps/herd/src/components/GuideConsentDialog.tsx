@@ -76,9 +76,9 @@ export function GuideConsentDialog({ agents, found, content, onClose }: GuideCon
   return (
     // 正在寫入時按 Esc 也不關：那會把剛寫好的又移除。
     <AlertDialog open onOpenChange={() => !busy && void finish(left.map(({ id }) => id), written)}>
-      <AlertDialogContent className="max-h-[calc(100vh-2rem)] w-[640px] overflow-y-auto p-[22px]">
+      <AlertDialogContent className="max-h-[calc(100vh-2rem)] w-[640px] overflow-y-auto">
         <AlertDialogHeader>
-          <AlertDialogTitle className="text-lg font-semibold">{t(first ? "consent.first.title" : "consent.title")}</AlertDialogTitle>
+          <AlertDialogTitle>{t(first ? "consent.first.title" : "consent.title")}</AlertDialogTitle>
           {first && (
             <ul aria-label={t("consent.first.found")} className="mb-1 flex flex-col text-[13px]">
               <FoundLine name={t("consent.first.core")} note={first.version} />
@@ -131,9 +131,7 @@ export function GuideConsentDialog({ agents, found, content, onClose }: GuideCon
           </Callout>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel variant="outline" size="toolbar" disabled={busy}>
-            {t("consent.notNow")}
-          </AlertDialogCancel>
+          <AlertDialogCancel disabled={busy}>{t("consent.notNow")}</AlertDialogCancel>
           <Button type="button" size="toolbar" disabled={busy || chosen.length === 0} onClick={() => void write()}>
             {first && <Check aria-hidden="true" className="h-4 w-4" />}
             {t(first ? "consent.first.write" : "consent.write")}

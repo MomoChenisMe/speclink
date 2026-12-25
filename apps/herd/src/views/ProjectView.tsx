@@ -165,11 +165,12 @@ export function AgentsTrigger({ rows, reading }: { rows: Row[]; reading: boolean
 }
 
 /** 在專案裡開預設的 agent。 */
-export function OpenAgent({ project, actions: { list, starting, start }, size }: { project: string; actions: AgentActions } & Pick<ButtonProps, "size">) {
+export function OpenAgent(props: { project: string; actions: AgentActions } & Pick<ButtonProps, "size" | "disabled">) {
+  const { project, actions: { list, starting, start }, size, disabled } = props;
   const { t } = useI18n();
   const first = list && offered(list, t).find(({ id }) => id === list.default);
   return (
-    <Button type="button" size={size} disabled={starting !== null} onClick={() => start(project)}>
+    <Button type="button" size={size} disabled={disabled || starting !== null} onClick={() => start(project)}>
       <Plus aria-hidden="true" className="h-4 w-4" />
       {t("project.open").replace("{name}", first?.name ?? "agent")}
     </Button>

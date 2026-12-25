@@ -8,14 +8,16 @@ Speclink Herd 寫進各種 agent 個人規則檔的「Herdr 用法」段落：�
 
 ### Requirement: 第一次寫入前先取得同意
 
-規則檔裡沒有「Herdr 用法」段落時，Speclink Herd SHALL 先顯示完整的內容與會寫入的檔案，使用者按下「寫入」後才寫。使用者 SHALL 能逐一取消不想寫的 agent。
+規則檔裡沒有「Herdr 用法」段落時，Speclink Herd SHALL 先顯示完整的內容與會寫入的檔案，使用者按下確認後才寫。使用者 SHALL 能逐一取消不想寫的 agent。
+
+每一種已安裝的 agent 都還沒選過時，這是第一次開啟：對話框 SHALL 先列出找到了什麼，再列要寫入的內容，確認的按鈕是「加入並開始」。找到的 SHALL 包含連上的 herdr-core 版本、內建的 speclink，以及找到的 agent 名稱與數量。
 
 使用者選「先不要」後，app SHALL NOT 再主動詢問那幾種 agent。還沒連上 herdr-core 時，app SHALL NOT 詢問。
 
 #### Scenario: 同意寫入
 
-- **WHEN** 電腦裝了 Claude Code 與 Codex，使用者第一次打開 Speclink Herd、連上 herdr-core，並在對話框按「寫入」
-- **THEN** 兩種 agent 的規則檔都多了這一段，畫面列出寫了哪兩個檔案
+- **WHEN** 電腦裝了 Claude Code 與 Codex，使用者第一次打開 Speclink Herd、連上 herdr-core 0.1.23，並在對話框按「加入並開始」
+- **THEN** 對話框先寫出 hc 0.1.23、speclink 內建與找到 2 個 agent；按下後兩種 agent 的規則檔都多了這一段，畫面列出寫了哪兩個檔案
 
 #### Scenario: 先不要
 
@@ -25,12 +27,12 @@ Speclink Herd 寫進各種 agent 個人規則檔的「Herdr 用法」段落：�
 #### Scenario: 之後才裝了另一種 agent
 
 - **WHEN** 使用者同意過 Claude Code，一週後安裝了 Pi 再打開 app
-- **THEN** 對話框只詢問 Pi
+- **THEN** 對話框只詢問 Pi，沒有再列一次找到了什麼
 
 
 <!-- @trace
-source: add-herd-agent-guide
-updated: 2026-12-24T10:58:17+08:00
+source: restyle-herd-settings-and-dialogs
+updated: 2026-12-26T06:06:11+08:00
 -->
 
 ---

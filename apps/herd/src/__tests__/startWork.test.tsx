@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Board } from "../board";
 import type { Row } from "../herdState";
 import { main } from "./fakeTerminals";
-import { agentList, board, group, herdState, project, row, work } from "./openApp";
+import { agentList, board, herdState, project, row, work } from "./openApp";
 import { agentsOn, cardOf, change, coded, column, COPY, flow, openBoard, openCardMenu, ready, ROOT, stamped, started, talk } from "./openBoard";
 
 const DISPLAY = { bg: "#ffffff", fg: "#1f2328", cursor: "#1f2328", cell: [1, 1] };

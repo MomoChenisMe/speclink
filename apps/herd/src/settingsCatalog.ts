@@ -3,7 +3,7 @@ import type { ComponentType } from "react";
 import { Bot, FileText, Info, RefreshCw, Settings2, type LucideIcon } from "lucide-react";
 import { detectPlatform } from "@speclink/ui";
 
-import type { AgentsHandle } from "./agents";
+import { offered, type AgentsHandle } from "./agents";
 import type { StartInHandle } from "./appSettings";
 import type { CoreUpdateHandle } from "./coreUpdate";
 import type { GuideHandle } from "./guide";
@@ -30,9 +30,9 @@ export interface SettingsCategory {
   icon: LucideIcon;
   page: ComponentType<SettingsPageProps>;
   /** 那一頁現在有哪些列，搜尋時用：名稱在介面字典的鍵，或名稱本身。 */
-  rows: (page: SettingsPageProps) => string[];
+  rows: (props: SettingsPageProps) => string[];
   /** 成立時分類旁有一個圓點，表示裡面有新版。 */
-  hasNews?: (page: SettingsPageProps) => boolean;
+  hasNews?: (props: SettingsPageProps) => boolean;
 }
 
 const NOTIFY_ROWS = ["general.notify.waiting", "general.notify.done"];
@@ -53,7 +53,7 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
     icon: Bot,
     page: AgentPage,
     rows: ({ agents: { list } }) => [
-      "agents.default",
+      ...(list && offered(list, (key) => key).length > 0 ? ["agents.default"] : []),
       "startIn.label",
       ...(list?.agents ?? []).filter(({ installed }) => installed).map(({ id }) => `agent.${id}`),
       ...(list?.custom ?? []).map(({ name }) => name),
@@ -81,9 +81,9 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
 ];
 
 /** 名稱或任何一列的名稱裡有 `query` 的分類，不分大小寫；沒有輸入時是全部。 */
-export function matchSettings(query: string, page: SettingsPageProps, t: (key: string) => string): SettingsCategory[] {
+export function matchSettings(query: string, props: SettingsPageProps, t: (key: string) => string): SettingsCategory[] {
   const wanted = query.trim().toLowerCase();
   return SETTINGS_CATEGORIES.filter(({ label, rows }) =>
-    [label, ...rows(page)].some((name) => t(name).toLowerCase().includes(wanted)),
+    [label, ...rows(props)].some((name) => t(name).toLowerCase().includes(wanted)),
   );
 }

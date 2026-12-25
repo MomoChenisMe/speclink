@@ -107,6 +107,25 @@
       "files": [
         "apps/herd/src/__tests__/terminalCard.test.tsx"
       ]
+    },
+    {
+      "task_id": "13",
+      "task_desc": "4.3 在自己的電腦上從 Desktop 加入一個專案：安裝新版的 Speclink Desktop 並打開一次，再打開 Speclink Herd 的「加入專案」。驗證：看得到在 Desktop 開過、現在沒有終端機的專案，勾選後加入左欄；設定、專案設定與搜尋的樣子和設計稿一致。實測（2026-12-26，main 29f160d1，由 agent 代測，使用者已核可）：Speclink Desktop 與 Speclink Herd 各打包成另一個名稱與識別碼的測試版，留在背景，家目錄、設定與 hc 核心都另開，拋棄式的測試專案，1400×780 的視窗，亮色與深色都截圖看過。(1) Desktop 還沒開過專案時，「加入專案」只列有 agent 在跑的 `docs-site`。(2) 在 Desktop 用「新增專案」打開 `acme-web` 與 `infra`（都沒有終端機）後，Herd 不必重開就多了這兩個，寫「已經有 Speclink」與「Speclink Desktop 開過」；勾選後按「加入 2 個」，兩個都在左欄，再打開對話框不再列出。(3) 對話框開著時在 Desktop 又打開兩個專案，5 秒內出現；刪掉其中一個的資料夾，10 秒內消失；在 Desktop「自最近開啟移除」另一個，7.5 秒內消失。(4) 設定五類、設定的搜尋、專案設定與搜尋和設計稿並排看過，不同的地方都是 design.md 的「並排比對」已經寫的。(5) 第一次開啟的對話框找到四種 agent，按「加入並開始」只寫進假的家目錄。(6) 合併後接在一起的地方：設定開著時按 ⌘J 進入在等的 Claude Code（停在信任資料夾，沒有用量），按「看板」回得去；從專案設定按「規格」到那一頁；看著終端機時通知在那張卡裡面，離兩邊 8px。沒有做到的：沒有安裝到 /Applications，也沒有在平常的專案清單上試；測試版 Desktop 的識別碼不同，在假的家目錄裡用連結讓 Herd 讀到它寫的檔案，正式的檔案位置只有自動測試；選資料夾的系統視窗由測試工具直接回答，點擊與按鍵也由它送出，不是真的滑鼠；新版提示卡沒有遇到真的新版，只有自動測試與假資料的截圖。品質關卡修正後重測（2026-12-26，程式是 49209af0 加上品質關卡的修正，做法同上：背景的測試版 Herd、隔離的 hc 核心、假的家目錄；18 個一般終端機，視窗 1400×560 讓左欄要捲動）：(a) 看著終端機時送進假的「有新版」狀態，卡片出現後、按「改了什麼」再按「稍後」後、按卡片的標題後、按「知道了」後，焦點都在終端機；打開說明之前、關掉說明之後與按「知道了」之後打的字，都進了同一個終端機；之後打開設定，「更新」旁仍有圓點。(b) 左欄捲到中間再打開設定，焦點在目前的分類；按 Esc 與按返回之後，左欄都停在同一個位置，焦點回到終端機。(c) 在返回連按兩下，仍是原本的終端機，沒有跑到別的專案。(d) 用眼睛看過截圖：打包的 app 看了深色的提示卡與亮色的更新說明，加入專案、輸入模型名稱、要不要捨棄與設定左欄看的是無畫面瀏覽器的截圖。重測沒有做的：沒有按「更新」；「加入專案」與 Desktop 沒有再用打包的 app 走一次",
+      "files": [
+        "apps/herd/src/components/CoreUpdateNotice.tsx",
+        "apps/herd/src/components/ModelPicker.tsx",
+        "apps/herd/src/components/OptionList.tsx",
+        "apps/herd/src/components/SideDetail.tsx",
+        "apps/herd/src/components/SkillList.tsx",
+        "apps/herd/src/components/SkillPicker.tsx",
+        "apps/herd/src/components/TerminalRow.tsx",
+        "apps/herd/src/dropZone.ts",
+        "apps/herd/src/shortcuts.ts",
+        "packages/ui/src/__tests__/confirmDialog.test.tsx",
+        "packages/ui/src/components/ui/confirm-dialog.tsx",
+        "apps/herd/src/measured.ts",
+        "apps/herd/src/secondPress.ts"
+      ]
     }
   ],
   "entries": [
@@ -243,6 +262,29 @@
         "apps/herd/src/__tests__/terminalCard.test.tsx"
       ],
       "recordedAt": "2026-12-25T21:01:03Z"
+    },
+    {
+      "taskId": "tsk_01MAPFHMHFNNPFTB90XJ6ETNDQ",
+      "taskDesc": "4.3 在自己的電腦上從 Desktop 加入一個專案：安裝新版的 Speclink Desktop 並打開一次，再打開 Speclink Herd 的「加入專案」。驗證：看得到在 Desktop 開過、現在沒有終端機的專案，勾選後加入左欄；設定、專案設定與搜尋的樣子和設計稿一致。實測（2026-12-26，main 29f160d1，由 agent 代測，使用者已核可）：Speclink Desktop 與 Speclink Herd 各打包成另一個名稱與識別碼的測試版，留在背景，家目錄、設定與 hc 核心都另開，拋棄式的測試專案，1400×780 的視窗，亮色與深色都截圖看過。(1) Desktop 還沒開過專案時，「加入專案」只列有 agent 在跑的 `docs-site`。(2) 在 Desktop 用「新增專案」打開 `acme-web` 與 `infra`（都沒有終端機）後，Herd 不必重開就多了這兩個，寫「已經有 Speclink」與「Speclink Desktop 開過」；勾選後按「加入 2 個」，兩個都在左欄，再打開對話框不再列出。(3) 對話框開著時在 Desktop 又打開兩個專案，5 秒內出現；刪掉其中一個的資料夾，10 秒內消失；在 Desktop「自最近開啟移除」另一個，7.5 秒內消失。(4) 設定五類、設定的搜尋、專案設定與搜尋和設計稿並排看過，不同的地方都是 design.md 的「並排比對」已經寫的。(5) 第一次開啟的對話框找到四種 agent，按「加入並開始」只寫進假的家目錄。(6) 合併後接在一起的地方：設定開著時按 ⌘J 進入在等的 Claude Code（停在信任資料夾，沒有用量），按「看板」回得去；從專案設定按「規格」到那一頁；看著終端機時通知在那張卡裡面，離兩邊 8px。沒有做到的：沒有安裝到 /Applications，也沒有在平常的專案清單上試；測試版 Desktop 的識別碼不同，在假的家目錄裡用連結讓 Herd 讀到它寫的檔案，正式的檔案位置只有自動測試；選資料夾的系統視窗由測試工具直接回答，點擊與按鍵也由它送出，不是真的滑鼠；新版提示卡沒有遇到真的新版，只有自動測試與假資料的截圖。品質關卡修正後重測（2026-12-26，程式是 49209af0 加上品質關卡的修正，做法同上：背景的測試版 Herd、隔離的 hc 核心、假的家目錄；18 個一般終端機，視窗 1400×560 讓左欄要捲動）：(a) 看著終端機時送進假的「有新版」狀態，卡片出現後、按「改了什麼」再按「稍後」後、按卡片的標題後、按「知道了」後，焦點都在終端機；打開說明之前、關掉說明之後與按「知道了」之後打的字，都進了同一個終端機；之後打開設定，「更新」旁仍有圓點。(b) 左欄捲到中間再打開設定，焦點在目前的分類；按 Esc 與按返回之後，左欄都停在同一個位置，焦點回到終端機。(c) 在返回連按兩下，仍是原本的終端機，沒有跑到別的專案。(d) 用眼睛看過截圖：打包的 app 看了深色的提示卡與亮色的更新說明，加入專案、輸入模型名稱、要不要捨棄與設定左欄看的是無畫面瀏覽器的截圖。重測沒有做的：沒有按「更新」；「加入專案」與 Desktop 沒有再用打包的 app 走一次",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "49209af0ae03be91bd3a24a7f3db6084d405ea9d",
+      "touchedFiles": [
+        "apps/herd/src/components/CoreUpdateNotice.tsx",
+        "apps/herd/src/components/ModelPicker.tsx",
+        "apps/herd/src/components/OptionList.tsx",
+        "apps/herd/src/components/SideDetail.tsx",
+        "apps/herd/src/components/SkillList.tsx",
+        "apps/herd/src/components/SkillPicker.tsx",
+        "apps/herd/src/components/TerminalRow.tsx",
+        "apps/herd/src/dropZone.ts",
+        "apps/herd/src/shortcuts.ts",
+        "packages/ui/src/__tests__/confirmDialog.test.tsx",
+        "packages/ui/src/components/ui/confirm-dialog.tsx",
+        "apps/herd/src/measured.ts",
+        "apps/herd/src/secondPress.ts"
+      ],
+      "recordedAt": "2026-12-25T22:05:45Z"
     }
   ]
 }

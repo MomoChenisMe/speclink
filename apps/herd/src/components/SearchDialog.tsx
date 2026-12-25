@@ -17,9 +17,10 @@ import {
 import { AgentIcon } from "../agentIcons";
 import type { Project } from "../herdState";
 import { entriesOf, lineOf, match, wordsOf, type Entry, type Kind, type Listings } from "../search";
+import { ENTER, ESCAPE } from "../shortcuts";
 import { isComposing } from "../terminal/keys";
 import { OptionGroup, OptionRow, useActiveOption } from "./OptionList";
-import { RowState } from "./TerminalRow";
+import { isCodeName, RowState } from "./TerminalRow";
 
 /** 每組先列幾項。 */
 const FIRST = 5;
@@ -192,10 +193,10 @@ export function SearchDialog({ projects, listings, problem, current, onOpen, onC
               <Kbd variant="keycap">↑</Kbd> <Kbd variant="keycap">↓</Kbd> {t("search.choose")}
             </span>
             <span>
-              <Kbd variant="keycap">↩</Kbd> {t("search.go")}
+              <Kbd variant="keycap">{ENTER}</Kbd> {t("search.go")}
             </span>
             <span>
-              <Kbd variant="keycap">esc</Kbd> {t("search.close")}
+              <Kbd variant="keycap">{ESCAPE}</Kbd> {t("search.close")}
             </span>
           </div>
         </AlertDialogContent>
@@ -212,7 +213,7 @@ const Found = memo(function Found({ id, entry, query, isActive }: { id: string; 
   const words = wordsOf(query);
   const Icon = kind === "agent" ? null : ICONS[kind];
   // 代號用等寬字型；手冊的標題與 agent 做的事不是代號。
-  const isCode = row ? row.name.kind === "speclink" : kind !== "manual";
+  const isCode = row ? isCodeName(row) : kind !== "manual";
   return (
     <OptionRow id={id} isActive={isActive} className="flex items-center gap-[11px] px-2.5 py-[7px]">
       <span className="shrink-0 text-muted-foreground">

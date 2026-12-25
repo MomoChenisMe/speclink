@@ -1,4 +1,4 @@
-import { useCallback, useRef, type MouseEvent, type ReactNode } from "react";
+import { useCallback, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Badge, Button, cn, NavItem, StatusDot, StatusText, useI18n, type StatusPillLabel } from "@speclink/ui";
@@ -7,6 +7,7 @@ import { AgentIcon } from "../agentIcons";
 import type { Board } from "../board";
 import { needsUser, type Row } from "../herdState";
 import { rowProgress } from "../rowProgress";
+import { useIgnoreSecondPress } from "../secondPress";
 import type { CollapsedItem, RowItem } from "../terminalTree";
 import { CloseButton } from "./CloseButton";
 import { RowProgress } from "./RowProgress";
@@ -56,11 +57,13 @@ export function nameText({ name, agent }: Row, t: (key: string) => string): stri
   return name.text || t(`agent.${agent}`);
 }
 
-/** 變更與討論的名稱是代號，用等寬字型。 */
+/** 名稱是變更或討論的代號，要用等寬字型。 */
+export const isCodeName = ({ name }: Row) => name.kind === "speclink";
+
 export function RowName({ row }: { row: Row }) {
   const { t } = useI18n();
   const text = nameText(row, t);
-  return row.name.kind === "speclink" ? <span className="font-mono leading-none">{text}</span> : text;
+  return isCodeName(row) ? <span className="font-mono leading-none">{text}</span> : text;
 }
 
 /** 圖示、名稱與編號；專案頁的一格與終端機卡用。 */
@@ -197,16 +200,8 @@ export function TerminalRow({ item, board, selected, onSelect, onToggle, onClose
       </span>
     </>
   );
-  /** 這一列出現之後還沒被按過。 */
-  const fresh = useRef(true);
-  /** 在收起的那一行連按兩下時，第二下會落在剛出現的這一列：不管落在哪個按鈕都不算，也不拿走焦點。 */
-  const ignoreSecondPress = (event: MouseEvent) => {
-    if (event.detail < 2) fresh.current = false;
-    else if (fresh.current) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-  };
+  // 在收起的那一行連按兩下時，第二下會落在剛出現的這一列。
+  const ignoreSecondPress = useIgnoreSecondPress();
   const toggle = () => {
     const focused = document.activeElement;
     flushSync(onToggle);
@@ -214,14 +209,7 @@ export function TerminalRow({ item, board, selected, onSelect, onToggle, onClose
     if (focused && !focused.isConnected) focusOn(arrowId(row.address));
   };
   return (
-    <TreeLines
-      lines={lines}
-      center={center}
-      expandable={expandable}
-      className="group"
-      onMouseDownCapture={ignoreSecondPress}
-      onClickCapture={ignoreSecondPress}
-    >
+    <TreeLines lines={lines} center={center} expandable={expandable} className="group" {...ignoreSecondPress}>
       <NavItem
         variant="entry"
         icon={<AgentIcon agent={row.agent} tool={row.tool} />}

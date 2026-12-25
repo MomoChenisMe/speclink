@@ -27,6 +27,7 @@ import {
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
+  AlertDialogLook,
   AlertDialogTitle,
 } from "../components/ui/alert-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu";
@@ -338,23 +339,35 @@ describe("原語扁平化：表單與浮層（design D5）", () => {
     expect(cancel).not.toContain("border");
   });
 
-  it("確認框的取消可以改用有框的樣子與工具列的高度；省略時不變", () => {
-    render(
+  it("AlertDialogLook roomy：裡面的對話框標題大一號、留白多一點，按鈕和工具列同高，取消有框；沒有包的不變", () => {
+    const dialog = (name: string) => (
       <AlertDialog open>
-        <AlertDialogContent aria-describedby={undefined}>
-          <AlertDialogTitle>標題</AlertDialogTitle>
-          <AlertDialogCancel>原本</AlertDialogCancel>
-          <AlertDialogCancel variant="outline" size="toolbar">
-            有框
-          </AlertDialogCancel>
+        <AlertDialogContent aria-describedby={undefined} aria-label={name}>
+          <AlertDialogTitle>{name}標題</AlertDialogTitle>
+          <AlertDialogCancel>{name}取消</AlertDialogCancel>
+          <AlertDialogAction>{name}確認</AlertDialogAction>
         </AlertDialogContent>
-      </AlertDialog>,
+      </AlertDialog>
     );
-    const [plain, framed] = ["原本", "有框"].map((name) => screen.getByRole("button", { name }).className);
-    render(<Button variant="ghost">對照一</Button>);
-    render(<Button variant="outline" size="toolbar">對照二</Button>);
-    expect(plain).toBe(screen.getByText("對照一").className);
-    expect(framed).toBe(screen.getByText("對照二").className);
+    render(
+      <>
+        {dialog("原本")}
+        <AlertDialogLook value="roomy">{dialog("寬鬆")}</AlertDialogLook>
+      </>,
+    );
+    const looks = (name: string) => ({
+      content: classes(screen.getByText(`${name}標題`).closest<HTMLElement>("[role=alertdialog]")!),
+      title: classes(screen.getByText(`${name}標題`)),
+      buttons: ["取消", "確認"].map((one) => screen.getByText(`${name}${one}`).className),
+    });
+    const [plain, roomy] = [looks("原本"), looks("寬鬆")];
+    expect(plain.content).toContain("p-5");
+    expect(plain.title).toEqual(["text-[15px]", "font-medium"]);
+    expect(plain.buttons).toEqual([buttonVariants({ variant: "ghost" }), buttonVariants()]);
+    expect(roomy.content).toContain("p-[22px]");
+    expect(roomy.content).not.toContain("p-5");
+    expect(roomy.title).toEqual(["text-lg", "font-semibold"]);
+    expect(roomy.buttons).toEqual([buttonVariants({ variant: "outline", size: "toolbar" }), buttonVariants({ size: "toolbar" })]);
   });
 });
 

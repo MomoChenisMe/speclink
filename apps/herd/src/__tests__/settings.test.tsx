@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readThemePreference, writeThemePreference } from "@speclink/ui";
 
 import { loadSettings } from "../appSettings";
+import { openCard } from "./fakeTerminals";
 import { onMac, press } from "./onMac";
-import { agent, agentList, coreUpdate, guideStatus, herdState, openApp, project, row } from "./openApp";
+import { agent, agentList, coreUpdate, group, guideStatus, herdState, openApp, project, row } from "./openApp";
 
 const working = herdState({ projects: [project("acme-web", [row()])] });
 
@@ -77,6 +78,49 @@ describe("從左欄下方打開設定", () => {
     await leave();
     expect(showsTerminal()).toBe(true);
     expect(await terminal()).toBeTruthy();
+  });
+
+  it("用鍵盤打開與離開：焦點先到目前的分類，返回之後回到左欄的「設定」", async () => {
+    openApp(working);
+    const settings = await screen.findByRole("button", { name: "設定" });
+    act(() => settings.focus());
+    await userEvent.keyboard("{Enter}");
+    expect(document.activeElement?.textContent).toBe("一般");
+    await userEvent.keyboard("{Escape}");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "設定" }));
+  });
+
+  it("從終端機打開的：離開之後焦點回到終端機，不是左欄", async () => {
+    onMac();
+    const { input, terminals } = await openCard();
+    await act(async () => void press(","));
+    expect(document.activeElement?.textContent).toBe("一般");
+    await userEvent.keyboard("{Escape}");
+    expect(terminals.region("t17p").contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("ok");
+    expect(input()).toBe("ok");
+  });
+
+  it("左欄捲到一半打開設定：離開之後還在原來的位置", async () => {
+    openApp(working);
+    const list = (await group("acme-web")).parentElement!;
+    list.scrollTop = 40;
+    await openSettings();
+    await back();
+    expect((await group("acme-web")).parentElement!.scrollTop).toBe(40);
+  });
+
+  it("連按兩下返回：第二下落在剛出現的專案上不算；之後照常可以按", async () => {
+    openApp(working);
+    await userEvent.click(await terminal());
+    await openSettings();
+    await back();
+    const title = within(await group("acme-web")).getByRole("button", { name: "acme-web" });
+    expect(fireEvent.mouseDown(title, { detail: 2 })).toBe(false);
+    fireEvent.click(title, { detail: 2 });
+    expect(showsTerminal()).toBe(true);
+    await userEvent.click(title);
+    expect(showsTerminal()).toBe(false);
   });
 
   it("Esc 先關掉展開的選單，不離開設定", async () => {
@@ -189,6 +233,26 @@ describe("設定依分類分頁", () => {
     // 沒有列出來的不能找得到：這台電腦沒有 Codex。
     find("codex");
     expect(listed()).toEqual([]);
+  });
+
+  it("沒有可以開的 agent：那一頁沒有「按「＋」時開」，也就找不到它", async () => {
+    const none = { installed: false };
+    openApp(working, { list_agents: () => agentList({ claude: none, codex: none, antigravity: none, pi: none }) });
+    await openSettings();
+    find("按「＋」時開");
+    expect(listed()).toEqual([]);
+    find("agent");
+    expect(listed()).toContain("Agent");
+  });
+
+  it("hc 沒連上，也還沒看過那一頁：一樣找得到「Herdr 用法」裡的 agent", async () => {
+    openApp(herdState({ connection: { state: "notRunning", version: null } }), {
+      list_agents: () => agentList({ claude: { installed: false } }),
+      guide_status: () => guideStatus([agent("claude")]),
+    });
+    await openSettings();
+    find("Claude Code");
+    await waitFor(() => expect(listed()).toEqual(["Herdr 用法"]));
   });
 
   it("macOS 以外沒有通知與快捷鍵，也就找不到它們", async () => {

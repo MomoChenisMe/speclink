@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CoreUpdateState } from "../coreUpdate";
 import { UNTIL_CLOSED } from "../showError";
 import { openCard } from "./fakeTerminals";
-import { coreUpdate, herdState, openApp, project, row } from "./openApp";
+import { coreUpdate, herdState, openApp, openMenu, project, row } from "./openApp";
 
 beforeEach(() => localStorage.clear());
 afterEach(() => {
@@ -127,7 +127,7 @@ describe("有新版時在左欄下方提示", () => {
 });
 
 /** 右下角的提示卡。 */
-const card = () => document.querySelector<HTMLElement>("[data-sonner-toast]:not([data-removed=true]) [role=status]");
+const card = () => document.querySelector<HTMLElement>("[data-sonner-toast][data-dismissible=false]:not([data-removed=true])");
 const shownCard = () => waitFor(() => card() ?? Promise.reject(new Error("沒有提示卡")));
 const noCard = () => waitFor(() => expect(card()).toBeNull());
 const press = async (name: string) => userEvent.click(button(name, await shownCard())!);
@@ -151,7 +151,10 @@ describe("有新版時右下角的提示卡", () => {
     const app = openWith(state);
     const before = document.activeElement;
     const shown = await shownCard();
-    expect([...shown.querySelectorAll("p")].map((line) => line.textContent)).toEqual(lines);
+    expect(["title", "description"].map((part) => shown.querySelector(`[data-${part}]`)!.textContent)).toEqual([
+      lines[0],
+      lines[1] + names.join(""),
+    ]);
     expect(within(shown).getAllByRole("button").map((one) => one.textContent)).toEqual(names);
     expect(document.activeElement).toBe(before);
     await app.expectAccessible();
@@ -209,6 +212,15 @@ describe("有新版時右下角的提示卡", () => {
     expect((await shownCard()).textContent).toContain("hc 0.1.25 可以更新");
   });
 
+  it("知道了：設定的「更新」旁仍有圓點", async () => {
+    openWith(coreUpdate());
+    await press("知道了");
+    await noCard();
+    await openPage();
+    const categories = within(screen.getByRole("navigation", { name: "設定分類" }));
+    expect(categories.getByRole("img", { name: "有新版" }).closest("button")!.textContent).toBe("更新");
+  });
+
   it("沒有地方可以記住「知道了」：這次照樣收起來", async () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("denied");
@@ -234,8 +246,7 @@ describe("有新版時右下角的提示卡", () => {
 
   it("留到使用者按下按鈕：不會自己消失，沒有另外的關閉鈕，其他對話框開著時藏起來", async () => {
     openWith(coreUpdate());
-    const toast = (await shownCard()).closest<HTMLElement>("[data-sonner-toast]")!;
-    expect(toast.dataset.dismissible).toBe("false");
+    const toast = await shownCard();
     expect(toast.querySelector("[data-close-button]")).toBeNull();
     // jsdom 不套用樣式；藏起來的規則和其他常駐的通知是同一條。
     expect(toast.className).toContain(UNTIL_CLOSED.className);
@@ -260,6 +271,38 @@ describe("有新版時右下角的提示卡", () => {
     // 離開終端機之後回到視窗的角落。
     await userEvent.click(screen.getByRole("button", { name: "設定" }));
     expect(corner()).toEqual(["16px", "16px"]);
+  });
+
+  it("正在終端機裡打字時按卡片的任何地方：焦點不動，接著打的字照樣送進終端機", async () => {
+    const { input } = await openCard([row()], { core_update_state: () => coreUpdate() });
+    const shown = await shownCard();
+    for (const part of [shown, ...shown.querySelectorAll("[data-title], [data-description]")]) await userEvent.click(part);
+    await userEvent.keyboard("ok");
+    await press("知道了");
+    await noCard();
+    await userEvent.keyboard("!");
+    expect(input()).toBe("ok!");
+  });
+
+  it("正在終端機裡打字時按「改了什麼」：關閉說明之後焦點回到終端機", async () => {
+    const { input, terminals } = await openCard([row()], { core_update_state: () => coreUpdate() });
+    await press("改了什麼");
+    await userEvent.click(button("稍後", await dialog())!);
+    await noDialog();
+    await waitFor(() => expect(terminals.region("t17p").contains(document.activeElement)).toBe(true));
+    await userEvent.keyboard("ok");
+    expect(input()).toBe("ok");
+  });
+
+  it("別的通知出現時先蓋住卡片，那一則關掉之後卡片再回來", async () => {
+    openWith(coreUpdate(), {}, herdState({ projects: [project("acme-web", [row()]), project("acme-api")] }));
+    const shown = await shownCard();
+    await userEvent.click((await openMenu("acme-api")).getByRole("menuitem", { name: "移出清單" }));
+    await screen.findByText("已把 acme-api 移出清單");
+    await waitFor(() => expect(shown.dataset.visible).toBe("false"));
+    await userEvent.click(screen.getByRole("button", { name: "關閉通知" }));
+    await waitFor(() => expect(shown.dataset.visible).toBe("true"));
+    expect(card()).toBe(shown);
   });
 });
 

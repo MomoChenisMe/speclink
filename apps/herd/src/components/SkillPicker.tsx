@@ -45,6 +45,7 @@ import {
   type Reason,
   type Target,
 } from "../panelRules";
+import { ENTER } from "../shortcuts";
 import {
   hasSpeclinkSkill,
   inTurns,
@@ -82,9 +83,6 @@ interface SkillPickerProps {
   onGive: GiveText;
   onClose: (focusTo: FocusTo) => void;
 }
-
-/** 後面的 U+FE0E 是要文字的樣子；沒有它，內文字型會換成彩色的表情符號。 */
-const ENTER = "↩\uFE0E";
 
 /** 勾選的變更或討論。 */
 type Ticked = Pick<Target, "kind" | "name">;

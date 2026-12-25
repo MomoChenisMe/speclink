@@ -13,7 +13,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "./alert-dialog";
-import { buttonVariants } from "./button";
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -62,7 +61,7 @@ export function ConfirmDialog({
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>{cancelLabel ?? t("common.cancel")}</AlertDialogCancel>
           <AlertDialogAction
-            className={destructive ? buttonVariants({ variant: "destructive" }) : undefined}
+            variant={destructive ? "destructive" : undefined}
             disabled={busy || confirmDisabled}
             onClick={() => void onConfirm()}
           >

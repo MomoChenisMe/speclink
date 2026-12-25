@@ -65,6 +65,7 @@ export {
   AlertDialogDescription,
   AlertDialogAction,
   AlertDialogCancel,
+  AlertDialogLook,
 } from "./components/ui/alert-dialog";
 export { ConfirmDialog, type ConfirmDialogProps } from "./components/ui/confirm-dialog";
 export { Label } from "./components/ui/label";

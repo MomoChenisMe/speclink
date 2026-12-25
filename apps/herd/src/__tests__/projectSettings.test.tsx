@@ -171,6 +171,28 @@ describe("打開專案設定", () => {
     expect(await heading("提案中")).toBeTruthy();
   });
 
+  it("封存了一個變更：上方的數量跟著變", async () => {
+    let archivedChanges: Board["archivedChanges"] = [];
+    const { app } = await open({ read_board: () => board([], { archivedChanges }) });
+    await waitFor(() => expect(tabs()[1]).toBe("已封存0"));
+    archivedChanges = [{ name: "2026-12-01-old", date: "2026-12-01" }] as Board["archivedChanges"];
+    await app.sendChanged("acme-web");
+    await waitFor(() => expect(tabs()[1]).toBe("已封存1"));
+  });
+
+  it("要不要捨棄的對話框和「加入專案」是同一種樣子", async () => {
+    await open();
+    await edit();
+    await userEvent.click(tab("變更"));
+    const look = (dialog: HTMLElement, cancel: string) =>
+      [within(dialog).getByRole("heading"), within(dialog).getByRole("button", { name: cancel })].map((one) => one.className);
+    const asking = look(await question(), "繼續編輯");
+    await answer("繼續編輯");
+    await userEvent.click(screen.getByRole("button", { name: "加入專案" }));
+    expect(look(await screen.findByRole("alertdialog", { name: "加入專案" }), "取消")).toEqual(asking);
+    expect(asking[0]).toContain("text-lg");
+  });
+
   it("鍵盤移到上方的頁籤時不會離開，按 Enter 才過去", async () => {
     await open();
     act(() => tab("規格").focus());
@@ -292,6 +314,30 @@ describe("打開專案設定", () => {
     await userEvent.click(tab(/^Agent/));
     await waitFor(() => expect(chosen()).toBe("Agent1"));
     expect(main().getByText("讀不懂這個專案的 Speclink 設定")).toBeTruthy();
+  });
+
+  it("設定檔壞掉時打開，修好之後上方換成四頁", async () => {
+    let state = "broken";
+    const { change } = start(
+      { project_speclink: () => speclinkStatus({ state, reason: "第 3 行讀不懂" } as never) },
+      projectSettings({ parseError: "第 3 行讀不懂" }),
+    );
+    await openFromMenu("acme-web");
+    await heading("專案說明");
+    expect(tabs()).toEqual(["Agent1"]);
+    state = "ready";
+    await change({ parseError: null });
+    await waitFor(() => expect(tabs()).toEqual(["變更", "已封存0", "規格", "手冊"]));
+    expect(main().queryByRole("button", { name: "開 Claude Code" })).toBeNull();
+  });
+
+  it("設定檔壞掉，hc 又停了：不能開 agent", async () => {
+    const { app } = start({ project_speclink: () => speclinkStatus({ state: "broken", reason: "第 3 行讀不懂" } as never) });
+    await openFromMenu("acme-web");
+    await heading("專案說明");
+    expect(button("開 Claude Code").disabled).toBe(false);
+    await app.send({ ...projects(), connection: { state: "notRunning", version: null } });
+    expect(button("開 Claude Code").disabled).toBe(true);
   });
 
   it("在終端機裡啟用之後，再打開選單就有這一項", async () => {

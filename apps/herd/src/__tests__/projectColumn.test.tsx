@@ -1123,6 +1123,16 @@ describe("移出清單後可以放回來", () => {
     );
   });
 
+  it("移出之後打開又關閉設定，再移出另一個：一樣合在同一則", async () => {
+    const app = await removeApi();
+    await userEvent.click(screen.getByRole("button", { name: "設定" }));
+    await userEvent.click(screen.getByRole("button", { name: "離開設定" }));
+    await userEvent.click((await openMenu("docs-site")).getByRole("menuitem", { name: "移出清單" }));
+    await screen.findByText("已把 acme-api、docs-site 移出清單");
+    await restore();
+    await waitFor(() => expect(app.calls("restore_project")).toHaveLength(2));
+  });
+
   it("先移出的比較晚有結果：仍照移出的先後放回", async () => {
     const answers: Record<string, (removed: { index: number }) => void> = {};
     const app = openApp(herdState({ projects: all }), {

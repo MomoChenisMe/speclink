@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { FolderPlus, Settings } from "lucide-react";
 import { cn, MenuShortcut, NavItem, ProjectTile, useI18n } from "@speclink/ui";
 
@@ -8,6 +9,7 @@ import { DROP_OUTLINE, dropZone } from "../dropZone";
 import type { Branch, Project, Row } from "../herdState";
 import type { useSettingsProjects } from "../projectSettings";
 import { useRemoveProject } from "../removeProject";
+import { useIgnoreSecondPress } from "../secondPress";
 import { shortcutText } from "../shortcuts";
 import { treeOf } from "../terminalTree";
 import { ColumnFrame } from "./ColumnFrame";
@@ -17,6 +19,8 @@ import { ProjectMenu } from "./ProjectMenu";
 import { CollapsedRow, TerminalRow } from "./TerminalRow";
 
 export interface ProjectColumnProps {
+  /** 設定打開時藏起來；留著它，捲動的位置與移出清單後的「放回來」才會在。 */
+  hidden: boolean;
   projects: Project[];
   /** 各專案最近讀到的看板，以路徑為鍵；沒有 agent 標記變更或討論的專案不會讀。 */
   boards: Record<string, Board | undefined>;
@@ -43,6 +47,7 @@ export interface ProjectColumnProps {
   onProjectSettings: (project: Project) => void;
   onAdd: () => void;
   onSettings: () => void;
+  settingsRef: Ref<HTMLButtonElement>;
   onSearch: () => void;
   actions: AgentActions;
 }
@@ -67,18 +72,22 @@ function BranchLabel({ branch: { name, ahead } }: { branch: Branch }) {
 
 /** 左欄：依專案列出 agent 與終端機。 */
 export function ProjectColumn(props: ProjectColumnProps) {
-  const { projects, boards, connected, reading, selected, page, viewing, dropping, coreUpdate } = props;
+  const { hidden, projects, boards, connected, reading, selected, page, viewing, dropping, coreUpdate, settingsRef } = props;
   const { collapsed, onToggle, onSelect, onOpenProject, settingsProjects, onProjectSettings, onAdd, onSettings, onSearch, actions } = props;
   const { t } = useI18n();
   const remove = useRemoveProject();
+  // 在設定的返回連按兩下時，第二下會落在第一個專案上。
+  const ignoreSecondPress = useIgnoreSecondPress(hidden);
   return (
     <ColumnFrame
       {...dropZone("projects")}
+      hidden={hidden}
+      inert={hidden}
       aria-label={t("column.label")}
       onSearch={onSearch}
       className={cn(dropping && DROP_OUTLINE)}
     >
-      <div className="flex min-h-0 flex-1 flex-col gap-[13px] overflow-y-auto px-2 pb-2.5 pt-0.5">
+      <div {...ignoreSecondPress} className="flex min-h-0 flex-1 flex-col gap-[13px] overflow-y-auto px-2 pb-2.5 pt-0.5">
         {projects.map((project) => (
           <section key={project.path} aria-label={project.name} className="flex flex-col gap-px">
             <NavItem
@@ -146,8 +155,10 @@ export function ProjectColumn(props: ProjectColumnProps) {
               </MenuShortcut>
             )
           }
-          onClick={onSettings}
-        />
+          asChild
+        >
+          <button ref={settingsRef} type="button" onClick={onSettings} />
+        </NavItem>
         <CoreUpdateNotice update={coreUpdate} />
       </div>
     </ColumnFrame>

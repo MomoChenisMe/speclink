@@ -11,7 +11,7 @@ import {
 } from "@speclink/ui";
 
 import { pickAgent, type AgentActions } from "../agents";
-import { board } from "../board";
+import { useBoard } from "../board";
 import { ProjectBar, type ProjectBarProps } from "../components/ProjectBar";
 import { PageTriggers, type ProjectPage } from "../components/ProjectTabs";
 import { missingText } from "../components/SkillsMissing";
@@ -37,42 +37,46 @@ export interface ProjectSettingsPageProps extends Pick<ProjectBarProps, "onSkill
   /** 有沒儲存的修改。 */
   unsaved: boolean;
   onUnsaved: (unsaved: boolean) => void;
+  /** 每次讀到設定檔時呼叫：它可能剛被修好，`agents` 要跟著換。 */
+  onRead: (path: string) => void;
 }
 
 /** 專案設定：上方仍是專案頁的那一列，左側是六頁的清單，右側一次顯示一頁。換頁時沒儲存的修改都留著。 */
 export function ProjectSettingsPage(props: ProjectSettingsPageProps) {
-  const { project, isListed, agents, onLeave, onSkills, section, onSection, unsaved, onUnsaved, ...agent } = props;
+  const { project, isListed, agents, onLeave, onSkills, section, onSection, unsaved, onUnsaved, onRead, ...agent } = props;
   const { t } = useI18n();
   const [broken, setBroken] = useState({ config: false, speclink: false });
   const [settings, setSettings] = useState<FollowedSettings | null>(null);
   const [skilled, setSkilled] = useState<AgentId[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
-  /** 已封存的變更數；還沒讀到時沒有。 */
-  const [archived, setArchived] = useState<number>();
 
   const { path } = project;
+  // 上方那一列要寫已封存幾個。
+  const { data, refresh } = useBoard(path, 0);
   const load = useCallback(
     () =>
       void readProjectSettings(path).then(
         (first) => {
           setProblem(null);
-          const onRead = ({ configAgents }: typeof first) => {
+          const show = ({ configAgents }: typeof first) => {
             setSkilled(configAgents);
-            void board.read(path).then(({ archivedChanges }) => setArchived(archivedChanges.length), () => {});
+            onRead(path);
           };
-          setSettings(settingsOf(path, first, onRead, t));
+          setSettings(settingsOf(path, first, show, t));
         },
         (reason) => setProblem(String(reason)),
       ),
-    [path, t],
+    [path, onRead, t],
   );
   useEffect(load, [load]);
   const latest = useRef(settings);
   latest.current = settings;
   // 移出清單的期間後端不看它的檔案，放回來之後要重新監看。
   useEffect(() => {
-    if (isListed) latest.current?.followAgain();
-  }, [isListed]);
+    if (!isListed || !latest.current) return;
+    latest.current.followAgain();
+    void refresh();
+  }, [isListed, refresh]);
 
   const content = () => {
     if (problem) {
@@ -127,9 +131,9 @@ export function ProjectSettingsPage(props: ProjectSettingsPageProps) {
       <ProjectBar
         onSkills={onSkills}
         inSettings
-        action={agents && <OpenAgent project={path} actions={agent.actions} size="sm" />}
+        action={agents && <OpenAgent project={path} actions={agent.actions} size="sm" disabled={!agent.connected} />}
       >
-        {agents ? <AgentsTrigger {...agents} /> : <PageTriggers archived={archived} />}
+        {agents ? <AgentsTrigger {...agents} /> : <PageTriggers archived={data?.archivedChanges.length} />}
       </ProjectBar>
       {content()}
     </Tabs>

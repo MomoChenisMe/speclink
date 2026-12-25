@@ -5,6 +5,8 @@ import { render as rtlRender, screen, fireEvent } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
 
 import { I18nProvider } from "../i18n";
+import { AlertDialogLook } from "../components/ui/alert-dialog";
+import { buttonVariants } from "../components/ui/button";
 import { ConfirmDialog } from "../components/ui/confirm-dialog";
 
 const zhWrapper = ({ children }: { children: ReactNode }) => (
@@ -61,6 +63,22 @@ describe("ConfirmDialog", () => {
     render(<ConfirmDialog {...base} />);
     expect(button("封存").className).toContain("bg-primary");
     expect(button("封存").className).not.toContain("bg-destructive");
+  });
+
+  it("外觀跟著外層的 AlertDialogLook：危險的確認鈕仍是紅的；沒有包時不變", () => {
+    const names = () => [button("取消").className, button("封存").className];
+    const { unmount } = render(<ConfirmDialog {...base} destructive />);
+    expect(names()).toEqual([buttonVariants({ variant: "ghost" }), buttonVariants({ variant: "destructive" })]);
+    unmount();
+    render(
+      <AlertDialogLook value="roomy">
+        <ConfirmDialog {...base} destructive />
+      </AlertDialogLook>,
+    );
+    expect(names()).toEqual([
+      buttonVariants({ variant: "outline", size: "toolbar" }),
+      buttonVariants({ variant: "destructive", size: "toolbar" }),
+    ]);
   });
 
   it("busy 時兩鍵皆 disabled", () => {

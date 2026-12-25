@@ -59,9 +59,9 @@ export function AddProjectDialog({ found, reading, onClose }: AddProjectDialogPr
 
   return (
     <AlertDialog open onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent className="max-h-[calc(100vh-2rem)] w-[520px] p-[22px]">
+      <AlertDialogContent className="max-h-[calc(100vh-2rem)] w-[520px]">
         <AlertDialogHeader>
-          <AlertDialogTitle className="text-lg font-semibold">{t("add.title")}</AlertDialogTitle>
+          <AlertDialogTitle>{t("add.title")}</AlertDialogTitle>
           <AlertDialogDescription>{t("add.desc")}</AlertDialogDescription>
         </AlertDialogHeader>
         <Button
@@ -137,9 +137,7 @@ export function AddProjectDialog({ found, reading, onClose }: AddProjectDialogPr
           </Callout>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel variant="outline" size="toolbar">
-            {t("common.cancel")}
-          </AlertDialogCancel>
+          <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
           {found.length > 0 && (
             <Button
               type="button"

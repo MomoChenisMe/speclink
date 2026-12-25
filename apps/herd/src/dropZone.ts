@@ -10,6 +10,8 @@ export type Zone = "projects" | "terminal";
 
 /** 加在區域最外層的元素上。 */
 export const dropZone = (zone: Zone) => ({ "data-drop-zone": zone });
+/** 找得到那一區的選擇器。 */
+export const zoneSelector = (zone: Zone) => `[data-drop-zone=${zone}]`;
 
 /** 拖著東西經過時的外框；疊在內容上面，所以元素要是 `relative`。 */
 export const DROP_OUTLINE =

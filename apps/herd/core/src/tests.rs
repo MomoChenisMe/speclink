@@ -257,6 +257,12 @@ fn a_project_opened_in_speclink_desktop_can_be_added() {
         fs::create_dir_all(root.join("desktop")).unwrap();
         fs::write(root.join("desktop/recent-projects.json"), recent.to_string()).unwrap();
     });
+    // 這份清單由另一條執行緒讀，比 hc 連上晚。
+    let began = Instant::now();
+    while setup.state().found.is_empty() {
+        assert!(began.elapsed() < WAIT, "一直沒有讀到");
+        std::thread::sleep(Duration::from_millis(5));
+    }
     let [found] = &setup.state().found[..] else { panic!("只有這一個") };
     let short = if cfg!(windows) { found.path.display().to_string() } else { "~/mobile-app".to_string() };
     assert_eq!((found.name.as_str(), &found.short_path, found.terminals, found.desktop), ("mobile-app", &short, 0, true));

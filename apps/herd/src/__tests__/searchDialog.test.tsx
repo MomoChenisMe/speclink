@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Board } from "../board";
 import type { Project } from "../herdState";
 import type { ListedEntry, Listing } from "../search";
+import { ENTER } from "../shortcuts";
 import { fakeTerminals, main, openCard } from "./fakeTerminals";
 import { API, item, listing, WEB } from "./listings";
 import { onMac, press } from "./onMac";
@@ -209,7 +210,7 @@ describe("最下面的按鍵說明", () => {
   it("固定寫出三個按鍵與用途，沒有關閉的按鈕", async () => {
     const { app } = await openSearch({});
     const hints = () => inDialog().getByText("關閉").parentElement!.textContent;
-    expect(hints()).toBe("↑ ↓ 選擇↩ 打開esc 關閉");
+    expect(hints()).toBe(`↑ ↓ 選擇${ENTER} 打開esc 關閉`);
     expect(inDialog().queryByRole("button")).toBeNull();
     await app.expectAccessible();
     await type("沒有這個");

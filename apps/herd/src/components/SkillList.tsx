@@ -2,7 +2,7 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "@speclink/ui";
 
 import { isComposing } from "../terminal/keys";
-import { OptionGroup, OptionName, OptionRow, useActiveOption } from "./OptionList";
+import { OptionGroup, OptionRow, useActiveOption } from "./OptionList";
 
 export interface SkillItem {
   id: string;
@@ -98,9 +98,7 @@ export function SkillList({ label, groups, value, onPick, autoFocus, children }:
                       onClick={() => onPick(item.id)}
                       className={cn(ROW, "justify-between gap-2", isActive && "ring-inset ring-primary/40 group-focus-visible/list:ring-1")}
                     >
-                      <OptionName isActive={isActive} className="font-mono">
-                        {item.name}
-                      </OptionName>
+                      <span className={cn("truncate font-mono", isActive && "font-medium text-primary")}>{item.name}</span>
                       {item.end}
                     </OptionRow>
                   );

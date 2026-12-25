@@ -259,7 +259,7 @@ export function ModelNameDialog({ agent, actions, opener, onClose }: ModelNameDi
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel type="button">{t("common.cancel")}</AlertDialogCancel>
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" size="toolbar" disabled={saving}>
               {t("models.use")}
             </Button>
           </AlertDialogFooter>
