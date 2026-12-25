@@ -3,6 +3,7 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { act, render as rtlRender, screen, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Hand } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
 import { I18nProvider } from "../i18n";
@@ -515,8 +516,8 @@ describe("RoadmapView 依賴線與路線高亮（需求「路線圖畫出依賴�
   });
 });
 
-// spec herd-roadmap（add-herd-roadmap design D1）：宿主可以在每一列的最右邊放動作。三個欄位都省略時，
-// 路線圖和加上這些位置之前相同，由上面每一條測試守住。
+// spec herd-roadmap（restyle-herd-project-view design D5）：宿主可以在每一列放動作，畫在變更那一欄的右邊。
+// 都省略時，路線圖和加上這些位置之前相同，由上面每一條測試守住。
 describe("RoadmapView 列上的動作（renderStationAction、renderCutAction、headerAction）", () => {
   const actionCells = () => [...document.querySelectorAll<HTMLElement>("[data-roadmap-action]")];
   const rowOf = (name: string) => station(name).closest<HTMLElement>("[data-roadmap-row]")!;
@@ -546,9 +547,9 @@ describe("RoadmapView 列上的動作（renderStationAction、renderCutAction、
     );
   }
 
-  it("都沒有給：沒有動作欄與外框，一列就是一整顆按鈕", () => {
+  it("都沒有給：沒有動作與外框，一列就是一整顆按鈕", () => {
     view({ unpromotedCuts: [PANEL_CUT] });
-    expect(document.querySelector("[data-roadmap-action], [data-roadmap-action-head], [data-roadmap-row]")).toBeNull();
+    expect(document.querySelector("[data-roadmap-action], [data-roadmap-row]")).toBeNull();
     const table = document.querySelector<HTMLElement>("[data-roadmap-table]")!;
     expect(station("add-a").parentElement).toBe(table);
     expect(table.className).toContain("overflow-hidden");
@@ -556,26 +557,49 @@ describe("RoadmapView 列上的動作（renderStationAction、renderCutAction、
     expect(table.parentElement!.style.minWidth).toBe("458px");
   });
 
-  it("有給：每一列與欄頭的最右邊多一欄，動作在列的按鈕外面，表寬把它算進去", () => {
+  it("有給：動作在變更那一欄的右邊、列的按鈕外面；欄頭沒有多一欄，變更欄最窄 420", () => {
     withActions();
     expect(actionCells().map(text)).toEqual(["開工 add-a", "開工 add-c", "開工 add-b", "寫 cut 4"]);
     for (const name of ["add-a", "add-c", "add-b"]) {
       expect(station(name).querySelector("button"), name).toBeNull();
-      expect(rowOf(name).lastElementChild, name).toBe(within(rowOf(name)).getByRole("button", { name: `開工 ${name}` }).closest("[data-roadmap-action]"));
+      const action = within(rowOf(name)).getByRole("button", { name: `開工 ${name}` }).closest("[data-roadmap-action]")!;
+      expect(station(name).nextElementSibling, name).toBe(action);
+      // 變更那一欄是列的第一格，後面接波次欄。
+      expect(station(name).parentElement, name).toBe(rowOf(name).firstElementChild);
+      expect(rowOf(name).children[1].getAttribute("data-wave-cell"), name).toBe("1");
+      expect(rowOf(name).querySelector("[data-station-node]"), name).not.toBeNull();
     }
-    const head = document.querySelector("[data-roadmap-head]")!;
-    expect(head.lastElementChild!.hasAttribute("data-roadmap-action-head")).toBe(true);
+    const head = document.querySelector<HTMLElement>("[data-roadmap-head]")!;
+    expect(head.lastElementChild!.hasAttribute("data-roadmap-cuts")).toBe(true);
+    expect(head.style.gridTemplateColumns).toContain("minmax(420px, 1fr)");
+    // 420（變更）＋ 2 × 88（波次）＋ 80（尚未轉出）＋ 2（外框）。
     expect(document.querySelector<HTMLElement>("[data-roadmap-table]")!.parentElement!.style.minWidth).toBe("678px");
   });
 
-  it("動作欄固定在右邊：表不能自己變成捲動的容器", () => {
+  it("沒有動作可以做的列不留空位", () => {
+    render(
+      <RoadmapView
+        title="變更"
+        changes={TWO_WAVES}
+        next={null}
+        unpromotedCuts={[]}
+        planError={null}
+        discussions={PANEL_DISCUSSIONS}
+        onOpenChange={vi.fn()}
+        onOpenDiscussion={vi.fn()}
+        renderStationAction={(name) => (name === "add-a" ? <button>開工</button> : null)}
+      />,
+    );
+    expect(rowOf("add-a").querySelector("[data-roadmap-action]")).not.toBeNull();
+    expect(rowOf("add-b").querySelector("[data-roadmap-action]")).toBeNull();
+  });
+
+  it("整列都打開那一列：名稱的按鈕撐滿整列，動作疊在它上面", () => {
     withActions();
-    for (const cell of [...actionCells(), document.querySelector<HTMLElement>("[data-roadmap-action-head]")!]) {
-      expect(cell.className.split(" ")).toEqual(expect.arrayContaining(["sticky", "right-0"]));
-    }
-    const classes = document.querySelector("[data-roadmap-table]")!.className.split(" ");
-    expect(classes).toContain("overflow-clip");
-    expect(classes).not.toContain("overflow-hidden");
+    expect(rowOf("add-b").className.split(" ")).toContain("relative");
+    expect(station("add-b").className.split(" ")).toEqual(expect.arrayContaining(["after:absolute", "after:inset-0"]));
+    const [overlay, above] = [/after:z-\[(\d+)\]/.exec(station("add-b").className)!, /(?:^| )z-\[(\d+)\]/.exec(actionCells()[2].className)!];
+    expect(Number(above[1])).toBeGreaterThan(Number(overlay[1]));
   });
 
   it("點動作、在動作上按鍵：只做那個動作，不開啟那一列", async () => {
@@ -635,6 +659,45 @@ describe("RoadmapView 列上的動作（renderStationAction、renderCutAction、
     expect(cut.querySelector("[data-cut-cell] [data-cut-marker]")).not.toBeNull();
   });
 
+  it("renderStationNote 接在狀態後面，沒有說明的列不多一個分隔點", () => {
+    render(
+      <RoadmapView
+        title="變更"
+        changes={TWO_WAVES}
+        next="add-a"
+        unpromotedCuts={[]}
+        planError={null}
+        discussions={PANEL_DISCUSSIONS}
+        onOpenChange={vi.fn()}
+        onOpenDiscussion={vi.fn()}
+        renderStationNote={(name) => (name === "add-c" ? <b>2.3 依更新時間加權</b> : null)}
+      />,
+    );
+    const status = (name: string) => text(station(name).querySelector("[data-station-status]"));
+    expect([status("add-c"), status("add-a")]).toEqual(["2/5 · 進行中 · 2.3 依更新時間加權", "0/4 · 下一個"]);
+    // 只給說明時沒有動作的外框。
+    expect(document.querySelector("[data-roadmap-row]")).toBeNull();
+  });
+
+  it("titleExtra 緊接在標題後面；沒有說明時標題下面沒有一行空的", () => {
+    render(
+      <RoadmapView
+        title="變更"
+        titleExtra={<span data-testid="extra" />}
+        changes={TWO_WAVES}
+        next={null}
+        unpromotedCuts={[]}
+        planError={null}
+        discussions={PANEL_DISCUSSIONS}
+        onOpenChange={vi.fn()}
+        onOpenDiscussion={vi.fn()}
+      />,
+    );
+    const heading = screen.getByRole("heading", { name: "變更" });
+    expect(heading.nextElementSibling).toBe(screen.getByTestId("extra"));
+    expect(document.querySelector("[data-page-header] p")).toBeNull();
+  });
+
   it("headerAction 在切換鈕的左邊", () => {
     withActions();
     const all = screen.getByRole("button", { name: "全部開工" });
@@ -683,7 +746,7 @@ describe("RoadmapView 列上的動作（renderStationAction、renderCutAction、
     let tall = 0;
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
       const row = this.matches("[data-station-node]")
-        ? [...document.querySelectorAll("[data-station]")].indexOf(this.closest("[data-station]")!)
+        ? [...document.querySelectorAll("[data-roadmap-row]")].indexOf(this.closest("[data-roadmap-row]")!)
         : 0;
       const top = this.matches("[data-station-node]") ? 40 + row * 48 + (row > 0 ? tall : 0) : 0;
       return { left: 0, top, right: 32, bottom: top + 32, width: 32, height: 32, x: 0, y: top } as DOMRect;
@@ -692,7 +755,7 @@ describe("RoadmapView 列上的動作（renderStationAction、renderCutAction、
     const endY = () => / V (\S+) /.exec(document.querySelector('[data-roadmap-edge="add-a→add-b"]')!.getAttribute("d")!)![1];
     const before = Number(endY());
     tall = 30;
-    const cell = station("add-a").querySelector("[data-station-node]")!.closest("[data-wave-cell]")!;
+    const cell = rowOf("add-a").querySelector("[data-station-node]")!.closest("[data-wave-cell]")!;
     act(() => watched.get(cell)!());
     expect(Number(endY()) - before).toBe(30);
     vi.restoreAllMocks();
@@ -733,5 +796,28 @@ describe("BoardViewSwitch（看板頁頁首的「看板｜路線圖」切換）"
 
     rerender(<BoardViewSwitch value="checks" onChange={onChange} extra={{ ...extra, count: undefined }} />);
     expect(screen.getByRole("tab", { name: "手動驗收" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  // restyle-herd-project-view design D2：接在標題後面的那一組，Speclink Herd 用。
+  it("variant=views：高 34、每一種都有圖示，多加的那一種的數字是待手動的顏色", () => {
+    const extra = { value: "checks", label: "手動驗收", count: 2, icon: Hand } as const;
+    render(<BoardViewSwitch variant="views" value="cards" onChange={vi.fn()} extra={extra} />);
+    const list = screen.getByRole("tablist", { name: "看板檢視" });
+    expect(list.parentElement!.className.split(/\s+/)).toContain("h-[34px]");
+    expect(screen.getAllByRole("tab").map((tab) => tab.querySelector("svg")?.getAttribute("class"))).toEqual([
+      expect.stringContaining("lucide-columns-3"),
+      expect.stringContaining("lucide-route"),
+      expect.stringContaining("lucide-hand"),
+    ]);
+    expect(screen.getByRole("tab", { name: "手動驗收 2" }).querySelector("[data-tab-count]")!.className).toContain("bg-status-manual/10");
+  });
+
+  it("沒有給 variant 時沒有圖示，外框和計數籤和以前相同", () => {
+    render(<BoardViewSwitch value="cards" onChange={vi.fn()} extra={{ value: "checks", label: "手動驗收", count: 2 }} />);
+    const list = screen.getByRole("tablist", { name: "看板檢視" });
+    expect(list.querySelector("svg")).toBeNull();
+    expect(list.parentElement!.className).toBe("flex items-center w-auto h-7 rounded-lg bg-muted p-0.5");
+    expect(list.parentElement!.parentElement!.className).toBe("flex h-8 items-center");
+    expect(screen.getByRole("tab", { name: "手動驗收 2" }).querySelector("[data-tab-count]")!.className).toContain("bg-muted");
   });
 });

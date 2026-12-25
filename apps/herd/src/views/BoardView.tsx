@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Hand, Lock } from "lucide-react";
 import {
@@ -6,6 +6,7 @@ import {
   BoardViewSwitch,
   Callout,
   changeStage,
+  DISCUSSION_TONE,
   KanbanBoard,
   planBlockedBy,
   planBlockedLabel,
@@ -40,6 +41,15 @@ import { ManualView } from "./ManualView";
 import { RoadmapPage } from "./RoadmapPage";
 import { SpecsPage } from "./SpecsPage";
 
+/** 卡片最下面放下一步的那一段；上面的 agent 自己有內距。 */
+const FOOTER_STEP = "py-1.5 pl-2.5 pr-1.5";
+
+/** 「變更」頁的標題，與緊接在後面的切換。 */
+export interface PageHeading {
+  title: string;
+  titleExtra: ReactNode;
+}
+
 export interface BoardViewProps {
   project: Project;
   /** 使用者每次點專案都不同。 */
@@ -60,6 +70,8 @@ export interface BoardViewProps {
   onSkills: OpenSkills;
   /** 打開這個專案的「AI 工具」。 */
   onTools: () => void;
+  /** 打開專案設定；這個專案沒有時是 undefined。 */
+  onSettings: (() => void) | undefined;
   /** 還沒送出的話，以終端機編號為鍵；手動驗收的問題見 `CheckToTry`。 */
   drafts: Record<string, Draft | undefined>;
   onDraft: (key: string, draft: Draft | undefined) => void;
@@ -79,7 +91,7 @@ export interface BoardViewProps {
  * 沒有 agent 在做的，點了打開整頁詳情。
  */
 export function BoardView(props: BoardViewProps) {
-  const { project, visit, page, onPage, manualPage, onManualPage, mode, onMode, actions, work, startIn, onSkills, onTools, drafts, onDraft, onOpen, detail, docs, onOpenDetail, onCloseDetails } = props;
+  const { project, visit, page, onPage, manualPage, onManualPage, mode, onMode, actions, work, startIn, onSkills, onTools, onSettings, drafts, onDraft, onOpen, detail, docs, onOpenDetail, onCloseDetails } = props;
   const { path, rows } = project;
   const { t } = useI18n();
   const showError = useShowError();
@@ -129,7 +141,7 @@ export function BoardView(props: BoardViewProps) {
   };
 
   const agentRows = (agents: Row[]) => (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col divide-y divide-border border-b border-border">
       {agents.map((row) => {
         const { address } = row;
         return (
@@ -150,36 +162,49 @@ export function BoardView(props: BoardViewProps) {
       })}
     </div>
   );
+  /** 變更的下一步或開工，與「⋯」；看板的卡片與路線圖的列用同一份。 */
+  const changeStep = (change: ChangeItem, waiting?: ReactNode) => {
+    const { name } = change;
+    return (
+      <NextStep
+        project={project}
+        work={work}
+        startIn={startIn}
+        about={{ change: name }}
+        steps={rules!.steps(change)}
+        start={rules!.start(change)}
+        waiting={waiting}
+        note="tooltip"
+        onSkills={(button) => onSkills({ targets: [{ change: name }] }, button)}
+      >
+        {changeAgents(change, rows).length > 0 && <DetailItem onSelect={() => onOpenDetail({ kind: "change", name })} />}
+        {changeStage(change) === "in-progress" && <RevertItem onSelect={() => setReverting(name)} />}
+      </NextStep>
+    );
+  };
   const changeFooter = (change: ChangeItem) => {
     const agents = changeAgents(change, rows);
     const isAlone = agents.length === 0;
     return (
-      <div className="flex flex-col gap-1.5">
+      <>
         {!isAlone && agentRows(agents)}
-        <NextStep
-          project={project}
-          work={work}
-          startIn={startIn}
-          about={{ change: change.name }}
-          steps={rules!.steps(change)}
-          start={rules!.start(change)}
-          waiting={isAlone && waitingFor(change, t)}
-          onSkills={(button) => onSkills({ targets: [{ change: change.name }] }, button)}
-        >
-          {!isAlone && <DetailItem onSelect={() => onOpenDetail({ kind: "change", name: change.name })} />}
-          {changeStage(change) === "in-progress" && <RevertItem onSelect={() => setReverting(change.name)} />}
-        </NextStep>
-      </div>
+        <div className={FOOTER_STEP}>{changeStep(change, isAlone && waitingFor(change, t))}</div>
+      </>
     );
   };
 
   const loading = !data && !problem;
   // 沒有可以試的時不寫數字。
-  const checksTab = { value: "checks", label: t("checks.title"), count: countToTry(changes) || undefined } as const;
-  const viewSwitch = <BoardViewSwitch value={mode} onChange={onMode} extra={checksTab} />;
+  const checksTab = { value: "checks", label: t("checks.title"), count: countToTry(changes) || undefined, icon: Hand } as const;
+  /** 三種看法的標題列都一樣，切換時才不會移動。 */
+  const heading = {
+    title: t("board.title"),
+    titleExtra: <BoardViewSwitch variant="views" value={mode} onChange={onMode} extra={checksTab} />,
+  };
   const startAll = startable.length > 0 && (
     <StartAllButton
       count={startable.length}
+      agent={startable[0].agent}
       onClick={() => work.startAll(path, startable)}
       onChoose={(button) => onSkills({ skill: "apply-with-worktree", targets: startable.map((plan) => plan.work) }, button)}
     />
@@ -187,8 +212,14 @@ export function BoardView(props: BoardViewProps) {
   /** 看板與路線圖沒有在看的那一個只藏起來，搜尋與捲動位置才會留著。 */
   const hiddenUnless = (shown: boolean) => ({ hidden: !shown, inert: !shown });
 
+  const unreadable = problem && (
+    <Callout role="alert" tone="warning" title={t("board.unreadable")} className={detail ? "mx-4" : "my-0"}>
+      {t(problem)}
+    </Callout>
+  );
   const listing = (
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4">
+      {!detail && unreadable}
       {batch && (
         <StartAllNotice
           batch={batch}
@@ -196,11 +227,9 @@ export function BoardView(props: BoardViewProps) {
           onDismiss={() => work.dismissAll(path)}
         />
       )}
-      <div {...hiddenUnless(mode === "cards")} className="flex min-h-0 flex-1 flex-col">
+      <div {...hiddenUnless(mode === "cards")} className="@container/board flex min-h-0 flex-1 flex-col">
         <KanbanBoard
-          title={t("board.title")}
-          description={t("board.desc")}
-          viewSwitch={viewSwitch}
+          {...heading}
           changes={changes}
           discussions={discussions}
           archivedChanges={data?.archivedChanges}
@@ -219,19 +248,22 @@ export function BoardView(props: BoardViewProps) {
           renderDiscussionFooter={(discussion) => {
             const agents = discussionAgents(discussion, rows);
             return (
-              <div className="flex flex-col gap-1.5">
+              <>
                 {agents.length > 0 && agentRows(agents)}
-                <NextStep
-                  project={project}
-                  work={work}
-                  startIn={startIn}
-                  about={{ discussion: discussion.slug }}
-                  steps={rules!.discussion(discussion)}
-                  onSkills={(button) => onSkills({ targets: [{ discussion: discussion.slug }] }, button)}
-                >
-                  {agents.length > 0 && <DetailItem onSelect={() => onOpenDetail({ kind: "discussion", name: discussion.slug })} />}
-                </NextStep>
-              </div>
+                <div className={FOOTER_STEP}>
+                  <NextStep
+                    project={project}
+                    work={work}
+                    startIn={startIn}
+                    about={{ discussion: discussion.slug }}
+                    steps={rules!.discussion(discussion)}
+                    note="tooltip"
+                    onSkills={(button) => onSkills({ targets: [{ discussion: discussion.slug }] }, button)}
+                  >
+                    {agents.length > 0 && <DetailItem onSelect={() => onOpenDetail({ kind: "discussion", name: discussion.slug })} />}
+                  </NextStep>
+                </div>
+              </>
             );
           }}
           columnActions={{
@@ -241,6 +273,7 @@ export function BoardView(props: BoardViewProps) {
                 busy={actions.starting === path}
                 disabled={actions.starting !== null}
                 onClick={discuss}
+                iconTone={DISCUSSION_TONE.icon}
               />
             ),
             proposed: startAll,
@@ -255,8 +288,9 @@ export function BoardView(props: BoardViewProps) {
           rules={rules}
           work={work}
           startIn={startIn}
-          viewSwitch={viewSwitch}
+          heading={heading}
           startAll={startAll}
+          step={changeStep}
           onOpen={onOpen}
           onOpenChange={openChange}
           onOpenDiscussion={openDiscussion}
@@ -270,7 +304,7 @@ export function BoardView(props: BoardViewProps) {
           loading={loading}
           reads={checksReads}
           refresh={refresh}
-          viewSwitch={viewSwitch}
+          heading={heading}
           rules={rules}
           actions={actions}
           work={work}
@@ -284,12 +318,15 @@ export function BoardView(props: BoardViewProps) {
   const opened = { project: path, reads, onOpen: onOpenDetail };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {problem && (detail || page === "changes") && (
-        <Callout role="alert" tone="warning" title={t("board.unreadable")} className="mx-4 mt-0">
-          {t(problem)}
-        </Callout>
-      )}
-      <ProjectTabs page={page} onPage={onPage} covered={detail !== undefined}>
+      {detail && unreadable}
+      <ProjectTabs
+        page={page}
+        onPage={onPage}
+        archived={problem ? undefined : data?.archivedChanges.length}
+        covered={detail !== undefined}
+        onSkills={(button) => onSkills({ targets: [] }, button)}
+        onSettings={onSettings}
+      >
         {{
           changes: listing,
           archived: <ArchivedPage board={data} problem={problem} onRetry={() => void refresh()} onOpen={onOpenDetail} />,

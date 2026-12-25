@@ -28,7 +28,6 @@ describe("點有 Speclink 的專案顯示看板", () => {
     );
     expect(app.calls("read_board")[0]).toEqual({ project: "/work/acme-web" });
     expect(main().getAllByRole("heading", { level: 2 }).map((one) => one.textContent)).toEqual([
-      "acme-web",
       "變更",
       "討論",
       "提案中",
@@ -42,6 +41,21 @@ describe("點有 Speclink 的專案顯示看板", () => {
       [],
     ]);
     await app.expectAccessible();
+  });
+
+  it("切換看法緊接在「變更」後面，三種各有圖示；切換時標題列不變", async () => {
+    await openBoard(board([started("add-sso-login", 7, { codeTotal: 7, codeComplete: 7, codeRemaining: 0 })]));
+    const heading = () => main().getByRole("heading", { name: "變更" });
+    const views = () => within(heading().nextElementSibling as HTMLElement).getAllByRole("tab");
+    const icons = ["columns-3", "route", "hand"];
+    for (const name of ["看板", "路線圖", "手動驗收"]) {
+      await userEvent.click(views().find((one) => one.textContent!.startsWith(name))!);
+      expect(views().map((one) => one.textContent)).toEqual(["看板", "路線圖", "手動驗收1"]);
+      expect(views().map((one, at) => one.querySelector(`.lucide-${icons[at]}`) !== null)).toEqual([true, true, true]);
+      expect(views().find((one) => one.getAttribute("aria-selected") === "true")!.textContent).toContain(name);
+      // 每一種看法的標題下面都沒有說明，切換時才不會上下移動。
+      expect(heading().closest("[data-page-header]")!.querySelector("p")).toBeNull();
+    }
   });
 
   it("啟用之後再點一次專案：四欄都是空的，各欄說明沒有項目", async () => {
@@ -286,6 +300,43 @@ describe("卡片寫出誰在做", () => {
     expect(agent.getByRole("img", { name: "Claude Code" })).toBeTruthy();
     for (const text of ["t17p", "實作", "工作中"]) expect(agent.getByText(text)).toBeTruthy();
     await app.expectAccessible();
+  });
+
+  it("agent 直接接在卡片底部，沒有自己的外框；好幾個時以分隔線隔開，最下面是下一步與選單", async () => {
+    await openBoard(board([started("bulk-export")]), [
+      row({ address: "t17p", created: 1, work: applying("bulk-export") }),
+      row({ address: "t19a", created: 2, work: applying("bulk-export") }),
+    ]);
+    const footer = cardOf("bulk-export").querySelector<HTMLElement>("[data-card-footer]")!;
+    const agents = within(footer).getAllByRole("group");
+    expect(agents.map((one) => one.getAttribute("aria-label"))).toEqual(["t17p", "t19a"]);
+    for (const one of agents) expect(one.className).not.toMatch(/(^| )(border|bg-card|shadow|rounded)/);
+    expect(agents[0].parentElement).toBe(agents[1].parentElement);
+    expect(agents[0].parentElement!.className).toContain("divide-y");
+    const menu = within(footer).getByRole("button", { name: "bulk-export 的選單" });
+    expect(agents[1].compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("第一行是標誌、編號標籤與狀態，第二行是正在做的事；只有要使用者處理時文字才換顏色", async () => {
+    const working = row({ work: applying("bulk-export"), step: { kind: "skill", skill: "speclink-apply" } });
+    const { setRows } = await openBoard(board([started("bulk-export")]), [working]);
+    const lines = () => {
+      const enter = agentOn("bulk-export", "t17p").getByRole("button", { name: /t17p.*實作/ });
+      return [...enter.children] as HTMLElement[];
+    };
+    expect(lines().map((one) => one.textContent!.trim())).toEqual(["t17p 工作中", "實作"]);
+    expect(lines()[1].className).not.toContain("status-warning");
+    const status = (text: string) => agentOn("bulk-export", "t17p").getByText(text).className;
+    expect(status("工作中")).toContain("text-muted-foreground");
+    // 欄位窄的時候縮短，不蓋到右邊的按鈕。
+    expect(status("工作中")).not.toContain("shrink-0");
+    await setRows([{ ...working, state: "blocked", waiting: "question" }]);
+    expect(lines().map((one) => one.textContent!.trim())).toEqual(["t17p 在問你問題", "實作"]);
+    expect(lines()[1].className).toContain("text-status-warning");
+    await setRows([{ ...working, state: "error" }]);
+    expect(lines()[1].className).toContain("text-destructive");
+    await setRows([{ ...working, state: "done" }]);
+    expect(status("做完了")).toContain("text-muted-foreground");
   });
 
   it("開始等使用者：換成橘色，寫出在等什麼", async () => {

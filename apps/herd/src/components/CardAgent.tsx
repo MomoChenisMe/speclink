@@ -1,8 +1,8 @@
 import { useId, useState, type ReactNode } from "react";
 import { ChevronDown, CircleStop, Copy, FolderOpen } from "lucide-react";
 import {
+  Badge,
   Button,
-  Card,
   cn,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -16,7 +16,7 @@ import {
 import { toast } from "sonner";
 
 import { AgentIcon } from "../agentIcons";
-import { herd, INTERRUPT_NOTE, type Row } from "../herdState";
+import { herd, INTERRUPT_NOTE, needsUser, type Row } from "../herdState";
 import { openFolderLabel } from "../openFolder";
 import { useShowError } from "../showError";
 import { CardMenu } from "./CardMenu";
@@ -31,40 +31,77 @@ export interface AgentLineProps {
   /** 沒有給時是它自己的狀態。 */
   status?: StatusPillLabel | null;
   onOpen: () => void;
-  /** 編號旁邊的按鈕；要疊在整格的按鈕上面。 */
+  /** 自己一格時排在最上面的名稱；這時整格都可以按，外面要是 `size="nested"` 的卡。 */
+  heading?: ReactNode;
+  /** 第一行最右邊的按鈕；要疊在整格的按鈕上面。 */
   actions?: ReactNode;
   /** 排在正在做的事下面。 */
   children?: ReactNode;
 }
 
-/** 一個 agent 的圖示、編號、狀態與正在做的那一步，看板的卡片與路線圖的列用同一份。點它進入它的終端機。 */
-export function AgentLine({ row, status = stateLabel(row), onOpen, actions, children }: AgentLineProps) {
+/**
+ * 一個 agent：第一行是標誌、編號與狀態，第二行是正在做的事，看板的卡片、專案頁的一格與手動驗收用同一份。
+ * 點這兩行進入它的終端機。沒有自己的外框，由所在的卡片隔開。
+ */
+export function AgentLine({ row, status = stateLabel(row), onOpen, heading, actions, children }: AgentLineProps) {
   const { address } = row;
   const { t } = useI18n();
   const id = useId();
+  const doing = stepText(row, t);
+  /** 只有要使用者處理時，文字才用狀態的顏色。 */
+  const tone = status && needsUser(row) ? status.tone : "neutral";
   return (
-    <Card size="nested" interactive role="group" aria-label={address} className="group/agent relative flex flex-col gap-1.5 p-2">
-      <div className="flex items-center gap-1">
+    <div
+      role="group"
+      aria-label={heading ? undefined : address}
+      aria-labelledby={heading ? `${id}-heading ${id}-agent` : undefined}
+      className="group/agent relative flex flex-col"
+    >
+      {heading && (
+        <div id={`${id}-heading`} className="flex min-w-0 border-b border-border bg-card px-3 py-2">
+          {heading}
+        </div>
+      )}
+      <div className="flex items-start gap-1 p-1.5">
         <button
           type="button"
           id={`${id}-agent`}
-          aria-labelledby={`${id}-agent ${id}-doing`}
+          aria-labelledby={heading ? `${id}-heading ${id}-agent` : undefined}
           onClick={onOpen}
-          className={cn("flex flex-auto shrink-0 items-center gap-1.5 text-xs", NESTED_CARD_BUTTON)}
+          className={cn(
+            "flex min-w-0 flex-1 flex-col gap-1 rounded-md px-1 py-0.5 text-left text-xs transition-colors hover:bg-primary/10",
+            heading ? NESTED_CARD_BUTTON : "outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          )}
         >
-          <AgentIcon agent={row.agent} />
-          <span className="text-muted-foreground">{address}</span>
-          {status && <StatusDot tone={status.tone} />}
+          {/* 欄位窄、放不下時，狀態整段換到下一行。 */}
+          <span className="flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-1">
+            <AgentIcon agent={row.agent} /> <Badge variant="code">{address}</Badge>
+            {status && (
+              <>
+                {" "}
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <StatusDot tone={status.tone} />
+                  <StatusText tone={tone} title={t(status.key)} className="min-w-0 shrink truncate">
+                    {t(status.key)}
+                  </StatusText>
+                </span>
+              </>
+            )}
+          </span>{" "}
+          {tone !== "neutral" ? (
+            <StatusText tone={tone} title={doing} className="max-w-full truncate">
+              {doing}
+            </StatusText>
+          ) : (
+            <span title={doing} className="max-w-full truncate">
+              {doing}
+            </span>
+          )}
         </button>
         {actions}
       </div>
-      {/* 自己一行：欄位窄時也寫得下在等什麼。 */}
-      <p id={`${id}-doing`} className="flex gap-1.5 text-xs">
-        <span className="truncate text-muted-foreground">{stepText(row, t)}</span>{" "}
-        {status && <StatusText tone={status.tone}>{t(status.key)}</StatusText>}
-      </p>
-      {children}
-    </Card>
+      {children && <div className="flex flex-col gap-1.5 px-2.5 pb-2">{children}</div>}
+    </div>
   );
 }
 
@@ -130,7 +167,7 @@ export function CardAgent(props: CardAgentProps) {
       </span>
       {/* 放不下「會一起結束」時換行，不蓋到編號。 */}
       <span className="relative z-10 flex flex-wrap items-center justify-end gap-x-1.5">
-        <CloseButton row={row} onClosed={onClosed} />
+        <CloseButton row={row} size="icon-xs" onClosed={onClosed} />
       </span>
     </>
   );

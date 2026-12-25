@@ -35,8 +35,10 @@ const buttonVariants = cva(
         "icon-sm": "h-7 w-7",
         "icon-xs": "h-6 w-6",
       },
+      /** 兩顆併成一塊時是哪一半：相接的那一側沒有圓角。 */
+      joined: { none: "", start: "rounded-r-none", end: "rounded-l-none" },
     },
-    defaultVariants: { variant: "default", size: "default" },
+    defaultVariants: { variant: "default", size: "default", joined: "none" },
   },
 );
 
@@ -47,10 +49,10 @@ export interface ButtonProps
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, joined, asChild = false, ...props }, ref) => {
     const Comp = asChild ? Slot : "button";
     return (
-      <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />
+      <Comp className={cn(buttonVariants({ variant, size, joined, className }))} ref={ref} {...props} />
     );
   },
 );

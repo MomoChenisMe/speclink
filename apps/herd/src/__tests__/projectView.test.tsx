@@ -16,13 +16,15 @@ async function openPage(state: HerdState, commands: Commands = {}) {
   const { name } = state.projects[0];
   // 找不到資料夾的專案，名稱後面還有說明。
   await userEvent.click(within(await group(name)).getByRole("button", { name: new RegExp(`^${name}(?! 的選單)`) }));
-  await main().findByRole("heading", { name });
+  await main().findByRole("tablist", { name: "專案的頁面" });
   return { app, terminals };
 }
 const docs = (rows: Row[] = []) => herdState({ projects: [project("docs-site", rows)] });
 const without = (extra = {}) => ({ project_speclink: () => speclinkStatus({ state: "none", ...extra } as never) });
 const card = (address: string) => within(main().getByRole("group", { name: new RegExp(` ${address} `) }));
-const tab = (name: string) => main().getByRole("tab", { name });
+/** 名稱後面還有數量，或「還沒啟用」。 */
+const tab = (name: string) => main().getByRole("tab", { name: new RegExp(`^${name}`) });
+const tabs = () => main().queryAllByRole("tab").map((one) => one.textContent);
 const button = (name: string | RegExp) => main().getByRole<HTMLButtonElement>("button", { name });
 const setHidden = (hidden: boolean) => {
   vi.spyOn(document, "visibilityState", "get").mockReturnValue(hidden ? "hidden" : "visible");
@@ -52,8 +54,8 @@ describe("專案頁列出每個 agent", () => {
     // 左欄在正在做的事與狀態之間有一個「·」。
     const words = (text: string | null) => text!.split(/[\s·]+/).filter(Boolean).sort();
     cards.forEach((one, index) => {
-      const title = one.querySelector("[data-card-title]")!;
-      expect(words(title.textContent)).toEqual(words(left[index].textContent));
+      const named = one.getAttribute("aria-labelledby")!.split(" ").map((id) => document.getElementById(id)!.textContent);
+      expect(words(named.join(" "))).toEqual(words(left[index].textContent));
     });
     expect(card("t17p").getByText("bulk-export").classList).toContain("font-mono");
     expect(card("t17p").getByText("測試通過").textContent).toBe("  測試通過");
@@ -109,7 +111,7 @@ describe("專案頁列出每個 agent", () => {
     await app.expectAccessible();
     await userEvent.click(card("t17p").getByRole("button", { name: "關閉？" }));
     expect(app.calls("close_agents").map(({ confirmed }) => confirmed)).toEqual([false, true]);
-    expect(main().getByRole("heading", { name: "acme-web" })).toBeTruthy();
+    expect(tab("Agent")).toBeTruthy();
     expect(await screen.findByText("已關閉 t17p")).toBeTruthy();
   });
 
@@ -117,7 +119,8 @@ describe("專案頁列出每個 agent", () => {
     const { app } = await openPage(listed([]), { start_agent: () => "t18k" });
     expect(main().getByRole("heading", { name: "還沒有 agent" })).toBeTruthy();
     await app.expectAccessible();
-    await userEvent.click(await main().findByRole("button", { name: "開 Claude Code" }));
+    const empty = within(main().getByRole("tabpanel", { name: /^Agent/ }));
+    await userEvent.click(await empty.findByRole("button", { name: "開 Claude Code" }));
     expect(app.calls("start_agent")).toEqual([{ start: { project: "/work/acme-web", display: expect.anything() } }]);
     expect(app.calls("read_cards")).toEqual([]);
   });
@@ -145,7 +148,7 @@ describe("不進入終端機就傳一句話", () => {
     await app.expectAccessible();
     await act(async () => answer(null));
     expect([input("t18k").disabled, input("t18k").value]).toEqual([false, ""]);
-    expect(main().getByRole("heading", { name: "acme-web" })).toBeTruthy();
+    expect(tab("Agent")).toBeTruthy();
     expect(app.calls("terminal_open")).toEqual([]);
   });
 
@@ -209,18 +212,30 @@ describe("不進入終端機就傳一句話", () => {
 });
 
 describe("沒有 Speclink 的專案可以先只開 agent", () => {
-  it("第一次停在「Speclink」；選「先不用」後停在「Agent」，仍可以回來", async () => {
-    const { app } = await openPage(docs([row()]), without());
+  it("第一次停在「Speclink」；選「先不用，只開 agent」後停在「Agent」，從右上角開一個，仍可以回來", async () => {
+    const two = [row(), row({ address: "t19m", agent: "terminal", state: null })];
+    const { app } = await openPage(docs(two), { ...without(), start_agent: () => "t18k" });
     await waitFor(() => expect(tab("Speclink").getAttribute("aria-selected")).toBe("true"));
+    expect(tabs()).toEqual(["Agent2", "Speclink還沒啟用"]);
+    expect(tab("Speclink").querySelector(".lucide-sparkles")).toBeTruthy();
     await app.expectAccessible();
-    await userEvent.click(button("先不用"));
+    await userEvent.click(button("先不用，只開 agent"));
     expect(app.calls("speclink_later")).toEqual([{ project: "/work/docs-site" }]);
     expect(tab("Agent").getAttribute("aria-selected")).toBe("true");
     expect(card("t17p")).toBeTruthy();
+    await userEvent.click(button("開 Claude Code"));
+    expect(app.calls("start_agent")).toHaveLength(1);
     await userEvent.click(tab("Speclink"));
     expect(button("啟用")).toBeTruthy();
-    expect(main().queryByRole("button", { name: "先不用" })).toBeNull();
+    expect(main().queryByRole("button", { name: /^先不用/ })).toBeNull();
     expect(app.calls("enable_speclink")).toEqual([]);
+  });
+
+  it("沒有 agent 時「Agent」寫 0；還在讀取、不知道有幾個時不寫", async () => {
+    const { app } = await openPage({ ...docs(), reading: true }, without());
+    await waitFor(() => expect(tabs()).toEqual(["Agent", "Speclink還沒啟用"]));
+    await app.send(docs());
+    expect(tabs()).toEqual(["Agent0", "Speclink還沒啟用"]);
   });
 
   it("以前選過「先不用」：停在「Agent」，按「Speclink」仍然可以啟用", async () => {
@@ -246,7 +261,7 @@ describe("沒有 Speclink 的專案可以先只開 agent", () => {
     // 用不到的事不問：要執行登入 shell，可能要等好幾秒。
     expect(app.calls("speclink_command")).toEqual([]);
     expect(card("t17p")).toBeTruthy();
-    expect(main().queryByRole("tab")).toBeNull();
+    expect(tabs()).toEqual(["Agent1"]);
     expect(app.calls("read_board")).toEqual([]);
     await app.expectAccessible();
   });
@@ -257,41 +272,42 @@ describe("沒有 Speclink 的專案可以先只開 agent", () => {
     expect(await main().findByText("讀不懂這個專案的 Speclink 設定")).toBeTruthy();
     expect(main().getByText("schema: missing")).toBeTruthy();
     expect(card("t17p")).toBeTruthy();
-    expect(main().queryByRole("tab")).toBeNull();
+    expect(tabs()).toEqual(["Agent1"]);
     await app.expectAccessible();
   });
 
   it("資料夾不見了：不去看它有沒有 Speclink", async () => {
     const { app } = await openPage(herdState({ projects: [project("docs-site", [], { missing: true })] }));
     expect(app.calls("project_speclink")).toEqual([]);
-    expect(main().queryByRole("tab")).toBeNull();
+    expect(tabs()).toEqual(["Agent0"]);
   });
 });
 
 describe("在專案裡啟用 Speclink", () => {
   const check = (name: string) => main().getByRole("checkbox", { name });
   const checked = () => main().getAllByRole("checkbox", { checked: true }).map((one) => one.getAttribute("aria-label"));
-  const files = () => within(main().getByRole("region", { name: "會建立的檔案" })).getAllByRole("group").map((one) => one.textContent);
+  /** 寫出會建立什麼的那一行。 */
+  const creates = () => main().getByText((_, one) => one!.tagName === "P" && one!.textContent!.includes(".speclink.yaml")).textContent;
   const enable = async () => {
     await waitFor(() => expect(button("啟用").disabled).toBe(false));
     await userEvent.click(button("啟用"));
   };
 
-  it("先列出會建立的檔案；預設勾選已安裝而且支援的，改勾選時清單跟著變", async () => {
+  it("先寫出會建立什麼；預設勾選已安裝而且支援的，改勾選時跟著變", async () => {
     await openPage(docs(), { ...without(), list_agents: () => agentList({ codex: { installed: false } }) });
     await waitFor(() => expect(checked()).toEqual(["Claude Code", "Pi"]));
-    expect(files()).toEqual([
-      "speclink/規格與變更",
-      ".speclink.yaml設定檔",
-      ".gitignore加上 .speclink/，那裡面是暫存資料",
-      ".claude/skills/speclink-*Claude Code 的技能",
-      ".pi/skills/speclink-*Pi 的技能",
-    ]);
+    expect(main().getByRole("heading", { name: "docs-site 還沒有用 Speclink" })).toBeTruthy();
+    const files = "會建立 speclink/、.speclink.yaml，並在 .gitignore 加一行";
+    expect(creates()).toBe(`${files}，再裝上 Claude Code、Pi 的技能。`);
+    // 沒有安裝的也可以勾，名稱後面寫出來。
+    const labels = within(main().getByRole("group", { name: "技能要裝給哪些 agent" }));
+    expect(labels.getAllByText("沒有安裝").map((one) => one.closest("label")!.textContent)).toEqual(["Codex沒有安裝"]);
     await userEvent.click(check("Pi"));
     await userEvent.click(check("Codex"));
-    expect(files().slice(3)).toEqual([".claude/skills/speclink-*Claude Code 的技能", ".agents/skills/speclink-*Codex 的技能"]);
+    expect(creates()).toBe(`${files}，再裝上 Claude Code、Codex 的技能。`);
     await userEvent.click(check("Claude Code"));
     await userEvent.click(check("Codex"));
+    expect(creates()).toBe(`${files}。`);
     expect(button("啟用").disabled).toBe(true);
   });
 
@@ -322,7 +338,7 @@ describe("在專案裡啟用 Speclink", () => {
     await enable();
     await userEvent.click(tab("Agent"));
     expect(card("t17p")).toBeTruthy();
-    expect(main().queryByRole("tabpanel", { name: "Speclink" })).toBeNull();
+    expect(main().queryByRole("tabpanel", { name: /^Speclink/ })).toBeNull();
     await app.expectAccessible();
     await act(async () => written(null));
     await userEvent.click(tab("Speclink"));
@@ -367,7 +383,7 @@ describe("在專案裡啟用 Speclink", () => {
     await enable();
     await userEvent.click(await main().findByRole("button", { name: "之後再說" }));
     expect(await main().findByRole("heading", { name: "提案中" })).toBeTruthy();
-    expect(main().queryByRole("tab", { name: "Speclink" })).toBeNull();
+    expect(main().queryByRole("tab", { name: /^Speclink/ })).toBeNull();
     expect(button("專案設定")).toBeTruthy();
   });
 
@@ -441,10 +457,12 @@ describe("在專案裡啟用 Speclink", () => {
     expect(button("啟用").disabled).toBe(true);
   });
 
-  it("已經有規格資料夾：說明會沿用；舊的資料夾會改名", async () => {
-    const adopt = { state: "needsAdopt", renames: true };
-    await openPage(docs(), { project_speclink: () => speclinkStatus(adopt as never) });
-    expect(await main().findByText("這個專案已經有規格資料夾，會沿用裡面的內容。")).toBeTruthy();
-    expect(files()[0]).toBe("speclink/從 openspec/ 改名，內容不變");
+  it.each([
+    ["沿用", false, "沿用原有的 speclink/，建立 .speclink.yaml，"],
+    ["舊的資料夾會改名", true, "把 openspec/ 改名為 speclink/，內容不變；建立 .speclink.yaml，"],
+  ])("已經有規格資料夾：%s", async (_, renames, text) => {
+    await openPage(docs(), { project_speclink: () => speclinkStatus({ state: "needsAdopt", renames } as never) });
+    await waitFor(() => expect(checked()).toHaveLength(3));
+    expect(creates()).toContain(text);
   });
 });

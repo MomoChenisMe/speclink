@@ -1,0 +1,148 @@
+{
+  "version": 2,
+  "change": "restyle-herd-project-view",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 看板、路線圖與分頁新欄位的失敗測試：在 packages/ui/src/__tests__/kanban.test.tsx 與 packages/ui/src/__tests__/roadmapView.test.tsx 測設計 D2 的 `titleExtra`（接在標題後面）、`BoardViewSwitch` 的 `variant: \"views\"`（圖示、34px），在 packages/ui/src/__tests__/tabs.test.tsx 測變體 `views` 與 `countTone`，並各加一條「沒有給時結構不變」；在 roadmapView.test.tsx 把動作的測試改成設計 D5 的排法：動作在變更那一欄、沒有固定在右邊的欄、點名稱以外的地方仍打開變更、停在動作上仍亮起路線、`renderStationNote` 接在狀態後面；在 kanban.test.tsx 測設計 D3 的卡片底部貼齊與分隔線。驗證：`npm test -w packages/ui` 的新測試失敗",
+      "files": [
+        "packages/ui/src/__tests__/kanban.test.tsx",
+        "packages/ui/src/__tests__/roadmapView.test.tsx",
+        "packages/ui/src/__tests__/tabs.test.tsx",
+        "packages/ui/src/components/BoardColumn.tsx",
+        "packages/ui/src/components/CardFooterSlot.tsx",
+        "packages/ui/src/components/KanbanBoard.tsx",
+        "packages/ui/src/components/ui/tabs.tsx"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "2.1 上方一列的失敗測試：在 apps/herd/src/__tests__/documentPages.test.tsx 為需求「主區上方只有一列」的三個情境與需求「專案主區的四頁」的數量（封存後變 8、讀不到時沒有數量），在 apps/herd/src/__tests__/projectView.test.tsx 為需求「沒有 Speclink 的專案可以先只開 agent」寫測試。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "files": [
+        "apps/herd/src/__tests__/closeAgent.test.tsx",
+        "apps/herd/src/__tests__/detailPages.test.tsx",
+        "apps/herd/src/__tests__/documentPages.test.tsx",
+        "apps/herd/src/__tests__/projectColumn.test.tsx",
+        "apps/herd/src/__tests__/projectSettings.test.tsx",
+        "apps/herd/src/__tests__/projectView.test.tsx",
+        "apps/herd/src/__tests__/searchDialog.test.tsx",
+        "packages/ui/src/components/DiscussionColumn.tsx",
+        "packages/ui/src/components/RoadmapView.tsx",
+        "apps/herd/src/components/ProjectBar.tsx"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 看板、分頁與卡片底部：完成 packages/ui/src/components/ui/tabs.tsx、packages/ui/src/components/KanbanBoard.tsx 與 packages/ui/src/components/CardFooterSlot.tsx。驗證：`npm test -w packages/ui` 的 kanban 與 tabs 測試通過",
+      "files": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/board.test.tsx",
+        "apps/herd/src/__tests__/manualChecks.test.tsx",
+        "apps/herd/src/__tests__/roadmap.test.tsx",
+        "apps/herd/src/__tests__/startAll.test.tsx",
+        "apps/herd/src/__tests__/startWork.test.tsx",
+        "apps/herd/src/checks.ts",
+        "apps/herd/src/components/AgentCard.tsx",
+        "apps/herd/src/components/CardAgent.tsx",
+        "apps/herd/src/components/CheckItem.tsx",
+        "apps/herd/src/components/CloseButton.tsx",
+        "apps/herd/src/components/NextStep.tsx",
+        "apps/herd/src/components/PlusButton.tsx",
+        "apps/herd/src/components/ProjectHeader.tsx",
+        "apps/herd/src/components/ProjectTabs.tsx",
+        "apps/herd/src/components/StartAll.tsx",
+        "apps/herd/src/components/StartWork.tsx",
+        "apps/herd/src/components/StepButton.tsx",
+        "apps/herd/src/components/WriteCut.tsx",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/views/BoardView.tsx",
+        "apps/herd/src/views/EnableSpeclink.tsx",
+        "apps/herd/src/views/ManualChecksPage.tsx",
+        "apps/herd/src/views/ProjectView.tsx",
+        "apps/herd/src/views/RoadmapPage.tsx",
+        "packages/ui/src/components/ui/button.tsx",
+        "packages/ui/src/index.ts",
+        "apps/herd/src/components/AgentChip.tsx",
+        "packages/ui/src/__tests__/button.test.tsx"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAPF041BJRCGPGKRSQEN39XG",
+      "taskDesc": "1.1 看板、路線圖與分頁新欄位的失敗測試：在 packages/ui/src/__tests__/kanban.test.tsx 與 packages/ui/src/__tests__/roadmapView.test.tsx 測設計 D2 的 `titleExtra`（接在標題後面）、`BoardViewSwitch` 的 `variant: \"views\"`（圖示、34px），在 packages/ui/src/__tests__/tabs.test.tsx 測變體 `views` 與 `countTone`，並各加一條「沒有給時結構不變」；在 roadmapView.test.tsx 把動作的測試改成設計 D5 的排法：動作在變更那一欄、沒有固定在右邊的欄、點名稱以外的地方仍打開變更、停在動作上仍亮起路線、`renderStationNote` 接在狀態後面；在 kanban.test.tsx 測設計 D3 的卡片底部貼齊與分隔線。驗證：`npm test -w packages/ui` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "9f4493cc88bd451e2bdeffc9086b6cd1cbc38633",
+      "touchedFiles": [
+        "packages/ui/src/__tests__/kanban.test.tsx",
+        "packages/ui/src/__tests__/roadmapView.test.tsx",
+        "packages/ui/src/__tests__/tabs.test.tsx",
+        "packages/ui/src/components/BoardColumn.tsx",
+        "packages/ui/src/components/CardFooterSlot.tsx",
+        "packages/ui/src/components/KanbanBoard.tsx",
+        "packages/ui/src/components/ui/tabs.tsx"
+      ],
+      "recordedAt": "2026-12-25T14:30:54Z"
+    },
+    {
+      "taskId": "tsk_01MAPF041C04HBPEDN495VDP5D",
+      "taskDesc": "2.1 上方一列的失敗測試：在 apps/herd/src/__tests__/documentPages.test.tsx 為需求「主區上方只有一列」的三個情境與需求「專案主區的四頁」的數量（封存後變 8、讀不到時沒有數量），在 apps/herd/src/__tests__/projectView.test.tsx 為需求「沒有 Speclink 的專案可以先只開 agent」寫測試。驗證：`npm test -w apps/herd` 的新測試失敗",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "9f4493cc88bd451e2bdeffc9086b6cd1cbc38633",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/closeAgent.test.tsx",
+        "apps/herd/src/__tests__/detailPages.test.tsx",
+        "apps/herd/src/__tests__/documentPages.test.tsx",
+        "apps/herd/src/__tests__/projectColumn.test.tsx",
+        "apps/herd/src/__tests__/projectSettings.test.tsx",
+        "apps/herd/src/__tests__/projectView.test.tsx",
+        "apps/herd/src/__tests__/searchDialog.test.tsx",
+        "packages/ui/src/components/DiscussionColumn.tsx",
+        "packages/ui/src/components/RoadmapView.tsx",
+        "apps/herd/src/components/ProjectBar.tsx"
+      ],
+      "recordedAt": "2026-12-25T14:39:18Z"
+    },
+    {
+      "taskId": "tsk_01MAPF041CHKVS2A8CW5NNB71F",
+      "taskDesc": "1.2 看板、分頁與卡片底部：完成 packages/ui/src/components/ui/tabs.tsx、packages/ui/src/components/KanbanBoard.tsx 與 packages/ui/src/components/CardFooterSlot.tsx。驗證：`npm test -w packages/ui` 的 kanban 與 tabs 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "9f4493cc88bd451e2bdeffc9086b6cd1cbc38633",
+      "touchedFiles": [
+        "apps/herd/src/App.tsx",
+        "apps/herd/src/__tests__/board.test.tsx",
+        "apps/herd/src/__tests__/manualChecks.test.tsx",
+        "apps/herd/src/__tests__/roadmap.test.tsx",
+        "apps/herd/src/__tests__/startAll.test.tsx",
+        "apps/herd/src/__tests__/startWork.test.tsx",
+        "apps/herd/src/checks.ts",
+        "apps/herd/src/components/AgentCard.tsx",
+        "apps/herd/src/components/CardAgent.tsx",
+        "apps/herd/src/components/CheckItem.tsx",
+        "apps/herd/src/components/CloseButton.tsx",
+        "apps/herd/src/components/NextStep.tsx",
+        "apps/herd/src/components/PlusButton.tsx",
+        "apps/herd/src/components/ProjectHeader.tsx",
+        "apps/herd/src/components/ProjectTabs.tsx",
+        "apps/herd/src/components/StartAll.tsx",
+        "apps/herd/src/components/StartWork.tsx",
+        "apps/herd/src/components/StepButton.tsx",
+        "apps/herd/src/components/WriteCut.tsx",
+        "apps/herd/src/i18n/messages.ts",
+        "apps/herd/src/views/BoardView.tsx",
+        "apps/herd/src/views/EnableSpeclink.tsx",
+        "apps/herd/src/views/ManualChecksPage.tsx",
+        "apps/herd/src/views/ProjectView.tsx",
+        "apps/herd/src/views/RoadmapPage.tsx",
+        "packages/ui/src/components/ui/button.tsx",
+        "packages/ui/src/index.ts",
+        "apps/herd/src/components/AgentChip.tsx",
+        "packages/ui/src/__tests__/button.test.tsx"
+      ],
+      "recordedAt": "2026-12-25T15:06:06Z"
+    }
+  ]
+}

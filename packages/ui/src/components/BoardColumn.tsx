@@ -23,6 +23,7 @@ export function BoardColumn({
   tone,
   count,
   action,
+  trailing,
   empty,
   footer,
   children,
@@ -35,6 +36,8 @@ export function BoardColumn({
   count: number | null;
   /** 標題列上、計數左邊的動作；沒有給時標題列不變。 */
   action?: ReactNode;
+  /** 標題列上、計數右邊的動作；沒有給時標題列不變。 */
+  trailing?: ReactNode;
   /** 卡片區頂端的置中灰字空文案；null＝不顯示。 */
   empty: string | null;
   /** 欄底固定區（討論欄的已轉出展開區與收合列），不隨卡片區捲動。 */
@@ -62,6 +65,7 @@ export function BoardColumn({
             {count}
           </span>
         )}
+        {trailing && <div className="-my-1 -ml-1 -mr-1 flex items-center">{trailing}</div>}
       </div>
       {/* relative：卡片內的 absolute 元素以本捲動區為定位容器、受它裁切，不跳出去撐高外層。 */}
       <div className="relative flex-1 min-h-0 overflow-y-auto flex flex-col gap-2 p-2">

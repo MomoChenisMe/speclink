@@ -741,7 +741,7 @@ describe("專案整列都可以點", () => {
     expect(within(await group("acme-web")).getByRole("button", { name: "acme-web main 2 個提交還沒推送" })).toBe(item);
     expect(filled()).toEqual([]);
     await userEvent.click(item);
-    expect(await main().findByRole("heading", { name: "acme-web" })).toBeTruthy();
+    expect(await main().findByRole("tablist", { name: "專案的頁面" })).toBeTruthy();
     expect(item.getAttribute("aria-current")).toBe("page");
     expect([filled(), tinted()]).toEqual([["acme-web"], ["acme-web"]]);
     await app.expectAccessible();

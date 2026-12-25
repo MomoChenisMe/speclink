@@ -34,6 +34,20 @@ export function StepButton({ plan, children, ...props }: { plan?: Plan } & Compo
   );
 }
 
+/** 會交給誰的說法寫在哪裡：按鈕旁邊，或按鈕的滑鼠提示與無障礙說明。 */
+export type NotePlace = "beside" | "tooltip";
+
+/** 滑鼠提示裡會交給誰；要開新的時寫出是哪一種。 */
+export const targetText = (plan: ReadyPlan, t: Translate) =>
+  plan.kind === "new" ? t("picker.new").replace("{agent}", t(`agent.${plan.agent}`)) : planText(plan, undefined, t);
+
+/** 給按鈕的 `aria-describedby` 用、畫面上看不到的說明。 */
+export const HiddenNote = ({ id, children }: { id: string; children: string }) => (
+  <span id={id} hidden>
+    {children}
+  </span>
+);
+
 /** 按鈕旁邊的說明。 */
 export const StepNote = ({ id, children }: { id?: string; children: string }) => (
   <span id={id} className="text-muted-foreground">

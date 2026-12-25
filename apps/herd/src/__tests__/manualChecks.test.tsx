@@ -131,7 +131,8 @@ describe("分成三段列出手動任務", () => {
     expect(itemsIn(NOW)).toEqual([BACK, AGAIN]);
     expect(itemsIn(WAITING)).toEqual([OPEN_FILE]);
     expect(section(TODAY)).toBeNull();
-    expect(within(section(WAITING)!).getByText("還剩 5 項程式任務，t17p 在做")).toBeTruthy();
+    expect(within(section(WAITING)!).getByText("程式還沒寫完，剩 5 項任務，t17p 正在做。寫完就能試。")).toBeTruthy();
+    expect(section(WAITING)!.querySelector(".lucide-lock")).not.toBeNull();
     // 還不能試的沒有按鈕可以按。
     expect(within(await itemOf(OPEN_FILE)).queryAllByRole("button")).toEqual([]);
     await app.expectAccessible();
@@ -139,7 +140,38 @@ describe("分成三段列出手動任務", () => {
 
   it("沒有 agent 在做時也寫出來", async () => {
     await openChecks();
-    expect(within(await findSection(WAITING)).getByText("還剩 5 項程式任務，沒有 agent 在做")).toBeTruthy();
+    expect(within(await findSection(WAITING)).getByText("程式還沒寫完，剩 5 項任務，沒有 agent 在做。寫完就能試。")).toBeTruthy();
+  });
+
+  it("每個變更寫出階段與在做它的 agent，按下 agent 進入它的終端機", async () => {
+    const rows = [row({ work: work({ change: "bulk-export", skill: "speclink-apply" }) })];
+    const { terminals } = await openChecks(TWO, undefined, rows);
+    const cardAt = (at: string, name: string) => within(within(section(at)!).getByRole("group", { name }));
+    await findSection(NOW);
+    expect(cardAt(NOW, "add-sso-login").getByText("進行中")).toBeTruthy();
+    expect(cardAt(NOW, "add-sso-login").queryByRole("button", { name: / t17p / })).toBeNull();
+    await userEvent.click(cardAt(WAITING, "bulk-export").getByRole("button", { name: / t17p / }));
+    await terminals.ready("t17p");
+  });
+
+  it("寫出任務清單上的編號，後面是三個按鈕；沒有編號的任務不補一個", async () => {
+    const tasks = SSO.replace("[M] 1.2 ", "[M] 4.1 ").replace("[M] 1.3 ", "[M] ");
+    await openChecks({ ...NOTHING, changes: [{ name: "add-sso-login", tasks }] }, [toTry("add-sso-login")]);
+    const numbered = await itemOf(BACK);
+    const number = within(numbered).getByText("4.1");
+    expect(number.compareDocumentPosition(within(numbered).getByRole("heading")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(numbered).getAllByRole("button").map((one) => one.textContent!.trim())).toEqual(["通過", "有問題", "請 agent 代測"]);
+    expect((await itemOf(AGAIN)).textContent).toMatch(/^過期之後會再問一次/);
+  });
+
+  it("agent 與寫問題的欄位在文字下面，按鈕在文字旁邊", async () => {
+    await openChecks(TWO, undefined, [doing({ state: "working" }, `fix:${LOGOUT}`)]);
+    const item = await itemOf(BACK);
+    const beside = within(item).getByRole("button", { name: "通過" }).parentElement!;
+    // jsdom 算不出位置：卡片寬到 640px 時，文字與按鈕是同一列的兩格。
+    expect(beside.parentElement!.className).toContain("@min-[640px]:grid-cols-[minmax(0,1fr)_auto]");
+    expect(beside.contains(within(item).getByRole("group", { name: "t17p" }))).toBe(false);
+    expect(beside.closest("[class*='@container']")).not.toBeNull();
   });
 
   it("每一項寫出標題、做法與怎樣算通過", async () => {
@@ -324,9 +356,13 @@ const tell = async (title: string) => {
 const problemOf = async (title: string) => within(await itemOf(title)).getByRole<HTMLInputElement>("textbox", { name: "看到什麼問題" });
 /** 送出的按鈕；會開新的 agent 時，名稱前面有它的種類。 */
 const sendOn = async (title: string) => within(await itemOf(title)).getByRole<HTMLButtonElement>("button", { name: /送出$/ });
-/** 那一項上的 agent 寫的內容，由上到下。 */
+/** 那一項上的 agent 的編號、正在做的事與狀態，由上到下。 */
 const agentsAt = async (title: string) =>
-  within(await itemOf(title)).queryAllByRole("group").map((one) => `${one.getAttribute("aria-label")} ${one.querySelector("p")!.textContent}`);
+  within(await itemOf(title)).queryAllByRole("group").map((one) => {
+    const [first, doing] = within(one).getByRole("button").children;
+    const [address, status] = first.textContent!.trim().split(" ");
+    return `${address} ${doing.textContent} ${status}`;
+  });
 
 afterEach(() => void vi.useRealTimers());
 
@@ -560,7 +596,7 @@ describe("請 agent 代測", () => {
     await openChecks(TWO, [copied], [testing(LOGOUT, { state: "done", folder: COPY.path })]);
     await userEvent.click(screen.getByRole("tab", { name: "看板" }));
     expect(agentsOn("add-sso-login")).toEqual([]);
-    expect(within(cardOf("add-sso-login")).getByText("開新的 agent")).toBeTruthy();
+    expect(within(cardOf("add-sso-login")).getByRole("button", { name: /品質關卡$|合併$/ }).title).toBe("開新的 Claude Code");
   });
 
   it("沒有 ID 的任務，標籤用變更名稱與第幾項", async () => {
@@ -608,31 +644,40 @@ describe("看規格並在變更的資料夾開終端機", () => {
   const cardIn = async (name: string, title = NOW) => within(within(await findSection(title)).getByRole("group", { name }));
   const spec = { change_capabilities: () => ["sso-login"], change_document: () => SPEC };
 
-  it("展開後列出新增與修改的需求與情境；收起來之前不讀", async () => {
+  it("展開之前寫出有幾個情境，展開後列出新增與修改的需求與情境", async () => {
     const { app } = await openChecks(TWO, undefined, [], spec);
     const card = await cardIn("add-sso-login");
-    const toggle = card.getByRole("button", { name: "規格怎麼寫" });
-    expect([toggle.getAttribute("aria-expanded"), app.calls("change_capabilities")]).toEqual(["false", []]);
+    const toggle = await card.findByRole("button", { name: "規格怎麼寫 2 個情境" });
+    expect([toggle.getAttribute("aria-expanded"), card.queryByText("sso-login")]).toEqual(["false", null]);
+    expect(app.calls("change_document")).toContainEqual({ project: ROOT, change: "add-sso-login", artifact: "specs/sso-login/spec.md" });
     await userEvent.click(toggle);
     expect(await card.findByText("sso-login")).toBeTruthy();
-    expect(app.calls("change_document")).toEqual([{ project: ROOT, change: "add-sso-login", artifact: "specs/sso-login/spec.md" }]);
     for (const text of ["登出後回到登入頁", "按下登出", "登入狀態的期限", "過期"]) expect(card.getAllByText(text).length).toBeGreaterThan(0);
     await app.expectAccessible();
     await userEvent.click(toggle);
     expect(card.queryByText("sso-login")).toBeNull();
   });
 
+  it("情境數把每一份規格加起來，移除的需求不算", async () => {
+    const gone = SPEC.replace("## MODIFIED Requirements", "## REMOVED Requirements");
+    await openChecks(TWO, undefined, [], {
+      change_capabilities: () => ["session", "sso-login"],
+      change_document: ({ artifact }) => (artifact === "specs/session/spec.md" ? gone : SPEC),
+    });
+    expect(await (await cardIn("add-sso-login")).findByRole("button", { name: "規格怎麼寫 3 個情境" })).toBeTruthy();
+  });
+
   it("還在等程式寫完的也看得到", async () => {
     await openChecks(TWO, undefined, [], spec);
     const card = await cardIn("bulk-export", WAITING);
-    await userEvent.click(card.getByRole("button", { name: "規格怎麼寫" }));
+    await userEvent.click(card.getByRole("button", { name: /^規格怎麼寫/ }));
     expect(await card.findByText("sso-login")).toBeTruthy();
   });
 
   it("沒有規格的變更：說明沒有", async () => {
     await openChecks();
     const card = await cardIn("add-sso-login");
-    await userEvent.click(card.getByRole("button", { name: "規格怎麼寫" }));
+    await userEvent.click(card.getByRole("button", { name: /^規格怎麼寫/ }));
     expect(await card.findByText("這個變更沒有規格。")).toBeTruthy();
   });
 

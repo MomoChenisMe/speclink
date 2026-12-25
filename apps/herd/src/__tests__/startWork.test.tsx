@@ -23,6 +23,11 @@ const button = (name: string, label: string) =>
 const noButton = (name: string, label: string) =>
   expect(card(name).queryByRole("button", { name: new RegExp(`(^| )${label}$`) })).toBeNull();
 const press = (name: string, label: string) => userEvent.click(button(name, label));
+/** 按鈕會送給誰：滑鼠提示與無障礙說明要相同，有標誌的是會開新的。 */
+const goesTo = (one: HTMLElement) => {
+  expect(document.getElementById(one.getAttribute("aria-describedby")!)!.textContent).toBe(one.title);
+  return [one.title, within(one).queryByRole("img")?.getAttribute("alt") ?? null];
+};
 /** 卡片「⋯」的內容。 */
 const menuOf = async (name: string) => {
   await userEvent.click(card(name).getByRole("button", { name: `${name} 的選單` }));
@@ -337,6 +342,32 @@ describe("沒有技能時不送出", () => {
 });
 
 describe("卡片上的下一步", () => {
+  it("看得出會不會開新的：開新的帶標誌，送給現有的沒有；送給誰寫在提示裡", async () => {
+    const { app } = await openBoard(
+      flow([started("add-sso-login", 7, coded), started("bulk-export", 7, coded), change("add-team-invites")]),
+      [doing("bulk-export")],
+    );
+    expect(goesTo(button("add-sso-login", "品質關卡"))).toEqual(["開新的 Claude Code", "Claude Code"]);
+    expect(goesTo(button("bulk-export", "品質關卡"))).toEqual(["送給 t18k", null]);
+    expect(goesTo(button("add-team-invites", "開工"))).toEqual(["開新的 Claude Code", "Claude Code"]);
+    // 卡片上看不到這句話：有的話是藏起來、只給無障礙說明用的。
+    for (const text of ["開新的 Claude Code", "送給 t18k"]) {
+      for (const one of main().getAllByText(text)) expect(one.hidden).toBe(true);
+    }
+    await app.expectAccessible();
+  });
+
+  it("原因仍寫在卡片上：出錯、剛送出與在等誰都看得見", async () => {
+    await openBoard(board([started("bulk-export", 7, coded), started("improve-search-ranking"), change("add-export-queue")]), [
+      doing("bulk-export", "t18k", { state: "error" }),
+      doing("improve-search-ranking", "t17p", { state: "working" }),
+    ]);
+    const seen = (name: string, text: string | RegExp) => expect(card(name).getByText(text).closest("[hidden]")).toBeNull();
+    seen("bulk-export", "t18k 遇到錯誤停下來了，請進入終端機處理。");
+    seen("add-export-queue", /還沒做完$/);
+    seen("improve-search-ranking", "停下來之後才有下一步");
+  });
+
   it.each<[string, ChangeItem, string, string, string]>([
     ["討論重新定案", change("bulk-export", { restaleFrom: ["export-plan"] }), "更新文件", "/speclink-ingest", "ingest"],
     ["停下來了", started("bulk-export"), "接著做", "/speclink-apply", "apply"],
@@ -345,7 +376,7 @@ describe("卡片上的下一步", () => {
     ["兩個章都有效", started("bulk-export", 8, { ...ready, ...stamped }), "封存並提交", "/speclink-archive + /speclink-commit", "archive+commit"],
   ])("%s", async (_, one, label, command, skill) => {
     const { app } = await openBoard(board([one]), [doing("bulk-export")]);
-    expect(card("bulk-export").getByText("送給 t18k")).toBeTruthy();
+    expect(goesTo(button("bulk-export", label))).toEqual(["送給 t18k", null]);
     await press("bulk-export", label);
     expect(app.calls("send_work")).toEqual([
       { project: ROOT, address: "t18k", text: `${command} bulk-export`, work: { change: "bulk-export", skill } },
@@ -359,7 +390,7 @@ describe("卡片上的下一步", () => {
       [row({ address: "t21c", state: "idle" })],
       { start_agent: () => "t22d" },
     );
-    expect(card("cleanup-api-errors").getByText("開新的 agent")).toBeTruthy();
+    expect(goesTo(button("cleanup-api-errors", "品質關卡"))).toEqual(["開新的 Claude Code", "Claude Code"]);
     await press("cleanup-api-errors", "品質關卡");
     expect(app.calls("start_agent")[0].start).toMatchObject({
       prompt: "/speclink-quality cleanup-api-errors",
@@ -497,6 +528,12 @@ describe("agent 在 worktree 裡", () => {
 describe("從看板開始討論", () => {
   const discuss = () => within(column("discussions")).getByRole<HTMLButtonElement>("button", { name: "開始討論" });
 
+  it("「＋」在數量右邊，用討論欄的顏色", async () => {
+    await openBoard(board());
+    expect(within(column("discussions")).getByTestId("column-count").compareDocumentPosition(discuss()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(discuss().querySelector("svg")!.getAttribute("class")).toContain("text-stage-discussion");
+  });
+
   it("按「＋」：開新的 agent，主區換成它的終端機", async () => {
     const { app, setRows, terminals } = await openBoard(board(), [], { start_agent: () => "t20b" });
     await userEvent.click(discuss());
@@ -537,7 +574,7 @@ describe("從討論寫提案", () => {
 
   it("當初的 agent 還開著：送給它", async () => {
     const { app } = await openBoard(plan(), [talking()]);
-    expect(card("bulk-export-plan").getByText("送給 t20b")).toBeTruthy();
+    expect(goesTo(button("bulk-export-plan", "寫提案"))).toEqual(["送給 t20b", null]);
     await press("bulk-export-plan", "寫提案");
     expect(app.calls("send_work")).toEqual([
       {
@@ -626,7 +663,7 @@ describe("把下一步交給 flockbell", () => {
 
   it("要開新的 agent 才能做的那一步不給", async () => {
     const { app } = await openBoard(built(), [doing("bulk-export", "t18k", { folder: COPY.path })]);
-    expect(card("bulk-export").getByText("開新的 agent")).toBeTruthy();
+    expect(goesTo(button("bulk-export", "合併"))[0]).toBe("開新的 Claude Code");
     await waitFor(() => expect(offered(app)).toEqual([[]]));
   });
 });

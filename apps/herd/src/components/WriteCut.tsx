@@ -7,7 +7,7 @@ import type { Project, Row } from "../herdState";
 import { isBusy, type Plan, type WorkRules } from "../panelRules";
 import { useShowError } from "../showError";
 import type { WorkHandle } from "../work";
-import { AgentLine } from "./CardAgent";
+import { AgentChip } from "./AgentChip";
 import { NextStep } from "./NextStep";
 import { StepButton, StepNote } from "./StepButton";
 
@@ -37,11 +37,11 @@ export function WriteCut(props: WriteCutProps) {
   const busy = writer ?? (plan.kind === "busy" && rows.find((row) => row.address === plan.address));
   if (!busy) return <Write {...props} plan={plan} />;
   return (
-    <div className="flex flex-col gap-1.5">
-      <AgentLine row={busy} onOpen={() => onOpen(busy)} />
+    <>
+      <AgentChip row={busy} onOpen={() => onOpen(busy)} />
       {!writer && <Write {...props} plan={plan} />}
       {writer && !given && <Later note={t("work.writing").replace("{name}", writer.address)} />}
-    </div>
+    </>
   );
 }
 
@@ -88,6 +88,7 @@ function Write({ project, work, startIn, cut: { discussion, cut }, plan }: Write
         about={{ discussion }}
         steps={{ next: { skill: "propose", plan }, others: [] }}
         onRun={() => void ask()}
+        note="tooltip"
       />
       <ConfirmDialog
         open={waits !== null}

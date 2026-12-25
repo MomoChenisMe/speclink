@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SquareTerminal } from "lucide-react";
-import { Button, Callout, EmptyState, Tabs, TabsContent, TabsList, TabsTrigger, useI18n } from "@speclink/ui";
+import { Bot, Plus, Sparkles, SquareTerminal } from "lucide-react";
+import { Button, Callout, EmptyState, StatusPill, Tabs, TabsContent, TabsTrigger, useI18n, type ButtonProps } from "@speclink/ui";
 
-import { offered } from "../agents";
+import { offered, type AgentActions } from "../agents";
 import { AgentCard } from "../components/AgentCard";
 import { useLines } from "../components/LastLines";
+import { BlankBar, ProjectBar } from "../components/ProjectBar";
 import { useShowError } from "../showError";
 import { speclink, type SpeclinkStatus } from "../speclink";
 import { BoardView, type BoardViewProps } from "./BoardView";
@@ -18,10 +19,10 @@ export interface ProjectViewProps extends BoardViewProps {
   onStatus: (project: string, status: SpeclinkStatus) => void;
 }
 
-/** 專案頁：規格在本機的是看板，其他的是每個 agent 一格。還沒有 Speclink 的專案多一頁，可以在那裡啟用。 */
+/** 專案頁，連同最上面的那一列：規格在本機的是看板，其他的是每個 agent 一格。還沒有 Speclink 的專案多一頁，可以在那裡啟用。 */
 export function ProjectView(props: ProjectViewProps) {
-  const { project, visit, onStatus, detail, onCloseDetails } = props;
-  const { path, missing } = project;
+  const { project, visit, reading, actions, onStatus, onSkills, onSettings, detail, onCloseDetails } = props;
+  const { path, missing, rows } = project;
   const { t } = useI18n();
   const showError = useShowError();
   const [status, setStatus] = useState<SpeclinkStatus | null>(null);
@@ -80,12 +81,37 @@ export function ProjectView(props: ProjectViewProps) {
     }
   };
 
-  if (checking) return <p className="px-4 text-muted-foreground">{t("column.reading")}</p>;
-  if (hasBoard) return <BoardView {...props} />;
-  const grid = <Agents {...props} />;
-  if (!enables) {
+  if (checking) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
+      <>
+        {/* 正要打開整頁詳情時，上方已經是它的那一列。 */}
+        {!detail && <BlankBar />}
+        <p className="p-4 text-muted-foreground">{t("column.reading")}</p>
+      </>
+    );
+  }
+  if (hasBoard) return <BoardView {...props} />;
+  return (
+    <Tabs value={enables ? tab : "agents"} onValueChange={setTab} hidden={detail !== undefined} className="flex min-h-0 flex-1 flex-col">
+      <ProjectBar
+        onSkills={(button) => onSkills({ targets: [] }, button)}
+        onSettings={onSettings}
+        action={<OpenAgent project={path} actions={actions} size="sm" />}
+      >
+        {/* 還沒讀完時不知道有幾個。 */}
+        <TabsTrigger value="agents" count={reading && rows.length === 0 ? undefined : rows.length}>
+          <Bot aria-hidden="true" className="h-4 w-4" />
+          {t("project.agents")}
+        </TabsTrigger>
+        {enables && (
+          <TabsTrigger value="speclink">
+            <Sparkles aria-hidden="true" className="h-4 w-4" />
+            Speclink
+            <StatusPill tone="primary">{t("project.notEnabled")}</StatusPill>
+          </TabsTrigger>
+        )}
+      </ProjectBar>
+      <TabsContent value="agents" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
         {status?.state === "broken" && (
           <Callout tone="warning" title={t("speclink.broken")} className="my-0">
             {status.reason}
@@ -96,42 +122,45 @@ export function ProjectView(props: ProjectViewProps) {
             {t("project.remoteDesc")}
           </Callout>
         )}
-        {grid}
-      </div>
-    );
-  }
-  return (
-    <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
-      <TabsList variant="strip" className="shrink-0 pt-0">
-        <TabsTrigger value="agents">{t("project.agents")}</TabsTrigger>
-        <TabsTrigger value="speclink">Speclink</TabsTrigger>
-      </TabsList>
-      <TabsContent value="agents" className="min-h-0 flex-1 overflow-y-auto p-4">
-        {grid}
+        <Agents {...props} />
       </TabsContent>
       {/* 切走時只藏起來：剛啟用、還沒選從哪裡開始時，切回來才會是同一個畫面。 */}
-      <TabsContent
-        value="speclink"
-        forceMount
-        hidden={tab !== "speclink"}
-        className="min-h-0 flex-1 overflow-y-auto p-4"
-      >
-        <EnableSpeclink
-          project={path}
-          status={status}
-          command={command}
-          actions={props.actions}
-          onRecheck={async () => {
-            // 使用者可能剛在終端機裝好指令，也順手啟用了。
-            await Promise.all([findCommand(true), check()]);
-            // 也重新找了一次裝了哪些 agent。
-            props.actions.refresh(false);
-          }}
-          onLater={status.later ? undefined : () => void later()}
-          onDone={() => void check()}
-        />
-      </TabsContent>
+      {enables && (
+        <TabsContent
+          value="speclink"
+          forceMount
+          hidden={tab !== "speclink"}
+          className="min-h-0 flex-1 overflow-y-auto p-4"
+        >
+          <EnableSpeclink
+            project={project}
+            status={status}
+            command={command}
+            actions={actions}
+            onRecheck={async () => {
+              // 使用者可能剛在終端機裝好指令，也順手啟用了。
+              await Promise.all([findCommand(true), check()]);
+              // 也重新找了一次裝了哪些 agent。
+              actions.refresh(false);
+            }}
+            onLater={status.later ? undefined : () => void later()}
+            onDone={() => void check()}
+          />
+        </TabsContent>
+      )}
     </Tabs>
+  );
+}
+
+/** 在專案裡開預設的 agent。 */
+function OpenAgent({ project, actions: { list, starting, start }, size }: { project: string; actions: AgentActions } & Pick<ButtonProps, "size">) {
+  const { t } = useI18n();
+  const first = list && offered(list, t).find(({ id }) => id === list.default);
+  return (
+    <Button type="button" size={size} disabled={starting !== null} onClick={() => start(project)}>
+      <Plus aria-hidden="true" className="h-4 w-4" />
+      {t("project.open").replace("{name}", first?.name ?? "agent")}
+    </Button>
   );
 }
 
@@ -140,18 +169,12 @@ function Agents({ project: { path, rows }, reading, actions, drafts, onDraft, on
   const lines = useLines(rows.map(({ address }) => address));
   if (rows.length === 0) {
     if (reading) return <p className="text-muted-foreground">{t("column.reading")}</p>;
-    const { list, starting, start } = actions;
-    const first = list && offered(list, t).find(({ id }) => id === list.default);
     return (
       <EmptyState
         icon={SquareTerminal}
         title={t("project.noAgents")}
         description={t("project.noAgentsDesc")}
-        action={
-          <Button type="button" disabled={starting !== null} onClick={() => start(path)}>
-            {t("project.open").replace("{name}", first?.name ?? "agent")}
-          </Button>
-        }
+        action={<OpenAgent project={path} actions={actions} />}
       />
     );
   }

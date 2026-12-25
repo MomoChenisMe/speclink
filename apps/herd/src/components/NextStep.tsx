@@ -8,7 +8,7 @@ import { busyReason, isBusy, type About, type Plan, type StartChoice, type Steps
 import type { WorkHandle } from "../work";
 import { CardMenu } from "./CardMenu";
 import { StartWork } from "./StartWork";
-import { planText, reasonText, StepButton, StepNote } from "./StepButton";
+import { HiddenNote, planText, reasonText, StepButton, StepNote, targetText, type NotePlace } from "./StepButton";
 
 /** 選單裡的說法和左欄的技能名稱不同的。 */
 const IN_MENU: Record<string, string> = {
@@ -39,6 +39,8 @@ export interface NextStepProps {
   whenBusy?: { label: string; reason?: string };
   /** 按下之後做什麼；沒有給時直接交出去。 */
   onRun?: (plan: Plan, label: string) => void;
+  /** 會交給誰寫在哪裡；不能按的原因與在等什麼一律寫在旁邊。 */
+  note?: NotePlace;
 }
 
 /** 卡片上建議的那一顆、會交給誰，以及放其他技能的「⋯」。 */
@@ -54,6 +56,7 @@ export function NextStep({
   children,
   whenBusy,
   onRun,
+  note = "beside",
 }: NextStepProps) {
   const { path, rows } = project;
   const { t } = useI18n();
@@ -89,7 +92,7 @@ export function NextStep({
       );
     }
     // 做法不同了就重新問。
-    if (start) return <StartWork key={start.length} choices={start} startIn={startIn} onStart={run} />;
+    if (start) return <StartWork key={start.length} choices={start} startIn={startIn} onStart={run} note={note} />;
     if (!next) return null;
     const { plan } = next;
     if (plan.kind === "busy") {
@@ -108,12 +111,19 @@ export function NextStep({
       return <StepNote>{row && isBusy(row) ? t("work.later") : whereText(plan)}</StepNote>;
     }
     const label = t(`step.${next.skill}`);
+    const target = note === "tooltip" && canRun(plan) ? targetText(plan, t) : undefined;
     return (
       <>
-        <StepButton plan={plan} disabled={!canRun(plan)} aria-describedby={plan.kind === "none" ? id : undefined} onClick={() => run(plan, label)}>
+        <StepButton
+          plan={plan}
+          disabled={!canRun(plan)}
+          title={target}
+          aria-describedby={target || plan.kind === "none" ? id : undefined}
+          onClick={() => run(plan, label)}
+        >
           {label}
         </StepButton>
-        <StepNote id={id}>{whereText(plan)}</StepNote>
+        {target ? <HiddenNote id={id}>{target}</HiddenNote> : <StepNote id={id}>{whereText(plan)}</StepNote>}
       </>
     );
   };

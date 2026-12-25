@@ -1,7 +1,8 @@
 import { useId, useState, type FormEvent, type ReactNode } from "react";
-import { Button, InlineMarks, Input, useI18n, type ChangeItem, type StatusPillLabel } from "@speclink/ui";
+import { Check } from "lucide-react";
+import { Badge, Button, InlineMarks, Input, useI18n, type ChangeItem, type StatusPillLabel } from "@speclink/ui";
 
-import type { Check } from "../checks";
+import type { Check as CheckInfo } from "../checks";
 import { byCreated, needsUser, type Project, type Row } from "../herdState";
 import { isBusy, isFree, oneLine, type ReadyPlan, type WorkRules } from "../panelRules";
 import { useShowError } from "../showError";
@@ -12,37 +13,45 @@ import { planText, StepButton, StepNote } from "./StepButton";
 import { stateLabel } from "./TerminalRow";
 
 export interface CheckItemProps {
-  check: Check;
-  /** 標題旁邊的動作，`titleId` 用來說明是哪一項的。 */
+  check: CheckInfo;
+  /** 文字旁邊的動作，`titleId` 用來說明是哪一項的；卡片窄的時候換到文字下面。 */
   actions?: (titleId: string) => ReactNode;
-  /** 排在說明下面。 */
+  /** 排在文字與動作下面。 */
   children?: ReactNode;
 }
 
-/** 一項手動任務：標題、做法與怎樣算通過。 */
-export function CheckItem({ check: { title, how, verify }, actions, children }: CheckItemProps) {
+/** 一項手動任務：編號、標題、做法與怎樣算通過。所在的卡片要是 `@container`。 */
+export function CheckItem({ check: { number, title, how, verify }, actions, children }: CheckItemProps) {
   const { t } = useI18n();
   const id = useId();
   return (
-    <li className="flex flex-col gap-2 border-t border-border/70 py-3 last:pb-0">
-      <div className="flex flex-col gap-1">
-        <h4 id={id} className="text-sm font-medium leading-relaxed">
-          <InlineMarks text={title} />
-        </h4>
-        {how && (
-          <p className="text-muted-foreground">
-            <InlineMarks text={how} />
-          </p>
-        )}
-        {verify && (
-          <p>
-            {t("checks.verify")}
-            <InlineMarks text={verify} />
-          </p>
-        )}
+    <li className="flex items-start gap-3 border-b border-border px-3.5 py-3">
+      {number && (
+        <Badge variant="code" className="mt-0.5 shrink-0">
+          {number}
+        </Badge>
+      )}
+      <div className="grid min-w-0 flex-1 gap-x-3 gap-y-2 @min-[640px]:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="flex flex-col gap-0.5">
+          <h4 id={id} className="text-sm">
+            <InlineMarks text={title} />
+          </h4>
+          {how && (
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              <InlineMarks text={how} />
+            </p>
+          )}
+          {verify && (
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {t("checks.verify")}
+              <InlineMarks text={verify} />
+            </p>
+          )}
+        </div>
+        {actions && <div className="flex flex-wrap items-center gap-1.5 self-start">{actions(id)}</div>}
+        {/* 裡面的都沒有要畫時，不留空格。 */}
+        <div className="flex flex-col gap-2 empty:hidden @min-[640px]:col-span-2">{children}</div>
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions(id)}</div>}
-      {children}
     </li>
   );
 }
@@ -60,25 +69,27 @@ export function PassButton({ describedBy, passed, onPass }: { describedBy: strin
   return (
     <Button
       type="button"
-      variant={passed ? "outline" : "secondary"}
+      variant="outline"
       size="sm"
+      className="gap-1.5"
       disabled={writing}
       aria-describedby={describedBy}
       onClick={() => void pass()}
     >
+      {!passed && <Check aria-hidden="true" className="h-3.5 w-3.5" />}
       {t(passed ? "checks.undo" : "checks.pass")}
     </Button>
   );
 }
 
-const fixing = ({ item }: Check) => `fix:${item}`;
-const testing = ({ item }: Check) => `test:${item}`;
+const fixing = ({ item }: CheckInfo) => `fix:${item}`;
+const testing = ({ item }: CheckInfo) => `test:${item}`;
 /** 標籤是 `label` 的 agent；有好幾個時是最後開的。 */
 const agentOn = (rows: Row[], label: string) =>
   byCreated(rows.filter(({ agent, work }) => agent !== "terminal" && work.check === label)).pop();
 
 interface CheckAgentsProps {
-  check: Check;
+  check: CheckInfo;
   rows: Row[];
   work: WorkHandle;
   /** 這一項現在可以試；還在等程式寫完時不是。 */
@@ -96,8 +107,10 @@ export function CheckAgents({ check, rows, work, canTry, onOpen }: CheckAgentsPr
     if (row.state === "working" || work.isStarting(row.address)) return { key: during, tone: "progress" };
     return isFree(row) ? after : null;
   };
+  if (!fixer && !tester) return null;
   return (
-    <>
+    // 抵掉 agent 自己的內距，標誌才會和上面的文字對齊。
+    <div className="-mx-2.5 flex flex-col gap-2">
       {fixer && (
         <AgentLine
           row={fixer}
@@ -114,12 +127,12 @@ export function CheckAgents({ check, rows, work, canTry, onOpen }: CheckAgentsPr
           <Screen address={tester.address} />
         </AgentLine>
       )}
-    </>
+    </div>
   );
 }
 
 export interface CheckToTryProps {
-  check: Check;
+  check: CheckInfo;
   change: ChangeItem;
   project: Project;
   rules: WorkRules;
@@ -189,7 +202,7 @@ const fill = (template: string, values: Record<string, string>) =>
   oneLine(template.replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole));
 
 interface ProblemProps {
-  check: Check;
+  check: CheckInfo;
   plan: ReadyPlan;
   /** 專案的路徑。 */
   project: string;

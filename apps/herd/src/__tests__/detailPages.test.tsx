@@ -267,7 +267,7 @@ describe("回到原本的地方", () => {
     state = "broken";
     await press("Escape");
     expect(await main().findByText("讀不懂")).toBeTruthy();
-    await waitFor(() => expect(main().getByRole("heading", { name: "acme-web" })).toBeTruthy());
+    await waitFor(() => expect(main().getByRole("tab", { name: /^Agent/ })).toBeTruthy());
     expect(main().queryByRole("button", { name: /^返回/ })).toBeNull();
   });
 
@@ -291,7 +291,7 @@ describe("從路線圖打開", () => {
     await userEvent.click(main().getByRole("tab", { name: "路線圖" }));
     const scroller = list();
     scroller.scrollTop = 80;
-    await userEvent.click(within(scroller).getByRole("button", { name: /^add-export-queue/ }));
+    await userEvent.click(within(scroller).getByRole("button", { name: /^add-export-queue(?! 的選單)/ }));
     await waitFor(() => expect(shown()).toBe("add-export-queue"));
     return { ...opened, scroller };
   };

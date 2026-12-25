@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Row } from "../herdState";
 import { main } from "./fakeTerminals";
-import { board, group, herdState, project, row, work } from "./openApp";
+import { agentList, board, group, herdState, project, row, work } from "./openApp";
 import { cardOf, change, column, flow, openBoard, openProject, started } from "./openBoard";
 
 const [QUEUE, STORAGE, PAGE] = ["add-export-queue", "add-export-storage", "add-export-page"];
@@ -17,7 +17,8 @@ const agentOf = (name: string, extra: Partial<Row> = {}) =>
   row({ address: ADDRESSES[name], work: work({ change: name, skill: "speclink-apply-with-worktree" }), ...extra });
 
 const title = () => within(column("proposed"));
-const all = (n: number) => title().getByRole<HTMLButtonElement>("button", { name: `全部開工 ${n}` });
+/** 名稱前面是會開的那一種 agent。 */
+const all = (n: number) => title().getByRole<HTMLButtonElement>("button", { name: new RegExp(` 全部開工 ${n}$`) });
 const noAll = () => expect(title().queryByRole("button", { name: /全部開工/ })).toBeNull();
 /** 看板上方正在進行的說明。 */
 const progress = (text: string) => main().findByText(text);
@@ -62,6 +63,17 @@ describe("「提案中」標題的「全部開工」", () => {
     );
     expect(all(2)).toBeTruthy();
     await app.expectAccessible();
+  });
+
+  it.each([
+    ["預設的那一種", agentList({}, { default: "codex" }), "Codex"],
+    ["預設的沒有技能：第一個有技能的", agentList({ claude: { installed: false } }, { default: "antigravity" }), "Codex"],
+  ])("帶會開的 agent 的標誌，欄太窄時省略：%s", async (_, list, name) => {
+    await openBoard(flow([change(QUEUE), change(STORAGE)]), [], { list_agents: () => list });
+    const logo = within(await waitFor(() => all(2))).getByRole("img", { name });
+    // jsdom 算不出欄寬：看板寬到讓一欄有 235px 才畫。
+    expect(logo.closest("[class*='@max-[976px]/board:hidden']")).not.toBeNull();
+    expect(logo.closest("[class*='@container/board']")).not.toBeNull();
   });
 
   it("只剩一個：標題沒有，那張卡片仍有「開工」", async () => {

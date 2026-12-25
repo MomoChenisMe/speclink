@@ -160,7 +160,7 @@ describe("從終端機卡關閉", () => {
     await userEvent.click(main().getByRole("button", { name: "關閉 t17p" }));
     expect(app.calls("close_agents")).toHaveLength(1);
     await app.send(herdState({ projects: [project("acme-web", [], { reopens: true })] }));
-    expect(await main().findByRole("heading", { name: "acme-web" })).toBeTruthy();
+    expect(await main().findByRole("tablist", { name: "專案的頁面" })).toBeTruthy();
     expect(main().queryByText("t17p 已經結束")).toBeNull();
   });
 

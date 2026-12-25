@@ -532,7 +532,7 @@ describe("打開選到的那一項", () => {
     await openFirst("rate");
     expect(await main().findByText("有人一直重試。")).toBeTruthy();
     await userEvent.click(back("已封存"));
-    expect(page()).toBe("已封存");
+    expect(page()).toBe("已封存1");
   });
 
   it("剛被封存的變更：說明已經封存，並打得開封存的那一份", async () => {
@@ -560,7 +560,7 @@ describe("打開選到的那一項", () => {
     const web = board([change("bulk-export")]);
     const { names } = await openWith([project("acme-web")], { ...boards(web), project_speclink: () => speclinkStatus({ state }) });
     await openProject("acme-web");
-    expect(await main().findByRole("tab", { name: "Speclink" })).toBeTruthy();
+    expect(await main().findByRole("tab", { name: /^Speclink/ })).toBeTruthy();
     state = "ready";
     await toggle();
     await names.send(listing(WEB, item("change", "bulk-export")));

@@ -21,6 +21,15 @@ const roadmap = () => document.querySelector<HTMLElement>("[data-roadmap]")!;
 const line = (name: string) =>
   within(roadmap().querySelector(`[data-station="${name}"]`)!.closest<HTMLElement>("[data-roadmap-row]")!);
 
+/** 打開整頁詳情，或進入 agent 的那顆按鈕：名稱與第二行。 */
+const nameOf = (name: string) => line(name).getByRole("button", { name: new RegExp(`^${name}(?! 的選單)`) });
+/** 第二行：進度、階段與正在做的事。 */
+const second = (name: string) => nameOf(name).querySelector<HTMLElement>("[data-station-status]")!;
+/** 一列上的一個 agent。 */
+const chip = (at: ReturnType<typeof within>, address: string) => at.getByRole("button", { name: new RegExp(` ${address} `) });
+const noChip = (at: ReturnType<typeof within>, address = "t\\d+\\w") =>
+  expect(at.queryByRole("button", { name: new RegExp(` ${address} `) })).toBeNull();
+
 /** 打開 acme-web，切到路線圖。 */
 async function openRoadmap(...args: Parameters<typeof openBoard>) {
   const opened = await openBoard(...args);
@@ -106,7 +115,12 @@ describe("在看板與路線圖之間切換", () => {
 
 describe("路線圖的內容照 Desktop", () => {
   const wave = (name: string) =>
-    roadmap().querySelector(`[data-station="${name}"] [data-station-node]`)!.closest("[data-wave-cell]")!.getAttribute("data-wave-cell");
+    roadmap()
+      .querySelector(`[data-station="${name}"]`)!
+      .closest("[data-roadmap-row]")!
+      .querySelector("[data-station-node]")!
+      .closest("[data-wave-cell]")!
+      .getAttribute("data-wave-cell");
   const edges = () => [...roadmap().querySelectorAll("[data-roadmap-edge]")].map((one) => one.getAttribute("data-roadmap-edge"));
 
   it("波次、依賴的線、下一個、尚未轉出的刀與圖例", async () => {
@@ -123,7 +137,7 @@ describe("路線圖的內容照 Desktop", () => {
     expect(line(QUEUE).getByText("下一個")).toBeTruthy();
     expect(roadmap().querySelector("[data-cut-unpromoted]")!.textContent).toBe("add-export-history");
     expect(within(roadmap()).getByRole("list", { name: "圖例" })).toBeTruthy();
-    await userEvent.hover(line(STORAGE).getByRole("button", { name: /^add-export-storage/ }));
+    await userEvent.hover(nameOf(STORAGE));
     expect([...roadmap().querySelectorAll("[data-station][data-dimmed]")].map((one) => one.getAttribute("data-station"))).toEqual([QUEUE]);
   });
 
@@ -162,33 +176,71 @@ describe("路線圖的內容照 Desktop", () => {
 });
 
 describe("路線圖的列寫出誰在做", () => {
-  it("三個同時在做：各寫出自己的 agent 與步驟，在等使用者的是橘色", async () => {
+  it("三個同時在做：右邊是自己的 agent，第二行寫出步驟，在等使用者的是橘色", async () => {
     const { app } = await openRoadmap(flow([QUEUE, STORAGE, PAGE].map((name) => started(name))), [
       doing(QUEUE, "t17p"),
       doing(STORAGE, "t18k", { step: { kind: "skill", skill: "speclink-quality" } }),
       doing(PAGE, "t19a", { state: "blocked", waiting: "question" }),
     ]);
-    expect(line(QUEUE).getByRole("group", { name: "t17p" }).textContent).toBe("t17p實作 工作中");
-    expect(line(STORAGE).getByRole("group", { name: "t18k" }).textContent).toBe("t18k品質關卡 工作中");
-    expect(line(QUEUE).getByRole("img", { name: "Claude Code" })).toBeTruthy();
-    const asking = line(PAGE).getByText("在問你問題");
-    expect(asking.className).toContain("text-status-warning");
-    expect(line(QUEUE).getByText("工作中").className).not.toContain("text-status-warning");
+    expect(chip(line(QUEUE), "t17p").title).toBe("實作 · 工作中");
+    expect(chip(line(STORAGE), "t18k").title).toBe("品質關卡 · 工作中");
+    expect(within(chip(line(QUEUE), "t17p")).getByRole("img", { name: "Claude Code" })).toBeTruthy();
+    expect([QUEUE, STORAGE, PAGE].map((name) => second(name).textContent)).toEqual([
+      "3/8 · 進行中 · 實作",
+      "3/8 · 進行中 · 品質關卡",
+      "3/8 · 進行中 · 實作 · 在問你問題",
+    ]);
+    expect(within(second(PAGE)).getByText("實作 · 在問你問題").className).toContain("text-status-warning");
+    expect(chip(line(PAGE), "t19a").querySelector("[class*='bg-status-warning']")).not.toBeNull();
+    expect(second(QUEUE).innerHTML).not.toContain("text-status-warning");
     await app.expectAccessible();
   });
 
-  it("一個變更有兩個 agent：一個一列，點哪個進入哪個；點那一列的其他地方，進入在等使用者的", async () => {
+  it("一個變更有兩個 agent：各有一顆，第二行寫會進入的那一個；點哪顆進入哪個，點那一列的其他地方進入在等使用者的", async () => {
     const { terminals } = await openRoadmap(flow([started("bulk-export")]), [
       doing("bulk-export", "t17p"),
-      doing("bulk-export", "t19a", { state: "blocked" }),
+      doing("bulk-export", "t19a", { state: "blocked", waiting: "question", step: { kind: "skill", skill: "speclink-verify" } }),
     ]);
-    expect(line("bulk-export").getAllByRole("group").map((one) => one.getAttribute("aria-label"))).toEqual(["t17p", "t19a"]);
-    await userEvent.click(line("bulk-export").getByRole("button", { name: /^bulk-export/ }));
+    const at = line("bulk-export");
+    expect([chip(at, "t17p").title, chip(at, "t19a").title]).toEqual(["實作 · 工作中", "驗證 · 在問你問題"]);
+    const note = within(second("bulk-export")).getByText("驗證 · 在問你問題");
+    expect(note.className).toContain("text-status-warning");
+    expect(second("bulk-export").textContent).not.toContain("實作");
+    await userEvent.click(nameOf("bulk-export"));
     await terminals.ready("t19a");
     await openProject();
     await waitFor(() => expect(shown()).toBe("路線圖"));
-    await userEvent.click(line("bulk-export").getByRole("button", { name: /t17p/ }));
+    await userEvent.click(chip(line("bulk-export"), "t17p"));
     await terminals.ready("t17p");
+  });
+
+  it("出錯停下來：第二行換成紅色並寫出來", async () => {
+    await openRoadmap(flow([started("bulk-export")]), [doing("bulk-export", "t17p", { state: "error" })]);
+    const note = within(second("bulk-export")).getByText(/^實作 · /);
+    expect(note.className).toContain("text-destructive");
+  });
+
+  it("沒有 agent 的列：點了打開整頁詳情", async () => {
+    await openRoadmap(flow([change(QUEUE)]));
+    expect(second(QUEUE).textContent).toBe("0/8 · 提案中");
+    noChip(line(QUEUE));
+    await userEvent.click(nameOf(QUEUE));
+    expect(await main().findByRole("heading", { name: QUEUE })).toBeTruthy();
+  });
+
+  it("agent 還在忙的列只有它自己；停下來之後才有下一步與「⋯」", async () => {
+    const coded = started("bulk-export", 7, { codeRemaining: 0 });
+    const { setRows } = await openRoadmap(flow([coded]), [doing("bulk-export", "t17p")]);
+    const buttons = () => line("bulk-export").getAllByRole("button").filter((one) => one !== nameOf("bulk-export"));
+    expect(buttons()).toEqual([chip(line("bulk-export"), "t17p")]);
+    expect(roadmap().textContent).not.toContain("停下來之後才有下一步");
+    await setRows([doing("bulk-export", "t17p", { state: "blocked", waiting: "question" })]);
+    expect(buttons()).toEqual([chip(line("bulk-export"), "t17p")]);
+    await setRows([doing("bulk-export", "t17p", { state: "error" })]);
+    expect(line("bulk-export").getByText(/t17p.*錯誤/)).toBeTruthy();
+    await setRows([doing("bulk-export", "t17p", { state: "done" })]);
+    expect(buttons()).toHaveLength(3);
+    expect(line("bulk-export").getByRole("button", { name: "品質關卡" })).toBeTruthy();
   });
 
   it("agent 結束：那一列換成「開工」", async () => {
@@ -197,14 +249,14 @@ describe("路線圖的列寫出誰在做", () => {
     ]);
     expect(line("add-team-invites").queryByRole("button", { name: /開工$/ })).toBeNull();
     await setRows([]);
-    expect(line("add-team-invites").queryByRole("group", { name: "t18k" })).toBeNull();
+    noChip(line("add-team-invites"));
     expect(line("add-team-invites").getByRole<HTMLButtonElement>("button", { name: /開工$/ }).disabled).toBe(false);
   });
 });
 
 describe("從路線圖開工與跑下一步", () => {
   const press = (name: string, label: RegExp) => userEvent.click(line(name).getByRole("button", { name: label }));
-  const all = () => within(roadmap()).queryByRole("button", { name: /^全部開工/ });
+  const all = () => within(roadmap()).queryByRole("button", { name: / 全部開工/ });
 
   it("看著順序開工：在那一列選「用 worktree」，之後寫出它的編號與「實作」，主區仍是路線圖", async () => {
     const { app, setRows, terminals } = await openRoadmap(flow(twoWaves()), [], { start_agent: () => "t18k" });
@@ -220,7 +272,8 @@ describe("從路線圖開工與跑下一步", () => {
     });
     expect(line(QUEUE).getByRole<HTMLButtonElement>("button", { name: "開工中" }).disabled).toBe(true);
     await setRows([doing(QUEUE, "t18k", { step: { kind: "skill", skill: "speclink-apply-with-worktree" } })]);
-    expect(line(QUEUE).getByRole("group", { name: "t18k" }).textContent).toBe("t18k實作 工作中");
+    expect(chip(line(QUEUE), "t18k").title).toBe("實作 · 工作中");
+    expect(second(QUEUE).textContent).toContain("實作");
     expect(shown()).toBe("路線圖");
     expect(terminals.opened).toHaveLength(0);
   });
@@ -244,8 +297,10 @@ describe("從路線圖開工與跑下一步", () => {
     const { app } = await openBoard(flow([started("bulk-export", 7, coded)]), [doing("bulk-export", "t18k", { state: "done" })]);
     await userEvent.click(tab(where));
     const place = where === "看板" ? within(cardOf("bulk-export")) : line("bulk-export");
-    expect(place.getByText("送給 t18k")).toBeTruthy();
-    await userEvent.click(place.getByRole("button", { name: "品質關卡" }));
+    const quality = place.getByRole("button", { name: "品質關卡" });
+    expect(quality.title).toBe("送給 t18k");
+    expect(within(quality).queryByRole("img")).toBeNull();
+    await userEvent.click(quality);
     expect(app.calls("send_work")).toEqual([
       { project: ROOT, address: "t18k", text: "/speclink-quality bulk-export", work: { change: "bulk-export", skill: "quality" } },
     ]);
@@ -262,7 +317,22 @@ describe("從路線圖開工與跑下一步", () => {
     await userEvent.click(tab("路線圖"));
     expect(line("bulk-export").getByRole<HTMLButtonElement>("button", { name: /合併$/ }).disabled).toBe(true);
     expect(line("bulk-export").getByText("剛送出，等 t18k 開始")).toBeTruthy();
-    expect(line("bulk-export").queryByRole("button", { name: "bulk-export 的選單" })).toBeNull();
+  });
+
+  it("從列的「⋯」跑別的技能：開一個新的，主區仍是路線圖", async () => {
+    const { app, terminals } = await openRoadmap(flow([started("add-sso-login", 7, coded)]), [], { start_agent: () => "t18k" });
+    await userEvent.click(line("add-sso-login").getByRole("button", { name: "add-sso-login 的選單" }));
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.getByRole("menuitem", { name: "退回提案中" })).toBeTruthy();
+    await app.expectAccessible({ menuOpen: true });
+    await userEvent.click(menu.getByRole("menuitem", { name: /^審查/ }));
+    expect(app.calls("start_agent")[0].start).toMatchObject({
+      prompt: "/speclink-review add-sso-login",
+      folder: ROOT,
+      work: { change: "add-sso-login", skill: "review" },
+    });
+    expect(shown()).toBe("路線圖");
+    expect(terminals.opened).toHaveLength(0);
   });
 
   it("主資料夾有人在做：寫出是哪一個，和看板相同", async () => {
@@ -280,7 +350,8 @@ describe("從路線圖開工與跑下一步", () => {
 
   it("右上角的「全部開工」：和看板的那一顆相同；切換看法不影響進行中的整批開工", async () => {
     const { app } = await openRoadmap(flow(twoWaves()), [], { start_agent: () => "t18k" });
-    expect(all()!.textContent).toBe("全部開工 2");
+    expect(all()!.textContent).toBe(" 全部開工 2");
+    expect(within(all()!).getByRole("img", { name: "Claude Code" })).toBeTruthy();
     expect(all()!.closest("[data-page-header]")).not.toBeNull();
     await userEvent.click(all()!);
     expect(app.calls("start_agent").map(({ start }) => (start as { prompt: string }).prompt)).toEqual([
@@ -326,23 +397,23 @@ describe("從路線圖寫提案", () => {
   const heads = () => [...roadmap().querySelectorAll("[data-cut-head]")];
   /** 尚未轉出的一刀那一列，`id` 是刀的編號。 */
   const cutLine = (id: string) =>
-    within(heads().find((one) => one.textContent!.endsWith(` ${id}`))!.closest<HTMLElement>("[data-roadmap-row]")!);
+    within(heads().find((one) => one.textContent!.endsWith(` ${id}`))!.closest<HTMLElement>("[data-roadmap-cut]")!);
   const write = (id: string) => cutLine(id).getByRole<HTMLButtonElement>("button", { name: /寫提案$/ });
   const pressWrite = (id: string) => userEvent.click(write(id));
   const dialog = () => screen.findByRole("alertdialog");
   /** 不知道在寫哪一刀：每一刀都寫出是 `address` 在寫，都不能按。 */
   const expectUnknownCut = (address: string) => {
     for (const id of ["cut 4", "cut 5"]) {
-      expect(cutLine(id).getByRole("group", { name: address })).toBeTruthy();
+      expect(chip(cutLine(id), address)).toBeTruthy();
       expect(write(id).disabled).toBe(true);
       expect(cutLine(id).getByText(`要等 ${address} 寫完`)).toBeTruthy();
     }
   };
   /** `address` 在寫 cut 4：那一列寫出它，沒有按鈕；cut 5 要等。 */
   const expectWritingFirst = (address: string) => {
-    expect(cutLine("cut 4").getByRole("group", { name: address })).toBeTruthy();
+    expect(chip(cutLine("cut 4"), address)).toBeTruthy();
     expect(cutLine("cut 4").queryByRole("button", { name: /寫提案$/ })).toBeNull();
-    expect(cutLine("cut 5").queryByRole("group")).toBeNull();
+    noChip(cutLine("cut 5"));
     expect(write("cut 5").disabled).toBe(true);
     expect(cutLine("cut 5").getByText("要等 cut 4 寫完")).toBeTruthy();
   };
@@ -350,7 +421,7 @@ describe("從路線圖寫提案", () => {
   it("寫其中一刀：送給當初討論的 agent，只帶那一刀；寫的時候別的刀不能按，寫好後移到所屬的波次", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { app, backend, setRows } = await openRoadmap(planned(), [agent()]);
-    expect(cutLine("cut 4").getByText("送給 t20b")).toBeTruthy();
+    expect(write("cut 4").title).toBe("送給 t20b");
     expect(roadmap().textContent).not.toContain("/speclink-propose");
     await app.expectAccessible();
     await pressWrite("cut 4");
@@ -364,9 +435,9 @@ describe("從路線圖寫提案", () => {
     expect(cutLine("cut 5").getByText("要等 cut 4 寫完")).toBeTruthy();
 
     await setRows([writing()]);
-    expect(cutLine("cut 4").getByRole("group", { name: "t20b" }).textContent).toBe("t20b寫提案 工作中");
+    expect(chip(cutLine("cut 4"), "t20b").title).toBe("寫提案 · 工作中");
     expect(cutLine("cut 4").queryByRole("button", { name: /寫提案$/ })).toBeNull();
-    expect(cutLine("cut 5").queryByRole("group")).toBeNull();
+    noChip(cutLine("cut 5"));
     expect(write("cut 5").disabled).toBe(true);
     expect(cutLine("cut 5").getByText("要等 cut 4 寫完")).toBeTruthy();
     await app.expectAccessible();
@@ -391,12 +462,12 @@ describe("從路線圖寫提案", () => {
 
   it("當初的 agent 關掉了：開一個新的；開好之前別的刀也不能按", async () => {
     const { app, setRows } = await openRoadmap(planned(), [], { start_agent: () => "t21c" });
-    expect(cutLine("cut 4").getByText("開新的 agent")).toBeTruthy();
+    expect(write("cut 4").title).toBe("開新的 Claude Code");
     await pressWrite("cut 4");
     await waitFor(() => expect(app.calls("start_agent")[0].start).toMatchObject({ prompt: only(PAGE), folder: ROOT, work: wrote }));
     const expectOpening = () => {
       expect(cutLine("cut 4").getByRole<HTMLButtonElement>("button", { name: "正在開 agent" }).disabled).toBe(true);
-      expect(cutLine("cut 4").queryByRole("group")).toBeNull();
+      noChip(cutLine("cut 4"));
       expect(write("cut 5").disabled).toBe(true);
       expect(cutLine("cut 5").getByText("要等 cut 4 寫完")).toBeTruthy();
     };
@@ -405,7 +476,7 @@ describe("從路線圖寫提案", () => {
     await setRows([writing({ address: "t21c", agent: "terminal", state: null })]);
     expectOpening();
     await setRows([writing({ address: "t21c" })]);
-    expect(cutLine("cut 4").getByRole("group", { name: "t21c" })).toBeTruthy();
+    expect(chip(cutLine("cut 4"), "t21c")).toBeTruthy();
     expect(cutLine("cut 5").getByText("要等 cut 4 寫完")).toBeTruthy();
   });
 
@@ -496,7 +567,7 @@ describe("從路線圖寫提案", () => {
 
   it("還在討論：寫出那個 agent，沒有按鈕，和看板的討論卡相同", async () => {
     await openRoadmap(planned(), [agent({ state: "working" })]);
-    expect(cutLine("cut 4").getByRole("group", { name: "t20b" }).textContent).toBe("t20b討論 工作中");
+    expect(chip(cutLine("cut 4"), "t20b").title).toBe("討論 · 工作中");
     expect(cutLine("cut 4").queryByRole("button", { name: /寫提案$/ })).toBeNull();
     for (const place of [cutLine("cut 4"), within(cardOf(PLAN))]) expect(place.getByText("停下來之後才有下一步")).toBeTruthy();
   });

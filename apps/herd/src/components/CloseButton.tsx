@@ -19,12 +19,13 @@ export interface CloseButtonProps {
   resetKey?: string;
   /** 滑鼠停在上面時，寫在名稱後面的按鍵。 */
   shortcut?: ShortcutName;
+  size?: "icon-sm" | "icon-xs";
   disabled?: boolean;
   ref?: Ref<HTMLButtonElement>;
 }
 
 /** 關閉一個終端機。它在忙時先變成「關閉？」，再按一次才關閉；忙不忙由後端決定。 */
-export function CloseButton({ row, onClosed, overlay, resetKey, shortcut, disabled, ref }: CloseButtonProps) {
+export function CloseButton({ row, onClosed, overlay, resetKey, shortcut, size = overlay ? "icon-xs" : "icon-sm", disabled, ref }: CloseButtonProps) {
   const { t } = useI18n();
   const showError = useShowError();
   /** 在等使用者再按一次；`children` 是會一起結束的數量。 */
@@ -78,7 +79,7 @@ export function CloseButton({ row, onClosed, overlay, resetKey, shortcut, disabl
         ref={ref}
         type="button"
         variant={asking ? "danger" : "subtle"}
-        size={asking ? "sm" : overlay ? "icon-xs" : "icon-sm"}
+        size={asking ? "sm" : size}
         disabled={busy || disabled}
         data-close={asking ? "asking" : ""}
         aria-label={asking ? undefined : label}

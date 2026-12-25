@@ -92,3 +92,44 @@ describe("TabsTrigger count", () => {
     expect(screen.getByRole("tab").querySelector("[data-tab-count]")!.textContent).toBe("0");
   });
 });
+
+// spec herd-roadmap（restyle-herd-project-view design D2）：標題後面切換看法的那一組。
+describe("Tabs views 變體與計數籤的顏色", () => {
+  const list = (variant?: "views" | "segmented") => (
+    <Tabs defaultValue="a">
+      <TabsList variant={variant}>
+        <TabsTrigger value="a">看板</TabsTrigger>
+        <TabsTrigger value="b" count={2} countTone="manual">
+          手動驗收
+        </TabsTrigger>
+        <TabsTrigger value="c" count={2}>
+          其他
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
+  );
+
+  it("外框高 34、每顆高 28，選取時是主色字", () => {
+    render(list("views"));
+    const frame = screen.getByRole("tablist").parentElement!;
+    expect(frame.className.split(/\s+/)).toEqual(expect.arrayContaining(["h-[34px]", "bg-muted"]));
+    const tab = screen.getByRole("tab", { name: "看板" }).className.split(/\s+/);
+    expect(tab).toEqual(expect.arrayContaining(["h-7", "data-[state=active]:text-primary", "data-[state=active]:bg-card"]));
+  });
+
+  it("countTone 是待手動的語意色；沒有給時計數籤和以前相同", () => {
+    render(list("segmented"));
+    const pill = (name: RegExp) => screen.getByRole("tab", { name }).querySelector("[data-tab-count]")!.className;
+    expect(pill(/手動驗收/)).toContain("bg-status-manual/10");
+    expect(pill(/手動驗收/)).not.toContain("bg-muted");
+    expect(pill(/其他/)).toBe(
+      "inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-muted text-muted-foreground text-xs font-medium tabular-nums",
+    );
+  });
+
+  it("原本的膠囊切換樣式不變", () => {
+    render(list("segmented"));
+    expect(screen.getByRole("tablist").parentElement!.className).toBe("flex items-center w-auto h-7 rounded-lg bg-muted p-0.5");
+    expect(screen.getByRole("tablist").className).toBe("flex items-center");
+  });
+});

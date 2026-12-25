@@ -65,7 +65,7 @@ interface DiscussionColumnBaseProps {
   onOpenDiscussion?: (slug: string) => void;
   /** concluded 卡的封存動詞（app 端接確認流程；未提供時不渲染封存鈕）。轉為變更（promote）已自 GUI 撤除。 */
   onArchiveDiscussion?: (slug: string) => void;
-  /** 欄標題上、計數左邊的動作。 */
+  /** 欄標題上、計數右邊的動作。 */
   action?: ReactNode;
   /** 全卡最下面由宿主提供的內容；「已轉出」細列沒有。 */
   renderDiscussionFooter?: (discussion: DiscussionItem) => ReactNode;
@@ -389,7 +389,7 @@ export function DiscussionColumn({
       title={t("discussion.heading")}
       tone={DISCUSSION_COLUMN_TONE}
       count={loading || loadFailed ? null : full.length}
-      action={action}
+      trailing={action}
       empty={
         !loading && !loadFailed && full.length === 0 && promoted.length === 0
           ? t("discussion.none")

@@ -22,7 +22,8 @@ const openWith = async (library: Library, first = board([], { archivedChanges: A
 const open = (first?: Parameters<typeof openWith>[1], rows?: Parameters<typeof openWith>[2]) => openWith(acme(), first, rows);
 
 const pages = () => main().getByRole("tablist", { name: "專案的頁面" });
-const page = (name: string) => within(pages()).getByRole("tab", { name });
+/** 「已封存」後面還有數量。 */
+const page = (name: string) => within(pages()).getByRole("tab", { name: new RegExp(`^${name}( \\d+)?$`) });
 const goTo = (name: string) => userEvent.click(page(name));
 const isOn = (name: string) => page(name).getAttribute("aria-selected") === "true";
 /** 正在顯示的那一頁。 */
@@ -43,7 +44,7 @@ describe("專案主區的四頁", () => {
   it("依序是變更、已封存、規格、手冊，圖示和 Desktop 相同；先打開變更", async () => {
     const { app } = await open();
     const tabs = within(pages()).getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["變更", "已封存", "規格", "手冊"]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["變更", "已封存1", "規格", "手冊"]);
     const icons = ["git-branch", "archive", "file-text", "book-open"];
     expect(tabs.map((tab, at) => tab.querySelector(`.lucide-${icons[at]}`) !== null)).toEqual([true, true, true, true]);
     expect(isOn("變更")).toBe(true);
@@ -84,7 +85,7 @@ describe("專案主區的四頁", () => {
     const read_manual_checks = () => ({ changes: [{ name: "bulk-export", tasks }], failed: [], passed: [] });
     const { app } = await openBoard(first, [], { ...reads(acme()), read_manual_checks });
     await userEvent.click(main().getByRole("tab", { name: /^手動驗收/ }));
-    const list = (await main().findByRole("region", { name: "現在可以試" })).parentElement!;
+    const list = (await main().findByRole("region", { name: "現在可以試" })).closest<HTMLElement>(".overflow-y-auto")!;
     list.scrollTop = 40;
     await goTo("規格");
     await waitFor(() => expect(listed("data-spec")).toHaveLength(2));
@@ -98,7 +99,7 @@ describe("專案主區的四頁", () => {
     expect(app.calls("read_manual_checks")).toHaveLength(before);
     await goTo("變更");
     await waitFor(() => expect(app.calls("read_manual_checks").length).toBeGreaterThan(before));
-    expect(main().getByRole("region", { name: "現在可以試" }).parentElement).toBe(list);
+    expect(main().getByRole("region", { name: "現在可以試" }).closest(".overflow-y-auto")).toBe(list);
     expect(list.scrollTop).toBe(40);
   });
 
@@ -110,7 +111,7 @@ describe("專案主區的四頁", () => {
     await userEvent.click(back("規格"));
     expect(app.calls("read_manual_checks")).toHaveLength(before);
     await goTo("變更");
-    expect(main().getByRole("region", { name: "現在可以試" }).parentElement).toBe(list);
+    expect(main().getByRole("region", { name: "現在可以試" }).closest(".overflow-y-auto")).toBe(list);
     expect(list.scrollTop).toBe(40);
   });
 
@@ -174,18 +175,99 @@ describe("專案主區的四頁", () => {
     await openProject();
     await waitFor(() => expect(app.calls("project_speclink")).not.toHaveLength(0));
     await waitFor(() => expect(main().queryByText("讀取中…")).toBeNull());
-    expect(screen.queryByRole("tablist", { name: "專案的頁面" })).toBeNull();
+    for (const name of ["變更", "已封存", "規格", "手冊"]) expect(main().queryByRole("tab", { name })).toBeNull();
     expect(app.calls("read_board")).toEqual([]);
+  });
+
+  it("「已封存」寫出數量：停在「變更」時封存了一個，數字自己更新", async () => {
+    const items = ["a", "b", "c", "d", "e", "f", "g"].map((one) => archivedItem(`add-${one}`));
+    const { app, backend } = await open(board([change("add-team-invites")], { archivedChanges: items }));
+    expect(page("已封存").textContent).toBe("已封存7");
+    backend.board = board([], { archivedChanges: [...items, archivedItem("add-team-invites")] });
+    await app.sendChanged("acme-web");
+    await waitFor(() => expect(page("已封存").textContent).toBe("已封存8"));
+    expect(isOn("變更")).toBe(true);
+  });
+
+  it("看板讀不到時「已封存」沒有數量，上方一列照常；讀得到時再出現", async () => {
+    const { app, backend } = await open();
+    backend.failure = "error.noSpecs";
+    await app.sendChanged("acme-web");
+    await waitFor(() => expect(page("已封存").textContent).toBe("已封存"));
+    expect(within(bar()).getByRole("button", { name: "專案設定" })).toBeTruthy();
+    backend.failure = null;
+    await app.sendChanged("acme-web");
+    await waitFor(() => expect(page("已封存").textContent).toBe("已封存1"));
   });
 
   it("還沒啟用 Speclink 的專案，它的頁籤和這四頁是同一種樣式", async () => {
     const project_speclink = ({ project }: Record<string, unknown>) => speclinkStatus({ state: project === ROOT ? "ready" : "none" });
     openApp(herdState({ projects: [project("acme-web"), project("api-docs")] }), { project_speclink });
-    const styleOf = async (tab: string) => (await main().findByRole("tab", { name: tab, selected: false })).className;
+    const styleOf = async (tab: string) => (await main().findByRole("tab", { name: new RegExp(`^${tab}`), selected: false })).className;
     await openProject();
     const style = await styleOf("規格");
     await openProject("api-docs");
     expect(await styleOf("Agent")).toBe(style);
+  });
+});
+
+/** 主區上方的那一列；整頁詳情開著時換成返回與詳情的動作。 */
+const bars = () => [...screen.getByRole("main").querySelectorAll<HTMLElement>("[data-tauri-drag-region=deep]")].filter((one) => !one.closest("[hidden]"));
+const bar = () => {
+  const [one, ...others] = bars();
+  expect(others).toEqual([]);
+  return one;
+};
+const inBar = (role: "tab" | "button") => within(bar()).queryAllByRole(role).map((one) => one.textContent);
+
+describe("主區上方只有一列", () => {
+  it("有 Speclink 的專案：左邊四頁、右邊技能與專案設定，下面就是「變更」的標題，沒有名稱與路徑", async () => {
+    const { app } = await open();
+    expect([inBar("tab"), inBar("button")]).toEqual([["變更", "已封存1", "規格", "手冊"], ["技能", "專案設定"]]);
+    // 它是主區的第一列，左右各有自己的圖示。
+    expect(screen.getByRole("main").querySelector("[data-tauri-drag-region], h1, h2, h3")).toBe(bar());
+    const icons = within(bar()).getAllByRole("button").map((one) => one.querySelector("svg")!.getAttribute("class"));
+    expect(icons).toEqual([expect.stringContaining("lucide-wand-sparkles"), expect.stringContaining("lucide-sliders-horizontal")]);
+    expect(main().getAllByRole("heading")[0].textContent).toBe("變更");
+    expect([main().queryByRole("heading", { name: "acme-web" }), main().queryByText(ROOT)]).toEqual([null, null]);
+    await app.expectAccessible();
+
+    await userEvent.click(within(bar()).getByRole("button", { name: "技能" }));
+    expect(await screen.findByRole("alertdialog", { name: "技能" })).toBeTruthy();
+  });
+
+  it("在路線圖打開詳情再回來：期間是返回與詳情的動作，回來後是四頁，停在路線圖", async () => {
+    await open(board([change("add-export-queue")]));
+    await userEvent.click(main().getByRole("tab", { name: "路線圖" }));
+    await userEvent.click(document.querySelector("[data-station=add-export-queue]")!);
+    await waitFor(() => expect(within(bar()).getByRole("button", { name: "返回路線圖" })).toBeTruthy());
+    expect([inBar("tab"), screen.queryByRole("tablist", { name: "專案的頁面" })]).toEqual([[], null]);
+    await userEvent.click(back("路線圖"));
+    expect(inBar("tab")).toEqual(["變更", "已封存", "規格", "手冊"].map((name) => (name === "已封存" ? "已封存0" : name)));
+    expect(main().getByRole("tab", { name: "路線圖" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it.each([
+    ["規格在團隊的伺服器上", { project_speclink: () => speclinkStatus({ state: "remote" }) }, {}, ["Agent1"], ["技能", "開 Claude Code"]],
+    ["設定檔讀不懂", { project_speclink: () => speclinkStatus({ state: "broken", reason: "壞了" } as never) }, {}, ["Agent1"], ["技能", "專案設定", "開 Claude Code"]],
+    ["找不到資料夾", {}, { missing: true }, ["Agent1"], ["技能", "開 Claude Code"]],
+    ["沒有 Speclink", { project_speclink: () => speclinkStatus({ state: "none" }) }, {}, ["Agent1", "Speclink還沒啟用"], ["技能", "開 Claude Code"]],
+    ["只有規格資料夾", { project_speclink: () => speclinkStatus({ state: "needsAdopt", renames: false } as never) }, {}, ["Agent1", "Speclink還沒啟用"], ["技能", "開 Claude Code"]],
+  ])("%s", async (_, commands, extra, tabs, buttons) => {
+    const app = openApp(herdState({ projects: [project("acme-api", [row()], extra)] }), { ...commands, start_agent: () => "t18k" });
+    await userEvent.click(within(await group("acme-api")).getByRole("button", { name: /^acme-api(?! 的選單)/ }));
+    await waitFor(() => expect([inBar("tab"), inBar("button")]).toEqual([tabs, buttons]));
+    expect(main().queryByRole("heading", { name: "acme-api" })).toBeNull();
+    await app.expectAccessible();
+    await userEvent.click(within(bar()).getByRole("button", { name: "開 Claude Code" }));
+    expect(app.calls("start_agent")).toEqual([{ start: { project: "/work/acme-api", display: expect.anything() } }]);
+  });
+
+  it("還在確認有沒有 Speclink 時是空的一列，仍然可以拖動視窗", async () => {
+    openApp(herdState({ projects: [project("acme-web")] }), { project_speclink: () => new Promise(() => {}) });
+    await openProject();
+    await main().findByText("讀取中…");
+    expect(bar().textContent).toBe("");
   });
 });
 

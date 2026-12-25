@@ -46,7 +46,7 @@ import { useLauncher } from "./launcher";
 import { changeAgents, discussionAgents } from "./panelRules";
 import { quitApp, useQuitGuard, useSettingsProjects } from "./projectSettings";
 import { useListings, type Entry } from "./search";
-import { shortcutText, useEscape, useShortcuts } from "./shortcuts";
+import { useEscape, useShortcuts } from "./shortcuts";
 import { UNTIL_CLOSED } from "./showError";
 import type { OpenSkills, PickerRequest } from "./skillPicker";
 import { openersOf } from "./terminalTree";
@@ -305,6 +305,8 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   };
   /** 主區正在顯示的專案，包括上面打開了詳情的；設定頁開著或 hc 沒連上時沒有。 */
   const openedProject = !layer && connected && shownProject;
+  /** 最上面的一列由這裡畫；終端機卡與專案的頁面有自己的。 */
+  const hasBar = !shown && (!openedProject || detail !== undefined);
   const goToWaiting = () => {
     const next = nextWaiting(projects, current);
     if (next) select(next.project, next.row);
@@ -440,6 +442,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             startIn={startIn.value}
             onSkills={openSkills}
             onTools={() => configure(shownProject, "speclink")}
+            onSettings={settingsProjects.has(shownProject.path) ? () => configure(shownProject) : undefined}
             drafts={drafts}
             onDraft={(address, draft) => setDrafts((now) => ({ ...now, [address]: draft }))}
             onOpen={(next) => select(shownProject.path, next)}
@@ -499,7 +502,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         actions={actions}
       />
       <main className="flex min-w-0 flex-1 flex-col">
-        {!shown && (
+        {hasBar && (
           <div data-tauri-drag-region="deep" className="flex min-h-12 shrink-0 select-none items-center gap-2 px-4 py-1">
             {inSettings && (
               <>
@@ -516,30 +519,18 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
                 <ProjectHeader project={configuring.project} />
               </>
             )}
-            {openedProject &&
-              (detail ? (
-                <DetailHeader page={pageOf(openedProject.path)} mode={boardMode} previous={previous} fromTerminal={detail.from !== undefined} onBack={back} slotRef={setDetailSlot} />
-              ) : (
-                <ProjectHeader project={openedProject}>
-                  <Button type="button" variant="outline" size="sm" title={shortcutText("skills") ?? undefined} onClick={({ currentTarget }) => openSkillsHere(currentTarget)}>
-                    {t("picker.title")}
-                  </Button>
-                  {settingsProjects.has(openedProject.path) && (
-                    <Button type="button" variant="outline" size="sm" onClick={() => configure(openedProject)}>
-                      {t("projectSettings.title")}
-                    </Button>
-                  )}
-                </ProjectHeader>
-              ))}
+            {openedProject && detail && (
+              <DetailHeader page={pageOf(openedProject.path)} mode={boardMode} previous={previous} fromTerminal={detail.from !== undefined} onBack={back} slotRef={setDetailSlot} />
+            )}
           </div>
         )}
         {notice && (
-          <Callout tone="warning" title={t("notice.projectsReset")} className={cn("mx-4", shown ? "mb-0" : "mt-0")}>
+          <Callout tone="warning" title={t("notice.projectsReset")} className={cn("mx-4", hasBar ? "mt-0" : shown && "mb-0")}>
             {t("notice.projectsResetDesc").replace("{path}", notice.backup)}
           </Callout>
         )}
         {settings.backup && (
-          <Callout tone="warning" title={t("notice.settingsReset")} className={cn("mx-4", shown ? "mb-0" : "mt-0")}>
+          <Callout tone="warning" title={t("notice.settingsReset")} className={cn("mx-4", hasBar ? "mt-0" : shown && "mb-0")}>
             {t("notice.settingsResetDesc").replace("{path}", settings.backup)}
           </Callout>
         )}

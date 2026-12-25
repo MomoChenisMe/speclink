@@ -92,7 +92,7 @@ interface KanbanBoardBaseProps {
   /** 變更卡與討論卡最下面由宿主提供的內容；在裡面按下與點擊不會拖曳或打開卡片。 */
   renderChangeFooter?: (change: ChangeItem) => ReactNode;
   renderDiscussionFooter?: (discussion: DiscussionItem) => ReactNode;
-  /** 各欄標題上、計數左邊的動作；沒有給的欄不變。 */
+  /** 各欄標題上的動作：階段欄在計數左邊，討論欄在計數右邊；沒有給的欄不變。 */
   columnActions?: Partial<Record<Stage | "discussions", ReactNode>>;
   /** 看板搜尋字串（選配，與 onQuery 成對提供時渲染搜尋輸入並過濾卡片）。 */
   query?: string;
@@ -127,6 +127,8 @@ interface KanbanBoardBaseProps {
    * 缺席＝搜尋列照舊單獨一列。 */
   title?: string;
   description?: string;
+  /** 緊接在頁標題後面的內容，要有 title 才有位置（Speclink Herd 的看法切換）。 */
+  titleExtra?: ReactNode;
   /** 頁首的「看板｜路線圖」切換（宿主給 BoardViewSwitch）：放在頁首最右端、搜尋列之後——
    * 路線圖的頁首只有這個切換，兩種檢視的切換才停在同一個位置。 */
   viewSwitch?: ReactNode;
@@ -251,6 +253,7 @@ export function KanbanBoard({
   loadFailed,
   title,
   description,
+  titleExtra,
   viewSwitch,
   onVisibleOrderChange,
   ...promotedExpansion
@@ -509,7 +512,7 @@ export function KanbanBoard({
       )}
       {planError && <PlanCycleNote planError={planError} />}
       {title ? (
-        <PageHeader title={title} description={description} actions={headerActions} />
+        <PageHeader title={title} description={description} badge={titleExtra} actions={headerActions} />
       ) : (
         headerActions
       )}

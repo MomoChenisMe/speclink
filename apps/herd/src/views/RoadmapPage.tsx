@@ -1,14 +1,15 @@
 import type { ReactNode } from "react";
-import { planBlockedBy, RoadmapView, useI18n } from "@speclink/ui";
+import { planBlockedBy, RoadmapView, StatusText, useI18n, type ChangeItem } from "@speclink/ui";
 
 import type { StartIn } from "../appSettings";
 import type { Board } from "../board";
-import { AgentLine } from "../components/CardAgent";
-import { NextStep } from "../components/NextStep";
+import { AgentChip } from "../components/AgentChip";
+import { stateLabel, stepText } from "../components/TerminalRow";
 import { WriteCut } from "../components/WriteCut";
-import type { Project, Row } from "../herdState";
-import { changeAgents, type WorkRules } from "../panelRules";
+import { needsUser, toEnter, type Project, type Row } from "../herdState";
+import { changeAgents, isBusy, type WorkRules } from "../panelRules";
 import type { WorkHandle } from "../work";
+import type { PageHeading } from "./BoardView";
 
 export interface RoadmapPageProps {
   project: Project;
@@ -18,9 +19,11 @@ export interface RoadmapPageProps {
   rules: WorkRules | null;
   work: WorkHandle;
   startIn: StartIn;
-  viewSwitch: ReactNode;
-  /** 切換左邊的「全部開工」。 */
+  heading: PageHeading;
+  /** 右上角的「全部開工」。 */
   startAll: ReactNode;
+  /** 變更的下一步或開工，和看板卡片上的同一份。 */
+  step: (change: ChangeItem) => ReactNode;
   onOpen: (row: Row) => void;
   onOpenChange: (name: string) => void;
   onOpenDiscussion: (slug: string) => void;
@@ -34,8 +37,9 @@ export function RoadmapPage({
   rules,
   work,
   startIn,
-  viewSwitch,
+  heading,
   startAll,
+  step,
   onOpen,
   onOpenChange,
   onOpenDiscussion,
@@ -44,32 +48,42 @@ export function RoadmapPage({
   const { t } = useI18n();
   const changes = data?.changes ?? [];
 
+  const find = (name: string) => changes.find((one) => one.name === name)!;
   const stationAction = (name: string) => {
-    const change = changes.find((one) => one.name === name)!;
+    const change = find(name);
+    const agents = changeAgents(change, rows);
+    // 在等前面的變更時沒有按鈕，那一列自己會寫出在等哪些。
+    const isBlocked = planBlockedBy(change).length > 0;
+    if (agents.length === 0 && isBlocked) return null;
+    const plan = rules!.steps(change).next?.plan;
+    /** 該收到下一步的 agent 還在忙：停下來之後才有下一步，這時只有它自己。 */
+    const isWaiting = agents.some((row) => plan?.kind === "busy" && plan.address === row.address && isBusy(row));
     return (
-      <div className="flex flex-col gap-1.5">
-        {changeAgents(change, rows).map((row) => (
-          <AgentLine key={row.address} row={row} onOpen={() => onOpen(row)} />
+      <>
+        {agents.map((row) => (
+          <AgentChip key={row.address} row={row} onOpen={() => onOpen(row)} />
         ))}
-        {/* 在等前面的變更時，那一列自己會寫出在等哪些。 */}
-        {planBlockedBy(change).length === 0 && (
-          <NextStep
-            project={project}
-            work={work}
-            startIn={startIn}
-            about={{ change: name }}
-            steps={rules!.steps(change)}
-            start={rules!.start(change)}
-          />
-        )}
-      </div>
+        {!isBlocked && !isWaiting && step(change)}
+      </>
+    );
+  };
+
+  /** 點那一列會進入的 agent 正在做的事；其他的寫在各自的滑鼠提示裡。 */
+  const stationNote = (name: string) => {
+    const row = toEnter(changeAgents(find(name), rows));
+    if (!row) return null;
+    const state = stateLabel(row);
+    if (!state || !needsUser(row)) return stepText(row, t);
+    return (
+      <StatusText tone={state.tone}>
+        {stepText(row, t)} · {t(state.key)}
+      </StatusText>
     );
   };
 
   return (
     <RoadmapView
-      title={t("board.title")}
-      description={t("roadmap.pageDesc")}
+      {...heading}
       changes={changes}
       next={data?.next ?? null}
       unpromotedCuts={data?.unpromotedCuts ?? []}
@@ -77,11 +91,11 @@ export function RoadmapPage({
       discussions={data?.discussions ?? { active: [], archived: [] }}
       loading={loading}
       loadFailed={!data}
-      viewSwitch={viewSwitch}
       headerAction={startAll}
       onOpenChange={onOpenChange}
       onOpenDiscussion={onOpenDiscussion}
       renderStationAction={stationAction}
+      renderStationNote={stationNote}
       renderCutAction={(cut) => (
         <WriteCut project={project} rules={rules!} work={work} startIn={startIn} cut={cut} onOpen={onOpen} />
       )}

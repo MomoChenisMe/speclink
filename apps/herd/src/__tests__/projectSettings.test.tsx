@@ -216,7 +216,7 @@ describe("打開專案設定", () => {
     async (status) => {
       start({ project_speclink: () => speclinkStatus(status as never) });
       await openPage();
-      await main().findByRole("heading", { name: "acme-web" });
+      await main().findByRole("tablist", { name: "專案的頁面" });
       await waitFor(() => expect(main().queryByText("讀取中…")).toBeNull());
       expect(main().queryByRole("button", { name: "專案設定" })).toBeNull();
       expect((await openMenu("acme-web")).queryByRole("menuitem", { name: "專案設定…" })).toBeNull();

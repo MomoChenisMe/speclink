@@ -235,7 +235,7 @@ export {
 
 // 富詳情
 export type { ChangeMetaInfo } from "./adapter";
-export { specDeltaCounts, specPath, sumDeltaCounts, formatDeltaCounts, type DeltaCounts } from "./delta";
+export { specDeltaCounts, specPath, splitDeltaSections, sumDeltaCounts, formatDeltaCounts, type DeltaCounts } from "./delta";
 export { ChangeDetailPage, changeArtifactAt, type ChangeDetailPageProps } from "./components/ChangeDetailPage";
 export {
   IdentityName,

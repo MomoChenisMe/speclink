@@ -1,20 +1,35 @@
 import { ChevronDown } from "lucide-react";
 import { Button, Callout, useI18n } from "@speclink/ui";
 
+import { AgentIcon } from "../agentIcons";
+import type { AgentId } from "../herdState";
 import type { Batch } from "../work";
 import { NoteTitle } from "./NoteTitle";
 
-/** 「提案中」標題上的按鈕；`count` 是現在能一起開工的數量。小箭頭用 `onChoose` 打開技能跳窗，只開其中幾個。 */
-export function StartAllButton({ count, onClick, onChoose }: { count: number; onClick: () => void; onChoose: (button: HTMLElement) => void }) {
+export interface StartAllButtonProps {
+  /** 現在能一起開工的數量。 */
+  count: number;
+  /** 會開哪一種 agent。 */
+  agent: AgentId;
+  onClick: () => void;
+  onChoose: (button: HTMLElement) => void;
+}
+
+/** 「提案中」標題與路線圖右上角的按鈕。小箭頭用 `onChoose` 打開技能跳窗，只開其中幾個。 */
+export function StartAllButton({ count, agent, onClick, onChoose }: StartAllButtonProps) {
   const { t } = useI18n();
   return (
     // 欄最窄 220px，標題要放得下，兩個按鈕就排緊一點。
-    <span className="-mx-1 flex items-center">
-      <Button type="button" variant="secondary" size="sm" className="px-2" onClick={onClick}>
+    <span className="-mr-1 flex items-center">
+      <Button type="button" variant="secondary" size="sm" joined="start" className="gap-1.5 pl-2 pr-1" onClick={onClick}>
+        {/* 看板比 976px 窄時，一欄不到 235px。 */}
+        <span className="@max-[976px]/board:hidden">
+          <AgentIcon agent={agent} />
+        </span>{" "}
         {t("all.start").replace("{n}", String(count))}
       </Button>
-      <Button type="button" variant="subtle" size="icon-xs" className="w-5" aria-label={t("all.choose")} title={t("all.choose")} onClick={({ currentTarget }) => onChoose(currentTarget)}>
-        <ChevronDown aria-hidden="true" className="h-4 w-4" />
+      <Button type="button" variant="secondary" size="sm" joined="end" className="px-1" aria-label={t("all.choose")} title={t("all.choose")} onClick={({ currentTarget }) => onChoose(currentTarget)}>
+        <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
       </Button>
     </span>
   );

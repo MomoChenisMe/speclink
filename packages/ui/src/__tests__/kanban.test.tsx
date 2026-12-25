@@ -407,7 +407,7 @@ describe("KanbanBoard 欄標題的動作位置", () => {
   };
   const header = (id: string) => within(column(id)).getByRole("heading").parentElement!;
 
-  it("有給的欄把動作畫在計數左邊，沒給的欄和以前相同", () => {
+  it("階段欄的動作在計數左邊，討論欄的在右邊；沒給的欄和以前相同", () => {
     const plain = render(<KanbanBoard changes={changes} discussions={discussions} />);
     const before = ["discussions", "proposed", "in-progress", "ready"].map((id) => header(id).innerHTML);
     plain.unmount();
@@ -419,11 +419,12 @@ describe("KanbanBoard 欄標題的動作位置", () => {
         columnActions={{ proposed: <button>全部開工</button>, discussions: <button>開始討論</button> }}
       />,
     );
-    for (const [id, name] of [["proposed", "全部開工"], ["discussions", "開始討論"]]) {
+    const order = (id: string, name: string) => {
       const action = within(header(id)).getByRole("button", { name });
-      const count = within(header(id)).getByTestId("column-count");
-      expect(action.compareDocumentPosition(count) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    }
+      return action.compareDocumentPosition(within(header(id)).getByTestId("column-count"));
+    };
+    expect(order("proposed", "全部開工") & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(order("discussions", "開始討論") & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     expect([header("in-progress").innerHTML, header("ready").innerHTML]).toEqual(before.slice(2));
   });
 
@@ -1370,6 +1371,29 @@ describe("KanbanBoard 頁首的檢視切換", () => {
   });
 });
 
+// spec herd-roadmap「在看板與路線圖之間切換」（restyle-herd-project-view design D2）。
+describe("KanbanBoard 標題後面的內容", () => {
+  it("titleExtra 緊接在標題後面，不在右邊的動作區", () => {
+    render(
+      <KanbanBoard changes={changes} title="變更" query="" onQuery={vi.fn()} titleExtra={<span data-testid="extra" />} />,
+    );
+    const heading = screen.getByRole("heading", { name: "變更" });
+    expect(heading.nextElementSibling).toBe(screen.getByTestId("extra"));
+    expect(heading.parentElement!.contains(screen.getByPlaceholderText("搜尋看板卡片…"))).toBe(false);
+  });
+
+  it("沒有給時標題列的結構和以前相同", () => {
+    render(<KanbanBoard changes={changes} title="變更" description="說明" viewSwitch={<span data-testid="view-switch" />} />);
+    const header = document.querySelector("[data-page-header]")!;
+    expect(header.outerHTML).toBe(
+      '<div data-page-header="true" class="flex shrink-0 flex-wrap items-end justify-between gap-3">' +
+        '<div class="min-w-0 grow basis-64"><h2 class="text-2xl font-normal">變更</h2>' +
+        '<p class="mt-0.5 text-[13px] text-muted-foreground">說明</p></div>' +
+        '<div class="flex max-w-full shrink-0 flex-wrap items-center gap-1.5"><span data-testid="view-switch"></span></div></div>',
+    );
+  });
+});
+
 // 規格 herd-board「看板不提供直接封存」、design D3：封存由宿主給回呼才有；卡片最下面的內容由宿主提供。
 describe("宿主沒有提供的動作不出現，底部內容由宿主提供", () => {
   const discussions: DiscussionLists = {
@@ -1432,6 +1456,17 @@ describe("宿主沒有提供的動作不出現，底部內容由宿主提供", (
     expect(within(card("working-y")).getByText("做 working-y 的人")).toBeTruthy();
     expect(within(talk()).getByText("談 talk-done 的人")).toBeTruthy();
     expect(card("ready-z").querySelector("[data-card-footer]")).toBeNull();
+  });
+
+  it("底部內容貼齊卡片的左右與底部，上方一條分隔線", () => {
+    render(<KanbanBoard changes={changes} discussions={discussions} renderChangeFooter={() => <p>人</p>} renderDiscussionFooter={() => <p>人</p>} />);
+    for (const one of [card("working-y"), talk()]) {
+      const footer = one.querySelector("[data-card-footer]")!;
+      expect(footer.className.split(/\s+/)).toEqual(expect.arrayContaining(["-mx-3", "-mb-3", "border-t", "bg-sidebar"]));
+      // 抵銷的是卡片內距，所以它要是內距那一層的最後一個。
+      expect(footer.parentElement!.lastElementChild).toBe(footer);
+      expect(footer.parentElement!.className.split(/\s+/)).toContain("p-3");
+    }
   });
 
   it("在底部內容裡按下與點擊，不會開始拖曳，也不會打開卡片", () => {

@@ -1,7 +1,7 @@
 // 手動驗收的資料：跨變更的手動任務，與今天在這裡通過的。欄位的意義見 apps/herd/core/src/checks.rs。
 import { useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { parseTaskDoc, specPath, splitTaskText, type ChangeItem } from "@speclink/ui";
+import { parseSpecSections, parseTaskDoc, specPath, splitDeltaSections, splitTaskText, type ChangeItem } from "@speclink/ui";
 
 import { detail } from "./detail";
 import { useLatest } from "./latest";
@@ -32,6 +32,8 @@ export interface Check {
   item: string;
   /** 任務清單上的全文。 */
   text: string;
+  /** 任務的編號（4.1）；沒有寫時是 null。 */
+  number: string | null;
   title: string;
   /** 怎麼試；沒有寫時是空的。 */
   how: string;
@@ -67,9 +69,9 @@ export function sectionsOf({ changes, passed }: ManualChecks, items: ChangeItem[
     for (const item of parseTaskDoc(changes.find((one) => one.name === name)?.tasks)) {
       if (item.kind !== "task" || !item.manual) continue;
       const task = item.stableId ?? String(item.ordinal);
-      const { title, note, body, verify } = splitTaskText(item.text);
+      const { number, title, note, body, verify } = splitTaskText(item.text);
       const how = [note, body].filter(Boolean).join("；");
-      const check = { change: name, task, item: item.stableId ?? `${name}#${item.ordinal}`, text: item.text, title, how, verify };
+      const check = { change: name, task, item: item.stableId ?? `${name}#${item.ordinal}`, text: item.text, number, title, how, verify };
       if (!item.done) open.push(check);
       else if (passed.some((one) => one.change === name && one.task === task)) done.push(check);
     }
@@ -88,6 +90,14 @@ export function useSpecs(project: string, change: string, reads: number) {
   const { data: specs, problem } = useLatest(load, reads);
   return { specs, problem };
 }
+
+/** 規格新增與修改的需求一共有幾個情境；移除的不算。 */
+export const scenarioCount = (specs: { text: string | null }[]) =>
+  specs
+    .flatMap(({ text }) => splitDeltaSections(text ?? ""))
+    .filter(({ op }) => op === "added" || op === "modified")
+    .flatMap(({ content }) => parseSpecSections(content)?.requirements ?? [])
+    .reduce((sum, { scenarios }) => sum + scenarios.length, 0);
 
 /** 一個專案的手動任務；和 `useSpecs` 一樣跟著看板重讀。 */
 export function useManualChecks(project: string, reads: number, refresh: () => Promise<void>) {
