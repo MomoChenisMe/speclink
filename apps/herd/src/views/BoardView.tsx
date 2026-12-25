@@ -21,7 +21,7 @@ import type { StartIn } from "../appSettings";
 import { board, useBoard, useSearch, type ViewMode } from "../board";
 import { countToTry } from "../checks";
 import { CardAgent } from "../components/CardAgent";
-import { CardFooter, type CardStep } from "../components/CardFooter";
+import { AgentFooter, type CardStep } from "../components/AgentFooter";
 import { DetailItem, RevertItem } from "../components/CardMenu";
 import { LinesPaused } from "../components/LastLines";
 import { NextStep } from "../components/NextStep";
@@ -146,7 +146,7 @@ export function BoardView(props: BoardViewProps) {
   };
 
   const cardFooter = (agents: Row[], card: CardStep) => (
-    <CardFooter
+    <AgentFooter
       agents={agents}
       project={project}
       work={work}

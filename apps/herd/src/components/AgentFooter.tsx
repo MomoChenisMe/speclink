@@ -16,7 +16,7 @@ export type CardStep = Pick<NextStepProps, "about" | "steps" | "start" | "waitin
   onSkills: (opener: Opener) => void;
 };
 
-export interface CardFooterProps {
+export interface AgentFooterProps {
   /** 在做它的 agent，由上到下。 */
   agents: Row[];
   project: Project;
@@ -27,7 +27,7 @@ export interface CardFooterProps {
 }
 
 /** 卡片最下面：在做它的 agent，與下一步那一列。沒有那一列時，「⋯」裡的項目併進點卡片會進入的那個 agent 的「⋯」。 */
-export function CardFooter({ agents, project, work, startIn, card, renderAgent }: CardFooterProps) {
+export function AgentFooter({ agents, project, work, startIn, card, renderAgent }: AgentFooterProps) {
   const { about, steps, onSkills, children } = card;
   /** 這時放著卡片項目的那顆「⋯」。 */
   const menu = useRef<HTMLButtonElement>(null);
