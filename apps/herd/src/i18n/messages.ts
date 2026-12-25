@@ -381,8 +381,8 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "add.confirm": "加入",
     "add.alreadyListed": "這個專案已經加入了",
     "add.failed": "沒有加入",
-    "add.listedBefore": "已經加入過",
     "add.onlyFolders": "只能拖資料夾",
+    "drop.replaced": "還沒處理完又拖了別的東西，請再拖一次",
 
     "main.noProjects": "先加入一個專案",
     "main.noProjectsDesc": "加入之後，在那個資料夾裡工作的 agent 會列在左欄。",

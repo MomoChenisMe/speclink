@@ -4790,6 +4790,8 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "libc",
+ "objc2",
+ "objc2-foundation",
  "semver",
  "serde",
  "serde_json",

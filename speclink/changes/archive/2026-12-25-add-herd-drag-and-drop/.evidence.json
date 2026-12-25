@@ -39,6 +39,18 @@
         "apps/herd/src/terminal/session.ts",
         "apps/herd/src/dropZone.ts"
       ]
+    },
+    {
+      "task_id": "10",
+      "task_desc": "4.1 後端：先在 apps/herd/core/src/tests.rs 為需求「把資料夾拖進左欄加入專案」的情境「拖的是應用程式」（已經有 agent 在裡面工作的套件仍可加入）與設計「D5：移出再放回時，其他畫面要接得上」的分支標示寫失敗測試，再改 apps/herd/core/src/lib.rs、apps/herd/core/src/projects.rs 與 apps/herd/core/Cargo.toml；在 apps/herd/core/src/projects/tests.rs 測連續移出兩個、由後往前放回後順序不變。驗證：`cargo test -p speclink-herd-core` 與 `cargo test -p speclink-herd` 通過，Cargo.lock 沒有多出第三方套件",
+      "files": [
+        "Cargo.lock",
+        "apps/herd/core/Cargo.toml",
+        "apps/herd/src/__tests__/projectSettings.test.tsx",
+        "apps/herd/src/projectSettings.ts",
+        "apps/herd/src/views/ProjectSettingsPage.tsx",
+        "apps/herd/src/removeProject.ts"
+      ]
     }
   ],
   "entries": [
@@ -91,6 +103,22 @@
         "apps/herd/src/dropZone.ts"
       ],
       "recordedAt": "2026-12-24T18:32:45Z"
+    },
+    {
+      "taskId": "tsk_01MANVSTJ7FKXWXNFR6B11Y72S",
+      "taskDesc": "4.1 後端：先在 apps/herd/core/src/tests.rs 為需求「把資料夾拖進左欄加入專案」的情境「拖的是應用程式」（已經有 agent 在裡面工作的套件仍可加入）與設計「D5：移出再放回時，其他畫面要接得上」的分支標示寫失敗測試，再改 apps/herd/core/src/lib.rs、apps/herd/core/src/projects.rs 與 apps/herd/core/Cargo.toml；在 apps/herd/core/src/projects/tests.rs 測連續移出兩個、由後往前放回後順序不變。驗證：`cargo test -p speclink-herd-core` 與 `cargo test -p speclink-herd` 通過，Cargo.lock 沒有多出第三方套件",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "9d2cb94232ec816168e0a28912dcc75dfc406b48",
+      "touchedFiles": [
+        "Cargo.lock",
+        "apps/herd/core/Cargo.toml",
+        "apps/herd/src/__tests__/projectSettings.test.tsx",
+        "apps/herd/src/projectSettings.ts",
+        "apps/herd/src/views/ProjectSettingsPage.tsx",
+        "apps/herd/src/removeProject.ts"
+      ],
+      "recordedAt": "2026-12-25T05:48:40Z"
     }
   ]
 }

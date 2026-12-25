@@ -7,6 +7,7 @@ import type { CoreUpdateHandle } from "../coreUpdate";
 import { DROP_OUTLINE, dropZone } from "../dropZone";
 import type { Branch, Project, Row } from "../herdState";
 import type { useSettingsProjects } from "../projectSettings";
+import { useRemoveProject } from "../removeProject";
 import { CoreUpdateNotice } from "./CoreUpdateNotice";
 import { NewAgentButton } from "./NewAgentButton";
 import { ProjectMenu } from "./ProjectMenu";
@@ -60,6 +61,7 @@ export function ProjectColumn(props: ProjectColumnProps) {
   const { onSelect, onOpenProject, settingsProjects, onProjectSettings, onAdd, onSettings, actions } = props;
   const { t } = useI18n();
   const isMac = detectPlatform() === "macos";
+  const remove = useRemoveProject();
   return (
     <aside
       {...dropZone("projects")}
@@ -98,6 +100,7 @@ export function ProjectColumn(props: ProjectColumnProps) {
                     actions={actions}
                     onOpen={() => settingsProjects.check(project.path)}
                     onSettings={settingsProjects.has(project.path) ? () => onProjectSettings(project) : undefined}
+                    onRemove={() => remove(project)}
                   />
                 </>
               }

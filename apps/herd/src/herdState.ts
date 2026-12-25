@@ -115,19 +115,22 @@ export const herd = {
   pickFolder: () => invoke<string | null>("pick_folder"),
 };
 
-/** 沒有加入的一個專案；`reason` 是 null 時，它本來就在清單上。 */
-export interface NotAdded {
+/** 沒有收下的一個檔案或資料夾；`reason` 是介面字典的鍵，或系統與 hc 的原文。 */
+export interface Refused {
   path: string;
-  reason: string | null;
+  reason: string;
 }
 
+/** 本來就在清單上，不算失敗。 */
+export const ALREADY_LISTED = "add.alreadyListed";
+
 /** 一個一個加入專案，有一個失敗時其他的照樣加；回傳沒有加入的。 */
-export async function addProjects(paths: string[]): Promise<NotAdded[]> {
-  const left: NotAdded[] = [];
+export async function addProjects(paths: string[]): Promise<Refused[]> {
+  const left: Refused[] = [];
   for (const path of paths) {
     try {
       const added = await herd.addProject(path);
-      if (added.outcome === "alreadyListed") left.push({ path: added.path, reason: null });
+      if (added.outcome === "alreadyListed") left.push({ path: added.path, reason: ALREADY_LISTED });
     } catch (reason) {
       left.push({ path, reason: String(reason) });
     }

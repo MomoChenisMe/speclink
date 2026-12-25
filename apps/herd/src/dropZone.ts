@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { detectPlatform } from "@speclink/ui";
 
+import type { Refused } from "./herdState";
+
 /** 可以放開的區域：左欄收資料夾，終端機卡收圖片。 */
 export type Zone = "projects" | "terminal";
 
@@ -37,18 +39,15 @@ export function useDropZone(onDrop: Record<Zone, (paths: string[]) => void>): Zo
   return over;
 }
 
-/** 沒有收下的檔案或資料夾；`reason` 是介面字典的鍵，或系統與 hc 的原文。 */
-export interface Refused {
-  path: string;
-  reason: string;
-}
-
-/** 說明沒有收下哪些：相同的原因寫成一行，後面列出名稱。 */
-export function explain(refused: Refused[], t: (key: string) => string): string {
+/** 說明拖進來的有哪些沒有收下：相同的原因寫成一行，後面列出名稱。路徑是空的時只寫原因。 */
+export function explainRefused(refused: Refused[], t: (key: string) => string): string {
   const names = new Map<string, string[]>();
   for (const { path, reason } of refused) {
     const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
-    names.set(reason, [...(names.get(reason) ?? []), name]);
+    // 後端只收最近一次拖進來的，不管放在哪裡；它們拖進來過，不收就是後來又拖了別的。
+    const why = reason === "error.notOffered" ? "drop.replaced" : reason;
+    names.set(why, [...(names.get(why) ?? []), name]);
   }
-  return [...names].map(([reason, which]) => `${t(reason)}：${which.join("、")}`).join("\n");
+  const line = (reason: string, which: string) => (which ? `${t(reason)}：${which}` : t(reason));
+  return [...names].map(([reason, which]) => line(reason, which.filter(Boolean).join("、"))).join("\n");
 }

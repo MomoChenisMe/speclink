@@ -316,5 +316,27 @@ fn name_among(listed: &[PathBuf], path: &Path) -> String {
     }
 }
 
+/// Finder 把這個資料夾顯示成一個檔案，例如 `.app`；裝了 Xcode 時也有 `.xcodeproj`。
+#[cfg(target_os = "macos")]
+pub fn is_package(folder: &Path) -> bool {
+    use objc2::rc::autoreleasepool;
+    use objc2_foundation::{NSNumber, NSString, NSURLIsPackageKey, NSURL};
+
+    let Some(folder) = folder.to_str() else { return false };
+    autoreleasepool(|_| {
+        let mut value = None;
+        // SAFETY: 這個鍵的值依 Apple 的文件是 NSNumber；取出時仍再檢查一次型別。
+        let read = unsafe {
+            NSURL::fileURLWithPath(&NSString::from_str(folder)).getResourceValue_forKey_error(&mut value, NSURLIsPackageKey)
+        };
+        read.is_ok() && value.and_then(|value| value.downcast::<NSNumber>().ok()).is_some_and(|value| value.boolValue())
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn is_package(_: &Path) -> bool {
+    false
+}
+
 #[cfg(test)]
 mod tests;

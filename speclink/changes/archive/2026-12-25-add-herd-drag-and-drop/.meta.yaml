@@ -1,0 +1,133 @@
+schema: spec-driven
+created: 2026-12-24T11:41:58+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: speclink-herd-app
+depends_on: restyle-herd-left-column, fix-herd-terminal-garbled-text, add-herd-agent-start
+started_at: 2026-12-25T02:16:20+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/add-herd-drag-and-drop
+landed_commit: f417c8b69fb3d2bbd8b037193dba43f77e1d376d
+landed_at: 2026-12-25T02:33:52+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+ready_at: 2026-12-25T14:13:01+08:00
+reviewed_at: 2026-12-25T14:13:07+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_with: claude
+reviewed_tasks_total: 12
+reviewed_rounds: 4
+reviewed_outstanding: 0
+reviewed_scope:
+  - path: Cargo.lock
+    hash: f84c81150ac4ecbb742a0fe134765d94ee080a484a977b66ccc85a4cae9fb37d
+  - path: apps/herd/core/Cargo.toml
+    hash: 35cb643f6e5232fda0d4936238f7a364038e4a4126b5554c3b6f69ac8334c9cb
+  - path: apps/herd/core/src/lib.rs
+    hash: 550e260395c04e66d59e4d8a888b08dae730f218929be2bacb53eca7d02a9220
+  - path: apps/herd/core/src/projects.rs
+    hash: 9b528638129e85bbb4c7d5d3a866b636d3057634b1c5cc0c3afe106b9b82ca31
+  - path: apps/herd/core/src/projects/tests.rs
+    hash: 5e9982b6b0277c6f3580f55cc6e5bb42b421d299641754c70c02afe4100fb117
+  - path: apps/herd/core/src/tests.rs
+    hash: 45456b06dbfe0adcbe76869eff17e61f72365659c3fb4f780b3e4fca7c8ba244
+  - path: apps/herd/src-tauri/src/lib.rs
+    hash: 9c91fd5659c94038abc2694d794b14fb0bace830b2a5f47a98b13387e6eb021a
+  - path: apps/herd/src/App.tsx
+    hash: 6b5b26ea6c2e9721a3e1151dc86666a60abfbe13bd9552cd1cf0f16ee87e2094
+  - path: apps/herd/src/__tests__/addProject.test.tsx
+    hash: 9e2fb40d3572564ce76d03be4ce970098f0f827b75f5402f786dfa07d2bdffe8
+  - path: apps/herd/src/__tests__/dragAndDrop.test.tsx
+    hash: 49475a39fef598f16e32c2ac7d0f2cb695730714b55c86f5e87d5431fe76964a
+  - path: apps/herd/src/__tests__/openApp.tsx
+    hash: d1cd7f59cb3667eda96feb08a378fb5523ea93e8ba56bc1734d18275b2872503
+  - path: apps/herd/src/__tests__/projectColumn.test.tsx
+    hash: 3d7a2ad3329cbbbc52c5f2d4b90a11a962aa9cf3e80cabacdc6e6ae59d585e56
+  - path: apps/herd/src/__tests__/projectSettings.test.tsx
+    hash: e111d13f232f945ecd408a7e0b8d52bbde9e3578e6a259165660d15bfaf77a9d
+  - path: apps/herd/src/components/AddProjectDialog.tsx
+    hash: dd6c8a5c5826141135e66ab8eb0d664e49fa0dc0feb11bc2bc6b1d139ce82cd9
+  - path: apps/herd/src/components/ProjectColumn.tsx
+    hash: 1d4f97c180e89db6e4b959304e4f71676746413a16a2cbc9ef88f7cd81f01aaf
+  - path: apps/herd/src/components/ProjectMenu.tsx
+    hash: 291bc157d985d7bba46f121e7e8752cd0484a326ef23a16a88e519ead8f94ce3
+  - path: apps/herd/src/components/TerminalCard.tsx
+    hash: ebb82e9b23e5f15100db6ef909aa223c123b2a7cb455162b87ea9ee7c5e11fa1
+  - path: apps/herd/src/components/TerminalView.tsx
+    hash: 6a9c501a0159845ee746ab6bb9b7c74b4a2d15e24446ca965ff1fcbb6af2c705
+  - path: apps/herd/src/dropZone.ts
+    hash: 930323d726e6e0d591c8ab7c274841fe61c1146ce3a7219812b52537cca09359
+  - path: apps/herd/src/herdState.ts
+    hash: 4db5eb28c8f8579b22f13a6c6659fde263ef034de47ca8fbb85a830b62f6bdae
+  - path: apps/herd/src/i18n/messages.ts
+    hash: 4e89d461b8798941fc1c763666317401bcf40b9e01fb3a81775e2a0c98b92fb1
+  - path: apps/herd/src/projectSettings.ts
+    hash: 8b626e33ab02b0bb0fc46c4f5cdc54185e983a7035ef75a38184adfae7710ab0
+  - path: apps/herd/src/removeProject.ts
+    hash: 214afbe8853bb21fe4cfbaa6ea2b79b1cfd544cf96f1b090fa0cc3cd5ae27b63
+  - path: apps/herd/src/terminal/paste.ts
+    hash: c634381ae020bdd553c1e6a0bef00147c5f0088ff586b0ec729718d513484528
+  - path: apps/herd/src/terminal/session.ts
+    hash: aefc0305a944bf1eab6ac1ea82e2ba5b5d2ebd3d8f1708e9d901641a45169e6e
+  - path: apps/herd/src/views/ProjectSettingsPage.tsx
+    hash: 154e030e8eaa3506b04a3e44e9df92723fdeca4413ea815cf393c5e1a997c1fa
+verified_at: 2026-12-25T14:13:07+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_with: claude
+verified_tasks_total: 12
+verified_rounds: 6
+verified_outstanding: 0
+verified_scope:
+  - path: Cargo.lock
+    hash: f84c81150ac4ecbb742a0fe134765d94ee080a484a977b66ccc85a4cae9fb37d
+  - path: apps/herd/core/Cargo.toml
+    hash: 35cb643f6e5232fda0d4936238f7a364038e4a4126b5554c3b6f69ac8334c9cb
+  - path: apps/herd/core/src/lib.rs
+    hash: 550e260395c04e66d59e4d8a888b08dae730f218929be2bacb53eca7d02a9220
+  - path: apps/herd/core/src/projects.rs
+    hash: 9b528638129e85bbb4c7d5d3a866b636d3057634b1c5cc0c3afe106b9b82ca31
+  - path: apps/herd/core/src/projects/tests.rs
+    hash: 5e9982b6b0277c6f3580f55cc6e5bb42b421d299641754c70c02afe4100fb117
+  - path: apps/herd/core/src/tests.rs
+    hash: 45456b06dbfe0adcbe76869eff17e61f72365659c3fb4f780b3e4fca7c8ba244
+  - path: apps/herd/src-tauri/src/lib.rs
+    hash: 9c91fd5659c94038abc2694d794b14fb0bace830b2a5f47a98b13387e6eb021a
+  - path: apps/herd/src/App.tsx
+    hash: 6b5b26ea6c2e9721a3e1151dc86666a60abfbe13bd9552cd1cf0f16ee87e2094
+  - path: apps/herd/src/__tests__/addProject.test.tsx
+    hash: 9e2fb40d3572564ce76d03be4ce970098f0f827b75f5402f786dfa07d2bdffe8
+  - path: apps/herd/src/__tests__/dragAndDrop.test.tsx
+    hash: 49475a39fef598f16e32c2ac7d0f2cb695730714b55c86f5e87d5431fe76964a
+  - path: apps/herd/src/__tests__/openApp.tsx
+    hash: d1cd7f59cb3667eda96feb08a378fb5523ea93e8ba56bc1734d18275b2872503
+  - path: apps/herd/src/__tests__/projectColumn.test.tsx
+    hash: 3d7a2ad3329cbbbc52c5f2d4b90a11a962aa9cf3e80cabacdc6e6ae59d585e56
+  - path: apps/herd/src/__tests__/projectSettings.test.tsx
+    hash: e111d13f232f945ecd408a7e0b8d52bbde9e3578e6a259165660d15bfaf77a9d
+  - path: apps/herd/src/components/AddProjectDialog.tsx
+    hash: dd6c8a5c5826141135e66ab8eb0d664e49fa0dc0feb11bc2bc6b1d139ce82cd9
+  - path: apps/herd/src/components/ProjectColumn.tsx
+    hash: 1d4f97c180e89db6e4b959304e4f71676746413a16a2cbc9ef88f7cd81f01aaf
+  - path: apps/herd/src/components/ProjectMenu.tsx
+    hash: 291bc157d985d7bba46f121e7e8752cd0484a326ef23a16a88e519ead8f94ce3
+  - path: apps/herd/src/components/TerminalCard.tsx
+    hash: ebb82e9b23e5f15100db6ef909aa223c123b2a7cb455162b87ea9ee7c5e11fa1
+  - path: apps/herd/src/components/TerminalView.tsx
+    hash: 6a9c501a0159845ee746ab6bb9b7c74b4a2d15e24446ca965ff1fcbb6af2c705
+  - path: apps/herd/src/dropZone.ts
+    hash: 930323d726e6e0d591c8ab7c274841fe61c1146ce3a7219812b52537cca09359
+  - path: apps/herd/src/herdState.ts
+    hash: 4db5eb28c8f8579b22f13a6c6659fde263ef034de47ca8fbb85a830b62f6bdae
+  - path: apps/herd/src/i18n/messages.ts
+    hash: 4e89d461b8798941fc1c763666317401bcf40b9e01fb3a81775e2a0c98b92fb1
+  - path: apps/herd/src/projectSettings.ts
+    hash: 8b626e33ab02b0bb0fc46c4f5cdc54185e983a7035ef75a38184adfae7710ab0
+  - path: apps/herd/src/removeProject.ts
+    hash: 214afbe8853bb21fe4cfbaa6ea2b79b1cfd544cf96f1b090fa0cc3cd5ae27b63
+  - path: apps/herd/src/terminal/paste.ts
+    hash: c634381ae020bdd553c1e6a0bef00147c5f0088ff586b0ec729718d513484528
+  - path: apps/herd/src/terminal/session.ts
+    hash: aefc0305a944bf1eab6ac1ea82e2ba5b5d2ebd3d8f1708e9d901641a45169e6e
+  - path: apps/herd/src/views/ProjectSettingsPage.tsx
+    hash: 154e030e8eaa3506b04a3e44e9df92723fdeca4413ea815cf393c5e1a997c1fa
+archived_at: 2026-12-25T14:13:11+08:00
+archived_by: MomoChen <momochenisme@gmail.com>

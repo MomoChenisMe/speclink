@@ -16,14 +16,20 @@ export interface ProjectSettings extends SettingsSnapshot {
 /** 失敗時 reject 一行字串：介面字典的鍵，或系統與引擎的原文；用 t() 顯示。 */
 export const readProjectSettings = (project: string) => invoke<ProjectSettings>("read_project_settings", { project });
 
+export interface FollowedSettings extends ProjectSettingsProvider {
+  /** 重新監看並補讀一次；沒有人在監看時不做事。 */
+  followAgain: () => void;
+}
+
 /** 六頁的讀寫。`first` 是已經讀到的，第一次就給它；`onRead` 在每次讀到時收到內容。 */
 export function settingsOf(
   project: string,
   first: ProjectSettings,
   onRead: (settings: ProjectSettings) => void,
   t: (key: string) => string,
-): ProjectSettingsProvider {
+): FollowedSettings {
   let opening: ProjectSettings | null = first;
+  let followAgain = () => {};
   let last: Promise<unknown> = Promise.resolve();
   /** 讀寫一次只做一件：重讀到一半時存檔，晚到的舊內容才不會蓋掉剛存好的。 */
   const inTurn = <T,>(act: () => Promise<T>): Promise<T> => {
@@ -47,9 +53,11 @@ export function settingsOf(
       }),
     watch: (onChange) => {
       const { follow, stop } = followProject(project, onChange);
+      followAgain = follow;
       follow();
       return stop;
     },
+    followAgain: () => followAgain(),
     writeAppTools: (tools) => write("write_tools", { tools }),
     writeWorkflowConfig: (fields) => write("write_workflow_fields", { fields }),
     writeWorkflowContext: (context) => write("write_workflow_content", { content: { context } }),

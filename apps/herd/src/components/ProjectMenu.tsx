@@ -16,7 +16,6 @@ import {
   MenuShortcut,
   useI18n,
 } from "@speclink/ui";
-import { toast } from "sonner";
 
 import { AgentIcon } from "../agentIcons";
 import { agents, offered, TERMINAL } from "../agents";
@@ -29,17 +28,15 @@ import { CloseDoneDialog } from "./CloseDoneDialog";
 import { ChoiceLabel, ModelNameDialog, ModelPicker, MODEL_MENU, TALL_MENU } from "./ModelPicker";
 import type { NewAgentButtonProps } from "./NewAgentButton";
 
-/** 「放回來」留多久。 */
-const RESTORE_MS = 10_000;
-
 interface ProjectMenuProps extends NewAgentButtonProps {
   onOpen: () => void;
   /** 沒有本機 Speclink 的專案沒有。 */
   onSettings?: () => void;
+  onRemove: () => void;
 }
 
 /** 專案標題列最右邊的小箭頭；它的選單有和這個專案有關的所有動作。 */
-export function ProjectMenu({ project, connected, actions, onOpen, onSettings }: ProjectMenuProps) {
+export function ProjectMenu({ project, connected, actions, onOpen, onSettings, onRemove }: ProjectMenuProps) {
   const { t } = useI18n();
   const showError = useShowError();
   const { path, name, missing, reopens, rows } = project;
@@ -58,25 +55,6 @@ export function ProjectMenu({ project, connected, actions, onOpen, onSettings }:
   const typed = knownAgent(typing);
   const done = rows.filter(({ state, children }) => state === "done" && children === 0);
 
-  /** 說明移出了什麼，並提供「放回來」。沒有放回來時換成原因，按鈕留著。 */
-  const offerRestore = (index: number, failed?: unknown) => {
-    const id = `removed ${path}`;
-    const restored = () => void toast.dismiss(id);
-    const [show, title] = failed ? [toast.error, "column.notRestored"] : [toast, "column.removed"];
-    show(t(title).replace("{name}", name), {
-      id,
-      duration: RESTORE_MS,
-      description: failed ? t(String(failed)) : t("column.removedDesc"),
-      action: {
-        label: t("column.restore"),
-        onClick: (event) => {
-          event.preventDefault();
-          herd.restoreProject(path, index).then(restored, (reason) => offerRestore(index, reason));
-        },
-      },
-    });
-  };
-  const remove = () => herd.removeProject(path).then(({ index }) => offerRestore(index), showError);
   const open = (work: () => void) => {
     opened.current = true;
     work();
@@ -172,7 +150,7 @@ export function ProjectMenu({ project, connected, actions, onOpen, onSettings }:
               <span>{t("projectSettings.title")}</span>
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem variant="destructive" onSelect={() => void remove()}>
+          <DropdownMenuItem variant="destructive" onSelect={onRemove}>
             <Trash2 />
             <span>{t("column.remove")}</span>
           </DropdownMenuItem>

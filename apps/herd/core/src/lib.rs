@@ -225,14 +225,14 @@ impl Herd {
         herd
     }
 
-    /// 定時讀各專案的分支，清單改變時立刻讀。不放進 `update`：它在每個 hc 事件之後都會跑，
+    /// 定時讀各專案的分支，清單上有還沒讀過的時立刻讀。不放進 `update`：它在每個 hc 事件之後都會跑，
     /// 不能每次都啟動 git，也不能讓卡住的網路磁碟拖住左欄。
     fn follow_branches(&self) {
-        let mut read = Vec::new();
         loop {
             let every = self.0.target.timing.branches;
-            let same_list = |data: &mut Data| data.listed == read;
-            let (data, _) = self.0.known.wait_timeout_while(self.data(), every, same_list).unwrap();
+            // 只比清單有沒有變不夠：讀的期間移出又放回的，清單一樣，分支卻已經丟掉。
+            let all_read = |data: &mut Data| data.listed.iter().all(|project| data.branches.contains_key(project));
+            let (data, _) = self.0.known.wait_timeout_while(self.data(), every, all_read).unwrap();
             let listed = data.listed.clone();
             drop(data);
             for project in &listed {
@@ -244,7 +244,6 @@ impl Herd {
                 data.branches.insert(project.clone(), branch);
                 self.show_again(&mut data);
             }
-            read = listed;
         }
     }
 
@@ -271,13 +270,18 @@ impl Herd {
 
     /// 加入專案。只接受 app 找到的專案，或使用者剛在選擇器選到、剛拖進來的資料夾。
     pub fn add_project(&self, path: &Path) -> Result<Added, String> {
-        let offered = {
+        let (found, chosen, listed) = {
             let data = self.data();
             let found = data.shown.as_ref().is_some_and(|state| state.found.iter().any(|found| found.path == path));
-            found || data.picked.as_deref() == Some(path) || data.dropped.iter().any(|dropped| dropped == path)
+            let chosen = data.picked.as_deref() == Some(path) || data.dropped.iter().any(|dropped| dropped == path);
+            (found, chosen, data.listed.iter().any(|project| project == path))
         };
-        if !offered {
+        if !found && !chosen {
             return Err("error.notOffered".to_string());
+        }
+        // 有 agent 在裡面工作的，和已經在清單上的，一定是專案，不管 Finder 怎麼顯示。
+        if !found && !listed && projects::is_package(path) {
+            return Err("error.notFolder".to_string());
         }
         self.change_list(|list| list.add(path))
     }

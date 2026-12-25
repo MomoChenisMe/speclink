@@ -293,6 +293,20 @@ fn a_removed_project_goes_last_when_the_list_got_shorter() {
     assert_eq!(list.paths(), [api, docs]);
 }
 
+/// 位置是移出當下的，所以從最後移出的開始放回。
+#[test]
+fn projects_removed_one_after_another_all_go_back_to_their_places() {
+    for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+        let work = Work::new();
+        let (mut list, paths) = three_projects(&work);
+        let removed: Vec<_> = order.map(|at| (&paths[at], list.remove(&paths[at]).unwrap())).into();
+        for (path, index) in removed.into_iter().rev() {
+            list.restore(path, index).unwrap();
+        }
+        assert_eq!(list.paths(), paths, "{order:?}");
+    }
+}
+
 #[test]
 fn a_project_already_back_on_the_list_is_not_added_twice() {
     let work = Work::new();

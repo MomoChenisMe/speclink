@@ -201,6 +201,30 @@ fn a_project_that_comes_back_does_not_show_its_old_branch() {
     }
 }
 
+/// 移出與放回都在讀同一輪的期間時，讀完的清單和開始時一樣。
+#[test]
+fn a_project_put_back_while_another_is_read_says_its_branch_right_away() {
+    let setup = open(FakeCore::start(), |_, root| {
+        let (web, slow) = (pushed(root, "acme-web"), pushed(root, "docs-site"));
+        listed(root, &[&web, &slow]);
+        // 讀 docs-site 的 git 會停在這個管道，直到寫入的那一端關上。
+        assert!(std::process::Command::new("mkfifo").arg(root.join("pipe")).status().unwrap().success());
+        git(&slow, &["config", "include.path", root.join("pipe").to_str().unwrap()]);
+    });
+    while setup.next_ahead() != [Some(Some(0)), None] {}
+    let pipe = setup.root.join("pipe");
+    // 等到 git 停在這裡才打得開。
+    let waiting = fs::OpenOptions::new().write(true).open(&pipe).unwrap();
+    let web = setup.root.join("acme-web");
+    let removed = setup.herd.remove_project(&web).unwrap();
+    setup.herd.restore_project(&web, removed.index).unwrap();
+    // 先換掉檔案，之後的 git 才不會再停住。
+    fs::remove_file(&pipe).unwrap();
+    fs::write(&pipe, "").unwrap();
+    drop(waiting);
+    while setup.next_ahead() != [Some(Some(0)), Some(Some(0))] {}
+}
+
 #[test]
 fn projects_stay_listed_while_hc_is_not_there() {
     let setup = open(FakeCore::stopped(), |_, root| listed(root, &[&repo(root, "acme-web")]));
@@ -279,6 +303,28 @@ fn a_dropped_file_is_not_a_project() {
     setup.herd.dropped(&[file.clone()]);
     assert_eq!(setup.herd.add_project(&file), Err("error.notFolder".to_string()));
     assert!(setup.state().projects.is_empty());
+}
+
+/// Finder 把它們顯示成一個檔案，使用者不會當成資料夾。
+#[cfg(target_os = "macos")]
+#[test]
+fn a_dropped_package_is_a_project_only_when_an_agent_works_in_it() {
+    let setup = open(FakeCore::start(), |core, root| {
+        let [working, ..] = ["Working.app", "Acme.app", "acme.web"].map(|name| repo(root, name));
+        core.set_terminals(json!([terminal("t1", &working)]));
+    });
+    while setup.state().found.is_empty() {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let add = |name: &str| {
+        let path = setup.root.join(name);
+        setup.herd.dropped(&[path.clone()]);
+        setup.herd.add_project(&path).map(|added| added.outcome)
+    };
+    assert_eq!(add("Acme.app"), Err("error.notFolder".to_string()));
+    assert_eq!(add("Working.app"), Ok(AddOutcome::Added));
+    assert_eq!(add("Working.app"), Ok(AddOutcome::AlreadyListed), "加入之後不再是找到的");
+    assert_eq!(add("acme.web"), Ok(AddOutcome::Added));
 }
 
 #[test]

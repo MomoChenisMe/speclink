@@ -351,7 +351,7 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
       openWhenReady();
     },
     focus: () => view?.focus(),
-    pasteFile: (path) => view?.pasteFile(path) ?? false,
+    pasteFile: (path) => (view ? view.pasteFile(path) : "terminal.dropOffline"),
     pasteText: (text) => (view ? view.pasteText(text) : "side.send.offline"),
     dispose: () => {
       gone = true;

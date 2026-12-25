@@ -290,7 +290,12 @@ describe("移出清單後可以放回來", () => {
     await screen.findByText("已把 acme-api 移出清單");
     return app;
   };
-  const restore = () => userEvent.click(screen.getByRole("button", { name: "放回來" }));
+  const buttons = () => screen.queryAllByRole("button", { name: "放回來" });
+  const restore = async () => {
+    // 換成新的一則時，舊的要一點時間才離開。
+    await waitFor(() => expect(buttons()).toHaveLength(1));
+    await userEvent.click(buttons()[0]);
+  };
 
   it("說明資料夾與 agent 都沒有動；按「放回來」就帶著原本的位置放回去", async () => {
     const app = await removeApi();
@@ -303,14 +308,74 @@ describe("移出清單後可以放回來", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "放回來" })).toBeNull());
   });
 
-  it("放不回去：說明原因，可以再按一次", async () => {
+  it("放不回去：說明原因，可以再按一次，時間重新計算", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const answers = [() => Promise.reject("Permission denied (os error 13)"), () => null];
     const app = await removeApi({ restore_project: () => answers.shift()!() });
-    await restore();
-    expect(await screen.findByText("Permission denied (os error 13)")).toBeTruthy();
-    await restore();
+    await act(() => vi.advanceTimersByTimeAsync(9000));
+    await user.click(screen.getByRole("button", { name: "放回來" }));
+    expect(await screen.findByText("沒有放回 acme-api")).toBeTruthy();
+    expect(screen.getByText("Permission denied (os error 13)")).toBeTruthy();
+    // 滑鼠停在通知上時不計時。
+    await user.hover(screen.getByRole("main"));
+    await act(() => vi.advanceTimersByTimeAsync(9000));
+    await user.click(screen.getByRole("button", { name: "放回來" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "放回來" })).toBeNull());
     expect(app.calls("restore_project")).toHaveLength(2);
+  });
+
+  it("連續移出兩個：合在同一則，一次都放回原本的位置", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const app = await removeApi();
+    await act(() => vi.advanceTimersByTimeAsync(9000));
+    await userEvent.click((await openMenu("docs-site")).getByRole("menuitem", { name: "移出清單" }));
+    await app.send(herdState({ projects: [all[0]] }));
+    await screen.findByText("已把 acme-api、docs-site 移出清單");
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await restore();
+    // 後移出的先放回去，位置才對得上。
+    await waitFor(() =>
+      expect(app.calls("restore_project").map(({ path }) => path)).toEqual(["/work/docs-site", "/work/acme-api"]),
+    );
+  });
+
+  it("先移出的比較晚有結果：仍照移出的先後放回", async () => {
+    const answers: Record<string, (removed: { index: number }) => void> = {};
+    const app = openApp(herdState({ projects: all }), {
+      remove_project: ({ path }) => new Promise((done) => (answers[path as string] = done)),
+    });
+    for (const name of ["acme-web", "acme-api"]) {
+      await userEvent.click((await openMenu(name)).getByRole("menuitem", { name: "移出清單" }));
+    }
+    await act(async () => answers["/work/acme-api"]({ index: 0 }));
+    await screen.findByText("已把 acme-api 移出清單");
+    await act(async () => answers["/work/acme-web"]({ index: 0 }));
+    await screen.findByText("已把 acme-web、acme-api 移出清單");
+    await restore();
+    await waitFor(() =>
+      expect(app.calls("restore_project").map(({ path }) => path)).toEqual(["/work/acme-api", "/work/acme-web"]),
+    );
+  });
+
+  it("兩個裡有一個放不回去：只留下那一個", async () => {
+    const app = await removeApi({
+      restore_project: ({ path }) => (path === "/work/acme-api" ? Promise.reject("Permission denied (os error 13)") : null),
+    });
+    await userEvent.click((await openMenu("docs-site")).getByRole("menuitem", { name: "移出清單" }));
+    await screen.findByText("已把 acme-api、docs-site 移出清單");
+    await restore();
+    expect(await screen.findByText("沒有放回 acme-api")).toBeTruthy();
+    await restore();
+    await waitFor(() => expect(app.calls("restore_project")).toHaveLength(3));
+  });
+
+  it("上一則已經關掉：之後移出的不會帶到它", async () => {
+    await removeApi();
+    await userEvent.click(screen.getByRole("button", { name: "關閉通知" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "放回來" })).toBeNull());
+    await userEvent.click((await openMenu("docs-site")).getByRole("menuitem", { name: "移出清單" }));
+    expect(await screen.findByText("已把 docs-site 移出清單")).toBeTruthy();
   });
 
   it("10 秒後消失", async () => {

@@ -1,8 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { Callout, useI18n } from "@speclink/ui";
 
-import { explain, type Refused } from "../dropZone";
-import { herd } from "../herdState";
+import { herd, type Refused } from "../herdState";
 import { useShowError } from "../showError";
 import { startSession, type Phase, type Session, type SessionEvents } from "../terminal/session";
 import "@xterm/xterm/css/xterm.css";
@@ -24,12 +23,14 @@ export interface TerminalViewProps {
   /** 貼上文字，不送出；沒有貼時回傳原因。 */
   textRef?: Ref<Session["pasteText"]>;
   onProblem: (address: string, reason: string) => void;
+  /** 改說明裡列出的、拖進來沒有貼成的；一個都不剩時收起說明。 */
+  onRefused: (address: string, change: (listed: Refused[]) => Refused[]) => void;
   onEnded: (address: string) => void;
 }
 
 /** 一個終端機的畫面。 */
 export function TerminalView(props: TerminalViewProps) {
-  const { address, shown, focused, picks, offline, dropRef, textRef, onProblem, onEnded } = props;
+  const { address, shown, focused, picks, offline, dropRef, textRef, onProblem, onRefused, onEnded } = props;
   const { t } = useI18n();
   const showError = useShowError();
   const host = useRef<HTMLDivElement>(null);
@@ -63,22 +64,39 @@ export function TerminalView(props: TerminalViewProps) {
     if (shown) session.current?.focus();
   }, [shown, picks]);
 
-  /** 依序存到終端機旁邊再貼上路徑；沒有貼成的合成一則說明。 */
-  const dropImages = async (paths: string[]) => {
-    if (phase.kind !== "live") return onProblem(address, "terminal.dropOffline");
-    if (paths.length === 0) return onProblem(address, "error.notImage");
+  /** 依序存到終端機旁邊再貼上路徑，回傳沒有貼成的。 */
+  const pasteImages = async (paths: string[]): Promise<Refused[]> => {
+    // 拖進來的不是檔案時，一個路徑也沒有。
+    if (paths.length === 0) return [{ path: "", reason: "error.notImage" }];
+    if (phase.kind !== "live") return paths.map((path) => ({ path, reason: "terminal.dropOffline" }));
     const refused: Refused[] = [];
     let space = "";
     for (const path of paths) {
       try {
         const stored = await herd.dropImage(address, path);
-        if (!session.current?.pasteFile(space + stored)) throw "terminal.dropOffline";
+        const offline = session.current!.pasteFile(space + stored);
+        if (offline) throw offline;
         space = " ";
       } catch (reason) {
         refused.push({ path, reason: String(reason) });
       }
     }
-    if (refused.length > 0) onProblem(address, explain(refused, t));
+    return refused;
+  };
+
+  /** 還在處理幾次拖放。 */
+  const running = useRef(0);
+
+  /** 說明只有一則：前一次還沒處理完時接著用它，處理完了就重新開始。 */
+  const dropImages = async (paths: string[]) => {
+    const without = (listed: Refused[], again: string[]) => listed.filter(({ path }) => !again.includes(path));
+    const isOverlapping = running.current > 0;
+    onRefused(address, (listed) => (isOverlapping ? without(listed, paths) : []));
+    running.current += 1;
+    const refused = await pasteImages(paths);
+    running.current -= 1;
+    const again = refused.map(({ path }) => path);
+    if (refused.length > 0) onRefused(address, (listed) => [...without(listed, again), ...refused]);
   };
   useImperativeHandle(dropRef, () => (paths) => void dropImages(paths));
   useImperativeHandle(textRef, () => (text) => session.current!.pasteText(text));

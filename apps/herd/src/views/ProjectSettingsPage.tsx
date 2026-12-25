@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { FileWarning } from "lucide-react";
 import {
   Button,
@@ -6,7 +6,6 @@ import {
   ProjectSettingsColumn,
   ProjectSettingsView,
   useI18n,
-  type ProjectSettingsProvider,
   type ProjectSettingsSection,
 } from "@speclink/ui";
 
@@ -15,10 +14,12 @@ import { missingText } from "../components/SkillsMissing";
 import { StepNote } from "../components/StepButton";
 import type { AgentId, Project } from "../herdState";
 import { withSkills } from "../panelRules";
-import { readProjectSettings, settingsOf } from "../projectSettings";
+import { readProjectSettings, settingsOf, type FollowedSettings } from "../projectSettings";
 
 export interface ProjectSettingsPageProps {
   project: Pick<Project, "path" | "name">;
+  /** 它還在專案清單上。 */
+  isListed: boolean;
   /** 六頁中目前的那一頁。 */
   section: ProjectSettingsSection;
   onSection: (section: ProjectSettingsSection) => void;
@@ -30,10 +31,10 @@ export interface ProjectSettingsPageProps {
 }
 
 /** 專案設定：左側是六頁的清單，右側一次顯示一頁。換頁時沒儲存的修改都留著。 */
-export function ProjectSettingsPage({ project, section, onSection, unsaved, onUnsaved, ...agent }: ProjectSettingsPageProps) {
+export function ProjectSettingsPage({ project, isListed, section, onSection, unsaved, onUnsaved, ...agent }: ProjectSettingsPageProps) {
   const { t } = useI18n();
   const [broken, setBroken] = useState({ config: false, speclink: false });
-  const [settings, setSettings] = useState<ProjectSettingsProvider | null>(null);
+  const [settings, setSettings] = useState<FollowedSettings | null>(null);
   const [skilled, setSkilled] = useState<AgentId[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -50,6 +51,12 @@ export function ProjectSettingsPage({ project, section, onSection, unsaved, onUn
     [path, t],
   );
   useEffect(load, [load]);
+  const latest = useRef(settings);
+  latest.current = settings;
+  // 移出清單的期間後端不看它的檔案，放回來之後要重新監看。
+  useEffect(() => {
+    if (isListed) latest.current?.followAgain();
+  }, [isListed]);
 
   if (problem) {
     return (

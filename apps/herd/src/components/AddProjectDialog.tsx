@@ -13,7 +13,7 @@ import {
   useI18n,
 } from "@speclink/ui";
 
-import { addProjects, herd, type Found, type NotAdded } from "../herdState";
+import { addProjects, ALREADY_LISTED, herd, type Found, type Refused } from "../herdState";
 import { CheckRow } from "./CheckRow";
 
 interface AddProjectDialogProps {
@@ -28,12 +28,12 @@ export function AddProjectDialog({ found, reading, onClose }: AddProjectDialogPr
   const { t } = useI18n();
   const [checked, setChecked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [problems, setProblems] = useState<NotAdded[]>([]);
+  const [problems, setProblems] = useState<Refused[]>([]);
   // 終端機結束後專案會從找到的清單消失，只加入還看得到的。
   const chosen = found.filter((item) => checked.includes(item.path));
 
-  const alreadyListed = problems.filter((problem) => problem.reason === null);
-  const failed = problems.filter((problem) => problem.reason !== null);
+  const alreadyListed = problems.filter((problem) => problem.reason === ALREADY_LISTED);
+  const failed = problems.filter((problem) => problem.reason !== ALREADY_LISTED);
 
   const add = async (paths: string[]) => {
     const left = await addProjects(paths);
@@ -92,7 +92,7 @@ export function AddProjectDialog({ found, reading, onClose }: AddProjectDialogPr
           </ul>
         )}
         {alreadyListed.length > 0 && (
-          <Callout role="alert" tone="note" title={t("add.alreadyListed")} className="my-0 text-[13px]">
+          <Callout role="alert" tone="note" title={t(ALREADY_LISTED)} className="my-0 text-[13px]">
             {alreadyListed.map(({ path }) => (
               <p key={path}>{path}</p>
             ))}
@@ -104,7 +104,7 @@ export function AddProjectDialog({ found, reading, onClose }: AddProjectDialogPr
               <p key={path}>
                 {path}
                 <br />
-                {t(reason!)}
+                {t(reason)}
               </p>
             ))}
           </Callout>

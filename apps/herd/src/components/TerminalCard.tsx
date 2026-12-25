@@ -2,8 +2,8 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "reac
 import { CircleStop, FolderOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { Button, Callout, Card, cn, CopyButton, useI18n } from "@speclink/ui";
 
-import { DROP_OUTLINE, dropZone } from "../dropZone";
-import { herd, INTERRUPT_NOTE, type Connection, type Row } from "../herdState";
+import { DROP_OUTLINE, dropZone, explainRefused } from "../dropZone";
+import { herd, INTERRUPT_NOTE, type Connection, type Refused, type Row } from "../herdState";
 import { openFolderLabel } from "../openFolder";
 import { useShowError } from "../showError";
 import { shortcutText } from "../shortcuts";
@@ -44,18 +44,33 @@ export interface TerminalCardProps {
   giveRef: Ref<GiveText>;
 }
 
+interface Problem {
+  address: string;
+  reason: string;
+  /** 中斷的結果，只在 agent 還在工作時才成立。 */
+  whileWorking?: boolean;
+  /** 拖進來沒有貼成的，`reason` 說明的就是它們；關掉說明就跟著忘記。 */
+  refused?: Refused[];
+}
+
 /** 終端機卡：上方是身分、在做的事與動作，下面是終端機。 */
 export function TerminalCard(props: TerminalCardProps) {
   const { row, project, kept, connection, focused, picks, onEnded, onClosed, closeRef, side, dropping, dropRef, giveRef } = props;
   const { t } = useI18n();
   const showError = useShowError();
-  /** `whileWorking` 是中斷的結果，只在 agent 還在工作時才成立。 */
-  const [problem, setProblem] = useState<{ address: string; reason: string; whileWorking?: boolean } | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [interrupting, setInterrupting] = useState<string[]>([]);
   const connected = connection.state === "connected";
   const address = row?.address;
 
   const reportProblem = (where: string, reason: string) => setProblem({ address: where, reason });
+  const changeRefused = (where: string, change: (listed: Refused[]) => Refused[]) =>
+    setProblem((now) => {
+      const mine = now?.address === where ? now : null;
+      const refused = change(mine?.refused ?? []);
+      if (refused.length > 0) return { address: where, reason: explainRefused(refused, t), refused };
+      return mine ? null : now;
+    });
   if (problem?.whileWorking && problem.address === address && row?.state !== "working") setProblem(null);
 
   const unseen = connected && focused && row?.state === "done" && !row.seen;
@@ -182,6 +197,7 @@ export function TerminalCard(props: TerminalCardProps) {
             dropRef={one === address ? dropRef : undefined}
             textRef={one === address ? pasteText : undefined}
             onProblem={reportProblem}
+            onRefused={changeRefused}
             onEnded={onEnded}
           />
         ))}

@@ -252,6 +252,20 @@ describe("打開專案設定", () => {
     await waitFor(() => expect(main().queryByRole("heading", { name: "專案說明" })).toBeNull());
   });
 
+  it("移出之後又放回來：修改還在，並重新監看、補讀一次", async () => {
+    const { app } = await open();
+    await edit();
+    await app.send(herdState({ projects: [project("acme-api")] }));
+    // 移出的這段期間檔案改變了：後端不看清單以外的專案，監看就停了。
+    await app.sendChanged("acme-web");
+    const count = (command: string) => app.calls(command).length;
+    const before = [count("watch_board"), count("read_project_settings")];
+    await app.send(projects());
+    await waitFor(() => expect([count("watch_board"), count("read_project_settings")]).toEqual(before.map((n) => n + 1)));
+    expect(app.calls("watch_board").pop()).toEqual({ project: ACME });
+    expect(draft()).toBe("我的說明");
+  });
+
   it("hc 停掉時設定還在", async () => {
     const { app } = await open();
     await app.send({ ...projects(), connection: { state: "notRunning", version: null } });

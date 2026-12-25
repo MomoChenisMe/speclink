@@ -18,8 +18,8 @@ export interface PasteOptions {
 }
 
 export interface Paste {
-  /** 貼上存在終端機旁邊的檔案路徑，不送出。現在不收輸入時不貼，回傳 false。 */
-  pasteFile: (path: string) => boolean;
+  /** 貼上存在終端機旁邊的檔案路徑，不送出。沒有貼時回傳原因，是介面字典的鍵。 */
+  pasteFile: (path: string) => string | null;
   /** 貼上文字，不送出，並把焦點移過去。沒有貼時回傳原因，是介面字典的鍵。 */
   pasteText: (text: string) => string | null;
   stop: () => void;
@@ -30,9 +30,9 @@ export function takePaste(term: Terminal, host: HTMLElement, { address, isLive, 
   let stopped = false;
   const paste = (text: string) => term.paste(withoutControls(text));
   const pasteFile = (path: string) => {
-    if (stopped || !isLive()) return false;
+    if (stopped || !isLive()) return "terminal.dropOffline";
     paste(path);
-    return true;
+    return null;
   };
   const pasteText = (text: string) => {
     if (stopped || !isLive()) return "side.send.offline";

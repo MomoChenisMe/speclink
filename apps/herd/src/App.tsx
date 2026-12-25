@@ -38,9 +38,9 @@ import type { GiveText } from "./components/SendSelection";
 import type { DropImages } from "./components/TerminalView";
 import { useCoreUpdate } from "./coreUpdate";
 import { useLookups, useShownDocs, workOf, type Detail } from "./detail";
-import { explain, useDropZone } from "./dropZone";
+import { explainRefused, useDropZone } from "./dropZone";
 import { useGuide, type Written } from "./guide";
-import { addProjects, herd, nextWaiting, useHerdState, type HerdState, type Project, type Row } from "./herdState";
+import { addProjects, ALREADY_LISTED, herd, nextWaiting, useHerdState, type HerdState, type Project, type Row } from "./herdState";
 import { useLauncher } from "./launcher";
 import { quitApp, useQuitGuard, useSettingsProjects } from "./projectSettings";
 import { shortcutText, useEscape, useShortcuts } from "./shortcuts";
@@ -311,14 +311,14 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
 
   /** 加入拖進左欄的資料夾；全部都加入時不必說什麼。 */
   const addDropped = async (paths: string[]) => {
-    const left = await addProjects(paths);
-    if (paths.length > 0 && left.length === 0) return;
-    const onlyFolders = "add.onlyFolders";
-    const why = (reason: string | null) => (reason === "error.notFolder" ? onlyFolders : (reason ?? "add.listedBefore"));
-    const refused = left.map(({ path, reason }) => ({ path, reason: why(reason) }));
-    toast(t("add.failed"), {
-      // 拖進來的不是檔案時，一個路徑也沒有。
-      description: paths.length > 0 ? explain(refused, t) : t(onlyFolders),
+    const notFolder = "error.notFolder";
+    // 拖進來的不是檔案時，一個路徑也沒有。
+    const left = paths.length > 0 ? await addProjects(paths) : [{ path: "", reason: notFolder }];
+    if (left.length === 0) return;
+    const refused = left.map(({ path, reason }) => ({ path, reason: reason === notFolder ? "add.onlyFolders" : reason }));
+    const isFailure = left.some(({ reason }) => reason !== ALREADY_LISTED);
+    (isFailure ? toast.error : toast)(t("add.failed"), {
+      description: explainRefused(refused, t),
       descriptionClassName: "whitespace-pre-line",
     });
   };
@@ -346,6 +346,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         <ProjectSettingsPage
           key={configuring.project.path}
           project={configuring.project}
+          isListed={isListedProject(configuring.project.path)}
           section={configuring.section}
           onSection={(section) => setLayer({ ...configuring, section })}
           connected={connected}
