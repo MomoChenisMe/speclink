@@ -77,6 +77,18 @@
       "files": [
         "apps/herd/src/components/AgentFooter.tsx"
       ]
+    },
+    {
+      "task_id": "10",
+      "task_desc": "3.5 打開一項：先在 apps/herd/src/__tests__/sideBoard.test.tsx 為需求「從看板清單打開一項」的情境寫測試（標記的那一項照「最下面寫出做完接什麼」與「放大成整頁再縮回來」，既有的測試不必修改），包含正在看的那一項被封存、回去後焦點在原本那張卡片的名稱、沒有人在做時最下面不寫左邊的 agent；再照設計 D4 改 apps/herd/src/sideBoard.ts、apps/herd/src/components/SideDetail.tsx 與 apps/herd/src/components/WorkBar.tsx。驗證：`npm test -w apps/herd` 的 sideBoard、sideDetail、sendSelection 測試通過",
+      "files": [
+        "apps/herd/core/src/work.rs",
+        "apps/herd/src/__tests__/lookupPanel.test.tsx",
+        "apps/herd/src/components/SideFrame.tsx",
+        "apps/herd/src/work.ts",
+        "packages/ui/src/components/DocParts.tsx",
+        "packages/ui/src/__tests__/moreToggle.test.tsx"
+      ]
     }
   ],
   "entries": [
@@ -187,6 +199,22 @@
         "apps/herd/src/components/AgentFooter.tsx"
       ],
       "recordedAt": "2026-12-25T22:18:56Z"
+    },
+    {
+      "taskId": "tsk_01MAPSC6R32PPQBWPDQ4Q1DDHX",
+      "taskDesc": "3.5 打開一項：先在 apps/herd/src/__tests__/sideBoard.test.tsx 為需求「從看板清單打開一項」的情境寫測試（標記的那一項照「最下面寫出做完接什麼」與「放大成整頁再縮回來」，既有的測試不必修改），包含正在看的那一項被封存、回去後焦點在原本那張卡片的名稱、沒有人在做時最下面不寫左邊的 agent；再照設計 D4 改 apps/herd/src/sideBoard.ts、apps/herd/src/components/SideDetail.tsx 與 apps/herd/src/components/WorkBar.tsx。驗證：`npm test -w apps/herd` 的 sideBoard、sideDetail、sendSelection 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "f876cf086cce73d15f1910fb723fdc4d2b32e171",
+      "touchedFiles": [
+        "apps/herd/core/src/work.rs",
+        "apps/herd/src/__tests__/lookupPanel.test.tsx",
+        "apps/herd/src/components/SideFrame.tsx",
+        "apps/herd/src/work.ts",
+        "packages/ui/src/components/DocParts.tsx",
+        "packages/ui/src/__tests__/moreToggle.test.tsx"
+      ],
+      "recordedAt": "2026-12-25T22:48:45Z"
     }
   ]
 }

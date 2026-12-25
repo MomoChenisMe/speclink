@@ -1,8 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { flushSync } from "react-dom";
-import { Maximize2 } from "lucide-react";
 import {
-  Button,
   Callout,
   changeStage,
   CopyButton,
@@ -26,7 +24,7 @@ import { startupLeft, workRules, type WorkRules } from "../panelRules";
 import type { SideBoardState } from "../sideBoard";
 import { hasRoomFor, sideWidth } from "../sideWidth";
 import type { OpenSkills } from "../skillPicker";
-import type { WorkHandle } from "../work";
+import { stepsFor, type WorkHandle } from "../work";
 import { ChangePage } from "../views/ChangePage";
 import { Gone } from "../views/DetailPage";
 import { DiscussionPage } from "../views/DiscussionPage";
@@ -36,7 +34,7 @@ import { useDocumentProps } from "./OpenDocument";
 import { RevertChange } from "./RevertChange";
 import type { GiveText } from "./SendSelection";
 import { SideBoard } from "./SideBoard";
-import { SideContent, SideFrame } from "./SideFrame";
+import { ExpandButton, SideContent, SideFrame } from "./SideFrame";
 import { SideResizer } from "./SideResizer";
 import { WorkBar } from "./WorkBar";
 
@@ -95,7 +93,7 @@ export interface SideDetailProps {
   /** `row` 標記的變更或討論；它還沒有標記時是 null，顯示看板清單。 */
   about: Marked | null;
   /** 看板清單停在哪裡。 */
-  board: SideBoardState;
+  sideBoard: SideBoardState;
   /** 終端機裡的 agent。 */
   row: Row;
   project: Project;
@@ -133,9 +131,9 @@ function useRedrawIn(left: number) {
  * 換成別的時，讀完之前先留著上一份。
  */
 export function SideDetail(props: SideDetailProps) {
-  const { about, board, row, project, list, work, onTools, onOpen, onGive, column } = props;
+  const { about, sideBoard, row, project, list, work, onTools, onOpen, onGive, column } = props;
   /** 正在看的一項；null 是看板清單。 */
-  const item = about ?? board.picked(row.address);
+  const item = about ?? sideBoard.picked(row.address);
   const keyOf = (one: Marked | null) => JSON.stringify([project.path, one?.kind, one?.name]);
   const key = keyOf(item);
   const reading = useBoard(project.path, 0);
@@ -161,16 +159,19 @@ export function SideDetail(props: SideDetailProps) {
   };
 
   const goBack = (to: Marked) => {
-    flushSync(() => board.pick(row.address, undefined));
-    const cards = [...box.current!.querySelectorAll<HTMLElement>("[data-side-board] :is([data-change], [data-discussion])")];
+    flushSync(() => sideBoard.pick(row.address, undefined));
+    const list = box.current!.querySelector("[data-side-board]")!;
+    const cards = [...list.querySelectorAll<HTMLElement>(":is([data-change], [data-discussion])")];
     const card = cards.find(({ dataset }) => (to.kind === "change" ? dataset.change : dataset.discussion) === to.name);
-    card?.querySelector<HTMLElement>("[data-name]")!.focus({ preventScroll: true });
+    // 看的時候它可能封存了，或那一組被別的地方收起來：接到第一組的標題。
+    const landing = card ? card.querySelector<HTMLElement>("[data-name]") : list.querySelector<HTMLElement>("button[aria-expanded]");
+    landing?.focus({ preventScroll: true });
   };
 
   const shared = { ...props, ...reading, rules, onLookUp: toggleLookup };
   const listing = {
     key: keyOf(null),
-    pane: <SideBoard {...shared} state={board} onPick={(one) => board.pick(row.address, one)} onExpand={() => onOpen(null)} />,
+    pane: <SideBoard {...shared} state={sideBoard} onPick={(one) => sideBoard.pick(row.address, one)} onExpand={() => onOpen(null)} />,
   };
   const now = item
     ? { key, pane: <Pane {...shared} about={item} onLoaded={() => setLoaded(key)} onBack={about ? undefined : () => goBack(item)} /> }
@@ -250,8 +251,10 @@ function Pane(props: PaneProps) {
     if (isSettled) onLoaded();
   }, [isSettled]);
 
+  /** 做這個變更的 agent；從看板清單打開的，不是左邊那一個。 */
+  const worker = onBack ? change && rules && stepsFor(rules, { change }, project.rows).worker : row;
   const doc =
-    (change && docs(row.address, about, firstChangeDoc(change, row.work.skill))) ??
+    (change && docs(row.address, about, firstChangeDoc(change, worker?.work.skill ?? null))) ??
     (discussion && docs(row.address, about, firstDiscussionDoc(discussion)));
   const shared = { ...documents, layout: "column" as const, onLoaded, ...doc };
   const content = () => {
@@ -283,7 +286,7 @@ function Pane(props: PaneProps) {
       );
     }
     if (!data) return !problem && <p className="p-4 text-muted-foreground">{t("column.reading")}</p>;
-    const leave = onBack ? { leave: t("detail.toBoard"), onLeave: onBack } : { leave: t("side.hide"), onLeave: onClose };
+    const leave = onBack ? { leave: t("side.backToBoard"), onLeave: onBack } : { leave: t("side.hide"), onLeave: onClose };
     return <Gone about={about} isArchived={Boolean(isArchived)} isMarked={!onBack} {...leave} />;
   };
 
@@ -310,19 +313,7 @@ function Pane(props: PaneProps) {
           <span className="ml-auto flex shrink-0 items-center gap-0.5">
             <LookupButton isOpen={false} onToggle={onLookUp} />
             <DetailActionsSlot ref={setSlot} className="pr-0" />
-            {isFound && (
-              <Button
-                type="button"
-                variant="subtle"
-                size="icon-sm"
-                aria-label={t("side.expand")}
-                title={t("side.expand")}
-                disabled={!connected}
-                onClick={() => onOpen(about)}
-              >
-                <Maximize2 aria-hidden="true" className="h-4 w-4" />
-              </Button>
-            )}
+            {isFound && <ExpandButton onExpand={() => onOpen(about)} />}
           </span>
         </>
       }

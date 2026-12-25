@@ -608,7 +608,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             {beside && isSideOpen && (
               <SideDetail
                 {...beside}
-                board={sideBoard}
+                sideBoard={sideBoard}
                 column={{
                   area: main,
                   chosen: sideWidth,

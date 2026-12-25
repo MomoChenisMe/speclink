@@ -145,7 +145,8 @@ export interface Reason {
 
 /** 這一步會怎麼做。 */
 export type Plan =
-  | { kind: "send"; address: string; text: string; work: StepWork }
+  /** `isUnmarked` 是交給還沒標記的：送出之後到標籤出現之前，看不出是它在做。 */
+  | { kind: "send"; address: string; text: string; work: StepWork; isUnmarked?: true }
   /** 沒有 agent 在做，開新的。 */
   | { kind: "new"; agent: AgentId; text: string; folder: string; work: StepWork }
   /** 該收到的 agent 現在不能收。`text` 是它閒下來之後要送的；它沒有技能時是 null。 */
@@ -390,6 +391,9 @@ export function startupLeft({ state, created }: Pick<Row, "state" | "created">):
 /** 斷線時送不出去，也不知道 agent 還在不在做。 */
 export const asOffline = <One extends { plan: Plan }>(one: One): One => ({ ...one, plan: { kind: "none", reason: { key: "side.offline" } } });
 
+/** 斷線時的「開工」：只留一種做法，按之前不必選。 */
+export const startOffline = (start: StartChoice[] | null) => start && [asOffline(start[0])];
+
 /** 刀的變更名稱是結論裡的自由文字：控制字元會被終端機當成按鍵，`-` 開頭會被技能當成參數。 */
 const isTypable = (name: string) => /^[^-\p{Cc}]\P{Cc}*$/u.test(name);
 
@@ -471,7 +475,7 @@ export function workRules(
   const stepsOf = (all: PanelAction[], mine: Row[], about: About): Steps => {
     const asAction = ({ skill, args, waitingFor, delivery }: PanelAction): Action => {
       if (!delivery) return { skill, plan: { kind: "none", reason: { key: "work.waitsFor", name: waitingFor?.join("、") } } };
-      return { skill: delivery.kind === "none" ? skill : delivery.skill, plan: toBeside(planOf(delivery, mine, about, args), mine, about, args) };
+      return { skill: delivery.kind === "none" ? skill : delivery.skill, plan: deliver(delivery, mine, about, args) };
     };
     const primary = all.find((action) => action.primary);
     return { next: primary ? asAction(primary) : null, others: all.filter((action) => action !== primary).map(asAction) };
@@ -484,7 +488,7 @@ export function workRules(
     if (!choices) return null;
     // 可以選時，面板先列 worktree。
     const about = { change: change.name };
-    const [first, ...rest] = choices.map(({ plan }) => toBeside(planOf(plan, [], about), [], about, change.name));
+    const [first, ...rest] = choices.map(({ plan }) => deliver(plan, [], about, change.name));
     return [
       { where: item.worktree || rest.length > 0 ? "worktree" : "main", plan: first },
       ...rest.map((plan) => ({ where: "main" as const, plan })),
@@ -579,8 +583,11 @@ export function workRules(
   };
 
   /** 旁邊的 agent，能用技能而且沒有算在別的事上時才有。以現在的清單為準：給的那一列可能已經結束，或不是這個專案的。 */
-  const left = beside && rows.find(({ address }) => address === beside.address);
-  const helper = left && usesSkills(left.agent) && !isTest(left.work) && isInMain(left) && !aboutOf(left) ? { ...left, agent: left.agent } : null;
+  const besideNow = beside && rows.find(({ address }) => address === beside.address);
+  const helper =
+    besideNow && usesSkills(besideNow.agent) && !isTest(besideNow.work) && isInMain(besideNow) && !aboutOf(besideNow)
+      ? { ...besideNow, agent: besideNow.agent }
+      : null;
   /** 沒有人在做、也沒有正在開的，改交給旁邊的 agent；有一項不符合就照舊開新的。它在主資料夾，只收得到要在那裡做的。 */
   const toBeside = (plan: Plan, mine: Row[], { change, discussion }: About, args: string): Plan => {
     if (plan.kind !== "new" || plan.folder !== root || !helper || mine.length > 0) return plan;
@@ -589,8 +596,11 @@ export function workRules(
     const { skill } = plan.work;
     if (!skill || !fitsAgent(skill, agent)) return plan;
     if (startupLeft(helper) > 0) return { kind: "none", reason: { key: "work.startingUp", name: address } };
-    return isFree(helper) ? { kind: "send", address, text: panel.commandText(agent, skill, args), work: plan.work } : plan;
+    if (!isFree(helper)) return plan;
+    return { kind: "send", address, text: panel.commandText(agent, skill, args), work: plan.work, isUnmarked: true };
   };
+  /** 卡片上的一步會怎麼做：看板的規則，再看能不能交給旁邊的 agent。 */
+  const deliver = (plan: PanelPlan, mine: Row[], about: About, args: string) => toBeside(planOf(plan, mine, about, args), mine, about, args);
 
   return {
     /** 技能跳窗：這個技能可以搭配的，不能選的排在後面。 */
@@ -635,7 +645,7 @@ export function workRules(
       const args = ["--from-discussion", slug, ...unpromoted].join(" ");
       const plan = panel.planDelivery({ ...context, skill: "propose", discussion: { slug }, args });
       const [mine, about] = [discussionAgents({ slug }, rows), { discussion: slug }];
-      return toBeside(planOf(plan, mine, about, args), mine, about, args);
+      return deliver(plan, mine, about, args);
     },
     /** 正在寫這場討論的提案的 agent。 */
     writer: (slug: string): Row | null =>

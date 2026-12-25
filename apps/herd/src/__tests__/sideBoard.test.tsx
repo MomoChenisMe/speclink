@@ -5,9 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { boardGroups, readGroups, writeGroups } from "../sideBoard";
 import { KNOWS_PASTE, main, pasted, received } from "./fakeTerminals";
-import { board, herdState, row, select, work } from "./openApp";
+import { board, herdState, project, row, select, work } from "./openApp";
 import { beside, goTo, inSide, isOn, openBeside, showing, side } from "./openBeside";
-import { cardOf, change, coded, COPY, flow, ROOT, started, talk } from "./openBoard";
+import { cardOf, change, coded, COPY, flow, openProject, ROOT, started, talk } from "./openBoard";
 
 /** 剛開好、還沒標記的 agent；看板清單在它旁邊。 */
 const t21c = row({ address: "t21c", created: 5, state: "idle" });
@@ -109,14 +109,31 @@ describe("看板清單的分組可以收合", () => {
     expect(groups()[3]).toEqual(["討論", 1]);
   });
 
+  it("在一個專案收起之後，進入另一個專案裡沒有標記的 agent 也是收起的", async () => {
+    const { app } = await openBeside([t21c], board([], talks(talk("export-format"))));
+    await showing("看板");
+    await userEvent.click(heading("討論"));
+    const other = row({ address: "t30a", created: 7, state: "idle", folder: "/work/acme-api" });
+    await app.send(herdState({ projects: [project("acme-web", [t21c]), project("acme-api", [other])] }));
+    await select("t30a");
+    await waitFor(() => expect(main().getByRole("region", { name: "t30a 的畫面" })).toBeTruthy());
+    await showing("看板");
+    await waitFor(() => expect(groups()[3]).toEqual(["討論", 1]));
+    expect([isOpen("討論"), isOpen("提案中")]).toEqual([false, true]);
+  });
+
   it("超過 5 項：先列 5 項；可以列出全部，再收回 5 項", async () => {
     const names = Array.from({ length: 8 }, (_, at) => `change-${at + 1}`);
     await openBeside([t21c], board(names.map((name) => change(name))));
     await showing("看板");
     expect(cardsIn("提案中")).toEqual(names.slice(0, 5));
-    await userEvent.click(inSide().getByRole("button", { name: "還有 3 個…" }));
+    const more = inSide().getByRole("button", { name: "還有 3 個…" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    await userEvent.click(more);
     expect(cardsIn("提案中")).toEqual(names);
-    await userEvent.click(inSide().getByRole("button", { name: "只列前 5 個" }));
+    const fewer = inSide().getByRole("button", { name: "只列前 5 個" });
+    expect(fewer.getAttribute("aria-expanded")).toBe("true");
+    await userEvent.click(fewer);
     expect(cardsIn("提案中")).toEqual(names.slice(0, 5));
   });
 
@@ -363,8 +380,29 @@ describe("從看板清單打開一項", () => {
     await update({ board: board([], { archivedChanges } as never) });
     expect(await inSide().findByText(why)).toBeTruthy();
     expect(side()!.querySelector("[data-work-bar]")).toBeNull();
-    await userEvent.click(inSide().getByRole("button", { name: "回到看板" }));
+    await userEvent.click(inSide().getAllByRole("button", { name: "返回看板清單" })[1]);
     await showing("看板");
+    // 那張卡片已經不在了，焦點接到清單上的第一個標題。
+    expect(document.activeElement).toBe(heading("提案中"));
+  });
+
+  it("一開始看哪一份由真正在做的 agent 決定，不是左邊那一個", async () => {
+    const wrote = { ...t21c, work: work({ skill: "speclink-propose" }) };
+    await openBeside([wrote, t17p], board([started("bulk-export")]), { ...FILES, "bulk-export/proposal.md": "## Why\n\n要匯出。\n" });
+    await showing("看板");
+    await userEvent.click(cardOf("bulk-export"));
+    await showing("bulk-export");
+    expect([isOn("任務"), isOn("提案")]).toEqual([true, false]);
+  });
+
+  it("已轉出、沒有人在做的討論：沒有可以按的，也沒有空白的一列", async () => {
+    const promoted = talk("export-format", { status: "promoted", promotedTo: ["bulk-export"], concluded: true });
+    await openBeside([t21c], board([], talks(promoted)), { "export-format": "手寫的記錄。\n" });
+    await showing("看板");
+    await userEvent.click(heading("已轉出"));
+    await userEvent.click(cardOf("export-format"));
+    await showing("export-format");
+    expect(side()!.querySelector("[data-work-bar]")).toBeNull();
   });
 
   it("左邊的 agent 有了標記：換成標記的那一項；清掉之後回到清單，不是之前打開的", async () => {
@@ -443,6 +481,81 @@ describe("從看板清單把工作交給旁邊的 agent", () => {
     await showing("add-export-queue");
   });
 
+  it("送出途中：在別的 agent 旁邊與看板上都不能再交出同一個，也擋住主資料夾；沒有送出時恢復", async () => {
+    let fail = (_: unknown) => {};
+    const t22d = row({ address: "t22d", created: 6, state: "idle" });
+    const { app } = await openBeside([t21c, t22d], flow([queue, change("add-sso-login")]), FILES, {
+      send_work: () => new Promise((_, reject) => (fail = reject)),
+    });
+    await showing("看板");
+    await userEvent.click(button("add-export-queue", "開工"));
+    await userEvent.click(button("add-export-queue", "主資料夾"));
+    await waitFor(() => expect(app.calls("send_work")).toHaveLength(1));
+    const isTaken = () => {
+      expect(button("add-export-queue", "開工").disabled).toBe(true);
+      expect(cardOf("add-export-queue").textContent).toContain("剛送出，等 t21c 開始");
+    };
+    isTaken();
+    await app.expectAccessible();
+
+    await select("t22d");
+    await waitFor(() => expect(cardOf("add-sso-login").textContent).toContain("送給 t22d"));
+    isTaken();
+    await userEvent.click(button("add-sso-login", "開工"));
+    expect(button("add-sso-login", "主資料夾").disabled).toBe(true);
+    expect(cardOf("add-sso-login").textContent).toContain("add-export-queue 還沒做完");
+
+    await openProject();
+    await waitFor(() => expect(document.querySelector('[data-column="proposed"]')!.closest("[hidden]")).toBeNull());
+    isTaken();
+
+    fail({ kind: "failed", reason: "t21c is still starting" });
+    await waitFor(() => expect(button("add-export-queue", "開工").disabled).toBe(false));
+    expect(app.calls("send_work")).toHaveLength(1);
+    expect(app.calls("start_agent")).toEqual([]);
+  });
+
+  it("送出途中它開始動了、標籤還沒出現：仍然不能再交出去", async () => {
+    const { app, setRows } = await openBeside([t21c], board([queue]), FILES, { send_work: () => new Promise(() => {}) });
+    await showing("看板");
+    await userEvent.click(button("add-export-queue", "開工"));
+    await waitFor(() => expect(app.calls("send_work")).toHaveLength(1));
+    await setRows([{ ...t21c, state: "working" }]);
+    expect(button("add-export-queue", "開工").disabled).toBe(true);
+    expect(cardOf("add-export-queue").textContent).toContain("剛送出，等 t21c 開始");
+  });
+
+  it("已經有人在做：寫送給它，收到的也是它", async () => {
+    const t18k = row({ address: "t18k", created: 2, state: "idle", work: applying("bulk-export") });
+    const { app } = await openBeside([t21c, t18k], board([started("bulk-export", 7, coded)]));
+    await showing("看板");
+    expect(cardOf("bulk-export").textContent).toContain("送給 t18k");
+    await userEvent.click(button("bulk-export", "品質關卡"));
+    await waitFor(() => expect(app.calls("send_work")).toMatchObject([{ address: "t18k", text: "/speclink-quality bulk-export" }]));
+    expect(app.calls("start_agent")).toEqual([]);
+  });
+
+  it("旁邊的 agent 在忙：寫開新的 agent；按下後開一個新的，它沒有收到，主區不變", async () => {
+    const { app } = await openBeside([{ ...t21c, state: "working" }], board([queue]), {}, { start_agent: () => "t22d" });
+    await showing("看板");
+    expect(cardOf("add-export-queue").textContent).toContain("開新的 agent");
+    await userEvent.click(button("add-export-queue", "開工"));
+    await waitFor(() => expect(app.calls("start_agent")).toHaveLength(1));
+    expect(app.calls("start_agent")[0].start).toMatchObject({ prompt: "/speclink-apply add-export-queue" });
+    expect(app.calls("send_work")).toEqual([]);
+    expect([main().getByRole("region", { name: "t21c 的畫面" }).closest("[hidden]"), beside()]).toEqual([null, "看板"]);
+  });
+
+  it("按下的瞬間它開始工作：說明它在忙，沒有開新的；右欄仍是清單，可以再按", async () => {
+    const { app } = await openBeside([t21c], board([queue]), {}, { send_work: () => Promise.reject({ kind: "busy" }) });
+    await showing("看板");
+    await userEvent.click(button("add-export-queue", "開工"));
+    expect(await screen.findByText("t21c 沒有收到「開工」")).toBeTruthy();
+    expect(screen.getByText("它剛開始做別的事。等它做完再按一次。")).toBeTruthy();
+    expect([app.calls("start_agent"), beside()]).toEqual([[], "看板"]);
+    expect(button("add-export-queue", "開工").disabled).toBe(false);
+  });
+
   it("從打開的一項也可以交", async () => {
     const { app } = await openBeside([t21c], board([queue]), FILES);
     await showing("看板");
@@ -459,6 +572,16 @@ describe("從看板清單把工作交給旁邊的 agent", () => {
     expect(cardOf("add-export-queue").textContent).toContain("t21c 正在啟動");
     expect(button("add-export-queue", "開工").disabled).toBe(true);
     await waitFor(() => expect(button("add-export-queue", "開工").disabled).toBe(false), { timeout: 3000 });
+    expect(cardOf("add-export-queue").textContent).toContain("開新的 agent");
+  });
+
+  it("還在啟動時回報了閒置：馬上可以按，寫送給它", async () => {
+    const { setRows } = await openBeside([{ ...t21c, state: null, created: Date.now() }], board([queue]));
+    await showing("看板");
+    expect(cardOf("add-export-queue").textContent).toContain("t21c 正在啟動");
+    await setRows([t21c]);
+    expect(button("add-export-queue", "開工").disabled).toBe(false);
+    expect(cardOf("add-export-queue").textContent).toContain("送給 t21c");
   });
 
   it("斷線時停用並寫出原因，也沒有「⋯」；接回來就能按", async () => {
@@ -471,7 +594,8 @@ describe("從看板清單把工作交給旁邊的 agent", () => {
       expect(cardOf(which).textContent).toContain("現在沒有連線");
       expect(card(which).getAllByRole<HTMLButtonElement>("button").filter((one) => one.closest("[data-card-footer]") && !one.disabled)).toEqual([]);
     }
-    // 在忙的 agent 旁邊也沒有。
+    // 在忙的 agent 旁邊也沒有；它的卡片和連著時一樣，沒有另外一列放下一步。
+    expect(cardOf("add-sso-login").querySelector("[data-card-footer]")!.textContent).not.toContain("現在沒有連線");
     expect(card("add-sso-login").queryByRole("button", { name: "add-sso-login 的選單" })).toBeNull();
     await setRows([t21c, busy]);
     expect(button("add-export-queue", "開工").disabled).toBe(false);

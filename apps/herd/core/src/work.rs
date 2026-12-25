@@ -156,9 +156,7 @@ impl Herd {
             check_skills(project, Path::new(&folder), agent, work, WorkError::SkillMissing { agent })?;
         }
         let only_if = match state {
-            Some(RowState::Idle) => Some("idle"),
-            // hc 的條件分不出「做完」，帶了會被拒絕。
-            Some(RowState::Done) => None,
+            Some(RowState::Idle | RowState::Done) => state,
             Some(RowState::Blocked) => return Err(WorkError::Blocked),
             Some(RowState::Working) => return Err(WorkError::Busy),
             Some(RowState::Error) => return Err("work.stuck".to_string().into()),

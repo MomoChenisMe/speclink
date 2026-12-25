@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::hc::CallError;
+use crate::rows::{self, RowState};
 #[cfg(not(unix))]
 use crate::hc::Terminal;
 
@@ -132,14 +133,15 @@ impl From<String> for SendError {
 /// 剛開好的 agent 畫面一直在動時，最多送這麼多次。hc 每次等 5 秒，開好 10 秒之後就不再等畫面。
 const TRIES_WHILE_STARTING: usize = 3;
 
-/// 把一句話交給 agent。hc 會等使用者打完草稿，再貼上並按 Enter。有 `only_if` 時，狀態不同就不送。
-pub fn send(target: &Target, address: &str, text: &str, only_if: Option<&str>) -> Result<(), SendError> {
+/// 把一句話交給 agent。hc 會等使用者打完草稿，再貼上並按 Enter。有 `only_if` 時它要停在那裡，狀態不同就不送；
+/// hc 的條件分不出「做完」，那時只由呼叫端先看過，再送之前這裡再看一次。
+pub fn send(target: &Target, address: &str, text: &str, only_if: Option<RowState>) -> Result<(), SendError> {
     // 只有空白時，送出去等於替使用者按 Enter。
     if text.trim().is_empty() {
         return Err("error.nothingToSend".to_string().into());
     }
     let mut params = json!({ "terminal": address, "text": text });
-    if let Some(state) = only_if {
+    if let Some(state) = only_if.filter(|state| *state != RowState::Done) {
         params["if"] = json!(state);
     }
     let send = || call(target, target.timing.send, "terminal.send", params.clone());
@@ -147,7 +149,12 @@ pub fn send(target: &Target, address: &str, text: &str, only_if: Option<&str>) -
     for _ in 1..TRIES_WHILE_STARTING {
         match &answer {
             // 這個回答保證什麼都沒打，再送不會重複；其他的錯誤不知道有沒有打進去。
-            Err(CallError::Rejected { kind, message }) if kind == "unavailable" && message.contains("still starting") => answer = send(),
+            Err(CallError::Rejected { kind, message }) if kind == "unavailable" && message.contains("still starting") => {
+                if only_if == Some(RowState::Done) && !is_free(target, address)? {
+                    return Err(SendError::Busy);
+                }
+                answer = send();
+            }
             _ => break,
         }
     }
@@ -157,6 +164,13 @@ pub fn send(target: &Target, address: &str, text: &str, only_if: Option<&str>) -
         Err(CallError::Rejected { kind, .. }) if kind == "status_mismatch" => Err(SendError::Busy),
         Err(error) => Err(error.message().into()),
     }
+}
+
+/// 它停著，可以收下一件事。
+fn is_free(target: &Target, address: &str) -> Result<bool, String> {
+    let terminals = terminals(target).map_err(CallError::message)?;
+    let state = terminals.iter().find(|terminal| terminal.address == address).and_then(|terminal| rows::row(terminal).state);
+    Ok(matches!(state, Some(RowState::Idle | RowState::Done)))
 }
 
 /// 請終端機裡的程式停下來，等到看得出結果或 `INTERRUPT_WAIT` 過去。

@@ -855,6 +855,7 @@ describe("旁邊有一個還沒標記的 agent", () => {
       address: "t21c",
       text: "$speclink-apply-with-worktree add-export-queue",
       work: { change: "add-export-queue", skill: "apply-with-worktree" },
+      isUnmarked: true,
     });
   });
 
@@ -922,6 +923,7 @@ describe("旁邊有一個還沒標記的 agent", () => {
       address: "t21c",
       text: "/speclink-propose --from-discussion bulk-export-plan",
       work: { discussion: "bulk-export-plan", skill: "propose" },
+      isUnmarked: true,
     });
     expect(step(mine.discussion(done), "discuss")).toBe("t21c");
     expect(mine.cut(cut)).toEqual(expect.objectContaining({ kind: "send", address: "t21c", text: "/speclink-propose --from-discussion bulk-export-plan add-export-queue" }));

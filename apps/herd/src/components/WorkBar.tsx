@@ -2,8 +2,8 @@ import { useI18n } from "@speclink/ui";
 
 import type { StartIn } from "../appSettings";
 import type { Project, Row } from "../herdState";
-import { asOffline, changeAgents, discussionAgents, isApplying, isTest, type WorkRules } from "../panelRules";
-import { nextAfter, type WorkHandle, type WorkItem } from "../work";
+import { asOffline, isApplying, isTest, startOffline, type WorkRules } from "../panelRules";
+import { nextAfter, stepsFor, type WorkHandle, type WorkItem } from "../work";
 import { NextStep } from "./NextStep";
 import { RowState } from "./TerminalRow";
 
@@ -20,23 +20,21 @@ export interface WorkBarProps {
 
 /** 右欄最下面那一列：誰在做、做完接什麼，與卡片上的那一顆下一步。不能按時停用，並寫出原因。 */
 export function WorkBar({ row: marked, project, connected, item, rules, work, startIn }: WorkBarProps) {
-  const { change, discussion } = item;
-  const { rows } = project;
   const { t } = useI18n();
-  const { next, others } = change ? rules.steps(change) : rules.discussion(discussion);
-  // 沒有建議的時候，寫出在等哪一個變更；能做而不建議的，卡片上也只放在選單裡。
-  const step = next ?? others.find(({ plan }) => plan.kind === "none");
+  const { about, steps, start, worker } = stepsFor(rules, item, project.rows);
+  const { next, others } = steps;
+  // 沒有建議的時候，寫出在等哪一個變更；能做而不建議的，或只是要等旁邊的 agent 啟動的，卡片上也只放在選單裡。
+  const step = next ?? others.find(({ plan }) => plan.kind === "none" && plan.reason.key !== "work.startingUp");
 
-  const agents = change ? changeAgents(change, rows) : discussionAgents(discussion, rows);
-  const target = step?.plan.kind === "busy" || step?.plan.kind === "send" ? step.plan.address : null;
-  /** 寫出來的那一個。下一步可能要交給還沒在做的，那一個不寫；沒有人在做時沒有。 */
-  const row = marked ?? agents.find(({ address }) => address === target) ?? agents[0];
+  /** 寫出來的那一個；沒有人在做時沒有。 */
+  const row = marked ?? worker;
+  if (!row && !step && !start && !work.pending(project.path, about)) return null;
   // 在忙的不一定是終端機裡的這一個。
-  const doer = (step?.plan.kind === "busy" && rows.find(({ address }) => address === target)) || row;
+  const target = step?.plan.kind === "busy" ? step.plan.address : null;
+  const doer = project.rows.find(({ address }) => address === target) ?? row;
   const after = doer ? nextAfter(rules, item, doer.work.skill) : null;
-  const left = change?.codeRemaining ?? 0;
+  const left = item.change?.codeRemaining ?? 0;
 
-  const start = change ? rules.start(change) : null;
   return (
     <div data-work-bar className="flex min-h-[62px] shrink-0 items-center gap-3 border-t border-border px-5 py-2.5">
       {row && (
@@ -53,9 +51,9 @@ export function WorkBar({ row: marked, project, connected, item, rules, work, st
           project={project}
           work={work}
           startIn={startIn}
-          about={change ? { change: change.name } : { discussion: discussion.slug }}
+          about={about}
           steps={{ next: step ? (connected ? step : asOffline(step)) : null, others }}
-          start={connected ? start : start && [asOffline(start[0])]}
+          start={connected ? start : startOffline(start)}
           note={marked ? "beside" : "always"}
           whenBusy={
             step && {

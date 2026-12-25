@@ -237,10 +237,10 @@ export function PathChip({ path, note, reveal }: { path: string; note?: string |
   );
 }
 
-/** 「展開其餘 N 段」「還有 N 個」：點了就全部展開、鈕消失。 */
-export function MoreToggle({ label, onExpand }: { label: string; onExpand: () => void }) {
+/** 「展開其餘 N 段」「還有 N 個」：點了就全部展開、鈕消失。展開後還能收回的，由呼叫端留著它並給 `open`。 */
+export function MoreToggle({ label, open = false, onExpand }: { label: string; open?: boolean; onExpand: () => void }) {
   return (
-    <Button type="button" variant="ghost" size="sm" aria-expanded={false} className="text-muted-foreground" onClick={onExpand}>
+    <Button type="button" variant="ghost" size="sm" aria-expanded={open} className="text-muted-foreground" onClick={onExpand}>
       {label}
     </Button>
   );

@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from "react";
-import { cn } from "@speclink/ui";
+import { Maximize2 } from "lucide-react";
+import { Button, cn, useI18n } from "@speclink/ui";
 
 import type { SideDoc } from "../detail";
 import { useWebLinks } from "../links";
@@ -25,6 +26,16 @@ export function SideFrame({ label, header, divided, children }: SideFrameProps) 
       </div>
       {children}
     </section>
+  );
+}
+
+/** 標題列上的「放大」。沒有連線時也能按，由外面說明為什麼沒有離開終端機。 */
+export function ExpandButton({ onExpand }: { onExpand: () => void }) {
+  const { t } = useI18n();
+  return (
+    <Button type="button" variant="subtle" size="icon-sm" aria-label={t("side.expand")} title={t("side.expand")} onClick={onExpand}>
+      <Maximize2 aria-hidden="true" className="h-4 w-4" />
+    </Button>
   );
 }
 

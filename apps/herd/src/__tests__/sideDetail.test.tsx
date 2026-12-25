@@ -319,6 +319,15 @@ describe("右欄是貼齊主區右邊的面板", () => {
     for (const one of buttons) expect(one.className).not.toMatch(/(^| )border( |$)/);
   });
 
+  it("沒有連線時按放大：和看板清單一樣留在終端機，並說明原因", async () => {
+    const { app, terminals } = await openBeside([t17p], BOARD, FILES);
+    await showing("bulk-export");
+    await app.send(DISCONNECTED);
+    await userEvent.click(inSide().getByRole("button", { name: "放大" }));
+    expect(await screen.findByText("現在沒有連線", { selector: "[data-sonner-toast] *" })).toBeTruthy();
+    expect(terminals.region("t17p").closest("[hidden]")).toBeNull();
+  });
+
   it("還沒有那個變更、下面沒有文件清單時，標題列有底線", async () => {
     await openBeside([t17p], board());
     await showing("bulk-export");

@@ -82,6 +82,17 @@ describe("在右欄查規格和手冊", () => {
     expect([terminals.opened.length, app.calls("terminal_close").length]).toEqual([1, 0]);
   });
 
+  it("旁邊是看板清單：再按一次回到清單，停在原本的捲動位置", async () => {
+    await openBeside([row({ address: "t21c", state: "idle" })], BOARD, FILES, reads(acme()));
+    await showing("看板");
+    const list = side()!.querySelector<HTMLElement>("[data-side-board]")!;
+    list.scrollTop = 80;
+    await lookUp();
+    await look("api-rate-limit");
+    await press();
+    expect([beside(), side()!.contains(list), list.scrollTop]).toEqual(["看板", true, 80]);
+  });
+
   it("沒有打開時不讀規格與手冊", async () => {
     const { app } = await open();
     expect([app.calls("list_specs"), app.calls("list_manual_pages")]).toEqual([[], []]);

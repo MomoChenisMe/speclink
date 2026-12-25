@@ -44,6 +44,7 @@ mod with_a_core {
     use super::super::*;
     use crate::hc::Terminal;
     use crate::programs::search_dirs;
+    use crate::rows::RowState;
 
     /// 重試與合併縮短，定時重讀拉長到不會發生，讓每條測試只看到自己觸發的重讀。
     const FAST: Timing = Timing {
@@ -376,14 +377,33 @@ mod with_a_core {
         let core = FakeCore::start();
         core.answer("terminal.send", json!({ "turn": 0, "started": true }));
         core.still_starting(2);
-        assert_eq!(send(&target(&core), "t18k", "/speclink-apply add-export-queue", Some("idle")), Ok(()));
+        assert_eq!(send(&target(&core), "t18k", "/speclink-apply add-export-queue", Some(RowState::Idle)), Ok(()));
         let line = json!({ "terminal": "t18k", "text": "/speclink-apply add-export-queue", "if": "idle" });
         assert_eq!(core.calls("terminal.send"), [line.clone(), line.clone(), line]);
         // 一直靜不下來就不再送，說出核心的原因。
         core.still_starting(9);
         let failed = SendError::Failed { reason: "t18k is still starting: its output has not settled".to_string() };
-        assert_eq!(send(&target(&core), "t18k", "/speclink-apply add-export-queue", Some("idle")), Err(failed));
+        assert_eq!(send(&target(&core), "t18k", "/speclink-apply add-export-queue", Some(RowState::Idle)), Err(failed));
         assert_eq!(core.calls("terminal.send").len(), 6);
+    }
+
+    /// hc 的條件分不出「做完」，第一次沒有帶條件；再送之前要自己看它還在不在那裡。
+    #[test]
+    fn a_finished_agent_that_took_other_work_while_starting_gets_nothing() {
+        let core = FakeCore::start();
+        core.answer("terminal.send", json!({ "turn": 0, "started": true }));
+        let is = |state: &str| core.set_terminals(json!([{ "address": "t18k", "status": { "state": state, "app": "claude" } }]));
+        let send = || send(&target(&core), "t18k", "/speclink-apply add-export-queue", Some(RowState::Done));
+        is("working");
+        core.still_starting(1);
+        assert_eq!(send(), Err(SendError::Busy));
+        assert_eq!(core.calls("terminal.send"), [json!({ "terminal": "t18k", "text": "/speclink-apply add-export-queue" })]);
+        for state in ["done", "idle"] {
+            is(state);
+            core.still_starting(1);
+            assert_eq!(send(), Ok(()), "{state}");
+        }
+        assert_eq!(core.calls("terminal.send").len(), 5);
     }
 
     #[test]

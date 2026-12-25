@@ -819,7 +819,7 @@ describe("英文介面的討論卡輪數", () => {
   });
 });
 
-// 規格 herd-terminal「看板清單的卡片寫出做到哪裡與誰在做」與「把名稱放進旁邊 agent 的輸入區」。
+// 規格 herd-side-detail「看板清單的卡片寫出做到哪裡與誰在做」與「把名稱放進旁邊 agent 的輸入區」。
 describe("看板以外的清單用同一張討論卡", () => {
   const buttons = () => screen.getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent);
 

@@ -1,17 +1,18 @@
 // 還沒標記的 agent 旁邊的看板清單：怎麼分組、哪幾組打開著，以及每個終端機打開了哪一項。
 import { useState } from "react";
-import { changeStage, isCollapsedPromoted, type ChangeItem, type DiscussionItem, type Stage } from "@speclink/ui";
+import { changeStage, isCollapsedPromoted, STAGES, type DiscussionItem, type Stage } from "@speclink/ui";
 
 import type { Board } from "./board";
 import { workOf, type Marked } from "./detail";
 import type { Row } from "./herdState";
+import type { WorkItem } from "./work";
 
 /** 使用者還沒動過時，每一組有沒有打開。 */
 const STARTS_OPEN = { proposed: true, "in-progress": true, ready: true, discussions: true, promoted: false };
 
 export type GroupId = keyof typeof STARTS_OPEN;
 
-export type BoardItem = { change: ChangeItem; discussion?: never } | { change?: never; discussion: DiscussionItem };
+export type BoardItem = WorkItem<DiscussionItem>;
 
 export interface BoardGroup {
   id: GroupId;
@@ -26,7 +27,7 @@ export function boardGroups({ changes, discussions: { active } }: Board): BoardG
     items: active.filter((one) => isCollapsedPromoted(one) === isPromoted).map((discussion) => ({ discussion })),
   });
   const promoted = talks("promoted", true);
-  return [at("proposed"), at("in-progress"), at("ready"), talks("discussions", false), ...(promoted.items.length > 0 ? [promoted] : [])];
+  return [...STAGES.map(at), talks("discussions", false), ...(promoted.items.length > 0 ? [promoted] : [])];
 }
 
 const STORAGE_KEY = "speclink-herd.side-board";

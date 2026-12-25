@@ -5,7 +5,7 @@
 
 ## 2. 工作交給誰
 
-- [x] 2.1 規則的失敗測試：在 apps/herd/src/__tests__/panelRules.test.ts 為需求「把工作交給旁邊閒著的 agent」的對照表每一列、要在別的資料夾做、接續別人的 worktree，與需求「旁邊的 agent 還在啟動時先等一下」的兩個情境（開好 1 秒、滿 3 秒，加上開啟時間在未來）寫測試。驗證：`npm test -w apps/herd` 的新測試失敗，沒有給 `beside` 的既有測試不必修改就通過 <!-- speclink-task:tsk_01MAPSC6R3JN6S08734K4VK75K -->
+- [x] 2.1 規則的失敗測試：在 apps/herd/src/__tests__/panelRules.test.ts 為需求「把工作交給旁邊閒著的 agent」的對照表每一列、要在別的資料夾做、接續別人的 worktree、需求「從討論寫提案」的例外，與需求「旁邊的 agent 還在啟動時先等一下」的兩個情境（開好 1 秒、滿 3 秒，加上開啟時間在未來）寫測試。驗證：`npm test -w apps/herd` 的新測試失敗，沒有給 `beside` 的既有測試不必修改就通過 <!-- speclink-task:tsk_01MAPSC6R3JN6S08734K4VK75K -->
 - [x] 2.2 規則：照設計 D5 在 apps/herd/src/panelRules.ts 的 `workRules` 加可省略的 `beside`，開工、下一步、「⋯」與寫提案都用同一套判斷，不成立時一律維持開新的；套用 sharp-edges 檢查清單，確認傳錯或漏傳 `beside` 時不會送給別的 agent。驗證：`npm test -w apps/herd` 的 panelRules 測試通過 <!-- speclink-task:tsk_01MAPSC6R3BE4EPCE86XDR6A02 -->
 - [x] 2.3 按鈕寫出送給誰：先在 apps/herd/src/__tests__/startWork.test.tsx 斷言「開工」的做法是送給現有的時可以按、沒有標誌、旁邊寫「送給 t21c」，選 worktree 還是主資料夾時也一樣，正在啟動時停用並寫出原因；再照設計 D6 改 apps/herd/src/components/StartWork.tsx、apps/herd/src/components/NextStep.tsx 與 apps/herd/src/i18n/messages.ts。看板上需求「從卡片開工」與「下一步送給正在做的 agent」的既有測試不必修改。驗證：`npm test -w apps/herd` 的 startWork、board、roadmap 測試通過 <!-- speclink-task:tsk_01MAPSC6R37T2DAAVTEDB97346 -->
 
@@ -13,11 +13,12 @@
 
 - [x] 3.1 清單的失敗測試：新增 apps/herd/src/__tests__/sideBoard.test.tsx，為需求「看板清單依階段分組」「看板清單的分組可以收合」「看板清單的卡片寫出做到哪裡與誰在做」的情境寫測試，加上壞掉的儲存值（空字串、`abc`、`[]`、`{"ready":"x"}`）與儲存區丟出錯誤。驗證：`npm test -w apps/herd` 的新測試失敗 <!-- speclink-task:tsk_01MAPSC6R3MWJ65BY2DCG3HGV4 -->
 - [x] 3.2 清單：照設計 D2 與 D3 新增 apps/herd/src/sideBoard.ts 與 apps/herd/src/components/SideBoard.tsx；「⋯」裡的「退回提案中」和 apps/herd/src/views/BoardView.tsx 用同一份。驗證：`npm test -w apps/herd` 的 sideBoard 與 board 測試通過，jest-axe 沒有錯誤 <!-- speclink-task:tsk_01MAPSC6R3F7RARZM22MXQFXKB -->
-- [x] 3.3 接到右欄的失敗測試：在 apps/herd/src/__tests__/sideDetail.test.tsx 把需求「終端機旁邊顯示正在做的變更或討論」沒有標記時的斷言改成看板清單，並為標記出現與清掉、一般終端機、規格在團隊伺服器上的專案，以及需求「看板清單放大成完整的看板」的三個情境寫測試；斷言右欄換內容時終端機的輸入沒有中斷。驗證：`npm test -w apps/herd` 的新測試失敗 <!-- speclink-task:tsk_01MAPSC6R38P4GK1449SHPX8TD -->
+- [x] 3.3 接到右欄的失敗測試：在 apps/herd/src/__tests__/sideDetail.test.tsx 把需求「終端機旁邊顯示正在做的變更或討論」沒有標記時的斷言改成看板清單，並為標記出現與清掉、一般終端機、規格在團隊伺服器上的專案，以及需求「看板清單放大成完整的看板」的三個情境、「在右欄查規格和手冊」再按一次時回到清單寫測試；斷言右欄換內容時終端機的輸入沒有中斷。驗證：`npm test -w apps/herd` 的新測試失敗 <!-- speclink-task:tsk_01MAPSC6R38P4GK1449SHPX8TD -->
 - [x] 3.4 接到右欄：照設計 D1 改 apps/herd/src/App.tsx、apps/herd/src/components/SideDetail.tsx、apps/herd/src/components/TerminalCard.tsx 與 apps/herd/src/i18n/messages.ts。驗證：`npm test -w apps/herd` 的 sideDetail、sideBoard、terminalCard、lookupPanel 測試通過 <!-- speclink-task:tsk_01MAPSC6R3PB2B4N1894FQKGEE -->
-- [x] 3.5 打開一項：先在 apps/herd/src/__tests__/sideBoard.test.tsx 為需求「從看板清單打開一項」的情境寫測試，包含正在看的那一項被封存、回去後焦點在原本那張卡片的名稱、沒有人在做時最下面不寫左邊的 agent；再照設計 D4 改 apps/herd/src/detail.ts、apps/herd/src/components/SideDetail.tsx 與 apps/herd/src/components/WorkBar.tsx。驗證：`npm test -w apps/herd` 的 sideBoard、sideDetail、sendSelection 測試通過 <!-- speclink-task:tsk_01MAPSC6R32PPQBWPDQ4Q1DDHX -->
+- [x] 3.5 打開一項：先在 apps/herd/src/__tests__/sideBoard.test.tsx 為需求「從看板清單打開一項」的情境寫測試（標記的那一項照「最下面寫出做完接什麼」與「放大成整頁再縮回來」，既有的測試不必修改），包含正在看的那一項被封存、回去後焦點在原本那張卡片的名稱、沒有人在做時最下面不寫左邊的 agent；再照設計 D4 改 apps/herd/src/sideBoard.ts、apps/herd/src/components/SideDetail.tsx 與 apps/herd/src/components/WorkBar.tsx。驗證：`npm test -w apps/herd` 的 sideBoard、sideDetail、sendSelection 測試通過 <!-- speclink-task:tsk_01MAPSC6R32PPQBWPDQ4Q1DDHX -->
 - [x] 3.6 放進輸入區與交出工作：先在 apps/herd/src/__tests__/sideBoard.test.tsx 為需求「把名稱放進旁邊 agent 的輸入區」的情境，以及從清單按「開工」後只呼叫一次 `send_work`、沒有開新的 agent、標籤出現後右欄換成那一項、斷線時按鈕停用寫測試；再照設計 D7 改 apps/herd/src/components/SideBoard.tsx。驗證：`npm test -w apps/herd` 的 sideBoard 測試通過 <!-- speclink-task:tsk_01MAPSC6R3ZP6ASEAZCXH9KX3J -->
 - [x] 3.7 交給剛開好的 agent 時，hc 回答「還在啟動」就由後端再送，最多 3 次；其他的錯誤照舊只送一次。驗證：`cargo test -p speclink-herd-core` 有「第三次才送達」與「一直不行時說出 hc 的原因」的測試 <!-- speclink-task:tsk_01MAQE1H9Y43RF836KT708KD01 -->
+- [x] 3.8 送出的途中，這一項在每個畫面都當成已經有人在做：先在 apps/herd/src/__tests__/sideBoard.test.tsx 為需求「把工作交給旁邊閒著的 agent」的情境「送出的途中換到別的地方」寫測試，加上送出途中它開始動了、沒有送出時恢復；再照設計 D6 改 apps/herd/src/work.ts、apps/herd/src/panelRules.ts 與 apps/herd/src/components/NextStep.tsx。做完的 agent 在再送之前重讀狀態，改 apps/herd/core/src/link.rs。驗證：`npm test -w apps/herd` 的 sideBoard、startWork、roadmap、skillPicker 測試通過，`cargo test -p speclink-herd-core` 有「再送之前已經在忙就不送」的測試 <!-- speclink-task:tsk_01MAQP89866DF544HYVC27403B -->
 
 ## 4. 收尾
 

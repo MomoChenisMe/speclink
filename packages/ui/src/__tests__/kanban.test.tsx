@@ -1555,7 +1555,7 @@ describe("宿主沒有提供的動作不出現，底部內容由宿主提供", (
   });
 });
 
-// 規格 herd-terminal「看板清單的卡片寫出做到哪裡與誰在做」與「把名稱放進旁邊 agent 的輸入區」。
+// 規格 herd-side-detail「看板清單的卡片寫出做到哪裡與誰在做」與「把名稱放進旁邊 agent 的輸入區」。
 describe("看板以外的清單用同一張變更卡", () => {
   const one = changes[1];
   const buttons = () => screen.getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent);

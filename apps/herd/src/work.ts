@@ -8,7 +8,20 @@ import { agents, type AgentsHandle, type SendError, type SkillMissing, type Star
 import type { Board } from "./board";
 import type { HerdState, Row } from "./herdState";
 import type { useLauncher } from "./launcher";
-import { isBusy, isTest, type About, type DiscussionBrief, type NewPlan, type Plan, type SendPlan, type StepWork, type WorkRules } from "./panelRules";
+import {
+  changeAgents,
+  discussionAgents,
+  isBusy,
+  isTest,
+  type About,
+  type DiscussionBrief,
+  type NewPlan,
+  type Plan,
+  type Reason,
+  type SendPlan,
+  type StepWork,
+  type WorkRules,
+} from "./panelRules";
 
 type Translate = (key: string) => string;
 
@@ -51,7 +64,25 @@ export function stepsToOffer({ changes }: Board, rows: Row[], rules: WorkRules, 
 }
 
 /** 終端機旁邊看的那一個。 */
-export type WorkItem = { change: ChangeItem; discussion?: never } | { change?: never; discussion: DiscussionBrief };
+export type WorkItem<Talk = DiscussionBrief> = { change: ChangeItem; discussion?: never } | { change?: never; discussion: Talk };
+
+/** 一項工作現在誰在做，與能交出去的步驟。 */
+export function stepsFor(rules: WorkRules, { change, discussion }: WorkItem, rows: Row[]) {
+  const agents = change ? changeAgents(change, rows) : discussionAgents(discussion, rows);
+  const steps = change ? rules.steps(change) : rules.discussion(discussion);
+  const plan = steps.next?.plan;
+  const target = plan?.kind === "busy" || plan?.kind === "send" ? plan.address : null;
+  const about: About = change ? { change: change.name } : { discussion: discussion.slug };
+  /** 只寫一個時寫誰：下一步會送給的那一個，其次是最早開的。下一步可能要交給還沒在做的，那一個不算。 */
+  const worker: Row | undefined = agents.find(({ address }) => address === target) ?? agents[0];
+  return {
+    about,
+    agents,
+    steps,
+    start: change ? rules.start(change) : null,
+    worker,
+  };
+}
 
 /** 手上的 `skill` 做完之後接什麼，是介面字典的鍵；封存之後，和提案都寫好的討論，沒有下一步，是 null。 */
 export function nextAfter(rules: WorkRules, { change, discussion }: WorkItem, skill: string | null): string | null {
@@ -78,6 +109,9 @@ interface Opening {
   /** 開好滿 3 秒，已經看過它有沒有一開就結束。 */
   checked: boolean;
 }
+
+/** 剛送出的一步。 */
+type Sent = Pick<SendPlan, "address" | "work" | "isUnmarked"> & { project: string };
 
 /** 整批開工停下來的原因：使用者按了「停止」、輪到的沒有開起來、還沒建好就結束了、等太久。 */
 type StopReason = "byUser" | "notOpened" | "ended" | "late";
@@ -134,8 +168,9 @@ export function useWork(
 ) {
   const { t } = useI18n();
   const [openings, setOpenings] = useState<Opening[]>([]);
-  /** 剛送出下一步的 agent。 */
-  const [sent, setSent] = useState<string[]>([]);
+  /** 剛送出的，還不知道收到的 agent 有沒有開始做。 */
+  const [sent, setSent] = useState<Sent[]>([]);
+  const isSent = (address: string) => sent.some((one) => one.address === address);
   /** 以專案為鍵；停下來的留著，讓使用者看原因。 */
   const [batches, setBatches] = useState<Record<string, Batch | undefined>>({});
   /** 正在寫的提案與手冊；交出去的是整場討論時沒有。 */
@@ -169,7 +204,7 @@ export function useWork(
     const row = rowOf(address);
     // agent 結束而終端機還在時，那一列變成一般終端機。
     if (row === undefined || row.agent === "terminal") return false;
-    return row.state === null || isBusy(row) || sent.includes(address) || (isNew && row.state === "idle");
+    return row.state === null || isBusy(row) || isSent(address) || (isNew && row.state === "idle");
   };
   /** 開始做了，或等太久了：之後閒著就是停下來。 */
   const settle = (begun: (one: Given) => boolean) =>
@@ -245,19 +280,26 @@ export function useWork(
     return batch && !batch.stopped ? batch.plans.slice(batch.at + from).map(({ work }) => work) : [];
   };
 
+  /** 剛送給還沒標記的 agent、標籤還沒出現的。 */
+  const unseen = (project: string) =>
+    sent.filter((one) => {
+      const row = rowOf(one.address);
+      return one.project === project && one.isUnmarked && !(row && isFollowed(row));
+    });
+
   /** 不再開後面的；已經開的不關。 */
   const stopAll = (project: string, stopped: StopReason) =>
     setBatches((all) => ({ ...all, [project]: all[project] && { ...all[project], stopped } }));
 
   /** 送給現有的 agent；回傳沒有送出的原因。`cut` 是只寫這一刀。 */
-  const deliver = async (project: string, { address, text, work }: SendPlan, cut?: string): Promise<WorkError | null> => {
+  const deliver = async (project: string, { address, text, work, isUnmarked }: SendPlan, cut?: string): Promise<WorkError | null> => {
     const key = keyOf(project, work);
     held.current.add(address);
-    setSent((all) => [...all, address]);
+    setSent((all) => [...all, { address, project, work, isUnmarked }]);
     if (cut) remember({ cut, key, project, address, isNew: false });
     const release = () => {
       held.current.delete(address);
-      setSent((all) => all.filter((one) => one !== address));
+      setSent((all) => all.filter((one) => one.address !== address));
     };
     try {
       await invoke<void>("send_work", { project, address, text, work });
@@ -285,26 +327,28 @@ export function useWork(
   };
 
   return {
-    /** 這個專案裡已經有人要做、左欄還看不到 agent 的：正在開的，與整批裡排著的。 */
+    /** 這個專案裡已經有人要做、左欄還看不出是誰的：正在開的、剛送出的，與整批裡排著的。 */
     coming: (project: string): StepWork[] => {
       const opening = openings.filter((one) => one.project === project && !hasArrived(one));
-      return [...opening.map(({ work }) => work), ...queued(project, 0)];
+      return [...[...opening, ...unseen(project)].map(({ work }) => work), ...queued(project, 0)];
     },
-    /** 有人要做這一個了，左欄還看不到 agent：正在開，或排在整批裡還沒輪到。是說明的字典鍵，都不是時是 null。 */
-    pending: (project: string, about: About) => {
+    /** 有人要做這一個了，左欄還看不出是誰：正在開、剛送出，或排在整批裡還沒輪到。都不是時是 null。 */
+    pending: (project: string, about: About): Reason | null => {
       const key = keyOf(project, about);
       const opening = openings.find((one) => one.key === key && !hasArrived(one));
-      if (opening) return opening.work.skill?.startsWith("apply") ? "work.starting" : "work.opening";
+      if (opening) return { key: opening.work.skill?.startsWith("apply") ? "work.starting" : "work.opening" };
+      const taker = unseen(project).find(({ work }) => keyOf(project, work) === key);
+      if (taker) return { key: "work.justSent", name: taker.address };
       const { change } = about;
-      return change !== undefined && queued(project, 1).some((work) => work.change === change) ? "work.queued" : null;
+      return change !== undefined && queued(project, 1).some((work) => work.change === change) ? { key: "work.queued" } : null;
     },
     /** 正在開處理這一項手動任務的 agent，左欄還看不到它。`check` 是標籤的值。 */
     isOpeningFor: (project: string, check: string) =>
       openings.some((one) => one.project === project && one.work.check === check && !hasArrived(one)),
     /** 剛送出，還不知道它有沒有開始做。 */
-    isSent: (address: string) => sent.includes(address),
+    isSent,
     /** 剛開好或剛送出：這時閒著是還沒開始做，不是做完了。 */
-    isStarting: (address: string) => sent.includes(address) || openings.some((one) => one.address === address),
+    isStarting: (address: string) => isSent(address) || openings.some((one) => one.address === address),
     /** 這場討論正在寫哪一刀、交給了誰；沒有在寫，或不知道是哪一刀時是 null。 */
     givenCut: (project: string, discussion: string) => {
       const key = keyOf(project, { discussion });

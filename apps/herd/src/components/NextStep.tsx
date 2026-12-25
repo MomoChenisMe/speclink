@@ -34,18 +34,22 @@ interface CardSteps {
 function useDelivery({ project: { path, rows }, work, about, steps: { next, others }, start, onRun }: CardSteps) {
   const { t } = useI18n();
   const waitsFor = work.pending(path, about);
+  /** 剛收到這一項、還沒有標記的 agent。 */
+  const taker = waitsFor?.key === "work.justSent" ? waitsFor.name : undefined;
   /** 正在開，或排著等開工時的說明；這時不能再開別的來做它。 */
-  const pending = waitsFor && t(waitsFor);
+  const pending = waitsFor && !taker && t(waitsFor.key);
 
   /** 剛收到一步、還沒開始的 agent；這時也不能開別的來做它。 */
-  const justSent = [next, ...others, ...(start ?? [])]
+  const justSent = taker ?? [next, ...others, ...(start ?? [])]
     .flatMap((action) => (action?.plan.kind === "send" ? [action.plan.address] : []))
     .find(work.isSent);
 
   return {
     pending,
     justSent,
-    isOpening: waitsFor !== null && waitsFor !== "work.queued",
+    /** 剛送出的是開工，或開工要等它。它還沒有標記時，規則已經不給開工的做法。 */
+    isStart: Boolean(start || (taker && next?.skill.startsWith("apply"))),
+    isOpening: waitsFor !== null && waitsFor.key !== "work.queued",
     /** 會交給誰，或為什麼不能做。 */
     whereText: (plan: Plan) => {
       if (plan.kind === "busy") {
@@ -120,7 +124,7 @@ export function NextStep(props: NextStepProps) {
   const id = useId();
   const ownMenu = useRef<HTMLButtonElement>(null);
   const menuButton = menuRef ?? ownMenu;
-  const { pending, justSent, isOpening, whereText, canRun, run } = useDelivery(card);
+  const { pending, justSent, isStart, isOpening, whereText, canRun, run } = useDelivery(card);
 
   const main = () => {
     if (pending) {
@@ -130,7 +134,7 @@ export function NextStep(props: NextStepProps) {
         </StepButton>
       );
     }
-    if (start && justSent) {
+    if (isStart && justSent) {
       return (
         <>
           <StepButton disabled aria-describedby={id}>

@@ -12,6 +12,8 @@ export interface CardNameOptions {
   opensFromName?: boolean;
 }
 
+const NAME_CLS = "font-mono font-semibold text-sm leading-tight min-w-0 truncate";
+
 /**
  * 看板全尺寸卡的識別列名稱＋複製鈕（spec「看板卡片統一解剖學」：標題恆單行、
  * 複製鈕同列尾隨）：複製鈕緊跟名稱最後一個字元後，不以 flex 推至卡片右緣。
@@ -29,7 +31,6 @@ export function CardNameRow({
   copyLabel: string;
   highlight?: string;
 } & CardNameOptions) {
-  const name = "font-mono font-semibold text-sm leading-tight min-w-0 truncate";
   const label = <HighlightText text={text} query={highlight} />;
   return (
     <span className="flex min-w-0 flex-1 items-center gap-1">
@@ -38,12 +39,12 @@ export function CardNameRow({
         <button
           type="button"
           data-name
-          className={cn(name, "rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}
+          className={cn(NAME_CLS, "rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}
         >
           {label}
         </button>
       ) : (
-        <span data-name className={name}>
+        <span data-name className={NAME_CLS}>
           {label}
         </span>
       )}

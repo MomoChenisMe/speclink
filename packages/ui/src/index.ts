@@ -322,7 +322,7 @@ export { splitDiscussionSections, type DiscussionSections } from "./discussionMo
 export { CopyButton, type CopyButtonProps } from "./components/CopyButton";
 export { EmptyState, type EmptyStateProps } from "./components/EmptyState";
 export { SectionHeader, type SectionHeaderProps } from "./components/SectionHeader";
-export { CommandChip, ExpandToggle, InlineMarks } from "./components/DocParts";
+export { CommandChip, ExpandToggle, InlineMarks, MoreToggle } from "./components/DocParts";
 export { BrandMark, Wordmark } from "./components/Brand";
 export { NavItem, type NavItemProps } from "./components/NavItem";
 export { ProjectTile, projectInitial } from "./components/ProjectTile";
