@@ -1,8 +1,8 @@
 import { useEffect, useState, type RefObject } from "react";
 
 /**
- * 從終端機回到專案之後，鍵盤焦點放在主區上方正在看的頁籤。`page` 是主區正在看的專案；回傳的函式說要回到哪一個，
- * null 是不等了。第一次打開的專案要等它畫出來；使用者先去了別的地方時，不搶走焦點。
+ * 從終端機回到專案之後，鍵盤焦點放在主區上方正在看的頁籤。`page` 是主區正在看的專案；回傳正要回到哪一個，
+ * 與指定它的函式，null 是不等了。第一次打開的專案要等它畫出來；使用者先去了別的地方時，不搶走焦點。
  */
 export function useLanding(main: RefObject<HTMLElement | null>, page: string | null) {
   const [landing, setLanding] = useState<string | null>(null);
@@ -21,5 +21,5 @@ export function useLanding(main: RefObject<HTMLElement | null>, page: string | n
     land();
     return () => drawn.disconnect();
   }, [isLanding, main]);
-  return setLanding;
+  return [landing, setLanding] as const;
 }

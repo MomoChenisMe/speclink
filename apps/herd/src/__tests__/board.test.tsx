@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { drop, pickUp } from "./fakeDrag";
 import { main } from "./fakeTerminals";
-import { answering, board, group, herdState, menuButton, openApp, project, row, rowsIn, speclinkStatus, work } from "./openApp";
+import { answering, board, group, herdState, menuButton, openApp, project, row, rowsIn, select, speclinkStatus, work } from "./openApp";
 import { agentOn, agentsOn, cardOf, cardsIn, change, column, openBoard, openProject, started, talk } from "./openBoard";
 
 vi.mock("@dnd-kit/core", async (original) => (await import("./fakeDrag")).withFakeDrag(await original()));
@@ -271,6 +271,19 @@ describe("拖曳調整卡片順序", () => {
     expect(cardsIn("proposed")).toEqual(["add-export-page", "bulk-export"]);
   });
 
+  it("拖到一半進入終端機，之後才放開：看不到看板時仍然不讀", async () => {
+    const { app } = await openBoard(three, [row()]);
+    pickUp(chg("bulk-export"));
+    await select("t17p");
+    drop(chg("bulk-export"), chg("cleanup"));
+    const reads = () => app.calls("read_board").length;
+    const before = reads();
+    await app.sendChanged("acme-web");
+    expect(reads()).toBe(before);
+    await userEvent.click(main().getByRole("button", { name: "回到看板" }));
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+  });
+
   it("沒有寫成功：說明原因並重讀", async () => {
     const { app } = await openBoard(three, [], { reorder_card: () => Promise.reject("違反依賴") });
     const before = app.calls("read_board").length;
@@ -503,6 +516,28 @@ describe("在卡片上看最後幾行並傳一句話", () => {
     await act(() => vi.advanceTimersByTimeAsync(6000));
     expect(app.calls("read_cards")).toHaveLength(after);
     expect(agent.queryByRole("textbox")).toBeNull();
+  });
+
+  it("看不到看板時不讀，回來之後接著讀；展開的仍然展開，讀到的留著", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { app } = await openBoard(cards, [done], { read_cards: ({ addresses }) => reading(addresses) });
+    await (await peek("bulk-export", "t18k")).findByText("t18k 的畫面");
+    const reads = () => app.calls("read_cards").length;
+    const tab = (name: RegExp) => userEvent.click(main().getByRole("tab", { name }));
+    const away = [
+      { leave: () => select("t18k"), back: () => userEvent.click(main().getByRole("button", { name: "回到看板" })) },
+      { leave: () => tab(/^規格/), back: () => tab(/^變更/) },
+      { leave: () => userEvent.click(within(cardOf("add-team-invites")).getByText("add-team-invites")), back: () => userEvent.keyboard("{Escape}") },
+    ];
+    for (const { leave, back } of away) {
+      await leave();
+      const before = reads();
+      await act(() => vi.advanceTimersByTimeAsync(6000));
+      expect(reads()).toBe(before);
+      await back();
+      expect(agentOn("bulk-export", "t18k").getByText("t18k 的畫面")).toBeTruthy();
+      await waitFor(() => expect(reads()).toBeGreaterThan(before));
+    }
   });
 
   it("請它補測試：送出後仍在看板", async () => {

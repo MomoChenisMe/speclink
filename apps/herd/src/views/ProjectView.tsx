@@ -13,6 +13,8 @@ import { EnableSpeclink } from "./EnableSpeclink";
 
 /** 專案換了 `visit` 時，也要重新確認它有沒有 Speclink。 */
 export interface ProjectViewProps extends BoardViewProps {
+  /** 剛從終端機按「Agent」回來：停在「Agent」，不先問要不要啟用。 */
+  fromTerminal: boolean;
   /** 還沒讀完各專案的檔案，不知道裡面有沒有 agent。 */
   reading: boolean;
   /** 問到了這個專案有沒有 Speclink。 */
@@ -21,7 +23,7 @@ export interface ProjectViewProps extends BoardViewProps {
 
 /** 專案頁，連同最上面的那一列：規格在本機的是看板，其他的是每個 agent 一格。還沒有 Speclink 的專案多一頁，可以在那裡啟用。 */
 export function ProjectView(props: ProjectViewProps) {
-  const { project, visit, reading, actions, onStatus, onSkills, onSettings, detail, onCloseDetails } = props;
+  const { project, visit, fromTerminal, reading, actions, onStatus, onSkills, onSettings, detail, onCloseDetails } = props;
   const { path, missing, rows } = project;
   const { t } = useI18n();
   const showError = useShowError();
@@ -33,7 +35,8 @@ export function ProjectView(props: ProjectViewProps) {
   /** 找不找得到 `speclink` 指令；還沒問到時是 null。 */
   const [command, setCommand] = useState<boolean | null>(null);
   const [tab, setTab] = useState("agents");
-  const opened = useRef(false);
+  /** 已經決定過停在哪一頁。 */
+  const opened = useRef(fromTerminal);
 
   const check = useCallback(async () => {
     try {

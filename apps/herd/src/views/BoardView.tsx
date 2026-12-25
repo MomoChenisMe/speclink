@@ -21,6 +21,7 @@ import { board, useBoard, useSearch, type ViewMode } from "../board";
 import { countToTry } from "../checks";
 import { CardAgent } from "../components/CardAgent";
 import { DetailItem, RevertItem } from "../components/CardMenu";
+import { LinesPaused } from "../components/LastLines";
 import { NextStep } from "../components/NextStep";
 import { PlusButton } from "../components/PlusButton";
 import { ProjectTabs, type ProjectPage } from "../components/ProjectTabs";
@@ -99,13 +100,15 @@ export function BoardView(props: BoardViewProps) {
   const showError = useShowError();
   const { data, problem, reads, refresh, hold } = useBoard(path, visit);
   useEffect(() => hold(away), [hold, away]);
+  /** 看得到「變更」頁。換到別頁、打開詳情或進入終端機時只藏起來：捲動位置會留著，但先不重讀，回來再補。 */
+  const inView = page === "changes" && !detail && !away;
   const [query, setQuery] = useState("");
   const hits = useSearch(path, query);
   /** 展開了最後幾行的 agent。 */
   const [expanded, setExpanded] = useState<string[]>([]);
-  /** 手動驗收跟著看板讀到第幾次；換到別頁或打開詳情時停住，回來再補。還沒看過時是 null。 */
+  /** 手動驗收跟著看板讀到第幾次；看不到時停住。還沒看過時是 null。 */
   const [checksReads, setChecksReads] = useState<number | null>(null);
-  if (mode === "checks" && page === "changes" && !detail && checksReads !== reads) setChecksReads(reads);
+  if (mode === "checks" && inView && checksReads !== reads) setChecksReads(reads);
   /** 使用者正在確認要不要退回的變更。 */
   const [reverting, setReverting] = useState<string | null>(null);
   const changes = data?.changes ?? [];
@@ -154,7 +157,7 @@ export function BoardView(props: BoardViewProps) {
             changes={changes}
             draft={drafts[address]}
             onDraft={(draft) => onDraft(address, draft)}
-            expanded={!away && expanded.includes(address)}
+            expanded={expanded.includes(address)}
             onExpand={(shown) =>
               setExpanded((now) => (shown ? [...now, address] : now.filter((one) => one !== address)))
             }
@@ -242,11 +245,11 @@ export function BoardView(props: BoardViewProps) {
           query={query}
           onQuery={setQuery}
           fulltextHits={hits}
-          onRevealSearch={mode === "cards" || detail || away || page !== "changes" ? undefined : revealSearch}
+          onRevealSearch={mode !== "cards" && inView ? revealSearch : undefined}
           onOpenChange={openChange}
           onOpenDiscussion={openDiscussion}
           onReorder={(...move) => void board.reorder(path, ...move).catch(showError).then(refresh)}
-          onDragActiveChange={hold}
+          onDragActiveChange={(dragging) => hold(dragging || away)}
           renderChangeFooter={changeFooter}
           renderDiscussionFooter={(discussion) => {
             const agents = discussionAgents(discussion, rows);
@@ -299,7 +302,7 @@ export function BoardView(props: BoardViewProps) {
           onOpenDiscussion={openDiscussion}
         />
       </div>
-      {/* 看過才畫，也就才讀檔案；換到別頁或打開詳情時留著捲動位置，但先不重讀。 */}
+      {/* 看過才畫，也就才讀檔案。 */}
       {mode === "checks" && checksReads !== null && (
         <ManualChecksPage
           project={project}
@@ -332,7 +335,7 @@ export function BoardView(props: BoardViewProps) {
         onSettings={onSettings}
       >
         {{
-          changes: listing,
+          changes: <LinesPaused value={!inView}>{listing}</LinesPaused>,
           archived: <ArchivedPage board={data} problem={problem} onRetry={() => void refresh()} onOpen={onOpenDetail} />,
           specs: <SpecsPage {...opened} />,
           manual: <ManualView {...opened} page={manualPage} onPageChange={onManualPage} writing={{ project, rules, list: actions.list, work, onTools }} />,

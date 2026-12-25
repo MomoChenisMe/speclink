@@ -224,7 +224,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   else if (!connected || !shown || selection?.project !== behind.current) behind.current = null;
   const shownProject = projects.find((project) => project.path === (page ?? behind.current));
   const main = useRef<HTMLElement>(null);
-  const landOn = useLanding(main, page);
+  const [landing, landOn] = useLanding(main, page);
   const watching = focused && shown ? shown.address : null;
   useEffect(() => void herd.setWatching(watching).catch(() => {}), [watching]);
   /** 左欄選取的那一列。 */
@@ -450,6 +450,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             project={shownProject}
             visit={visits}
             away={shown !== null}
+            fromTerminal={landing === shownProject.path}
             page={pageOf(shownProject.path)}
             onPage={(page) => showPage(shownProject.path, page)}
             manualPage={manualPages[shownProject.path]}

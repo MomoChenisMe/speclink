@@ -42,6 +42,16 @@
         "packages/ui/src/components/ChangeDetailPage.tsx",
         "packages/ui/src/components/DetailMenu.tsx"
       ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "2.2 返回：照設計 D1 改 apps/herd/src/components/TerminalCard.tsx、apps/herd/src/App.tsx 與 apps/herd/src/i18n/messages.ts，標題列在 566px 寬時不溢出。驗證：`npm test -w apps/herd` 的 terminalCard 測試通過",
+      "files": [
+        "apps/herd/src/__tests__/board.test.tsx",
+        "apps/herd/src/__tests__/manualChecks.test.tsx",
+        "apps/herd/src/components/LastLines.tsx",
+        "apps/herd/src/views/ProjectView.tsx"
+      ]
     }
   ],
   "entries": [
@@ -93,6 +103,20 @@
         "packages/ui/src/components/DetailMenu.tsx"
       ],
       "recordedAt": "2026-12-25T15:24:15Z"
+    },
+    {
+      "taskId": "tsk_01MAPF515JZJW8VMKQZYYAE5PK",
+      "taskDesc": "2.2 返回：照設計 D1 改 apps/herd/src/components/TerminalCard.tsx、apps/herd/src/App.tsx 與 apps/herd/src/i18n/messages.ts，標題列在 566px 寬時不溢出。驗證：`npm test -w apps/herd` 的 terminalCard 測試通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "8ebc15b33d4248e72e06049878f44f75acc7cd83",
+      "touchedFiles": [
+        "apps/herd/src/__tests__/board.test.tsx",
+        "apps/herd/src/__tests__/manualChecks.test.tsx",
+        "apps/herd/src/components/LastLines.tsx",
+        "apps/herd/src/views/ProjectView.tsx"
+      ],
+      "recordedAt": "2026-12-25T17:52:48Z"
     }
   ]
 }

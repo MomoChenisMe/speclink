@@ -188,6 +188,29 @@ describe("分成三段列出手動任務", () => {
     expect(document.querySelector("[data-change-detail]")).toBeNull();
   });
 
+  it("進入終端機再回來：展開的規格與捲動位置都還在；在終端機時不重讀，也不讀代測的最後幾行，回來才補", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { app, terminals } = await openChecks(TWO, undefined, [testing(LOGOUT)], { change_capabilities: () => ["sso-login"], change_document: () => SPEC });
+    await findSection(NOW);
+    await userEvent.click(await within(section(NOW)!).findByRole("button", { name: /^規格怎麼寫/ }));
+    const scroller = section(NOW)!.closest<HTMLElement>(".overflow-y-auto")!;
+    scroller.scrollTop = 80;
+    const reads = () => ["read_manual_checks", "change_document", "read_cards"].map((command) => app.calls(command).length);
+    await waitFor(() => expect(Math.min(...reads())).toBeGreaterThan(0));
+
+    await userEvent.click(within(within(section(NOW)!).getByRole("group", { name: "t22d" })).getByRole("button"));
+    await terminals.ready("t22d");
+    const before = reads();
+    await app.sendChanged("acme-web");
+    await act(() => vi.advanceTimersByTimeAsync(6000));
+    expect(reads()).toEqual(before);
+
+    await userEvent.click(screen.getByRole("button", { name: "回到手動驗收" }));
+    expect([section(NOW)!.closest(".overflow-y-auto") === scroller, scroller.scrollTop]).toEqual([true, 80]);
+    expect(within(section(NOW)!).getByRole("button", { name: /^規格怎麼寫/ }).getAttribute("aria-expanded")).toBe("true");
+    await waitFor(() => expect(reads().every((count, index) => count > before[index])).toBe(true));
+  });
+
   it("寫出任務清單上的編號，後面是三個按鈕；沒有編號的任務不補一個", async () => {
     const tasks = SSO.replace("[M] 1.2 ", "[M] 4.1 ").replace("[M] 1.3 ", "[M] ");
     await openChecks({ ...NOTHING, changes: [{ name: "add-sso-login", tasks }] }, [toTry("add-sso-login")]);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { useI18n } from "@speclink/ui";
 
 import { agents } from "../agents";
@@ -9,12 +9,16 @@ export type Lines = string[] | null;
 /** 畫面多久重讀一次。3 秒內要看得到新的輸出，留一點時間給讀取。 */
 const READ_MS = 2500;
 
-/** 每個終端機目前畫面的最後幾行。視窗看不到時不讀。 */
+/** 所在的頁面藏起來了：讀到的留著，但先不重讀。 */
+export const LinesPaused = createContext(false);
+
+/** 每個終端機目前畫面的最後幾行。視窗或所在的頁面看不到時不讀。 */
 export function useLines(addresses: string[]): Record<string, Lines> {
   const [lines, setLines] = useState<Record<string, Lines>>({});
   const wanted = addresses.join();
+  const paused = useContext(LinesPaused);
   useEffect(() => {
-    if (!wanted) return;
+    if (!wanted || paused) return;
     let live = true;
     let reading = false;
     const read = async () => {
@@ -34,7 +38,7 @@ export function useLines(addresses: string[]): Record<string, Lines> {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [wanted]);
+  }, [wanted, paused]);
   return lines;
 }
 

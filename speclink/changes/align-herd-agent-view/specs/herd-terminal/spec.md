@@ -9,6 +9,8 @@
 | 有看板，上次選的檢視是看板、路線圖或手動驗收 | 那個檢視的名稱 |
 | 沒有看板 | Agent |
 
+沒有看板的專案 SHALL 停在「Agent」，不論使用者有沒有選過「先不用，只開 agent」。
+
 返回時終端機裡的程式 SHALL NOT 中斷。鍵盤焦點 SHALL 移到主區上方正在看的那一頁。
 
 #### Scenario: 回到看板
@@ -23,8 +25,8 @@
 
 #### Scenario: 沒有 Speclink 的專案
 
-- **WHEN** 使用者進入 `docs-site` 的 `t1b8`，那個專案沒有 Speclink
-- **THEN** 左上角寫「Agent」，按下後是 `docs-site` 的 agent 清單
+- **WHEN** 使用者進入 `docs-site` 的 `t1b8`，那個專案沒有 Speclink，也還沒選過「先不用，只開 agent」
+- **THEN** 左上角寫「Agent」，按下後是 `docs-site` 的 agent 清單，鍵盤焦點在「Agent」
 
 #### Scenario: 沒有連線時
 

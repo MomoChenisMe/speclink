@@ -171,12 +171,12 @@ describe("回到專案", () => {
     expect(document.activeElement).toBe(elsewhere);
   });
 
-  it("專案沒有 Speclink：寫「Agent」，按下後是它的 agent 清單", async () => {
+  it.each([true, false])("專案沒有 Speclink：寫「Agent」，按下後是它的 agent 清單；選過「先不用」：%s", async (later) => {
     const t1b8 = row({ address: "t1b8", folder: "/work/docs-site" });
     const terminals = fakeTerminals();
     const app = openApp(herdState({ projects: [project("docs-site", [t1b8])] }), {
       ...terminals.commands,
-      project_speclink: () => speclinkStatus({ state: "none", later: true }),
+      project_speclink: () => speclinkStatus({ state: "none", later }),
     });
     await enter(terminals, "t1b8");
     expect(button("回到 Agent").textContent).toBe("Agent");
