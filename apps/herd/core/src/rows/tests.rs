@@ -214,7 +214,7 @@ fn a_row_serializes_to_the_shape_the_window_expects() {
             "created": 1798005622324u64,
             "children": 0,
             "inWorktree": false,
-            "work": { "change": "bulk-export", "discussion": null, "skill": "speclink-apply", "focus": null },
+            "work": { "change": "bulk-export", "discussion": null, "skill": "speclink-apply", "focus": null, "check": null },
         })
     );
     // 沒有值的欄位仍在，值是 null。
@@ -233,7 +233,7 @@ fn a_row_serializes_to_the_shape_the_window_expects() {
             "created": 1,
             "children": 0,
             "inWorktree": false,
-            "work": { "change": null, "discussion": null, "skill": null, "focus": null },
+            "work": { "change": null, "discussion": null, "skill": null, "focus": null, "check": null },
         })
     );
 }
@@ -266,11 +266,14 @@ fn rows_created_together_are_ordered_by_address() {
 fn labels_say_what_the_agent_is_working_on() {
     let labels = json!({
         "speclink.change": "bulk-export", "speclink.discussion": " ", "speclink.skill": "speclink-apply",
-        "speclink.focus": "bulk-export", "speclink.other": "x",
+        "speclink.focus": "bulk-export", "speclink.check": "fix:tsk_1", "speclink.other": "x",
     });
     let agent = terminal(json!({ "status": { "state": "working" }, "labels": labels }));
     assert_eq!(
         serde_json::to_value(row(&agent)).unwrap()["work"],
-        json!({ "change": "bulk-export", "discussion": null, "skill": "speclink-apply", "focus": "bulk-export" })
+        json!({
+            "change": "bulk-export", "discussion": null, "skill": "speclink-apply", "focus": "bulk-export",
+            "check": "fix:tsk_1",
+        })
     );
 }

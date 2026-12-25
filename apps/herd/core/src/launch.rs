@@ -459,9 +459,13 @@ impl Herd {
                 // 標籤一次給：分兩次貼的話，左欄會先閃過沒有名稱的一列。
                 labels.extend(work.labels().into_iter().filter(|(_, value)| !value.is_empty()));
             }
-            let change = start.work.as_ref().and_then(|work| work.change.as_deref());
-            let name = change.map(|change| change.chars().take(LONGEST_NAME).collect::<String>());
-            return self.run(folder, self.shell(&agents).agent(kind, args), labels, name.as_deref(), display);
+            let name = start.work.as_ref().and_then(StepWork::terminal_name);
+            let name = name.map(|name| name.chars().take(LONGEST_NAME).collect::<String>());
+            let address = self.run(folder, self.shell(&agents).agent(kind, args), labels, name.as_deref(), display)?;
+            if let Some(work) = &start.work {
+                self.forget_others(project, work, &address);
+            }
+            return Ok(address);
         }
         if start.work.is_some() {
             return Err("error.unknownAgent".to_string().into()); // 只有認得的 agent 有技能

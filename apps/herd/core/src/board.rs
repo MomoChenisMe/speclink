@@ -15,6 +15,7 @@ use speclink_core::store::Store;
 use speclink_desktop_core::watch::WatchSlot;
 use speclink_desktop_core::{cache, discussions, init_core_context, manage, query, search};
 
+use crate::checks::CHECK;
 use crate::enable::{state, SpeclinkState};
 use crate::{link, Herd};
 
@@ -175,6 +176,9 @@ impl Herd {
         if change.is_none() {
             // 沒有變更的標籤時會改看 focus，留著的話卡片上仍然有它。
             labels.insert("speclink.focus", "");
+        } else {
+            // 代測的 agent 不算在做變更；使用者說它在做，就不再是代測。
+            labels.insert(CHECK, "");
         }
         let labels = labels.into_iter().map(|(key, value)| (key.to_string(), value.to_string())).collect();
         link::label(&self.0.target, address, &labels)

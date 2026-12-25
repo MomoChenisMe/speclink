@@ -11,13 +11,13 @@ import {
   planBlockedLabel,
   SEMANTIC_TONE,
   useI18n,
-  type BoardMode,
   type ChangeItem,
 } from "@speclink/ui";
 
 import type { AgentActions } from "../agents";
 import type { StartIn } from "../appSettings";
-import { board, useBoard, useSearch } from "../board";
+import { board, useBoard, useSearch, type ViewMode } from "../board";
+import { countToTry } from "../checks";
 import { CardAgent } from "../components/CardAgent";
 import { DetailItem, RevertItem } from "../components/CardMenu";
 import { NextStep } from "../components/NextStep";
@@ -33,23 +33,24 @@ import { useShowError } from "../showError";
 import type { OpenSkills } from "../skillPicker";
 import type { WorkHandle } from "../work";
 import { DetailPage } from "./DetailPage";
+import { ManualChecksPage } from "./ManualChecksPage";
 import { RoadmapPage } from "./RoadmapPage";
 
 export interface BoardViewProps {
   project: Project;
   /** 使用者每次點專案都不同。 */
   visit: number;
-  /** 顯示看板還是路線圖。 */
-  mode: BoardMode;
-  onMode: (mode: BoardMode) => void;
+  /** 顯示看板、路線圖還是手動驗收。 */
+  mode: ViewMode;
+  onMode: (mode: ViewMode) => void;
   actions: AgentActions;
   work: WorkHandle;
   startIn: StartIn;
   /** 打開技能跳窗；`opener` 是關閉後焦點要回到的地方。 */
   onSkills: OpenSkills;
-  /** 還沒送出的話，以終端機編號為鍵。 */
-  drafts: Record<string, Draft>;
-  onDraft: (address: string, draft: Draft) => void;
+  /** 還沒送出的話，以終端機編號為鍵；手動驗收的問題見 `CheckToTry`。 */
+  drafts: Record<string, Draft | undefined>;
+  onDraft: (key: string, draft: Draft | undefined) => void;
   onOpen: (row: Row) => void;
   /** 蓋在上面的整頁詳情；沒有時看到的是看板或路線圖。 */
   detail: Detail | undefined;
@@ -60,7 +61,8 @@ export interface BoardViewProps {
 }
 
 /**
- * 「變更」頁：看板把變更與討論分四欄，卡片寫出誰在做、做到哪一步；路線圖依波次排列同一份資料。
+ * 「變更」頁：看板把變更與討論分四欄，卡片寫出誰在做、做到哪一步；路線圖依波次排列同一份資料；
+ * 手動驗收列出要使用者自己試的。
  * 沒有 agent 在做的，點了打開整頁詳情。
  */
 export function BoardView(props: BoardViewProps) {
@@ -156,7 +158,9 @@ export function BoardView(props: BoardViewProps) {
   };
 
   const loading = !data && !problem;
-  const viewSwitch = <BoardViewSwitch value={mode} onChange={onMode} />;
+  // 沒有可以試的時不寫數字。
+  const checksTab = { value: "checks", label: t("checks.title"), count: countToTry(changes) || undefined } as const;
+  const viewSwitch = <BoardViewSwitch value={mode} onChange={onMode} extra={checksTab} />;
   const startAll = startable.length > 0 && (
     <StartAllButton
       count={startable.length}
@@ -242,6 +246,21 @@ export function BoardView(props: BoardViewProps) {
           onOpenDiscussion={openDiscussion}
         />
       </div>
+      {mode === "checks" && (
+        <ManualChecksPage
+          project={project}
+          changes={data && changes}
+          reads={reads}
+          refresh={refresh}
+          viewSwitch={viewSwitch}
+          rules={rules}
+          actions={actions}
+          work={work}
+          drafts={drafts}
+          onDraft={onDraft}
+          onOpen={onOpen}
+        />
+      )}
       <RevertChange project={path} change={reverting} onClose={() => setReverting(null)} refresh={refresh} />
     </div>
   );

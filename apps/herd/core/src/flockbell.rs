@@ -66,7 +66,7 @@ struct Marked {
 fn marked(data: &Data) -> Vec<Marked> {
     let projects = data.shown.iter().flat_map(|state| &state.projects);
     let rows = projects.flat_map(|project| project.rows.iter().map(|row| (project.path.clone(), row)));
-    let agents = rows.filter(|(_, row)| row.agent != Agent::Terminal);
+    let agents = rows.filter(|(_, row)| row.agent != Agent::Terminal && !row.work.is_test());
     let marked = |(project, row): (PathBuf, &Row)| {
         Some(Marked { project, address: row.address.clone(), change: row.work.change.clone()? })
     };

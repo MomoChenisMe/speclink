@@ -139,7 +139,7 @@ impl Herd {
 }
 
 /// 讀那個位置；還沒有時是 `None`，有、讀不到時是錯誤。
-fn if_there<T>(
+pub(crate) fn if_there<T>(
     location: Option<DocumentLocation>,
     read: impl FnOnce(String) -> io::Result<T>,
 ) -> Result<Option<T>, String> {

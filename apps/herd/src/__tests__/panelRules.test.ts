@@ -12,6 +12,7 @@ import type { AgentId, Row } from "../herdState";
 import { APP_MESSAGES } from "../i18n/messages";
 import {
   cannotTake,
+  changeAgents,
   mySkillGroups,
   mySkills,
   mySkillText,
@@ -315,6 +316,71 @@ describe("送給誰", () => {
     const rule = rules([inside, change("add-invites")], { rows: [moved] });
     expect(rule.start(inside)).toHaveLength(1);
     expect(rule.start(change("add-invites"))).toBeNull();
+  });
+});
+
+describe("代測手動任務的 agent", () => {
+  /** 在 worktree 裡代測的。它可能照使用者的規則，自己標記了變更。 */
+  const testing = (extra: Partial<Row["work"]> = {}) =>
+    idle({ address: "t22d", folder: COPY.path, work: work({ check: "test:tsk_1", ...extra }) });
+  const copied = started("bulk-export", 7, { ...coded, worktree: COPY });
+
+  it.each([
+    ["沒有標記變更", testing()],
+    ["自己標記了變更", testing({ change: "bulk-export", skill: "speclink-apply" })],
+    ["那一項已經有結果", testing({ check: "test:" })],
+  ])("不算在做這個變更，下一步不送給它：%s", (_, one) => {
+    expect(changeAgents(copied, [one])).toEqual([]);
+    expect(next(copied, { rows: [one] })!.plan).toMatchObject({ kind: "new" });
+    expect(next(copied, { rows: [one, idle({ work: applying("bulk-export") })] })!.plan).toMatchObject({ kind: "send", address: "t17p" });
+  });
+
+  it("在處理問題的仍然算", () => {
+    const fixing = idle({ work: work({ change: "bulk-export", check: "fix:tsk_1" }) });
+    expect(changeAgents(copied, [fixing])).toEqual([fixing]);
+  });
+
+  it("不占用主資料夾，正在開的也一樣", () => {
+    const given = { worktree: false, rows: [testing({ change: "add-sso-login", skill: "speclink-apply" })] };
+    const coming: StepWork[] = [{ change: "bulk-export", check: "test:tsk_1" }];
+    expect(rules([change("bulk-export")], { ...given, coming }).start(change("bulk-export"))).toMatchObject([{ plan: { kind: "new" } }]);
+  });
+});
+
+describe("手動驗收的問題交給誰", () => {
+  const fix = (item: ChangeItem, given?: Given) => rules([item], given).fix(item, "fix:tsk_1");
+  const tested = started("bulk-export", 7, coded);
+  const given = { change: "bulk-export", check: "fix:tsk_1" };
+
+  it("送給在做這個變更的，不改它的技能", () => {
+    expect(fix(tested, { rows: [idle({ work: applying("bulk-export") }), idle({ address: "t21c" })] })).toMatchObject({
+      kind: "send",
+      address: "t17p",
+      work: given,
+    });
+  });
+
+  it("沒有在做的：開新的；有 worktree 時在 worktree 裡", () => {
+    expect(fix(tested, { rows: [idle()] })).toMatchObject({ kind: "new", agent: "claude", folder: ROOT, work: given });
+    expect(fix({ ...tested, worktree: COPY })).toMatchObject({ kind: "new", folder: COPY.path, work: given });
+  });
+
+  it.each([
+    ["working", "work.busy"],
+    ["blocked", "work.asking"],
+    ["error", "work.stuck"],
+    [null, "work.unclear"],
+  ] as const)("在做的那一個現在不能收：寫出原因（%s）", (state, key) => {
+    const rows = [row({ state, work: applying("bulk-export") })];
+    expect(fix(tested, { rows })).toEqual({ kind: "none", reason: { key, name: "t17p" } });
+  });
+
+  it("正在開一個來做它：等它開好", () => {
+    expect(fix(tested, { coming: [{ change: "bulk-export", check: "fix:tsk_2" }] })).toEqual({ kind: "none", reason: { key: "work.opening" } });
+  });
+
+  it("沒有可以開的 agent：寫出原因", () => {
+    expect(fix(tested, { list: null })).toEqual({ kind: "none", reason: { key: "還在確認可用的 agent" } });
   });
 });
 

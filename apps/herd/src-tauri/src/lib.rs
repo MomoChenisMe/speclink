@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use serde_json::Value;
 use speclink_herd_core::agents::{AgentKind, Finder, Search};
 use speclink_herd_core::board::Board;
+use speclink_herd_core::checks::ManualChecks;
 use speclink_herd_core::close::{Closed, Closing};
 use speclink_herd_core::detail::{Analysis, DiscussionDocument, Document, DocumentLocation};
 use speclink_herd_core::enable::Speclink;
@@ -405,6 +406,26 @@ async fn set_task_done(
 ) -> Result<(), String> {
     let herd = herd.inner().clone();
     background(move || herd.set_task_done(&project, &change, &task, done)).await
+}
+
+/// 各個變更的手動任務，與今天在這裡通過的。
+#[tauri::command]
+async fn read_manual_checks(herd: State<'_, Herd>, project: PathBuf) -> Result<ManualChecks, String> {
+    let herd = herd.inner().clone();
+    background(move || herd.read_manual_checks(&project)).await
+}
+
+/// `passed` 是 false 時取消。
+#[tauri::command]
+async fn pass_check(
+    herd: State<'_, Herd>,
+    project: PathBuf,
+    change: String,
+    task: String,
+    passed: bool,
+) -> Result<(), String> {
+    let herd = herd.inner().clone();
+    background(move || herd.pass_check(&project, &change, &task, passed)).await
 }
 
 #[tauri::command]
@@ -856,6 +877,8 @@ pub fn run() {
             depends_candidates,
             discussion_document,
             set_task_done,
+            read_manual_checks,
+            pass_check,
             set_all_tasks,
             move_task,
             set_change_depends,

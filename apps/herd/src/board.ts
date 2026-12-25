@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { ArchivedItem, CardKind, ChangeListPayload, DiscussionLists, SearchHit } from "@speclink/ui";
+import type { ArchivedItem, BoardMode, CardKind, ChangeListPayload, DiscussionLists, SearchHit } from "@speclink/ui";
 
 export interface Board extends ChangeListPayload {
   discussions: DiscussionLists;
@@ -12,6 +12,9 @@ export interface Board extends ChangeListPayload {
   /** 專案開著 worktree 流程。 */
   worktree: boolean;
 }
+
+/** 「變更」頁的看法：看板、路線圖，或手動驗收。 */
+export type ViewMode = BoardMode | "checks";
 
 /** 失敗時 reject 一行字串：介面字典的鍵，或系統與引擎的原文；用 t() 顯示。 */
 export const board = {

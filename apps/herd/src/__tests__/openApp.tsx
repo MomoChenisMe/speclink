@@ -49,7 +49,7 @@ export function row(extra: Partial<Row> = {}): Row {
 
 /** 標籤上寫的、正在做的東西。 */
 export function work(extra: Partial<Row["work"]> = {}): Row["work"] {
-  return { change: null, discussion: null, skill: null, focus: null, ...extra };
+  return { change: null, discussion: null, skill: null, focus: null, check: null, ...extra };
 }
 
 export function project(name: string, rows: Row[] = [], extra: Partial<Project> = {}): Project {
@@ -183,6 +183,7 @@ const DEFAULTS: Record<string, (args: Args) => unknown> = {
   watch_board: () => null,
   search_board: () => [],
   change_capabilities: () => [],
+  read_manual_checks: () => ({ changes: [], failed: [], passed: [] }),
   depends_candidates: () => [],
   read_skills: ({ agent }) => scan(agent as AgentId),
   read_cards: ({ addresses }) => (addresses as string[]).map((address) => ({ address, lines: [] })),

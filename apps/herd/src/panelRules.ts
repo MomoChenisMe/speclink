@@ -92,9 +92,15 @@ const asPanel = ({ address, agent, state, waiting, folder, work }: Row) => ({
   },
 });
 
-/** 規則挑出來的，依 `rows` 原本的順序；一般終端機不算 agent。 */
+/** 在代測手動任務。它的工作資料夾可能在變更的 worktree 裡，也可能自己標記了變更，但都不算在做那個變更。 */
+const isTest = ({ check }: { check?: string | null }) => check?.startsWith("test:") ?? false;
+
+/** 會做變更與討論的；一般終端機不算 agent。 */
+const workers = (rows: Row[]) => rows.filter(({ agent, work }) => agent !== "terminal" && !isTest(work));
+
+/** 規則挑出來的，依 `rows` 原本的順序。 */
 function pick(rows: Row[], rule: (agents: PanelAgent[]) => PanelAgent[]): Row[] {
-  const agents = rows.filter(({ agent }) => agent !== "terminal");
+  const agents = workers(rows);
   const picked = new Set(rule(agents.map(asPanel)).map(({ address }) => address));
   return agents.filter(({ address }) => picked.has(address));
 }
@@ -116,15 +122,18 @@ export const discussionAgents = (discussion: Pick<DiscussionItem, "slug">, rows:
 /** 決定討論的下一步要知道的。 */
 export type DiscussionBrief = Pick<DiscussionItem, "slug" | "topic" | "status">;
 
-/** 交給 agent 的工作，也是要貼在它身上的標籤。`skill` 是面板的名稱，例如 `apply`、`archive+commit`。 */
+/** 交給 agent 的工作，也是要貼在它身上的標籤，見 apps/herd/core/src/work.rs。 */
 export interface StepWork {
   change?: string;
   discussion?: string;
-  skill: string;
+  /** 面板的名稱，例如 `apply`、`archive+commit`；處理手動任務時沒有。 */
+  skill?: string;
+  /** 處理哪一項手動任務：`fix:<任務>` 或 `test:<任務>`。 */
+  check?: string;
 }
 
 /** 哪個變更或討論。 */
-export type About = Omit<StepWork, "skill">;
+export type About = Pick<StepWork, "change" | "discussion">;
 
 /** 不能做的原因：介面字典的鍵，裡面的 `{name}` 或 `{address}` 換成 `name`。 */
 export interface Reason {
@@ -272,7 +281,7 @@ export const busyReason = ({ address, state }: Pick<Row, "address" | "state">): 
   name: address,
 });
 
-/** 現有的 agent 現在不能收的原因；可以收時是 null。 */
+/** 現有的 agent 現在不能收技能的原因；可以收時是 null。 */
 export function cannotTake(row: Row): Reason | null {
   if (!usesSkills(row.agent)) return { key: "picker.noSkills" };
   return isFree(row) ? null : busyReason(row);
@@ -340,7 +349,7 @@ const WHEN_DONE: Partial<Record<string, (now: ChangeRow) => Partial<ChangeRow>>>
   "speclink-verify": ({ stations }) => ({ stations: { ...stations, verify: "stamped" } }),
 };
 
-const isFree = ({ state }: Pick<Row, "state">) => state === "idle" || state === "done";
+export const isFree = ({ state }: Pick<Row, "state">) => state === "idle" || state === "done";
 /** 正在做，或做到一半在等使用者。 */
 export const isBusy = ({ state }: Row) => state === "working" || state === "blocked";
 
@@ -350,7 +359,7 @@ const isTypable = (name: string) => /^[^-\p{Cc}]\P{Cc}*$/u.test(name);
 /** 已經有人要做、左欄還看不到 agent 的，當成有一個在忙的：這個變更不能再開工，在主資料夾實作的也擋住別的變更。 */
 const asComing = ({ change, discussion, skill }: StepWork) => ({
   status: "working" as const,
-  labels: { "speclink.change": change, "speclink.discussion": discussion, "speclink.skill": `speclink-${skill}` },
+  labels: { "speclink.change": change, "speclink.discussion": discussion, "speclink.skill": skill && `speclink-${skill}` },
 });
 
 /**
@@ -375,9 +384,10 @@ export function workRules(board: Board, { path: root, rows }: Pick<Project, "pat
     }
     return agent;
   };
+  const soon = coming.filter((work) => !isTest(work)).map(asComing);
   const context = {
     root,
-    agents: [...rows.filter(({ agent }) => agent !== "terminal").map(asAgent), ...coming.map(asComing)],
+    agents: [...workers(rows).map(asAgent), ...soon],
     // 和每個 agent 的 `tab` 都不相同，面板才不會退而求其次，送給「目前分頁」裡不相干的 agent。
     focus: { tab: null, terminal: null },
     known: list && withSkills(list).flatMap(({ id }) => onlyThis(id)),
@@ -498,7 +508,7 @@ export function workRules(board: Board, { path: root, rows }: Pick<Project, "pat
     if (opened.length > 1) {
       const batch = panel.batchPlan({ ...contextFor(to, null), skill, targets: pairs });
       if (batch.kind === "none") return none(reasonOf(batch.reason));
-      const inMain = opened.filter(({ folder, work }) => folder === root && CHANGES_MAIN.includes(work.skill));
+      const inMain = opened.filter(({ folder, work }) => folder === root && CHANGES_MAIN.includes(work.skill!));
       if (inMain.length > 1) return none({ key: "picker.oneInMain" });
     }
     return { kind: "open", plans: opened };
@@ -565,6 +575,17 @@ export function workRules(board: Board, { path: root, rows }: Pick<Project, "pat
     /** 正在寫這場討論的提案的 agent。 */
     writer: (slug: string): Row | null =>
       discussionAgents({ slug }, rows).find((row) => row.work.skill === "speclink-propose" && isBusy(row)) ?? null,
+    /** 手動驗收發現的問題交給誰，和下一步相同；`text` 由畫面填。`check` 是標籤的值。 */
+    fix: (change: ChangeItem, check: string): Plan => {
+      const isComing = coming.some((work) => work.change === change.name && !isTest(work));
+      if (isComing) return { kind: "none", reason: { key: "work.opening" } };
+      // 借用一個在變更的資料夾裡做的技能，問出對象與資料夾；送出的不是技能。
+      const delivery = panel.planDelivery({ ...context, skill: "quality", change: items.get(change.name), args: "" });
+      const plan = planOf(delivery, changeAgents(change, rows), {});
+      if (plan.kind === "none") return plan;
+      if (plan.kind !== "busy") return { ...plan, text: "", work: { change: change.name, check } };
+      return { kind: "none", reason: busyReason(rows.find(({ address }) => address === plan.address)!) };
+    },
     /** 開始一場新的討論。 */
     discuss: (): Plan => planOf(panel.planDelivery({ ...context, skill: "discuss", args: "" }), [], {}),
   };

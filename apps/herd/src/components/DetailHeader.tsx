@@ -1,11 +1,12 @@
-import { DetailActionsSlot, useI18n, type BoardMode } from "@speclink/ui";
+import { DetailActionsSlot, useI18n } from "@speclink/ui";
 
+import type { ViewMode } from "../board";
 import type { Detail } from "../detail";
 import { BackButton } from "./BackButton";
 
 export interface DetailHeaderProps {
   /** 從看板還是路線圖打開的。 */
-  mode: BoardMode;
+  mode: ViewMode;
   /** 上一頁的詳情；沒有時會回到看板或路線圖。 */
   previous: Detail | undefined;
   /** 從終端機旁邊打開的，會回到終端機。 */

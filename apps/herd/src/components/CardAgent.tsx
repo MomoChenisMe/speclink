@@ -11,6 +11,7 @@ import {
   StatusText,
   useI18n,
   type ChangeItem,
+  type StatusPillLabel,
 } from "@speclink/ui";
 import { toast } from "sonner";
 
@@ -27,6 +28,8 @@ import { WorkChoices } from "./WorkMenu";
 
 export interface AgentLineProps {
   row: Row;
+  /** 沒有給時是它自己的狀態。 */
+  status?: StatusPillLabel | null;
   onOpen: () => void;
   /** 編號旁邊的按鈕；要疊在整格的按鈕上面。 */
   actions?: ReactNode;
@@ -35,11 +38,10 @@ export interface AgentLineProps {
 }
 
 /** 一個 agent 的圖示、編號、狀態與正在做的那一步，看板的卡片與路線圖的列用同一份。點它進入它的終端機。 */
-export function AgentLine({ row, onOpen, actions, children }: AgentLineProps) {
+export function AgentLine({ row, status = stateLabel(row), onOpen, actions, children }: AgentLineProps) {
   const { address } = row;
   const { t } = useI18n();
   const id = useId();
-  const state = stateLabel(row);
   return (
     <Card size="nested" interactive role="group" aria-label={address} className="group/agent relative flex flex-col gap-1.5 p-2">
       <div className="flex items-center gap-1">
@@ -52,14 +54,14 @@ export function AgentLine({ row, onOpen, actions, children }: AgentLineProps) {
         >
           <AgentIcon agent={row.agent} />
           <span className="text-muted-foreground">{address}</span>
-          {state && <StatusDot tone={state.tone} />}
+          {status && <StatusDot tone={status.tone} />}
         </button>
         {actions}
       </div>
       {/* 自己一行：欄位窄時也寫得下在等什麼。 */}
       <p id={`${id}-doing`} className="flex gap-1.5 text-xs">
         <span className="truncate text-muted-foreground">{stepText(row, t)}</span>{" "}
-        {state && <StatusText tone={state.tone}>{t(state.key)}</StatusText>}
+        {status && <StatusText tone={status.tone}>{t(status.key)}</StatusText>}
       </p>
       {children}
     </Card>
@@ -144,7 +146,7 @@ export function CardAgent(props: CardAgentProps) {
   );
 }
 
-/** 畫出來的時候才讀。 */
-function Screen({ address }: { address: string }) {
+/** 它目前畫面的最後幾行，畫出來的時候才讀。 */
+export function Screen({ address }: { address: string }) {
   return <LastLines lines={useLines([address])[address]} />;
 }

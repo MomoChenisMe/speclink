@@ -5,6 +5,7 @@ pub mod agents;
 pub mod alerts;
 pub mod board;
 pub mod branches;
+pub mod checks;
 pub mod close;
 pub mod detail;
 pub mod enable;
@@ -38,6 +39,7 @@ use serde::Serialize;
 use agents::Finder;
 use board::Watching;
 use branches::Branch;
+use checks::PassedFile;
 use flockbell::{Document, OfferedStep};
 use hc::Terminal;
 use link::{Connection, ConnectionState, Interrupted, SendError, Target, Timing};
@@ -60,6 +62,8 @@ pub struct State {
 pub struct Config {
     /// 保存專案清單的檔案。
     pub projects_file: PathBuf,
+    /// 記住今天通過了哪些手動任務的檔案。
+    pub checks_file: PathBuf,
     pub home: Option<PathBuf>,
     pub target: Target,
     pub agents: Finder,
@@ -74,7 +78,8 @@ impl Config {
             hc_dirs: programs::search_dirs(std::env::var_os("PATH").as_deref(), home.as_deref()),
             timing: Timing::default(),
         };
-        Config { projects_file: folder.join("projects.json"), home, target, agents, settings }
+        let file = |name: &str| folder.join(name);
+        Config { projects_file: file("projects.json"), checks_file: file("checks.json"), home, target, agents, settings }
     }
 }
 
@@ -104,6 +109,8 @@ struct Inner {
     watching: Watching,
     /// 寫給 flockbell 的內容。
     document: Mutex<Document>,
+    /// 今天通過的手動任務。
+    passed: PassedFile,
     on_change: Box<dyn Fn(&State) + Send + Sync>,
 }
 
@@ -194,6 +201,7 @@ impl Herd {
             views: Mutex::default(),
             watching: Watching::default(),
             document: Mutex::default(),
+            passed: PassedFile::open(config.checks_file),
             on_change: Box::new(on_change),
         }));
         let follower = herd.clone();

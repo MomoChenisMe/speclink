@@ -9,13 +9,13 @@ import {
   EmptyState,
   Toaster,
   useI18n,
-  type BoardMode,
   type ProjectSettingsSection,
 } from "@speclink/ui";
 import { toast } from "sonner";
 
 import { TERMINAL, useAgents, type AgentActions } from "./agents";
 import { useStartIn, type AppSettings } from "./appSettings";
+import type { ViewMode } from "./board";
 import { AddProjectDialog } from "./components/AddProjectDialog";
 import { BackButton } from "./components/BackButton";
 import { ConnectionNotice } from "./components/ConnectionNotice";
@@ -96,7 +96,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   /** 使用者點專案名稱的次數。再點一次同一個專案時，它的頁面會重讀。 */
   const [visits, setVisits] = useState(0);
   /** 「變更」頁目前的看法，所有專案共用。 */
-  const [boardMode, setBoardMode] = useState<BoardMode>("cards");
+  const [boardMode, setBoardMode] = useState<ViewMode>("cards");
   /** 從「變更」頁打開的詳情，最後一個是正在看的；換到別的專案或終端機時清空。 */
   const [details, setDetails] = useState<Detail[]>([]);
   const [detailSlot, setDetailSlot] = useState<HTMLDivElement | null>(null);
@@ -125,7 +125,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   });
   const work = useWork(state, agentList, launcher);
   const startIn = useStartIn(settings.startIn);
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [drafts, setDrafts] = useState<Record<string, Draft | undefined>>({});
   const closeButton = useRef<HTMLButtonElement>(null);
   /** 開著的技能跳窗。 */
   const [picking, setPicking] = useState<PickerRequest | null>(null);

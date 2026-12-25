@@ -171,6 +171,7 @@ fn closing_one_that_cannot_come_back_keeps_the_one_before_it() {
 fn the_labels_that_say_what_it_is_about_come_back() {
     let labels = json!({
         "speclink.change": "bulk-export", "speclink.discussion": "exports", "speclink.skill": "speclink-apply",
+        "speclink.check": "test:tsk_1",
         "speclink-herd.session": SESSION, "herdr.space": "sp1", "flockbell.source": "elsewhere",
         "flockbell.open": "speclink-herd://agent/t18k",
         "flockbell.seen": "3", "herdr.seen": "3", "herdr.tab": "tb1", "where": "speclink",
@@ -180,6 +181,7 @@ fn the_labels_that_say_what_it_is_about_come_back() {
         run["labels"],
         json!({
             "speclink.change": "bulk-export", "speclink.discussion": "exports", "speclink.skill": "speclink-apply",
+            "speclink.check": "test:tsk_1",
             "speclink-herd.session": SESSION, "herdr.space": "sp1", "flockbell.source": "speclink-herd",
         })
     );

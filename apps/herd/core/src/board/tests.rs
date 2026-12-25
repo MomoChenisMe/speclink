@@ -381,7 +381,11 @@ fn choosing_a_change_only_changes_the_labels_that_place_it() {
     assert_eq!(
         setup.core.calls("terminal.label"),
         [
-            json!({ "terminal": "t18k", "labels": { "speclink.change": "bulk-export", "speclink.discussion": "" } }),
+            // 代測的 agent 改做這個變更之後，也要算在它的卡片上。
+            json!({
+                "terminal": "t18k",
+                "labels": { "speclink.change": "bulk-export", "speclink.discussion": "", "speclink.check": "" },
+            }),
             json!({
                 "terminal": "t18k",
                 "labels": { "speclink.change": "", "speclink.discussion": "", "speclink.focus": "" },

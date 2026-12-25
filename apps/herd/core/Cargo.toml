@@ -9,6 +9,8 @@ speclink-core = { path = "../../../crates/engine/speclink-core" }
 speclink-desktop-core = { path = "../../desktop/core" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+# 今天是哪一天，以電腦的時區為準。
+chrono = { workspace = true }
 # 圖片以 base64 交給 hc（terminal.put）；tauri 與 speclink-remote 已經用同一版。
 base64 = "0.22"
 tempfile = "3"

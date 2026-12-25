@@ -17,11 +17,16 @@ fn skill(project: &Path, folder: &str, name: &str) {
 }
 
 fn on_change(name: &str, skill: &str) -> StepWork {
-    StepWork { change: Some(name.to_string()), skill: skill.to_string(), ..StepWork::default() }
+    StepWork { change: Some(name.to_string()), skill: Some(skill.to_string()), ..StepWork::default() }
 }
 
 fn on_discussion(slug: &str, skill: &str) -> StepWork {
-    StepWork { discussion: Some(slug.to_string()), skill: skill.to_string(), ..StepWork::default() }
+    StepWork { discussion: Some(slug.to_string()), skill: Some(skill.to_string()), ..StepWork::default() }
+}
+
+/// 處理 `bulk-export` 的一項手動任務；`check` 是 `fix:<任務>` 或 `test:<任務>`。
+fn on_check(check: &str) -> StepWork {
+    StepWork { change: Some("bulk-export".to_string()), check: Some(check.to_string()), ..StepWork::default() }
 }
 
 /// 一個 Claude Code。
@@ -226,7 +231,9 @@ fn the_next_step_is_sent_first_and_then_labelled() {
     assert!(began.elapsed() < slow + Duration::from_secs(1), "送出之後過了 {:?} 才換好標籤", began.elapsed());
     let sent = json!({ "terminal": "t1", "text": "/speclink-quality bulk-export", "if": "idle" });
     assert_eq!(setup.core.calls("terminal.send"), [sent]);
-    let labels = json!({ "speclink.change": "bulk-export", "speclink.discussion": "", "speclink.skill": "speclink-quality" });
+    let labels = json!({
+        "speclink.change": "bulk-export", "speclink.discussion": "", "speclink.skill": "speclink-quality", "speclink.check": "",
+    });
     assert_eq!(setup.core.calls("terminal.label"), [json!({ "terminal": "t1", "labels": labels })]);
     let order = setup.core.methods_called();
     let at = |method: &str| order.iter().position(|called| called == method).unwrap();
@@ -247,7 +254,9 @@ fn a_discussion_replaces_the_change_on_the_label() {
     let (setup, web) = working_on_export("idle");
     let work = on_discussion("export-format", "propose");
     setup.herd.send_work(&web, "t1", "/speclink-propose --from-discussion export-format", Some(&work)).unwrap();
-    let labels = json!({ "speclink.change": "", "speclink.discussion": "export-format", "speclink.skill": "speclink-propose" });
+    let labels = json!({
+        "speclink.change": "", "speclink.discussion": "export-format", "speclink.skill": "speclink-propose", "speclink.check": "",
+    });
     assert_eq!(setup.core.calls("terminal.label")[0]["labels"], labels);
 }
 
@@ -324,4 +333,104 @@ fn only_agents_of_the_project_with_the_skills_get_the_next_step() {
     let elsewhere = setup.herd.send_work(&setup.root, "t1", "x", Some(&on_change("bulk-export", "quality")));
     assert_eq!(elsewhere, Err(failed("error.notFolder")));
     assert!(setup.core.calls("terminal.send").is_empty());
+}
+
+#[test]
+fn a_problem_goes_to_the_agent_without_changing_its_skill() {
+    let (setup, web) = working_on_export("idle");
+    // 專案裡沒有技能也送得出去：這不是技能。
+    fs::remove_dir_all(web.join(".claude")).unwrap();
+    setup.herd.send_work(&web, "t1", "登出後是空白頁", Some(&on_check("fix:tsk_1"))).unwrap();
+    assert_eq!(setup.core.calls("terminal.send")[0]["text"], "登出後是空白頁");
+    let labels = json!({ "speclink.change": "bulk-export", "speclink.discussion": "", "speclink.check": "fix:tsk_1" });
+    assert_eq!(setup.core.calls("terminal.label"), [json!({ "terminal": "t1", "labels": labels })]);
+}
+
+#[test]
+fn a_new_agent_for_a_problem_works_on_the_change() {
+    let (setup, web) = ready(|_, _| {});
+    start_with(&setup, "claude", None, on_check("fix:tsk_1")).unwrap();
+    let run = &setup.core.calls("terminal.run")[0];
+    assert_eq!((&run["cwd"], &run["name"]), (&json!(web), &json!("bulk-export")));
+    assert_eq!((&run["labels"]["speclink.change"], &run["labels"]["speclink.check"]), (&json!("bulk-export"), &json!("fix:tsk_1")));
+    assert_eq!(run["labels"]["speclink.skill"], json!(null));
+}
+
+#[test]
+fn a_new_agent_for_a_test_does_not_count_as_working_on_the_change() {
+    let long = "add-a-change-whose-name-is-longer-than-hc-accepts";
+    let (setup, _) = ready(|_, web| change(web, long, "", &[false]));
+    start_with(&setup, "claude", None, on_check("test:tsk_1")).unwrap();
+    start_with(&setup, "claude", None, StepWork { change: Some(long.to_string()), ..on_check("test:tsk_2") }).unwrap();
+    let runs = setup.core.calls("terminal.run");
+    assert_eq!([&runs[0]["name"], &runs[1]["name"]], [&json!("test-bulk-export"), &json!("test-add-a-change-whose-name-is-")]);
+    let work = runs[0]["labels"].as_object().unwrap().iter().filter(|(key, _)| key.starts_with("speclink."));
+    assert_eq!(work.collect::<Vec<_>>(), [(&"speclink.check".to_string(), &json!("test:tsk_1"))]);
+    let gone = start_with(&setup, "claude", None, StepWork { change: Some("cleanup".to_string()), ..on_check("test:tsk_1") });
+    assert_eq!(gone, Err(failed("error.changeGone")));
+}
+
+/// `t1` 處理過 `fix:<item>`，`t2` 測過 `test:<item>`，`t3` 測的是別的一項，`t4` 在別的專案。
+fn tried_before(item: &str) -> (Setup, PathBuf) {
+    ready(|core, web| {
+        let on = |address: &str, folder: &Path, check: String| agent(address, folder, "idle", json!({ "speclink.check": check }));
+        let elsewhere = web.with_file_name("acme-api");
+        core.set_terminals(json!([
+            on("t1", web, format!("fix:{item}")),
+            on("t2", web, format!("test:{item}")),
+            on("t3", web, "test:tsk_other".to_string()),
+            on("t4", &elsewhere, format!("fix:{item}")),
+        ]));
+    })
+}
+
+/// 換過 `speclink.check` 的終端機，與換成什麼。
+fn checks_changed(setup: &Setup) -> Vec<(Value, Value)> {
+    let calls = setup.core.calls("terminal.label").into_iter();
+    let changed = calls.filter(|call| call["labels"].get("speclink.check").is_some());
+    changed.map(|call| (call["terminal"].clone(), call["labels"]["speclink.check"].clone())).collect()
+}
+
+#[test]
+fn handing_the_same_item_to_another_agent_clears_the_old_labels() {
+    // 處理過的拿掉標籤；代測過的留下 `test:`：它的資料夾可能在變更的 worktree 裡，拿掉就會算成在做那個變更。
+    let (setup, web) = tried_before("tsk_1");
+    setup.herd.send_work(&web, "t3", "空白頁", Some(&on_check("fix:tsk_1"))).unwrap();
+    assert_eq!(checks_changed(&setup), [("t3", "fix:tsk_1"), ("t1", ""), ("t2", "test:")].map(|(t, check)| (json!(t), json!(check))));
+
+    let (setup, web) = tried_before("tsk_1");
+    setup.herd.send_work(&web, "t1", "還是空白頁", Some(&on_check("fix:tsk_1"))).unwrap();
+    assert_eq!(checks_changed(&setup), [("t1", "fix:tsk_1"), ("t2", "test:")].map(|(t, check)| (json!(t), json!(check))));
+
+    let (setup, _) = tried_before("tsk_1");
+    start_with(&setup, "claude", None, on_check("test:tsk_1")).unwrap();
+    assert_eq!(checks_changed(&setup), [("t1", ""), ("t2", "test:")].map(|(t, check)| (json!(t), json!(check))));
+}
+
+#[test]
+fn a_problem_that_was_not_sent_clears_nothing() {
+    let (setup, web) = tried_before("tsk_1");
+    setup.core.refuse_as("terminal.send", "status_mismatch");
+    assert_eq!(setup.herd.send_work(&web, "t3", "空白頁", Some(&on_check("fix:tsk_1"))), Err(WorkError::Busy));
+    setup.core.refuse("terminal.run");
+    assert!(start_with(&setup, "claude", None, on_check("test:tsk_1")).is_err());
+    assert!(checks_changed(&setup).is_empty());
+}
+
+#[test]
+fn passing_an_item_or_taking_it_back_clears_its_labels() {
+    let id = "tsk_01MAMD0MDXA1NDTSN8150PN1HA";
+    let cleared = [(json!("t1"), json!("")), (json!("t2"), json!("test:"))];
+    for passed in [true, false] {
+        let (setup, web) = tried_before(id);
+        let task = format!("- [{}] [M] 1.1 打開看看 <!-- speclink-task:{id} -->\n", if passed { " " } else { "x" });
+        write(&web, "speclink/changes/bulk-export/tasks.md", &task);
+        setup.herd.pass_check(&web, "bulk-export", id, passed).unwrap();
+        assert_eq!(checks_changed(&setup), cleared, "{passed}");
+    }
+    // 沒有 ID 的任務用變更與第幾項區分。
+    let (setup, web) = tried_before("bulk-export#1");
+    write(&web, "speclink/changes/bulk-export/tasks.md", "- [ ] [M] 1.1 打開看看\n");
+    setup.herd.pass_check(&web, "bulk-export", "1", true).unwrap();
+    assert_eq!(checks_changed(&setup), cleared);
 }

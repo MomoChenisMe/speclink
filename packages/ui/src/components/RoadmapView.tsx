@@ -31,8 +31,17 @@ let refocusSwitch = false;
 /** 看板頁頁首的「看板｜路線圖」切換：卡片檢視與路線圖的頁首放同一個，都在最右端。外框高度與
  * 搜尋框、篩選鈕同為 32px：路線圖的頁首只有切換，高度一致才不會在切換檢視時上下跳。
  * 切換後原本那顆鈕所在的檢視被藏起來（hidden＋inert），焦點會掉回 body——鍵盤使用者因此由
- * 新顯示那一頁的切換接回焦點。 */
-export function BoardViewSwitch({ value, onChange }: { value: BoardMode; onChange: (mode: BoardMode) => void }) {
+ * 新顯示那一頁的切換接回焦點。
+ * `extra` 是宿主自己多加的一種檢視，畫在最右邊。 */
+export function BoardViewSwitch<Extra extends string = never>({
+  value,
+  onChange,
+  extra,
+}: {
+  value: BoardMode | Extra;
+  onChange: (mode: BoardMode | Extra) => void;
+  extra?: { value: Extra; label: string; count?: number };
+}) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -47,7 +56,7 @@ export function BoardViewSwitch({ value, onChange }: { value: BoardMode; onChang
       value={value}
       onValueChange={(mode) => {
         refocusSwitch = ref.current?.contains(document.activeElement) ?? false;
-        onChange(mode as BoardMode);
+        onChange(mode as BoardMode | Extra);
       }}
       className="flex h-8 items-center"
     >
@@ -59,6 +68,11 @@ export function BoardViewSwitch({ value, onChange }: { value: BoardMode; onChang
         <TabsTrigger value="roadmap" aria-controls={undefined}>
           {t("roadmap.view.roadmap")}
         </TabsTrigger>
+        {extra && (
+          <TabsTrigger value={extra.value} count={extra.count} aria-controls={undefined}>
+            {extra.label}
+          </TabsTrigger>
+        )}
       </TabsList>
     </Tabs>
   );

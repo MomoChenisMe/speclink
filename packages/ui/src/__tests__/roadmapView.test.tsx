@@ -715,4 +715,23 @@ describe("BoardViewSwitch（看板頁頁首的「看板｜路線圖」切換）"
     render(<BoardViewSwitch value="cards" onChange={vi.fn()} />);
     for (const tab of screen.getAllByRole("tab")) expect(tab.hasAttribute("aria-controls")).toBe(false);
   });
+
+  it("沒有給 extra 時只有兩個分頁", () => {
+    render(<BoardViewSwitch value="roadmap" onChange={vi.fn()} />);
+    expect(screen.getAllByRole("tab").map(text)).toEqual(["看板", "路線圖"]);
+  });
+
+  it("extra 畫在最右邊，帶數字；點它以它的值呼叫 onChange", async () => {
+    const onChange = vi.fn();
+    const extra = { value: "checks", label: "手動驗收", count: 2 } as const;
+    const { rerender } = render(<BoardViewSwitch value="cards" onChange={onChange} extra={extra} />);
+    expect(screen.getAllByRole("tab").map(text)).toEqual(["看板", "路線圖", "手動驗收2"]);
+    const tab = screen.getByRole("tab", { name: "手動驗收 2" });
+    expect([tab.getAttribute("aria-selected"), tab.hasAttribute("aria-controls")]).toEqual(["false", false]);
+    await userEvent.click(tab);
+    expect(onChange).toHaveBeenCalledWith("checks");
+
+    rerender(<BoardViewSwitch value="checks" onChange={onChange} extra={{ ...extra, count: undefined }} />);
+    expect(screen.getByRole("tab", { name: "手動驗收" }).getAttribute("aria-selected")).toBe("true");
+  });
 });

@@ -45,7 +45,7 @@ impl Herd {
         if !unreadable {
             self.local_specs(project)?;
         }
-        let update = StepWork { skill: "config".to_string(), ..StepWork::default() };
+        let update = StepWork { skill: Some("config".to_string()), ..StepWork::default() };
         Ok(ProjectSettings {
             settings: settings::read_settings_at(project)?,
             config_agents: AgentKind::ALL.into_iter().filter(|agent| has_skills(project, *agent, &update)).collect(),

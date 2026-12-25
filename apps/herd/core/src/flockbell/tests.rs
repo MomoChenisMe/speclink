@@ -93,6 +93,9 @@ fn only_agents_that_carry_a_change_are_shown() {
         change(web, "add-team-invites", "", &[]);
         let shell = json!({ "address": "t2", "cwd": web, "created_ms": 1, "labels": { "speclink.change": "bulk-export" } });
         let elsewhere = web.with_file_name("not-listed");
+        // 代測手動任務的 agent 可能自己標記了變更，但它不算在做。
+        let mut testing = agent("t7", web, "bulk-export");
+        testing["labels"]["speclink.check"] = json!("test:tsk_1");
         core.set_terminals(json!([
             agent("t1", web, "bulk-export"),
             shell,
@@ -100,6 +103,7 @@ fn only_agents_that_carry_a_change_are_shown() {
             agent("t4", &elsewhere, "bulk-export"),
             agent("t5", web, "add-team-invites"),
             agent("t6", web, "already-archived"),
+            testing,
         ]));
     });
     eventually("寫好", || !document(&setup).is_null());

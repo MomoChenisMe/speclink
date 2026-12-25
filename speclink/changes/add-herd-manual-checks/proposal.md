@@ -38,15 +38,30 @@
     - apps/herd/src/components/CheckItem.tsx
     - apps/herd/src/__tests__/manualChecks.test.tsx
   - Modified:
+    - Cargo.lock
+    - apps/herd/core/Cargo.toml
     - apps/herd/core/src/lib.rs
     - apps/herd/core/src/rows.rs
     - apps/herd/core/src/launch.rs
+    - apps/herd/core/src/work.rs
+    - apps/herd/core/src/board.rs
+    - apps/herd/core/src/reopen.rs
+    - apps/herd/core/src/detail.rs
+    - apps/herd/core/src/flockbell.rs
+    - apps/herd/core/src/project_settings.rs
     - apps/herd/src-tauri/src/lib.rs
     - apps/herd/src/App.tsx
     - apps/herd/src/herdState.ts
     - apps/herd/src/panelRules.ts
+    - apps/herd/src/work.ts
+    - apps/herd/src/board.ts
     - apps/herd/src/views/BoardView.tsx
+    - apps/herd/src/views/DetailPage.tsx
+    - apps/herd/src/components/DetailHeader.tsx
+    - apps/herd/src/components/CardAgent.tsx
+    - apps/herd/src/components/WriteCut.tsx
     - apps/herd/src/i18n/messages.ts
+    - packages/ui/src/index.ts
     - packages/ui/src/components/RoadmapView.tsx
     - packages/ui/src/__tests__/roadmapView.test.tsx
     - speclink/LANGUAGE.md

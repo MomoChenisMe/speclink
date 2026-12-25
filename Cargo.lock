@@ -4788,6 +4788,7 @@ name = "speclink-herd-core"
 version = "0.24.0"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
  "libc",
  "semver",
  "serde",

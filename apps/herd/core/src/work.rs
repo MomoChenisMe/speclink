@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use speclink_core::util::git;
 
 use crate::agents::AgentKind;
+use crate::checks::{CHECK, TEST};
 use crate::enable::skills_folder;
 use crate::hc::CallError;
 use crate::launch::Labels;
@@ -14,13 +15,15 @@ use crate::projects::{copy_of, real};
 use crate::rows::{self, Agent, Row, RowState};
 use crate::Herd;
 
-/// 交給 agent 的工作：哪個變更或討論，與要做的技能。
+/// 交給 agent 的工作：哪個變更或討論，與要做的技能或手動任務。
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct StepWork {
     pub change: Option<String>,
     pub discussion: Option<String>,
-    /// 不含前綴的名稱，例如 `apply`；接著做兩個時以 `+` 相連。
-    pub skill: String,
+    /// 不含前綴的名稱，例如 `apply`；接著做兩個時以 `+` 相連。沒有技能時，agent 原本的標籤不變。
+    pub skill: Option<String>,
+    /// 哪一項手動任務，寫法見 [`rows::Work::check`]。代測時 `change` 只用來取名：它不算在做那個變更。
+    pub check: Option<String>,
 }
 
 /// 下一步沒有送出的原因。
@@ -55,18 +58,32 @@ impl From<SendError> for WorkError {
 
 impl StepWork {
     fn skills(&self) -> impl Iterator<Item = &str> {
-        self.skill.split('+')
+        self.skill.iter().flat_map(|skill| skill.split('+'))
+    }
+
+    fn is_test(&self) -> bool {
+        self.check.as_deref().is_some_and(|check| check.starts_with(TEST))
+    }
+
+    /// 終端機的名稱；和變更無關時不取。
+    pub(crate) fn terminal_name(&self) -> Option<String> {
+        self.change.as_ref().map(|change| if self.is_test() { format!("test-{change}") } else { change.clone() })
     }
 
     /// 要貼的標籤，和 Herdr 面板相同：接著做兩個技能時寫第一個。空字串是清掉以前的。
     pub(crate) fn labels(&self) -> Labels {
         let (change, discussion) = match &self.change {
+            Some(_) if self.is_test() => ("", ""),
             Some(change) => (change.as_str(), ""),
             None => ("", self.discussion.as_deref().unwrap_or_default()),
         };
-        let skill = format!("speclink-{}", self.skills().next().unwrap_or_default());
-        let all = [("speclink.change", change), ("speclink.discussion", discussion), ("speclink.skill", &skill)];
-        all.map(|(key, value)| (key.to_string(), value.to_string())).into()
+        let check = self.check.as_deref().unwrap_or_default();
+        let all = [("speclink.change", change), ("speclink.discussion", discussion), (CHECK, check)];
+        let mut labels = Labels::from(all.map(|(key, value)| (key.to_string(), value.to_string())));
+        if let Some(skill) = self.skills().next() {
+            labels.insert("speclink.skill".to_string(), format!("speclink-{skill}"));
+        }
+        labels
     }
 }
 
@@ -148,8 +165,11 @@ impl Herd {
             None => return Err("work.unclear".to_string().into()),
         };
         link::send(&self.0.target, address, text, only_if)?;
-        if let Some(Err(reason)) = work.map(|work| link::label(&self.0.target, address, &work.labels())) {
-            eprintln!("speclink-herd: {address} 沒有換成新的標籤：{reason}");
+        if let Some(work) = work {
+            if let Err(reason) = link::label(&self.0.target, address, &work.labels()) {
+                eprintln!("speclink-herd: {address} 沒有換成新的標籤：{reason}");
+            }
+            self.forget_others(project, work, address);
         }
         Ok(())
     }

@@ -20,6 +20,8 @@ export interface Work {
   skill: string | null;
   /** `speclink` 指令最後一次碰到的變更。 */
   focus: string | null;
+  /** 在處理哪一項手動任務，寫法見 apps/herd/core/src/rows.rs。 */
+  check: string | null;
 }
 
 /** `speclink` 是標籤上的變更或討論。 */

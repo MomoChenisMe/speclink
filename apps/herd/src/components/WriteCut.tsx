@@ -70,7 +70,7 @@ function Write({ project, work, startIn, cut: { discussion, cut }, plan }: Write
   const ask = async () => {
     try {
       const found = await board.cutWaits(project.path, discussion, cut);
-      if (found === null) write();
+      if (found === null) void write();
       else setWaits(found);
     } catch (reason) {
       showError(reason);
@@ -93,7 +93,7 @@ function Write({ project, work, startIn, cut: { discussion, cut }, plan }: Write
         title={t("work.cutWaitsTitle")}
         description={t("work.cutWaits").replace("{waits}", () => waits ?? "")}
         confirmLabel={label}
-        onConfirm={write}
+        onConfirm={() => void write()}
       />
     </>
   );

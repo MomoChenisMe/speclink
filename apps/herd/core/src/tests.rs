@@ -74,6 +74,7 @@ fn open_reading_branches_every(branches: Duration, core: FakeCore, prepare: impl
     let search = Search { home: Some(root.join("home")), shell: None, timeout: Duration::ZERO, fallback };
     let config = Config {
         projects_file: root.join("settings/projects.json"),
+        checks_file: root.join("settings/checks.json"),
         home: Some(root.join("home")),
         target: Target { socket: Some(core.socket.clone()), hc_dirs: vec![], timing },
         agents: Finder::new(search),
@@ -123,7 +124,7 @@ fn the_state_has_the_shape_the_window_expects() {
                     "address": "t1", "agent": "terminal", "program": "", "state": null, "waiting": null, "seen": false,
                     "name": { "kind": "text", "text": "dev" }, "step": null,
                     "folder": setup.root.join("acme-web"), "created": 1, "children": 0, "inWorktree": false,
-                    "work": { "change": null, "discussion": null, "skill": null, "focus": null },
+                    "work": { "change": null, "discussion": null, "skill": null, "focus": null, "check": null },
                 }],
                 "reopens": false,
             }],

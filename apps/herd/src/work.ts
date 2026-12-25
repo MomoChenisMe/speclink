@@ -99,7 +99,9 @@ export interface Opened {
   error?: StartError;
 }
 
-const keyOf = (project: string, { change, discussion }: About) => JSON.stringify([project, change, discussion]);
+/** 同一個變更同時只開一個 agent 來做；代測的不算在做它，每一項各開一個。 */
+const keyOf = (project: string, { change, discussion, check }: StepWork) =>
+  JSON.stringify([project, change, discussion, check?.startsWith("test:") ? check : null]);
 
 /** 沒有送給 `address` 的原因，不含缺少技能的。 */
 export function whyUnsent(error: Exclude<WorkError, SkillMissing>, address: string, t: Translate): string {
@@ -187,8 +189,11 @@ export function useWork(
       return { address: null, error: error as StartError };
     }
   };
-  /** 沒有開起來時說明原因。 */
-  const report = (project: string) => ({ error }: Opened) => void (error && explain(project, error));
+  /** 沒有開起來時說明原因；回傳有沒有開起來。 */
+  const report = (project: string) => ({ address, error }: Opened) => {
+    if (error) explain(project, error);
+    return address !== null;
+  };
 
   /** 開整批裡輪到的那一個。 */
   const open = async (project: string, batch: Batch): Promise<Opened> => {
@@ -236,16 +241,19 @@ export function useWork(
       return reason as WorkError;
     }
   };
-  /** `label` 是使用者按的那一項，`cut` 是只寫這一刀。 */
-  const send = async (project: string, plan: SendPlan, label: string, cut?: string) => {
+  /** `label` 是使用者按的那一項，`cut` 是只寫這一刀。回傳有沒有送出。 */
+  const send = async (project: string, plan: SendPlan, label: string, cut?: string): Promise<boolean> => {
     // 剛送出的還沒開始，連按兩次不必說明。
-    if (held.current.has(plan.address)) return;
+    if (held.current.has(plan.address)) return false;
     const error = await deliver(project, plan, cut);
-    if (error?.kind === "skillMissing") return explain(project, error);
-    if (!error) return;
-    toast.error(t("work.notSent").replace("{address}", plan.address).replace("{step}", label), {
-      description: whyUnsent(error, plan.address, t),
-    });
+    if (!error) return true;
+    if (error.kind === "skillMissing") {
+      explain(project, error);
+    } else {
+      const title = t("work.notSent").replace("{address}", plan.address).replace("{step}", label);
+      toast.error(title, { description: whyUnsent(error, plan.address, t) });
+    }
+    return false;
   };
 
   return {
@@ -254,22 +262,28 @@ export function useWork(
       const opening = openings.filter((one) => one.project === project && !hasArrived(one));
       return [...opening.map(({ work }) => work), ...queued(project, 0)];
     },
-    /** 正在開的 agent 要做的技能；沒有在開，或已經出現在左欄時是 null。 */
+    /** 正在開的 agent 要做的技能，不是技能時是空的；沒有在開，或已經出現在左欄時是 null。 */
     opening: (project: string, about: About): string | null => {
       const key = keyOf(project, about);
-      return openings.find((one) => one.key === key && !hasArrived(one))?.work.skill ?? null;
+      const found = openings.find((one) => one.key === key && !hasArrived(one));
+      return found ? (found.work.skill ?? "") : null;
     },
+    /** 正在開處理這一項手動任務的 agent，左欄還看不到它。`check` 是標籤的值。 */
+    isOpeningFor: (project: string, check: string) =>
+      openings.some((one) => one.project === project && one.work.check === check && !hasArrived(one)),
     /** 排在整批裡，還沒輪到它。 */
     isQueued: (project: string, { change }: About) =>
       change !== undefined && queued(project, 1).some((work) => work.change === change),
     /** 剛送出，還不知道它有沒有開始做。 */
     isSent: (address: string) => sent.includes(address),
+    /** 剛開好或剛送出：這時閒著是還沒開始做，不是做完了。 */
+    isStarting: (address: string) => sent.includes(address) || openings.some((one) => one.address === address),
     /** 這場討論正在寫哪一刀、交給了誰；沒有在寫，或不知道是哪一刀時是 null。 */
     givenCut: (project: string, discussion: string): GivenCut | null => cuts[keyOf(project, { discussion })] ?? null,
-    /** `cut` 是只寫這一刀的提案。 */
-    run: (project: string, plan: Plan, label: string, cut?: string) => {
-      if (plan.kind === "new") void launch(project, plan, cut).then(report(project));
-      if (plan.kind === "send") void send(project, plan, label, cut);
+    /** `cut` 是只寫這一刀的提案。沒有做到時說明原因，並回傳 false。 */
+    run: async (project: string, plan: Plan, label: string, cut?: string): Promise<boolean> => {
+      if (plan.kind === "new") return launch(project, plan, cut).then(report(project));
+      return plan.kind === "send" && send(project, plan, label, cut);
     },
     /** 和 `run` 相同，但由呼叫端說明沒有做到的原因。 */
     launch,

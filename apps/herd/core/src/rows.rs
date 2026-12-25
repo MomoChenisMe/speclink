@@ -5,6 +5,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::agents::AgentKind;
+use crate::checks::{CHECK, TEST};
 use crate::hc::Terminal;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -40,6 +41,16 @@ pub struct Work {
     pub skill: Option<String>,
     /// `speclink` 指令最後一次碰到的變更。
     pub focus: Option<String>,
+    /// 在處理哪一項手動任務：`fix:<任務>` 是使用者回報了問題，`test:<任務>` 是代測。
+    /// `<任務>` 是任務的 ID，沒有時是 `<變更>#<第幾項>`；空的是那一項已經有了結果。
+    pub check: Option<String>,
+}
+
+impl Work {
+    /// 在代測手動任務。它可能自己標記了變更，但不算在做那個變更。
+    pub(crate) fn is_test(&self) -> bool {
+        self.check.as_deref().is_some_and(|check| check.starts_with(TEST))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -189,6 +200,7 @@ fn work(terminal: &Terminal) -> Work {
         discussion: text("speclink.discussion"),
         skill: text("speclink.skill"),
         focus: text("speclink.focus"),
+        check: text(CHECK),
     }
 }
 

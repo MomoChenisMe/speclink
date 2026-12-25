@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 use crate::agents::AgentKind;
+use crate::checks::CHECK;
 use crate::hc::Terminal;
 use crate::launch::{labels, resume_args, Labels, StartError, SESSION, SPACE};
 use crate::projects::Project;
@@ -13,7 +14,7 @@ use crate::stream::Display;
 use crate::Herd;
 
 /// 重新打開時帶回的標籤。看過沒有、在 Herdr 的哪個分頁，都是原本那個終端機的事，不帶。
-const KEPT: [&str; 4] = ["speclink.change", "speclink.discussion", "speclink.skill", SPACE];
+const KEPT: [&str; 5] = ["speclink.change", "speclink.discussion", "speclink.skill", CHECK, SPACE];
 
 /// 一個關掉之後還打得開的 agent。
 #[derive(Debug, Clone, PartialEq)]

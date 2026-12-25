@@ -5,14 +5,13 @@ import {
   planBlockedBy,
   planBlockedLabel,
   useI18n,
-  type BoardMode,
   type ChangeDetailPageProps,
   type DocumentTarget,
 } from "@speclink/ui";
 
 import { AgentIcon } from "../agentIcons";
 import type { StartIn } from "../appSettings";
-import type { Board } from "../board";
+import type { Board, ViewMode } from "../board";
 import { NextStep, type NextStepProps } from "../components/NextStep";
 import { OpenDocument } from "../components/OpenDocument";
 import { StepNote } from "../components/StepButton";
@@ -32,7 +31,7 @@ export interface DetailPageProps {
   /** 從終端機旁邊打開的，停在那裡看的那一份。 */
   docs: ShownDocs;
   /** 從看板還是路線圖打開的。 */
-  mode: BoardMode;
+  mode: ViewMode;
   project: Project;
   /** 最後一次讀到的看板；還沒讀到時是 null。 */
   board: Board | null;
