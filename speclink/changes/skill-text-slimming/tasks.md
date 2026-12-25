@@ -1,7 +1,9 @@
 ## 1. 評測與基準
 
-- [ ] 1.1 補五題評測：照 D5 先補評測題目，再取舊版基準，在 integrations/claude-code/skill-evals/evals 新增 discuss-document-triage、propose-asks-when-vague、apply-stops-when-blocked、review-refuses-unfinished-tasks、verify-midflight-no-ticket 五個資料夾，各含 prompt.md、case.yaml、scaffold.sh 與 graders，tags 標明對應的技能；scaffold 只依賴 PATH 上的 speclink 與 git。驗證：`node --test scripts/claude-code/skill-evals.test.mjs` 通過；每題以目前的執行檔在 claude-haiku-5-5 各跑 1 次，分數為 0 的查明是題目錯（修正）或技能錯（保留並寫進 description） <!-- speclink-task:tsk_01MAGSYVQHYJDYKFVSW6PBKM25 -->
-- [ ] 1.2 舊版基準：確認前三刀都已封存，執行 `cargo build -p speclink-cli` 並把執行檔複製成 target/skill-evals/speclink-old，記下目前的 commit 作為清單檢查的 `--base`；在使用者核准的總額 15 美元之內，以 claude-opus-5-6 與 claude-haiku-5-5 各跑五個技能的全部題目，每題 1 次，按技能分開跑、分開存。驗證：target/skill-evals 下兩個模型的舊版結果合起來都含這五個技能的全部題目且沒有因花費上限中斷；完成註記記下 commit、八份原稿的行數與字數 <!-- speclink-task:tsk_01MAGSYVQHHGGE665JQ7AF8JSG -->
+- [x] 1.1 補五題評測：照 D5 先補評測題目，再取舊版基準，在 integrations/claude-code/skill-evals/evals 新增 discuss-document-triage、propose-asks-when-vague、apply-stops-when-blocked、review-refuses-unfinished-tasks、verify-midflight-no-ticket 五個資料夾，各含 prompt.md、case.yaml、scaffold.sh 與 graders，tags 標明對應的技能；scaffold 只依賴 PATH 上的 speclink 與 git。驗證：`node --test scripts/claude-code/skill-evals.test.mjs` 通過；每題以目前的執行檔在 claude-haiku-5-5 各跑 1 次，分數為 0 的查明是題目錯（修正）或技能錯（保留並寫進 description） <!-- speclink-task:tsk_01MAGSYVQHYJDYKFVSW6PBKM25 -->
+  - 完成註記（2026-12-25）：五題以舊版執行檔在 claude-haiku-5-5 各跑 1 次，分數都是 1.00，合計約 0.08 美元，題目沒有因試跑而修改。
+- [x] 1.2 舊版基準：確認前三刀都已封存，執行 `cargo build -p speclink-cli` 並把執行檔複製成 target/skill-evals/speclink-old，記下目前的 commit 作為清單檢查的 `--base`；在使用者核准的總額 15 美元之內，以 claude-opus-5-6 與 claude-haiku-5-5 各跑五個技能的全部題目，每題 1 次，一題一題分開跑、分開存；1.1 的試跑若沒有改題目，就直接當那五題在 claude-haiku-5-5 的基準。驗證：target/skill-evals 下兩個模型的舊版結果合起來都含這五個技能的全部題目且沒有因花費上限中斷；完成註記記下 commit、八份原稿的行數與字數 <!-- speclink-task:tsk_01MAGSYVQHHGGE665JQ7AF8JSG -->
+  - 完成註記（2026-12-25）：清單檢查的 `--base` 是 6baff0b2（speclink 0.24.0，engine v1.74.0）。改寫前的行數／字數：discuss.md 494／7845、propose.md 500／5803、review.md 233／4439、verify.md 307／3890、station-shared.md 94／2334、apply.md 353／3842、apply-worktree-pre.md 205／1715、apply-worktree-post.md 154／1461。兩個模型的舊版結果各含全部 12 題，沒有因花費上限中斷。分數不是滿分的有三場：apply-with-worktree-isolates 兩個模型都是 0.67（評測沙箱不准寫 `.git/worktrees`，停在建立 worktree 那一步），verify-freezes-scope 在 claude-haiku-5-5 是 0.67（沒有列出停下選項）。新舊兩版全部 48 場合計 9.49 美元（含評審 0.18）。
 
 ## 2. 清單檢查
 
@@ -9,10 +11,14 @@
 
 ## 3. 逐一改寫
 
-- [ ] 3.1 審查與驗證：照 D4 一次一個技能，每個都先過評測與 D3 要動到規則時先問，精簡 crates/engine/speclink-core/assets/skills/review.md、crates/engine/speclink-core/assets/skills/verify.md 與 crates/engine/speclink-core/assets/skills/station-shared.md，清單寫進 inventory 資料夾。12 條 smell 的原文、嚴重度對照與兩站的停下選項逐字保留。驗證：檢查腳本 exit 0；`cargo test -p speclink-core --test it -- skill_authoring skill_verbization` 通過；review 與 verify 的題目在兩個模型上 `node scripts/claude-code/skill-evals.mjs compare` 沒有退步（每題先比 1 次；新分數較低的題目新舊各加跑 2 次，以 3 次的平均判定） <!-- speclink-task:tsk_01MAGSYVQHZM2H1MBZ7KDARR59 -->
-- [ ] 3.2 提案：精簡 crates/engine/speclink-core/assets/skills/propose.md 並完成清單；`[M]` 標記位置的說明、綱要選擇規則與執行順序盤點逐條保留。驗證：同 3.1 的檢查與測試通過，propose 的題目照 3.1 的判定方式沒有退步 <!-- speclink-task:tsk_01MAGSYVQHR08Q273WYQ5EE747 -->
-- [ ] 3.3 討論：精簡 crates/engine/speclink-core/assets/skills/discuss.md 並完成清單；三個記錄模板、四種分類、兩種問題的附證據規則逐條保留。驗證：同 3.1 的檢查與測試通過，discuss 的題目照 3.1 的判定方式沒有退步 <!-- speclink-task:tsk_01MAGSYVQH90EX276RWX6XSH26 -->
-- [ ] 3.4 實作：精簡 crates/engine/speclink-core/assets/skills/apply.md、crates/engine/speclink-core/assets/skills/apply-worktree-pre.md 與 crates/engine/speclink-core/assets/skills/apply-worktree-post.md 並完成清單；提交訊息規則與 commit 技能仍逐字相同。驗證：同 3.1 的檢查與測試通過，apply 與 apply-with-worktree 的題目照 3.1 的判定方式沒有退步 <!-- speclink-task:tsk_01MAGSYVQH5QC9N9FJM4TJWFX1 -->
+- [x] 3.1 審查與驗證：照 D4 一次一個技能，每個都先過評測與 D3 要動到規則時先問，精簡 crates/engine/speclink-core/assets/skills/review.md、crates/engine/speclink-core/assets/skills/verify.md 與 crates/engine/speclink-core/assets/skills/station-shared.md，清單寫進 inventory 資料夾。12 條 smell 的原文、嚴重度對照與兩站的停下選項逐字保留。驗證：檢查腳本 exit 0；`cargo test -p speclink-core --test it -- skill_authoring skill_verbization` 通過；review 與 verify 的題目在兩個模型上 `node scripts/claude-code/skill-evals.mjs compare` 沒有退步（每題先比 1 次；新分數較低的題目新舊各加跑 2 次，以 3 次的平均判定） <!-- speclink-task:tsk_01MAGSYVQHZM2H1MBZ7KDARR59 -->
+  - 完成註記（2026-12-25）：review.md 少 71 字、verify.md 少 78 字，station-shared.md 沒有改動。四題在兩個模型的新分數都是 1.00，沒有退步；verify-freezes-scope 在 claude-haiku-5-5 從 0.67 變 1.00，只有 1 場，不當成進步。沒有題目需要加跑。
+- [x] 3.2 提案：精簡 crates/engine/speclink-core/assets/skills/propose.md 並完成清單；`[M]` 標記位置的說明、綱要選擇規則與執行順序盤點逐條保留。驗證：同 3.1 的檢查與測試通過，propose 的題目照 3.1 的判定方式沒有退步 <!-- speclink-task:tsk_01MAGSYVQHR08Q273WYQ5EE747 -->
+  - 完成註記（2026-12-25）：propose.md 少 85 字。三題在兩個模型的新舊分數都是 1.00。
+- [x] 3.3 討論：精簡 crates/engine/speclink-core/assets/skills/discuss.md 並完成清單；三個記錄模板、四種分類、兩種問題的附證據規則逐條保留。驗證：同 3.1 的檢查與測試通過，discuss 的題目照 3.1 的判定方式沒有退步 <!-- speclink-task:tsk_01MAGSYVQH90EX276RWX6XSH26 -->
+  - 完成註記（2026-12-25）：discuss.md 少 136 字。兩題在兩個模型的新舊分數都是 1.00。
+- [x] 3.4 實作：精簡 crates/engine/speclink-core/assets/skills/apply.md、crates/engine/speclink-core/assets/skills/apply-worktree-pre.md 與 crates/engine/speclink-core/assets/skills/apply-worktree-post.md 並完成清單；提交訊息規則與 commit 技能仍逐字相同。驗證：同 3.1 的檢查與測試通過，apply 與 apply-with-worktree 的題目照 3.1 的判定方式沒有退步 <!-- speclink-task:tsk_01MAGSYVQH5QC9N9FJM4TJWFX1 -->
+  - 完成註記（2026-12-25）：apply.md 少 43 字、apply-worktree-post.md 少 24 字，apply-worktree-pre.md 沒有改動。apply 的兩題在兩個模型的新舊分數都是 1.00。apply-with-worktree-isolates 新舊都是 0.67，沒有退步，但四場都因評測沙箱不准寫 `.git/worktrees` 而停在建立 worktree 那一步，所以 worktree 建好之後的段落沒有經過評測，只靠清單檢查。
 
 ## 4. 確認與升版
 
