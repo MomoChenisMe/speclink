@@ -8,3 +8,7 @@ board_rank: m
 started_at: 2026-12-25T22:25:21+08:00
 started_by: MomoChen <momochenisme@gmail.com>
 branch: speclink/restyle-herd-skill-picker
+landed_commit: a4e451e822bcf3c75d20747897b919d71ae8dbd8
+landed_at: 2026-12-26T02:51:01+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+ready_at: 2026-12-26T02:59:06+08:00

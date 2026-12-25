@@ -126,7 +126,7 @@
 
 ## 實測
 
-2026-12-25，Claude Code 2.1.358、codex-cli 0.179.0-alpha.5.1、hc 0.1.23。用另外開的 hc 核心（自己的 socket 與狀態資料夾）在一個只有一筆變更的暫存專案裡開真的 Claude Code 與 Codex。畫面是這個變更建出來的前端，跑在無畫面的瀏覽器裡，終端機的輸入與輸出經 `hc attach` 接到真的 agent；沒有經過 app 的 Rust 後端，那一段留給任務 4.4。
+2026-12-25，Claude Code 2.1.358、codex-cli 0.179.0-alpha.5.1、hc 0.1.23。用另外開的 hc 核心（自己的 socket 與狀態資料夾）在一個只有一筆變更的暫存專案裡開真的 Claude Code 與 Codex。畫面是這個變更建出來的前端，跑在無畫面的瀏覽器裡，終端機的輸入與輸出經 `hc attach` 接到真的 agent；沒有經過 app 的 Rust 後端；那一段在合併後用打包的測試版走過，結果寫在任務 4.4。
 
 | | Claude Code | Codex |
 | --- | --- | --- |
