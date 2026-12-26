@@ -279,7 +279,7 @@ tools:
 
 ```text
 ✓ Updated skill files for: claude
-  Skills source: server (v1.58.0)
+  Skills source: server (v1.76.0)
 ```
 
 Keep these points in mind about the skills of a remote project:
@@ -304,14 +304,14 @@ Most verbs work as usual in a remote project, and they write to the Server. The 
 
 `trace`, `change rank`, and `plan --strict-overlap` work in remote projects. The Server calculates the result.
 
-There are two more differences:
+Two more differences to know:
 
 - In a remote project, `speclink archive` archives one change at a time. The CLI refuses `--all` and more than one name.
 - In a remote project, the CLI refuses `--schema` on `speclink status` and `speclink instructions`. The workflow config on the Server decides the schema.
 
 For skills: remote projects do not support the baseline and manual skills yet. Each skill gives the cause and stops, and it writes no file. The tour mode of the manual skill is not affected. See the [known gaps](product-status.md#known-gaps).
 
-For the full list, see the [Verb and Flag Contract](verb-contract.md#mode-assignment). In checkout mode, `speclink instructions` puts the remote content into the read-only `.speclink/context/` folder. Do not edit it. To update it, run `speclink instructions` again.
+For the full list, see the [Verb and Flag Contract](verb-contract.md#mode-assignment). In checkout mode, `speclink instructions apply` puts the remote content into the read-only `.speclink/context/` folder. Do not edit it. To update it, run `speclink instructions apply` again.
 
 ## <a id="restart"></a>7. Data stays after a restart
 

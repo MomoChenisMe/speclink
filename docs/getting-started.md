@@ -74,7 +74,7 @@ Thus a version that you pin with `SPECLINK_INSTALL_VERSION` does not stay: if it
 
 ### <a id="from-deb"></a>Move from the .deb package to the AppImage
 
-Releases do not include a `.deb` package after 0.5.0. If you installed the `.deb`, run `sudo apt remove speclink`, then use the AppImage.
+Since 0.5.0, releases do not include a `.deb` package. If you installed the `.deb`, run `sudo apt remove speclink`, then use the AppImage.
 
 ## <a id="init"></a>2. Initialize
 
@@ -177,7 +177,7 @@ Schema: spec-driven
 
 When the proposal is complete, the agent runs `analyze` and `validate` to check the documents.
 
-The last summary gives the documents and the check result. It also tells which behaviors the change will alter, what it does not do, how many questions are still open, and which work you must do by hand.
+The last summary gives the documents and the check result. It also tells which behaviors the change will alter, what it does not do, how many questions are still open, and which work you must do by hand. Then the agent asks once if you want to commit these documents.
 
 If the requirement comes from a concluded discussion, use `/speclink-propose --from-discussion <slug>`. For the other outcomes of a discussion, see [Discussion outcomes](workflow.md#discussion-outcomes).
 

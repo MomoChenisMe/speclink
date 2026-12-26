@@ -52,7 +52,7 @@ Speclink Desktop 只是引擎的其中一個前端，官方 server 只是示範�
   - JavaScript 寫的儲存接口範例。目前用 Node 內嵌的人要對照 Rust 範例自己寫。
   - 多個宿主實例之間的推送事件。宿主套件預設只宣告輪詢；要推送，串流與跨實例的傳遞都得由宿主自己做。
   - 一份「從零做一個用戶端」的文件。
-  - JS 版的遠端 HTTP 用戶端。目前只有 Rust 的 `speclink-remote`。
+  - 不需要程式碼資料夾的 JS 遠端用戶端。目前 `createEngine` 可以連到 Server，但要在有程式碼的資料夾裡執行。
   - 可供第三方使用的 UI 元件與整合契約。`@speclink/ui` 目前是私有套件。
 
 **可觀察的下一步**
@@ -97,7 +97,7 @@ Speclink 主要透過生成的技能檔與 Agent 協作。技能檔是「把流�
 
 **目前到哪**
 
-- 技能這一側已經成熟：Claude Code 與 Codex 涵蓋每一站，見[完整 SDD 工作流](workflow.zh-TW.md)。其他 AI 工具可以用自訂工具描述子產生技能，見[設定說明](configuration.zh-TW.md)。
+- 技能這一側已經成熟：Claude Code、Codex、GitHub Copilot、pi 與 Cursor 涵蓋每一站，見[完整 SDD 工作流](workflow.zh-TW.md)。其他 AI 工具可以用自訂工具描述子產生技能，見[設定說明](configuration.zh-TW.md)。
 - Claude Code 外掛 `speclink-skills` 提供技能按鈕列與側邊面板。
 - Herdr mod `speclink` 提供面板，並把側欄清單接上 Speclink。
 - 工具這一側有了第一個入口：`@speclink/engine` 匯出一個通用的工具定義 `agentTool`。模型只填動詞的參數與 stdin；身分與範圍由宿主的程式從自己的 session 帶上，再呼叫 `host.dispatch`。模型不能自己帶入身分。見 [Node SDK](sdk-node.zh-TW.md#agent-tool)。

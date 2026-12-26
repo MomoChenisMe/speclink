@@ -72,8 +72,10 @@
 | 6 | `instructions --schema` | 拒絕，原因同第 3 項 |
 | 7 | `archive` | 一次只封存一個；`--all` 或多個名字會被拒絕。在 `speclink/<變更>` 分支的 worktree 裡，兩種模式都拒絕封存，但訊息寫的原因不同：本機是解封存用的備份會跟著 worktree 消失，遠端是程式碼還沒回到主分支，變更就在 Server 上結案。Server 上的封存不留本機備份，所以不印 `Snapshot created for unarchive support.`。`--skip-specs`、`--no-validate`、`--mark-tasks-complete` 的效果和本機相同，舊版 Server 例外，見[下面的說明](#remote-archive-flags)。封存之前，CLI 會拿章涵蓋的檔和你的 checkout 比對，見[遠端封存與章](#remote-archive-stamps) |
 | 8 | `new artifact`，文件已經存在而沒有帶 `--force` | 說內容在你讀取之後改變了，請重新讀取。本機說檔案已經存在，請加 `--force`。兩種模式都以 1 結束，什麼都不寫 |
+| 9 | `new artifact` 與 `discuss new` 成功時 | 印 Server 上的文件名稱，例如 `specs/auth`；本機印這台電腦上的檔案路徑 |
+| 10 | `new change`，名稱已經存在或不合格 | 說伺服器無法使用，並請你檢查連線網址，但真正的原因是名稱；本機會說出真正的原因。兩種模式都以 1 結束，什麼都不建立 |
 
-正式規格的差異清單有六項：第 1–5 項，加上第 7 項的本機備份那一行。第 7 項的其他內容也由正式規格規定。其餘（第 6、8 項）是目前程式的實際行為，正式規格還沒列入。
+正式規格的差異清單有六項：第 1–5 項，加上第 7 項的本機備份那一行。第 7 項的其他內容也由正式規格規定。其餘（第 6、8、9、10 項）是目前程式的實際行為，正式規格還沒列入。
 
 <a id="remote-order"></a>**清單的順序相同。** `list`、`validate`（一次驗多個變更）與「有多個變更，請指定」的訊息，兩種模式都預設依最近修改排列；`list --sort` 的三種值也都有作用。遠端的修改時間是 Server 收到寫入的時間，不是檔案的時間。舊版 Server 沒有回報修改時間，這時依名稱排列。
 
@@ -744,7 +746,7 @@ https://<server>/api/speclink/v1/projects/<專案代號>
   "project": { "id": "prj_acme", "key": "acme", "name": "acme" },
   "repo": { "id": "repo_backend", "key": "backend", "name": "backend" },
   "apiVersion": "1",
-  "engineVersion": "0.8.0",
+  "engineVersion": "0.25.0",
   "capabilities": {
     "contextSnapshots": true,
     "policyWrite": true,
@@ -757,7 +759,7 @@ https://<server>/api/speclink/v1/projects/<專案代號>
       "transports": [{ "type": "sse", "url": "/events", "resume": true }],
       "polling": { "url": "/sync-state", "etag": true }
     },
-    "skills": { "version": "v1.58.0" },
+    "skills": { "version": "v1.76.0" },
     "fields": true,
     "archiveFlags": true,
     "stampCarry": true
@@ -1208,7 +1210,7 @@ If-Match: 2
 ```text
 POST /skills
 {"targets":[{"tool":"claude"},{"tool":"my-agent","custom":{"invocation":"tool-call"}}],"contents":true}
-→ {"version":"v1.58.0","targets":[{"tool":"claude","skills":[{"name":"apply","digest":"<摘要>","content":"…"}]},{"tool":"my-agent","skills":[…]}]}
+→ {"version":"v1.76.0","targets":[{"tool":"claude","skills":[{"name":"apply","digest":"<摘要>","content":"…"}]},{"tool":"my-agent","skills":[…]}]}
 ```
 
 - `targets` 列出要哪些工具的技能，至少一個、最多 32 個。內建工具只寫 `tool`；自訂工具另外帶 `custom.invocation`。不認得的工具回 400 `invalid_argument`。
@@ -1338,7 +1340,7 @@ CLI 遠端模式的 `show` 與桌面 app 的詳情頁都靠這些欄位。
 | `state` | `none`（沒有工單也沒有章）、`inProgress`（有未結的工單）或 `stamped`（已蓋章）。遇到不認得的值，當成沒有資料 |
 | `stampedAt`、`stampedBy`、`stampedWith` | 蓋章的日期（`YYYY-MM-DD`）、蓋章的人與使用的 agent；只在已蓋章時出現 |
 | `stampedAtTime` | 變更資料記下的蓋章時間：RFC 3339、帶時區、到秒。資料只記了日期時不出現 |
-| `carriedAt` | 變更資料記下的沿用時間：章在本機專案合併時沿用過才有，RFC 3339、帶時區。沒有沿用過就不出現 |
+| `carriedAt` | 變更資料記下的沿用時間：章在合併時沿用過才有，RFC 3339、帶時區。沒有沿用過就不出現 |
 | `rounds` | 已蓋章：蓋章前工單走了幾輪。有未結的工單：工單目前的輪數；工單解析不了時不出現 |
 | `tasksTotal` | 蓋章時的任務總數 |
 | `outstanding` | 蓋章時最後一輪還留著的必須修的發現數（CRITICAL／WARNING）。大於 0 代表蓋章時帶了 `accept: true`。這個記錄之前蓋的章沒有 |

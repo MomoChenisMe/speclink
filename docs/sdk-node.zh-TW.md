@@ -148,7 +148,7 @@ await engine.dispatch(
 
 - `drift`、`review prepare`、`review scope`、`verify scope`、`review carry` 與一次封存多個變更的 `archive`，以前以 `invalid_argv` 拒絕。現在可以執行，並有新的鍵 `failure`，以及 `Error` 的 `output` 與 `stderr`。
 - `instructions --skill` 以前以 `invalid_argv` 拒絕。現在回傳 `{ output }`。
-- `review prepare`、`review scope`、`verify scope`、`task done`、`task undone`、`discuss link`、`discuss seal` 的變更名稱是一段路徑（例如 `../../../x`）時，以 `invalid change name: <名稱>` 拒絕。`review` 與 `verify` 的動詞也以 `change not found: <名稱>` 拒絕空字串、`.` 與 `archive`。這一項 CLI 也一起變了：以前名稱指到存在的資料夾時，CLI 會照樣執行。見[動詞的模式歸屬](verb-contract.zh-TW.md#mode-assignment)。
+- `review prepare`、`review scope`、`verify scope`、`task done`、`task undone`、`discuss link`、`discuss seal` 的變更名稱是一段路徑（例如 `../../../x`）時，以 `invalid change name: <名稱>` 拒絕；路徑什麼都指不到時，其中幾個動詞改說找不到變更。`review` 與 `verify` 的動詞也以 `change not found: <名稱>` 拒絕空字串、`.` 與 `archive`。這一項 CLI 也一起變了：以前名稱指到存在的資料夾時，CLI 會照樣執行。見[動詞的模式歸屬](verb-contract.zh-TW.md#mode-assignment)。
 - `review add-round` 與 `verify add-round` 現在會拒絕檔案不在工單範圍內的 finding：錯誤碼是 `invalid_argv`，訊息逐條點名路徑，什麼都不寫。以前會照樣寫入。
 - 不帶 `--stdin` 的 `review stamp` 與 `verify stamp` 現在可以蓋章。以前工單的範圍有檔案時會被拒絕。
 - `workflow-config set worktree` 現在會寫入 `.speclink.yaml` 所列工具的技能檔，而且還有 worktree 開著時拒絕改成 `false`。以前只寫 `config.yaml`。
@@ -208,7 +208,7 @@ const engine = createEngine({
 - `token` 是文字時，401 直接是錯誤。
 
 - 同時執行多個 `dispatch` 時，每一個都會各自呼叫這個函式。如果換新會讓前一個 token 失效，請在函式裡把同時的換新合成一次。
-- 引擎也不替這個函式計時。請和 `send` 一樣自己設逾時。
+- 引擎也不替這個函式計時。請和 `send` 一樣自己設逾時。引擎自己送出的每個請求最多等 30 秒。
 
 兩種寫法共同的規則：
 
@@ -217,7 +217,7 @@ const engine = createEngine({
 - **名稱只代表它自己**：Agent 可能把任何文字當成名稱，例如 `demo#x` 或 `../../other/changes/x`。名稱不合格或找不到時，多數動詞會失敗，而且沒有動詞會讀到、改到或刪掉別的東西。任何呼叫都不會離開 `project`；Server 前面有會先解碼路徑的代理伺服器時也一樣。但這種代理可能把名稱變成同一個專案裡的另一個名稱，呼叫就會讀到、改到或刪掉錯的對象。請用照原樣轉送路徑的代理。
 - **資料夾裡的檔案**：引擎只寫 `.speclink/` 工作目錄，必要時把它加進 `.gitignore`。`instructions apply` 給的 `contextFiles` 就在那裡，是 Server 上規格的唯讀副本。不需要 `.speclink.yaml`；有的話，引擎不看裡面的連線設定，只用兩項：`spec_dir`，以及 `workflow-config` 寫入後要更新技能檔時的工具清單。資料夾裡還留著規格資料夾時，引擎不讀它，審查範圍也不含它底下的檔案。資料夾的名稱和 CLI 一樣決定：先看 `spec_dir`，再找 `speclink/`，最後找舊的 `openspec/`。
 - **不能用的**：一次封存多個變更的 `archive`，以及 `status` 與 `instructions` 的 `--schema`，以 `refused` 拒絕，不送出請求。`exportScope()` 也是；匯出改用 Server 上的 `host.exportScope`。
-- **錯誤**：`message` 和 CLI 相同，只有登入失敗、連不上 Server、Server 沒說原因的失敗、版本不相容，以及專案有多個 repo 而你沒給 `repo` 這五種改成指向 `createEngine` 的欄位。`code` 另有三個：`permission_denied`、`revision_conflict` 與 `unavailable`，見上面的表。
+- **錯誤**：`message` 和 CLI 相同，只有登入失敗、連不上 Server、Server 沒說原因的失敗、版本不相容，以及專案有多個 repo 而你沒給 `repo` 這五種改成指向 `createEngine` 的欄位。另有兩種文字也和 CLI 不同：Server 說明了原因的內部錯誤（`the Server failed — <原因>`），以及不能當名稱的文字（`'<名稱>' cannot be a name in the project`）。`code` 另有三個：`permission_denied`、`revision_conflict` 與 `unavailable`，見上面的表。
 - **什麼時候可以重試**：`unavailable` 表示同一個呼叫晚一點可能成功。Server 回內部錯誤而且說明了原因時，`code` 是 `error`，`message` 帶著原因。請先看原因：Server 對某些輸入錯誤也這樣回，例如 `new change` 給了已經存在的名稱，這時每次重試都會失敗。`workflow-config set worktree` 之後更新技能檔失敗時也是 `error`，但設定已經寫入，`message` 說明怎麼補做。
 
 ## <a id="create-host"></a>把引擎內嵌進你的後端
@@ -1153,7 +1153,7 @@ const { version, source, skills } = await engine.skills()
 // skills：[{ name: 'apply', description: '…', content: '---\nname: …' }, …]，依名稱排序
 ```
 
-選項只說明是哪一個工具。規格在哪裡由引擎自己知道；`worktree` 政策開啟時才有 worktree 的那幾支技能：
+選項只說明是哪一個工具。規格在哪裡由引擎自己知道；`worktree` 政策開啟時才有 worktree 的那幾支技能。`analyze` 只有 `target` 是 `claude` 時才有，其他 `target` 要用它就改用 `skills.render`：
 
 | 選項 | 值 | 說明 |
 | --- | --- | --- |

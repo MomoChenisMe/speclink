@@ -177,7 +177,7 @@ Schema: spec-driven
 
 提案完成後，Agent 會自己跑 `analyze` 與 `validate` 檢查文件。
 
-最後的摘要除了建立的文件與檢查結果，還會講這個變更會改變哪些行為、不做什麼、還有幾個沒決定的問題，以及哪些事要你親手做。
+最後的摘要除了建立的文件與檢查結果，還會講這個變更會改變哪些行為、不做什麼、還有幾個沒決定的問題，以及哪些事要你親手做。接著 Agent 會問一次要不要提交這些文件。
 
 如果需求來自一份已寫結論的討論，改用 `/speclink-propose --from-discussion <slug>`。其他討論結論的走法見[討論結論怎麼走](workflow.zh-TW.md#discussion-outcomes)。
 

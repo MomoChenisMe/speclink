@@ -148,7 +148,7 @@ Some verbs need a git checkout, and `archive` can take many changes:
 
 - `drift`, `review prepare`, `review scope`, `verify scope`, `review carry`, and an `archive` of many changes were refused with `invalid_argv`. They run now, with the new keys `failure`, and `output` and `stderr` on the `Error`.
 - `instructions --skill` was refused with `invalid_argv`. It gives `{ output }` now.
-- `review prepare`, `review scope`, `verify scope`, `task done`, `task undone`, `discuss link`, and `discuss seal` refuse a change name that is a path, for example `../../../x`, with `invalid change name: <name>`. The `review` and `verify` verbs also refuse an empty name, `.`, and `archive`, with `change not found: <name>`. This one changes the CLI too: before, the CLI ran them when the name pointed to an existing folder. See [Mode assignment of verbs](verb-contract.md#mode-assignment).
+- `review prepare`, `review scope`, `verify scope`, `task done`, `task undone`, `discuss link`, and `discuss seal` refuse a change name that is a path, for example `../../../x`, with `invalid change name: <name>`. When the path points to nothing, some of these verbs say that the change was not found instead. The `review` and `verify` verbs also refuse an empty name, `.`, and `archive`, with `change not found: <name>`. This one changes the CLI too: before, the CLI ran them when the name pointed to an existing folder. See [Mode assignment of verbs](verb-contract.md#mode-assignment).
 - `review add-round` and `verify add-round` now refuse a finding whose file is outside the scope of the ticket. The code is `invalid_argv`, the message names each such path, and nothing is written. Before, the round was written.
 - `review stamp` and `verify stamp` without `--stdin` now stamp. Before, they were refused when the ticket had files in its scope.
 - `workflow-config set worktree` now writes the skill files of the tools in `.speclink.yaml`, and it refuses `false` while a worktree is open. Before, it wrote only `config.yaml`.
@@ -208,7 +208,7 @@ const engine = createEngine({
 - When `token` is a text, a 401 is an error at once.
 
 - When several `dispatch` calls run at the same time, each one calls the function. If a new token makes the one before it invalid, combine the renewals that run at the same time into one in your function.
-- The engine has no time limit for this function either. Set one, as for `send`.
+- The engine has no time limit for this function either. Set one, as for `send`. Each request that the engine sends itself has a limit of 30 seconds.
 
 These rules apply to both:
 
@@ -217,7 +217,7 @@ These rules apply to both:
 - **A name stands only for itself**: an agent can give any text as a name, for example `demo#x` or `../../other/changes/x`. When a name is not correct, or nothing has that name, most verbs fail, and no verb reads, changes, or deletes anything else. No call leaves `project`, also when a proxy before the Server decodes the path. But such a proxy can change a name into another name in the same project, and the call then reads, changes, or deletes the wrong item. Use a proxy that sends the path as it came.
 - **Files in the folder**: the engine writes only the work folder `.speclink/`, and adds it to `.gitignore` when necessary. The `contextFiles` of `instructions apply` are there: a read-only copy of the specs on the Server. `.speclink.yaml` is not necessary. If there is one, the engine does not look at its connection. It uses two settings only: `spec_dir`, and the list of tools when a `workflow-config` write must update the skill files. If the folder still has a spec folder, the engine does not read it, and a review leaves the files under it out. The engine finds the name of that folder as the CLI does: first `spec_dir`, then `speclink/`, then the older `openspec/`.
 - **What does not work**: an `archive` of many changes, and `--schema` of `status` and `instructions`, are refused with `refused`, and no request is sent. The same applies to `exportScope()`: to export, use `host.exportScope` on the Server.
-- **Errors**: the `message` is the same as in the CLI. Only five messages name the fields of `createEngine` instead: a failed login, a Server that cannot be reached, a failure for which the Server gives no reason, a version that does not match, and a project with several repos when you gave no `repo`. There are three more values of `code`: `permission_denied`, `revision_conflict`, and `unavailable`. See the table above.
+- **Errors**: the `message` is the same as in the CLI. Only five messages name the fields of `createEngine` instead: a failed login, a Server that cannot be reached, a failure for which the Server gives no reason, a version that does not match, and a project with several repos when you gave no `repo`. Two more messages are different from the CLI: an internal failure for which the Server gives its reason (`the Server failed — <reason>`), and a text that cannot be a name (`'<name>' cannot be a name in the project`). There are three more values of `code`: `permission_denied`, `revision_conflict`, and `unavailable`. See the table above.
 - **When to try again**: `unavailable` means that the same call can work later. When the Server answers with an internal failure and gives its reason, the `code` is `error` and the `message` has the reason. Read it first: the Server answers some wrong inputs in this way too, for example `new change` with a name that exists already, and then the call fails each time. After `workflow-config set worktree`, the update of the skill files can fail with `error` although the setting is written. The `message` says how to finish it.
 
 ## <a id="create-host"></a>Embed the engine in your backend
@@ -1154,7 +1154,7 @@ const { version, source, skills } = await engine.skills()
 // skills: [{ name: 'apply', description: '…', content: '---\nname: …' }, …], in the order of the names
 ```
 
-The options only name the tool. The engine knows where the specs are, and it gives the worktree skills only when the `worktree` policy is on:
+The options only name the tool. The engine knows where the specs are, and it gives the worktree skills only when the `worktree` policy is on. It gives `analyze` only for the target `claude`; for another target, use `skills.render`:
 
 | Option | Values | Description |
 | --- | --- | --- |

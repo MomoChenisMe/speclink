@@ -36,7 +36,7 @@ To get a fixed `speclink-server` command, run `npm i -g @speclink/server`.
 | `SPECLINK_POSTGRES_PASSWORD` | None | The PostgreSQL password. Keep it out of the connection URL |
 | `SPECLINK_CONFIG` | None | Use your own configuration file. Then the other variables have no effect, except `SPECLINK_POSTGRES_PASSWORD` |
 
-With arguments, the launcher gives them to the server binary without changes, for example `npx @speclink/server invite --config ./speclink-data/config.yaml …`.
+With arguments, the launcher gives them to the server binary without changes, for example `npx @speclink/server invite --config ./speclink-data/config.yaml …`. When `SPECLINK_CONFIG` is set and you give no `--config`, the launcher adds `--config` with that file.
 
 ## Let other computers connect
 

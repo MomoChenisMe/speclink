@@ -52,7 +52,7 @@ Speclink Desktop is only one front end of the engine, and the official server is
   - A store port example in JavaScript. Now people who embed with Node write their own with the Rust examples as a reference.
   - Push events between several host instances. The host kit declares polling only by default. For push, the host must supply the stream and the transfer between instances itself.
   - A document that shows how to build a client from zero.
-  - A remote HTTP client in JS. Now only the Rust `speclink-remote` client exists.
+  - A remote client in JS that needs no code folder. Now `createEngine` connects to a Server only in a folder that has the code.
   - UI components and an integration contract for other teams. `@speclink/ui` is a private package now.
 
 **The next visible step**
@@ -97,7 +97,7 @@ Speclink works with agents mainly through generated skill files. A skill file gi
 
 **Where it is now**
 
-- The skills are mature. Claude Code and Codex have a skill for each stage. See the [SDD workflow](workflow.md). Other AI tools can get skills through a custom tool descriptor. See [Configuration](configuration.md).
+- The skills are mature. Claude Code, Codex, GitHub Copilot, pi, and Cursor have a skill for each stage. See the [SDD workflow](workflow.md). Other AI tools can get skills through a custom tool descriptor. See [Configuration](configuration.md).
 - The Claude Code plugin `speclink-skills` adds a skill button row and a side panel.
 - The Herdr mod `speclink` adds a panel and connects the sidebar lists to Speclink.
 - The tools have a first entry point: `@speclink/engine` exports one general tool definition, `agentTool`. The model fills only the verb arguments and stdin. The program of the host adds the identity and the scope from its own session, and then calls `host.dispatch`. The model cannot set its own identity. See the [Node SDK](sdk-node.md#agent-tool).

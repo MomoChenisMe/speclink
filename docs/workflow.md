@@ -245,7 +245,7 @@ Merge a new requirement, a plan, or a discussion conclusion into an existing cha
 
 Check how far a paused change is from the current code.
 
-- **When to use**: You resume a paused change, or you think that other commits touched the same area. **Skip**: You work without a pause and the base did not change. If a change is more than 5 days old and nobody touched it in the last 3 days, `apply` recommends drift first.
+- **When to use**: You resume a paused change, or you think that other commits touched the same area. **Skip**: You work without a pause and the base did not change. If a change is more than 5 days old and nobody touched it in the last 3 days, `apply` runs drift first, shows the report, and asks you how to continue.
 - **Input → output**: The documents of the change, the Git history, the current code, and the evidence → a report. The report shows the drift level (light, medium, or heavy), broken references, task conflicts, and one recommended next step.
 - **Skill**: `/speclink-drift <change-name>`
 - **CLI**: `speclink drift <change-name> --json`
@@ -261,7 +261,7 @@ Work on several independent changes at the same time. Each change gets its own g
 - **Before you start**: Turn on the worktree setting with `speclink workflow-config set worktree true`. The two worktree skills exist only when this setting is on.
 - **Input → output**: A change that is ready to start → one worktree and one branch. The work and the commit happen in the worktree. After the commit, the branch catches up with the main branch, so a later merge is a fast-forward.
 - **Skill**: `/speclink-apply-with-worktree <change-name>`. To finish, use `/speclink-worktree-merge <change-name>`. Each run takes one change. For parallel work, open one session for each change.
-- **CLI**: `speclink plan` shows which changes can run in parallel. `speclink list` marks the changes in a worktree with `[worktree]`. The skills move the start point of the quality stations for you: `speclink review prepare <change> --base <commit>` after the branch catches up, and `speclink review prepare <change> --base <commit> --from <worktree-path>` at the merge, which also brings the quality snapshots into the main checkout.
+- **CLI**: `speclink plan` shows which changes can run in parallel. In a local project, `speclink list` marks the changes in a worktree with `[worktree]`. The skills move the start point of the quality stations for you: `speclink review prepare <change> --base <commit>` after the branch catches up, and `speclink review prepare <change> --base <commit> --from <worktree-path>` at the merge, which also brings the quality snapshots into the main checkout.
 - **Done**: The tasks in the worktree are done and the change is committed. Then the quality stations go one of two ways:
   - No open manual task: run the quality stations in the worktree, commit the stamps, then run `worktree-merge`.
   - Manual tasks are still open, or you want the CI result before the stamps (the worktree branch stays on your machine, so CI cannot see it): run `worktree-merge` first, then run the quality stations in the main checkout.
@@ -401,7 +401,7 @@ Above the list of archived changes, the "Process cost (median)" summary shows th
 Check the format, the required sections, and the rules of a change or of the specs. It also finds, early, the deltas that archive would reject: a target requirement that does not exist, a name conflict, or a removed scenario without a declaration.
 
 - **When to use**: After a proposal, after a document update, and before archive. Do not skip it before a delivery.
-- **Skill**: No separate skill. `propose`, `ingest`, and `archive` call it.
+- **Skill**: No separate skill. `propose`, `ingest`, `apply`, and `archive` call it.
 - **CLI**: `speclink validate <name>`. For all specs: `speclink validate --specs --all --strict`.
 - **Done**: The exit code is 0, and the output shows valid.
 - **Next**: `analyze`, the work, or `archive`.
@@ -525,7 +525,7 @@ Put all open changes in an execution order.
 | Do not do it | The discussion has content, but the decision is "no" | `speclink discuss archive <slug>` | Keeps the conclusion and the reasons, and creates no empty change | None |
 
 - A discussion does not have to end before you promote part of it.
-- One discussion can produce several changes. When the conclusion has several cuts, keep the discussion open with `speclink discuss conclude --hold`. For the last cut, add `--last` (`discuss promote`, `new change --from-discussion`, and `discuss seal` accept it).
+- One discussion can produce several changes. When the conclusion has several cuts, or a cut that waits, keep the discussion open with `speclink discuss conclude --hold`. For the last cut, add `--last` (`discuss promote`, `new change --from-discussion`, and `discuss seal` accept it).
 - The last cut is the one after which no cut is left to promote. Its number does not matter. While a [cut that waits](#discuss) is left, do not add `--last`, and the discussion stays open. When the condition is met, name that cut and run `propose` again.
 - When the discussion has a conclusion and no `hold`, and its last linked change goes into the archive, the discussion goes into the archive too.
 - If a discussion went into the archive by mistake, run `speclink discuss restore <slug>`. The discussion becomes a live record again. When one slug has several archived records, the verb takes the newest one. The content of the record does not change.

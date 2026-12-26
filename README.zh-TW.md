@@ -95,7 +95,7 @@ baseline? → discuss?/improve? → propose → apply ⇄ ingest → (quality? |
 
 worktree：apply-with-worktree ⇄ ingest → (quality? | review? ∥ verify?) → worktree-merge → archive
 
-工具：validate / analyze / audit / commit / config / manual / trace / plan
+工具：validate / analyze / audit / commit / config / manual / lookup / trace / plan
 ```
 
 帶 `?` 的站是選用的。從哪一站開始，看你手上的情況：
@@ -206,6 +206,8 @@ node scripts/herdr/dock-panel.mjs
 
 用 Node.js 的後端以 `createHost` 建立宿主套件，完整的說明與範例見 [Node SDK](docs/sdk-node.zh-TW.md)。SQLite、PostgreSQL 與檔案系統各有一個通過合格測試的實作可以參考，見[儲存接口的範例](docs/server-store-drivers.zh-TW.md)。
 
+程式或 Agent 就在程式碼旁邊執行時，改用 `createEngine`；規格可以在那個資料夾，也可以在 Server 上。見 Node SDK 的[在程式碼旁邊的 Agent](docs/sdk-node.zh-TW.md#engine-agent)與[規格在 Server、程式碼在本機](docs/sdk-node.zh-TW.md#remote-specs)。
+
 Speclink 不做帳號、登入、權限與資料庫連線：這些都是宿主的。還沒做的部分列在專案能力狀態的[已知缺口](docs/product-status.zh-TW.md#known-gaps)。
 
 ## <a id="official-server"></a>試用官方 server
@@ -244,7 +246,7 @@ Speclink 不做帳號、登入、權限與資料庫連線：這些都是宿主�
 
 | 文件 | 內容 |
 | --- | --- |
-| [Node SDK](docs/sdk-node.zh-TW.md) | `@speclink/engine`：`createHost`、三個儲存函式、合格測試、掛鉤與兩個入口 |
+| [Node SDK](docs/sdk-node.zh-TW.md) | `@speclink/engine`：`createEngine`、`createHost`、三個儲存函式、合格測試、掛鉤與兩個入口 |
 | [儲存接口的範例](docs/server-store-drivers.zh-TW.md) | SQLite、PostgreSQL 與檔案系統三個範例，以及示範用 server 怎麼選 |
 | [動詞與旗標契約](docs/verb-contract.zh-TW.md) | 動詞在本地與遠端的歸屬、輸出格式與 HTTP 端點 |
 
@@ -273,7 +275,7 @@ Speclink 不做帳號、登入、權限與資料庫連線：這些都是宿主�
 
 - 開發環境、要跑的測試、commit 寫法，以及變更如何走 Speclink 自己的流程，見 [CONTRIBUTING.md](CONTRIBUTING.md)（英文）。
 - 安全性問題不要開公開 issue，依 [SECURITY.md](SECURITY.md)（英文）私下回報。
-- 一鍵開發環境（`npm run dev` 等五個入口）、完整的測試指令與 repo 結構，見[開發環境](docs/development.zh-TW.md)。
+- 一鍵開發環境（`npm run dev` 等六個入口）、完整的測試指令與 repo 結構，見[開發環境](docs/development.zh-TW.md)。
 
 從原始碼建置 CLI（需要 stable Rust toolchain）：
 

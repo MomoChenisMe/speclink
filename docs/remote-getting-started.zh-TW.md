@@ -277,7 +277,7 @@ tools:
 
 ```text
 ✓ Updated skill files for: claude
-  Skills source: server (v1.58.0)
+  Skills source: server (v1.76.0)
 ```
 
 關於遠端專案的技能，要知道這幾件事：
@@ -302,14 +302,14 @@ tools:
 
 `trace`、`change rank` 與 `plan --strict-overlap` 在遠端專案可用，由 Server 算出結果。
 
-另外有兩處差異：
+另外兩處要知道的差異：
 
 - `speclink archive` 在遠端專案一次只封存一個變更；`--all` 或一次給多個名稱會被拒絕。
 - `speclink status` 與 `speclink instructions` 的 `--schema` 在遠端專案會被拒絕：產出流程由 Server 上的工作流設定決定。
 
 技能方面，baseline 與 manual 兩支技能在遠端專案還不支援：技能會說明原因後結束，不寫任何檔案。manual 的導覽模式不受影響。見[已知缺口](product-status.zh-TW.md#known-gaps)。
 
-完整清單見[動詞與旗標契約](verb-contract.zh-TW.md#mode-assignment)。用 checkout 開法時，`speclink instructions` 會把遠端的內容放進唯讀的 `.speclink/context/`。不要手改它；要更新，就重新執行 `speclink instructions`。
+完整清單見[動詞與旗標契約](verb-contract.zh-TW.md#mode-assignment)。用 checkout 開法時，`speclink instructions apply` 會把遠端的內容放進唯讀的 `.speclink/context/`。不要手改它；要更新，就重新執行 `speclink instructions apply`。
 
 ## <a id="restart"></a>7. 重啟後資料還在
 

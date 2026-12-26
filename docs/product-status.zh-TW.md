@@ -2,7 +2,7 @@
 
 **繁體中文** · [English](product-status.md)
 
-最後查核日期：**2026-11-18**（0.12.0 之後的原始碼）。
+最後查核日期：**2026-12-26**（0.24.0 之後的原始碼）。每一列的日期是那一列最後一次查核的日期。
 
 這份文件回答「這項能力現在能不能用」。行為的正式定義在 `speclink/specs/`；還沒做的方向在[專案路線圖](roadmap.zh-TW.md)。只有程式碼、crate 或正式規格存在，不代表使用者已經用得到。
 
@@ -19,7 +19,7 @@
 
 ## <a id="local-and-remote"></a>本機專案與遠端專案對照
 
-本機專案與遠端專案的差異都在這張表。「遠端專案」一欄以官方的示範用 server `speclink-server` 為量測對象。內嵌了引擎的宿主和它用同一套宿主套件、同一份儲存契約，所以行為相同；差異列在[已知缺口](#known-gaps)。
+這張表列出本機專案與遠端專案的主要差異。「遠端專案」一欄以官方的示範用 server `speclink-server` 為量測對象。內嵌了引擎的宿主和它用同一套宿主套件、同一份儲存契約，所以行為相同；差異列在[已知缺口](#known-gaps)。
 
 大多數 CLI 動詞在本機專案與遠端專案都能用。例外只有兩個，完整清單見[動詞與旗標契約](verb-contract.zh-TW.md)：
 
@@ -51,7 +51,7 @@
 | --- | --- | --- | --- | --- | --- |
 | 本機專案的 CLI | 可用 | `speclink init`、`list`、`show`、`status`、`validate`、`analyze`、`drift`、`archive`、`discuss` 等 | [CLI 入口](../crates/adapters/speclink-cli/src/main.rs)<br>[CLI 整合測試](../crates/adapters/speclink-cli/tests/it/doc_verbs.rs) | 不需要 Server。旗標以各子指令的 `--help` 為準。 | 2026-11-18 |
 | Agent 技能 | 可用 | Claude、GitHub Copilot 與 Cursor `/speclink-*`、Codex `$speclink-*`、pi `/skill:speclink-*` | [生成的 apply 技能](../.agents/skills/speclink-apply/SKILL.md)<br>[生成的 manual 技能](../.claude/skills/speclink-manual/SKILL.md)<br>[自訂工具描述子測試](../crates/adapters/speclink-cli/tests/it/tools_descriptor.rs)<br>[Copilot 技能快照](../crates/engine/speclink-core/tests/golden/copilot.snapshot.md)<br>[pi 技能快照](../crates/engine/speclink-core/tests/golden/pi.snapshot.md)<br>[Cursor 技能快照](../crates/engine/speclink-core/tests/golden/cursor.snapshot.md) | `analyze` 技能只有 Claude 有，Codex、GitHub Copilot、pi 與 Cursor 直接用 CLI。技能數量：`worktree` 政策關閉時 Claude 18 個，Codex、GitHub Copilot、pi 與 Cursor 各 17 個；開啟時各多 2 個。其他 AI 工具可用自訂工具描述子產生技能。 | 2026-12-04 |
-| 品質關卡 | 可用 | `/speclink-review`、`/speclink-verify`、`/speclink-quality`；CLI `speclink review`、`speclink verify` | [關卡的蓋章與工單規則](../crates/engine/speclink-core/src/quality/station.rs)<br>[review 動詞測試](../crates/adapters/speclink-cli/tests/it/review_verbs.rs) | SUGGESTION 不擋章。蓋章後範圍內的檔案再被改，章會降級為「其後有變動」。 | 2026-10-07 |
+| 品質關卡 | 可用 | `/speclink-review`、`/speclink-verify`、`/speclink-quality`；CLI `speclink review`、`speclink verify` | [關卡的蓋章與工單規則](../crates/engine/speclink-core/src/quality/station.rs)<br>[review 動詞測試](../crates/adapters/speclink-cli/tests/it/review_verbs.rs)<br>[沿用章的測試](../crates/adapters/speclink-cli/tests/it/stamp_carry.rs) | SUGGESTION 不擋章。蓋章後範圍內的檔案再被改，章會降級為「其後有變動」。worktree 合併回來時，這個變更自己的修改沒有變，章就沿用（`speclink review carry`）。`/speclink-quality` 可以修到沒有必修項為止，也可以一次選擇蓋章、封存並提交。 | 2026-12-26 |
 | 執行順序 | 可用 | `speclink plan`、`speclink change depends`、`speclink change rank`、`speclink change schema`；桌面變更詳情頁的「排程」文件 | [plan 動詞測試](../crates/adapters/speclink-cli/tests/it/plan_verbs.rs)<br>[change schema 測試](../crates/adapters/speclink-cli/tests/it/change_schema.rs)<br>[遠端專案的 `change rank` 測試](../crates/adapters/speclink-cli/tests/it/remote_change_rank.rs)<br>[server 的 plan API 測試](../crates/host/speclink-server/tests/it/api/plan_api.rs) | 遠端專案只能用內建的產出流程，見[已知缺口](#known-gaps)。 | 2026-11-18 |
 | 手冊與溯源 | 可用 | `/speclink-manual`、桌面「手冊」頁；`speclink trace`、`/speclink-trace`；`/speclink-lookup` | [手冊頁測試](../packages/ui/src/__tests__/manualPage.test.tsx)<br>[trace 測試](../crates/adapters/speclink-cli/tests/it/trace.rs)<br>[遠端專案的唯讀動詞測試](../crates/adapters/speclink-cli/tests/it/remote_read_verbs.rs)<br>[lookup 技能的指令守門測試](../crates/adapters/speclink-verbs/tests/skill_commands.rs) | 遠端專案還不能生成手冊（導覽可以），見[已知缺口](#known-gaps)。 | 2026-12-04 |
 | 本機專案的桌面 app | 可用 | 看板、詳情頁、規格、已封存、手冊、設定模式（應用程式設定、專案設定與「關於 Speclink」頁）與系統匣 | [Desktop scripts](../apps/desktop/package.json)<br>[Desktop UI 測試](../apps/desktop/src/__tests__/App.test.tsx)<br>[設定模式測試](../apps/desktop/src/__tests__/settingsColumn.test.tsx)<br>[關於頁測試](../apps/desktop/src/__tests__/aboutPage.test.tsx)<br>[自動更新測試](../apps/desktop/src/__tests__/updater.test.ts) | 遠端專案的狀態另列在下面。 | 2026-11-18 |
@@ -66,7 +66,7 @@
 | 遠端專案的 CLI 與唯讀投影 | 可用 | `speclink link`、`auth`、`update`（技能由 Server 提供）、`artifact`；唯讀的 `.speclink/context/` | [遠端專案的 CLI 測試](../crates/adapters/speclink-cli/tests/it/remote_read_path.rs)<br>[技能取自 Server 的測試](../crates/adapters/speclink-cli/tests/it/remote_skills.rs)<br>[和本機專案逐項比對的測試](../crates/adapters/speclink-cli/tests/it/remote_checkout_parity.rs)<br>[投影實作](../crates/host/speclink-host/src/projection.rs) | 連到沒有宣告技能的舊版 Server 時，改用本機的範本，見[已知缺口](#known-gaps)。 | 2026-12-26 |
 | 遠端專案的任務證據 | 可用 | 在遠端專案執行 `speclink task done`，動到的檔案交給 Server 保存；`speclink evidence show` 讀回 | [證據實作](../crates/engine/speclink-core/src/lifecycle/tasks.rs)<br>[遠端證據端到端測試](../crates/host/speclink-server/tests/it/phase2_chain.rs) | 在 Speclink Desktop 勾遠端專案的任務時不送出動到的檔案。宿主經 `host.dispatch` 勾任務時也不記檔案，見[已知缺口](#known-gaps)。 | 2026-11-18 |
 | 桌面 Server 連線 | 可用 | 設定的「伺服器」頁、瀏覽器登入、裝置登入、存取金鑰、登出與 OS Keychain | [連線流程](../apps/desktop/src-tauri/src/connections.rs)<br>[Servers 面板測試](../apps/desktop/src/__tests__/serversPanel.test.tsx) | 瀏覽器登入要 Server 宣告它；沒有宣告時用 裝置登入或存取金鑰。 | 2026-11-18 |
-| Speclink Desktop 的遠端專案 | 部分可用 | 「新增專案」對話框的遠端開啟：只看規格，或綁本機 checkout；詳情頁可認領；「遷移到 Server」把本機專案搬上去 | [新增專案對話框](../apps/desktop/src/components/WorkspaceChooser.tsx)<br>[遠端開啟測試](../apps/desktop/src/__tests__/remoteOpen.test.ts) | 可瀏覽、勾任務、讀寫 artifact。帳號被停用或被移出專案時，作用中的分頁顯示「沒有存取權限」並停用寫入，恢復後自己復原。缺口（刻意延後）：勾任務不回報動到的檔案；沒有釋放認領的按鈕（改用 CLI 的 `speclink claim <變更> --release`）；背景分頁不偵測存取被拒，切回來才判定。 | 2026-12-15 |
+| Speclink Desktop 的遠端專案 | 部分可用 | 「新增專案」對話框的遠端開啟：只看規格，或綁本機 checkout；詳情頁可認領；「遷移到 Server」把本機專案搬上去 | [新增專案對話框](../apps/desktop/src/components/WorkspaceChooser.tsx)<br>[遠端開啟測試](../apps/desktop/src/__tests__/remoteOpen.test.ts) | 可瀏覽、勾任務、讀寫 artifact。帳號被停用或被移出專案時，作用中的分頁顯示「沒有存取權限」並停用寫入，恢復後自己復原。缺口（刻意延後）：勾任務不回報動到的檔案；沒有釋放認領的按鈕（改用 CLI 的 `speclink claim <變更> --release`）；背景分頁不偵測存取被拒，切回來才判定；封存只檢查任務，不拿章涵蓋的檔案和程式碼比對（要比對，在 checkout 裡用 `speclink archive`）。 | 2026-12-26 |
 | Claude Code 外掛（`speclink-skills`） | 部分可用 | `/plugin install speclink-skills --marketplace MomoChenisMe/speclink` | [外掛測試](../integrations/claude-code/speclink-skills/tests/register.test.tsx)<br>[技能分組測試](../scripts/claude-code/skill-groups.test.mjs) | 建立在 Claude Code 的 early-access 外掛介面上，Claude Code 改版時可能要跟著更新。Windows 尚未實機測試。 | 2026-10-07 |
 | Herdr mod（`speclink`） | 部分可用 | `cp -R integrations/herdr/mods/speclink integrations/herdr/mods/speclink-new ~/.config/herdr-app/mods/` | [面板邏輯測試](../scripts/herdr/panel-model.test.mjs)<br>[安裝說明](../integrations/herdr/README.md) | 停靠的版面、側欄清單、檔案和變更面板是 Herdr 內建版面與 mod 的複製版，Herdr 更新後要重做停靠。內建畫面的翻譯靠文件沒寫的行為，Herdr 改掉後會回到英文。貼進輸入框和開頁面只有 macOS。沒有用 Codex 測試過。 | 2026-11-04 |
 | MCP | 規劃中 | 沒有入口 | [方向與下一步](roadmap.zh-TW.md) | 見路線圖的「Agent 工具整合」。 | 2026-11-18 |

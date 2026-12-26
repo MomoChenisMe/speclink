@@ -95,7 +95,7 @@ baseline? → discuss?/improve? → propose → apply ⇄ ingest → (quality? |
 
 worktree: apply-with-worktree ⇄ ingest → (quality? | review? ∥ verify?) → worktree-merge → archive
 
-tools: validate / analyze / audit / commit / config / manual / trace / plan
+tools: validate / analyze / audit / commit / config / manual / lookup / trace / plan
 ```
 
 A stage with `?` is optional. Your situation tells you where to start:
@@ -206,6 +206,8 @@ The host does four things:
 
 A Node.js backend builds the host kit with `createHost`. For the full description and examples, see the [Node SDK](docs/sdk-node.md). SQLite, PostgreSQL, and the file system each have an implementation that passes the conformance tests. See the [store port examples](docs/server-store-drivers.md).
 
+For a program or an Agent that runs next to the code, use `createEngine`. The specs can be in that folder or on a Server. See [An Agent next to the code](docs/sdk-node.md#engine-agent) and [Specs on a Server, code on this machine](docs/sdk-node.md#remote-specs).
+
 Speclink does not supply accounts, login, permissions, or database connections: these belong to the host. For the parts that are not done, see the [known gaps](docs/product-status.md#known-gaps) in the product status.
 
 ## <a id="official-server"></a>Try the official server
@@ -244,7 +246,7 @@ On the first start, the server prints a one-time `/setup` link. A normal restart
 
 | Document | Content |
 | --- | --- |
-| [Node SDK](docs/sdk-node.md) | `@speclink/engine`: `createHost`, the three store functions, the conformance tests, the hooks, and the two entry points |
+| [Node SDK](docs/sdk-node.md) | `@speclink/engine`: `createEngine`, `createHost`, the three store functions, the conformance tests, the hooks, and the two entry points |
 | [Store port examples](docs/server-store-drivers.md) | The SQLite, PostgreSQL, and file system examples, and how to choose one for the demonstration server |
 | [Verb and flag contract](docs/verb-contract.md) | Local and remote verbs, output shapes, and HTTP endpoints |
 
@@ -273,7 +275,7 @@ Issues and pull requests are welcome, in English or Traditional Chinese.
 
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) for the dev setup, the tests to run, the commit style, and how changes go through Speclink itself.
 - Do not report a security problem in a public issue. Follow [SECURITY.md](SECURITY.md) to report it privately.
-- For the one-command dev environment (`npm run dev` and four more entry points), the full test commands, and the repo layout, see [Development](docs/development.md).
+- For the one-command dev environment (`npm run dev` and five more entry points), the full test commands, and the repo layout, see [Development](docs/development.md).
 
 To build the CLI from source (you need a stable Rust toolchain):
 

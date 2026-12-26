@@ -56,7 +56,7 @@ npx @speclink/server
 2. 預設用 SQLite，資料放在 `./speclink-data/`。
 3. 啟動 server，只聽 `127.0.0.1:<SPECLINK_PORT>`。
 
-帶了參數時，啟動器把參數原封不動交給 server binary，例如 `npx @speclink/server invite --config ./speclink-data/config.yaml …`。想要固定的 `speclink-server` 指令，可以 `npm i -g @speclink/server`。
+帶了參數時，啟動器把參數原封不動交給 server binary，例如 `npx @speclink/server invite --config ./speclink-data/config.yaml …`。設了 `SPECLINK_CONFIG` 而你沒給 `--config` 時，啟動器會替你加上 `--config` 與那個檔。想要固定的 `speclink-server` 指令，可以 `npm i -g @speclink/server`。
 
 npx 預設只有本機連得到。要讓其他電腦連線，建議改用 Docker Compose，並在前面架 [HTTPS 反向代理](#https)。如果一定要用 npx，請自己維護一份組態檔，用 `npx @speclink/server --config <檔案> --addr 0.0.0.0:8080` 啟動；帶 `--config` 時，啟動器不會改寫你的組態檔。
 

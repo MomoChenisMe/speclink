@@ -245,7 +245,7 @@ baseline 寫需求時，照 propose 一節[規格怎麼寫](#propose)的前三�
 
 檢查一個停了一陣子的變更，和現在的程式碼差多遠。
 
-- **什麼時候用**：變更暫停後要繼續，或懷疑別人的 commit 改到同一塊。**跳過**：一路連續在做，基準沒變。變更建立超過 5 天，而且最近 3 天沒有人動它，`apply` 會建議先跑 drift。
+- **什麼時候用**：變更暫停後要繼續，或懷疑別人的 commit 改到同一塊。**跳過**：一路連續在做，基準沒變。變更建立超過 5 天，而且最近 3 天沒有人動它，`apply` 會先跑 drift、顯示報告，再問你怎麼繼續。
 - **輸入 → 產物**：變更的文件、Git 歷史、目前的程式碼與證據 → 一份報告：漂移程度（light、medium、heavy）、失效的參照、任務衝突，以及一個建議的下一步。
 - **技能**：`/speclink-drift <變更名稱>`
 - **底層 CLI**：`speclink drift <變更名稱> --json`
@@ -261,7 +261,7 @@ baseline 寫需求時，照 propose 一節[規格怎麼寫](#propose)的前三�
 - **前置**：先開啟 worktree 設定：`speclink workflow-config set worktree true`。兩個 worktree 技能只在設定開啟時才會產生。
 - **輸入 → 產物**：一個可以開工的變更 → 一個 worktree 與分支。實作與提交在裡面完成。提交後分支會先追上主分支，之後合併就是直線前進（fast-forward）。
 - **技能**：`/speclink-apply-with-worktree <變更名稱>`，收尾用 `/speclink-worktree-merge <變更名稱>`。一次只處理一個變更；要平行就另開視窗，每個 session 各跑一個。
-- **底層 CLI**：`speclink plan` 判斷哪些變更可以並行；`speclink list` 用 `[worktree]` 標出在 worktree 裡的變更。品質關卡的起點由技能代為移動：分支追上主分支後跑 `speclink review prepare <change> --base <commit>`；合併時跑 `speclink review prepare <change> --base <commit> --from <worktree-path>`，同時把品質關卡的快照帶進主 checkout。
+- **底層 CLI**：`speclink plan` 判斷哪些變更可以並行；`speclink list` 在本機專案用 `[worktree]` 標出在 worktree 裡的變更。品質關卡的起點由技能代為移動：分支追上主分支後跑 `speclink review prepare <change> --base <commit>`；合併時跑 `speclink review prepare <change> --base <commit> --from <worktree-path>`，同時把品質關卡的快照帶進主 checkout。
 - **完成**：worktree 裡的任務做完、變更已提交。接著品質關卡有兩條路：
   - 沒有未完成的手動任務：在 worktree 裡跑品質關卡，提交蓋章的異動，再跑 `worktree-merge`。
   - 還有手動任務沒做，或想在蓋章前先看到 CI 結果（worktree 分支只在你的電腦上，CI 看不到）：先跑 `worktree-merge`，再到主 checkout 跑品質關卡。
@@ -401,7 +401,7 @@ baseline 寫需求時，照 propose 一節[規格怎麼寫](#propose)的前三�
 檢查變更或規格的格式、必要段落與規則。封存時會被拒收的 delta（目標需求不存在、撞名、少宣告移除的 scenario），也會在這裡提早抓出來。
 
 - **什麼時候用**：提案完成、文件更新後、封存前。交付前不要跳過。
-- **技能**：沒有獨立技能，`propose`、`ingest` 與 `archive` 會呼叫它。
+- **技能**：沒有獨立技能，`propose`、`ingest`、`apply` 與 `archive` 會呼叫它。
 - **CLI**：`speclink validate <名稱>`；檢查全部正式規格用 `speclink validate --specs --all --strict`。
 - **完成**：exit code 為 0，顯示 valid。
 - **下一步**：`analyze`、實作，或 `archive`。
@@ -525,7 +525,7 @@ baseline 寫需求時，照 propose 一節[規格怎麼寫](#propose)的前三�
 | 決定不做 | 談出了內容，但結論是不做 | `speclink discuss archive <slug>` | 保留結論與理由，不建立空的變更 | 無 |
 
 - 轉為變更不一定要等討論結束：討論還在進行時，就可以先轉出一部分。
-- 一份討論可以轉出好幾個變更。結論規劃了好幾刀時，用 `speclink discuss conclude --hold` 保留討論；轉出最後一刀時加 `--last`（`discuss promote`、`new change --from-discussion` 與 `discuss seal` 都接受）。
+- 一份討論可以轉出好幾個變更。結論規劃了好幾刀，或有先等的刀時，用 `speclink discuss conclude --hold` 保留討論；轉出最後一刀時加 `--last`（`discuss promote`、`new change --from-discussion` 與 `discuss seal` 都接受）。
 - 最後一刀是指轉出它之後，沒有任何一刀還沒轉出，和編號無關。還有[先等的刀](#discuss)時不加 `--last`，討論會留著；等的條件成立之後，指名那一刀再跑一次 `propose`。
 - 討論已寫結論、沒有標 `hold`，而且最後一個關聯的變更封存時，討論會自動一起封存。
 - 討論封存錯了：執行 `speclink discuss restore <slug>`，把它搬回進行中。同一個 slug 有多份封存記錄時，搬回最新的一份；記錄的內容不變。

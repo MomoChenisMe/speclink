@@ -56,7 +56,7 @@ Without arguments, the launcher does three things:
 2. It uses SQLite by default and keeps the data in `./speclink-data/`.
 3. It starts the server, which listens only on `127.0.0.1:<SPECLINK_PORT>`.
 
-With arguments, the launcher gives the arguments to the server binary without changes, for example `npx @speclink/server invite --config ./speclink-data/config.yaml …`. To get a fixed `speclink-server` command, run `npm i -g @speclink/server`.
+With arguments, the launcher gives the arguments to the server binary without changes, for example `npx @speclink/server invite --config ./speclink-data/config.yaml …`. When `SPECLINK_CONFIG` is set and you give no `--config`, the launcher adds `--config` with that file. To get a fixed `speclink-server` command, run `npm i -g @speclink/server`.
 
 By default, only the local computer can connect to an npx server. To let other computers connect, use Docker Compose with an [HTTPS reverse proxy](#https) in front. If you must use npx, keep your own configuration file and start with `npx @speclink/server --config <file> --addr 0.0.0.0:8080`. With `--config`, the launcher does not change your configuration file.
 

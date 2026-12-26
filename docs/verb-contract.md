@@ -72,8 +72,10 @@ For verbs that work in both modes, the human-readable output (also with `--no-co
 | 6 | `instructions --schema` | It refuses, for the same reason as item 3. |
 | 7 | `archive` | It archives one change at a time. It refuses `--all` and several names. In a worktree on a `speclink/<change>` branch, both modes refuse to archive, but the messages give different reasons. In local mode, the unarchive backup would go away with the worktree. In remote mode, the change would be finished on the Server before its code is on the main branch. An archive on the Server keeps no local backup, so it does not print `Snapshot created for unarchive support.`. `--skip-specs`, `--no-validate`, and `--mark-tasks-complete` do the same as in a local project, except with an older Server: see [the note below](#remote-archive-flags). Before it archives, the CLI compares the stamped files with your checkout: see [stamps in a remote archive](#remote-archive-stamps). |
 | 8 | `new artifact` without `--force` when the document exists | It says that the content changed since you read it, and asks you to read it again. Local mode says that the file exists, and tells you to add `--force`. Both modes exit with 1 and write nothing. |
+| 9 | `new artifact` and `discuss new`, when they succeed | They print the name of the document on the Server, for example `specs/auth`. Local mode prints the path of the file on your machine. |
+| 10 | `new change` with a name that exists or is not valid | It says that the server is unavailable and tells you to check the connection URL, but the name is the cause. Local mode gives the real cause. Both modes exit with 1 and create nothing. |
 
-The list of differences in the canonical spec has six items: items 1–5, and the local backup line of item 7. The canonical spec also states the rest of item 7. Items 6 and 8 show the current code; the canonical spec does not list them yet.
+The list of differences in the canonical spec has six items: items 1–5, and the local backup line of item 7. The canonical spec also states the rest of item 7. Items 6, 8, 9, and 10 show the current code; the canonical spec does not list them yet.
 
 <a id="remote-order"></a>**Lists have the same order.** `list`, `validate` (several changes), and the message that asks you to choose one of several changes use the last modification by default in both modes. All three values of `list --sort` work. In remote mode, the modification time is the time when the Server received the write, not the time of a file. An older Server does not report this time; the order is then by name.
 
@@ -744,7 +746,7 @@ Call `GET /binding` first. It tells you who you are, which project and repo you 
   "project": { "id": "prj_acme", "key": "acme", "name": "acme" },
   "repo": { "id": "repo_backend", "key": "backend", "name": "backend" },
   "apiVersion": "1",
-  "engineVersion": "0.8.0",
+  "engineVersion": "0.25.0",
   "capabilities": {
     "contextSnapshots": true,
     "policyWrite": true,
@@ -757,7 +759,7 @@ Call `GET /binding` first. It tells you who you are, which project and repo you 
       "transports": [{ "type": "sse", "url": "/events", "resume": true }],
       "polling": { "url": "/sync-state", "etag": true }
     },
-    "skills": { "version": "v1.58.0" },
+    "skills": { "version": "v1.76.0" },
     "fields": true,
     "archiveFlags": true,
     "stampCarry": true
@@ -1208,7 +1210,7 @@ The response of `GET /changes/{name}/evidence`:
 ```text
 POST /skills
 {"targets":[{"tool":"claude"},{"tool":"my-agent","custom":{"invocation":"tool-call"}}],"contents":true}
-→ {"version":"v1.58.0","targets":[{"tool":"claude","skills":[{"name":"apply","digest":"<digest>","content":"…"}]},{"tool":"my-agent","skills":[…]}]}
+→ {"version":"v1.76.0","targets":[{"tool":"claude","skills":[{"name":"apply","digest":"<digest>","content":"…"}]},{"tool":"my-agent","skills":[…]}]}
 ```
 
 - `targets` lists the tools that you want skills for: one at least, and 32 at most. A built-in tool has only `tool`. A custom tool also has `custom.invocation`. An unknown tool gives 400 `invalid_argument`.
@@ -1338,7 +1340,7 @@ CLI `show` in remote mode and the detail page of the desktop app use these field
 | `state` | `none` (no ticket and no stamp), `inProgress` (an open ticket), or `stamped`. Treat an unknown value as "no data". |
 | `stampedAt`, `stampedBy`, `stampedWith` | The date of the stamp (`YYYY-MM-DD`), the person, and the agent. They appear only for a stamped station. |
 | `stampedAtTime` | The time of the stamp as the change data records it: RFC 3339 with the time zone, to the second. It does not appear when the data records a date only. |
-| `carriedAt` | The time when a merge in a local project carried the stamp over, as the change data records it: RFC 3339 with the time zone. It does not appear when no merge did that. |
+| `carriedAt` | The time when a merge carried the stamp over, as the change data records it: RFC 3339 with the time zone. It does not appear when no merge did that. |
 | `rounds` | For a stamped station, the number of ticket rounds before the stamp. For an open ticket, the number of rounds in the ticket; it does not appear when the ticket does not parse. |
 | `tasksTotal` | The total number of tasks at the stamp |
 | `outstanding` | The number of must-fix findings (CRITICAL or WARNING) that the last round still had at the stamp. Above 0 means a stamp with `accept: true`. A stamp from before this record has none. |
