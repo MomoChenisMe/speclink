@@ -1,6 +1,32 @@
 # Changelog
 **English** · [繁體中文](CHANGELOG.zh-TW.md)
 
+## 0.25.0 (2026-12-26)
+
+### New features
+
+- In the Node SDK, `createEngine` now runs every verb that needs the code, for example `drift`, `review prepare`, and `review scope`, and it archives several changes in one call. The specs can be in the same folder or on a Server: give it your own `send` function, or a URL and a token. An Agent next to the code can thus do the full workflow without the CLI. Breaking change: code that uses the `invalid_argv` error to find out that `createEngine` does not support these verbs must change.
+- `engine.skills()` gives the skills that fit the project, from the Server when the specs are there. `engine.agentTool()` gives a tool definition that lists every verb the engine can run. `createEngine` also accepts `instructions --skill`.
+- The stamps of a worktree stay valid after the merge when the work of the change is the same, also when the main branch changed the same file. `/speclink-worktree-merge` resolves conflicts, checks only the files that need it again, and continues after an interruption. The new `speclink review carry` command does the check.
+- `/speclink-quality` now has a "fix until clean" option that repeats fixes and checks until no required finding is left. When a fix needs a new task or a changed requirement, the skill now updates the documents and does the work in the same run.
+- One answer now does several steps. When both quality stations are clean, you can stamp, archive, and commit together. When a discussion is settled, you can go straight to the proposal. The skill shows the full file list and the commit message before it asks, and it does not push.
+- `/speclink-propose --from-discussion` now writes all the cuts of a conclusion in one run. It skips only a cut that must wait, and it tells you what that cut waits for. Before the first task, `/speclink-apply` compares the delta with the current specs, so an archive does not overwrite another change.
+- In a remote project, more commands do the same as in a local project: `speclink instructions apply` gives the check before work starts, `speclink archive` accepts no name when only one change is active, `speclink list` sorts by last change and obeys `--sort`, and `workflow-config set worktree` updates the skill files. Breaking change: an archive in a `speclink/<change>` worktree, and turning off the worktree policy while a worktree is open, now stop with an error.
+
+### Fixes
+
+- In a remote project, `speclink archive` now compares the stamped files with your checkout and refuses when the code changed after the stamp. Before, the archive went through. `speclink review carry` also works in remote projects. Breaking change: to archive a stamped change with the CLI, use a checkout that is up to date.
+- In a remote project, `speclink archive` now obeys `--skip-specs`, `--no-validate`, and `--mark-tasks-complete`. Before, it ignored the first two without a message and still changed the specs. Breaking change: a new spec name in a remote project now needs `--new`, as in a local project.
+- A name in a command now means only itself. In a remote project, `speclink discard "demo#x"` no longer deletes `demo`. In a local project, a path in place of a change name can no longer write a file outside the project. Breaking change: in a remote project with no active change, `artifact cat`, `new artifact`, `task done`, and `task undone` without a change name now exit with 1.
+- The skills no longer contain several outdated instructions. The agent checks off a manual `[M]` task when you say that it is done, the review report has no length limit that hides findings, and the worktree flow looks for missed files before it commits.
+- `/speclink-commit` now writes the subject in the commit format of your project, and uses `speclink(<change>)` only when the project states none. `/speclink-trace` says what it could not find. In Claude Code, drift and analyze list their options at the end of the report so that you can choose. Breaking change: a script that finds commits by the `speclink(` subject must read the `Change:` line in the commit body.
+- In Speclink Desktop, a discussion opens the latest archived copy when a change name was archived more than once, and the board hides the archive button when you cannot archive in a remote project.
+- On Linux, Speclink Desktop no longer reloads a project again and again after a spec file changes. Before, each read of a file counted as a change.
+
+### Improvements
+
+- The discuss, propose, apply, review, and verify skills are shorter, so your agent reads less text each time. The steps and rules are the same.
+
 ## 0.24.0 (2026-12-07)
 
 ### New features

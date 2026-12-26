@@ -1,5 +1,86 @@
 [
   {
+    "version": "0.25.0",
+    "date": "2026-12-26",
+    "sections": [
+      {
+        "kind": "features",
+        "items": [
+          {
+            "en": "In the Node SDK, `createEngine` now runs every verb that needs the code, for example `drift`, `review prepare`, and `review scope`, and it archives several changes in one call. The specs can be in the same folder or on a Server: give it your own `send` function, or a URL and a token. An Agent next to the code can thus do the full workflow without the CLI. Breaking change: code that uses the `invalid_argv` error to find out that `createEngine` does not support these verbs must change.",
+            "zh-TW": "Node SDK 的 `createEngine` 可以執行全部需要程式碼的動詞（例如 `drift`、`review prepare`、`review scope`），也能一次封存多個變更；規格可以在同一個資料夾，也可以在 Server 上，由你給一個送請求的函式，或給網址與 token，在程式碼旁邊的 Agent 不裝 CLI 就能走完整個流程。不相容改動：靠 `invalid_argv` 錯誤判斷 `createEngine` 不支援這些動詞的程式要改。"
+          },
+          {
+            "en": "`engine.skills()` gives the skills that fit the project, from the Server when the specs are there. `engine.agentTool()` gives a tool definition that lists every verb the engine can run. `createEngine` also accepts `instructions --skill`.",
+            "zh-TW": "Node SDK 新增 `engine.skills()` 與 `engine.agentTool()`：前者給出適合這個專案的整組技能，規格在 Server 時取自 Server；後者給出列有全部可用動詞的工具定義；`createEngine` 也接受 `instructions --skill`。"
+          },
+          {
+            "en": "The stamps of a worktree stay valid after the merge when the work of the change is the same, also when the main branch changed the same file. `/speclink-worktree-merge` resolves conflicts, checks only the files that need it again, and continues after an interruption. The new `speclink review carry` command does the check.",
+            "zh-TW": "在 worktree 蓋的章，只要這個變更自己的修改沒有變，合併後照樣有效，主分支改過同一個檔也一樣；`/speclink-worktree-merge` 會自己解衝突、只複查需要的檔，中途停下也能接著做，核對用的是新指令 `speclink review carry`。"
+          },
+          {
+            "en": "`/speclink-quality` now has a \"fix until clean\" option that repeats fixes and checks until no required finding is left. When a fix needs a new task or a changed requirement, the skill now updates the documents and does the work in the same run.",
+            "zh-TW": "`/speclink-quality` 新增「修到乾淨」選項，自動重複修正與複查，直到沒有必修的發現；修正需要補任務或改需求時，技能在同一次執行裡更新文件並做完，不必再自己接三個指令。"
+          },
+          {
+            "en": "One answer now does several steps. When both quality stations are clean, you can stamp, archive, and commit together. When a discussion is settled, you can go straight to the proposal. The skill shows the full file list and the commit message before it asks, and it does not push.",
+            "zh-TW": "一次回答就能做完好幾步：兩道品質關卡都乾淨時可以一次選擇蓋章、封存並提交，討論全部定案時可以直接開提案；技能先列出完整的檔案清單與提交訊息才問你，而且不會推送。"
+          },
+          {
+            "en": "`/speclink-propose --from-discussion` now writes all the cuts of a conclusion in one run. It skips only a cut that must wait, and it tells you what that cut waits for. Before the first task, `/speclink-apply` compares the delta with the current specs, so an archive does not overwrite another change.",
+            "zh-TW": "`/speclink-propose --from-discussion` 一次寫完結論規劃的各刀，只跳過要先等的刀並說明在等什麼；`/speclink-apply` 在第一個任務之前先核對規格差異與現在的正式規格，封存時不會蓋掉別的變更。"
+          },
+          {
+            "en": "In a remote project, more commands do the same as in a local project: `speclink instructions apply` gives the check before work starts, `speclink archive` accepts no name when only one change is active, `speclink list` sorts by last change and obeys `--sort`, and `workflow-config set worktree` updates the skill files. Breaking change: an archive in a `speclink/<change>` worktree, and turning off the worktree policy while a worktree is open, now stop with an error.",
+            "zh-TW": "遠端專案有更多指令和本機專案一致：`speclink instructions apply` 帶出開工前檢查，只有一個進行中的變更時 `speclink archive` 可以不寫名稱，`speclink list` 依最近修改排序並接受 `--sort`，`workflow-config set worktree` 會同步技能檔。不相容改動：在 `speclink/<變更>` 的 worktree 裡封存，以及還有 worktree 開著時關掉 worktree 政策，現在都會被拒絕。"
+          }
+        ]
+      },
+      {
+        "kind": "fixes",
+        "items": [
+          {
+            "en": "In a remote project, `speclink archive` now compares the stamped files with your checkout and refuses when the code changed after the stamp. Before, the archive went through. `speclink review carry` also works in remote projects. Breaking change: to archive a stamped change with the CLI, use a checkout that is up to date.",
+            "zh-TW": "遠端專案的 `speclink archive` 會先拿蓋過章的檔案和你的 checkout 比對，蓋章後程式碼改過就拒絕，以前會照樣封存；`speclink review carry` 在遠端專案也能用。不相容改動：用 CLI 封存蓋過章的變更，要在已更新到最新的 checkout 裡執行。"
+          },
+          {
+            "en": "In a remote project, `speclink archive` now obeys `--skip-specs`, `--no-validate`, and `--mark-tasks-complete`. Before, it ignored the first two without a message and still changed the specs. Breaking change: a new spec name in a remote project now needs `--new`, as in a local project.",
+            "zh-TW": "遠端專案的 `speclink archive` 會照做 `--skip-specs`、`--no-validate` 與 `--mark-tasks-complete`，以前前兩個被默默忽略，規格照樣被改寫。不相容改動：在遠端專案建立新名稱的規格要帶 `--new`，和本機專案相同。"
+          },
+          {
+            "en": "A name in a command now means only itself. In a remote project, `speclink discard \"demo#x\"` no longer deletes `demo`. In a local project, a path in place of a change name can no longer write a file outside the project. Breaking change: in a remote project with no active change, `artifact cat`, `new artifact`, `task done`, and `task undone` without a change name now exit with 1.",
+            "zh-TW": "指令裡的名稱只代表它自己：遠端專案的 `speclink discard \"demo#x\"` 不會再刪掉 `demo`，本機專案把路徑當成變更名稱時也不會再把檔案寫到專案外面。不相容改動：遠端專案沒有進行中的變更時，不寫變更名稱的 `artifact cat`、`new artifact`、`task done` 與 `task undone` 改成以 1 結束。"
+          },
+          {
+            "en": "The skills no longer contain several outdated instructions. The agent checks off a manual `[M]` task when you say that it is done, the review report has no length limit that hides findings, and the worktree flow looks for missed files before it commits.",
+            "zh-TW": "修正技能裡幾處過期的說明：你說手動任務 `[M]` 做完了，agent 就替你勾選；審查回報不再有會漏掉發現的字數上限；worktree 收尾提交前會先檢查有沒有漏掉的檔案。"
+          },
+          {
+            "en": "`/speclink-commit` now writes the subject in the commit format of your project, and uses `speclink(<change>)` only when the project states none. `/speclink-trace` says what it could not find. In Claude Code, drift and analyze list their options at the end of the report so that you can choose. Breaking change: a script that finds commits by the `speclink(` subject must read the `Change:` line in the commit body.",
+            "zh-TW": "`/speclink-commit` 的主旨改照專案寫明的提交格式，專案沒寫才用 `speclink(<變更名>)`；`/speclink-trace` 會說明哪些部分沒找到；Claude Code 裡的 drift 與 analyze 把選項列在報告結尾，讓你選得到。不相容改動：用主旨 `speclink(` 找提交的腳本要改看內文的 `Change:` 行。"
+          },
+          {
+            "en": "In Speclink Desktop, a discussion opens the latest archived copy when a change name was archived more than once, and the board hides the archive button when you cannot archive in a remote project.",
+            "zh-TW": "Speclink Desktop 的討論頁在同名變更封存過好幾次時，改成打開最近的那一份；遠端專案裡你不能封存時，看板不再顯示按了沒反應的封存鈕。"
+          },
+          {
+            "en": "On Linux, Speclink Desktop no longer reloads a project again and again after a spec file changes. Before, each read of a file counted as a change.",
+            "zh-TW": "Linux 版的 Speclink Desktop 不會再於規格檔變動後一直重新載入；以前連讀取檔案都被當成變動。"
+          }
+        ]
+      },
+      {
+        "kind": "improvements",
+        "items": [
+          {
+            "en": "The discuss, propose, apply, review, and verify skills are shorter, so your agent reads less text each time. The steps and rules are the same.",
+            "zh-TW": "discuss、propose、apply、review、verify 五個技能的文字變短，agent 每次讀進的內容比較少，步驟與規則不變。"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.24.0",
     "date": "2026-12-07",
     "sections": [

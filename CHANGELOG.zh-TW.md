@@ -1,6 +1,32 @@
 # 更新日誌
 [English](CHANGELOG.md) · **繁體中文**
 
+## 0.25.0（2026-12-26）
+
+### 新功能
+
+- Node SDK 的 `createEngine` 可以執行全部需要程式碼的動詞（例如 `drift`、`review prepare`、`review scope`），也能一次封存多個變更；規格可以在同一個資料夾，也可以在 Server 上，由你給一個送請求的函式，或給網址與 token，在程式碼旁邊的 Agent 不裝 CLI 就能走完整個流程。不相容改動：靠 `invalid_argv` 錯誤判斷 `createEngine` 不支援這些動詞的程式要改。
+- Node SDK 新增 `engine.skills()` 與 `engine.agentTool()`：前者給出適合這個專案的整組技能，規格在 Server 時取自 Server；後者給出列有全部可用動詞的工具定義；`createEngine` 也接受 `instructions --skill`。
+- 在 worktree 蓋的章，只要這個變更自己的修改沒有變，合併後照樣有效，主分支改過同一個檔也一樣；`/speclink-worktree-merge` 會自己解衝突、只複查需要的檔，中途停下也能接著做，核對用的是新指令 `speclink review carry`。
+- `/speclink-quality` 新增「修到乾淨」選項，自動重複修正與複查，直到沒有必修的發現；修正需要補任務或改需求時，技能在同一次執行裡更新文件並做完，不必再自己接三個指令。
+- 一次回答就能做完好幾步：兩道品質關卡都乾淨時可以一次選擇蓋章、封存並提交，討論全部定案時可以直接開提案；技能先列出完整的檔案清單與提交訊息才問你，而且不會推送。
+- `/speclink-propose --from-discussion` 一次寫完結論規劃的各刀，只跳過要先等的刀並說明在等什麼；`/speclink-apply` 在第一個任務之前先核對規格差異與現在的正式規格，封存時不會蓋掉別的變更。
+- 遠端專案有更多指令和本機專案一致：`speclink instructions apply` 帶出開工前檢查，只有一個進行中的變更時 `speclink archive` 可以不寫名稱，`speclink list` 依最近修改排序並接受 `--sort`，`workflow-config set worktree` 會同步技能檔。不相容改動：在 `speclink/<變更>` 的 worktree 裡封存，以及還有 worktree 開著時關掉 worktree 政策，現在都會被拒絕。
+
+### 修正
+
+- 遠端專案的 `speclink archive` 會先拿蓋過章的檔案和你的 checkout 比對，蓋章後程式碼改過就拒絕，以前會照樣封存；`speclink review carry` 在遠端專案也能用。不相容改動：用 CLI 封存蓋過章的變更，要在已更新到最新的 checkout 裡執行。
+- 遠端專案的 `speclink archive` 會照做 `--skip-specs`、`--no-validate` 與 `--mark-tasks-complete`，以前前兩個被默默忽略，規格照樣被改寫。不相容改動：在遠端專案建立新名稱的規格要帶 `--new`，和本機專案相同。
+- 指令裡的名稱只代表它自己：遠端專案的 `speclink discard "demo#x"` 不會再刪掉 `demo`，本機專案把路徑當成變更名稱時也不會再把檔案寫到專案外面。不相容改動：遠端專案沒有進行中的變更時，不寫變更名稱的 `artifact cat`、`new artifact`、`task done` 與 `task undone` 改成以 1 結束。
+- 修正技能裡幾處過期的說明：你說手動任務 `[M]` 做完了，agent 就替你勾選；審查回報不再有會漏掉發現的字數上限；worktree 收尾提交前會先檢查有沒有漏掉的檔案。
+- `/speclink-commit` 的主旨改照專案寫明的提交格式，專案沒寫才用 `speclink(<變更名>)`；`/speclink-trace` 會說明哪些部分沒找到；Claude Code 裡的 drift 與 analyze 把選項列在報告結尾，讓你選得到。不相容改動：用主旨 `speclink(` 找提交的腳本要改看內文的 `Change:` 行。
+- Speclink Desktop 的討論頁在同名變更封存過好幾次時，改成打開最近的那一份；遠端專案裡你不能封存時，看板不再顯示按了沒反應的封存鈕。
+- Linux 版的 Speclink Desktop 不會再於規格檔變動後一直重新載入；以前連讀取檔案都被當成變動。
+
+### 改善
+
+- discuss、propose、apply、review、verify 五個技能的文字變短，agent 每次讀進的內容比較少，步驟與規則不變。
+
 ## 0.24.0（2026-12-07）
 
 ### 新功能
