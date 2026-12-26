@@ -23,6 +23,7 @@ use speclink_protocol::command::{
     ArchiveDiscussionResponse, ArchiveResponse, ClaimResponse, PromoteDiscussionResponse,
     ReviewTicketResponse,
 };
+use speclink_protocol::error::ErrorReason;
 use speclink_protocol::events::TransportKind;
 use speclink_remote::events::StreamUrl;
 use speclink_protocol::query::{
@@ -474,9 +475,7 @@ impl TokenManager {
 /// 這次失敗算不算離線：連不上 Server，或 Server 有回應但不能服務（500 以上）。
 /// 其他有狀態碼的回應（401、403、404、409…）是 Server 正常的答覆，不算。
 fn counts_toward_offline(error: &RemoteError) -> bool {
-    let unreachable =
-        error.status.is_none() && error.reason.is_none() && error.message.starts_with("server unreachable");
-    unreachable || error.status.is_some_and(|status| status >= 500)
+    error.kind() == Some(ErrorReason::Unavailable)
 }
 
 /// 這個錯誤是不是 Server 對請求做出的裁決：有狀態碼而且低於 500（403、404、409…）。

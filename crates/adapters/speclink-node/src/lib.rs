@@ -255,22 +255,26 @@ pub fn engine_from_fs(
         ));
     }
     let root = PathBuf::from(root);
-    let spec_dir = match spec_dir {
-        Some(dir) => dir,
-        None => {
-            // The same resolution the CLI runs: an explicit `spec_dir` first.
-            let explicit = core::config::AppConfig::load(&root.join(".speclink.yaml"))
-                .map_err(|e| Error::from_reason(format!("createEngine: {e}")))?
-                .spec_dir;
-            core::workspace::resolve_spec_dir(&root, explicit.as_deref()).0
-        }
+    let workspace = match spec_dir {
+        Some(spec_dir_name) => core::workspace::Workspace { root, spec_dir_name },
+        None => workspace_at(root)?,
     };
     Ok(Engine {
-        workspace: core::workspace::Workspace { root, spec_dir_name: spec_dir },
+        workspace,
         server: None,
         actor: normalize_actor(actor),
         rewrite_lock: Arc::new(std::sync::Mutex::new(())),
     })
+}
+
+/// The project folder at `root`, with the spec folder name the CLI finds: an
+/// explicit `spec_dir` of `.speclink.yaml` first.
+fn workspace_at(root: PathBuf) -> Result<core::workspace::Workspace> {
+    let explicit = core::config::AppConfig::load(&root.join(".speclink.yaml"))
+        .map_err(|e| Error::from_reason(format!("createEngine: {e}")))?
+        .spec_dir;
+    let spec_dir_name = core::workspace::resolve_spec_dir(&root, explicit.as_deref()).0;
+    Ok(core::workspace::Workspace { root, spec_dir_name })
 }
 
 /// Build an engine whose specs are on a Server that index.js's `send` function
@@ -285,7 +289,20 @@ pub fn engine_from_send(
     invoker: JsFunction,
 ) -> Result<Engine> {
     let send = js_bridge::create_bridge(env, invoker)?;
-    Ok(engine_on_server(root, remote_store::Server::over_send(&project, repo, send)))
+    engine_on_server(root, remote_store::Server::over_send(&project, repo, send))
+}
+
+/// The two checks of index.js's `createEngine` that are rules of the
+/// connection: whether `text` is the URL of one project on a Server.
+#[napi(js_name = "isProjectUrl")]
+pub fn is_project_url(text: String) -> bool {
+    remote_store::is_project_url(&text)
+}
+
+/// Whether `text` can be a token.
+#[napi(js_name = "isToken")]
+pub fn is_token(text: String) -> bool {
+    speclink_remote::transport::is_token(&text)
 }
 
 /// Build an engine whose specs are on the Server at `url`, a project's URL.
@@ -303,22 +320,19 @@ pub fn engine_from_url(
         Either::A(text) => remote_store::Token::Text(text),
         Either::B(invoker) => remote_store::Token::Function(js_bridge::create_bridge(env, invoker)?),
     };
-    Ok(engine_on_server(root, remote_store::Server::over_http(url, repo, token)))
+    engine_on_server(root, remote_store::Server::over_http(url, repo, token))
 }
 
-/// The folder's `.speclink.yaml` and spec folder are not looked at, so the
-/// spec folder has its default name: a review of the checkout leaves the files
-/// under it out, as for a folder linked to a Server.
-fn engine_on_server(root: String, server: remote_store::Server) -> Engine {
-    Engine {
-        workspace: core::workspace::Workspace {
-            root: PathBuf::from(root),
-            spec_dir_name: core::workspace::DEFAULT_SPEC_DIR.to_string(),
-        },
+/// A spec folder in the checkout is not read. Only its name matters: a review
+/// and the task evidence leave the files under it out, as the CLI does in a
+/// folder linked to a Server.
+fn engine_on_server(root: String, server: remote_store::Server) -> Result<Engine> {
+    Ok(Engine {
+        workspace: workspace_at(PathBuf::from(root))?,
         server: Some(Arc::new(server)),
         actor: None,
         rewrite_lock: Arc::new(std::sync::Mutex::new(())),
-    }
+    })
 }
 
 /// Run the store contract's conformance checks on a host's JS store port, on

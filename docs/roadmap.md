@@ -103,7 +103,7 @@ Speclink works with agents mainly through generated skill files. A skill file gi
 - The tools have a first entry point: `@speclink/engine` exports one general tool definition, `agentTool`. The model fills only the verb arguments and stdin. The program of the host adds the identity and the scope from its own session, and then calls `host.dispatch`. The model cannot set its own identity. See the [Node SDK](sdk-node.md#agent-tool).
 - Not done yet:
   - An MCP adapter. Now you must write the program of a host to add Speclink as a tool.
-  - A tool description for an agent that has a checkout. The description of `agentTool` lists only the verbs that `host.dispatch` runs. With `createEngine` on a Server, the verbs that need a checkout, for example `drift`, already work where the code is. See the [Node SDK](sdk-node.md#remote-specs). An agent with no checkout at all still cannot use them.
+  - A tool description for an agent that has a checkout. The description of `agentTool` lists only the verbs that `host.dispatch` runs. With `createEngine` connected to a Server, the verbs that need a checkout, for example `drift`, already work where the code is. See the [Node SDK](sdk-node.md#remote-specs). An agent with no checkout at all still cannot use them.
 
 **The next visible step**
 

@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, posix } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createEngine, createHost } from '../index.js'
@@ -21,6 +21,12 @@ vi.setConfig({ testTimeout: 60_000 })
 const API = '/api/speclink/v1'
 const ACME = `${API}/projects/acme`
 const URL_OF_ACME = `https://acme.example.com${ACME}`
+/** Also when a proxy on the way decodes the path and resolves it: no step is empty or dots, or holds a slash. */
+const staysInAcme = (path: string) => path.startsWith(`${ACME}/`) && !/%(2f|5c)|\/\.{0,2}(\/|$)/i.test(path)
+const DELTA =
+  '## Purpose\n\nThe API keeps its capacity by turning away clients that use more than their share.\n\n' +
+  '## ADDED Requirements\n\n### Requirement: Quota\nThe API SHALL reject clients over quota.\n\n' +
+  '#### Scenario: over quota\n- **WHEN** a client is over its quota\n- **THEN** the request is rejected\n'
 const ALICE = { id: 'u1', displayName: 'Alice' }
 const META = 'schema: spec-driven\ncreated: 2026-07-01\n'
 const PROPOSAL = '## Why\n\nClients can use up the API.\n'
@@ -89,6 +95,59 @@ function hostWith(docs: Record<string, string> = {}, options: { projects?: objec
   return { host, port, requests, send }
 }
 
+const decoded = (path: string) => {
+  try {
+    return decodeURIComponent(path)
+  } catch {
+    return path
+  }
+}
+const asUrl = (path: string) => new URL(decoded(path), 'http://proxy').pathname
+/** Proxies before the Server that decode the path and resolve it, and what each forwards. */
+const PROXIES: [string, (path: string) => string][] = [
+  ['as a URL', asUrl],
+  ['as a file path', (path) => posix.normalize(decoded(path).split(/[?#]/)[0])],
+  ['as a URL, two times', (path) => asUrl(asUrl(path))],
+]
+const climbing = (step: string, times: number) => Array(times).fill(step).join('/')
+/** Names that lead such a proxy out of the project. */
+const LEADS_OUT = [
+  ...['%2e%2e', '%252E%252e', '.\t.', '%2e%09.'].map((step) =>
+    ['new', 'artifact', 'spec', `${climbing(step, 5)}/beta/changes/secret/artifacts/specs/quota`, '--change', 'demo', '--stdin', '--new']),
+  ['instructions', `${climbing('%2e%2e', 4)}/beta/changes/secret/instructions/proposal`, '--change', 'demo'],
+  ['show', '..%2f..%2fbeta%2fchanges%2fsecret'],
+  ['status', '--change', '..#x'],
+]
+
+/** Deletions that such a proxy cuts at the name, which leaves the deletion of change `demo`. */
+const CUT_TO_THE_CHANGE = [
+  ['review', 'discard', 'demo#x'],
+  ['verify', 'discard', 'demo?x'],
+  ['in-progress', 'remove', 'demo#x'],
+  ['discard', 'demo#x', '--force'],
+  ['discard', 'demo%23x', '--force'],
+]
+
+/**
+ * A Server with the projects `acme` and `beta` behind `proxy`, both open to
+ * the user. `check` runs these names on an engine for `acme`: none of them
+ * leaves the project, and none of them changes a document.
+ */
+function behind(proxy: (path: string) => string) {
+  const { port, requests, send } = hostWith(change('demo'), { projects: [project('acme', 'acme'), project('beta', 'beta')] })
+  port.seed('beta', change('secret', TASKS, '## Why\n\nNobody of acme may read this.\n'))
+  const before = [port.version('acme'), port.version('beta')]
+  const check = async (engine: ReturnType<typeof createEngine>) => {
+    for (const argv of [...LEADS_OUT, ...CUT_TO_THE_CHANGE]) {
+      const e = await engine.dispatch(argv, { stdin: DELTA }).then((result) => ({ code: `gave ${JSON.stringify(result)}` }), (e) => e)
+      expect([argv, e.code]).toEqual([argv, 'not_found'])
+    }
+    expect(requests.map((request) => request.path).filter((path) => !path.startsWith(`${ACME}/`))).toEqual([])
+    expect([port.version('acme'), port.version('beta')]).toEqual(before)
+  }
+  return { send: ((request) => send({ ...request, path: proxy(request.path) })) as Send, check }
+}
+
 const engineOver = (send: Send, root = codeFolder(), rest: object = {}) =>
   createEngine({ store: { type: 'remote', root, project: 'acme', send, ...rest } })
 
@@ -114,6 +173,7 @@ describe('createEngine with a remote store: what it takes', () => {
     [{ project: '專案', repo: '後端', send: never }],
     [{ url: URL_OF_ACME, token: SECRET }],
     [{ url: `${URL_OF_ACME}/`, token: never }],
+    [{ url: `HTTPS://Acme.Example.com:443${ACME}`, token: never }],
     [{ url: 'http://127.0.0.1:1/team/api/speclink/v1/projects/a%20b', repo: 'backend', token: never }],
     [{ project: 'acme', send: never, url: undefined, token: undefined, repo: undefined }],
   ])('builds over %j', (rest) => {
@@ -136,6 +196,13 @@ describe('createEngine with a remote store: what it takes', () => {
     [{ url: `${URL_OF_ACME}#`, token: SECRET }, ['url']],
     [{ url: `https://me:${SECRET}@acme.example.com${ACME}`, token: never }, ['url']],
     [{ url: 'acme', token: SECRET }, ['url']],
+    [{ url: ` ${URL_OF_ACME}`, token: SECRET }, ['url']],
+    [{ url: `https://acme example.com${ACME}`, token: SECRET }, ['url']],
+    [{ url: `https://acme.example.com${API}/projects/a\nb`, token: SECRET }, ['url']],
+    [{ url: `https://acme.example.com${API}/projects/a\\b`, token: SECRET }, ['url']],
+    [{ url: `https://acme.example.com${API}/projects/a%2Fb`, token: SECRET }, ['url']],
+    [{ url: `https://acme.example.com${API}/projects/%2e%2e`, token: SECRET }, ['url']],
+    [{ url: `https://acme.example.com/x/..${ACME}`, token: SECRET }, ['url']],
     [{ url: 1, token: SECRET }, ['url']],
     [{ url: URL_OF_ACME, repo: '後端', token: SECRET }, ['repo']],
     [{ url: URL_OF_ACME, token: '' }, ['token']],
@@ -306,8 +373,77 @@ describe('createEngine over send', () => {
       expect([argv, e.code]).toEqual([argv, 'not_found'])
       expect(e.message).not.toContain('Nobody')
     }
-    expect(requests.filter((request) => !request.path.startsWith(`${ACME}/`))).toEqual([])
+    expect(requests.filter((request) => !staysInAcme(request.path))).toEqual([])
     expect(port.doc('beta', 'changes/secret/proposal.md')).toBeDefined()
+  })
+
+  it.each([
+    ['discard', 'demo#x', '--force'],
+    ['discard', 'demo?force=true#'],
+    ['discard', '../discussions/topic-one', '--force'],
+    ['discard', '..', '--force'],
+    ['status', '--change', 'demo?x'],
+    ['status', '--change', 'demo#x'],
+    ['artifact', 'cat', 'proposal', '--change', './demo'],
+    ['new', 'artifact', 'proposal', '--change', 'demo?', '--stdin', '--force'],
+    ['show', '../changes/demo', '--item-type', 'spec'],
+    ['discuss', 'archive', '../changes/demo'],
+  ])('%s %s finds nothing, as in a local folder', async (...argv) => {
+    const docs = { ...change('demo'), 'discussions/topic-one.md': '# Topic one\n' }
+    const { port, requests, send } = hostWith(docs)
+    const e = await rejection(engineOver(send).dispatch(argv, { stdin: 'text' }))
+    expect([e.code, e.message.includes('.speclink.yaml')]).toEqual(['not_found', false])
+    for (const [key, text] of Object.entries(docs)) expect([key, port.doc('acme', key)?.content]).toEqual([key, text])
+    expect(requests.filter((request) => !staysInAcme(request.path))).toEqual([])
+  })
+
+  it('says which name it did not send', async () => {
+    const e = await rejection(engineOver(hostWith().send).dispatch(['discard', '../後端', '--force']))
+    expect(e.message).toBe("'../後端' cannot be a name in the project")
+  })
+
+  it.each(PROXIES)('acts on nothing else behind a proxy that reads the path %s', async (_label, proxy) => {
+    const { send, check } = behind(proxy)
+    await check(engineOver(send))
+  })
+
+  it('sends no name that is encoded more than five times', async () => {
+    const { requests, send } = hostWith()
+    const engine = engineOver(send)
+    // Each layer is one `25`; without a limit, both names end as `A`.
+    for (const [layers, sent] of [[5, true], [6, false], [20_000, false]] as const) {
+      const handshake = requests.length + 1
+      const e = await rejection(engine.dispatch(['status', '--change', `%${'25'.repeat(layers - 1)}41`]))
+      expect([layers, e.code, requests.length > handshake]).toEqual([layers, 'not_found', sent])
+    }
+  })
+
+  it('leaves a name that is no step of the path to the Server', async () => {
+    const { port, requests, send } = hostWith(change('demo'))
+    const engine = engineOver(send)
+    const before = port.version('acme')
+    for (const [argv, name] of [
+      [['new', 'change', '../x'], '../x'],
+      [['new', 'artifact', 'spec', 'a/b', '--change', 'demo', '--stdin', '--new'], 'specs/a/b'],
+      [['status', '--change', 'demo#x'], 'demo#x'],
+      [['status', '--change', 'demo?x'], 'demo?x'],
+    ] as const) {
+      const handshake = requests.length + 1
+      const e = await rejection(engine.dispatch([...argv], { stdin: DELTA }))
+      expect([argv, e.message]).toEqual([argv, expect.stringContaining(name)])
+      expect([argv, requests.length]).toEqual([argv, handshake + 1])
+    }
+    expect(port.version('acme')).toBe(before)
+  })
+
+  it('writes the spec of a capability with such characters', async () => {
+    const { port, send } = hostWith(change('demo'))
+    const engine = engineOver(send)
+    for (const capability of ['c#-api', '100%-off', '50%25', 'what?', '.github', 'v1..2', '後端 api']) {
+      await engine.dispatch(['new', 'artifact', 'spec', capability, '--change', 'demo', '--stdin', '--new'], { stdin: DELTA })
+      expect(port.doc('acme', `changes/demo/specs/${capability}/spec.md`)?.content).toBe(DELTA)
+      expect(await engine.dispatch(['artifact', 'cat', `specs/${capability}`, '--change', 'demo'])).toEqual({ output: DELTA })
+    }
   })
 
   it('sends nothing for argv it can answer itself', async () => {
@@ -492,6 +628,21 @@ describe('createEngine over a URL and a token', () => {
     expect(JSON.stringify(other.seen)).not.toContain(SECRET)
   })
 
+  it('works in a project whose only repo has a name no header can hold', async () => {
+    const { send } = hostWith(change('demo'), { projects: [project('acme', 'acme', ['後端'])] })
+    const server = await serve(send)
+    expect(await engineAt(server.url, SECRET).dispatch(['list'])).toMatchObject({ changes: [{ name: 'demo' }] })
+  })
+
+  it('records the same source of the specs as the CLI does', async () => {
+    const server = await serve(hostWith(change('demo')).send)
+    const url = server.url.replace('http://127', 'HTTP://127')
+    const root = codeFolder()
+    await engineAt(url, SECRET, root).dispatch(['instructions', 'apply', '--change', 'demo'])
+    const manifest = JSON.parse(filesOf(root)['.speclink/context/manifest.json'])
+    expect(manifest.source).toMatch(new RegExp(`^${url} `))
+  })
+
   it('says so when no Server answers', async () => {
     const e = await rejection(engineAt(`http://127.0.0.1:1${ACME}`, SECRET).dispatch(['list']))
     expect(e.code).toBe('unavailable')
@@ -521,7 +672,13 @@ describe('createEngine over a URL and a token', () => {
     const server = await serve(send)
     const e = await rejection(engineAt(server.url, SECRET).dispatch(['show', '../../beta/changes/secret']))
     expect(e.code).toBe('not_found')
-    expect(server.seen.filter((request) => !request.line.split(' ')[1].startsWith(`${ACME}/`))).toEqual([])
+    expect(server.seen.filter((request) => !staysInAcme(request.line.split(' ')[1]))).toEqual([])
+  })
+
+  it.each(PROXIES)('acts on nothing else behind a proxy that reads the path %s', async (_label, proxy) => {
+    const { send, check } = behind(proxy)
+    const server = await serve(send)
+    await check(engineAt(server.url, SECRET))
   })
 })
 
@@ -561,6 +718,38 @@ describe('the verbs of an engine whose specs are on a Server', () => {
     expect(await engine.dispatch(['list'])).toMatchObject({ changes: [{ name: 'demo' }] })
     expect(filesOf(root)).toEqual(before)
     expect(other.seen).toEqual([])
+  })
+
+  // The names the CLI finds for a folder linked to a Server.
+  it.each([
+    ['spec_dir: docs/specs\n', 'docs/specs'],
+    ['tools: []\n', 'openspec'],
+    ['tools: []\n', 'speclink'],
+    [undefined, 'speclink'],
+  ])('leaves the spec folder of the checkout out of a review: %j with %s/', async (settings, folder) => {
+    const root = codeFolder()
+    if (settings !== undefined) write(root, '.speclink.yaml', settings)
+    write(root, `${folder}/config.yaml`, 'schema: spec-driven\n')
+    execFileSync('git', ['add', '-A'], { cwd: root })
+    execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'x'], { cwd: root })
+    const engine = engineOver(hostWith(change('demo')).send, root)
+    await engine.dispatch(['review', 'prepare', 'demo'])
+    write(root, 'src/lib.rs', 'fn b() {}\n')
+    write(root, `${folder}/config.yaml`, 'schema: spec-driven\ntdd: true\n')
+
+    await engine.dispatch(['task', 'done', '--change', 'demo', '1'])
+    expect(await engine.dispatch(['evidence', 'show', 'demo', '--json'])).toMatchObject({ files: ['src/lib.rs'] })
+    expect(await engine.dispatch(['review', 'scope', 'demo', '--json'])).toMatchObject({ paths: ['src/lib.rs'] })
+  })
+
+  it('a .speclink.yaml that cannot be read stops the engine from being built', () => {
+    const root = codeFolder()
+    write(root, '.speclink.yaml', 'spec_dir: [\n')
+    const { requests, send } = hostWith()
+    const e = thrownBy({ store: { type: 'remote', root, project: 'acme', send } })
+    expect(e.message).toMatch(/^createEngine: .*\.speclink\.yaml/)
+    expect(e.message).toBe(thrownBy({ store: { type: 'fs', root } }).message)
+    expect(requests).toEqual([])
   })
 
   it('syncs the specs of the host it is on, when two hosts take turns in one folder', async () => {
@@ -613,6 +802,8 @@ describe('the verbs of an engine whose specs are on a Server', () => {
     const e = await rejection(engineOver(send).dispatch(['list']))
     expect(e.message).toContain('backend')
     expect(e.message).toContain('frontend')
+    expect(e.message).toContain("'repo' of createEngine's store")
+    expect(e.message).not.toMatch(/\.speclink\.yaml|X-Speclink-Repo/)
     expect(requests.map((request) => request.path)).toEqual([`${ACME}/binding`])
     expect(await engineOver(send, codeFolder(), { repo: 'frontend' }).dispatch(['list'])).toHaveProperty('changes')
   })
@@ -702,6 +893,8 @@ describe('the codes of an engine whose specs are on a Server', () => {
     [401, { status: 401, reason: 'permission_denied', message: 'who are you' }, 'permission_denied', /'send'/],
     [500, 'oops', 'unavailable', /'send'/],
     [503, { status: 503, reason: 'unavailable', message: 'back at noon' }, 'unavailable', /back at noon/],
+    [500, { status: 500, reason: 'internal', message: 'the disk is full' }, 'error', /^the Server failed — the disk is full$/],
+    [500, { status: 500, reason: 'internal', message: '' }, 'unavailable', /'send'/],
     [409, { status: 409, reason: 'refused', message: 'not now' }, 'refused', /^not now$/],
     [418, 'teapot', 'error', /unexpected server response/],
   ])('an answer with status %i has its code, and no advice for the CLI', async (status, content, code, words) => {
@@ -711,6 +904,20 @@ describe('the codes of an engine whose specs are on a Server', () => {
       expect(e.message).toMatch(words)
       expect(e.message).not.toMatch(/speclink auth login|\.speclink\.yaml|SPECLINK_STORE_URL|upgrade the CLI/)
     }
+  })
+
+  it('a mistake that the Server answers with 500 is not a Server to try again', async () => {
+    const engine = engineOver(hostWith(change('demo')).send)
+    const e = await rejection(engine.dispatch(['new', 'change', 'demo']))
+    expect(e.code).toBe('error')
+    expect(e.message).toContain("Change 'demo' already exists")
+  })
+
+  it('a Server that refuses the version header says which versions there are', async () => {
+    const words = "incompatible api version — this server speaks version '9', client sent '1'"
+    const send = answering(`GET ${ACME}/binding`, 409, { status: 409, reason: 'refused', message: words })
+    const e = await rejection(engineOver(send).dispatch(['list']))
+    expect([e.code, e.message]).toEqual(['refused', words])
   })
 
   it('a Server of another API version is refused, with the package as the fix', async () => {
@@ -740,11 +947,6 @@ describe('the codes of an engine whose specs are on a Server', () => {
 // engine through `send`, as the same user, each on its own copy of the specs
 // and of the checkout.
 describe('the same host for the CLI and for an engine', () => {
-  const DELTA =
-    '## Purpose\n\nThe API keeps its capacity by turning away clients that use more than their share.\n\n' +
-    '## ADDED Requirements\n\n### Requirement: Quota\nThe API SHALL reject clients over quota.\n\n' +
-    '#### Scenario: over quota\n- **WHEN** a client is over its quota\n- **THEN** the request is rejected\n'
-
   // The id is there already: one that is made is another one on each side.
   const WITH_ID = TASKS.replace('\n', ' <!-- speclink-task:tsk_01MAQF6YS92EXKDC5S565BS7PH -->\n')
 
@@ -779,40 +981,43 @@ describe('the same host for the CLI and for an engine', () => {
     const engine = createEngine({ store: { type: 'remote', root: sdkRoot, project: 'twin', send } })
 
     /** One verb on both sides: the results must be the same. */
-    const same = (argv: string[], stdin?: string) => compared(argv, stdin, 0)
+    const same = (argv: string[], stdin?: string, gives?: object) => compared(argv, stdin, 0, gives)
     /** One verb that fails on both sides, with the same words. */
     const sameFailure = (argv: string[]) => compared(argv, undefined, 1)
-    async function compared(argv: string[], stdin: string | undefined, code: number) {
+    /** `gives`: the object of a verb that the CLI has no --json for. */
+    async function compared(argv: string[], stdin: string | undefined, code: number, gives?: object) {
       const cli = await cliRunAsync(cliRoot, argv, stdin, { SPECLINK_TOKEN: SECRET })
       const sdk: any = await engine.dispatch(argv, { stdin }).catch((e) => e)
       const [here, there] = [(value: unknown) => comparable(cliRoot, value), (value: unknown) => comparable(sdkRoot, value)]
       const failure = sdk instanceof Error ? `Error: ${sdk.message}\n` : undefined
       expect([argv, cli.code, failure]).toEqual([argv, code, code === 0 ? undefined : cli.stderr])
       if (failure !== undefined) return
-      const { output, stderr, ...value } = sdk
+      const { output, stderr, ...rest } = sdk
+      const value = Array.isArray(sdk) ? sdk : rest
       expect([argv, there(stderr ?? '')]).toEqual([argv, here(cli.stderr)])
       if (argv.includes('--json')) expect([argv, there(value)]).toEqual([argv, here(JSON.parse(cli.stdout))])
-      else if (output !== undefined) expect([argv, there(output)]).toEqual([argv, here(cli.stdout)])
+      else if (gives !== undefined) expect([argv, there(value)]).toEqual([argv, gives])
+      else expect([argv, there(sdk)]).toEqual([argv, { ...(cli.stderr && { stderr: here(cli.stderr) }), output: here(cli.stdout) }])
     }
 
     await same(['list', '--json'])
     await same(['new', 'change', 'demo'])
-    await same(['new', 'artifact', 'proposal', '--change', 'demo', '--stdin'], `${PROPOSAL}\n## Impact\n\n- Affected code:\n  - \`src/lib.rs\`\n`)
-    await same(['new', 'artifact', 'spec', 'api-quota', '--new', '--change', 'demo', '--stdin'], DELTA)
-    await same(['new', 'artifact', 'tasks', '--change', 'demo', '--stdin'], WITH_ID)
-    await same(['validate', 'demo'])
-    await same(['claim', 'demo'])
+    await same(['new', 'artifact', 'proposal', '--change', 'demo', '--stdin', '--json'], `${PROPOSAL}\n## Impact\n\n- Affected code:\n  - \`src/lib.rs\`\n`)
+    await same(['new', 'artifact', 'spec', 'api-quota', '--new', '--change', 'demo', '--stdin', '--json'], DELTA)
+    await same(['new', 'artifact', 'tasks', '--change', 'demo', '--stdin', '--json'], WITH_ID)
+    await same(['validate', 'demo', '--json'])
+    await same(['claim', 'demo', '--json'])
     await same(['review', 'prepare', 'demo'])
     await same(['in-progress', 'add', 'demo'])
     await same(['instructions', 'apply', '--change', 'demo', '--json'])
     for (const root of [cliRoot, sdkRoot]) write(root, 'src/lib.rs', 'fn a() {}\nfn quota() {}\n')
-    await same(['task', 'done', '--change', 'demo', '1'])
+    await same(['task', 'done', '--change', 'demo', '1', '--json'])
     await same(['evidence', 'show', 'demo', '--json'])
     await same(['drift', 'demo', '--json'])
     await same(['review', 'scope', 'demo', '--json'])
-    await same(['review', 'add-round', 'demo', '--stdin'], '**Scope**: src/lib.rs\n\n')
+    await same(['review', 'add-round', 'demo', '--stdin'], '**Scope**: src/lib.rs\n\n', { change: 'demo', round: 1 })
     await same(['review', 'show', 'demo', '--json'])
-    await same(['review', 'stamp', 'demo'])
+    await same(['review', 'stamp', 'demo'], undefined, { change: 'demo' })
     await same(['status', '--change', 'demo', '--json'])
     await sameFailure(['status', '--change', 'missing'])
     await same(['archive', 'demo', '-y'])

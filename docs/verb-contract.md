@@ -50,9 +50,13 @@ Five subcommands read git and the working tree on your machine: `drift`, `review
 - `review prepare`, `review scope`, `verify scope`, `task done`, `task undone`, `discuss link`, and `discuss seal` refuse a path, that is, a name with `/`, `\`, `:`, or `..`. The message is `invalid change name: <name>`. `review add-round`, `review stamp`, and the other ticket verbs already did this. Before, the CLI ran them when the path pointed to an existing folder: `review prepare` could write its snapshot outside the project, and `task done` could change an archived change. When the path points to nothing, the message is the same as before, for example `change not found: <name>`.
 - All `review` and `verify` verbs refuse an empty name, `.`, and `archive`. The message is `change not found: <name>`. Before, these names pointed to the folder of all changes or to the archive.
 
-In a remote project nothing changes: the Server has no folders, so it never found a change with such a name.
+In a remote project these rules change nothing: the Server has no folders. For names with special characters there, see below.
 
 **Behavior change in a remote project (breaking):** when no change is active, `artifact cat`, `new artifact`, `task done`, and `task undone` without a change name now do the same as in a local project: they print `Error: No active changes. …` to stderr and exit with 1. Before, they printed that line to stdout and exited with 0, so a script took it for the content of the document, or for a checked task. The verbs that only look, for example `status`, do not change: they print the line and exit with 0.
+
+When no change is active and the kind of document is wrong too, for example `artifact cat notes`, the message is now the one above, as in a local project. `new artifact spec` without the name of a capability now prints the same message as in a local project.
+
+**Behavior change in a remote project (breaking):** a name with `/`, `?`, `#`, or `%` now stands only for itself. The Server gets the name as you wrote it, finds nothing, and the CLI exits with 1, as in a local project. Before, such a name became a part of the URL and could point to something else: `speclink discard "demo#x"` discarded the change `demo` and reported success. The usual names of changes, discussions, and capabilities have none of these characters.
 
 ## <a id="output-differences"></a>Output differences between modes
 

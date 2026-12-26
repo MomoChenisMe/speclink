@@ -64,6 +64,23 @@
         "docs/verb-contract.md",
         "docs/verb-contract.zh-TW.md"
       ]
+    },
+    {
+      "task_id": "13",
+      "task_desc": "3.4 排查同類的說法與接線：在 `docs/`、`crates/adapters/speclink-node/` 與 `speclink/specs/` 搜尋 `only { type: 'fs'`、「只接受本機資料夾」「本機資料夾」與 `createEngine`，逐一判定要不要改；再檢查連遠端時讀取程序環境變數、目前目錄或連線檔的每一處，確認 `createEngine` 的 `remote` 形式不會走到。驗證：清單寫進本任務的完成註記，每一處都有判定。",
+      "files": [
+        "apps/desktop/src-tauri/src/remote.rs",
+        "crates/adapters/speclink-cli/src/remote_base.rs",
+        "crates/engine/speclink-core/src/lifecycle/newcmd.rs",
+        "crates/host/speclink-host/src/http/mod.rs"
+      ]
+    },
+    {
+      "task_id": "17",
+      "task_desc": "3.8 名稱留在自己的路徑區段（D11 請求不離開指定的專案；「名稱留在自己的路徑區段」「createEngine 經 send 連到 Server」）：先在 `crates/protocol/speclink-remote/tests/it/typed_client.rs`、`crates/adapters/speclink-cli/tests/it/remote_checkout_parity.rs` 與 `crates/adapters/speclink-node/__test__/remote-engine.spec.ts` 寫出名稱含 `#`、`?`、`/`、`..` 時找不到、原本的文件不變的失敗測試，再讓 `crates/protocol/speclink-remote/src/client.rs` 每一個把名稱放進路徑的方法都編碼，`crates/adapters/speclink-node/src/remote_store.rs` 的檢查改成：解碼後是空的、是 `.` 或 `..`，或含 `/` 或 `\\` 就不送出，訊息說明是哪個名稱；中間的代理伺服器先解碼再轉送時也離不開專案。名稱含 `#`、`%`、`?` 的 capability 仍然可以寫入與讀回。CLI 的不相容改變寫進 `docs/verb-contract.md` 與 `docs/verb-contract.zh-TW.md`。驗證：`cargo test -p speclink-remote`、`cargo test -p speclink-cli --test it` 與 `npm --prefix crates/adapters/speclink-node test` 通過；測試掃描 `client.rs`，沒有方法把名稱原樣放進路徑。",
+      "files": [
+        "crates/engine/speclink-core/src/command/mod.rs"
+      ]
     }
   ],
   "entries": [
@@ -145,6 +162,31 @@
         "docs/verb-contract.zh-TW.md"
       ],
       "recordedAt": "2026-12-26T08:08:30Z"
+    },
+    {
+      "taskId": "tsk_01MAQG8J6R5VEDKNNDF7467AAQ",
+      "taskDesc": "3.4 排查同類的說法與接線：在 `docs/`、`crates/adapters/speclink-node/` 與 `speclink/specs/` 搜尋 `only { type: 'fs'`、「只接受本機資料夾」「本機資料夾」與 `createEngine`，逐一判定要不要改；再檢查連遠端時讀取程序環境變數、目前目錄或連線檔的每一處，確認 `createEngine` 的 `remote` 形式不會走到。驗證：清單寫進本任務的完成註記，每一處都有判定。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "a313c5f42f71f67f159ed5375ee0e3cda671f35a",
+      "touchedFiles": [
+        "apps/desktop/src-tauri/src/remote.rs",
+        "crates/adapters/speclink-cli/src/remote_base.rs",
+        "crates/engine/speclink-core/src/lifecycle/newcmd.rs",
+        "crates/host/speclink-host/src/http/mod.rs"
+      ],
+      "recordedAt": "2026-12-26T09:08:12Z"
+    },
+    {
+      "taskId": "tsk_01MARSMZGG0056E4TBJHHGY96D",
+      "taskDesc": "3.8 名稱留在自己的路徑區段（D11 請求不離開指定的專案；「名稱留在自己的路徑區段」「createEngine 經 send 連到 Server」）：先在 `crates/protocol/speclink-remote/tests/it/typed_client.rs`、`crates/adapters/speclink-cli/tests/it/remote_checkout_parity.rs` 與 `crates/adapters/speclink-node/__test__/remote-engine.spec.ts` 寫出名稱含 `#`、`?`、`/`、`..` 時找不到、原本的文件不變的失敗測試，再讓 `crates/protocol/speclink-remote/src/client.rs` 每一個把名稱放進路徑的方法都編碼，`crates/adapters/speclink-node/src/remote_store.rs` 的檢查改成：解碼後是空的、是 `.` 或 `..`，或含 `/` 或 `\\` 就不送出，訊息說明是哪個名稱；中間的代理伺服器先解碼再轉送時也離不開專案。名稱含 `#`、`%`、`?` 的 capability 仍然可以寫入與讀回。CLI 的不相容改變寫進 `docs/verb-contract.md` 與 `docs/verb-contract.zh-TW.md`。驗證：`cargo test -p speclink-remote`、`cargo test -p speclink-cli --test it` 與 `npm --prefix crates/adapters/speclink-node test` 通過；測試掃描 `client.rs`，沒有方法把名稱原樣放進路徑。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "a313c5f42f71f67f159ed5375ee0e3cda671f35a",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/command/mod.rs"
+      ],
+      "recordedAt": "2026-12-26T09:21:06Z"
     }
   ]
 }

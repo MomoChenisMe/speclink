@@ -49,22 +49,12 @@ pub(crate) struct Connected {
 pub(crate) fn connect(conn: &core::workspace::RemoteConnection) -> std::result::Result<Connected, String> {
     let origin = remote_auth::server_root_of(&conn.url);
     let authenticated = remote_auth::with_resolved_credential(&origin, |bearer| {
-        RemoteClient::new(&conn.url, bearer, conn.repo.as_deref())
-            .handshake()
-            .map(|binding| (binding, bearer.to_string()))
+        let client = RemoteClient::new(&conn.url, bearer, conn.repo.as_deref());
+        client.handshake().map(|binding| (client, binding))
     })
     .map_err(|e| e.message(&origin))?;
-    let (binding, token) = authenticated.value;
-    // The confirmed repo identity rides every subsequent request: a declared
-    // `remote.repo` keeps its value; an undeclared one adopts the server's
-    // unambiguous binding.
-    let repo = if conn.repo.is_none() && !binding.repo.key.is_empty() {
-        Some(binding.repo.key.as_str())
-    } else {
-        conn.repo.as_deref()
-    };
-    let client = RemoteClient::new(&conn.url, &token, repo);
-    Ok(Connected { client, binding })
+    let (client, binding) = authenticated.value;
+    Ok(Connected { client: client.with_confirmed_repo(&binding), binding })
 }
 
 // --- repo 歸屬驗證：init 的 remote 初始化與 connection 的 link／auth 共用 ---

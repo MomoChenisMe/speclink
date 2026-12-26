@@ -397,7 +397,7 @@ const NO_SPECS: (&str, u16, &str) = ("GET /specs", 200, r#"{"specs":[]}"#);
 impl Project {
     fn run_on(&self, server: &Server, argv: &[&str], stdin: Option<&str>) -> (Vec<Rendered>, CommandError) {
         let binding = serde_json::from_str(
-            r#"{"actor":{"id":"u","name":"U"},"project":{"id":"p","key":"demo","name":"Demo"},"repo":{"id":"r","key":"backend","name":"Backend"},"apiVersion":"1","engineVersion":"0.1.0"}"#,
+            r#"{"actor":{"id":"u","name":"U"},"project":{"id":"p","key":"demo","name":"Demo"},"repo":{"id":"r","key":"backend","name":"Backend"},"apiVersion":"1","engineVersion":"0.1.0","capabilities":{"skills":{"version":"0.0.1"}}}"#,
         )
         .unwrap();
         let base = "http://speclink.invalid/api/speclink/v1/projects/demo";
@@ -432,6 +432,14 @@ fn a_failure_the_engine_finds_itself_has_the_local_code() {
     ] {
         same_failure(&p, &none, argv, "not_found");
     }
+    // With no name the change comes first, then the kind of document.
+    for argv in [
+        &["artifact", "cat", "notes"][..],
+        &["new", "artifact", "notes", "--stdin"],
+        &["new", "artifact", "spec", "--stdin"],
+    ] {
+        same_failure(&p, &none, argv, "not_found");
+    }
     for argv in [&["show", "x"][..], &["show", "x", "--item-type", "spec"], &["show", "x", "--item-type", "change"]] {
         same_failure(&p, &none, argv, "not_found");
     }
@@ -448,11 +456,27 @@ fn a_failure_the_engine_finds_itself_has_the_local_code() {
     ] {
         same_failure(&p, &one, argv, "invalid_argv");
     }
+    same_failure(&p, &one, &["new", "artifact", "spec", "--stdin"], "error");
+    // With a name the kind comes first.
+    for argv in [
+        &["artifact", "cat", "notes", "--change", "demo"][..],
+        &["new", "artifact", "notes", "--change", "demo", "--stdin"],
+    ] {
+        same_failure(&p, &one, argv, "invalid_argv");
+    }
     // Not a git checkout: there is no commit to report.
     same_failure(&p, &one, &["change", "landed", "demo"], "invalid_argv");
 
     let two = Server::new(&[TWO_CHANGES]);
-    for argv in [&["status"][..], &["archive"], &["task", "done", "1"], &["analyze"], &["drift"]] {
+    for argv in [
+        &["status"][..],
+        &["archive"],
+        &["task", "done", "1"],
+        &["analyze"],
+        &["drift"],
+        &["artifact", "cat", "notes"],
+        &["new", "artifact", "notes", "--stdin"],
+    ] {
         let (_, remote) = p.run_on(&two, argv, None);
         assert_eq!((code_of(&remote), remote.message.contains("a, b")), ("invalid_argv", true), "{argv:?}: {remote}");
     }
@@ -483,6 +507,10 @@ fn a_failure_of_the_server_has_its_code() {
     let (_, e) = p.run_on(&down, &["list"], None);
     assert_eq!((code_of(&e), e.message.as_str()), ("unavailable", "server unreachable — no route"));
 
+    // A 404 that says nothing is still a 404.
+    let silent = Server::new(&[("GET /changes/demo", 404, "")]);
+    assert_eq!(code_of(&p.run_on(&silent, &["status", "--change", "demo"], None).1), "not_found");
+
     // An answer that is not the Server's: another kind of page.
     let page = Server::new(&[("GET /changes", 200, "<html>")]);
     assert_eq!(code_of(&p.run_on(&page, &["list"], None).1), "error");
@@ -502,6 +530,23 @@ fn a_reworded_failure_keeps_its_code() {
     let (_, e) = p.run_on(&no_evidence, &["review", "scope", "a"], None);
     assert!(e.message.starts_with("could not read change evidence for 'a': "), "{e}");
     assert_eq!(code_of(&e), "unavailable");
+}
+
+/// The setting stands and only the skill files are behind. The Server's code
+/// would ask for the same call again, which finds nothing to change and never
+/// gets to the skill files.
+#[test]
+fn skills_that_do_not_come_after_the_policy_is_written_are_an_error() {
+    let p = Project::git_checkout("policy-written");
+    p.write(".speclink.yaml", "tools: [claude]\n");
+    let config = ("GET /config", 200, r#"{"content":"schema: spec-driven\n","revision":1}"#);
+    let written = ("PUT /config", 200, r#"{"revision":2}"#);
+    let server = Server::failing("POST /skills", 503, "unavailable", &[config, written]);
+    let (_, e) = p.run_on(&server, &["workflow-config", "set", "worktree", "true"], None);
+    assert_eq!(code_of(&e), "error", "{e}");
+    for words in ["config.yaml written, but the skill footprint did not sync", "the server's words", "speclink update"] {
+        assert!(e.message.contains(words), "{words}: {e}");
+    }
 }
 
 /// What a Server cannot do is refused before the request that would do it.

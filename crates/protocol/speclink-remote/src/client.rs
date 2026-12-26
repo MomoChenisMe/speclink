@@ -111,6 +111,12 @@ fn encode_segment(text: &str) -> String {
     out
 }
 
+/// A document's path inside its change (`specs/<capability>`): each step is a
+/// segment, and the `/` between them belongs to the route.
+fn encode_path(path: &str) -> String {
+    path.split('/').map(encode_segment).collect::<Vec<_>>().join("/")
+}
+
 /// The contract major version this client speaks (`X-Speclink-Api-Version`)
 /// — the protocol crate's constant is the single source.
 pub const API_VERSION: &str = speclink_protocol::API_VERSION;
@@ -207,6 +213,18 @@ impl Client {
         }
     }
 
+    /// This client for the requests after the handshake that gave `binding`: a
+    /// client with no repo of its own names the one that was confirmed. A key
+    /// that cannot stand in a header is left out, and the Server takes the
+    /// project's only repo, as it did for the handshake.
+    pub fn with_confirmed_repo(mut self, binding: &BindingResponse) -> Client {
+        let key = &binding.repo.key;
+        if self.repo.is_none() && !key.is_empty() && key.bytes().all(|byte| matches!(byte, b' '..=b'~')) {
+            self.repo = Some(key.clone());
+        }
+        self
+    }
+
     /// The project-scoped connection URL, without a trailing slash.
     pub fn base_url(&self) -> &str {
         &self.base
@@ -262,16 +280,11 @@ impl Client {
         request: Request,
         body: Option<&B>,
     ) -> Result<T, RemoteError> {
-        let response = self.exchange(request, body)?;
-        // A redirect that the transport did not follow has no content of ours.
-        if !(200..300).contains(&response.status) {
-            return Err(not_valid_json());
-        }
-        parse(&response)
+        parse(&self.exchange(request, body)?)
     }
 
-    /// Send one request and wait for its answer; a status of 400 or above is
-    /// translated here, for every transport alike.
+    /// Send one request and wait for its answer: one of the 2xx, or a 304. The
+    /// others are errors here, for every transport alike.
     fn exchange<B: Serialize>(&self, mut request: Request, body: Option<&B>) -> Result<Response, RemoteError> {
         if let Some(payload) = body {
             request.headers.push(("Content-Type", "application/json".to_string()));
@@ -280,6 +293,10 @@ impl Client {
         let response = self.transport.send(&request)?;
         if response.status >= 400 {
             return Err(translate_protocol_error(response.status, &String::from_utf8_lossy(&response.body)));
+        }
+        // A redirect that the transport did not follow has no content of ours.
+        if !matches!(response.status, 200..=299 | 304) {
+            return Err(not_valid_json());
         }
         Ok(response)
     }
@@ -333,12 +350,12 @@ impl Client {
 
     /// `GET /changes/{name}`
     pub fn get_change(&self, name: &str) -> Result<ChangeStatus, RemoteError> {
-        self.get(&format!("/changes/{name}"))
+        self.get(&format!("/changes/{}", encode_segment(name)))
     }
 
     /// `GET /changes/{name}/instructions/apply`
     pub fn apply_instructions(&self, name: &str) -> Result<ApplyInstructions, RemoteError> {
-        self.get(&format!("/changes/{name}/instructions/apply"))
+        self.get(&format!("/changes/{}/instructions/apply", encode_segment(name)))
     }
 
     /// `GET /changes/{name}/instructions/{artifact}`
@@ -347,12 +364,12 @@ impl Client {
         name: &str,
         artifact: &str,
     ) -> Result<ArtifactInstructions, RemoteError> {
-        self.get(&format!("/changes/{name}/instructions/{artifact}"))
+        self.get(&format!("/changes/{}/instructions/{}", encode_segment(name), encode_path(artifact)))
     }
 
     /// `GET /changes/{name}/artifacts/{artifact}`
     pub fn get_artifact(&self, name: &str, artifact: &str) -> Result<ArtifactContent, RemoteError> {
-        self.get(&format!("/changes/{name}/artifacts/{artifact}"))
+        self.get(&format!("/changes/{}/artifacts/{}", encode_segment(name), encode_path(artifact)))
     }
 
     /// [`get_artifact`](Self::get_artifact) for a document that a change need
@@ -365,7 +382,7 @@ impl Client {
     /// digests of the snapshot it was computed at. The workspace side is the
     /// caller's own to collect: it is not on the wire and never was.
     pub fn spec_drift(&self, name: &str) -> Result<SpecDriftResponse, RemoteError> {
-        self.get(&format!("/changes/{name}/drift"))
+        self.get(&format!("/changes/{}/drift", encode_segment(name)))
     }
 
     /// `GET /specs`
@@ -375,7 +392,7 @@ impl Client {
 
     /// `GET /specs/{capability}/document`
     pub fn spec_document(&self, capability: &str) -> Result<SpecDocumentResponse, RemoteError> {
-        self.get(&format!("/specs/{capability}/document"))
+        self.get(&format!("/specs/{}/document", encode_segment(capability)))
     }
 
     /// `GET /archived`
@@ -395,7 +412,7 @@ impl Client {
         dated_name: &str,
         artifact: &str,
     ) -> Result<SpecDocumentResponse, RemoteError> {
-        self.get(&format!("/archived/{}/artifacts/{artifact}", encode_segment(dated_name)))
+        self.get(&format!("/archived/{}/artifacts/{}", encode_segment(dated_name), encode_path(artifact)))
     }
 
     /// `GET /archived/{datedName}/capabilities`
@@ -605,7 +622,7 @@ impl Client {
     ) -> Result<PutArtifactResponse, RemoteError> {
         self.send(
             "PUT",
-            &format!("/changes/{name}/artifacts/{artifact}"),
+            &format!("/changes/{}/artifacts/{}", encode_segment(name), encode_path(artifact)),
             Some(&PutArtifactRequest { content: content.to_string(), new_capability }),
             &[("If-Match", &if_match.to_string())],
         )
@@ -620,7 +637,7 @@ impl Client {
         head_commit: Option<&str>,
     ) -> Result<TaskDoneResponse, RemoteError> {
         self.post(
-            &format!("/changes/{name}/tasks/{task_id}/done"),
+            &format!("/changes/{}/tasks/{}/done", encode_segment(name), encode_segment(task_id)),
             &TaskDoneRequest {
                 touched_files: touched_files.to_vec(),
                 head_commit: head_commit.map(str::to_string),
@@ -636,14 +653,14 @@ impl Client {
         task_id: &str,
     ) -> Result<TaskUndoneResponse, RemoteError> {
         self.post(
-            &format!("/changes/{name}/tasks/{task_id}/undone"),
+            &format!("/changes/{}/tasks/{}/undone", encode_segment(name), encode_segment(task_id)),
             &Empty {},
         )
     }
 
     /// `POST /changes/{name}/claim`
     pub fn claim(&self, name: &str) -> Result<ClaimResponse, RemoteError> {
-        self.post(&format!("/changes/{name}/claim"), &Empty {})
+        self.post(&format!("/changes/{}/claim", encode_segment(name)), &Empty {})
     }
 
     /// `DELETE /changes/{name}/claim` — remove the change's claim, whoever
@@ -653,7 +670,7 @@ impl Client {
     /// have — a server from before this endpoint. An unknown change is the
     /// engine's own `not_found`, and keeps its message.
     pub fn release_claim(&self, name: &str) -> Result<ClaimReleaseResponse, RemoteError> {
-        self.send::<ClaimReleaseResponse, Empty>("DELETE", &format!("/changes/{name}/claim"), None, &[])
+        self.send::<ClaimReleaseResponse, Empty>("DELETE", &format!("/changes/{}/claim", encode_segment(name)), None, &[])
             .map_err(|e| or_unsupported(e, CLAIM_RELEASE_UNSUPPORTED))
     }
 
@@ -667,7 +684,7 @@ impl Client {
         remove: bool,
     ) -> Result<SetDependsResponse, RemoteError> {
         self.post(
-            &format!("/changes/{name}/depends"),
+            &format!("/changes/{}/depends", encode_segment(name)),
             &SetDependsRequest { on: on.to_vec(), remove },
         )
     }
@@ -684,7 +701,7 @@ impl Client {
         force: bool,
     ) -> Result<RankChangeResponse, RemoteError> {
         self.post(
-            &format!("/changes/{name}/rank"),
+            &format!("/changes/{}/rank", encode_segment(name)),
             &RankChangeRequest { anchor: anchor.to_string(), position: position.to_string(), force },
         )
     }
@@ -693,7 +710,7 @@ impl Client {
     /// refusals come back as `refused` 409s carrying the engine's line verbatim.
     pub fn set_schema(&self, name: &str, schema: &str) -> Result<SetSchemaResponse, RemoteError> {
         self.post(
-            &format!("/changes/{name}/schema"),
+            &format!("/changes/{}/schema", encode_segment(name)),
             &SetSchemaRequest { schema: schema.to_string() },
         )
     }
@@ -704,7 +721,7 @@ impl Client {
     /// every server.
     pub fn archive(&self, name: &str, flags: ArchiveFlags) -> Result<ArchiveResponse, RemoteError> {
         let ArchiveFlags { carry_review, carry_verify, .. } = flags;
-        let mut path = format!("/changes/{name}/archive?carryReview={carry_review}&carryVerify={carry_verify}");
+        let mut path = format!("/changes/{}/archive?carryReview={carry_review}&carryVerify={carry_verify}", encode_segment(name));
         for (set, param) in flags.declared() {
             if set {
                 path.push_str(&format!("&{param}=true"));
@@ -716,12 +733,12 @@ impl Client {
     /// `GET /changes/{name}/validate` — 唯讀衍生查詢；端點固定單 change，
     /// CLI 的聚合語意由呼叫端逐 change 組合（server-verb-api 決策 2）。
     pub fn validate_change(&self, name: &str) -> Result<ValidateChangeResponse, RemoteError> {
-        self.get(&format!("/changes/{name}/validate"))
+        self.get(&format!("/changes/{}/validate", encode_segment(name)))
     }
 
     /// `GET /changes/{name}/analyze` — 唯讀衍生查詢，完整 AnalyzeReport。
     pub fn analyze_change(&self, name: &str) -> Result<AnalyzeReportResponse, RemoteError> {
-        self.get(&format!("/changes/{name}/analyze"))
+        self.get(&format!("/changes/{}/analyze", encode_segment(name)))
     }
 
     /// `DELETE /changes/{name}?force=` — Command::Discard 全語意；force=false
@@ -729,7 +746,7 @@ impl Client {
     pub fn discard(&self, name: &str, force: bool) -> Result<DiscardResponse, RemoteError> {
         self.send::<DiscardResponse, Empty>(
             "DELETE",
-            &format!("/changes/{name}?force={force}"),
+            &format!("/changes/{}?force={force}", encode_segment(name)),
             None,
             &[],
         )
@@ -745,7 +762,7 @@ impl Client {
         before: Option<bool>,
     ) -> Result<MoveTaskResponse, RemoteError> {
         self.post(
-            &format!("/changes/{name}/tasks/move"),
+            &format!("/changes/{}/tasks/move", encode_segment(name)),
             &MoveTaskRequest { from, to, before },
         )
     }
@@ -805,7 +822,7 @@ impl Client {
         set: &FreeFields,
         unset: &[String],
     ) -> Result<SetFieldsResponse, RemoteError> {
-        self.put_fields(&format!("/changes/{name}/fields"), set, unset)
+        self.put_fields(&format!("/changes/{}/fields", encode_segment(name)), set, unset)
     }
 
     /// `PUT /discussions/{slug}/fields` — the same write for a live discussion.
@@ -815,7 +832,7 @@ impl Client {
         set: &FreeFields,
         unset: &[String],
     ) -> Result<SetFieldsResponse, RemoteError> {
-        self.put_fields(&format!("/discussions/{slug}/fields"), set, unset)
+        self.put_fields(&format!("/discussions/{}/fields", encode_segment(slug)), set, unset)
     }
 
     fn put_fields(&self, path: &str, set: &FreeFields, unset: &[String]) -> Result<SetFieldsResponse, RemoteError> {
@@ -832,7 +849,7 @@ impl Client {
     ) -> Result<DiscardDiscussionResponse, RemoteError> {
         self.send::<DiscardDiscussionResponse, Empty>(
             "DELETE",
-            &format!("/discussions/{slug}?force={force}"),
+            &format!("/discussions/{}?force={force}", encode_segment(slug)),
             None,
             &[],
         )
@@ -845,7 +862,7 @@ impl Client {
         change: &str,
     ) -> Result<BindDiscussionResponse, RemoteError> {
         self.post(
-            &format!("/discussions/{slug}/link"),
+            &format!("/discussions/{}/link", encode_segment(slug)),
             &BindDiscussionRequest { change: change.to_string(), last: false },
         )
     }
@@ -858,7 +875,7 @@ impl Client {
         last: bool,
     ) -> Result<BindDiscussionResponse, RemoteError> {
         self.post(
-            &format!("/discussions/{slug}/seal"),
+            &format!("/discussions/{}/seal", encode_segment(slug)),
             &BindDiscussionRequest { change: change.to_string(), last },
         )
     }
@@ -872,7 +889,7 @@ impl Client {
         station: &str,
         name: &str,
     ) -> Result<ReviewTicketResponse, RemoteError> {
-        self.get(&format!("/changes/{name}/{station}"))
+        self.get(&format!("/changes/{}/{station}", encode_segment(name)))
     }
 
     /// [`station_ticket`](Self::station_ticket) for scope assembly: a 404 is
@@ -894,7 +911,7 @@ impl Client {
         content: &str,
     ) -> Result<AddReviewRoundResponse, RemoteError> {
         self.post(
-            &format!("/changes/{name}/{station}/rounds"),
+            &format!("/changes/{}/{station}/rounds", encode_segment(name)),
             &AddReviewRoundRequest { content: content.to_string() },
         )
     }
@@ -915,7 +932,7 @@ impl Client {
         missing: &[String],
     ) -> Result<StampReviewResponse, RemoteError> {
         self.post(
-            &format!("/changes/{name}/{station}/stamp"),
+            &format!("/changes/{}/{station}/stamp", encode_segment(name)),
             &StampReviewRequest {
                 accept,
                 agent: agent.map(str::to_string),
@@ -930,13 +947,13 @@ impl Client {
     /// the engine's own checks pass; [`crate::convert::carry_stations`] makes
     /// it the engine's. A refusal carries the engine's line verbatim.
     pub fn stamps(&self, name: &str) -> Result<StampsResponse, RemoteError> {
-        self.get(&format!("/changes/{name}/stamps"))
+        self.get(&format!("/changes/{}/stamps", encode_segment(name)))
     }
 
     /// `POST /changes/{name}/stamps/carry` — carry the stamps by the verdicts
     /// of this checkout ([`crate::convert::carry_request`]).
     pub fn carry_stamps(&self, name: &str, request: &CarryStampsRequest) -> Result<CarryStampsResponse, RemoteError> {
-        self.post(&format!("/changes/{name}/stamps/carry"), request)
+        self.post(&format!("/changes/{}/stamps/carry", encode_segment(name)), request)
     }
 
     /// `DELETE /changes/{name}/{station}`
@@ -947,7 +964,7 @@ impl Client {
     ) -> Result<DiscardReviewResponse, RemoteError> {
         self.send::<DiscardReviewResponse, Empty>(
             "DELETE",
-            &format!("/changes/{name}/{station}"),
+            &format!("/changes/{}/{station}", encode_segment(name)),
             None,
             &[],
         )
@@ -958,7 +975,7 @@ impl Client {
     /// caller's checkout is on; without one the body is the bare `{}`.
     pub fn in_progress_add(&self, name: &str, branch: Option<&str>) -> Result<(), RemoteError> {
         self.post::<serde::de::IgnoredAny, _>(
-            &format!("/changes/{name}/in-progress"),
+            &format!("/changes/{}/in-progress", encode_segment(name)),
             &MarkInProgressRequest { branch: branch.map(str::to_string) },
         )
         .map(|_| ())
@@ -973,7 +990,7 @@ impl Client {
         branch: Option<&str>,
     ) -> Result<ReportLandedResponse, RemoteError> {
         self.post(
-            &format!("/changes/{name}/landed"),
+            &format!("/changes/{}/landed", encode_segment(name)),
             &ReportLandedRequest { commit: commit.to_string(), branch: branch.map(str::to_string) },
         )
     }
@@ -988,7 +1005,7 @@ impl Client {
     ) -> Result<InProgressRemoveResponse, RemoteError> {
         self.send::<InProgressRemoveResponse, Empty>(
             "DELETE",
-            &format!("/changes/{name}/in-progress"),
+            &format!("/changes/{}/in-progress", encode_segment(name)),
             None,
             &[],
         )
@@ -996,7 +1013,7 @@ impl Client {
 
     /// `GET /discussions/{slug}`
     pub fn show_discussion(&self, slug: &str) -> Result<ShowDiscussionResponse, RemoteError> {
-        self.get(&format!("/discussions/{slug}"))
+        self.get(&format!("/discussions/{}", encode_segment(slug)))
     }
 
     /// `GET /discussions/search?q=<keywords>` — the keywords travel
@@ -1013,7 +1030,7 @@ impl Client {
     pub fn discussion_context(&self, slug: &str, content: &str) -> Result<(), RemoteError> {
         self.send::<serde::de::IgnoredAny, _>(
             "PUT",
-            &format!("/discussions/{slug}/context"),
+            &format!("/discussions/{}/context", encode_segment(slug)),
             Some(&SetDiscussionContextRequest {
                 content: content.to_string(),
             }),
@@ -1030,7 +1047,7 @@ impl Client {
         content: &str,
     ) -> Result<AddDiscussionRoundResponse, RemoteError> {
         self.post(
-            &format!("/discussions/{slug}/rounds"),
+            &format!("/discussions/{}/rounds", encode_segment(slug)),
             &AddDiscussionRoundRequest {
                 mode: mode.to_string(),
                 content: content.to_string(),
@@ -1048,7 +1065,7 @@ impl Client {
         hold: bool,
     ) -> Result<ConcludeDiscussionResponse, RemoteError> {
         self.post(
-            &format!("/discussions/{slug}/conclude"),
+            &format!("/discussions/{}/conclude", encode_segment(slug)),
             &ConcludeDiscussionRequest {
                 content: content.to_string(),
                 hold,
@@ -1058,7 +1075,7 @@ impl Client {
 
     /// `POST /discussions/{slug}/archive`
     pub fn discussion_archive(&self, slug: &str) -> Result<ArchiveDiscussionResponse, RemoteError> {
-        self.post(&format!("/discussions/{slug}/archive"), &Empty {})
+        self.post(&format!("/discussions/{}/archive", encode_segment(slug)), &Empty {})
     }
 
     /// `POST /discussions/{slug}/restore` — the newest archived record of the
@@ -1096,7 +1113,7 @@ impl Client {
         last: bool,
     ) -> Result<PromoteDiscussionResponse, RemoteError> {
         self.post(
-            &format!("/discussions/{slug}/promote"),
+            &format!("/discussions/{}/promote", encode_segment(slug)),
             &PromoteDiscussionRequest {
                 name: name.map(str::to_string),
                 last,

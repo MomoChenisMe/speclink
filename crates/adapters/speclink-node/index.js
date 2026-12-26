@@ -200,38 +200,37 @@ function remoteEngine(store) {
   // It goes into a header. The connection refuses other text as a Server that
   // cannot be reached.
   if (repo !== undefined && !/^[\x20-\x7e]+$/.test(repo)) refuse("'repo' must be ASCII text with 'url'")
-  const address = projectUrl(url)
-  if (address === undefined) {
+  if (!isProjectUrl(url)) {
     refuse(
       "'url' must be the URL of a project: http:// or https://, ending in /api/speclink/v1/projects/<key>, with no user, query or #",
     )
   }
   if (typeof token === 'function') {
     const ask = asJson((refresh) => token.call(store, { refresh }))
-    return binding.engineFromUrl(root, address, repo, makeInvoker({ token: ask }))
+    return binding.engineFromUrl(root, url, repo, makeInvoker({ token: ask }))
   }
-  // What a header can hold: a line break in it would add one of its own.
-  if (typeof token !== 'string' || !/^[\x21-\x7e]+$/.test(token)) {
+  if (typeof token !== 'string' || !binding.isToken(token)) {
     refuse("'url' requires 'token': a text of visible ASCII characters with no space, or a function that gives one")
   }
-  return binding.engineFromUrl(root, address, repo, token)
+  return binding.engineFromUrl(root, url, repo, token)
 }
 
 /** Whether `value` is text with something in it, and no control character or half of a pair. */
 const isLine = (value) => typeof value === 'string' && value.trim() !== '' && !/[\p{Cc}\p{Cs}]/u.test(value)
 
-/** `value` as the URL of one project on a Server; undefined when it is not one. */
-function projectUrl(value) {
-  if (typeof value !== 'string' || /[?#]/.test(value)) return undefined
-  let url
+/**
+ * Whether `value` is the URL of one project on a Server. The native side has
+ * the rule, which the CLI and Speclink Desktop share. `new URL` adds what
+ * would fail at the first dispatch only, a host that is none, and a user.
+ */
+function isProjectUrl(value) {
+  if (!isLine(value) || value !== value.trim() || !binding.isProjectUrl(value)) return false
   try {
-    url = new URL(value)
+    const { username, password } = new URL(value)
+    return !username && !password
   } catch {
-    return undefined
+    return false
   }
-  const { protocol, username, password, pathname, href } = url
-  const isProject = /\/api\/speclink\/v1\/projects\/[^/]+\/?$/.test(pathname)
-  return /^https?:$/.test(protocol) && !username && !password && isProject ? href : undefined
 }
 
 /**

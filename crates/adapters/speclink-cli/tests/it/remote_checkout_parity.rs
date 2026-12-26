@@ -556,6 +556,40 @@ fn archive_without_a_name_and_without_a_change_is_an_error() {
 
 // --- 遠端沒有指定變更時的失敗和本機相同 ---
 
+/// The Server is asked for the name as it was typed: a `#`, a `?` or a `/` in
+/// it never makes the verb act on another document.
+#[test]
+fn a_name_that_is_no_name_finds_nothing() {
+    let docs = [
+        ("config.yaml", "schema: spec-driven\n"),
+        ("changes/demo/.meta.yaml", "schema: spec-driven\ncreated: 2026-07-01\n"),
+        ("changes/demo/proposal.md", "## Why\n\nIt stays.\n"),
+    ];
+    let p = pair("no-name", &docs);
+    for args in [
+        &["discard", "demo#x", "--force"][..],
+        &["discard", "demo?force=true#"],
+        &["discard", "x/../demo", "--force"],
+        &["status", "--change", "demo?x"],
+        &["artifact", "cat", "proposal", "--change", "demo#x"],
+    ] {
+        refused(&p.same(args));
+    }
+    assert_eq!(stdout_of(&p.same(&["artifact", "cat", "proposal", "--change", "demo"])), docs[2].1);
+}
+
+#[test]
+fn a_document_kind_is_checked_after_the_change_when_no_name_was_given() {
+    let p = pair("kind-order", &[("config.yaml", "schema: spec-driven\n")]);
+    for args in [&["artifact", "cat", "notes"][..], &["new", "artifact", "notes"], &["new", "artifact", "spec"]] {
+        let stderr = refused(&p.same(args));
+        assert!(stderr.contains("No active changes."), "{args:?}: {stderr}");
+    }
+    let one = pair("spec-without-a-name", &[("changes/demo/.meta.yaml", "schema: spec-driven\ncreated: 2026-07-01\n")]);
+    let stderr = refused(&one.same(&["new", "artifact", "spec"]));
+    assert!(stderr.starts_with("Error: Capability name is required for spec type."), "{stderr}");
+}
+
 #[test]
 fn a_verb_that_needs_a_change_fails_when_there_is_none() {
     let p = pair("none-to-act-on", &[("config.yaml", "schema: spec-driven\n")]);

@@ -113,10 +113,10 @@ On failure, the Promise rejects with an `Error`. The `message` is the same messa
 | `invalid_config` | The configuration file exists but cannot be parsed (the engine does not use defaults) |
 | `refused` | A precondition is not satisfied, the before-command hook refuses, or the Server does not support it |
 | `revision_conflict` | A version does not match at commit: another caller changed the same document first (never with the specs in a local folder) |
-| `permission_denied` | The Server does not accept the login, or the person does not have the permission (only `createEngine` on a Server) |
+| `permission_denied` | The Server does not accept the login, or the person does not have the permission (only `createEngine` connected to a Server) |
 | `unavailable` | The store is temporarily not available, or the Server cannot be reached, and you can try again (never with the specs in a local folder) |
 | `internal` | A store function or a hook fails in another way (`createHost` only) |
-| `error` | Other engine errors |
+| `error` | Other engine errors. With `createEngine` connected to a Server, also an internal failure of the Server that gives its reason |
 | `panic` | An internal engine error |
 
 ### <a id="checkout-verbs"></a>What `createEngine` does in the project folder
@@ -204,14 +204,18 @@ const engine = createEngine({
 - When the Server answers a request with 401, the engine calls it again with `refresh: true`, and sends that request once more with the new token. Give a new token then, not the one from your cache.
 - When `token` is a text, a 401 is an error at once.
 
+- When several `dispatch` calls run at the same time, each one calls the function. If a new token makes the one before it invalid, combine the renewals that run at the same time into one in your function.
+- The engine has no time limit for this function either. Set one, as for `send`.
+
 These rules apply to both:
 
 - **You are responsible for the login**: the SDK has no login and keeps no token. It does not use the login of the CLI on this machine, `SPECLINK_TOKEN`, or `SPECLINK_STORE_URL`. No error message contains a token. You cannot give `actor`: the Server records the person that it verified.
 - **Each call starts with a handshake**: `dispatch` first sends one request that checks the version, the project, and the repo, and then runs the verb. Nothing connects when you build the engine, so a wrong URL shows at the first call. A missing or misspelled field throws when you build the engine.
-- **No call leaves `project`**: when an agent gives a name that is a path, such as `../../other/changes/x`, the engine sends no request and gives `not_found`.
-- **Files in the folder**: the engine writes only the work folder `.speclink/`, and adds it to `.gitignore` when necessary. The `contextFiles` of `instructions apply` are there: a read-only copy of the specs on the Server. `.speclink.yaml` is not necessary. If there is one, the engine does not look at its connection. It reads only the list of tools, when a `workflow-config` write must update the skill files.
+- **A name stands only for itself**: an agent can give any text as a name, for example `demo#x` or `../../other/changes/x`. When a name is not correct, or nothing has that name, most verbs fail, and no verb reads, changes, or deletes anything else. No call leaves `project`, also when a proxy before the Server decodes the path. But such a proxy can change a name into another name in the same project, and the call then reads, changes, or deletes the wrong item. Use a proxy that sends the path as it came.
+- **Files in the folder**: the engine writes only the work folder `.speclink/`, and adds it to `.gitignore` when necessary. The `contextFiles` of `instructions apply` are there: a read-only copy of the specs on the Server. `.speclink.yaml` is not necessary. If there is one, the engine does not look at its connection. It uses two settings only: `spec_dir`, and the list of tools when a `workflow-config` write must update the skill files. If the folder still has a spec folder, the engine does not read it, and a review leaves the files under it out. The engine finds the name of that folder as the CLI does: first `spec_dir`, then `speclink/`, then the older `openspec/`.
 - **What does not work**: an `archive` of many changes, and `--schema` of `status` and `instructions`, are refused with `refused`, and no request is sent. The same applies to `exportScope()`: to export, use `host.exportScope` on the Server.
-- **Errors**: the `message` is the same as in the CLI. Only four messages name the fields of `createEngine` instead: a failed login, a Server that cannot be reached, a failure for which the Server gives no reason, and a version that does not match. There are three more values of `code`: `permission_denied`, `revision_conflict`, and `unavailable`. See the table above.
+- **Errors**: the `message` is the same as in the CLI. Only five messages name the fields of `createEngine` instead: a failed login, a Server that cannot be reached, a failure for which the Server gives no reason, a version that does not match, and a project with several repos when you gave no `repo`. There are three more values of `code`: `permission_denied`, `revision_conflict`, and `unavailable`. See the table above.
+- **When to try again**: `unavailable` means that the same call can work later. When the Server answers with an internal failure and gives its reason, the `code` is `error` and the `message` has the reason. Read it first: the Server answers some wrong inputs in this way too, for example `new change` with a name that exists already, and then the call fails each time. After `workflow-config set worktree`, the update of the skill files can fail with `error` although the setting is written. The `message` says how to finish it.
 
 ## <a id="create-host"></a>Embed the engine in your backend
 
@@ -1187,6 +1191,7 @@ After the start, run `curl http://127.0.0.1:8080/api/speclink/v1/auth-methods` i
 ## <a id="limits"></a>Current limits
 
 - There is no prebuilt package for musl Linux.
+- When the specs are on a Server, you cannot read or change an item whose name, after it is decoded, is `.`, starts with `..`, or has a `/`, a `\`, or a control character (for example `a%2Fb`), or whose name is encoded more than five times. This is also so when the Server has that item.
 - The result of `dispatch` has no specific TypeScript type. The [verb and flag contract](verb-contract.md) gives the shapes.
 
 This section does not repeat the other limits of an embedded host: the verbs that need a checkout, no git access in the host kit, push events, a JavaScript store port example, custom artifact workflows, and more. The [known gaps](product-status.md#known-gaps) in the product status list them, with what to do today.

@@ -2225,12 +2225,7 @@ fn run_new_artifact(
     new_capability: bool,
 ) -> Result<CommandOutcome, CommandError> {
     let type_ok = ["proposal", "design", "tasks", "spec"].contains(&kind);
-    let type_err = || {
-        CommandError::new(
-            ErrorCode::InvalidArgv,
-            format!("Unknown artifact type '{kind}'. Valid types: proposal, design, tasks, spec"),
-        )
-    };
+    let type_err = || crate::newcmd::unknown_type(kind);
     // Frozen order: with an explicit --change, validate the type before
     // existence; when auto-detecting, resolve the change first (so "No active
     // changes" wins over a bad type). Change-not-found here has NO trailing period.

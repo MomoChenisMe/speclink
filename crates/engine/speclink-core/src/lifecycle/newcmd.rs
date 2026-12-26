@@ -1,7 +1,7 @@
 //! `new change` and `new artifact`.
 
 use crate::capname::{self, Source};
-use crate::command::InvalidContent;
+use crate::command::{CommandError, ErrorCode, InvalidContent};
 use crate::model::{self, Change};
 use crate::schema::Schema;
 use crate::store::Store;
@@ -56,21 +56,28 @@ pub fn new_change(
     store.create_change(name, &meta)
 }
 
+/// The failure of `new artifact spec` with no capability.
+const CAPABILITY_REQUIRED: &str = "Capability name is required for spec type. Usage: speclink new artifact spec <capability> --change <name>";
+
+/// The failure of `new artifact` with a type that does not exist.
+pub(crate) fn unknown_type(kind: &str) -> CommandError {
+    CommandError::new(
+        ErrorCode::InvalidArgv,
+        format!("Unknown artifact type '{kind}'. Valid types: proposal, design, tasks, spec"),
+    )
+}
+
 /// Resolve the artifact type token to (artifact_id, relative_output_path).
-fn resolve_output(kind: &str, capability: Option<&str>) -> Result<(String, String)> {
+pub fn resolve_output(kind: &str, capability: Option<&str>) -> Result<(String, String)> {
     match kind {
         "proposal" => Ok(("proposal".into(), "proposal.md".into())),
         "design" => Ok(("design".into(), "design.md".into())),
         "tasks" => Ok(("tasks".into(), "tasks.md".into())),
         "spec" => {
-            let cap = capability.ok_or_else(|| {
-                anyhow::anyhow!(
-                    "Capability name is required for spec type. Usage: speclink new artifact spec <capability> --change <name>"
-                )
-            })?;
+            let cap = capability.ok_or_else(|| anyhow::anyhow!(CAPABILITY_REQUIRED))?;
             Ok(("specs".into(), format!("specs/{cap}/spec.md")))
         }
-        other => bail!("Unknown artifact type '{other}'. Valid types: proposal, design, tasks, spec"),
+        other => Err(unknown_type(other).into()),
     }
 }
 

@@ -9,7 +9,8 @@ use core::store::Store;
 use core::workspace::Workspace;
 use speclink_fs::FsStore;
 use speclink_host::worktree::{WorktreeFacts, WorktreeOverlay};
-use speclink_remote::{FailureKind, RemoteError};
+use speclink_protocol::error::ErrorReason;
+use speclink_remote::RemoteError;
 use speclink_verbs::render::{RenderOptions, Rendered};
 use speclink_verbs::{CommandTarget, StdinPolicy, ToCommand, VerbInputs};
 
@@ -200,15 +201,12 @@ pub(crate) fn failure(e: anyhow::Error) -> CommandError {
     };
     let Some(from_server) = e.downcast_ref::<RemoteError>() else { return core::command::classify(e) };
     let code = match from_server.kind() {
-        FailureKind::InvalidArgument => ErrorCode::InvalidArgv,
-        FailureKind::InvalidConfig => ErrorCode::InvalidConfig,
-        FailureKind::NotFound => ErrorCode::NotFound,
-        FailureKind::Refused => ErrorCode::Refused,
-        // The engine has no code for the first three: `code_of` names them.
-        FailureKind::RevisionConflict
-        | FailureKind::PermissionDenied
-        | FailureKind::Unavailable
-        | FailureKind::Other => ErrorCode::Error,
+        Some(ErrorReason::InvalidArgument) => ErrorCode::InvalidArgv,
+        Some(ErrorReason::InvalidConfig) => ErrorCode::InvalidConfig,
+        Some(ErrorReason::NotFound) => ErrorCode::NotFound,
+        Some(ErrorReason::Refused) => ErrorCode::Refused,
+        // The engine has no code for three of the others: `code_of` names them.
+        _ => ErrorCode::Error,
     };
     CommandError { code, message: e.to_string(), source: Some(e) }
 }
@@ -216,10 +214,10 @@ pub(crate) fn failure(e: anyhow::Error) -> CommandError {
 /// See [`crate::code_of`].
 pub(crate) fn code_of(error: &CommandError) -> &'static str {
     let from_server = error.source.as_ref().and_then(|source| source.downcast_ref::<RemoteError>());
-    match from_server.map(RemoteError::kind) {
-        Some(FailureKind::PermissionDenied) => "permission_denied",
-        Some(FailureKind::RevisionConflict) => "revision_conflict",
-        Some(FailureKind::Unavailable) => "unavailable",
+    match from_server.and_then(RemoteError::kind) {
+        Some(ErrorReason::PermissionDenied) => "permission_denied",
+        Some(ErrorReason::RevisionConflict) => "revision_conflict",
+        Some(ErrorReason::Unavailable) => "unavailable",
         _ => error.code.as_str(),
     }
 }

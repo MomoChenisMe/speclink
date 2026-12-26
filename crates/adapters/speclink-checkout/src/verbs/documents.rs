@@ -81,9 +81,9 @@ pub(super) fn remote_language(run: &RemoteRun, a: &LanguageArgs) -> Result<()> {
     }
 }
 fn remote_artifact_cat(run: &RemoteRun, artifact: &str, change: Option<&str>) -> Result<()> {
+    let change = run.needed_change(change)?;
     // Validate the id shape locally so both modes reject the same inputs.
     let _ = artifact_rel_path(artifact)?;
-    let change = run.needed_change(change)?;
     let content = run.client().get_artifact(&change, artifact)?.content;
     run.emit(render::document(&content, run.options(false)));
     Ok(())

@@ -116,7 +116,7 @@ await engine.dispatch(
 | `permission_denied` | Server 不接受登入，或這個人沒有權限（只有連到 Server 的 `createEngine`） |
 | `unavailable` | 儲存暫時不能用，或連不上 Server，可以重試（規格在本機資料夾時不會出現） |
 | `internal` | 儲存函式或掛鉤以其他方式失敗（只有 `createHost`） |
-| `error` | 其他引擎錯誤 |
+| `error` | 其他引擎錯誤。`createEngine` 連到 Server 時，也包含 Server 說明了原因的內部錯誤 |
 | `panic` | 引擎內部錯誤 |
 
 ### <a id="checkout-verbs"></a>`createEngine` 在專案資料夾裡做的事
@@ -204,14 +204,18 @@ const engine = createEngine({
 - Server 對任何一個請求回 401 時，引擎以 `refresh: true` 再呼叫一次，並用新的 token 重送那個請求一次。這時請換一個新的 token，不要再給快取裡的那一個。
 - `token` 是文字時，401 直接是錯誤。
 
+- 同時執行多個 `dispatch` 時，每一個都會各自呼叫這個函式。如果換新會讓前一個 token 失效，請在函式裡把同時的換新合成一次。
+- 引擎也不替這個函式計時。請和 `send` 一樣自己設逾時。
+
 兩種寫法共同的規則：
 
 - **登入由你負責**：SDK 不提供登入，不保存 token，也不使用這台機器上 CLI 的登入、`SPECLINK_TOKEN` 或 `SPECLINK_STORE_URL`。錯誤訊息不含 token。`actor` 不能給：Server 記下的是它驗證過的人。
 - **每次呼叫都先握手**：`dispatch` 先送一個請求，確認版本、專案與 repo，再執行動詞。建立引擎時不連線，所以錯的網址要到第一次呼叫才知道。少給或拼錯欄位則在建立引擎時就拋錯。
-- **不會離開 `project`**：Agent 給的名稱是 `../../other/changes/x` 這種路徑時，引擎不送出請求，直接回 `not_found`。
-- **資料夾裡的檔案**：引擎只寫 `.speclink/` 工作目錄，必要時把它加進 `.gitignore`。`instructions apply` 給的 `contextFiles` 就在那裡，是 Server 上規格的唯讀副本。不需要 `.speclink.yaml`；有的話，引擎不看裡面的連線設定。只有 `workflow-config` 寫入後要更新技能檔時，才讀它的工具清單。
+- **名稱只代表它自己**：Agent 可能把任何文字當成名稱，例如 `demo#x` 或 `../../other/changes/x`。名稱不合格或找不到時，多數動詞會失敗，而且沒有動詞會讀到、改到或刪掉別的東西。任何呼叫都不會離開 `project`；Server 前面有會先解碼路徑的代理伺服器時也一樣。但這種代理可能把名稱變成同一個專案裡的另一個名稱，呼叫就會讀到、改到或刪掉錯的對象。請用照原樣轉送路徑的代理。
+- **資料夾裡的檔案**：引擎只寫 `.speclink/` 工作目錄，必要時把它加進 `.gitignore`。`instructions apply` 給的 `contextFiles` 就在那裡，是 Server 上規格的唯讀副本。不需要 `.speclink.yaml`；有的話，引擎不看裡面的連線設定，只用兩項：`spec_dir`，以及 `workflow-config` 寫入後要更新技能檔時的工具清單。資料夾裡還留著規格資料夾時，引擎不讀它，審查範圍也不含它底下的檔案。資料夾的名稱和 CLI 一樣決定：先看 `spec_dir`，再找 `speclink/`，最後找舊的 `openspec/`。
 - **不能用的**：一次封存多個變更的 `archive`，以及 `status` 與 `instructions` 的 `--schema`，以 `refused` 拒絕，不送出請求。`exportScope()` 也是；匯出改用 Server 上的 `host.exportScope`。
-- **錯誤**：`message` 和 CLI 相同，只有登入失敗、連不上 Server、Server 沒說原因的失敗與版本不相容這四種改成指向 `createEngine` 的欄位。`code` 另有三個：`permission_denied`、`revision_conflict` 與 `unavailable`，見上面的表。
+- **錯誤**：`message` 和 CLI 相同，只有登入失敗、連不上 Server、Server 沒說原因的失敗、版本不相容，以及專案有多個 repo 而你沒給 `repo` 這五種改成指向 `createEngine` 的欄位。`code` 另有三個：`permission_denied`、`revision_conflict` 與 `unavailable`，見上面的表。
+- **什麼時候可以重試**：`unavailable` 表示同一個呼叫晚一點可能成功。Server 回內部錯誤而且說明了原因時，`code` 是 `error`，`message` 帶著原因。請先看原因：Server 對某些輸入錯誤也這樣回，例如 `new change` 給了已經存在的名稱，這時每次重試都會失敗。`workflow-config set worktree` 之後更新技能檔失敗時也是 `error`，但設定已經寫入，`message` 說明怎麼補做。
 
 ## <a id="create-host"></a>把引擎內嵌進你的後端
 
@@ -1186,6 +1190,7 @@ listening on http://127.0.0.1:8080
 ## <a id="limits"></a>目前的限制
 
 - 沒有 musl Linux 的預編譯套件。
+- 規格在 Server 時，不能讀取或修改名稱解碼後是 `.`、以 `..` 開頭，或含 `/`、`\` 或控制字元（例如 `a%2Fb`），或編碼超過五層的對象；Server 上有這個對象時也一樣。
 - `dispatch` 的回傳值沒有個別的 TypeScript 型別，形狀以[動詞與旗標契約](verb-contract.zh-TW.md)為準。
 
 內嵌宿主的其他限制不在這裡重複：需要 checkout 的動詞、宿主套件不讀 git、推送事件、JavaScript 的儲存接口範例、自訂的產出流程等，連同替代做法都列在專案能力狀態的[已知缺口](product-status.zh-TW.md#known-gaps)。

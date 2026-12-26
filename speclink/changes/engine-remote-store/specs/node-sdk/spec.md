@@ -24,7 +24,7 @@ Node SDK 的 createEngine SHALL 接受三種 `store` 形式。`root` 一律是�
 - `type` 是 `'remote'` 而缺少必填欄位、同時給了 `send` 與 `url`（或 `token`）、同時給了 `project` 與 `url`、欄位的型別不對、或有不認得的欄位時，message SHALL 點名那個欄位。
 - `root`、`project` 或 `repo` 是空的或含控制字元，或 `project` 是 `.`、`..` 時，SHALL 視為型別不對。
 - `token` 是文字時，SHALL 是非空、只含可見 ASCII 字元的文字；`store` 有 `url` 時，`repo` SHALL 只含 ASCII 字元。
-- `url` SHALL 是 `http://` 或 `https://` 開頭、指到一個專案的網址，規則和 `.speclink.yaml` 的 `remote.url` 相同；帶查詢字串或 `#` 時 SHALL 拋錯。
+- `url` SHALL 是 `http://` 或 `https://` 開頭、指到一個專案的網址，規則和 `.speclink.yaml` 的 `remote.url` 相同：帶查詢字串、`#`、使用者名稱或密碼，路徑含 `.` 或 `..` 區段、反斜線或控制字元，或專案的 key 解碼後不是單一的路徑區段時，SHALL 拋錯。引擎 SHALL 照原樣使用它，SHALL NOT 改寫：投影記下的來源要和 CLI 相同。
 
 建構 `remote` 形式時 SHALL NOT 連線，也 SHALL NOT 呼叫 `send` 或 `token`。message SHALL NOT 含 token 的內容。
 
@@ -63,6 +63,8 @@ Node SDK 的 createEngine SHALL 接受三種 `store` 形式。`root` 一律是�
 | `{ project: 'acme' }` | 拋錯，點名 `send` |
 | `{ url: 'https://acme.example.com/api/speclink/v1/projects/acme' }` | 拋錯，點名 `token` |
 | `{ url: 'ftp://acme.example.com', token: 't-1' }` | 拋錯，點名 `url` |
+| `{ url: 'https://acme.example.com/api/speclink/v1/projects/a%2Fb', token: 't-1' }` | 拋錯，點名 `url` |
+| `{ url: 'https://acme.example.com/x/../api/speclink/v1/projects/acme', token: 't-1' }` | 拋錯，點名 `url` |
 | `{ project: '..', send }` | 拋錯，點名 `project` |
 | `{ project: 'acme', send, specDir: 'docs' }` | 拋錯，點名 `specDir` |
 
@@ -81,7 +83,9 @@ Node SDK 的 createEngine SHALL 接受三種 `store` 形式。`root` 一律是�
 - 引擎 SHALL NOT 替 `send` 計時，SHALL NOT 重試，也 SHALL NOT 跟隨轉址。
 - `send` 執行期間 SHALL NOT 佔住 JS 事件迴圈，所以 `send` 可以呼叫同一個程序裡的宿主。
 
-argv 裡的名稱含 `..` 等路徑區段、使請求離開這個專案時，引擎 SHALL NOT 送出那個請求，並把它當成找不到：Agent 給的名稱 SHALL NOT 讀到或改到 `store` 指定的專案以外的專案。經網址與 token 連線時相同。
+argv 裡的名稱 SHALL 只代表它自己，`?`、`#`、`%` 等字元也是名稱的一部分（見 client-protocol「名稱留在自己的路徑區段」）。名稱不合格或找不到時，dispatch SHALL NOT 讀到、改到或刪掉別的對象。請求 SHALL NOT 離開 `project`；Server 前面的代理伺服器先依百分號編碼解碼路徑、再依網址或檔案路徑的規則正規化時也一樣。這種代理可能把名稱變成同一個專案裡的另一個名稱，所以這時只保證請求不離開 `project`，不保證名稱指到哪個對象。
+
+放進請求路徑的名稱解碼後是空的、是 `.`、以 `..` 開頭，或含 `/`、`\` 或控制字元，或編碼超過五層時，dispatch SHALL 以 Error 拒絕，Server 上有這個名稱時也一樣。刪除的請求（丟棄變更、討論與工單，釋放認領，移除進行中的標記）名稱解碼後含 `#` 或 `?` 時 SHALL 同樣拒絕：代理在這兩個字元切斷路徑時，丟棄工單會變成刪除整個變更。經網址與 token 連線時，這兩段都相同。
 
 #### Scenario: 直接呼叫同一個程序的宿主
 
@@ -106,7 +110,37 @@ argv 裡的名稱含 `..` 等路徑區段、使請求離開這個專案時，引
 #### Scenario: 名稱指到別的專案
 
 - **WHEN** 宿主有專案 acme 與 beta，使用者兩個都能讀，引擎的 `project` 是 `acme`，beta 有變更 secret，執行 engine.dispatch(['show', '../../beta/changes/secret'])
-- **THEN** Promise 以 Error 拒絕，code 是 `not_found`；`send` 沒有收到路徑是 beta 的請求
+- **THEN** Promise 以 Error 拒絕，code 是 `not_found`；`send` 收到的每一個路徑都以專案 acme 的路徑開頭，而且沒有一個含這個名稱，編碼過的也沒有
+
+#### Scenario: 代理伺服器先解碼路徑
+
+- **WHEN** 宿主有專案 acme 與 beta，使用者兩個都能寫，請求先經過會解碼並正規化路徑的代理，引擎的 `project` 是 `acme`，beta 有變更 secret，以 `stdin` 給 delta 執行 engine.dispatch(['new', 'artifact', 'spec', '%2e%2e/%2e%2e/%2e%2e/%2e%2e/%2e%2e/beta/changes/secret/artifacts/specs/quota', '--change', 'demo', '--stdin', '--new'])
+- **THEN** Promise 以 Error 拒絕，code 是 `not_found`；代理轉送的每一個路徑都以專案 acme 的路徑開頭，beta 的文件沒有改變。`%2e%2e` 換成兩個點中間夾一個 Tab 字元時相同
+
+#### Scenario: 代理伺服器切斷刪除的路徑
+
+- **WHEN** 專案有變更 demo，請求先經過會解碼並正規化路徑的代理，執行 engine.dispatch(['review', 'discard', 'demo#x'])、engine.dispatch(['verify', 'discard', 'demo?x'])、engine.dispatch(['in-progress', 'remove', 'demo#x']) 與 engine.dispatch(['discard', 'demo#x', '--force'])
+- **THEN** 四個 Promise 都以 Error 拒絕，code 是 `not_found`；變更 demo 還在，專案的文件沒有改變
+
+#### Scenario: 編碼超過五層的名稱
+
+- **WHEN** 名稱是 `A` 編碼六層的文字，執行 engine.dispatch(['status', '--change', 名稱])
+- **THEN** Promise 以 Error 拒絕，code 是 `not_found`；`send` 只收到握手的請求。編碼五層時，`send` 另外收到帶著這個名稱的請求
+
+#### Scenario: 名稱含有網址的特殊字元
+
+- **WHEN** 專案有變更 demo，執行 engine.dispatch(['discard', 'demo#x', '--force']) 與 engine.dispatch(['status', '--change', 'demo?x'])
+- **THEN** 兩個 Promise 都以 Error 拒絕，code 是 `not_found`，message 分別含 `demo#x` 與 `demo?x`；變更 demo 還在
+
+#### Scenario: capability 的名稱含有網址的特殊字元
+
+- **WHEN** 專案有變更 demo，以 `stdin` 給 delta，執行 engine.dispatch(['new', 'artifact', 'spec', 'c#-api', '--change', 'demo', '--stdin', '--new'])
+- **THEN** 變更 demo 有 capability `c#-api` 的 delta；執行 engine.dispatch(['artifact', 'cat', 'specs/c#-api', '--change', 'demo']) 回傳同樣的內容
+
+#### Scenario: 不合格的名稱不改變任何文件
+
+- **WHEN** 專案有變更 demo，執行 engine.dispatch(['new', 'change', '../x'])，再以 `stdin` 給 delta 執行 engine.dispatch(['new', 'artifact', 'spec', 'a/b', '--change', 'demo', '--stdin', '--new'])
+- **THEN** 兩個 Promise 都以 Error 拒絕，message 分別含 `../x` 與 `specs/a/b`；專案的文件沒有改變
 
 ### Requirement: createEngine 經網址與 token 連到 Server
 
@@ -117,6 +151,7 @@ argv 裡的名稱含 `..` 等路徑區段、使請求離開這個專案時，引
 - 每次 dispatch 開始連線時 SHALL 呼叫一次 `token({ refresh: false })`，並等它的 Promise；
 - 任何一個請求得到 401 時，SHALL 呼叫 `token({ refresh: true })`，以新的 token 重送那一個請求；同一個請求 SHALL 最多重試一次，之後的請求用新的 token；
 - 403 SHALL NOT 重試；
+- 同時執行的 dispatch 各自呼叫這個函式，SHALL NOT 互相等待：換新會讓前一個 token 失效時，由函式自己把同時的換新合成一次；
 - 函式拋錯，或回傳的不是非空、只含可見 ASCII 字元的文字時，dispatch SHALL 以 Error 拒絕，code 是 `error`，message 說明是 `token` 的問題。
 
 `token` 是文字而得到 401 時，SHALL NOT 重試。任何 Error 的 message SHALL NOT 含 token 的內容。Server 轉址時，token SHALL NOT 送到轉址的目的地。
@@ -158,11 +193,13 @@ argv 裡的名稱含 `..` 等路徑區段、使請求離開這個專案時，引
 
 CLI 在連線時自己印的提示（技能範本比 Server 舊、連線設定與規格資料夾同時存在）不是動詞的輸出，SHALL NOT 出現在回傳值。「createEngine 的 worktree 觀察面」「createEngine 的批次封存」「本機引擎的 exportScope 方法」只適用規格在本機資料夾時。
 
-每次 dispatch SHALL 先完成握手再送出動詞的請求；握手失敗時 SHALL NOT 送出動詞的請求。用法錯誤與說明文字 SHALL NOT 連線。沒有給 `repo` 而專案登記了多個 repo 時，握手 SHALL 失敗，message 列出候選的 repo。
+每次 dispatch SHALL 先完成握手再送出動詞的請求；握手失敗時 SHALL NOT 送出動詞的請求。用法錯誤與說明文字 SHALL NOT 連線。沒有給 `repo` 而專案登記了多個 repo 時，握手 SHALL 失敗，message 列出候選的 repo，並請呼叫端給 `store` 的 `repo`。專案只有一個 repo 時，之後的請求 SHALL 帶上握手確認的那一個；它的 key 不是可以放進標頭的文字時 SHALL 不帶，由 Server 自己認出唯一的那一個。
 
 `instructions apply` 給的文件路徑 SHALL 指到 checkout 裡 `.speclink/` 工作目錄的唯讀投影，內容是這次從 Server 取得的規格。經 `send` 連線時引擎認不出對面是哪一台 Server，所以每次都 SHALL 重新下載，SHALL NOT 沿用資料夾裡既有的投影。同一個引擎同時送出的 `instructions apply` SHALL 依序同步，SHALL NOT 互相蓋掉寫到一半的投影。投影裡 SHALL NOT 有 token。
 
-引擎 SHALL NOT 要求 `root` 有 `.speclink.yaml`，SHALL NOT 讀取它的連線設定，也 SHALL NOT 建立或修改它。只有 `workflow-config` 的寫入要檢查或同步這個資料夾的技能檔時會讀它的工具清單，和 CLI 相同。`root` 底下有 `speclink/` 資料夾時 SHALL NOT 讀寫它。
+引擎 SHALL NOT 要求 `root` 有 `.speclink.yaml`，SHALL NOT 讀取它的連線設定，也 SHALL NOT 建立或修改它。它只有兩項設定會用到，都和 CLI 相同：`spec_dir`，和 `workflow-config` 的寫入要檢查或同步這個資料夾的技能檔時的工具清單。`.speclink.yaml` 存在但無法解析時，createEngine SHALL 在建構當下拋錯，message 和 `fs` 形式相同。
+
+`root` 底下的規格資料夾，名稱 SHALL 照 CLI 的規則決定：`spec_dir`、`speclink/`、舊的 `openspec/`，都沒有時是 `speclink`。引擎 SHALL NOT 讀寫它的內容；任務證據與審查範圍 SHALL 排除它底下的檔案。
 
 `exportScope()` SHALL 以 Error 拒絕，code 是 `refused`，message 指出改用 `host.exportScope`，SHALL NOT 送出任何請求。
 
@@ -180,6 +217,11 @@ CLI 在連線時自己印的提示（技能範本比 Server 舊、連線設定�
 
 - **WHEN** `root` 的 `.speclink.yaml` 指向另一台 Server，資料夾裡另有 `speclink/`，執行 engine.dispatch(['new', 'change', 'demo'])
 - **THEN** 變更建立在 `store` 指定的 Server；`.speclink.yaml` 與 `speclink/` 逐位元不變
+
+#### Scenario: 本機留著別的名稱的規格資料夾
+
+- **WHEN** `root` 的 `.speclink.yaml` 寫 `spec_dir: docs/specs`，`src/lib.rs` 與 `docs/specs/config.yaml` 都改過，執行 `task done` 與 `review scope`
+- **THEN** 任務證據與審查範圍都只有 `src/lib.rs`
 
 #### Scenario: 批次封存在遠端被拒絕
 
@@ -204,7 +246,12 @@ CLI 在連線時自己印的提示（技能範本比 Server 舊、連線設定�
 #### Scenario: 沒有指定 repo 而專案有多個
 
 - **WHEN** 專案登記了 backend 與 frontend，`store` 沒有 `repo`，執行 engine.dispatch(['list'])
-- **THEN** Promise 以 Error 拒絕，message 含 `backend` 與 `frontend`；沒有送出讀取變更的請求
+- **THEN** Promise 以 Error 拒絕，message 含 `backend`、`frontend` 與 `'repo'`；沒有送出讀取變更的請求
+
+#### Scenario: 唯一的 repo 名稱不是 ASCII
+
+- **WHEN** 專案只有一個 repo，key 是 `後端`，`store` 有 `url` 而沒有 `repo`，執行 engine.dispatch(['list'])
+- **THEN** Promise 解析為變更清單
 
 #### Scenario: 匯出
 
@@ -221,10 +268,18 @@ CLI 在連線時自己印的提示（技能範本比 Server 舊、連線設定�
 | Server 的 reason 是 `invalid_argument` | `invalid_argv` |
 | Server 回 404 而沒有說明原因 | `not_found` |
 | Server 回 401 或 403 | `permission_denied` |
-| Server 回 500 以上、連不上、`send` 失敗 | `unavailable` |
+| Server 回 500 以上，reason 是 `internal` 而且說明了原因 | `error` |
+| 其他 500 以上的回應、連不上、`send` 失敗 | `unavailable` |
 | Server 的 API 版本不相容 | `refused` |
 | 在遠端不能用的動詞與旗標；Server 太舊、不支援這個動詞或旗標 | `refused` |
 | 認不得的回應 | `error` |
+
+`unavailable` 表示同一個呼叫晚一點可能成功，所以下面兩種 SHALL NOT 是 `unavailable`：
+
+- Server 說明了原因的 `internal`：現在的 Server 對「建立已經存在的變更」這類輸入錯誤也這樣回，重試不會成功。message SHALL 含 Server 說明的原因。
+- `workflow-config set worktree` 已經寫入、之後同步技能檔失敗：不論 Server 怎麼回，code 都是 `error`，message 說明設定已經寫入與怎麼補做。重試時值沒有改變，不會再同步。
+
+沿用章（`review carry`）時別人先改了章，code 是 `refused`，和規格在本機資料夾時相同，不是 `revision_conflict`。
 
 引擎自己判斷的失敗 SHALL 和規格在本機資料夾時的 code 相同：
 
@@ -238,7 +293,7 @@ CLI 在連線時自己印的提示（技能範本比 Server 舊、連線設定�
 | `validate` 同時給了名稱與 `--specs` | `invalid_argv` |
 | `change landed` 沒有 `--commit`，而資料夾不是 git checkout | `invalid_argv` |
 
-message SHALL 和 CLI 印到 stderr 的錯誤文字相同（去掉開頭的 `Error: `），下面四種除外：401、連不上、Server 回 500 以上而沒有說明原因、API 版本不相容。這四種的 message SHALL 指向 createEngine 的 `token`、`url`、`send` 或套件的版本，SHALL NOT 叫使用者執行 `speclink auth login`、修改 `.speclink.yaml` 或升級 CLI。
+message SHALL 和 CLI 印到 stderr 的錯誤文字相同（去掉開頭的 `Error: `），下面七種除外：401、連不上、Server 回 500 以上而沒有說明原因、Server 說明了原因的 `internal`、API 版本不相容、沒有指定 repo 而專案有多個、不能放進請求路徑的名稱（例如 `../x`）。這七種的 message SHALL 指向 createEngine 的 `token`、`url`、`send`、`repo` 或套件的版本，或帶出 Server 說明的原因，或說明名稱不能用的部分；SHALL NOT 叫使用者執行 `speclink auth login`、修改 `.speclink.yaml` 或升級 CLI。Server 的憑證被拒絕時，以及 Server 自己以 `refused` 拒絕版本時，message 已經說明原因與兩邊的版本，SHALL 和 CLI 相同。
 
 規格在本機資料夾時，`permission_denied`、`revision_conflict` 與 `unavailable` SHALL NOT 出現。
 
@@ -256,6 +311,11 @@ message SHALL 和 CLI 印到 stderr 的錯誤文字相同（去掉開頭的 `Err
 
 - **WHEN** 專案有變更 a 與 b，分別對規格在本機資料夾與規格在 Server 的引擎執行 engine.dispatch(['status']) 與 engine.dispatch(['show', 'missing'])
 - **THEN** 兩個引擎的 code 相同，依序是 `invalid_argv` 與 `not_found`；message 也相同
+
+#### Scenario: Server 以 internal 說明原因
+
+- **WHEN** 專案已經有變更 demo，Server 對建立它的請求回 500，reason 是 `internal`、message 是 `Change 'demo' already exists.`，執行 engine.dispatch(['new', 'change', 'demo'])
+- **THEN** Promise 以 Error 拒絕，code 是 `error`，message 含 `Change 'demo' already exists.`
 
 #### Scenario: 登入失效的訊息
 

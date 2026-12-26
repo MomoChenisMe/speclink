@@ -31,12 +31,13 @@ pub struct RemoteSpecs {
     /// Which Server and scope this is, by its address and the ids of the
     /// handshake: an address can be given to another Server, and two Servers
     /// can use the same ids. `None` when the caller cannot tell it
-    /// ([`RemoteSpecs::from_unknown_server`]).
+    /// ([`RemoteSpecs::without_source`]).
     pub(crate) source: Option<String>,
 }
 
 impl RemoteSpecs {
-    /// `client` carries the credential and the repo the handshake confirmed;
+    /// `client` carries the credential and the repo the handshake confirmed
+    /// ([`Client::with_confirmed_repo`]);
     /// `binding` is that handshake's answer.
     pub fn new(client: Client, binding: &BindingResponse) -> RemoteSpecs {
         RemoteSpecs {
@@ -53,7 +54,7 @@ impl RemoteSpecs {
     /// no address, and the ids of the handshake alone can be another Server's.
     /// The specs synced into the checkout are then downloaded at every sync,
     /// never taken for this Server's because they are there.
-    pub fn from_unknown_server(self) -> RemoteSpecs {
+    pub fn without_source(self) -> RemoteSpecs {
         RemoteSpecs { source: None, ..self }
     }
 }

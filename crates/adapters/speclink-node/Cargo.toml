@@ -16,6 +16,7 @@ doctest = false
 napi = { version = "2.16", default-features = false, features = ["napi5", "serde-json"] }
 napi-derive = "2.16"
 serde = { workspace = true }
+percent-encoding = "2"
 serde_json = { workspace = true }
 anyhow = { workspace = true }
 speclink-checkout = { path = "../speclink-checkout" }

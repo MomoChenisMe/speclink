@@ -7,9 +7,8 @@ use anyhow::Result;
 use speclink_core as core;
 use speclink_protocol::command::CreateChangeRequest;
 
-use crate::facts::{coded, engine_command, plain_command, Run};
+use crate::facts::{engine_command, plain_command, Run};
 use crate::remote::RemoteRun;
-use core::command::ErrorCode;
 use speclink_verbs::families::new::{NewArgs, NewArtifactArgs, NewChangeArgs, NewCommands};
 use speclink_verbs::render::new::{self as render, NewArtifact, NewChangeLines};
 use speclink_verbs::render::PathLines;
@@ -65,22 +64,12 @@ fn remote_new_change(run: &RemoteRun, a: &NewChangeArgs) -> Result<()> {
     ));
     Ok(())
 }
-/// Map the fs artifact TYPE argument onto the contract's artifact path.
-fn remote_artifact_path(artifact_type: &str, capability: Option<&str>) -> Result<(String, &'static str)> {
-    match artifact_type {
-        "proposal" => Ok(("proposal".to_string(), "proposal")),
-        "design" => Ok(("design".to_string(), "design")),
-        "tasks" => Ok(("tasks".to_string(), "tasks")),
-        "spec" => {
-            let cap = capability
-                .ok_or_else(|| anyhow::anyhow!("Capability name required for spec artifacts"))?;
-            Ok((format!("specs/{cap}"), "specs"))
-        }
-        other => Err(coded(
-            ErrorCode::InvalidArgv,
-            format!("Unknown artifact type '{other}'. Valid types: proposal, design, tasks, spec"),
-        )),
-    }
+/// The artifact that the type argument names, and its path on the Server: the
+/// path of its file in a local project, without the end.
+fn remote_artifact(artifact_type: &str, capability: Option<&str>) -> Result<(String, String)> {
+    let (artifact, file) = core::newcmd::resolve_output(artifact_type, capability)?;
+    let path = file.strip_suffix("/spec.md").or(file.strip_suffix(".md")).unwrap_or(&file);
+    Ok((artifact, path.to_string()))
 }
 /// The template of `artifact` in the workflow `schema`; empty when this CLI
 /// does not know that workflow. The embedded engine renders it: built-in and
@@ -94,15 +83,14 @@ fn template_of(run: &RemoteRun, schema: &str, artifact: &str) -> String {
     }
 }
 fn remote_new_artifact(run: &RemoteRun, a: &NewArtifactArgs) -> Result<()> {
-    let (artifact_path, schema_artifact_id) =
-        remote_artifact_path(&a.artifact_type, a.capability.as_deref())?;
-    let given = a.stdin.then(|| run.stdin(a.stdin_policy()).unwrap_or_default());
     let change = run.needed_change(a.change.as_deref())?;
+    let (artifact, artifact_path) = remote_artifact(&a.artifact_type, a.capability.as_deref())?;
+    let given = a.stdin.then(|| run.stdin(a.stdin_policy()).unwrap_or_default());
     let content = match given {
         Some(content) => content,
         // The template of the change's own workflow, as in a local project.
         None => match run.client().get_change(&change) {
-            Ok(status) => template_of(run, &status.schema_name, schema_artifact_id),
+            Ok(status) => template_of(run, &status.schema_name, &artifact),
             // The write below says that there is no such change. The Server
             // also answers 404 for a change whose workflow it does not know,
             // and that is what the user has to read.

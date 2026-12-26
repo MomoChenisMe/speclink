@@ -10,7 +10,8 @@
 
 use crate::RemoteError;
 use std::io::Read;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// One request of the client, complete but for the login.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,14 +48,43 @@ pub trait Transport: Send + Sync {
 }
 
 /// Connections that stay open between requests. A clone shares them.
+///
+/// After [`IDLE_LIMIT`] without a request they are not used again: something on
+/// the way, such as a load balancer, can drop an idle connection without a
+/// word, and the next request on it would wait for its whole timeout.
 #[derive(Clone)]
-pub struct HttpPool(ureq::Agent);
+pub struct HttpPool {
+    /// The connections, and when a request last asked for them.
+    held: Arc<Mutex<(ureq::Agent, Instant)>>,
+    idle_limit: Duration,
+}
+
+/// Shorter than what load balancers and proxies commonly keep (60 seconds and
+/// more).
+const IDLE_LIMIT: Duration = Duration::from_secs(50);
 
 impl HttpPool {
     #[allow(clippy::new_without_default)]
     pub fn new() -> HttpPool {
-        HttpPool(crate::http::agent_builder().timeout(std::time::Duration::from_secs(30)).build())
+        HttpPool::with_idle_limit(IDLE_LIMIT)
     }
+
+    fn with_idle_limit(idle_limit: Duration) -> HttpPool {
+        HttpPool { held: Arc::new(Mutex::new((new_agent(), Instant::now()))), idle_limit }
+    }
+
+    fn agent(&self) -> ureq::Agent {
+        let mut held = self.held.lock().unwrap();
+        if held.1.elapsed() >= self.idle_limit {
+            held.0 = new_agent();
+        }
+        held.1 = Instant::now();
+        held.0.clone()
+    }
+}
+
+fn new_agent() -> ureq::Agent {
+    crate::http::agent_builder().timeout(Duration::from_secs(30)).build()
 }
 
 /// Gives the token of a caller that renews it. The argument is whether the
@@ -86,7 +116,7 @@ impl Http {
     }
 
     fn send_with(&self, request: &Request, token: &str) -> Result<Response, RemoteError> {
-        let mut wire = self.pool.0.request(request.method, &request.url).set("Authorization", &format!("Bearer {token}"));
+        let mut wire = self.pool.agent().request(request.method, &request.url).set("Authorization", &format!("Bearer {token}"));
         for (name, value) in &request.headers {
             wire = wire.set(name, value);
         }
@@ -125,10 +155,14 @@ impl Transport for Http {
     }
 }
 
-/// A token that can stand in a header. ureq refuses the others as a failed
-/// connection, which would send the reader to check the URL.
+/// Whether `text` can be a token: it has to stand in a header. ureq refuses the
+/// others as a failed connection, which would send the reader to check the URL.
+pub fn is_token(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_graphic())
+}
+
 fn usable(token: String) -> Result<String, RemoteError> {
-    if !token.is_empty() && token.bytes().all(|byte| byte.is_ascii_graphic()) {
+    if is_token(&token) {
         return Ok(token);
     }
     Err(RemoteError {
@@ -144,7 +178,6 @@ fn usable(token: String) -> Result<String, RemoteError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
 
     /// A server that keeps every request and answers them with `statuses` in
     /// turn; the last one stays.
@@ -285,6 +318,33 @@ mod tests {
         let error = http.send(&server.write()).unwrap_err();
         assert!(!error.message.contains("secret") && !error.message.contains("old-token"), "{error}");
         assert_eq!(server.seen().len(), 1, "nothing is sent with it");
+    }
+
+    #[test]
+    fn a_connection_that_waited_too_long_is_not_used_again() {
+        let http = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let url = format!("http://127.0.0.1:{}/binding", http.server_addr().to_ip().unwrap().port());
+        let ports = Arc::new(Mutex::new(Vec::new()));
+        let sink = ports.clone();
+        std::thread::spawn(move || {
+            for request in http.incoming_requests() {
+                sink.lock().unwrap().push(request.remote_addr().unwrap().port());
+                let _ = request.respond(tiny_http::Response::from_string("{}"));
+            }
+        });
+        let request = Request { method: "GET", url, headers: vec![], body: None };
+        let connections = |idle: Duration| {
+            ports.lock().unwrap().clear();
+            let http = Http::new(HttpPool::with_idle_limit(idle), "t".into());
+            for _ in 0..3 {
+                assert_eq!(http.send(&request).unwrap().status, 200);
+            }
+            let mut seen = ports.lock().unwrap().clone();
+            seen.dedup();
+            seen.len()
+        };
+        assert_eq!(connections(IDLE_LIMIT), 1);
+        assert_eq!(connections(Duration::ZERO), 3);
     }
 
     #[test]

@@ -1299,6 +1299,45 @@ fn a_name_with_a_separator_stays_inside_its_path_segment() {
 }
 
 #[test]
+fn a_name_cannot_make_a_request_act_on_something_else() {
+    // `#` and `?` cut a path short and a `/` or a `..` moves it: the request
+    // would delete or write what another name stands for.
+    let own = sent(404, "");
+    let client = own.client();
+    let _ = client.discard("demo#x", false);
+    let _ = client.discard("demo?force=true#", false);
+    let _ = client.discard("../discussions/topic-one", false);
+    let _ = client.discard_discussion("../changes/demo", true);
+    let _ = client.put_artifact("demo", "specs/a#b/c", "text", 0);
+    let _ = client.task_undone("demo", "1/../2?x");
+    let _ = client.spec_document("a/b");
+    let _ = client.station_discard("review", "demo?");
+    let sent: Vec<String> =
+        own.requests().iter().map(|r| format!("{} {}", r.method, r.url.split_once("/acme").unwrap().1)).collect();
+    assert_eq!(
+        sent,
+        [
+            "DELETE /changes/demo%23x?force=false",
+            "DELETE /changes/demo%3Fforce%3Dtrue%23?force=false",
+            "DELETE /changes/..%2Fdiscussions%2Ftopic-one?force=false",
+            "DELETE /discussions/..%2Fchanges%2Fdemo?force=true",
+            // The `/` of a document's path stays: it is part of the route.
+            "PUT /changes/demo/artifacts/specs/a%23b/c",
+            "POST /changes/demo/tasks/1%2F..%2F2%3Fx/undone",
+            "GET /specs/a%2Fb/document",
+            "DELETE /changes/demo%3F/review",
+        ]
+    );
+
+    // No method puts a name into a path as it is.
+    let source = include_str!("../../src/client.rs").split("#[cfg(test)]").next().unwrap();
+    let code: String = source.lines().filter(|line| !line.trim_start().starts_with("//")).collect();
+    for raw in ["/{name}", "/{slug}", "/{task_id}", "/{artifact}", "/{capability}", "/{dated_name}"] {
+        assert!(!code.contains(raw), "client.rs has {raw}: use encode_segment");
+    }
+}
+
+#[test]
 fn an_archived_name_with_a_separator_stays_inside_its_path_segment() {
     // The archived name comes from the server (`archivedAs`): a `#` or a `?`
     // in it must not cut the path short. The document path keeps its `/`.
@@ -1409,6 +1448,39 @@ fn a_redirect_is_not_followed_when_the_caller_sends_the_request() {
     let err = own.client().get_change("demo").unwrap_err();
     assert_eq!(err.message, "unexpected server response — the server did not return valid JSON");
     assert_eq!(own.requests().len(), 1);
+}
+
+#[test]
+fn a_snapshot_is_not_taken_from_a_redirect() {
+    // The content reads as a snapshot, and still is not this Server's answer.
+    let own = sent(302, r#"{"snapshotId":"snap-6","policyRevision":1,"digest":"sha256:aa","documents":[]}"#);
+    let request = ContextSnapshotRequest { change: None, flow: None };
+    let err = own.client().context_snapshot(&request, None).unwrap_err();
+    assert_eq!(err.message, "unexpected server response — the server did not return valid JSON");
+}
+
+#[test]
+fn a_client_without_a_repo_takes_the_one_the_handshake_confirmed() {
+    let sent_repo = |given: Option<&str>, key: &str| {
+        let binding = serde_json::from_value(serde_json::json!({
+            "actor": { "id": "u", "name": "U" },
+            "project": { "id": "p" },
+            "repo": { "id": "r", "key": key },
+            "apiVersion": "1",
+            "engineVersion": "1.0.0",
+        }))
+        .unwrap();
+        let own = sent(200, r#"{"changes":[]}"#);
+        let client = Client::with_transport("http://speclink.invalid/projects/acme", given, Box::new(own.clone()));
+        client.with_confirmed_repo(&binding).list_changes().unwrap();
+        own.requests()[0].headers.iter().find(|(name, _)| *name == "X-Speclink-Repo").map(|(_, value)| value.clone())
+    };
+    assert_eq!(sent_repo(None, "backend").as_deref(), Some("backend"));
+    assert_eq!(sent_repo(Some("frontend"), "backend").as_deref(), Some("frontend"), "a repo of its own stays");
+    // A key that cannot stand in a header is left out: a request with it would
+    // fail as a Server that cannot be reached.
+    assert_eq!(sent_repo(None, "後端"), None);
+    assert_eq!(sent_repo(None, ""), None);
 }
 
 #[test]

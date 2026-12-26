@@ -39,6 +39,8 @@ pub mod refresh;
 pub mod skills;
 pub mod transport;
 
+use speclink_protocol::error::{ErrorReason, ErrorResponse};
+
 /// A translated remote failure: one semantic line for the user/agent, plus
 /// the machine-readable `reason` when the server provided one.
 #[derive(Debug)]
@@ -65,46 +67,30 @@ impl std::fmt::Display for RemoteError {
 
 impl std::error::Error for RemoteError {}
 
-/// What kind of failure an error is, for a caller that hands it on as a code.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FailureKind {
-    InvalidArgument,
-    InvalidConfig,
-    NotFound,
-    /// The Server, or this client for it, does not do what was asked.
-    Refused,
-    /// Somebody else wrote first.
-    RevisionConflict,
-    /// Not logged in, or not allowed.
-    PermissionDenied,
-    /// No answer, or a Server that cannot serve now: the same call can work
-    /// later.
-    Unavailable,
-    Other,
-}
-
 impl RemoteError {
     /// No answer came back from the Server, for the reason in `detail`.
     pub fn unreachable(detail: impl std::fmt::Display) -> RemoteError {
         RemoteError { message: format!("{UNREACHABLE_BEFORE}{detail}"), reason: None, status: None, evidence: None }
     }
 
-    /// The status decides before the reason: a 500 can carry any reason, and
-    /// an unknown one, or none, stays [`FailureKind::Other`].
-    pub fn kind(&self) -> FailureKind {
+    /// What kind of failure this is, for a caller that hands it on as a code:
+    /// the word of the registry for it, or `None` when no word fits.
+    /// `Unavailable` is a Server that gave no answer or cannot serve now.
+    pub fn kind(&self) -> Option<ErrorReason> {
+        use ErrorReason::*;
+        // The status decides before the reason: a 500 can carry any reason.
         match (self.status, self.reason.as_deref()) {
-            (Some(401 | 403), _) => FailureKind::PermissionDenied,
-            (Some(500..), _) => FailureKind::Unavailable,
-            (_, Some("not_found")) => FailureKind::NotFound,
-            (_, Some("invalid_argument")) => FailureKind::InvalidArgument,
-            (_, Some("invalid_config")) => FailureKind::InvalidConfig,
-            (_, Some("refused" | API_VERSION_UNSUPPORTED)) => FailureKind::Refused,
-            (_, Some("revision_conflict")) => FailureKind::RevisionConflict,
+            (Some(401 | 403), _) => Some(PermissionDenied),
+            (Some(500..), _) => Some(Unavailable),
+            (_, Some(API_VERSION_UNSUPPORTED)) => Some(Refused),
+            (_, Some(said)) => [NotFound, InvalidArgument, InvalidConfig, Refused, RevisionConflict]
+                .into_iter()
+                .find(|reason| reason.as_str() == said),
             // This client's own words, for a server without the endpoint.
-            (_, None) if self.message.starts_with(UNSUPPORTED_BEFORE) => FailureKind::Refused,
-            (Some(404), None) => FailureKind::NotFound,
-            (None, None) if self.message.starts_with(UNREACHABLE_BEFORE) => FailureKind::Unavailable,
-            _ => FailureKind::Other,
+            (_, None) if self.message.starts_with(UNSUPPORTED_BEFORE) => Some(Refused),
+            (Some(404), None) => Some(NotFound),
+            (None, None) if self.message.starts_with(UNREACHABLE_BEFORE) => Some(Unavailable),
+            _ => None,
         }
     }
 }
@@ -167,8 +153,6 @@ pub fn translate_transport() -> RemoteError {
 /// prints engine messages. An unknown reason or an unparseable envelope is a
 /// generic error — never a panic, never a bare status as the primary line.
 pub fn translate_protocol_error(status: u16, body: &str) -> RemoteError {
-    use speclink_protocol::error::{ErrorReason, ErrorResponse};
-
     // A server-side failure is translated on its status first. Its envelope
     // gives one thing only: the reason of a server that says it is
     // unavailable. The `reason` field stays empty, as it always was here.

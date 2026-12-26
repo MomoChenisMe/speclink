@@ -50,9 +50,13 @@
 - `review prepare`、`review scope`、`verify scope`、`task done`、`task undone`、`discuss link`、`discuss seal` 拒絕路徑，也就是含 `/`、`\`、`:` 或 `..` 的名稱，訊息是 `invalid change name: <名稱>`。`review add-round`、`review stamp` 等工單動詞本來就這樣做。以前路徑指到存在的資料夾時，CLI 會照樣執行：`review prepare` 可能把快照寫到專案外面，`task done` 可能改到已封存的變更。路徑什麼都指不到時，訊息和以前相同，例如 `change not found: <名稱>`。
 - `review` 與 `verify` 的全部動詞拒絕空字串、`.` 與 `archive`，訊息是 `change not found: <名稱>`。以前這些名稱指到放全部變更的資料夾，或封存資料夾。
 
-遠端專案沒有改變：Server 沒有資料夾，本來就找不到這種名稱的變更。
+這幾條規則不影響遠端專案：Server 沒有資料夾。遠端專案裡含特殊字元的名稱見下面。
 
 **遠端專案的行為變更（不相容）：** `artifact cat`、`new artifact`、`task done`、`task undone` 沒有寫變更名稱，也沒有進行中的變更時，現在和本機相同：把 `Error: No active changes. …` 印到 stderr，以 1 結束。以前把那句話印到 stdout、以 0 結束，腳本會把它當成文件內容，或以為任務勾好了。只查看的動詞（例如 `status`）不變，照舊印出那句話、以 0 結束。
+
+沒有進行中的變更、文件種類也寫錯時，例如 `artifact cat notes`，現在印的是上面那一句，和本機相同。`new artifact spec` 沒有寫 capability 的名稱時，現在也印出和本機相同的訊息。
+
+**遠端專案的行為變更（不相容）：** 含 `/`、`?`、`#` 或 `%` 的名稱現在只代表它自己。Server 收到你寫的那個名稱，找不到，CLI 以 1 結束，和本機相同。以前這種名稱會變成網址的一部分，可能指到別的東西：`speclink discard "demo#x"` 會丟棄變更 `demo` 並回報成功。正常的變更、討論與 capability 名稱沒有這些字元。
 
 ## <a id="output-differences"></a>兩種模式的輸出差異
 

@@ -28,7 +28,7 @@ export interface FsStoreOptions {
  */
 export interface RemoteSendStoreOptions {
   type: 'remote'
-  /** The folder with the code: the root of the checkout. */
+  /** The folder with the code: the root of the checkout. A `.speclink.yaml` in it that is not valid throws. */
   root: string
   /** The key of the project on the Server. No request of the engine leaves it, whatever names a call has. */
   project: string
@@ -62,7 +62,7 @@ export interface RemoteSendStoreOptions {
  */
 export interface RemoteUrlStoreOptions {
   type: 'remote'
-  /** The folder with the code: the root of the checkout. */
+  /** The folder with the code: the root of the checkout. A `.speclink.yaml` in it that is not valid throws. */
   root: string
   /**
    * The URL of the project, as `remote.url` in `.speclink.yaml`:
@@ -77,7 +77,11 @@ export interface RemoteUrlStoreOptions {
    * gives one. The function runs once at the start of each `dispatch`, with
    * `refresh: false`. When the Server answers a request with 401, it runs
    * again with `refresh: true`, and that request goes out once more with the
-   * new token: give a new one then, not the one from your cache.
+   * new token: give a new one then, not the one from your cache. Calls that
+   * run at the same time each run it: when a new token ends the one before,
+   * make one renewal of those that overlap. It has no time limit: a promise
+   * that never settles holds its call, and the later ones behind it, as for
+   * `send`.
    *
    * The engine keeps no token and shows none in an error. It uses no login of
    * the CLI, and not `SPECLINK_TOKEN`.
@@ -137,10 +141,11 @@ export interface Engine {
    * checkout linked to that Server, with the same results. Each call starts
    * with a handshake: a request that tells the version, the project and the
    * repo. The engine writes only `.speclink/` in the folder (and its line in
-   * `.gitignore`), the skill files after a `workflow-config` write, and it
-   * reads `.speclink.yaml` only for the tools of those skill files. `claim`
-   * works. An `archive` of several changes, and `--schema` of `status` and
-   * `instructions`, reject with `refused` and send nothing.
+   * `.gitignore`), and the skill files after a `workflow-config` write. It
+   * reads `.speclink.yaml` only for the tools of those skill files and for
+   * `spec_dir`: a review leaves out the files of a spec folder in the
+   * checkout. `claim` works. An `archive` of several changes, and `--schema`
+   * of `status` and `instructions`, reject with `refused` and send nothing.
    *
    * Resolves to the same structured object the CLI prints with `--json`
    * (camelCase); verbs without a `--json` form resolve to `{ output: string }`,
@@ -185,7 +190,9 @@ export interface Engine {
    * `invalid_argv`, `invalid_config`, `refused`, or `panic`; with the specs on
    * a Server also `permission_denied` for a login or a permission that is not
    * enough, `revision_conflict` when somebody else changed the document first,
-   * and `unavailable` when the Server cannot be reached or cannot answer now).
+   * and `unavailable` when the Server cannot be reached or cannot answer now.
+   * An internal failure for which the Server gives its reason is `error`: the
+   * same call can fail each time).
    * When an
    * `archive` of several changes stops at one of them, the `Error` also has
    * `output` (a string): the text up to there, which names the changes that

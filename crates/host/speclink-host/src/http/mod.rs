@@ -266,6 +266,10 @@ pub fn check_api_version(sent: Option<&str>) -> Result<(), HttpError> {
     Err(HttpError::refused(format!("incompatible api version — this server speaks version '{API_VERSION}'{sent}")))
 }
 
+/// How a request names its repo, in the refusal of a project with several. The
+/// engine of the Node SDK puts the field of its own there.
+pub const NAME_THE_REPO: &str = "name one with the X-Speclink-Repo header, or set `remote.repo` in .speclink.yaml";
+
 /// The repo a request is for: the one `named` (the `x-speclink-repo` header),
 /// which must be one of `repos`, or the project's only repo. Several repos
 /// and no name is refused with the candidates: the Host's binding rule
@@ -298,7 +302,7 @@ pub fn choose_repo<'r, R>(
             Err(HttpError::not_found(format!("project '{project_key}' has no registered repo")))
         }
         Err(BindingError::Ambiguous { candidates }) => Err(HttpError::refused(format!(
-            "project '{project_key}' registers multiple repos — name one with the X-Speclink-Repo header, or set `remote.repo` in .speclink.yaml (candidates: {})",
+            "project '{project_key}' registers multiple repos — {NAME_THE_REPO} (candidates: {})",
             candidates.join(", ")
         ))),
         Err(BindingError::PermissionDenied { .. }) => {
