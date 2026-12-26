@@ -1,12 +1,21 @@
-// dispatch 的蓋章動詞（spec：dispatch 的蓋章動詞）。scope 指紋與 missing 清單 argv
-// 承載不了，走 stdin 的 JSON（server stamp request body 的 scope／missing 子集；
-// accept／agent 走 argv 旗標）。
+// dispatch 的蓋章動詞（spec：dispatch 的蓋章動詞）。scope 指紋與 missing 清單由
+// 專案資料夾裡的檔案算出；帶 --stdin 時改由呼叫端給，走 stdin 的 JSON（server stamp
+// request body 的 scope／missing 子集；accept／agent 走 argv 旗標）。
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { cliBin, fsEngine, GIT_IDENTITY, initGitIdentity, makeFsFixture, projectFiles } from './helpers'
+import {
+  cliBin,
+  cliRun,
+  fsEngine,
+  GIT_IDENTITY,
+  initGitIdentity,
+  makeFsFixture,
+  projectFiles,
+  rejection,
+} from './helpers'
 
 const ACTOR = 'Rev <rev@example.com>'
 // beta 的任務全數完成——蓋章守門的前提。
@@ -117,12 +126,12 @@ describe('蓋章守門與 argv 契約', () => {
     expect(meta()).toContain(`verified_by: ${ACTOR}\n`)
   })
 
-  it('未支援的子動詞以 invalid_argv 拒絕，訊息說明只能在有 checkout 的一端執行', async () => {
-    const { engine } = project(ACTOR)
-    await expect(engine.dispatch(['review', 'prepare', CHANGE])).rejects.toMatchObject({
-      code: 'invalid_argv',
-      message: "'review prepare' only runs where a checkout exists — dispatch has none",
-    })
+  it('review prepare 可以執行：沒有 git 的資料夾回傳 CLI 的警告', async () => {
+    const { root, engine } = project(ACTOR)
+    const { stderr } = cliRun(makeFsFixture(), ['review', 'prepare', CHANGE])
+    expect(stderr).toContain('no git checkout found')
+    expect(await engine.dispatch(['review', 'prepare', CHANGE])).toEqual({ output: '', stderr })
+    expect(existsSync(join(root, '.speclink', 'review-scopes', CHANGE, 'baseline.json'))).toBe(true)
   })
 
   it('stamp 的 stdin JSON 壞掉時以 invalid_argv 拒絕', async () => {
@@ -146,11 +155,29 @@ describe('蓋章守門與 argv 契約', () => {
     expect(meta()).not.toContain('reviewed_')
   })
 
-  it('stamp 不帶 --stdin 時 scope 與 missing 讀作空清單', async () => {
-    const { engine, meta, ticket } = project(ACTOR)
+  it('stamp 不帶 --stdin 時由資料夾裡的檔案算出指紋，和 CLI 蓋的章相同', async () => {
+    const [ours, cli] = [project(ACTOR), project(ACTOR)]
+    for (const { root, engine } of [ours, cli]) {
+      initGitIdentity(root)
+      mkdirSync(join(root, 'crates', 'b', 'src'), { recursive: true })
+      writeFileSync(join(root, ...SCOPE_FILE.split('/')), 'fn helper() {}\n')
+      await engine.dispatch(['review', 'add-round', CHANGE, '--stdin'], { stdin: CLEAN_ROUND })
+    }
+    expect(await ours.engine.dispatch(['review', 'stamp', CHANGE])).toEqual({ change: CHANGE })
+    expect(cliRun(cli.root, ['review', 'stamp', CHANGE]).code).toBe(0)
+    // The CLI has no actor option: it stamps as the git identity.
+    const stamped = (meta: string) => meta.split('\n').filter((line) => !/reviewed_(by|at)/.test(line))
+    expect(ours.meta()).toContain(SCOPE_FILE)
+    expect(ours.meta()).toContain(`reviewed_by: ${ACTOR}\n`)
+    expect(stamped(ours.meta())).toEqual(stamped(cli.meta()))
+    expect(ours.ticket()).toBeNull()
+  })
+
+  it('stamp 不帶 --stdin 而範圍裡的檔案都不在時，和 CLI 一樣拒絕', async () => {
+    const { root, engine, meta, ticket } = project(ACTOR)
     await engine.dispatch(['review', 'add-round', CHANGE, '--stdin'], { stdin: CLEAN_ROUND })
-    // 工單聯集非空、scope 為空 → 引擎的分割守門拒絕（拒絕訊息由引擎產生）。
-    await expect(engine.dispatch(['review', 'stamp', CHANGE])).rejects.toThrow()
+    const err = await rejection(engine.dispatch(['review', 'stamp', CHANGE]))
+    expect(cliRun(root, ['review', 'stamp', CHANGE]).stderr).toBe(`Error: ${err.message}\n`)
     expect(ticket()).toContain('## Round 1')
     expect(meta()).not.toContain('reviewed_')
   })

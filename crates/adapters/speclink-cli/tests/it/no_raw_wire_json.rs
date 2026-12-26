@@ -1,11 +1,12 @@
 //! Residue inventory: the wire layer is typed end to end. Neither
-//! speclink-remote nor the CLI's verb layer may handle a wire payload as
+//! speclink-remote nor the verb layer may handle a wire payload as
 //! `serde_json::Value` — every request and response goes through a
 //! speclink-protocol DTO. A hit here means a raw-JSON bypass crept back in.
 //!
-//! The CLI side is fail-closed: every source file of the verb layer
-//! (`remote_base.rs` plus all of `src/verbs/`, fs arms included) is scanned
-//! whole, and the only lines allowed to mention `serde_json::Value` are the
+//! The verb layer is fail-closed: every source file of it (all of
+//! speclink-checkout, which runs the spec verbs, local arms included; the
+//! CLI's `remote_base.rs` and `src/verbs/`) is scanned whole, and the only
+//! lines allowed to mention `serde_json::Value` are the
 //! fs-side output-assembly lines enumerated below. Adding a new legitimate
 //! use means adding its exact line here — a conscious, reviewable act; any
 //! other appearance fails the test, wherever and however the code is shaped.
@@ -81,13 +82,16 @@ fn remote_crate_has_no_raw_wire_json() {
 fn verb_layer_has_no_raw_wire_json_outside_the_allowlist() {
     let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = vec![src.join("remote_base.rs")];
-    let families = rs_files_under(&src.join("verbs"));
-    assert!(
-        !families.is_empty(),
-        "expected .rs sources under {}, found none",
-        src.join("verbs").display()
-    );
-    files.extend(families);
+    let checkout = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("speclink-checkout").join("src");
+    for dir in [src.join("verbs"), checkout.join("verbs"), checkout] {
+        let found = rs_files_under(&dir);
+        assert!(!found.is_empty(), "expected .rs sources under {}, found none", dir.display());
+        files.extend(found);
+    }
+    // `src/verbs/` of the shared crate is under its `src/` too: named on its
+    // own above so a move of the families cannot leave it out unseen.
+    files.sort();
+    files.dedup();
 
     let mut hits: Vec<String> = Vec::new();
     let mut matched = vec![false; FS_SIDE_ALLOWED.len()];

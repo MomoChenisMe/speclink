@@ -100,13 +100,13 @@ The rules of `dispatch` (they also apply to `host.dispatch`):
 
 **Behavior change:** before, a help request was refused with `invalid_argv`, and the `message` was the help text. If your code takes the help text from the error in a `catch`, read `output` of the result now.
 
-All verbs that have an engine command work, and this includes the workflow configuration verbs (`workflow-config`). In `workflow-config set`, an empty value (`['workflow-config', 'set', 'locale', '']`) sets `locale`, `spec_locale`, or `conversation` back to unset; an empty value of `tdd`, `audit`, or `worktree` is refused with `invalid_argv`. `['workflow-config', 'conversation']` gives the effective conversation wording, for example `{ conversation: 'plain' }`. `createEngine` applies `SPECLINK_CONVERSATION` of the Node process. The host kit reads no environment variables, so `host.dispatch` gives the value of the scope. The verbs that need a checkout are refused with `invalid_argv`: `drift`, `review prepare`, `review scope`, `verify scope`, `review carry`, and `instructions --skill`. One `archive` call archives one change.
+All verbs that have an engine command work, and this includes the workflow configuration verbs (`workflow-config`). In `workflow-config set`, an empty value (`['workflow-config', 'set', 'locale', '']`) sets `locale`, `spec_locale`, or `conversation` back to unset; an empty value of `tdd`, `audit`, or `worktree` is refused with `invalid_argv`. `['workflow-config', 'conversation']` gives the effective conversation wording, for example `{ conversation: 'plain' }`. `createEngine` applies `SPECLINK_CONVERSATION` of the Node process. The host kit reads no environment variables, so `host.dispatch` gives the value of the scope. Both entry points refuse `instructions --skill` with `invalid_argv`: it prints skill text that is built into the CLI. `host.dispatch` has no checkout, so it also refuses `drift`, `review prepare`, `review scope`, `verify scope`, and `review carry`, and one `archive` call through it archives one change. `createEngine` runs all of these. See [What `createEngine` does in the project folder](#checkout-verbs).
 
 On failure, the Promise rejects with an `Error`. The `message` is the same message that the CLI prints, so you can give it to the user or the agent. The `code` is the class:
 
 | `code` | Meaning |
 | --- | --- |
-| `invalid_argv` | An argument is wrong, the verb needs a checkout, or the written content has a wrong format |
+| `invalid_argv` | An argument is wrong, the entry point cannot run the verb, or the written content has a wrong format |
 | `not_found` | The change or the discussion does not exist |
 | `invalid_config` | The configuration file exists but cannot be parsed (the engine does not use defaults) |
 | `refused` | A precondition is not satisfied, or the before-command hook refuses (`createHost` only) |
@@ -115,6 +115,36 @@ On failure, the Promise rejects with an `Error`. The `message` is the same messa
 | `internal` | A store function or a hook fails in another way (`createHost` only) |
 | `error` | Other engine errors |
 | `panic` | An internal engine error |
+
+### <a id="checkout-verbs"></a>What `createEngine` does in the project folder
+
+`createEngine` runs the verbs with the same program as the CLI. It reads git and the files in the project folder, and it writes the files that the CLI writes. Thus you can use the CLI and `createEngine` on the same folder, one after the other. `createEngine` always uses the folder that you give: when `.speclink.yaml` has a `remote`, it does not connect to that Server.
+
+Some verbs need a git checkout, and `archive` can take many changes:
+
+| Verb | Result |
+| --- | --- |
+| `drift` | The object of the CLI `--json` output |
+| `review prepare` | `{ output: '' }`. When the CLI prints a warning, the object has `stderr` too |
+| `review scope`, `verify scope` | The object of the CLI `--json` output. `state` is `resolved` or `needsInput` |
+| `review carry` | The object of the CLI `--json` output. `state` is `unchanged`, `carried`, or `needsRecheck` |
+| `archive` with many names, or with `--all` | `{ output }`: the text that the CLI prints, with each archived change and each change that was left out |
+
+- **`failure`**: for `needsInput` and `needsRecheck`, the CLI prints the object and stops with a non-zero exit code. `createEngine` does not refuse these calls, because your next step needs the files and the fingerprints in the object. The object then has `failure`: a string with the reason that the CLI prints to stderr. Other results have no `failure`.
+- **An archive that stops**: when one change cannot be archived, the changes after it are not touched, and the Promise rejects. The `Error` has `output`: the text up to that point, with the changes that were archived and the changes that were not reached. The archived changes stay archived. No other verb puts `output` on its `Error`.
+- **Stamps**: without `--stdin`, `review stamp` and `verify stamp` compute the fingerprints from the files in the folder, and they record the HEAD commit when it has the same content. With `--stdin`, they take the fingerprints from your JSON. A stamp and a discard remove the snapshots of that station from `.speclink/review-scopes/`.
+- **Worktrees**: when the `worktree` policy is on and a change has a worktree, `list`, `show`, and `plan` read the copy in the worktree, and `change depends`, `change schema`, and `change field` write to it. The item in `list` has `worktree` with the path and the branch. The variable `SPECLINK_WORKTREE` of the Node process has priority over the policy.
+- **A project with no change**: `status`, `analyze`, `instructions`, and `drift` without a change name give `{ output }` with one line that says so. This is not an error.
+
+**Behavior change:** before, `createEngine` had its own, smaller program. Check your code for these differences:
+
+- `drift`, `review prepare`, `review scope`, `verify scope`, `review carry`, and an `archive` of many changes were refused with `invalid_argv`. They run now, with the new keys `failure` and `output` (on the `Error`).
+- `review add-round` and `verify add-round` now refuse a finding whose file is outside the scope of the ticket. The code is `invalid_argv`, the message names each such path, and nothing is written. Before, the round was written.
+- `review stamp` and `verify stamp` without `--stdin` now stamp. Before, they were refused when the ticket had files in its scope.
+- `workflow-config set worktree` now writes the skill files of the tools in `.speclink.yaml`, and it refuses `false` while a worktree is open. Before, it wrote only `config.yaml`.
+- `list`, `show`, `plan`, and the three `change` verbs above now use the copy in the worktree. Before, they used only the project folder.
+- `in-progress add` now records the branch, and `change landed` without `--commit` uses the HEAD commit. Before, no branch was recorded, and `--commit` was necessary.
+- `analyze` and `instructions` without a change name, in a project with no change, now give `{ output }`. Before, they were refused with `not_found`.
 
 ## <a id="create-host"></a>Embed the engine in your backend
 

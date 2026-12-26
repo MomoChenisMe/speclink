@@ -1,10 +1,9 @@
-//! Remote-mode plumbing shared by every family's remote arm.
-//!
-//! The handshake lives here and is reached only from dispatch's mode shapes
-//! (design D3): `remote_ctx()` resolves the store mode once, and the families
-//! receive the already-connected client.
+//! The CLI's connection to a Server: the credential, the binding handshake and
+//! the notices that go with them. The verbs run on the finished connection
+//! ([`remote_specs`]) in speclink-checkout.
 
 use anyhow::{bail, Result};
+use speclink_checkout::RemoteSpecs;
 use speclink_core as core;
 use speclink_protocol::binding::BindingResponse;
 use speclink_remote::auth as remote_auth;
@@ -13,81 +12,25 @@ use speclink_remote::client::Client as RemoteClient;
 use crate::color;
 use speclink_protocol::query as protocol_query;
 
-pub(crate) struct RemoteCtx {
-    pub(crate) client: RemoteClient,
-    /// The workspace the store mode was resolved from. Remote mode implies it
-    /// exists (discovery failure resolves to fs mode), so arms read it here
-    /// instead of re-discovering.
-    pub(crate) ws: core::workspace::Workspace,
-    /// The handshake's `capabilities.fields`: the Server keeps free fields.
-    keeps_fields: bool,
-    /// The handshake's `capabilities.archiveFlags`: the Server does the flags
-    /// that skip an archive check.
-    pub(crate) does_archive_flags: bool,
-}
-
-impl RemoteCtx {
-    /// The remote arm of the four field verbs: the Server runs the edit, and
-    /// its answer goes to the output function the local arm uses.
-    pub(crate) fn edit_fields(
-        &self,
-        kind: speclink_verbs::render::fields::FieldKind,
-        field: &speclink_verbs::families::fields::FieldArgs,
-    ) -> Result<()> {
-        use speclink_verbs::render::fields::{edited, FieldKind};
-        let edit = field.edit()?;
-        let written = match kind {
-            FieldKind::Change => self.client.set_change_fields(&edit.subject, &edit.set, &edit.unset),
-            FieldKind::Discussion => self.client.set_discussion_fields(&edit.subject, &edit.set, &edit.unset),
-        }?;
-        let outcome =
-            core::command::FieldsOutcome { subject: edit.subject, fields: written.fields, changed: written.changed };
-        crate::common::emit(edited(kind, &outcome, crate::common::render_options(field.json())));
-        Ok(())
-    }
-
-    /// After a create that sent free fields: a Server from before free fields
-    /// took the create and dropped them without a word, so the user is told
-    /// (host-free-fields D7). One stderr line, with no value in it; the
-    /// create stands and the exit code does not change.
-    pub(crate) fn warn_if_fields_were_not_kept(&self, sent: &speclink_protocol::command::FreeFields) {
-        if !sent.is_empty() && !self.keeps_fields {
-            let keys: Vec<&str> = sent.keys().map(String::as_str).collect();
-            eprintln!(
-                "speclink: warning: this server did not keep the fields ({}) — it does not support free fields",
-                keys.join(", ")
-            );
-        }
-    }
-}
-
-/// Resolve remote mode for the current workspace. `Ok(None)` = fs mode
-/// (including "no workspace at all" — the fs path owns that error).
-pub(crate) fn remote_ctx() -> Result<Option<RemoteCtx>> {
-    // A broken .speclink.yaml fails here — before either the remote or the fs
-    // path runs (fail-closed: no local reads, no remote requests).
-    let Some(ws) = core::workspace::Workspace::discover_cwd()? else {
-        return Ok(None);
-    };
-    let resolution = speclink_host::context::resolve_store_mode(&ws)?;
-    let conn = match resolution.mode {
-        core::workspace::StoreMode::Fs => return Ok(None),
-        core::workspace::StoreMode::Remote(conn) => conn,
-    };
-    if resolution.coexists {
+/// Connect the shared verb program to the Server `conn` names. `coexists` is
+/// the mode resolution's: a local spec folder is there too.
+pub(crate) fn remote_specs(
+    ws: &core::workspace::Workspace,
+    conn: &core::workspace::RemoteConnection,
+    coexists: bool,
+) -> Result<RemoteSpecs> {
+    if coexists {
         eprintln!(
             "speclink: warning: the remote section in .speclink.yaml and {}/ both exist — remote mode takes effect",
             ws.spec_dir_name
         );
     }
-    let connected = connect(&conn).map_err(|line| anyhow::anyhow!(line))?;
+    let connected = connect(conn).map_err(|line| anyhow::anyhow!(line))?;
     // Every remote verb comes through here, so this is the one place that tells a
     // CLI whose skill templates are older than the Server's.
     let declared = connected.binding.capabilities.skills.as_ref().map(|skills| skills.version.as_str());
     crate::skill_notice::after_handshake(&remote_auth::server_root_of(&conn.url), declared);
-    let keeps_fields = connected.binding.capabilities.fields;
-    let does_archive_flags = connected.binding.capabilities.archive_flags;
-    Ok(Some(RemoteCtx { client: connected.client, ws, keeps_fields, does_archive_flags }))
+    Ok(RemoteSpecs::new(connected.client, &connected.binding))
 }
 
 /// What the binding handshake gave: the client for the requests after it, and
@@ -122,34 +65,6 @@ pub(crate) fn connect(conn: &core::workspace::RemoteConnection) -> std::result::
     };
     let client = RemoteClient::new(&conn.url, &token, repo);
     Ok(Connected { client, binding })
-}
-
-/// Explicit name passes through; otherwise a single active change
-/// auto-selects, several is an error, and none prints the info line and
-/// returns `Ok(None)` (exit 0, matching fs `info_if_no_changes`).
-pub(crate) fn remote_resolve_change(
-    ctx: &RemoteCtx,
-    name: Option<&str>,
-    specify: &str,
-) -> Result<Option<String>> {
-    if let Some(n) = name {
-        return Ok(Some(n.to_string()));
-    }
-    let mut names: Vec<String> = ctx
-        .client
-        .list_changes()?
-        .changes
-        .into_iter()
-        .map(|c| c.name)
-        .collect();
-    match names.len() {
-        0 => {
-            crate::common::emit(speclink_verbs::render::no_active_changes());
-            Ok(None)
-        }
-        1 => Ok(Some(names.remove(0))),
-        _ => bail!("Multiple changes found. {specify} {}", names.join(", ")),
-    }
 }
 
 // --- repo 歸屬驗證：init 的 remote 初始化與 connection 的 link／auth 共用 ---

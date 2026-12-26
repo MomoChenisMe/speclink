@@ -8,31 +8,18 @@ mod remote_base;
 mod skill_notice;
 mod terminal_report;
 mod verbs;
-use common::{warn_leftover_remote_file, warn_spec_layout};
-use remote_base::{remote_ctx, RemoteCtx};
+use common::{emit, stdin_for, warn_leftover_remote_file, warn_spec_layout, NOT_INITIALIZED};
+use core::workspace::{ModeResolution, StoreMode, Workspace};
+use speclink_checkout::{Checkout, Io, Specs};
+use speclink_verbs::{GlobalArgs, ParsedVerb, SpecVerb, StdinPolicy, ToCommand, VerbInputs};
 use std::process::ExitCode;
-use speclink_verbs::{GlobalArgs, SpecVerb};
-use verbs::checks::{
-    cmd_analyze, cmd_drift, cmd_validate, remote_analyze, remote_drift, remote_validate,
-};
-use verbs::config::{cmd_config, cmd_workflow_config, ConfigArgs};
+use verbs::config::{cmd_config, ConfigArgs};
 use verbs::connection::{cmd_auth, cmd_link, cmd_unlink, AuthArgs, LinkArgs};
-use verbs::discuss::{cmd_discuss, remote_discuss};
-use verbs::documents::{cmd_document, cmd_language, remote_artifact, remote_language};
-use verbs::evidence::{cmd_evidence, remote_evidence};
 use verbs::init::{cmd_init, cmd_update, InitArgs, UpdateArgs};
-use verbs::instructions::{cmd_instructions, cmd_instructions_skill, remote_instructions};
-use verbs::lifecycle::{cmd_archive, cmd_discard, remote_archive, remote_claim, remote_discard};
-use verbs::new::{cmd_new, remote_new};
-use verbs::plan::{cmd_change, cmd_plan, remote_change, remote_plan};
-use verbs::progress::{cmd_in_progress, cmd_task, remote_in_progress, remote_task};
-use verbs::query::{cmd_list, cmd_show, cmd_status, remote_list, remote_show, remote_status};
-use verbs::station::{cmd_review, cmd_verify};
 use verbs::toolchain::{
     cmd_completion, cmd_demo, cmd_feedback, cmd_schema, cmd_schemas, cmd_templates, CompletionArgs,
     FeedbackArgs, JsonFlag, SchemaArgs, TemplatesArgs,
 };
-use verbs::trace::{cmd_trace, remote_trace};
 
 /// The frozen architecture suffix, absent on architectures we do not ship.
 const ARCH: Option<&str> = {
@@ -151,10 +138,8 @@ fn dispatch(cli: Cli) -> Result<()> {
     if !matches!(cli.command, Commands::Init(_) | Commands::Update(_)) {
         warn_spec_layout();
     }
-    // 全部頂層動詞的模式形狀宣告（design D5 分類表）：ModeFree 直呼、Dual
-    // 兩臂必填、FsOnly／RemoteOnly 明寫拒絕。分岔決策只活在這一層。
     match cli.command {
-        // --- ModeFree：dispatch 不做模式判定；link／unlink／auth 是連線管理，
+        // --- CLI 自己的指令：不看規格在哪裡；link／unlink／auth 是連線管理，
         // 不消費模式而是改模式，連線解析自理 ---
         Commands::Init(a) => cmd_init(a),
         Commands::Update(a) => cmd_update(a),
@@ -167,108 +152,80 @@ fn dispatch(cli: Cli) -> Result<()> {
         Commands::Schema(a) => cmd_schema(a),
         Commands::Config(a) => cmd_config(a),
         Commands::Completion(a) => cmd_completion(a),
-        Commands::Spec(verb) => spec_dispatch(verb),
-        // --- FsOnly：只解析模式、不握手，remote 明寫拒絕 ---
-        Commands::Demo => fs_only(DEMO_REMOTE_REFUSAL, cmd_demo),
+        // --- 讀寫規格的動詞：本機與遠端怎麼執行由 speclink-checkout 宣告 ---
+        Commands::Spec(verb) => spec_verb(verb),
+        // --- 只解析模式、不握手，remote 明寫拒絕 ---
+        Commands::Demo => match store_mode()? {
+            Some((_, resolution)) if matches!(resolution.mode, StoreMode::Remote(_)) => bail!("{DEMO_REMOTE_REFUSAL}"),
+            _ => cmd_demo(),
+        },
     }
 }
 
-/// The shared spec verbs' mode shapes — the same declaration layer as
-/// `dispatch`, one arm per top-level verb.
-fn spec_dispatch(verb: SpecVerb) -> Result<()> {
-    match verb {
-        // --- Dual ---
-        SpecVerb::List(a) => dual(a, cmd_list, |ctx, a| remote_list(ctx, &a)),
-        SpecVerb::Show(a) => dual(a, cmd_show, remote_show),
-        SpecVerb::Validate(a) => dual(a, cmd_validate, |ctx, a| remote_validate(ctx, &a)),
-        SpecVerb::Analyze(a) => dual(a, cmd_analyze, |ctx, a| remote_analyze(ctx, &a)),
-        SpecVerb::Drift(a) => dual(a, cmd_drift, |ctx, a| remote_drift(ctx, &a)),
-        SpecVerb::Artifact(a) => dual(a, cmd_document, remote_artifact),
-        SpecVerb::Language(a) => dual(a, cmd_language, remote_language),
-        SpecVerb::Status(a) => dual(a, cmd_status, |ctx, a| remote_status(ctx, &a)),
-        SpecVerb::Archive(a) => dual(a, cmd_archive, |ctx, a| remote_archive(ctx, &a)),
-        SpecVerb::Discard(a) => dual(a, cmd_discard, |ctx, a| remote_discard(ctx, &a)),
-        SpecVerb::New(a) => dual(a, cmd_new, remote_new),
-        SpecVerb::Task(a) => dual(a, cmd_task, remote_task),
-        SpecVerb::InProgress(a) => dual(a, cmd_in_progress, remote_in_progress),
-        SpecVerb::Plan(a) => dual(a, cmd_plan, |ctx, a| remote_plan(ctx, &a)),
-        SpecVerb::Trace(a) => dual(a, cmd_trace, |ctx, a| remote_trace(ctx, &a)),
-        SpecVerb::Evidence(a) => dual(a, cmd_evidence, remote_evidence),
-        SpecVerb::Change(a) => dual(a, cmd_change, remote_change),
-        SpecVerb::Discuss(a) => dual(a, cmd_discuss, remote_discuss),
-        // review／verify 為 Dual 家族：clap → StationVerb 正規化先行，雙臂
-        // 宣告在家族函式尾端（station_dual；review 的 prepare 自成雙臂）。
-        SpecVerb::Review(a) => cmd_review(a), // Dual（宣告於 station_dual）
-        SpecVerb::Verify(a) => cmd_verify(a), // Dual（宣告於 station_dual）
-        SpecVerb::WorkflowConfig(a) => cmd_workflow_config(a), // Dual（宣告於 cmd_workflow_config）
-        SpecVerb::Instructions(a) => {
-            // `--skill` 印常數技能文本、不消費 store——檢查先於模式解析（凍結行為）。
-            if let Some(skill) = a.skill.clone() {
-                cmd_instructions_skill(&skill)
-            } else {
-                dual(a, cmd_instructions, |ctx, a| remote_instructions(ctx, &a))
-            }
+/// Run one spec verb. How it runs is speclink-checkout's; what is left here is
+/// what belongs to this process: where the specs are, the connection, stdin,
+/// and printing.
+fn spec_verb(verb: SpecVerb) -> Result<()> {
+    // `--skill` prints a constant skill text and reads no specs, so it comes
+    // before the mode is resolved (frozen behavior).
+    if let SpecVerb::Instructions(speclink_verbs::families::instructions::InstructionsArgs { skill: Some(skill), .. }) =
+        &verb
+    {
+        let body = core::skills::skill_body(skill).ok_or_else(|| anyhow::anyhow!("Unknown skill: {skill}"))?;
+        print!("{body}");
+        return Ok(());
+    }
+    let verb = ParsedVerb::from(verb);
+    // workflow-config checks its argv and reads its stdin before the mode is
+    // resolved (frozen behavior); every other verb reads it when it runs.
+    let read_before = match verb.spec() {
+        SpecVerb::WorkflowConfig(a) => {
+            a.to_command(VerbInputs::default())?;
+            Some(stdin_for(a.stdin_policy()))
         }
-        // --- RemoteOnly：fs 明寫拒絕 ---
-        SpecVerb::Claim(a) => remote_only(a, CLAIM_FS_REFUSAL, |ctx, a| remote_claim(ctx, &a)),
+        _ => None,
+    };
+    let stdin = |policy: StdinPolicy| match &read_before {
+        Some(content) => content.clone(),
+        None => stdin_for(policy),
+    };
+
+    let found = store_mode()?;
+    let conn = found.as_ref().and_then(|(_, resolution)| match &resolution.mode {
+        StoreMode::Remote(conn) => Some((conn, resolution.coexists)),
+        StoreMode::Fs => None,
+    });
+    // Before the connection: a verb the mode does not have needs no Server.
+    if let Some(refusal) = speclink_checkout::refusal(&verb, conn.is_some()) {
+        bail!("{refusal}");
     }
+    let Some((ws, _)) = &found else { bail!(NOT_INITIALIZED) };
+    let connected = conn.map(|(conn, coexists)| remote_base::remote_specs(ws, conn, coexists)).transpose()?;
+
+    let checkout = Checkout {
+        ws: ws.clone(),
+        actor: None,
+        env: &|key| std::env::var(key).ok(),
+        user_config_dir: speclink_host::context::global_config_dir(),
+    };
+    let specs = connected.as_ref().map_or(Specs::Local, Specs::Remote);
+    let io = Io { stdin: &stdin, color: color::paint().enabled, out: &emit };
+    Ok(speclink_checkout::run(&checkout, &specs, &verb, &io)?)
 }
 
-// --- 模式形狀組合子（dispatch 宣告層）---
-//
-// 每個頂層動詞在 dispatch 表態四種形狀之一（design D1/D2）：ModeFree 直呼
-// （模式解析不觸發）、Dual 兩臂皆為必填參數（缺一臂是編譯錯誤，不是執行期
-// 靜默回退）、FsOnly 只解析模式不握手、RemoteOnly fs 即拒。模式判定惰性
-// 執行：解析與握手都由形狀觸發，remote_ctx() 只從這一層呼叫。
-
-/// Dual：模式解析一次——remote 模式握手後派 remote 臂，fs 模式派本機臂。
-fn dual<A>(
-    a: A,
-    fs_arm: impl FnOnce(A) -> Result<()>,
-    remote_arm: impl FnOnce(&RemoteCtx, A) -> Result<()>,
-) -> Result<()> {
-    match remote_ctx()? {
-        Some(ctx) => remote_arm(&ctx, a),
-        None => fs_arm(a),
-    }
+/// The workspace the current directory is in and where its specs are; `None`
+/// outside a project. A broken .speclink.yaml fails here, before any local
+/// read and any request (fail-closed).
+fn store_mode() -> Result<Option<(Workspace, ModeResolution)>> {
+    let Some(ws) = Workspace::discover_cwd()? else {
+        return Ok(None);
+    };
+    let resolution = speclink_host::context::resolve_store_mode(&ws)?;
+    Ok(Some((ws, resolution)))
 }
 
-/// FsOnly：只解析 store 模式、不建立連線——remote 即拒絕（離線同拒、
-/// server 零請求），fs 派本機臂。
-fn fs_only(refusal: &'static str, fs_arm: impl FnOnce() -> Result<()>) -> Result<()> {
-    if let Some(ws) = core::workspace::Workspace::discover_cwd()? {
-        if matches!(
-            speclink_host::context::resolve_store_mode(&ws)?.mode,
-            core::workspace::StoreMode::Remote(_)
-        ) {
-            bail!("{refusal}");
-        }
-    }
-    fs_arm()
-}
-
-/// RemoteOnly：fs 模式即拒絕、不觸 Store（在非專案目錄也同一句）；remote
-/// 模式握手後派 remote 臂。
-fn remote_only<A>(
-    a: A,
-    refusal: &'static str,
-    remote_arm: impl FnOnce(&RemoteCtx, A) -> Result<()>,
-) -> Result<()> {
-    match remote_ctx()? {
-        Some(ctx) => remote_arm(&ctx, a),
-        None => bail!("{refusal}"),
-    }
-}
-
-// --- claim ---
-
-// claim 是 remote 生命週期的所有權概念，本機 fs store 沒有 claim 狀態——
-// fs 模式 fail-loud。訊息就是引擎 Claim 分支的那一份 frozen 文字
-// （node dispatch 經該分支）。
-const CLAIM_FS_REFUSAL: &str = speclink_core::command::CLAIM_NEEDS_REMOTE_STORE;
-
-// 本質本機動詞：remote 模式明確拒絕（比照 claim 在 fs 的 fail-loud），
-// 由 dispatch 的 fs_only 形狀執行——只判斷連線設定、不走 handshake。
+// 本質本機動詞：remote 模式明確拒絕（比照 claim 在本機的 fail-loud）——只判斷
+// 連線設定、不走 handshake。
 const DEMO_REMOTE_REFUSAL: &str =
     "demo is not available in remote mode — it seeds a demo change into the local spec directory";
 

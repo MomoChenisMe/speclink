@@ -6,9 +6,9 @@
 
 use anyhow::{bail, Result};
 
-use crate::common::{emit, engine_command, open_project, plain_command, render_options, run, stdin_for};
+use crate::facts::{engine_command, plain_command, Run};
+use crate::remote::RemoteRun;
 use speclink_core::command::LanguageReplaceOutcome;
-use crate::remote_base::{remote_resolve_change, RemoteCtx};
 use speclink_verbs::families::documents::{
     ArtifactArgs, ArtifactCommands, LanguageArgs, LanguageCommands,
 };
@@ -32,59 +32,60 @@ fn artifact_rel_path(artifact: &str) -> Result<String> {
         },
     }
 }
-/// The fs arm of the two reads: run the read and print the document as-is.
-pub(crate) fn cmd_document(a: impl ToCommand) -> Result<()> {
-    let (ws, store) = open_project()?;
-    let content: String = run(&store, Some(&ws), plain_command(&a)?)?;
-    emit(render::document(&content, render_options(false)));
+pub(super) fn artifact(run: &Run, a: &ArtifactArgs) -> Result<()> {
+    document(run, a)
+}
+/// The local arm of the two reads: run the read and give the document as-is.
+fn document(run: &Run, a: &impl ToCommand) -> Result<()> {
+    let content: String = run.execute(&run.store(), plain_command(a)?)?;
+    run.emit(render::document(&content, run.options(false)));
     Ok(())
 }
 /// language 的本機家族臂：`show` 讀出文件，`replace` 把 stdin 整份寫入。
-pub(crate) fn cmd_language(a: LanguageArgs) -> Result<()> {
-    match a.command {
-        LanguageCommands::Show => cmd_document(a),
+pub(super) fn language(run: &Run, a: &LanguageArgs) -> Result<()> {
+    match &a.command {
+        LanguageCommands::Show => document(run, a),
         LanguageCommands::Replace { json, .. } => {
-            let (ws, store) = open_project()?;
-            let stdin = stdin_for(a.stdin_policy());
+            let stdin = run.stdin(a.stdin_policy());
             let cmd = engine_command(a.to_command(VerbInputs { stdin, ..Default::default() }))?;
-            let o: LanguageReplaceOutcome = run(&store, Some(&ws), cmd)?;
-            emit(render::replaced(&o, render_options(json)));
+            let o: LanguageReplaceOutcome = run.execute(&run.store(), cmd)?;
+            run.emit(render::replaced(&o, run.options(*json)));
             Ok(())
         }
     }
 }
 /// artifact 的 remote 家族臂：子指令 enum 窮盡 match、無 catch-all——新增
 /// 子指令時本機與 remote 兩臂皆編譯不過。
-pub(crate) fn remote_artifact(ctx: &RemoteCtx, a: ArtifactArgs) -> Result<()> {
-    match a.command {
+pub(super) fn remote_artifact(run: &RemoteRun, a: &ArtifactArgs) -> Result<()> {
+    match &a.command {
         ArtifactCommands::Cat { artifact, change } => {
-            remote_artifact_cat(ctx, &artifact, change.as_deref())
+            remote_artifact_cat(run, artifact, change.as_deref())
         }
     }
 }
 /// language 的 remote 家族臂。
-pub(crate) fn remote_language(ctx: &RemoteCtx, a: LanguageArgs) -> Result<()> {
-    match a.command {
+pub(super) fn remote_language(run: &RemoteRun, a: &LanguageArgs) -> Result<()> {
+    match &a.command {
         LanguageCommands::Show => {
-            emit(render::document(&ctx.client.language()?.content, render_options(false)));
+            run.emit(render::document(&run.client().language()?.content, run.options(false)));
             Ok(())
         }
         LanguageCommands::Replace { json, .. } => {
             // 內容原樣上線；空內容由 Server 端的引擎拒絕（檢查只有一處）。
-            let content = stdin_for(a.stdin_policy()).unwrap_or_default();
-            let created = ctx.client.replace_language(&content)?.created;
-            emit(render::replaced(&LanguageReplaceOutcome { created }, render_options(json)));
+            let content = run.stdin(a.stdin_policy()).unwrap_or_default();
+            let created = run.client().replace_language(&content)?.created;
+            run.emit(render::replaced(&LanguageReplaceOutcome { created }, run.options(*json)));
             Ok(())
         }
     }
 }
-fn remote_artifact_cat(ctx: &RemoteCtx, artifact: &str, change: Option<&str>) -> Result<()> {
+fn remote_artifact_cat(run: &RemoteRun, artifact: &str, change: Option<&str>) -> Result<()> {
     // Validate the id shape locally so both modes reject the same inputs.
     let _ = artifact_rel_path(artifact)?;
-    let Some(change) = remote_resolve_change(ctx, change, "Use --change to specify one:")? else {
+    let Some(change) = run.resolve_change(change, "Use --change to specify one:")? else {
         return Ok(());
     };
-    let content = ctx.client.get_artifact(&change, artifact)?.content;
-    emit(render::document(&content, render_options(false)));
+    let content = run.client().get_artifact(&change, artifact)?.content;
+    run.emit(render::document(&content, run.options(false)));
     Ok(())
 }

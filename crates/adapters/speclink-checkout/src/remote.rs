@@ -1,0 +1,102 @@
+//! The remote side: a Server connection the caller has made, and what the
+//! remote arms of several families share.
+
+use anyhow::{bail, Result};
+use speclink_core as core;
+use speclink_protocol::binding::BindingResponse;
+use speclink_remote::client::Client;
+
+use speclink_verbs::families::fields::FieldArgs;
+use speclink_verbs::render::fields::{edited, FieldKind};
+
+use crate::facts::Run;
+
+/// Specs on a Server: the connection after its binding handshake, and what
+/// the Server declared in it.
+pub struct RemoteSpecs {
+    pub(crate) client: Client,
+    /// The handshake's `capabilities.fields`: the Server keeps free fields.
+    keeps_fields: bool,
+    /// The handshake's `capabilities.archiveFlags`: the Server does the flags
+    /// that skip an archive check.
+    pub(crate) does_archive_flags: bool,
+}
+
+impl RemoteSpecs {
+    /// `client` carries the credential and the repo the handshake confirmed;
+    /// `binding` is that handshake's answer.
+    pub fn new(client: Client, binding: &BindingResponse) -> RemoteSpecs {
+        RemoteSpecs {
+            client,
+            keeps_fields: binding.capabilities.fields,
+            does_archive_flags: binding.capabilities.archive_flags,
+        }
+    }
+}
+
+/// One verb's run on a Server's specs, from a checkout.
+pub(crate) struct RemoteRun<'r> {
+    pub(crate) run: Run<'r>,
+    pub(crate) specs: &'r RemoteSpecs,
+}
+
+impl<'r> std::ops::Deref for RemoteRun<'r> {
+    type Target = Run<'r>;
+
+    fn deref(&self) -> &Run<'r> {
+        &self.run
+    }
+}
+
+impl<'r> RemoteRun<'r> {
+    pub(crate) fn client(&self) -> &'r Client {
+        &self.specs.client
+    }
+
+    /// The remote arm of the four field verbs: the Server runs the edit, and
+    /// its answer goes to the output function the local arm uses.
+    pub(crate) fn edit_fields(&self, kind: FieldKind, field: &FieldArgs) -> Result<()> {
+        let edit = field.edit()?;
+        let written = match kind {
+            FieldKind::Change => self.client().set_change_fields(&edit.subject, &edit.set, &edit.unset),
+            FieldKind::Discussion => self.client().set_discussion_fields(&edit.subject, &edit.set, &edit.unset),
+        }?;
+        let outcome =
+            core::command::FieldsOutcome { subject: edit.subject, fields: written.fields, changed: written.changed };
+        self.emit(edited(kind, &outcome, self.options(field.json())));
+        Ok(())
+    }
+
+    /// After a create that sent free fields: a Server from before free fields
+    /// took the create and dropped them without a word, so the user is told
+    /// (host-free-fields D7). One stderr line, with no value in it; the
+    /// create stands and the verb still succeeds.
+    pub(crate) fn warn_if_fields_were_not_kept(&self, sent: &speclink_protocol::command::FreeFields) {
+        if !sent.is_empty() && !self.specs.keeps_fields {
+            let keys: Vec<&str> = sent.keys().map(String::as_str).collect();
+            self.warn(format!(
+                "speclink: warning: this server did not keep the fields ({}) — it does not support free fields",
+                keys.join(", ")
+            ));
+        }
+    }
+
+    /// Explicit name passes through; otherwise a single active change
+    /// auto-selects, several is an error, and none gives the informational
+    /// line and returns `Ok(None)` (a success, matching the local arms'
+    /// `notice_if_no_changes`).
+    pub(crate) fn resolve_change(&self, name: Option<&str>, specify: &str) -> Result<Option<String>> {
+        if let Some(n) = name {
+            return Ok(Some(n.to_string()));
+        }
+        let mut names: Vec<String> = self.client().list_changes()?.changes.into_iter().map(|c| c.name).collect();
+        match names.len() {
+            0 => {
+                self.emit(speclink_verbs::render::no_active_changes());
+                Ok(None)
+            }
+            1 => Ok(Some(names.remove(0))),
+            _ => bail!("Multiple changes found. {specify} {}", names.join(", ")),
+        }
+    }
+}

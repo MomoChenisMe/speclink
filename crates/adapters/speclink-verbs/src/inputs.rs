@@ -8,24 +8,25 @@ use speclink_core::listing::ListWorktreeJson;
 /// Facts the caller collects for a command — argv cannot carry them, and
 /// this crate never reads them itself. Every field defaults to "not given".
 ///
-/// Where each command field comes from (checked against the CLI's `cmd_*`):
+/// Where each command field comes from (checked against
+/// speclink-checkout, which runs the verbs where a checkout exists):
 /// every field of the 50 commands the conversion returns comes from argv,
 /// except these.
 ///
-/// | Command field | Input | What the CLI passes |
+/// | Command field | Input | What speclink-checkout passes |
 /// |---|---|---|
-/// | `List.worktrees` | `worktrees` | the main checkout's worktree facts (`common::worktree_overlay`) |
-/// | `NewArtifact.content` | `stdin` (with `--stdin`) | `common::stdin_for` |
-/// | `LanguageReplace.content` | `stdin` (empty when unread) | `common::stdin_for` |
+/// | `List.worktrees` | `worktrees` | the main checkout's worktree facts (`Run::worktree_overlay`) |
+/// | `NewArtifact.content` | `stdin` (with `--stdin`) | the caller's stdin |
+/// | `LanguageReplace.content` | `stdin` (empty when unread) | the caller's stdin |
 /// | `TaskDone.touched_files`, `TaskDone.head_commit` | `touched_files`, `head_commit` | nothing: the engine probes the workspace (the remote arm sends its own request) |
 /// | `Plan.ranks` | `ranks` | nothing: each change's own board rank |
-/// | `DiscussContext`／`DiscussAddRound`／`DiscussConclude` `.content` | `stdin` (empty when unread) | `common::stdin_for` |
-/// | `ReviewAddRound`／`VerifyAddRound` `.content` | `stdin` (empty when unread) | — (the CLI's stations run `station_fs`) |
-/// | `ReviewStamp`／`VerifyStamp` `.scope`, `.missing` | `stdin` JSON (with `--stdin`) | — (the CLI computes the scope and refuses `--stdin`) |
-/// | `ReviewStamp`／`VerifyStamp` `.head_commit` | `stdin` JSON `headCommit`, else `head_commit` | — (the CLI's stations pass the checkout's HEAD themselves, only when the scope's content matches it: `head_commit_for_scope`) |
-/// | `InProgressAdd.branch` | `branch` | the checkout's branch (`common::git_branch`); none on a detached HEAD |
+/// | `DiscussContext`／`DiscussAddRound`／`DiscussConclude` `.content` | `stdin` (empty when unread) | the caller's stdin |
+/// | `ReviewAddRound`／`VerifyAddRound` `.content` | `stdin` (empty when unread) | — (its stations call the engine's station flow themselves) |
+/// | `ReviewStamp`／`VerifyStamp` `.scope`, `.missing` | `stdin` JSON (with `--stdin`) | the caller's stdin; without `--stdin` it computes the scope itself (the CLI refuses the flag) |
+/// | `ReviewStamp`／`VerifyStamp` `.head_commit` | `stdin` JSON `headCommit`, else `head_commit` | — (without `--stdin` its stations pass the checkout's HEAD themselves, only when the scope's content matches it: `head_commit_for_scope`) |
+/// | `InProgressAdd.branch` | `branch` | the checkout's branch (`facts::git_branch`); none on a detached HEAD |
 /// | `ChangeLanded.commit` | `--commit`, else `head_commit` | the checkout's HEAD |
-/// | `WorkflowConfigEdit.edit` of `context`／`rules`／`review <list>`／`subagent-model choices` | `stdin` (with `--stdin`; empty when unread) | `common::stdin_for` |
+/// | `WorkflowConfigEdit.edit` of `context`／`rules`／`review <list>`／`subagent-model choices` | `stdin` (with `--stdin`; empty when unread) | the caller's stdin |
 ///
 /// The execution context (actor, repo, policy overrides) is not part of a
 /// command and does not come through here.
@@ -80,8 +81,7 @@ impl StdinPolicy {
 pub enum CommandTarget {
     /// The engine command this verb stands for.
     Command(Command),
-    /// The verb has no engine command, so only the CLI runs it; `reason` says
-    /// why.
+    /// The verb has no engine command: `reason` says who runs it instead.
     LocalOnly { verb: &'static str, reason: LocalOnlyReason },
 }
 
@@ -89,7 +89,7 @@ pub enum CommandTarget {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LocalOnlyReason {
     /// It works on facts only a checkout holds: git state, worktree copies,
-    /// the stations' snapshots.
+    /// the stations' snapshots. speclink-checkout runs it.
     NeedsCheckout,
     /// It prints skill text built into the CLI.
     CliSkillText,

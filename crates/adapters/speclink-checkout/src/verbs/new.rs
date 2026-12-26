@@ -7,47 +7,42 @@ use anyhow::{bail, Result};
 use speclink_core as core;
 use speclink_protocol::command::CreateChangeRequest;
 
-use crate::common::{
-    emit, engine_command, open_project, plain_command, read_stdin, render_options, run, stdin_for,
-};
-use crate::remote_base::{remote_resolve_change, RemoteCtx};
+use crate::facts::{engine_command, plain_command, Run};
+use crate::remote::RemoteRun;
 use speclink_verbs::families::new::{NewArgs, NewArtifactArgs, NewChangeArgs, NewCommands};
 use speclink_verbs::render::new::{self as render, NewArtifact, NewChangeLines};
 use speclink_verbs::render::PathLines;
 use speclink_verbs::{ToCommand, VerbInputs};
 
-pub(crate) fn cmd_new(a: NewArgs) -> Result<()> {
-    match a.command {
-        NewCommands::Change(c) => cmd_new_change(c),
-        NewCommands::Artifact(c) => cmd_new_artifact(c),
+pub(super) fn new(run: &Run, a: &NewArgs) -> Result<()> {
+    match &a.command {
+        NewCommands::Change(c) => new_change(run, c),
+        NewCommands::Artifact(c) => new_artifact(run, c),
     }
 }
-fn cmd_new_change(a: NewChangeArgs) -> Result<()> {
-    let (ws, store) = open_project()?;
-    let cmd = plain_command(&a)?;
-    let o: core::command::NewChangeOutcome = run(&store, Some(&ws), cmd)?;
-    emit(render::change_created(&o, a.from_discussion.as_deref(), PathLines::Printed, render_options(false)));
+fn new_change(run: &Run, a: &NewChangeArgs) -> Result<()> {
+    let o: core::command::NewChangeOutcome = run.execute(&run.store(), plain_command(a)?)?;
+    run.emit(render::change_created(&o, a.from_discussion.as_deref(), PathLines::Printed, run.options(false)));
     Ok(())
 }
-fn cmd_new_artifact(a: NewArtifactArgs) -> Result<()> {
-    let (ws, store) = open_project()?;
-    let stdin = stdin_for(a.stdin_policy());
+fn new_artifact(run: &Run, a: &NewArtifactArgs) -> Result<()> {
+    let stdin = run.stdin(a.stdin_policy());
     let cmd = engine_command(a.to_command(VerbInputs { stdin, ..Default::default() }))?;
-    let o: core::command::NewArtifactOutcome = run(&store, Some(&ws), cmd)?;
-    emit(render::artifact_created(&o, &a.artifact_type, render_options(a.json)));
+    let o: core::command::NewArtifactOutcome = run.execute(&run.store(), cmd)?;
+    run.emit(render::artifact_created(&o, &a.artifact_type, run.options(a.json)));
     Ok(())
 }
 /// new 的 remote 家族臂：子指令 enum 窮盡 match、無 catch-all。
-pub(crate) fn remote_new(ctx: &RemoteCtx, a: NewArgs) -> Result<()> {
-    match a.command {
-        NewCommands::Change(c) => remote_new_change(ctx, &c),
-        NewCommands::Artifact(c) => remote_new_artifact(ctx, &c),
+pub(super) fn remote_new(run: &RemoteRun, a: &NewArgs) -> Result<()> {
+    match &a.command {
+        NewCommands::Change(c) => remote_new_change(run, c),
+        NewCommands::Artifact(c) => remote_new_artifact(run, c),
     }
 }
-fn remote_new_change(ctx: &RemoteCtx, a: &NewChangeArgs) -> Result<()> {
+fn remote_new_change(run: &RemoteRun, a: &NewChangeArgs) -> Result<()> {
     // `--field` 只在這裡拆成鍵值；鍵與值的規則由 server 端的引擎檢查。
     let fields = speclink_verbs::families::fields::parse_pairs(&a.field)?;
-    let resp = ctx.client.create_change(CreateChangeRequest {
+    let resp = run.client().create_change(CreateChangeRequest {
         name: a.name.clone(),
         schema: a.schema.clone(),
         description: a.description.clone(),
@@ -56,16 +51,16 @@ fn remote_new_change(ctx: &RemoteCtx, a: &NewChangeArgs) -> Result<()> {
         last: a.last,
         fields: fields.clone(),
     })?;
-    ctx.warn_if_fields_were_not_kept(&fields);
+    run.warn_if_fields_were_not_kept(&fields);
     // Path 行是明文分歧（design D5）：server 端目錄對本機使用者無意義。
-    emit(render::new_change(
+    run.emit(render::new_change(
         &a.name,
         NewChangeLines {
             path: None,
             schema: resp.schema.as_deref().filter(|s| !s.is_empty()),
             from_discussion: a.from_discussion.as_deref(),
         },
-        render_options(false),
+        run.options(false),
     ));
     Ok(())
 }
@@ -83,17 +78,17 @@ fn remote_artifact_path(artifact_type: &str, capability: Option<&str>) -> Result
         other => bail!("Unknown artifact type '{other}'. Valid types: proposal, design, tasks, spec"),
     }
 }
-fn remote_new_artifact(ctx: &RemoteCtx, a: &NewArtifactArgs) -> Result<()> {
+fn remote_new_artifact(run: &RemoteRun, a: &NewArtifactArgs) -> Result<()> {
     let (artifact_path, schema_artifact_id) =
         remote_artifact_path(&a.artifact_type, a.capability.as_deref())?;
     let content = if a.stdin {
-        read_stdin()
+        run.stdin(a.stdin_policy()).unwrap_or_default()
     } else {
         // Template comes from the server's workflow schema, rendered by the
         // embedded engine (built-in/user schema definitions are engine-local).
-        let schema_name = ctx.client.config()?.schema;
+        let schema_name = run.client().config()?.schema;
         let name = if schema_name.is_empty() { "spec-driven".to_string() } else { schema_name };
-        match core::schema::resolve_with(None, Some(&speclink_host::context::global_config_dir()), &name) {
+        match core::schema::resolve_with(None, Some(&run.checkout.user_config_dir), &name) {
             Some(Ok(schema)) => schema
                 .artifact(schema_artifact_id)
                 .and_then(|art| art.template.clone())
@@ -102,14 +97,14 @@ fn remote_new_artifact(ctx: &RemoteCtx, a: &NewArtifactArgs) -> Result<()> {
         }
     };
     let Some(change) =
-        remote_resolve_change(ctx, a.change.as_deref(), "Use --change to specify one:")?
+        run.resolve_change(a.change.as_deref(), "Use --change to specify one:")?
     else {
         return Ok(());
     };
     // --force overwrites: re-read the current version so the write still
     // asserts what it replaces; plain create asserts absence (If-Match: 0).
     let version = if a.force {
-        ctx.client
+        run.client()
             .get_artifact(&change, &artifact_path)
             .map(|got| got.version)
             .unwrap_or(0)
@@ -119,15 +114,15 @@ fn remote_new_artifact(ctx: &RemoteCtx, a: &NewArtifactArgs) -> Result<()> {
     // 規格名稱的把關在 Server 的引擎：沒有帶 --new 就明說沒有宣告新 capability，
     // 名稱沒有收錄時由它拒絕（remote-archive-flags D3）。其他文件沒有這個宣告。
     let new_capability = (a.artifact_type == "spec").then_some(a.new);
-    ctx.client.put_artifact_with_new_capability(&change, &artifact_path, &content, version, new_capability)?;
-    emit(render::new_artifact(
+    run.client().put_artifact_with_new_capability(&change, &artifact_path, &content, version, new_capability)?;
+    run.emit(render::new_artifact(
         &NewArtifact {
             artifact_type: &a.artifact_type,
             change: &change,
             path: &artifact_path,
             validated: a.stdin,
         },
-        render_options(a.json),
+        run.options(a.json),
     ));
     Ok(())
 }

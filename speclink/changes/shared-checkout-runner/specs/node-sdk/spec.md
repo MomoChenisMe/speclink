@@ -24,8 +24,18 @@ createEngine 的 dispatch SHALL 在建構時給的專案資料夾裡執行 `drif
 
 #### Scenario: 範圍需要使用者決定
 
+- **WHEN** 變更 demo 開工時 src/lib.rs 已經有還沒 commit 的修改，執行 engine.dispatch(['review', 'scope', 'demo'])
+- **THEN** Promise 解析為物件，`state` 是 `needsInput`，`candidateHash` 是候選修改的指紋，`files` 列出 src/lib.rs 與它的 hunk；`failure` 等於 speclink review scope demo --json 印到 stderr 的文字去掉 `Error: `
+
+#### Scenario: 沒有起點時沒有候選
+
 - **WHEN** 對沒有起點的變更 demo 執行 engine.dispatch(['review', 'scope', 'demo'])
-- **THEN** Promise 解析為物件，`state` 是 `needsInput`，帶 `candidateHash` 與 `files`；`failure` 等於 speclink review scope demo --json 印到 stderr 的文字去掉 `Error: `
+- **THEN** Promise 解析為物件，`state` 是 `needsInput`，`candidateHash` 是 null、`files` 是空陣列；`failure` 說明沒有起點與接下來的三種做法
+
+#### Scenario: 變更名稱是路徑
+
+- **WHEN** 專案旁邊有一個資料夾 outside，執行 engine.dispatch(['review', 'prepare', '../../../outside'])
+- **THEN** Promise 以 Error 拒絕，message 是 `invalid change name: ../../../outside`；專案內外都沒有任何檔案被寫入
 
 #### Scenario: 合併後沿用章
 
@@ -115,7 +125,7 @@ engine.dispatch SHALL 由與 CLI 共用的執行程式執行（見 command-runti
 
 dispatch 的 argv SHALL 由與 CLI 共用的同一份動詞解析處理：CLI 接受的寫法（含 `--name=value` 與 CLI 有的短旗標）dispatch SHALL 同樣接受；CLI 不接受的旗標與多出來的位置參數，dispatch SHALL 以 Error 拒絕、code 為 invalid_argv、message 為與 CLI 相同的解析錯誤文字（不含 ANSI 色碼），SHALL NOT 靜默忽略。argv 帶 `--json` 時，回傳的結構化物件與不帶時相同。argv 要求說明文字（例如 `--help`）時 SHALL NOT 以 Error 拒絕；它的結果見「dispatch 的說明文字請求」。
 
-engine.dispatch SHALL 接受 CLI 在本機專案能執行的全部讀寫規格的動詞，包含需要 checkout 的動詞（見「createEngine 執行需要 checkout 的動詞」）。帶 --skill 的 instructions SHALL 以 Error 拒絕、code 為 invalid_argv、message 說明原因。dispatch 的回傳內容 SHALL 由與 CLI 共用的同一份輸出定義產生：有 --json 形式的動詞回傳與 CLI --json 內容相同的結構化物件；沒有 --json 形式的動詞回傳 { output }，output 與 CLI 在 --no-color 下的 stdout 相同。有一種情況不經引擎命令：status 沒有給變更名稱、而且專案沒有任何變更時，與 CLI 一樣只有一行提示，回傳 { output }，output 與 CLI 的 stdout 相同。claim SHALL 與 CLI 在本機專案的行為相同：以 Error 拒絕，message 含 CLI 對本機專案的拒絕文字 `claim requires a remote store`。
+engine.dispatch SHALL 接受 CLI 在本機專案能執行的全部讀寫規格的動詞，包含需要 checkout 的動詞（見「createEngine 執行需要 checkout 的動詞」）。帶 --skill 的 instructions SHALL 以 Error 拒絕、code 為 invalid_argv、message 說明原因。dispatch 的回傳內容 SHALL 由與 CLI 共用的同一份輸出定義產生：有 --json 形式的動詞回傳與 CLI --json 內容相同的結構化物件；沒有 --json 形式的動詞回傳 { output }，output 與 CLI 在 --no-color 下的 stdout 相同。status、analyze、instructions、drift 沒有給變更名稱、而且專案沒有任何變更時，engine.dispatch 與 CLI 一樣只有一行提示，回傳 { output }，output 與 CLI 的 stdout 相同；host.dispatch 只有 status 這樣回傳，analyze 與 instructions 以 code not_found 拒絕。CLI 由 git 補上的值（change landed 沒帶 --commit 時的 HEAD、in-progress add 記下的分支），engine.dispatch SHALL 同樣由專案資料夾的 git 補上。claim SHALL 與 CLI 在本機專案的行為相同：以 Error 拒絕，message 含 CLI 對本機專案的拒絕文字 `claim requires a remote store`。
 
 沒有 --json 形式的動詞，CLI 另有提示文字印到 stderr 時（例如 archive 在變更沒有任務證據時的提示），dispatch 回傳的物件 SHALL 另帶 stderr 欄位，內容與 CLI 為該動詞印到 stderr 的提示文字相同；沒有這種文字時 SHALL NOT 帶 stderr 欄位。discuss conclude 的結論已寫入、而收尾的封存步驟失敗時，dispatch SHALL 解析為 conclude 的結構化物件並另帶 closingError 欄位（失敗原因的文字），SHALL NOT 以 Error 拒絕：結論已經寫入，拒絕會讓呼叫端以為沒有寫入而重試。
 
@@ -204,6 +214,16 @@ engine.dispatch SHALL 接受 CLI 在本機專案能執行的全部讀寫規格�
 
 - **WHEN** 對含變更 demo 的本機專案執行 engine.dispatch(['drift', 'demo'])
 - **THEN** Promise 解析為與 speclink drift demo --json 內容相同的結構化物件
+
+#### Scenario: 沒有任何變更時的提示
+
+- **WHEN** 對沒有任何變更的本機專案，分別執行 engine.dispatch(['status'])、engine.dispatch(['analyze'])、engine.dispatch(['instructions', 'proposal'])、engine.dispatch(['drift'])
+- **THEN** 每一個都解析為 { output }，output 與 CLI 執行同一個動詞的 stdout 相同；Promise 不以 Error 拒絕
+
+#### Scenario: 落地的 commit 取自 HEAD
+
+- **WHEN** 專案資料夾是 git checkout，執行 engine.dispatch(['change', 'landed', 'demo'])
+- **THEN** demo 的 metadata 記下 HEAD 的完整 commit，和 CLI 不帶 --commit 執行時相同
 
 ### Requirement: dispatch 的蓋章動詞
 

@@ -166,7 +166,7 @@ npm --prefix crates/adapters/speclink-node test         #           再跑測試
 | `crates/protocol/` | 遠端協定：`speclink-protocol`（client 與 server 共用的資料型別）與 `speclink-remote`（CLI 與桌面 app 用的遠端 client 與登入） |
 | `crates/store/` | 儲存接口：`speclink-store-port`（契約、文件種類與鍵的對照、合格測試、給測試用的記憶體版實作），以及三個範例 `speclink-store-port-sqlite`、`speclink-store-port-postgres`、`speclink-store-port-fs`。見[儲存接口的範例](server-store-drivers.zh-TW.md) |
 | `crates/host/` | `speclink-host`（引擎外面的共用層，CLI、桌面 app、Node SDK 與示範用 server 都用它；宿主套件在這裡：在儲存接口上執行引擎的命令、兩個掛鉤與 HTTP 入口）與 `speclink-server`（官方的示範用 server，儲存後端是三個範例之一） |
-| `crates/adapters/` | 對外入口：`speclink-cli`（`speclink` 指令）與 `speclink-node`（Node SDK `@speclink/engine`）。兩者共用 `speclink-verbs` 來解析指令參數、產生輸出文字 |
+| `crates/adapters/` | 對外入口：`speclink-cli`（`speclink` 指令）與 `speclink-node`（Node SDK `@speclink/engine`）。兩者共用 `speclink-verbs` 來解析指令參數、產生輸出文字，並共用 `speclink-checkout` 在有 checkout 的地方執行動詞：讀 git 與檔案、對本機的規格或 Server 操作、把輸出交回來。它自己不讀目前目錄、環境變數與 stdin，也不印出任何內容 |
 | `packages/ui/` | 兩個桌面 app 與網頁後台共用的 UI 元件 |
 | `packages/cli-npm/`、`packages/server-npm/` | npm 套件 `@speclink/cli` 與 `@speclink/server` 的外殼；各平台的 binary 另外發布 |
 | `integrations/claude-code/` | Claude Code 的 mod（`speclink-skills`：技能列與側邊面板） |

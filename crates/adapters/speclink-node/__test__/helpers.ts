@@ -1,6 +1,6 @@
 // Shared test helpers: the fs fixture project and CLI invocation, so engine
 // output can be compared to CLI output field by field.
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   existsSync,
@@ -31,8 +31,17 @@ export function cliJson(cwd: string, args: string[]): unknown {
   return JSON.parse(out)
 }
 
-/** What an Error of the SDK can carry: `change` and `path` only on an export failure about one change. */
-type Rejection = Error & { code?: string; reason?: string; change?: string; path?: string }
+/** Run the CLI in `cwd`, whatever it ends with: its exit code and its two streams, with no color. */
+export function cliRun(cwd: string, args: string[], stdin = '') {
+  const { status, stdout, stderr } = spawnSync(cliBin, [...args, '--no-color'], { cwd, input: stdin, encoding: 'utf8' })
+  return { code: status, stdout, stderr }
+}
+
+/**
+ * What an Error of the SDK can carry: `change` and `path` only on an export
+ * failure about one change, `output` only on a bulk archive that stopped.
+ */
+type Rejection = Error & { code?: string; reason?: string; change?: string; path?: string; output?: string }
 
 /** The Error a promise rejects with; fails the test when it resolves. */
 export async function rejection(promise: Promise<unknown>): Promise<Rejection> {

@@ -1326,8 +1326,9 @@ pub fn open_ticket_disposal(st: &Station, name: &str) -> String {
 }
 
 /// 沿 in-progress add／set_board_rank 的同款防護：change 名稱必須是單一路徑段，
-/// 否則可能經 store 的相對路徑觸及 changes/ 外的文件。
-fn ensure_single_segment(name: &str) -> Result<()> {
+/// 否則可能經 store 的相對路徑觸及 changes/ 外的文件。以變更名稱當資料夾名稱寫快照的
+/// 呼叫端也過這一道。
+pub fn ensure_single_segment(name: &str) -> Result<()> {
     if name.contains(['/', '\\', ':']) || name.contains("..") {
         bail!("invalid change name: {name}");
     }

@@ -10,6 +10,7 @@ name = "speclink"
 path = "src/main.rs"
 
 [dependencies]
+speclink-checkout = { path = "../speclink-checkout" }
 speclink-core = { path = "../../engine/speclink-core" }
 speclink-fs = { path = "../../engine/speclink-fs" }
 speclink-host = { path = "../../host/speclink-host" }

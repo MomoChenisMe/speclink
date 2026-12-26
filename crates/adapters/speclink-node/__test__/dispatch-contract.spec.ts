@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { BAD_CONFIG, cliBin, fsEngine, makeFsFixture, projectFiles, rejection } from './helpers'
+import { BAD_CONFIG, cliBin, cliJson, fsEngine, makeFsFixture, projectFiles, rejection } from './helpers'
 
 /**
  * A value an inline snapshot can hold on every machine: the fixture root reads
@@ -283,11 +283,11 @@ describe('dispatch argv goes through the parsing the CLI uses', () => {
     }
   })
 
-  it('a verb that needs a checkout says so', async () => {
-    const err = await rejection(fsEngine().dispatch(['drift', 'add-x']))
-    expect(err.code).toBe('invalid_argv')
-    expect(err.message).toMatch(/drift/)
-    expect(err.message).toMatch(/checkout/)
+  it('a verb that needs a checkout fails as the CLI does, not for its kind', async () => {
+    const root = makeFsFixture()
+    const err = await rejection(fsEngine(root).dispatch(['drift', 'add-x']))
+    expect(err.code).toBe('not_found')
+    expect(cli(root, ['drift', 'add-x']).stderr).toBe(`Error: ${err.message}\n`)
   })
 
   it('instructions --skill names the CLI, not a checkout, as where it runs', async () => {
@@ -571,17 +571,21 @@ describe('dispatch covers every verb that has an engine command', () => {
     }
   })
 
-  it('the verbs that need a checkout still reject with invalid_argv', async () => {
-    const engine = fsEngine()
-    for (const argv of [
-      ['drift', 'alpha'],
-      ['review', 'prepare', 'beta'],
-      ['review', 'scope', 'beta'],
-      ['verify', 'scope', 'beta'],
-    ]) {
-      const err = await rejection(engine.dispatch(argv))
-      expect(err.code, argv.join(' ')).toBe('invalid_argv')
-      expect(err.message, argv.join(' ')).toMatch(/only runs where a checkout exists/)
+  // The verbs with no engine command run too, in a folder without git here;
+  // checkout-verbs.spec.ts has them in a git checkout.
+  it('the verbs that need a checkout run in a folder that is no git checkout, as the CLI runs them', async () => {
+    const root = makeFsFixture()
+    const engine = fsEngine(root)
+    expect(await engine.dispatch(['drift', 'alpha'])).toEqual(cliJson(root, ['drift', 'alpha', '--json']))
+    expect(await engine.dispatch(['review', 'prepare', 'beta'])).toEqual({
+      output: '',
+      stderr: expect.stringContaining('no git checkout found'),
+    })
+    for (const station of ['review', 'verify']) {
+      expect(await engine.dispatch([station, 'scope', 'beta'])).toMatchObject({
+        state: 'needsInput',
+        failure: cliRun(root, [station, 'scope', 'beta']).stderr.replace(/^Error: /, '').trimEnd(),
+      })
     }
   })
 })
@@ -864,17 +868,23 @@ describe('the write verbs dispatch now serves keep the gates and records of the 
     expect(err.message).toMatch(/1\/3 tasks complete/)
   })
 
-  it('several changes or --all in one archive call reject with invalid_argv and archive nothing', async () => {
-    const root = makeFsFixture()
-    const before = projectFiles(root)
-    const engine = fsEngine(root)
-    for (const argv of [['archive', '--all', '-y'], ['archive', 'alpha', 'beta', '-y']]) {
-      const err = await rejection(engine.dispatch(argv))
-      expect(err.code, argv.join(' ')).toBe('invalid_argv')
-    }
-    expect(projectFiles(root)).toEqual(before)
-    expect(Object.keys(before)).toContain('speclink/changes/beta/tasks.md')
-  })
+  // The bulk form is the CLI's (checkout-verbs.spec.ts has the rest): a change
+  // whose tasks are open is left out, named or not, and the others go.
+  it.each([[['archive', '--all', '-y']], [['archive', 'alpha', 'beta', '-y']]])(
+    '%j archives what is ready and says what it left out, as the CLI does',
+    async (argv) => {
+      const [root, cliRoot] = [makeFsFixture(), makeFsFixture()]
+      const result = (await fsEngine(root).dispatch(argv)) as { output: string }
+      const { status, stdout, stderr } = spawnSync(cliBin, argv, { cwd: cliRoot, encoding: 'utf8' })
+      expect(status).toBe(0)
+      expect(result).toEqual(stderr === '' ? { output: stdout } : { output: stdout, stderr })
+      expect(result.output).toContain('Bulk archive: 1 archived, 1 skipped')
+      const left = Object.keys(projectFiles(root))
+      expect(left).toEqual(Object.keys(projectFiles(cliRoot)))
+      expect(left).toContain('speclink/changes/alpha/tasks.md')
+      expect(left).not.toContain('speclink/changes/beta/tasks.md')
+    },
+  )
 
   it('a stamp on a change with open tasks is refused before any write', async () => {
     const root = makeFsFixture()

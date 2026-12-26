@@ -100,13 +100,13 @@ await engine.dispatch(
 
 **行為變更：** 以前要求說明文字會以 `invalid_argv` 拒絕，`message` 是說明文字。如果你的程式在 `catch` 裡從錯誤取說明文字，現在改讀結果的 `output`。
 
-有引擎命令的動詞全部能用，工作流設定的動詞（`workflow-config`）也在內。`workflow-config set` 的值給空字串（`['workflow-config', 'set', 'locale', '']`）時，把 `locale`、`spec_locale` 或 `conversation` 設回未設定；`tdd`、`audit`、`worktree` 給空字串則以 `invalid_argv` 拒絕。`['workflow-config', 'conversation']` 回傳對話用語的有效值，例如 `{ conversation: 'plain' }`。`createEngine` 套用 Node 程序的 `SPECLINK_CONVERSATION`；宿主套件不讀環境變數，所以 `host.dispatch` 回傳範圍的設定值。需要 checkout 的動詞以 `invalid_argv` 拒絕：`drift`、`review prepare`、`review scope`、`verify scope`、`review carry`、`instructions --skill`。一次 `archive` 只封存一個變更。
+有引擎命令的動詞全部能用，工作流設定的動詞（`workflow-config`）也在內。`workflow-config set` 的值給空字串（`['workflow-config', 'set', 'locale', '']`）時，把 `locale`、`spec_locale` 或 `conversation` 設回未設定；`tdd`、`audit`、`worktree` 給空字串則以 `invalid_argv` 拒絕。`['workflow-config', 'conversation']` 回傳對話用語的有效值，例如 `{ conversation: 'plain' }`。`createEngine` 套用 Node 程序的 `SPECLINK_CONVERSATION`；宿主套件不讀環境變數，所以 `host.dispatch` 回傳範圍的設定值。兩個入口都以 `invalid_argv` 拒絕 `instructions --skill`：它印的是 CLI 內建的技能文字。`host.dispatch` 沒有 checkout，所以也拒絕 `drift`、`review prepare`、`review scope`、`verify scope`、`review carry`，而且一次 `archive` 只封存一個變更。這些 `createEngine` 都能執行，見[`createEngine` 在專案資料夾裡做的事](#checkout-verbs)。
 
 失敗時 Promise 以 `Error` 拒絕。`message` 和 CLI 印出的訊息相同，可以直接交給使用者或 Agent；`code` 是分類：
 
 | `code` | 意思 |
 | --- | --- |
-| `invalid_argv` | 參數有誤、這個動詞需要 checkout，或寫入的內容格式不對 |
+| `invalid_argv` | 參數有誤、這個入口不能執行這個動詞，或寫入的內容格式不對 |
 | `not_found` | 找不到變更或討論 |
 | `invalid_config` | 設定檔存在但無法解析（不會改用預設值） |
 | `refused` | 前置條件不成立，或執行前掛鉤拒絕（只有 `createHost`） |
@@ -115,6 +115,36 @@ await engine.dispatch(
 | `internal` | 儲存函式或掛鉤以其他方式失敗（只有 `createHost`） |
 | `error` | 其他引擎錯誤 |
 | `panic` | 引擎內部錯誤 |
+
+### <a id="checkout-verbs"></a>`createEngine` 在專案資料夾裡做的事
+
+`createEngine` 和 CLI 用同一份程式執行動詞：讀專案資料夾裡的 git 與檔案，寫 CLI 會寫的檔案。所以同一個資料夾可以交替使用 CLI 與 `createEngine`。`createEngine` 一律用你給的資料夾：`.speclink.yaml` 設定了 `remote` 時，它也不會連到那台 Server。
+
+有些動詞需要 git checkout，`archive` 則可以一次給多個變更：
+
+| 動詞 | 結果 |
+| --- | --- |
+| `drift` | CLI `--json` 輸出的物件 |
+| `review prepare` | `{ output: '' }`。CLI 會印警告時，物件另帶 `stderr` |
+| `review scope`、`verify scope` | CLI `--json` 輸出的物件，`state` 是 `resolved` 或 `needsInput` |
+| `review carry` | CLI `--json` 輸出的物件，`state` 是 `unchanged`、`carried` 或 `needsRecheck` |
+| 給多個名稱或帶 `--all` 的 `archive` | `{ output }`：CLI 印的文字，列出每個封存的變更與每個略過的變更 |
+
+- **`failure`**：`needsInput` 與 `needsRecheck` 時，CLI 印出物件並以非零結束。`createEngine` 不拒絕這種呼叫，因為你的下一步要用物件裡的檔案與指紋。這時物件另帶 `failure`，是 CLI 印到 stderr 的原因（字串）。其他結果沒有 `failure`。
+- **中途停下的封存**：有一個變更不能封存時，排在它後面的變更不動，Promise 以 `Error` 拒絕。這個 `Error` 帶 `output`：到那時為止的文字，列出已封存與沒有輪到的變更。已經封存的變更不會復原。其他動詞的 `Error` 沒有 `output`。
+- **蓋章**：不帶 `--stdin` 時，`review stamp` 與 `verify stamp` 由資料夾裡的檔案算出指紋，HEAD 的內容相同時一併記下 HEAD 的 commit。帶 `--stdin` 時，指紋取自你給的 JSON。蓋章與丟棄工單之後，會清掉 `.speclink/review-scopes/` 裡這一站的快照。
+- **worktree**：`worktree` 政策開啟、而變更有 worktree 時，`list`、`show`、`plan` 讀 worktree 裡的副本，`change depends`、`change schema`、`change field` 也寫到那份副本。`list` 的項目帶 `worktree`，內容是路徑與分支。Node 程序的 `SPECLINK_WORKTREE` 優先於政策。
+- **沒有任何變更的專案**：`status`、`analyze`、`instructions`、`drift` 沒給變更名稱時，回傳 `{ output }`，內容是說明沒有變更的一行提示。這不是錯誤。
+
+**行為變更：** 以前 `createEngine` 用的是自己的、功能比較少的一份程式。請在你的程式裡檢查這些不同：
+
+- `drift`、`review prepare`、`review scope`、`verify scope`、`review carry` 與一次封存多個變更的 `archive`，以前以 `invalid_argv` 拒絕。現在可以執行，並有新的鍵 `failure` 與 `Error` 的 `output`。
+- `review add-round` 與 `verify add-round` 現在會拒絕檔案不在工單範圍內的 finding：錯誤碼是 `invalid_argv`，訊息逐條點名路徑，什麼都不寫。以前會照樣寫入。
+- 不帶 `--stdin` 的 `review stamp` 與 `verify stamp` 現在可以蓋章。以前工單的範圍有檔案時會被拒絕。
+- `workflow-config set worktree` 現在會寫入 `.speclink.yaml` 所列工具的技能檔，而且還有 worktree 開著時拒絕改成 `false`。以前只寫 `config.yaml`。
+- `list`、`show`、`plan` 與上面三個 `change` 動詞現在用 worktree 裡的副本。以前只用專案資料夾。
+- `in-progress add` 現在會記下分支，`change landed` 不帶 `--commit` 時用 HEAD 的 commit。以前不記分支，而且一定要給 `--commit`。
+- 在沒有任何變更的專案，`analyze` 與 `instructions` 沒給變更名稱時現在回傳 `{ output }`。以前以 `not_found` 拒絕。
 
 ## <a id="create-host"></a>把引擎內嵌進你的後端
 

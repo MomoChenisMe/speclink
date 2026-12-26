@@ -1,0 +1,186 @@
+{
+  "version": 2,
+  "change": "shared-checkout-runner",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 建立共用的 crate 與它的守門（D1、D2；「有 checkout 時執行動詞的程式只有一份」）：在 `Cargo.toml` 加入 `crates/adapters/speclink-checkout`，建立 `crates/adapters/speclink-checkout/Cargo.toml` 與 `crates/adapters/speclink-checkout/src/lib.rs`，定義 D2 表格的四種輸入與帶錯誤碼的失敗；先寫 `crates/adapters/speclink-checkout/tests/no_process_state.rs`，掃描整個 `src/`，有直接印出、讀環境變數、讀目前目錄、讀 stdin 或結束程序的字樣就失敗。驗證：`cargo test -p speclink-checkout` 通過；故意在 `src/` 放一行直接印出時守門變紅，拿掉後變綠。",
+      "files": [
+        "Cargo.lock",
+        "Cargo.toml",
+        "crates/adapters/speclink-checkout/src/verbs/checks.rs",
+        "crates/adapters/speclink-checkout/src/verbs/discuss.rs",
+        "crates/adapters/speclink-checkout/src/verbs/documents.rs",
+        "crates/adapters/speclink-checkout/src/verbs/evidence.rs",
+        "crates/adapters/speclink-checkout/src/verbs/instructions.rs",
+        "crates/adapters/speclink-checkout/src/verbs/lifecycle.rs",
+        "crates/adapters/speclink-checkout/src/verbs/new.rs",
+        "crates/adapters/speclink-checkout/src/verbs/plan.rs",
+        "crates/adapters/speclink-checkout/src/verbs/progress.rs",
+        "crates/adapters/speclink-checkout/src/verbs/query.rs",
+        "crates/adapters/speclink-checkout/src/verbs/station.rs",
+        "crates/adapters/speclink-checkout/src/verbs/trace.rs",
+        "crates/adapters/speclink-cli/Cargo.toml",
+        "crates/adapters/speclink-cli/src/common.rs",
+        "crates/adapters/speclink-cli/src/main.rs",
+        "crates/adapters/speclink-cli/src/remote_base.rs",
+        "crates/adapters/speclink-cli/src/verbs/config.rs",
+        "crates/adapters/speclink-cli/src/verbs/mod.rs",
+        "crates/adapters/speclink-cli/tests/it/no_raw_wire_json.rs",
+        "crates/adapters/speclink-verbs/src/families/station.rs",
+        "crates/adapters/speclink-verbs/src/inputs.rs",
+        "crates/adapters/speclink-verbs/src/parse.rs",
+        "crates/adapters/speclink-verbs/src/render/mod.rs",
+        "crates/adapters/speclink-verbs/src/tool.rs",
+        "crates/engine/speclink-core/src/command/mod.rs",
+        "crates/engine/speclink-core/src/command/typed.rs",
+        "crates/engine/speclink-core/src/quality/drift.rs",
+        "crates/adapters/speclink-checkout/Cargo.toml",
+        "crates/adapters/speclink-checkout/src/facts.rs",
+        "crates/adapters/speclink-checkout/src/lib.rs",
+        "crates/adapters/speclink-checkout/src/remote.rs",
+        "crates/adapters/speclink-checkout/src/verbs/mod.rs",
+        "crates/adapters/speclink-checkout/src/verbs/workflow_config.rs",
+        "crates/adapters/speclink-checkout/tests/failures.rs",
+        "crates/adapters/speclink-checkout/tests/no_process_state.rs"
+      ]
+    },
+    {
+      "task_id": "7",
+      "task_desc": "1.7 收斂 CLI 的模式判斷與守門（D2、D3）：`crates/adapters/speclink-cli/src/main.rs` 對讀寫規格的動詞只剩「規格在哪裡」的判斷與呼叫共用的進入點，刪掉因搬移而沒有人用的函式與檔案；`crates/adapters/speclink-cli/tests/it/no_raw_wire_json.rs` 的掃描範圍改成同時涵蓋 CLI 與共用的 crate。驗證：`cargo test -p speclink-cli --test it` 全部通過；遠端會拒絕的動詞在離線時仍然不連線就拒絕；故意在共用 crate 的 `src/verbs/` 放一行違規時守門變紅，拿掉後變綠。",
+      "files": [
+        "crates/adapters/speclink-cli/tests/it/main.rs",
+        "crates/adapters/speclink-cli/tests/it/checkout_entry_parity.rs"
+      ]
+    },
+    {
+      "task_id": "9",
+      "task_desc": "2.2 createEngine 改用共用的執行程式（D4、D5、D6、D8 `createEngine` 不看 `.speclink.yaml` 的 `remote`；「動詞文字的解析只有一份」「動詞的輸出只有一份」「dispatch 的輸入輸出契約」「createEngine 執行需要 checkout 的動詞」「dispatch 的蓋章動詞」）：先在 `crates/adapters/speclink-node/__test__/checkout-verbs.spec.ts` 寫出兩條需求全部情境的失敗測試，並改寫 `crates/adapters/speclink-node/__test__/dispatch-contract.spec.ts` 與 `crates/adapters/speclink-node/__test__/review-verify-verbs.spec.ts` 裡斷言「被拒絕」的案例；再讓 `crates/adapters/speclink-node/Cargo.toml` 依賴共用的 crate，`crates/adapters/speclink-node/src/lib.rs` 的 `engine.dispatch` 呼叫它，`review carry` 與蓋章、流程設定的寫入排在同一把鎖。`host.dispatch` 的路徑不動。驗證：`npm --prefix crates/adapters/speclink-node run build` 之後 `npm --prefix crates/adapters/speclink-node test` 通過；`failure` 只出現在 `needsInput` 與 `needsRecheck`，型別是字串；資料夾的 `.speclink.yaml` 設定了遠端時，`engine.dispatch` 仍然讀寫本機、沒有任何連線。",
+      "files": [
+        "crates/adapters/speclink-node/Cargo.toml",
+        "crates/adapters/speclink-node/__test__/dispatch-contract.spec.ts",
+        "crates/adapters/speclink-node/__test__/helpers.ts",
+        "crates/adapters/speclink-node/__test__/review-verify-verbs.spec.ts",
+        "crates/adapters/speclink-node/index.js",
+        "crates/adapters/speclink-node/src/lib.rs",
+        "crates/adapters/speclink-verbs/src/families/lifecycle.rs",
+        "crates/adapters/speclink-node/__test__/checkout-verbs.spec.ts"
+      ]
+    },
+    {
+      "task_id": "13",
+      "task_desc": "3.1 更新 SDK 文件與型別說明：`crates/adapters/speclink-node/index.d.ts` 的 `dispatch` 說明、`docs/sdk-node.md` 與 `docs/sdk-node.zh-TW.md` 的「在本機專案上執行動詞」與錯誤碼表、`docs/verb-contract.md` 與 `docs/verb-contract.zh-TW.md` 說明需要 checkout 的動詞的段落、`docs/product-status.md` 與 `docs/product-status.zh-TW.md` 的已知缺口，都寫成新的行為，並列出「行為變更」：五個動詞可以執行、`failure` 與 Error 的 `output`、finding 路徑的檢查、技能檔的同步。驗證：兩個語言版本的內容一致；在 `docs/` 搜尋 `review prepare`、`review carry`、`verify scope`、`archive`，每一處對 `createEngine` 的說法都已對照過，對 `host.dispatch` 的說法不變。",
+      "files": [
+        "crates/adapters/speclink-node/index.d.ts",
+        "crates/engine/speclink-core/src/quality/station.rs",
+        "docs/development.md",
+        "docs/development.zh-TW.md",
+        "docs/product-status.md",
+        "docs/product-status.zh-TW.md",
+        "docs/sdk-node.md",
+        "docs/sdk-node.zh-TW.md",
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAQF6YS92EXKDC5S565BS7PH",
+      "taskDesc": "1.1 建立共用的 crate 與它的守門（D1、D2；「有 checkout 時執行動詞的程式只有一份」）：在 `Cargo.toml` 加入 `crates/adapters/speclink-checkout`，建立 `crates/adapters/speclink-checkout/Cargo.toml` 與 `crates/adapters/speclink-checkout/src/lib.rs`，定義 D2 表格的四種輸入與帶錯誤碼的失敗；先寫 `crates/adapters/speclink-checkout/tests/no_process_state.rs`，掃描整個 `src/`，有直接印出、讀環境變數、讀目前目錄、讀 stdin 或結束程序的字樣就失敗。驗證：`cargo test -p speclink-checkout` 通過；故意在 `src/` 放一行直接印出時守門變紅，拿掉後變綠。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "046018739d45f5d248571aa1004a9e7f0c016054",
+      "touchedFiles": [
+        "Cargo.lock",
+        "Cargo.toml",
+        "crates/adapters/speclink-checkout/src/verbs/checks.rs",
+        "crates/adapters/speclink-checkout/src/verbs/discuss.rs",
+        "crates/adapters/speclink-checkout/src/verbs/documents.rs",
+        "crates/adapters/speclink-checkout/src/verbs/evidence.rs",
+        "crates/adapters/speclink-checkout/src/verbs/instructions.rs",
+        "crates/adapters/speclink-checkout/src/verbs/lifecycle.rs",
+        "crates/adapters/speclink-checkout/src/verbs/new.rs",
+        "crates/adapters/speclink-checkout/src/verbs/plan.rs",
+        "crates/adapters/speclink-checkout/src/verbs/progress.rs",
+        "crates/adapters/speclink-checkout/src/verbs/query.rs",
+        "crates/adapters/speclink-checkout/src/verbs/station.rs",
+        "crates/adapters/speclink-checkout/src/verbs/trace.rs",
+        "crates/adapters/speclink-cli/Cargo.toml",
+        "crates/adapters/speclink-cli/src/common.rs",
+        "crates/adapters/speclink-cli/src/main.rs",
+        "crates/adapters/speclink-cli/src/remote_base.rs",
+        "crates/adapters/speclink-cli/src/verbs/config.rs",
+        "crates/adapters/speclink-cli/src/verbs/mod.rs",
+        "crates/adapters/speclink-cli/tests/it/no_raw_wire_json.rs",
+        "crates/adapters/speclink-verbs/src/families/station.rs",
+        "crates/adapters/speclink-verbs/src/inputs.rs",
+        "crates/adapters/speclink-verbs/src/parse.rs",
+        "crates/adapters/speclink-verbs/src/render/mod.rs",
+        "crates/adapters/speclink-verbs/src/tool.rs",
+        "crates/engine/speclink-core/src/command/mod.rs",
+        "crates/engine/speclink-core/src/command/typed.rs",
+        "crates/engine/speclink-core/src/quality/drift.rs",
+        "crates/adapters/speclink-checkout/Cargo.toml",
+        "crates/adapters/speclink-checkout/src/facts.rs",
+        "crates/adapters/speclink-checkout/src/lib.rs",
+        "crates/adapters/speclink-checkout/src/remote.rs",
+        "crates/adapters/speclink-checkout/src/verbs/mod.rs",
+        "crates/adapters/speclink-checkout/src/verbs/workflow_config.rs",
+        "crates/adapters/speclink-checkout/tests/failures.rs",
+        "crates/adapters/speclink-checkout/tests/no_process_state.rs"
+      ],
+      "recordedAt": "2026-12-26T03:17:19Z"
+    },
+    {
+      "taskId": "tsk_01MAQF6YS9A88Y3BX00P3TY6GV",
+      "taskDesc": "1.7 收斂 CLI 的模式判斷與守門（D2、D3）：`crates/adapters/speclink-cli/src/main.rs` 對讀寫規格的動詞只剩「規格在哪裡」的判斷與呼叫共用的進入點，刪掉因搬移而沒有人用的函式與檔案；`crates/adapters/speclink-cli/tests/it/no_raw_wire_json.rs` 的掃描範圍改成同時涵蓋 CLI 與共用的 crate。驗證：`cargo test -p speclink-cli --test it` 全部通過；遠端會拒絕的動詞在離線時仍然不連線就拒絕；故意在共用 crate 的 `src/verbs/` 放一行違規時守門變紅，拿掉後變綠。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "046018739d45f5d248571aa1004a9e7f0c016054",
+      "touchedFiles": [
+        "crates/adapters/speclink-cli/tests/it/main.rs",
+        "crates/adapters/speclink-cli/tests/it/checkout_entry_parity.rs"
+      ],
+      "recordedAt": "2026-12-26T03:18:44Z"
+    },
+    {
+      "taskId": "tsk_01MAQF6YS9DX8QV4SF605QQ2GH",
+      "taskDesc": "2.2 createEngine 改用共用的執行程式（D4、D5、D6、D8 `createEngine` 不看 `.speclink.yaml` 的 `remote`；「動詞文字的解析只有一份」「動詞的輸出只有一份」「dispatch 的輸入輸出契約」「createEngine 執行需要 checkout 的動詞」「dispatch 的蓋章動詞」）：先在 `crates/adapters/speclink-node/__test__/checkout-verbs.spec.ts` 寫出兩條需求全部情境的失敗測試，並改寫 `crates/adapters/speclink-node/__test__/dispatch-contract.spec.ts` 與 `crates/adapters/speclink-node/__test__/review-verify-verbs.spec.ts` 裡斷言「被拒絕」的案例；再讓 `crates/adapters/speclink-node/Cargo.toml` 依賴共用的 crate，`crates/adapters/speclink-node/src/lib.rs` 的 `engine.dispatch` 呼叫它，`review carry` 與蓋章、流程設定的寫入排在同一把鎖。`host.dispatch` 的路徑不動。驗證：`npm --prefix crates/adapters/speclink-node run build` 之後 `npm --prefix crates/adapters/speclink-node test` 通過；`failure` 只出現在 `needsInput` 與 `needsRecheck`，型別是字串；資料夾的 `.speclink.yaml` 設定了遠端時，`engine.dispatch` 仍然讀寫本機、沒有任何連線。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "046018739d45f5d248571aa1004a9e7f0c016054",
+      "touchedFiles": [
+        "crates/adapters/speclink-node/Cargo.toml",
+        "crates/adapters/speclink-node/__test__/dispatch-contract.spec.ts",
+        "crates/adapters/speclink-node/__test__/helpers.ts",
+        "crates/adapters/speclink-node/__test__/review-verify-verbs.spec.ts",
+        "crates/adapters/speclink-node/index.js",
+        "crates/adapters/speclink-node/src/lib.rs",
+        "crates/adapters/speclink-verbs/src/families/lifecycle.rs",
+        "crates/adapters/speclink-node/__test__/checkout-verbs.spec.ts"
+      ],
+      "recordedAt": "2026-12-26T03:28:06Z"
+    },
+    {
+      "taskId": "tsk_01MAQF6YS9EDRGNDFB937KXBFP",
+      "taskDesc": "3.1 更新 SDK 文件與型別說明：`crates/adapters/speclink-node/index.d.ts` 的 `dispatch` 說明、`docs/sdk-node.md` 與 `docs/sdk-node.zh-TW.md` 的「在本機專案上執行動詞」與錯誤碼表、`docs/verb-contract.md` 與 `docs/verb-contract.zh-TW.md` 說明需要 checkout 的動詞的段落、`docs/product-status.md` 與 `docs/product-status.zh-TW.md` 的已知缺口，都寫成新的行為，並列出「行為變更」：五個動詞可以執行、`failure` 與 Error 的 `output`、finding 路徑的檢查、技能檔的同步。驗證：兩個語言版本的內容一致；在 `docs/` 搜尋 `review prepare`、`review carry`、`verify scope`、`archive`，每一處對 `createEngine` 的說法都已對照過，對 `host.dispatch` 的說法不變。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "046018739d45f5d248571aa1004a9e7f0c016054",
+      "touchedFiles": [
+        "crates/adapters/speclink-node/index.d.ts",
+        "crates/engine/speclink-core/src/quality/station.rs",
+        "docs/development.md",
+        "docs/development.zh-TW.md",
+        "docs/product-status.md",
+        "docs/product-status.zh-TW.md",
+        "docs/sdk-node.md",
+        "docs/sdk-node.zh-TW.md",
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md"
+      ],
+      "recordedAt": "2026-12-26T03:39:45Z"
+    }
+  ]
+}

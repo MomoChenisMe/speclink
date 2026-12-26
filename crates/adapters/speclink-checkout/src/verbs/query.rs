@@ -8,35 +8,32 @@ use anyhow::{bail, Result};
 use speclink_core as core;
 use speclink_protocol::query as protocol_query;
 
-use crate::common::{
-    emit, engine_command, info_if_no_changes, open_project, plain_command, render_options, run,
-    worktree_overlay,
-};
-use crate::remote_base::{remote_resolve_change, RemoteCtx};
+use crate::facts::{engine_command, plain_command, Run};
+use crate::remote::RemoteRun;
 use core::listing::{ListArchivedJson, ListArchivedOutcome, ListChangeJson, ListLandedJson};
 use speclink_verbs::families::query::{ListArgs, ShowArgs, StatusArgs};
 use speclink_verbs::render::query as render;
 use speclink_verbs::{ToCommand, VerbInputs};
 
-pub(crate) fn cmd_list(a: ListArgs) -> Result<()> {
-    let (ws, fs_store) = open_project()?;
+pub(super) fn list(run: &Run, a: &ListArgs) -> Result<()> {
+    let store = run.store();
     // Worktree overlay (D3): only a local MAIN checkout with the policy on gets
     // here — everywhere else `facts` is empty, git is never spawned, and both
     // the store and the payload are exactly what they were before this feature.
-    let (facts, overlaid) = worktree_overlay(&ws, &fs_store);
+    let (facts, overlaid) = run.worktree_overlay(&store);
     let cmd = engine_command(a.to_command(VerbInputs {
         worktrees: speclink_host::worktree::payload_objects(&facts),
         ..Default::default()
     }))?;
     let list: core::command::ListOutcome =
-        run(if facts.is_empty() { &fs_store } else { &overlaid }, Some(&ws), cmd)?;
-    emit(render::list(&list, render_options(a.json)));
+        run.execute(if facts.is_empty() { &store } else { &overlaid }, cmd)?;
+    run.emit(render::list(&list, run.options(a.json)));
     Ok(())
 }
 /// The remote list's engine-shaped outcome, assembled from typed wire pieces.
-/// The assembly lives on this side of the include because the remote intercept
-/// layer speaks protocol DTOs only (tests/it/no_raw_wire_json.rs), while the
-/// engine's `ListOutcome` carries its specs section as an opaque payload.
+/// The engine's `ListOutcome` carries its specs section as an opaque payload;
+/// everything else here speaks protocol DTOs only (the CLI's
+/// tests/it/no_raw_wire_json.rs).
 fn remote_list_outcome(
     changes: Option<Vec<ListChangeJson>>,
     specs: Option<Vec<protocol_query::SpecSummary>>,
@@ -44,24 +41,22 @@ fn remote_list_outcome(
     let specs = specs.map(serde_json::to_value).transpose()?;
     Ok(core::command::ListOutcome::Sections { changes, specs })
 }
-pub(crate) fn cmd_show(a: ShowArgs) -> Result<()> {
-    let (ws, fs_store) = open_project()?;
+pub(super) fn show(run: &Run, a: &ShowArgs) -> Result<()> {
+    let store = run.store();
     // The same store `list` reads (worktree-overlay「show 的 worktree 觀察面」): a
     // change mapped to a worktree shows that copy, so the two verbs agree.
-    let (_, overlaid) = worktree_overlay(&ws, &fs_store);
-    let cmd = plain_command(&a)?;
-    let show: core::command::ShowOutcome = run(&overlaid, Some(&ws), cmd)?;
-    emit(render::show(&show, a.detail, render_options(a.json)));
+    let (_, overlaid) = run.worktree_overlay(&store);
+    let show: core::command::ShowOutcome = run.execute(&overlaid, plain_command(a)?)?;
+    run.emit(render::show(&show, a.detail, run.options(a.json)));
     Ok(())
 }
-pub(crate) fn cmd_status(a: StatusArgs) -> Result<()> {
-    let (ws, store) = open_project()?;
-    if info_if_no_changes(&store, a.change.as_deref()) {
+pub(super) fn status(run: &Run, a: &StatusArgs) -> Result<()> {
+    let store = run.store();
+    if run.notice_if_no_changes(&store, a.change.as_deref()) {
         return Ok(());
     }
-    let cmd = plain_command(&a)?;
-    let report: core::status::StatusReport = run(&store, Some(&ws), cmd)?;
-    emit(render::status(&report, render_options(a.json)));
+    let report: core::status::StatusReport = run.execute(&store, plain_command(a)?)?;
+    run.emit(render::status(&report, run.options(a.json)));
     Ok(())
 }
 /// The wire summary reshaped into the core listing item — the same rendering
@@ -142,14 +137,14 @@ fn to_list_archived_json(item: protocol_query::ArchivedItem) -> ListArchivedJson
         why_excerpt: item.why_excerpt,
     }
 }
-pub(crate) fn remote_list(ctx: &RemoteCtx, a: &ListArgs) -> Result<()> {
+pub(super) fn remote_list(run: &RemoteRun, a: &ListArgs) -> Result<()> {
     if a.archived {
         // One request for the whole archive; the order is the engine's.
         let mut archived: Vec<ListArchivedJson> =
-            ctx.client.archived_list()?.archived.into_iter().map(to_list_archived_json).collect();
+            run.client().archived_list()?.archived.into_iter().map(to_list_archived_json).collect();
         archived.sort_by(|x, y| y.dated_name.cmp(&x.dated_name));
         let list = core::command::ListOutcome::Archived(archived);
-        emit(render::list(&list, render_options(a.json)));
+        run.emit(render::list(&list, run.options(a.json)));
         return Ok(());
     }
     // 組出 fs 模式同一個 ListOutcome 再交給共用渲染：`--specs` 單獨給定時
@@ -159,7 +154,7 @@ pub(crate) fn remote_list(ctx: &RemoteCtx, a: &ListArgs) -> Result<()> {
         None
     } else {
         let mut items: Vec<ListChangeJson> =
-            ctx.client.list_changes()?.changes.iter().map(|c| to_list_change_json(c, a.detail)).collect();
+            run.client().list_changes()?.changes.iter().map(|c| to_list_change_json(c, a.detail)).collect();
         // `--sort name` 在本地重排對齊 fs；`created`／`modified` 的排序鍵
         // （meta created、store mtime）不在 wire 上，維持 server 回傳序。
         if a.sort == "name" {
@@ -171,7 +166,7 @@ pub(crate) fn remote_list(ctx: &RemoteCtx, a: &ListArgs) -> Result<()> {
     // detail keys; without `--detail` they go, so the output is the one fs
     // mode prints.
     let specs = if a.specs {
-        let specs = ctx.client.list_specs()?.specs;
+        let specs = run.client().list_specs()?.specs;
         Some(if a.detail {
             specs
         } else {
@@ -180,7 +175,7 @@ pub(crate) fn remote_list(ctx: &RemoteCtx, a: &ListArgs) -> Result<()> {
     } else {
         None
     };
-    emit(render::list(&remote_list_outcome(changes, specs)?, render_options(a.json)));
+    run.emit(render::list(&remote_list_outcome(changes, specs)?, run.options(a.json)));
     Ok(())
 }
 /// The wire status reshaped into the fs report type — the same rendering
@@ -205,17 +200,17 @@ fn to_status_report(status: protocol_query::ChangeStatus) -> core::status::Statu
             .collect(),
     }
 }
-pub(crate) fn remote_status(ctx: &RemoteCtx, a: &StatusArgs) -> Result<()> {
+pub(super) fn remote_status(run: &RemoteRun, a: &StatusArgs) -> Result<()> {
     if a.schema.is_some() {
         bail!("--schema is not supported in remote mode — the server's workflow config decides the schema");
     }
     let Some(name) =
-        remote_resolve_change(ctx, a.change.as_deref(), "Use --change to specify one:")?
+        run.resolve_change(a.change.as_deref(), "Use --change to specify one:")?
     else {
         return Ok(());
     };
-    let report = to_status_report(ctx.client.get_change(&name)?);
-    emit(render::status(&report, render_options(a.json)));
+    let report = to_status_report(run.client().get_change(&name)?);
+    run.emit(render::status(&report, run.options(a.json)));
     Ok(())
 }
 /// remote show 的讀取組合（design D4）：以既有讀 API 組出與 fs 模式相同的
@@ -223,7 +218,7 @@ pub(crate) fn remote_status(ctx: &RemoteCtx, a: &StatusArgs) -> Result<()> {
 /// 對齊引擎 run_show：type==spec 直取規格；否則 change 優先、缺席時規格
 /// 遞補（type==change 不遞補）；錯誤訊息沿引擎凍結文本。
 fn remote_show_outcome(
-    ctx: &RemoteCtx,
+    run: &RemoteRun,
     item: Option<&str>,
     item_type: Option<&str>,
 ) -> Result<core::command::ShowOutcome> {
@@ -235,20 +230,20 @@ fn remote_show_outcome(
             bail!("Unknown type: {t}. Use 'change' or 'spec'.");
         }
     }
-    let is_spec = ctx.client.list_specs()?.specs.iter().any(|s| s.id == item);
-    let status = if item_type == Some("spec") { None } else { found(ctx.client.get_change(item))? };
+    let is_spec = run.client().list_specs()?.specs.iter().any(|s| s.id == item);
+    let status = if item_type == Some("spec") { None } else { found(run.client().get_change(item))? };
     let show_spec =
         item_type == Some("spec") || (item_type != Some("change") && status.is_none() && is_spec);
     if show_spec {
         if !is_spec {
             bail!("Spec '{item}' not found.");
         }
-        let content = ctx.client.spec_document(item)?.content;
+        let content = run.client().spec_document(item)?.content;
         return Ok(core::command::ShowOutcome::Spec { name: item.to_string(), content });
     }
     let Some(status) = status else {
         // Last, an archived change, as the Engine finds it.
-        if let Some(archived) = remote_archived_show(ctx, item)? {
+        if let Some(archived) = remote_archived_show(run, item)? {
             return Ok(core::command::ShowOutcome::Change(archived));
         }
         if item_type == Some("change") {
@@ -262,10 +257,10 @@ fn remote_show_outcome(
         None => (None, None),
     };
     let read_artifact =
-        |artifact: &str| found(ctx.client.get_artifact(item, artifact)).map(|found| found.map(|a| a.content));
+        |artifact: &str| found(run.client().get_artifact(item, artifact)).map(|found| found.map(|a| a.content));
     // restaleFrom 走清單摘要（設計上 show 組合的「兩份清單」之一）。
-    let restale_from = ctx
-        .client
+    let restale_from = run
+        .client()
         .list_changes()?
         .changes
         .into_iter()
@@ -313,10 +308,10 @@ fn found<T>(read: std::result::Result<T, speclink_remote::RemoteError>) -> Resul
 /// 已封存的變更：`GET /archived/{name}` 的 metadata，加上已封存文件端點讀到的文件，
 /// 組回本機 `show` 的同一個結果型別。端點回 404——沒有這個已封存的變更，或舊版
 /// Server 沒有這條路徑——是 None，呼叫端照變更前的訊息回報找不到。
-fn remote_archived_show(ctx: &RemoteCtx, item: &str) -> Result<Option<core::command::ShowChange>> {
-    let Some(archived) = found(ctx.client.archived_change(item))? else { return Ok(None) };
+fn remote_archived_show(run: &RemoteRun, item: &str) -> Result<Option<core::command::ShowChange>> {
+    let Some(archived) = found(run.client().archived_change(item))? else { return Ok(None) };
     let read = |doc: &str| {
-        found(ctx.client.archived_artifact(&archived.archived_as, doc)).map(|found| found.map(|d| d.content))
+        found(run.client().archived_artifact(&archived.archived_as, doc)).map(|found| found.map(|d| d.content))
     };
     let (proposal, design, tasks) = (read("proposal.md")?, read("design.md")?, read("tasks.md")?);
     // The server pairs them as `show` does: both or neither.
@@ -355,8 +350,8 @@ fn remote_archived_show(ctx: &RemoteCtx, item: &str) -> Result<Option<core::comm
 
 /// show 的 remote 家族臂：wire → ShowOutcome → 與 fs 同一支輸出函式。臂在族內
 /// 具名，`remote_show_outcome` 因此不必離開本檔。
-pub(crate) fn remote_show(ctx: &RemoteCtx, a: ShowArgs) -> Result<()> {
-    let show = remote_show_outcome(ctx, a.item.as_deref(), a.item_type.as_deref())?;
-    emit(render::show(&show, a.detail, render_options(a.json)));
+pub(super) fn remote_show(run: &RemoteRun, a: &ShowArgs) -> Result<()> {
+    let show = remote_show_outcome(run, a.item.as_deref(), a.item_type.as_deref())?;
+    run.emit(render::show(&show, a.detail, run.options(a.json)));
     Ok(())
 }

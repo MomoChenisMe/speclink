@@ -4,6 +4,7 @@ mod archive_readiness_gate;
 mod auth_login_methods;
 mod change_landing;
 mod change_schema;
+mod checkout_entry_parity;
 mod config_fail_closed;
 mod discuss_conclude_auto_archive;
 mod discuss_content_guard;

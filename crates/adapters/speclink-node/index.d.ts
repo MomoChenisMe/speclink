@@ -53,11 +53,15 @@ export interface Engine {
    * Dispatch one speclink verb. `argv` mirrors the CLI vocabulary one-to-one
    * (shell argv without the program name, e.g. `['list', '--json']`).
    *
-   * Every verb that has an engine command runs. The verbs that need a
-   * checkout (`drift`, `review prepare`, `review carry`, `review scope`,
-   * `verify scope`, `instructions --skill`) reject with `invalid_argv`.
-   * `claim` rejects as it does in the CLI on a local project: it needs a
-   * remote store.
+   * Every verb that reads or writes specs runs, with the program the CLI
+   * runs it with: it reads git and the files of the project folder, and
+   * writes the files the CLI writes. The verbs that need a checkout
+   * (`drift`, `review prepare`, `review carry`, `review scope`,
+   * `verify scope`) and an `archive` of several changes are among them. Only
+   * `instructions --skill` rejects with `invalid_argv`: its text is built
+   * into the CLI. `claim` rejects as it does in the CLI on a local project:
+   * it needs a remote store. A `remote` in the folder's `.speclink.yaml` is
+   * not used.
    *
    * Resolves to the same structured object the CLI prints with `--json`
    * (camelCase); verbs without a `--json` form resolve to `{ output: string }`,
@@ -70,6 +74,21 @@ export interface Engine {
    * `discuss conclude` resolves even when its closing step could not archive
    * the record: the conclusion is written, and the object carries the reason
    * as `closingError`. Do not conclude again; run `discuss archive`.
+   *
+   * `review scope` and `verify scope` with `state: 'needsInput'`, and
+   * `review carry` with `state: 'needsRecheck'`, resolve too, though the CLI
+   * ends with an error there: the object has what the next step needs, and
+   * carries the CLI's error text as `failure` (a string). No other result
+   * has `failure`.
+   *
+   * `review stamp` and `verify stamp` take the file fingerprints from the
+   * project folder, or with `--stdin` from the JSON in `stdin`.
+   *
+   * Behavior change: the checkout verbs and an `archive` of several changes
+   * rejected with `invalid_argv` before; `review add-round` and
+   * `verify add-round` now refuse a finding outside the ticket's scope;
+   * `workflow-config set worktree` now writes the skill files. The full list
+   * is in docs/sdk-node.md.
    *
    * A help request (`--help`, `-h`, `help <verb>`) resolves to
    * `{ output: string }` and nothing else. For a verb or a verb family,
@@ -84,7 +103,10 @@ export interface Engine {
    *
    * Rejects with an `Error` whose `message` is the CLI's semantic message and
    * whose `code` property classifies the failure (`error`, `not_found`,
-   * `invalid_argv`, `invalid_config`, `refused`, or `panic`).
+   * `invalid_argv`, `invalid_config`, `refused`, or `panic`). When an
+   * `archive` of several changes stops at one of them, the `Error` also has
+   * `output` (a string): the text up to there, which names the changes that
+   * are archived and the ones not reached. The archived ones stay archived.
    */
   dispatch(argv: string[], options?: DispatchOptions): Promise<unknown>
   /**

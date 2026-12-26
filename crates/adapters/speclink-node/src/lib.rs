@@ -16,6 +16,8 @@ use napi::bindgen_prelude::*;
 use napi::{JsFunction, JsObject};
 use napi_derive::napi;
 use speclink_core as core;
+use speclink_verbs::families::station::{ReviewArgs, ReviewCommands};
+use speclink_verbs::{CommandTarget, LocalOnlyReason, ParsedVerb, SpecVerb, StdinPolicy, ToCommand, VerbInputs};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -30,6 +32,9 @@ pub(crate) struct DispatchError {
     /// The change a local export failure is about, when it is about one
     /// (the change's folder name and its data file's path from the root).
     location: Option<speclink_host::transfer::ChangeLocation>,
+    /// What a bulk archive had put out before it failed. Every other failure
+    /// has none.
+    output: Option<String>,
 }
 
 impl DispatchError {
@@ -39,6 +44,7 @@ impl DispatchError {
             message: message.into(),
             reason: None,
             location: None,
+            output: None,
         }
     }
 
@@ -75,16 +81,17 @@ pub(crate) fn on_worker(env: Env, work: impl FnOnce() -> serde_json::Value + Sen
 }
 
 /// CLI parity: `status` with no name in a project with no change at all is a
-/// notice, not an error — the same text the CLI prints with exit code 0. Both
-/// doors read it off the command's own failure, by its type.
+/// notice, not an error — the same text the CLI prints with exit code 0. The
+/// host kit reads it off the command's own failure, by its type.
 pub(crate) fn status_notice(status_without_name: bool, e: &core::command::CommandError) -> Option<serde_json::Value> {
     (status_without_name && e.is_no_active_changes())
         .then(|| serde_json::json!({ "output": speclink_verbs::render::no_active_changes().stdout }))
 }
 
 /// The envelope a dispatch Promise resolves to; index.js unwraps it. A
-/// failure has a `reason` key only when it has a code, and the `change` and
-/// `path` keys only when it is about one change.
+/// failure has a `reason` key only when it has a code, the `change` and
+/// `path` keys only when it is about one change, and the `output` key only
+/// when it is a bulk archive's.
 pub(crate) fn envelope(result: DispatchResult) -> serde_json::Value {
     match result {
         Ok(value) => serde_json::json!({ "ok": true, "value": value }),
@@ -97,42 +104,12 @@ pub(crate) fn envelope(result: DispatchResult) -> serde_json::Value {
                 failure["change"] = location.change.into();
                 failure["path"] = location.path.into();
             }
+            if let Some(output) = e.output {
+                failure["output"] = output.into();
+            }
             failure
         }
     }
-}
-
-/// Route a typed command through the engine runtime on the project's files.
-/// Events are not surfaced through dispatch (yet) — the envelope shape is
-/// frozen; they will ride the outbox once event persistence lands.
-fn run_engine(
-    workspace: &core::workspace::Workspace,
-    actor: Option<&str>,
-    cmd: core::command::Command,
-) -> std::result::Result<core::command::CommandOutcome, core::command::CommandError> {
-    let store = speclink_fs::FsStore::new(&workspace.root, &workspace.spec_dir_name);
-    // Host boundary: identity and the SPECLINK_* env layer are resolved here
-    // and injected — the engine runtime only ever consumes the context. An
-    // actor bound at construction wins outright; without one, the identity
-    // is the project's git identity.
-    let ctx = core::command::ExecutionContext {
-        actor: actor
-            .map(str::to_string)
-            .or_else(|| speclink_host::context::git_identity(&workspace.root)),
-        // The engine's own door binds one identity per instance and has no
-        // stable identifier: a claim judges its holder by the name.
-        actor_id: None,
-        // The repo binding completion evidence records (`task done`): the
-        // local zero-configuration case, so it takes the binding the CLI takes.
-        repo: Some(speclink_host::binding::local_default_binding().repo.as_str().to_string()),
-        env: speclink_host::policy::process_env_overrides(),
-        workspace: Some(workspace.clone()),
-        user_config_dir: Some(speclink_host::context::global_config_dir()),
-        // Only a host kit's before-command hook gives fields to an archive.
-        archive_fields: Default::default(),
-    };
-    let (outcome, _events) = core::command::execute(&store, &ctx, cmd)?;
-    Ok(outcome)
 }
 
 #[napi]
@@ -145,10 +122,11 @@ pub struct Engine {
     /// has no surface. A host that serves several users uses the host kit,
     /// where every call brings its identity.
     actor: Option<Arc<str>>,
-    /// A stamp rewrites the whole change metadata, and a workflow-config write
-    /// rewrites the whole config document: both are read-modify-write with no
-    /// version check. Two of them at once on one instance would clobber each
-    /// other, so they serialize here. The lock covers this instance only.
+    /// A stamp and a carry rewrite the whole change metadata, and a
+    /// workflow-config write rewrites the whole config document: read, change
+    /// and write with no version check. Two of them at once on one instance
+    /// would clobber each other, so they serialize here. The lock covers this
+    /// instance only.
     rewrite_lock: Arc<std::sync::Mutex<()>>,
 }
 
@@ -289,9 +267,9 @@ pub fn run_store_conformance(env: Env, invoker: JsFunction, keeps_events: bool) 
 
 // --- argv router ---
 
-/// argv → the parsing the CLI uses → the engine command → the output
-/// definition the CLI uses → the envelope value. Every verb with an engine
-/// command takes this one path.
+/// argv → the parsing the CLI uses → the program the CLI runs in a checkout
+/// (speclink-checkout) → the envelope value. A `remote` in the folder's
+/// .speclink.yaml is not looked at: the caller chose the folder.
 fn run_dispatch(
     workspace: &core::workspace::Workspace,
     actor: Option<&str>,
@@ -300,8 +278,94 @@ fn run_dispatch(
     stdin: Option<&str>,
 ) -> DispatchResult {
     let parsed = verb_or_return_help!(argv);
-    let cmd = command_of(&parsed, stdin)?;
-    run_verb(workspace, actor, rewrite_lock, &parsed, cmd)
+    check_stdin(&parsed, stdin)?;
+    if let Ok(CommandTarget::LocalOnly { verb, reason: reason @ LocalOnlyReason::CliSkillText }) =
+        parsed.to_command(VerbInputs::default())
+    {
+        return Err(local_only(verb, reason));
+    }
+
+    let checkout = speclink_checkout::Checkout {
+        ws: workspace.clone(),
+        actor: actor.map(str::to_string),
+        env: &|key| std::env::var(key).ok(),
+        user_config_dir: speclink_host::context::global_config_dir(),
+    };
+    let given = std::cell::RefCell::new(Given::default());
+    let io = speclink_checkout::Io {
+        // No terminal here: stdin content the caller passed counts as piped.
+        stdin: &|policy| stdin.filter(|_| policy.reads(true)).map(str::to_string),
+        color: false,
+        out: &|rendered| given.borrow_mut().add(rendered),
+    };
+    // A poisoned lock only means another one panicked; the document itself is
+    // no more suspect than after any failed dispatch, so proceed.
+    let _rewrite_guard =
+        rewrites_a_document(&parsed).then(|| rewrite_lock.lock().unwrap_or_else(|e| e.into_inner()));
+    let result = speclink_checkout::run(&checkout, &speclink_checkout::Specs::Local, &parsed, &io);
+    given.into_inner().value(result, is_bulk_archive(&parsed))
+}
+
+/// The pieces of output one verb gave, put together.
+#[derive(Default)]
+struct Given {
+    /// The structured value of a verb that has one.
+    value: Option<serde_json::Value>,
+    stdout: String,
+    stderr: String,
+    /// The part of `stderr` that belongs to no other output: warnings about
+    /// what follows the verb.
+    warnings: String,
+}
+
+impl Given {
+    fn add(&mut self, piece: speclink_verbs::render::Rendered) {
+        if piece.json.is_none() && piece.stdout.is_empty() {
+            self.warnings.push_str(&piece.stderr);
+        }
+        self.stdout.push_str(&piece.stdout);
+        self.stderr.push_str(&piece.stderr);
+        self.value = piece.json.or(self.value.take());
+    }
+
+    /// The verb's envelope value: its structured value when it has one, else
+    /// `{ output }` with its stdout text; `stderr` too when there is any the
+    /// value does not have. A structured value stands when the verb failed
+    /// after it: it says so itself (`valid`, `closingError`, `failure`), and
+    /// the caller goes on with it.
+    fn value(self, result: std::result::Result<(), core::command::CommandError>, bulk_archive: bool) -> DispatchResult {
+        let (mut value, stderr) = match (self.value, result) {
+            (Some(value), _) => (value, self.warnings),
+            (None, Ok(())) => (serde_json::json!({ "output": self.stdout }), self.stderr),
+            (None, Err(e)) => {
+                let output = bulk_archive.then_some(self.stdout);
+                return Err(DispatchError { output, ..DispatchError::from(e) });
+            }
+        };
+        if !stderr.is_empty() {
+            value["stderr"] = stderr.into();
+        }
+        Ok(value)
+    }
+}
+
+/// Whether the verb reads a whole document, changes it and writes it back
+/// with no version check: a stamp, a carry, and a workflow-config write that
+/// is not a dry run.
+fn rewrites_a_document(parsed: &ParsedVerb) -> bool {
+    match parsed.spec() {
+        SpecVerb::Review(ReviewArgs { command: ReviewCommands::Carry { .. } }) => true,
+        SpecVerb::WorkflowConfig(_) => matches!(
+            parsed.to_command(VerbInputs::default()),
+            Ok(CommandTarget::Command(core::command::Command::WorkflowConfigEdit { dry_run: false, .. }))
+        ),
+        _ => parsed.is_stamp(),
+    }
+}
+
+/// Whether the verb archives several changes: only its failure has an `output`.
+fn is_bulk_archive(parsed: &ParsedVerb) -> bool {
+    matches!(parsed.spec(), SpecVerb::Archive(a) if a.is_bulk())
 }
 
 /// What a dispatch argv parses to: one verb, or the help text it asked for.
@@ -341,129 +405,77 @@ macro_rules! verb_or_return_help {
 }
 pub(crate) use verb_or_return_help;
 
-/// The engine command of a parsed verb, under the stdin rules every door
-/// shares. A verb with no engine command is refused with `invalid_argv`.
+/// The stdin rules every door shares, checked before the verb runs.
+fn check_stdin(parsed: &ParsedVerb, stdin: Option<&str>) -> std::result::Result<(), DispatchError> {
+    let name = parsed.name();
+    let message = match (parsed.stdin_policy(), stdin) {
+        // Content passed without --stdin to a verb that reads stdin only with
+        // the flag is refused: a forgotten flag must not drop the content
+        // silently.
+        (StdinPolicy::WhenFlagged { flagged: false }, Some(_)) => {
+            format!("'{name}' reads stdin only with --stdin — add --stdin, or pass no stdin")
+        }
+        // `--stdin` in argv but no stdin content: the body would read as
+        // empty and clear the value, so a forgotten `options.stdin` is an
+        // argv error (an empty string is the way to clear on purpose).
+        (StdinPolicy::WhenFlagged { flagged: true }, None) if matches!(parsed.spec(), SpecVerb::WorkflowConfig(_)) => {
+            // Anything else that is wrong with the argv is said first.
+            parsed.to_command(VerbInputs::default())?;
+            format!(
+                "'{name}' was given --stdin but no stdin content — pass options.stdin \
+                 (an empty string clears the value)"
+            )
+        }
+        _ => return Ok(()),
+    };
+    Err(DispatchError::new("invalid_argv", message))
+}
+
+/// The engine command of a parsed verb, for a host: it has no checkout, so a
+/// verb with no engine command is refused with `invalid_argv`.
 pub(crate) fn command_of(
-    parsed: &speclink_verbs::ParsedVerb,
+    parsed: &ParsedVerb,
     stdin: Option<&str>,
 ) -> std::result::Result<core::command::Command, DispatchError> {
-    use speclink_verbs::ToCommand;
-    let name = parsed.name();
-    let policy = parsed.stdin_policy();
-    // Content passed without --stdin to a verb that reads stdin only with the
-    // flag is refused: a forgotten flag must not drop the content silently.
-    if stdin.is_some() && matches!(policy, speclink_verbs::StdinPolicy::WhenFlagged { flagged: false }) {
-        return Err(DispatchError::new(
-            "invalid_argv",
-            format!("'{name}' reads stdin only with --stdin — add --stdin, or pass no stdin"),
-        ));
-    }
+    check_stdin(parsed, stdin)?;
     // A host has no terminal: stdin content it passed counts as piped.
-    let inputs = speclink_verbs::VerbInputs {
-        stdin: if policy.reads(stdin.is_some()) { stdin.map(str::to_string) } else { None },
+    let inputs = VerbInputs {
+        stdin: stdin.filter(|_| parsed.stdin_policy().reads(true)).map(str::to_string),
         ..Default::default()
     };
     match parsed.to_command(inputs)? {
-        speclink_verbs::CommandTarget::Command(cmd) => {
-            let flagged_without_stdin = stdin.is_none()
-                && matches!(policy, speclink_verbs::StdinPolicy::WhenFlagged { flagged: true });
-            // `--stdin` in argv but no stdin content: the body would read as
-            // empty and clear the value, so a forgotten `options.stdin` is an
-            // argv error (an empty string is the way to clear on purpose).
-            if flagged_without_stdin && matches!(cmd, core::command::Command::WorkflowConfigEdit { .. }) {
-                return Err(DispatchError::new(
-                    "invalid_argv",
-                    format!(
-                        "'{name}' was given --stdin but no stdin content — pass options.stdin \
-                         (an empty string clears the value)"
-                    ),
-                ));
-            }
-            Ok(cmd)
-        }
-        speclink_verbs::CommandTarget::LocalOnly { verb, reason } => Err(local_only(verb, reason)),
+        CommandTarget::Command(cmd) => Ok(cmd),
+        CommandTarget::LocalOnly { verb, reason } => Err(local_only(verb, reason)),
     }
 }
 
-/// A verb with no engine command runs only in the CLI; the message says why.
-fn local_only(verb: &str, reason: speclink_verbs::LocalOnlyReason) -> DispatchError {
+/// A verb the door cannot run; the message says why.
+fn local_only(verb: &str, reason: LocalOnlyReason) -> DispatchError {
     let message = match reason {
-        speclink_verbs::LocalOnlyReason::CliSkillText => {
+        LocalOnlyReason::CliSkillText => {
             format!("'{verb}' prints skill text built into the CLI — dispatch does not carry it")
         }
-        speclink_verbs::LocalOnlyReason::NeedsCheckout => {
+        LocalOnlyReason::NeedsCheckout => {
             format!("'{verb}' only runs where a checkout exists — dispatch has none")
         }
     };
     DispatchError::new("invalid_argv", message)
 }
 
-/// Whether `cmd` writes the workflow config document: an edit that is not a
-/// dry run, or a whole-document replace.
-fn writes_workflow_config(cmd: &core::command::Command) -> bool {
-    use core::command::Command;
-    matches!(
-        cmd,
-        Command::WorkflowConfigEdit { dry_run: false, .. } | Command::WorkflowConfigReplace { .. }
-    )
-}
-
-/// Run one verb's command and shape its envelope value: the verb's
-/// structured value when it has one, else `{ output }` with its stdout text
-/// (no color), plus `stderr` when the verb also has stderr text. `status`
-/// with no name in a project with no change answers with the CLI's notice.
-/// `claim` gets the engine's own refusal for a local project, as in the CLI.
-fn run_verb(
-    workspace: &core::workspace::Workspace,
-    actor: Option<&str>,
-    rewrite_lock: &std::sync::Mutex<()>,
-    parsed: &speclink_verbs::ParsedVerb,
-    cmd: core::command::Command,
-) -> DispatchResult {
-    use core::command::Command;
-    let status_without_name = matches!(cmd, Command::Status { change: None, .. });
-    // A stamp and a workflow-config write each rewrite one whole document
-    // with no version check, so they serialize within this instance. A poisoned lock
-    // only means another one panicked; the document itself is no more suspect
-    // than after any failed dispatch, so proceed.
-    let rewrites = parsed.is_stamp() || writes_workflow_config(&cmd);
-    let _rewrite_guard = rewrites.then(|| rewrite_lock.lock().unwrap_or_else(|e| e.into_inner()));
-    match run_engine(workspace, actor, cmd) {
-        Ok(outcome) => value_of(parsed, &outcome),
-        Err(e) => status_notice(status_without_name, &e).map_or_else(|| Err(DispatchError::from(e)), Ok),
-    }
-}
-
-/// A verb's envelope value: its structured value when it has one, else
+/// A host verb's envelope value: its structured value when it has one, else
 /// `{ output }` with its stdout text (no color), plus `stderr` when the verb
-/// also has stderr text — the output definition the CLI uses. For an engine
-/// on a local folder: a path in the text is a real one.
-pub(crate) fn value_of(
-    parsed: &speclink_verbs::ParsedVerb,
-    outcome: &core::command::CommandOutcome,
-) -> DispatchResult {
-    Ok(envelope_value(speclink_verbs::render::render(parsed, outcome, TEXT)?))
-}
-
-/// [`value_of`] for a host: its documents are in a store, so the text of
-/// `new change`, `discuss new` and `discuss promote` has no `Path:` line. A
-/// structured value is the same one, its `path` key included.
+/// also has stderr text — the output definition the CLI uses. A host's
+/// documents are in a store, so the text of `new change`, `discuss new` and
+/// `discuss promote` has no `Path:` line; a structured value keeps its `path`
+/// key.
 pub(crate) fn embedded_value_of(
-    parsed: &speclink_verbs::ParsedVerb,
+    parsed: &ParsedVerb,
     outcome: &core::command::CommandOutcome,
 ) -> DispatchResult {
-    Ok(envelope_value(speclink_verbs::render::render_embedded(parsed, outcome, TEXT)?))
-}
-
-/// The human form with no color: a verb's structured value comes with it.
-const TEXT: speclink_verbs::render::RenderOptions =
-    speclink_verbs::render::RenderOptions { json: false, color: false };
-
-fn envelope_value(rendered: speclink_verbs::render::Rendered) -> serde_json::Value {
-    match rendered.json {
-        Some(value) => value,
-        None if rendered.stderr.is_empty() => serde_json::json!({ "output": rendered.stdout }),
-        // A note the CLI prints to stderr (archive's zero-evidence note).
-        None => serde_json::json!({ "output": rendered.stdout, "stderr": rendered.stderr }),
-    }
+    /// The human form with no color: a verb's structured value comes with it.
+    const TEXT: speclink_verbs::render::RenderOptions =
+        speclink_verbs::render::RenderOptions { json: false, color: false };
+    let mut given = Given::default();
+    given.add(speclink_verbs::render::render_embedded(parsed, outcome, TEXT)?);
+    given.value(Ok(()), false)
 }

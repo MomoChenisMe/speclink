@@ -51,6 +51,8 @@ function unwrap(envelope) {
   // folder name and its data file's path from the project root.
   if ('change' in envelope) err.change = envelope.change
   if ('path' in envelope) err.path = envelope.path
+  // Only a bulk archive that failed has it: the text it had put out by then.
+  if ('output' in envelope) err.output = envelope.output
   throw err
 }
 

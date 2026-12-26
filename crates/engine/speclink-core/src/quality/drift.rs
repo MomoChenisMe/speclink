@@ -722,7 +722,7 @@ pub fn parse_commit_files(log: &str) -> Vec<Vec<String>> {
 /// Frozen parity oracle: the pre-split monolithic drift computation, retained
 /// under `#[cfg(test)]` so the workspace-drift tests can assert the new pipeline
 /// reproduces it field-for-field under the same clock. Not a production path —
-/// the CLI runs Host-collected facts through `compute_*` + `merge_drift_reports`.
+/// speclink-checkout runs Host-collected facts through `compute_*` + `merge_drift_reports`.
 #[cfg(test)]
 pub fn analyze(ws: &Workspace, store: &dyn Store, change: &Change) -> DriftReport {
     let design = store.read_artifact(&change.name, "design.md").unwrap_or_default();

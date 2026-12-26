@@ -62,7 +62,7 @@ impl ParsedVerb {
     }
 
     /// The parsed verb itself, for the facts only argv holds.
-    pub(crate) fn spec(&self) -> &SpecVerb {
+    pub fn spec(&self) -> &SpecVerb {
         &self.verb
     }
 
@@ -80,6 +80,15 @@ impl ParsedVerb {
         }
     }
 
+}
+
+/// A verb the caller parsed with its own tree (the CLI flattens [`SpecVerb`]
+/// into its root), which has no host-only `--stdin` on the stamps.
+impl From<SpecVerb> for ParsedVerb {
+    fn from(verb: SpecVerb) -> ParsedVerb {
+        let stamp_stdin = station::is_stamp(&verb).then_some(false);
+        ParsedVerb { verb, stamp_stdin }
+    }
 }
 
 impl ToCommand for ParsedVerb {
@@ -135,10 +144,15 @@ mod tests {
     #[test]
     fn only_the_two_stamps_are_stamps() {
         for argv in [&["review", "stamp", "x"][..], &["verify", "stamp", "x", "--stdin"]] {
-            assert!(parse(argv).expect("parses").is_stamp(), "{argv:?}");
+            let parsed = parse(argv).expect("parses");
+            assert!(parsed.is_stamp(), "{argv:?}");
+            // The CLI's own tree gives the verb without the host-only flag.
+            assert_eq!(ParsedVerb::from(parsed.verb).stamp_stdin, Some(false), "{argv:?}");
         }
         for argv in [&["review", "add-round", "x"][..], &["verify", "show", "x"], &["list"]] {
-            assert!(!parse(argv).expect("parses").is_stamp(), "{argv:?}");
+            let parsed = parse(argv).expect("parses");
+            assert!(!parsed.is_stamp(), "{argv:?}");
+            assert_eq!(ParsedVerb::from(parsed.verb).stamp_stdin, None, "{argv:?}");
         }
     }
 

@@ -100,7 +100,7 @@ pub struct Rendered {
 impl Rendered {
     /// Put a verb's two forms together: the JSON text when the caller asked
     /// for it and the verb has one, else the human text.
-    pub(crate) fn of(
+    pub fn of(
         options: RenderOptions,
         json: Option<JsonForm>,
         human: impl FnOnce(&Paint) -> Text,
@@ -120,7 +120,7 @@ impl Rendered {
 /// A verb's JSON form: the value, and the exact text the CLI prints for it.
 /// The text is serialized from the source itself, not from the value — a
 /// struct keeps its field order in the text, while a `Value` sorts its keys.
-pub(crate) struct JsonForm {
+pub struct JsonForm {
     value: Value,
     text: String,
 }
@@ -131,7 +131,7 @@ const SERIALIZES: &str = "a result type serializes to JSON";
 
 impl JsonForm {
     /// Indented JSON and a newline — what most verbs print.
-    pub(crate) fn pretty<T: Serialize + ?Sized>(source: &T) -> JsonForm {
+    pub fn pretty<T: Serialize + ?Sized>(source: &T) -> JsonForm {
         let mut text = serde_json::to_string_pretty(source).expect(SERIALIZES);
         text.push('\n');
         JsonForm { value: value_of(source), text }

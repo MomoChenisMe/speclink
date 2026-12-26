@@ -271,7 +271,7 @@ mod tests {
     use crate::families::test_support::local_only_of;
     use std::collections::BTreeSet;
 
-    /// The leaf verbs that need a checkout: the CLI runs them, a host cannot.
+    /// The leaf verbs that need a checkout: speclink-checkout runs them, a host cannot.
     const NEEDS_CHECKOUT: &[&str] = &["drift", "review prepare", "review scope", "review carry", "verify scope"];
 
     /// Every leaf verb of the clap tree, as its words (`discuss add-round`).

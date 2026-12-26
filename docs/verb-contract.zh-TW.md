@@ -43,7 +43,7 @@
 
 連到還沒有這些路由的舊版 Server 時，三者都以非零結束。`trace` 與 `change rank` 得到 404。`plan --strict-overlap` 的回應少了 `strictOverlap` 標記，CLI 會說明這台 Server 不支援，不會把一般的計畫當成嚴格重疊的計畫印出來。
 
-有五個子指令要讀你電腦上的 git 與工作目錄：`drift`、`review prepare`、`review scope`、`verify scope`、`review carry`。用 CLI 在遠端專案的 checkout 裡執行，前四個照常可用，`review carry` 會被拒絕。沒有 checkout 的宿主經呼叫入口（`host.dispatch`）執行它們會被拒絕。帶 `--skill` 的 `instructions` 印的是 CLI 內建的技能文字，經呼叫入口同樣被拒絕，所以被拒絕的一共六個。見專案能力狀態的[已知缺口](product-status.zh-TW.md#known-gaps)。
+有五個子指令要讀你電腦上的 git 與工作目錄：`drift`、`review prepare`、`review scope`、`verify scope`、`review carry`。用 CLI 在遠端專案的 checkout 裡執行，前四個照常可用，`review carry` 會被拒絕。沒有 checkout 的宿主經呼叫入口（`host.dispatch`）執行它們會被拒絕。帶 `--skill` 的 `instructions` 印的是 CLI 內建的技能文字，經呼叫入口同樣被拒絕，所以被拒絕的一共六個。Node SDK 的 `createEngine` 指向本機資料夾：這五個子指令它和 CLI 一樣可以執行，只拒絕帶 `--skill` 的 `instructions`。它的回傳值見[`createEngine` 在專案資料夾裡做的事](sdk-node.zh-TW.md#checkout-verbs)。見專案能力狀態的[已知缺口](product-status.zh-TW.md#known-gaps)。
 
 ## <a id="output-differences"></a>兩種模式的輸出差異
 

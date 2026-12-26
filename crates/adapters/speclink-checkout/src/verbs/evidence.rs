@@ -7,16 +7,15 @@
 use anyhow::Result;
 use speclink_core as core;
 
-use crate::common::{emit, open_project, plain_command, render_options, run};
-use crate::remote_base::RemoteCtx;
+use crate::facts::{plain_command, Run};
+use crate::remote::RemoteRun;
 use speclink_verbs::families::evidence::{EvidenceArgs, EvidenceCommands};
 use speclink_verbs::render::evidence as render;
 
-pub(crate) fn cmd_evidence(a: EvidenceArgs) -> Result<()> {
-    let (ws, store) = open_project()?;
-    let shown: core::command::EvidenceShowOutcome = run(&store, Some(&ws), plain_command(&a)?)?;
+pub(super) fn evidence(run: &Run, a: &EvidenceArgs) -> Result<()> {
+    let shown: core::command::EvidenceShowOutcome = run.execute(&run.store(), plain_command(a)?)?;
     let EvidenceCommands::Show { json, .. } = a.command;
-    emit(render::show(&shown, render_options(json)));
+    run.emit(render::show(&shown, run.options(json)));
     Ok(())
 }
 
@@ -24,11 +23,11 @@ pub(crate) fn cmd_evidence(a: EvidenceArgs) -> Result<()> {
 /// active change, else its archive); its 404 carries the engine's line, which
 /// `?` prints exactly as fs mode does. A server from before that lookup is
 /// refused by the conversion.
-pub(crate) fn remote_evidence(ctx: &RemoteCtx, a: EvidenceArgs) -> Result<()> {
-    match a.command {
+pub(super) fn remote_evidence(run: &RemoteRun, a: &EvidenceArgs) -> Result<()> {
+    match &a.command {
         EvidenceCommands::Show { change, json } => {
-            let shown = speclink_remote::convert::evidence_show(ctx.client.change_evidence(&change)?)?;
-            emit(render::show(&shown, render_options(json)));
+            let shown = speclink_remote::convert::evidence_show(run.client().change_evidence(change)?)?;
+            run.emit(render::show(&shown, run.options(*json)));
         }
     }
     Ok(())

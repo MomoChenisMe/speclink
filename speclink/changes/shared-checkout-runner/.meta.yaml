@@ -4,3 +4,7 @@ created_by: MomoChen <momochenisme@gmail.com>
 created_with: claude
 from_discussion: sdk-checkout-side
 depends_on: remote-archive-flags
+started_at: 2026-12-26T10:52:06+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/shared-checkout-runner
+ready_at: 2026-12-26T11:39:45+08:00

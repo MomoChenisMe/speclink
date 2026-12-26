@@ -1,0 +1,17 @@
+[package]
+name = "speclink-checkout"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+speclink-core = { path = "../../engine/speclink-core" }
+speclink-fs = { path = "../../engine/speclink-fs" }
+speclink-host = { path = "../../host/speclink-host" }
+speclink-protocol = { path = "../../protocol/speclink-protocol" }
+speclink-remote = { path = "../../protocol/speclink-remote" }
+speclink-verbs = { path = "../speclink-verbs" }
+serde_json.workspace = true
+anyhow.workspace = true

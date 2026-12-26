@@ -9,7 +9,7 @@ use super::{
     DiscussShowOutcome,
     DiscussSubjectOutcome, EvidenceShowOutcome, FieldsOutcome, InProgressOutcome, InProgressRemoveOutcome, InstructionsOutcome,
     LanguageReplaceOutcome, ListOutcome, NewArtifactOutcome, NewChangeOutcome, PlanReport, SchemaOutcome, ShowOutcome,
-    TaskFlipOutcome, ValidateOutcome, WorkflowConfigShowOutcome, WorkflowConfigWriteOutcome,
+    StampOutcome, TaskFlipOutcome, ValidateOutcome, WorkflowConfigShowOutcome, WorkflowConfigWriteOutcome,
 };
 use crate::analyzer::AnalyzeReport;
 use crate::archive::ArchiveOutcome;
@@ -166,6 +166,7 @@ typed_outcomes! {
     DiscussRestoreOutcome => [DiscussRestore],
     DiscussSetCutOutcome => [DiscussSetCut],
     LanguageReplaceOutcome => [LanguageReplace],
+    StampOutcome => [ReviewStamp, VerifyStamp],
     WorkflowConfigShowOutcome => [WorkflowConfigShow],
     WorkflowConfigWriteOutcome => [WorkflowConfigEdit, WorkflowConfigReplace],
 }

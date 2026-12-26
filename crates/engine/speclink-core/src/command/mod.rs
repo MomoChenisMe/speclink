@@ -163,7 +163,7 @@ impl std::error::Error for InvalidContent {}
 /// (corrupt `.meta.yaml`) → `invalid_config`, everything else → `error`.
 /// Message text passes through verbatim; the original error rides along as
 /// `source` for host-side refinement.
-fn classify(e: anyhow::Error) -> CommandError {
+pub fn classify(e: anyhow::Error) -> CommandError {
     let (code, message) = if let Some(r) = e.downcast_ref::<Refusal>() {
         (ErrorCode::Refused, r.0.clone())
     } else if let Some(c) = e.downcast_ref::<InvalidContent>() {
@@ -404,9 +404,9 @@ pub enum Command {
         sort: String,
         specs: bool,
         changes: bool,
-        /// Local worktree observation facts, keyed by change name. Only the CLI's
-        /// fs main-checkout path ever fills this; every other entry point passes
-        /// an empty map, whose output is byte-identical to the frozen baseline.
+        /// Local worktree observation facts, keyed by change name. Only a
+        /// local main checkout (speclink-checkout) ever fills this; a server
+        /// passes an empty map, whose output is byte-identical to the frozen baseline.
         worktrees: std::collections::BTreeMap<String, crate::listing::ListWorktreeJson>,
         /// `--detail`: every change also carries what it has on record — the
         /// two quality stations, the claim, the branch, the landing, the

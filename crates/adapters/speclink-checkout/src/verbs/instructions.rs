@@ -1,33 +1,25 @@
 //! The instructions verb: artifact guidance and the apply payload.
 //!
-//! Dual, with one pre-mode branch: `--skill` prints a constant skill body and
-//! never touches the store, so dispatch checks it before resolving the mode.
+//! `--skill` is not here: it gives skill text built into the CLI and reads no
+//! specs, so the entry points answer it before they run a verb.
 
 use anyhow::{bail, Result};
 use speclink_core as core;
 use speclink_protocol::query as protocol_query;
 use speclink_remote::client::ContextSnapshotOutcome;
 
-use crate::common::{emit, info_if_no_changes, open_project, plain_command, render_options, run};
-use crate::remote_base::{remote_resolve_change, RemoteCtx};
+use crate::facts::{plain_command, Run};
+use crate::remote::RemoteRun;
 use speclink_verbs::families::instructions::InstructionsArgs;
 use speclink_verbs::render::instructions as render;
 
-/// `instructions --skill` 的 ModeFree 路徑：常數技能文本，dispatch 已分流。
-pub(crate) fn cmd_instructions_skill(skill: &str) -> Result<()> {
-    let body = core::skills::skill_body(skill)
-        .ok_or_else(|| anyhow::anyhow!("Unknown skill: {skill}"))?;
-    print!("{body}");
-    Ok(())
-}
-pub(crate) fn cmd_instructions(a: InstructionsArgs) -> Result<()> {
-    let (ws, store) = open_project()?;
-    if info_if_no_changes(&store, a.change.as_deref()) {
+pub(super) fn instructions(run: &Run, a: &InstructionsArgs) -> Result<()> {
+    let store = run.store();
+    if run.notice_if_no_changes(&store, a.change.as_deref()) {
         return Ok(());
     }
-    let cmd = plain_command(&a)?;
-    let instr: core::command::InstructionsOutcome = run(&store, Some(&ws), cmd)?;
-    emit(render::instructions(&instr, render_options(a.json)));
+    let instr: core::command::InstructionsOutcome = run.execute(&store, plain_command(a)?)?;
+    run.emit(render::instructions(&instr, run.options(a.json)));
     Ok(())
 }
 fn to_apply_instructions(
@@ -118,7 +110,7 @@ impl speclink_host::projection::SnapshotProvider for VerbContextProvider {
 /// the instructions payload is intact either way, and a failed fetch marks the
 /// existing projection stale rather than serving it silently.
 fn point_context_files_at_projection(
-    ctx: &RemoteCtx,
+    run: &RemoteRun,
     name: &str,
     context_files: &mut std::collections::BTreeMap<String, String>,
 ) {
@@ -126,41 +118,41 @@ fn point_context_files_at_projection(
         change: Some(name.to_string()),
         flow: Some("apply".to_string()),
     };
-    let known = speclink_host::projection::current_snapshot_id(&ctx.ws);
-    match ctx.client.context_snapshot(&request, known.as_deref()) {
+    let known = speclink_host::projection::current_snapshot_id(run.ws());
+    match run.client().context_snapshot(&request, known.as_deref()) {
         // Unchanged since the projection's snapshot id: leave it untouched.
         Ok(ContextSnapshotOutcome::Unchanged) => {}
         Ok(ContextSnapshotOutcome::Fresh(snapshot)) => {
             let provider = VerbContextProvider { snapshot };
-            match speclink_host::projection::materialize(&ctx.ws, &provider, &request) {
+            match speclink_host::projection::materialize(run.ws(), &provider, &request) {
                 Ok(out) => {
                     for w in &out.warnings {
-                        eprintln!("speclink: warning: {w}");
+                        run.warn(format!("speclink: warning: {w}"));
                     }
                 }
-                Err(e) => eprintln!("speclink: warning: context projection not refreshed: {e:#}"),
+                Err(e) => run.warn(format!("speclink: warning: context projection not refreshed: {e:#}")),
             }
         }
         Err(e) => {
-            eprintln!("speclink: warning: context projection not refreshed: {e}");
+            run.warn(format!("speclink: warning: context projection not refreshed: {e}"));
             // Keep the existing projection but flag it stale. No projection yet
             // is a no-op (mark_stale bails, which we ignore).
-            let _ = speclink_host::projection::mark_stale(&ctx.ws);
+            let _ = speclink_host::projection::mark_stale(run.ws());
         }
     }
     core::instructions::project_context_files(
         context_files,
-        &speclink_host::projection::projection_dir(&ctx.ws)
-            .join(speclink_host::projection::mirror_root(&ctx.ws)),
+        &speclink_host::projection::projection_dir(run.ws())
+            .join(speclink_host::projection::mirror_root(run.ws())),
         name,
     );
 }
-pub(crate) fn remote_instructions(ctx: &RemoteCtx, a: &InstructionsArgs) -> Result<()> {
+pub(super) fn remote_instructions(run: &RemoteRun, a: &InstructionsArgs) -> Result<()> {
     if a.schema.is_some() {
         bail!("--schema is not supported in remote mode — the server's workflow config decides the schema");
     }
     let Some(name) =
-        remote_resolve_change(ctx, a.change.as_deref(), "Use --change to specify one:")?
+        run.resolve_change(a.change.as_deref(), "Use --change to specify one:")?
     else {
         return Ok(());
     };
@@ -168,8 +160,8 @@ pub(crate) fn remote_instructions(ctx: &RemoteCtx, a: &InstructionsArgs) -> Resu
     // server's artifact list is already in display order), else "apply".
     let artifact = match a.artifact.as_deref() {
         Some(s) => s.to_string(),
-        None => ctx
-            .client
+        None => run
+            .client()
             .get_change(&name)?
             .artifacts
             .iter()
@@ -180,14 +172,14 @@ pub(crate) fn remote_instructions(ctx: &RemoteCtx, a: &InstructionsArgs) -> Resu
     // Both payloads take the fs arm's outcome shape and go through the same
     // output function.
     let instr = if artifact == "apply" {
-        let mut p = to_apply_instructions(ctx.client.apply_instructions(&name)?);
-        point_context_files_at_projection(ctx, &name, &mut p.context_files);
+        let mut p = to_apply_instructions(run.client().apply_instructions(&name)?);
+        point_context_files_at_projection(run, &name, &mut p.context_files);
         core::command::InstructionsOutcome::Apply(p)
     } else {
         core::command::InstructionsOutcome::Artifact(to_artifact_instructions(
-            ctx.client.artifact_instructions(&name, &artifact)?,
+            run.client().artifact_instructions(&name, &artifact)?,
         ))
     };
-    emit(render::instructions(&instr, render_options(a.json)));
+    run.emit(render::instructions(&instr, run.options(a.json)));
     Ok(())
 }

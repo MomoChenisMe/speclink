@@ -13,7 +13,9 @@
 
 每個兩種模式都能用的動詞，本機與遠端的執行方式 SHALL 在同一處宣告；缺任一種 SHALL 使建置失敗。
 
-CLI 的人眼輸出、`--json`、`--no-color` 下的輸出、stderr、exit code 與寫入的檔案 SHALL 與改用這份程式之前逐位元一致，本機專案與連到遠端都是。
+CLI 的人眼輸出、`--json`、`--no-color` 下的輸出、stderr、exit code 與寫入的檔案 SHALL 與改用這份程式之前逐位元一致，本機專案與連到遠端都是。例外只有下一段的拒絕。
+
+`review prepare`、`review scope`、`verify scope` 的變更名稱含 `/`、`\`、`:` 或 `..`，而且指到存在的資料夾時，SHALL 以非零結束並說明 `invalid change name: <名稱>`，SHALL NOT 寫入任何檔案；以前會執行，並可能把快照寫到專案外面。指不到資料夾的名稱照舊以 `change not found: <名稱>` 拒絕。
 
 參數解析、連線與登入的設定、印出與 exit code 屬於入口自己，不在共用的範圍。
 
@@ -27,6 +29,11 @@ CLI 的人眼輸出、`--json`、`--no-color` 下的輸出、stderr、exit code 
 
 - **WHEN** 於這個變更前後，在同一份內容上以人眼、`--json`、`--no-color` 執行每一個讀寫規格的動詞，本機專案與連到遠端各一次
 - **THEN** stdout 與 stderr 逐位元一致，exit code 相同
+
+#### Scenario: 變更名稱是路徑時不寫到專案外面
+
+- **WHEN** 專案旁邊有一個資料夾 outside，在專案裡執行 speclink review prepare ../../../outside
+- **THEN** stderr 是 `Error: invalid change name: ../../../outside`，stdout 沒有內容，exit code 是 1；outside 與專案裡都沒有多出檔案
 
 #### Scenario: 不依賴程序的目前目錄
 

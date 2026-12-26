@@ -28,11 +28,17 @@
 ### 相容性影響
 
 - CLI 的子指令、旗標、stdin、人眼輸出、`--json`、stderr 與 exit code 逐位元不變。既有的 CLI 測試不改期望值。
+- 只有一個例外，是安全修正：`review prepare`、`review scope`、`verify scope` 的變更名稱是一段路徑（含 `/`、`\`、`:` 或 `..`）、而且剛好指到存在的資料夾時，以前會執行，`review prepare` 還會把起點檔寫到那個位置，可以在專案之外。現在以 `invalid change name: <名稱>` 拒絕、exit code 1、不寫檔，和 `review stamp` 等動詞既有的檢查相同。真正的變更名稱不受影響。
 - `createEngine` 的行為會變，都是往 CLI 靠齊：
-  - 以前以 `invalid_argv` 拒絕的五個動詞現在會執行。靠這個錯誤判斷「不支援」的程式要改。
+  - 以前以 `invalid_argv` 拒絕的五個動詞與批次封存現在會執行。靠這個錯誤判斷「不支援」的程式要改。
+  - 新的欄位：需要決定的結果帶 `failure`，批次封存中途失敗的 Error 帶 `output`。
   - 有進行中的 worktree 時，`list` 與 `plan` 多出 `worktree` 相關的欄位，任務數讀 worktree 的副本。
   - `review add-round` 與 `verify add-round` 會檢查 finding 的檔案路徑；路徑不在範圍內時拒絕，以前會寫入。
   - `workflow-config set worktree` 會同步專案裡已設定工具的技能檔；還有 worktree 開著時拒絕關閉。以前只寫設定檔。
+  - 不帶 `--stdin` 的蓋章以前在範圍有檔案時被拒絕，現在由資料夾算出指紋；蓋章與丟棄工單會清掉這一站的快照。
+  - `in-progress add` 會記下分支；`change landed` 不帶 `--commit` 時用 HEAD 的 commit，以前拒絕。
+  - 專案沒有任何變更、又沒給名稱時，`analyze` 與 `instructions` 和 CLI 一樣回傳 `{ output }` 的一行提示，以前以 `not_found` 拒絕。
+  - 變更的 metadata 無法解析時，`claim` 改回 CLI 的拒絕文字（需要遠端專案），以前是 metadata 的解析錯誤。
 - 套件的匯出名稱與 `createEngine` 的選項不變。`agentTool` 的說明不變（它描述的是 `host.dispatch`）。
 - 帶 `--skill` 的 `instructions` 仍然被 `createEngine` 拒絕，由變更 `engine-skills-and-tool-text` 處理。
 - 原生檔會變大，因為共用的程式包含連到 Server 的部分。實際增加的大小在任務裡量測並記下。
@@ -51,7 +57,7 @@
 ## Impact
 
 - Affected specs: `command-runtime`、`node-sdk`
-- Affected crates: speclink-checkout（新）、speclink-cli、speclink-node
+- Affected crates: speclink-checkout（新）、speclink-cli、speclink-node、speclink-verbs、speclink-core（後兩者只開放既有的函式給共用的 crate 用，沒有新的行為）
 - Affected code:
   - New:
     - `crates/adapters/speclink-checkout/Cargo.toml`
@@ -61,6 +67,7 @@
     - `crates/adapters/speclink-checkout/src/verbs/mod.rs`
     - `crates/adapters/speclink-checkout/src/verbs/workflow_config.rs`
     - `crates/adapters/speclink-checkout/tests/no_process_state.rs`
+    - `crates/adapters/speclink-checkout/tests/failures.rs`
     - `crates/adapters/speclink-cli/tests/it/checkout_entry_parity.rs`
     - `crates/adapters/speclink-node/__test__/checkout-verbs.spec.ts`
   - Modified:
@@ -72,13 +79,24 @@
     - `crates/adapters/speclink-cli/src/remote_base.rs`
     - `crates/adapters/speclink-cli/src/verbs/mod.rs`
     - `crates/adapters/speclink-cli/src/verbs/config.rs`
-    - `crates/adapters/speclink-cli/src/verbs/instructions.rs`
+    - `crates/adapters/speclink-cli/tests/it/main.rs`
     - `crates/adapters/speclink-cli/tests/it/no_raw_wire_json.rs`
+    - `crates/adapters/speclink-verbs/src/families/lifecycle.rs`
+    - `crates/adapters/speclink-verbs/src/families/station.rs`
+    - `crates/adapters/speclink-verbs/src/inputs.rs`
+    - `crates/adapters/speclink-verbs/src/parse.rs`
+    - `crates/adapters/speclink-verbs/src/render/mod.rs`
+    - `crates/adapters/speclink-verbs/src/tool.rs`
+    - `crates/engine/speclink-core/src/command/mod.rs`
+    - `crates/engine/speclink-core/src/command/typed.rs`
+    - `crates/engine/speclink-core/src/quality/drift.rs`
+    - `crates/engine/speclink-core/src/quality/station.rs`
     - `crates/adapters/speclink-node/Cargo.toml`
     - `crates/adapters/speclink-node/src/lib.rs`
     - `crates/adapters/speclink-node/index.js`
     - `crates/adapters/speclink-node/index.d.ts`
     - `crates/adapters/speclink-node/__test__/dispatch-contract.spec.ts`
+    - `crates/adapters/speclink-node/__test__/helpers.ts`
     - `crates/adapters/speclink-node/__test__/review-verify-verbs.spec.ts`
     - `docs/sdk-node.md`
     - `docs/sdk-node.zh-TW.md`
@@ -94,6 +112,7 @@
     - `crates/adapters/speclink-cli/src/verbs/discuss.rs`
     - `crates/adapters/speclink-cli/src/verbs/documents.rs`
     - `crates/adapters/speclink-cli/src/verbs/evidence.rs`
+    - `crates/adapters/speclink-cli/src/verbs/instructions.rs`
     - `crates/adapters/speclink-cli/src/verbs/lifecycle.rs`
     - `crates/adapters/speclink-cli/src/verbs/new.rs`
     - `crates/adapters/speclink-cli/src/verbs/plan.rs`

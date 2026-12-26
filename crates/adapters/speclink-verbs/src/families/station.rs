@@ -203,6 +203,16 @@ pub(crate) fn stamp_stdin_of(matches: &clap::ArgMatches) -> Option<bool> {
     Some(stamp.get_flag(STAMP_STDIN))
 }
 
+/// Whether `verb` is `review stamp` or `verify stamp`.
+pub(crate) fn is_stamp(verb: &crate::SpecVerb) -> bool {
+    use crate::SpecVerb::{Review, Verify};
+    matches!(
+        verb,
+        Review(ReviewArgs { command: ReviewCommands::Stamp { .. } })
+            | Verify(VerifyArgs { command: VerifyCommands::Stamp { .. } })
+    )
+}
+
 /// Which station a shared subcommand belongs to: it picks the engine command
 /// and the noun in messages.
 #[derive(Clone, Copy)]
