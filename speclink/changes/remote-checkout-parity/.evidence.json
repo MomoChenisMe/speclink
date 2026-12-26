@@ -62,6 +62,17 @@
         "docs/verb-contract.md",
         "docs/verb-contract.zh-TW.md"
       ]
+    },
+    {
+      "task_id": "14",
+      "task_desc": "4.1 投影可以原封不動留著時才免重寫（D1 開工前檢查由程式碼端補上，算法只有一份；「遠端投影以 Context API 為來源」「投影佈局與 manifest」「連到遠端的 checkout 也有開工前檢查」）：先在 `crates/host/speclink-host/src/projection.rs` 與 `crates/adapters/speclink-cli/tests/it/remote_checkout_parity.rs` 寫出五種情況的失敗測試——標記 stale 之後恢復、換到版本號相同的另一個 Server、正式規格被改過、manifest 沒有 `source`、Server 回答沒有變更而提案已經不在——再把判斷併成宿主套件的一個函式，manifest 記下 `source`，讀不到提案時直接向 Server 讀。驗證：`cargo test -p speclink-host projection` 與 `cargo test -p speclink-cli --test it remote_checkout_parity` 通過；連續兩次執行而 Server 沒有寫入時仍然不重寫。（完成註記：判斷併成 `projection::known_snapshot_id`，`verify_projection` 改成交回 manifest 供它沿用；`source` 是「連線位址、專案 id／儲存庫 id」，由 `SnapshotProvider::source` 給。五種情況的測試先失敗、改完通過。）",
+      "files": [
+        "crates/adapters/speclink-cli/tests/it/remote_read_verbs.rs",
+        "crates/engine/speclink-core/src/testkit.rs",
+        "crates/host/speclink-server/Cargo.toml",
+        "crates/host/speclink-server/tests/it/phase2_chain.rs",
+        "crates/protocol/speclink-remote/src/client.rs"
+      ]
     }
   ],
   "entries": [
@@ -145,6 +156,21 @@
         "docs/verb-contract.zh-TW.md"
       ],
       "recordedAt": "2026-12-26T05:23:49Z"
+    },
+    {
+      "taskId": "tsk_01MARERHV7Z3H5MVTBWMVK9CP5",
+      "taskDesc": "4.1 投影可以原封不動留著時才免重寫（D1 開工前檢查由程式碼端補上，算法只有一份；「遠端投影以 Context API 為來源」「投影佈局與 manifest」「連到遠端的 checkout 也有開工前檢查」）：先在 `crates/host/speclink-host/src/projection.rs` 與 `crates/adapters/speclink-cli/tests/it/remote_checkout_parity.rs` 寫出五種情況的失敗測試——標記 stale 之後恢復、換到版本號相同的另一個 Server、正式規格被改過、manifest 沒有 `source`、Server 回答沒有變更而提案已經不在——再把判斷併成宿主套件的一個函式，manifest 記下 `source`，讀不到提案時直接向 Server 讀。驗證：`cargo test -p speclink-host projection` 與 `cargo test -p speclink-cli --test it remote_checkout_parity` 通過；連續兩次執行而 Server 沒有寫入時仍然不重寫。（完成註記：判斷併成 `projection::known_snapshot_id`，`verify_projection` 改成交回 manifest 供它沿用；`source` 是「連線位址、專案 id／儲存庫 id」，由 `SnapshotProvider::source` 給。五種情況的測試先失敗、改完通過。）",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "0adb03be1f0cdb5652c60f68ef46106eac71a8e5",
+      "touchedFiles": [
+        "crates/adapters/speclink-cli/tests/it/remote_read_verbs.rs",
+        "crates/engine/speclink-core/src/testkit.rs",
+        "crates/host/speclink-server/Cargo.toml",
+        "crates/host/speclink-server/tests/it/phase2_chain.rs",
+        "crates/protocol/speclink-remote/src/client.rs"
+      ],
+      "recordedAt": "2026-12-26T05:58:17Z"
     }
   ]
 }

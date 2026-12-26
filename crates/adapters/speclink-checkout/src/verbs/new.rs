@@ -103,8 +103,10 @@ fn remote_new_artifact(run: &RemoteRun, a: &NewArtifactArgs) -> Result<()> {
         // The template of the change's own workflow, as in a local project.
         None => match run.client().get_change(&change) {
             Ok(status) => template_of(run, &status.schema_name, schema_artifact_id),
-            // The write below says that there is no such change.
-            Err(e) if e.status == Some(404) => String::new(),
+            // The write below says that there is no such change. The Server
+            // also answers 404 for a change whose workflow it does not know,
+            // and that is what the user has to read.
+            Err(e) if e.status == Some(404) && !run.changes("name")?.iter().any(|c| c.name == change) => String::new(),
             Err(e) => return Err(e.into()),
         },
     };

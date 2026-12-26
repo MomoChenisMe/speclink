@@ -141,7 +141,13 @@ pub(super) fn remote_archive(run: &RemoteRun, a: &ArchiveArgs) -> Result<()> {
     let Some(name) = run.pick_change(a.changes.first().map(String::as_str), "Use --change to specify one:")? else {
         return Err(coded(ErrorCode::NotFound, core::command::NO_ACTIVE_CHANGES));
     };
-    guard_linked_worktree(run)?;
+    // The specs and the unarchive backup are on the Server, out of the
+    // worktree's reach, but the change would be archived there while its code
+    // is on this branch alone.
+    core::archive::guard_linked_worktree(
+        run.ws(),
+        "settles the change on the server while its code is not on the main branch yet",
+    )?;
     let flags = ArchiveFlags {
         carry_review: a.carry_review,
         carry_verify: a.carry_verify,
@@ -176,24 +182,6 @@ pub(super) fn remote_archive(run: &RemoteRun, a: &ArchiveArgs) -> Result<()> {
         }
     });
     Ok(())
-}
-/// The remote side of spec change-lifecycle「封存的 linked worktree 環境守門」. The
-/// condition is the engine's; the reason is another one: the specs and the
-/// unarchive backup are on the Server, out of the worktree's reach, but the
-/// change would be archived there while its code is on this branch alone.
-fn guard_linked_worktree(run: &RemoteRun) -> Result<()> {
-    let Some(branch) = core::archive::linked_worktree_branch(&run.ws().root) else {
-        return Ok(());
-    };
-    Err(coded(
-        ErrorCode::Refused,
-        format!(
-            "archive must not run inside a linked worktree — this checkout is on branch \
-             '{branch}', and archiving here settles the change on the server while its code \
-             is not on the main branch yet;\n  \
-             land the branch first:  speclink-worktree-merge, then archive from the main checkout"
-        ),
-    ))
 }
 /// The wire archive response reshaped into the engine's outcome, so the fs
 /// output path renders it as-is. `Err` hands back the inputs when the

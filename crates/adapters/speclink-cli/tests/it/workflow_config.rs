@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 use std::sync::{Arc, Mutex};
 
+use crate::change_landing::git;
 use speclink_core::init::ASSET_VERSION;
 use speclink_core::testkit::{set_skill_version, write_skill_file};
 
@@ -106,7 +107,7 @@ impl Drop for TempProject {
     }
 }
 
-fn run_with_stdin(mut cmd: Command, stdin: &str) -> Output {
+pub(crate) fn run_with_stdin(mut cmd: Command, stdin: &str) -> Output {
     let mut child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -2624,21 +2625,16 @@ fn remote_with_claude(tag: &str, url: &str) -> RemoteProject {
     p
 }
 
-fn remote_git(p: &RemoteProject, args: &[&str]) {
-    let out = Command::new("git").arg("-C").arg(&p.dir).args(args).output().expect("run git");
-    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
-}
-
 /// Make the checkout a git repo with a worktree on `branch`. It holds no spec
 /// folder: the change is on the Server.
 fn remote_worktree(p: &RemoteProject, branch: &str) {
-    remote_git(p, &["init", "-q", "-b", "main"]);
+    git(&p.dir, &["init", "-q", "-b", "main"]);
     for (key, value) in [("user.name", "t"), ("user.email", "t@example.test"), ("commit.gpgsign", "false")] {
-        remote_git(p, &["config", key, value]);
+        git(&p.dir, &["config", key, value]);
     }
-    remote_git(p, &["commit", "-q", "--allow-empty", "-m", "seed"]);
+    git(&p.dir, &["commit", "-q", "--allow-empty", "-m", "seed"]);
     let path = p.dir.join("wt");
-    remote_git(p, &["worktree", "add", "-q", "-b", branch, path.to_str().unwrap()]);
+    git(&p.dir, &["worktree", "add", "-q", "-b", branch, path.to_str().unwrap()]);
 }
 
 /// 2026-11-12T03:00:00Z, in milliseconds.
@@ -2725,6 +2721,7 @@ fn remote_set_worktree_false_is_refused_while_a_worktree_is_open() {
 #[test]
 fn remote_set_worktree_false_does_not_wait_for_an_archived_change() {
     let door = door_with_policy("worktree: true\n");
+    door.put("archive/changes/2026-11-10-old/.meta.yaml", "schema: spec-driven\ncreated: 2026-11-01\n", DOOR_AT);
     let p = remote_with_claude("wt-archived", &door.base);
     assert!(p.run(&["update"]).status.success());
     assert!(has_worktree_skills(&p));
@@ -2737,6 +2734,21 @@ fn remote_set_worktree_false_does_not_wait_for_an_archived_change() {
     for skill in ["speclink-apply-with-worktree", "speclink-worktree-merge"] {
         assert!(!p.dir.join(".claude").join("skills").join(skill).exists(), "{skill}: the folder is gone too");
     }
+}
+
+#[test]
+fn remote_set_worktree_false_does_not_wait_for_a_worktree_whose_folder_is_gone() {
+    let door = door_with_policy("worktree: true\n");
+    let p = remote_with_claude("wt-gone", &door.base);
+    remote_worktree(&p, "speclink/add-auth");
+    // Git still lists a locked one, and does not call it prunable.
+    git(&p.dir, &["worktree", "lock", "wt"]);
+    std::fs::remove_dir_all(p.dir.join("wt")).unwrap();
+    assert_eq!(speclink_core::testkit::listed_worktrees(&p.dir).len(), 1);
+
+    let out = p.run(&WORKTREE_OFF);
+    assert!(out.status.success(), "stderr: {}", stderr_of(&out));
+    assert_eq!(policy_on_the_server(&p), false);
 }
 
 #[test]
@@ -2789,6 +2801,7 @@ fn remote_set_worktree_uses_the_local_templates_when_the_server_gives_no_skills(
     let updated = remote_with_claude("wt-old-server-update", &mock.base);
     assert!(updated.run(&["update"]).status.success());
     assert!(!claude_skills(&p).is_empty());
+    assert!(!has_worktree_skills(&p), "the local templates do not follow the Server's policy");
     assert_eq!(claude_skills(&p), claude_skills(&updated));
 }
 

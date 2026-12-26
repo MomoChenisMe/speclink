@@ -65,6 +65,15 @@ impl TempProject {
     }
 
     pub(crate) fn run(&self, args: &[&str]) -> Output {
+        self.command(args).output().expect("run speclink binary")
+    }
+
+    /// [`TempProject::run`] with `stdin`.
+    pub(crate) fn run_stdin(&self, args: &[&str], stdin: &str) -> Output {
+        crate::workflow_config::run_with_stdin(self.command(args), stdin)
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_speclink"));
         cmd.args(args).current_dir(&self.dir);
         for key in [
@@ -79,7 +88,7 @@ impl TempProject {
             cmd.env_remove(key);
         }
         cmd.env("SPECLINK_TOKEN", "tok");
-        cmd.output().expect("run speclink binary")
+        cmd
     }
 
     /// The files of this project, as paths from its root.

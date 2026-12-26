@@ -92,8 +92,9 @@ impl Preflight {
         let proposal = store.read_artifact(&change.name, "proposal.md").unwrap_or_default();
         // A run with no workspace has no local file to look for: an empty root
         // would look in the process's working directory instead.
-        let has_files = !ws.root.as_os_str().is_empty();
-        Preflight::check(&proposal, change.meta.created.as_deref(), |path| !has_files || ws.root.join(path).exists())
+        Preflight::check(&proposal, change.meta.created.as_deref(), |path| {
+            !ws.is_local() || ws.root.join(path).exists()
+        })
     }
 
     /// The check itself, from the proposal's text and the change's creation

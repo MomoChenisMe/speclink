@@ -37,7 +37,7 @@ mime_guess = "2"
 
 [dev-dependencies]
 tempfile = "3"
-speclink-core = { path = "../../engine/speclink-core" }
+speclink-core = { path = "../../engine/speclink-core", features = ["testkit"] }
 speclink-fs = { path = "../../engine/speclink-fs" }
 postgres = "0.19.14"
 speclink-remote = { path = "../../protocol/speclink-remote" }

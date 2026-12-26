@@ -24,6 +24,10 @@ pub struct RemoteSpecs {
     /// The handshake's `capabilities.skills`: the Server gives a checkout its
     /// skill files.
     pub(crate) gives_skills: bool,
+    /// Which Server and scope this is, by its address and the ids of the
+    /// handshake: an address can be given to another Server, and two Servers
+    /// can use the same ids.
+    pub(crate) source: String,
 }
 
 impl RemoteSpecs {
@@ -31,6 +35,7 @@ impl RemoteSpecs {
     /// `binding` is that handshake's answer.
     pub fn new(client: Client, binding: &BindingResponse) -> RemoteSpecs {
         RemoteSpecs {
+            source: format!("{} {}/{}", client.base_url(), binding.project.id, binding.repo.id),
             client,
             keeps_fields: binding.capabilities.fields,
             does_archive_flags: binding.capabilities.archive_flags,

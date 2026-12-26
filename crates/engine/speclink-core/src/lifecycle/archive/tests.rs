@@ -1820,8 +1820,13 @@ fn a_metadata_write_that_fails_on_the_merged_fields_keeps_its_type() {
 // --- which `speclink/` branch's worktree a checkout is (remote-checkout-parity D2) ---
 
 mod linked_worktree {
-    use crate::archive::linked_worktree_branch;
+    use crate::workspace::{Workspace, DEFAULT_SPEC_DIR};
     use std::path::{Path, PathBuf};
+
+    fn linked_worktree_branch(root: &Path) -> Option<String> {
+        let ws = Workspace { root: root.to_path_buf(), spec_dir_name: DEFAULT_SPEC_DIR.to_string() };
+        crate::archive::linked_worktree_branch(&ws)
+    }
 
     fn git(root: &Path, args: &[&str]) {
         let out = std::process::Command::new("git").arg("-C").arg(root).args(args).output().expect("run git");

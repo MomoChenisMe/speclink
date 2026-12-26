@@ -180,6 +180,11 @@ impl Client {
         }
     }
 
+    /// The project-scoped connection URL, without a trailing slash.
+    pub fn base_url(&self) -> &str {
+        &self.base
+    }
+
     /// One project-bound request skeleton with the contract headers — every
     /// bound call, handshake included, goes through here exactly once.
     fn request(&self, method: &str, path: &str) -> ureq::Request {

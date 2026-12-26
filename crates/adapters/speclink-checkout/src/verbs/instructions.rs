@@ -91,10 +91,14 @@ fn to_artifact_instructions(
 /// already fetched from the Context API. Flow narrowing is the materializer's
 /// job (design 決策三), so the provider returns the fetched snapshot verbatim —
 /// the provider seam keeps the Context API call out of the materializer.
-struct VerbContextProvider {
+struct VerbContextProvider<'a> {
     snapshot: speclink_protocol::context::ContextSnapshot,
+    source: &'a str,
 }
-impl speclink_host::projection::SnapshotProvider for VerbContextProvider {
+impl speclink_host::projection::SnapshotProvider for VerbContextProvider<'_> {
+    fn source(&self) -> Option<String> {
+        Some(self.source.to_string())
+    }
     fn snapshot(
         &self,
         _request: &speclink_protocol::context::ContextSnapshotRequest,
@@ -103,40 +107,33 @@ impl speclink_host::projection::SnapshotProvider for VerbContextProvider {
     }
 }
 /// The remote verb flow's projection refresh: fetch one consistent Context API
-/// snapshot for this change's apply flow, then materialize it and point
-/// contextFiles into the projection. The manifest's current snapshot id travels
-/// as `If-None-Match`, so an unchanged scope returns 304 and the rewrite is
-/// skipped (免重寫). That id is the whole scope's, so it travels only when the
-/// projection was made for this change: another change's stays as it is on a
-/// 304, and the context files would name files that are not there. Projection
+/// snapshot for this change's apply flow, then materialize it. The snapshot id
+/// of a projection that can stay as it is travels as `If-None-Match`, so an
+/// unchanged scope returns 304 and the rewrite is skipped (免重寫). Projection
 /// trouble is a loud warning, never a verb failure — the instructions payload
 /// is intact either way, and a failed fetch marks the existing projection
 /// stale rather than serving it silently.
 ///
 /// Gives the change's proposal as this sync got it (empty when the change has
-/// none), or `None` when the Server gave no snapshot.
-fn point_context_files_at_projection(
-    run: &RemoteRun,
-    name: &str,
-    context_files: &mut std::collections::BTreeMap<String, String>,
-) -> Option<String> {
+/// none), or `None` when it got no proposal to go by.
+fn sync_projection_and_give_proposal(run: &RemoteRun, name: &str) -> Option<String> {
     let request = speclink_protocol::context::ContextSnapshotRequest {
         change: Some(name.to_string()),
         flow: Some("apply".to_string()),
     };
-    let known = speclink_host::projection::holds_change(run.ws(), name)
-        .then(|| speclink_host::projection::current_snapshot_id(run.ws()))
-        .flatten();
+    let source = &run.specs.source;
+    let known = speclink_host::projection::known_snapshot_id(run.ws(), source, name);
     let rel = format!("changes/{name}/proposal.md");
-    let proposal = match run.client().context_snapshot(&request, known.as_deref()) {
+    match run.client().context_snapshot(&request, known.as_deref()) {
         // Unchanged since the projection's snapshot id: leave it untouched.
-        Ok(ContextSnapshotOutcome::Unchanged) => Some(core::util::read_opt(&mirror_of(run).join(&rel))),
+        // Another run in this checkout can have taken the file away since.
+        Ok(ContextSnapshotOutcome::Unchanged) => core::util::read_opt(&mirror_of(run).join(&rel)),
         Ok(ContextSnapshotOutcome::Fresh(snapshot)) => {
             // Read before the files are written: a checkout that cannot be
             // written to still has the check right.
             let sent = snapshot.documents.iter().find(|d| d.path.split_once('/').is_some_and(|(_, path)| path == rel));
-            let proposal = sent.map(|d| d.content.clone());
-            let provider = VerbContextProvider { snapshot };
+            let proposal = sent.map(|d| d.content.clone()).unwrap_or_default();
+            let provider = VerbContextProvider { snapshot, source };
             match speclink_host::projection::materialize(run.ws(), &provider, &request) {
                 Ok(out) => {
                     for w in &out.warnings {
@@ -154,9 +151,7 @@ fn point_context_files_at_projection(
             let _ = speclink_host::projection::mark_stale(run.ws());
             None
         }
-    };
-    core::instructions::project_context_files(context_files, &mirror_of(run), name);
-    proposal.map(Option::unwrap_or_default)
+    }
 }
 /// The spec folder's mirror inside the projection.
 fn mirror_of(run: &RemoteRun) -> std::path::PathBuf {
@@ -215,7 +210,8 @@ pub(super) fn remote_instructions(run: &RemoteRun, a: &InstructionsArgs) -> Resu
     // output function.
     let instr = if artifact == "apply" {
         let mut p = to_apply_instructions(run.client().apply_instructions(&name)?);
-        let proposal = point_context_files_at_projection(run, &name, &mut p.context_files);
+        let proposal = sync_projection_and_give_proposal(run, &name);
+        core::instructions::project_context_files(&mut p.context_files, &mirror_of(run), &name);
         if p.state == "ready" {
             p.preflight = Some(remote_preflight(run, &name, proposal)?);
         }

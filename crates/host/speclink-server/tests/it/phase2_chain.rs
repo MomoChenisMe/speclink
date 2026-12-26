@@ -9,6 +9,7 @@
 
 use crate::common;
 
+use crate::common::git;
 use crate::common::subscriber::Recorder;
 use speclink_protocol::context::ContextSnapshotRequest;
 use speclink_remote::client::{Client, ContextSnapshotOutcome};
@@ -262,16 +263,6 @@ fn create_pat_via_web(base: &str, token: &str) -> String {
 }
 
 // --- the CLI, run from a real git checkout ---
-
-fn git(dir: &Path, args: &[&str]) {
-    let out = Command::new("git")
-        .args(["-c", "user.name=Chain", "-c", "user.email=chain@example.com"])
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .expect("run git");
-    assert!(out.status.success(), "git {args:?} failed: {}", String::from_utf8_lossy(&out.stderr));
-}
 
 /// A remote-mode CLI project that is also a git checkout: `src/app.rs` (the
 /// design's anchor) is committed, so drift has real code to stat and task done

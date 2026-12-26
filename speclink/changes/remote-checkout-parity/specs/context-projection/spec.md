@@ -14,8 +14,8 @@
 其他規定：
 
 - 檔案存不存在 SHALL 以執行指令的 checkout 判斷。checkout 是 worktree 時，看的是 worktree 裡的檔案。
-- 提案的內容 SHALL 取自這次執行從 Server 同步下來的規格，SHALL NOT 取自 checkout 裡的規格資料夾。同步失敗時 SHALL 直接向 Server 讀取這份提案，SHALL NOT 用先前同步下來的那一份。
-- 提案列出的路徑是網路位置（以兩個 `/` 或 `\` 開頭，例如 `//host/share/x.md`）時，SHALL 算是缺少的檔案，SHALL NOT 嘗試存取那個位置：任何能編輯變更的人都寫得出這種路徑，而在 Windows 上光是查它在不在就會登入那台主機。
+- 提案的內容 SHALL 取自這次執行從 Server 同步下來的規格，SHALL NOT 取自 checkout 裡的規格資料夾。同步失敗時 SHALL 直接向 Server 讀取這份提案，SHALL NOT 用先前同步下來的那一份。Server 回答沒有變更、而同步下來的提案已經不在時，也 SHALL 直接向 Server 讀取。
+- 提案列出的路徑是網路位置（以兩個 `/` 或 `\` 開頭，例如 `//host/share/x.md`）時，SHALL 算是缺少的檔案，SHALL NOT 嘗試存取那個位置：任何能編輯變更的人都寫得出這種路徑，而在 Windows 上光是查它在不在就會登入那台主機。哪些字串算「提案列出的路徑」，沿用本機的規則（要含 `/`）；所以整串只用 `\` 的寫法不是提案列出的路徑，不會出現在 `missingFiles`，也不會被存取。
 - `state` 是 `blocked` 或 `all_done` 時，`preflight` SHALL 缺席，和本機相同。
 - 讀不到這個變更或它的提案（無法連線、登入失效或沒有讀取權限）時，指令 SHALL 以非零結束並把原因印到 stderr，SHALL NOT 輸出少了 `preflight` 的結果。
 - 這個動詞的其他欄位、人眼輸出與 exit code SHALL 不變；結果 SHALL NOT 隨 `locale`（`tw`、`ja`、`en` 或未設定）改變。
@@ -50,6 +50,11 @@
 - **WHEN** 同步規格的請求得到 503，變更 demo 與它的提案讀得到，提案列出 checkout 沒有的 `src/gone.rs`，執行同一個指令
 - **THEN** exit code 是 0；stderr 有投影未刷新的警告；`preflight.missingFiles` 含 `src/gone.rs`
 
+#### Scenario: 規格沒有變更而同步下來的提案不見了
+
+- **WHEN** 同步規格的請求得到 304，這個 checkout 沒有同步下來的提案，Server 上的提案列出 checkout 沒有的 `src/gone.rs`，執行同一個指令
+- **THEN** exit code 是 0；`preflight.missingFiles` 含 `src/gone.rs`
+
 #### Scenario: 提案列出網路位置
 
 - **WHEN** 提案在 Impact 列出 `//host/share/x.md`，執行同一個指令
@@ -57,11 +62,46 @@
 
 ## MODIFIED Requirements
 
+### Requirement: 投影佈局與 manifest
+
+<!-- BEFORE: manifest 沒有記下快照來自哪個 Server。snapshot ID 是 scope 的版本號，兩個 Server 可以有相同的號碼。 -->
+
+remote 模式的 Context Projection SHALL 位於 workspace 的 speclink 工作目錄下 context 子目錄，含 manifest.json（snapshot ID、policy revision（有值時）、逐文件 digest 與 revision，欄位 camelCase——即 protocol ContextSnapshot 既有欄位；另有 client 自己記下的 `source`）、INDEX.md 與 speclink 鏡像佈局（config、LANGUAGE、canonical specs、change 文件）。server 產生的快照文件路徑 SHALL 以 `speclink/` 開頭。client 指向投影的路徑（例如 instructions 的 contextFiles）SHALL 以快照文件路徑的第一段決定鏡像根目錄，SHALL NOT 寫死資料夾名，因此快照路徑以 `openspec/` 開頭的舊 server 也照常可讀。投影 SHALL 可隨時整目錄刪除並重建；本地 fs 模式 SHALL NOT 建立投影。
+
+`source`（字串，選填）SHALL 分得出快照來自哪一個 Server 的哪一個 scope，只供 client 自己比對，SHALL NOT 送給 Server。沒有 `source` 的 manifest（舊版 client 寫的）SHALL 照常可讀。
+
+#### Scenario: materialize 產出完整佈局
+
+- **WHEN** 以測試 snapshot provider 對含一個 change 與兩個 canonical specs 的 scope 執行 materialize
+- **THEN** 投影含 manifest.json（digest 逐文件齊備）、INDEX.md 與對應鏡像文件；刪除整目錄後重新 materialize 得到等價內容
+
+#### Scenario: 新 server 的鏡像根為 speclink
+
+- **WHEN** 遠端模式對 server 執行 `speclink instructions apply --change demo --json`，server 的快照路徑以 `speclink/` 開頭
+- **THEN** 投影目錄下有 `speclink/changes/demo/` 的文件，payload 的 `contextFiles` 指向這些檔案
+
+#### Scenario: 舊 server 的投影照常可讀
+
+- **WHEN** 遠端模式的 server 為舊版、快照路徑以 `openspec/` 開頭，執行 `speclink instructions apply --change demo --json`
+- **THEN** exit code 為 0，`contextFiles` 指向投影目錄下 `openspec/changes/demo/` 中實際存在的檔案
+
+#### Scenario: manifest 記下快照的來源
+
+- **WHEN** 遠端模式對 server 執行 `speclink instructions apply --change demo --json`
+- **THEN** manifest.json 有 `source`；連線換到另一個 Server 之後再執行，`source` 的值不同
+
 ### Requirement: 遠端投影以 Context API 為來源
 
-<!-- BEFORE: 只比對 snapshot id 就決定免重寫。那個 id 是整個 scope 的，不分變更，所以先後對兩個變更執行、期間 Server 沒有寫入時，投影停在前一個變更，contextFiles 指到不存在的檔案。 -->
+<!-- BEFORE: 只比對 snapshot id 就決定免重寫。那個 id 是整個 scope 的，不分變更，所以先後對兩個變更執行、期間 Server 沒有寫入時，投影停在前一個變更，contextFiles 指到不存在的檔案。它也不分 Server，而且標記 stale 之後只要 Server 沒有寫入，標記就一直留著。 -->
 
-remote 動詞流程的投影供應者 SHALL 以 Context API 的一致快照為來源，SHALL NOT 以逐 artifact 分次請求拼裝快照；投影內容 SHALL 因此涵蓋正式規格、該 change 的 delta specs、artifacts、config 與 LANGUAGE（既有佈局需求的完整實現）。manifest 現值的 snapshot id 與 server 現值相同，而且投影存有這次動詞的 change 的文件、內容都和 Server 給的相同時，refresh SHALL 免重寫投影。投影是別的 change 的、或這個 change 的文件被改過或缺了時，refresh SHALL 取回完整的快照並重寫投影。Context API 失敗時 SHALL 維持既有韌性語意——響亮警告、動詞照常完成、既有投影標記 stale。
+remote 動詞流程的投影供應者 SHALL 以 Context API 的一致快照為來源，SHALL NOT 以逐 artifact 分次請求拼裝快照；投影內容 SHALL 因此涵蓋正式規格、該 change 的 delta specs、artifacts、config 與 LANGUAGE（既有佈局需求的完整實現）。Context API 失敗時 SHALL 維持既有韌性語意——響亮警告、動詞照常完成、既有投影標記 stale。
+
+manifest 現值的 snapshot id 與 server 現值相同，而且下列條件都成立時，refresh SHALL 免重寫投影；任何一項不成立時，refresh SHALL 取回完整的快照並重寫投影：
+
+- 投影來自同一個 Server 的同一個 scope（manifest 的 `source`）。
+- 投影存有這次動詞的 change 的文件。
+- manifest 列出的每個檔案都在，內容和 Server 給的相同。
+- 投影沒有標記 stale。
 
 #### Scenario: 投影含正式規格與 delta specs
 
@@ -77,6 +117,21 @@ remote 動詞流程的投影供應者 SHALL 以 Context API 的一致快照為�
 
 - **WHEN** 對變更 a 執行 `speclink instructions apply` 之後，Server 沒有任何寫入，再對變更 b 執行同一個動詞
 - **THEN** 投影存有 b 的文件；`contextFiles` 指到的檔案都存在；`preflight` 依 b 的提案判斷
+
+#### Scenario: 換了 Server 就重寫
+
+- **WHEN** 對 Server 甲執行 `speclink instructions apply --change demo` 之後，把 checkout 的連線改成 Server 乙，兩邊的 scope 版本相同、都有變更 demo 而提案不同，再執行同一個動詞
+- **THEN** 投影存有乙的提案；`preflight` 依乙的提案判斷
+
+#### Scenario: 投影裡的正式規格被改過就重寫
+
+- **WHEN** 對變更 demo 執行 `speclink instructions apply` 之後，改掉投影裡一份 demo 會改動的正式規格，Server 沒有任何寫入，再執行同一個動詞
+- **THEN** 投影裡的那份正式規格和 Server 的相同
+
+#### Scenario: 恢復之後 stale 標記消失
+
+- **WHEN** Context API 失敗使投影被標記 stale，之後恢復，期間 Server 沒有任何寫入，再執行同一個 remote 動詞
+- **THEN** 投影沒有 stale 標記，verify 通過
 
 #### Scenario: API 失敗不阻斷動詞
 

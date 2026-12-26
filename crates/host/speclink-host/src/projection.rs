@@ -25,6 +25,13 @@ use std::path::{Component, Path, PathBuf};
 /// a provider narrows nothing; flow selection is the materializer's job.
 pub trait SnapshotProvider {
     fn snapshot(&self, request: &ContextSnapshotRequest) -> Result<ContextSnapshot>;
+
+    /// The Server and the scope the snapshot is of, for the manifest: two of
+    /// them can give the same snapshot id. `None` when that cannot be told,
+    /// and then no refresh skips the rewrite.
+    fn source(&self) -> Option<String> {
+        None
+    }
 }
 
 /// The digest form snapshot documents, the manifest and the bundles agree
@@ -37,11 +44,14 @@ pub fn content_digest(content: &str) -> String {
 /// The manifest.json shape (camelCase, mirroring the protocol
 /// [`ContextSnapshot`] fields): snapshot id, policy revision when present,
 /// and one entry per projected file — INDEX.md included, so every readable
-/// file in the projection is digest-covered.
+/// file in the projection is digest-covered. `source` is not the protocol's:
+/// it is [`SnapshotProvider::source`], and a manifest from before it has none.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectionManifest {
     pub snapshot_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub policy_revision: Option<u64>,
     pub files: Vec<ManifestFile>,
@@ -296,6 +306,7 @@ fn materialize_with_fault(
     }));
     let manifest = ProjectionManifest {
         snapshot_id: snapshot.snapshot_id.clone(),
+        source: provider.source(),
         policy_revision: snapshot.policy_revision,
         files,
     };
@@ -396,22 +407,25 @@ fn switch(ws: &Workspace, fault: Option<Fault>) -> Result<()> {
 /// never swapped under a reading agent.
 pub const STALE_MARKER: &str = "STALE";
 
+/// The current projection's manifest, or why there is none to read.
+fn read_manifest(ws: &Workspace) -> std::result::Result<ProjectionManifest, String> {
+    let text = speclink_core::util::read_opt(&projection_dir(ws).join("manifest.json"))
+        .ok_or("manifest.json is missing")?;
+    serde_json::from_str(&text).map_err(|e| format!("manifest.json cannot be parsed: {e}"))
+}
+
 /// Verify the projection against its manifest, fail closed: a missing or
 /// unparsable manifest, a missing listed file, or any digest mismatch is
 /// rejected as "modified or incomplete — refresh"; a direct edit is never
-/// interpreted as a remote write (verification reads only).
-pub fn verify_projection(ws: &Workspace) -> Result<()> {
+/// interpreted as a remote write (verification reads only). Gives the manifest.
+pub fn verify_projection(ws: &Workspace) -> Result<ProjectionManifest> {
     let dir = projection_dir(ws);
     let reject = |detail: String| {
         anyhow::anyhow!(
             "the context projection has been modified or is incomplete ({detail}) — refresh it before continuing"
         )
     };
-    let Some(text) = speclink_core::util::read_opt(&dir.join("manifest.json")) else {
-        return Err(reject("manifest.json is missing".to_string()));
-    };
-    let manifest: ProjectionManifest = serde_json::from_str(&text)
-        .map_err(|e| reject(format!("manifest.json cannot be parsed: {e}")))?;
+    let manifest = read_manifest(ws).map_err(reject)?;
     for f in &manifest.files {
         let Ok(rel) = safe_rel_path(&f.path) else {
             return Err(reject(format!("unsafe manifest path: {}", f.path)));
@@ -423,7 +437,7 @@ pub fn verify_projection(ws: &Workspace) -> Result<()> {
             return Err(reject(format!("digest mismatch: {}", f.path)));
         }
     }
-    Ok(())
+    Ok(manifest)
 }
 
 /// Mark the current projection stale: write the marker file only — no
@@ -445,51 +459,35 @@ pub fn is_stale(ws: &Workspace) -> bool {
     projection_dir(ws).join(STALE_MARKER).is_file()
 }
 
-/// The snapshot id the current projection's manifest records, if any — the
-/// value a refresh sends as `If-None-Match` so an unchanged scope can skip the
-/// rewrite. Absent when there is no projection or its manifest is unreadable.
-pub fn current_snapshot_id(ws: &Workspace) -> Option<String> {
-    let text = speclink_core::util::read_opt(&projection_dir(ws).join("manifest.json"))?;
-    let manifest: ProjectionManifest = serde_json::from_str(&text).ok()?;
-    Some(manifest.snapshot_id)
-}
-
-/// Whether the projection holds the documents of `change` as the Server sent
-/// them. No: there is no projection, it was made for another change, or one of
-/// the change's documents was edited or is gone. The snapshot id cannot tell —
-/// it is the whole scope's — so a refresh that may skip the rewrite asks this
-/// too.
-pub fn holds_change(ws: &Workspace, change: &str) -> bool {
-    let dir = projection_dir(ws);
-    let Some(manifest) = speclink_core::util::read_opt(&dir.join("manifest.json"))
-        .and_then(|text| serde_json::from_str::<ProjectionManifest>(&text).ok())
-    else {
-        return false;
-    };
-    let folder = format!("{}/changes/{change}/", mirror_root(ws));
-    let mut documents = manifest.files.iter().filter(|f| f.path.starts_with(&folder)).peekable();
-    documents.peek().is_some()
-        && documents.all(|f| {
-            safe_rel_path(&f.path)
-                .ok()
-                .and_then(|rel| speclink_core::util::read_opt(&dir.join(rel)))
-                .is_some_and(|content| content_digest(&content) == f.digest)
-        })
+/// The snapshot id a refresh for `change` may send as `If-None-Match`, so that
+/// an unchanged scope can skip the rewrite. The id is a version number of the
+/// whole scope: it does not tell what is on this disk. So there is one only
+/// when leaving the projection as it is would be right — it is of this
+/// `source`, it holds documents of this change, every file is as the Server
+/// sent it, and it is not marked stale.
+pub fn known_snapshot_id(ws: &Workspace, source: &str, change: &str) -> Option<String> {
+    let manifest = verify_projection(ws).ok()?;
+    let folder = format!("{}/changes/{change}/", root_of(&manifest));
+    let is_it = manifest.source.as_deref() == Some(source)
+        && manifest.files.iter().any(|f| f.path.starts_with(&folder))
+        && !is_stale(ws);
+    is_it.then_some(manifest.snapshot_id)
 }
 
 /// The mirror's folder inside the projection: the first path segment of the
 /// documents the manifest records — `speclink` from a current server,
 /// `openspec` from an older one — or the default when it holds none.
 pub fn mirror_root(ws: &Workspace) -> String {
-    speclink_core::util::read_opt(&projection_dir(ws).join("manifest.json"))
-        .and_then(|text| serde_json::from_str::<ProjectionManifest>(&text).ok())
-        .and_then(|manifest| {
-            manifest
-                .files
-                .iter()
-                .find_map(|f| f.path.split_once('/').map(|(root, _)| root.to_string()))
-        })
-        .unwrap_or_else(|| speclink_core::workspace::DEFAULT_SPEC_DIR.to_string())
+    match read_manifest(ws) {
+        Ok(manifest) => root_of(&manifest).to_string(),
+        Err(_) => speclink_core::workspace::DEFAULT_SPEC_DIR.to_string(),
+    }
+}
+
+/// [`mirror_root`] of a manifest at hand.
+fn root_of(manifest: &ProjectionManifest) -> &str {
+    let mut roots = manifest.files.iter().filter_map(|f| f.path.split_once('/').map(|(root, _)| root));
+    roots.next().unwrap_or(speclink_core::workspace::DEFAULT_SPEC_DIR)
 }
 
 /// Rebuild the projection from a fresh snapshot (full rebuild — the
@@ -600,6 +598,10 @@ mod tests {
     }
 
     impl SnapshotProvider for TreeProvider {
+        fn source(&self) -> Option<String> {
+            Some("server-a s1".to_string())
+        }
+
         fn snapshot(&self, _request: &ContextSnapshotRequest) -> Result<ContextSnapshot> {
             let mut documents = Vec::new();
             for p in speclink_core::util::walk_files(&self.root.join("openspec")) {
@@ -902,26 +904,50 @@ mod tests {
     // --- stale 標記與 refresh：marker 不偷換文件、refresh 全量重建 ---
 
     #[test]
-    fn a_projection_holds_only_the_unmodified_documents_of_its_change() {
-        let p = TempProject::new("holds-change");
+    fn a_snapshot_id_is_known_only_where_the_projection_can_stay_as_it_is() {
+        let p = TempProject::new("known-id");
         let ws = p.ws();
-        assert!(!holds_change(&ws, "add-payment"), "no projection");
+        let known = |source: &str, change: &str| known_snapshot_id(&ws, source, change);
+        let is_known = || known("server-a s1", "add-payment").as_deref() == Some("snap-0001");
+        assert!(!is_known(), "no projection");
         let provider = TreeProvider::new(&p.root);
         materialize(&ws, &provider, &flow_request(Some("add-payment"), "apply")).unwrap();
-        assert!(holds_change(&ws, "add-payment"));
+        assert!(is_known());
         // Another change of the same scope, and a name that only starts alike.
-        assert!(!holds_change(&ws, "other-change"));
-        assert!(!holds_change(&ws, "add-pay"));
+        assert_eq!(known("server-a s1", "other-change"), None);
+        assert_eq!(known("server-a s1", "add-pay"), None);
+        // Another Server whose scope is at the same version.
+        assert_eq!(known("server-b s1", "add-payment"), None);
 
-        let proposal = projection_dir(&ws).join("openspec").join("changes").join("add-payment").join("proposal.md");
-        let sent = std::fs::read(&proposal).unwrap();
-        make_writable(&proposal);
-        std::fs::remove_file(&proposal).unwrap();
-        assert!(!holds_change(&ws, "add-payment"), "a document is gone");
-        std::fs::write(&proposal, "## Why\n\nEdited.\n").unwrap();
-        assert!(!holds_change(&ws, "add-payment"), "a document was edited");
-        std::fs::write(&proposal, sent).unwrap();
-        assert!(holds_change(&ws, "add-payment"));
+        // A document of the change, and a spec it changes.
+        let mirror = projection_dir(&ws).join("openspec");
+        for document in [
+            mirror.join("changes").join("add-payment").join("proposal.md"),
+            mirror.join("specs").join("payment").join("spec.md"),
+        ] {
+            let sent = std::fs::read(&document).unwrap();
+            make_writable(&document);
+            std::fs::remove_file(&document).unwrap();
+            assert!(!is_known(), "{} is gone", document.display());
+            std::fs::write(&document, "## Why\n\nEdited.\n").unwrap();
+            assert!(!is_known(), "{} was edited", document.display());
+            std::fs::write(&document, sent).unwrap();
+            assert!(is_known());
+        }
+
+        mark_stale(&ws).unwrap();
+        assert!(!is_known(), "a refresh has to clear the marker");
+        refresh(&ws, &provider, &flow_request(Some("add-payment"), "apply")).unwrap();
+        assert!(is_known());
+
+        // A manifest from before it said where the snapshot is from.
+        let manifest = projection_dir(&ws).join("manifest.json");
+        let text = std::fs::read_to_string(&manifest).unwrap();
+        assert!(text.contains("  \"source\": \"server-a s1\",\n"), "{text}");
+        make_writable(&manifest);
+        std::fs::write(&manifest, text.replace("  \"source\": \"server-a s1\",\n", "")).unwrap();
+        assert!(!is_known());
+        verify_projection(&ws).expect("an older projection still verifies");
     }
 
     #[test]

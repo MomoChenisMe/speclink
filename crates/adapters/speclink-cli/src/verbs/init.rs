@@ -12,7 +12,9 @@ use std::path::PathBuf;
 use crate::color;
 use crate::remote_base::{connect, validate_or_defer, Connected};
 use core::init::ASSET_VERSION;
-use speclink_checkout::skills::{install_from_server, tools_of, FromServer};
+use speclink_checkout::skills::{
+    from_local_templates, install_from_server, replaced_version, tools_of, unserved_tools, FromServer,
+};
 use speclink_checkout::RemoteSpecs;
 use speclink_remote::skills::Installed;
 
@@ -196,12 +198,12 @@ pub(crate) fn cmd_update(a: UpdateArgs) -> Result<()> {
     let (outcome, source) = match skills_from_server(&root)? {
         None => (local()?, None),
         Some(FromServer::NotGiven(reason)) => {
-            eprintln!("speclink: skills generated from this CLI's templates — {reason}");
+            eprintln!("{}", from_local_templates("", &reason));
             (local()?, Some(format!("local ({ASSET_VERSION})")))
         }
         Some(FromServer::Installed(Installed { outcome, version, replaced })) => {
             if let Some(had) = replaced {
-                println!("! Skills replaced with the server's version {version} (this checkout had {had})");
+                println!("! Skills {}", replaced_version(&version, &had));
             }
             (outcome, Some(format!("server ({version})")))
         }
@@ -230,10 +232,7 @@ pub(crate) fn cmd_update(a: UpdateArgs) -> Result<()> {
     }
     // Server 一支技能都不給的工具：沒有寫入也沒有清理，要講明是哪些。
     if !outcome.unserved.is_empty() {
-        println!(
-            "! The server gives no skills for: {} — their skill files were left as they are",
-            outcome.unserved.join(", ")
-        );
+        println!("! The {}", unserved_tools(&outcome.unserved));
     }
     if let Some(source) = source {
         println!("  Skills source: {source}");

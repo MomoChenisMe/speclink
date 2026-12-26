@@ -23,6 +23,24 @@ pub enum FromServer {
     Installed(Installed),
 }
 
+/// The skills of this run are the CLI's own: `consequence` is what that means
+/// for the caller (empty, or a clause with its comma), `reason` is why.
+pub fn from_local_templates(consequence: &str, reason: &str) -> String {
+    format!("speclink: skills generated from this CLI's templates{consequence} — {reason}")
+}
+
+/// "Skills …" or "skills …", as the caller's line begins: which version the
+/// Server's skills replaced.
+pub fn replaced_version(version: &str, had: &str) -> String {
+    format!("replaced with the server's version {version} (this checkout had {had})")
+}
+
+/// "The …" or "the …", as the caller's line begins: which tools the Server has
+/// no skills for.
+pub fn unserved_tools(tools: &[String]) -> String {
+    format!("server gives no skills for: {} — their skill files were left as they are", tools.join(", "))
+}
+
 /// The tools of the checkout at `root` to ask for skills, by its
 /// `.speclink.yaml` (`app`); `None` when it has none, and then no Server is
 /// asked. A tool descriptor that is not valid is an error, before any request
@@ -64,20 +82,15 @@ pub(crate) fn sync(run: &RemoteRun) -> Result<UpdateOutcome> {
         FromServer::NotGiven(reason) => {
             // The policy just changed on the Server, and these files do not
             // show it: the user has to know why.
-            run.warn(format!(
-                "speclink: skills generated from this CLI's templates, which do not follow the server's worktree policy — {reason}"
-            ));
+            run.warn(from_local_templates(", which do not follow the server's worktree policy", &reason));
             return core::init::sync_skills(root);
         }
     };
     if let Some(had) = replaced {
-        run.warn(format!("speclink: skills replaced with the server's version {version} (this checkout had {had})"));
+        run.warn(format!("speclink: skills {}", replaced_version(&version, &had)));
     }
     if !outcome.unserved.is_empty() {
-        run.warn(format!(
-            "speclink: the server gives no skills for: {} — their skill files were left as they are",
-            outcome.unserved.join(", ")
-        ));
+        run.warn(format!("speclink: the {}", unserved_tools(&outcome.unserved)));
     }
     Ok(outcome)
 }

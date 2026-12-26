@@ -8,6 +8,8 @@
 //! match fs mode; a restart confirms /setup is closed and the data persists; and
 //! revoking the PAT makes the very next CLI call fail authentication.
 
+use crate::common::git;
+use speclink_core::testkit::{days_ago, set_modified};
 use speclink_protocol::command::CreateChangeRequest;
 use speclink_protocol::context::ContextSnapshotRequest;
 use speclink_remote::client::{Client, ContextSnapshotOutcome};
@@ -348,11 +350,6 @@ fn fs_project(dir: &Path) -> PathBuf {
     std::fs::write(change.join("tasks.md"), TASKS).unwrap();
     std::fs::write(change.join("specs").join("cap-a").join("spec.md"), SPEC).unwrap();
     project
-}
-
-/// The date `days` before today, as a change's metadata has it.
-fn days_ago(days: i64) -> String {
-    (chrono::Local::now().date_naive() - chrono::Duration::days(days)).format("%Y-%m-%d").to_string()
 }
 
 /// Parse apply-instructions JSON and drop the fields whose values differ by
@@ -928,24 +925,6 @@ fn archive_flags_and_new_capabilities_do_the_same_in_both_modes() {
 // --- a checkout on a server does what a local project does (change
 // remote-checkout-parity) ---
 
-fn git(root: &Path, args: &[&str]) {
-    let out = Command::new("git").arg("-C").arg(root).args(args).output().expect("run git");
-    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
-}
-
-/// Every file under `dir` was last written at `secs`.
-fn set_modified(dir: &Path, secs: u64) {
-    for entry in std::fs::read_dir(dir).unwrap().flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            set_modified(&path, secs);
-        } else {
-            let file = std::fs::File::options().write(true).open(&path).unwrap();
-            file.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(secs)).unwrap();
-        }
-    }
-}
-
 /// The skill files of a project, by path from its skills folder.
 fn skill_files(project: &Path) -> std::collections::BTreeMap<String, String> {
     let root = project.join(".claude").join("skills");
@@ -1001,9 +980,6 @@ fn a_checkout_on_a_server_does_what_a_local_project_does() {
         std::fs::write(project.join(".gitignore"), ".speclink/\n").unwrap();
         std::fs::write(project.join(".speclink.yaml"), format!("tools:\n  - claude\n{connection}")).unwrap();
         git(project, &["init", "-q", "-b", "main"]);
-        for (key, value) in [("user.name", "T"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")] {
-            git(project, &["config", key, value]);
-        }
         git(project, &["add", "-A"]);
         git(project, &["commit", "-q", "-m", "first"]);
     }
@@ -1119,4 +1095,10 @@ fn a_checkout_on_a_server_does_what_a_local_project_does() {
     assert!(only.contains("Archived: demo →"), "{only}");
     let none = same(&["archive"], 1);
     assert!(none.contains("No active changes."), "{none}");
+    // What the three archives wrote.
+    for spec in ["add-auth-use", "later-use", "demo-use"] {
+        let here = std::fs::read_to_string(local.join("speclink").join("specs").join(spec).join("spec.md")).unwrap();
+        let there = store.content("demo", "backend", &format!("specs/{spec}/spec.md")).expect("the spec is on the server");
+        assert_eq!(without_stamp(&there), without_stamp(&here), "{spec}");
+    }
 }

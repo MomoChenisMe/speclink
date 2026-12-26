@@ -21,9 +21,9 @@
 - 連到遠端時，`speclink archive` 可以省略名稱：只有一個進行中的變更就封存它，多個時列出名稱並拒絕，和本機相同。
 - 連到遠端的 `speclink list`、`speclink validate`（一次驗多個變更）與「有多個變更，請指定」的訊息，順序都和本機相同。`--sort` 的三種值都有作用。
 - 連到遠端時，`speclink workflow-config set worktree <值>` 在 Server 寫入成功後同步這個 checkout 的技能；要關掉政策而這個 checkout 還有 worktree 開著時拒絕，Server 的設定不變。
-- 連到遠端時，先後對兩個變更執行 `speclink instructions apply`，第二次會同步第二個變更的規格。以前期間 Server 沒有寫入時，同步下來的規格停在第一個變更，開工前檢查會看錯提案。
+- 連到遠端時，先後對兩個變更執行 `speclink instructions apply`，第二次會同步第二個變更的規格。以前期間 Server 沒有寫入時，同步下來的規格停在第一個變更，開工前檢查會看錯提案。同樣的情況還有三種，也會重新同步：連線換到另一個 Server、同步下來的檔案被改過、上一次同步失敗而留下「過期」標記。
 - 連到遠端時，品質關卡蓋章或丟棄工單後清掉這個 checkout 的凍結快照，和本機相同。正式規格原本就這樣規定，遠端漏了做。
-- 連到遠端時，沒有帶 `--stdin` 的 `speclink new artifact` 改用這個變更自己的產出流程的範本，和本機相同。以前用的是專案設定的產出流程，變更用別的流程時範本是錯的。
+- 連到遠端時，沒有帶 `--stdin` 的 `speclink new artifact` 改用這個變更自己的產出流程的範本，和本機相同。以前用的是專案設定的產出流程，變更用別的流程時範本是錯的。Server 不認得變更的產出流程時，指令以錯誤結束並說明原因，不送出文件；要用自己的內容就加 `--stdin`。
 - 更新使用者文件裡「兩種模式的輸出差異」的說明，並補上排查時發現、這次不改的兩項差異。
 
 ### 三種形態下的結果
@@ -54,7 +54,7 @@
 
 ### Modified Capabilities
 
-- `context-projection`: 新增「連到遠端的 checkout 也有開工前檢查」；「遠端投影以 Context API 為來源」改為投影是同一個變更的才免重寫
+- `context-projection`: 新增「連到遠端的 checkout 也有開工前檢查」；「遠端投影以 Context API 為來源」改為投影可以原封不動留著時才免重寫；「投影佈局與 manifest」的 manifest 多一個選填的 `source`
 - `change-lifecycle`: 新增「連到遠端的 checkout 在 worktree 內拒絕封存」與「遠端封存可以省略變更名稱」
 - `verb-contract`: 新增「遠端變更的排列順序和本機相同」
 - `workflow-config`: 新增「連到遠端時切換 worktree 政策」
@@ -63,7 +63,7 @@
 ## Impact
 
 - Affected specs: `context-projection`、`change-lifecycle`、`verb-contract`、`workflow-config`、`reference-server`
-- Affected crates: speclink-core、speclink-checkout（由變更 `shared-checkout-runner` 建立）、speclink-host、speclink-cli
+- Affected crates: speclink-core、speclink-checkout（由變更 `shared-checkout-runner` 建立）、speclink-host、speclink-remote、speclink-cli；speclink-server 只有測試
 - Affected code:
   - New:
     - `crates/adapters/speclink-checkout/src/skills.rs`
@@ -73,8 +73,10 @@
     - `crates/engine/speclink-core/src/lifecycle/archive.rs`
     - `crates/engine/speclink-core/src/lifecycle/listing.rs`
     - `crates/engine/speclink-core/src/lifecycle/archive/tests.rs`
+    - `crates/engine/speclink-core/src/testkit.rs`
     - `crates/host/speclink-host/src/projection.rs`
     - `crates/host/speclink-host/src/worktree.rs`
+    - `crates/protocol/speclink-remote/src/client.rs`
     - `crates/adapters/speclink-checkout/src/lib.rs`
     - `crates/adapters/speclink-checkout/src/remote.rs`
     - `crates/adapters/speclink-checkout/src/verbs/checks.rs`
@@ -87,9 +89,12 @@
     - `crates/adapters/speclink-cli/src/verbs/init.rs`
     - `crates/adapters/speclink-cli/tests/it/door.rs`
     - `crates/adapters/speclink-cli/tests/it/main.rs`
+    - `crates/adapters/speclink-cli/tests/it/remote_read_verbs.rs`
     - `crates/adapters/speclink-cli/tests/it/workflow_config.rs`
+    - `crates/host/speclink-server/Cargo.toml`
     - `crates/host/speclink-server/tests/it/common/mod.rs`
     - `crates/host/speclink-server/tests/it/e2e_cli.rs`
+    - `crates/host/speclink-server/tests/it/phase2_chain.rs`
     - `docs/configuration.md`
     - `docs/configuration.zh-TW.md`
     - `docs/product-status.md`

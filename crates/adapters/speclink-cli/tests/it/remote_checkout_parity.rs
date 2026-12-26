@@ -6,12 +6,16 @@
 //! remote one in the store of a real server (`door.rs`). A document the server
 //! cannot be made to give comes from a fake with fixed answers.
 
+use crate::change_landing::git;
 use crate::door::{door_with_hooks, refusing, PROJECT};
 use crate::fake_server::Fake;
-use crate::remote_read_verbs::{json_of, pair, stderr_of, stdout_of, Pair, TempProject};
+use crate::remote_read_verbs::{json_of, pair, stderr_of, stdout_of, Pair, TempProject, BINDING};
+use speclink_core::testkit::{days_ago, set_modified};
+use speclink_host::kit::{BeforeCommand, Decision, Hooks, Reader};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::time::{Duration, UNIX_EPOCH};
+use std::process::Output;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 const TASKS_OPEN: &str = "## 1. Work\n\n- [ ] 1.1 Do it\n";
 const TASKS_DONE: &str = "## 1. Work\n\n- [x] 1.1 Do it\n";
@@ -25,10 +29,6 @@ const TWELVE: u64 = TEN + 2 * 60 * 60;
 
 fn meta(created: &str) -> String {
     format!("schema: spec-driven\ncreated: {created}\n")
-}
-
-fn days_ago(days: i64) -> String {
-    (chrono::Local::now().date_naive() - chrono::Duration::days(days)).format("%Y-%m-%d").to_string()
 }
 
 /// A proposal whose Impact lists `files`.
@@ -62,18 +62,6 @@ fn touched_at(p: &Pair, name: &str, tasks: &str, secs: u64) {
     set_modified(&dir, secs);
 }
 
-fn set_modified(dir: &Path, secs: u64) {
-    for entry in std::fs::read_dir(dir).unwrap().flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            set_modified(&path, secs);
-        } else {
-            let file = std::fs::File::options().write(true).open(&path).unwrap();
-            file.set_modified(UNIX_EPOCH + Duration::from_secs(secs)).unwrap();
-        }
-    }
-}
-
 fn refused(out: &Output) -> String {
     assert_eq!(out.status.code(), Some(1), "stdout: {}\nstderr: {}", stdout_of(out), stderr_of(out));
     assert_eq!(stdout_of(out), "", "nothing on stdout");
@@ -87,16 +75,6 @@ fn succeeded(out: &Output) {
 // --- 連到遠端的 checkout 也有開工前檢查 ---
 
 const APPLY: [&str; 5] = ["instructions", "apply", "--change", "demo", "--json"];
-
-/// The handshake of a server that declares nothing.
-fn handshake() -> serde_json::Value {
-    serde_json::json!({
-        "actor": { "id": "u_1", "name": "Tester" },
-        "project": { "id": "prj_demo", "key": "demo", "name": "Demo" },
-        "repo": { "id": "repo_backend", "key": "backend", "name": "Backend" },
-        "apiVersion": "1", "engineVersion": "0.12.0", "capabilities": {},
-    })
-}
 
 /// The code of a project: `src/here.rs`. `.speclink/` is ignored already, so
 /// no run has anything to say about it.
@@ -118,8 +96,9 @@ fn preflight(tag: &str, created: &str, files: &[&str]) -> serde_json::Value {
     assert_eq!(json_of(&remote)["preflight"], json_of(&fs)["preflight"], "the same check in both projects");
     assert_eq!(stderr_of(&remote), "");
     // Nobody prints the check to a person: the human form stays as it was.
-    let human = ["instructions", "apply", "--change", "demo", "--no-color"];
-    assert!(!stdout_of(&p.remote.run(&human)).to_lowercase().contains("preflight"));
+    let human = p.remote.run(&["instructions", "apply", "--change", "demo", "--no-color"]);
+    succeeded(&human);
+    assert!(!stdout_of(&human).to_lowercase().contains("preflight"));
     json_of(&remote)["preflight"].clone()
 }
 
@@ -193,8 +172,25 @@ fn the_check_is_of_the_change_asked_for_when_another_one_was_synced_last() {
     succeeded(&out);
     let payload = json_of(&out);
     assert_eq!(payload["preflight"]["missingFiles"][0]["path"], "src/gone.rs");
-    let file = payload["contextFiles"]["proposal"].as_str().unwrap();
-    assert!(Path::new(file).is_file(), "the context files are this change's: {file}");
+    assert_context_files_are_there(&payload, "demo");
+}
+
+/// Every file `contextFiles` names is there, and it is one of `change`.
+fn assert_context_files_are_there(payload: &serde_json::Value, change: &str) {
+    let files = payload["contextFiles"].as_object().unwrap();
+    assert_eq!(files.keys().collect::<Vec<_>>(), ["design", "proposal", "specs", "tasks"]);
+    for (key, file) in files {
+        let file = file.as_str().unwrap();
+        assert!(file.replace('\\', "/").contains(&format!("/changes/{change}/")), "{key}: {file}");
+        // The specs are one pattern: `<folder>/**/*.md`.
+        let there = match file.split_once("**") {
+            Some((folder, _)) => {
+                speclink_core::util::walk_files(Path::new(folder)).iter().any(|f| f.extension().is_some_and(|e| e == "md"))
+            }
+            None => Path::new(file).is_file(),
+        };
+        assert!(there, "{key}: {file}");
+    }
 }
 
 #[test]
@@ -208,6 +204,113 @@ fn a_synced_proposal_that_was_edited_is_not_what_the_check_reads() {
     std::fs::rename(&synced, synced.with_extension("old")).unwrap();
     std::fs::write(&synced, "## Why\n\nNothing.\n").unwrap();
     assert_eq!(remote_preflight(&p.remote, &APPLY)["missingFiles"][0]["path"], "src/gone.rs");
+}
+
+/// The path of a synced document, and `text` in its place: the file is read-only.
+fn edit_synced(remote: &TempProject, key: &str, text: &str) -> PathBuf {
+    let synced = remote.dir.join(".speclink").join("context").join("speclink");
+    let path = key.split('/').fold(synced, |path, part| path.join(part));
+    std::fs::rename(&path, path.with_extension("old")).unwrap();
+    std::fs::write(&path, text).unwrap();
+    path
+}
+
+#[test]
+fn a_synced_spec_that_was_edited_is_synced_again() {
+    const CANON: &str = "# Quota\n\n## Purpose\n\nx\n\n## Requirements\n";
+    let mut docs = change("demo", &days_ago(0), &proposal(&[]), TASKS_OPEN);
+    docs.push(("specs/demo-quota/spec.md".to_string(), CANON.to_string()));
+    let p = pair_of("preflight-spec-edited", &[docs]);
+    with_code(&p.remote);
+    remote_preflight(&p.remote, &APPLY);
+    let spec = edit_synced(&p.remote, "specs/demo-quota/spec.md", "edited\n");
+    remote_preflight(&p.remote, &APPLY);
+    assert_eq!(std::fs::read_to_string(spec).unwrap(), CANON);
+}
+
+#[test]
+fn specs_that_sync_again_after_a_failure_are_no_longer_marked_stale() {
+    let docs = change("demo", &days_ago(0), &proposal(&["src/gone.rs"]), TASKS_OPEN);
+    let docs: Vec<(&str, &str)> = docs.iter().map(|(key, content)| (key.as_str(), content.as_str())).collect();
+    let failing = Arc::new(AtomicBool::new(false));
+    let fails = failing.clone();
+    let hooks = Hooks {
+        before_command: Some(Box::new(move |info: &BeforeCommand, _: &Reader<'_>| {
+            match info.command == "context-snapshot" && fails.load(Ordering::SeqCst) {
+                true => Decision::Deny { reason: "暫時不同步".to_string() },
+                false => Decision::Allow,
+            }
+        })),
+        after_commit: None,
+    };
+    let door = door_with_hooks(&docs, TEN * 1000, hooks);
+    let p = TempProject::remote("preflight-stale", &door.base);
+    with_code(&p);
+    let stale = p.dir.join(".speclink").join("context").join("STALE");
+    let first = remote_preflight(&p, &APPLY);
+    assert!(!stale.exists());
+    failing.store(true, Ordering::SeqCst);
+    assert_eq!(remote_preflight(&p, &APPLY), first);
+    assert!(stale.is_file(), "the failure marks what is there");
+    // Nothing was written on the Server in between: its version is the same.
+    failing.store(false, Ordering::SeqCst);
+    let out = p.run(&APPLY);
+    succeeded(&out);
+    assert_eq!(stderr_of(&out), "");
+    assert!(!stale.exists(), "the way out the skills name: run it again");
+    assert_context_files_are_there(&json_of(&out), "demo");
+}
+
+/// The project is connected to `url` from now on.
+fn connect(project: &TempProject, url: &str) {
+    std::fs::write(project.dir.join(".speclink.yaml"), format!("remote:\n  url: {url}\n  repo: backend\n")).unwrap();
+}
+
+#[test]
+fn specs_synced_from_another_server_are_not_this_ones() {
+    // Two servers with one commit each: their versions are the same number.
+    let of = |tag: &str, file: &str| pair_of(tag, &[change("demo", &days_ago(0), &proposal(&[file]), TASKS_OPEN)]);
+    let (before, now) = (of("preflight-before", "src/here.rs"), of("preflight-now", "src/gone.rs"));
+    let p = &before.remote;
+    with_code(p);
+    let manifest = || {
+        let text = std::fs::read(p.dir.join(".speclink").join("context").join("manifest.json")).unwrap();
+        serde_json::from_slice::<serde_json::Value>(&text).unwrap()
+    };
+    assert_eq!(remote_preflight(p, &APPLY)["status"], "clean");
+    let first = manifest();
+    connect(p, &now.door.base);
+    let out = p.run(&APPLY);
+    succeeded(&out);
+    let payload = json_of(&out);
+    assert_eq!(payload["preflight"]["missingFiles"][0]["path"], "src/gone.rs");
+    let synced = std::fs::read_to_string(payload["contextFiles"]["proposal"].as_str().unwrap()).unwrap();
+    assert!(synced.contains("src/gone.rs"), "{synced}");
+    assert_eq!(manifest()["snapshotId"], first["snapshotId"], "the number alone does not tell them apart");
+    assert_ne!(manifest()["source"], first["source"]);
+    assert!(first["source"].is_string());
+}
+
+#[test]
+fn a_place_on_the_network_is_missing_and_is_not_looked_for() {
+    let p = pair_of("preflight-network", &[change("demo", &days_ago(0), &proposal(&[]), TASKS_OPEN)]);
+    with_code(&p.remote);
+    let mut listed = vec!["//host/share/x.md".to_string()];
+    if cfg!(unix) {
+        // Here such a path also leads to a file on this machine. One that is
+        // there and still counts as missing was not looked for.
+        let there = p.remote.dir.join("there.md");
+        std::fs::write(&there, "").unwrap();
+        listed.push(format!("/{}", there.display()));
+        assert!(Path::new(&listed[1]).is_file(), "looking for it would find it");
+    }
+    let files: Vec<&str> = listed.iter().map(String::as_str).chain(["src/here.rs"]).collect();
+    p.door.put("changes/demo/proposal.md", &proposal(&files), TEN * 1000);
+    let found = remote_preflight(&p.remote, &APPLY);
+    let missing: Vec<&str> =
+        found["missingFiles"].as_array().unwrap().iter().map(|file| file["path"].as_str().unwrap()).collect();
+    assert_eq!(missing, listed);
+    assert_eq!(found["status"], "critical");
 }
 
 #[test]
@@ -234,55 +337,110 @@ fn a_change_that_cannot_be_read_fails_the_verb_instead_of_leaving_the_check_out(
     assert_eq!(refused(&p.run(&APPLY)), "Error: 你不能讀這個變更\n");
 }
 
+/// A server that answers `instructions apply` of `demo`, with `rest` for the
+/// other routes of the run.
+fn apply_server(rest: &[(&str, u16, serde_json::Value)]) -> Fake {
+    let fake = Fake::new();
+    let route = |path: &str, status, body: &str| {
+        fake.route(&format!("{PROJECT}{path}"), status, body);
+    };
+    route("/binding", 200, BINDING);
+    let ready = serde_json::json!({
+        "changeName": "demo", "changeDir": "changes/demo", "schemaName": "spec-driven",
+        "contextFiles": { "tasks": "changes/demo/tasks.md" },
+        "progress": {
+            "total": 1, "complete": 0, "remaining": 1, "codeTotal": 1, "codeComplete": 0, "codeRemaining": 1,
+        },
+        "tasks": [{ "id": "1", "description": "1.1 Do it", "done": false, "manual": false }],
+        "state": "ready", "locale": "en", "tdd": false, "audit": false, "instruction": "Go.",
+    });
+    route("/changes/demo/instructions/apply", 200, &ready.to_string());
+    for (path, status, body) in rest {
+        route(path, *status, &body.to_string());
+    }
+    fake
+}
+
+/// `GET /changes/demo` of [`apply_server`].
+fn demo_status() -> serde_json::Value {
+    serde_json::json!({
+        "changeName": "demo", "schemaName": "spec-driven", "isComplete": false, "applyRequires": ["tasks"],
+        "artifacts": [], "created": days_ago(0),
+    })
+}
+
+/// The body of an error answer.
+fn refusal(status: u16) -> serde_json::Value {
+    serde_json::json!({ "status": status, "reason": "permission_denied", "message": "over" })
+}
+
 #[test]
 fn a_login_that_ends_during_the_run_fails_the_verb() {
-    let fake = Fake::new();
-    let route = |path: &str, status, body: serde_json::Value| {
-        fake.route(&format!("{PROJECT}{path}"), status, &body.to_string());
-    };
-    route("/binding", 200, handshake());
-    route(
-        "/changes/demo/instructions/apply",
-        200,
-        serde_json::json!({
-            "changeName": "demo", "changeDir": "changes/demo", "schemaName": "spec-driven",
-            "contextFiles": { "tasks": "changes/demo/tasks.md" },
-            "progress": {
-                "total": 1, "complete": 0, "remaining": 1, "codeTotal": 1, "codeComplete": 0, "codeRemaining": 1,
-            },
-            "tasks": [{ "id": "1", "description": "1.1 Do it", "done": false, "manual": false }],
-            "state": "ready", "locale": "en", "tdd": false, "audit": false, "instruction": "Go.",
-        }),
-    );
-    route("/context", 200, serde_json::json!({ "snapshotId": "s1", "policyRevision": 1, "digest": "sha256:00", "documents": [] }));
-    route("/changes/demo", 401, serde_json::json!({ "status": 401, "reason": "permission_denied", "message": "over" }));
+    let empty = serde_json::json!({ "snapshotId": "s1", "policyRevision": 1, "digest": "sha256:00", "documents": [] });
+    let fake = apply_server(&[("/context", 200, empty), ("/changes/demo", 401, refusal(401))]);
     let p = TempProject::remote("preflight-login", &fake.project_url());
     with_code(&p);
     let stderr = refused(&p.run(&APPLY));
     assert!(stderr.contains("speclink auth login"), "{stderr}");
 }
 
+/// The answer to a read of the proposal: one that lists `src/gone.rs`.
+fn proposal_answer() -> serde_json::Value {
+    serde_json::json!({ "artifact": "proposal", "content": proposal(&["src/gone.rs"]), "version": 1 })
+}
+
 #[test]
 fn specs_that_cannot_be_synced_leave_the_check_right() {
     // The verb goes on without the sync (spec context-projection「API 失敗不阻斷
-    // 動詞」), and a check of nothing would say that no file is missing.
-    let docs = change("demo", &days_ago(0), &proposal(&["src/gone.rs"]), TASKS_OPEN);
-    let docs: Vec<(&str, &str)> = docs.iter().map(|(key, content)| (key.as_str(), content.as_str())).collect();
-    let door = door_with_hooks(&docs, TEN * 1000, refusing("context-snapshot", "暫時不同步"));
-    let p = TempProject::remote("preflight-no-sync", &door.base);
-    with_code(&p);
-    let out = p.run(&APPLY);
+    // 動詞」), and a check of nothing would say that no file is missing. What an
+    // earlier run synced says so too: that proposal lists a file that is here.
+    let p = pair_of("preflight-no-sync", &[change("demo", &days_ago(0), &proposal(&["src/here.rs"]), TASKS_OPEN)]);
+    with_code(&p.remote);
+    assert_eq!(remote_preflight(&p.remote, &APPLY)["status"], "clean");
+    let down = serde_json::json!({ "status": 503, "reason": "unavailable", "message": "down" });
+    let fake = apply_server(&[
+        ("/context", 503, down),
+        ("/changes/demo", 200, demo_status()),
+        ("/changes/demo/artifacts/proposal", 200, proposal_answer()),
+    ]);
+    connect(&p.remote, &fake.project_url());
+    let out = p.remote.run(&APPLY);
     succeeded(&out);
     assert!(stderr_of(&out).contains("context projection not refreshed"), "{}", stderr_of(&out));
     assert_eq!(json_of(&out)["preflight"]["missingFiles"][0]["path"], "src/gone.rs");
 }
 
-// --- 連到遠端的 checkout 在 worktree 內拒絕封存 ---
-
-fn git(root: &Path, args: &[&str]) {
-    let out = Command::new("git").arg("-C").arg(root).args(args).output().expect("run git");
-    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+#[test]
+fn a_proposal_that_cannot_be_read_either_fails_the_verb() {
+    let down = serde_json::json!({ "status": 503, "reason": "unavailable", "message": "down" });
+    for status in [401, 403] {
+        let fake = apply_server(&[
+            ("/context", 503, down.clone()),
+            ("/changes/demo", 200, demo_status()),
+            ("/changes/demo/artifacts/proposal", status, refusal(status)),
+        ]);
+        let p = TempProject::remote(&format!("preflight-unread-{status}"), &fake.project_url());
+        with_code(&p);
+        let stderr = refused(&p.run(&APPLY));
+        assert!(stderr.contains("\nError: "), "{status}: {stderr}");
+    }
 }
+
+#[test]
+fn unchanged_specs_that_are_not_here_are_asked_for() {
+    // The answer "nothing has moved" with no synced proposal to read: another
+    // run in this checkout can take the files away while this one waits.
+    let fake = apply_server(&[
+        ("/context", 304, serde_json::Value::Null),
+        ("/changes/demo", 200, demo_status()),
+        ("/changes/demo/artifacts/proposal", 200, proposal_answer()),
+    ]);
+    let p = TempProject::remote("preflight-unchanged-gone", &fake.project_url());
+    with_code(&p);
+    assert_eq!(remote_preflight(&p, &APPLY)["missingFiles"][0]["path"], "src/gone.rs");
+}
+
+// --- 連到遠端的 checkout 在 worktree 內拒絕封存 ---
 
 /// The remote project as a git repo with one commit, and a worktree of it on
 /// `branch`, which is a project of its own to run in.
@@ -305,6 +463,13 @@ fn worktree_of(remote: &TempProject, branch: &str) -> TempProject {
 fn is_active(p: &Pair, name: &str) -> bool {
     let list = json_of(&p.remote.run(&["list", "--json"]));
     list["changes"].as_array().unwrap().iter().any(|change| change["name"] == name)
+}
+
+/// `name` is in the server's archive, and not in progress any more.
+fn assert_archived(p: &Pair, name: &str) {
+    let list = json_of(&p.remote.run(&["list", "--archived", "--json"]));
+    assert_eq!(names(&list, "archived"), [name], "{list}");
+    assert!(!is_active(p, name));
 }
 
 fn archive_requests(p: &Pair) -> Vec<String> {
@@ -341,12 +506,12 @@ fn the_main_checkout_and_other_worktrees_archive_as_before() {
     worktree_of(&p.remote, "speclink/other");
     git(&p.remote.dir, &["switch", "-q", "-c", "speclink/demo"]);
     succeeded(&p.remote.run(&["archive", "demo"]));
-    assert!(!is_active(&p, "demo"));
+    assert_archived(&p, "demo");
 
     let p = pair_of("archive-other-branch", &[done]);
     let worktree = worktree_of(&p.remote, "feature/anything");
     succeeded(&worktree.run(&["archive", "demo"]));
-    assert!(!is_active(&p, "demo"));
+    assert_archived(&p, "demo");
 }
 
 // --- 遠端封存可以省略變更名稱 ---
@@ -360,7 +525,7 @@ fn archive_without_a_name_takes_the_only_change() {
     succeeded(&out);
     assert_eq!((stdout_of(&out), stderr_of(&out)), (stdout_of(&want), stderr_of(&want)));
     assert!(stdout_of(&out).contains("Archived: demo"), "{}", stdout_of(&out));
-    assert!(!is_active(&p, "demo"));
+    assert_archived(&p, "demo");
 }
 
 #[test]
@@ -369,7 +534,7 @@ fn archive_without_a_name_keeps_its_flags() {
     let stderr = refused(&p.same(&["archive"]));
     assert!(stderr.contains("task"), "an open task still refuses: {stderr}");
     p.same_ok(&["archive", "--mark-tasks-complete", "--skip-specs"]);
-    assert!(!is_active(&p, "demo"));
+    assert_archived(&p, "demo");
 }
 
 #[test]
@@ -440,15 +605,11 @@ fn a_change_list_stands_in_the_local_order() {
 fn several_changes_are_validated_in_the_local_order() {
     let p = three_changes("order-validate");
     for args in [&["validate", "--changes", "--json"][..], &["validate", "--all", "--json"], &["validate", "--json"]] {
-        // `validate` alone takes the only change of a local project; with
-        // several it is an error there and all of them here, as before.
-        let out = p.remote.run(args);
-        succeeded(&out);
+        let out = p.same_ok(args);
         let ids: Vec<String> =
             json_of(&out).as_array().unwrap().iter().map(|r| r["change"].as_str().unwrap().to_string()).collect();
         assert_eq!(ids, ["b", "a", "c"], "{args:?}");
     }
-    p.same_ok(&["validate", "--changes", "--json"]);
     p.same_ok(&["validate", "--changes", "--no-color"]);
 }
 
@@ -476,7 +637,7 @@ fn a_server_that_gives_no_modified_time_leaves_the_list_in_name_order() {
     let summary = |name: &str| {
         serde_json::json!({ "name": name, "status": "in-progress", "summary": "", "completedTasks": 0, "totalTasks": 1 })
     };
-    fake.route(&format!("{PROJECT}/binding"), 200, &handshake().to_string());
+    fake.route(&format!("{PROJECT}/binding"), 200, BINDING);
     fake.route(
         &format!("{PROJECT}/changes"),
         200,
@@ -489,26 +650,11 @@ fn a_server_that_gives_no_modified_time_leaves_the_list_in_name_order() {
         assert_eq!(names(&json_of(&out), "changes"), ["a", "b"], "{args:?}");
         assert_eq!(stderr_of(&out), "");
     }
+    assert_eq!(stdout_of(&p.run(&["list", "--no-color"])), "Changes:\n  • a [0/1]\n  • b [0/1]\n");
 }
 
 // --- 每個 station 收尾後清掉自己的 snapshots（change-diff-scope「frozen snapshot
 // 綁定 discovery 與 validation patch」）---
-
-/// `args` with `stdin`, in a project on a server.
-fn with_stdin(project: &TempProject, args: &[&str], stdin: &str) -> Output {
-    use std::io::Write;
-    let mut child = Command::new(env!("CARGO_BIN_EXE_speclink"))
-        .args(args)
-        .current_dir(&project.dir)
-        .env("SPECLINK_TOKEN", "tok")
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .expect("run speclink binary");
-    child.stdin.take().expect("a pipe").write_all(stdin.as_bytes()).expect("write stdin");
-    child.wait_with_output().expect("the run ends")
-}
 
 #[test]
 fn a_stamp_and_a_discard_on_a_server_clear_that_stations_snapshots() {
@@ -522,7 +668,7 @@ fn a_stamp_and_a_discard_on_a_server_clear_that_stations_snapshots() {
             std::fs::write(scopes.join(dir).join("a.json"), "{}").unwrap();
         }
         std::fs::write(scopes.join("baseline.json"), "{}").unwrap();
-        succeeded(&with_stdin(&p.remote, &["review", "add-round", "demo", "--stdin"], "**Scope**: src/here.rs\n"));
+        succeeded(&p.remote.run_stdin(&["review", "add-round", "demo", "--stdin"], "**Scope**: src/here.rs\n"));
         succeeded(&p.remote.run(&["review", ends_with, "demo"]));
         let left = |name: &str| scopes.join(name).exists();
         assert!(!left(own), "{ends_with}: the station's own snapshots are gone");
@@ -546,4 +692,13 @@ fn a_document_made_without_content_starts_from_the_changes_own_workflow() {
     assert_eq!(stdout_of(&cat), local);
     // Without the change, the refusal is the one a write with content gets.
     refused(&p.same(&["new", "artifact", "proposal", "--change", "nope"]));
+}
+
+#[test]
+fn a_document_of_a_workflow_the_server_does_not_know_is_not_made() {
+    let p = pair("template-unknown", &[("changes/demo/.meta.yaml", "schema: my-flow\ncreated: 2026-11-01\n")]);
+    // It is not the content that is wrong: the user gave none.
+    let stderr = refused(&p.remote.run(&["new", "artifact", "proposal", "--change", "demo"]));
+    assert!(stderr.starts_with("Error: Schema not found: Schema 'my-flow' not found"), "{stderr}");
+    assert!(!p.door.verb_calls().iter().any(|call| call.starts_with("PUT")), "{:?}", p.door.verb_calls());
 }

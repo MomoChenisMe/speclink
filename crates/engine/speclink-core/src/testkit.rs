@@ -4,6 +4,20 @@
 //! 集中在這裡，frontmatter 的讀寫邏輯才不會抄三份、改一處漏兩處。
 
 use std::path::{Path, PathBuf};
+use std::time::{Duration, UNIX_EPOCH};
+
+/// The date `days` before today, as a change's metadata has it.
+pub fn days_ago(days: i64) -> String {
+    (chrono::Local::now().date_naive() - chrono::Duration::days(days)).format("%Y-%m-%d").to_string()
+}
+
+/// Every file under `dir` was last written at `secs` since the Unix epoch.
+pub fn set_modified(dir: &Path, secs: u64) {
+    for path in crate::util::walk_files(dir) {
+        let file = std::fs::File::options().write(true).open(&path).unwrap();
+        file.set_modified(UNIX_EPOCH + Duration::from_secs(secs)).unwrap();
+    }
+}
 
 /// `root` 之外的 worktree 路徑，逐字取 `git worktree list --porcelain` 的拼法——產品
 /// 也是這樣取的。期望值不得自行 canonicalize：Windows 上它會加 `\\?\` 前綴，git

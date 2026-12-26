@@ -151,9 +151,11 @@ fn facts_from_porcelain(
 }
 
 /// The mapping step when the specs are on a Server: there is no change
-/// directory to look for, in the main checkout or in a worktree.
+/// directory to look for, in the main checkout or in a worktree. The worktree
+/// itself has to be there: git also lists a locked one whose folder is gone,
+/// and nothing is left in it to merge.
 fn facts_with_server_specs(text: &str, active: &[String]) -> WorktreeFacts {
-    mapped_worktrees(text, |change, _| active.iter().any(|name| name == change))
+    mapped_worktrees(text, |change, entry| active.iter().any(|name| name == change) && entry.path.is_dir())
 }
 
 /// The worktrees on a `speclink/<change>` branch, by change, that `holds` for.
@@ -900,6 +902,9 @@ bare
             let text = tree.porcelain(branch);
             assert!(facts_with_server_specs(&text, &active(&["add-auth", ""])).is_empty(), "{branch}");
         }
+        // The folder is gone, and git still lists it.
+        std::fs::remove_dir_all(&tree.dir).unwrap();
+        assert!(facts_with_server_specs(&text, &active(&["add-auth"])).is_empty());
     }
 
     #[test]

@@ -8,7 +8,7 @@
 
 - 要把政策從 true 改成 false，而這個 checkout 的 git 名冊裡有分支 `speclink/<變更>` 的 worktree，且該變更在 Server 上還在進行中時，SHALL 拒絕：exit code 1，stdout 是空的，stderr 逐列每個 worktree 的變更名稱、分支與路徑並提示先合併。
 - 拒絕時 Server 的設定與這個 checkout 的技能檔 SHALL 不變。
-- 其他人的 checkout 上的 worktree 看不到，SHALL NOT 列入。git 不可用時 SHALL 當成沒有 worktree。
+- 其他人的 checkout 上的 worktree 看不到，SHALL NOT 列入。資料夾已經不在、只剩 git 名冊還記著的 worktree 也 SHALL NOT 列入。git 不可用時 SHALL 當成沒有 worktree。
 
 同步：
 
@@ -33,6 +33,11 @@
 
 - **WHEN** 政策是 true，checkout 有分支 `speclink/old` 的 worktree，old 已經封存，執行 `speclink workflow-config set worktree false`
 - **THEN** exit code 是 0；Server 的設定的 worktree 是 false；兩支 worktree 技能的資料夾被移除
+
+#### Scenario: 資料夾已經刪掉的 worktree 不擋
+
+- **WHEN** 政策是 true，checkout 的 git 名冊有分支 `speclink/add-auth` 的 worktree 而它的資料夾已經刪掉，add-auth 在 Server 上還在進行中，執行 `speclink workflow-config set worktree false`
+- **THEN** exit code 是 0；Server 的設定的 worktree 是 false
 
 #### Scenario: 別人先改了設定
 
