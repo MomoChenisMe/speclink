@@ -1,0 +1,307 @@
+schema: spec-driven
+created: 2026-12-26T04:33:01+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: sdk-checkout-side
+depends_on: remote-archive-flags
+started_at: 2026-12-26T10:52:06+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/shared-checkout-runner
+ready_at: 2026-12-26T12:42:53+08:00
+landed_commit: 7af036d0e43fd5f5153c789acc3749c0ff7eb3c2
+landed_at: 2026-12-26T12:46:06+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+reviewed_at: 2026-12-26T12:46:06+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_with: claude
+reviewed_tasks_total: 22
+reviewed_rounds: 3
+reviewed_outstanding: 0
+reviewed_commit: 7af036d0e43fd5f5153c789acc3749c0ff7eb3c2
+reviewed_scope:
+  - path: Cargo.lock
+    hash: fb702765ea00638e3dadbdff6137a1b69ed63b9242e1ebaa02a3674631a3f2f7
+  - path: Cargo.toml
+    hash: e27909e63c3688db28cfa6ba30c4b4975a1cc2d181c94d4078d2d46fc3898382
+  - path: crates/adapters/speclink-checkout/Cargo.toml
+    hash: de01c1413ffe01ca30fc32f4bf6988c074682504672f941dadbaf1530fcb9540
+  - path: crates/adapters/speclink-checkout/src/facts.rs
+    hash: 891ee6a738709db1731ecff9fead59257e339b7063e9970666e3375afaa2fd48
+  - path: crates/adapters/speclink-checkout/src/lib.rs
+    hash: 4027b7f27442e16500e830f8bd7b14bdeeda3f4db9f8bdcf84ac3ed0c939a91d
+  - path: crates/adapters/speclink-checkout/src/remote.rs
+    hash: b98c151c7feb323d1e13f0c76e00b982aae66e351c8587b0bd82dd881f0d6e91
+  - path: crates/adapters/speclink-checkout/src/verbs/checks.rs
+    hash: 667e9a65d0fba747140b184796e73073c2bdfbff49afe81775c13d43348cd3b4
+  - path: crates/adapters/speclink-checkout/src/verbs/discuss.rs
+    hash: 26ef474dabb5e29191a9d2b68d5cd932708f97fcde1bd44f111c58fd1ea9fbcb
+  - path: crates/adapters/speclink-checkout/src/verbs/documents.rs
+    hash: d87be67ab8c3fc3c9b86b3f8f817e61b58c70b8453d45da64394cc2285d9fa53
+  - path: crates/adapters/speclink-checkout/src/verbs/evidence.rs
+    hash: 93369e47ab91ceb1737c910ed497aab97860459bdf7638531b3d567058fa074f
+  - path: crates/adapters/speclink-checkout/src/verbs/instructions.rs
+    hash: 1a32c2bbfdb34775753dffeff55cfe0287be654f1770daa57197c7a663caaf6e
+  - path: crates/adapters/speclink-checkout/src/verbs/lifecycle.rs
+    hash: 07407dc6d2c16f5dd05a0e8463c3996412511e52f7207d7315783af0aac4f9d4
+  - path: crates/adapters/speclink-checkout/src/verbs/mod.rs
+    hash: 3fd38f4f81436bc1171f586ee2275559148a2edb992b2f6409a14ea4f2639385
+  - path: crates/adapters/speclink-checkout/src/verbs/new.rs
+    hash: ef90eec007a7b758c4ffc9652ff4c1fa157a55bd0e7f60c56184e3cad6a03bb2
+  - path: crates/adapters/speclink-checkout/src/verbs/plan.rs
+    hash: d88d6624919c12f3399040a8493227d84e93dfdac154e04b41b92ad84800de18
+  - path: crates/adapters/speclink-checkout/src/verbs/progress.rs
+    hash: bb08b5d7814274c06a76b8f6cb7b47da724b8153a9476e61b8c163a6778b908d
+  - path: crates/adapters/speclink-checkout/src/verbs/query.rs
+    hash: 5630ca8f66aeff9aec975fc50c97dafbfa0dab849aabf39e2e5a96b7670c07cc
+  - path: crates/adapters/speclink-checkout/src/verbs/station.rs
+    hash: 41a900a64c1f743a0435a193c8dbe67b19053ab280ec6e83ebbc2ad163263a7e
+  - path: crates/adapters/speclink-checkout/src/verbs/trace.rs
+    hash: ba8d7da47a5a6d102d2ee484e0d48cfa9a38a0e363991460b7431edab4a83453
+  - path: crates/adapters/speclink-checkout/src/verbs/workflow_config.rs
+    hash: ef5b9435249a77dd9b94a5cd6e43292b84e0f0c40abf237e8060a0d8038898fb
+  - path: crates/adapters/speclink-checkout/tests/failures.rs
+    hash: f655830103411e5905c5f74ea79424edd1d512549a14d82d93a4a2a7e4f9fac4
+  - path: crates/adapters/speclink-checkout/tests/no_process_state.rs
+    hash: e85a6f233707fa37906f7c8cecbaaa5058e1e5b0b0532cc0ab2bbe2573a8b56e
+  - path: crates/adapters/speclink-cli/Cargo.toml
+    hash: 098621f11a68a1df11489efbe32f02e1c0bd59782532a12857fd219c92ace110
+  - path: crates/adapters/speclink-cli/src/common.rs
+    hash: 4228e5f0971005a99ecaad6247ad5b49016c34d0e16cd9866fee6cfb4fe40998
+  - path: crates/adapters/speclink-cli/src/main.rs
+    hash: 4d2091ec77bc6a218dc9a3af6e94606f9fbd8349ab044779f39d340858a5df91
+  - path: crates/adapters/speclink-cli/src/remote_base.rs
+    hash: 7e91aa8c8ff6d6f5d746238d3f362fc2317dc4b0410e08c26e07b8aa6c66cb1b
+  - path: crates/adapters/speclink-cli/src/verbs/config.rs
+    hash: c44422af4cbfa3ec0b7049b4c470f4fc2d34dc5d6687bfc8da0d483675f644ca
+  - path: crates/adapters/speclink-cli/src/verbs/mod.rs
+    hash: cc65d7a44131188fb5ed01e5e0f8aedf27e980d85caeda3d2e51566fd8c36022
+  - path: crates/adapters/speclink-cli/tests/it/checkout_entry_parity.rs
+    hash: 16b7b62471f7d2ecb6163e7575db43bcc110cc764bb109c2085e77a1a9553976
+  - path: crates/adapters/speclink-cli/tests/it/main.rs
+    hash: d68f312133541c2576c1d1eb64855cb7df03c3c07a859b5254cdebc951147207
+  - path: crates/adapters/speclink-cli/tests/it/no_raw_wire_json.rs
+    hash: 9d1d191771a7b0a81724559b4b6c79981f1bcc182f5d22ba7cbbbaf97cc73822
+  - path: crates/adapters/speclink-node/Cargo.toml
+    hash: d89ae145bf3c094c043e567843ef8065c75e71cacb5d602302ab230ae3fa845e
+  - path: crates/adapters/speclink-node/__test__/checkout-verbs.spec.ts
+    hash: 679bd1b59d7d0a720b46d384ac26e998a52bc6720e9719dd0e54735717379dc0
+  - path: crates/adapters/speclink-node/__test__/dispatch-contract.spec.ts
+    hash: a5203dfa75192d7d7cb813b527ab632afc5a3456239598e28c2c3acdba77d352
+  - path: crates/adapters/speclink-node/__test__/helpers.ts
+    hash: 95a761380a14908b26621b9ae91ec72b13a64cf4abfb9c33274ca2843749b57d
+  - path: crates/adapters/speclink-node/__test__/host.spec.ts
+    hash: 5abac459c2f579663d804cbd097f15553af128a7254e0efaa248ba964aaffe64
+  - path: crates/adapters/speclink-node/__test__/review-verify-verbs.spec.ts
+    hash: 0e583315aae6618a4e6353d74fcb10908ecb3ac5384310fe523c0c0d35942306
+  - path: crates/adapters/speclink-node/index.d.ts
+    hash: 49e2dcca1d19cf02dad70b09b283b881d6dda7c46e682f953246d86a8fd55b11
+  - path: crates/adapters/speclink-node/index.js
+    hash: c253a73ae98784f08e8b73e3c64b5e6d748b8d591011e7b972883b6bbd4e1bca
+  - path: crates/adapters/speclink-node/src/host.rs
+    hash: 8b7c1db3ad72045fbc1b8b895cb0da13b74dd11296f28bbec5cd1338c3a15a38
+  - path: crates/adapters/speclink-node/src/lib.rs
+    hash: f92539a4808aafc6c43f34dbbb29d201a852b0b52885af15b6f5c9d78725dc16
+  - path: crates/adapters/speclink-verbs/src/families/lifecycle.rs
+    hash: f9e9e9d160aa699b261932771c50766af39102b0d83f5ba0cc73115b047b3608
+  - path: crates/adapters/speclink-verbs/src/families/station.rs
+    hash: 24e3f48a8c60dfbb58545c3bf3ebdfe03b7d755f874f9b4505d8d1e2377b7596
+  - path: crates/adapters/speclink-verbs/src/inputs.rs
+    hash: 52e695b45e73fa09d8dac17606b2008c66b59596cc8515f192f018577aba9b89
+  - path: crates/adapters/speclink-verbs/src/parse.rs
+    hash: b9cbc5a71728901be04821ff3438a492283ee67a8b274ebf690e354d8f2254d0
+  - path: crates/adapters/speclink-verbs/src/render/mod.rs
+    hash: 335a99b528c3df844220a0b7d94f5a7e3b1d3fd20d120a861477d47a66a94103
+  - path: crates/adapters/speclink-verbs/src/tool.rs
+    hash: 66e023f23173e430f0c2469c5f353bcb3f11db39f59c5efbae5fb5f8d567e75a
+  - path: crates/engine/speclink-core/src/command/mod.rs
+    hash: d36f93f17502d1ab808b93e6880dd06ac0e676a9f8c75cd369bb43fb049fefc8
+  - path: crates/engine/speclink-core/src/command/tests.rs
+    hash: aeddea695c4ac2594a113f0a8ee585323499c7c2c4e281bca18b6fc724987d5d
+  - path: crates/engine/speclink-core/src/command/typed.rs
+    hash: 464c04eb45a551ebcce422fb571c17ba74687655f1c4263b9994493cfd52a046
+  - path: crates/engine/speclink-core/src/lifecycle/discuss.rs
+    hash: f47b41d741b661550db79c10aca855355945d39d6954cb9b91b3d4e4d5d2ed4a
+  - path: crates/engine/speclink-core/src/lifecycle/discuss/tests.rs
+    hash: d147fe2d4c38897b69cdfb7d5f11ee176bb63089d9f61b48ba3ba892874f6683
+  - path: crates/engine/speclink-core/src/lifecycle/inprogress.rs
+    hash: f589150b4f8fe22392ca83c586b1a317691d432918f41ecb179b40ae4c6fa10c
+  - path: crates/engine/speclink-core/src/lifecycle/model.rs
+    hash: 329efe429d0c022a650839df7d8d0a2b906fa2e86b4cafa2415274f7a70144ef
+  - path: crates/engine/speclink-core/src/lifecycle/plan.rs
+    hash: 1da4624518467eef473dcf5ff42632a357fc314aca96eda2c666b46a820eb18e
+  - path: crates/engine/speclink-core/src/quality/drift.rs
+    hash: 385253ed4bebd846efa60c0e80be5e4290ab232bdafdfa81ca04ec469c4afba0
+  - path: crates/engine/speclink-core/src/quality/station.rs
+    hash: a4439ae0f5da61884d7bfa8740387401b358f94420df85129578c3d1ad3eeb8b
+  - path: crates/engine/speclink-core/src/quality/station/tests.rs
+    hash: 1071f75f6a1f983bad066655b3df6316444da00a66eefdd12607241ec6867152
+  - path: crates/host/speclink-host/src/change_diff.rs
+    hash: 922193710b993a869f0f747bd89e65001c2aac4b11335e0125535ee5f685b1f9
+  - path: crates/host/speclink-host/src/policy.rs
+    hash: b4e8434e2c56dfeb2f4e064068b0fa6bf9e427876cf1d71f591b13a64d762ba2
+  - path: docs/development.md
+    hash: a27cbc3ad25abe2c0af5873b9b97fc6325f625e964915b2adff3e9e9d50c215f
+  - path: docs/development.zh-TW.md
+    hash: 5ad1e142f3afcfe0555186ebcd9b61a57d97b8b6c3836b9ac82383cb269f216f
+  - path: docs/product-status.md
+    hash: 98934c9b426110bf94d87b5b94c05b7a3293dc2e4c2386819a44036c75b0a73d
+  - path: docs/product-status.zh-TW.md
+    hash: efcaae5a87842ab7d7838e4df096963e53446663e3506f2a6d9925b83ac7682e
+  - path: docs/sdk-node.md
+    hash: 90a3b9bf2119b44502c734443c69e38579849baaf61b83663b02872a5b7009ce
+  - path: docs/sdk-node.zh-TW.md
+    hash: b7fcc1f8831879693069cd53c3f234a347c8b28d13e0e4ec5e4c6aef02b63e87
+  - path: docs/verb-contract.md
+    hash: 7438fa54f5f2bd69b0f1b7c9bcd8ee441f4a977b9a92a3958002d8104f5732af
+  - path: docs/verb-contract.zh-TW.md
+    hash: d0b613a3141b3d6ae6c3d712d8328b190b1e80c12b76c07ec409590158622876
+  - path: scripts/docs/docs-screenshots.mjs
+    hash: 8683fccf573c2fe24eefcfc0257420518fa99b71599619dc9243ed4c57dc038b
+verified_at: 2026-12-26T12:46:07+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_with: claude
+verified_tasks_total: 22
+verified_rounds: 3
+verified_outstanding: 0
+verified_commit: 7af036d0e43fd5f5153c789acc3749c0ff7eb3c2
+verified_scope:
+  - path: Cargo.lock
+    hash: fb702765ea00638e3dadbdff6137a1b69ed63b9242e1ebaa02a3674631a3f2f7
+  - path: Cargo.toml
+    hash: e27909e63c3688db28cfa6ba30c4b4975a1cc2d181c94d4078d2d46fc3898382
+  - path: crates/adapters/speclink-checkout/Cargo.toml
+    hash: de01c1413ffe01ca30fc32f4bf6988c074682504672f941dadbaf1530fcb9540
+  - path: crates/adapters/speclink-checkout/src/facts.rs
+    hash: 891ee6a738709db1731ecff9fead59257e339b7063e9970666e3375afaa2fd48
+  - path: crates/adapters/speclink-checkout/src/lib.rs
+    hash: 4027b7f27442e16500e830f8bd7b14bdeeda3f4db9f8bdcf84ac3ed0c939a91d
+  - path: crates/adapters/speclink-checkout/src/remote.rs
+    hash: b98c151c7feb323d1e13f0c76e00b982aae66e351c8587b0bd82dd881f0d6e91
+  - path: crates/adapters/speclink-checkout/src/verbs/checks.rs
+    hash: 667e9a65d0fba747140b184796e73073c2bdfbff49afe81775c13d43348cd3b4
+  - path: crates/adapters/speclink-checkout/src/verbs/discuss.rs
+    hash: 26ef474dabb5e29191a9d2b68d5cd932708f97fcde1bd44f111c58fd1ea9fbcb
+  - path: crates/adapters/speclink-checkout/src/verbs/documents.rs
+    hash: d87be67ab8c3fc3c9b86b3f8f817e61b58c70b8453d45da64394cc2285d9fa53
+  - path: crates/adapters/speclink-checkout/src/verbs/evidence.rs
+    hash: 93369e47ab91ceb1737c910ed497aab97860459bdf7638531b3d567058fa074f
+  - path: crates/adapters/speclink-checkout/src/verbs/instructions.rs
+    hash: 1a32c2bbfdb34775753dffeff55cfe0287be654f1770daa57197c7a663caaf6e
+  - path: crates/adapters/speclink-checkout/src/verbs/lifecycle.rs
+    hash: 07407dc6d2c16f5dd05a0e8463c3996412511e52f7207d7315783af0aac4f9d4
+  - path: crates/adapters/speclink-checkout/src/verbs/mod.rs
+    hash: 3fd38f4f81436bc1171f586ee2275559148a2edb992b2f6409a14ea4f2639385
+  - path: crates/adapters/speclink-checkout/src/verbs/new.rs
+    hash: ef90eec007a7b758c4ffc9652ff4c1fa157a55bd0e7f60c56184e3cad6a03bb2
+  - path: crates/adapters/speclink-checkout/src/verbs/plan.rs
+    hash: d88d6624919c12f3399040a8493227d84e93dfdac154e04b41b92ad84800de18
+  - path: crates/adapters/speclink-checkout/src/verbs/progress.rs
+    hash: bb08b5d7814274c06a76b8f6cb7b47da724b8153a9476e61b8c163a6778b908d
+  - path: crates/adapters/speclink-checkout/src/verbs/query.rs
+    hash: 5630ca8f66aeff9aec975fc50c97dafbfa0dab849aabf39e2e5a96b7670c07cc
+  - path: crates/adapters/speclink-checkout/src/verbs/station.rs
+    hash: 41a900a64c1f743a0435a193c8dbe67b19053ab280ec6e83ebbc2ad163263a7e
+  - path: crates/adapters/speclink-checkout/src/verbs/trace.rs
+    hash: ba8d7da47a5a6d102d2ee484e0d48cfa9a38a0e363991460b7431edab4a83453
+  - path: crates/adapters/speclink-checkout/src/verbs/workflow_config.rs
+    hash: ef5b9435249a77dd9b94a5cd6e43292b84e0f0c40abf237e8060a0d8038898fb
+  - path: crates/adapters/speclink-checkout/tests/failures.rs
+    hash: f655830103411e5905c5f74ea79424edd1d512549a14d82d93a4a2a7e4f9fac4
+  - path: crates/adapters/speclink-checkout/tests/no_process_state.rs
+    hash: e85a6f233707fa37906f7c8cecbaaa5058e1e5b0b0532cc0ab2bbe2573a8b56e
+  - path: crates/adapters/speclink-cli/Cargo.toml
+    hash: 098621f11a68a1df11489efbe32f02e1c0bd59782532a12857fd219c92ace110
+  - path: crates/adapters/speclink-cli/src/common.rs
+    hash: 4228e5f0971005a99ecaad6247ad5b49016c34d0e16cd9866fee6cfb4fe40998
+  - path: crates/adapters/speclink-cli/src/main.rs
+    hash: 4d2091ec77bc6a218dc9a3af6e94606f9fbd8349ab044779f39d340858a5df91
+  - path: crates/adapters/speclink-cli/src/remote_base.rs
+    hash: 7e91aa8c8ff6d6f5d746238d3f362fc2317dc4b0410e08c26e07b8aa6c66cb1b
+  - path: crates/adapters/speclink-cli/src/verbs/config.rs
+    hash: c44422af4cbfa3ec0b7049b4c470f4fc2d34dc5d6687bfc8da0d483675f644ca
+  - path: crates/adapters/speclink-cli/src/verbs/mod.rs
+    hash: cc65d7a44131188fb5ed01e5e0f8aedf27e980d85caeda3d2e51566fd8c36022
+  - path: crates/adapters/speclink-cli/tests/it/checkout_entry_parity.rs
+    hash: 16b7b62471f7d2ecb6163e7575db43bcc110cc764bb109c2085e77a1a9553976
+  - path: crates/adapters/speclink-cli/tests/it/main.rs
+    hash: d68f312133541c2576c1d1eb64855cb7df03c3c07a859b5254cdebc951147207
+  - path: crates/adapters/speclink-cli/tests/it/no_raw_wire_json.rs
+    hash: 9d1d191771a7b0a81724559b4b6c79981f1bcc182f5d22ba7cbbbaf97cc73822
+  - path: crates/adapters/speclink-node/Cargo.toml
+    hash: d89ae145bf3c094c043e567843ef8065c75e71cacb5d602302ab230ae3fa845e
+  - path: crates/adapters/speclink-node/__test__/checkout-verbs.spec.ts
+    hash: 679bd1b59d7d0a720b46d384ac26e998a52bc6720e9719dd0e54735717379dc0
+  - path: crates/adapters/speclink-node/__test__/dispatch-contract.spec.ts
+    hash: a5203dfa75192d7d7cb813b527ab632afc5a3456239598e28c2c3acdba77d352
+  - path: crates/adapters/speclink-node/__test__/helpers.ts
+    hash: 95a761380a14908b26621b9ae91ec72b13a64cf4abfb9c33274ca2843749b57d
+  - path: crates/adapters/speclink-node/__test__/host.spec.ts
+    hash: 5abac459c2f579663d804cbd097f15553af128a7254e0efaa248ba964aaffe64
+  - path: crates/adapters/speclink-node/__test__/review-verify-verbs.spec.ts
+    hash: 0e583315aae6618a4e6353d74fcb10908ecb3ac5384310fe523c0c0d35942306
+  - path: crates/adapters/speclink-node/index.d.ts
+    hash: 49e2dcca1d19cf02dad70b09b283b881d6dda7c46e682f953246d86a8fd55b11
+  - path: crates/adapters/speclink-node/index.js
+    hash: c253a73ae98784f08e8b73e3c64b5e6d748b8d591011e7b972883b6bbd4e1bca
+  - path: crates/adapters/speclink-node/src/host.rs
+    hash: 8b7c1db3ad72045fbc1b8b895cb0da13b74dd11296f28bbec5cd1338c3a15a38
+  - path: crates/adapters/speclink-node/src/lib.rs
+    hash: f92539a4808aafc6c43f34dbbb29d201a852b0b52885af15b6f5c9d78725dc16
+  - path: crates/adapters/speclink-verbs/src/families/lifecycle.rs
+    hash: f9e9e9d160aa699b261932771c50766af39102b0d83f5ba0cc73115b047b3608
+  - path: crates/adapters/speclink-verbs/src/families/station.rs
+    hash: 24e3f48a8c60dfbb58545c3bf3ebdfe03b7d755f874f9b4505d8d1e2377b7596
+  - path: crates/adapters/speclink-verbs/src/inputs.rs
+    hash: 52e695b45e73fa09d8dac17606b2008c66b59596cc8515f192f018577aba9b89
+  - path: crates/adapters/speclink-verbs/src/parse.rs
+    hash: b9cbc5a71728901be04821ff3438a492283ee67a8b274ebf690e354d8f2254d0
+  - path: crates/adapters/speclink-verbs/src/render/mod.rs
+    hash: 335a99b528c3df844220a0b7d94f5a7e3b1d3fd20d120a861477d47a66a94103
+  - path: crates/adapters/speclink-verbs/src/tool.rs
+    hash: 66e023f23173e430f0c2469c5f353bcb3f11db39f59c5efbae5fb5f8d567e75a
+  - path: crates/engine/speclink-core/src/command/mod.rs
+    hash: d36f93f17502d1ab808b93e6880dd06ac0e676a9f8c75cd369bb43fb049fefc8
+  - path: crates/engine/speclink-core/src/command/tests.rs
+    hash: aeddea695c4ac2594a113f0a8ee585323499c7c2c4e281bca18b6fc724987d5d
+  - path: crates/engine/speclink-core/src/command/typed.rs
+    hash: 464c04eb45a551ebcce422fb571c17ba74687655f1c4263b9994493cfd52a046
+  - path: crates/engine/speclink-core/src/lifecycle/discuss.rs
+    hash: f47b41d741b661550db79c10aca855355945d39d6954cb9b91b3d4e4d5d2ed4a
+  - path: crates/engine/speclink-core/src/lifecycle/discuss/tests.rs
+    hash: d147fe2d4c38897b69cdfb7d5f11ee176bb63089d9f61b48ba3ba892874f6683
+  - path: crates/engine/speclink-core/src/lifecycle/inprogress.rs
+    hash: f589150b4f8fe22392ca83c586b1a317691d432918f41ecb179b40ae4c6fa10c
+  - path: crates/engine/speclink-core/src/lifecycle/model.rs
+    hash: 329efe429d0c022a650839df7d8d0a2b906fa2e86b4cafa2415274f7a70144ef
+  - path: crates/engine/speclink-core/src/lifecycle/plan.rs
+    hash: 1da4624518467eef473dcf5ff42632a357fc314aca96eda2c666b46a820eb18e
+  - path: crates/engine/speclink-core/src/quality/drift.rs
+    hash: 385253ed4bebd846efa60c0e80be5e4290ab232bdafdfa81ca04ec469c4afba0
+  - path: crates/engine/speclink-core/src/quality/station.rs
+    hash: a4439ae0f5da61884d7bfa8740387401b358f94420df85129578c3d1ad3eeb8b
+  - path: crates/engine/speclink-core/src/quality/station/tests.rs
+    hash: 1071f75f6a1f983bad066655b3df6316444da00a66eefdd12607241ec6867152
+  - path: crates/host/speclink-host/src/change_diff.rs
+    hash: 922193710b993a869f0f747bd89e65001c2aac4b11335e0125535ee5f685b1f9
+  - path: crates/host/speclink-host/src/policy.rs
+    hash: b4e8434e2c56dfeb2f4e064068b0fa6bf9e427876cf1d71f591b13a64d762ba2
+  - path: docs/development.md
+    hash: a27cbc3ad25abe2c0af5873b9b97fc6325f625e964915b2adff3e9e9d50c215f
+  - path: docs/development.zh-TW.md
+    hash: 5ad1e142f3afcfe0555186ebcd9b61a57d97b8b6c3836b9ac82383cb269f216f
+  - path: docs/product-status.md
+    hash: 98934c9b426110bf94d87b5b94c05b7a3293dc2e4c2386819a44036c75b0a73d
+  - path: docs/product-status.zh-TW.md
+    hash: efcaae5a87842ab7d7838e4df096963e53446663e3506f2a6d9925b83ac7682e
+  - path: docs/sdk-node.md
+    hash: 90a3b9bf2119b44502c734443c69e38579849baaf61b83663b02872a5b7009ce
+  - path: docs/sdk-node.zh-TW.md
+    hash: b7fcc1f8831879693069cd53c3f234a347c8b28d13e0e4ec5e4c6aef02b63e87
+  - path: docs/verb-contract.md
+    hash: 7438fa54f5f2bd69b0f1b7c9bcd8ee441f4a977b9a92a3958002d8104f5732af
+  - path: docs/verb-contract.zh-TW.md
+    hash: d0b613a3141b3d6ae6c3d712d8328b190b1e80c12b76c07ec409590158622876
+  - path: scripts/docs/docs-screenshots.mjs
+    hash: 8683fccf573c2fe24eefcfc0257420518fa99b71599619dc9243ed4c57dc038b
+archived_at: 2026-12-26T12:46:22+08:00
+archived_by: MomoChen <momochenisme@gmail.com>
