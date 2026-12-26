@@ -19,7 +19,7 @@ agent：
 #### Scenario: agent 有 Speclink 的標籤
 
 - **WHEN** agent 的標籤是 `speclink.skill=speclink-apply` 與 `speclink.change=bulk-export`，狀態是工作中
-- **THEN** 它的第一行是 `bulk-export`，第二行是「實作」
+- **THEN** 它的名稱是 `bulk-export`，正在做的事是「實作」：左欄寫在第二行的滑鼠提示裡，終端機卡上方直接寫出來
 
 ##### Example: 做法的名稱
 
@@ -60,4 +60,4 @@ agent：
 #### Scenario: 正在統籌的 agent
 
 - **WHEN** Claude Code 的標籤是 `speclink.skill=herdr-speclink-lead` 與 `speclink-herd.task=統籌 acme-web 剩下的變更`，沒有變更與討論
-- **THEN** 它的第一行是「統籌 acme-web 剩下的變更」，第二行是「統籌」
+- **THEN** 它的名稱是「統籌 acme-web 剩下的變更」，左欄的第二行是「統籌」，前面沒有圖示與進度

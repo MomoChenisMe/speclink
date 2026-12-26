@@ -850,6 +850,21 @@ describe("旁邊有一個還沒標記的 agent", () => {
     expect(starts(queue, beside(one), [bulk])).toEqual(both(to));
   });
 
+  // 規格 herd-lead-agent「看板清單不把工作交給統籌者」。
+  it.each<[string, Partial<Row>]>([
+    ["閒置", {}],
+    ["剛做完一輪", { state: "done" }],
+    ["正在啟動", { state: null, created: Date.now() }],
+  ])("它是統籌者，%s：開工、「⋯」裡的技能與討論都開新的", (_, extra) => {
+    const skill = "herdr-speclink-lead";
+    const lead = t21c({ work: work({ skill }), step: { kind: "skill", skill }, ...extra });
+    const given = beside(lead);
+    expect(starts(queue, given)).toEqual(both("new"));
+    const { next, others: rest } = rules([bulk], given).steps(bulk);
+    for (const action of [next, ...rest]) expect(action?.plan.kind).not.toBe("send");
+    expect(step(rules([], given).discussion(talk("export-format")), "discuss")).toBe("new");
+  });
+
   it("交給它的是它那一種寫法，並記下是哪個變更", () => {
     const [first] = rules([queue], beside(t21c({ agent: "codex" }))).start(queue)!;
     expect(first.plan).toEqual({

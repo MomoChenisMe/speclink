@@ -27,6 +27,9 @@ import { FollowWork } from "./components/FollowWork";
 import { GuideConsentDialog } from "./components/GuideConsentDialog";
 import { GuideDiffDialog } from "./components/GuideDiffDialog";
 import { GuideUpdated } from "./components/GuideUpdated";
+import { useShowUnusable } from "./components/LeadNotices";
+import { LeadSkillDialog } from "./components/LeadSkillDialog";
+import { LeadSkillDiffDialog } from "./components/LeadSkillDiffDialog";
 import { InstallAgentDialog } from "./components/InstallAgentDialog";
 import { ProjectColumn } from "./components/ProjectColumn";
 import type { ProjectPage } from "./components/ProjectTabs";
@@ -37,6 +40,7 @@ import { SideDetail, useRoom } from "./components/SideDetail";
 import { SettingsColumn } from "./components/SettingsColumn";
 import { SkillPicker } from "./components/SkillPicker";
 import { TerminalCard } from "./components/TerminalCard";
+import { UpdatedFile } from "./components/UpdatedFile";
 import type { GiveText } from "./components/SendSelection";
 import type { DropImages } from "./components/TerminalView";
 import { useCoreUpdate } from "./coreUpdate";
@@ -46,6 +50,8 @@ import { useGuide, type Written } from "./guide";
 import { addProjects, ALREADY_LISTED, herd, nextWaiting, toEnter, useHerdState, type HerdState, type Project, type Row, type Unlisted } from "./herdState";
 import { isFocusNowhere, useLanding } from "./landing";
 import { useLauncher } from "./launcher";
+import { useLead } from "./lead";
+import { leadSkill, useLeadSkill, type LeadSkillStatus } from "./leadSkill";
 import { notShownText } from "./notShown";
 import { changeAgents, discussionAgents } from "./panelRules";
 import { quitApp, useQuitGuard, useSettingsProjects } from "./projectSettings";
@@ -113,6 +119,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const { connection, projects, found, notice, reading } = state;
   const connected = connection.state === "connected";
   const guide = useGuide(connected);
+  const skill = useLeadSkill(connected);
   const coreUpdate = useCoreUpdate();
   const [selection, setSelection] = useState<Selection | null>(null);
   /** 最近看過的終端機，最後一個是最近的。 */
@@ -211,6 +218,25 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
       description: <GuideUpdated files={updated} onCompare={setComparing} onRestored={() => void refresh()} />,
     });
   }, [updated, refresh, t]);
+  const [comparingSkill, setComparingSkill] = useState<string | null>(null);
+  const { updated: updatedSkill, refresh: refreshSkill } = skill;
+  useEffect(() => {
+    if (!updatedSkill) return;
+    toast(t("leadSkill.updated"), {
+      id: "lead-skill-updated",
+      ...UNTIL_CLOSED,
+      description: (
+        <div className="pt-1 text-muted-foreground">
+          <UpdatedFile
+            path={updatedSkill}
+            canRestore
+            onCompare={() => setComparingSkill(updatedSkill)}
+            restore={() => leadSkill.restore().then(refreshSkill)}
+          />
+        </div>
+      ),
+    });
+  }, [updatedSkill, refreshSkill, t]);
   const page = selection && !selection.row ? selection.project : null;
   const isListedProject = (path: string) => projects.some((project) => project.path === path);
   // 專案移出清單後，離開它的專案頁；它底下已經結束的也是。
@@ -439,12 +465,28 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   };
   const dropImages = useRef<DropImages>(null);
   const giveText = useRef<GiveText>(null);
+  const lead = useLead(state, launcher, shown, giveText);
+  const showUnusable = useShowUnusable();
+  /** 正在問要不要加入統籌用的技能；加入之後在 `project` 開統籌者。 */
+  const [joining, setJoining] = useState<{ project: string; skill: LeadSkillStatus } | null>(null);
+  /** 正在讀技能的狀態，再按一次不算。 */
+  const checkingSkill = useRef(false);
+  const pressLead = async (project: string) => {
+    if (checkingSkill.current) return;
+    checkingSkill.current = true;
+    const now = await refreshSkill();
+    checkingSkill.current = false;
+    if (now === undefined) return;
+    if (now?.state === "absent") setJoining({ project, skill: now });
+    else if (now && !now.isUsable) showUnusable(now);
+    else lead.start(project);
+  };
   const over = useDropZone({
     projects: (paths) => void addDropped(paths),
     terminal: (paths) => dropImages.current?.(paths),
   });
 
-  const settingsProps: SettingsPageProps = { connection, guide, agents: agentList, coreUpdate, startIn };
+  const settingsProps: SettingsPageProps = { connection, guide, leadSkill: skill, agents: agentList, coreUpdate, startIn };
   const content = () => {
     if (inSettings) {
       return <SettingsView category={layer.category} pageProps={settingsProps} />;
@@ -505,6 +547,8 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
             actions={actions}
             work={work}
             startIn={startIn.value}
+            onLead={() => void pressLead(shownProject.path)}
+            openedLeads={lead.opened}
             onSkills={openSkills}
             onTools={() => configure(shownProject, "speclink")}
             onSettings={settingsProjects.has(shownProject.path) ? () => configure(shownProject) : undefined}
@@ -701,7 +745,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         />
       )}
       {adding && <AddProjectDialog found={found} reading={reading} onClose={() => setAdding(false)} />}
-      {guide.status && guide.asking.length > 0 && !asked && !adding && !picking && !searching && !coreUpdate.open && (
+      {guide.status && guide.asking.length > 0 && !asked && !adding && !picking && !searching && !joining && !coreUpdate.open && (
         <GuideConsentDialog
           agents={guide.asking}
           found={
@@ -729,6 +773,19 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
       />
       {coreUpdate.open && <CoreUpdateDialog update={coreUpdate} />}
       {comparing && <GuideDiffDialog agent={comparing} onClose={() => setComparing(null)} />}
+      {comparingSkill && <LeadSkillDiffDialog path={comparingSkill} onClose={() => setComparingSkill(null)} />}
+      {joining && (
+        <LeadSkillDialog
+          skill={joining.skill}
+          starts
+          onAdded={() => {
+            setJoining(null);
+            void refreshSkill();
+            lead.start(joining.project);
+          }}
+          onClose={() => setJoining(null)}
+        />
+      )}
       <CoreUpdateCard update={coreUpdate} />
       <CornerToaster area={shown ? main : null} />
     </div>

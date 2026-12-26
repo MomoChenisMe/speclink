@@ -133,6 +133,8 @@ interface KanbanBoardBaseProps {
   /** 頁首的「看板｜路線圖」切換（宿主給 BoardViewSwitch）：放在頁首最右端、搜尋列之後——
    * 路線圖的頁首只有這個切換，兩種檢視的切換才停在同一個位置。 */
   viewSwitch?: ReactNode;
+  /** 頁首右側、搜尋列左邊的動作（名稱與 RoadmapView 相同）；沒有給時頁首不變。 */
+  headerAction?: ReactNode;
   /** 看板目前呈現順序（含搜尋與篩選；design D2）——詳情頁 ‹ n／m › 與 ⌥↑／⌥↓ 的序列。
    * 變更依欄序（提案中 → 進行中 → 已就緒）再依欄內順序；討論為上區全卡依序、其後接
    * 欄底「已轉出」細列（不論收合）。順序改變時才回報。 */
@@ -256,6 +258,7 @@ export function KanbanBoard({
   description,
   titleExtra,
   viewSwitch,
+  headerAction,
   onVisibleOrderChange,
   ...promotedExpansion
 }: KanbanBoardProps) {
@@ -486,8 +489,9 @@ export function KanbanBoard({
 
   const cycleNote = planError && <PlanCycleNote planError={planError} />;
   const headerActions =
-    viewSwitch || searchBar ? (
+    headerAction || viewSwitch || searchBar ? (
       <>
+        {headerAction}
         {searchBar}
         {viewSwitch}
       </>

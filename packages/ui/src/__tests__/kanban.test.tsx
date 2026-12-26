@@ -1384,6 +1384,38 @@ describe("KanbanBoard 頁首的檢視切換", () => {
   });
 });
 
+// spec herd-lead-agent「從「變更」頁開始統籌」（add-herd-lead-button design D1）；沒有給時的結構由下面 titleExtra 的測試守著。
+describe("KanbanBoard 頁首的宿主動作", () => {
+  const board = (headerAction?: ReactNode) => (
+    <KanbanBoard changes={changes} title="變更" query="" onQuery={vi.fn()} viewSwitch={<span data-testid="view-switch" />} headerAction={headerAction} />
+  );
+
+  it("headerAction 在搜尋框左邊", () => {
+    render(board(<button>全部做到封存</button>));
+    const header = document.querySelector("[data-page-header]") as HTMLElement;
+    const action = within(header).getByRole("button", { name: "全部做到封存" });
+    const search = within(header).getByPlaceholderText("搜尋看板卡片…");
+    expect(action.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("沒有搜尋列也沒有切換時，只有 headerAction 也會出現", () => {
+    render(<KanbanBoard changes={changes} title="變更" headerAction={<button>全部做到封存</button>} />);
+    expect(screen.getByRole("button", { name: "全部做到封存" })).toBeTruthy();
+  });
+
+  it("headerAction 出現或消失：搜尋框是同一個，焦點與打到一半的字不會掉", () => {
+    const { rerender } = render(board(false));
+    const search = screen.getByPlaceholderText("搜尋看板卡片…");
+    const plain = document.querySelector("[data-page-header]")!.outerHTML;
+    act(() => search.focus());
+    rerender(board(<button>全部做到封存</button>));
+    expect(document.activeElement).toBe(search);
+    rerender(board());
+    expect(document.activeElement).toBe(search);
+    expect(document.querySelector("[data-page-header]")!.outerHTML).toBe(plain);
+  });
+});
+
 // spec herd-roadmap「在看板與路線圖之間切換」（restyle-herd-project-view design D2）。
 describe("KanbanBoard 標題後面的內容", () => {
   it("titleExtra 緊接在標題後面，不在右邊的動作區", () => {

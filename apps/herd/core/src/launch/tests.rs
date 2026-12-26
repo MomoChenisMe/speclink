@@ -485,6 +485,33 @@ pub(crate) mod with_a_core {
         assert_eq!(start(&setup, &own.id, None), Err(StartError::NotInstalled));
     }
 
+    /// 那一句要由使用者看過再送，所以開的時候不帶任何指令。
+    #[test]
+    fn a_lead_opens_with_nothing_sent() {
+        let setup = ready(|root| {
+            let skill = root.join("acme-web/.claude/skills/speclink-apply");
+            std::fs::create_dir_all(&skill).unwrap();
+            std::fs::write(skill.join("SKILL.md"), "").unwrap();
+            json!([])
+        });
+        let work = crate::work::StepWork { lead: true, ..Default::default() };
+        let (project, agent) = (setup.root.join("acme-web"), Some("claude".to_string()));
+        setup.herd.start(&Start { project, agent, prompt: None, folder: None, work: Some(work), display: display() }).unwrap();
+        let run = setup.core.calls("terminal.run").remove(0);
+        let session = &run["labels"]["speclink-herd.session"];
+        assert_eq!(run["argv"].as_array().unwrap()[4..], [json!("claude"), json!("--session-id"), session.clone()]);
+        assert_eq!(
+            run["labels"],
+            json!({
+                "flockbell.source": "speclink-herd",
+                "speclink-herd.project": setup.root.join("acme-web"),
+                "speclink-herd.session": session,
+                "speclink.skill": "herdr-speclink-lead",
+            })
+        );
+        assert!(setup.core.calls("terminal.send").is_empty());
+    }
+
     /// 網址可能在視窗準備好之前就來了，所以先留著，等前端來拿。
     #[test]
     fn an_agent_that_was_asked_for_waits_until_the_window_takes_it() {

@@ -211,6 +211,62 @@ fn an_agent_in_a_worktree_needs_the_skills_there() {
     assert_eq!(quality(&setup, &web), Ok(()));
 }
 
+fn leading() -> StepWork {
+    StepWork { lead: true, ..StepWork::default() }
+}
+
+#[test]
+fn a_lead_is_labelled_from_the_start_without_any_change() {
+    let (setup, web) = ready(|_, _| {});
+    assert_eq!(start_with(&setup, "claude", None, leading()), Ok("t9".to_string()));
+    let run = &setup.core.calls("terminal.run")[0];
+    assert_eq!((&run["cwd"], &run["name"]), (&json!(web), &json!(null)));
+    let mut labels: Vec<_> = run["labels"].as_object().unwrap().keys().filter(|key| key.starts_with("speclink")).collect();
+    labels.sort();
+    assert_eq!(labels, ["speclink-herd.project", "speclink-herd.session", "speclink.skill"]);
+    assert_eq!(run["labels"]["speclink.skill"], "herdr-speclink-lead");
+    // 寫了變更也不算在做它。
+    start_with(&setup, "claude", None, StepWork { lead: true, ..on_change("bulk-export", "quality") }).unwrap();
+    let run = &setup.core.calls("terminal.run")[1];
+    assert_eq!([&run["name"], &run["labels"]["speclink.change"]], [&json!(null), &json!(null)]);
+    assert_eq!(run["labels"]["speclink.skill"], "herdr-speclink-lead");
+}
+
+#[test]
+fn a_lead_needs_the_skills_it_hands_out() {
+    let (setup, web) = ready(|_, _| {});
+    let missing = StartError::SkillMissing { agent: AgentKind::Codex };
+    assert_eq!(start_with(&setup, "codex", None, leading()), Err(missing));
+    fs::remove_dir_all(web.join(".claude/skills/speclink-apply")).unwrap();
+    let missing = StartError::SkillMissing { agent: AgentKind::Claude };
+    assert_eq!(start_with(&setup, "claude", None, leading()), Err(missing));
+    assert!(setup.core.calls("terminal.run").is_empty());
+}
+
+#[test]
+fn the_window_leaves_out_what_it_does_not_use() {
+    let work: StepWork = serde_json::from_value(json!({ "change": "bulk-export", "skill": "apply" })).unwrap();
+    assert!(!work.lead);
+    let work: StepWork = serde_json::from_value(json!({ "lead": true })).unwrap();
+    assert!(work.lead && work.change.is_none() && work.skill.is_none());
+}
+
+#[test]
+fn a_lead_is_found_in_any_folder_while_its_agent_runs() {
+    let labels = || json!({ "speclink.skill": "herdr-speclink-lead" });
+    let leading = |terminal: &dyn Fn(&Path) -> Value| {
+        let (setup, _) = ready(|core, web| core.set_terminals(json!([terminal(web)])));
+        setup.herd.is_leading()
+    };
+    assert!(leading(&|web| agent("t1", web, "working", labels())));
+    assert!(leading(&|web| agent("t1", web, "idle", labels())));
+    assert!(leading(&|web| agent("t1", &web.with_file_name("not-listed"), "working", labels())));
+    assert!(!leading(&|web| agent("t1", web, "working", json!({ "speclink.skill": "speclink-apply" }))));
+    // agent 結束了，留下 shell。
+    let shell = |web: &Path| json!({ "address": "t1", "cwd": web, "created_ms": 1, "labels": labels() });
+    assert!(!leading(&shell));
+}
+
 /// 正在做 `bulk-export` 的 `t1`，與它現在的狀態。
 fn working_on_export(state: &str) -> (Setup, PathBuf) {
     let labels = json!({ "speclink.change": "bulk-export", "speclink.skill": "speclink-apply" });

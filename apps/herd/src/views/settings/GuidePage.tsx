@@ -12,18 +12,20 @@ import {
 } from "@speclink/ui";
 
 import { GuideDiffDialog } from "../../components/GuideDiffDialog";
+import { LeadSkillCard } from "../../components/LeadSkillCard";
 import { guide, reasonText, type AgentStatus } from "../../guide";
 import type { SettingsPageProps } from "../../settingsCatalog";
 import { useShowError } from "../../showError";
 
-export function GuidePage({ guide: { status, refresh } }: SettingsPageProps) {
+export function GuidePage({ guide: { status, refresh }, leadSkill }: SettingsPageProps) {
   const { t } = useI18n();
   const showError = useShowError();
   const [busy, setBusy] = useState(false);
   const [comparing, setComparing] = useState<AgentStatus | null>(null);
   const [removing, setRemoving] = useState<AgentStatus | null>(null);
-  // 這段期間可能裝了別的 agent，每次打開這一頁都重新找。
-  useEffect(() => void refresh(true), [refresh]);
+  const { refresh: refreshSkill } = leadSkill;
+  // 這段期間可能裝了別的 agent，每次打開這一頁都重新找；技能也可能剛用腳本裝好。
+  useEffect(() => void refresh(true).then(refreshSkill), [refresh, refreshSkill]);
 
   /** 做一個動作，再重讀狀態。寫入失敗的原因記在狀態裡，其他的以提示說明。 */
   const run = async (action: Promise<unknown>) => {
@@ -71,6 +73,7 @@ export function GuidePage({ guide: { status, refresh } }: SettingsPageProps) {
           <p className="whitespace-pre-wrap px-4 py-3 leading-6">{status.content.trim()}</p>
         </SettingsCard>
       )}
+      <LeadSkillCard skill={leadSkill} />
       {comparing && <GuideDiffDialog agent={comparing} onClose={() => setComparing(null)} />}
       <ConfirmDialog
         open={removing !== null}

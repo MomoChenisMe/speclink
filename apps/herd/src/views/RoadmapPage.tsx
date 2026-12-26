@@ -20,6 +20,8 @@ export interface RoadmapPageProps {
   work: WorkHandle;
   startIn: StartIn;
   heading: PageHeading;
+  /** 「全部做到封存」，在「全部開工」左邊。 */
+  lead: ReactNode;
   /** 右上角的「全部開工」。 */
   startAll: ReactNode;
   /** 變更的下一步或開工，和看板卡片上的同一份。 */
@@ -38,6 +40,7 @@ export function RoadmapPage({
   work,
   startIn,
   heading,
+  lead,
   startAll,
   step,
   onOpen,
@@ -90,7 +93,12 @@ export function RoadmapPage({
       discussions={data?.discussions ?? { active: [], archived: [] }}
       loading={loading}
       loadFailed={!data}
-      headerAction={startAll}
+      headerAction={
+        <>
+          {lead}
+          {startAll}
+        </>
+      }
       onOpenChange={onOpenChange}
       onOpenDiscussion={onOpenDiscussion}
       renderStationAction={stationAction}

@@ -8,6 +8,8 @@ import type { StartInHandle } from "./appSettings";
 import type { CoreUpdateHandle } from "./coreUpdate";
 import type { GuideHandle } from "./guide";
 import type { Connection } from "./herdState";
+import { LEAD_SKILL } from "./lead";
+import type { LeadSkillHandle } from "./leadSkill";
 import { hasShortcuts, SHORTCUT_NAMES } from "./shortcuts";
 import { AboutPage } from "./views/settings/AboutPage";
 import { AgentPage } from "./views/settings/AgentPage";
@@ -19,6 +21,7 @@ import { UpdatesPage } from "./views/settings/UpdatesPage";
 export interface SettingsPageProps {
   connection: Connection;
   guide: GuideHandle;
+  leadSkill: LeadSkillHandle;
   agents: AgentsHandle;
   coreUpdate: CoreUpdateHandle;
   startIn: StartInHandle;
@@ -63,7 +66,11 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
     label: "settings.guide",
     icon: FileText,
     page: GuidePage,
-    rows: ({ guide: { status } }) => (status?.agents ?? []).map(({ id }) => `agent.${id}`),
+    rows: ({ guide: { status }, leadSkill }) => [
+      ...(status?.agents ?? []).map(({ id }) => `agent.${id}`),
+      "leadSkill.title",
+      ...(leadSkill.status ? [LEAD_SKILL] : []),
+    ],
   },
   {
     label: "settings.updates",

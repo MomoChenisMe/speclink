@@ -24,6 +24,7 @@ import { CardAgent } from "../components/CardAgent";
 import { AgentFooter, type CardStep } from "../components/AgentFooter";
 import { DetailItem, RevertItem } from "../components/CardMenu";
 import { LinesPaused } from "../components/LastLines";
+import { LeadButton } from "../components/LeadButton";
 import { NextStep } from "../components/NextStep";
 import { PlusButton } from "../components/PlusButton";
 import { ProjectTabs, type ProjectPage } from "../components/ProjectTabs";
@@ -33,6 +34,7 @@ import { StartAllButton, StartAllNotice } from "../components/StartAll";
 import { reasonText } from "../components/StepButton";
 import type { Detail, ShownDocs } from "../detail";
 import { toEnter, type Project, type Row } from "../herdState";
+import { leadButton } from "../lead";
 import { changeAgents, discussionAgents, workRules } from "../panelRules";
 import { useShowError } from "../showError";
 import type { OpenSkills } from "../skillPicker";
@@ -68,6 +70,10 @@ export interface BoardViewProps {
   actions: AgentActions;
   work: WorkHandle;
   startIn: StartIn;
+  /** 開一個統籌者。 */
+  onLead: () => void;
+  /** 剛開的統籌者，還認不出是 agent 時也算數。 */
+  openedLeads: string[];
   /** 打開技能跳窗；`opener` 是關閉後焦點要回到的地方。 */
   onSkills: OpenSkills;
   /** 打開這個專案的「AI 工具」。 */
@@ -93,7 +99,7 @@ export interface BoardViewProps {
  * 沒有 agent 在做的，點了打開整頁詳情。
  */
 export function BoardView(props: BoardViewProps) {
-  const { project, visit, away, page, onPage, manualPage, onManualPage, mode, onMode, actions, work, startIn, onSkills, onTools, onSettings, drafts, onDraft, onOpen, detail, docs, onOpenDetail, onCloseDetails } = props;
+  const { project, visit, away, page, onPage, manualPage, onManualPage, mode, onMode, actions, work, startIn, onLead, openedLeads, onSkills, onTools, onSettings, drafts, onDraft, onOpen, detail, docs, onOpenDetail, onCloseDetails } = props;
   const { path, rows } = project;
   const { t } = useI18n();
   const showError = useShowError();
@@ -218,6 +224,8 @@ export function BoardView(props: BoardViewProps) {
       onChoose={(button) => onSkills({ skill: "apply-with-worktree", targets: startable.map((plan) => plan.work) }, button)}
     />
   );
+  const plan = leadButton(data, rows, actions.list, openedLeads);
+  const lead = plan && <LeadButton plan={plan} busy={actions.starting !== null} onStart={onLead} onEnter={onOpen} />;
   /** 看板與路線圖沒有在看的那一個只藏起來，搜尋與捲動位置才會留著。 */
   const hiddenUnless = (shown: boolean) => ({ hidden: !shown, inert: !shown });
 
@@ -248,6 +256,7 @@ export function BoardView(props: BoardViewProps) {
           query={query}
           onQuery={setQuery}
           fulltextHits={hits}
+          headerAction={lead}
           onRevealSearch={mode !== "cards" && inView ? revealSearch : undefined}
           onOpenChange={openChange}
           onOpenDiscussion={openDiscussion}
@@ -278,6 +287,7 @@ export function BoardView(props: BoardViewProps) {
           work={work}
           startIn={startIn}
           heading={heading}
+          lead={lead}
           startAll={startAll}
           step={(change) => <NextStep project={project} work={work} startIn={startIn} note="tooltip" {...changeStep(change)} />}
           onOpen={onOpen}
@@ -294,6 +304,7 @@ export function BoardView(props: BoardViewProps) {
           reads={checksReads}
           refresh={refresh}
           heading={heading}
+          lead={lead}
           rules={rules}
           actions={actions}
           work={work}

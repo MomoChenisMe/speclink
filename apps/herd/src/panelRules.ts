@@ -12,6 +12,7 @@ import * as model from "../../../integrations/herdr/mods/speclink/model.js";
 import { pickAgent, type AgentList } from "./agents";
 import type { Board } from "./board";
 import { byCreated, type Agent, type AgentId, type Project, type Row } from "./herdState";
+import { isLead } from "./lead";
 
 /** 面板算出來的一種做法，只列用得到的欄位。 */
 type PanelPlan =
@@ -130,6 +131,8 @@ export interface StepWork {
   skill?: string;
   /** 處理哪一項手動任務：`fix:<任務>` 或 `test:<任務>`。 */
   check?: string;
+  /** 統籌整個專案；別的欄位都沒有。 */
+  lead?: true;
 }
 
 /** 哪個變更或討論。 */
@@ -586,8 +589,9 @@ export function workRules(
 
   /** 旁邊的 agent，能用技能而且沒有算在別的事上時才有。以現在的清單為準：給的那一列可能已經結束，或不是這個專案的。 */
   const besideNow = beside && rows.find(({ address }) => address === beside.address);
+  // 交給統籌者的話，它會丟下整批去做這一件。
   const helper =
-    besideNow && usesSkills(besideNow.agent) && !isTest(besideNow.work) && isInMain(besideNow) && !aboutOf(besideNow)
+    besideNow && usesSkills(besideNow.agent) && !isLead(besideNow) && !isTest(besideNow.work) && isInMain(besideNow) && !aboutOf(besideNow)
       ? { ...besideNow, agent: besideNow.agent }
       : null;
   /** 沒有人在做、也沒有正在開的，改交給旁邊的 agent；有一項不符合就照舊開新的。它在主資料夾，只收得到要在那裡做的。 */

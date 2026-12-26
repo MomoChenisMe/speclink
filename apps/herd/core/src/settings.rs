@@ -30,6 +30,33 @@ pub struct Settings {
     pub notify: Notify,
     #[serde(deserialize_with = "or_default")]
     pub start_in: StartIn,
+    #[serde(deserialize_with = "or_default", skip_serializing_if = "Option::is_none")]
+    pub lead_skill: Option<SkillRecord>,
+}
+
+/// app 加入的統籌技能。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SkillRecord {
+    /// 技能的資料夾。Claude Code 的設定資料夾換了位置時，這份紀錄不算數。
+    pub folder: PathBuf,
+    /// app 寫的是哪一版與它的雜湊；和資料夾裡的不同時，是使用者改過。
+    pub version: u32,
+    pub digest: String,
+    /// 使用者還原時略過的版本。
+    pub skip_version: Option<u32>,
+    /// 換新之前的內容，只留最近一份。
+    pub backup: Option<SkillBackup>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SkillBackup {
+    /// 那時的紀錄；不是 app 加入的，雜湊是空的。
+    pub version: u32,
+    pub digest: String,
+    /// 檔案的名稱與文字。
+    pub files: BTreeMap<String, String>,
 }
 
 /// 要收到哪些通知。

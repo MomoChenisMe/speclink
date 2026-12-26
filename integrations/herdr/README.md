@@ -185,6 +185,8 @@ node scripts/herdr/install-skill.mjs
 /goal 用 herdr-speclink-lead 技能，全部做到封存並提交
 ```
 
+也可以從 Speclink Herd 開始：在專案的「變更」頁按「全部做到封存」。它開一個新的 Claude Code，把這一句放進輸入框，你看過、改好範圍再按 Enter。還沒有這個技能時會先問要不要加入。由它加入的技能，之後有新版時會自動更新，在設定的「Herdr 用法」可以看差異、還原或移除；用安裝腳本裝的不會自動更新，要重跑腳本，或在同一個地方按「換成新的」。
+
 - **每個變更一個 agent**，照 `speclink plan` 的順序開工。專案開了 worktree 流程時，同一波各自在自己的 worktree 同時做；主資料夾一次只給一個變更。
 - **每個變更最多停兩次**，等統籌者看過才往下：在 worktree 做完並提交之後（接著合併、實測手動任務、跑品質關卡），以及兩站都沒有必修之後（接著蓋章、封存、提交）。直接在主資料夾做的只停第二次。
 - **啟動就是核可手動任務（`[M]`）由 agent 實測**，通過就自己打勾，並寫下怎麼測的。測不到的不會打勾，會照實寫明。
@@ -428,3 +430,5 @@ herdr-app check ~/.config/herdr-app/mods/speclink-new
 ```
 
 `model.js` 是純邏輯：資料合併、技能表、章的判斷、送達決策，測試直接跑它。`i18n.js` 是介面文字的對照表。`shared.js` 放面板和跳窗共用、會碰 Herdr API 的小工具，包括讀章。`label-skill.mjs` 是追蹤指令的 hook，`live-discussion.mjs` 替它和 `pi-labels.ts` 查專案裡有沒有某場討論。`main.js` 是面板畫面與 Herdr API，`my-skills.js` 是跳窗的「我的技能」頁，`pi-labels.ts` 是 Pi 用的追蹤標籤 extension。`skill-picker.js` 是技能跳窗（選擇的畫面，放到輸入框和開新分頁的規則在 `model.js`），`column-sync.js` 讓右邊那一欄每個 space 各自記住開關。它放在 `dock-panel.mjs` 加的隱形浮動區塊裡，因為那一欄收起來後面板不會重畫。`speclink-new` 只有設定：一個 mod 只能設定一種 overlay，Herdr 也不讓 mod 引用別的資料夾的程式，所以用它開出 `speclink` mod 的跳窗畫面。`scripts/herdr/panel-model.test.mjs` 也拿技能表對照 `.claude/skills/speclink-*`：speclink 新增或移除技能時，這個測試會提醒你同步。
+
+Speclink Herd 把 `herdr-speclink-lead` 的檔案帶在 app 裡。改了這個技能的內容，要把 `apps/herd/core/src/lead_skill.rs` 的 `VERSION` 加一，已經加入的人才會收到新的；增減檔案時也要改那裡的清單。`cargo test -p speclink-herd-core lead_skill::` 會提醒你。

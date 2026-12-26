@@ -16,6 +16,7 @@ import type { Board } from "../board";
 import type { CoreUpdateState } from "../coreUpdate";
 import type { AgentStatus, GuideStatus, Written } from "../guide";
 import type { AgentId, HerdState, Project, Row } from "../herdState";
+import type { LeadSkillStatus } from "../leadSkill";
 import { APP_MESSAGES } from "../i18n/messages";
 import type { FoundSkill } from "../panelRules";
 import type { SkillScan } from "../skillPicker";
@@ -89,6 +90,25 @@ export const GUIDE_TEXT = "## 在 Herdr 終端機裡工作\n\n- 用 hc label 標
 
 export function guideStatus(agents: AgentStatus[] = [], extra: Partial<GuideStatus> = {}): GuideStatus {
   return { version: 2, content: GUIDE_TEXT, certain: true, agents, ...extra };
+}
+
+/** 由 app 加入、和它帶的相同的統籌用技能。 */
+export function leadSkillStatus(extra: Partial<LeadSkillStatus> = {}): LeadSkillStatus {
+  return {
+    state: "current",
+    isOurs: true,
+    isUsable: true,
+    path: "/home/me/.claude/skills/herdr-speclink-lead",
+    version: 2,
+    files: [
+      { name: "SKILL.md", text: "# 統籌一批變更\n" },
+      { name: "state.sh", text: "hc ls --json\n" },
+      { name: "messages/merge.md", text: "合併回主資料夾\n" },
+    ],
+    reason: null,
+    canRestore: false,
+    ...extra,
+  };
 }
 
 const KNOWN: KnownAgent[] = [
@@ -171,6 +191,7 @@ export function coreUpdate(extra: Partial<CoreUpdateState> = {}): CoreUpdateStat
 const DEFAULTS: Record<string, (args: Args) => unknown> = {
   core_update_state: () => coreUpdate({ kind: "upToDate", current: "0.1.24" }),
   guide_status: () => guideStatus(),
+  lead_skill_status: () => leadSkillStatus(),
   list_agents: () => agentList(),
   list_models: () => ({ models: [{ id: "opus", name: "opus" }] }),
   // 開好之後的 3 秒還沒過去。
@@ -226,7 +247,7 @@ export function openApp(
   const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: typeof invoke } }).__TAURI_INTERNALS__;
   const answer = internals.invoke;
   internals.invoke = async (command, args, ...rest) => {
-    const slow = command === "plugin:event|listen" && (args as Args).event === "guide-updated";
+    const slow = command === "plugin:event|listen" && ["guide-updated", "lead-skill-updated"].includes(String((args as Args).event));
     if (slow) await (registering = new Promise((done) => setTimeout(done, 20)));
     return answer(command, args, ...rest);
   };

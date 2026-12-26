@@ -37,39 +37,45 @@
 ### Modified Capabilities
 
 - `herd-app`: 「正在做的事優先取 Speclink 的標籤」的名稱表加上統籌
+- `herd-start-work`: 「把工作交給旁邊閒著的 agent」的條件加上不是統籌者
 
 ## Impact
 
-- Affected specs: `herd-lead-agent`（新增）、`herd-app`
+- Affected specs: `herd-lead-agent`（新增）、`herd-app`、`herd-start-work`
 - Affected code:
   - New: apps/herd/core/src/lead_skill.rs
   - New: apps/herd/core/src/lead_skill/tests.rs
   - New: apps/herd/src/lead.ts
   - New: apps/herd/src/leadSkill.ts
   - New: apps/herd/src/components/LeadButton.tsx
+  - New: apps/herd/src/components/LeadNotices.tsx
   - New: apps/herd/src/components/LeadSkillDialog.tsx
   - New: apps/herd/src/components/LeadSkillCard.tsx
+  - New: apps/herd/src/components/LeadSkillDiffDialog.tsx
+  - New: apps/herd/src/components/UpdatedFile.tsx
   - New: apps/herd/src/__tests__/lead.test.tsx
   - New: apps/herd/src/__tests__/leadSkill.test.tsx
   - Modified: apps/herd/core/src/lib.rs
   - Modified: apps/herd/core/src/settings.rs
   - Modified: apps/herd/core/src/work.rs
   - Modified: apps/herd/core/src/work/tests.rs
-  - Modified: apps/herd/core/src/launch.rs
   - Modified: apps/herd/core/src/launch/tests.rs
   - Modified: apps/herd/src-tauri/src/lib.rs
   - Modified: apps/herd/src/App.tsx
-  - Modified: apps/herd/src/agents.ts
   - Modified: apps/herd/src/launcher.ts
   - Modified: apps/herd/src/panelRules.ts
   - Modified: apps/herd/src/settingsCatalog.ts
   - Modified: apps/herd/src/i18n/messages.ts
   - Modified: apps/herd/src/components/GuideDiffDialog.tsx
+  - Modified: apps/herd/src/components/GuideUpdated.tsx
+  - Modified: apps/herd/src/guide.ts
   - Modified: apps/herd/src/views/BoardView.tsx
   - Modified: apps/herd/src/views/RoadmapPage.tsx
   - Modified: apps/herd/src/views/ManualChecksPage.tsx
   - Modified: apps/herd/src/views/settings/GuidePage.tsx
   - Modified: apps/herd/src/__tests__/panelRules.test.ts
+  - Modified: apps/herd/src/__tests__/board.test.tsx
+  - Modified: apps/herd/src/__tests__/openApp.tsx
   - Modified: packages/ui/src/components/KanbanBoard.tsx
   - Modified: packages/ui/src/__tests__/kanban.test.tsx
   - Modified: integrations/herdr/README.md

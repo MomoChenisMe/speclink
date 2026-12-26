@@ -35,6 +35,8 @@ export interface ManualChecksPageProps {
   reads: number;
   refresh: () => Promise<void>;
   heading: PageHeading;
+  /** 標題列右邊的「全部做到封存」。 */
+  lead: ReactNode;
   /** 和 `changes` 一起有。 */
   rules: WorkRules | null;
   actions: AgentActions;
@@ -48,7 +50,7 @@ export interface ManualChecksPageProps {
 
 /** 手動驗收：各個變更的手動任務，分成現在可以試的、還在等程式寫完的，與今天通過的。 */
 export function ManualChecksPage(props: ManualChecksPageProps) {
-  const { project, changes, loading, reads, refresh, heading, rules, actions, work, drafts, onDraft, onOpen, onOpenChange } = props;
+  const { project, changes, loading, reads, refresh, heading, lead, rules, actions, work, drafts, onDraft, onOpen, onOpenChange } = props;
   const { path, rows } = project;
   const { t } = useI18n();
   const { data, problem, pass } = useManualChecks(path, reads, refresh);
@@ -76,7 +78,7 @@ export function ManualChecksPage(props: ManualChecksPageProps) {
   return (
     // 寬度在捲動區外面量：放在每張卡上時，WebKit 第一次排版的卡片是空的，藏起來再顯示後捲動位置會變成 0。
     <div className="@container flex min-h-0 flex-1 flex-col gap-3">
-      <PageHeader title={heading.title} extra={heading.titleExtra} />
+      <PageHeader title={heading.title} extra={heading.titleExtra} actions={lead} />
       {/* relative：裡面 `sr-only` 的文字以捲動區定位，才不會把整個視窗撐高。 */}
       <div className="relative min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex min-h-full max-w-[860px] flex-col gap-4 pb-2 pt-1">

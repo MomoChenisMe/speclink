@@ -202,6 +202,17 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "step.propose": "寫提案",
     "step.discuss": "繼續討論",
 
+    // 「變更」頁標題列：開一個統籌整個專案的 Claude Code。
+    "lead.start": "全部做到封存",
+    "lead.startHint": "開一個新的 Claude Code，把要做的事放進輸入框。你看過再按 Enter。",
+    "lead.enter": "進入統籌",
+    "lead.enterHint": "進入正在統籌這個專案的 {address}",
+    "lead.notInstalled": "沒有安裝 Claude Code",
+    "lead.notFilled": "要做的事沒有放進 {address} 的輸入框",
+    "lead.offline": "終端機斷線了，還沒有接回來。",
+    "lead.pasteIt": "你可以複製那一句，再自己貼上去。",
+    "lead.copy": "複製那一句",
+
     "all.start": "全部開工 {n}",
     "all.running": "正在開第 {n} 個，共 {total} 個",
     "all.waits": "{name} 建好 worktree 之後，才開下一個。",
@@ -395,6 +406,7 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "skill.speclink-manual": "產生手冊",
     "skill.speclink-baseline": "建立初始規格",
     "skill.speclink-config": "整理專案說明",
+    "skill.herdr-speclink-lead": "統籌",
 
     "add.title": "加入專案",
     "add.desc": "一個專案就是一個資料夾。也可以把資料夾直接拖進左欄。",
@@ -636,6 +648,42 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
 
     "updated.title": "已更新 Herdr 用法",
     "updated.restored": "已還原",
+
+    // 統籌用的技能：加入前先問，之後在設定的「Herdr 用法」管理。
+    "leadSkill.title": "統籌用的技能",
+    "leadSkill.ask": "加入統籌用的技能？",
+    "leadSkill.askDesc":
+      "「全部做到封存」要用到它：它教 Claude Code 怎麼替每個變更開一個 agent、一步一步做到封存並提交。之後 Speclink Herd 有新版時會自動更新，在設定的「Herdr 用法」可以移除。",
+    "leadSkill.writesTo": "會寫到這個資料夾，所有專案的 Claude Code 都看得到：",
+    "leadSkill.content": "技能的內容",
+    "leadSkill.add": "加入",
+    "leadSkill.absent": "還沒有加入。第一次按「全部做到封存」時也會問你。",
+    "leadSkill.current": "已加入第 {n} 版。Speclink Herd 有新版時會自動更新。",
+    "leadSkill.currentOther": "和 Speclink Herd 帶的第 {n} 版相同，但不是它加入的，不會自動更新。",
+    "leadSkill.outdated": "還不是最新的內容。",
+    "leadSkill.changed": "你改過它，所以沒有換成新的。",
+    "leadSkill.changedOther": "不是 Speclink Herd 加入的，內容也和它帶的不同，不會自動更新。",
+    "leadSkill.newer": "比這個 app 帶的新，沒有更動它。請更新 Speclink Herd。",
+    "leadSkill.linked": "技能的資料夾是一個連結，由你自己管理，Speclink Herd 不會更動它。",
+    "leadSkill.linkInside": "技能的資料夾裡有連結，由你自己管理，Speclink Herd 不會更動它。",
+    "leadSkill.notFolder": "這個位置是一個檔案，不是資料夾，Speclink Herd 不會更動它。",
+    "leadSkill.notText": "技能的資料夾裡有不是 UTF-8 文字的檔案，Speclink Herd 不會更動它。",
+    "leadSkill.changedNow": "技能的內容剛剛被改過，沒有更動它。請再看一次。",
+    "leadSkill.badBackup": "換掉之前的內容讀不懂，沒有還原。",
+    "leadSkill.notInstalled": "沒有安裝 Claude Code，用不到這個技能。",
+    "leadSkill.unusable": "統籌用的技能不能用",
+    "leadSkill.noMain": "讀不到技能的 SKILL.md。",
+    "leadSkill.removeMine": "要移除你改過的技能嗎？",
+    "leadSkill.removeMineDesc": "整個資料夾會移除，包含你自己改的部分，不能復原。",
+    "leadSkill.removeOther": "要移除這個技能嗎？",
+    "leadSkill.removeOtherDesc": "它不是 Speclink Herd 加入的。整個資料夾會移除，不能復原。",
+    "leadSkill.replaceMine": "要換掉你改過的技能嗎？",
+    "leadSkill.replaceMineDesc": "你改的部分會換成 Speclink Herd 帶的內容。換過之後可以還原一次。",
+    "leadSkill.replaceOther": "要換掉這個技能嗎？",
+    "leadSkill.replaceOtherDesc":
+      "它不是 Speclink Herd 加入的，整個會換成 Speclink Herd 帶的，之後也會自動更新。換過之後可以還原一次。",
+    "leadSkill.diff": "統籌用的技能的差異",
+    "leadSkill.updated": "已更新統籌用的技能",
 
     "diff.title": "{name} 的差異",
     "diff.lines": "逐行差異",

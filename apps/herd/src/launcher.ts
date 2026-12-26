@@ -79,12 +79,12 @@ export function useLauncher(
     else showError(startProblem(error));
   };
 
-  /** 正在開別的時候不開；回傳有沒有開。`done` 收到沒有開起來的原因，開好時是 null。 */
+  /** 正在開別的時候不開；回傳有沒有開。`done` 收到沒有開起來的原因；開好時是 null，後面接著編號。 */
   const open = (
     project: string,
     run: () => Promise<string>,
     start?: Start,
-    done: (error: StartError | null) => void = (error) => error && explain(project, error),
+    done: (error: StartError | null, address?: string) => void = (error) => error && explain(project, error),
   ): boolean => {
     if (latest.current.starting) return false;
     setAwaited({ project, address: null, follow: true });
@@ -96,7 +96,7 @@ export function useLauncher(
     const opened = (address: string) => {
       settle(address);
       void watch(address, start);
-      done(null);
+      done(null, address);
     };
     run().then(opened, (error: StartError) => {
       settle(null);
@@ -104,7 +104,7 @@ export function useLauncher(
     });
     return true;
   };
-  const startIn = (project: string, start: Start, done?: (error: StartError | null) => void) =>
+  const startIn = (project: string, start: Start, done?: (error: StartError | null, address?: string) => void) =>
     open(project, () => choicesSaved().then(() => agents.start(project, start)), start, done);
   const reopen = (project: string) => open(project, () => agents.reopen(project));
 
@@ -135,7 +135,9 @@ export function useLauncher(
   return {
     /** 正在哪個專案開；開好之前不能再開別的。 */
     starting,
-    start: (project: string, start: Start = {}) => void startIn(project, start),
+    /** `onOpened` 在開好時收到它的編號；沒有開起來時由這裡說明原因。 */
+    start: (project: string, start: Start = {}, onOpened?: (address: string) => void) =>
+      void startIn(project, start, (error, address) => (error ? explain(project, error) : onOpened?.(address!))),
     /** 和 `start` 相同，主區會切換過去，但由呼叫端說明沒有開起來的原因；開好時是 null。 */
     launchAndEnter: (project: string, start: Start) =>
       new Promise<StartError | null>((done) => {

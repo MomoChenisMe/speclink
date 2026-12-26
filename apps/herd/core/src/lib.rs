@@ -15,6 +15,7 @@ pub mod guide;
 pub mod hc;
 mod labels;
 pub mod launch;
+pub mod lead_skill;
 pub mod library;
 pub mod link;
 pub mod models;

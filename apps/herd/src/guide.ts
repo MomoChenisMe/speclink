@@ -44,6 +44,12 @@ export interface DiffLine {
   text: string;
 }
 
+/** 一個檔案的差異。 */
+export interface FileDiff {
+  name: string;
+  lines: DiffLine[];
+}
+
 /** 失敗時 reject 一行字串：介面字典的鍵，或系統的原文；用 t() 顯示。 */
 export const guide = {
   apply: (agents: AgentId[], replaceEdited = false) => invoke<Applied>("guide_apply", { agents, replaceEdited }),

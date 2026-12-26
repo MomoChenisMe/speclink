@@ -16,6 +16,7 @@ use speclink_herd_core::flockbell::OfferedStep;
 use speclink_herd_core::guide::files::{Applied, Guide, Status};
 use speclink_herd_core::guide::{Line, EDITION};
 use speclink_herd_core::launch::{url_of, AgentList, Start, StartError};
+use speclink_herd_core::lead_skill::{self, FileDiff, LeadSkill};
 use speclink_herd_core::link::{Interrupted, SendError};
 use speclink_herd_core::models::{ModelChoice, ModelList};
 use speclink_herd_core::project_settings::{Content, ProjectSettings, SchemaEntry, WorkflowPolicyFields};
@@ -778,6 +779,49 @@ async fn guide_diff(guide: State<'_, Guide>, agent: AgentKind) -> Result<Vec<Lin
     background(move || guide.diff(agent)).await
 }
 
+/// 連上 herdr-core 之後第一次呼叫時，先做啟動時的檢查；自動換成新的時以 `lead-skill-updated` 送出它的位置。
+/// 和 `guide_status` 一樣由前端呼叫，通知才不會漏掉。沒有安裝 Claude Code 時是 `None`。
+#[tauri::command]
+async fn lead_skill_status(
+    app: AppHandle,
+    herd: State<'_, Herd>,
+    skill: State<'_, LeadSkill>,
+) -> Result<Option<lead_skill::Status>, String> {
+    let (herd, skill) = (herd.inner().clone(), skill.inner().clone());
+    background(move || {
+        let connection = herd.state().connection;
+        if let Some(path) = skill.start(&connection, herd.is_leading()) {
+            let _ = app.emit("lead-skill-updated", path);
+        }
+        Ok(skill.status())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn lead_skill_put(skill: State<'_, LeadSkill>, replace_changed: bool) -> Result<(), String> {
+    let skill = skill.inner().clone();
+    background(move || skill.put(replace_changed)).await
+}
+
+#[tauri::command]
+async fn lead_skill_remove(skill: State<'_, LeadSkill>) -> Result<(), String> {
+    let skill = skill.inner().clone();
+    background(move || skill.remove()).await
+}
+
+#[tauri::command]
+async fn lead_skill_restore(skill: State<'_, LeadSkill>) -> Result<(), String> {
+    let skill = skill.inner().clone();
+    background(move || skill.restore()).await
+}
+
+#[tauri::command]
+async fn lead_skill_diff(skill: State<'_, LeadSkill>) -> Result<Vec<FileDiff>, String> {
+    let skill = skill.inner().clone();
+    background(move || skill.diff()).await
+}
+
 #[tauri::command]
 async fn core_update_state(updates: State<'_, Updates>) -> Result<updates::State, String> {
     let updates = updates.inner().clone();
@@ -850,6 +894,7 @@ pub fn run() {
             let settings = SettingsFile::open(&folder);
             let agents = Finder::new(Search::from_env(home.clone()));
             app.manage(Guide::open(EDITION, agents.clone(), settings.clone()));
+            app.manage(LeadSkill::open(lead_skill::EDITION, agents.clone(), settings.clone()));
             app.manage(settings.clone());
             app.manage(quit::Unsaved::default());
             #[cfg(target_os = "macos")]
@@ -975,6 +1020,11 @@ pub fn run() {
             guide_keep_mine,
             guide_restore,
             guide_diff,
+            lead_skill_status,
+            lead_skill_put,
+            lead_skill_remove,
+            lead_skill_restore,
+            lead_skill_diff,
             terminal_open,
             terminal_input,
             terminal_reply,

@@ -871,6 +871,7 @@ it("看板不提供直接封存：已就緒的卡片沒有「封存」，拖曳�
   const ready = change("cleanup-api-errors", { stage: "ready", completedTasks: 8, codeComplete: 8, codeRemaining: 0 });
   await openBoard(board([ready], { discussions: { active: [talk("export-format", { status: "concluded" })], archived: [] } }));
   pickUp(chg("cleanup-api-errors"));
-  expect(main().queryByRole("button", { name: /封存/ })).toBeNull();
+  // 只有標題列開統籌者的那一顆。
+  expect(main().getAllByRole("button", { name: /封存/ }).map((one) => one.textContent)).toEqual(["全部做到封存"]);
   expect(column("archived")).toBeNull();
 });
