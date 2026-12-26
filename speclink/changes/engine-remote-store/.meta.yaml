@@ -4,3 +4,7 @@ created_by: MomoChen <momochenisme@gmail.com>
 created_with: claude
 from_discussion: sdk-checkout-side
 depends_on: remote-checkout-parity, remote-stale-stamp-guard
+started_at: 2026-12-26T15:38:50+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/engine-remote-store
+ready_at: 2026-12-26T16:15:07+08:00

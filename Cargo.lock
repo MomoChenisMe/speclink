@@ -4851,6 +4851,7 @@ dependencies = [
  "speclink-fs",
  "speclink-host",
  "speclink-protocol",
+ "speclink-remote",
  "speclink-store-port",
  "speclink-verbs",
 ]

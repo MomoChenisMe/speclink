@@ -22,9 +22,76 @@ export interface FsStoreOptions {
   specDir?: string
 }
 
+/**
+ * Specs on a Server that your function reaches. The code, and git, stay in
+ * the folder `root`. A field that is not listed here throws.
+ */
+export interface RemoteSendStoreOptions {
+  type: 'remote'
+  /** The folder with the code: the root of the checkout. */
+  root: string
+  /** The key of the project on the Server. No request of the engine leaves it, whatever names a call has. */
+  project: string
+  /** The key of one of the project's repos. Needed only when the project has several. */
+  repo?: string
+  /**
+   * Takes one request to the Server and gives its response: your code adds
+   * the login and the timeout. The request has the shape that
+   * `host.handleRequest` takes, so a host in the same process is
+   * `(request) => host.handleRequest(request, identity)`.
+   *
+   * `path` starts with `/api/speclink/v1/projects/<project>`; `query` is there
+   * only when the request has one, and `body` only when it has content. The
+   * header names are lower case, and there is no `authorization`.
+   *
+   * A throw or a rejection makes the call fail with the code `unavailable`.
+   * `null` or another shape makes it fail with the code `error`. The engine
+   * sends no request twice and follows no redirect. It has no time limit: set
+   * one in the function. A promise that never settles holds its call, and
+   * later stamps, `workflow-config` writes and `instructions apply` calls of
+   * this engine wait behind it when that call was one of these.
+   */
+  send: (request: HostRequest) => MaybePromise<HostResponse | null>
+  url?: undefined
+  token?: undefined
+}
+
+/**
+ * Specs on a Server that the engine connects to. The code, and git, stay in
+ * the folder `root`. A field that is not listed here throws.
+ */
+export interface RemoteUrlStoreOptions {
+  type: 'remote'
+  /** The folder with the code: the root of the checkout. */
+  root: string
+  /**
+   * The URL of the project, as `remote.url` in `.speclink.yaml`:
+   * `https://<host>/api/speclink/v1/projects/<key>`. Over `http://` the token
+   * goes in clear text.
+   */
+  url: string
+  /** The key of one of the project's repos. Needed only when the project has several. */
+  repo?: string
+  /**
+   * The token of every request (`Authorization: Bearer`), or a function that
+   * gives one. The function runs once at the start of each `dispatch`, with
+   * `refresh: false`. When the Server answers a request with 401, it runs
+   * again with `refresh: true`, and that request goes out once more with the
+   * new token: give a new one then, not the one from your cache.
+   *
+   * The engine keeps no token and shows none in an error. It uses no login of
+   * the CLI, and not `SPECLINK_TOKEN`.
+   */
+  token: string | ((options: { refresh: boolean }) => MaybePromise<string>)
+  project?: undefined
+  send?: undefined
+}
+
+/** Where the specs are: in the project folder, or on a Server. A store of your own goes to `createHost`, as a `StorePort`. */
+export type EngineStoreOptions = FsStoreOptions | RemoteSendStoreOptions | RemoteUrlStoreOptions
+
 export interface CreateEngineOptions {
-  /** The local project folder. A store of your own goes to `createHost`, as a `StorePort`. */
-  store: FsStoreOptions
+  store: EngineStoreOptions
   /**
    * The operator identity every stamp this engine writes is attributed to
    * (`created_by`, `reviewed_by`, `verified_by`), in `"Name <email>"` form.
@@ -36,6 +103,9 @@ export interface CreateEngineOptions {
    *
    * Omitted (or blank after trimming): the engine falls back to the
    * workspace's git identity.
+   *
+   * Only for a store of type `'fs'`. With `'remote'` it throws: the Server
+   * records the user it verified.
    */
   actor?: string
 }
@@ -62,6 +132,15 @@ export interface Engine {
    * into the CLI. `claim` rejects as it does in the CLI on a local project:
    * it needs a remote store. A `remote` in the folder's `.speclink.yaml` is
    * not used.
+   *
+   * With a store of type `'remote'`, the verbs do what the CLI does in a
+   * checkout linked to that Server, with the same results. Each call starts
+   * with a handshake: a request that tells the version, the project and the
+   * repo. The engine writes only `.speclink/` in the folder (and its line in
+   * `.gitignore`), the skill files after a `workflow-config` write, and it
+   * reads `.speclink.yaml` only for the tools of those skill files. `claim`
+   * works. An `archive` of several changes, and `--schema` of `status` and
+   * `instructions`, reject with `refused` and send nothing.
    *
    * Resolves to the same structured object the CLI prints with `--json`
    * (camelCase); verbs without a `--json` form resolve to `{ output: string }`,
@@ -103,7 +182,11 @@ export interface Engine {
    *
    * Rejects with an `Error` whose `message` is the CLI's semantic message and
    * whose `code` property classifies the failure (`error`, `not_found`,
-   * `invalid_argv`, `invalid_config`, `refused`, or `panic`). When an
+   * `invalid_argv`, `invalid_config`, `refused`, or `panic`; with the specs on
+   * a Server also `permission_denied` for a login or a permission that is not
+   * enough, `revision_conflict` when somebody else changed the document first,
+   * and `unavailable` when the Server cannot be reached or cannot answer now).
+   * When an
    * `archive` of several changes stops at one of them, the `Error` also has
    * `output` (a string): the text up to there, which names the changes that
    * are archived and the ones not reached. The archived ones stay archived.
@@ -112,6 +195,9 @@ export interface Engine {
    */
   dispatch(argv: string[], options?: DispatchOptions): Promise<unknown>
   /**
+   * With the specs on a Server, this rejects with `refused` and sends nothing:
+   * call `host.exportScope` where the Server runs.
+   *
    * Every document of the local project `createEngine` points at, as a
    * bundle by key: pass it as it is to `host.importScope` to move the project
    * into an empty scope of your store. The documents are the ones Speclink
@@ -196,10 +282,15 @@ export interface Engine {
 }
 
 /**
- * Build an engine over a local project folder (`{ type: 'fs', root }`). A
- * `store` of any other shape throws synchronously, and none of its methods is
- * called: a store of your own goes to `createHost`, as a `StorePort` of three
- * functions.
+ * Build an engine over the code in the folder `store.root`. The specs are in
+ * that folder (`{ type: 'fs', root }`) or on a Server (`{ type: 'remote',
+ * root, project, send }` or `{ type: 'remote', root, url, token }`).
+ *
+ * A `store` of any other shape throws synchronously, and so does a missing,
+ * misspelled or wrong field of a remote one: the message names the field. No
+ * function you give runs here, and nothing connects before the first
+ * `dispatch`. A store of your own goes to `createHost`, as a `StorePort` of
+ * three functions.
  */
 export function createEngine(options: CreateEngineOptions): Engine
 

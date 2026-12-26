@@ -20,7 +20,7 @@ The package includes TypeScript types.
 
 | Part | What it does | Names you use |
 | --- | --- | --- |
-| Engine | Runs verbs: reads specs, runs the workflow, and returns the content to write | `createEngine`, `skills` |
+| Engine | Runs verbs in a folder that has code: the specs are in the folder, or on a Server | `createEngine`, `skills` |
 | Host kit | The layer for your system: each call brings an identity and a scope, two hooks, two entry points | `createHost`, `agentTool`, `agentToolDescription`, `commandNames`, `eventNames`, `eventResource` |
 | Store port contract | The three functions that you implement, and their rules | `StorePort` (type), `StoreConflictError`, `StoreUnavailableError` |
 | Conformance tests | Check that your three functions obey the contract | `runStoreConformance` |
@@ -42,6 +42,38 @@ await engine.dispatch(
 ```
 
 `dispatch` takes the CLI command line without the program name, and its result is the same as the CLI `--json` output.
+
+## Run verbs next to the code, with the specs on a Server
+
+When a Server has the specs and this machine has the code, give `'remote'` as the `type` of `store`. The verbs that need a checkout work, for example `drift`. Your own function `send` takes each request to the Server:
+
+```js
+const { createEngine } = require('@speclink/engine')
+
+const engine = createEngine({
+  store: {
+    type: 'remote',
+    root: '/path/to/checkout',
+    project: 'acme',
+    send: (request) => host.handleRequest(request, identity), // or send it over your own network
+  },
+})
+```
+
+Or the engine connects with a URL and a token:
+
+```js
+const engine = createEngine({
+  store: {
+    type: 'remote',
+    root: '/path/to/checkout',
+    url: 'https://specs.acme.example.com/api/speclink/v1/projects/acme',
+    token: ({ refresh }) => getToken({ refresh }), // or a text; refresh is true after a 401
+  },
+})
+```
+
+The login is yours: the SDK keeps no token. See [Specs on a Server, code on this machine](https://github.com/MomoChenisMe/speclink/blob/main/docs/sdk-node.md#remote-specs).
 
 ## Embed the engine in your backend
 

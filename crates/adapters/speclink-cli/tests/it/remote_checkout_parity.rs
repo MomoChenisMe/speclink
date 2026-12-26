@@ -554,6 +554,33 @@ fn archive_without_a_name_and_without_a_change_is_an_error() {
     assert_eq!(archive_requests(&p), Vec::<String>::new());
 }
 
+// --- 遠端沒有指定變更時的失敗和本機相同 ---
+
+#[test]
+fn a_verb_that_needs_a_change_fails_when_there_is_none() {
+    let p = pair("none-to-act-on", &[("config.yaml", "schema: spec-driven\n")]);
+    for args in [
+        &["artifact", "cat", "proposal"][..],
+        &["new", "artifact", "proposal"],
+        &["new", "artifact", "design", "--json"],
+        &["task", "done", "1"],
+        &["task", "undone", "1", "--json"],
+    ] {
+        let stderr = refused(&p.same(args));
+        assert_eq!(stderr, "Error: No active changes. Create one with: speclink new change <name>\n", "{args:?}");
+    }
+    assert_eq!(p.door.verb_calls(), vec!["GET /changes"; 5], "nothing is read or written past the list");
+}
+
+#[test]
+fn a_verb_that_only_looks_still_gives_its_line_when_there_is_no_change() {
+    let p = pair("none-to-look-at", &[("config.yaml", "schema: spec-driven\n")]);
+    for args in [&["status"][..], &["analyze"], &["instructions", "proposal"], &["drift"]] {
+        let out = p.same_ok(args);
+        assert_eq!(stdout_of(&out), "No active changes. Create one with: speclink new change <name>\n", "{args:?}");
+    }
+}
+
 #[test]
 fn several_names_and_all_are_still_refused() {
     let p = pair_of("archive-bulk", &[change("demo", "2026-11-01", &proposal(&[]), TASKS_DONE)]);

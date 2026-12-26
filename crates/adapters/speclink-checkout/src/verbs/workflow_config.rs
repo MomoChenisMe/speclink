@@ -6,10 +6,11 @@
 use anyhow::{bail, Result};
 use speclink_core as core;
 
-use crate::facts::{engine_command, Run};
+use crate::facts::{engine_command, reworded, Run};
 use crate::remote::RemoteRun;
 use core::command::{Command, Refusal, WorkflowConfigShowOutcome, WorkflowConfigWriteOutcome};
 use core::config::{ChangedKey, ConfigError, PolicyKey, WorkflowConfig, WorkflowConfigEdit};
+use speclink_remote::{FailureKind, RemoteError};
 use speclink_verbs::families::workflow_config::WorkflowConfigArgs;
 use speclink_verbs::render::{workflow_config as render, Paint, Rendered};
 use speclink_verbs::{ToCommand, VerbInputs};
@@ -186,11 +187,10 @@ pub(super) fn remote_workflow_config(run: &RemoteRun, a: &WorkflowConfigArgs) ->
 /// The CAS refusal restated in this verb's own terms — the generic
 /// "re-read and re-apply" wording does not say what the user should do with a
 /// single-shot command. Every other failure keeps its translated message.
-fn remote_config_write_error(e: speclink_remote::RemoteError) -> anyhow::Error {
-    if e.reason.as_deref() == Some("revision_conflict") {
-        return anyhow::anyhow!(
-            "the workflow config was updated by someone else — re-run this command to apply your change on top"
-        );
+fn remote_config_write_error(e: RemoteError) -> anyhow::Error {
+    if e.kind() == FailureKind::RevisionConflict {
+        let message = "the workflow config was updated by someone else — re-run this command to apply your change on top";
+        return reworded(e, message.to_string());
     }
-    anyhow::Error::new(e)
+    e.into()
 }

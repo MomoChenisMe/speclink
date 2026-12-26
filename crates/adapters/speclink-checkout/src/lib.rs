@@ -21,8 +21,9 @@ mod verbs;
 
 use std::path::PathBuf;
 
-use speclink_core::command::CommandError;
+use speclink_core::command::{CommandError, ErrorCode};
 use speclink_core::workspace::Workspace;
+use speclink_remote::RemoteError;
 use speclink_verbs::render::Rendered;
 use speclink_verbs::{ParsedVerb, StdinPolicy};
 
@@ -82,11 +83,31 @@ pub struct Io<'a> {
 pub fn run(checkout: &Checkout, specs: &Specs, verb: &ParsedVerb, io: &Io) -> Result<(), CommandError> {
     let run = facts::Run { checkout, io };
     let arms = verbs::arms(verb);
-    match specs {
-        Specs::Local => arms.local.run(&run),
-        Specs::Remote(specs) => arms.remote.run(&remote::RemoteRun { run, specs }),
+    match (specs, refused_flag(verb)) {
+        (Specs::Local, _) => arms.local.run(&run),
+        (Specs::Remote(_), Some(text)) => Err(facts::coded(ErrorCode::Refused, text)),
+        (Specs::Remote(specs), None) => arms.remote.run(&remote::RemoteRun { run, specs }),
     }
     .map_err(facts::failure)
+}
+
+/// A failure of the Server before the verb ran (its handshake), as the verb's.
+pub fn server_failure(e: RemoteError) -> CommandError {
+    facts::failure(e.into())
+}
+
+/// The code of a failure as text, for a caller that hands it on: one of the
+/// engine's five, or for a failure of the Server `permission_denied`,
+/// `revision_conflict` or `unavailable`, which the engine itself never has.
+pub fn code_of(error: &CommandError) -> &'static str {
+    facts::code_of(error)
+}
+
+/// The text a flag of `verb` is refused with when the specs are on a Server;
+/// `None` when it has no such flag. [`run`] refuses it too: a caller that
+/// connects for each verb asks here first, and saves the connection.
+pub fn refused_flag(verb: &ParsedVerb) -> Option<&'static str> {
+    verbs::refused_flag(verb)
 }
 
 /// The text `verb` is refused with when the specs are on a Server (`remote`)

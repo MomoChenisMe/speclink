@@ -3,7 +3,7 @@
 //! `--skill` is not here: it gives skill text built into the CLI and reads no
 //! specs, so the entry points answer it before they run a verb.
 
-use anyhow::{bail, Result};
+use anyhow::Result;
 use speclink_core as core;
 use speclink_protocol::query as protocol_query;
 use speclink_remote::client::ContextSnapshotOutcome;
@@ -93,11 +93,11 @@ fn to_artifact_instructions(
 /// the provider seam keeps the Context API call out of the materializer.
 struct VerbContextProvider<'a> {
     snapshot: speclink_protocol::context::ContextSnapshot,
-    source: &'a str,
+    source: Option<&'a str>,
 }
 impl speclink_host::projection::SnapshotProvider for VerbContextProvider<'_> {
     fn source(&self) -> Option<String> {
-        Some(self.source.to_string())
+        self.source.map(str::to_string)
     }
     fn snapshot(
         &self,
@@ -121,8 +121,8 @@ fn sync_projection_and_give_proposal(run: &RemoteRun, name: &str) -> Option<Stri
         change: Some(name.to_string()),
         flow: Some("apply".to_string()),
     };
-    let source = &run.specs.source;
-    let known = speclink_host::projection::known_snapshot_id(run.ws(), source, name);
+    let source = run.specs.source.as_deref();
+    let known = source.and_then(|source| speclink_host::projection::known_snapshot_id(run.ws(), source, name));
     let rel = format!("changes/{name}/proposal.md");
     match run.client().context_snapshot(&request, known.as_deref()) {
         // Unchanged since the projection's snapshot id: leave it untouched.
@@ -185,9 +185,6 @@ fn is_on_another_machine(path: &str) -> bool {
     separator(start.next()) && separator(start.next())
 }
 pub(super) fn remote_instructions(run: &RemoteRun, a: &InstructionsArgs) -> Result<()> {
-    if a.schema.is_some() {
-        bail!("--schema is not supported in remote mode — the server's workflow config decides the schema");
-    }
     let Some(name) =
         run.resolve_change(a.change.as_deref(), "Use --change to specify one:")?
     else {

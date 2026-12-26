@@ -14,8 +14,9 @@
 use anyhow::Result;
 use speclink_core as core;
 
-use crate::facts::{lifecycle_change_not_found, engine_command, plain_command, store_of, Run};
+use crate::facts::{coded, lifecycle_change_not_found, engine_command, plain_command, store_of, Run};
 use crate::remote::RemoteRun;
+use core::command::ErrorCode;
 use core::store::Store;
 use core::workspace::Workspace;
 use speclink_verbs::families::plan::{rank_anchor, ChangeCommands, ChangeVerbArgs, PlanArgs, NO_COMMIT_TO_REPORT};
@@ -143,7 +144,7 @@ pub(super) fn remote_change(run: &RemoteRun, a: &ChangeVerbArgs) -> Result<()> {
             // The server has no repo: the commit comes from the flag or from
             // this checkout's HEAD, and nothing is sent without one.
             let Some(commit) = commit.clone().or_else(|| core::tasks::head_commit(&run.ws().root)) else {
-                anyhow::bail!(NO_COMMIT_TO_REPORT);
+                return Err(coded(ErrorCode::InvalidArgv, NO_COMMIT_TO_REPORT));
             };
             let r = run.client().change_landed(name, &commit, branch.as_deref())?;
             let landed = core::command::ChangeLandedOutcome { change: r.change, commit: r.commit, branch: r.branch };

@@ -5,10 +5,14 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Arc, Mutex};
 
-use speclink_checkout::{run, Checkout, Io, Specs};
+use speclink_checkout::{code_of, refused_flag, run, Checkout, Io, RemoteSpecs, Specs};
 use speclink_core::command::{CommandError, ErrorCode};
 use speclink_core::workspace::Workspace;
+use speclink_remote::client::Client;
+use speclink_remote::transport::{Request, Response, Transport};
+use speclink_remote::RemoteError;
 use speclink_verbs::render::Rendered;
 
 const TASKS: &str = "- [x] 1.1 a\n";
@@ -70,6 +74,10 @@ impl Project {
     }
 
     fn run(&self, argv: &[&str], stdin: Option<&str>) -> (Vec<Rendered>, Result<(), CommandError>) {
+        self.run_with(&Specs::Local, argv, stdin)
+    }
+
+    fn run_with(&self, specs: &Specs, argv: &[&str], stdin: Option<&str>) -> (Vec<Rendered>, Result<(), CommandError>) {
         let given = RefCell::new(Vec::new());
         let checkout = Checkout {
             ws: Workspace { root: self.root(), spec_dir_name: "speclink".into() },
@@ -84,7 +92,7 @@ impl Project {
             out: &|rendered| given.borrow_mut().push(rendered),
         };
         let verb = speclink_verbs::parse(argv).unwrap_or_else(|e| panic!("{argv:?}: {}", e.message));
-        let result = run(&checkout, &Specs::Local, &verb, &io);
+        let result = run(&checkout, specs, &verb, &io);
         (given.into_inner(), result)
     }
 
@@ -331,4 +339,213 @@ fn a_bulk_archive_that_stops_has_given_what_came_before() {
         [false, true, true],
         "what is archived stays archived, the rest is not touched"
     );
+}
+
+// --- the specs on a Server ---
+
+/// A Server that answers every path of the `demo` project from `answers`
+/// (`METHOD path`, status, content) and anything else with its own 404. It
+/// keeps the requests that came.
+#[derive(Clone)]
+struct Server {
+    answers: Arc<Vec<(&'static str, u16, String)>>,
+    seen: Arc<Mutex<Vec<String>>>,
+    down: bool,
+}
+
+impl Server {
+    fn new(answers: &[(&'static str, u16, &str)]) -> Server {
+        let answers = answers.iter().map(|(line, status, body)| (*line, *status, body.to_string())).collect();
+        Server { answers: Arc::new(answers), seen: Arc::default(), down: false }
+    }
+
+    /// One path fails with `status` and `reason`; the rest is as `answers`.
+    fn failing(line: &'static str, status: u16, reason: &str, answers: &[(&'static str, u16, &str)]) -> Server {
+        let body = format!(r#"{{"status":{status},"reason":"{reason}","message":"the server's words"}}"#);
+        Server::new(&[&[(line, status, body.as_str())], answers].concat())
+    }
+}
+
+impl Transport for Server {
+    fn send(&self, request: &Request) -> Result<Response, RemoteError> {
+        let path = request.url.split_once("/projects/demo").expect("a request of the project").1;
+        let line = format!("{} {path}", request.method);
+        self.seen.lock().unwrap().push(line.clone());
+        if self.down {
+            return Err(RemoteError::unreachable("no route"));
+        }
+        let not_there = (404, r#"{"status":404,"reason":"not_found","message":"not there"}"#.to_string());
+        let (status, body) = self
+            .answers
+            .iter()
+            .find(|(known, ..)| *known == line)
+            .map_or(not_there, |(_, status, body)| (*status, body.clone()));
+        Ok(Response { status, body: body.into_bytes() })
+    }
+}
+
+const NO_CHANGES: (&str, u16, &str) = ("GET /changes", 200, r#"{"changes":[]}"#);
+const ONE_CHANGE: (&str, u16, &str) =
+    ("GET /changes", 200, r#"{"changes":[{"name":"demo","status":"done","completedTasks":1,"totalTasks":1}]}"#);
+const TWO_CHANGES: (&str, u16, &str) = (
+    "GET /changes",
+    200,
+    r#"{"changes":[{"name":"a","status":"done","completedTasks":1,"totalTasks":1},{"name":"b","status":"done","completedTasks":1,"totalTasks":1}]}"#,
+);
+const NO_SPECS: (&str, u16, &str) = ("GET /specs", 200, r#"{"specs":[]}"#);
+
+impl Project {
+    fn run_on(&self, server: &Server, argv: &[&str], stdin: Option<&str>) -> (Vec<Rendered>, CommandError) {
+        let binding = serde_json::from_str(
+            r#"{"actor":{"id":"u","name":"U"},"project":{"id":"p","key":"demo","name":"Demo"},"repo":{"id":"r","key":"backend","name":"Backend"},"apiVersion":"1","engineVersion":"0.1.0"}"#,
+        )
+        .unwrap();
+        let base = "http://speclink.invalid/api/speclink/v1/projects/demo";
+        let client = Client::with_transport(base, Some("backend"), Box::new(server.clone()));
+        let specs = RemoteSpecs::new(client, &binding);
+        let (given, result) = self.run_with(&Specs::Remote(&specs), argv, stdin);
+        (given, result.expect_err(&format!("{argv:?} fails")))
+    }
+}
+
+/// The two modes give one code and one text.
+fn same_failure(p: &Project, server: &Server, argv: &[&str], code: &str) {
+    let stdin = argv.contains(&"--stdin").then_some("text");
+    let (given, remote) = p.run_on(server, argv, stdin);
+    let local = p.run(argv, stdin).1.expect_err(&format!("{argv:?} fails here too"));
+    assert_eq!((code_of(&remote), remote.message.as_str()), (code, local.message.as_str()), "{argv:?}");
+    assert_eq!(code_of(&local), code, "{argv:?}");
+    assert!(given.is_empty(), "{argv:?}: nothing was given: {given:?}");
+}
+
+#[test]
+fn a_failure_the_engine_finds_itself_has_the_local_code() {
+    let p = Project::new("same-code-none");
+    std::fs::remove_dir_all(p.root().join("speclink/changes/demo")).unwrap();
+    let none = Server::new(&[NO_CHANGES, NO_SPECS]);
+    for argv in [
+        &["archive"][..],
+        &["artifact", "cat", "proposal"],
+        &["new", "artifact", "proposal", "--stdin"],
+        &["task", "done", "1"],
+        &["task", "undone", "1", "--json"],
+    ] {
+        same_failure(&p, &none, argv, "not_found");
+    }
+    for argv in [&["show", "x"][..], &["show", "x", "--item-type", "spec"], &["show", "x", "--item-type", "change"]] {
+        same_failure(&p, &none, argv, "not_found");
+    }
+    assert!(none.seen.lock().unwrap().iter().all(|line| line.starts_with("GET ")), "nothing is written");
+
+    let p = Project::new("same-code-one");
+    let one = Server::new(&[ONE_CHANGE, NO_SPECS]);
+    for argv in [
+        &["show"][..],
+        &["show", "x", "--item-type", "task"],
+        &["artifact", "cat", "notes"],
+        &["new", "artifact", "notes", "--stdin"],
+        &["validate", "x", "--specs"],
+    ] {
+        same_failure(&p, &one, argv, "invalid_argv");
+    }
+    // Not a git checkout: there is no commit to report.
+    same_failure(&p, &one, &["change", "landed", "demo"], "invalid_argv");
+
+    let two = Server::new(&[TWO_CHANGES]);
+    for argv in [&["status"][..], &["archive"], &["task", "done", "1"], &["analyze"], &["drift"]] {
+        let (_, remote) = p.run_on(&two, argv, None);
+        assert_eq!((code_of(&remote), remote.message.contains("a, b")), ("invalid_argv", true), "{argv:?}: {remote}");
+    }
+}
+
+/// Every row of the code table of the spec 「規格在 Server 時的錯誤碼」 that a
+/// verb can meet after the handshake.
+#[test]
+fn a_failure_of_the_server_has_its_code() {
+    let p = Project::new("server-codes");
+    for (status, reason, code) in [
+        (404, "not_found", "not_found"),
+        (400, "invalid_argument", "invalid_argv"),
+        (422, "invalid_config", "invalid_config"),
+        (409, "refused", "refused"),
+        (409, "revision_conflict", "revision_conflict"),
+        (401, "permission_denied", "permission_denied"),
+        (403, "permission_denied", "permission_denied"),
+        (500, "internal", "unavailable"),
+        (503, "unavailable", "unavailable"),
+        (418, "teapot", "error"),
+    ] {
+        let server = Server::failing("GET /changes/demo", status, reason, &[]);
+        let (_, e) = p.run_on(&server, &["status", "--change", "demo"], None);
+        assert_eq!(code_of(&e), code, "{status} {reason}: {e}");
+    }
+    let down = Server { down: true, ..Server::new(&[]) };
+    let (_, e) = p.run_on(&down, &["list"], None);
+    assert_eq!((code_of(&e), e.message.as_str()), ("unavailable", "server unreachable — no route"));
+
+    // An answer that is not the Server's: another kind of page.
+    let page = Server::new(&[("GET /changes", 200, "<html>")]);
+    assert_eq!(code_of(&p.run_on(&page, &["list"], None).1), "error");
+}
+
+/// A failure that a verb says in its own words keeps the Server's code.
+#[test]
+fn a_reworded_failure_keeps_its_code() {
+    let p = Project::git_checkout("reworded");
+    let config = ("GET /config", 200, r#"{"content":"schema: spec-driven\n","revision":1}"#);
+    let raced = Server::failing("PUT /config", 409, "revision_conflict", &[config]);
+    let (_, e) = p.run_on(&raced, &["workflow-config", "set", "tdd", "true"], None);
+    assert!(e.message.starts_with("the workflow config was updated by someone else"), "{e}");
+    assert_eq!(code_of(&e), "revision_conflict");
+
+    let no_evidence = Server::failing("GET /changes/a/evidence", 503, "unavailable", &[TWO_CHANGES]);
+    let (_, e) = p.run_on(&no_evidence, &["review", "scope", "a"], None);
+    assert!(e.message.starts_with("could not read change evidence for 'a': "), "{e}");
+    assert_eq!(code_of(&e), "unavailable");
+}
+
+/// What a Server cannot do is refused before the request that would do it.
+#[test]
+fn what_the_server_does_not_have_is_refused() {
+    let p = Project::git_checkout("server-lacks");
+    let old = Server::new(&[TWO_CHANGES, ("GET /plan?strictOverlap=true", 200, r#"{"waves":[],"changes":[],"next":null,"skipped":[]}"#)]);
+    for (argv, text) in [
+        (&["archive", "a", "--skip-specs"][..], "this server does not support archive --skip-specs"),
+        (&["review", "carry", "a", "--base", "HEAD", "--stamped", "HEAD"], "does not support carrying quality stamps"),
+        (&["plan", "--strict-overlap"], "this server does not support plan --strict-overlap"),
+    ] {
+        let (_, e) = p.run_on(&old, argv, None);
+        assert_eq!((code_of(&e), e.message.contains(text)), ("refused", true), "{argv:?}: {e}");
+    }
+    assert_eq!(*old.seen.lock().unwrap(), ["GET /plan?strictOverlap=true"]);
+
+    // A server from before the endpoint has no path for it.
+    let pathless = Server::new(&[("POST /changes/a/claim/release", 404, ""), ("DELETE /changes/a/claim", 404, "")]);
+    let (_, e) = p.run_on(&pathless, &["claim", "a", "--release"], None);
+    assert_eq!((code_of(&e), e.message.contains("does not support claim --release")), ("refused", true), "{e}");
+}
+
+/// The flags a Server's specs do not take, which a caller can ask about before
+/// it connects.
+#[test]
+fn a_flag_that_works_on_a_local_project_only_is_refused_without_a_request() {
+    let p = Project::new("local-flags");
+    let bulk = "bulk archive is not supported in remote mode — archive changes one at a time";
+    let schema = "--schema is not supported in remote mode — the server's workflow config decides the schema";
+    for (argv, text) in [
+        (&["archive", "--all"][..], bulk),
+        (&["archive", "a", "b"], bulk),
+        (&["status", "--schema", "x"], schema),
+        (&["instructions", "proposal", "--schema", "x"], schema),
+    ] {
+        let verb = speclink_verbs::parse(argv).unwrap();
+        assert_eq!(refused_flag(&verb), Some(text), "{argv:?}");
+        let server = Server::new(&[]);
+        let (_, e) = p.run_on(&server, argv, None);
+        assert_eq!((code_of(&e), e.message.as_str()), ("refused", text), "{argv:?}");
+        assert!(server.seen.lock().unwrap().is_empty(), "{argv:?}");
+    }
+    for argv in [&["archive", "a"][..], &["archive"], &["status"], &["instructions", "proposal"], &["list"]] {
+        assert_eq!(refused_flag(&speclink_verbs::parse(argv).unwrap()), None, "{argv:?}");
+    }
 }

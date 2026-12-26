@@ -74,9 +74,7 @@ fn remote_task_done(
     change: Option<&str>,
     json: bool,
 ) -> Result<()> {
-    let Some(change) = run.resolve_change(change, "Use --change to specify one:")? else {
-        return Ok(());
-    };
+    let change = run.needed_change(change)?;
     // Attribution: same git-derived touched-file set the fs path records,
     // plus the HEAD they were observed on (the entry's headCommit — spec
     // verify-evidence). An empty set / absent commit is what git yielding
@@ -99,9 +97,7 @@ fn remote_task_undone(
     change: Option<&str>,
     json: bool,
 ) -> Result<()> {
-    let Some(change) = run.resolve_change(change, "Use --change to specify one:")? else {
-        return Ok(());
-    };
+    let change = run.needed_change(change)?;
     let resp = run.client().task_undone(&change, task_id)?;
     emit_remote_task_flip(
         run,

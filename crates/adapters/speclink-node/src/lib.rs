@@ -10,6 +10,7 @@
 mod host;
 mod js_bridge;
 mod port_bridge;
+mod remote_store;
 pub mod render;
 
 use napi::bindgen_prelude::*;
@@ -67,7 +68,7 @@ impl From<anyhow::Error> for DispatchError {
 
 impl From<core::command::CommandError> for DispatchError {
     fn from(e: core::command::CommandError) -> DispatchError {
-        DispatchError::new(e.code.as_str(), e.message)
+        DispatchError::new(speclink_checkout::code_of(&e), e.message)
     }
 }
 
@@ -113,19 +114,22 @@ pub(crate) fn envelope(result: DispatchResult) -> serde_json::Value {
 
 #[napi]
 pub struct Engine {
-    /// The local project: its root and the name of its spec folder. The
-    /// built-in filesystem store over it is the engine's one storage.
+    /// The project folder and the name of its spec folder.
     workspace: core::workspace::Workspace,
+    /// The Server that has the specs. `None`: they are in the folder's own
+    /// spec folder, and the built-in filesystem store is the one storage.
+    server: Option<Arc<remote_store::Server>>,
     /// The operator identity, bound once at construction — one instance, one
     /// identity. dispatch carries no identity parameter, so call-time forgery
     /// has no surface. A host that serves several users uses the host kit,
-    /// where every call brings its identity.
+    /// where every call brings its identity. A Server records the identity it
+    /// verified, so an engine on one has none here.
     actor: Option<Arc<str>>,
     /// A stamp and a carry rewrite the whole change metadata, and a
     /// workflow-config write rewrites the whole config document: read, change
     /// and write with no version check. Two of them at once on one instance
-    /// would clobber each other, so they serialize here. The lock covers this
-    /// instance only.
+    /// would clobber each other, so they serialize here. So do two syncs of a
+    /// Server's specs into the checkout. The lock covers this instance only.
     rewrite_lock: Arc<std::sync::Mutex<()>>,
 }
 
@@ -147,21 +151,27 @@ impl Engine {
     #[napi(ts_return_type = "Promise<unknown>")]
     pub fn dispatch(&self, env: Env, argv: Vec<String>, stdin: Option<String>) -> Result<JsObject> {
         let workspace = self.workspace.clone();
+        let server = self.server.clone();
         let actor = self.actor.clone();
         let rewrite_lock = self.rewrite_lock.clone();
         on_worker(env, move || {
-            caught(|| run_dispatch(&workspace, actor.as_deref(), &rewrite_lock, &argv, stdin.as_deref()))
+            let server = server.as_deref();
+            caught(|| run_dispatch(&workspace, server, actor.as_deref(), &rewrite_lock, &argv, stdin.as_deref()))
         })
     }
 
     /// Every document of the local project as a bundle by key, on a
     /// background worker thread. Resolves to the envelope index.js unwraps:
     /// the JSON text of the bundle, which index.js parses — a large bundle
-    /// crosses as one string, as the host's export does.
+    /// crosses as one string, as the host's export does. Refused when the
+    /// specs are on a Server.
     #[napi(ts_return_type = "Promise<unknown>")]
     pub fn export_scope(&self, env: Env) -> Result<JsObject> {
         let workspace = self.workspace.clone();
-        on_worker(env, move || caught(|| export_local(&workspace)))
+        let on_server = self.server.is_some();
+        on_worker(env, move || {
+            caught(|| if on_server { Err(no_export_from_a_server()) } else { export_local(&workspace) })
+        })
     }
 }
 
@@ -171,6 +181,14 @@ fn caught(work: impl FnOnce() -> DispatchResult) -> serde_json::Value {
     envelope(outcome.unwrap_or_else(|payload| {
         Err(DispatchError::new("panic", format!("speclink engine panicked: {}", panic_message(&payload))))
     }))
+}
+
+fn no_export_from_a_server() -> DispatchError {
+    DispatchError::new(
+        "refused",
+        "exportScope gives the documents of a local spec folder, and this engine's specs are on a Server — \
+         use host.exportScope where the Server runs",
+    )
 }
 
 /// The local project as the JSON text of a bundle by key, its documents in
@@ -249,9 +267,58 @@ pub fn engine_from_fs(
     };
     Ok(Engine {
         workspace: core::workspace::Workspace { root, spec_dir_name: spec_dir },
+        server: None,
         actor: normalize_actor(actor),
         rewrite_lock: Arc::new(std::sync::Mutex::new(())),
     })
+}
+
+/// Build an engine whose specs are on a Server that index.js's `send` function
+/// reaches. `invoker` is its port invoker over that one function; `project` is
+/// percent-encoded. index.js checked every value.
+#[napi(js_name = "engineFromSend")]
+pub fn engine_from_send(
+    env: Env,
+    root: String,
+    project: String,
+    repo: Option<String>,
+    invoker: JsFunction,
+) -> Result<Engine> {
+    let send = js_bridge::create_bridge(env, invoker)?;
+    Ok(engine_on_server(root, remote_store::Server::over_send(&project, repo, send)))
+}
+
+/// Build an engine whose specs are on the Server at `url`, a project's URL.
+/// `token` is the token, or index.js's port invoker over the one function
+/// `token`. index.js checked every value.
+#[napi(js_name = "engineFromUrl")]
+pub fn engine_from_url(
+    env: Env,
+    root: String,
+    url: String,
+    repo: Option<String>,
+    token: Either<String, JsFunction>,
+) -> Result<Engine> {
+    let token = match token {
+        Either::A(text) => remote_store::Token::Text(text),
+        Either::B(invoker) => remote_store::Token::Function(js_bridge::create_bridge(env, invoker)?),
+    };
+    Ok(engine_on_server(root, remote_store::Server::over_http(url, repo, token)))
+}
+
+/// The folder's `.speclink.yaml` and spec folder are not looked at, so the
+/// spec folder has its default name: a review of the checkout leaves the files
+/// under it out, as for a folder linked to a Server.
+fn engine_on_server(root: String, server: remote_store::Server) -> Engine {
+    Engine {
+        workspace: core::workspace::Workspace {
+            root: PathBuf::from(root),
+            spec_dir_name: core::workspace::DEFAULT_SPEC_DIR.to_string(),
+        },
+        server: Some(Arc::new(server)),
+        actor: None,
+        rewrite_lock: Arc::new(std::sync::Mutex::new(())),
+    }
 }
 
 /// Run the store contract's conformance checks on a host's JS store port, on
@@ -267,10 +334,12 @@ pub fn run_store_conformance(env: Env, invoker: JsFunction, keeps_events: bool) 
 // --- argv router ---
 
 /// argv → the parsing the CLI uses → the program the CLI runs in a checkout
-/// (speclink-checkout) → the envelope value. A `remote` in the folder's
-/// .speclink.yaml is not looked at: the caller chose the folder.
+/// (speclink-checkout), on the folder's own specs or on `server`'s → the
+/// envelope value. A `remote` in the folder's .speclink.yaml is not looked at:
+/// the caller said where the specs are.
 fn run_dispatch(
     workspace: &core::workspace::Workspace,
+    server: Option<&remote_store::Server>,
     actor: Option<&str>,
     rewrite_lock: &std::sync::Mutex<()>,
     argv: &[String],
@@ -282,6 +351,13 @@ fn run_dispatch(
         parsed.to_command(VerbInputs::default())
     {
         return Err(local_only(verb, reason));
+    }
+    // Whatever the Server says, it runs none of these: they need no connection.
+    let refused = server.and_then(|_| {
+        speclink_checkout::refusal(&parsed, true).or_else(|| speclink_checkout::refused_flag(&parsed))
+    });
+    if let Some(text) = refused {
+        return Err(DispatchError::new("refused", text));
     }
 
     let checkout = speclink_checkout::Checkout {
@@ -295,13 +371,24 @@ fn run_dispatch(
     let io = speclink_checkout::Io {
         stdin: &|policy| passed_stdin(stdin, policy),
         color: false,
-        out: &|rendered| given.borrow_mut().add(rendered),
+        out: &|mut rendered| {
+            if let Some(server) = server {
+                rendered.stderr = server.in_own_words(&rendered.stderr);
+            }
+            given.borrow_mut().add(rendered)
+        },
     };
     // A poisoned lock only means another one panicked; the document itself is
     // no more suspect than after any failed dispatch, so proceed.
-    let _rewrite_guard =
-        rewrites_a_document(&parsed).then(|| rewrite_lock.lock().unwrap_or_else(|e| e.into_inner()));
-    let result = speclink_checkout::run(&checkout, &speclink_checkout::Specs::Local, &parsed, &io);
+    let takes_turns = rewrites_a_document(&parsed) || server.is_some() && syncs_the_specs(&parsed);
+    let _rewrite_guard = takes_turns.then(|| rewrite_lock.lock().unwrap_or_else(|e| e.into_inner()));
+    let result = match server {
+        None => speclink_checkout::run(&checkout, &speclink_checkout::Specs::Local, &parsed, &io),
+        Some(server) => server
+            .connect()
+            .and_then(|specs| speclink_checkout::run(&checkout, &speclink_checkout::Specs::Remote(&specs), &parsed, &io))
+            .map_err(|e| core::command::CommandError { message: server.in_own_words(&e.message), ..e }),
+    };
     let given = given.into_inner();
     match result {
         // What it archived stays archived: the caller needs what it said on
@@ -373,6 +460,13 @@ fn rewrites_a_document(parsed: &ParsedVerb) -> bool {
         ),
         _ => parsed.is_stamp(),
     }
+}
+
+/// Whether the verb, on a Server's specs, puts a copy of them into the
+/// checkout: there is one copy, and it is replaced as a whole. With no artifact
+/// named, the verb can come out as `apply`.
+fn syncs_the_specs(parsed: &ParsedVerb) -> bool {
+    matches!(parsed.spec(), SpecVerb::Instructions(a) if a.artifact.as_deref().unwrap_or("apply") == "apply")
 }
 
 /// Whether the verb archives several changes: only its failure has an `output`

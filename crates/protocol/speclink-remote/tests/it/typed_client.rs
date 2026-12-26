@@ -11,6 +11,8 @@ use speclink_protocol::command::{
 };
 use speclink_protocol::context::ContextSnapshotRequest;
 use speclink_remote::client::{ArchiveFlags, Client, ContextSnapshotOutcome};
+use speclink_remote::transport::{Request, Response, Transport};
+use speclink_remote::RemoteError;
 use std::sync::{Arc, Mutex};
 
 // --- capturing mock server (serves every request with one status/body) ---
@@ -1327,3 +1329,103 @@ fn plan_strict_refuses_a_plan_the_server_does_not_call_strict() {
     assert_eq!(client(&old).plan().expect("plan ok").waves.len(), 1);
 }
 
+
+// --- the caller's own way to send (spec client-protocol「用戶端的請求可以由呼叫端送出」) ---
+
+/// A transport of a caller: it keeps every request and answers all of them
+/// with one response.
+#[derive(Clone)]
+struct Sent {
+    requests: Arc<Mutex<Vec<Request>>>,
+    status: u16,
+    body: &'static str,
+}
+
+impl Transport for Sent {
+    fn send(&self, request: &Request) -> Result<Response, RemoteError> {
+        self.requests.lock().unwrap().push(request.clone());
+        Ok(Response { status: self.status, body: self.body.as_bytes().to_vec() })
+    }
+}
+
+fn sent(status: u16, body: &'static str) -> Sent {
+    Sent { requests: Arc::default(), status, body }
+}
+
+impl Sent {
+    fn client(&self) -> Client {
+        let base = "http://speclink.invalid/api/speclink/v1/projects/acme";
+        Client::with_transport(base, Some("backend"), Box::new(self.clone()))
+    }
+
+    fn requests(&self) -> Vec<Request> {
+        self.requests.lock().unwrap().clone()
+    }
+}
+
+#[test]
+fn a_request_differs_only_in_the_login_when_the_caller_sends_it() {
+    let answer = r#"{"artifact":"proposal","version":2}"#;
+    let mock = serve(200, answer);
+    let base = mock.base.replace("/demo", "/acme");
+    let own = sent(200, answer);
+    for client in [Client::new(&base, "tok", Some("backend")), own.client()] {
+        client.put_artifact("demo", "proposal", "# 提案\n", 1).expect("the write is accepted");
+        client.search("登入 & 登出").ok();
+    }
+
+    let wire = mock.captured.lock().unwrap().clone();
+    let given = own.requests();
+    assert_eq!((wire.len(), given.len()), (2, 2));
+    for (wire, given) in wire.iter().zip(&given) {
+        assert_eq!(wire.method, given.method);
+        assert_eq!(format!("http://speclink.invalid{}", wire.path), given.url);
+        assert_eq!(wire.body.as_bytes(), given.body.as_deref().unwrap_or_default());
+        for (name, value) in &given.headers {
+            assert_eq!(wire.header(name), Some(value.as_str()), "{name}");
+        }
+        let names: Vec<String> = given.headers.iter().map(|(name, _)| name.to_ascii_lowercase()).collect();
+        assert!(names.contains(&"x-speclink-repo".to_string()), "{names:?}");
+        assert!(names.contains(&"x-speclink-api-version".to_string()), "{names:?}");
+        assert!(!names.contains(&"authorization".to_string()), "{names:?}");
+        assert_eq!(wire.header("authorization"), Some("Bearer tok"));
+    }
+    assert!(given[1].body.is_none(), "a request without content has no body");
+}
+
+#[test]
+fn a_refusal_reads_the_same_when_the_caller_sends_the_request() {
+    let answer = r#"{"status":409,"reason":"refused","message":"change 'demo' has unfinished tasks"}"#;
+    let mock = serve(409, answer);
+    let direct = client(&mock).get_change("demo").unwrap_err();
+    let given = sent(409, answer).client().get_change("demo").unwrap_err();
+    assert_eq!(given.message, "change 'demo' has unfinished tasks");
+    assert_eq!((given.message, given.reason, given.status), (direct.message, direct.reason, direct.status));
+}
+
+#[test]
+fn a_redirect_is_not_followed_when_the_caller_sends_the_request() {
+    let own = sent(302, "<html>moved</html>");
+    let err = own.client().get_change("demo").unwrap_err();
+    assert_eq!(err.message, "unexpected server response — the server did not return valid JSON");
+    assert_eq!(own.requests().len(), 1);
+}
+
+#[test]
+fn an_unchanged_snapshot_reads_the_same_when_the_caller_sends_the_request() {
+    let own = sent(304, "");
+    let request = ContextSnapshotRequest { change: None, flow: None };
+    let outcome = own.client().context_snapshot(&request, Some("snap-5")).expect("a 304 is a normal outcome");
+    assert!(matches!(outcome, ContextSnapshotOutcome::Unchanged));
+    assert!(own.requests()[0].headers.contains(&("If-None-Match", "snap-5".to_string())));
+}
+
+#[test]
+fn the_handshake_checks_the_version_when_the_caller_sends_the_request() {
+    let own = sent(
+        200,
+        r#"{"actor":{"id":"u_42","name":"王小明"},"project":{"id":"prj_01H","key":"acme","name":"Acme"},"repo":{"id":"repo_01H","key":"backend","name":"Backend"},"apiVersion":"2","engineVersion":"9.0.0"}"#,
+    );
+    let err = own.client().handshake().unwrap_err();
+    assert_eq!(err.reason.as_deref(), Some("api_version_unsupported"), "{err}");
+}

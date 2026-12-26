@@ -3,7 +3,7 @@
 //! archive and discard run in both modes; claim has a remote arm only (a
 //! project's own spec folder has no ownership concept, so `arms` refuses it).
 
-use anyhow::{bail, Result};
+use anyhow::Result;
 use speclink_core as core;
 
 use crate::facts::{lifecycle_change_not_found, coded, failure, plain_command, Run};
@@ -138,13 +138,7 @@ pub(super) fn discard(run: &Run, a: &DiscardArgs) -> Result<()> {
     Ok(())
 }
 pub(super) fn remote_archive(run: &RemoteRun, a: &ArchiveArgs) -> Result<()> {
-    if a.is_bulk() {
-        bail!("bulk archive is not supported in remote mode — archive changes one at a time");
-    }
-    // 沒有變更可封存在本機是錯誤，不是其他動詞的那一行提示。
-    let Some(name) = run.pick_change(a.changes.first().map(String::as_str), "Use --change to specify one:")? else {
-        return Err(coded(ErrorCode::NotFound, core::command::NO_ACTIVE_CHANGES));
-    };
+    let name = run.needed_change(a.changes.first().map(String::as_str))?;
     // The specs and the unarchive backup are on the Server, out of the
     // worktree's reach, but the change would be archived there while its code
     // is on this branch alone.
@@ -170,10 +164,13 @@ pub(super) fn remote_archive(run: &RemoteRun, a: &ArchiveArgs) -> Result<()> {
         .into_iter()
         .filter_map(|(set, flag)| set.then_some(flag))
         .collect();
-        bail!(
-            "this server does not support archive {} — nothing was archived; update the server first",
-            asked.join(" ")
-        );
+        return Err(coded(
+            ErrorCode::Refused,
+            format!(
+                "this server does not support archive {} — nothing was archived; update the server first",
+                asked.join(" ")
+            ),
+        ));
     }
     guard_quality_gates(run, &name, &a.into())?;
     let resp = run.client().archive(&name, flags)?;

@@ -22,7 +22,8 @@ Node SDK 的 createEngine SHALL 接受三種 `store` 形式。`root` 一律是�
 
 - `type` 不是 `'fs'` 或 `'remote'`（包含帶方法的物件）時，message SHALL 列出接受的形式，並含 `createHost` 字樣：自訂的儲存 SHALL 只能經 createHost 與三個儲存函式提供。
 - `type` 是 `'remote'` 而缺少必填欄位、同時給了 `send` 與 `url`（或 `token`）、同時給了 `project` 與 `url`、欄位的型別不對、或有不認得的欄位時，message SHALL 點名那個欄位。
-- `root` 是空字串，或 `project` 是空的、`.`、`..` 時，SHALL 視為型別不對。
+- `root`、`project` 或 `repo` 是空的或含控制字元，或 `project` 是 `.`、`..` 時，SHALL 視為型別不對。
+- `token` 是文字時，SHALL 是非空、只含可見 ASCII 字元的文字；`store` 有 `url` 時，`repo` SHALL 只含 ASCII 字元。
 - `url` SHALL 是 `http://` 或 `https://` 開頭、指到一個專案的網址，規則和 `.speclink.yaml` 的 `remote.url` 相同；帶查詢字串或 `#` 時 SHALL 拋錯。
 
 建構 `remote` 形式時 SHALL NOT 連線，也 SHALL NOT 呼叫 `send` 或 `token`。message SHALL NOT 含 token 的內容。
@@ -69,16 +70,18 @@ Node SDK 的 createEngine SHALL 接受三種 `store` 形式。`root` 一律是�
 
 `store` 有 `send` 時，引擎的每一個請求 SHALL 以 `send(request)` 送出，並等它的回傳值或 Promise。`request` SHALL 是 host.handleRequest 第一個參數的形狀，`send` 可以把它原樣交給 `host.handleRequest(request, identity)`：
 
-- `method` 與 `path` 是字串；`path` SHALL 以 `/api/speclink/v1/projects/` 加上百分號編碼的 `project` 開頭；有查詢字串時另帶 `query`；
+- `method` 與 `path` 是字串；`path` SHALL 以 `/api/speclink/v1/projects/` 加上百分號編碼的 `project` 開頭；有查詢字串時另帶 `query`（不含開頭的 `?`）；
 - `headers` 是名稱小寫的物件，SHALL 含 API 版本；給了 `repo` 時 SHALL 含 repo；SHALL NOT 含 `authorization`；
 - 有內容時 `body` 是 `Uint8Array`，沒有內容時 SHALL NOT 帶這個鍵。
 
 回傳值 SHALL 是 `{ status, headers, body }`，`body` 是 `Uint8Array`。
 
-- 回傳 `null`、`undefined` 或其他形狀時，dispatch SHALL 以 Error 拒絕，code 是 `error`，message 說明 `send` 的回傳值不對。
+- 回傳 `null`、`undefined` 或其他形狀時（`status` 不是 100 到 599 的整數、`headers` 不是物件、`body` 不是 `Uint8Array` 或不是 UTF-8 文字），dispatch SHALL 以 Error 拒絕，code 是 `error`，message 說明 `send` 的回傳值哪裡不對。
 - `send` 拋錯或 Promise 被拒絕時，dispatch SHALL 以 Error 拒絕，code 是 `unavailable`，message 含原本的訊息。
 - 引擎 SHALL NOT 替 `send` 計時，SHALL NOT 重試，也 SHALL NOT 跟隨轉址。
 - `send` 執行期間 SHALL NOT 佔住 JS 事件迴圈，所以 `send` 可以呼叫同一個程序裡的宿主。
+
+argv 裡的名稱含 `..` 等路徑區段、使請求離開這個專案時，引擎 SHALL NOT 送出那個請求，並把它當成找不到：Agent 給的名稱 SHALL NOT 讀到或改到 `store` 指定的專案以外的專案。經網址與 token 連線時相同。
 
 #### Scenario: 直接呼叫同一個程序的宿主
 
@@ -100,6 +103,11 @@ Node SDK 的 createEngine SHALL 接受三種 `store` 形式。`root` 一律是�
 - **WHEN** `send` 回傳 null，執行 engine.dispatch(['list'])
 - **THEN** Promise 以 Error 拒絕，code 是 `error`，message 說明 `send` 的回傳值不對
 
+#### Scenario: 名稱指到別的專案
+
+- **WHEN** 宿主有專案 acme 與 beta，使用者兩個都能讀，引擎的 `project` 是 `acme`，beta 有變更 secret，執行 engine.dispatch(['show', '../../beta/changes/secret'])
+- **THEN** Promise 以 Error 拒絕，code 是 `not_found`；`send` 沒有收到路徑是 beta 的請求
+
 ### Requirement: createEngine 經網址與 token 連到 Server
 
 `store` 有 `url` 時，引擎 SHALL 自己以 HTTP 連到那個專案，並以 `Authorization: Bearer <token>` 帶上 token。憑證的檢查與單一請求的逾時 SHALL 和 CLI 相同。SDK SHALL NOT 提供登入，SHALL NOT 保存 token，也 SHALL NOT 讀取 CLI 的登入檔、作業系統的鑰匙圈、`SPECLINK_TOKEN` 或 `SPECLINK_STORE_URL`。
@@ -109,9 +117,9 @@ Node SDK 的 createEngine SHALL 接受三種 `store` 形式。`root` 一律是�
 - 每次 dispatch 開始連線時 SHALL 呼叫一次 `token({ refresh: false })`，並等它的 Promise；
 - 任何一個請求得到 401 時，SHALL 呼叫 `token({ refresh: true })`，以新的 token 重送那一個請求；同一個請求 SHALL 最多重試一次，之後的請求用新的 token；
 - 403 SHALL NOT 重試；
-- 函式拋錯，或回傳的不是文字、是空的、含控制字元時，dispatch SHALL 以 Error 拒絕，code 是 `error`，message 說明是 `token` 的問題。
+- 函式拋錯，或回傳的不是非空、只含可見 ASCII 字元的文字時，dispatch SHALL 以 Error 拒絕，code 是 `error`，message 說明是 `token` 的問題。
 
-`token` 是文字而得到 401 時，SHALL NOT 重試。任何 Error 的 message SHALL NOT 含 token 的內容。
+`token` 是文字而得到 401 時，SHALL NOT 重試。任何 Error 的 message SHALL NOT 含 token 的內容。Server 轉址時，token SHALL NOT 送到轉址的目的地。
 
 #### Scenario: token 過期後換新
 
@@ -143,15 +151,18 @@ Node SDK 的 createEngine SHALL 接受三種 `store` 形式。`root` 一律是�
 `store.type` 是 `'remote'` 時，engine.dispatch SHALL 接受連到遠端的 CLI 能執行的全部讀寫規格的動詞，包含 `drift`、`review prepare`、`review scope`、`verify scope`、`review carry` 與 `claim`。以同一個使用者的身分、對同一個 Server 與同樣內容的 checkout，結果 SHALL 和 CLI 相同：
 
 - 有 `--json` 形式的動詞，回傳的物件等於 CLI 的 `--json` 輸出；沒有的動詞，`output` 等於 CLI 在 `--no-color` 下的 stdout，`stderr` 等於 CLI 的提示文字；
-- 寫進 Server 的文件相同，寫進 checkout 的檔案相同；時間不列入比較；
+- 寫進 Server 的文件相同，寫進 checkout 的檔案相同；時間不列入比較，經 `send` 連線時投影清單少了記錄來源 Server 的那一行；
 - `drift`、範圍解析與沿用章的回傳形狀（包含 `failure`）依「createEngine 執行需要 checkout 的動詞」；
-- 在遠端不能用的動詞與旗標，SHALL 以 Error 拒絕，code 是 `refused`，message 和 CLI 相同，SHALL NOT 送出任何請求。
+- 在遠端不能用的動詞與旗標（`archive` 的 `--all` 與多個名稱、`status` 與 `instructions` 的 `--schema`），SHALL 以 Error 拒絕，code 是 `refused`，message 和 CLI 相同，SHALL NOT 送出任何請求；
+- `review stamp` 與 `verify stamp` 帶 `--stdin` 時，送出的範圍指紋是 stdin 參數給的那一份，SHALL NOT 改用 checkout 算出來的。
+
+CLI 在連線時自己印的提示（技能範本比 Server 舊、連線設定與規格資料夾同時存在）不是動詞的輸出，SHALL NOT 出現在回傳值。「createEngine 的 worktree 觀察面」「createEngine 的批次封存」「本機引擎的 exportScope 方法」只適用規格在本機資料夾時。
 
 每次 dispatch SHALL 先完成握手再送出動詞的請求；握手失敗時 SHALL NOT 送出動詞的請求。用法錯誤與說明文字 SHALL NOT 連線。沒有給 `repo` 而專案登記了多個 repo 時，握手 SHALL 失敗，message 列出候選的 repo。
 
-`instructions apply` 給的文件路徑 SHALL 指到 checkout 裡 `.speclink/` 工作目錄的唯讀投影，內容是這次從 Server 取得的規格。
+`instructions apply` 給的文件路徑 SHALL 指到 checkout 裡 `.speclink/` 工作目錄的唯讀投影，內容是這次從 Server 取得的規格。經 `send` 連線時引擎認不出對面是哪一台 Server，所以每次都 SHALL 重新下載，SHALL NOT 沿用資料夾裡既有的投影。同一個引擎同時送出的 `instructions apply` SHALL 依序同步，SHALL NOT 互相蓋掉寫到一半的投影。投影裡 SHALL NOT 有 token。
 
-引擎 SHALL NOT 要求 `root` 有 `.speclink.yaml`，也 SHALL NOT 讀取、建立或修改它。`root` 底下有 `speclink/` 資料夾時 SHALL NOT 讀寫它。
+引擎 SHALL NOT 要求 `root` 有 `.speclink.yaml`，SHALL NOT 讀取它的連線設定，也 SHALL NOT 建立或修改它。只有 `workflow-config` 的寫入要檢查或同步這個資料夾的技能檔時會讀它的工具清單，和 CLI 相同。`root` 底下有 `speclink/` 資料夾時 SHALL NOT 讀寫它。
 
 `exportScope()` SHALL 以 Error 拒絕，code 是 `refused`，message 指出改用 `host.exportScope`，SHALL NOT 送出任何請求。
 
@@ -175,6 +186,21 @@ Node SDK 的 createEngine SHALL 接受三種 `store` 形式。`root` 一律是�
 - **WHEN** 執行 engine.dispatch(['archive', '--all', '-y'])
 - **THEN** Promise 以 Error 拒絕，code 是 `refused`，message 和 CLI 連遠端時相同；沒有送出任何請求
 
+#### Scenario: 兩個宿主輪流使用同一個資料夾
+
+- **WHEN** 兩個宿主有同樣的專案 key、同樣名稱的變更 demo 而提案內容不同，對同一個 `root` 先以第一個宿主的 `send`、再以第二個宿主的 `send` 執行 `instructions apply --change demo`
+- **THEN** 第二次之後，投影裡的提案是第二個宿主的內容
+
+#### Scenario: 同時同步同一個資料夾
+
+- **WHEN** 對同一個引擎同時送出 8 個 `instructions apply`，各給不同的變更
+- **THEN** 8 個 Promise 都解析，回傳值都沒有 `stderr`
+
+#### Scenario: 蓋章的範圍由 stdin 給
+
+- **WHEN** 變更 demo 任務全部完成、審查工單的範圍是 src/lib.rs，執行 engine.dispatch(['review', 'stamp', 'demo', '--stdin'], { stdin })，stdin 給的 src/lib.rs 指紋和 checkout 裡的檔案不同
+- **THEN** Server 記下的指紋是 stdin 給的那一個
+
 #### Scenario: 沒有指定 repo 而專案有多個
 
 - **WHEN** 專案登記了 backend 與 frontend，`store` 沒有 `repo`，執行 engine.dispatch(['list'])
@@ -193,12 +219,26 @@ Node SDK 的 createEngine SHALL 接受三種 `store` 形式。`root` 一律是�
 | --- | --- |
 | Server 的 reason 是 `not_found`、`invalid_config`、`refused`、`revision_conflict` | 同名的 code |
 | Server 的 reason 是 `invalid_argument` | `invalid_argv` |
+| Server 回 404 而沒有說明原因 | `not_found` |
 | Server 回 401 或 403 | `permission_denied` |
 | Server 回 500 以上、連不上、`send` 失敗 | `unavailable` |
 | Server 的 API 版本不相容 | `refused` |
+| 在遠端不能用的動詞與旗標；Server 太舊、不支援這個動詞或旗標 | `refused` |
 | 認不得的回應 | `error` |
 
-message SHALL 和 CLI 印到 stderr 的錯誤文字相同（去掉開頭的 `Error: `），下面三種除外：401、連不上、API 版本不相容。這三種的 message SHALL 指向 createEngine 的 `token`、`url`、`send` 或套件的版本，SHALL NOT 叫使用者執行 `speclink auth login`、修改 `.speclink.yaml` 或升級 CLI。
+引擎自己判斷的失敗 SHALL 和規格在本機資料夾時的 code 相同：
+
+| 情況 | `code` |
+| --- | --- |
+| 沒有寫變更名稱，而有多個進行中的變更 | `invalid_argv` |
+| 沒有寫變更名稱，也沒有進行中的變更（`archive`、`artifact cat`、`new artifact`、`task done`、`task undone`） | `not_found` |
+| `show` 沒有名稱，或 `--item-type` 不是 `change` 或 `spec` | `invalid_argv` |
+| `show` 找不到那個名稱 | `not_found` |
+| `artifact cat` 與 `new artifact` 的文件種類不存在 | `invalid_argv` |
+| `validate` 同時給了名稱與 `--specs` | `invalid_argv` |
+| `change landed` 沒有 `--commit`，而資料夾不是 git checkout | `invalid_argv` |
+
+message SHALL 和 CLI 印到 stderr 的錯誤文字相同（去掉開頭的 `Error: `），下面四種除外：401、連不上、Server 回 500 以上而沒有說明原因、API 版本不相容。這四種的 message SHALL 指向 createEngine 的 `token`、`url`、`send` 或套件的版本，SHALL NOT 叫使用者執行 `speclink auth login`、修改 `.speclink.yaml` 或升級 CLI。
 
 規格在本機資料夾時，`permission_denied`、`revision_conflict` 與 `unavailable` SHALL NOT 出現。
 
@@ -211,6 +251,11 @@ message SHALL 和 CLI 印到 stderr 的錯誤文字相同（去掉開頭的 `Err
 
 - **WHEN** 執行 engine.dispatch(['status', '--change', 'missing'])
 - **THEN** Promise 以 Error 拒絕，code 是 `not_found`，message 和 CLI 相同
+
+#### Scenario: 引擎自己判斷的失敗和本機同碼
+
+- **WHEN** 專案有變更 a 與 b，分別對規格在本機資料夾與規格在 Server 的引擎執行 engine.dispatch(['status']) 與 engine.dispatch(['show', 'missing'])
+- **THEN** 兩個引擎的 code 相同，依序是 `invalid_argv` 與 `not_found`；message 也相同
 
 #### Scenario: 登入失效的訊息
 
@@ -249,17 +294,15 @@ createEngine 的本機資料夾形式 SHALL 接受選填 actor 欄位（"Name <e
 
 ### Requirement: dispatch 的輸入輸出契約
 
-<!-- BEFORE: 加上規格在 Server 時的比較基準與錯誤碼的指引；claim 的拒絕限定在本機資料夾。以變更 shared-checkout-runner 的版本為底。 -->
-<!-- REMOVED-SCENARIO: 需要 checkout 的動詞仍被拒絕 -->
-<!-- REMOVED-SCENARIO: dispatch 拒絕 review carry -->
+<!-- BEFORE: 「與 CLI 對應動詞語意一致」沒有寫明比較基準，claim 的拒絕也沒有限定在本機資料夾；現在加上規格在 Server 時的比較基準與錯誤碼的指引。其餘文字與情境照正式規格。 -->
 
 engine.dispatch SHALL 接受 argv 字串陣列（與 CLI 動詞詞彙一對一）與選填第二參數（stdin 內容），回傳 Promise；成功時解析為與 CLI --json 對齊的結構化物件（無 --json 形式的動詞回傳含 output 字串的物件）；失敗時以 Error 拒絕——message 為與 CLI 相同的語義化訊息並附 code 欄位。dispatch SHALL 於背景工作執行，SHALL NOT 阻塞 JS 事件迴圈。
 
-engine.dispatch SHALL 由與 CLI 共用的執行程式執行（見 command-runtime「有 checkout 時執行動詞的程式只有一份」）：argv 詞彙、回傳形狀與既有錯誤碼值域維持不變；對相同 workspace 狀態，dispatch 的成功結果與錯誤 SHALL 與 CLI 對應動詞語意一致——規格在本機資料夾時與 CLI 的本機專案比，規格在 Server 時與連到同一個 Server 的 CLI 比；錯誤碼 SHALL 出自命令層的封閉註冊表（含 invalid_config 與 refused）；規格在 Server 時另有「規格在 Server 時的錯誤碼」列出的三個值。規格資料夾的流程設定檔存在但無法解析時，讀取政策的 dispatch 呼叫 SHALL 以 Error 拒絕且 code 為 invalid_config，SHALL NOT 以預設政策繼續執行。
+engine.dispatch SHALL 由與 CLI 共用的執行程式執行（見 command-runtime「有 checkout 時執行動詞的程式只有一份」）：argv 詞彙、回傳形狀與既有錯誤碼值域維持不變；對相同 workspace 狀態，dispatch 的成功結果與錯誤 SHALL 與 CLI 對應動詞語意一致——規格在本機資料夾時與 CLI 的本機專案比，規格在 Server 時與連到同一個 Server 的 CLI 比；錯誤碼 SHALL 出自命令層的封閉註冊表（含 invalid_config 與 refused），規格在 Server 時另有「規格在 Server 時的錯誤碼」列出的三個值。規格資料夾的流程設定檔存在但無法解析時，讀取政策的 dispatch 呼叫 SHALL 以 Error 拒絕且 code 為 invalid_config，SHALL NOT 以預設政策繼續執行。
 
 dispatch 的 argv SHALL 由與 CLI 共用的同一份動詞解析處理：CLI 接受的寫法（含 `--name=value` 與 CLI 有的短旗標）dispatch SHALL 同樣接受；CLI 不接受的旗標與多出來的位置參數，dispatch SHALL 以 Error 拒絕、code 為 invalid_argv、message 為與 CLI 相同的解析錯誤文字（不含 ANSI 色碼），SHALL NOT 靜默忽略。argv 帶 `--json` 時，回傳的結構化物件與不帶時相同。argv 要求說明文字（例如 `--help`）時 SHALL NOT 以 Error 拒絕；它的結果見「dispatch 的說明文字請求」。
 
-engine.dispatch SHALL 接受 CLI 在本機專案能執行的全部讀寫規格的動詞，包含需要 checkout 的動詞（見「createEngine 執行需要 checkout 的動詞」）。帶 --skill 的 instructions SHALL 以 Error 拒絕、code 為 invalid_argv、message 說明原因。dispatch 的回傳內容 SHALL 由與 CLI 共用的同一份輸出定義產生：有 --json 形式的動詞回傳與 CLI --json 內容相同的結構化物件；沒有 --json 形式的動詞回傳 { output }，output 與 CLI 在 --no-color 下的 stdout 相同。有一種情況不經引擎命令：status 沒有給變更名稱、而且專案沒有任何變更時，與 CLI 一樣只有一行提示，回傳 { output }，output 與 CLI 的 stdout 相同。規格在本機資料夾時，claim SHALL 與 CLI 在本機專案的行為相同：以 Error 拒絕，message 含 CLI 對本機專案的拒絕文字 `claim requires a remote store`。
+engine.dispatch SHALL 接受 CLI 在本機專案能執行的全部讀寫規格的動詞，包含需要 checkout 的動詞（見「createEngine 執行需要 checkout 的動詞」）。帶 --skill 的 instructions SHALL 以 Error 拒絕、code 為 invalid_argv、message 說明原因。dispatch 的回傳內容 SHALL 由與 CLI 共用的同一份輸出定義產生：有 --json 形式的動詞回傳與 CLI --json 內容相同的結構化物件；沒有 --json 形式的動詞回傳 { output }，output 與 CLI 在 --no-color 下的 stdout 相同。status、analyze、instructions、drift 沒有給變更名稱、而且專案沒有任何變更時，engine.dispatch 與 CLI 一樣只有一行提示，回傳 { output }，output 與 CLI 的 stdout 相同；host.dispatch 只有 status 這樣回傳，analyze 與 instructions 以 code not_found 拒絕。CLI 由 git 補上的值（change landed 沒帶 --commit 時的 HEAD、in-progress add 記下的分支），engine.dispatch SHALL 同樣由專案資料夾的 git 補上。規格在本機資料夾時，claim SHALL 與 CLI 在本機專案的行為相同：以 Error 拒絕，message 含 CLI 對本機專案的拒絕文字 `claim requires a remote store`。
 
 沒有 --json 形式的動詞，CLI 另有提示文字印到 stderr 時（例如 archive 在變更沒有任務證據時的提示），dispatch 回傳的物件 SHALL 另帶 stderr 欄位，內容與 CLI 為該動詞印到 stderr 的提示文字相同；沒有這種文字時 SHALL NOT 帶 stderr 欄位。discuss conclude 的結論已寫入、而收尾的封存步驟失敗時，dispatch SHALL 解析為 conclude 的結構化物件並另帶 closingError 欄位（失敗原因的文字），SHALL NOT 以 Error 拒絕：結論已經寫入，拒絕會讓呼叫端以為沒有寫入而重試。
 
@@ -348,3 +391,13 @@ engine.dispatch SHALL 接受 CLI 在本機專案能執行的全部讀寫規格�
 
 - **WHEN** 對含變更 demo 的本機專案執行 engine.dispatch(['drift', 'demo'])
 - **THEN** Promise 解析為與 speclink drift demo --json 內容相同的結構化物件
+
+#### Scenario: 沒有任何變更時的提示
+
+- **WHEN** 對沒有任何變更的本機專案，分別執行 engine.dispatch(['status'])、engine.dispatch(['analyze'])、engine.dispatch(['instructions', 'proposal'])、engine.dispatch(['drift'])
+- **THEN** 每一個都解析為 { output }，output 與 CLI 執行同一個動詞的 stdout 相同；Promise 不以 Error 拒絕
+
+#### Scenario: 落地的 commit 取自 HEAD
+
+- **WHEN** 專案資料夾是 git checkout，執行 engine.dispatch(['change', 'landed', 'demo'])
+- **THEN** demo 的 metadata 記下 HEAD 的完整 commit，和 CLI 不帶 --commit 執行時相同

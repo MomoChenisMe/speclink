@@ -4,11 +4,11 @@
 //! writes the same document over the wire, and an artifact id's shape is
 //! validated locally either way.
 
-use anyhow::{bail, Result};
+use anyhow::Result;
 
-use crate::facts::{engine_command, plain_command, Run};
+use crate::facts::{coded, engine_command, plain_command, Run};
 use crate::remote::RemoteRun;
-use speclink_core::command::LanguageReplaceOutcome;
+use speclink_core::command::{ErrorCode, LanguageReplaceOutcome};
 use speclink_verbs::families::documents::{
     ArtifactArgs, ArtifactCommands, LanguageArgs, LanguageCommands,
 };
@@ -26,9 +26,10 @@ fn artifact_rel_path(artifact: &str) -> Result<String> {
             Some(cap) if !cap.is_empty() && !cap.contains('/') => {
                 Ok(format!("specs/{cap}/spec.md"))
             }
-            _ => bail!(
-                "Unknown artifact '{artifact}'. Use proposal, design, tasks, or specs/<capability>"
-            ),
+            _ => Err(coded(
+                ErrorCode::InvalidArgv,
+                format!("Unknown artifact '{artifact}'. Use proposal, design, tasks, or specs/<capability>"),
+            )),
         },
     }
 }
@@ -82,9 +83,7 @@ pub(super) fn remote_language(run: &RemoteRun, a: &LanguageArgs) -> Result<()> {
 fn remote_artifact_cat(run: &RemoteRun, artifact: &str, change: Option<&str>) -> Result<()> {
     // Validate the id shape locally so both modes reject the same inputs.
     let _ = artifact_rel_path(artifact)?;
-    let Some(change) = run.resolve_change(change, "Use --change to specify one:")? else {
-        return Ok(());
-    };
+    let change = run.needed_change(change)?;
     let content = run.client().get_artifact(&change, artifact)?.content;
     run.emit(render::document(&content, run.options(false)));
     Ok(())

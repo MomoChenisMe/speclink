@@ -49,9 +49,9 @@ describe('createEngine (fs form) — CLI parity', () => {
   })
 })
 
-const ONLY_FS = "createEngine: only { type: 'fs', root } is accepted — use createHost for a custom store (list, read, commit)"
-const NOT_AN_OBJECT =
-  "createEngine: options.store must be an object — pass { type: 'fs', root }, or use createHost for a custom store (list, read, commit)"
+const STORES = "{ type: 'fs', root }, { type: 'remote', root, project, send } or { type: 'remote', root, url, token }"
+const OTHER_SHAPE = `createEngine: a store is ${STORES} — use createHost for a custom store (list, read, commit)`
+const NOT_AN_OBJECT = `createEngine: options.store must be an object — pass ${STORES}, or use createHost for a custom store (list, read, commit)`
 // A root for the inputs createEngine refuses before it reads the root.
 const ANY_ROOT = '/any/project'
 
@@ -92,14 +92,15 @@ function recordingMethods(names: string[]): { methods: Record<string, () => null
   return { methods, calls }
 }
 
-// spec node-sdk「createEngine 只接受本機資料夾」
-describe('createEngine accepts the local folder only', () => {
+// spec node-sdk「createEngine 接受本機資料夾與 Server 兩種規格位置」; the
+// remote forms are in remote-engine.spec.ts.
+describe('createEngine takes no store of the caller', () => {
   it('an object with methods throws at once, names createHost, and none of its methods runs', () => {
     const { methods, calls } = recordingMethods(['listChanges', 'findChange', 'readArtifact', 'writeArtifact', 'claim'])
     const { store, reads } = recordReads(methods)
     const thrown = thrownBy({ store })
     expect(thrown).toBeInstanceOf(TypeError)
-    expect((thrown as Error).message).toBe(ONLY_FS)
+    expect((thrown as Error).message).toBe(OTHER_SHAPE)
     expect(calls).toEqual([])
     expect(reads).toEqual(['type'])
   })
@@ -134,10 +135,10 @@ describe('createEngine input checks', () => {
     ["type 'fs ' (trailing space)", { type: 'fs ', root: ANY_ROOT }],
     ['type 1', { type: 1, root: ANY_ROOT }],
     ['the three functions of a store port', { list() {}, read() {}, commit() {} }],
-  ])('a store of another shape (%s) throws the only-fs TypeError', (_label, store) => {
+  ])('a store of another shape (%s) throws a TypeError with the forms there are', (_label, store) => {
     const thrown = thrownBy({ store })
     expect(thrown).toBeInstanceOf(TypeError)
-    expect((thrown as Error).message).toBe(ONLY_FS)
+    expect((thrown as Error).message).toBe(OTHER_SHAPE)
   })
 
   it('a `type` getter that throws passes its own error out, and no engine is built', () => {
@@ -200,7 +201,7 @@ describe('commandNames', () => {
 
   // node-sdk「型別定義檔宣告了這個匯出」「型別定義檔宣告了兩個匯出」: strict, and
   // the library file is checked too.
-  it('is declared as a read-only string array, as eventNames and eventResource are', () => {
+  it('compiles in a strict TypeScript project, as eventNames, eventResource and the stores of createEngine do', () => {
     const require = createRequire(import.meta.url)
     const typescript = dirname(require.resolve('typescript/package.json'))
     const dir = mkdtempSync(join(tmpdir(), 'speclink-command-names-'))
@@ -222,6 +223,22 @@ describe('commandNames', () => {
           "export const resourceId: string = eventResource('change-created', { change: 'x' }).resourceId",
           '// @ts-expect-error the name is a string',
           'eventResource(42, {})',
+          "import { createEngine, createHost, type StorePort } from '@speclink/engine'",
+          "declare const port: StorePort",
+          "const host = createHost({ store: port })",
+          "const root = '/code'",
+          "const url = 'https://acme.example.com/api/speclink/v1/projects/acme'",
+          "const send = (request: Parameters<typeof host.handleRequest>[0]) => host.handleRequest(request, { id: 'u1', displayName: 'Alice' })",
+          "createEngine({ store: { type: 'fs', root } })",
+          "createEngine({ store: { type: 'remote', root, project: 'acme', send } })",
+          "createEngine({ store: { type: 'remote', root, url, repo: 'backend', token: 't' } })",
+          "createEngine({ store: { type: 'remote', root, url, token: async ({ refresh }) => (refresh ? 'new' : 'old') } })",
+          '// @ts-expect-error send and url are two ways to one Server',
+          "createEngine({ store: { type: 'remote', root, project: 'acme', send, url } })",
+          '// @ts-expect-error a URL needs a token',
+          "createEngine({ store: { type: 'remote', root, url } })",
+          '// @ts-expect-error a remote store has no specDir',
+          "createEngine({ store: { type: 'remote', root, project: 'acme', send, specDir: 'docs' } })",
           '',
         ].join('\n'),
       )

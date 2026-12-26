@@ -103,7 +103,7 @@ Speclink 主要透過生成的技能檔與 Agent 協作。技能檔是「把流�
 - 工具這一側有了第一個入口：`@speclink/engine` 匯出一個通用的工具定義 `agentTool`。模型只填動詞的參數與 stdin；身分與範圍由宿主的程式從自己的 session 帶上，再呼叫 `host.dispatch`。模型不能自己帶入身分。見 [Node SDK](sdk-node.zh-TW.md#agent-tool)。
 - 還沒做：
   - MCP adapter。目前要自己寫宿主的程式，才能把 Speclink 掛成工具。
-  - 沒有 checkout 的 Agent 用不了需要 checkout 的動詞，例如 `drift`。
+  - 給有 checkout 的 Agent 的工具說明。`agentTool` 的說明只列 `host.dispatch` 能執行的動詞。`createEngine` 連到 Server 之後，在有程式碼的地方已經能執行 `drift` 這類需要 checkout 的動詞，見 [Node SDK](sdk-node.zh-TW.md#remote-specs)；完全沒有 checkout 的 Agent 仍然用不了它們。
 
 **可觀察的下一步**
 

@@ -19,18 +19,21 @@
 - 規格下載成 checkout 裡的唯讀投影，和 CLI 相同。`instructions apply` 給的路徑可以直接讀。
 - 失敗的 `code` 在連到 Server 時多三個值：`permission_denied`、`revision_conflict`、`unavailable`。
 - 連到 Server 的引擎沒有 `exportScope`：以 `refused` 拒絕，並指出改用宿主的匯出。
+- **BREAKING**（CLI 連到遠端時）：`artifact cat`、`new artifact`、`task done`、`task undone` 沒有寫變更名稱、Server 上也沒有進行中的變更時，改成以 1 結束，那一行提示從 stdout 改到 stderr，和本機專案相同。以前是印到 stdout 並以 0 結束，什麼都沒做。這是變更 remote-checkout-parity 留下的差異；`createEngine` 會把那一行當成文件的內容交給 Agent，所以在這裡一起改。
+- 引擎自己判斷的失敗（有多個變更而沒有指定、`show` 找不到、文件種類不存在），規格在 Server 時的 `code` 和規格在本機資料夾時相同。CLI 印出的文字與 exit code 不變。
 
 **三種形態下的結果**
 
 | 形態 | 改變 |
 | --- | --- |
 | 本機專案 | 不變。既有的 `{ type: 'fs', root, specDir? }` 形式，輸入、輸出與錯誤都相同 |
-| 連到 Server | CLI 與 Speclink Desktop 不變，照舊用網址與 token。`createEngine` 可以連到同一個 Server |
+| 連到 Server | CLI 與 Speclink Desktop 照舊用網址與 token；CLI 只有上面標成 BREAKING 的一種情況改變。`createEngine` 可以連到同一個 Server |
 | 內嵌宿主 | 宿主有程式碼資料夾時，Agent 工具可以改用 `createEngine` 跑完整個流程。Agent、程式碼與宿主在同一個程序時，`send` 直接呼叫 `host.handleRequest`，不經過網路。`host.dispatch` 不變，仍然拒絕需要 checkout 的動詞 |
 
 **相容性影響**
 
-- HTTP 契約、CLI 的 argv 與輸出、本機規格格式都不變。舊的 Server 可以連；它沒有宣告的能力，處理方式和 CLI 相同。
+- HTTP 契約、CLI 的 argv、本機專案的輸出與本機規格格式都不變。舊的 Server 可以連；它沒有宣告的能力，處理方式和 CLI 相同。
+- **不相容改變：** 在連到遠端的 checkout，四個動詞（`artifact cat`、`new artifact`、`task done`、`task undone`）沒有寫變更名稱、也沒有進行中的變更時，exit code 從 0 變成 1，stdout 變成空的，提示改印到 stderr。腳本若靠 exit code 0 或讀 stdout 的這一行判斷「沒有變更」，要改看 exit code 1。`status`、`analyze`、`instructions`、`drift` 不變。其餘的 CLI 輸出、`--json`、stderr 與 exit code 逐位元不變。
 - 以前 `store.type` 是 `'remote'` 會在建構當下拋錯，現在是有效的形式。其他形狀照舊拋錯，訊息改成列出三種形式。
 - 只處理 `invalid_argv`、`not_found` 等既有 `code` 的呼叫端，換成連到 Server 的形式時要多處理三個值。
 
@@ -44,12 +47,13 @@
 
 - `node-sdk`: `createEngine` 接受本機資料夾與 Server 兩種規格位置；新增兩種連線方式、動詞結果與錯誤碼的承諾；操作者身分的注入只適用本機資料夾；`dispatch` 的契約寫明連到 Server 時的比較基準。
 - `client-protocol`: 用戶端的請求可以由呼叫端給的函式送出，標頭與錯誤翻譯和直接連線相同。
-- `user-documentation`: 「沒有本機規格檔的內嵌宿主不能用需要 checkout 的動詞」從已知缺口移到已解決的清單。
+- `user-documentation`: 「沒有本機規格檔的內嵌宿主不能用需要 checkout 的動詞」從已知缺口移到已解決的清單；Node SDK 文件說明 `createEngine` 接受兩種規格位置。
+- `verb-contract`: 遠端沒有指定變更、也沒有進行中的變更時，四個動詞的失敗和本機相同。
 
 ## Impact
 
-- Affected specs: `node-sdk`、`client-protocol`、`user-documentation`
-- Affected crates: speclink-remote（用戶端把送出請求抽成可替換的一層）、speclink-node（新的建構形式）、speclink-checkout（由變更 shared-checkout-runner 新增；錯誤碼的對照）
+- Affected specs: `node-sdk`、`client-protocol`、`user-documentation`、`verb-contract`
+- Affected crates: speclink-remote（用戶端把送出請求抽成可替換的一層）、speclink-node（新的建構形式）、speclink-checkout（由變更 shared-checkout-runner 新增；錯誤碼的對照、遠端沒有指定變更時的失敗）、speclink-cli（只有測試）
 - Affected code:
   - New:
     - `crates/protocol/speclink-remote/src/transport.rs`
@@ -60,16 +64,34 @@
     - `crates/protocol/speclink-remote/src/http.rs`
     - `crates/protocol/speclink-remote/src/lib.rs`
     - `crates/protocol/speclink-remote/tests/it/typed_client.rs`
+    - `crates/adapters/speclink-checkout/src/facts.rs`
+    - `crates/adapters/speclink-checkout/src/lib.rs`
+    - `crates/adapters/speclink-checkout/src/remote.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/mod.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/query.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/documents.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/new.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/progress.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/plan.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/instructions.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/checks.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/lifecycle.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/station.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/workflow_config.rs`
+    - `crates/adapters/speclink-checkout/tests/failures.rs`
+    - `crates/adapters/speclink-cli/tests/it/remote_checkout_parity.rs`
     - `crates/adapters/speclink-node/src/lib.rs`
-    - `crates/adapters/speclink-node/src/js_bridge.rs`
     - `crates/adapters/speclink-node/index.js`
     - `crates/adapters/speclink-node/index.d.ts`
     - `crates/adapters/speclink-node/__test__/engine.spec.ts`
     - `crates/adapters/speclink-node/__test__/helpers.ts`
     - `crates/adapters/speclink-node/README.md`
     - `crates/adapters/speclink-node/Cargo.toml`
+    - `Cargo.lock`
     - `docs/sdk-node.md`
     - `docs/sdk-node.zh-TW.md`
+    - `docs/verb-contract.md`
+    - `docs/verb-contract.zh-TW.md`
     - `docs/product-status.md`
     - `docs/product-status.zh-TW.md`
     - `docs/roadmap.md`

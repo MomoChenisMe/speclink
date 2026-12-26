@@ -103,31 +103,53 @@ function thrownFields(e) {
   }
 }
 
+/** The three forms of `options.store`, for the messages of `createEngine`. */
+const STORES =
+  "{ type: 'fs', root }, { type: 'remote', root, project, send } or { type: 'remote', root, url, token }"
+
 /**
- * Build an engine over a local project folder:
- * `{ store: { type: 'fs', root, specDir? } }`. A store of your own goes to
- * `createHost`, as three functions (list, read, commit).
+ * Build an engine over the code in `store.root`, with the specs in that
+ * folder or on a Server:
  *
- * `options.actor` ("Name <email>") is the operator every stamp this engine
- * writes is attributed to; without it the engine uses the project's git
- * identity.
+ * - `{ type: 'fs', root, specDir? }`: the folder's own spec folder;
+ * - `{ type: 'remote', root, project, repo?, send }`: a Server your function
+ *   `send` reaches;
+ * - `{ type: 'remote', root, url, repo?, token }`: a Server the engine
+ *   connects to.
+ *
+ * A store of your own goes to `createHost`, as three functions (list, read,
+ * commit). Nothing connects, and no function is called, before the first
+ * `dispatch`.
+ *
+ * `options.actor` ("Name <email>") is the operator every stamp an engine over
+ * a local folder writes is attributed to; without it the engine uses the
+ * project's git identity. A Server records the user it verified.
  */
 function createEngine(options) {
   const store = options?.store
   if (!store || typeof store !== 'object') {
     throw new TypeError(
-      "createEngine: options.store must be an object — pass { type: 'fs', root }, or use createHost for a custom store (list, read, commit)",
+      `createEngine: options.store must be an object — pass ${STORES}, or use createHost for a custom store (list, read, commit)`,
     )
   }
   // `type` is the only property read before this check, so an object of
   // another shape gets none of its methods called.
-  if (store.type !== 'fs') {
+  const { type } = store
+  if (type !== 'fs' && type !== 'remote') {
     throw new TypeError(
-      "createEngine: only { type: 'fs', root } is accepted — use createHost for a custom store (list, read, commit)",
+      `createEngine: a store is ${STORES} — use createHost for a custom store (list, read, commit)`,
     )
   }
-  // The operator identity is bound here, once — dispatch never takes one.
   const actor = options?.actor
+  if (type === 'remote') {
+    if (actor !== undefined) {
+      throw new TypeError(
+        "createEngine: options.actor is for a store of type 'fs' — a Server records the user it verified, so leave actor out",
+      )
+    }
+    return new Engine(remoteEngine(store))
+  }
+  // The operator identity is bound here, once — dispatch never takes one.
   if (actor !== undefined && typeof actor !== 'string') {
     throw new TypeError("createEngine: options.actor must be a string (\"Name <email>\")")
   }
@@ -137,6 +159,109 @@ function createEngine(options) {
     throw new TypeError("createEngine: fs store requires a string 'root'")
   }
   return new Engine(binding.engineFromFs(root, specDir, actor))
+}
+
+const REMOTE_FIELDS = ['type', 'root', 'project', 'repo', 'send', 'url', 'token']
+
+/**
+ * The native engine of a remote store. A wrong field throws here: at the first
+ * dispatch it would look like a failure of the Server. No message shows a
+ * value, which can be a token or a URL with one.
+ */
+function remoteEngine(store) {
+  const refuse = (message) => {
+    throw new TypeError(`createEngine: ${message}`)
+  }
+  const unknown = unknownKeys(store, REMOTE_FIELDS)
+  if (unknown.length > 0) {
+    refuse(`unknown '${unknown.join("', '")}' in a remote store — its fields are ${REMOTE_FIELDS.join(', ')}`)
+  }
+  // Each property is read once: the value that was checked is the value used.
+  const { root, project, repo, send, url, token } = store
+  if (!isLine(root)) refuse("a remote store requires 'root', the path of the folder with the code")
+  if (repo !== undefined && !isLine(repo)) refuse("'repo' must be the key of a repo of the project")
+
+  if (send !== undefined) {
+    if (url !== undefined) refuse("'send' and 'url' are two ways to one Server — pass one of them")
+    if (token !== undefined) refuse("'token' goes with 'url' — with 'send', your function adds the login")
+    if (typeof send !== 'function') refuse("'send' must be a function that takes a request and gives the response")
+    if (!isLine(project) || project === '.' || project === '..') refuse("'send' requires 'project', the key of the project")
+    return binding.engineFromSend(root, encodeURIComponent(project), repo, makeInvoker({ send: sendOf(store, send) }))
+  }
+
+  if (url === undefined && token === undefined) {
+    refuse(
+      project === undefined
+        ? "a remote store requires 'project' and 'send', or 'url' and 'token'"
+        : "'project' requires 'send', the function that takes a request to the Server",
+    )
+  }
+  if (project !== undefined) refuse("'project' goes with 'send' — with 'url', the project is in the URL")
+  // It goes into a header. The connection refuses other text as a Server that
+  // cannot be reached.
+  if (repo !== undefined && !/^[\x20-\x7e]+$/.test(repo)) refuse("'repo' must be ASCII text with 'url'")
+  const address = projectUrl(url)
+  if (address === undefined) {
+    refuse(
+      "'url' must be the URL of a project: http:// or https://, ending in /api/speclink/v1/projects/<key>, with no user, query or #",
+    )
+  }
+  if (typeof token === 'function') {
+    const ask = asJson((refresh) => token.call(store, { refresh }))
+    return binding.engineFromUrl(root, address, repo, makeInvoker({ token: ask }))
+  }
+  // What a header can hold: a line break in it would add one of its own.
+  if (typeof token !== 'string' || !/^[\x21-\x7e]+$/.test(token)) {
+    refuse("'url' requires 'token': a text of visible ASCII characters with no space, or a function that gives one")
+  }
+  return binding.engineFromUrl(root, address, repo, token)
+}
+
+/** Whether `value` is text with something in it, and no control character or half of a pair. */
+const isLine = (value) => typeof value === 'string' && value.trim() !== '' && !/[\p{Cc}\p{Cs}]/u.test(value)
+
+/** `value` as the URL of one project on a Server; undefined when it is not one. */
+function projectUrl(value) {
+  if (typeof value !== 'string' || /[?#]/.test(value)) return undefined
+  let url
+  try {
+    url = new URL(value)
+  } catch {
+    return undefined
+  }
+  const { protocol, username, password, pathname, href } = url
+  const isProject = /\/api\/speclink\/v1\/projects\/[^/]+\/?$/.test(pathname)
+  return /^https?:$/.test(protocol) && !username && !password && isProject ? href : undefined
+}
+
+/**
+ * The caller's `send` as the native side calls it. The content crosses as
+ * text, and is bytes for the function, as for `host.handleRequest`. An answer
+ * that is no response goes back as `{ malformed }`, which says what is wrong:
+ * it is a mistake in the function, not a Server that cannot be reached.
+ */
+function sendOf(store, send) {
+  return asJson(async ({ body, ...request }) => {
+    const answer = await send.call(store, body === undefined ? request : { ...request, body: new TextEncoder().encode(body) })
+    return responseOf(answer)
+  })
+}
+
+function responseOf(answer) {
+  if (answer === null || typeof answer !== 'object') {
+    return { malformed: `it gave ${answer === null ? 'null' : `a value of type ${typeof answer}`}` }
+  }
+  const { status, headers, body } = answer
+  if (!Number.isInteger(status) || status < 100 || status > 599) {
+    return { malformed: "'status' was not an integer from 100 to 599" }
+  }
+  if (headers === null || typeof headers !== 'object') return { malformed: "'headers' was not an object" }
+  if (!(body instanceof Uint8Array)) return { malformed: "'body' was not a Uint8Array" }
+  try {
+    return { status, body: new TextDecoder('utf-8', { fatal: true }).decode(body) }
+  } catch {
+    return { malformed: "'body' was not UTF-8 text" }
+  }
 }
 
 /**

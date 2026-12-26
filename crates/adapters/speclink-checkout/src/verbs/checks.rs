@@ -8,8 +8,9 @@
 use anyhow::{bail, Result};
 use speclink_core as core;
 
-use crate::facts::{engine_command, plain_command, Run};
+use crate::facts::{coded, engine_command, plain_command, Run};
 use crate::remote::RemoteRun;
+use core::command::ErrorCode;
 use speclink_verbs::families::checks::{ChangeArg, ValidateArgs};
 use speclink_verbs::render::checks as render;
 use speclink_verbs::VerbInputs;
@@ -65,7 +66,7 @@ pub(super) fn remote_validate(run: &RemoteRun, a: &ValidateArgs) -> Result<()> {
     // 目標集的旗標語意由引擎單一定義，fs 與 remote 兩條路徑共用（design D4）；
     // --specs 與 item 同傳的拒絕措辭也因此兩模式同字。
     let targets = core::validate::validate_targets(a.item.as_deref(), a.all, a.changes, a.specs)
-        .map_err(anyhow::Error::msg)?;
+        .map_err(|message| coded(ErrorCode::InvalidArgv, message))?;
     let mut results: Vec<core::validate::ValidationResult> = Vec::new();
     if targets.changes {
         let names: Vec<String> = if let Some(item) = &a.item {

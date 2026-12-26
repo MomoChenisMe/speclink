@@ -16,7 +16,7 @@ SDK 是這個工具箱的名字。裡面有四樣東西：
 
 | 東西 | 做什麼 | 你用到的名稱 |
 | --- | --- | --- |
-| 引擎 | 執行動詞：讀規格、跑流程、交出要寫入的內容 | `createEngine`、`skills` |
+| 引擎 | 在有程式碼的資料夾裡執行動詞：規格在資料夾裡，或在 Server 上 | `createEngine`、`skills` |
 | 宿主套件 | 給宿主的那一層：每次呼叫帶身分與範圍、兩個掛鉤、兩個入口 | `createHost`、`agentTool`、`agentToolDescription`、`commandNames`、`eventNames`、`eventResource` |
 | 儲存接口的契約 | 你要實作的三個函式與它們的規則 | `StorePort`（型別）、`StoreConflictError`、`StoreUnavailableError` |
 | 合格測試 | 檢查你的三個函式符不符合契約 | `runStoreConformance` |
@@ -75,7 +75,7 @@ const { createHost } = require('/path/to/speclink/crates/adapters/speclink-node'
 
 ## <a id="local-project"></a>在本機專案上執行動詞
 
-`createEngine` 只接受本機資料夾：指向含 `speclink/` 的專案根目錄。它適合腳本、內部工具與測試。要把規格存進自己的資料庫，用下一節的 `createHost`。
+`createEngine` 在一個有程式碼的資料夾裡執行動詞。規格在那個資料夾時，指向含 `speclink/` 的專案根目錄即可。這種寫法適合腳本、內部工具與測試。規格在 Server 時，見[規格在 Server、程式碼在本機](#remote-specs)。要把規格存進自己的資料庫，用下一節的 `createHost`。
 
 ```js
 const engine = createEngine({ store: { type: 'fs', root: '/path/to/project' } })
@@ -102,7 +102,7 @@ await engine.dispatch(
 
 **行為變更：** 以前要求說明文字會以 `invalid_argv` 拒絕，`message` 是說明文字。如果你的程式在 `catch` 裡從錯誤取說明文字，現在改讀結果的 `output`。
 
-有引擎命令的動詞全部能用，工作流設定的動詞（`workflow-config`）也在內。`workflow-config set` 的值給空字串（`['workflow-config', 'set', 'locale', '']`）時，把 `locale`、`spec_locale` 或 `conversation` 設回未設定；`tdd`、`audit`、`worktree` 給空字串則以 `invalid_argv` 拒絕。`['workflow-config', 'conversation']` 回傳對話用語的有效值，例如 `{ conversation: 'plain' }`。`createEngine` 套用 Node 程序的 `SPECLINK_CONVERSATION`；宿主套件不讀環境變數，所以 `host.dispatch` 回傳範圍的設定值。兩個入口都以 `invalid_argv` 拒絕 `instructions --skill`：它印的是 CLI 內建的技能文字。`host.dispatch` 沒有 checkout，所以也拒絕 `drift`、`review prepare`、`review scope`、`verify scope`、`review carry`，而且一次 `archive` 只封存一個變更。這些 `createEngine` 都能執行，見[`createEngine` 在專案資料夾裡做的事](#checkout-verbs)。
+有引擎命令的動詞全部能用，工作流設定的動詞（`workflow-config`）也在內。`workflow-config set` 的值給空字串（`['workflow-config', 'set', 'locale', '']`）時，把 `locale`、`spec_locale` 或 `conversation` 設回未設定；`tdd`、`audit`、`worktree` 給空字串則以 `invalid_argv` 拒絕。`['workflow-config', 'conversation']` 回傳對話用語的有效值，例如 `{ conversation: 'plain' }`。`createEngine` 套用 Node 程序的 `SPECLINK_CONVERSATION`；宿主套件不讀環境變數，所以 `host.dispatch` 回傳範圍的設定值。兩個入口都以 `invalid_argv` 拒絕 `instructions --skill`：它印的是 CLI 內建的技能文字。`host.dispatch` 沒有 checkout，所以也拒絕 `drift`、`review prepare`、`review scope`、`verify scope`、`review carry`，而且一次 `archive` 只封存一個變更。這些 `createEngine` 都能執行，見[`createEngine` 在專案資料夾裡做的事](#checkout-verbs)；規格在 Server 時，它一次也只封存一個變更。
 
 失敗時 Promise 以 `Error` 拒絕。`message` 和 CLI 印出的訊息相同，可以直接交給使用者或 Agent；`code` 是分類：
 
@@ -111,16 +111,17 @@ await engine.dispatch(
 | `invalid_argv` | 參數有誤、這個入口不能執行這個動詞，或寫入的內容格式不對 |
 | `not_found` | 找不到變更或討論 |
 | `invalid_config` | 設定檔存在但無法解析（不會改用預設值） |
-| `refused` | 前置條件不成立，或執行前掛鉤拒絕（只有 `createHost`） |
-| `revision_conflict` | 提交時版本對不上：別人先改了同一份文件（只有 `createHost`） |
-| `unavailable` | 儲存暫時不能用，可以重試（只有 `createHost`） |
+| `refused` | 前置條件不成立、執行前掛鉤拒絕，或 Server 不支援 |
+| `revision_conflict` | 提交時版本對不上：別人先改了同一份文件（規格在本機資料夾時不會出現） |
+| `permission_denied` | Server 不接受登入，或這個人沒有權限（只有連到 Server 的 `createEngine`） |
+| `unavailable` | 儲存暫時不能用，或連不上 Server，可以重試（規格在本機資料夾時不會出現） |
 | `internal` | 儲存函式或掛鉤以其他方式失敗（只有 `createHost`） |
 | `error` | 其他引擎錯誤 |
 | `panic` | 引擎內部錯誤 |
 
 ### <a id="checkout-verbs"></a>`createEngine` 在專案資料夾裡做的事
 
-`createEngine` 和 CLI 用同一份程式執行動詞：讀專案資料夾裡的 git 與檔案，寫 CLI 會寫的檔案。所以同一個資料夾可以交替使用 CLI 與 `createEngine`。`createEngine` 一律用你給的資料夾：`.speclink.yaml` 設定了 `remote` 時，它也不會連到那台 Server。
+`createEngine` 和 CLI 用同一份程式執行動詞：讀專案資料夾裡的 git 與檔案，寫 CLI 會寫的檔案。所以同一個資料夾可以交替使用 CLI 與 `createEngine`。規格在哪裡由你的 `store` 決定：`.speclink.yaml` 設定了 `remote` 時，`createEngine` 也不會連到那台 Server。
 
 有些動詞需要 git checkout，`archive` 則可以一次給多個變更：
 
@@ -152,6 +153,65 @@ await engine.dispatch(
 - `in-progress add` 現在會記下分支，`change landed` 不帶 `--commit` 時用 HEAD 的 commit。以前不記分支，而且一定要給 `--commit`。
 - 在沒有任何變更的專案，`analyze` 與 `instructions` 沒給變更名稱時現在回傳 `{ output }`。以前以 `not_found` 拒絕。
 - 變更的 metadata 無法解析時，`claim` 現在回傳 CLI 的訊息，說明它需要遠端專案（錯誤碼 `error`）。以前回傳的是 metadata 的解析錯誤。
+
+### <a id="remote-specs"></a>規格在 Server、程式碼在本機
+
+規格放在你的 Server、程式碼在另一台機器時，兩邊各用一個入口：
+
+- **Server 上用 `createHost`**：它管儲存、身分、範圍與掛鉤。它沒有程式碼，所以拒絕需要 checkout 的動詞。
+- **程式碼旁邊用 `createEngine`**：`store` 的 `type` 給 `'remote'`。它讀資料夾裡的 git 與檔案，規格一律向 Server 讀寫。`drift`、`review prepare`、`review scope`、`verify scope` 與 `review carry` 都能執行，`task done` 也會收集改了哪些檔案。結果和工程師在連到同一台 Server 的 checkout 用 CLI 相同。
+
+連線有兩種寫法。第一種是你給一個 `send` 函式，由你的程式把請求送到 Server。登入、逾時與網路都由你的函式決定：
+
+```js
+const { createEngine, createHost } = require('@speclink/engine')
+
+const host = createHost({ store, scopes })          // 你的 Server；這裡和引擎在同一個程序
+const user = { id: 'u_42', displayName: 'Alice' }   // 你的登入驗證過的人
+
+const engine = createEngine({
+  store: {
+    type: 'remote',
+    root: '/work/acme-web',   // 程式碼的 checkout
+    project: 'acme',          // 專案的 key，和 scopes 給的相同
+    repo: 'web',              // 選填；專案有多個 repo 時要給
+    send: (request) => host.handleRequest(request, user),
+  },
+})
+
+await engine.dispatch(['drift', 'add-auth', '--json'])
+```
+
+`send` 收到的請求和 `host.handleRequest` 的第一個參數形狀相同，所以 Server 在同一個程序時可以直接交過去。Server 在別的機器時，`send` 把 `method`、`path`、`query`、`headers` 與 `body` 原樣送出，再回傳 `{ status, headers, body }`。`body` 是 `Uint8Array`。請在函式裡設逾時：引擎不替它計時，一直沒有結果的請求會讓那次呼叫一直等，也可能讓同一個引擎之後的蓋章、流程設定寫入與 `instructions apply` 跟著等。
+
+第二種是給網址與 token，由引擎自己連線：
+
+```js
+const engine = createEngine({
+  store: {
+    type: 'remote',
+    root: '/work/acme-web',
+    url: 'https://specs.acme.example.com/api/speclink/v1/projects/acme',
+    repo: 'web',
+    token: async ({ refresh }) => (refresh ? newToken() : cachedToken()), // newToken 與 cachedToken 是你的函式
+  },
+})
+```
+
+`url` 和 `.speclink.yaml` 的 `remote.url` 是同一種網址。正式環境請用 `https://`：用 `http://` 時，token 以明文傳送。`token` 可以是文字，也可以是函式：
+
+- 每次 `dispatch` 開始時，引擎以 `refresh: false` 呼叫一次。
+- Server 對任何一個請求回 401 時，引擎以 `refresh: true` 再呼叫一次，並用新的 token 重送那個請求一次。這時請換一個新的 token，不要再給快取裡的那一個。
+- `token` 是文字時，401 直接是錯誤。
+
+兩種寫法共同的規則：
+
+- **登入由你負責**：SDK 不提供登入，不保存 token，也不使用這台機器上 CLI 的登入、`SPECLINK_TOKEN` 或 `SPECLINK_STORE_URL`。錯誤訊息不含 token。`actor` 不能給：Server 記下的是它驗證過的人。
+- **每次呼叫都先握手**：`dispatch` 先送一個請求，確認版本、專案與 repo，再執行動詞。建立引擎時不連線，所以錯的網址要到第一次呼叫才知道。少給或拼錯欄位則在建立引擎時就拋錯。
+- **不會離開 `project`**：Agent 給的名稱是 `../../other/changes/x` 這種路徑時，引擎不送出請求，直接回 `not_found`。
+- **資料夾裡的檔案**：引擎只寫 `.speclink/` 工作目錄，必要時把它加進 `.gitignore`。`instructions apply` 給的 `contextFiles` 就在那裡，是 Server 上規格的唯讀副本。不需要 `.speclink.yaml`；有的話，引擎不看裡面的連線設定。只有 `workflow-config` 寫入後要更新技能檔時，才讀它的工具清單。
+- **不能用的**：一次封存多個變更的 `archive`，以及 `status` 與 `instructions` 的 `--schema`，以 `refused` 拒絕，不送出請求。`exportScope()` 也是；匯出改用 Server 上的 `host.exportScope`。
+- **錯誤**：`message` 和 CLI 相同，只有登入失敗、連不上 Server、Server 沒說原因的失敗與版本不相容這四種改成指向 `createEngine` 的欄位。`code` 另有三個：`permission_denied`、`revision_conflict` 與 `unavailable`，見上面的表。
 
 ## <a id="create-host"></a>把引擎內嵌進你的後端
 

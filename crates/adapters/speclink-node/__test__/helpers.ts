@@ -1,6 +1,6 @@
 // Shared test helpers: the fs fixture project and CLI invocation, so engine
 // output can be compared to CLI output field by field.
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   existsSync,
@@ -39,6 +39,23 @@ export function cliJson(cwd: string, args: string[]): unknown {
 export function cliRun(cwd: string, args: string[], stdin = '') {
   const { status, stdout, stderr } = spawnSync(cliBin, ['--no-color', ...args], { cwd, input: stdin, encoding: 'utf8' })
   return { code: status, stdout, stderr }
+}
+
+/**
+ * [`cliRun`] without blocking this process: for a CLI that talks to a server
+ * in it. `env` goes over this process's environment.
+ */
+export async function cliRunAsync(cwd: string, args: string[], stdin = '', env: Record<string, string> = {}) {
+  const child = spawn(cliBin, ['--no-color', ...args], { cwd, env: { ...process.env, ...env } })
+  const text = { stdout: '', stderr: '' }
+  for (const name of ['stdout', 'stderr'] as const) {
+    child[name].setEncoding('utf8').on('data', (chunk: string) => (text[name] += chunk))
+  }
+  // A CLI that ends without reading its stdin closes the pipe: no failure here.
+  child.stdin.on('error', () => {})
+  child.stdin.end(stdin)
+  const code = await new Promise<number | null>((resolve, reject) => child.on('error', reject).on('close', resolve))
+  return { code, ...text }
 }
 
 /**

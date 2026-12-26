@@ -69,6 +69,20 @@ fn both<'v, A: Copy + 'v>(
     }
 }
 
+/// The flags that work on a local project only, each with the text it is
+/// refused with when the specs are on a Server.
+pub(crate) fn refused_flag(verb: &ParsedVerb) -> Option<&'static str> {
+    const SCHEMA: &str = "--schema is not supported in remote mode — the server's workflow config decides the schema";
+    match verb.spec() {
+        SpecVerb::Archive(a) if a.is_bulk() => {
+            Some("bulk archive is not supported in remote mode — archive changes one at a time")
+        }
+        SpecVerb::Status(a) if a.schema.is_some() => Some(SCHEMA),
+        SpecVerb::Instructions(a) if a.schema.is_some() => Some(SCHEMA),
+        _ => None,
+    }
+}
+
 /// Every spec verb's two modes. The match has no catch-all: a new verb does
 /// not compile until both modes answer for it.
 pub(crate) fn arms(verb: &ParsedVerb) -> Arms<'_> {

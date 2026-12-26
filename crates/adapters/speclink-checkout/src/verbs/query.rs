@@ -4,12 +4,13 @@
 //! `render::query`) that takes the core outcome type; the remote arm converts
 //! the wire payload first, so both modes print the same bytes.
 
-use anyhow::{bail, Result};
+use anyhow::Result;
 use speclink_core as core;
 use speclink_protocol::query as protocol_query;
 
-use crate::facts::{engine_command, plain_command, Run};
+use crate::facts::{coded, engine_command, lifecycle_change_not_found, plain_command, Run};
 use crate::remote::RemoteRun;
+use core::command::ErrorCode;
 use core::listing::{ListArchivedJson, ListArchivedOutcome, ListChangeJson, ListLandedJson};
 use speclink_verbs::families::query::{ListArgs, ShowArgs, StatusArgs};
 use speclink_verbs::render::query as render;
@@ -194,9 +195,6 @@ fn to_status_report(status: protocol_query::ChangeStatus) -> core::status::Statu
     }
 }
 pub(super) fn remote_status(run: &RemoteRun, a: &StatusArgs) -> Result<()> {
-    if a.schema.is_some() {
-        bail!("--schema is not supported in remote mode — the server's workflow config decides the schema");
-    }
     let Some(name) =
         run.resolve_change(a.change.as_deref(), "Use --change to specify one:")?
     else {
@@ -216,11 +214,11 @@ fn remote_show_outcome(
     item_type: Option<&str>,
 ) -> Result<core::command::ShowOutcome> {
     let Some(item) = item else {
-        bail!("Please specify an item name.");
+        return Err(coded(ErrorCode::InvalidArgv, "Please specify an item name."));
     };
     if let Some(t) = item_type {
         if t != "change" && t != "spec" {
-            bail!("Unknown type: {t}. Use 'change' or 'spec'.");
+            return Err(coded(ErrorCode::InvalidArgv, format!("Unknown type: {t}. Use 'change' or 'spec'.")));
         }
     }
     let is_spec = run.client().list_specs()?.specs.iter().any(|s| s.id == item);
@@ -229,7 +227,7 @@ fn remote_show_outcome(
         item_type == Some("spec") || (item_type != Some("change") && status.is_none() && is_spec);
     if show_spec {
         if !is_spec {
-            bail!("Spec '{item}' not found.");
+            return Err(coded(ErrorCode::NotFound, format!("Spec '{item}' not found.")));
         }
         let content = run.client().spec_document(item)?.content;
         return Ok(core::command::ShowOutcome::Spec { name: item.to_string(), content });
@@ -240,9 +238,9 @@ fn remote_show_outcome(
             return Ok(core::command::ShowOutcome::Change(archived));
         }
         if item_type == Some("change") {
-            bail!("Change '{item}' not found.");
+            return Err(lifecycle_change_not_found(item));
         }
-        bail!("Item '{item}' not found as a change or spec.");
+        return Err(coded(ErrorCode::NotFound, format!("Item '{item}' not found as a change or spec.")));
     };
     // 成對規則由 server 套用：created 出現即代表 meta 的 schema+created 成對。
     let (schema, created) = match status.created {

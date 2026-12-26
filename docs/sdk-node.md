@@ -16,7 +16,7 @@ SDK is the name of this toolbox. It contains four things:
 
 | Part | What it does | Names you use |
 | --- | --- | --- |
-| Engine | Runs verbs: reads specs, runs the workflow, and returns the content to write | `createEngine`, `skills` |
+| Engine | Runs verbs in a folder that has code: the specs are in the folder, or on a Server | `createEngine`, `skills` |
 | Host kit | The layer for the host: each call brings an identity and a scope, two hooks, two entry points | `createHost`, `agentTool`, `agentToolDescription`, `commandNames`, `eventNames`, `eventResource` |
 | Store port contract | The three functions that you implement, and their rules | `StorePort` (type), `StoreConflictError`, `StoreUnavailableError` |
 | Conformance tests | Check that your three functions obey the contract | `runStoreConformance` |
@@ -75,7 +75,7 @@ const { createHost } = require('/path/to/speclink/crates/adapters/speclink-node'
 
 ## <a id="local-project"></a>Run verbs on a local project
 
-`createEngine` accepts only a local folder: the project root that contains `speclink/`. Use it for scripts, internal tools, and tests. To put the specs in your own database, use `createHost` in the next section.
+`createEngine` runs verbs in a folder that has code. When the specs are in that folder, give the project root that contains `speclink/`. Use this form for scripts, internal tools, and tests. When the specs are on a Server, see [Specs on a Server, code on this machine](#remote-specs). To put the specs in your own database, use `createHost` in the next section.
 
 ```js
 const engine = createEngine({ store: { type: 'fs', root: '/path/to/project' } })
@@ -102,7 +102,7 @@ The rules of `dispatch` (they also apply to `host.dispatch`):
 
 **Behavior change:** before, a help request was refused with `invalid_argv`, and the `message` was the help text. If your code takes the help text from the error in a `catch`, read `output` of the result now.
 
-All verbs that have an engine command work, and this includes the workflow configuration verbs (`workflow-config`). In `workflow-config set`, an empty value (`['workflow-config', 'set', 'locale', '']`) sets `locale`, `spec_locale`, or `conversation` back to unset; an empty value of `tdd`, `audit`, or `worktree` is refused with `invalid_argv`. `['workflow-config', 'conversation']` gives the effective conversation wording, for example `{ conversation: 'plain' }`. `createEngine` applies `SPECLINK_CONVERSATION` of the Node process. The host kit reads no environment variables, so `host.dispatch` gives the value of the scope. Both entry points refuse `instructions --skill` with `invalid_argv`: it prints skill text that is built into the CLI. `host.dispatch` has no checkout, so it also refuses `drift`, `review prepare`, `review scope`, `verify scope`, and `review carry`, and one `archive` call through it archives one change. `createEngine` runs all of these. See [What `createEngine` does in the project folder](#checkout-verbs).
+All verbs that have an engine command work, and this includes the workflow configuration verbs (`workflow-config`). In `workflow-config set`, an empty value (`['workflow-config', 'set', 'locale', '']`) sets `locale`, `spec_locale`, or `conversation` back to unset; an empty value of `tdd`, `audit`, or `worktree` is refused with `invalid_argv`. `['workflow-config', 'conversation']` gives the effective conversation wording, for example `{ conversation: 'plain' }`. `createEngine` applies `SPECLINK_CONVERSATION` of the Node process. The host kit reads no environment variables, so `host.dispatch` gives the value of the scope. Both entry points refuse `instructions --skill` with `invalid_argv`: it prints skill text that is built into the CLI. `host.dispatch` has no checkout, so it also refuses `drift`, `review prepare`, `review scope`, `verify scope`, and `review carry`, and one `archive` call through it archives one change. `createEngine` runs all of these. See [What `createEngine` does in the project folder](#checkout-verbs). With the specs on a Server, it also archives one change at a time.
 
 On failure, the Promise rejects with an `Error`. The `message` is the same message that the CLI prints, so you can give it to the user or the agent. The `code` is the class:
 
@@ -111,16 +111,17 @@ On failure, the Promise rejects with an `Error`. The `message` is the same messa
 | `invalid_argv` | An argument is wrong, the entry point cannot run the verb, or the written content has a wrong format |
 | `not_found` | The change or the discussion does not exist |
 | `invalid_config` | The configuration file exists but cannot be parsed (the engine does not use defaults) |
-| `refused` | A precondition is not satisfied, or the before-command hook refuses (`createHost` only) |
-| `revision_conflict` | A version does not match at commit: another caller changed the same document first (`createHost` only) |
-| `unavailable` | The store is temporarily not available, and you can try again (`createHost` only) |
+| `refused` | A precondition is not satisfied, the before-command hook refuses, or the Server does not support it |
+| `revision_conflict` | A version does not match at commit: another caller changed the same document first (never with the specs in a local folder) |
+| `permission_denied` | The Server does not accept the login, or the person does not have the permission (only `createEngine` on a Server) |
+| `unavailable` | The store is temporarily not available, or the Server cannot be reached, and you can try again (never with the specs in a local folder) |
 | `internal` | A store function or a hook fails in another way (`createHost` only) |
 | `error` | Other engine errors |
 | `panic` | An internal engine error |
 
 ### <a id="checkout-verbs"></a>What `createEngine` does in the project folder
 
-`createEngine` runs the verbs with the same program as the CLI. It reads git and the files in the project folder, and it writes the files that the CLI writes. Thus you can use the CLI and `createEngine` on the same folder, one after the other. `createEngine` always uses the folder that you give: when `.speclink.yaml` has a `remote`, it does not connect to that Server.
+`createEngine` runs the verbs with the same program as the CLI. It reads git and the files in the project folder, and it writes the files that the CLI writes. Thus you can use the CLI and `createEngine` on the same folder, one after the other. Your `store` decides where the specs are: when `.speclink.yaml` has a `remote`, `createEngine` does not connect to that Server.
 
 Some verbs need a git checkout, and `archive` can take many changes:
 
@@ -152,6 +153,65 @@ Some verbs need a git checkout, and `archive` can take many changes:
 - `in-progress add` now records the branch, and `change landed` without `--commit` uses the HEAD commit. Before, no branch was recorded, and `--commit` was necessary.
 - `analyze` and `instructions` without a change name, in a project with no change, now give `{ output }`. Before, they were refused with `not_found`.
 - `claim`, on a change whose metadata cannot be parsed, now gives the message of the CLI, which says that it needs a remote project (code `error`). Before, it gave the parse error of the metadata.
+
+### <a id="remote-specs"></a>Specs on a Server, code on this machine
+
+When your Server has the specs and another machine has the code, use one entry point on each side:
+
+- **`createHost` on the Server**: it has the store, the identities, the scopes, and the hooks. It has no code, so it refuses the verbs that need a checkout.
+- **`createEngine` next to the code**: give `'remote'` as the `type` of `store`. It reads git and the files in the folder, and it reads and writes all specs on the Server. `drift`, `review prepare`, `review scope`, `verify scope`, and `review carry` work, and `task done` collects the changed files. The results are the same as with the CLI in a checkout that is connected to the same Server.
+
+There are two ways to connect. In the first, you give a function `send`, and your program takes each request to the Server. Your function decides the login, the time limit, and the network:
+
+```js
+const { createEngine, createHost } = require('@speclink/engine')
+
+const host = createHost({ store, scopes })          // your Server; here it is in the same process
+const user = { id: 'u_42', displayName: 'Alice' }   // the person that your login verified
+
+const engine = createEngine({
+  store: {
+    type: 'remote',
+    root: '/work/acme-web',   // the checkout with the code
+    project: 'acme',          // the key of the project, as scopes gives it
+    repo: 'web',              // optional; necessary when the project has more than one repo
+    send: (request) => host.handleRequest(request, user),
+  },
+})
+
+await engine.dispatch(['drift', 'add-auth', '--json'])
+```
+
+The request has the same shape as the first argument of `host.handleRequest`. Thus you can pass it on directly when the Server is in the same process. When the Server is on another machine, `send` sends `method`, `path`, `query`, `headers`, and `body` as they are, and returns `{ status, headers, body }`. `body` is a `Uint8Array`. Set a time limit in the function: the engine has none. A request that never gets an answer holds its call, and it can hold later stamps, workflow configuration writes, and `instructions apply` calls of the same engine.
+
+In the second, you give a URL and a token, and the engine connects:
+
+```js
+const engine = createEngine({
+  store: {
+    type: 'remote',
+    root: '/work/acme-web',
+    url: 'https://specs.acme.example.com/api/speclink/v1/projects/acme',
+    repo: 'web',
+    token: async ({ refresh }) => (refresh ? newToken() : cachedToken()), // newToken and cachedToken are your functions
+  },
+})
+```
+
+`url` is the same URL as `remote.url` in `.speclink.yaml`. Use `https://` in production: with `http://`, the token goes over the network in clear text. `token` is a text or a function:
+
+- At the start of each `dispatch`, the engine calls it once with `refresh: false`.
+- When the Server answers a request with 401, the engine calls it again with `refresh: true`, and sends that request once more with the new token. Give a new token then, not the one from your cache.
+- When `token` is a text, a 401 is an error at once.
+
+These rules apply to both:
+
+- **You are responsible for the login**: the SDK has no login and keeps no token. It does not use the login of the CLI on this machine, `SPECLINK_TOKEN`, or `SPECLINK_STORE_URL`. No error message contains a token. You cannot give `actor`: the Server records the person that it verified.
+- **Each call starts with a handshake**: `dispatch` first sends one request that checks the version, the project, and the repo, and then runs the verb. Nothing connects when you build the engine, so a wrong URL shows at the first call. A missing or misspelled field throws when you build the engine.
+- **No call leaves `project`**: when an agent gives a name that is a path, such as `../../other/changes/x`, the engine sends no request and gives `not_found`.
+- **Files in the folder**: the engine writes only the work folder `.speclink/`, and adds it to `.gitignore` when necessary. The `contextFiles` of `instructions apply` are there: a read-only copy of the specs on the Server. `.speclink.yaml` is not necessary. If there is one, the engine does not look at its connection. It reads only the list of tools, when a `workflow-config` write must update the skill files.
+- **What does not work**: an `archive` of many changes, and `--schema` of `status` and `instructions`, are refused with `refused`, and no request is sent. The same applies to `exportScope()`: to export, use `host.exportScope` on the Server.
+- **Errors**: the `message` is the same as in the CLI. Only four messages name the fields of `createEngine` instead: a failed login, a Server that cannot be reached, a failure for which the Server gives no reason, and a version that does not match. There are three more values of `code`: `permission_denied`, `revision_conflict`, and `unavailable`. See the table above.
 
 ## <a id="create-host"></a>Embed the engine in your backend
 

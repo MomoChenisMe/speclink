@@ -9,6 +9,7 @@ use core::store::Store;
 use core::workspace::Workspace;
 use speclink_fs::FsStore;
 use speclink_host::worktree::{WorktreeFacts, WorktreeOverlay};
+use speclink_remote::{FailureKind, RemoteError};
 use speclink_verbs::render::{RenderOptions, Rendered};
 use speclink_verbs::{CommandTarget, StdinPolicy, ToCommand, VerbInputs};
 
@@ -189,10 +190,43 @@ pub(crate) fn git_precondition(e: anyhow::Error) -> anyhow::Error {
     coded(ErrorCode::Refused, e.to_string())
 }
 
-/// An arm's error as the verb's failure: a code already given is kept, and
-/// the engine's markers decide the rest.
+/// An arm's error as the verb's failure: a code already given is kept, a
+/// Server's failure has the code of its kind, and the engine's markers decide
+/// the rest.
 pub(crate) fn failure(e: anyhow::Error) -> CommandError {
-    e.downcast::<CommandError>().unwrap_or_else(core::command::classify)
+    let e = match e.downcast::<CommandError>() {
+        Ok(given) => return given,
+        Err(e) => e,
+    };
+    let Some(from_server) = e.downcast_ref::<RemoteError>() else { return core::command::classify(e) };
+    let code = match from_server.kind() {
+        FailureKind::InvalidArgument => ErrorCode::InvalidArgv,
+        FailureKind::InvalidConfig => ErrorCode::InvalidConfig,
+        FailureKind::NotFound => ErrorCode::NotFound,
+        FailureKind::Refused => ErrorCode::Refused,
+        // The engine has no code for the first three: `code_of` names them.
+        FailureKind::RevisionConflict
+        | FailureKind::PermissionDenied
+        | FailureKind::Unavailable
+        | FailureKind::Other => ErrorCode::Error,
+    };
+    CommandError { code, message: e.to_string(), source: Some(e) }
+}
+
+/// See [`crate::code_of`].
+pub(crate) fn code_of(error: &CommandError) -> &'static str {
+    let from_server = error.source.as_ref().and_then(|source| source.downcast_ref::<RemoteError>());
+    match from_server.map(RemoteError::kind) {
+        Some(FailureKind::PermissionDenied) => "permission_denied",
+        Some(FailureKind::RevisionConflict) => "revision_conflict",
+        Some(FailureKind::Unavailable) => "unavailable",
+        _ => error.code.as_str(),
+    }
+}
+
+/// A Server's failure in the verb's own words, still with the Server's kind.
+pub(crate) fn reworded(e: RemoteError, message: String) -> anyhow::Error {
+    anyhow::Error::new(e).context(message)
 }
 
 #[cfg(test)]

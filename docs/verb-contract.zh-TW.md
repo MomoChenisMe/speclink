@@ -43,7 +43,7 @@
 
 連到還沒有這些路由的舊版 Server 時，三者都以非零結束。`trace` 與 `change rank` 得到 404。`plan --strict-overlap` 的回應少了 `strictOverlap` 標記，CLI 會說明這台 Server 不支援，不會把一般的計畫當成嚴格重疊的計畫印出來。
 
-有五個子指令要讀你電腦上的 git 與工作目錄：`drift`、`review prepare`、`review scope`、`verify scope`、`review carry`。用 CLI 在遠端專案的 checkout 裡執行，五個都可用；`review carry` 要 Server 支援，見[在遠端專案](#review-carry-remote)。沒有 checkout 的宿主經呼叫入口（`host.dispatch`）執行它們會被拒絕。帶 `--skill` 的 `instructions` 印的是 CLI 內建的技能文字，經呼叫入口同樣被拒絕，所以被拒絕的一共六個。Node SDK 的 `createEngine` 指向本機資料夾：這五個子指令它和 CLI 一樣可以執行，只拒絕帶 `--skill` 的 `instructions`。它的回傳值見[`createEngine` 在專案資料夾裡做的事](sdk-node.zh-TW.md#checkout-verbs)。見專案能力狀態的[已知缺口](product-status.zh-TW.md#known-gaps)。
+有五個子指令要讀你電腦上的 git 與工作目錄：`drift`、`review prepare`、`review scope`、`verify scope`、`review carry`。用 CLI 在遠端專案的 checkout 裡執行，五個都可用；`review carry` 要 Server 支援，見[在遠端專案](#review-carry-remote)。沒有 checkout 的宿主經呼叫入口（`host.dispatch`）執行它們會被拒絕。帶 `--skill` 的 `instructions` 印的是 CLI 內建的技能文字，經呼叫入口同樣被拒絕，所以被拒絕的一共六個。Node SDK 的 `createEngine` 在有程式碼的資料夾裡執行：這五個子指令它和 CLI 一樣可以執行，規格在那個資料夾或在 Server 都一樣，只拒絕帶 `--skill` 的 `instructions`。所以規格在 Server 的宿主，可以在有程式碼的那台機器上用 `createEngine` 連到 Server，見[規格在 Server、程式碼在本機](sdk-node.zh-TW.md#remote-specs)。它的回傳值見[`createEngine` 在專案資料夾裡做的事](sdk-node.zh-TW.md#checkout-verbs)。見專案能力狀態的[已知缺口](product-status.zh-TW.md#known-gaps)。
 
 **CLI 與 `createEngine` 的行為變更：** 下列動詞會拒絕不是變更名稱的名稱：exit code 是 1，什麼都不寫。
 
@@ -51,6 +51,8 @@
 - `review` 與 `verify` 的全部動詞拒絕空字串、`.` 與 `archive`，訊息是 `change not found: <名稱>`。以前這些名稱指到放全部變更的資料夾，或封存資料夾。
 
 遠端專案沒有改變：Server 沒有資料夾，本來就找不到這種名稱的變更。
+
+**遠端專案的行為變更（不相容）：** `artifact cat`、`new artifact`、`task done`、`task undone` 沒有寫變更名稱，也沒有進行中的變更時，現在和本機相同：把 `Error: No active changes. …` 印到 stderr，以 1 結束。以前把那句話印到 stdout、以 0 結束，腳本會把它當成文件內容，或以為任務勾好了。只查看的動詞（例如 `status`）不變，照舊印出那句話、以 0 結束。
 
 ## <a id="output-differences"></a>兩種模式的輸出差異
 
@@ -65,10 +67,9 @@
 | 5 | `discuss promote` | 不印 `Path:` 行，也不印它下一行的提示 |
 | 6 | `instructions --schema` | 拒絕，原因同第 3 項 |
 | 7 | `archive` | 一次只封存一個；`--all` 或多個名字會被拒絕。在 `speclink/<變更>` 分支的 worktree 裡，兩種模式都拒絕封存，但訊息寫的原因不同：本機是解封存用的備份會跟著 worktree 消失，遠端是程式碼還沒回到主分支，變更就在 Server 上結案。Server 上的封存不留本機備份，所以不印 `Snapshot created for unarchive support.`。`--skip-specs`、`--no-validate`、`--mark-tasks-complete` 的效果和本機相同，舊版 Server 例外，見[下面的說明](#remote-archive-flags)。封存之前，CLI 會拿章涵蓋的檔和你的 checkout 比對，見[遠端封存與章](#remote-archive-stamps) |
-| 8 | `artifact cat`、`new artifact`、`task done`、`task undone`，沒有寫變更名稱，也沒有進行中的變更 | 什麼都沒做，但把 `No active changes. …` 印到 stdout、以 0 結束。本機把同一句印到 stderr、以 1 結束。腳本請寫明 `--change` |
-| 9 | `new artifact`，文件已經存在而沒有帶 `--force` | 說內容在你讀取之後改變了，請重新讀取。本機說檔案已經存在，請加 `--force`。兩種模式都以 1 結束，什麼都不寫 |
+| 8 | `new artifact`，文件已經存在而沒有帶 `--force` | 說內容在你讀取之後改變了，請重新讀取。本機說檔案已經存在，請加 `--force`。兩種模式都以 1 結束，什麼都不寫 |
 
-正式規格的差異清單有六項：第 1–5 項，加上第 7 項的本機備份那一行。第 7 項的其他內容也由正式規格規定。其餘（第 6、8、9 項）是目前程式的實際行為，正式規格還沒列入。
+正式規格的差異清單有六項：第 1–5 項，加上第 7 項的本機備份那一行。第 7 項的其他內容也由正式規格規定。其餘（第 6、8 項）是目前程式的實際行為，正式規格還沒列入。
 
 <a id="remote-order"></a>**清單的順序相同。** `list`、`validate`（一次驗多個變更）與「有多個變更，請指定」的訊息，兩種模式都預設依最近修改排列；`list --sort` 的三種值也都有作用。遠端的修改時間是 Server 收到寫入的時間，不是檔案的時間。舊版 Server 沒有回報修改時間，這時依名稱排列。
 

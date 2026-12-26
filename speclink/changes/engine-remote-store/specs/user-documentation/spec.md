@@ -25,3 +25,29 @@
 
 - **WHEN** 規格在 Server 的宿主開發者在專案能力狀態（中英任一版）的已知缺口一節找「需要 checkout 的動詞」
 - **THEN** 表格裡沒有「沒有本機規格檔的內嵌宿主不能用」這一項；表格下方的清單有一條，寫明在有程式碼的地方用 createEngine 連到 Server，並說明 host.dispatch 仍然拒絕這些動詞
+
+### Requirement: 內嵌宿主的文件涵蓋宿主套件的對外介面
+
+<!-- BEFORE: 文件要說明 createEngine 只接受本機資料夾；現在它也可以連到 Server，文件要說明兩種規格位置與兩種連線寫法。 -->
+
+Node SDK 文件（中英兩版）SHALL 以宿主套件為主線，並 SHALL 涵蓋：`createHost` 與它的輸入；三個儲存函式（列出、讀取、提交）的輸入輸出與三項保證；用套件裡的合格測試檢查自己的實作；兩個掛鉤（執行前可拒絕、提交後只能旁觀且不保證送達）；`host.dispatch` 與 Agent 工具定義的匯出；`host.handleRequest`（宿主只掛一條路由，驗不出身分時傳空值）；登入方式的宣告；技能清單的設定；呼叫時附上自由欄位；匯出與匯入的方法與大小上限（含宿主框架的本文上限要不小於它、壓縮由路由層做）。文件 SHALL 說明 `createEngine` 接受本機資料夾與 Server 兩種規格位置，SHALL 有連到 Server 的兩種寫法各一段完整範例（`send` 與網址加 token），並寫明登入由宿主負責、每次呼叫都會握手與失敗時的 `code`；SHALL NOT 含 Store 物件與它的方法表。文件 SHALL 內嵌 SDK 的組成圖與一個動詞的四個步驟圖。文件裡每一段範例程式用到的匯出名稱 SHALL 存在於套件的型別宣告。
+
+#### Scenario: 整合者照文件接上自己的儲存
+
+- **WHEN** 整合者照 Node SDK 文件實作三個儲存函式、執行合格測試、建立宿主套件並掛一條路由
+- **THEN** 文件提供每一步的範例程式與預期結果，不需要翻正式規格
+
+#### Scenario: 文件不含已移除的介面
+
+- **WHEN** 在 Node SDK 文件的中英兩版搜尋 Store 物件的方法名稱（例如 listChanges、writeArtifact）與「31」個方法的說法
+- **THEN** 沒有命中
+
+#### Scenario: 範例用到的名稱存在
+
+- **WHEN** 取出 Node SDK 文件範例程式裡從 `@speclink/engine` 取用的名稱，對照套件的型別宣告
+- **THEN** 每個名稱都在型別宣告裡
+
+#### Scenario: 整合者在程式碼旁邊連到自己的 Server
+
+- **WHEN** 規格在 Server 的整合者讀 Node SDK 文件（中英任一版）的「規格在 Server、程式碼在本機」一節
+- **THEN** 該節寫明 `createHost` 與 `createEngine` 各用在哪裡，並有 `send` 直接呼叫 `host.handleRequest` 與網址加 token 兩段可以執行的範例

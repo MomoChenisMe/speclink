@@ -1,8 +1,9 @@
 //! The remote side: a Server connection the caller has made, and what the
 //! remote arms of several families share.
 
-use anyhow::{bail, Result};
+use anyhow::Result;
 use speclink_core as core;
+use speclink_core::command::ErrorCode;
 use speclink_protocol::binding::BindingResponse;
 use speclink_protocol::query::ChangeSummary;
 use speclink_remote::client::Client;
@@ -10,7 +11,7 @@ use speclink_remote::client::Client;
 use speclink_verbs::families::fields::FieldArgs;
 use speclink_verbs::render::fields::{edited, FieldKind};
 
-use crate::facts::Run;
+use crate::facts::{coded, Run};
 
 /// Specs on a Server: the connection after its binding handshake, and what
 /// the Server declared in it.
@@ -29,8 +30,9 @@ pub struct RemoteSpecs {
     pub(crate) gives_skills: bool,
     /// Which Server and scope this is, by its address and the ids of the
     /// handshake: an address can be given to another Server, and two Servers
-    /// can use the same ids.
-    pub(crate) source: String,
+    /// can use the same ids. `None` when the caller cannot tell it
+    /// ([`RemoteSpecs::from_unknown_server`]).
+    pub(crate) source: Option<String>,
 }
 
 impl RemoteSpecs {
@@ -38,13 +40,21 @@ impl RemoteSpecs {
     /// `binding` is that handshake's answer.
     pub fn new(client: Client, binding: &BindingResponse) -> RemoteSpecs {
         RemoteSpecs {
-            source: format!("{} {}/{}", client.base_url(), binding.project.id, binding.repo.id),
+            source: Some(format!("{} {}/{}", client.base_url(), binding.project.id, binding.repo.id)),
             client,
             keeps_fields: binding.capabilities.fields,
             does_archive_flags: binding.capabilities.archive_flags,
             carries_stamps: binding.capabilities.stamp_carry,
             gives_skills: binding.capabilities.skills.is_some(),
         }
+    }
+
+    /// For a client whose requests a function of the caller's sends: there is
+    /// no address, and the ids of the handshake alone can be another Server's.
+    /// The specs synced into the checkout are then downloaded at every sync,
+    /// never taken for this Server's because they are there.
+    pub fn from_unknown_server(self) -> RemoteSpecs {
+        RemoteSpecs { source: None, ..self }
     }
 }
 
@@ -98,7 +108,7 @@ impl<'r> RemoteRun<'r> {
     /// Explicit name passes through; otherwise a single active change
     /// auto-selects, several is an error, and none gives the informational
     /// line and returns `Ok(None)` (a success, matching the local arms'
-    /// `notice_if_no_changes`).
+    /// `notice_if_no_changes`). For a verb that only looks.
     pub(crate) fn resolve_change(&self, name: Option<&str>, specify: &str) -> Result<Option<String>> {
         let picked = self.pick_change(name, specify)?;
         if picked.is_none() {
@@ -107,16 +117,24 @@ impl<'r> RemoteRun<'r> {
         Ok(picked)
     }
 
-    /// [`Self::resolve_change`] without the informational line: `None` when
-    /// there is no active change, for a verb that says so its own way.
-    pub(crate) fn pick_change(&self, name: Option<&str>, specify: &str) -> Result<Option<String>> {
+    /// The change of a verb that does nothing without one (it gives a document,
+    /// or writes): having none is its failure, as in a local project, and never
+    /// the informational line, which a caller would take for the result.
+    pub(crate) fn needed_change(&self, name: Option<&str>) -> Result<String> {
+        self.pick_change(name, "Use --change to specify one:")?
+            .ok_or_else(|| coded(ErrorCode::NotFound, core::command::NO_ACTIVE_CHANGES))
+    }
+
+    /// `None` when there is no active change.
+    fn pick_change(&self, name: Option<&str>, specify: &str) -> Result<Option<String>> {
         if let Some(n) = name {
             return Ok(Some(n.to_string()));
         }
         let mut changes = self.changes("modified")?;
         if changes.len() > 1 {
             let names: Vec<&str> = changes.iter().map(|c| c.name.as_str()).collect();
-            bail!("Multiple changes found. {specify} {}", names.join(", "));
+            let message = format!("Multiple changes found. {specify} {}", names.join(", "));
+            return Err(coded(ErrorCode::InvalidArgv, message));
         }
         Ok(changes.pop().map(|c| c.name))
     }

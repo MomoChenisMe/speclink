@@ -8,7 +8,7 @@ use anyhow::{bail, Result};
 use speclink_core as core;
 use speclink_host::change_diff::{self, split_scope};
 
-use crate::facts::{station_change_not_found, coded, engine_command, git_precondition, Run};
+use crate::facts::{station_change_not_found, coded, engine_command, git_precondition, reworded, Run};
 use crate::remote::RemoteRun;
 use core::command::ErrorCode;
 use core::station::{CarryState, CarryVerdicts};
@@ -420,7 +420,10 @@ fn remote_evidence_files(run: &RemoteRun, change: &str) -> Result<Vec<String>> {
     let resp = run
         .client()
         .change_evidence(change)
-        .map_err(|e| anyhow::anyhow!("could not read change evidence for '{change}': {e}"))?;
+        .map_err(|e| {
+            let message = format!("could not read change evidence for '{change}': {e}");
+            reworded(e, message)
+        })?;
     let entries = resp
         .entries
         .into_iter()
@@ -626,10 +629,11 @@ pub(super) fn remote_prepare(run: &RemoteRun, req: PrepareReq) -> Result<()> {
 pub(super) fn remote_carry(run: &RemoteRun, req: CarryReq) -> Result<()> {
     // 舊 Server 沒有這兩個端點：讀 git 之前就說清楚（remote-stale-stamp-guard D6）。
     if !run.specs.carries_stamps {
-        bail!(
+        return Err(coded(
+            ErrorCode::Refused,
             "this server does not support carrying quality stamps over — nothing was written; after the merge, \
-             run the stamped stations again, or update the server first"
-        );
+             run the stamped stations again, or update the server first",
+        ));
     }
     let stations = convert::carry_stations(run.client().stamps(req.change)?)?;
     // 路徑是 Server 給的，接下來要拿去讀這個 checkout 的檔。
@@ -742,23 +746,11 @@ pub(super) fn remote_ticket(run: &RemoteRun, StationVerb { verb, side, change, a
             Ok(())
         }
         StationAct::Stamp { accept, agent } => {
-            // 指紋歸屬（design D4a）：工作樹持有者是這裡——先取工單算 Scope
-            // 聯集（鏡射引擎的正規化：`\`→`/`、去重、排序），逐檔讀 checkout
-            // 內容算雜湊，隨請求上 wire；server 驗集合相等、不重算。
-            let ticket = run.client().station_ticket(noun, change)?;
-            // 修正可能刪除／改名早輪檢查過的檔：仍存在者算雜湊，已消失者以
-            // missing 明示宣告——server 無工作樹，分割由這裡的存在性判定。
-            let (present, missing) = split_scope(
-                &run.ws().root,
-                ticket.rounds.iter().flat_map(|r| r.scope.iter().map(String::as_str)),
-            );
-            let read_file = |p: &str| core::util::read_bytes_opt(&run.ws().root.join(p));
-            let scope: Vec<_> = core::station::fingerprint_scope(&present, &read_file)?
-                .into_iter()
-                .map(|(path, hash)| speclink_protocol::command::ReviewScopeEntryDto { path, hash })
-                .collect();
-            // HEAD goes with the request only when the scope's content matches it.
-            let head = core::tasks::head_commit_for_scope(&run.ws().root, &present, &missing);
+            let StampFacts { scope, missing, head } = if verb.brings_stamp_scope() {
+                given_stamp_facts(run, verb)?
+            } else {
+                checkout_stamp_facts(run, noun, change)?
+            };
             run.client().station_stamp(noun, change, accept, agent, head.as_deref(), &scope, &missing)?;
             emit_action(run, st, StationAction::Stamp, change);
             clear_snapshots(run, side, change);
@@ -771,6 +763,46 @@ pub(super) fn remote_ticket(run: &RemoteRun, StationVerb { verb, side, change, a
             Ok(())
         }
     }
+}
+/// What goes to the Server with a stamp: it has no work tree, so it checks the
+/// paths against the ticket and records the rest as it comes.
+struct StampFacts {
+    scope: Vec<speclink_protocol::command::ReviewScopeEntryDto>,
+    missing: Vec<String>,
+    head: Option<String>,
+}
+/// 指紋歸屬（design D4a）：工作樹持有者是這裡——先取工單算 Scope 聯集（鏡射
+/// 引擎的正規化：`\`→`/`、去重、排序），逐檔讀 checkout 內容算雜湊，隨請求上
+/// wire；server 驗集合相等、不重算。
+fn checkout_stamp_facts(run: &RemoteRun, noun: &str, change: &str) -> Result<StampFacts> {
+    let ticket = run.client().station_ticket(noun, change)?;
+    // 修正可能刪除／改名早輪檢查過的檔：仍存在者算雜湊，已消失者以
+    // missing 明示宣告——server 無工作樹，分割由這裡的存在性判定。
+    let root = &run.ws().root;
+    let (present, missing) =
+        split_scope(root, ticket.rounds.iter().flat_map(|r| r.scope.iter().map(String::as_str)));
+    let read_file = |p: &str| core::util::read_bytes_opt(&root.join(p));
+    let scope = core::station::fingerprint_scope(&present, &read_file)?
+        .into_iter()
+        .map(|(path, hash)| speclink_protocol::command::ReviewScopeEntryDto { path, hash })
+        .collect();
+    // HEAD goes with the request only when the scope's content matches it.
+    let head = core::tasks::head_commit_for_scope(root, &present, &missing);
+    Ok(StampFacts { scope, missing, head })
+}
+/// 帶 `--stdin` 的蓋章：指紋由呼叫端給，不讀這個 checkout 的檔案。
+fn given_stamp_facts(run: &RemoteRun, verb: &ParsedVerb) -> Result<StampFacts> {
+    let stdin = run.stdin(verb.stdin_policy());
+    let (scope, missing, head) = match engine_command(verb.to_command(VerbInputs { stdin, ..Default::default() }))? {
+        core::command::Command::ReviewStamp { scope, missing, head_commit, .. }
+        | core::command::Command::VerifyStamp { scope, missing, head_commit, .. } => (scope, missing, head_commit),
+        _ => unreachable!("a stamp gives a stamp command"),
+    };
+    let scope = scope
+        .into_iter()
+        .map(|entry| speclink_protocol::command::ReviewScopeEntryDto { path: entry.path, hash: entry.hash })
+        .collect();
+    Ok(StampFacts { scope, missing, head })
 }
 /// The wire ticket reshaped into the engine's ticket, so `--json` goes through
 /// the one payload assembly whose field set is the public contract (and the

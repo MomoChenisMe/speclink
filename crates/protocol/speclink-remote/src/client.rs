@@ -7,6 +7,7 @@
 //! speclink-protocol DTOs end to end — no verb assembles or picks apart raw JSON,
 //! and no verb re-implements transport or error handling.
 
+use crate::transport::{Http, HttpPool, Request, Response, Transport};
 use crate::{translate_protocol_error, RemoteError};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -114,6 +115,19 @@ fn encode_segment(text: &str) -> String {
 /// — the protocol crate's constant is the single source.
 pub const API_VERSION: &str = speclink_protocol::API_VERSION;
 
+fn not_valid_json() -> RemoteError {
+    RemoteError {
+        message: "unexpected server response — the server did not return valid JSON".into(),
+        reason: None,
+        status: None,
+        evidence: None,
+    }
+}
+
+fn parse<T: DeserializeOwned>(response: &Response) -> Result<T, RemoteError> {
+    serde_json::from_slice(&response.body).map_err(|_| not_valid_json())
+}
+
 /// The bare-object body for verbs whose request carries no fields.
 #[derive(Serialize)]
 struct Empty {}
@@ -159,14 +173,13 @@ impl ArchiveFlags {
     }
 }
 
-/// A client bound to one project-scoped base URL, one token, and (optionally)
-/// one repo identity.
+/// A client bound to one project-scoped base URL, one way to reach the Server
+/// (with its login), and (optionally) one repo identity.
 pub struct Client {
     base: String,
     api_root: String,
-    token: String,
     repo: Option<String>,
-    agent: ureq::Agent,
+    transport: Box<dyn Transport>,
 }
 
 impl Client {
@@ -174,6 +187,13 @@ impl Client {
     /// tolerated); `repo` is the registered repo name from the connection
     /// file, when declared.
     pub fn new(base_url: &str, token: &str, repo: Option<&str>) -> Client {
+        Client::with_transport(base_url, repo, Box::new(Http::new(HttpPool::new(), token.to_string())))
+    }
+
+    /// [`Client::new`] over the caller's own way to send a request, which has
+    /// the login too. The requests, the handshake and the error translation
+    /// are the same ones.
+    pub fn with_transport(base_url: &str, repo: Option<&str>, transport: Box<dyn Transport>) -> Client {
         let base = base_url.trim_end_matches('/').to_string();
         let api_root = base
             .rsplit_once("/projects/")
@@ -182,11 +202,8 @@ impl Client {
         Client {
             base,
             api_root,
-            token: token.to_string(),
             repo: repo.map(str::to_string),
-            agent: crate::http::agent_builder()
-                .timeout(std::time::Duration::from_secs(30))
-                .build(),
+            transport,
         }
     }
 
@@ -197,25 +214,28 @@ impl Client {
 
     /// One project-bound request skeleton with the contract headers — every
     /// bound call, handshake included, goes through here exactly once.
-    fn request(&self, method: &str, path: &str) -> ureq::Request {
-        let mut req = self
-            .agent
-            .request(method, &format!("{}{}", self.base, path))
-            .set("Authorization", &format!("Bearer {}", self.token))
-            .set("X-Speclink-Api-Version", API_VERSION);
+    fn request(&self, method: &'static str, path: &str) -> Request {
+        let mut headers = vec![("X-Speclink-Api-Version", API_VERSION.to_string())];
         if let Some(repo) = &self.repo {
-            req = req.set("X-Speclink-Repo", repo);
+            headers.push(("X-Speclink-Repo", repo.clone()));
         }
-        req
+        Request { method, url: format!("{}{}", self.base, path), headers, body: None }
+    }
+
+    /// A bound `GET` of `path` with one query parameter, form-encoded:
+    /// whitespace and non-ASCII text travel without raw URL assembly.
+    fn get_with_query<T: DeserializeOwned>(&self, path: &str, name: &str, value: &str) -> Result<T, RemoteError> {
+        let mut request = self.request("GET", path);
+        let query = url::form_urlencoded::Serializer::new(String::new()).append_pair(name, value).finish();
+        request.url = format!("{}?{query}", request.url);
+        self.send_request::<T, Empty>(request, None)
     }
 
     /// Identity-scoped request before a project/repo is chosen. `/scopes`
     /// deliberately carries only its bearer: sending a fabricated repo header
     /// would make the chooser prerequisite depend on the choice it must return.
-    fn identity_request(&self, method: &str, path: &str) -> ureq::Request {
-        self.agent
-            .request(method, &format!("{}{}", self.api_root, path))
-            .set("Authorization", &format!("Bearer {}", self.token))
+    fn identity_request(&self, method: &'static str, path: &str) -> Request {
+        Request { method, url: format!("{}{}", self.api_root, path), headers: Vec::new(), body: None }
     }
 
     /// One request through the contract's header and error rules. Every verb
@@ -224,16 +244,14 @@ impl Client {
     /// exactly once.
     fn send<T: DeserializeOwned, B: Serialize>(
         &self,
-        method: &str,
+        method: &'static str,
         path: &str,
         body: Option<&B>,
-        extra_headers: &[(&str, &str)],
+        extra_headers: &[(&'static str, &str)],
     ) -> Result<T, RemoteError> {
-        let mut req = self.request(method, path);
-        for (k, v) in extra_headers {
-            req = req.set(k, v);
-        }
-        self.send_request(req, body)
+        let mut request = self.request(method, path);
+        request.headers.extend(extra_headers.iter().map(|(name, value)| (*name, value.to_string())));
+        self.send_request(request, body)
     }
 
     /// Execute an already-built request through the one response/error
@@ -241,26 +259,29 @@ impl Client {
     /// variants without duplicating protocol handling.
     fn send_request<T: DeserializeOwned, B: Serialize>(
         &self,
-        req: ureq::Request,
+        request: Request,
         body: Option<&B>,
     ) -> Result<T, RemoteError> {
-        let result = match body {
-            Some(payload) => req.send_json(payload),
-            None => req.call(),
-        };
-        match result {
-            Ok(resp) => resp.into_json().map_err(|_| RemoteError {
-                message: "unexpected server response — the server did not return valid JSON".into(),
-                reason: None,
-                status: None,
-                evidence: None,
-            }),
-            Err(ureq::Error::Status(status, resp)) => {
-                let body = resp.into_string().unwrap_or_default();
-                Err(translate_protocol_error(status, &body))
-            }
-            Err(ureq::Error::Transport(error)) => Err(crate::http::translate_transport_error(&error)),
+        let response = self.exchange(request, body)?;
+        // A redirect that the transport did not follow has no content of ours.
+        if !(200..300).contains(&response.status) {
+            return Err(not_valid_json());
         }
+        parse(&response)
+    }
+
+    /// Send one request and wait for its answer; a status of 400 or above is
+    /// translated here, for every transport alike.
+    fn exchange<B: Serialize>(&self, mut request: Request, body: Option<&B>) -> Result<Response, RemoteError> {
+        if let Some(payload) = body {
+            request.headers.push(("Content-Type", "application/json".to_string()));
+            request.body = Some(serde_json::to_vec(payload).expect("a request DTO serializes"));
+        }
+        let response = self.transport.send(&request)?;
+        if response.status >= 400 {
+            return Err(translate_protocol_error(response.status, &String::from_utf8_lossy(&response.body)));
+        }
+        Ok(response)
     }
 
     fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, RemoteError> {
@@ -287,10 +308,8 @@ impl Client {
         let binding: BindingResponse = self.get("/binding")?;
         if binding.api_version != API_VERSION {
             return Err(RemoteError {
-                message:
-                    "server does not support this CLI's API version — upgrade the CLI or the server"
-                        .into(),
-                reason: Some("api_version_unsupported".into()),
+                message: crate::UPGRADE.into(),
+                reason: Some(crate::API_VERSION_UNSUPPORTED.into()),
                 status: None,
                 evidence: None,
             });
@@ -384,11 +403,9 @@ impl Client {
         self.get(&format!("/archived/{}/capabilities", encode_segment(dated_name)))
     }
 
-    /// `GET /search?q=...`; ureq owns query encoding so whitespace and
-    /// non-ASCII search text are transmitted without raw URL assembly.
+    /// `GET /search?q=...`
     pub fn search(&self, query: &str) -> Result<SearchResponse, RemoteError> {
-        let request = self.request("GET", "/search").query("q", query);
-        self.send_request::<SearchResponse, Empty>(request, None)
+        self.get_with_query("/search", "q", query)
     }
 
     /// `GET /language`
@@ -427,8 +444,7 @@ impl Client {
     /// answers the plain plan without the mark: that is an error here, never
     /// a plan handed back as the strict one.
     pub fn plan_strict(&self) -> Result<PlanResponse, RemoteError> {
-        let request = self.request("GET", "/plan").query("strictOverlap", "true");
-        let plan = self.send_request::<PlanResponse, Empty>(request, None)?;
+        let plan: PlanResponse = self.get_with_query("/plan", "strictOverlap", "true")?;
         if !plan.strict_overlap {
             return Err(RemoteError {
                 message: STRICT_PLAN_UNSUPPORTED.to_string(),
@@ -467,35 +483,21 @@ impl Client {
     /// matches) is [`ContextSnapshotOutcome::Unchanged`]; a 200 is a fresh
     /// snapshot. Every other status goes through the registry translation like
     /// any verb — this is the only conditional path that reads a 304, so it does
-    /// not funnel through `send` (which has no not-modified outcome). A 304 is a
-    /// non-redirect 3xx: ureq surfaces it as `Ok` with status 304, not an error.
+    /// not funnel through `send` (which has no not-modified outcome).
     pub fn context_snapshot(
         &self,
         request: &ContextSnapshotRequest,
         known_snapshot_id: Option<&str>,
     ) -> Result<ContextSnapshotOutcome, RemoteError> {
-        let mut req = self.request("POST", "/context");
+        let mut conditional = self.request("POST", "/context");
         if let Some(id) = known_snapshot_id {
-            req = req.set("If-None-Match", id);
+            conditional.headers.push(("If-None-Match", id.to_string()));
         }
-        match req.send_json(request) {
-            Ok(resp) if resp.status() == 304 => Ok(ContextSnapshotOutcome::Unchanged),
-            Ok(resp) => {
-                let snapshot: ContextSnapshot = resp.into_json().map_err(|_| RemoteError {
-                    message: "unexpected server response — the server did not return valid JSON"
-                        .into(),
-                    reason: None,
-                    status: None,
-                    evidence: None,
-                })?;
-                Ok(ContextSnapshotOutcome::Fresh(snapshot))
-            }
-            Err(ureq::Error::Status(status, resp)) => {
-                let body = resp.into_string().unwrap_or_default();
-                Err(translate_protocol_error(status, &body))
-            }
-            Err(ureq::Error::Transport(error)) => Err(crate::http::translate_transport_error(&error)),
+        let response = self.exchange(conditional, Some(request))?;
+        if response.status == 304 {
+            return Ok(ContextSnapshotOutcome::Unchanged);
         }
+        parse(&response).map(ContextSnapshotOutcome::Fresh)
     }
 
     /// `POST /skills` — the skills this scope's checkouts install for the
@@ -1003,8 +1005,7 @@ impl Client {
         &self,
         terms: &[String],
     ) -> Result<SearchDiscussionsResponse, RemoteError> {
-        let request = self.request("GET", "/discussions/search").query("q", &terms.join(" "));
-        self.send_request::<SearchDiscussionsResponse, Empty>(request, None)
+        self.get_with_query("/discussions/search", "q", &terms.join(" "))
     }
 
     /// `PUT /discussions/{slug}/context` — the response body carries nothing

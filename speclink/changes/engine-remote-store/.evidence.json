@@ -1,0 +1,150 @@
+{
+  "version": 2,
+  "change": "engine-remote-store",
+  "touched": [
+    {
+      "task_id": "2",
+      "task_desc": "1.2 連線時的 token 來源（D4 token 函式與 401；「createEngine 經網址與 token 連到 Server」）：先在 `crates/protocol/speclink-remote/src/transport.rs` 的測試以記錄請求的假 Server 寫出失敗案例：401 換新後成功、換新後仍是 401、403 不重試、寫入請求的重試內容相同、來源給了含換行的文字、錯誤訊息不含 token。再讓 HTTP 連線可以收「回傳 token 的函式」。驗證：`cargo test -p speclink-remote transport` 通過。",
+      "files": [
+        "crates/protocol/speclink-remote/src/client.rs",
+        "crates/protocol/speclink-remote/src/lib.rs",
+        "crates/protocol/speclink-remote/tests/it/typed_client.rs",
+        "crates/protocol/speclink-remote/src/transport.rs"
+      ]
+    },
+    {
+      "task_id": "3",
+      "task_desc": "1.3 失敗的分類（D6 錯誤碼；「規格在 Server 時的錯誤碼」）：先在 speclink-checkout 的測試寫出 D6 表格每一列的失敗案例，再讓共用的進入點把 Server 的失敗連同分類交給呼叫端（`crates/protocol/speclink-remote/src/lib.rs`、`crates/adapters/speclink-checkout/src/facts.rs`、`crates/adapters/speclink-checkout/src/lib.rs`），被改寫過訊息的失敗也要保留分類（`crates/adapters/speclink-checkout/src/verbs/station.rs`、`crates/adapters/speclink-checkout/src/verbs/workflow_config.rs`）。在遠端不能用的旗標集中在 `crates/adapters/speclink-checkout/src/verbs/mod.rs` 一個地方宣告，呼叫端可以在連線之前問。CLI 照舊只印訊息，也照舊在握手之後才拒絕這些旗標。驗證：`cargo test -p speclink-checkout` 與 `cargo test -p speclink-cli --test it` 通過，CLI 的 stderr 與 exit code 期望值沒有改。",
+      "files": [
+        "crates/adapters/speclink-checkout/src/facts.rs",
+        "crates/adapters/speclink-checkout/src/lib.rs",
+        "crates/adapters/speclink-checkout/src/remote.rs",
+        "crates/adapters/speclink-checkout/src/verbs/checks.rs",
+        "crates/adapters/speclink-checkout/src/verbs/documents.rs",
+        "crates/adapters/speclink-checkout/src/verbs/instructions.rs",
+        "crates/adapters/speclink-checkout/src/verbs/lifecycle.rs",
+        "crates/adapters/speclink-checkout/src/verbs/mod.rs",
+        "crates/adapters/speclink-checkout/src/verbs/new.rs",
+        "crates/adapters/speclink-checkout/src/verbs/plan.rs",
+        "crates/adapters/speclink-checkout/src/verbs/progress.rs",
+        "crates/adapters/speclink-checkout/src/verbs/query.rs",
+        "crates/adapters/speclink-checkout/src/verbs/station.rs",
+        "crates/adapters/speclink-checkout/src/verbs/workflow_config.rs",
+        "crates/adapters/speclink-checkout/tests/failures.rs",
+        "crates/adapters/speclink-cli/tests/it/remote_checkout_parity.rs",
+        "crates/protocol/speclink-remote/src/http.rs"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "2.1 建構的檢查（D1 兩種形式在建構當下分清楚；「createEngine 接受本機資料夾與 Server 兩種規格位置」「createEngine 的建構期 actor 注入」；取代「createEngine 只接受本機資料夾」）：先新增 `crates/adapters/speclink-node/__test__/remote-engine.spec.ts`，寫出範例表格每一列、混用、拼錯的欄位與帶 `actor` 的失敗測試，每一個都斷言 `send` 與 `token` 沒有被呼叫；`crates/adapters/speclink-node/__test__/engine.spec.ts` 保留 fs 形式的案例並更新「列出接受的形式」的訊息。再改 `crates/adapters/speclink-node/index.js`。驗證：先跑 `npm --prefix crates/adapters/speclink-node run build` 再跑 `npm --prefix crates/adapters/speclink-node test` 通過。",
+      "files": [
+        "Cargo.lock",
+        "crates/adapters/speclink-node/Cargo.toml",
+        "crates/adapters/speclink-node/__test__/engine.spec.ts",
+        "crates/adapters/speclink-node/__test__/helpers.ts",
+        "crates/adapters/speclink-node/index.js",
+        "crates/adapters/speclink-node/src/lib.rs",
+        "crates/adapters/speclink-node/__test__/remote-engine.spec.ts",
+        "crates/adapters/speclink-node/src/remote_store.rs"
+      ]
+    },
+    {
+      "task_id": "10",
+      "task_desc": "3.1 型別宣告與 SDK 文件（「createEngine 接受本機資料夾與 Server 兩種規格位置」）：`crates/adapters/speclink-node/index.d.ts` 加上兩種形式的型別、`token` 的參數與三個新的 `code`；`docs/sdk-node.md` 與 `docs/sdk-node.zh-TW.md` 加一節「規格在 Server、程式碼在本機」，寫明 `createHost` 與 `createEngine` 各在哪裡用、兩種連線的完整範例（含 `send` 直接呼叫 `host.handleRequest`）、登入由宿主負責、`token` 的 `refresh`、錯誤碼、每次呼叫都會握手、正式環境用 `https://`；`crates/adapters/speclink-node/README.md` 的「What the package contains」表與範例同步。驗證：`npm --prefix crates/adapters/speclink-node test` 的型別檢查通過；兩個語言版本的內容一致；文件的範例程式照貼可以執行。",
+      "files": [
+        "crates/adapters/speclink-node/README.md",
+        "crates/adapters/speclink-node/index.d.ts",
+        "docs/product-status.md",
+        "docs/product-status.zh-TW.md",
+        "docs/roadmap.md",
+        "docs/roadmap.zh-TW.md",
+        "docs/sdk-node.md",
+        "docs/sdk-node.zh-TW.md",
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAQG8J6RZ7VHJV03N2FVDNSE",
+      "taskDesc": "1.2 連線時的 token 來源（D4 token 函式與 401；「createEngine 經網址與 token 連到 Server」）：先在 `crates/protocol/speclink-remote/src/transport.rs` 的測試以記錄請求的假 Server 寫出失敗案例：401 換新後成功、換新後仍是 401、403 不重試、寫入請求的重試內容相同、來源給了含換行的文字、錯誤訊息不含 token。再讓 HTTP 連線可以收「回傳 token 的函式」。驗證：`cargo test -p speclink-remote transport` 通過。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e23c7b3fc593e677c6c8d327e3e73383d0e6b7e9",
+      "touchedFiles": [
+        "crates/protocol/speclink-remote/src/client.rs",
+        "crates/protocol/speclink-remote/src/lib.rs",
+        "crates/protocol/speclink-remote/tests/it/typed_client.rs",
+        "crates/protocol/speclink-remote/src/transport.rs"
+      ],
+      "recordedAt": "2026-12-26T07:49:05Z"
+    },
+    {
+      "taskId": "tsk_01MAQG8J6RP07SARV53S99KKWQ",
+      "taskDesc": "1.3 失敗的分類（D6 錯誤碼；「規格在 Server 時的錯誤碼」）：先在 speclink-checkout 的測試寫出 D6 表格每一列的失敗案例，再讓共用的進入點把 Server 的失敗連同分類交給呼叫端（`crates/protocol/speclink-remote/src/lib.rs`、`crates/adapters/speclink-checkout/src/facts.rs`、`crates/adapters/speclink-checkout/src/lib.rs`），被改寫過訊息的失敗也要保留分類（`crates/adapters/speclink-checkout/src/verbs/station.rs`、`crates/adapters/speclink-checkout/src/verbs/workflow_config.rs`）。在遠端不能用的旗標集中在 `crates/adapters/speclink-checkout/src/verbs/mod.rs` 一個地方宣告，呼叫端可以在連線之前問。CLI 照舊只印訊息，也照舊在握手之後才拒絕這些旗標。驗證：`cargo test -p speclink-checkout` 與 `cargo test -p speclink-cli --test it` 通過，CLI 的 stderr 與 exit code 期望值沒有改。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e23c7b3fc593e677c6c8d327e3e73383d0e6b7e9",
+      "touchedFiles": [
+        "crates/adapters/speclink-checkout/src/facts.rs",
+        "crates/adapters/speclink-checkout/src/lib.rs",
+        "crates/adapters/speclink-checkout/src/remote.rs",
+        "crates/adapters/speclink-checkout/src/verbs/checks.rs",
+        "crates/adapters/speclink-checkout/src/verbs/documents.rs",
+        "crates/adapters/speclink-checkout/src/verbs/instructions.rs",
+        "crates/adapters/speclink-checkout/src/verbs/lifecycle.rs",
+        "crates/adapters/speclink-checkout/src/verbs/mod.rs",
+        "crates/adapters/speclink-checkout/src/verbs/new.rs",
+        "crates/adapters/speclink-checkout/src/verbs/plan.rs",
+        "crates/adapters/speclink-checkout/src/verbs/progress.rs",
+        "crates/adapters/speclink-checkout/src/verbs/query.rs",
+        "crates/adapters/speclink-checkout/src/verbs/station.rs",
+        "crates/adapters/speclink-checkout/src/verbs/workflow_config.rs",
+        "crates/adapters/speclink-checkout/tests/failures.rs",
+        "crates/adapters/speclink-cli/tests/it/remote_checkout_parity.rs",
+        "crates/protocol/speclink-remote/src/http.rs"
+      ],
+      "recordedAt": "2026-12-26T07:53:40Z"
+    },
+    {
+      "taskId": "tsk_01MAQG8J6R1YM2ZZM5DAAK8VHB",
+      "taskDesc": "2.1 建構的檢查（D1 兩種形式在建構當下分清楚；「createEngine 接受本機資料夾與 Server 兩種規格位置」「createEngine 的建構期 actor 注入」；取代「createEngine 只接受本機資料夾」）：先新增 `crates/adapters/speclink-node/__test__/remote-engine.spec.ts`，寫出範例表格每一列、混用、拼錯的欄位與帶 `actor` 的失敗測試，每一個都斷言 `send` 與 `token` 沒有被呼叫；`crates/adapters/speclink-node/__test__/engine.spec.ts` 保留 fs 形式的案例並更新「列出接受的形式」的訊息。再改 `crates/adapters/speclink-node/index.js`。驗證：先跑 `npm --prefix crates/adapters/speclink-node run build` 再跑 `npm --prefix crates/adapters/speclink-node test` 通過。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e23c7b3fc593e677c6c8d327e3e73383d0e6b7e9",
+      "touchedFiles": [
+        "Cargo.lock",
+        "crates/adapters/speclink-node/Cargo.toml",
+        "crates/adapters/speclink-node/__test__/engine.spec.ts",
+        "crates/adapters/speclink-node/__test__/helpers.ts",
+        "crates/adapters/speclink-node/index.js",
+        "crates/adapters/speclink-node/src/lib.rs",
+        "crates/adapters/speclink-node/__test__/remote-engine.spec.ts",
+        "crates/adapters/speclink-node/src/remote_store.rs"
+      ],
+      "recordedAt": "2026-12-26T08:06:18Z"
+    },
+    {
+      "taskId": "tsk_01MAQG8J6RWSAE9VZG0JSG4827",
+      "taskDesc": "3.1 型別宣告與 SDK 文件（「createEngine 接受本機資料夾與 Server 兩種規格位置」）：`crates/adapters/speclink-node/index.d.ts` 加上兩種形式的型別、`token` 的參數與三個新的 `code`；`docs/sdk-node.md` 與 `docs/sdk-node.zh-TW.md` 加一節「規格在 Server、程式碼在本機」，寫明 `createHost` 與 `createEngine` 各在哪裡用、兩種連線的完整範例（含 `send` 直接呼叫 `host.handleRequest`）、登入由宿主負責、`token` 的 `refresh`、錯誤碼、每次呼叫都會握手、正式環境用 `https://`；`crates/adapters/speclink-node/README.md` 的「What the package contains」表與範例同步。驗證：`npm --prefix crates/adapters/speclink-node test` 的型別檢查通過；兩個語言版本的內容一致；文件的範例程式照貼可以執行。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e23c7b3fc593e677c6c8d327e3e73383d0e6b7e9",
+      "touchedFiles": [
+        "crates/adapters/speclink-node/README.md",
+        "crates/adapters/speclink-node/index.d.ts",
+        "docs/product-status.md",
+        "docs/product-status.zh-TW.md",
+        "docs/roadmap.md",
+        "docs/roadmap.zh-TW.md",
+        "docs/sdk-node.md",
+        "docs/sdk-node.zh-TW.md",
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md"
+      ],
+      "recordedAt": "2026-12-26T08:08:30Z"
+    }
+  ]
+}

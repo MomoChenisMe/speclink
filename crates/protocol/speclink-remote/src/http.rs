@@ -92,12 +92,7 @@ fn trust_config(
 /// cannot see the error, so it cannot name a certificate.
 pub(crate) fn translate_transport_error(error: &ureq::Transport) -> RemoteError {
     match certificate_rejection(error, "the server's") {
-        Some(rejection) => RemoteError {
-            message: format!("server unreachable — {rejection}"),
-            reason: None,
-            status: None,
-            evidence: None,
-        },
+        Some(rejection) => RemoteError::unreachable(rejection),
         None => crate::translate_transport(),
     }
 }

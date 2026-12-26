@@ -3,12 +3,13 @@
 //! Both run in both modes. The `Path:` line is fs-only by design — a server-side path means
 //! nothing to a local caller — so the two modes differ there on purpose.
 
-use anyhow::{bail, Result};
+use anyhow::Result;
 use speclink_core as core;
 use speclink_protocol::command::CreateChangeRequest;
 
-use crate::facts::{engine_command, plain_command, Run};
+use crate::facts::{coded, engine_command, plain_command, Run};
 use crate::remote::RemoteRun;
+use core::command::ErrorCode;
 use speclink_verbs::families::new::{NewArgs, NewArtifactArgs, NewChangeArgs, NewCommands};
 use speclink_verbs::render::new::{self as render, NewArtifact, NewChangeLines};
 use speclink_verbs::render::PathLines;
@@ -75,7 +76,10 @@ fn remote_artifact_path(artifact_type: &str, capability: Option<&str>) -> Result
                 .ok_or_else(|| anyhow::anyhow!("Capability name required for spec artifacts"))?;
             Ok((format!("specs/{cap}"), "specs"))
         }
-        other => bail!("Unknown artifact type '{other}'. Valid types: proposal, design, tasks, spec"),
+        other => Err(coded(
+            ErrorCode::InvalidArgv,
+            format!("Unknown artifact type '{other}'. Valid types: proposal, design, tasks, spec"),
+        )),
     }
 }
 /// The template of `artifact` in the workflow `schema`; empty when this CLI
@@ -93,11 +97,7 @@ fn remote_new_artifact(run: &RemoteRun, a: &NewArtifactArgs) -> Result<()> {
     let (artifact_path, schema_artifact_id) =
         remote_artifact_path(&a.artifact_type, a.capability.as_deref())?;
     let given = a.stdin.then(|| run.stdin(a.stdin_policy()).unwrap_or_default());
-    let Some(change) =
-        run.resolve_change(a.change.as_deref(), "Use --change to specify one:")?
-    else {
-        return Ok(());
-    };
+    let change = run.needed_change(a.change.as_deref())?;
     let content = match given {
         Some(content) => content,
         // The template of the change's own workflow, as in a local project.
