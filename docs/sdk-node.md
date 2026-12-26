@@ -139,6 +139,7 @@ Some verbs need a git checkout, and `archive` can take many changes:
 **Behavior change:** before, `createEngine` had its own, smaller program. Check your code for these differences:
 
 - `drift`, `review prepare`, `review scope`, `verify scope`, `review carry`, and an `archive` of many changes were refused with `invalid_argv`. They run now, with the new keys `failure` and `output` (on the `Error`).
+- `review prepare`, `review scope`, and `verify scope` refuse a change name that is a path, for example `../../../x`, with `invalid change name: <name>`. This one changes the CLI too: before, the CLI ran them when the path pointed to an existing folder. See [Mode assignment of verbs](verb-contract.md#mode-assignment).
 - `review add-round` and `verify add-round` now refuse a finding whose file is outside the scope of the ticket. The code is `invalid_argv`, the message names each such path, and nothing is written. Before, the round was written.
 - `review stamp` and `verify stamp` without `--stdin` now stamp. Before, they were refused when the ticket had files in its scope.
 - `workflow-config set worktree` now writes the skill files of the tools in `.speclink.yaml`, and it refuses `false` while a worktree is open. Before, it wrote only `config.yaml`.

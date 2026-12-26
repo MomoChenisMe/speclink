@@ -45,6 +45,8 @@
 
 有五個子指令要讀你電腦上的 git 與工作目錄：`drift`、`review prepare`、`review scope`、`verify scope`、`review carry`。用 CLI 在遠端專案的 checkout 裡執行，前四個照常可用，`review carry` 會被拒絕。沒有 checkout 的宿主經呼叫入口（`host.dispatch`）執行它們會被拒絕。帶 `--skill` 的 `instructions` 印的是 CLI 內建的技能文字，經呼叫入口同樣被拒絕，所以被拒絕的一共六個。Node SDK 的 `createEngine` 指向本機資料夾：這五個子指令它和 CLI 一樣可以執行，只拒絕帶 `--skill` 的 `instructions`。它的回傳值見[`createEngine` 在專案資料夾裡做的事](sdk-node.zh-TW.md#checkout-verbs)。見專案能力狀態的[已知缺口](product-status.zh-TW.md#known-gaps)。
 
+**CLI 與 `createEngine` 的行為變更：** `review prepare`、`review scope`、`verify scope` 的變更名稱是一段路徑（含 `/`、`\`、`:` 或 `..`）時會被拒絕：訊息是 `invalid change name: <名稱>`，exit code 是 1，什麼都不寫。`review add-round`、`review stamp` 等工單動詞本來就這樣做。以前路徑指到存在的資料夾時，CLI 會照樣執行這三個動詞，`review prepare` 還可能把快照寫到專案外面。路徑指不到資料夾時，訊息照舊是 `change not found: <名稱>`。
+
 ## <a id="output-differences"></a>兩種模式的輸出差異
 
 兩種模式都可用的動詞，給人看的輸出（含 `--no-color`）應該一字不差。已知的差異只有下表。

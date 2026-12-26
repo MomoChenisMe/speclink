@@ -139,6 +139,7 @@ await engine.dispatch(
 **行為變更：** 以前 `createEngine` 用的是自己的、功能比較少的一份程式。請在你的程式裡檢查這些不同：
 
 - `drift`、`review prepare`、`review scope`、`verify scope`、`review carry` 與一次封存多個變更的 `archive`，以前以 `invalid_argv` 拒絕。現在可以執行，並有新的鍵 `failure` 與 `Error` 的 `output`。
+- `review prepare`、`review scope`、`verify scope` 的變更名稱是一段路徑（例如 `../../../x`）時，以 `invalid change name: <名稱>` 拒絕。這一項 CLI 也一起變了：以前路徑指到存在的資料夾時，CLI 會照樣執行。見[動詞的模式歸屬](verb-contract.zh-TW.md#mode-assignment)。
 - `review add-round` 與 `verify add-round` 現在會拒絕檔案不在工單範圍內的 finding：錯誤碼是 `invalid_argv`，訊息逐條點名路徑，什麼都不寫。以前會照樣寫入。
 - 不帶 `--stdin` 的 `review stamp` 與 `verify stamp` 現在可以蓋章。以前工單的範圍有檔案時會被拒絕。
 - `workflow-config set worktree` 現在會寫入 `.speclink.yaml` 所列工具的技能檔，而且還有 worktree 開著時拒絕改成 `false`。以前只寫 `config.yaml`。

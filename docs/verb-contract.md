@@ -45,6 +45,8 @@ With an older Server that does not have these routes, all three stop with a non-
 
 Five subcommands read git and the working tree on your machine: `drift`, `review prepare`, `review scope`, `verify scope`, and `review carry`. In the checkout of a remote project, the CLI runs the first four as usual and refuses `review carry`. A host without a checkout refuses them when a call comes through the call entry point (`host.dispatch`). `instructions` with `--skill` prints skill text that is built into the CLI, and the call entry point refuses it too. Thus the entry point refuses six in total. `createEngine` of the Node SDK works on a local folder: it runs the five subcommands as the CLI does, and it refuses only `instructions` with `--skill`. For its results, see [What `createEngine` does in the project folder](sdk-node.md#checkout-verbs). See [Known gaps](product-status.md#known-gaps) in Product status.
 
+**Behavior change in the CLI and in `createEngine`:** `review prepare`, `review scope`, and `verify scope` refuse a change name that is a path, that is, a name with `/`, `\`, `:`, or `..`. The message is `invalid change name: <name>`, the exit code is 1, and nothing is written. `review add-round`, `review stamp`, and the other ticket verbs already did this. Before, the CLI ran these three verbs when the path pointed to an existing folder, and `review prepare` could write its snapshot outside the project. When the path points to no folder, the message is `change not found: <name>`, as before.
+
 ## <a id="output-differences"></a>Output differences between modes
 
 For verbs that work in both modes, the human-readable output (also with `--no-color`) must be identical. The table below shows all known differences.
