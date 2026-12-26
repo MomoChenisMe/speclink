@@ -172,7 +172,7 @@ updated: 2026-12-24T23:36:02+08:00
 ---
 ### Requirement: 合併前核對章
 
-變更至少有一站的章、且規格資料夾在這個 checkout 裡時，技能 SHALL 在合併進主分支之前核對章。
+變更至少有一站的章時，技能 SHALL 在合併進主分支之前核對章。規格資料夾在不在這個 checkout 都一樣。
 
 核對的步驟：
 
@@ -188,7 +188,16 @@ updated: 2026-12-24T23:36:02+08:00
 - 指令以其他理由拒絕時，SHALL 原文回報、把章當成無效並繼續合併，交棒時建議於主 checkout 執行品質關卡。
 - 合併複查仍有必修項而使用者選擇停下時，SHALL 逐條列出未修的必修項、以 discard 放棄這次複查的工單，然後停下，SHALL NOT 合併。章不受影響。
 
-規格資料夾不在這個 checkout 的渲染 SHALL NOT 含上述核對步驟，SHALL 說明原因；有衝突時，交棒 SHALL 建議對有衝突的檔重跑品質關卡。
+規格資料夾不在這個 checkout 的渲染 SHALL 含上述每一個步驟與出口，有兩處不同。
+
+第一，章、工單與完成紀錄存在 Server，worktree 裡沒有它們的檔案，所以 SHALL NOT 指示提交章的異動、完成紀錄或工單的刪除；worktree 內對程式碼的修正照常提交。
+
+第二，指令的回答來自 Server，所以多下列規則：
+
+- 複查清單不為空時，呼叫複查之前 SHALL 先以 `speclink review carry <change> --base HEAD --stamped HEAD --json` 問 Server 支不支援沿用章；這兩個 commit 讓指令不會寫入。Server 不支援時 SHALL 略過複查，依「以其他理由拒絕」的出口處理。這一次詢問沒有得到 Server 的回答時，SHALL 重跑一次；仍沒有回答時 SHALL 停下，SHALL NOT 複查、刪除參照或合併。
+- 指令說核對期間有別的寫入並要求重跑時，SHALL 再讀一次兩站的狀態。有這次沒有記錄過的工單時，SHALL 放棄這次複查自己的工單、刪除 `refs/speclink/recheck/<change名>`、指出那一站並停下，SHALL NOT 放棄那張工單：記號留著，下一次執行會把它當成中斷的複查而放棄。沒有時 SHALL 重跑一次指令。第二次仍要求重跑時，依「以其他理由拒絕」的出口處理。
+- Server 沒有回答時，SHALL 重跑一次指令；訊息說章可能已經沿用時，那一次 SHALL 以 `--stamped HEAD` 執行，結果是 `unchanged` 或 `carried` 都當成已經沿用，被拒絕則以原本的 commit 重跑。仍沒有回答時 SHALL 停下，SHALL NOT 放棄工單、刪除參照或合併，並 SHALL 請使用者在 Server 恢復後重新執行本技能。
+- SHALL 在複查的每一張工單都放棄成功之後，才刪除 `refs/speclink/recheck/<change名>`。放棄失敗時 SHALL 保留它、原文回報並停下：少了它，一般的檢查會把那張工單當成自己的。
 
 #### Scenario: 沒有衝突、主分支沒碰章內的檔
 
@@ -223,11 +232,37 @@ updated: 2026-12-24T23:36:02+08:00
 #### Scenario: 規格不在這個 checkout
 
 - **WHEN** 檢視為連到遠端的專案產生的 worktree-merge 技能
-- **THEN** 內文不含 review carry，含「有衝突時建議對有衝突的檔重跑品質關卡」的交棒
+- **THEN** 內文含 `speclink review carry`、複查清單與三種結果的處理；不含提交章、完成紀錄或工單的指示，也不含「封存不比對檔案內容」的說法
+
+#### Scenario: 遠端專案兩邊改同一個檔
+
+- **WHEN** 規格在 Server，兩站都有章，主分支改了 `app.txt` 的其他行，rebase 沒有衝突
+- **THEN** 技能先跑建置與受影響的測試，通過後 review carry 回報 `carried`，直接以 fast-forward 合併；沒有任何複查，worktree 分支沒有多一個提交章的 commit
+
+#### Scenario: Server 不支援沿用章
+
+- **WHEN** 規格在不支援沿用章的 Server，兩站都有章，`app.txt` 發生衝突並已解決
+- **THEN** 技能在呼叫複查之前就得知 Server 不支援，原文回報訊息、沒有任何複查；它把章當成無效並繼續合併，交棒建議於主 checkout 執行品質關卡
+
+#### Scenario: 沿用的寫入沒有收到回答
+
+- **WHEN** 規格在 Server，`app.txt` 複查通過，review carry 送出寫入後連線中斷；章其實已經沿用，Server 隨後恢復
+- **THEN** 技能以 `--stamped HEAD` 再執行一次，得到 `unchanged`，刪除複查的記號並合併；沒有要求重跑兩站
+
+#### Scenario: 核對期間別人開了工單
+
+- **WHEN** 規格在 Server，只有 review 站有章並複查通過；沿用的寫入被別的寫入擋下，重讀後 verify 站多了一張工單
+- **THEN** 技能放棄這次複查的 review 工單、刪除複查的記號、指出 verify 站並停下，沒有合併；verify 站的工單還在。重新執行時，技能依「一般檢查的工單」停下，仍不放棄它
+
+#### Scenario: Server 一直沒有回答
+
+- **WHEN** 規格在 Server，`app.txt` 複查通過，執行 review carry 時 Server 連不上，重跑一次仍連不上
+- **THEN** 技能停下；工單與本機的參照都還在，主分支的 HEAD 不變；技能請使用者在 Server 恢復後重新執行
+
 
 <!-- @trace
-source: stamp-survives-merge
-updated: 2026-12-24T23:36:02+08:00
+source: remote-stale-stamp-guard
+updated: 2026-12-26T15:33:29+08:00
 -->
 
 ---
@@ -241,6 +276,7 @@ updated: 2026-12-24T23:36:02+08:00
 - 上一次停在 rebase 途中時，worktree 沒有目前分支：技能 SHALL 從 git 記下的 rebase 狀態認出它，SHALL NOT 回報找不到 worktree；SHALL 先照「合併衝突由代理在 worktree 內解決」把這次 rebase 做完，再從 preflight 開始。參照不存在時，這個 rebase 不是本技能開始的，SHALL 停下請使用者先完成或放棄它。
 - 呼叫合併複查之前，SHALL 建立本機的 git 參照 `refs/speclink/recheck/<change名>`；複查的工單被沿用消耗或被放棄之後 SHALL 刪除它。
 - 有章的站有未結工單時，SHALL 以 `refs/speclink/recheck/<change名>` 判斷它的來源。參照存在：那是上一次複查中斷留下的，SHALL 先放棄該工單，再從頭複查。參照不存在：那是一般檢查的工單，SHALL NOT 放棄它，SHALL 停下請使用者先完成或放棄該站。
+- 規格資料夾不在這個 checkout 時，看不出未結工單底下有沒有章：上一條 SHALL 對每一張未結工單適用，不分那一站有沒有章。
 - 每次嘗試 fast-forward 之前，SHALL 把合併前 HEAD 記在本機的 git 參照 `refs/speclink/merge-onto/<change名>`；fast-forward 被拒時 SHALL 刪除它。
 - 開始時 `refs/speclink/merge-onto/<change名>` 存在、而且主資料夾的 HEAD 已含這個分支的 commit 時，代表上一次已經落地：SHALL 以它記下的 commit 當合併前 HEAD，只做還沒做完的承接與清理，SHALL NOT 重新 rebase、核對或複查。這個判斷 SHALL 在 preflight 之前做，因為落地紀錄會讓主資料夾有一個未提交的檔。
 - 開始時 `refs/speclink/merge-onto/<change名>` 存在、而主資料夾的 HEAD 不含這個分支的 commit 時，SHALL 比較它記下的 commit 與分支和主資料夾 HEAD 的共同祖先。兩者相同：上一次沒有落地，SHALL 刪除它再繼續。兩者不同：分支落地之後又有新的 commit，SHALL 照常再合併一次；這時 SHALL NOT 覆寫這個參照，fast-forward 被拒時也 SHALL NOT 刪除它，並 SHALL 以它記下的 commit 承接品質關卡的起點，否則起點之後只剩最後加上的那幾筆。
@@ -284,6 +320,11 @@ updated: 2026-12-24T23:36:02+08:00
 - **WHEN** 合併複查有必修項而使用者停下，之後使用者在 worktree 內執行 /speclink-quality，第一輪留下必修項，再重新執行合併技能
 - **THEN** 技能停下請使用者先完成或放棄那一站，工單與其中的必修項都還在
 
+#### Scenario: 遠端專案有未結工單而沒有記號
+
+- **WHEN** 規格在 Server，verify 站有一張未結工單，`refs/speclink/recheck/<change名>` 不存在，執行合併技能
+- **THEN** 技能停下請使用者先完成或放棄 verify 站，沒有 rebase，工單還在
+
 #### Scenario: 複查中途關掉對話
 
 - **WHEN** 合併複查寫入工單後對話中斷，使用者重新執行技能
@@ -299,7 +340,8 @@ updated: 2026-12-24T23:36:02+08:00
 - **WHEN** 合併與清理都完成
 - **THEN** `refs/speclink/pre-merge/<change名>`、`refs/speclink/merge-onto/<change名>` 與 `refs/speclink/recheck/<change名>` 都不存在
 
+
 <!-- @trace
-source: stamp-survives-merge
-updated: 2026-12-24T23:36:02+08:00
+source: remote-stale-stamp-guard
+updated: 2026-12-26T15:33:29+08:00
 -->

@@ -396,7 +396,7 @@ updated: 2026-11-19T10:40:03+08:00
 #### Scenario: 清單與命令的種類一一對應
 
 - **WHEN** 把清單裡的名稱與每一種引擎命令的名稱各自排序後比較
-- **THEN** 兩者逐項相同；目前是 54 個名稱，含 `new-change`、`claim-release`、`discuss-add-round` 與 `workflow-config-edit`
+- **THEN** 兩者逐項相同；目前是 56 個名稱，含 `new-change`、`claim-release`、`discuss-add-round`、`workflow-config-edit` 與 `stamp-carry`
 
 #### Scenario: 清單沒有重複的名稱
 
@@ -408,9 +408,10 @@ updated: 2026-11-19T10:40:03+08:00
 - **WHEN** 引擎多了一種命令，而清單沒有加上它的名稱
 - **THEN** 引擎的測試失敗，失敗訊息點名缺少的名稱
 
+
 <!-- @trace
-source: sdk-command-names-and-transfer-reasons
-updated: 2026-11-20T15:39:51+08:00
+source: remote-stale-stamp-guard
+updated: 2026-12-26T15:33:29+08:00
 -->
 
 ---
@@ -486,16 +487,17 @@ updated: 2026-11-23T21:04:06+08:00
 #### Scenario: 清單涵蓋每一種事件
 
 - **WHEN** 取得引擎的事件名稱清單
-- **THEN** 它含 37 個不重複的名稱，包括 `change-created`、`task-completed`、`review-stamped`、`discussion-promoted`、`workflow-config-changed`、`discussion-unlinked` 與 `change-provenance-changed`
+- **THEN** 它含 39 個不重複的名稱，包括 `change-created`、`task-completed`、`review-stamped`、`stamps-carried`、`discussion-promoted`、`workflow-config-changed`、`discussion-unlinked` 與 `change-provenance-changed`
 
 #### Scenario: 回報的事件名稱都在清單裡
 
 - **WHEN** 依序執行建立變更、勾選任務、從討論轉出變更、廢棄變更，收集每次執行回報的事件種類名
 - **THEN** 每一個名稱都在清單裡
 
+
 <!-- @trace
-source: cross-resource-events-and-event-names
-updated: 2026-11-23T21:04:06+08:00
+source: remote-stale-stamp-guard
+updated: 2026-12-26T15:33:29+08:00
 -->
 
 ---
@@ -585,4 +587,37 @@ CLI 的人眼輸出、`--json`、`--no-color` 下的輸出、stderr、exit code 
 <!-- @trace
 source: shared-checkout-runner
 updated: 2026-12-26T12:46:22+08:00
+-->
+
+---
+### Requirement: 沿用章的引擎命令
+
+引擎 SHALL 有一個沿用章的寫入命令，名稱是 `stamp-carry`，參數的鍵是 `change`、`headCommit` 與 `stations`。命令 SHALL 只依儲存裡的章、工單與任務，以及參數帶來的判定執行；SHALL NOT 讀取檔案系統或 git。
+
+- 沒有章、寫碼任務沒有全部完成、任務總數和章記下的不同、或未結工單末輪還有必修 finding 時，SHALL 以 `refused` 拒絕，訊息和 `speclink review carry` 相同。
+- 判定和目前的章或工單對不上時 SHALL 以 `refused` 拒絕；判定自己互相矛盾或形狀不對時 SHALL 以 `invalid_argv` 拒絕；兩者都零寫入。
+- 結果是 `carried` 時，SHALL 正好回報一筆 `stamps-carried` 事件，內容有 `change`（字串）、`commit`（字串）與 `stations`（字串陣列，依序為更新過的 `review`、`verify`）；SHALL NOT 回報 `review-stamped` 或 `verify-stamped`。
+- 結果是 `unchanged` 或 `needsRecheck` 時，SHALL NOT 寫入，也 SHALL NOT 回報事件。
+- 唯讀的宿主與執行前掛鉤的 `read` SHALL 把這個命令當成寫入而拒絕。
+
+命令 SHALL NOT 有對應的 argv 動詞：`speclink review carry` 需要 checkout，由執行端判定之後再執行它。CLI 本機專案的輸出 SHALL 維持逐位元不變。
+
+#### Scenario: 沿用回報一筆事件
+
+- **WHEN** 兩站都有章，以 `app.txt` 為 `sameEdit` 的判定執行命令
+- **THEN** 結果是 `carried`；回報正好一筆事件 `stamps-carried`，`stations` 是 `["review", "verify"]`，`commit` 等於參數的 `headCommit`
+
+#### Scenario: 判定對不上目前的章
+
+- **WHEN** 參數裡 `app.txt` 看到的指紋不是 review 章目前記下的指紋
+- **THEN** 命令以 `refused` 拒絕，零寫入，沒有事件
+
+#### Scenario: 執行前掛鉤可以拒絕
+
+- **WHEN** 宿主的執行前掛鉤拒絕 `stamp-carry`、原因是「合併由發版負責人處理」
+- **THEN** 命令以 `refused` 拒絕並帶這個原因，儲存沒有收到提交
+
+<!-- @trace
+source: remote-stale-stamp-guard
+updated: 2026-12-26T15:33:29+08:00
 -->

@@ -1214,16 +1214,17 @@ CLI SHALL 提供 speclink workflow-config conversation（旗標 --json 與 --no-
 #### Scenario: 不新增命令名稱
 
 - **WHEN** 宿主的 beforeCommand 記下每次收到的 `command`，之後經 host.dispatch 執行 workflow-config conversation，並讀取 `commandNames`
-- **THEN** 記下的名稱是 workflow-config-show；`commandNames` 的內容與本次修訂前相同（62 個名稱）
+- **THEN** 記下的名稱是 workflow-config-show；`commandNames` 沒有任何為這個動詞新增的名稱
 
 #### Scenario: 掛鉤的 read 可以讀有效值
 
 - **WHEN** 宿主的 beforeCommand 在執行期間呼叫 read(['workflow-config', 'conversation'])
 - **THEN** read 回傳含 conversation 欄位的物件，不以 invalid_argv 拒絕，儲存沒有收到寫入
 
+
 <!-- @trace
-source: conversation-wording-setting
-updated: 2026-12-03T17:48:26+08:00
+source: remote-stale-stamp-guard
+updated: 2026-12-26T15:33:29+08:00
 -->
 
 ---

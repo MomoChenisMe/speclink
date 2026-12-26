@@ -931,7 +931,7 @@ updated: 2026-11-19T16:02:55+08:00
 #### Scenario: 匯入得到全部名稱
 
 - **WHEN** 以 `const { commandNames } = require('@speclink/engine')` 取得清單
-- **THEN** 它是 62 個字串的陣列，沒有重複；含 `new-change`、`claim-release`、`workflow-config-edit`、`scope-export`、`scope-import`、`put-board-order`、`get-board-order`、`workspace-search`、`context-snapshot` 與 `spec-drift`
+- **THEN** 它是 63 個字串的陣列，沒有重複；含 `new-change`、`claim-release`、`stamp-carry`、`workflow-config-edit`、`scope-export`、`scope-import`、`put-board-order`、`get-board-order`、`workspace-search`、`context-snapshot` 與 `spec-drift`
 
 #### Scenario: 清單不能被改動
 
@@ -965,8 +965,8 @@ updated: 2026-11-19T16:02:55+08:00
 
 
 <!-- @trace
-source: discuss-set-cut
-updated: 2026-11-28T20:54:08+08:00
+source: remote-stale-stamp-guard
+updated: 2026-12-26T15:33:29+08:00
 -->
 
 ---
@@ -1297,12 +1297,12 @@ updated: 2026-11-23T16:56:02+08:00
 
 `@speclink/engine` SHALL 匯出 `eventNames`：一個凍結的字串陣列，含引擎每一種領域事件的名稱，以及宿主套件自己的兩個事件名稱 `scope-imported`（host.importScope 與入口的匯入）與 `board-order-updated`（host.handleRequest 寫看板排序），每個名稱正好一次。宿主的 afterCommit 掛鉤與儲存的 commit 函式收到的每一筆事件的 `name` SHALL 一定是這個陣列裡的一個名稱。陣列裡名稱的順序 SHALL NOT 是契約的一部分。型別定義檔 SHALL 把它宣告成唯讀的字串陣列。
 
-`@speclink/engine` SHALL 另外匯出函式 `eventResource(name, payload)`，回傳 `{ scope, resourceId }`：這筆事件指的資源。`scope` SHALL 是 `change`、`discussion`、`spec` 或 `unknown` 其中之一；`resourceId` SHALL 是字串。結果 SHALL 與宿主套件唯一的那張對照相同，也就是示範用 Server 推送 invalidation 時用的 scope 與 resourceId：變更的事件、兩個品質關卡的事件與落地回報歸到 `change`，resourceId 是 payload 的 `change`；`change-archived` 歸到 `spec`，resourceId 是 payload 的 `change`；討論的事件歸到 `discussion`，resourceId 是 payload 的 `slug`；其餘的名稱（包含 `scope-imported`、`board-order-updated`、`language-replaced`、`workflow-config-changed` 與不在 `eventNames` 裡的名稱）SHALL 回 `{ scope: 'unknown', resourceId: '' }`。payload 沒有對應的字串鍵時，`resourceId` SHALL 是空字串，`scope` SHALL 維持該事件的類別。`name` 不是字串時 SHALL 同步拋出錯誤；`payload` SHALL 接受任何 JSON 值。這個函式 SHALL NOT 讀取或寫入儲存。型別定義檔 SHALL 宣告它的參數與回傳型別。
+`@speclink/engine` SHALL 另外匯出函式 `eventResource(name, payload)`，回傳 `{ scope, resourceId }`：這筆事件指的資源。`scope` SHALL 是 `change`、`discussion`、`spec` 或 `unknown` 其中之一；`resourceId` SHALL 是字串。結果 SHALL 與宿主套件唯一的那張對照相同，也就是示範用 Server 推送 invalidation 時用的 scope 與 resourceId：變更的事件、兩個品質關卡的事件、沿用章的事件與落地回報歸到 `change`，resourceId 是 payload 的 `change`；`change-archived` 歸到 `spec`，resourceId 是 payload 的 `change`；討論的事件歸到 `discussion`，resourceId 是 payload 的 `slug`；其餘的名稱（包含 `scope-imported`、`board-order-updated`、`language-replaced`、`workflow-config-changed` 與不在 `eventNames` 裡的名稱）SHALL 回 `{ scope: 'unknown', resourceId: '' }`。payload 沒有對應的字串鍵時，`resourceId` SHALL 是空字串，`scope` SHALL 維持該事件的類別。`name` 不是字串時 SHALL 同步拋出錯誤；`payload` SHALL 接受任何 JSON 值。這個函式 SHALL NOT 讀取或寫入儲存。型別定義檔 SHALL 宣告它的參數與回傳型別。
 
 #### Scenario: 匯入得到全部事件名稱
 
 - **WHEN** 以 `const { eventNames } = require('@speclink/engine')` 取得清單
-- **THEN** 它是 40 個字串的陣列，沒有重複；含 `change-created`、`discussion-promoted`、`discussion-unlinked`、`change-provenance-changed`、`workflow-config-changed`、`scope-imported` 與 `board-order-updated`；`Object.isFrozen(eventNames)` 是 `true`
+- **THEN** 它是 41 個字串的陣列，沒有重複；含 `change-created`、`stamps-carried`、`discussion-promoted`、`discussion-unlinked`、`change-provenance-changed`、`workflow-config-changed`、`scope-imported` 與 `board-order-updated`；`Object.isFrozen(eventNames)` 是 `true`
 
 #### Scenario: 掛鉤收到的事件名稱都在清單裡
 
@@ -1320,6 +1320,7 @@ updated: 2026-11-23T16:56:02+08:00
 | --- | --- | --- |
 | `change-created` | `{ change: 'add-two' }` | `{ scope: 'change', resourceId: 'add-two' }` |
 | `review-round-added` | `{ change: 'add-two', round: 2 }` | `{ scope: 'change', resourceId: 'add-two' }` |
+| `stamps-carried` | `{ change: 'add-two', commit: '0123abc', stations: ['review'] }` | `{ scope: 'change', resourceId: 'add-two' }` |
 | `change-archived` | `{ change: 'add-two', datedName: '2026-11-22-add-two' }` | `{ scope: 'spec', resourceId: 'add-two' }` |
 | `discussion-promoted` | `{ slug: 'two', change: 'add-two' }` | `{ scope: 'discussion', resourceId: 'two' }` |
 | `discussion-unlinked` | `{ slug: 'two', change: 'add-two' }` | `{ scope: 'discussion', resourceId: 'two' }` |
@@ -1346,8 +1347,8 @@ updated: 2026-11-23T16:56:02+08:00
 
 
 <!-- @trace
-source: discuss-set-cut
-updated: 2026-11-28T20:54:08+08:00
+source: remote-stale-stamp-guard
+updated: 2026-12-26T15:33:29+08:00
 -->
 
 ---
