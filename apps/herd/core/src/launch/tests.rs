@@ -90,7 +90,8 @@ fn a_terminal_is_the_login_shell_and_an_own_agent_is_one_line_in_it() {
     assert_eq!(zsh.line("claude --model opus").argv, ["/bin/zsh", "-lic", "claude --model opus"]);
     // csh 與 tcsh 的 `-l` 不能和別的參數一起用，其他的不知道接受什麼。
     let path = [PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/bin")];
-    let env = BTreeMap::from([("PATH".to_string(), "/opt/homebrew/bin:/usr/bin".to_string())]);
+    let joined = std::env::join_paths(&path).unwrap().into_string().unwrap();
+    let env = BTreeMap::from([("PATH".to_string(), joined)]);
     for program in ["/bin/csh", "/bin/tcsh", "/opt/homebrew/bin/nu"] {
         let argv = strings(&["/bin/sh", "-c", "claude --model opus"]);
         assert_eq!(shell(program, &path).line("claude --model opus"), Command { argv, env: env.clone() }, "{program}");

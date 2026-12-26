@@ -87,6 +87,8 @@ export function useLauncher(
     done: (error: StartError | null, address?: string) => void = (error) => error && explain(project, error),
   ): boolean => {
     if (latest.current.starting) return false;
+    // 畫面更新之前再按一次也要擋住；更新之後由上面的指派接手。
+    latest.current.starting = project;
     setAwaited({ project, address: null, follow: true });
     const settle = (address: string | null) =>
       setAwaited((now) => {

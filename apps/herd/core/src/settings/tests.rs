@@ -42,13 +42,13 @@ fn choices_are_saved_in_the_agreed_format_and_survive_a_restart() {
     let folder = folder();
     let inside = folder.path().join("還沒建立");
     let settings = SettingsFile::open(&inside);
-    let path = "/home/me/.claude/CLAUDE.md";
-    settings.change(|settings| settings.agree("claude", Path::new(path), |file| file.seen = true)).unwrap();
+    let path = Path::new("/home/me/.claude").join("CLAUDE.md");
+    settings.change(|settings| settings.agree("claude", &path, |file| file.seen = true)).unwrap();
     let file = json!({ "agents": ["claude"], "seen": true, "createdFile": false, "skipVersion": null, "backup": null });
     let expected = json!({
         "version": 1,
         "guide": { "claude": { "enabled": true } },
-        "guideFiles": { path: file },
+        "guideFiles": { path.display().to_string(): file },
         "agents": { "default": "claude", "hidden": [], "custom": [], "models": {} },
         "coreUpdate": never_checked(),
         "notify": { "waiting": true, "done": true },

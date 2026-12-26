@@ -146,6 +146,21 @@ describe("加入技能前先取得同意", () => {
     expect(app.calls("start_agent")).toHaveLength(1);
   });
 
+  it("畫面還沒更新成「正在開」就再按一次：也只開一個", async () => {
+    const skill = backend(leadSkillStatus());
+    const { app } = await openBoard(board([change("bulk-export")]), [], { ...skill.commands, start_agent: () => "t18k" });
+    const start = main().getByRole("button", { name: /全部做到封存$/ });
+    await act(async () => {
+      // `act` 結束才更新畫面；兩下之間讓讀技能狀態的那一步做完，第二下才會走到開 agent。
+      start.click();
+      await new Promise((done) => setTimeout(done, 5));
+      start.click();
+      await new Promise((done) => setTimeout(done, 5));
+    });
+    expect(app.calls("lead_skill_status")).toHaveLength(3);
+    expect(app.calls("start_agent")).toHaveLength(1);
+  });
+
   it("沒有按就不問：打開 app 時只讀狀態", async () => {
     const app = openApp(herdState(), backend(absent).commands);
     await waitFor(() => expect(app.calls("lead_skill_status")).toHaveLength(1));
