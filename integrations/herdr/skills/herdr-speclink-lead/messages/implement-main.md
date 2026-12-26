@@ -41,7 +41,7 @@ Run `/speclink-quality` for {{change}}. Its pauses are answered here:
 | No must-fix finding is left, only suggestions | Fix them and run one more round. Suggestions of that last round stay, and you list them in the report |
 | Both stations have no must-fix finding | Do not stamp. Report |
 
-Run the affected tests after every fix.
+Run the affected tests after every fix. A fix touches something that an `[M]` task tested → test that part again: uncheck the task with `speclink task undone`, bring its text up to date, then check it off.
 
 Stop in the middle only in two cases, and send the way you recommend: two requirements contradict each other, or your own fixes caused a new problem in the same place three times in a row.
 

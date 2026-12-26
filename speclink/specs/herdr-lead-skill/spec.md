@@ -1,8 +1,10 @@
+# herdr-lead-skill Specification
+
 ## Purpose
 
 技能 `herdr-speclink-lead` 怎麼讓一個 Claude Code 當統籌者，用 `hc` 替每個變更開一個 agent，把一批變更做到封存並提交，以及它和 `herdr-speclink` 兩個技能怎麼安裝。邊界在於此 capability 不管每一步自己的規則（由各個 `speclink-` 技能決定），也不管 Speclink Herd 的畫面。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 缺少使用條件時停下並說明
 
@@ -30,15 +32,28 @@ Herdr 與 Speclink Herd 的終端機 SHALL 都可以用；找不到 `herdr-app` 
 - **WHEN** 終端機 `t3` 正在統籌這個專案，使用者在 `t8` 又啟動一次
 - **THEN** `t8` 說明 `t3` 已經在統籌並停下，沒有開任何 agent
 
+
+<!-- @trace
+source: add-herdr-lead-skill
+updated: 2026-12-26T10:15:13+08:00
+-->
+
+---
 ### Requirement: 範圍由啟動的那一句決定
 
 統籌者 SHALL 只統籌啟動時寫的範圍：整個專案、幾場討論，或幾個變更。沒有寫範圍時，SHALL 當成整個專案還沒封存的變更與討論裡還沒轉出的刀。
 
-使用者中途加進這個範圍的變更，統籌者 SHALL 在它的文件提交之後，下一次重讀 `speclink plan` 時納入。還沒提交的新提案 SHALL 原封不動：不替它開 agent，也不帶進任何提交；結束時還沒提交的，SHALL 寫在清單裡。已經有其他人開的 agent 在做的變更，它 SHALL NOT 再開一個，並在結束時的清單寫出是誰在做。
+文件還沒提交、也還沒開工的提案，SHALL 當成使用者還在寫，不管它在啟動前就有，還是途中才加進來。統籌者 SHALL 讓它原封不動：不替它開 agent，也不帶進任何提交。啟動時就有的，SHALL 在開場的說明寫出來；結束時還沒提交的，SHALL 寫在清單裡。它提交之後，統籌者下一次重讀 `speclink plan` 時 SHALL 納入；使用者點名要做的，不必等它提交。
+
+別人開的終端機標著某個變更，或正在替某場討論寫提案時，統籌者 SHALL NOT 對它送字，並取下面第一個符合的：
+
+1. 它做完了（狀態是 `done`），最後用的技能是寫提案或提交（`speclink-propose` 或 `speclink-commit`），而且變更還沒開工、文件已經提交，三點都符合：它只寫過提案，變更 SHALL 照常開工
+2. 開它的統籌者已經不在，它也不是正在做：統籌者 SHALL 問使用者要不要接手；使用者同意後，它關掉那個 agent，另開一個接著做
+3. 其他情況一律當成有人在做：統籌者 SHALL NOT 替這個變更（或那場討論剩下的刀）再開一個 agent，並在結束時的清單寫出是哪個終端機
 
 #### Scenario: 沒有寫範圍
 
-- **WHEN** 專案有 3 個還沒封存的變更，討論 `export-plan` 還有 1 刀沒有轉出，使用者只寫「全部做到封存並提交」
+- **WHEN** 專案有 3 個還沒封存的變更，文件都提交了，討論 `export-plan` 還有 1 刀沒有轉出，使用者只寫「全部做到封存並提交」
 - **THEN** 3 個變更與那一刀都在範圍內
 
 #### Scenario: 只做一場討論
@@ -61,15 +76,48 @@ Herdr 與 Speclink Herd 的終端機 SHALL 都可以用；找不到 `herdr-app` 
 - **WHEN** 終端機 `t9` 是使用者自己開的，標籤是 `speclink.change=add-login`
 - **THEN** 統籌者不替 `add-login` 開第二個 agent，也不對 `t9` 送字
 
+#### Scenario: 啟動時就有沒提交的提案
+
+- **WHEN** 使用者啟動統籌整個專案，`add-login` 的文件已經提交，`add-chart` 的還沒有
+- **THEN** 開場的說明寫出 `add-chart` 還沒提交、先不做；只有 `add-login` 開工
+
+#### Scenario: 寫提案的分頁還開著
+
+- **WHEN** 使用者在 `t9` 寫完 `add-login` 的提案並提交，分頁停著沒有關，接著啟動統籌
+- **THEN** 統籌者替 `add-login` 另開一個 agent，`t9` 沒有收到任何字
+
+#### Scenario: 分頁停在提問
+
+- **WHEN** `add-login` 的提案已經提交、還沒開工，使用者在 `t9` 要改它的需求，`t9` 停在提問的視窗
+- **THEN** 統籌者當成有人在做：沒有替 `add-login` 開 agent，結束時的清單寫出 `t9`
+
+#### Scenario: 前一個統籌者不在了
+
+- **WHEN** 前一個統籌者的終端機已經關掉，它開的 agent 做完 `add-login`、停著等放行，使用者在新的終端機啟動統籌
+- **THEN** 新的統籌者問使用者要不要接手；使用者同意後，它關掉舊的 agent，另開一個從留下的進度接著做
+
+
+<!-- @trace
+source: add-herdr-lead-skill
+updated: 2026-12-26T10:15:13+08:00
+-->
+
+---
 ### Requirement: 開工的順序
 
 統籌者 SHALL 照下面的先後決定下一步，並在每個變更封存後重讀一次 `speclink plan`：
 
 1. 任務已經做完的變更先收尾
 2. 沒有被其他變更擋住的，全部一起開工，每個變更一個 agent
-3. 範圍內的變更都封存後，替還有未轉出的刀的討論開一個 agent 寫提案；提案提交後回到第 1 步
+3. 範圍內的變更都封存了，或沒有封存的都在等使用者、別人或範圍外的變更時，替還有未轉出的刀的討論開一個 agent 寫提案；提案提交後回到第 1 步
 
 兩個以上同時開工，而且專案開了 worktree 流程時，SHALL 各自在自己的 worktree 做；已經開工、還沒封存的也算在內。只有一個要開工，或專案沒有開 worktree 流程時，SHALL 在主資料夾一次做一個。已經有 worktree 的變更 SHALL 回到原本的 worktree 繼續。
+
+agent 中途結束或換手時，統籌者 SHALL 依留下的狀態決定接手的 agent 從哪裡開始：
+
+- 程式任務都打勾了，但 worktree 還有沒提交的檔案：先收尾並提交，才合併
+- 合併做到一半：接著合併
+- 變更已經封存，但它的檔案還沒提交：只補提交
 
 標了 `**Waits for**` 的刀，統籌者 SHALL NOT 自己決定轉出。
 
@@ -93,6 +141,18 @@ Herdr 與 Speclink Herd 的終端機 SHALL 都可以用；找不到 `herdr-app` 
 - **WHEN** 範圍內的變更都封存了，討論 `export-plan` 還有 2 刀沒有轉出，其中一刀標了 `**Waits for**`
 - **THEN** 一個 agent 把沒有標的那一刀寫成提案並提交，統籌者接著替它開工；標了的那一刀交給使用者決定
 
+#### Scenario: 封存之後、提交之前 agent 結束
+
+- **WHEN** 做 `add-login` 的 agent 封存之後自己結束，`speclink plan` 已經沒有 `add-login`，主資料夾還有它沒提交的檔案
+- **THEN** 統籌者開一個 agent 只提交那些檔案，提交之後才把主資料夾給下一個變更；它沒有把 `add-login` 當成已經做完
+
+
+<!-- @trace
+source: add-herdr-lead-skill
+updated: 2026-12-26T10:15:13+08:00
+-->
+
+---
 ### Requirement: 每個變更最多停兩次等放行
 
 agent SHALL 只在下表的地方停下來回報，等統籌者放行；中間的步驟 SHALL 一口氣做完。
@@ -103,7 +163,7 @@ agent SHALL 只在下表的地方停下來回報，等統籌者放行；中間�
 | worktree | 兩站都沒有必修 | 蓋章、封存、提交 |
 | 主資料夾 | 程式任務、手動任務與品質關卡都做完，兩站都沒有必修 | 蓋章、封存、提交 |
 
-在 worktree 做的變更 SHALL 先合併回主資料夾，才實測手動任務與跑品質關卡。
+在 worktree 做的變更 SHALL 先合併回主資料夾，才實測手動任務與跑品質關卡。程式任務要先有某一項手動任務才能做，而且那一項不需要人時，agent SHALL 在 worktree 裡先做那一項。
 
 合併有衝突時，那個 agent SHALL 自己解，兩邊的行為都保留，並在回報裡寫出解了哪些。兩邊的要求相反時，它 SHALL 先停下來問。
 
@@ -117,6 +177,13 @@ agent SHALL 只在下表的地方停下來回報，等統籌者放行；中間�
 - **WHEN** `add-search` 合併時，和剛封存的 `add-login` 改到同一段文字，兩邊各加了一項
 - **THEN** agent 兩項都留，重新跑受影響的測試，並在回報寫出這一處；它沒有停下來問
 
+
+<!-- @trace
+source: add-herdr-lead-skill
+updated: 2026-12-26T10:15:13+08:00
+-->
+
+---
 ### Requirement: 主資料夾一次只給一個變更
 
 從合併回主資料夾（或在主資料夾開工）到封存提交為止，主資料夾 SHALL 只給一個變更用。
@@ -127,8 +194,8 @@ agent SHALL 只在下表的地方停下來回報，等統籌者放行；中間�
 
 主資料夾有不屬於這次範圍、又還沒提交的檔案時，統籌者與 agent SHALL NOT 提交、還原或暫存那些檔案。
 
-- 它們全部是新增的檔案，而且要合併的分支沒有同名的檔案時，合併 SHALL 照常進行，那些檔案原封不動
-- 有任何一個改到既有的檔案，或和分支的檔案同名時，SHALL 當成擋住合併：統籌者告訴使用者是哪些檔案，並讓其他還在 worktree 的變更繼續
+- 它們全部是新增、還沒有用 `git add` 加進去的檔案，而且要合併的分支不會在同一個位置放檔案時，合併 SHALL 照常進行，那些檔案原封不動
+- 有任何一個改到既有的檔案、已經用 `git add` 加進去，或和分支的檔案占同一個位置時，SHALL 當成擋住合併：統籌者告訴使用者是哪些檔案，並讓其他還在 worktree 的變更繼續。占同一個位置，包括同名，也包括一邊是檔案、另一邊是同名的資料夾；被 git 忽略的檔案也一樣
 
 #### Scenario: 三個都在等合併
 
@@ -150,6 +217,13 @@ agent SHALL 只在下表的地方停下來回報，等統籌者放行；中間�
 - **WHEN** 要合併 `add-search` 時，主資料夾有使用者新增、還沒提交的 `docs/search.md`，分支也新增了 `docs/search.md`
 - **THEN** 統籌者說明是 `docs/search.md` 擋住合併，沒有合併；使用者的那一份內容沒有變
 
+
+<!-- @trace
+source: add-herdr-lead-skill
+updated: 2026-12-26T10:15:13+08:00
+-->
+
+---
 ### Requirement: 啟動就是授權統籌者代為決定流程
 
 啟動這個技能，SHALL 當成使用者授權下面兩件事，而且只對統籌者自己開的 agent 有效：
@@ -178,9 +252,18 @@ agent 測不到的手動任務 SHALL NOT 打勾，任務裡 SHALL 照實寫明�
 - **WHEN** `fix-export` 有一項手動任務要在 Windows 上確認，電腦是 Mac
 - **THEN** 那一項沒有打勾，任務裡寫明沒有在 Windows 測過，統籌者把它交給使用者決定
 
+
+<!-- @trace
+source: add-herdr-lead-skill
+updated: 2026-12-26T10:15:13+08:00
+-->
+
+---
 ### Requirement: 必修與建議都修完才蓋章
 
-品質關卡找到的必修與建議，agent SHALL 全部修，修到兩站都沒有必修為止，不必每一輪停下來問。修正要改規格、設計或任務時，SHALL 一起更新變更的文件。
+品質關卡找到的必修與建議，agent SHALL 全部修，修到兩站都沒有必修為止，不必每一輪停下來問。修正要改規格、設計或任務時，SHALL 一起更新變更的文件。只剩建議時，agent SHALL 修完再跑一輪；那一輪如果又只有建議，SHALL 留著並列在回報裡。
+
+修正動到手動任務測過的行為時，agent SHALL 重測那一部分，並更新任務裡的測法。
 
 只有規格的要求互相矛盾，或同一個地方連續三次被自己的修正帶出新問題時，agent SHALL 中途停下來回報，並附上建議的做法。
 
@@ -189,6 +272,18 @@ agent 測不到的手動任務 SHALL NOT 打勾，任務裡 SHALL 照實寫明�
 - **WHEN** 第一輪找到 3 個必修與 2 個建議
 - **THEN** agent 修完 5 個再跑下一輪，沒有先停下來問
 
+#### Scenario: 修正動到測過的行為
+
+- **WHEN** `add-login` 的手動任務已經測過並打勾，品質關卡的一個修正改了登入失敗時的畫面
+- **THEN** agent 重測登入失敗的那一部分，任務寫的是修正之後的測法與結果
+
+
+<!-- @trace
+source: add-herdr-lead-skill
+updated: 2026-12-26T10:15:13+08:00
+-->
+
+---
 ### Requirement: 放行前看實際的結果
 
 統籌者 SHALL 依實際的狀態決定要不要放行，SHALL NOT 只憑 agent 的回報。
@@ -198,8 +293,11 @@ agent 測不到的手動任務 SHALL NOT 打勾，任務裡 SHALL 照實寫明�
 - 成果和討論的結論一致，沒有改到結論說不動的地方
 - 屬於這個變更的檔案都提交了，或都在這次要提交的清單裡
 - 最後一次修正之後，受影響的測試跑過
+- 手動任務寫了怎麼測的，而且是在最後一次動到它的修正之後測的
 
-有一項不成立時，SHALL 交回同一個 agent 處理，再重看一次。
+封存並提交之後，它 SHALL 再看一次：提交在本機、變更的檔案沒有漏掉，才關掉 agent。
+
+每一次放行或關掉之前，有一項不成立時，SHALL 交回同一個 agent 處理，再重看一次。
 
 #### Scenario: 改到結論說不動的地方
 
@@ -211,6 +309,13 @@ agent 測不到的手動任務 SHALL NOT 打勾，任務裡 SHALL 照實寫明�
 - **WHEN** agent 回報已經提交，而主資料夾還有一個它改過、沒有提交的檔案
 - **THEN** 統籌者要它補提交，確認之後才關掉它
 
+
+<!-- @trace
+source: add-herdr-lead-skill
+updated: 2026-12-26T10:15:13+08:00
+-->
+
+---
 ### Requirement: 只在這幾種情況找使用者
 
 統籌者 SHALL 只在下面的情況找使用者：
@@ -220,23 +325,36 @@ agent 測不到的手動任務 SHALL NOT 打勾，任務裡 SHALL 照實寫明�
 - 要求互相矛盾，或要刪減已經說好的內容
 - 標了 `**Waits for**` 的刀
 - agent 測不到的手動任務
-- 主資料夾裡有不屬於這次範圍、又還沒提交的檔案，擋住合併（改到既有的檔案，或和要合併的分支同名）
+- 主資料夾裡有不屬於這次範圍、又還沒提交的檔案，擋住合併
 - 同一個變更的 agent 連續兩次出錯或自己結束
+- 前一個統籌者留下、不是正在做的 agent，要不要接手
 
 它 SHALL 以文字寫出問題與建議的做法，並在可以時送手機通知。它 SHALL NOT 用會讓終端機停住的選項視窗提問。
 
-等使用者回答時，不受影響的變更 SHALL 繼續。已經合併、只差使用者決定的變更，SHALL 先蓋章並提交，讓出主資料夾。
+等使用者回答時，不受影響的變更 SHALL 繼續。已經合併、只差使用者決定的變更，SHALL 先蓋章並提交，讓出主資料夾。還有必修沒清掉時不蓋章，只在受影響的測試通過後提交；使用者回答後，兩站從第一輪重跑。
 
 #### Scenario: 一個在等使用者，其他繼續
 
 - **WHEN** `fix-export` 已經合併，品質關卡也過了，只剩一項 agent 測不到的手動任務；`add-login` 在等合併
 - **THEN** `fix-export` 先蓋章並提交、不封存；`add-login` 接著合併；問題與建議寫在統籌者的對話裡
 
+#### Scenario: 還有必修時讓出主資料夾
+
+- **WHEN** `fix-export` 的品質關卡找到兩條互相矛盾的要求，停下來等使用者決定；`add-login` 在等合併
+- **THEN** `fix-export` 提交但不蓋章、不封存；`add-login` 接著合併；使用者回答後，`fix-export` 重跑兩站，才蓋章與封存
+
+
+<!-- @trace
+source: add-herdr-lead-skill
+updated: 2026-12-26T10:15:13+08:00
+-->
+
+---
 ### Requirement: 等待時不佔住對話
 
 統籌者等 agent 時，SHALL 在背景等一次、結束這一輪，由回報或下一個消息叫醒。它 SHALL NOT 在前景反覆等待，也 SHALL NOT 用固定間隔去查。
 
-沒有 agent 在跑、剩下的都在等使用者時，它 SHALL 寫出結束的訊息並說明使用者傳一句話就會繼續。這時 `/goal` 再叫它繼續，它 SHALL 只用一行回答在等什麼，不重讀狀態、不用工具，`/goal` 才會早點暫停。
+沒有 agent 在做，也沒有事情可以開始或放行時（剩下的都在等使用者、別人或範圍外的變更），它 SHALL 寫出結束的訊息並說明使用者傳一句話就會繼續。還留著一個等使用者回答的 agent 時，背景的等待 SHALL 照樣開著。這時 `/goal` 再叫它繼續，它 SHALL 只用一行回答在等什麼，不重讀狀態、不用工具，`/goal` 才會早點暫停。
 
 #### Scenario: 等待途中使用者說話
 
@@ -248,6 +366,13 @@ agent 測不到的手動任務 SHALL NOT 打勾，任務裡 SHALL 照實寫明�
 - **WHEN** `add-login` 已經封存並提交，agent 都關了，只剩使用者還沒提交的提案 `add-chart`，`/goal` 又叫統籌者繼續
 - **THEN** 它用一行回答在等 `add-chart` 提交，沒有再跑任何指令；`/goal` 暫停後，使用者說「add-chart 提交了」，它重讀狀態並把 `add-chart` 排進去
 
+
+<!-- @trace
+source: add-herdr-lead-skill
+updated: 2026-12-26T10:15:13+08:00
+-->
+
+---
 ### Requirement: 開的 agent 認得出來，做完就關
 
 統籌者 SHALL 替自己與每個 agent 標記正在做的事：
@@ -260,7 +385,7 @@ agent 測不到的手動任務 SHALL NOT 打勾，任務裡 SHALL 照實寫明�
 
 統籌者的終端機有 `herdr.space` 標籤時，開的 agent SHALL 帶同一個值，Herdr 才會在同一個 space 開分頁；沒有時 SHALL NOT 帶。
 
-統籌者結束時，還在做的 agent SHALL 繼續。變更封存並提交後，統籌者 SHALL 關閉並移除做它的 agent。它 SHALL NOT 關閉或操作不是自己開的終端機。
+統籌者結束時，還在做的 agent SHALL 繼續。變更封存並提交後，統籌者 SHALL 關閉並移除做它的 agent。agent 出錯而且接不下去時，統籌者 SHALL 先關閉並移除它，才替同一個變更開新的。它 SHALL NOT 關閉或操作不是自己開的終端機；使用者同意接手的除外。
 
 #### Scenario: 在 Speclink Herd 的左欄
 
@@ -272,6 +397,18 @@ agent 測不到的手動任務 SHALL NOT 打勾，任務裡 SHALL 照實寫明�
 - **WHEN** `add-login` 封存並提交
 - **THEN** 做它的 agent 從清單上消失，使用者自己開的終端機都還在
 
+#### Scenario: agent 出錯
+
+- **WHEN** 做 `add-login` 的 agent 因為連不上服務而停在出錯的狀態
+- **THEN** 統籌者先叫它接著做；它接不下去時，統籌者關掉它再開一個，任何時候都只有一個 agent 在做 `add-login`
+
+
+<!-- @trace
+source: add-herdr-lead-skill
+updated: 2026-12-26T10:15:13+08:00
+-->
+
+---
 ### Requirement: 不推送也不安裝
 
 統籌者與它開的 agent SHALL NOT 推送、發版、部署，或安裝到使用者正在用的程式。每個變更 SHALL 只在本機提交。
@@ -283,13 +420,21 @@ agent 測不到的手動任務 SHALL NOT 打勾，任務裡 SHALL 照實寫明�
 - **WHEN** 5 個變更都封存並提交
 - **THEN** 遠端的分支沒有變，提交都在本機
 
+
+<!-- @trace
+source: add-herdr-lead-skill
+updated: 2026-12-26T10:15:13+08:00
+-->
+
+---
 ### Requirement: 結束時列出成果與剩下的事
 
-統籌者 SHALL 在範圍內的事都做完，或剩下的都在等使用者時，才結束。結束的訊息 SHALL 列出：
+統籌者 SHALL 在範圍內的事都做完，或剩下的都在等使用者、別人或範圍外的變更時，才結束。結束的訊息 SHALL 列出：
 
 - `speclink plan` 裡這個範圍還剩下什麼；沒有剩下時照實寫沒有
 - 每個封存的變更與它的 commit
 - 在等使用者的事，與建議的做法
+- 別人在做、在等範圍外的變更，或文件還沒提交的變更
 - 沒有推送
 
 範圍內的事都做完時，統籌者 SHALL 清掉自己的 `speclink.skill` 標籤；還有事在等使用者時 SHALL 留著。
@@ -299,6 +444,13 @@ agent 測不到的手動任務 SHALL NOT 打勾，任務裡 SHALL 照實寫明�
 - **WHEN** 範圍是 2 個變更，都封存並提交了
 - **THEN** 結束的訊息寫出兩個變更的名稱與各自的 commit、範圍內沒有剩下的變更、沒有推送；它的終端機不再有 `speclink.skill` 標籤
 
+
+<!-- @trace
+source: add-herdr-lead-skill
+updated: 2026-12-26T10:15:13+08:00
+-->
+
+---
 ### Requirement: 對話變長後規則仍然有效
 
 技能的主檔 SHALL 不超過 17,500 個位元組，給 agent 的固定訊息 SHALL 放在同一個資料夾的其他檔案。
@@ -310,6 +462,13 @@ agent 測不到的手動任務 SHALL NOT 打勾，任務裡 SHALL 照實寫明�
 - **WHEN** 統籌到一半，Claude Code 把前面的對話壓縮成摘要，接著 `add-login` 回報做完了
 - **THEN** 統籌者仍依同一套順序放行，沒有替已經有 agent 的變更再開一個
 
+
+<!-- @trace
+source: add-herdr-lead-skill
+updated: 2026-12-26T10:15:13+08:00
+-->
+
+---
 ### Requirement: 技能不含任何專案的專屬內容
 
 技能的主檔與固定訊息 SHALL NOT 寫出任何專案的名稱、路徑、測試指令或注意事項。專案自己的注意事項，SHALL 由統籌者開 agent 時從該專案的規則檔與使用者的話補上。
@@ -319,6 +478,13 @@ agent 測不到的手動任務 SHALL NOT 打勾，任務裡 SHALL 照實寫明�
 - **WHEN** 使用者在一個只有前端的專案 `acme-web` 統籌
 - **THEN** 開出來的 agent 收到的規則，沒有提到其他專案的檔案或指令
 
+
+<!-- @trace
+source: add-herdr-lead-skill
+updated: 2026-12-26T10:15:13+08:00
+-->
+
+---
 ### Requirement: 安裝腳本裝好兩個技能
 
 `node scripts/herdr/install-skill.mjs` SHALL 把 `herdr-speclink` 與 `herdr-speclink-lead` 都複製到 Claude Code 的個人技能資料夾。`CLAUDE_CONFIG_DIR` 有值時 SHALL 用它底下的 `skills`，否則用 `~/.claude/skills`。
@@ -341,3 +507,8 @@ agent 測不到的手動任務 SHALL NOT 打勾，任務裡 SHALL 照實寫明�
 
 - **WHEN** `CLAUDE_CONFIG_DIR` 是 `/work/claude`，使用者執行腳本
 - **THEN** 兩個技能在 `/work/claude/skills` 裡，`~/.claude/skills` 沒有變
+
+<!-- @trace
+source: add-herdr-lead-skill
+updated: 2026-12-26T10:15:13+08:00
+-->

@@ -1,0 +1,78 @@
+schema: spec-driven
+created: 2026-12-25T22:45:19+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: agent-coordinator-skill
+started_at: 2026-12-25T23:05:33+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/add-herdr-lead-skill
+landed_commit: 40286f8d5050b89867a4325a454aa9c3dd22b691
+landed_at: 2026-12-26T07:10:27+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+ready_at: 2026-12-26T10:12:06+08:00
+reviewed_at: 2026-12-26T10:15:13+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_tasks_total: 9
+reviewed_rounds: 6
+reviewed_outstanding: 0
+reviewed_scope:
+  - path: integrations/herdr/README.en.md
+    hash: 364c31c5ce63448fa81c3b8664a500a567f5c8636c929c62c9b118c50919920d
+  - path: integrations/herdr/README.md
+    hash: c33dfcce3ceffdedc6c0bf8cd41e36d48b22ab6baf87157080b493871f6165d4
+  - path: integrations/herdr/skills/herdr-speclink-lead/SKILL.md
+    hash: bbda8e05024014b371277bf7ae2a5240767a865552156e8e14537da864096d3e
+  - path: integrations/herdr/skills/herdr-speclink-lead/messages/close.md
+    hash: 08f504600808ab7f190a177e53b1507896656b84e1ed3149a94f41b2b521942c
+  - path: integrations/herdr/skills/herdr-speclink-lead/messages/implement-main.md
+    hash: 0f3265d9fda053cee22a25fd541d873306daccd6b41e62b7bad7a5b0920360ed
+  - path: integrations/herdr/skills/herdr-speclink-lead/messages/implement-worktree.md
+    hash: eef2a83d730834aef11047063993b813339410a1924dab1b9756296a9c51dd0f
+  - path: integrations/herdr/skills/herdr-speclink-lead/messages/merge.md
+    hash: adf285185ea9f2b41728a2f5b774cc36dba8c3ac67f06d4f5e4a1f13921fbbab
+  - path: integrations/herdr/skills/herdr-speclink-lead/messages/propose.md
+    hash: ff65573c8daff2a5c86a55e11d59ce2cb2f73a41875f6500c52807ddd85c3c02
+  - path: integrations/herdr/skills/herdr-speclink-lead/messages/rules.md
+    hash: a42b2a240757b71e8c1aa9603739ce98b982b5a1ba78a66491c08c7d9c6c35b2
+  - path: integrations/herdr/skills/herdr-speclink-lead/state.sh
+    hash: a7a5525350503e5a548e775419d221d2d203d20de4ce13acc22b6abf0cb35e50
+  - path: scripts/herdr/install-skill.mjs
+    hash: 7f5cdc1dabe94e8ee00597a26e6ff2d564c2f2e255355c52ef7261be2c60843b
+  - path: scripts/herdr/install-skill.test.mjs
+    hash: fb4fd405fdff39f8c15d5eeddf505d5dd401ade00139975146125ff97465d122
+  - path: scripts/herdr/lead-skill.test.mjs
+    hash: 5cd78a90e9e7f8218efb259d5f8555a6fe8964f689c932eaeef432b18fbd66dd
+verified_at: 2026-12-26T10:15:13+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_tasks_total: 9
+verified_rounds: 6
+verified_outstanding: 0
+verified_scope:
+  - path: integrations/herdr/README.en.md
+    hash: 364c31c5ce63448fa81c3b8664a500a567f5c8636c929c62c9b118c50919920d
+  - path: integrations/herdr/README.md
+    hash: c33dfcce3ceffdedc6c0bf8cd41e36d48b22ab6baf87157080b493871f6165d4
+  - path: integrations/herdr/skills/herdr-speclink-lead/SKILL.md
+    hash: bbda8e05024014b371277bf7ae2a5240767a865552156e8e14537da864096d3e
+  - path: integrations/herdr/skills/herdr-speclink-lead/messages/close.md
+    hash: 08f504600808ab7f190a177e53b1507896656b84e1ed3149a94f41b2b521942c
+  - path: integrations/herdr/skills/herdr-speclink-lead/messages/implement-main.md
+    hash: 0f3265d9fda053cee22a25fd541d873306daccd6b41e62b7bad7a5b0920360ed
+  - path: integrations/herdr/skills/herdr-speclink-lead/messages/implement-worktree.md
+    hash: eef2a83d730834aef11047063993b813339410a1924dab1b9756296a9c51dd0f
+  - path: integrations/herdr/skills/herdr-speclink-lead/messages/merge.md
+    hash: adf285185ea9f2b41728a2f5b774cc36dba8c3ac67f06d4f5e4a1f13921fbbab
+  - path: integrations/herdr/skills/herdr-speclink-lead/messages/propose.md
+    hash: ff65573c8daff2a5c86a55e11d59ce2cb2f73a41875f6500c52807ddd85c3c02
+  - path: integrations/herdr/skills/herdr-speclink-lead/messages/rules.md
+    hash: a42b2a240757b71e8c1aa9603739ce98b982b5a1ba78a66491c08c7d9c6c35b2
+  - path: integrations/herdr/skills/herdr-speclink-lead/state.sh
+    hash: a7a5525350503e5a548e775419d221d2d203d20de4ce13acc22b6abf0cb35e50
+  - path: scripts/herdr/install-skill.mjs
+    hash: 7f5cdc1dabe94e8ee00597a26e6ff2d564c2f2e255355c52ef7261be2c60843b
+  - path: scripts/herdr/install-skill.test.mjs
+    hash: fb4fd405fdff39f8c15d5eeddf505d5dd401ade00139975146125ff97465d122
+  - path: scripts/herdr/lead-skill.test.mjs
+    hash: 5cd78a90e9e7f8218efb259d5f8555a6fe8964f689c932eaeef432b18fbd66dd
+archived_at: 2026-12-26T10:15:13+08:00
+archived_by: MomoChen <momochenisme@gmail.com>

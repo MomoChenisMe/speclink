@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -69,6 +69,26 @@ test('只有一份固定訊息不同：只更新那個技能，已經移除的�
   writeFileSync(path.join(lead, 'messages', 'gone.md'), 'old');
   assert.deepEqual(install(at), updated);
   assert.ok(!existsSync(path.join(lead, 'messages', 'gone.md')));
+});
+
+test('裝過的地方是檔案，或裡面有失效的連結時，整個換成新的', { skip: process.platform === 'win32' }, (t) => {
+  const at = folders(t);
+  writeFileSync(path.join(at.skills, 'herdr-speclink'), 'not a folder');
+  mkdirSync(path.join(at.skills, 'herdr-speclink-lead'));
+  symlinkSync('/nowhere', path.join(at.skills, 'herdr-speclink-lead', 'SKILL.md'));
+  assert.deepEqual(install(at).slice(0, 2), NAMES.map((name) => `已更新：${path.join(at.skills, name)}`));
+  assert.deepEqual(install(at), NAMES.map((name) => `已是最新：${path.join(at.skills, name)}`));
+});
+
+test('來源不完整時報錯，裝好的技能不會不見', (t) => {
+  const at = folders(t);
+  install(at);
+  const copy = path.join(at.root, 'copy', 'scripts', 'herdr', 'install-skill.mjs');
+  mkdirSync(path.dirname(copy), { recursive: true });
+  copyFileSync(SCRIPT, copy);
+  const env = { ...process.env, HOME: at.home, USERPROFILE: at.home, CLAUDE_CONFIG_DIR: at.claude };
+  assert.notEqual(spawnSync(process.execPath, [copy], { env }).status, 0);
+  assert.deepEqual(readdirSync(at.skills).sort(), [...NAMES, 'my-notes']);
 });
 
 test('CLAUDE_CONFIG_DIR 是空字串時當成沒有設，裝到家目錄的 .claude，不碰目前的資料夾', (t) => {

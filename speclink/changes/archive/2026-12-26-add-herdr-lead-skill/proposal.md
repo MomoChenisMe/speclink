@@ -39,6 +39,7 @@
 - Affected specs: `herdr-lead-skill`（新增）
 - Affected code:
   - New: integrations/herdr/skills/herdr-speclink-lead/SKILL.md
+  - New: integrations/herdr/skills/herdr-speclink-lead/state.sh
   - New: integrations/herdr/skills/herdr-speclink-lead/messages/rules.md
   - New: integrations/herdr/skills/herdr-speclink-lead/messages/implement-worktree.md
   - New: integrations/herdr/skills/herdr-speclink-lead/messages/implement-main.md

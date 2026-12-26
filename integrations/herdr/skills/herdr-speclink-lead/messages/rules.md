@@ -12,6 +12,7 @@ The agent in terminal `{{lead}}` leads this project. The user told it to take th
   1. The message for this step answers it → do that.
   2. Only one way makes sense, and it breaks no spec → take it, and name it in your report.
   3. Otherwise → send the question to `{{lead}}` with the way you recommend, and end your turn.
+- The report cannot be sent because `{{lead}}` is gone → write it here as your last message and end your turn. Whoever takes over reads it.
 - You are stuck, or a command keeps failing → report it the same way. Do not work around a refusal with a flag that you added yourself.
 
 **Work**
@@ -21,10 +22,9 @@ The agent in terminal `{{lead}}` leads this project. The user told it to take th
   ```sh
   T=$(hc run --bg --json --no-notify --cwd "$PWD" -- <command> | jq -r .address); echo "$T"
   hc wait "$T" --timeout 100 --json | jq -c '{reason, exit_code}'
-  hc read "$T" --lines 60; hc rm "$T"
   ```
 
-  `reason` is `timeout` → it still runs: wait again with a new command.
+  `reason` is `timeout` → it still runs: wait again with a new command. It ended → `hc read <address> --lines 60; hc rm <address>`. `$T` is gone in the next command, so write the address that the first one printed.
 - Other agents change this project at the same time. Change only what your change needs, and leave the lines of others as they are: no reformatting, no cleanup next to your edit. A merge is easier that way.
 - They also use the same computer. A test that fails only because it ran out of time, and passes when it runs alone, is no regression.
 - Files that do not belong to your change: do not commit, restore or stash them.

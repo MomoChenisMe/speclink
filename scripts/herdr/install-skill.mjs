@@ -6,7 +6,7 @@
 // 再跑一次就是更新。移除：刪掉印出來的那兩個資料夾。
 //
 // 用法：node scripts/herdr/install-skill.mjs
-import { cpSync, existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { cpSync, lstatSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,17 +18,27 @@ const claude = path.resolve(process.env.CLAUDE_CONFIG_DIR || path.join(homedir()
 
 /** 資料夾裡每個檔案的相對路徑與內容。 */
 const filesIn = (dir) =>
-  readdirSync(dir, { recursive: true })
-    .filter((file) => statSync(path.join(dir, file)).isFile())
+  readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => !entry.isDirectory())
+    .map((entry) => path.join(entry.parentPath, entry.name))
     .sort()
-    .map((file) => [file, readFileSync(path.join(dir, file))]);
+    .map((file) => [path.relative(dir, file), readFileSync(file)]);
+
+/** 裝在 `to` 的內容和 `files` 相同。讀不出來（例如 `to` 是檔案，或裡面有失效的連結）就是不同。 */
+const isCurrent = (to, files) => {
+  try {
+    return isDeepStrictEqual(filesIn(to), files);
+  } catch {
+    return false;
+  }
+};
 
 let changed = false;
 for (const name of NAMES) {
   const from = fileURLToPath(new URL(`../../integrations/herdr/skills/${name}/`, import.meta.url));
   const to = path.join(claude, 'skills', name);
-  const installed = existsSync(to);
-  if (installed && isDeepStrictEqual(filesIn(to), filesIn(from))) {
+  const installed = lstatSync(to, { throwIfNoEntry: false });
+  if (isCurrent(to, filesIn(from))) {
     console.log(`已是最新：${to}`);
     continue;
   }

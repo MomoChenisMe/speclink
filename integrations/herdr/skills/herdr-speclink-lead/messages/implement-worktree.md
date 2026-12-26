@@ -1,6 +1,6 @@
 # {{change}}: implement it in its own worktree
 
-The command above runs `/speclink-apply-with-worktree`. Do all of this in one go, then report and stop.
+The command above runs `/speclink-apply-with-worktree`. Do all of this in one go, then report and stop. Skip what is already done: the worktree can hold the work of an agent before you.
 
 1. **Say that the worktree is there.** As soon as it exists, run `hc send {{lead}} '{{change}}: the worktree is ready'` and go on at once. That line is a signal, nobody answers it.
 2. **Check the spec deltas** before the first task: run `speclink validate {{change}}`, and do what the skill says under "Check the delta specs against the canonical specs". A change that was archived since then added something your delta does not have → add it. Both stay.

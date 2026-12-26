@@ -5,15 +5,20 @@ The main folder is yours alone until {{change}} is archived. Do all of this in o
 1. **Check the spec deltas again.** Another change can have been archived since you started. In the worktree, run `speclink validate {{change}}` and repeat what `/speclink-apply-with-worktree` says under "Check the delta specs against the canonical specs", with the canonical specs of the main folder. Add what your delta does not have, and commit it on the branch.
 2. **Merge** with `/speclink-worktree-merge {{change}}`, then run `speclink validate {{change}}` in the main folder.
    - A conflict is yours to solve. The behavior of both sides stays, the affected tests run again, and the report names every place. The two sides ask for opposite things → ask before you go on.
-   - The main folder can hold uncommitted files of others. Never change, commit, restore or stash them. Run this check right before the merge:
+   - The main folder can hold uncommitted files of others. Never change, commit, restore, stash or move them. Look right before the merge:
 
      ```sh
-     cd <main folder>
-     git status --porcelain | grep -v '^??'
-     git -c core.quotepath=false diff --name-only --no-renames --diff-filter=A HEAD speclink/{{change}} | while read -r file; do [ ! -e "$file" ] || echo "$file"; done
+     git -C <main folder> status --porcelain | grep -v '^??'
      ```
 
-     It prints nothing → all of them are new files, and the branch has no file with the same name. Merge around them, also where `/speclink-worktree-merge` says to stop because the main folder is not clean. It prints a file → send `{{lead}}` the list and stop.
+     It prints nothing → every one of them is a new file outside the git index. Merge around them, also where `/speclink-worktree-merge` says to stop because the main folder is not clean. It prints a file → send `{{lead}}` the list and stop.
+   - Land the branch with one more option than `/speclink-worktree-merge` writes. Without it, git replaces files that it ignores:
+
+     ```sh
+     git -C <main folder> merge --ff-only --no-overwrite-ignore speclink/{{change}}
+     ```
+
+     Git refuses and names files → they are in the way, and nothing has changed: send `{{lead}}` the list and stop.
 3. **Test the `[M]` tasks**, as below.
 4. **Run the quality stations** until neither has a must-fix finding, as below.
 
@@ -41,7 +46,7 @@ Run `/speclink-quality` for {{change}}. Its pauses are answered here:
 | No must-fix finding is left, only suggestions | Fix them and run one more round. Suggestions of that last round stay, and you list them in the report |
 | Both stations have no must-fix finding | Do not stamp. Report |
 
-Run the affected tests after every fix.
+Run the affected tests after every fix. A fix touches something that an `[M]` task tested → test that part again: uncheck the task with `speclink task undone`, bring its text up to date, then check it off.
 
 Stop in the middle only in two cases, and send the way you recommend: two requirements contradict each other, or your own fixes caused a new problem in the same place three times in a row.
 
