@@ -1,18 +1,24 @@
-//! The skill files of a checkout whose specs are on a Server (spec
-//! workspace-tools「remote 專案的技能取自 Server」). `speclink update` and the
-//! sync after a worktree policy switch both take them from here, so the two
-//! leave the same files.
+//! The skills of a checkout. Installed: the skill files of a checkout whose
+//! specs are on a Server (spec workspace-tools「remote 專案的技能取自 Server」).
+//! `speclink update` and the sync after a worktree policy switch both take
+//! them from here, so the two leave the same files. Handed on: the same skills
+//! for one tool, with no file written ([`skills_for`]).
 
 use std::path::Path;
 
 use anyhow::{bail, Result};
 use speclink_core as core;
+use speclink_core::command::CommandError;
 use speclink_core::config::AppConfig;
-use speclink_core::init::{ToolSelection, UpdateOutcome};
-use speclink_protocol::skills::SkillsRequest;
-use speclink_remote::skills::{install, targets_of, Installed};
+use speclink_core::init::{managed_skills, worktree_skills_on, RenderedSkill, ToolSelection, UpdateOutcome, ASSET_VERSION};
+use speclink_core::skills::{description_in, RenderTarget, SpecLocation};
+use speclink_core::workspace::Workspace;
+use speclink_protocol::skills::{SkillTarget, SkillsRequest, SkillsResponse};
+use speclink_remote::skills::{install, skills_of, target_of, targets_of, Installed};
 
+use crate::facts::failure;
 use crate::remote::{RemoteRun, RemoteSpecs};
+use crate::Specs;
 
 /// What asking the Server for a checkout's skills came to.
 pub enum FromServer {
@@ -59,13 +65,89 @@ pub fn tools_of(root: &Path, app: &AppConfig) -> Result<Option<ToolSelection>> {
 /// said it has the skills, and other text in their place could tell the agent
 /// to use verbs this Server does not have.
 pub fn install_from_server(specs: &RemoteSpecs, root: &Path, selection: ToolSelection) -> Result<FromServer> {
-    if !specs.gives_skills {
-        return Ok(FromServer::NotGiven("this server does not provide skills".to_string()));
+    match given_for(specs, targets_of(&selection))? {
+        None => Ok(FromServer::NotGiven("this server does not provide skills".to_string())),
+        Some(response) => install(root, selection, response).map(FromServer::Installed).map_err(not_got),
     }
-    let refused = |e: &dyn std::fmt::Display| anyhow::anyhow!("could not get the skills from the server: {e}");
-    let request = SkillsRequest { targets: targets_of(&selection), contents: true };
-    let response = specs.client.skills(&request).map_err(|e| refused(&e))?;
-    install(root, selection, response).map(FromServer::Installed).map_err(|e| refused(&e))
+}
+
+/// The Server's answer for `targets`, with the texts; `None` when its
+/// handshake declares no skills, and then it is not asked.
+fn given_for(specs: &RemoteSpecs, targets: Vec<SkillTarget>) -> Result<Option<SkillsResponse>> {
+    if !specs.gives_skills {
+        return Ok(None);
+    }
+    specs.client.skills(&SkillsRequest { targets, contents: true }).map(Some).map_err(|e| not_got(e.into()))
+}
+
+/// `e` in the words of both callers, still with the Server's kind of failure.
+fn not_got(e: anyhow::Error) -> anyhow::Error {
+    let message = format!("could not get the skills from the server: {e}");
+    e.context(message)
+}
+
+/// The skills of one tool.
+pub struct SkillSet {
+    /// The version of the skills.
+    pub version: String,
+    /// The Server gave them; else they are this program's own.
+    pub from_server: bool,
+    /// In the order of the names.
+    pub skills: Vec<Skill>,
+}
+
+pub struct Skill {
+    /// `apply`, without the `speclink-` of its folder.
+    pub name: String,
+    /// The `description` in the content.
+    pub description: String,
+    /// The whole SKILL.md.
+    pub content: String,
+}
+
+/// The skills `speclink update` installs for `tool` in the checkout `ws`. It
+/// writes nothing. A Server that gives skills is the only source of them, as
+/// for [`install_from_server`]. For one that does not, they are this program's
+/// own, without the worktree skills: a spec folder that is still in the
+/// checkout says nothing about the Server's policy.
+pub fn skills_for(ws: &Workspace, specs: &Specs, tool: RenderTarget) -> Result<SkillSet, CommandError> {
+    let given = match specs {
+        Specs::Local => None,
+        Specs::Remote(specs) => given_for(specs, vec![target_of(tool)]).map_err(failure)?,
+    };
+    if let Some(response) = given {
+        let version = response.version.clone();
+        let skills = skills_of(&target_of(tool).tool, response).and_then(described);
+        return Ok(SkillSet { version, from_server: true, skills: skills.map_err(not_got).map_err(failure)? });
+    }
+    let (worktree_on, location) = match specs {
+        Specs::Local => {
+            let config = core::util::read_opt(&ws.spec_dir().join("config.yaml"));
+            (worktree_skills_on(config.as_deref()), SpecLocation::InCheckout)
+        }
+        Specs::Remote(_) => (false, SpecLocation::Elsewhere),
+    };
+    let own = managed_skills(tool, worktree_on, &ws.spec_dir_name, location)
+        .into_iter()
+        .map(|(folder, content)| {
+            let name = folder.strip_prefix("speclink-").unwrap_or(&folder).to_string();
+            RenderedSkill { name, content }
+        })
+        .collect();
+    Ok(SkillSet { version: ASSET_VERSION.to_string(), from_server: false, skills: described(own).map_err(failure)? })
+}
+
+/// Each skill with its description, in the order of the names.
+fn described(skills: Vec<RenderedSkill>) -> Result<Vec<Skill>> {
+    let mut skills = skills
+        .into_iter()
+        .map(|RenderedSkill { name, content }| match description_in(&content) {
+            Some(description) => Ok(Skill { name, description, content }),
+            None => bail!("skill '{name}' came without a description"),
+        })
+        .collect::<Result<Vec<_>>>()?;
+    skills.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(skills)
 }
 
 /// The sync after the Server's worktree policy changed: this checkout's skill

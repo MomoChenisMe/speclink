@@ -1,10 +1,11 @@
 //! The Agent tool definition (design D9): one tool named `speclink` whose input
-//! is verb text, with a description that lists every verb an engine command
-//! stands for. The list is walked from the same clap definition `parse` uses,
-//! so a verb added there reaches the description too.
+//! is verb text, with a description that lists every verb that runs where the
+//! tool's calls go. The list is walked from the same clap definition `parse`
+//! uses, so a verb added there reaches the description too.
 
 use crate::families::ToCommand;
 use crate::inputs::{CommandTarget, VerbInputs};
+use crate::parse::ParsedVerb;
 
 /// One tool for a host's Agent framework: its name, the text the model reads,
 /// and the JSON Schema of its input.
@@ -15,17 +16,48 @@ pub struct ToolDefinition {
     pub input_schema: serde_json::Value,
 }
 
-const USAGE: &str = "Run one speclink verb on this project's specs, changes and discussions.
+/// Where the tool's calls go: what a model can open there is not the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// To a host, on the Server: there is no checkout.
+    Host,
+    /// To a checkout with the specs in it.
+    Checkout,
+    /// To a checkout whose specs are on a Server.
+    RemoteCheckout,
+}
 
-`argv` is the verb text without the program name, one word per item: [\"list\", \"--json\"] or [\"new\", \"change\", \"add-auth\"].
-A verb that writes content (an artifact, a discussion round, a stamp's scope) reads it from `stdin`: when the verb has a --stdin flag, put --stdin in argv and the content in `stdin`.
+/// The text before the verb list.
+fn usage(place: Place) -> String {
+    const KEY: &str = "A \"path\" in a result is the document's key in the store, not a file you can open. \
+                       To read a document, use \"artifact cat\", \"show\" or \"discuss show\".";
+    // A checkout works out what a stamp covers; a host has to be given it.
+    let (content, path) = match place {
+        Place::Host => ("an artifact, a discussion round, a stamp's scope", KEY.to_string()),
+        Place::Checkout => (
+            "an artifact, a discussion round",
+            "The \"path\" of a document in a result is a file you can read. Change a document only with a verb, not in its file."
+                .to_string(),
+        ),
+        Place::RemoteCheckout => (
+            "an artifact, a discussion round",
+            format!("{KEY} The \"contextFiles\" of \"instructions apply\" are files you can open."),
+        ),
+    };
+    format!(
+        r#"Run one speclink verb on this project's specs, changes and discussions.
+
+`argv` is the verb text without the program name, one word per item: ["list", "--json"] or ["new", "change", "add-auth"].
+A verb that writes content ({content}) reads it from `stdin`: when the verb has a --stdin flag, put --stdin in argv and the content in `stdin`.
 Add --json to get a structured result instead of text.
-Add --help to a verb to get what each argument does; the help text comes back as the \"output\" of the result.
-A \"path\" in a result is the document's key in the store, not a file you can open. To read a document, use \"artifact cat\", \"show\" or \"discuss show\".
-";
+Add --help to a verb to get what each argument does; the help text comes back as the "output" of the result.
+{path}
+"#
+    )
+}
 
-/// The `speclink` tool: argv and an optional stdin in, the verb list in the
-/// description. Verbs that need a checkout are left out.
+/// The `speclink` tool of a host: argv and an optional stdin in, the verb list
+/// in the description. Verbs that need a checkout are left out.
 pub fn tool_definition() -> ToolDefinition {
     ToolDefinition {
         name: "speclink",
@@ -49,19 +81,35 @@ pub fn tool_definition() -> ToolDefinition {
     }
 }
 
-/// The tool's description without the verbs `exclude` names. Each item is a
+/// [`tool_description_for`] a host: the verbs with an engine command.
+pub fn tool_description(exclude: &[String]) -> Result<String, String> {
+    tool_description_for(Place::Host, &has_engine_command, exclude)
+}
+
+/// A host runs the verbs that convert to an engine command. When the conversion
+/// fails, the argv is wrong, not the place.
+fn has_engine_command(verb: &ParsedVerb) -> bool {
+    !matches!(verb.to_command(VerbInputs::default()), Ok(CommandTarget::LocalOnly { .. }))
+}
+
+/// Whether a verb with its flags runs where the tool's calls go; `false` leaves
+/// the verb or the flag out of the description.
+type Runs<'a> = &'a dyn Fn(&ParsedVerb) -> bool;
+
+/// The tool's description for `place`, with the verbs and the flags that
+/// `runs` there, and without the verbs `exclude` names. Each item is a
 /// verb's words with one space between them (`review`, `discuss archive`) and
 /// leaves out every listed verb whose words start with its words: `review`
 /// leaves out `review show`, while `archive` keeps `discuss archive`. The
 /// error names each item that leaves out no listed verb.
-pub fn tool_description(exclude: &[String]) -> Result<String, String> {
+pub fn tool_description_for(place: Place, runs: Runs, exclude: &[String]) -> Result<String, String> {
     let excluded: Vec<Vec<String>> = exclude.iter().map(|item| item.split(' ').map(str::to_string).collect()).collect();
     let mut matched = vec![false; exclude.len()];
     let mut tree = crate::parse::verb_tree();
     tree.build();
     let mut lines = Vec::new();
     for_each_leaf(&mut tree, &mut Vec::new(), &mut |words, leaf| {
-        let Some(line) = verb_line(words, leaf) else { return };
+        let Some(line) = verb_line(place, runs, words, leaf) else { return };
         let mut kept = true;
         for (item, hit) in excluded.iter().zip(matched.iter_mut()) {
             if words.starts_with(item) {
@@ -76,12 +124,13 @@ pub fn tool_description(exclude: &[String]) -> Result<String, String> {
     let unmatched: Vec<String> =
         exclude.iter().zip(&matched).filter(|(_, hit)| !**hit).map(|(item, _)| format!("'{item}'")).collect();
     if !unmatched.is_empty() {
+        let not_there = if place == Place::Host { "needs a checkout" } else { "does not run here" };
         return Err(format!(
-            "exclude: {} matches no verb of the list (a verb that needs a checkout is not in it)",
+            "exclude: {} matches no verb of the list (a verb that {not_there} is not in it)",
             unmatched.join(", ")
         ));
     }
-    Ok(format!("{USAGE}\nVerbs:\n{}", lines.join("\n")))
+    Ok(format!("{}\nVerbs:\n{}", usage(place), lines.join("\n")))
 }
 
 /// Call `visit` with each leaf verb under `cmd` and its words
@@ -102,23 +151,30 @@ fn for_each_leaf(
     }
 }
 
-/// The description line of a leaf verb that converts to an engine command:
-/// its usage, with its optional flags in place of `[OPTIONS]`, and its
-/// one-line help. `None` for a leaf with no engine command.
-fn verb_line(words: &[String], leaf: &mut clap::Command) -> Option<String> {
-    let minimal = minimal_argv_of(words, leaf)?;
+/// The description line of a leaf verb that runs in `place`: its usage, with
+/// its optional flags in place of `[OPTIONS]`, and its one-line help. `None`
+/// for a leaf that does not run there.
+fn verb_line(place: Place, runs: Runs, words: &[String], leaf: &mut clap::Command) -> Option<String> {
+    let minimal = minimal_argv_of(runs, words, leaf)?;
     let usage = leaf.render_usage().to_string();
     let usage = usage.trim().trim_start_matches("Usage:").trim().trim_start_matches("speclink ");
-    let flags = optional_flags(&minimal, leaf);
-    let usage = if flags.is_empty() {
+    let flags = optional_flags(runs, &minimal, leaf);
+    let mut usage = if flags.is_empty() {
         usage.replacen(" [OPTIONS]", "", 1)
     } else {
         usage.replacen("[OPTIONS]", &flags.join(" "), 1)
     };
+    // `[CHANGE]...` where two changes at once are refused is `[CHANGE]`.
+    if let Some(one) = usage.strip_suffix("...") {
+        let two = [&minimal[..], &["demo".to_string(), "demo".to_string()]].concat();
+        if outcome(runs, &two) == Outcome::Refused {
+            usage = one.to_string();
+        }
+    }
     // The stamps' `--stdin` is hidden from the CLI's help, which refuses it; a
     // host takes the scope JSON through it, so the model sees it.
     let hidden_stdin = leaf.get_arguments().any(|a| a.get_long() == Some("stdin") && a.is_hide_set());
-    let stdin_suffix = if hidden_stdin { " --stdin" } else { "" };
+    let stdin_suffix = if place == Place::Host && hidden_stdin { " --stdin" } else { "" };
     let about = leaf.get_about().map(|a| a.to_string()).unwrap_or_default();
     Some(format!("- {usage}{stdin_suffix}: {about}"))
 }
@@ -127,9 +183,8 @@ fn verb_line(words: &[String], leaf: &mut clap::Command) -> Option<String> {
 /// display order: `[--json]`, or `[--sort <SORT>]` for one that takes a
 /// value. Left out: `--no-color` and `--help`, which every verb has; a
 /// hidden flag; a required one or one of a required group, which the usage
-/// already writes; and one that, added to `minimal`, makes the verb run only
-/// in the CLI (design D2).
-fn optional_flags(minimal: &[String], leaf: &clap::Command) -> Vec<String> {
+/// already writes; and one that, added to `minimal`, is refused (design D2).
+fn optional_flags(runs: Runs, minimal: &[String], leaf: &clap::Command) -> Vec<String> {
     let in_required_group = |arg: &clap::Arg| required_groups(leaf).any(|g| g.get_args().any(|id| id == arg.get_id()));
     let mut args: Vec<&clap::Arg> = leaf
         .get_arguments()
@@ -138,7 +193,7 @@ fn optional_flags(minimal: &[String], leaf: &clap::Command) -> Vec<String> {
         .filter(|a| {
             let mut argv = minimal.to_vec();
             push_placeholder(&mut argv, a);
-            conversion(&argv) != Conversion::LocalOnly
+            outcome(runs, &argv) != Outcome::Refused
         })
         .collect();
     // The order of the verb's `--help` while every flag has a display order of
@@ -159,12 +214,11 @@ fn optional_flags(minimal: &[String], leaf: &clap::Command) -> Vec<String> {
         .collect()
 }
 
-/// The shortest argv that converts this leaf to an engine command, or `None`
-/// when the leaf has none: the verb words plus a placeholder for each
-/// required argument, then the same with one optional flag (some verbs
-/// convert only with one: content from `--stdin`, or `change landed`'s
-/// `--commit` when the caller gives no HEAD).
-fn minimal_argv_of(words: &[String], leaf: &clap::Command) -> Option<Vec<String>> {
+/// The shortest argv of this leaf that runs, or `None` when none does: the
+/// verb words plus a placeholder for each required argument, then the same
+/// with one optional flag (some verbs convert only with one: content from
+/// `--stdin`, or `change landed`'s `--commit` when the caller gives no HEAD).
+fn minimal_argv_of(runs: Runs, words: &[String], leaf: &clap::Command) -> Option<Vec<String>> {
     let mut argv = words.to_vec();
     for arg in leaf.get_arguments().filter(|a| a.is_required_set()) {
         push_placeholder(&mut argv, arg);
@@ -177,13 +231,13 @@ fn minimal_argv_of(words: &[String], leaf: &clap::Command) -> Option<Vec<String>
             push_placeholder(&mut argv, arg);
         }
     }
-    if converts(&argv) {
+    if outcome(runs, &argv) == Outcome::Runs {
         return Some(argv);
     }
     leaf.get_arguments().filter(|a| is_optional_flag(a)).find_map(|arg| {
         let mut with_flag = argv.clone();
         push_placeholder(&mut with_flag, arg);
-        converts(&with_flag).then_some(with_flag)
+        (outcome(runs, &with_flag) == Outcome::Runs).then_some(with_flag)
     })
 }
 
@@ -223,27 +277,23 @@ fn takes_a_pair(arg: &clap::Arg) -> bool {
     arg.get_value_names().is_some_and(|names| names.iter().any(|name| name.contains('=')))
 }
 
-/// What an argv converts to with no stdin and no checkout facts.
+/// What becomes of an argv with no stdin and no checkout facts.
 #[derive(Debug, PartialEq, Eq)]
-enum Conversion {
-    /// An engine command.
-    Command,
-    /// A verb only the CLI runs (`CommandTarget::LocalOnly`).
-    LocalOnly,
+enum Outcome {
+    /// It is a verb that runs there.
+    Runs,
+    /// It is a verb that does not run there.
+    Refused,
     /// A parse or a conversion error.
     Fails,
 }
 
-fn conversion(argv: &[String]) -> Conversion {
-    match crate::parse::parse(argv).map(|parsed| parsed.to_command(VerbInputs::default())) {
-        Ok(Ok(CommandTarget::Command(_))) => Conversion::Command,
-        Ok(Ok(CommandTarget::LocalOnly { .. })) => Conversion::LocalOnly,
-        _ => Conversion::Fails,
+fn outcome(runs: Runs, argv: &[String]) -> Outcome {
+    match crate::parse::parse(argv) {
+        Ok(verb) if !runs(&verb) => Outcome::Refused,
+        Ok(verb) if verb.to_command(VerbInputs::default()).is_ok() => Outcome::Runs,
+        _ => Outcome::Fails,
     }
-}
-
-fn converts(argv: &[String]) -> bool {
-    conversion(argv) == Conversion::Command
 }
 
 /// `look` on the leaf `verb` (`discuss add-round`) of the built verb tree.
@@ -262,13 +312,14 @@ fn with_leaf<T>(verb: &str, look: impl FnOnce(&mut clap::Command) -> T) -> T {
 #[cfg(test)]
 fn minimal_argv(verb: &str) -> Option<Vec<String>> {
     let words: Vec<String> = verb.split(' ').map(str::to_string).collect();
-    with_leaf(verb, |leaf| minimal_argv_of(&words, leaf))
+    with_leaf(verb, |leaf| minimal_argv_of(&has_engine_command, &words, leaf))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::families::test_support::local_only_of;
+    use crate::SpecVerb;
     use std::collections::BTreeSet;
 
     /// The leaf verbs that need a checkout: speclink-checkout runs them, a host cannot.
@@ -553,7 +604,7 @@ mod tests {
             let arg = leaf.get_arguments().find(|a| a.get_long() == Some(long));
             push_placeholder(&mut argv, arg.unwrap_or_else(|| panic!("'{verb}' has no --{long}")));
         });
-        conversion(&argv) == Conversion::LocalOnly
+        outcome(&has_engine_command, &argv) == Outcome::Refused
     }
 
     #[test]
@@ -598,8 +649,8 @@ mod tests {
 
     #[test]
     fn instructions_leaves_out_skill_and_list_keeps_detail() {
-        // --skill makes instructions a verb only the CLI runs; --detail alone is
-        // a usage error (it needs --json), not that.
+        // With --skill, instructions has no engine command, so a host cannot run it;
+        // --detail alone is a usage error (it needs --json), not that.
         assert!(!usage_of("instructions").contains("--skill"), "{}", usage_of("instructions"));
         assert!(usage_of("list").contains("[--detail]"), "{}", usage_of("list"));
     }
@@ -618,7 +669,7 @@ mod tests {
         // command tree of its own; dispatch-contract.spec.ts checks its usage
         // line on the CLI's stdout.
         with_leaf("list", |leaf| {
-            let line = verb_line(&["list".to_string()], leaf).expect("list has a line");
+            let line = verb_line(Place::Host, &has_engine_command, &["list".to_string()], leaf).expect("list has a line");
             assert!(line.starts_with("- list [--specs] "), "{line}");
             let usage = leaf.render_usage().to_string();
             assert!(usage.contains("[OPTIONS]"), "{usage}");
@@ -653,7 +704,7 @@ mod tests {
         // Every other line, its order and the usage text stay as they are.
         let expected: Vec<String> = verbs_of(&tool_definition().description).into_iter().filter(|v| v != "archive").collect();
         assert_eq!(verbs, expected);
-        assert_eq!(description.split_once("\nVerbs:\n").unwrap().0, USAGE);
+        assert_eq!(description.split_once("\nVerbs:\n").unwrap().0, usage(Place::Host));
     }
 
     #[test]
@@ -691,10 +742,89 @@ mod tests {
         }
     }
 
+    // spec node-sdk「createEngine 提供自己的 Agent 工具定義」. What runs there is
+    // speclink-checkout's answer (its tests use it); these two stand in for it.
+
+    fn runs_locally(verb: &ParsedVerb) -> bool {
+        !matches!(verb.spec(), SpecVerb::Claim(_))
+    }
+
+    fn runs_on_a_server(verb: &ParsedVerb) -> bool {
+        !matches!(verb.spec(), SpecVerb::Archive(a) if a.is_bulk())
+            && !matches!(verb.spec(), SpecVerb::Instructions(a) if a.schema.is_some())
+    }
+
+    fn in_a_checkout(place: Place, exclude: &[&str]) -> Result<String, String> {
+        let runs = if place == Place::Checkout { runs_locally } else { runs_on_a_server };
+        tool_description_for(place, &runs, &exclude.iter().map(|v| v.to_string()).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn a_checkout_lists_the_verbs_that_run_there() {
+        let mut local = leaves();
+        local.remove("claim");
+        for (place, expected) in [(Place::Checkout, local), (Place::RemoteCheckout, leaves())] {
+            let listed: BTreeSet<String> = verbs_of(&in_a_checkout(place, &[]).unwrap()).into_iter().collect();
+            assert_eq!(listed, expected, "{place:?}");
+        }
+    }
+
+    #[test]
+    fn a_checkout_leaves_out_what_is_refused_there() {
+        let (local, remote) = (in_a_checkout(Place::Checkout, &[]).unwrap(), in_a_checkout(Place::RemoteCheckout, &[]).unwrap());
+        for line in [
+            "- instructions [--change <CHANGE>] [--schema <SCHEMA>] [--json] [--skill <SKILL>] [ARTIFACT]: Get instructions for an artifact",
+            "- archive [--all] [--yes] [--skip-specs] [--no-validate] [--mark-tasks-complete] [--carry-review] [--carry-verify] [CHANGE]...: Archive a completed change",
+        ] {
+            assert!(local.lines().any(|l| l == line), "{line}\n{local}");
+        }
+        for line in [
+            "- instructions [--change <CHANGE>] [--json] [--skill <SKILL>] [ARTIFACT]: Get instructions for an artifact",
+            // Several changes are refused there, as `--all` is.
+            "- archive [--yes] [--skip-specs] [--no-validate] [--mark-tasks-complete] [--carry-review] [--carry-verify] [CHANGE]: Archive a completed change",
+        ] {
+            assert!(remote.lines().any(|l| l == line), "{line}\n{remote}");
+        }
+        // It works out the fingerprints itself.
+        for description in [&local, &remote] {
+            for line in description.lines().filter(|l| l.contains(" stamp ")) {
+                assert!(!line.contains("--stdin"), "{line}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_checkout_changes_two_sentences_of_the_usage_text() {
+        let host: Vec<String> = usage(Place::Host).lines().map(str::to_string).collect();
+        for (place, path_is) in [(Place::Checkout, "a file"), (Place::RemoteCheckout, "\"contextFiles\"")] {
+            let description = in_a_checkout(place, &[]).unwrap();
+            let lines: Vec<&str> = description.split_once("\nVerbs:\n").unwrap().0.lines().collect();
+            assert_eq!(lines.len(), host.len(), "{place:?}");
+            let differ: Vec<&str> = lines.iter().zip(&host).filter(|(a, b)| *a != b).map(|(a, _)| *a).collect();
+            let [stdin, path] = differ[..] else { panic!("{place:?}: {differ:?}") };
+            assert!(stdin.contains("--stdin") && !stdin.contains("stamp"), "{stdin}");
+            assert!(path.contains("\"path\"") && path.contains(path_is), "{path}");
+        }
+    }
+
+    #[test]
+    fn an_exclusion_is_matched_against_the_list_of_the_place() {
+        let without = in_a_checkout(Place::Checkout, &["drift", "archive"]).unwrap();
+        let expected: Vec<String> = verbs_of(&in_a_checkout(Place::Checkout, &[]).unwrap())
+            .into_iter()
+            .filter(|verb| verb != "drift" && verb != "archive")
+            .collect();
+        assert_eq!(verbs_of(&without), expected);
+        for verb in ["drfit", "claim"] {
+            let error = in_a_checkout(Place::Checkout, &[verb]).unwrap_err();
+            assert!(error.contains(&format!("'{verb}'")) && !error.contains("needs a checkout"), "{error}");
+        }
+    }
+
     #[test]
     fn excluding_every_verb_leaves_the_usage_only() {
         let tops: BTreeSet<String> = listed().iter().map(|v| v.split(' ').next().unwrap().to_string()).collect();
         let tops: Vec<&str> = tops.iter().map(String::as_str).collect();
-        assert_eq!(excluding(&tops), Ok(format!("{USAGE}\nVerbs:\n")));
+        assert_eq!(excluding(&tops), Ok(format!("{}\nVerbs:\n", usage(Place::Host))));
     }
 }

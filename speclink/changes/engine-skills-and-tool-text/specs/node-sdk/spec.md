@@ -8,23 +8,32 @@ createEngine 回傳的引擎 SHALL 有方法 `skills(options?)`，回傳 Promise
 - `source`（字串）：`'server'` 或 `'builtin'`；
 - `skills`（陣列，依名稱排序）：每一項有 `name`（不帶 `speclink-` 前綴）、`description` 與 `content`（SKILL.md 的全文），三者都是字串，`description` 取自同一份全文。
 
-選項都是選填，不認得的鍵 SHALL 拒絕：
+選項都是選填。不認得的鍵、值不是字串的鍵（包含 `undefined`）SHALL 拒絕：
 
 | 選項 | 值 | 預設 |
 | --- | --- | --- |
 | `target` | `claude`、`codex`、`copilot`、`pi`、`cursor`、`neutral` | `neutral` |
 | `invocation` | `cli`、`tool-call`，只能和 `neutral` 一起給 | `tool-call` |
-| `toolName` | 字串，只能和 `neutral` 一起給 | `speclink` |
+| `toolName` | 2 到 50 個小寫英數與連字號，不是內建工具的名稱；只能和 `neutral` 一起給 | `speclink` |
 
 技能的集合與全文 SHALL 和 CLI 在同一個 checkout 為同一個工具安裝的相同：
 
 - 規格在本機資料夾時，SHALL 由套件產生，`source` 是 `'builtin'`。
 - 規格在 Server、而握手宣告了技能時，SHALL 取自 Server，`version` 是 Server 的版本，`source` 是 `'server'`。這時的失敗 SHALL 以 Error 拒絕，SHALL NOT 改用套件產生的技能。
-- 規格在 Server、而握手沒有宣告技能時，SHALL 由套件以「規格不在 checkout」產生，`source` 是 `'builtin'`。
+- 規格在 Server、而握手沒有宣告技能時（還沒有這個入口的舊 Server），SHALL 由套件以「規格不在 checkout」與預設的 worktree 政策產生，`source` 是 `'builtin'`，SHALL NOT 送出要技能的請求。`root` 底下留著的規格資料夾 SHALL NOT 影響結果；CLI 會看它的 worktree 政策，這是兩者唯一的差別。
 
-選項不合法時 SHALL 以 Error 拒絕，code 是 `invalid_argv`，message 點名那個鍵，SHALL NOT 連線。連線的失敗 SHALL 用「規格在 Server 時的錯誤碼」。Server 給的某一支技能沒有全文或沒有描述時，SHALL 以 Error 拒絕，code 是 `error`，message 點名那支技能，SHALL NOT 回傳部分結果。
+選項不合法時 SHALL 以 Error 拒絕，code 是 `invalid_argv`，message 點名那個鍵，SHALL NOT 連線。連線與登入的失敗 SHALL 用「規格在 Server 時的錯誤碼」。
 
-這個方法 SHALL NOT 寫入任何檔案。
+Server 的回應有下列任何一種情況時，SHALL 以 Error 拒絕，code 是 `error`，SHALL NOT 回傳部分結果：
+
+- 不是技能清單的格式；
+- 不是正好一個工具的技能，或不是請求的那一個工具；
+- 技能的名稱不符合 workspace-tools「remote 專案的技能取自 Server」的規則，或重複：宿主可能拿名稱當資料夾名稱，所以像路徑的名稱 SHALL NOT 交給宿主；
+- 某一支技能沒有全文，或全文沒有描述。
+
+後兩項的 message SHALL 點名那支技能。Server 對這個工具沒有任何技能時不是錯誤，`skills` 是空陣列。
+
+這個方法 SHALL NOT 寫入任何檔案，也 SHALL NOT 保留結果：每次呼叫都重新取得。
 
 #### Scenario: 本機專案的技能和 CLI 安裝的相同
 
@@ -46,6 +55,21 @@ createEngine 回傳的引擎 SHALL 有方法 `skills(options?)`，回傳 Promise
 - **WHEN** 引擎連到握手沒有宣告技能的舊 Server，執行 engine.skills({ target: 'claude' })
 - **THEN** `source` 是 `'builtin'`；沒有送出要技能的請求；全文等於 speclink update 在連到同一個 Server 的 checkout 寫下的內容
 
+#### Scenario: Server 給的名稱是路徑
+
+- **WHEN** Server 回應的技能名稱是 `../../escape`
+- **THEN** Promise 以 Error 拒絕，code 是 `error`，message 含 `../../escape`；沒有回傳任何技能
+
+#### Scenario: 回應不是技能清單
+
+- **WHEN** 握手宣告了技能，而 Server 對技能的請求回 200 與一段 HTML
+- **THEN** Promise 以 Error 拒絕，code 是 `error`；沒有改用套件產生的技能
+
+#### Scenario: 登入失效
+
+- **WHEN** 握手成功，而 Server 對技能的請求回 401
+- **THEN** Promise 以 Error 拒絕，code 是 `permission_denied`，message 指向 `store` 的 `token` 或 `send`
+
 #### Scenario: 途中離線
 
 - **WHEN** 握手成功之後、取得技能之前連線中斷
@@ -59,18 +83,23 @@ createEngine 回傳的引擎 SHALL 有方法 `skills(options?)`，回傳 Promise
 | `{ target: 'codex' }` | 成功 |
 | `{ target: 'github-copilot' }` | 拒絕，message 含 `github-copilot` 與六個合法值 |
 | `{ target: 'claude', toolName: 'spec' }` | 拒絕，message 含 `toolName` |
+| `{ toolName: '../spec' }` | 拒絕，message 含 `toolName` |
+| `{ target: undefined }` | 拒絕，message 含 `target` |
 | `{ specInCheckout: false }` | 拒絕，message 含 `specInCheckout` |
 
 ### Requirement: createEngine 提供自己的 Agent 工具定義
 
 createEngine 回傳的引擎 SHALL 有方法 `agentTool(options?)`，同步回傳 `{ name, description, inputSchema }`。`name` 與 `inputSchema` SHALL 和套件匯出的 `agentTool` 相同。`description` SHALL 列出這個引擎的 dispatch 能執行的每一個末端動詞，含需要 checkout 的動詞；每一行的寫法依「Agent 工具說明列出每個動詞的旗標」。
 
-- 這個引擎一律拒絕的動詞與旗標 SHALL NOT 列出：規格在本機資料夾時是 `claim`；規格在 Server 時是遠端不支援的旗標，例如 `archive` 的 `--all`。這個判斷 SHALL 由和 dispatch 相同的規則得出，SHALL NOT 是手寫的清單。
+- 這個引擎一律拒絕的動詞與旗標 SHALL NOT 列出：規格在本機資料夾時是 `claim`；規格在 Server 時是遠端不支援的旗標，例如 `archive` 的 `--all`，而 `archive` 那一行也 SHALL NOT 寫成可以給多個變更。這個判斷 SHALL 由和 dispatch 相同的規則得出，SHALL NOT 是手寫的清單。
 - `instructions` 那一行 SHALL 列出 `--skill`。
 - `review stamp` 與 `verify stamp` 兩行 SHALL NOT 列出 `--stdin`：指紋由引擎從 checkout 算出。
+- 用法說明舉例哪些內容放在 stdin 的那一句 SHALL NOT 提到蓋章的範圍，理由同上。
 - 用法說明關於 `path` 的那一句 SHALL 符合這個引擎：規格在本機資料夾時，說明 `path` 是專案裡可以讀的檔案、寫入一律用動詞；規格在 Server 時，說明 `path` 是儲存的鍵、不能打開，而 `instructions apply` 給的 `contextFiles` 是可以讀的檔案。其餘的用法說明 SHALL 和 `agentTool.description` 相同。
 
-`options.exclude` 的格式、比對與錯誤 SHALL 和 `agentToolDescription` 相同，比對的對象是這個引擎的清單。`options` 含其他鍵時 SHALL 同步拋出錯誤。這個方法 SHALL NOT 連線。
+`options.exclude` 的格式、比對與錯誤 SHALL 和 `agentToolDescription` 相同，比對的對象是這個引擎的清單。`options` 含其他鍵時 SHALL 同步拋出錯誤。
+
+這個方法 SHALL NOT 連線，所以規格在 Server 時，說明 SHALL NOT 隨著 Server 宣告的能力改變：引擎支援、而 Server 可能太舊的動詞與旗標（例如 `review carry`、`archive` 的 `--skip-specs`）照常列出。連到沒有宣告的 Server 時，dispatch 依「規格在 Server 時的錯誤碼」以 `refused` 拒絕，message 說明是 Server 不支援。
 
 套件匯出的 `agentTool` 與 `agentToolDescription` SHALL 逐位元不變。
 
@@ -93,6 +122,11 @@ createEngine 回傳的引擎 SHALL 有方法 `agentTool(options?)`，同步回�
 
 - **WHEN** 對連到 Server 的引擎，從 engine.skills() 每一支全文取出它叫模型執行的 speclink 動詞
 - **THEN** 除了安裝、更新、連線與登入的動詞，每一個都在 engine.agentTool().description 的清單裡
+
+#### Scenario: 舊的 Server 不支援的動詞
+
+- **WHEN** 引擎連到握手沒有宣告沿用章與封存旗標的 Server
+- **THEN** engine.agentTool().description 和連到新的 Server 時相同，仍然有 `review carry` 那一行與 `archive` 的 `[--skip-specs]`；執行它們時 dispatch 以 `refused` 拒絕，message 說明 Server 不支援
 
 #### Scenario: 拿掉動詞
 
@@ -134,18 +168,16 @@ engine.dispatch 收到帶 `--skill <名稱>` 的 `instructions` 時 SHALL 解析
 
 ### Requirement: dispatch 的輸入輸出契約
 
-<!-- BEFORE: 帶 --skill 的 instructions 原本以 invalid_argv 拒絕；實作技能會叫 Agent 執行它，所以 createEngine 改成執行。以變更 engine-remote-store 的版本為底。 -->
-<!-- REMOVED-SCENARIO: 需要 checkout 的動詞仍被拒絕 -->
-<!-- REMOVED-SCENARIO: dispatch 拒絕 review carry -->
+<!-- BEFORE: 帶 --skill 的 instructions 原本以 invalid_argv 拒絕；實作技能會叫 Agent 執行它，所以 createEngine 改成執行。 -->
 <!-- REMOVED-SCENARIO: 帶 --skill 的 instructions 被拒絕 -->
 
 engine.dispatch SHALL 接受 argv 字串陣列（與 CLI 動詞詞彙一對一）與選填第二參數（stdin 內容），回傳 Promise；成功時解析為與 CLI --json 對齊的結構化物件（無 --json 形式的動詞回傳含 output 字串的物件）；失敗時以 Error 拒絕——message 為與 CLI 相同的語義化訊息並附 code 欄位。dispatch SHALL 於背景工作執行，SHALL NOT 阻塞 JS 事件迴圈。
 
-engine.dispatch SHALL 由與 CLI 共用的執行程式執行（見 command-runtime「有 checkout 時執行動詞的程式只有一份」）：argv 詞彙、回傳形狀與既有錯誤碼值域維持不變；對相同 workspace 狀態，dispatch 的成功結果與錯誤 SHALL 與 CLI 對應動詞語意一致——規格在本機資料夾時與 CLI 的本機專案比，規格在 Server 時與連到同一個 Server 的 CLI 比；錯誤碼 SHALL 出自命令層的封閉註冊表（含 invalid_config 與 refused）；規格在 Server 時另有「規格在 Server 時的錯誤碼」列出的三個值。規格資料夾的流程設定檔存在但無法解析時，讀取政策的 dispatch 呼叫 SHALL 以 Error 拒絕且 code 為 invalid_config，SHALL NOT 以預設政策繼續執行。
+engine.dispatch SHALL 由與 CLI 共用的執行程式執行（見 command-runtime「有 checkout 時執行動詞的程式只有一份」）：argv 詞彙、回傳形狀與既有錯誤碼值域維持不變；對相同 workspace 狀態，dispatch 的成功結果與錯誤 SHALL 與 CLI 對應動詞語意一致——規格在本機資料夾時與 CLI 的本機專案比，規格在 Server 時與連到同一個 Server 的 CLI 比；錯誤碼 SHALL 出自命令層的封閉註冊表（含 invalid_config 與 refused），規格在 Server 時另有「規格在 Server 時的錯誤碼」列出的三個值。規格資料夾的流程設定檔存在但無法解析時，讀取政策的 dispatch 呼叫 SHALL 以 Error 拒絕且 code 為 invalid_config，SHALL NOT 以預設政策繼續執行。
 
 dispatch 的 argv SHALL 由與 CLI 共用的同一份動詞解析處理：CLI 接受的寫法（含 `--name=value` 與 CLI 有的短旗標）dispatch SHALL 同樣接受；CLI 不接受的旗標與多出來的位置參數，dispatch SHALL 以 Error 拒絕、code 為 invalid_argv、message 為與 CLI 相同的解析錯誤文字（不含 ANSI 色碼），SHALL NOT 靜默忽略。argv 帶 `--json` 時，回傳的結構化物件與不帶時相同。argv 要求說明文字（例如 `--help`）時 SHALL NOT 以 Error 拒絕；它的結果見「dispatch 的說明文字請求」。
 
-engine.dispatch SHALL 接受 CLI 在本機專案能執行的全部讀寫規格的動詞，包含需要 checkout 的動詞（見「createEngine 執行需要 checkout 的動詞」）。帶 --skill 的 instructions 依「createEngine 印出技能原稿」執行。dispatch 的回傳內容 SHALL 由與 CLI 共用的同一份輸出定義產生：有 --json 形式的動詞回傳與 CLI --json 內容相同的結構化物件；沒有 --json 形式的動詞回傳 { output }，output 與 CLI 在 --no-color 下的 stdout 相同。有一種情況不經引擎命令：status 沒有給變更名稱、而且專案沒有任何變更時，與 CLI 一樣只有一行提示，回傳 { output }，output 與 CLI 的 stdout 相同。規格在本機資料夾時，claim SHALL 與 CLI 在本機專案的行為相同：以 Error 拒絕，message 含 CLI 對本機專案的拒絕文字 `claim requires a remote store`。
+engine.dispatch SHALL 接受 CLI 在本機專案能執行的全部讀寫規格的動詞，包含需要 checkout 的動詞（見「createEngine 執行需要 checkout 的動詞」）。帶 --skill 的 instructions 依「createEngine 印出技能原稿」執行。dispatch 的回傳內容 SHALL 由與 CLI 共用的同一份輸出定義產生：有 --json 形式的動詞回傳與 CLI --json 內容相同的結構化物件；沒有 --json 形式的動詞回傳 { output }，output 與 CLI 在 --no-color 下的 stdout 相同。status、analyze、instructions、drift 沒有給變更名稱、而且專案沒有任何變更時，engine.dispatch 與 CLI 一樣只有一行提示，回傳 { output }，output 與 CLI 的 stdout 相同；host.dispatch 只有 status 這樣回傳，analyze 與 instructions 以 code not_found 拒絕。CLI 由 git 補上的值（change landed 沒帶 --commit 時的 HEAD、in-progress add 記下的分支），engine.dispatch SHALL 同樣由專案資料夾的 git 補上。規格在本機資料夾時，claim SHALL 與 CLI 在本機專案的行為相同：以 Error 拒絕，message 含 CLI 對本機專案的拒絕文字 `claim requires a remote store`。
 
 沒有 --json 形式的動詞，CLI 另有提示文字印到 stderr 時（例如 archive 在變更沒有任務證據時的提示），dispatch 回傳的物件 SHALL 另帶 stderr 欄位，內容與 CLI 為該動詞印到 stderr 的提示文字相同；沒有這種文字時 SHALL NOT 帶 stderr 欄位。discuss conclude 的結論已寫入、而收尾的封存步驟失敗時，dispatch SHALL 解析為 conclude 的結構化物件並另帶 closingError 欄位（失敗原因的文字），SHALL NOT 以 Error 拒絕：結論已經寫入，拒絕會讓呼叫端以為沒有寫入而重試。
 
@@ -229,3 +261,13 @@ engine.dispatch SHALL 接受 CLI 在本機專案能執行的全部讀寫規格�
 
 - **WHEN** 對含變更 demo 的本機專案執行 engine.dispatch(['drift', 'demo'])
 - **THEN** Promise 解析為與 speclink drift demo --json 內容相同的結構化物件
+
+#### Scenario: 沒有任何變更時的提示
+
+- **WHEN** 對沒有任何變更的本機專案，分別執行 engine.dispatch(['status'])、engine.dispatch(['analyze'])、engine.dispatch(['instructions', 'proposal'])、engine.dispatch(['drift'])
+- **THEN** 每一個都解析為 { output }，output 與 CLI 執行同一個動詞的 stdout 相同；Promise 不以 Error 拒絕
+
+#### Scenario: 落地的 commit 取自 HEAD
+
+- **WHEN** 專案資料夾是 git checkout，執行 engine.dispatch(['change', 'landed', 'demo'])
+- **THEN** demo 的 metadata 記下 HEAD 的完整 commit，和 CLI 不帶 --commit 執行時相同

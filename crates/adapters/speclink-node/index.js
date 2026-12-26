@@ -24,6 +24,29 @@ class Engine {
     return unwrap(await this.#native.dispatch(argv, options?.stdin))
   }
 
+  /** The skills for this engine's environment: `{ version, source, skills }`. */
+  async skills(options = {}) {
+    const refuse = (message) => {
+      throw Object.assign(new TypeError(`engine.skills: ${message}`), { code: 'invalid_argv' })
+    }
+    if (!isPlainObject(options)) refuse(`options must be a plain object ({ ${SKILLS_OPTIONS.join(', ')} })`)
+    const unknown = unknownKeys(options, SKILLS_OPTIONS)
+    if (unknown.length > 0) refuse(`unknown options: ${unknown.join(', ')} (the options are ${SKILLS_OPTIONS.join(', ')})`)
+    // A key that holds `undefined` is refused too: it is often a setting that is missing.
+    const values = SKILLS_OPTIONS.map((key) => {
+      if (!(key in options)) return undefined
+      const value = options[key]
+      return typeof value === 'string' ? value : refuse(`${key} must be a string (leave the key out for its default)`)
+    })
+    return unwrap(await this.#native.skills(...values))
+  }
+
+  /** The `speclink` tool for an Agent whose calls go to `dispatch` of this engine. */
+  agentTool(options) {
+    const description = this.#native.agentToolDescription(excludeOf(options, 'engine.agentTool'))
+    return { name: agentTool.name, description, inputSchema: agentTool.inputSchema }
+  }
+
   /** Every document of the local project as a bundle by key, for host.importScope. */
   async exportScope() {
     return JSON.parse(unwrap(await this.#native.exportScope()))
@@ -38,6 +61,14 @@ function checkArgv(argv, caller) {
 
 /** The keys of `object` that are not in `known`: a misspelled key must fail, not read as left out. */
 const unknownKeys = (object, known) => Object.keys(object).filter((key) => !known.includes(key))
+
+const SKILLS_OPTIONS = ['target', 'invocation', 'toolName']
+
+/** Whether `value` is an object made with `{}`: a Map or a class instance has no key of its own to check. */
+function isPlainObject(value) {
+  const proto = value !== null && typeof value === 'object' ? Object.getPrototypeOf(value) : undefined
+  return proto === Object.prototype || proto === null
+}
 
 /** The native envelope as a value, or an Error carrying its `code`. */
 function unwrap(envelope) {
@@ -320,9 +351,8 @@ const HOOK_NAMES = ['beforeCommand', 'afterCommit']
  * key, and writes a Date as text.
  */
 function isFieldObject(fields) {
-  const proto = fields !== null && typeof fields === 'object' ? Object.getPrototypeOf(fields) : undefined
   return (
-    (proto === Object.prototype || proto === null) &&
+    isPlainObject(fields) &&
     Object.getOwnPropertySymbols(fields).length === 0 &&
     Object.values(fields).every((value) => typeof value === 'string')
   )
@@ -641,22 +671,21 @@ const agentTool = deepFreeze(binding.agentToolDefinition())
  * `agentTool.description`. An `exclude` key that is there must hold an array
  * of strings: a value read from a missing setting does not list every verb.
  */
-function agentToolDescription(options) {
-  if (options === undefined) return binding.agentToolDescription([])
-  // A Map or a class instance has no key of its own to check: it would list every verb.
-  const proto = options !== null && typeof options === 'object' ? Object.getPrototypeOf(options) : undefined
-  if (proto !== Object.prototype && proto !== null) {
-    throw new TypeError('agentToolDescription: options must be a plain object ({ exclude })')
-  }
+const agentToolDescription = (options) => binding.agentToolDescription(excludeOf(options, 'agentToolDescription'))
+
+/** The verbs that the options of a tool description leave out. */
+function excludeOf(options, caller) {
+  if (options === undefined) return []
+  if (!isPlainObject(options)) throw new TypeError(`${caller}: options must be a plain object ({ exclude })`)
   const unknown = unknownKeys(options, ['exclude'])
   if (unknown.length > 0) {
-    throw new TypeError(`agentToolDescription: unknown options: ${unknown.join(', ')} (the only one is exclude)`)
+    throw new TypeError(`${caller}: unknown options: ${unknown.join(', ')} (the only one is exclude)`)
   }
   const exclude = 'exclude' in options ? options.exclude : []
   if (!Array.isArray(exclude) || exclude.some((verb) => typeof verb !== 'string')) {
-    throw new TypeError("agentToolDescription: exclude must be an array of verbs (['archive', 'discuss archive'])")
+    throw new TypeError(`${caller}: exclude must be an array of verbs (['archive', 'discuss archive'])`)
   }
-  return binding.agentToolDescription(exclude)
+  return exclude
 }
 
 /**

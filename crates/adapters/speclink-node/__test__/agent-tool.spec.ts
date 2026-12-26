@@ -1,98 +1,16 @@
 // node-sdk「Agent 工具定義的匯出」: agentTool is the tool a host registers in
 // its own Agent framework; its input goes to host.dispatch as it is.
+import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-import { agentTool, agentToolDescription, createHost } from '../index.js'
+import { agentTool, agentToolDescription, createEngine, createHost } from '../index.js'
+import { fsEngine, rejection } from './helpers'
 import { memoryPort } from './memory-port'
+import { change, codeFolder, hostWith, without } from './remote-host'
+import { bracketedFlags, firstChoices, minimalArgv, placeholder, verbLines, words } from './tool-text'
 
 const ALICE = { id: 'u_1', displayName: 'Alice' }
 const NEEDS_CHECKOUT = ['drift', 'review prepare', 'review carry', 'review scope', 'verify scope']
-
-/** The usage of each line of the verb list: `- <usage>: <help>`. */
-function verbLines(description: string = agentTool.description): string[] {
-  const [, list] = description.split('\nVerbs:\n')
-  return list
-    .split('\n')
-    .filter((line) => line.startsWith('- '))
-    .map((line) => line.slice(2).split(': ')[0])
-}
-
-/**
- * A usage without its optional parts: every `[...]` group (`[--sort <SORT>]`,
- * `[ITEM]`), with the `...` after one.
- */
-function requiredPart(usage: string): string {
-  return usage.replace(/ \[[^\]]*\](?:\.\.\.)?/g, '')
-}
-
-/** The verb words of a usage: the words before the first `[`, `<` or `-`. */
-function words(usage: string): string {
-  const out: string[] = []
-  for (const word of requiredPart(usage).split(' ')) {
-    if (word.startsWith('[') || word.startsWith('<') || word.startsWith('-')) break
-    out.push(word)
-  }
-  return out.join(' ')
-}
-
-/** The flags in a usage's square brackets: `--sort <SORT>` for `[--sort <SORT>]`. */
-function bracketedFlags(usage: string): string[] {
-  return [...usage.matchAll(/\[(--[^\]]+)\]/g)].map((match) => match[1])
-}
-
-/**
- * The first of the fixed values of each argument that has them, from the `-h`
- * text of a verb: by `<MODE>` for a positional, by `--sort` for a flag.
- */
-function firstChoices(help: string): Map<string, string> {
-  const out = new Map<string, string>()
-  let name: string | undefined
-  for (const line of help.split('\n')) {
-    // An argument's own line; a line that goes on with its description keeps the name.
-    name = line.match(/^ {2,6}(?:-\w, )?(--[\w-]+|<[^>]+>)/)?.[1] ?? name
-    const first = line.match(/\[possible values: ([^,\]]+)/)?.[1]
-    if (name && first) out.set(name, first)
-  }
-  return out
-}
-
-/**
- * A value for the argument `name` (`<MODE>` or `--sort`) whose value the usage
- * writes as `valueName`: what `choices` gives for it (see `firstChoices`), a
- * pair for a `<KEY=VALUE>`, else `demo`. The description's own placeholder
- * (`push_placeholder` in tool.rs) follows the same rule.
- */
-function placeholder(name: string, valueName: string, choices: Map<string, string>): string {
-  return choices.get(name) ?? (valueName.includes('=') ? 'demo=demo' : 'demo')
-}
-
-/**
- * The usage with a value for each required argument (see `placeholder`), the
- * optional ones left out. Required options go last: an option that takes
- * several values (`--on <OTHER>...`) would take the positionals after it.
- */
-function minimalArgv(usage: string, choices = new Map<string, string>()): string[] {
-  // A required group `<--before <OTHER>|--after <OTHER>>` takes its first choice.
-  const tokens = requiredPart(usage)
-    .replace(/<(--[\w-]+ <[A-Z_]+>)(?:\|--[\w-]+ <[A-Z_]+>)+>/g, '$1')
-    .split(' ')
-  const [verb, positionals, options]: string[][] = [[], [], []]
-  for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i]
-    if (token.startsWith('--')) {
-      options.push(token)
-      if (tokens[i + 1]?.startsWith('<')) {
-        options.push(placeholder(token, tokens[i + 1], choices))
-        i++
-      }
-    } else if (token.startsWith('<')) {
-      positionals.push(placeholder(token, token, choices))
-    } else {
-      verb.push(token)
-    }
-  }
-  return [...verb, ...positionals, ...options]
-}
 
 describe('agentTool', () => {
   it('takes argv and an optional stdin, nothing else', () => {
@@ -303,5 +221,111 @@ describe('agentToolDescription', () => {
     expect(Object.keys(agentTool).sort()).toEqual(['description', 'inputSchema', 'name'])
     expect(agentTool.name).toBe('speclink')
     expect(Object.isFrozen(agentTool)).toBe(true)
+  })
+})
+
+// node-sdk「createEngine 提供自己的 Agent 工具定義」
+describe('engine.agentTool', () => {
+  const onServer = (send = hostWith(change('demo')).send, root = codeFolder()) =>
+    createEngine({ store: { type: 'remote', root, project: 'acme', send } })
+  /** Both engines, each with a name. */
+  const engines = () => [['in the folder', fsEngine()], ['on a Server', onServer()]] as const
+  const usageOf = (description: string, verb: string) => verbLines(description).find((usage) => words(usage) === verb)!
+  const listed = (description: string) => verbLines(description).map(words)
+
+  it('is the tool of the package with another description, and connects to nothing', () => {
+    const { requests, send } = hostWith()
+    for (const engine of [fsEngine(), onServer(send)]) {
+      const { description, ...rest } = engine.agentTool()
+      expect(rest).toEqual({ name: agentTool.name, inputSchema: agentTool.inputSchema })
+      expect(description).not.toBe(agentTool.description)
+      expect(engine.agentTool({ exclude: [] }).description).toBe(description)
+    }
+    expect(requests).toEqual([])
+  })
+
+  it('lists the verbs that need a checkout, which agentTool does not have', () => {
+    for (const [, engine] of engines()) expect(listed(engine.agentTool().description)).toEqual(expect.arrayContaining(NEEDS_CHECKOUT))
+    for (const verb of NEEDS_CHECKOUT) expect(listed(agentTool.description)).not.toContain(verb)
+  })
+
+  it('leaves out what this engine refuses', () => {
+    const [local, remote] = engines().map(([, engine]) => engine.agentTool().description)
+    expect(listed(local)).not.toContain('claim')
+    expect(listed(remote)).toContain('claim')
+    expect(usageOf(local, 'archive')).toMatch(/\[--all\].* \[CHANGE\]\.\.\.$/)
+    expect(usageOf(remote, 'archive')).toMatch(/^archive \[--yes\] \[--skip-specs\].* \[CHANGE\]$/)
+    for (const description of [local, remote]) {
+      expect(usageOf(description, 'instructions')).toContain('[--skill <SKILL>]')
+      for (const verb of ['review stamp', 'verify stamp']) expect(usageOf(description, verb)).not.toContain('--stdin')
+    }
+  })
+
+  it('says of a path what the model can do with it', async () => {
+    const root = codeFolder()
+    const [local, remote] = [fsEngine(root), onServer()]
+    const [ofFiles, ofKeys] = [local, remote].map((engine) => engine.agentTool().description.split('\nVerbs:\n')[0])
+    expect(ofFiles).toContain('is a file you can read')
+    expect(ofKeys).toContain('not a file you can open')
+    expect(ofKeys).toContain('"contextFiles" of "instructions apply" are files you can open')
+    // And it is so.
+    const argv = ['discuss', 'new', 'Topic one', '--slug', 'topic-one', '--json']
+    const [file, key] = await Promise.all([local, remote].map(async (engine) => ((await engine.dispatch(argv)) as { path: string }).path))
+    expect([existsSync(file), existsSync(key)]).toEqual([true, false])
+  })
+
+  // Several hundred calls.
+  it('lists only what dispatch runs', { timeout: 60_000 }, async () => {
+    // A flag that needs another one (--detail needs --json) is a usage error of another kind.
+    const refused = /unexpected argument|invalid value|not supported in remote mode|requires a remote store|only runs where/
+    for (const [name, engine] of engines()) {
+      let tried = 0
+      const runs = async (argv: string[]) => {
+        tried++
+        const message = await engine.dispatch(argv).then(() => '', (e: Error) => e.message)
+        expect(message, `${name}: ${argv.join(' ')}`).not.toMatch(refused)
+      }
+      for (const usage of verbLines(engine.agentTool().description)) {
+        const help = (await engine.dispatch([...words(usage).split(' '), '-h'])) as { output: string }
+        const choices = firstChoices(help.output)
+        const argv = minimalArgv(usage, choices)
+        await runs(argv)
+        for (const flag of bracketedFlags(usage)) {
+          const [long, valueName] = flag.split(' ')
+          await runs([...argv, long, ...(valueName ? [placeholder(long, valueName, choices)] : [])])
+        }
+      }
+      expect(tried).toBeGreaterThan(150)
+    }
+  })
+
+  // What a Server can do is known after a handshake only, and this makes none.
+  it('lists what an older Server refuses, and dispatch says that the Server is too old', async () => {
+    const old = onServer(without(['stampCarry', 'archiveFlags'], hostWith(change('demo', '- [x] 1.1 Done\n')).send))
+    expect(old.agentTool().description).toBe(onServer().agentTool().description)
+    expect(usageOf(old.agentTool().description, 'archive')).toContain('[--skip-specs]')
+    for (const argv of [['review', 'carry', 'demo', '--base', 'HEAD', '--stamped', 'HEAD'], ['archive', 'demo', '--yes', '--skip-specs']]) {
+      const err = await rejection(old.dispatch(argv))
+      expect([err.code, err.message]).toEqual(['refused', expect.stringContaining('this server does not support')])
+    }
+  })
+
+  it('leaves out the verbs of exclude, matched against its own list', () => {
+    for (const [, engine] of engines()) {
+      const full = engine.agentTool().description
+      const kept = full.split('\n').filter((line) => !/^- (drift|archive) /.test(line))
+      expect(engine.agentTool({ exclude: ['drift', 'archive'] }).description).toBe(kept.join('\n'))
+      expect(listed(kept.join('\n'))).toContain('discuss archive')
+    }
+    expect(() => fsEngine().agentTool({ exclude: ['claim'] })).toThrow(/claim/)
+  })
+
+  it('throws for options it cannot use, naming what is wrong', () => {
+    for (const [, engine] of engines()) {
+      expect(() => engine.agentTool({ exclude: ['drfit'] })).toThrow(/drfit/)
+      expect(() => engine.agentTool({ include: ['list'] } as never)).toThrow(/^engine\.agentTool: .*include/)
+      expect(() => engine.agentTool({ exclude: undefined })).toThrow(/exclude/)
+      expect(() => engine.agentTool(null as never)).toThrow(/plain object/)
+    }
   })
 })

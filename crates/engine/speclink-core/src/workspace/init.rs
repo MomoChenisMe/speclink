@@ -484,11 +484,7 @@ impl SyncPlan {
         if let Some(message) = &selection.descriptor_error {
             bail!("{message}");
         }
-        let answer: Vec<(&str, Vec<&str>)> = rendered
-            .iter()
-            .map(|tool| (tool.tool.as_str(), tool.skills.iter().map(|skill| skill.name.as_str()).collect()))
-            .collect();
-        check_answer(&selection.labels(), &answer)?;
+        check_rendered(&selection.labels(), &rendered)?;
         let mut by_tool: std::collections::HashMap<String, Vec<RenderedSkill>> =
             rendered.into_iter().map(|tool| (tool.tool, tool.skills)).collect();
         let files_of = |target: skills::RenderTarget| -> Result<_, std::convert::Infallible> {
@@ -1455,6 +1451,16 @@ pub struct ServedSkills {
 pub struct SkillDigest {
     pub name: String,
     pub digest: String,
+}
+
+/// [`check_answer`] on an answer with texts. [`SyncPlan::from_rendered`] makes this check;
+/// a caller that hands the skills on, and installs none, makes it here.
+pub fn check_rendered(labels: &[String], rendered: &[RenderedTool]) -> Result<()> {
+    let answer: Vec<(&str, Vec<&str>)> = rendered
+        .iter()
+        .map(|tool| (tool.tool.as_str(), tool.skills.iter().map(|skill| skill.name.as_str()).collect()))
+        .collect();
+    check_answer(labels, &answer)
 }
 
 /// Check that a Server's answer fits a checkout's tools, before anything reads or writes

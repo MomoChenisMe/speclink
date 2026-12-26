@@ -44,9 +44,11 @@
 | --- | --- | --- |
 | `target` | `claude`、`codex`、`copilot`、`pi`、`cursor`、`neutral` | `neutral` |
 | `invocation` | `cli`、`tool-call`；只用於 `neutral` | `tool-call` |
-| `toolName` | 字串；只用於 `neutral` | `speclink` |
+| `toolName` | 2 到 50 個小寫英數與單一連字號，不是內建工具的名稱；只用於 `neutral` | `speclink` |
 
 規格在不在 checkout、規格資料夾的名稱、worktree 政策由引擎自己知道，不是選項。`target` 不是 `neutral` 而給了 `invocation` 或 `toolName` 時拒絕：那兩個值不會有作用，不提示就等於騙人。
+
+`toolName` 的規則就是 Server 對自訂工具名稱的規則，兩種規格位置都用它：同一組選項不會換了規格位置就失敗。
 
 `invocation` 的預設和 `skills.render` 不同（那裡是 `cli`）。理由：手上有引擎的宿主，Agent 是經工具呼叫 `dispatch`，沒有 `speclink` 執行檔。
 
@@ -54,7 +56,9 @@
 
 - 規格在本機資料夾：套件內建的範本，規格在 checkout，依這個資料夾的流程設定決定有沒有 worktree 的兩支。
 - 規格在 Server、握手宣告了技能：用既有的 `POST /projects/{key}/skills` 要一個工具的全文。`neutral` 送成自訂工具。Server 拒絕或途中失敗時整個失敗，不退回內建範本：退回會讓版本悄悄不同。
-- 規格在 Server、握手沒有宣告技能：用內建範本，以「規格不在 checkout」產生，和 CLI 相同。
+- 規格在 Server、握手沒有宣告技能：用內建範本，以「規格不在 checkout」與預設的 worktree 政策產生，不送出請求。CLI 會看 checkout 裡留著的規格資料夾的政策，SDK 不看，這是唯一的差別。
+
+向 Server 要內容、檢查回應的那一段和 CLI 的更新動詞共用；技能名稱用安裝時的同一套規則檢查，所以像路徑的名稱不會交給宿主。Server 對這個工具沒有技能時，結果是空陣列。
 
 技能的順序照名稱排序。
 
@@ -68,11 +72,14 @@
 | `claim` | 不列（本機專案一律拒絕） | 列 |
 | `instructions --skill` | 列 | 列 |
 | `archive --all`、`instructions --schema` 等在遠端被拒絕的旗標 | 列 | 不列 |
+| `archive` 給多個變更 | 寫成 `[CHANGE]...` | 寫成 `[CHANGE]` |
 | `review stamp`、`verify stamp` 隱藏的 `--stdin` | 不列 | 不列 |
 
-最後一列的理由：有 checkout 時蓋章由引擎算指紋，模型不該自己填。
+最後一列的理由：有 checkout 時蓋章由引擎算指紋，模型不該自己填。用法說明舉例哪些內容放 stdin 時，也不提蓋章的範圍。
 
-判斷用共用層既有的查詢，不是手寫清單。`options.exclude` 的規則和 `agentToolDescription` 相同。
+判斷用共用層既有的查詢，不是手寫清單。`options.exclude` 的規則和 `agentToolDescription` 相同。它只影響說明：引擎沒有掛鉤，要禁止動詞由宿主在交給 `dispatch` 之前檢查，文件寫明這一點。
+
+方法不連線，所以說明不隨 Server 宣告的能力改變。Server 太舊、不支援的動詞與旗標照常列出，執行時由 `dispatch` 以 `refused` 拒絕並說明原因。
 
 用法說明裡關於 `path` 的那一句依引擎改寫：規格在本機資料夾時，`path` 是專案裡的檔案，可以讀，但只能用動詞寫；規格在 Server 時，`path` 是儲存的鍵、打不開，只有 `instructions apply` 給的 `contextFiles` 是可以讀的檔案。
 
@@ -100,7 +107,7 @@
 - `engine.agentTool(options?: { exclude?: string[] }) => { name, description, inputSchema }`
 - `engine.dispatch(['instructions', '--skill', name]) => Promise<{ output: string }>`
 
-**失敗。** `skills` 的選項不對：以 Error 拒絕，`code` 是 `invalid_argv`，訊息點名那個鍵。連線的失敗：錯誤碼和 `dispatch` 相同。Server 給的技能沒有全文、或 frontmatter 沒有描述：`code` 是 `error`，訊息點名那支技能，不回傳部分結果。`agentTool` 的選項不對：同步拋錯。
+**失敗。** `skills` 的選項不對：以 Error 拒絕，`code` 是 `invalid_argv`，訊息點名那個鍵。連線的失敗：錯誤碼和 `dispatch` 相同。Server 的回應不是技能清單、不是請求的那個工具、技能名稱不合規則或重複、沒有全文、或 frontmatter 沒有描述：`code` 是 `error`，和名稱或內容有關的訊息點名那支技能，不回傳部分結果。`agentTool` 的選項不對：同步拋錯。
 
 **驗收。** 上面三條行為各有一個測試；`agentTool`、`agentToolDescription`、`skills.render` 的既有測試期望值不改；CLI 的測試期望值不改。
 

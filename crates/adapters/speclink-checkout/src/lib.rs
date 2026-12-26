@@ -25,7 +25,8 @@ use speclink_core::command::{CommandError, ErrorCode};
 use speclink_core::workspace::Workspace;
 use speclink_remote::RemoteError;
 use speclink_verbs::render::Rendered;
-use speclink_verbs::{ParsedVerb, StdinPolicy};
+use speclink_verbs::tool::Place;
+use speclink_verbs::{ParsedVerb, SpecVerb, StdinPolicy};
 
 pub use remote::RemoteSpecs;
 
@@ -91,6 +92,22 @@ pub fn run(checkout: &Checkout, specs: &Specs, verb: &ParsedVerb, io: &Io) -> Re
     .map_err(facts::failure)
 }
 
+/// Give the skill text that `instructions --skill` asks for to `out`; `None`
+/// when `verb` is another one. The text is built into this program: a caller
+/// asks here before it looks for a checkout or connects, and [`run`] never
+/// gets this verb.
+pub fn skill_text(verb: &ParsedVerb, out: &dyn Fn(Rendered)) -> Option<Result<(), CommandError>> {
+    let SpecVerb::Instructions(args) = verb.spec() else { return None };
+    let name = args.skill.as_deref()?;
+    Some(match speclink_core::skills::skill_body(name) {
+        Some(body) => {
+            out(Rendered { stdout: body.to_string(), ..Rendered::default() });
+            Ok(())
+        }
+        None => Err(CommandError::new(ErrorCode::NotFound, format!("Unknown skill: {name}"))),
+    })
+}
+
 /// A failure of the Server before the verb ran (its handshake), as the verb's.
 pub fn server_failure(e: RemoteError) -> CommandError {
     facts::failure(e.into())
@@ -120,4 +137,19 @@ pub fn refusal(verb: &ParsedVerb, remote: bool) -> Option<&'static str> {
     } else {
         arms.local.refusal()
     }
+}
+
+/// The text `verb` is refused with there whatever the Server can do: what
+/// [`refusal`] or [`refused_flag`] gives.
+pub fn never_runs(verb: &ParsedVerb, remote: bool) -> Option<&'static str> {
+    refusal(verb, remote).or_else(|| if remote { refused_flag(verb) } else { None })
+}
+
+/// The description of the `speclink` tool for an Agent whose calls go to
+/// [`run`], with the specs on a Server (`remote`) or in the checkout: every
+/// verb and flag but the ones that [`never_runs`]. `exclude` is
+/// [`speclink_verbs::tool::tool_description_for`]'s.
+pub fn tool_description(remote: bool, exclude: &[String]) -> Result<String, String> {
+    let place = if remote { Place::RemoteCheckout } else { Place::Checkout };
+    speclink_verbs::tool::tool_description_for(place, &|verb| never_runs(verb, remote).is_none(), exclude)
 }

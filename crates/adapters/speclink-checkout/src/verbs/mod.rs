@@ -97,8 +97,7 @@ pub(crate) fn arms(verb: &ParsedVerb) -> Arms<'_> {
         SpecVerb::Artifact(a) => both(a, documents::artifact, documents::remote_artifact),
         SpecVerb::Language(a) => both(a, documents::language, documents::remote_language),
         SpecVerb::Evidence(a) => both(a, evidence::evidence, evidence::remote_evidence),
-        // `--skill` prints text built into the CLI and reads no specs: the
-        // entry points answer it before they come here.
+        // Without `--skill`: `crate::skill_text` answers that one first.
         SpecVerb::Instructions(a) => both(a, instructions::instructions, instructions::remote_instructions),
         SpecVerb::Plan(a) => both(a, plan::plan, plan::remote_plan),
         SpecVerb::Change(a) => both(a, plan::change, plan::remote_change),

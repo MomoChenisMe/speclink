@@ -4,7 +4,7 @@
 
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
-use speclink_core::config::{CustomTool, Invocation};
+use speclink_core::config::{CustomTool, Invocation, ToolDescriptor};
 use speclink_core::skills::{self, CodeAccess, HarnessLimits, RenderTarget, SpecLocation, Tool};
 
 /// One entry of `skills.list()`.
@@ -43,9 +43,59 @@ struct Matrix {
     limits: HarnessLimits,
 }
 
-enum TargetKind {
+pub(crate) enum TargetKind {
     Builtin(Tool),
     Neutral(CustomTool),
+}
+
+impl TargetKind {
+    pub(crate) fn target(&self) -> RenderTarget<'_> {
+        match self {
+            TargetKind::Builtin(tool) => RenderTarget::Builtin(*tool),
+            TargetKind::Neutral(custom) => RenderTarget::Custom(custom),
+        }
+    }
+}
+
+/// The tool that the options of `engine.skills` name. The Agent of a host that
+/// has an engine calls `dispatch`, so it calls speclink as a tool where the
+/// options do not say. The name is one that a Server takes, whatever the
+/// engine's specs are on.
+pub(crate) fn engine_tool(
+    target: Option<&str>,
+    invocation: Option<&str>,
+    tool_name: Option<String>,
+) -> std::result::Result<TargetKind, String> {
+    let target = target.unwrap_or("neutral");
+    if target != "neutral" {
+        let tool = Tool::ALL.into_iter().find(|tool| tool.name() == target).ok_or_else(|| {
+            format!("target '{target}' must be 'claude', 'codex', 'copilot', 'pi', 'cursor', or 'neutral'")
+        })?;
+        for (key, given) in [("invocation", invocation.is_some()), ("toolName", tool_name.is_some())] {
+            if given {
+                return Err(format!("{key} goes with target 'neutral' only"));
+            }
+        }
+        return Ok(TargetKind::Builtin(tool));
+    }
+    let invocation = invocation.unwrap_or("tool-call");
+    if !["cli", "tool-call"].contains(&invocation) {
+        return Err(format!("invocation '{invocation}' must be 'cli' or 'tool-call'"));
+    }
+    let name = tool_name.unwrap_or_else(|| "speclink".to_string());
+    let descriptor = ToolDescriptor {
+        name: Some(name.clone()),
+        // Nothing is installed: this folder is a stand-in.
+        skills_dir: Some("skills".to_string()),
+        instructions_file: None,
+        invocation: Some(invocation.to_string()),
+    };
+    descriptor.validate().map(TargetKind::Neutral).map_err(|_| {
+        format!(
+            "toolName '{name}' must be 2 to 50 lower-case letters, digits and single hyphens, and no name of a built-in tool ({})",
+            Tool::supported_names()
+        )
+    })
 }
 
 fn resolve_matrix(opts: &RenderOptions) -> Result<Matrix> {
@@ -129,10 +179,6 @@ pub fn skills_render(name: String, opts: RenderOptions) -> Result<String> {
         .into_iter()
         .find(|s| s.name == name)
         .ok_or_else(|| Error::from_reason(format!("Unknown skill: {name}")))?;
-    let target = match &matrix.target {
-        TargetKind::Builtin(tool) => RenderTarget::Builtin(*tool),
-        TargetKind::Neutral(custom) => RenderTarget::Custom(custom),
-    };
-    skills::render_skill_file_with_limits(target, &skill, &matrix.spec_dir, matrix.location, &matrix.limits)
+    skills::render_skill_file_with_limits(matrix.target.target(), &skill, &matrix.spec_dir, matrix.location, &matrix.limits)
         .map_err(Error::from_reason)
 }

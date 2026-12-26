@@ -20,7 +20,7 @@ The package includes TypeScript types.
 
 | Part | What it does | Names you use |
 | --- | --- | --- |
-| Engine | Runs verbs in a folder that has code: the specs are in the folder, or on a Server | `createEngine`, `skills` |
+| Engine | Runs verbs in a folder that has code: the specs are in the folder, or on a Server. It also gives an Agent there its skills and its tool definition | `createEngine` (`dispatch`, `skills`, `agentTool`, and `exportScope` of the engine), `skills` |
 | Host kit | The layer for your system: each call brings an identity and a scope, two hooks, two entry points | `createHost`, `agentTool`, `agentToolDescription`, `commandNames`, `eventNames`, `eventResource` |
 | Store port contract | The three functions that you implement, and their rules | `StorePort` (type), `StoreConflictError`, `StoreUnavailableError` |
 | Conformance tests | Check that your three functions obey the contract | `runStoreConformance` |
@@ -72,6 +72,15 @@ const engine = createEngine({
   },
 })
 ```
+
+For an Agent that works in that folder, the engine gives the skills and the tool definition that fit it:
+
+```js
+const { skills } = await engine.skills() // [{ name, description, content }, …]
+const tool = engine.agentTool() // { name, description, inputSchema }; give the input to engine.dispatch(argv, { stdin })
+```
+
+See [An Agent next to the code](https://github.com/MomoChenisMe/speclink/blob/main/docs/sdk-node.md#engine-agent).
 
 The login is yours: the SDK keeps no token. See [Specs on a Server, code on this machine](https://github.com/MomoChenisMe/speclink/blob/main/docs/sdk-node.md#remote-specs).
 

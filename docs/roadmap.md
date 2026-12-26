@@ -101,9 +101,9 @@ Speclink works with agents mainly through generated skill files. A skill file gi
 - The Claude Code plugin `speclink-skills` adds a skill button row and a side panel.
 - The Herdr mod `speclink` adds a panel and connects the sidebar lists to Speclink.
 - The tools have a first entry point: `@speclink/engine` exports one general tool definition, `agentTool`. The model fills only the verb arguments and stdin. The program of the host adds the identity and the scope from its own session, and then calls `host.dispatch`. The model cannot set its own identity. See the [Node SDK](sdk-node.md#agent-tool).
+- An agent that has a checkout has its own tool definition and skills: `engine.agentTool()` and `engine.skills()` of `createEngine`. The tool has the verbs that need a checkout, for example `drift`, with the specs in the folder or on a Server. See [An Agent next to the code](sdk-node.md#engine-agent). An agent with no checkout at all still cannot use those verbs.
 - Not done yet:
   - An MCP adapter. Now you must write the program of a host to add Speclink as a tool.
-  - A tool description for an agent that has a checkout. The description of `agentTool` lists only the verbs that `host.dispatch` runs. With `createEngine` connected to a Server, the verbs that need a checkout, for example `drift`, already work where the code is. See the [Node SDK](sdk-node.md#remote-specs). An agent with no checkout at all still cannot use them.
 
 **The next visible step**
 

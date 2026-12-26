@@ -16,7 +16,7 @@ SDK 是這個工具箱的名字。裡面有四樣東西：
 
 | 東西 | 做什麼 | 你用到的名稱 |
 | --- | --- | --- |
-| 引擎 | 在有程式碼的資料夾裡執行動詞：規格在資料夾裡，或在 Server 上 | `createEngine`、`skills` |
+| 引擎 | 在有程式碼的資料夾裡執行動詞：規格在資料夾裡，或在 Server 上。也給那裡的 Agent 技能與工具定義 | `createEngine`（引擎的 `dispatch`、`skills`、`agentTool`、`exportScope`）、`skills` |
 | 宿主套件 | 給宿主的那一層：每次呼叫帶身分與範圍、兩個掛鉤、兩個入口 | `createHost`、`agentTool`、`agentToolDescription`、`commandNames`、`eventNames`、`eventResource` |
 | 儲存接口的契約 | 你要實作的三個函式與它們的規則 | `StorePort`（型別）、`StoreConflictError`、`StoreUnavailableError` |
 | 合格測試 | 檢查你的三個函式符不符合契約 | `runStoreConformance` |
@@ -96,13 +96,15 @@ await engine.dispatch(
 - **輸入**：字串陣列，和 CLI 的寫法一樣，只是去掉程式名。CLI 從 stdin 讀內容的動詞，改用 `stdin` 傳入，並在陣列裡帶 `--stdin`。
 - **輸出**：Promise，結果和 CLI `--json` 的輸出相同。欄位大多是 camelCase，少數既有欄位是 snake_case，[動詞與旗標契約列出它們](verb-contract.zh-TW.md#snake-case-fields)。沒有 `--json` 形式的動詞（例如 `new change`）回傳 `{ output }`，`output` 是 CLI 印到 stdout 的文字，不帶色碼。CLI 另有提示印到 stderr 時，物件另帶 `stderr`。欄位的形狀見[動詞與旗標契約](verb-contract.zh-TW.md)。
 - **不認得的旗標會被拒絕**：多出來的旗標或位置參數以 `invalid_argv` 拒絕，不會被靜默忽略。
+- **沒有設定電腦或專案的動詞**：`init`、`update`、`link`、`unlink`、`auth`、`config`、`completion`、`feedback`、`schemas`、`templates`、`schema`、`demo` 以 `invalid_argv` 拒絕。請用 CLI 執行。
+- **`validate` 查出錯誤時不會拒絕**：CLI 印出報告並以非零結束，`dispatch` 回傳同一份報告，所以要看每一項的 `valid`。
 - **要求說明文字會得到結果**：`--help`、`-h` 與 `help <動詞>`（例如 `['show', '--help']`）解析為 `{ output }`，沒有別的鍵。指名一個動詞或動詞家族時，`output` 是 CLI 對同一串 argv 印到 stdout 的文字，不帶色碼、去掉結尾的換行。`['--help']` 回傳 `dispatch` 認得的動詞，不是 CLI 自己的說明。這種呼叫不執行命令：不呼叫掛鉤、不呼叫儲存，也忽略 `stdin` 與 `fields`。用法錯誤照舊以 `invalid_argv` 拒絕：不認得的旗標、缺少參數、只給動詞家族而沒有子動詞（`['discuss']`）。
 - **`discuss conclude`**：結論已經寫入、但收尾的封存失敗時不算錯誤，物件另帶 `closingError` 說明原因。這時不要再執行一次 `discuss conclude`，改執行 `discuss archive`。
 - **不會卡住事件迴圈**：每次呼叫都在背景執行緒執行，可以同時發出多個。
 
 **行為變更：** 以前要求說明文字會以 `invalid_argv` 拒絕，`message` 是說明文字。如果你的程式在 `catch` 裡從錯誤取說明文字，現在改讀結果的 `output`。
 
-有引擎命令的動詞全部能用，工作流設定的動詞（`workflow-config`）也在內。`workflow-config set` 的值給空字串（`['workflow-config', 'set', 'locale', '']`）時，把 `locale`、`spec_locale` 或 `conversation` 設回未設定；`tdd`、`audit`、`worktree` 給空字串則以 `invalid_argv` 拒絕。`['workflow-config', 'conversation']` 回傳對話用語的有效值，例如 `{ conversation: 'plain' }`。`createEngine` 套用 Node 程序的 `SPECLINK_CONVERSATION`；宿主套件不讀環境變數，所以 `host.dispatch` 回傳範圍的設定值。兩個入口都以 `invalid_argv` 拒絕 `instructions --skill`：它印的是 CLI 內建的技能文字。`host.dispatch` 沒有 checkout，所以也拒絕 `drift`、`review prepare`、`review scope`、`verify scope`、`review carry`，而且一次 `archive` 只封存一個變更。這些 `createEngine` 都能執行，見[`createEngine` 在專案資料夾裡做的事](#checkout-verbs)；規格在 Server 時，它一次也只封存一個變更。
+有引擎命令的動詞全部能用，工作流設定的動詞（`workflow-config`）也在內。`workflow-config set` 的值給空字串（`['workflow-config', 'set', 'locale', '']`）時，把 `locale`、`spec_locale` 或 `conversation` 設回未設定；`tdd`、`audit`、`worktree` 給空字串則以 `invalid_argv` 拒絕。`['workflow-config', 'conversation']` 回傳對話用語的有效值，例如 `{ conversation: 'plain' }`。`createEngine` 套用 Node 程序的 `SPECLINK_CONVERSATION`；宿主套件不讀環境變數，所以 `host.dispatch` 回傳範圍的設定值。`createEngine` 的引擎執行 `['instructions', '--skill', 'tdd']` 時回傳 `{ output }`：套件內建的技能原稿，和 CLI 印的文字相同。它不讀規格，也不連線。`host.dispatch` 以 `invalid_argv` 拒絕它。`host.dispatch` 沒有 checkout，所以也拒絕 `drift`、`review prepare`、`review scope`、`verify scope`、`review carry`，而且一次 `archive` 只封存一個變更。這些 `createEngine` 都能執行，見[`createEngine` 在專案資料夾裡做的事](#checkout-verbs)；規格在 Server 時，它一次也只封存一個變更。
 
 失敗時 Promise 以 `Error` 拒絕。`message` 和 CLI 印出的訊息相同，可以直接交給使用者或 Agent；`code` 是分類：
 
@@ -145,6 +147,7 @@ await engine.dispatch(
 **行為變更：** 以前 `createEngine` 用的是自己的、功能比較少的一份程式。請在你的程式裡檢查這些不同：
 
 - `drift`、`review prepare`、`review scope`、`verify scope`、`review carry` 與一次封存多個變更的 `archive`，以前以 `invalid_argv` 拒絕。現在可以執行，並有新的鍵 `failure`，以及 `Error` 的 `output` 與 `stderr`。
+- `instructions --skill` 以前以 `invalid_argv` 拒絕。現在回傳 `{ output }`。
 - `review prepare`、`review scope`、`verify scope`、`task done`、`task undone`、`discuss link`、`discuss seal` 的變更名稱是一段路徑（例如 `../../../x`）時，以 `invalid change name: <名稱>` 拒絕。`review` 與 `verify` 的動詞也以 `change not found: <名稱>` 拒絕空字串、`.` 與 `archive`。這一項 CLI 也一起變了：以前名稱指到存在的資料夾時，CLI 會照樣執行。見[動詞的模式歸屬](verb-contract.zh-TW.md#mode-assignment)。
 - `review add-round` 與 `verify add-round` 現在會拒絕檔案不在工單範圍內的 finding：錯誤碼是 `invalid_argv`，訊息逐條點名路徑，什麼都不寫。以前會照樣寫入。
 - 不帶 `--stdin` 的 `review stamp` 與 `verify stamp` 現在可以蓋章。以前工單的範圍有檔案時會被拒絕。
@@ -200,7 +203,7 @@ const engine = createEngine({
 
 `url` 和 `.speclink.yaml` 的 `remote.url` 是同一種網址。正式環境請用 `https://`：用 `http://` 時，token 以明文傳送。`token` 可以是文字，也可以是函式：
 
-- 每次 `dispatch` 開始時，引擎以 `refresh: false` 呼叫一次。
+- 每次 `dispatch` 或 `engine.skills()` 開始時，引擎以 `refresh: false` 呼叫一次。
 - Server 對任何一個請求回 401 時，引擎以 `refresh: true` 再呼叫一次，並用新的 token 重送那個請求一次。這時請換一個新的 token，不要再給快取裡的那一個。
 - `token` 是文字時，401 直接是錯誤。
 
@@ -210,7 +213,7 @@ const engine = createEngine({
 兩種寫法共同的規則：
 
 - **登入由你負責**：SDK 不提供登入，不保存 token，也不使用這台機器上 CLI 的登入、`SPECLINK_TOKEN` 或 `SPECLINK_STORE_URL`。錯誤訊息不含 token。`actor` 不能給：Server 記下的是它驗證過的人。
-- **每次呼叫都先握手**：`dispatch` 先送一個請求，確認版本、專案與 repo，再執行動詞。建立引擎時不連線，所以錯的網址要到第一次呼叫才知道。少給或拼錯欄位則在建立引擎時就拋錯。
+- **每次呼叫都先握手**：`dispatch` 先送一個請求，確認版本、專案與 repo，再執行動詞。`engine.skills()` 取得技能之前也一樣。建立引擎時不連線，所以錯的網址要到第一次呼叫才知道。少給或拼錯欄位則在建立引擎時就拋錯。
 - **名稱只代表它自己**：Agent 可能把任何文字當成名稱，例如 `demo#x` 或 `../../other/changes/x`。名稱不合格或找不到時，多數動詞會失敗，而且沒有動詞會讀到、改到或刪掉別的東西。任何呼叫都不會離開 `project`；Server 前面有會先解碼路徑的代理伺服器時也一樣。但這種代理可能把名稱變成同一個專案裡的另一個名稱，呼叫就會讀到、改到或刪掉錯的對象。請用照原樣轉送路徑的代理。
 - **資料夾裡的檔案**：引擎只寫 `.speclink/` 工作目錄，必要時把它加進 `.gitignore`。`instructions apply` 給的 `contextFiles` 就在那裡，是 Server 上規格的唯讀副本。不需要 `.speclink.yaml`；有的話，引擎不看裡面的連線設定，只用兩項：`spec_dir`，以及 `workflow-config` 寫入後要更新技能檔時的工具清單。資料夾裡還留著規格資料夾時，引擎不讀它，審查範圍也不含它底下的檔案。資料夾的名稱和 CLI 一樣決定：先看 `spec_dir`，再找 `speclink/`，最後找舊的 `openspec/`。
 - **不能用的**：一次封存多個變更的 `archive`，以及 `status` 與 `instructions` 的 `--schema`，以 `refused` 拒絕，不送出請求。`exportScope()` 也是；匯出改用 Server 上的 `host.exportScope`。
@@ -682,6 +685,18 @@ async function beforeCommand({ identity, command, params }) {
 
 ## <a id="agent-tool"></a>給 Agent 工具用
 
+Agent 有兩種：在程式碼旁邊的，與在 Server 端、沒有程式碼的。兩種能執行的動詞不同，所以各有自己的技能與工具定義：
+
+| | 在程式碼旁邊的 Agent | 在 Server 端、沒有程式碼的 Agent |
+| --- | --- | --- |
+| 你手上有 | `createEngine` 的引擎 | `createHost` 的宿主套件 |
+| 工具定義 | `engine.agentTool()`：含需要 checkout 的動詞，例如 `drift` 與 `review scope` | `agentTool` 與 `agentToolDescription`：沒有需要 checkout 的動詞 |
+| 技能 | `engine.skills()`：一次給這個 checkout 的全部技能 | `skills.render` 帶 `checkout: false`：一次一支，由你描述 Agent 的環境 |
+| 動詞交給 | `engine.dispatch(argv, { stdin })` | `host.dispatch({ identity, scope, argv, stdin })` |
+| `invocation` 的預設 | `tool-call` | `cli`：要自己傳 `invocation: 'tool-call'` |
+
+第一欄見[在程式碼旁邊的 Agent](#engine-agent)。從這裡到那一段之前，講的都是第二欄。
+
 `host.dispatch` 是給宿主自己的 Agent 用的入口：在你的程序裡直接呼叫，不經過 HTTP。
 
 ```js
@@ -765,6 +780,55 @@ const host = createHost({ store, hooks, reservedFieldPrefixes: ['host.'] })
 - 蓋章（`review stamp`、`verify stamp`）：檔案指紋與 commit 放進 `stdin` 的 JSON，例如 `{ "scope": [{ "path": "src/auth.ts", "hash": "<sha256>" }], "missing": [], "headCommit": "<commit>" }`。只在那個 commit 含有你蓋章的內容時才給 `headCommit`：`scope` 的每個檔在它上面的內容相同，`missing` 的檔都不在它上面。指紋怎麼算，見[封存前比對蓋章時的檔案](#stamp-scope)。
 - `task done`：任務照常勾選，但不記錄改了哪些檔。
 - 落地：用 `change landed <名稱> --commit <commit>` 回報。
+
+### <a id="engine-agent"></a>在程式碼旁邊的 Agent
+
+這種 Agent 在有程式碼的資料夾裡工作，規格在那個資料夾或在 Server 上。這兩件事引擎都知道，所以你不必描述 Agent 的環境。下面的範例取得技能與工具，並執行一個動詞。換上你的資料夾、網址與 token 即可執行：
+
+```js
+const { createEngine } = require('@speclink/engine')
+
+async function main() {
+  const engine = createEngine({
+    store: {
+      type: 'remote',
+      root: '/work/acme-web', // 程式碼的 checkout
+      url: 'https://specs.acme.example.com/api/speclink/v1/projects/acme',
+      token: 'demo-token', // 由你的登入取得；也可以給一個函式來換新的
+    },
+  })
+
+  // 技能：先給模型每一支的名稱與描述，它選了哪一支再給全文。
+  const { skills, version, source } = await engine.skills()
+  console.log(`${skills.length} skills, version ${version}, from ${source}`)
+
+  // 工具：模型填 argv 與 stdin。
+  const speclinkTool = {
+    ...engine.agentTool(),
+    async handler({ argv, stdin }) {
+      try {
+        return await engine.dispatch(argv, { stdin })
+      } catch (err) {
+        return { error: err.message, code: err.code } // 把錯誤交回模型，讓它自己修正
+      }
+    },
+  }
+  console.log(await speclinkTool.handler({ argv: ['list', '--json'] }))
+}
+
+main().catch((err) => {
+  console.error(err)
+  process.exit(1)
+})
+```
+
+想先試試看時，啟動[完整範例](#example)的程式，網址用 `http://127.0.0.1:8080/api/speclink/v1/projects/acme`，資料夾用任何一個 git repo。
+
+- **`engine.agentTool(options)`** 直接回傳 `{ name, description, inputSchema }`，不是 Promise。`name` 與 `inputSchema` 和 `agentTool` 相同。`description` 列出這個引擎能執行的全部動詞與旗標。引擎一律拒絕的不在裡面：規格在資料夾時是 `claim`；規格在 Server 時是遠端專案沒有的旗標，例如 `archive --all`。`options.exclude` 的規則和 `agentToolDescription` 相同，比對的是這個引擎的清單。
+- **`exclude` 不會禁止動詞。** 它只是不把動詞寫進說明。引擎沒有掛鉤，模型還是給了那個動詞時，`engine.dispatch` 照樣執行。要禁止動詞，請在你的 handler 裡只放行第一個字在允許清單裡的 `argv`，其他一律拒絕。規格在 Server 時，那台 Server 的 `beforeCommand` 也會把關。
+- **說明不隨 Server 改變。** `agentTool` 不連線，所以不知道 Server 多舊。Server 太舊、不支援某個動詞或旗標時（例如 `review carry`），`dispatch` 以 `refused` 拒絕，訊息會說是 Server 不支援。
+- **結果裡的 `path`**：規格在資料夾時，是模型可以讀的檔案。規格在 Server 時，是儲存裡的鍵，只有 `instructions apply` 給的 `contextFiles` 是檔案。說明會告訴模型是哪一種。
+- **`engine.skills(options)`** 見[在程式碼旁邊的 Agent 用的技能](#engine-skills)。
 
 ## <a id="http-entry"></a>服務 CLI 與 Speclink Desktop
 
@@ -1012,10 +1076,13 @@ for (const key of ['tdd', 'audit']) {
 
 ## <a id="skills"></a>產生技能檔
 
-技能檔是給 AI Agent 讀的步驟說明。有兩種情況：
+技能檔是給 AI Agent 讀的步驟說明。有三種情況：
 
 - **連進來的工程師**：他們的 CLI 執行 `speclink update` 時，從你的 Server 取得技能（`createHost` 的 `skills` 決定給哪幾支）。你不用做別的事。
-- **宿主自己的 Agent**：用 `skills.render` 產生技能的文字，交給你的 Agent 載入。
+- **在程式碼旁邊的 Agent**，有 `createEngine` 的引擎：用 `engine.skills()`，見[在程式碼旁邊的 Agent 用的技能](#engine-skills)。
+- **宿主自己的 Agent**，在 Server 端：用 `skills.render` 產生技能的文字，交給你的 Agent 載入。
+
+後兩種的對照表見[給 Agent 工具用](#agent-tool)。
 
 ```js
 skills.list() // [{ name: 'analyze', description: '…' }, …]
@@ -1076,6 +1143,32 @@ const traceMd = skills.render('trace', {
 ```
 
 這六支技能裡只有 `trace` 有執行 git 的步驟。傳 `gitHistory: false` 時，變更沒有 evidence 的話，模型改用討論與提案的內容回答；找程式碼時只用關鍵字搜尋，不用 `git log -S` 與 `git blame`；並說明跳過了哪些 git 步驟。
+
+### <a id="engine-skills"></a>在程式碼旁邊的 Agent 用的技能
+
+`engine.skills(options)` 給出引擎的 checkout 該用的全部技能。集合與全文，和 `speclink update` 在那裡為同一個工具安裝的相同：
+
+```js
+const { version, source, skills } = await engine.skills()
+// skills：[{ name: 'analyze', description: '…', content: '---\nname: …' }, …]，依名稱排序
+```
+
+選項只說明是哪一個工具。規格在哪裡由引擎自己知道；`worktree` 政策開啟時才有 worktree 的那幾支技能：
+
+| 選項 | 值 | 說明 |
+| --- | --- | --- |
+| `target` | `neutral`（預設）、`claude`、`codex`、`copilot`、`pi`、`cursor` | `neutral` 給自訂工具用：沒有 `/speclink-` 斜線指令，也不提 plan mode |
+| `invocation` | `tool-call`（預設）、`cli` | 只用於 `neutral`。`tool-call` 把動詞寫成呼叫工具，搭配 `engine.agentTool()`；`cli` 寫成 shell 指令。`skills.render` 的預設是 `cli` |
+| `toolName` | 字串 | 只用於 `neutral`：技能內文裡的工具名稱，預設 `speclink`。用 2 到 50 個小寫英文字母、數字與單一連字號，不能是內建工具的名稱 |
+
+表裡沒有的選項、不是字串的值（鍵的值是 `undefined` 也算），以及 `invocation` 或 `toolName` 和其他 `target` 一起給，都以 `invalid_argv` 拒絕，這時引擎不會連線。
+
+- **`source` 與 `version`**：技能來自存放規格的那台 Server 時，`source` 是 `'server'`；來自這個套件時是 `'builtin'`。`version` 是技能的版本，不是套件的版本。規格在 Server 時，有哪幾支技能由 Server 決定（`createHost` 的 `skills`）。還沒有這個功能的舊 Server 給不出技能，這時 `source` 是 `'builtin'`。
+- **失敗時不給任何技能。** 連不到 Server、Server 拒絕，或回應裡有技能沒有全文、名稱不是技能名稱時，這次呼叫會被拒絕。它不會改用套件的技能，因為那樣版本會悄悄不同。錯誤碼和 `dispatch` 相同。
+- **SDK 不安裝也不快取技能。** 它不寫任何檔案，每次呼叫都重新取得。要保留多久由你的程式決定。
+- **全文來自你指定的 Server，你的 Agent 會照著做。** 只連到你信任的 Server。
+- **Server 比套件新時**，技能可能提到套件還沒有的動詞，`dispatch` 會以 `invalid_argv` 拒絕那個動詞。請把 `@speclink/engine` 更新到 Server 的版本。
+- **`instructions --skill`**：`apply` 技能會叫模型執行它，取得測試先行與安全檢查的規則。`engine.dispatch` 可以執行。
 
 ## <a id="example"></a>完整範例
 

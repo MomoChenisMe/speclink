@@ -114,6 +114,10 @@ impl Server {
             )
             .replace(NAME_THE_REPO, "name one with 'repo' of createEngine's store")
     }
+
+    pub(crate) fn failure_in_own_words(&self, e: CommandError) -> CommandError {
+        CommandError { message: self.in_own_words(&e.message), ..e }
+    }
 }
 
 /// A failure of this side of the connection: no answer of the Server.

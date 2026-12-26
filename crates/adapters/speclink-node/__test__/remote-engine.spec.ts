@@ -4,22 +4,23 @@
 // 錯誤碼」). The Server is a host of this package, in this process: `send` calls
 // it, and an HTTP server in front of it serves the engine's own connection.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, type Server } from 'node:http'
+import { readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
-import { dirname, join, posix } from 'node:path'
+import { join, posix } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createEngine, createHost } from '../index.js'
-import type { HostRequest, HostResponse } from '../index'
-import { cliRunAsync, initGitIdentity, projectFiles, rejection } from './helpers'
+import { cliRunAsync, rejection } from './helpers'
 import { memoryPort } from './memory-port'
+import {
+  ACME, ALICE, API, PROPOSAL, TASKS,
+  change, cleanups, codeFolder, filesOf, hostWith, project, serve, write,
+  type Send,
+} from './remote-host'
 
 vi.setConfig({ testTimeout: 60_000 })
 
-const API = '/api/speclink/v1'
-const ACME = `${API}/projects/acme`
 const URL_OF_ACME = `https://acme.example.com${ACME}`
 /** Also when a proxy on the way decodes the path and resolves it: no step is empty or dots, or holds a slash. */
 const staysInAcme = (path: string) => path.startsWith(`${ACME}/`) && !/%(2f|5c)|\/\.{0,2}(\/|$)/i.test(path)
@@ -27,73 +28,11 @@ const DELTA =
   '## Purpose\n\nThe API keeps its capacity by turning away clients that use more than their share.\n\n' +
   '## ADDED Requirements\n\n### Requirement: Quota\nThe API SHALL reject clients over quota.\n\n' +
   '#### Scenario: over quota\n- **WHEN** a client is over its quota\n- **THEN** the request is rejected\n'
-const ALICE = { id: 'u1', displayName: 'Alice' }
-const META = 'schema: spec-driven\ncreated: 2026-07-01\n'
-const PROPOSAL = '## Why\n\nClients can use up the API.\n'
-const TASKS = '- [ ] 1.1 Limit the clients\n'
 const DESIGN = '## Context\n\n一個客戶端可以用完 API。\n'
 /** Every token of these tests has this text: no message and no file may have it. */
 const SECRET = 'top-secret'
 
-type Send = (request: HostRequest) => HostResponse | null | Promise<HostResponse | null>
-
-const cleanups: (() => unknown)[] = []
-afterEach(async () => {
-  vi.unstubAllEnvs()
-  for (const cleanup of cleanups.splice(0)) await cleanup()
-})
-
-function write(root: string, path: string, text: string) {
-  const file = join(root, ...path.split('/'))
-  mkdirSync(dirname(file), { recursive: true })
-  writeFileSync(file, text)
-}
-
-/** A folder with code and nothing of Speclink's. */
-function codeFolder(): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'speclink-node-remote-')))
-  cleanups.push(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }))
-  write(root, 'src/lib.rs', 'fn a() {}\n')
-  initGitIdentity(root)
-  return root
-}
-
-/** The files of `root`, git's own left out. */
-const filesOf = (root: string) =>
-  Object.fromEntries(Object.entries(projectFiles(root)).filter(([path]) => !path.startsWith('.git/')))
-
-/** The documents of change `name`, by store key. */
-const change = (name: string, tasks = TASKS, proposal = PROPOSAL) => ({
-  [`changes/${name}/.meta.yaml`]: META,
-  [`changes/${name}/proposal.md`]: proposal,
-  [`changes/${name}/tasks.md`]: tasks,
-})
-
-const project = (key: string, scope: string, repos = ['backend'], canWrite = true) => ({
-  key,
-  name: key,
-  repos: repos.map((repo) => ({ key: repo, name: repo, scope, canWrite, canWritePolicy: canWrite })),
-})
-
-/**
- * A host with project `acme` (scope `acme`) and its `docs`, and the requests
- * that came through `send`.
- */
-function hostWith(docs: Record<string, string> = {}, options: { projects?: object[]; hooks?: object } = {}) {
-  const port = memoryPort()
-  port.seed('acme', docs)
-  const host = createHost({
-    store: port.store,
-    scopes: () => (options.projects ?? [project('acme', 'acme')]) as never,
-    hooks: options.hooks as never,
-  })
-  const requests: HostRequest[] = []
-  const send: Send = (request) => {
-    requests.push(request)
-    return host.handleRequest(request, ALICE)
-  }
-  return { host, port, requests, send }
-}
+afterEach(() => vi.unstubAllEnvs())
 
 const decoded = (path: string) => {
   try {
@@ -452,7 +391,7 @@ describe('createEngine over send', () => {
     expect(await engine.dispatch(['list', '--help'])).toEqual({ output: expect.stringContaining('Usage: speclink list') })
     for (const [argv, code] of [
       [['list', '--no-such-flag'], 'invalid_argv'],
-      [['instructions', '--skill', 'tdd'], 'invalid_argv'],
+      [['instructions', '--skill', 'no-such-skill'], 'not_found'],
       [['workflow-config', 'set', 'context', '--stdin'], 'invalid_argv'],
       [['archive', '--all', '-y'], 'refused'],
       [['archive', 'a', 'b', '-y'], 'refused'],
@@ -468,52 +407,6 @@ describe('createEngine over send', () => {
     expect(requests).toEqual([])
   })
 })
-
-/** A request as an HTTP server saw it. */
-type Seen = { line: string; authorization?: string; headers: Record<string, unknown>; body: string }
-
-/**
- * An HTTP server in front of `send`. `gate` can answer a request in place of
- * it, by the token that came, with a status.
- */
-async function serve(send: Send, gate: (token: string, line: string) => number | undefined = () => undefined) {
-  const seen: Seen[] = []
-  let connections = 0
-  const server: Server = createServer(async (request, response) => {
-    const chunks: Buffer[] = []
-    for await (const chunk of request) chunks.push(chunk as Buffer)
-    const { authorization, ...headers } = request.headers
-    const body = Buffer.concat(chunks)
-    const line = `${request.method} ${request.url}`
-    seen.push({ line, authorization, headers, body: body.toString() })
-    const refused = gate((authorization ?? '').replace('Bearer ', ''), line)
-    if (refused !== undefined) {
-      const reason = JSON.stringify({ status: refused, reason: 'permission_denied', message: 'you are a reader' })
-      response.writeHead(refused, { 'content-type': 'application/json' }).end(reason)
-      return
-    }
-    const [path, query] = request.url!.split('?')
-    const answer = await send({
-      method: request.method!,
-      path,
-      query,
-      headers: headers as Record<string, string>,
-      body: body.length > 0 ? new Uint8Array(body) : undefined,
-    })
-    response.writeHead(answer!.status, answer!.headers).end(answer!.body)
-  })
-  server.on('connection', () => (connections += 1))
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  cleanups.push(() => {
-    server.closeAllConnections()
-    return new Promise((resolve) => server.close(resolve))
-  })
-  return {
-    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}${ACME}`,
-    seen,
-    connections: () => connections,
-  }
-}
 
 type Token = string | ((options: { refresh: boolean }) => string | Promise<string>)
 const engineAt = (url: string, token: Token, root = codeFolder(), rest: object = {}) =>

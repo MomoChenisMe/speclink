@@ -50,15 +50,29 @@ Agent 要用 SDK 跑完整個流程，除了執行動詞，還需要兩份文字
 - Affected code:
   - New:
     - `crates/adapters/speclink-node/__test__/engine-skills.spec.ts`
+    - `crates/adapters/speclink-node/__test__/remote-host.ts`
+    - `crates/adapters/speclink-node/__test__/tool-text.ts`
+    - `crates/adapters/speclink-checkout/tests/tool_description.rs`
+    - `crates/adapters/speclink-checkout/tests/skills.rs`
+    - `crates/adapters/speclink-checkout/tests/skill_text.rs`
   - Modified:
     - `crates/adapters/speclink-verbs/src/tool.rs`
-    - `crates/adapters/speclink-cli/src/verbs/instructions.rs`
+    - `crates/adapters/speclink-checkout/src/lib.rs`
+    - `crates/adapters/speclink-checkout/src/skills.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/mod.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/instructions.rs`
+    - `crates/adapters/speclink-cli/src/main.rs`
+    - `crates/protocol/speclink-remote/src/skills.rs`
+    - `crates/engine/speclink-core/src/workspace/init.rs`
+    - `crates/engine/speclink-core/src/workspace/skills.rs`
     - `crates/adapters/speclink-node/src/lib.rs`
     - `crates/adapters/speclink-node/src/render.rs`
+    - `crates/adapters/speclink-node/src/remote_store.rs`
     - `crates/adapters/speclink-node/index.js`
     - `crates/adapters/speclink-node/index.d.ts`
     - `crates/adapters/speclink-node/__test__/agent-tool.spec.ts`
     - `crates/adapters/speclink-node/__test__/dispatch-contract.spec.ts`
+    - `crates/adapters/speclink-node/__test__/remote-engine.spec.ts`
     - `crates/adapters/speclink-node/README.md`
     - `docs/sdk-node.md`
     - `docs/sdk-node.zh-TW.md`
@@ -66,4 +80,6 @@ Agent 要用 SDK 跑完整個流程，除了執行動詞，還需要兩份文字
     - `docs/verb-contract.zh-TW.md`
     - `docs/product-status.md`
     - `docs/product-status.zh-TW.md`
+    - `docs/roadmap.md`
+    - `docs/roadmap.zh-TW.md`
   - Removed: （無）

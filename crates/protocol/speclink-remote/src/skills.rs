@@ -6,8 +6,11 @@
 //! [`Client::skills`]: crate::client::Client::skills
 
 use crate::RemoteError;
-use speclink_core::config::Invocation;
-use speclink_core::init::{RenderedSkill, RenderedTool, ServedSkills, SkillDigest, SyncPlan, ToolSelection, UpdateOutcome};
+use speclink_core::config::{CustomTool, Invocation};
+use speclink_core::init::{
+    check_rendered, RenderedSkill, RenderedTool, ServedSkills, SkillDigest, SyncPlan, ToolSelection, UpdateOutcome,
+};
+use speclink_core::skills::RenderTarget;
 use speclink_protocol::skills::{CustomTarget, SkillTarget, SkillsResponse};
 use std::path::Path;
 
@@ -17,14 +20,25 @@ use std::path::Path;
 /// a descriptor that is not valid is no target, and the selection carries its error.
 pub fn targets_of(selection: &ToolSelection) -> Vec<SkillTarget> {
     let invocation_of = |name: &str| {
-        let custom = selection.customs.iter().find(|custom| custom.name == name)?;
-        let invocation = match custom.invocation {
-            Invocation::Cli => "cli",
-            Invocation::ToolCall => "tool-call",
-        };
-        Some(CustomTarget { invocation: invocation.to_string() })
+        selection.customs.iter().find(|custom| custom.name == name).map(custom_target)
     };
     selection.labels().into_iter().map(|tool| SkillTarget { custom: invocation_of(&tool), tool }).collect()
+}
+
+/// The request target of one tool.
+pub fn target_of(tool: RenderTarget) -> SkillTarget {
+    match tool {
+        RenderTarget::Builtin(tool) => SkillTarget { tool: tool.name().to_string(), custom: None },
+        RenderTarget::Custom(tool) => SkillTarget { tool: tool.name.clone(), custom: Some(custom_target(tool)) },
+    }
+}
+
+fn custom_target(tool: &CustomTool) -> CustomTarget {
+    let invocation = match tool.invocation {
+        Invocation::Cli => "cli",
+        Invocation::ToolCall => "tool-call",
+    };
+    CustomTarget { invocation: invocation.to_string() }
 }
 
 /// What installing a Server's answer did.
@@ -50,6 +64,15 @@ pub fn install(root: &Path, selection: ToolSelection, response: SkillsResponse) 
     let replaced = plan.leading_version(&version);
     let outcome = plan.apply(root)?;
     Ok(Installed { outcome, version, replaced })
+}
+
+/// The skills of `tool` in `response`, an answer asked for with contents for that one
+/// tool. What [`install`] refuses of an answer is refused here too: a skill name can
+/// become a folder name in the caller's hands.
+pub fn skills_of(tool: &str, response: SkillsResponse) -> anyhow::Result<Vec<RenderedSkill>> {
+    let rendered = rendered(response)?;
+    check_rendered(&[tool.to_string()], &rendered)?;
+    Ok(rendered.into_iter().flat_map(|tool| tool.skills).collect())
 }
 
 /// A response that was asked for with contents, as the sync plan takes it. A skill

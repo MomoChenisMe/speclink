@@ -472,6 +472,18 @@ fn substitutions<'a>(target: RenderTarget<'a>, spec_dir: &str, location: SpecLoc
     }
 }
 
+/// The `description` in the frontmatter of a SKILL.md; `None` when there is none, or it
+/// is not text.
+pub fn description_in(skill_file: &str) -> Option<String> {
+    let mut lines = skill_file.lines();
+    if lines.next()? != "---" {
+        return None;
+    }
+    let front: Vec<&str> = lines.take_while(|line| *line != "---").collect();
+    let front: serde_yaml::Value = serde_yaml::from_str(&front.join("\n")).ok()?;
+    front.get("description")?.as_str().filter(|text| !text.trim().is_empty()).map(str::to_string)
+}
+
 /// Render a skill body alone — no frontmatter, no preamble — for one target: conditional
 /// blocks resolved for `location`, then the placeholders substituted.
 pub fn substitute(body: &str, target: RenderTarget, spec_dir: &str, location: SpecLocation) -> String {

@@ -160,6 +160,35 @@ impl Engine {
         })
     }
 
+    /// The skills of one tool for this engine's checkout, on a background
+    /// worker thread: the ones `speclink update` installs there. index.js
+    /// checked that each option is text.
+    #[napi(ts_return_type = "Promise<unknown>")]
+    pub fn skills(
+        &self,
+        env: Env,
+        target: Option<String>,
+        invocation: Option<String>,
+        tool_name: Option<String>,
+    ) -> Result<JsObject> {
+        let workspace = self.workspace.clone();
+        let server = self.server.clone();
+        on_worker(env, move || {
+            caught(|| {
+                let tool = render::engine_tool(target.as_deref(), invocation.as_deref(), tool_name)
+                    .map_err(|e| DispatchError::new("invalid_argv", format!("engine.skills: {e}")))?;
+                skills_of(&workspace, server.as_deref(), &tool)
+            })
+        })
+    }
+
+    /// The description of the `speclink` tool whose calls go to `dispatch`,
+    /// without the verbs `exclude` names. index.js checks the options.
+    #[napi(js_name = "agentToolDescription")]
+    pub fn agent_tool_description(&self, exclude: Vec<String>) -> Result<String> {
+        speclink_checkout::tool_description(self.server.is_some(), &exclude).map_err(Error::from_reason)
+    }
+
     /// Every document of the local project as a bundle by key, on a
     /// background worker thread. Resolves to the envelope index.js unwraps:
     /// the JSON text of the bundle, which index.js parses — a large bundle
@@ -181,6 +210,29 @@ fn caught(work: impl FnOnce() -> DispatchResult) -> serde_json::Value {
     envelope(outcome.unwrap_or_else(|payload| {
         Err(DispatchError::new("panic", format!("speclink engine panicked: {}", panic_message(&payload))))
     }))
+}
+
+/// `{ version, source, skills }`: the skills for `tool`, whole or not at all.
+fn skills_of(
+    workspace: &core::workspace::Workspace,
+    server: Option<&remote_store::Server>,
+    tool: &render::TargetKind,
+) -> DispatchResult {
+    use speclink_checkout::{skills::skills_for, Specs};
+    let set = match server {
+        None => skills_for(workspace, &Specs::Local, tool.target()),
+        Some(server) => server
+            .connect()
+            .and_then(|specs| skills_for(workspace, &Specs::Remote(&specs), tool.target()))
+            .map_err(|e| server.failure_in_own_words(e)),
+    }?;
+    let skills: Vec<serde_json::Value> = set
+        .skills
+        .into_iter()
+        .map(|s| serde_json::json!({ "name": s.name, "description": s.description, "content": s.content }))
+        .collect();
+    let source = if set.from_server { "server" } else { "builtin" };
+    Ok(serde_json::json!({ "version": set.version, "source": source, "skills": skills }))
 }
 
 fn no_export_from_a_server() -> DispatchError {
@@ -361,16 +413,12 @@ fn run_dispatch(
 ) -> DispatchResult {
     let parsed = verb_or_return_help!(argv);
     check_stdin(&parsed, stdin)?;
-    if let Ok(CommandTarget::LocalOnly { verb, reason: reason @ LocalOnlyReason::CliSkillText }) =
-        parsed.to_command(VerbInputs::default())
-    {
-        return Err(local_only(verb, reason));
+    let given = std::cell::RefCell::new(Given::default());
+    if let Some(printed) = speclink_checkout::skill_text(&parsed, &|piece| given.borrow_mut().add(piece)) {
+        return given.into_inner().value(printed);
     }
     // Whatever the Server says, it runs none of these: they need no connection.
-    let refused = server.and_then(|_| {
-        speclink_checkout::refusal(&parsed, true).or_else(|| speclink_checkout::refused_flag(&parsed))
-    });
-    if let Some(text) = refused {
+    if let Some(text) = server.and_then(|_| speclink_checkout::never_runs(&parsed, true)) {
         return Err(DispatchError::new("refused", text));
     }
 
@@ -381,7 +429,6 @@ fn run_dispatch(
         user_config_dir: speclink_host::context::global_config_dir(),
         relative_to: workspace.root.clone(),
     };
-    let given = std::cell::RefCell::new(Given::default());
     let io = speclink_checkout::Io {
         stdin: &|policy| passed_stdin(stdin, policy),
         color: false,
@@ -401,7 +448,7 @@ fn run_dispatch(
         Some(server) => server
             .connect()
             .and_then(|specs| speclink_checkout::run(&checkout, &speclink_checkout::Specs::Remote(&specs), &parsed, &io))
-            .map_err(|e| core::command::CommandError { message: server.in_own_words(&e.message), ..e }),
+            .map_err(|e| server.failure_in_own_words(e)),
     };
     let given = given.into_inner();
     match result {

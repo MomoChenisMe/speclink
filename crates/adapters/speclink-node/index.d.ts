@@ -74,14 +74,14 @@ export interface RemoteUrlStoreOptions {
   repo?: string
   /**
    * The token of every request (`Authorization: Bearer`), or a function that
-   * gives one. The function runs once at the start of each `dispatch`, with
-   * `refresh: false`. When the Server answers a request with 401, it runs
-   * again with `refresh: true`, and that request goes out once more with the
-   * new token: give a new one then, not the one from your cache. Calls that
-   * run at the same time each run it: when a new token ends the one before,
-   * make one renewal of those that overlap. It has no time limit: a promise
-   * that never settles holds its call, and the later ones behind it, as for
-   * `send`.
+   * gives one. The function runs once at the start of each `dispatch` or
+   * `skills`, with `refresh: false`. When the Server answers a request with
+   * 401, it runs again with `refresh: true`, and that request goes out once
+   * more with the new token: give a new one then, not the one from your cache.
+   * Calls that run at the same time each run it: when a new token ends the one
+   * before, make one renewal of those that overlap. It has no time limit: a
+   * promise that never settles holds its call, and the later ones behind it,
+   * as for `send`.
    *
    * The engine keeps no token and shows none in an error. It uses no login of
    * the CLI, and not `SPECLINK_TOKEN`.
@@ -122,6 +122,47 @@ export interface DispatchOptions {
   stdin?: string
 }
 
+/** The tool that `engine.skills` writes the skills for. */
+export type EngineSkillsOptions =
+  | {
+      /** A tool of your own: no `/speclink-` slash commands and no plan mode. */
+      target?: 'neutral'
+      /**
+       * `'tool-call'` (the default) writes each verb as a call of the tool with
+       * an argv array; `'cli'` writes shell commands. The default is not the one
+       * of `skills.render`, which is `'cli'`.
+       */
+      invocation?: 'cli' | 'tool-call'
+      /**
+       * The tool's name in the text, `speclink` when left out: 2 to 50
+       * lower-case letters, digits and single hyphens, and no name of a built-in tool.
+       */
+      toolName?: string
+    }
+  | {
+      target: 'claude' | 'codex' | 'copilot' | 'pi' | 'cursor'
+      invocation?: undefined
+      toolName?: undefined
+    }
+
+export interface EngineSkill {
+  /** Without the prefix `speclink-`, for example `apply`. */
+  name: string
+  /** When to use the skill: the `description` in the front matter of `content`. */
+  description: string
+  /** The full text of the SKILL.md. */
+  content: string
+}
+
+export interface EngineSkills {
+  /** The version of the skills. */
+  version: string
+  /** `'server'`: from the Server that has the specs. `'builtin'`: from this package. */
+  source: 'server' | 'builtin'
+  /** In the order of their names. Empty when the Server offers none for the tool. */
+  skills: EngineSkill[]
+}
+
 export interface Engine {
   /**
    * Dispatch one speclink verb. `argv` mirrors the CLI vocabulary one-to-one
@@ -131,11 +172,11 @@ export interface Engine {
    * runs it with: it reads git and the files of the project folder, and
    * writes the files the CLI writes. The verbs that need a checkout
    * (`drift`, `review prepare`, `review carry`, `review scope`,
-   * `verify scope`) and an `archive` of several changes are among them. Only
-   * `instructions --skill` rejects with `invalid_argv`: its text is built
-   * into the CLI. `claim` rejects as it does in the CLI on a local project:
-   * it needs a remote store. A `remote` in the folder's `.speclink.yaml` is
-   * not used.
+   * `verify scope`) and an `archive` of several changes are among them.
+   * `instructions --skill` gives the text that is built into this package: it
+   * reads no specs and connects to nothing. `claim` rejects as it does in the
+   * CLI on a local project: it needs a remote store. A `remote` in the
+   * folder's `.speclink.yaml` is not used.
    *
    * With a store of type `'remote'`, the verbs do what the CLI does in a
    * checkout linked to that Server, with the same results. Each call starts
@@ -168,8 +209,8 @@ export interface Engine {
    * `review stamp` and `verify stamp` take the file fingerprints from the
    * project folder, or with `--stdin` from the JSON in `stdin`.
    *
-   * Behavior change: the checkout verbs and an `archive` of several changes
-   * rejected with `invalid_argv` before; `review add-round` and
+   * Behavior change: the checkout verbs, an `archive` of several changes and
+   * `instructions --skill` rejected with `invalid_argv` before; `review add-round` and
    * `verify add-round` now refuse a finding outside the ticket's scope;
    * `workflow-config set worktree` now writes the skill files. The full list
    * is in docs/sdk-node.md.
@@ -201,6 +242,48 @@ export interface Engine {
    * archived change has no task evidence), the `Error` has them as `stderr`.
    */
   dispatch(argv: string[], options?: DispatchOptions): Promise<unknown>
+  /**
+   * Every skill for an Agent that works with this engine: the ones, with the
+   * text, that `speclink update` installs in the same checkout for the same
+   * tool. The engine knows where the specs are and whether the worktree
+   * policy is on; the options only name the tool. Without options, the text
+   * tells the model to call a tool named `speclink`: give it `agentTool()`.
+   *
+   * With the specs on a Server, the skills come from the Server: the ones it
+   * offers, at its version. When it does not answer, or its answer is not
+   * right, the call rejects and gives no skill. A Server from before the
+   * skills has none to give: they come from this package then, and `source`
+   * is `'builtin'`.
+   *
+   * The text is instructions that your Agent follows, so connect to a Server
+   * you trust. This writes no file and keeps nothing: each call gets the
+   * skills again.
+   *
+   * Rejects with an `Error` whose `code` is `invalid_argv`, before it
+   * connects, when an option is not known, has a value that is not listed
+   * (a key that holds `undefined` too), or goes with `'neutral'` only; the
+   * other codes are those of `dispatch`.
+   */
+  skills(options?: EngineSkillsOptions): Promise<EngineSkills>
+  /**
+   * The `speclink` tool for an Agent whose calls go to `dispatch` of this
+   * engine. `name` and `inputSchema` are those of the exported
+   * {@link agentTool}. `description` lists every verb and flag that this
+   * engine runs: the verbs that need a checkout too, and not what it always
+   * refuses (`claim` with the specs in the folder; `archive --all`, among
+   * others, with the specs on a Server).
+   *
+   * It connects to nothing, so the description is the same for every Server.
+   * A Server that is too old for a verb or a flag, for example `review
+   * carry`, makes `dispatch` reject with `refused`, and the message says so.
+   *
+   * `options.exclude` leaves verbs out by the rules of
+   * {@link agentToolDescription}, matched against this engine's list. Throws
+   * for options that function throws for. It forbids nothing: an engine has
+   * no hook, so `dispatch` still runs a verb that is left out. To forbid
+   * verbs, pass on only an `argv` whose first word you allow.
+   */
+  agentTool(options?: AgentToolDescriptionOptions): AgentTool
   /**
    * With the specs on a Server, this rejects with `refused` and sends nothing:
    * call `host.exportScope` where the Server runs.
@@ -296,7 +379,7 @@ export interface Engine {
  * A `store` of any other shape throws synchronously, and so does a missing,
  * misspelled or wrong field of a remote one: the message names the field. No
  * function you give runs here, and nothing connects before the first
- * `dispatch`. A store of your own goes to `createHost`, as a `StorePort` of
+ * `dispatch` or `skills`. A store of your own goes to `createHost`, as a `StorePort` of
  * three functions.
  */
 export function createEngine(options: CreateEngineOptions): Engine
@@ -904,10 +987,18 @@ export interface Host {
  */
 export function createHost(options: CreateHostOptions): Host
 
+/** A tool for an Agent framework: the model fills `inputSchema` (`argv`, optional `stdin`). */
+export interface AgentTool {
+  readonly name: 'speclink'
+  readonly description: string
+  readonly inputSchema: Readonly<Record<string, unknown>>
+}
+
 /**
- * The `speclink` tool for a host's Agent framework. The model fills
- * `inputSchema` (`argv`, optional `stdin`); the host adds the identity and
- * scope from its own session and calls `host.dispatch`. The description lists
+ * The `speclink` tool for the Agent of a host built with `createHost`. The
+ * model fills `inputSchema` (`argv`, optional `stdin`); the host adds the identity and
+ * scope from its own session and calls `host.dispatch`. For an Agent whose
+ * calls go to an engine, use `engine.agentTool()`. The description lists
  * every verb with an engine command, from the same definition the parser
  * uses; the verbs that need a checkout are not in it. Each line names the
  * verb's optional flags and where a value goes
@@ -916,11 +1007,7 @@ export function createHost(options: CreateHostOptions): Host
  * description is text for the model, not a format to parse: leave verbs
  * out with `agentToolDescription({ exclude })`.
  */
-export const agentTool: {
-  readonly name: 'speclink'
-  readonly description: string
-  readonly inputSchema: Readonly<Record<string, unknown>>
-}
+export const agentTool: AgentTool
 
 export interface AgentToolDescriptionOptions {
   /**

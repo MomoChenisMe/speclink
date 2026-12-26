@@ -1,7 +1,7 @@
 //! The instructions verb: artifact guidance and the apply payload.
 //!
-//! `--skill` is not here: it gives skill text built into the CLI and reads no
-//! specs, so the entry points answer it before they run a verb.
+//! `--skill` is not here: it reads no specs, so the entry points ask
+//! [`crate::skill_text`] before they run a verb.
 
 use anyhow::Result;
 use speclink_core as core;

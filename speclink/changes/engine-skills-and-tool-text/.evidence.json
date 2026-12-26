@@ -1,0 +1,136 @@
+{
+  "version": 2,
+  "change": "engine-skills-and-tool-text",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 工具說明依能執行的動詞產生（D4 工具說明由引擎能執行的動詞產生；「createEngine 提供自己的 Agent 工具定義」）：先在 `crates/adapters/speclink-verbs/src/tool.rs` 的測試寫出三組期望：沒有 checkout（既有的常數，逐位元不變）、規格在本機資料夾、規格在 Server。再讓走訪動詞定義的函式收「這個動詞或旗標能不能執行」的判斷與關於 `path` 的那一句。判斷由 speclink-checkout 的宣告層提供。驗證：`cargo test -p speclink-verbs tool` 通過，既有常數的期望值沒有改；`cargo test -p speclink-checkout` 通過。",
+      "files": [
+        "crates/adapters/speclink-checkout/src/lib.rs",
+        "crates/adapters/speclink-verbs/src/tool.rs",
+        "crates/adapters/speclink-checkout/tests/tool_description.rs"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 取得一組技能的函式（D1 技能由引擎的方法給，一次給整組、D3 來源與過濾和 CLI 安裝時相同；「createEngine 提供符合環境的技能」）：先在 speclink-checkout 的技能模組寫出失敗測試：本機資料夾、Server 有宣告、Server 沒有宣告、Server 給的技能沒有全文、途中離線。再提供「給一個工具，回傳版本、來源與整組全文」的函式。向 Server 要內容的那一段和 CLI 的更新動詞共用（它一次要好幾個工具），安裝照舊。驗證：`cargo test -p speclink-checkout` 與 `cargo test -p speclink-cli --test it` 通過，CLI 的輸出與寫下的檔案沒有變。",
+      "files": [
+        "crates/adapters/speclink-checkout/src/skills.rs",
+        "crates/adapters/speclink-checkout/src/verbs/instructions.rs",
+        "crates/adapters/speclink-checkout/src/verbs/mod.rs",
+        "crates/adapters/speclink-cli/src/main.rs",
+        "crates/engine/speclink-core/src/workspace/init.rs",
+        "crates/engine/speclink-core/src/workspace/skills.rs",
+        "crates/protocol/speclink-remote/src/skills.rs",
+        "crates/adapters/speclink-checkout/tests/skill_text.rs",
+        "crates/adapters/speclink-checkout/tests/skills.rs"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "2.1 `engine.skills()`（D1 技能由引擎的方法給，一次給整組、D2 選項只有工具的形式，環境由引擎決定、D3 來源與過濾和 CLI 安裝時相同；「createEngine 提供符合環境的技能」）：先新增 `crates/adapters/speclink-node/__test__/engine-skills.spec.ts`，寫出該需求五個情境與選項表每一列的失敗測試；和 CLI 比對時，在暫存的 checkout 執行 `speclink init` 或 `speclink update`，逐檔比對全文。再在 `crates/adapters/speclink-node/src/render.rs`、`crates/adapters/speclink-node/src/lib.rs` 與 `crates/adapters/speclink-node/index.js` 接上。驗證：先跑 `npm --prefix crates/adapters/speclink-node run build` 再跑 `npm --prefix crates/adapters/speclink-node test` 通過；執行前後 `root` 的檔案清單相同。",
+      "files": [
+        "crates/adapters/speclink-node/__test__/agent-tool.spec.ts",
+        "crates/adapters/speclink-node/__test__/dispatch-contract.spec.ts",
+        "crates/adapters/speclink-node/__test__/remote-engine.spec.ts",
+        "crates/adapters/speclink-node/index.js",
+        "crates/adapters/speclink-node/src/lib.rs",
+        "crates/adapters/speclink-node/src/remote_store.rs",
+        "crates/adapters/speclink-node/src/render.rs",
+        "crates/adapters/speclink-node/__test__/engine-skills.spec.ts",
+        "crates/adapters/speclink-node/__test__/remote-host.ts",
+        "crates/adapters/speclink-node/__test__/tool-text.ts"
+      ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "3.1 型別與 SDK 文件（「Node SDK 文件說明兩種角色的技能與工具定義」）：`crates/adapters/speclink-node/index.d.ts` 加上兩個方法的型別與說明，並改掉「`instructions --skill` 會被拒絕」的句子；`docs/sdk-node.md` 與 `docs/sdk-node.zh-TW.md` 的「給 Agent 工具用」與「產生技能檔」兩節加上兩種角色的對照表、完整範例、`source` 與 `version`、`invocation` 的預設不同；`crates/adapters/speclink-node/README.md` 的「What the package contains」表同步。驗證：型別檢查通過；兩個語言版本的內容一致；範例照貼可以執行。",
+      "files": [
+        "crates/adapters/speclink-node/README.md",
+        "crates/adapters/speclink-node/index.d.ts",
+        "docs/product-status.md",
+        "docs/product-status.zh-TW.md",
+        "docs/roadmap.md",
+        "docs/roadmap.zh-TW.md",
+        "docs/sdk-node.md",
+        "docs/sdk-node.zh-TW.md",
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAQGDKHT93MVR3J48T1EC96A",
+      "taskDesc": "1.1 工具說明依能執行的動詞產生（D4 工具說明由引擎能執行的動詞產生；「createEngine 提供自己的 Agent 工具定義」）：先在 `crates/adapters/speclink-verbs/src/tool.rs` 的測試寫出三組期望：沒有 checkout（既有的常數，逐位元不變）、規格在本機資料夾、規格在 Server。再讓走訪動詞定義的函式收「這個動詞或旗標能不能執行」的判斷與關於 `path` 的那一句。判斷由 speclink-checkout 的宣告層提供。驗證：`cargo test -p speclink-verbs tool` 通過，既有常數的期望值沒有改；`cargo test -p speclink-checkout` 通過。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e9c0d6a77066ca3732cdf2a15dc5443c9176b938",
+      "touchedFiles": [
+        "crates/adapters/speclink-checkout/src/lib.rs",
+        "crates/adapters/speclink-verbs/src/tool.rs",
+        "crates/adapters/speclink-checkout/tests/tool_description.rs"
+      ],
+      "recordedAt": "2026-12-26T10:24:00Z"
+    },
+    {
+      "taskId": "tsk_01MAQGDKHTGK32MX0RWMA003AC",
+      "taskDesc": "1.2 取得一組技能的函式（D1 技能由引擎的方法給，一次給整組、D3 來源與過濾和 CLI 安裝時相同；「createEngine 提供符合環境的技能」）：先在 speclink-checkout 的技能模組寫出失敗測試：本機資料夾、Server 有宣告、Server 沒有宣告、Server 給的技能沒有全文、途中離線。再提供「給一個工具，回傳版本、來源與整組全文」的函式。向 Server 要內容的那一段和 CLI 的更新動詞共用（它一次要好幾個工具），安裝照舊。驗證：`cargo test -p speclink-checkout` 與 `cargo test -p speclink-cli --test it` 通過，CLI 的輸出與寫下的檔案沒有變。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e9c0d6a77066ca3732cdf2a15dc5443c9176b938",
+      "touchedFiles": [
+        "crates/adapters/speclink-checkout/src/skills.rs",
+        "crates/adapters/speclink-checkout/src/verbs/instructions.rs",
+        "crates/adapters/speclink-checkout/src/verbs/mod.rs",
+        "crates/adapters/speclink-cli/src/main.rs",
+        "crates/engine/speclink-core/src/workspace/init.rs",
+        "crates/engine/speclink-core/src/workspace/skills.rs",
+        "crates/protocol/speclink-remote/src/skills.rs",
+        "crates/adapters/speclink-checkout/tests/skill_text.rs",
+        "crates/adapters/speclink-checkout/tests/skills.rs"
+      ],
+      "recordedAt": "2026-12-26T10:26:13Z"
+    },
+    {
+      "taskId": "tsk_01MAQGDKHT6NQC3E32206YM4JS",
+      "taskDesc": "2.1 `engine.skills()`（D1 技能由引擎的方法給，一次給整組、D2 選項只有工具的形式，環境由引擎決定、D3 來源與過濾和 CLI 安裝時相同；「createEngine 提供符合環境的技能」）：先新增 `crates/adapters/speclink-node/__test__/engine-skills.spec.ts`，寫出該需求五個情境與選項表每一列的失敗測試；和 CLI 比對時，在暫存的 checkout 執行 `speclink init` 或 `speclink update`，逐檔比對全文。再在 `crates/adapters/speclink-node/src/render.rs`、`crates/adapters/speclink-node/src/lib.rs` 與 `crates/adapters/speclink-node/index.js` 接上。驗證：先跑 `npm --prefix crates/adapters/speclink-node run build` 再跑 `npm --prefix crates/adapters/speclink-node test` 通過；執行前後 `root` 的檔案清單相同。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e9c0d6a77066ca3732cdf2a15dc5443c9176b938",
+      "touchedFiles": [
+        "crates/adapters/speclink-node/__test__/agent-tool.spec.ts",
+        "crates/adapters/speclink-node/__test__/dispatch-contract.spec.ts",
+        "crates/adapters/speclink-node/__test__/remote-engine.spec.ts",
+        "crates/adapters/speclink-node/index.js",
+        "crates/adapters/speclink-node/src/lib.rs",
+        "crates/adapters/speclink-node/src/remote_store.rs",
+        "crates/adapters/speclink-node/src/render.rs",
+        "crates/adapters/speclink-node/__test__/engine-skills.spec.ts",
+        "crates/adapters/speclink-node/__test__/remote-host.ts",
+        "crates/adapters/speclink-node/__test__/tool-text.ts"
+      ],
+      "recordedAt": "2026-12-26T10:30:57Z"
+    },
+    {
+      "taskId": "tsk_01MAQGDKHTNQCKSB0NZKRZ5QGF",
+      "taskDesc": "3.1 型別與 SDK 文件（「Node SDK 文件說明兩種角色的技能與工具定義」）：`crates/adapters/speclink-node/index.d.ts` 加上兩個方法的型別與說明，並改掉「`instructions --skill` 會被拒絕」的句子；`docs/sdk-node.md` 與 `docs/sdk-node.zh-TW.md` 的「給 Agent 工具用」與「產生技能檔」兩節加上兩種角色的對照表、完整範例、`source` 與 `version`、`invocation` 的預設不同；`crates/adapters/speclink-node/README.md` 的「What the package contains」表同步。驗證：型別檢查通過；兩個語言版本的內容一致；範例照貼可以執行。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e9c0d6a77066ca3732cdf2a15dc5443c9176b938",
+      "touchedFiles": [
+        "crates/adapters/speclink-node/README.md",
+        "crates/adapters/speclink-node/index.d.ts",
+        "docs/product-status.md",
+        "docs/product-status.zh-TW.md",
+        "docs/roadmap.md",
+        "docs/roadmap.zh-TW.md",
+        "docs/sdk-node.md",
+        "docs/sdk-node.zh-TW.md",
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md"
+      ],
+      "recordedAt": "2026-12-26T10:35:25Z"
+    }
+  ]
+}

@@ -4,9 +4,11 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
+import { createEngine, createHost } from '../index.js'
 import { BAD_CONFIG, cliBin, cliJson, cliRun, fsEngine, makeFsFixture, projectFiles, rejection } from './helpers'
+import { memoryPort } from './memory-port'
 
 /**
  * A value an inline snapshot can hold on every machine: the fixture root reads
@@ -284,12 +286,51 @@ describe('dispatch argv goes through the parsing the CLI uses', () => {
     expect(cliRun(root, ['drift', 'add-x']).stderr).toBe(`Error: ${err.message}\n`)
   })
 
-  it('instructions --skill names the CLI, not a checkout, as where it runs', async () => {
-    const err = await rejection(fsEngine().dispatch(['instructions', '--skill', 'tdd']))
-    expect(err.code).toBe('invalid_argv')
-    expect(err.message).toMatch(/instructions --skill/)
-    expect(err.message).toMatch(/built into the CLI/)
-    expect(err.message).not.toMatch(/checkout/)
+  // spec node-sdk「createEngine 印出技能原稿」
+  describe('instructions --skill', () => {
+    /** An engine whose `send` fails, and whose folder has no project. */
+    const offline = () => {
+      const send = vi.fn(() => {
+        throw new Error('no network')
+      })
+      return { engine: createEngine({ store: { type: 'remote', root: tmpdir(), project: 'acme', send } }), send }
+    }
+
+    it.each(['tdd', 'audit'])('gives the text of %s as the CLI prints it, for specs in a folder and on a Server', async (name) => {
+      const root = makeFsFixture()
+      const before = projectFiles(root)
+      const { stdout, code } = cliRun(root, ['instructions', '--skill', name])
+      expect([code, stdout.length > 1000]).toEqual([0, true])
+      const { engine, send } = offline()
+      for (const each of [fsEngine(root), engine]) {
+        expect(await each.dispatch(['instructions', '--skill', name])).toEqual({ output: stdout })
+      }
+      expect(send).not.toHaveBeenCalled()
+      expect(projectFiles(root)).toEqual(before)
+    })
+
+    it('reads no specs: a workflow config that is broken does not matter', async () => {
+      const root = makeFsFixture()
+      writeFileSync(join(root, 'speclink', 'config.yaml'), BAD_CONFIG)
+      expect(await fsEngine(root).dispatch(['instructions', '--skill', 'tdd'])).toHaveProperty('output')
+    })
+
+    it('a name that is no skill is not_found, in the words of the CLI', async () => {
+      const root = makeFsFixture()
+      const argv = ['instructions', '--skill', 'no-such-skill']
+      for (const engine of [fsEngine(root), offline().engine]) {
+        const err = await rejection(engine.dispatch(argv))
+        expect(err.code).toBe('not_found')
+        expect(cliRun(root, argv).stderr).toBe(`Error: ${err.message}\n`)
+      }
+    })
+
+    it('host.dispatch still refuses it', async () => {
+      const host = createHost({ store: memoryPort().store })
+      const call = { identity: { id: 'u1', displayName: 'Alice' }, scope: 's1', argv: ['instructions', '--skill', 'tdd'] }
+      const err = await rejection(host.dispatch(call))
+      expect([err.code, err.message]).toEqual(['invalid_argv', expect.stringMatching(/instructions --skill.*built into the CLI/)])
+    })
   })
 
   // spec node-sdk「給了 stdin 卻沒帶 --stdin」

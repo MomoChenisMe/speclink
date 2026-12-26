@@ -166,16 +166,12 @@ fn dispatch(cli: Cli) -> Result<()> {
 /// what belongs to this process: where the specs are, the connection, stdin,
 /// and printing.
 fn spec_verb(verb: SpecVerb) -> Result<()> {
+    let verb = ParsedVerb::from(verb);
     // `--skill` prints a constant skill text and reads no specs, so it comes
     // before the mode is resolved (frozen behavior).
-    if let SpecVerb::Instructions(speclink_verbs::families::instructions::InstructionsArgs { skill: Some(skill), .. }) =
-        &verb
-    {
-        let body = core::skills::skill_body(skill).ok_or_else(|| anyhow::anyhow!("Unknown skill: {skill}"))?;
-        print!("{body}");
-        return Ok(());
+    if let Some(printed) = speclink_checkout::skill_text(&verb, &emit) {
+        return Ok(printed?);
     }
-    let verb = ParsedVerb::from(verb);
     // workflow-config checks its argv and reads its stdin before the mode is
     // resolved (frozen behavior); every other verb reads it when it runs.
     let read_before = match verb.spec() {

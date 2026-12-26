@@ -16,7 +16,7 @@ SDK is the name of this toolbox. It contains four things:
 
 | Part | What it does | Names you use |
 | --- | --- | --- |
-| Engine | Runs verbs in a folder that has code: the specs are in the folder, or on a Server | `createEngine`, `skills` |
+| Engine | Runs verbs in a folder that has code: the specs are in the folder, or on a Server. It also gives an Agent there its skills and its tool definition | `createEngine` (`dispatch`, `skills`, `agentTool`, and `exportScope` of the engine), `skills` |
 | Host kit | The layer for the host: each call brings an identity and a scope, two hooks, two entry points | `createHost`, `agentTool`, `agentToolDescription`, `commandNames`, `eventNames`, `eventResource` |
 | Store port contract | The three functions that you implement, and their rules | `StorePort` (type), `StoreConflictError`, `StoreUnavailableError` |
 | Conformance tests | Check that your three functions obey the contract | `runStoreConformance` |
@@ -96,13 +96,15 @@ The rules of `dispatch` (they also apply to `host.dispatch`):
 - **Input**: an array of strings. It is the CLI command line without the program name. For verbs that read stdin in the CLI, pass the content as `stdin` and keep `--stdin` in the array.
 - **Output**: a Promise. The result is the same as the CLI `--json` output. Most fields are camelCase; a few older fields are snake_case, and the [verb and flag contract lists them](verb-contract.md#snake-case-fields). Verbs without a `--json` form (for example `new change`) return `{ output }`, where `output` is the text that the CLI prints to stdout, without color codes. When the CLI also prints a note to stderr, the object has `stderr` too. For the field shapes, see the [verb and flag contract](verb-contract.md).
 - **Unknown flags are refused**: an unknown flag or an extra positional argument is refused with `invalid_argv`. It is not ignored.
+- **The verbs that set up a machine or a project are not here**: `init`, `update`, `link`, `unlink`, `auth`, `config`, `completion`, `feedback`, `schemas`, `templates`, `schema`, and `demo` are refused with `invalid_argv`. Run them with the CLI.
+- **`validate` with errors is not refused**: the CLI prints the report and stops with a non-zero exit code. `dispatch` gives the same report, so read `valid` of each item.
 - **A help request gives a result**: `--help`, `-h`, and `help <verb>` (for example `['show', '--help']`) resolve to `{ output }`, with no other key. For a verb or a verb family, `output` is the text that the CLI prints to stdout for the same argv, without color codes and without the final newline. `['--help']` gives the verbs that `dispatch` knows, not the help of the CLI. The call runs no command: it calls no hook and no store function, and it ignores `stdin` and `fields`. A usage error is still refused with `invalid_argv`: an unknown flag, a missing argument, or a verb family without a verb (`['discuss']`).
 - **`discuss conclude`**: when the conclusion is written but the closing archive step fails, this is not an error. The object has `closingError` with the reason. Do not run `discuss conclude` again. Run `discuss archive`.
 - **The event loop is not blocked**: each call runs on a background thread, and you can start many calls at the same time.
 
 **Behavior change:** before, a help request was refused with `invalid_argv`, and the `message` was the help text. If your code takes the help text from the error in a `catch`, read `output` of the result now.
 
-All verbs that have an engine command work, and this includes the workflow configuration verbs (`workflow-config`). In `workflow-config set`, an empty value (`['workflow-config', 'set', 'locale', '']`) sets `locale`, `spec_locale`, or `conversation` back to unset; an empty value of `tdd`, `audit`, or `worktree` is refused with `invalid_argv`. `['workflow-config', 'conversation']` gives the effective conversation wording, for example `{ conversation: 'plain' }`. `createEngine` applies `SPECLINK_CONVERSATION` of the Node process. The host kit reads no environment variables, so `host.dispatch` gives the value of the scope. Both entry points refuse `instructions --skill` with `invalid_argv`: it prints skill text that is built into the CLI. `host.dispatch` has no checkout, so it also refuses `drift`, `review prepare`, `review scope`, `verify scope`, and `review carry`, and one `archive` call through it archives one change. `createEngine` runs all of these. See [What `createEngine` does in the project folder](#checkout-verbs). With the specs on a Server, it also archives one change at a time.
+All verbs that have an engine command work, and this includes the workflow configuration verbs (`workflow-config`). In `workflow-config set`, an empty value (`['workflow-config', 'set', 'locale', '']`) sets `locale`, `spec_locale`, or `conversation` back to unset; an empty value of `tdd`, `audit`, or `worktree` is refused with `invalid_argv`. `['workflow-config', 'conversation']` gives the effective conversation wording, for example `{ conversation: 'plain' }`. `createEngine` applies `SPECLINK_CONVERSATION` of the Node process. The host kit reads no environment variables, so `host.dispatch` gives the value of the scope. `['instructions', '--skill', 'tdd']` on an engine from `createEngine` gives `{ output }`: the raw text of the skill from the package, the same text that the CLI prints. It reads no specs and connects to nothing. `host.dispatch` refuses it with `invalid_argv`. `host.dispatch` has no checkout, so it also refuses `drift`, `review prepare`, `review scope`, `verify scope`, and `review carry`, and one `archive` call through it archives one change. `createEngine` runs all of these. See [What `createEngine` does in the project folder](#checkout-verbs). With the specs on a Server, it also archives one change at a time.
 
 On failure, the Promise rejects with an `Error`. The `message` is the same message that the CLI prints, so you can give it to the user or the agent. The `code` is the class:
 
@@ -145,6 +147,7 @@ Some verbs need a git checkout, and `archive` can take many changes:
 **Behavior change:** before, `createEngine` had its own, smaller program. Check your code for these differences:
 
 - `drift`, `review prepare`, `review scope`, `verify scope`, `review carry`, and an `archive` of many changes were refused with `invalid_argv`. They run now, with the new keys `failure`, and `output` and `stderr` on the `Error`.
+- `instructions --skill` was refused with `invalid_argv`. It gives `{ output }` now.
 - `review prepare`, `review scope`, `verify scope`, `task done`, `task undone`, `discuss link`, and `discuss seal` refuse a change name that is a path, for example `../../../x`, with `invalid change name: <name>`. The `review` and `verify` verbs also refuse an empty name, `.`, and `archive`, with `change not found: <name>`. This one changes the CLI too: before, the CLI ran them when the name pointed to an existing folder. See [Mode assignment of verbs](verb-contract.md#mode-assignment).
 - `review add-round` and `verify add-round` now refuse a finding whose file is outside the scope of the ticket. The code is `invalid_argv`, the message names each such path, and nothing is written. Before, the round was written.
 - `review stamp` and `verify stamp` without `--stdin` now stamp. Before, they were refused when the ticket had files in its scope.
@@ -200,7 +203,7 @@ const engine = createEngine({
 
 `url` is the same URL as `remote.url` in `.speclink.yaml`. Use `https://` in production: with `http://`, the token goes over the network in clear text. `token` is a text or a function:
 
-- At the start of each `dispatch`, the engine calls it once with `refresh: false`.
+- At the start of each `dispatch` or `engine.skills()`, the engine calls it once with `refresh: false`.
 - When the Server answers a request with 401, the engine calls it again with `refresh: true`, and sends that request once more with the new token. Give a new token then, not the one from your cache.
 - When `token` is a text, a 401 is an error at once.
 
@@ -210,7 +213,7 @@ const engine = createEngine({
 These rules apply to both:
 
 - **You are responsible for the login**: the SDK has no login and keeps no token. It does not use the login of the CLI on this machine, `SPECLINK_TOKEN`, or `SPECLINK_STORE_URL`. No error message contains a token. You cannot give `actor`: the Server records the person that it verified.
-- **Each call starts with a handshake**: `dispatch` first sends one request that checks the version, the project, and the repo, and then runs the verb. Nothing connects when you build the engine, so a wrong URL shows at the first call. A missing or misspelled field throws when you build the engine.
+- **Each call starts with a handshake**: `dispatch` first sends one request that checks the version, the project, and the repo, and then runs the verb. `engine.skills()` does the same before it asks for the skills. Nothing connects when you build the engine, so a wrong URL shows at the first call. A missing or misspelled field throws when you build the engine.
 - **A name stands only for itself**: an agent can give any text as a name, for example `demo#x` or `../../other/changes/x`. When a name is not correct, or nothing has that name, most verbs fail, and no verb reads, changes, or deletes anything else. No call leaves `project`, also when a proxy before the Server decodes the path. But such a proxy can change a name into another name in the same project, and the call then reads, changes, or deletes the wrong item. Use a proxy that sends the path as it came.
 - **Files in the folder**: the engine writes only the work folder `.speclink/`, and adds it to `.gitignore` when necessary. The `contextFiles` of `instructions apply` are there: a read-only copy of the specs on the Server. `.speclink.yaml` is not necessary. If there is one, the engine does not look at its connection. It uses two settings only: `spec_dir`, and the list of tools when a `workflow-config` write must update the skill files. If the folder still has a spec folder, the engine does not read it, and a review leaves the files under it out. The engine finds the name of that folder as the CLI does: first `spec_dir`, then `speclink/`, then the older `openspec/`.
 - **What does not work**: an `archive` of many changes, and `--schema` of `status` and `instructions`, are refused with `refused`, and no request is sent. The same applies to `exportScope()`: to export, use `host.exportScope` on the Server.
@@ -683,6 +686,18 @@ async function beforeCommand({ identity, command, params }) {
 
 ## <a id="agent-tool"></a>For an Agent tool
 
+An Agent works next to the code, or on the side of the Server without code. The two can run different verbs, so each has its own skills and its own tool definition:
+
+| | An Agent next to the code | An Agent on the side of the Server, without code |
+| --- | --- | --- |
+| You have | An engine from `createEngine` | A host kit from `createHost` |
+| Tool definition | `engine.agentTool()`: with the verbs that need a checkout, for example `drift` and `review scope` | `agentTool` and `agentToolDescription`: without the verbs that need a checkout |
+| Skills | `engine.skills()`: all skills for this checkout in one call | `skills.render` with `checkout: false`: one skill for each call, and you describe the Agent |
+| Give the verb to | `engine.dispatch(argv, { stdin })` | `host.dispatch({ identity, scope, argv, stdin })` |
+| Default of `invocation` | `tool-call` | `cli`: pass `invocation: 'tool-call'` |
+
+For the first column, see [An Agent next to the code](#engine-agent). The text from here to that part is about the second column.
+
 `host.dispatch` is the entry point for the Agent of the host. You call it in your process, without HTTP.
 
 ```js
@@ -766,6 +781,55 @@ Two limits apply. A reserved key cannot change after the change or discussion is
 - Stamps (`review stamp`, `verify stamp`): put the file fingerprints and the commit in the `stdin` JSON, for example `{ "scope": [{ "path": "src/auth.ts", "hash": "<sha256>" }], "missing": [], "headCommit": "<commit>" }`. Give `headCommit` only when that commit has the content that you stamp: each file of `scope` has the same content on it, and no file of `missing` is on it. For how to compute a fingerprint, see [Compare the files at the stamp before an archive](#stamp-scope).
 - `task done`: the task is checked as usual, but no changed files are recorded.
 - Landing: report it with `change landed <name> --commit <commit>`.
+
+### <a id="engine-agent"></a>An Agent next to the code
+
+This Agent works in a folder that has the code. The specs are in that folder or on a Server. The engine knows both, so you do not describe the Agent. This example gets the skills and the tool, and runs one verb. Put in your folder, URL, and token:
+
+```js
+const { createEngine } = require('@speclink/engine')
+
+async function main() {
+  const engine = createEngine({
+    store: {
+      type: 'remote',
+      root: '/work/acme-web', // the checkout with the code
+      url: 'https://specs.acme.example.com/api/speclink/v1/projects/acme',
+      token: 'demo-token', // from your login; a function can give a new one
+    },
+  })
+
+  // The skills: give the model each name and description, and the content of the one that it chooses.
+  const { skills, version, source } = await engine.skills()
+  console.log(`${skills.length} skills, version ${version}, from ${source}`)
+
+  // The tool: the model fills argv and stdin.
+  const speclinkTool = {
+    ...engine.agentTool(),
+    async handler({ argv, stdin }) {
+      try {
+        return await engine.dispatch(argv, { stdin })
+      } catch (err) {
+        return { error: err.message, code: err.code } // give the error to the model, so that it can correct itself
+      }
+    },
+  }
+  console.log(await speclinkTool.handler({ argv: ['list', '--json'] }))
+}
+
+main().catch((err) => {
+  console.error(err)
+  process.exit(1)
+})
+```
+
+To try it, start the program of the [complete example](#example), and use the URL `http://127.0.0.1:8080/api/speclink/v1/projects/acme` and any folder that is a git repo.
+
+- **`engine.agentTool(options)`** returns `{ name, description, inputSchema }` at once. `name` and `inputSchema` are the same as in `agentTool`. `description` lists all verbs and flags that this engine runs. What the engine always refuses is not in it: `claim` when the specs are in the folder, and the flags that a remote project does not have, such as `archive --all`, when they are on a Server. `options.exclude` has the same rules as in `agentToolDescription`, for the list of this engine.
+- **`exclude` does not forbid a verb.** It only leaves the verb out of the description. An engine has no hook, so `engine.dispatch` still runs the verb when the model gives it. To forbid verbs, let your handler pass only an `argv` whose first word you allow, and refuse all others. With the specs on a Server, `beforeCommand` of that Server also decides.
+- **The description does not change with the Server.** `agentTool` connects to nothing, so it cannot know how old the Server is. When the Server is too old for a verb or a flag, for example `review carry`, `dispatch` refuses it with `refused`, and the message says that the Server does not support it.
+- **A `path` in a result** is a file that the model can read when the specs are in the folder. With the specs on a Server, it is a key in the store, and only the `contextFiles` of `instructions apply` are files. The description tells the model which of the two is true.
+- **`engine.skills(options)`**: see [Skills for an Agent next to the code](#engine-skills).
 
 ## <a id="http-entry"></a>Serve the CLI and Speclink Desktop
 
@@ -1013,10 +1077,13 @@ for (const key of ['tdd', 'audit']) {
 
 ## <a id="skills"></a>Generate skill files
 
-A skill file is a set of instructions that an AI agent reads. There are two cases:
+A skill file is a set of instructions that an AI agent reads. There are three cases:
 
 - **Engineers who connect**: when their CLI runs `speclink update`, it gets the skills from your Server (`skills` of `createHost` selects which ones). You do nothing more.
-- **The Agent of the host**: use `skills.render` to generate the skill text, and give it to your Agent.
+- **An Agent next to the code**, with an engine from `createEngine`: use `engine.skills()`. See [Skills for an Agent next to the code](#engine-skills).
+- **The Agent of the host**, on the side of the Server: use `skills.render` to generate the skill text, and give it to your Agent.
+
+The table in [For an Agent tool](#agent-tool) compares the last two.
 
 ```js
 skills.list() // [{ name: 'analyze', description: '…' }, …]
@@ -1077,6 +1144,32 @@ const traceMd = skills.render('trace', {
 ```
 
 Of these six skills, only `trace` has steps that run git. With `gitHistory: false`, the model answers from the discussions and the proposals when a change has no evidence, finds code with a keyword search and without `git log -S` and `git blame`, and says which git steps it skipped.
+
+### <a id="engine-skills"></a>Skills for an Agent next to the code
+
+`engine.skills(options)` gives all skills for the checkout of the engine. They are the skills, with the same text, that `speclink update` installs there for the same tool:
+
+```js
+const { version, source, skills } = await engine.skills()
+// skills: [{ name: 'analyze', description: '…', content: '---\nname: …' }, …], in the order of the names
+```
+
+The options only name the tool. The engine knows where the specs are, and it gives the worktree skills only when the `worktree` policy is on:
+
+| Option | Values | Description |
+| --- | --- | --- |
+| `target` | `neutral` (default), `claude`, `codex`, `copilot`, `pi`, `cursor` | `neutral` is for custom tools: no `/speclink-` slash commands and no plan mode |
+| `invocation` | `tool-call` (default), `cli` | For `neutral` only. `tool-call` writes each verb as a call of the tool, for use with `engine.agentTool()`. `cli` writes shell commands. In `skills.render`, the default is `cli` |
+| `toolName` | string | For `neutral` only: the tool name in the skill text. The default is `speclink`. Use 2 to 50 lower-case letters, digits, and single hyphens, and not the name of a built-in tool |
+
+An option that is not in the table, a value that is not a string (a key that holds `undefined` too), and `invocation` or `toolName` with another `target` are refused with `invalid_argv`. The engine then connects to nothing.
+
+- **`source` and `version`**: `source` is `'server'` when the skills come from the Server that has the specs, and `'builtin'` when they come from this package. `version` is the version of the skills, not of the package. When the specs are on a Server, the Server decides which skills there are (`skills` of `createHost`). A Server from before this function has none to give, and then `source` is `'builtin'`.
+- **A failure gives no skills.** When the Server cannot be reached or refuses, or when its answer has a skill without text or with a name that is not a skill name, the call is refused. It does not use the skills of the package in their place, because the version would change without a sign. The codes are those of `dispatch`.
+- **The SDK does not install the skills and does not keep them.** It writes no file, and each call gets the skills again. Decide in your program how long you keep them.
+- **The text comes from the Server that you give, and your Agent follows it.** Connect only to a Server that you trust.
+- **When the Server is newer than the package**, a skill can name a verb that the package does not have, and `dispatch` refuses that verb with `invalid_argv`. Update `@speclink/engine` to the version of the Server.
+- **`instructions --skill`**: the `apply` skill tells the model to run it for the test and security rules. `engine.dispatch` runs it.
 
 ## <a id="example"></a>Complete example
 
