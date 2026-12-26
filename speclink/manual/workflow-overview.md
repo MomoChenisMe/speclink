@@ -2,9 +2,9 @@
 title: 工作流總覽：站別與交棒
 section: 開始使用
 order: 50
-keywords: [工作流, 技能, 交棒, 下一步, SDD, 站別, baseline, 手冊, 蓋章, CI, rebase, Pi, Cursor]
+keywords: [工作流, 技能, 交棒, 下一步, SDD, 站別, baseline, 手冊, 蓋章, CI, rebase, 開提案, Pi, Cursor]
 sources: [skill-routing, "user-documentation#完整工作流指南說明用途與使用時機", "user-documentation#Getting Started 僅使用已驗證入口", "user-documentation#工作流正典逐站列出技能與完成判準", "user-documentation#品質關卡蓋章效果與非成員錯誤碼的文件揭露", "user-documentation#workflow 文件載明蓋章前的預防規矩", "change-plan#apply 技能以 plan 挑選與守門", "workspace-tools#Copilot 渲染目標", "workspace-tools#Pi 渲染目標", "workspace-tools#Cursor 渲染目標"]
-generated: 2026-12-04T14:51:43+08:00
+generated: 2026-12-26T20:55:37+08:00
 ---
 
 # 工作流總覽：站別與交棒
@@ -15,6 +15,8 @@ Speclink 的工作流由一組 AI 技能串起來。每個技能就是一站：�
 
 - 技能是工作流知識，CLI 與 Host 是執行引擎。技能告訴 agent 該做什麼、怎麼判斷；真正改檔案的是 `speclink` 動詞。
 - 技能只會「建議」下一步，不會自動呼叫另一個技能。要不要走下一站，由你決定。
+
+例外只有兩處，而且都要你從技能列出的選項裡明確選了，才會在同一次執行接著做：`/speclink-quality` 收尾時含提交的選項（例如「蓋章＋封存＋提交」），與 `/speclink-discuss` 全部定案後的「開提案」。技能只做那個選項寫明的步驟：前者不會推送，後者開完提案不會開始實作。
 
 > [!NOTE]
 > 本手冊把技能一律寫成 `/speclink-*`，這是 Claude、GitHub Copilot 與 Cursor 的叫法；Codex 要寫成 `$speclink-*`，例如 `$speclink-propose`；Pi 要寫成 `/skill:speclink-*`，例如 `/skill:speclink-propose`。五個工具的技能分別放在 `.claude/skills/`、`.agents/skills/`、`.github/skills/`、`.pi/skills/`、`.cursor/skills/`。`/speclink-analyze` 只有 Claude 有，Codex、Copilot、Pi 與 Cursor 沒有這個技能；要做產物一致性檢查時，直接執行 `speclink analyze`，見[分析：交叉檢查變更的產物](analyze.md)。
@@ -73,7 +75,7 @@ Speclink 的工作流由一組 AI 技能串起來。每個技能就是一站：�
 | 技能 | 結束狀態 | 建議下一步 |
 | --- | --- | --- |
 | baseline | 初始規格生成完 | 需求清楚→propose；還模糊→discuss |
-| discuss | 已寫結論且值得開變更 | propose 的 `--from-discussion` 入口 |
+| discuss | 已寫結論且值得開變更 | propose 的 `--from-discussion` 入口。全部定案時以「開提案」選項提供，選了就在同一個對話接著做，見[討論](discuss.md) |
 | propose | 產物齊備 | apply。提案中變更有 2 個以上時，先盤點執行順序（worktree 政策開啟時分可平行／須依序）。盤點的做法見[提案](propose.md)的收尾一節 |
 | apply | 全部勾完 | 品質關卡（review、verify 或 quality）或 archive。commit 技能的「先封存再一起提交」可以一步到位 |
 | apply | 需求中途變更 | ingest |
@@ -83,7 +85,7 @@ Speclink 的工作流由一組 AI 技能串起來。每個技能就是一站：�
 | drift | 無漂移 | apply |
 | ingest | 產物更新完 | 回 apply |
 | review、verify | 落章 | archive。在 worktree 內則先提交蓋章寫入的異動，再 worktree-merge |
-| quality | 兩站落章 | archive。在 worktree 內則 worktree-merge |
+| quality | 兩站落章 | archive。在 worktree 內則 worktree-merge。在主 checkout 選了含提交的收尾選項時，封存與提交已經做完，只提醒你還沒推送 |
 | archive | 封存完成 | 提醒你提交封存產生的異動；工作區有 `speclink/manual/` 時另提醒可跑 manual 檢查手冊是否過期；plan 算得出下一個可開工的變更時，提一句「下一個可開工」。都只提醒，不代跑 |
 | commit（先封存子流程） | 封存並提交完 | 有 `speclink/manual/` 時提醒可跑 manual；plan 算得出下一個可開工時提「下一個可開工」。都只提醒，不代跑 |
 
@@ -107,7 +109,7 @@ review 與 verify 蓋章時，會在同一個寫入裡寫下章欄位並刪除�
 
 ### 蓋章前的兩條預防規矩
 
-- **先把最新的主分支合進來，再跑品質關卡**（rebase 或合併都可以）。原因：主分支前進時改到變更範圍內的檔，就算合併沒有衝突，也會讓章失效。
+- **先把最新的主分支合進來，再跑品質關卡**（rebase 或合併都可以）。原因：主分支前進時改到變更範圍內的檔，就算合併沒有衝突，也會讓章失效。例外是 worktree 裡的變更：用 `/speclink-worktree-merge` 合併時會核對章。內容沒變就沿用；有衝突的檔只複查那幾個，通過後沿用；沿用不了才要重跑。見[平行實作與合回：worktree](worktree.md)。
 - **專案有 CI 時，先等 CI 在所有平台通過，再蓋章**。原因：章凍結了範圍內每個檔案的內容指紋，蓋章後為了 CI 再修任何一行，章就失效。
 
 章失效後重新蓋章，要從首輪重跑兩道關卡，不是「再跑一輪」就好，因為工單在蓋章時已經刪掉了。`/speclink-quality` 怎麼在事前提醒你，見[品質關卡總覽](quality-stations.md)。

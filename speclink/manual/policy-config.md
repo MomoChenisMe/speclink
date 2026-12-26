@@ -2,9 +2,9 @@
 title: 工作流政策與設定
 section: SDD 工作流
 order: 210
-keywords: [config.yaml, 政策, locale, spec_locale, 規格語言, tdd, audit, worktree, 專案說明, 產出規則, 審查規則, review, 子代理模型, subagent_model, subagent-model, 確認表, 提醒分流, dry-run, 對話語言, 對話用語, conversation, plain, technical, 白話, 空行, 空字串, "--help"]
+keywords: [config.yaml, 政策, locale, spec_locale, 規格語言, tdd, audit, worktree, 專案說明, 產出規則, 審查規則, review, 子代理模型, subagent_model, subagent-model, 確認表, 提醒分流, dry-run, 對話語言, 對話用語, conversation, plain, technical, 白話, 空行, 空字串, "--help", 遠端專案, 技能同步]
 sources: [workflow-config, config-skill, "skill-authoring#技能共用的對話語言段落", "baseline-skill#盤點前取得 workflow config 並套用 specs 產出規則"]
-generated: 2026-12-04T09:19:15+08:00
+generated: 2026-12-26T20:55:21+08:00
 ---
 # 工作流政策與設定
 
@@ -194,6 +194,13 @@ remote 模式下，指令先讀 server 上的現行設定，套用同樣的改�
 `set worktree false` 時，若還有活躍的 worktree 掛著，指令拒絕寫入，列出每個 worktree 的變更名、分支與路徑，並提示先收尾。
 
 設定寫入成功但技能同步失敗時，設定仍成立。錯誤訊息提示重跑 `speclink update` 重建技能。詳見 [平行實作與合回：worktree](worktree.md)。
+
+在連到遠端的 checkout 執行時，順序和本機專案相同：先檢查、再寫入 server 的設定、最後同步這個 checkout 的技能。遠端專案另外有這幾點：
+
+- **關閉時擋下哪些 worktree**：這個 checkout 上分支是 `speclink/<變更名>`、而且變更在 server 上還在進行中的 worktree。變更已經封存，或資料夾已經刪掉的 worktree 不擋；別人 checkout 上的 worktree 看不到，也不會列出。被擋下時，server 的設定與這個 checkout 的技能檔都不變。
+- **同步的結果**：和在這個 checkout 執行 `speclink update` 相同，stdout 在寫入的那一行之後多一行同步的結果。
+- **server 沒有提供技能時**：改用 CLI 內建的範本，stderr 以一行說明這份範本不跟著 server 的 worktree 政策。這時就算政策開啟，技能資料夾也沒有兩顆 worktree 技能。
+- **沒有寫入就不同步**：別人先改過設定、沒有寫入權限、登入失效或連不上時，技能檔不變。
 
 ## 寫專案說明與產出規則
 
@@ -414,7 +421,10 @@ speclink: warning: skill files are older than this engine (claude v1.44.0; engin
 
 技能不從 repo 推斷任何政策值，例如有測試目錄不代表 tdd 是 true。你用自然語言回答語言（例如「繁體中文」）時，技能換成代碼（tw）再寫入，不會把顯示名稱寫進去。互動提問工具一題放不下所有項目時，「要改哪幾項」改用純文字問；沒有互動提問工具時，整個確認都用純文字。
 
-worktree 的改動同樣走 `speclink workflow-config set worktree <true|false>` 的 `--dry-run` 核准流程。本機模式下寫入會同步技能檔，有活躍 worktree 時關閉會被拒，技能只把 CLI 列出的活躍 worktree 轉告你，不會自己收尾或移除 worktree。remote 模式下這個寫入只改 server 上的設定，不同步技能檔、也不檢查活躍 worktree，技能會告訴你這點。
+worktree 的改動同樣走 `speclink workflow-config set worktree <true|false>` 的 `--dry-run` 核准流程。寫入會同步技能檔，有活躍 worktree 時關閉會被拒，遠端專案也一樣（見上方「worktree 欄位的額外效果」）。被拒時，技能只把 CLI 列出的活躍 worktree 轉告你，不會自己收尾或移除 worktree。
+
+> [!NOTE]
+> 技能的規格還寫著舊的行為：遠端專案的這個寫入不同步技能檔、也不檢查活躍 worktree，並要技能把這點告訴你。指令的規格較新，本頁照指令的規格寫；差異記在[本手冊的來源](about.md)。
 
 ### 寫入的內容用哪種語言
 

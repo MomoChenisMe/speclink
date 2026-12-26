@@ -4,7 +4,7 @@ section: SDD 工作流
 order: 125
 keywords: [plan, 執行順序, 波次, 依賴, 前置, depends, 阻擋, 並行, 依賴成環, change depends, 封存順序, 同名重疊, 衝突, change rank, 插隊, strict-overlap, 尚未轉出, 分刀, Unpromoted cuts]
 sources: [change-plan, "desktop-roadmap#路線圖列出尚未轉出的刀", "desktop-app#討論結論以欄位標籤呈現"]
-generated: 2026-11-19T17:04:25+08:00
+generated: 2026-12-26T20:55:21+08:00
 ---
 
 # 執行順序：plan 與依賴
@@ -79,7 +79,7 @@ generated: 2026-11-19T17:04:25+08:00
 | a 與 b 都新增「R1」、都修改「R2」，a 排在前面 | 「R1」衝突；b 封存要等 a |
 | a（3 個任務）修改「R」「S」；b（10 個）修改「S」「T」；c（20 個）新增「R」並修改「T」 | a 等 b 與 c、c 等 b；封存序 b、c、a，不繞成環 |
 
-封存的先後為什麼重要：兩個變更都改了同一個 requirement，後封存的那一個手上的內文是舊的，直接封存會把前一個併進正式規格的內容蓋掉。所以前一個封存後，後一個要先重讀自己對那個 requirement 的區塊、對照正式規格重寫（走 `/speclink-ingest`），再封存。只跑 drift 抓不到這種覆蓋：drift 只查 requirement 名在不在。archive 與 commit 技能會替你提醒，見[封存](archive.md)。
+封存的先後為什麼重要：兩個變更都改了同一個 requirement，後封存的那一個手上的內文是舊的，直接封存會把前一個併進正式規格的內容蓋掉。所以前一個封存後，後一個要先重讀自己對那個 requirement 的區塊、對照正式規格重寫（走 `/speclink-ingest`），再封存。只跑 drift 抓不到這種覆蓋：drift 只查 requirement 名在不在。archive 與 commit 技能會替你提醒，見[封存](archive.md)。對後一個變更執行 `/speclink-apply` 時，技能在第一個任務之前也會核對一次，把正式規格多出來的內容補進它的 delta；兩邊矛盾時停下來問你，見[實作：完成任務](apply.md)。
 
 下表是五個變更的完整例子：
 

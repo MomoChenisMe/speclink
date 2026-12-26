@@ -4,7 +4,7 @@ section: Remote 模式
 order: 470
 keywords: [伺服器頁, 瀏覽器登入, 裝置登入, 存取金鑰, 登入方式, Keychain, 新增專案, 預設連線, 最近開啟, Project／Repo, checkout, 只看規格, Copilot, Pi, Cursor, 審查標示, 驗證標示, 其後有變動, 繼續本地, 已不是 speclink 專案, 伺服器根, 路徑前綴, 找不到 Speclink 伺服器, 專案代號]
 sources: [desktop-connections, workspace-chooser, server-device-auth, "host-kit#登入方式由宿主宣告", "desktop-app#remote 專案的審查與驗證標示", "user-documentation#文件說明伺服器掛在路徑前綴底下的用法與限制"]
-generated: 2026-12-07T18:34:29+08:00
+generated: 2026-12-26T20:55:21+08:00
 ---
 
 # 桌面連線 server 與 remote 專案

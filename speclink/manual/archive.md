@@ -2,9 +2,9 @@
 title: 封存
 section: SDD 工作流
 order: 170
-keywords: [封存, archive, 正式規格, 守門, Purpose, 證據, 手冊, 封存順序, 同名衝突, 封存名稱, evidence show, 遠端專案, 必要的文件, 封存被拒絕, show, 宿主, 建議的選項, 正式規格的行為]
-sources: [archive-skill, archive-merge, "change-lifecycle#歸檔保留完整生命週期歸屬", "change-lifecycle#壞 metadata 使生命週期寫入 fail closed", "change-lifecycle#單筆封存的任務完成度守門", "change-lifecycle#封存的 linked worktree 環境守門", "change-lifecycle#封存的章失效守門", "change-lifecycle#封存寫入 archived_at", verify-evidence, spec-validation, "change-plan#archive 技能以 plan 建議封存順序", "verb-contract#artifact cat 讀取已封存變更的文件", "verb-contract#show 讀取已封存的變更", "host-kit#放行封存時附上宿主的欄位"]
-generated: 2026-12-04T09:19:15+08:00
+keywords: [封存, archive, 正式規格, 守門, Purpose, 證據, 手冊, 封存順序, 同名衝突, 封存名稱, evidence show, 遠端專案, 必要的文件, 封存被拒絕, show, 宿主, 建議的選項, 正式規格的行為, 省略變更名, 章失效]
+sources: [archive-skill, archive-merge, "change-lifecycle#歸檔保留完整生命週期歸屬", "change-lifecycle#壞 metadata 使生命週期寫入 fail closed", "change-lifecycle#單筆封存的任務完成度守門", "change-lifecycle#封存的 linked worktree 環境守門", "change-lifecycle#封存的章失效守門", "change-lifecycle#封存寫入 archived_at", "change-lifecycle#連到遠端的 checkout 在 worktree 內拒絕封存", "change-lifecycle#遠端封存可以省略變更名稱", "change-lifecycle#連到遠端的 checkout 封存前比對蓋章後的內容", verify-evidence, spec-validation, "change-plan#archive 技能以 plan 建議封存順序", "verb-contract#artifact cat 讀取已封存變更的文件", "verb-contract#show 讀取已封存的變更", "verb-contract#遠端封存的旗標", "host-kit#放行封存時附上宿主的欄位"]
+generated: 2026-12-26T20:57:51+08:00
 ---
 
 # 封存
@@ -15,7 +15,17 @@ generated: 2026-12-04T09:19:15+08:00
 
 封存在主 checkout 執行。在 linked worktree（分支名以 `speclink/` 開頭）裡執行封存，引擎會拒絕，並指路先用 worktree-merge 技能合回主分支再封存。見 [平行實作與合回](worktree.md)。
 
-這一段只寫在本機專案的技能裡。連到遠端的專案沒有本機的規格資料夾，worktree 的守門不適用，技能也不提這一段。
+連到遠端的專案也一樣：在這種 worktree 裡執行 `speclink archive` 會被拒絕，訊息寫明目前的分支、它的程式碼還沒回到主分支，並請你先用 worktree-merge 技能合併。拒絕時不送出封存請求，Server 上的變更與任務清單都不變。不過遠端專案的封存技能不會事先提醒你這一點。
+
+### 不寫變更名稱
+
+執行 `speclink archive` 時可以不寫變更名稱，由進行中的變更決定。本機專案與遠端專案的結果相同：
+
+| 進行中的變更 | 結果 |
+| --- | --- |
+| 沒有 | 以非零結束，說明沒有進行中的變更 |
+| 正好一個 | 封存它，和寫了名稱相同 |
+| 兩個以上 | 以非零結束，列出全部名稱請你指定，什麼都不封存 |
 
 ## 先確認文件寫完了沒
 
@@ -83,7 +93,7 @@ generated: 2026-12-04T09:19:15+08:00
 
 ### 2. 不在 linked worktree 內
 
-工作區的 .git 是檔案（linked worktree 的特徵），且目前分支以 `speclink/` 開頭時拒絕。stderr 說明封存不得在 linked worktree 內執行，並指路 worktree-merge。git 不可用、分支名取不到、或分支不以 `speclink/` 開頭時放行。
+工作區的 .git 是檔案（linked worktree 的特徵），且目前分支以 `speclink/` 開頭時拒絕，連到遠端的專案也一樣。stderr 說明封存不得在 linked worktree 內執行，並指路 worktree-merge。git 不可用、分支名取不到、或分支不以 `speclink/` 開頭時放行。
 
 ### 3. 任務完成度
 
@@ -114,7 +124,23 @@ generated: 2026-12-04T09:19:15+08:00
 | 無章 | 任意 | 放行 |
 | 章欄位不全 | 任意 | 放行 |
 
-任務未完成與章失效同時發生時，先報任務完成度的訊息。帶 `--mark-tasks-complete` 時，章失效的判定在全勾之前做：被擋下時 tasks.md 一個字都不動，沒手測的 `[M]` 任務不會被代勾。某一站的工單開立中時，那一站的章不入失效判定，由未結工單守門處理。remote 通道沒有工作樹可讀，只判任務錨、不判內容錨。
+任務未完成與章失效同時發生時，先報任務完成度的訊息。帶 `--mark-tasks-complete` 時，章失效的判定在全勾之前做：被擋下時 tasks.md 一個字都不動，沒手測的 `[M]` 任務不會被代勾。某一站的工單開立中時，那一站的章不入失效判定，由未結工單守門處理。
+
+#### 連到遠端的專案
+
+變更有審查章或驗證章時，`speclink archive` 送出封存之前，先拿你的 checkout 裡的檔案過同樣的守門（未結工單、任務完成度、章失效）。規則、旗標與拒絕訊息都和本機專案相同；被拒絕時不送出封存請求。遠端專案另外要注意：
+
+- **checkout 太舊也會被拒**：同事蓋了章並推送，你還沒更新 checkout，檔案內容就對不上。訊息會多一行，點名蓋章時的 commit，請你先把 checkout 更新到最新。
+- **Server 不認得變更的產出流程**：它說不出章涵蓋哪些檔，所以不封存。訊息請你先用 `speclink change schema` 換成 Server 認得的流程。
+- **讀取變更失敗**（無法連線、登入失效、沒有權限）：不封存，不會略過比對。
+- **Server 沒有回報關卡狀態**：照常封存，並用一行訊息說明沒有比對內容。
+
+`--skip-specs`、`--no-validate`、`--mark-tasks-complete` 三個旗標在遠端專案的效果和本機專案相同，由 Server 照做。有兩種情況會被拒絕，而且什麼都不寫：
+
+- **Server 太舊，不支援這些旗標**：訊息點名你帶了哪些旗標，封存請求不會送出。沒有帶旗標時照常封存。
+- **宿主的把關不允許**：例如宿主規定封存一定要套用規格，帶 `--skip-specs` 就會被拒絕，原因原文印出。
+
+在桌面 app 封存遠端的變更時沒有程式碼可以比對，章失效只看任務，不看檔案內容。
 
 ### 6. delta 能合併進正式規格
 

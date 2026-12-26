@@ -4,7 +4,7 @@ section: SDD 工作流
 order: 205
 keywords: [查規格, lookup, 正式規格, 進行中的變更, 討論記錄, 來源, 還沒生效]
 sources: [lookup-skill, "skill-routing#入口路由由技能描述承載", "skill-routing#出口交棒由技能結尾承載"]
-generated: 2026-12-04T14:51:43+08:00
+generated: 2026-12-26T20:55:21+08:00
 ---
 # 查規格：規格現在怎麼寫
 

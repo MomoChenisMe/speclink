@@ -4,7 +4,7 @@ section: SDD 工作流
 order: 182
 keywords: [分支, 落地, landed, change landed, commit, 開工]
 sources: [change-landing, "commit-skill#提交後回報落地", "worktree-merge-skill#合併後回報落地"]
-generated: 2026-11-19T16:40:41+08:00
+generated: 2026-12-26T20:55:11+08:00
 ---
 
 # 分支與落地記錄
@@ -69,7 +69,7 @@ speclink change landed <變更> [--commit <sha>] [--branch <分支>]
 `/speclink-commit` 在兩種情況不回報：
 
 - 你在 worktree 的變更分支上提交。這時落地由 `/speclink-worktree-merge` 在合併後回報。
-- 這次提交先跑了封存。變更已經封存，回報只會得到「找不到變更」的錯誤。
+- 這次提交先封存了變更。變更已經封存，回報只會得到「找不到變更」的錯誤。選了先封存、後來略過封存時，變更還在進行中，照常回報。
 
 提交失敗、你取消提交，或合併失敗、中止時，技能都不回報。
 

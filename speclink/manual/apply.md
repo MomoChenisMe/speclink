@@ -2,9 +2,9 @@
 title: 實作：完成任務
 section: SDD 工作流
 order: 120
-keywords: [apply, 任務, 勾選, 手動任務, 開工, 證據, evidence show, 分支]
-sources: ["change-lifecycle#in-progress 標記真相存於 change meta", "change-lifecycle#任務完成蘊含開工標記", "change-lifecycle#in-progress 標記可自 change meta 移除(零工作痕跡守門)", "change-lifecycle#變更以 discard 動詞廢棄", "change-lifecycle#壞 metadata 使生命週期寫入 fail closed", "change-lifecycle#restale_from 記錄變更待重新反映的討論並經 CLI 觀測", manual-task-marker, task-identity, verify-evidence, "verb-contract#任務取消勾選動詞", "verb-contract#change 的 repo 歸屬規則", "verb-contract#模式分岔的單點宣告", "skill-routing#出口交棒由技能結尾承載", "skill-routing#去中心化路由不留集中總表", "change-plan#apply 技能以 plan 挑選與守門", "change-landing#開工時記下分支"]
-generated: 2026-12-04T14:51:43+08:00
+keywords: [apply, 任務, 勾選, 手動任務, 代勾, 開工, 開工前核對, 證據, evidence show, 分支]
+sources: ["change-lifecycle#in-progress 標記真相存於 change meta", "change-lifecycle#任務完成蘊含開工標記", "change-lifecycle#in-progress 標記可自 change meta 移除(零工作痕跡守門)", "change-lifecycle#變更以 discard 動詞廢棄", "change-lifecycle#壞 metadata 使生命週期寫入 fail closed", "change-lifecycle#restale_from 記錄變更待重新反映的討論並經 CLI 觀測", manual-task-marker, task-identity, verify-evidence, "verb-contract#任務取消勾選動詞", "verb-contract#change 的 repo 歸屬規則", "verb-contract#模式分岔的單點宣告", "skill-routing#出口交棒由技能結尾承載", "skill-routing#去中心化路由不留集中總表", "change-plan#apply 技能以 plan 挑選與守門", "change-plan#apply 開工前核對 delta 規格與正式規格", "change-landing#開工時記下分支"]
+generated: 2026-12-26T20:54:53+08:00
 ---
 
 # 實作：完成任務
@@ -12,7 +12,7 @@ generated: 2026-12-04T14:51:43+08:00
 這一站把提案裡的任務一項一項做完、勾掉。你會用到 `/speclink-apply` 技能，或直接下 `speclink task done` 指令。變更第一次有任務被勾掉時，就自動從「提案中」進到「進行中」。
 
 > [!NOTE]
-> apply 技能本身的內文行為（怎麼讀任務、怎麼寫碼）規格未載。本頁只寫規格有寫的部分：挑選變更的第一步、任務行的格式、勾選與取消勾選的指令、查看證據的指令、手動任務的規則、開工標記，以及做完之後的交棒。
+> apply 技能本身的內文行為（怎麼讀任務、怎麼寫碼）規格未載。本頁只寫規格有寫的部分：挑選變更的第一步、開工前核對規格、任務行的格式、勾選與取消勾選的指令、查看證據的指令、手動任務的規則、開工標記，以及做完之後的交棒。
 
 ## 進入這一站之前
 
@@ -29,6 +29,22 @@ apply 技能開始前，會先跑一段前置檢查。如果這個變更閒置�
 | 指名的變更不在 plan 裡 | 沿既有的錯誤處理 |
 
 技能不會再用「只有一個變更就自動選它」繞過這一步。被擋住時的出路是先把前置變更做完並封存，或請人重新判斷那條依賴要不要留（見 plan 頁的「宣告依賴」）。
+
+### 開始第一個任務之前：核對 delta 與正式規格
+
+這個變更提出之後，別的變更可能已經封存，改過同一條需求。照舊的 delta 封存，會蓋掉別人的修改。所以技能在開始第一個任務之前，先拿這個變更的 delta 和現在的正式規格比對。沒有問題時不輸出任何訊息，直接開始。
+
+| 情況 | 技能的處置 |
+| --- | --- |
+| 變更沒有 delta（不改規格的變更） | 略過，不輸出訊息 |
+| 正式規格多了 delta 沒寫到的情境或內容，和這次的修改不矛盾 | 補進 delta，用一行報告補了哪幾條，再開始 |
+| 正式規格多出的內容和這次的修改矛盾 | 列出兩邊的寫法，問你以哪一邊為準。你回答之前不開始任何任務 |
+| 要修改、移除或改名的需求已經不存在，或要新增的名稱已經存在 | 顯示錯誤原文，讓你選先走 `/speclink-ingest` 更新，或停止 |
+| 補寫之後 `speclink validate` 仍然失敗 | 顯示錯誤原文並停止，不開始任何任務 |
+
+例如 bb 要修改需求「匯出格式」，而先封存的 aa 替這條需求多加了一句「檔名 SHALL 含日期」：技能把這一句補進 bb 的 delta，報告補了「匯出格式」一條，再開始第一個任務。
+
+補寫只改這個變更的 delta，不動正式規格。`/speclink-apply-with-worktree` 做同樣的核對，比對的是主 checkout 的正式規格，不是 worktree 裡那份舊的。遠端專案的行為相同。
 
 ## 任務長什麼樣
 
@@ -92,10 +108,11 @@ speclink task undone <任務序號或 ID> --change <變更名>
 
 ## 手動任務怎麼處理
 
-`[M]` 任務由你親自執行、親自勾選。apply 技能守兩條規則：
+`[M]` 任務由你親自執行。apply 技能不會自己判斷它做完了就勾，要等你開口：
 
-- 寫碼任務全部勾完時，技能就回報「實作完成」，並把還沒勾的手動任務列給你。技能不會替你勾。
-- 某個寫碼任務要靠一個還沒勾的手動任務才能做（例如外部服務的帳號還沒建），技能會停下來，請你先完成那個手動任務。技能不會代勾、也不會繞過。
+- 寫碼任務全部勾完時，技能就回報「實作完成」，把還沒勾的手動任務列給你，並說明做完後告訴它就能代勾。
+- 你說某一項手動任務已經做完，或明白要求它代勾時，技能用 `speclink task done` 勾掉你指的那一項，其他手動任務不動。看不出你指的是哪一項時，它先問清楚，得到答案之前都不勾。
+- 某個寫碼任務要靠一個還沒勾的手動任務才能做（例如外部服務的帳號還沒建），技能會停下來，請你先完成那個手動任務。你回覆做完之前，它不會勾選、也不會繞過；你回覆做完之後，它勾掉那個任務，接著做寫碼任務。
 
 「寫碼任務全部完成」是後面品質關卡和封存共用的判斷標準。零任務的變更、或全部都是 `[M]` 的變更，也算成立。手動任務在桌面看板上怎麼呈現，見 [看板與任務](desktop-board.md)。
 
