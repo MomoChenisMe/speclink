@@ -18,14 +18,38 @@ use anyhow::{anyhow, bail, Result};
 /// 站別識別（lifecycle-station-anchors D1）：[`crate::model::ChangeMeta::anchors`]
 /// 對它窮舉 match 選章欄位——第三站來時漏補臂是編譯錯誤，不是靜默讀到空章。
 /// 除此之外不對外有其他用途（CLI 的 snapshot namespace `StationNs` 是另一層）。
-#[derive(Clone, Copy)]
+///
+/// 序列化成站別的 [`Station::noun`]（`review`／`verify`）：掛鉤看得到的命令參數用它。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum StationId {
     Review,
     Verify,
 }
 
+impl StationId {
+    /// 這一站的常數組。
+    pub fn station(self) -> &'static Station {
+        match self {
+            StationId::Review => &REVIEW,
+            StationId::Verify => &VERIFY,
+        }
+    }
+
+    /// 站別家族名（`review`／`verify`）指的站；不認得時沒有。
+    pub fn parse(noun: &str) -> Option<StationId> {
+        [StationId::Review, StationId::Verify].into_iter().find(|id| id.station().noun == noun)
+    }
+}
+
+impl serde::Serialize for StationId {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.station().noun)
+    }
+}
+
 /// 一個品質站的站別常數組。新增站別＝新增一組常數（[`REVIEW`]／[`VERIFY`]
 /// 之外再加一組）、[`StationId`] 加一值，不建 trait。
+#[derive(Debug)]
 pub struct Station {
     /// 站別識別——章欄位對映的 match 鍵。
     pub id: StationId,
@@ -256,8 +280,8 @@ pub enum StaleReason {
     ContentAnchor { path: String },
 }
 
-/// 章的雙錨原料（自站別 meta 欄位取出後交給共用判定）。
-#[derive(Clone, Copy)]
+/// 章的雙錨原料（自站別 meta 欄位取出後交給共用判定）。預設值是「沒有章」。
+#[derive(Clone, Copy, Default)]
 pub struct StampAnchors<'a> {
     pub stamped_at: Option<&'a str>,
     pub tasks_total: Option<usize>,
@@ -410,14 +434,18 @@ impl StationStatus {
         if self.progress != StationProgress::Stamped {
             return Freshness::Unknown;
         }
-        let anchors = StampAnchors {
+        match stale_reason(self.anchors(), counts, read_file) {
+            Some(_) => Freshness::Stale,
+            None => Freshness::Fresh,
+        }
+    }
+
+    /// 這個狀態裡的章給判定用的錨。
+    pub fn anchors(&self) -> StampAnchors<'_> {
+        StampAnchors {
             stamped_at: self.stamped_at.as_deref(),
             tasks_total: self.tasks_total,
             scope: &self.scope,
-        };
-        match stale_reason(anchors, counts, read_file) {
-            Some(_) => Freshness::Stale,
-            None => Freshness::Fresh,
         }
     }
 
@@ -1070,6 +1098,20 @@ impl CarryStatus {
             CarryStatus::Changed => "changed",
         }
     }
+
+    /// [`CarryStatus::as_str`] 的反向；不認得時沒有。
+    pub fn parse(s: &str) -> Option<CarryStatus> {
+        [CarryStatus::Unchanged, CarryStatus::Rechecked, CarryStatus::SameEdit, CarryStatus::Changed]
+            .into_iter()
+            .find(|status| status.as_str() == s)
+    }
+}
+
+/// 序列化成 [`CarryStatus::as_str`] 的字串，對外的名稱只有那一處。
+impl serde::Serialize for CarryStatus {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
 }
 
 /// 核對過的一個檔。`hash` 是目前內容的指紋；檔已不在工作目錄時是 None。
@@ -1134,7 +1176,7 @@ pub struct CarryGate {
 /// 至少一站有章；有章的每一站，寫碼任務全部完成、任務總數和章記下的相同，未結工單的
 /// 末輪沒有必修 finding——標為 `(accepted)` 的也算有，沿用不接受保留。
 pub fn carry_gate(store: &dyn Store, change: &str) -> Result<CarryGate> {
-    crate::model::ensure_change_name(change)?;
+    crate::model::ensure_change_name(change).map_err(|e| crate::command::InvalidContent(e.to_string()))?;
     if !crate::model::change_exists(store, change) {
         bail!(NotFound(format!("change not found: {change}")));
     }
@@ -1168,7 +1210,8 @@ pub fn carry_gate(store: &dyn Store, change: &str) -> Result<CarryGate> {
         let ticket = match &raw_ticket {
             None => None,
             Some(text) => {
-                let ticket = parse_ticket(station, text)?;
+                // 工單壞掉是使用者清得掉的狀況：以拒絕回報，宿主才會把原因給呼叫端看。
+                let ticket = parse_ticket(station, text).map_err(|e| crate::command::Refusal(e.to_string()))?;
                 let outstanding = ticket.last_round().outstanding();
                 if outstanding > 0 {
                     bail!(crate::command::Refusal(format!(
@@ -1194,6 +1237,18 @@ pub fn carry_gate(store: &dyn Store, change: &str) -> Result<CarryGate> {
     Ok(CarryGate { change: change.to_string(), raw_meta, raw_tickets, stations })
 }
 
+/// 這些判定會讓沿用走到哪個結果：只有 [`CarryState::Carried`] 有東西要寫。
+pub fn carry_state(verdicts: &[CarryVerdicts<'_>]) -> CarryState {
+    let any = |wanted: fn(CarryStatus) -> bool| verdicts.iter().flat_map(|v| &v.files).any(|f| wanted(f.status));
+    if any(|s| s == CarryStatus::Changed) {
+        CarryState::NeedsRecheck
+    } else if any(|s| s != CarryStatus::Unchanged) || verdicts.iter().any(|v| v.station.ticket.is_some()) {
+        CarryState::Carried
+    } else {
+        CarryState::Unchanged
+    }
+}
+
 /// 合併時沿用章（spec「審查章於合併時沿用」「驗證章於合併時沿用」）：依每一站的判定
 /// 更新兩站的章，一次寫入。`verdicts` 是 [`CarryGate::stations`] 每一站全部檔的判定；
 /// `head_commit` 是判定當時的 HEAD。這裡不讀 git，也不讀工作目錄。
@@ -1210,12 +1265,9 @@ pub fn carry(
     verdicts: &[CarryVerdicts<'_>],
     head_commit: &str,
 ) -> Result<CarryState> {
-    let any = |wanted: fn(CarryStatus) -> bool| verdicts.iter().flat_map(|v| &v.files).any(|f| wanted(f.status));
-    if any(|s| s == CarryStatus::Changed) {
-        return Ok(CarryState::NeedsRecheck);
-    }
-    if !any(|s| s != CarryStatus::Unchanged) && gate.stations.iter().all(|s| s.ticket.is_none()) {
-        return Ok(CarryState::Unchanged);
+    let state = carry_state(verdicts);
+    if state != CarryState::Carried {
+        return Ok(state);
     }
     let commit = crate::util::yaml_roundtrip_scalar(&crate::model::checked_commit(head_commit)?);
     let now = crate::util::now_rfc3339();

@@ -41,6 +41,59 @@ pub fn station_status(s: &speclink_protocol::query::StationState) -> Option<spec
     })
 }
 
+/// The stamped stations of `GET /changes/{name}/stamps` as the engine's, for
+/// the check against git. A station this client does not know is an error: to
+/// leave it out would send verdicts the server can only refuse.
+pub fn carry_stations(
+    r: speclink_protocol::query::StampsResponse,
+) -> Result<Vec<speclink_core::station::CarryStation>, RemoteError> {
+    use speclink_core::station::{CarryStation, CarryTicket, StationId};
+    let station = |s: speclink_protocol::query::StampedStation| {
+        let id = StationId::parse(&s.station).ok_or_else(|| RemoteError {
+            message: format!("the server sent a '{}' stamp, which this speclink does not know — update speclink", s.station),
+            reason: None,
+            status: None,
+            evidence: None,
+        })?;
+        Ok(CarryStation {
+            station: id.station(),
+            scope: s
+                .scope
+                .into_iter()
+                .map(|e| speclink_core::model::ReviewedScopeEntry { path: e.path, hash: e.hash })
+                .collect(),
+            ticket: s.ticket.map(|t| CarryTicket { paths: t.paths, rounds: t.rounds }),
+        })
+    };
+    r.stations.into_iter().map(station).collect()
+}
+
+/// The verdicts of a check as the request of `POST
+/// /changes/{name}/stamps/carry`, with what the check read of each stamp and
+/// ticket: the server holds that against what they are now.
+pub fn carry_request(
+    head: &str,
+    judged: &[speclink_core::station::CarryVerdicts<'_>],
+) -> speclink_protocol::command::CarryStampsRequest {
+    use speclink_protocol::command::{CarryStampsRequest, FileVerdictDto, StationVerdictsDto};
+    let stations = judged.iter().map(|judged| {
+        let read = judged.station;
+        let recorded = |path: &str| read.scope.iter().find(|e| e.path == path).map(|e| e.hash.clone());
+        let files = judged.files.iter().map(|f| FileVerdictDto {
+            path: f.path.clone(),
+            status: f.status.as_str().to_string(),
+            hash: f.hash.clone(),
+            recorded: recorded(&f.path),
+        });
+        StationVerdictsDto {
+            station: read.station.noun.to_string(),
+            ticket_rounds: read.ticket.as_ref().map(|t| t.rounds),
+            files: files.collect(),
+        }
+    });
+    CarryStampsRequest { head_commit: head.to_string(), stations: stations.collect() }
+}
+
 /// `GET /changes/{name}/validate` 回應 → 引擎 `ValidationResult`。
 pub fn validation_result(p: ValidateChangeResponse) -> speclink_core::validate::ValidationResult {
     speclink_core::validate::ValidationResult {

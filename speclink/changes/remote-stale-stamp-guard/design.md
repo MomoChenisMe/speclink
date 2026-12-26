@@ -75,18 +75,23 @@ checkout 的流程：讀 → 用既有的宿主套件函式判定 → 有 `chang
 
 ### D5 Server 驗證判定是針對目前的章做的
 
-判定在 checkout 做，寫入在 Server 做，中間章可能被重蓋、工單可能多了一輪。寫入的請求因此帶著「判定時看到的指紋」，由新的引擎命令 `stamp-carry` 先重跑守門，再逐項核對：
+判定在 checkout 做，寫入在 Server 做，中間章可能被重蓋、工單可能多了一輪。寫入的請求因此帶著「判定時看到的指紋」與「判定時看到的工單輪數」，由新的引擎命令 `stamp-carry` 先重跑守門，再逐項核對：
 
 | 核對 | 不符時 |
 | --- | --- |
 | 請求的站等於目前有章的站 | 409 `refused`，請使用者重跑 |
-| 每站的檔正好是章與未結工單涵蓋的檔，沒有重複 | 409 `refused` |
+| 每站的 `ticketRounds` 等於目前未結工單的輪數（沒有工單時缺席） | 409 `refused` |
+| 每站的檔正好是章與未結工單涵蓋的檔 | 409 `refused` |
 | 章裡的檔，請求的 `recorded` 等於目前章記下的指紋 | 409 `refused` |
 | `unchanged` 的檔，`hash` 等於 `recorded` | 400 `invalid_argument` |
 | `rechecked` 的檔在未結工單裡 | 400 `invalid_argument` |
+| `sameEdit` 的檔有 `hash` 也有 `recorded` | 400 `invalid_argument` |
+| 同一站、同一站裡的同一個檔只出現一次 | 400 `invalid_argument` |
 | `hash` 是 64 個小寫十六進位字元，HEAD 是 7 到 64 個十六進位字元 | 400 `invalid_argument` |
 
-有任何一個檔是 `changed` 時，引擎回 `needsRecheck`，不寫入；這時每站可以多出章與工單沒涵蓋的檔。
+有任何一個檔是 `changed` 時，引擎回 `needsRecheck`，不寫入。章與工單沒涵蓋的檔只有判為 `changed` 才收：那是合併後才多改的檔。
+
+核對輪數是為了工單：沿用會消耗未結工單，判定之後別人在同樣的檔上開了工單或加了一輪，只比對檔與指紋看不出來，那份工作會被默默刪掉。本機的指令在寫入前重讀工單，同樣的情況會拒絕；工單只能往後加輪，所以輪數就足以認出它變過。剩下一種認不出來的情況：工單被放棄，再開一張範圍與輪數都相同、也沒有必修的工單；影響是新工單的建議被消耗，不另外處理。
 
 指紋本身由 checkout 說了算，和今天的遠端蓋章相同：Server 沒有程式碼可以重算。有寫入權限的人因此可以送出不實的判定，這和他可以直接送出不實的蓋章是同一件事，沒有新增能力。
 
@@ -106,6 +111,10 @@ checkout 的流程：讀 → 用既有的宿主套件函式判定 → 有 `chang
 
 一處要用保守的做法：本機從變更的資料檔看得出「未結工單底下還有沒有章」；遠端看不到。遠端版本改成：有未結工單、而且沒有複查中斷的記號時，就停下來請使用者先完成或放棄工單，不分有沒有章。
 
+合併複查是 worktree-merge 呼叫 quality、review、verify 三個技能做的事。這三個技能的「合併複查」段落原本只在本機專案的渲染裡，理由同樣是「遠端的合併不核對章」，所以也一起給遠端專案。段落裡唯一依賴資料檔的一處，是一般呼叫怎麼認出複查留下的工單：遠端看不出工單底下有沒有章，改成「參照存在、任一站有未結工單」就停下。
+
+補完成紀錄途中中斷時，本機用 `git restore` 把任務清單一起還原；遠端的任務清單在 Server，改成把那個被取消勾選的任務重新勾起來。
+
 `quality.md` 那句「封存在 Server 執行、不比對檔案內容」刪掉，兩種專案用同一句理由。技能範本的版本往上加，渲染的黃金檔與鎖檔重新產生。
 
 ## Implementation Contract
@@ -119,7 +128,7 @@ checkout 的流程：讀 → 用既有的宿主套件函式判定 → 有 `chang
 **介面**
 
 - `GET /changes/{name}/stamps` → `{ change, stations: [{ station, scope: [{ path, hash }], ticket?: { rounds, paths: [...] } }] }`。`station` 是 `review` 或 `verify`；`rounds` 是整數；沒有未結工單時 `ticket` 缺席。
-- `POST /changes/{name}/stamps/carry`，body `{ headCommit, stations: [{ station, files: [{ path, status, hash?, recorded? }] }] }` → `{ change, state }`。`status` 是 `unchanged`、`rechecked`、`sameEdit` 或 `changed`；檔已不在工作目錄時 `hash` 缺席；章沒有記下這個檔時 `recorded` 缺席；`state` 是 `unchanged`、`carried` 或 `needsRecheck`。
+- `POST /changes/{name}/stamps/carry`，body `{ headCommit, stations: [{ station, ticketRounds?, files: [{ path, status, hash?, recorded? }] }] }` → `{ change, state }`。`status` 是 `unchanged`、`rechecked`、`sameEdit` 或 `changed`；檔已不在工作目錄時 `hash` 缺席；章沒有記下這個檔時 `recorded` 缺席；判定時沒有未結工單的站 `ticketRounds` 缺席；`state` 是 `unchanged`、`carried` 或 `needsRecheck`。
 - 握手 `capabilities.stampCarry`：布林，缺席讀作 false。
 - 引擎命令 `stamp-carry`，參數鍵 `change`、`headCommit`、`stations`。事件 `stamps-carried`，內容 `{ change, commit, stations: ["review", "verify"] }`。
 
@@ -127,7 +136,8 @@ checkout 的流程：讀 → 用既有的宿主套件函式判定 → 有 `chang
 
 - 未認證 401、讀取的不是成員 403、寫入的不是 editor 403、找不到變更 404，都沒有寫入。
 - 沿用成功之後清理 checkout 的快照失敗：只有警告，不復原，和本機相同。
-- 兩個人同時沿用：後到的那一個因為 `recorded` 不符得到 409，沒有寫入，重跑指令即可。
+- 兩個人同時沿用：後到的那一個因為 `recorded` 或工單輪數不符得到 409，沒有寫入，重跑指令即可。
+- 兩個寫入落在 Server 的同一瞬間：儲存的版本檢查擋下後到的那一個（409 `revision_conflict`），指令同樣請使用者重跑。
 
 **驗收**
 

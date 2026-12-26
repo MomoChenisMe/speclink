@@ -31,12 +31,7 @@ Which findings are worth fixing, and whether the change is ready to stamp, are t
    - Otherwise find the fork point with `git merge-base HEAD <main>`, then make two lists: the files the main branch changed since it (`git diff --name-only --no-renames <fork-point> <main>`), and the files this branch changed since it — committed and uncommitted changes to tracked files (`git diff --name-only --no-renames <fork-point>`) plus new files that git does not track yet (`git ls-files --others --exclude-standard`).
    - The two lists share no file → continue without a pause.
    - They share files, on the `speclink/<change-name>` branch of a linked worktree → list the shared files and continue without a question.
-   {{#SPEC_IN_CHECKOUT}}
      Say in one sentence that `/speclink:worktree-merge` checks these files when it merges, so a rebase does not cost the stamps.
-   {{/SPEC_IN_CHECKOUT}}
-   {{^SPEC_IN_CHECKOUT}}
-     Say in one sentence that the archive runs on the Server and compares no file content, so the merge does not cost the stamps.
-   {{/SPEC_IN_CHECKOUT}}
    - They share files, on any other branch → pause before any station runs: list the shared files, say that a rebase after the stamps would turn them stale and that a new stamp re-runs both stations from a first round, and recommend rebasing onto the main branch (or merging it in) first, with the change's files committed beforehand (new files included). Wait for the user's answer (see **Asking the user**) before you continue.
    - The user rebased or merged → before you run `speclink review prepare`, make sure the change's files, new files included, are committed: it records every uncommitted file as dirty at start, and the first round would then stop with `needsInput` on the change's own files. Files still uncommitted → ask the user to commit them, or commit them on the user's say-so. Then find the new fork point with `git merge-base HEAD <the-branch-rebased-onto-or-merged>` and move the stations' starting point to it with `speclink review prepare "<change-name>" --base "<new-fork-point>"` — otherwise the first round counts the main branch's own changes as this change's. If it fails, report its error and the fork point, and run that line again once the cause is cleared, before any station runs.
 
@@ -157,7 +152,6 @@ Which findings are worth fixing, and whether the change is ready to stamp, are t
    - The archive is refused → no commit; the stamps stay. Say which ways on the message names.
    - The commit fails after the archive, for example in a pre-commit hook → the archive stays. List the files that are not committed yet, and show the command of step 9 of `/speclink:commit` that commits these files alone: the user runs it once the cause is fixed.
 
-{{#SPEC_IN_CHECKOUT}}
 **Merge recheck**
 
 `/speclink:worktree-merge` can have both stations check again the files that a merge changed. Such a call says that it is a merge recheck and gives the pre-merge HEAD and a list of files, and when its first round starts, both stations have a stamp and neither has a ticket. The steps above hold for it, and where they disagree with this section, this section holds:
@@ -171,7 +165,6 @@ Which findings are worth fixing, and whether the change is ready to stamp, are t
 
 A ticket that such a call left behind does not belong to an ordinary run. Each station's **Merge recheck** section tells how to find one. Look before the first round, for both stations. Either station has one → stop as that section says, for both.
 
-{{/SPEC_IN_CHECKOUT}}
 **Resuming after an interrupted session**
 
 A session closed in the middle of a fix round resumes by running `/speclink:quality` again. The tickets live in the change folder and the frozen snapshots in `.speclink/review-scopes/<change>/`, so each station's scope sees its ticket and freezes a validation patch that holds every fix landed before the close. A resumed run adds three rules to the steps above:
@@ -205,9 +198,7 @@ Check these before you report:
 - [ ] Every checking round prepares both stations, sends the three sub-agents in one message, and writes the review ticket before the verify ticket
 - [ ] Both checking passes finish before any fixing starts; neither stamp lands before both stations' re-validations are clean
 - [ ] Every round ends with step 4's pause, a clean round included; only **Fix until clean** skips it, until one of step 6's stops applies — never fix, stamp, archive or commit without the user's answer
-{{#SPEC_IN_CHECKOUT}}
 - [ ] A merge recheck followed its own section: a clean round goes back to `/speclink:worktree-merge` with both tickets kept, and the pause of any other round has no closing option
-{{/SPEC_IN_CHECKOUT}}
 - [ ] Findings whose fix touches an artifact are flagged at the pause, with the tasks to add and the Requirements to change; top-severity findings left unfixed are confirmed there once and handed to the review station
 - [ ] Fix only what the user picked; the findings they passed on stay in their tickets, unfixed and unargued
 - [ ] No round starts before both stations' verification gates pass — on a resumed run too

@@ -3804,8 +3804,12 @@ fn event_kind_table_matches_the_spec_coverage_table() {
             DomainEvent::ChangeLanded { change: s("c"), commit: s("0123456"), branch: None, occurred_at: at },
             "change-landed",
         ),
+        (
+            DomainEvent::StampsCarried { change: s("c"), commit: s("0123456"), stations: vec![s("review")], occurred_at: at },
+            "stamps-carried",
+        ),
     ];
-    assert_eq!(table.len(), 38, "the coverage table has all 38 event kinds");
+    assert_eq!(table.len(), 39, "the coverage table has all 39 event kinds");
     for (event, kind) in &table {
         assert_eq!(event.kind(), *kind, "for {event:?}");
     }
@@ -3889,6 +3893,7 @@ fn command_inputs_carry_no_actor_or_policy_fields() {
             missing: _,
         } => {}
         Command::VerifyDiscard { change: _ } => {}
+        Command::StampCarry { change: _, head_commit: _, stations: _ } => {}
         Command::WorkflowConfigShow => {}
         Command::WorkflowConfigEdit { edit: _, dry_run: _ } => {}
         Command::WorkflowConfigReplace { content: _ } => {}
@@ -4007,5 +4012,267 @@ fn discussion_created_by_follows_context_actor_only() {
             "the discussion creator stamp follows the context actor"
         ),
         other => panic!("expected a discuss-new outcome, got {other:?}"),
+    }
+}
+
+// === 沿用章的引擎命令（spec command-runtime「沿用章的引擎命令」；remote-stale-stamp-guard D5、D7） ===
+
+mod stamp_carry {
+    use super::*;
+    use crate::station::{content_fingerprint, CarryState, CarryStatus, StationId, REVIEW_DOC, VERIFY_DOC};
+
+    const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
+    const APP: &str = "app.txt";
+    const KEPT: &str = "src/kept.rs";
+
+    fn old() -> String {
+        content_fingerprint("stamped")
+    }
+
+    fn new() -> String {
+        content_fingerprint("merged")
+    }
+
+    /// 兩站都有章，涵蓋 `app.txt` 與 `src/kept.rs`，指紋都是 [`old`]。
+    fn stamped() -> TestStore {
+        let hash = old();
+        let block = |p: &str| {
+            format!(
+                "{p}_at: 2026-12-20T10:00:00+08:00\n{p}_by: R <r@example.com>\n{p}_tasks_total: 1\n{p}_rounds: 2\n\
+                 {p}_scope:\n  - path: {APP}\n    hash: {hash}\n  - path: {KEPT}\n    hash: {hash}\n"
+            )
+        };
+        let store = TestStore::with_meta("demo", &format!("{META}{}{}", block("reviewed"), block("verified")));
+        store.put_artifact("demo", "tasks.md", "- [x] 1 a\n");
+        store
+    }
+
+    fn add_round(store: &TestStore, doc: &str, scope: &str) {
+        let st = if doc == REVIEW_DOC { &REVIEW } else { &VERIFY };
+        crate::station::add_round(st, store, "demo", &format!("**Scope**: {scope}\n")).expect("a recheck round");
+    }
+
+    fn file(path: &str, status: CarryStatus, hash: Option<String>, recorded: Option<String>) -> FileVerdict {
+        FileVerdict { path: path.to_string(), status, hash, recorded }
+    }
+
+    /// 一站的判定：`app.txt` 是 `app`，`src/kept.rs` 沒有變。
+    fn station(id: StationId, app: FileVerdict) -> StampVerdicts {
+        let kept = file(KEPT, CarryStatus::Unchanged, Some(old()), Some(old()));
+        StampVerdicts { station: id, ticket_rounds: None, files: vec![app, kept] }
+    }
+
+    fn same_edit() -> FileVerdict {
+        file(APP, CarryStatus::SameEdit, Some(new()), Some(old()))
+    }
+
+    fn both(app: FileVerdict) -> Vec<StampVerdicts> {
+        vec![station(StationId::Review, app.clone()), station(StationId::Verify, app)]
+    }
+
+    fn cmd(stations: Vec<StampVerdicts>) -> Command {
+        Command::StampCarry { change: "demo".to_string(), head_commit: HEAD.to_string(), stations }
+    }
+
+    fn state_of(outcome: CommandOutcome) -> CarryState {
+        StampCarryOutcome::try_from(outcome).expect("a stamp-carry outcome").state
+    }
+
+    /// 儲存裡會被沿用改到的全部文件，與寫入的次數。
+    fn snapshot(store: &TestStore) -> (String, Option<String>, Option<String>, u32, u32) {
+        (
+            store.meta("demo"),
+            store.read_artifact("demo", REVIEW_DOC),
+            store.read_artifact("demo", VERIFY_DOC),
+            *store.meta_writes.borrow(),
+            *store.artifact_writes.borrow(),
+        )
+    }
+
+    /// 拒絕的訊息：代碼是 `code`，什麼都沒寫。拒絕沒有事件：`execute` 的錯誤不帶事件。
+    fn refused(store: &TestStore, cmd: Command, code: ErrorCode, what: &str) -> String {
+        let before = snapshot(store);
+        let err = execute(store, &ExecutionContext::default(), cmd).expect_err(what);
+        assert_eq!(err.code, code, "{what}: {}", err.message);
+        assert_eq!(snapshot(store), before, "{what}: nothing was written");
+        err.message
+    }
+
+    #[test]
+    fn a_carry_updates_both_stamps_and_reports_one_event() {
+        // Scenario「沿用回報一筆事件」。
+        let store = stamped();
+        let (outcome, events) = ok(&store, cmd(both(same_edit())));
+        assert_eq!(state_of(outcome), CarryState::Carried);
+        match &events[..] {
+            [DomainEvent::StampsCarried { change, commit, stations, .. }] => {
+                assert_eq!((change.as_str(), commit.as_str()), ("demo", HEAD));
+                assert_eq!(stations, &["review", "verify"]);
+            }
+            other => panic!("expected one stamps-carried event, got {other:?}"),
+        }
+        let meta = crate::model::ChangeMeta::from_text(Some(&store.meta("demo"))).expect("meta parses");
+        for st in [&REVIEW, &VERIFY] {
+            let stamp = meta.stamp(st);
+            let scope: Vec<_> = stamp.scope.iter().map(|e| (e.path.as_str(), e.hash.clone())).collect();
+            assert_eq!(scope, [(APP, new()), (KEPT, old())], "{}", st.noun);
+            assert_eq!(stamp.commit, Some(HEAD), "{}", st.noun);
+            assert!(stamp.carried_at.is_some(), "{}", st.noun);
+            // 當初那次檢查的事實不變。
+            assert_eq!((stamp.by, stamp.tasks_total, stamp.rounds), (Some("R <r@example.com>"), Some(1), Some(2)));
+        }
+    }
+
+    #[test]
+    fn a_recheck_ticket_is_consumed_and_only_the_stamped_station_is_named() {
+        let store = stamped();
+        let review_only = store.meta("demo").split("verified_at").next().unwrap().to_string();
+        store.metas.borrow_mut().insert("demo".to_string(), review_only);
+        add_round(&store, REVIEW_DOC, &format!("{APP}, src/fix.rs"));
+        let mut review = station(StationId::Review, file(APP, CarryStatus::Rechecked, Some(new()), Some(old())));
+        review.ticket_rounds = Some(1);
+        // 檔案的順序不影響寫下的章：一律照路徑排。
+        review.files.insert(0, file("src/fix.rs", CarryStatus::Rechecked, Some(new()), None));
+        let (outcome, events) = ok(&store, cmd(vec![review]));
+        assert_eq!(state_of(outcome), CarryState::Carried);
+        assert!(!store.artifact_exists("demo", REVIEW_DOC), "the ticket is consumed");
+        assert!(matches!(&events[..], [DomainEvent::StampsCarried { stations, .. }] if *stations == ["review"]));
+        let meta = crate::model::ChangeMeta::from_text(Some(&store.meta("demo"))).expect("meta parses");
+        let paths: Vec<_> = meta.reviewed_scope.iter().map(|e| e.path.as_str()).collect();
+        assert_eq!(paths, [APP, "src/fix.rs", KEPT]);
+        assert_eq!(meta.reviewed_rounds, Some(3));
+    }
+
+    #[test]
+    fn nothing_to_carry_and_a_file_to_recheck_write_nothing_and_report_no_event() {
+        let unchanged = file(APP, CarryStatus::Unchanged, Some(old()), Some(old()));
+        let changed = file(APP, CarryStatus::Changed, Some(new()), Some(old()));
+        // 合併後才多出來的檔：章與工單都沒有涵蓋它。
+        let mut outside = both(changed.clone());
+        outside[1].files.push(file("src/y.rs", CarryStatus::Changed, Some(new()), None));
+        for (stations, state) in [
+            (both(unchanged), CarryState::Unchanged),
+            (both(changed), CarryState::NeedsRecheck),
+            (outside, CarryState::NeedsRecheck),
+        ] {
+            let store = stamped();
+            let before = snapshot(&store);
+            let (outcome, events) = ok(&store, cmd(stations));
+            assert_eq!(state_of(outcome), state);
+            assert!(events.is_empty(), "{state:?}: {events:?}");
+            assert_eq!(snapshot(&store), before, "{state:?}");
+        }
+    }
+
+    #[test]
+    fn what_the_local_command_refuses_is_refused_with_the_same_message() {
+        type Break = fn(&TestStore);
+        let breaks: [(&str, Break); 5] = [
+            ("no stamp", |store| {
+                store.metas.borrow_mut().insert("demo".to_string(), META.to_string());
+            }),
+            ("an open code task", |store| store.put_artifact("demo", "tasks.md", "- [ ] 1 a\n")),
+            ("another task count", |store| store.put_artifact("demo", "tasks.md", "- [x] 1 a\n- [x] 2 b\n")),
+            ("a must-fix finding", |store| {
+                add_round(store, VERIFY_DOC, &format!("{APP}\n\n- [WARNING] {APP} — fragile"));
+            }),
+            ("a ticket that does not parse", |store| store.put_artifact("demo", REVIEW_DOC, "# Review — demo\n")),
+        ];
+        for (what, break_it) in breaks {
+            let store = stamped();
+            break_it(&store);
+            let local = crate::station::carry_gate(&store, "demo").err().expect(what).to_string();
+            assert_eq!(refused(&store, cmd(both(same_edit())), ErrorCode::Refused, what), local, "{what}");
+        }
+        let ghost = Command::StampCarry { change: "ghost".into(), head_commit: HEAD.into(), stations: both(same_edit()) };
+        assert!(refused(&stamped(), ghost, ErrorCode::NotFound, "no such change").contains("ghost"));
+    }
+
+    #[test]
+    fn verdicts_of_other_stamps_or_another_ticket_are_refused_with_zero_writes() {
+        // Scenario「判定對不上目前的章」與 D5 的 409 各列。每一則都請呼叫端重跑。
+        let stale = file(APP, CarryStatus::SameEdit, Some(new()), Some(content_fingerprint("an older stamp")));
+        let unseen = file(APP, CarryStatus::SameEdit, Some(new()), Some(old()));
+        let mut missing_file = both(same_edit());
+        missing_file[0].files.pop();
+        let mut extra_file = both(same_edit());
+        extra_file[1].files.push(file("src/y.rs", CarryStatus::SameEdit, Some(new()), Some(old())));
+        // 章裡沒有 src/y.rs，判定卻看到它的指紋：判定之後章被重蓋過。
+        let mut dropped_file = both(file(APP, CarryStatus::Changed, Some(new()), Some(old())));
+        dropped_file[0].files.push(file("src/y.rs", CarryStatus::Changed, Some(new()), Some(old())));
+        let mut seen_ticket = both(same_edit());
+        seen_ticket[0].ticket_rounds = Some(1);
+        let cases = [
+            ("a station is missing", vec![station(StationId::Review, same_edit())], "verify"),
+            ("no station at all", vec![], "review"),
+            ("another fingerprint", both(stale), APP),
+            ("a covered file has no verdict", missing_file, KEPT),
+            ("a file nothing covers", extra_file, "src/y.rs"),
+            ("a file the stamp dropped", dropped_file, "src/y.rs"),
+            ("a ticket that is gone", seen_ticket, "ticket"),
+        ];
+        for (what, stations, named) in cases {
+            let message = refused(&stamped(), cmd(stations), ErrorCode::Refused, what);
+            assert!(message.contains(named), "{what}: {message}");
+            assert!(message.contains("nothing was carried over"), "{what}: {message}");
+            assert!(message.contains("speclink review carry"), "{what}: {message}");
+        }
+        // 只有一站有章時，多送一站。
+        let store = stamped();
+        let review_only = store.meta("demo").split("verified_at").next().unwrap().to_string();
+        store.metas.borrow_mut().insert("demo".to_string(), review_only);
+        refused(&store, cmd(both(same_edit())), ErrorCode::Refused, "one station too many");
+        // 判定之後別人開了工單，或同一張工單多了一輪：範圍一樣也不能消耗它。
+        let store = stamped();
+        add_round(&store, VERIFY_DOC, APP);
+        refused(&store, cmd(both(unseen)), ErrorCode::Refused, "a ticket nobody read");
+        add_round(&store, VERIFY_DOC, APP);
+        let mut one_round = both(same_edit());
+        one_round[1].ticket_rounds = Some(1);
+        let message = refused(&store, cmd(one_round), ErrorCode::Refused, "another round");
+        assert!(message.contains("2 round(s)"), "{message}");
+    }
+
+    #[test]
+    fn verdicts_that_contradict_themselves_are_invalid_argv_with_zero_writes() {
+        // D5 的 400 各列。
+        let hash = |text: &str| Some(text.to_string());
+        let mut twice = both(same_edit());
+        twice[0].files.push(same_edit());
+        let station_twice = [both(same_edit()), both(same_edit())].concat();
+        let cases = [
+            ("unchanged with another fingerprint", both(file(APP, CarryStatus::Unchanged, Some(new()), Some(old())))),
+            ("unchanged and gone", both(file(APP, CarryStatus::Unchanged, None, Some(old())))),
+            ("the same edit and gone", both(file(APP, CarryStatus::SameEdit, None, Some(old())))),
+            ("rechecked with no ticket", both(file(APP, CarryStatus::Rechecked, Some(new()), Some(old())))),
+            ("one path twice", twice),
+            ("one station twice", station_twice),
+            ("a short fingerprint", both(file(APP, CarryStatus::SameEdit, hash("abc123"), Some(old())))),
+            ("an upper-case fingerprint", both(file(APP, CarryStatus::SameEdit, Some(new().to_uppercase()), Some(old())))),
+            ("a fingerprint with a newline", both(file(APP, CarryStatus::Changed, Some(format!("{}\n", new())), Some(old())))),
+        ];
+        for (what, stations) in cases {
+            refused(&stamped(), cmd(stations), ErrorCode::InvalidArgv, what);
+        }
+        // 不在工單裡的檔說自己複查過：工單在，但沒有看過它。
+        let store = stamped();
+        add_round(&store, REVIEW_DOC, KEPT);
+        let mut claimed = both(same_edit());
+        claimed[0] = station(StationId::Review, file(APP, CarryStatus::Rechecked, Some(new()), Some(old())));
+        claimed[0].ticket_rounds = Some(1);
+        let message = refused(&store, cmd(claimed), ErrorCode::InvalidArgv, "a recheck nobody did");
+        assert!(message.contains(APP), "{message}");
+
+        for commit in ["", "abc12", "not-a-commit", "0123456789\nowner: me"] {
+            let bad = Command::StampCarry { change: "demo".into(), head_commit: commit.into(), stations: both(same_edit()) };
+            refused(&stamped(), bad, ErrorCode::InvalidArgv, commit);
+        }
+    }
+
+    #[test]
+    fn a_metadata_that_does_not_parse_is_invalid_config() {
+        let store = stamped();
+        store.metas.borrow_mut().insert("demo".to_string(), "schema: [\n".to_string());
+        refused(&store, cmd(both(same_edit())), ErrorCode::InvalidConfig, "a corrupt metadata");
     }
 }

@@ -1102,3 +1102,187 @@ fn a_checkout_on_a_server_does_what_a_local_project_does() {
         assert_eq!(without_stamp(&there), without_stamp(&here), "{spec}");
     }
 }
+
+// --- quality stamps in the two modes (change remote-stale-stamp-guard) ---
+
+/// The lines of a change's metadata that belong to the two stamps. What the
+/// modes may differ in is replaced, and nothing else: each time, once it reads
+/// as one, and the commit, once it is `head` of the checkout it was made in.
+fn stamps_of(meta: &str, head: &str) -> String {
+    let mut in_stamp = false;
+    let mut out = String::new();
+    for line in meta.lines() {
+        // A list under a key is indented, or starts with its dash.
+        if !line.starts_with([' ', '-']) {
+            in_stamp = line.starts_with("reviewed_") || line.starts_with("verified_");
+        }
+        if !in_stamp {
+            continue;
+        }
+        let line = match line.split_once(": ") {
+            Some((key, time)) if key.ends_with("ed_at") => {
+                let time = time.trim_matches(['"', '\'']);
+                let digits = |part: &str| part.len() == 2 && part.bytes().all(|b| b.is_ascii_digit());
+                let clock = time.split_once('T').map(|(_, clock)| clock).unwrap_or_default();
+                assert!(clock.get(..8).is_some_and(|hms| hms.split(':').all(digits)), "{line}");
+                format!("{key}: <time>")
+            }
+            Some((key, commit)) if key.ends_with("_commit") => {
+                assert_eq!(commit.trim_matches(['"', '\'']), head, "{line}");
+                format!("{key}: <HEAD>")
+            }
+            _ => line.to_string(),
+        };
+        out.push_str(&line);
+        out.push('\n');
+    }
+    out
+}
+
+#[test]
+fn stamps_are_carried_and_guard_the_archive_the_same_in_both_modes() {
+    const NOT_IN_HISTORY: &str = "not in the history of this checkout";
+    let _gate = crate::common::acquire_process_gate();
+    let workdir = tempfile::tempdir().expect("workdir");
+    let db = workdir.path().join("store.db");
+    let (local, remote) = (workdir.path().join("main-local"), workdir.path().join("main-remote"));
+    let store = crate::common::TestStore::sqlite(&db);
+    let mut documents = vec![("config.yaml".to_string(), "schema: spec-driven\n".to_string())];
+    for name in ["carried", "edited"] {
+        documents.push((format!("changes/{name}/.meta.yaml"), "schema: spec-driven\ncreated: 2026-11-01\n".to_string()));
+        documents.push((format!("changes/{name}/proposal.md"), PROPOSAL.to_string()));
+        documents.push((format!("changes/{name}/tasks.md"), "- [x] 1.1 done\n".to_string()));
+        documents.push((format!("changes/{name}/specs/{name}-use/spec.md"), FRESH_DELTA.to_string()));
+    }
+    let by_key: Vec<(&str, &str)> = documents.iter().map(|(key, text)| (key.as_str(), text.as_str())).collect();
+    store.put("demo", "backend", &by_key);
+    for (key, text) in &documents {
+        let path = key.split('/').fold(local.join("speclink"), |path, part| path.join(part));
+        std::fs::create_dir_all(path.parent().expect("a parent")).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    let config = write_config(workdir.path(), &db);
+    let server = Server::start(&config);
+    complete_setup(&server.base(), &server.setup_token());
+    let (pat, _session) = create_pat_via_web(&server.base(), &invite(&config));
+    let projects = [&local, &remote];
+    let app = |edits: &[(usize, &str)]| -> String {
+        let line = |n: usize| edits.iter().find(|(at, _)| *at == n).map_or(format!("line {n}"), |(_, text)| text.to_string());
+        (1..=40).map(|n| line(n) + "\n").collect()
+    };
+    let write = |rel: &str, text: &str| {
+        projects.iter().for_each(|project| std::fs::write(project.join(rel), text).unwrap());
+    };
+    let git_both = |args: &[&str]| projects.map(|project| git(project, args));
+    let commit_both = |message: &str| {
+        git_both(&["add", "-A"]);
+        // The stamps are files of the local project only.
+        git_both(&["commit", "-q", "--allow-empty", "-m", message]);
+        git_both(&["rev-parse", "HEAD"])
+    };
+    let connection = format!("remote:\n  url: {}\n  repo: backend\n", server.project_url());
+    std::fs::create_dir_all(&remote).unwrap();
+    std::fs::write(local.join(".speclink.yaml"), "tools:\n  - claude\n").unwrap();
+    std::fs::write(remote.join(".speclink.yaml"), format!("tools:\n  - claude\n{connection}")).unwrap();
+    write(".gitignore", ".speclink/\n");
+    write("app.txt", &app(&[]));
+    write("lib.rs", "fn demo() {}\n");
+    git_both(&["init", "-q", "-b", "main"]);
+    // The same person in both modes: git says who it is in one of them.
+    git_both(&["config", "user.name", DISPLAY]);
+    git_both(&["config", "user.email", EMAIL]);
+    commit_both("first");
+
+    // One command in both projects, with the exit code both must have.
+    let same = |args: &[&str], stdin: &str, code: i32| -> (String, String) {
+        let (here, there) = std::thread::scope(|scope| {
+            let here = scope.spawn(|| run_cli_stdin(&local, args, None, stdin));
+            let there = run_cli_stdin(&remote, args, Some(&pat), stdin);
+            (here.join().expect("the local run"), there)
+        });
+        let text = |bytes: &[u8]| String::from_utf8(bytes.to_vec()).expect("UTF-8 output");
+        assert_eq!((there.status.code(), here.status.code()), (Some(code), Some(code)), "{args:?}: {}", text(&there.stderr));
+        // The one line only a remote archive has: its checkout can be behind the
+        // code somebody else stamped. Each caller says whether it is there.
+        let there_err = text(&there.stderr);
+        let common: String = there_err.split_inclusive('\n').filter(|line| !line.contains(NOT_IN_HISTORY)).collect();
+        assert_eq!(common, text(&here.stderr), "stderr of {args:?}");
+        // The one line a remote archive does not have: it keeps no local backup.
+        let here_out = text(&here.stdout).replace("Snapshot created for unarchive support.\n", "");
+        assert_eq!(without_date(&text(&there.stdout)), without_date(&here_out), "stdout of {args:?}");
+        (text(&there.stdout), there_err)
+    };
+    // The stamps of a change in both modes, which have to agree.
+    let key = |name: &str| format!("changes/{name}/.meta.yaml");
+    let stamps = |name: &str| -> String {
+        let [here_head, there_head] = git_both(&["rev-parse", "HEAD"]);
+        let here = std::fs::read_to_string(local.join("speclink").join("changes").join(name).join(".meta.yaml")).unwrap();
+        let there = store.content("demo", "backend", &key(name)).expect("the change is on the server");
+        let (here, there) = (stamps_of(&here, &here_head), stamps_of(&there, &there_head));
+        assert_eq!(there, here, "{name}");
+        there
+    };
+    let stamp = |name: &str, scope: &str| {
+        for station in ["review", "verify"] {
+            same(&[station, "add-round", name, "--stdin"], &format!("**Scope**: {scope}\n"), 0);
+            same(&[station, "stamp", name], "", 0);
+        }
+    };
+
+    // Stamped on a branch; the main branch edits another line of the same file.
+    git_both(&["switch", "-q", "-c", "speclink/carried"]);
+    write("app.txt", &app(&[(5, "ours")]));
+    let [_, stamped_at] = commit_both("work");
+    stamp("carried", "app.txt, lib.rs");
+    let stamped = stamps("carried");
+    assert!(stamped.contains("reviewed_commit") && stamped.contains("verified_commit"), "{stamped}");
+    commit_both("stamps");
+    git_both(&["tag", "stamped"]);
+    git_both(&["switch", "-q", "main"]);
+    write("app.txt", &app(&[(35, "theirs")]));
+    commit_both("main moves on");
+    git_both(&["switch", "-q", "speclink/carried"]);
+    git_both(&["rebase", "-q", "main"]);
+
+    // Nothing vouches for the merged file until the stamps are carried over.
+    let version = store.version("demo", "backend");
+    let (_, stale) = same(&["archive", "carried"], "", 1);
+    assert_eq!(stale.matches("'app.txt' changed after the stamp").count(), 2, "{stale}");
+    let behind: Vec<&str> = stale.lines().filter(|line| line.contains(NOT_IN_HISTORY)).collect();
+    assert!(behind.len() == 1 && behind[0].contains(&stamped_at), "the rebase rewrote that commit: {stale}");
+    assert_eq!(store.version("demo", "backend"), version, "the refused archive wrote nothing");
+    let carry = ["review", "carry", "carried", "--base", "main", "--stamped", "stamped", "--json"];
+    let (carried, _) = same(&carry, "", 0);
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&carried).unwrap()["state"], "carried", "{carried}");
+    let after = stamps("carried");
+    assert_ne!(after, stamped);
+    assert!(after.contains("reviewed_carried_at") && after.contains("verified_carried_at"), "{after}");
+    let version = store.version("demo", "backend");
+    let again = ["review", "carry", "carried", "--base", "main", "--stamped", "HEAD", "--json"];
+    let (again, _) = same(&again, "", 0);
+    assert!(again.contains("\"unchanged\""), "{again}");
+    assert_eq!(store.version("demo", "backend"), version, "there was nothing left to write");
+
+    commit_both("carried stamps");
+    git_both(&["switch", "-q", "main"]);
+    git_both(&["merge", "-q", "--ff-only", "speclink/carried"]);
+    let (archived, _) = same(&["archive", "carried", "--no-color"], "", 0);
+    assert!(archived.contains("Archived: carried →"), "{archived}");
+
+    // Code that changed after the stamp, committed or not.
+    stamp("edited", "lib.rs");
+    stamps("edited");
+    let version = store.version("demo", "backend");
+    write("lib.rs", "fn demo() { edited() }\n");
+    for args in [&["archive", "edited"][..], &["archive", "edited", "--mark-tasks-complete", "--no-color"]] {
+        let (_, stale) = same(args, "", 1);
+        assert_eq!(stale.matches("'lib.rs' changed after the stamp").count(), 2, "{stale}");
+        assert!(!stale.contains(NOT_IN_HISTORY), "{stale}");
+    }
+    commit_both("edited after the stamp");
+    same(&["archive", "edited"], "", 1);
+    assert_eq!(store.version("demo", "backend"), version, "the refused archives wrote nothing");
+    write("lib.rs", "fn demo() {}\n");
+    same(&["archive", "edited", "--no-color"], "", 0);
+}

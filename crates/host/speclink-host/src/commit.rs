@@ -88,6 +88,9 @@ pub fn event_payload(event: &DomainEvent) -> serde_json::Value {
         DomainEvent::ReviewDiscarded { change, .. } => json!({ "change": change }),
         DomainEvent::VerifyRoundAdded { change, round, .. } => json!({ "change": change, "round": round }),
         DomainEvent::VerifyDiscarded { change, .. } => json!({ "change": change }),
+        DomainEvent::StampsCarried { change, commit, stations, .. } => {
+            json!({ "change": change, "commit": commit, "stations": stations })
+        }
     }
 }
 
@@ -126,7 +129,8 @@ pub fn event_resource(kind: &str, payload: &serde_json::Value) -> (InvalidationS
         | "review-discarded"
         | "verify-round-added"
         | "verify-stamped"
-        | "verify-discarded" => (InvalidationScope::Change, field("change")),
+        | "verify-discarded"
+        | "stamps-carried" => (InvalidationScope::Change, field("change")),
         "change-archived" => (InvalidationScope::Spec, field("change")),
         "discussion-created"
         | "discussion-context-set"

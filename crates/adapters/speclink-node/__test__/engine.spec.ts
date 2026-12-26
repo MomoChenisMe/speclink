@@ -178,12 +178,13 @@ describe('createEngine input checks', () => {
 describe('commandNames', () => {
   it('lists each command name once, the host kit’s seven included', () => {
     expect(Array.isArray(commandNames)).toBe(true)
-    expect(commandNames).toHaveLength(62)
-    expect(new Set(commandNames).size).toBe(62)
+    expect(commandNames).toHaveLength(63)
+    expect(new Set(commandNames).size).toBe(63)
     for (const name of commandNames) expect(typeof name).toBe('string')
     for (const name of [
       'new-change',
       'claim-release',
+      'stamp-carry',
       'workflow-config-edit',
       'scope-export',
       'scope-import',
@@ -258,14 +259,15 @@ describe('commandNames', () => {
 describe('eventNames', () => {
   it('lists each event name once, the host kit’s two included, and cannot be changed', () => {
     expect(Array.isArray(eventNames)).toBe(true)
-    expect(eventNames).toHaveLength(40)
-    expect(new Set(eventNames).size).toBe(40)
+    expect(eventNames).toHaveLength(41)
+    expect(new Set(eventNames).size).toBe(41)
     for (const name of eventNames) expect(typeof name).toBe('string')
     for (const name of [
       'change-created',
       'discussion-promoted',
       'discussion-unlinked',
       'change-provenance-changed',
+      'stamps-carried',
       'workflow-config-changed',
       'scope-imported',
       'board-order-updated',
@@ -281,6 +283,11 @@ describe('eventResource', () => {
   it.each([
     ['change-created', { change: 'add-two' }, { scope: 'change', resourceId: 'add-two' }],
     ['review-round-added', { change: 'add-two', round: 2 }, { scope: 'change', resourceId: 'add-two' }],
+    [
+      'stamps-carried',
+      { change: 'add-two', commit: '0123456789ab', stations: ['review', 'verify'] },
+      { scope: 'change', resourceId: 'add-two' },
+    ],
     ['change-archived', { change: 'add-two', datedName: '2026-11-22-add-two' }, { scope: 'spec', resourceId: 'add-two' }],
     ['discussion-promoted', { slug: 'two', change: 'add-two' }, { scope: 'discussion', resourceId: 'two' }],
     ['discussion-unlinked', { slug: 'two', change: 'add-two' }, { scope: 'discussion', resourceId: 'two' }],

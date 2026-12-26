@@ -41,10 +41,8 @@
    Keep its `subagentModel.verify.{{TOOL}}` cell: it sets the model of the checking sub-agent, by the **Sub-agent model** rules above the steps. Always read the workflow config through this command, never from the config file — in remote mode the same command returns the server's config. If the command fails (for example, the config does not parse), report its error verbatim and stop: do not send the sub-agent and do not write the ticket.
 
 4. **Branch on the call: mid-flight check-in, closing stamp re-entry, or finished-work verification**
-   {{#SPEC_IN_CHECKOUT}}
 
    A merge recheck call, or a ticket that one left behind → the **Merge recheck** section above the steps says what is different.
-   {{/SPEC_IN_CHECKOUT}}
 
    **Not every code task is done (`codeRemaining > 0`) → mid-flight progress check-in.** Run the three dimensions as a conversation report only (steps 6–9 below, reading whatever artifacts and code you need). Do not run `speclink verify scope`, do not run `speclink verify add-round`, and do NOT stamp. The verify ticket records the verification of finished work — a check-in round landing in it would make "open ticket" stop meaning "the product's verification is unfinished" and would trip the archive gate for nothing. Report and STOP after step 9.
 

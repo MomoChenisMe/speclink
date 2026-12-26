@@ -14,7 +14,7 @@ use speclink_protocol::binding::BindingResponse;
 use speclink_protocol::command::{
     AddDiscussionRoundRequest, AddDiscussionRoundResponse, AddReviewRoundRequest,
     AddReviewRoundResponse, ArchiveDiscussionResponse, ArchiveResponse, BindDiscussionRequest,
-    BindDiscussionResponse, ClaimReleaseResponse, ClaimResponse, ConcludeDiscussionRequest, ConcludeDiscussionResponse,
+    BindDiscussionResponse, CarryStampsRequest, CarryStampsResponse, ClaimReleaseResponse, ClaimResponse, ConcludeDiscussionRequest, ConcludeDiscussionResponse,
     CreateChangeRequest, CreateChangeResponse, CreateDiscussionRequest, CreateDiscussionResponse,
     FreeFields, SetFieldsRequest, SetFieldsResponse,
     DiscardDiscussionResponse, DiscardResponse, DiscardReviewResponse, DiscussRestoreResponse, DiscussSetCutRequest,
@@ -37,7 +37,7 @@ use speclink_protocol::query::{
     ImportReportResponse, ScopeBundle, ScopeImportResponse, LanguageResponse, ListChangesResponse, ListDiscussionsResponse,
     ListSpecsResponse, PlanResponse, PutBoardOrderRequest, PutBoardOrderResponse, PutConfigRequest,
     PutConfigResponse, ScopesResponse, SearchDiscussionsResponse, SearchResponse,
-    ShowDiscussionResponse,
+    ShowDiscussionResponse, StampsResponse,
     SpecDocumentResponse, TraceResponse, ValidateChangeResponse, WhoamiResponse,
 };
 
@@ -910,6 +910,19 @@ impl Client {
                 head_commit: head_commit.map(str::to_string),
             },
         )
+    }
+
+    /// `GET /changes/{name}/stamps` — what the stamped stations cover, once
+    /// the engine's own checks pass; [`crate::convert::carry_stations`] makes
+    /// it the engine's. A refusal carries the engine's line verbatim.
+    pub fn stamps(&self, name: &str) -> Result<StampsResponse, RemoteError> {
+        self.get(&format!("/changes/{name}/stamps"))
+    }
+
+    /// `POST /changes/{name}/stamps/carry` — carry the stamps by the verdicts
+    /// of this checkout ([`crate::convert::carry_request`]).
+    pub fn carry_stamps(&self, name: &str, request: &CarryStampsRequest) -> Result<CarryStampsResponse, RemoteError> {
+        self.post(&format!("/changes/{name}/stamps/carry"), request)
     }
 
     /// `DELETE /changes/{name}/{station}`

@@ -321,6 +321,7 @@ pub fn every_command() -> Vec<Command> {
             | Command::VerifyShow { .. }
             | Command::VerifyStamp { .. }
             | Command::VerifyDiscard { .. }
+            | Command::StampCarry { .. }
             | Command::WorkflowConfigShow
             | Command::WorkflowConfigEdit { .. }
             | Command::WorkflowConfigReplace { .. } => {}
@@ -401,6 +402,7 @@ pub fn every_command() -> Vec<Command> {
         Command::VerifyShow { change: s("demo") },
         Command::VerifyStamp { change: s("demo"), accept: false, tool: None, head_commit: None, scope: Vec::new(), missing: Vec::new() },
         Command::VerifyDiscard { change: s("demo") },
+        Command::StampCarry { change: s("demo"), head_commit: s("0123456789ab"), stations: Vec::new() },
         Command::WorkflowConfigShow,
         Command::WorkflowConfigEdit {
             edit: WorkflowConfigEdit::Policy { key: s("tdd"), value: s("true") },

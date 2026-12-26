@@ -23,7 +23,7 @@ SDK 是這個工具箱的名字。裡面有四樣東西：
 
 這份文件裡，「宿主」指你的系統，「範圍」（scope）指一份獨立的規格集合，通常是一個專案的一個 repo。範圍是你自己取的字串，引擎不解讀它。
 
-`commandNames` 是凍結的陣列，列出 `beforeCommand` 與你的儲存的 `commit` 可能收到的每一個命令名稱：引擎的命令，加上宿主套件自己的七個：`scope-export`、`scope-import`、`put-board-order`（`handleRequest` 寫看板排序時用的名稱），以及 `handleRequest` 裡沒有對應引擎命令的四條讀取用的 `get-board-order`（`GET /board-order`）、`workspace-search`（`GET /search`）、`context-snapshot`（`POST /context`）與 `spec-drift`（`GET /changes/{name}/drift`）。共 61 個名稱。陣列的順序不是契約，它也只給名稱：不告訴你命令會不會寫入，因為不寫入的命令也可能帶出整份文件。用它寫一個測試，確認你的權限對照表涵蓋每一個名稱，新版本多出來的命令就不會被誤擋：
+`commandNames` 是凍結的陣列，列出 `beforeCommand` 與你的儲存的 `commit` 可能收到的每一個命令名稱：引擎的命令，加上宿主套件自己的七個：`scope-export`、`scope-import`、`put-board-order`（`handleRequest` 寫看板排序時用的名稱），以及 `handleRequest` 裡沒有對應引擎命令的四條讀取用的 `get-board-order`（`GET /board-order`）、`workspace-search`（`GET /search`）、`context-snapshot`（`POST /context`）與 `spec-drift`（`GET /changes/{name}/drift`）。共 63 個名稱。陣列的順序不是契約，它也只給名稱：不告訴你命令會不會寫入，因為不寫入的命令也可能帶出整份文件。用它寫一個測試，確認你的權限對照表涵蓋每一個名稱，新版本多出來的命令就不會被誤擋：
 
 ```js
 // permissions.test.js，用 Node 內建的測試工具。permissionOf 是你的對照表：命令名稱 → 權限動作。
@@ -39,6 +39,8 @@ test('權限對照表涵蓋每一個命令名稱', () => {
 ```
 
 從 57 個名稱的版本升級時，把四個讀取的名稱加進對照表。只放行已知名稱的掛鉤會擋下它們，Speclink Desktop 的搜尋與看板順序、CLI 的文件快照與 `drift` 會收到 409 與你的原因。
+
+`stamp-carry` 是較新的名稱：`POST /changes/{name}/stamps/carry` 的寫入，遠端專案的 `speclink review carry` 會用到。參數是 `change`、`headCommit` 與 `stations`。只放行已知名稱的掛鉤要加上它，否則合併後章不能沿用，品質關卡要重跑。
 
 ## <a id="install"></a>安裝
 
@@ -427,7 +429,7 @@ const hooks = {
 - **拒絕**時，這次呼叫以 `refused` 結束，訊息就是你給的原因；經 HTTP 入口進來的請求得到同一句話。除了工作流設定的寫入，拒絕都發生在儲存收到任何呼叫之前。
 - **掛鉤自己失敗**（拋錯、回傳其他形狀，`null` 也算）時不算允許：這次呼叫以 `internal` 結束。
 - **放行 `archive` 時可以記下通過的依據。** 回 `{ allow: true, fields: { … } }`：引擎把這些自由欄位寫進那個變更，和封存同一次提交。變更已經有的同名鍵以你給的值為準，其他鍵不變。其他命令會忽略放行回答的 `fields`。規則與範例見[記下封存通過的依據](#archive-basis)。
-- **事件**（`commit` 與 `afterCommit` 收到的 `events`）指出這次提交改了什麼，內容刻意精簡。蓋章記下了 commit 時帶 `commit`（`review-stamped`、`verify-stamped`）。真的寫入了文件的工作流設定寫入有一筆 `workflow-config-changed`，帶變動的 `keys`，沒有值。全部的事件名稱見[事件流](verb-contract.zh-TW.md#events)；要推給用戶端，見[把事件推給你的用戶端](#push-events)。
+- **事件**（`commit` 與 `afterCommit` 收到的 `events`）指出這次提交改了什麼，內容刻意精簡。蓋章記下了 commit 時帶 `commit`（`review-stamped`、`verify-stamped`）。`stamps-carried` 表示合併之後沿用了章，帶 `commit` 與 `stations`；它不是一次新的檢查。真的寫入了文件的工作流設定寫入有一筆 `workflow-config-changed`，帶變動的 `keys`，沒有值。全部的事件名稱見[事件流](verb-contract.zh-TW.md#events)；要推給用戶端，見[把事件推給你的用戶端](#push-events)。
 - **`afterCommit` 不保證送達。** 程序在提交之後、通知之前中斷，這個事件就不會再來。需要「至少送達一次」時，在 `commit` 的同一次交易裡把 `events` 寫進你自己的事件表，再由你的程式從那張表送出。
 - **用 `read` 讀出判斷需要的資料。** 它是 `beforeCommand` 的第二個參數。它和 `dispatch` 一樣吃 argv，結果與錯誤也相同，用的是這次呼叫的身分與範圍。它只接受不寫入任何文件的動詞：`list`、`show`、`status`、`plan`、`trace`、`evidence show`、`review show`、`verify show`、`discuss list`、`discuss show`、`discuss search`、`artifact cat`、`language show`、`workflow-config show`、`workflow-config conversation`、`validate`、`analyze`、`instructions`。其他動詞以 `invalid_argv` 拒絕，儲存不會收到任何呼叫。`read` 不會再問一次 `beforeCommand`。它只在掛鉤執行期間有效：掛鉤回答之後再呼叫，會以 `invalid_argv` 拒絕。沒有接住 `read` 的錯誤，就算掛鉤自己失敗。
 - **`read` 讀到的內容和命令本身讀到的不是同一份。** 每次 `read` 都是對儲存的另一次呼叫。`read` 和命令之間有別人提交時，兩邊看到的內容會不同。引擎自己的守門（以封存來說：任務完成度與未結的工單）一律以命令本身讀到的內容判斷。你的規則需要兩邊一致時，在自己的 `read` 與 `commit` 儲存函式裡處理。
@@ -461,7 +463,7 @@ const host = createHost({
 - **對照表沒有的名稱回 `unknown`**，`resourceId` 是空字串：重新讀取這個範圍的全部資料。`scope-imported`、`board-order-updated`、`language-replaced` 與 `workflow-config-changed` 都在這一類。payload 沒有對應的鍵時，`resourceId` 是空字串，`scope` 維持這筆事件的類別。
 - **`eventResource` 不讀取儲存。** `name` 不是字串時拋出 `TypeError`。`payload` 接受任何 JSON 值，也可以不給：不是物件、或對應的鍵不是字串時，`resourceId` 是空字串。
 
-`eventNames` 是一個凍結的陣列，列出 `afterCommit` 與你的儲存的 `commit` 收得到的每個事件名稱：引擎的事件，加上宿主套件自己的兩個，`scope-imported`（`importScope` 與 `handleRequest` 的匯入）和 `board-order-updated`（`handleRequest` 寫看板排序）。共 39 個。順序不是契約的一部分。拿它寫一個測試，檢查你的推送對照表認得每一個名稱，新版本多了事件時就不會沒發現：
+`eventNames` 是一個凍結的陣列，列出 `afterCommit` 與你的儲存的 `commit` 收得到的每個事件名稱：引擎的事件，加上宿主套件自己的兩個，`scope-imported`（`importScope` 與 `handleRequest` 的匯入）和 `board-order-updated`（`handleRequest` 寫看板排序）。共 41 個。順序不是契約的一部分。拿它寫一個測試，檢查你的推送對照表認得每一個名稱，新版本多了事件時就不會沒發現：
 
 ```js
 // events.test.js。kindOf 是你的推送對照表：事件名稱 → 用戶端要重讀什麼。
@@ -476,7 +478,7 @@ test('推送對照表認得每一個事件名稱', () => {
 })
 ```
 
-從沒有 `eventNames` 的版本升級時，有些提交的事件比以前多：就是[一次提交的多筆事件](verb-contract.zh-TW.md#multi-event-commits)列的那幾種情況。另外有兩個新的事件名稱：`discussion-unlinked` 與 `change-provenance-changed`。把不認得的名稱當成「整個範圍變了」的宿主行為仍然正確，只是在加進對照之前會多讀幾次。嚴格比對一次提交的事件名稱或個數的測試要更新。
+從沒有 `eventNames` 的版本升級時，有些提交的事件比以前多：就是[一次提交的多筆事件](verb-contract.zh-TW.md#multi-event-commits)列的那幾種情況。另外有新的事件名稱：`discussion-unlinked`、`change-provenance-changed` 與 `stamps-carried`。把不認得的名稱當成「整個範圍變了」的宿主行為仍然正確，只是在加進對照之前會多讀幾次。嚴格比對一次提交的事件名稱或個數的測試要更新。
 
 ### <a id="release-hook"></a>只讓認領的人與管理者釋放認領
 
@@ -734,6 +736,7 @@ app.use('/api/speclink/v1', express.raw({ type: '*/*', limit: '4mb' }), async (r
 | `GET /config` | `workflow-config-show` | 沒有 |
 | `GET /specs/{capability}/document` | `show` | `item`（capability 名稱）、`itemType`（`'spec'`） |
 | `GET /archived/{name}` | `show` | `item`（路徑裡的名稱）、`itemType`（`'change'`） |
+| `GET /changes/{name}/stamps` | `show` | `item`（變更名稱）、`itemType`（`'change'`） |
 | `GET /archived/{datedName}/artifacts/{path}` | `artifact-cat` | `artifact`（文件路徑，例如 `proposal.md`）、`change`（帶日期的名稱） |
 | `GET /archived` | `list` | `archived`（`true`） |
 | `GET /archived/{datedName}/capabilities` | `list` | `archived`（`true`） |
@@ -742,7 +745,7 @@ app.use('/api/speclink/v1', express.raw({ type: '*/*', limit: '4mb' }), async (r
 | `GET /board-order` | `get-board-order` | 沒有 |
 | `GET /changes/{name}/drift` | `spec-drift` | `change` |
 
-- **前六條用引擎命令的名稱。** 你對 `workflow-config-show`、`show`、`artifact-cat`、`list` 的規則也管這幾條讀取，參數的鍵相同。這裡的 `artifact` 是文件路徑（`proposal.md`），不是動詞用的識別（`proposal`）。
+- **前七條用引擎命令的名稱。** 你對 `workflow-config-show`、`show`、`artifact-cat`、`list` 的規則也管這幾條讀取，參數的鍵相同。這裡的 `artifact` 是文件路徑（`proposal.md`），不是動詞用的識別（`proposal`）。
 - **其餘四條有自己的名稱**，都在 `commandNames` 裡。掛鉤的 `read` 不接受它們：它們不是動詞。
 - **這些路由不問：** 握手、`GET /sync-state`、兩個身分查詢、範圍清單、登入方式與 `POST /skills`。它們不給範圍裡的文件。
 - **兩條路由在問之前先讀一次你的儲存：** 工作流設定的寫入（先讀設定才知道變動的鍵）與一般的 `GET /plan`（先讀看板順序才組出命令）。被拒絕時仍回 409，不帶內容。

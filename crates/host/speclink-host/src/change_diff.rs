@@ -231,6 +231,17 @@ pub(crate) fn is_ancestor_of_head(ws: &Workspace, sha: &str) -> Result<bool> {
     }
 }
 
+/// Whether the history of HEAD lacks the commit `sha`: it is on another branch,
+/// or this repo has never seen it. `false` when git cannot say — no git, no
+/// repo, no commit yet, or a `sha` that is no commit id.
+pub fn head_lacks_commit(ws: &Workspace, sha: &str) -> bool {
+    if speclink_core::model::checked_commit(sha).is_err() || resolve_rev(ws, "HEAD", "HEAD").is_err() {
+        return false;
+    }
+    // HEAD resolves, so git failing here means the sha names nothing.
+    !is_ancestor_of_head(ws, sha).unwrap_or(false)
+}
+
 /// Copy both stations' frozen snapshots of `change` from the checkout at
 /// `from_root` (same sidecar layout) into this one. Snapshot names are
 /// patchHash digests — same name, same content — so existing files are

@@ -22,8 +22,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// Run git in `dir`; it has to succeed. The author is given, because a machine
-/// may have none set.
-pub fn git(dir: &Path, args: &[&str]) {
+/// may have none set. Gives the stdout, trimmed.
+pub fn git(dir: &Path, args: &[&str]) -> String {
     let out = std::process::Command::new("git")
         .args(["-c", "user.name=Chain", "-c", "user.email=chain@example.com", "-c", "commit.gpgsign=false"])
         .args(args)
@@ -31,6 +31,7 @@ pub fn git(dir: &Path, args: &[&str]) {
         .output()
         .expect("run git");
     assert!(out.status.success(), "git {args:?} failed: {}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
 /// 重量級測試閘門：spawn 真實子程序（server／CLI binary）的測試取此鎖互斥

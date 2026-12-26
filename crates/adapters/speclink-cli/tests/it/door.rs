@@ -15,7 +15,12 @@ pub(crate) struct Door {
     store: Arc<MemoryStorePort>,
     /// `METHOD path?query` of every request, the project prefix removed.
     asked: Arc<Mutex<Vec<String>>>,
+    /// A write that lands right before the server takes one request.
+    first: Arc<Mutex<Option<Interruption>>>,
 }
+
+/// The request (`METHOD path`), and the store key and content written before it.
+type Interruption = (&'static str, &'static str, String);
 
 pub(crate) const PROJECT: &str = "/api/speclink/v1/projects/demo";
 
@@ -27,6 +32,14 @@ fn commit(store: &MemoryStorePort, ops: Vec<Op>, at_millis: u64) {
     let at = Timestamp::new(at_millis).unwrap();
     let seed = Commit::new(Actor::new("seed", "seed").unwrap(), "seed", at, ops, Vec::new()).unwrap();
     store.commit(&scope(), &seed).expect("seed commit");
+}
+
+/// Write one document, new or in place.
+fn put(store: &MemoryStorePort, key: &str, content: &str, at_millis: u64) {
+    let key = DocKey::new(key).unwrap();
+    let current = store.read(&scope(), std::slice::from_ref(&key)).unwrap().remove(0);
+    let expected = current.map_or(Expected::Absent, |doc| Expected::At(doc.version));
+    commit(store, vec![Op::Put { key, content: content.to_string(), expected }], at_millis);
 }
 
 /// A server whose store holds `docs` (store keys), committed at `at_millis`.
@@ -73,7 +86,8 @@ pub(crate) fn door_with_hooks(docs: &[(&str, &str)], at_millis: u64, hooks: Hook
     let server = Arc::new(tiny_http::Server::http("127.0.0.1:0").expect("bind"));
     let base = format!("http://{}{PROJECT}", server.server_addr());
     let asked: Arc<Mutex<Vec<String>>> = Arc::default();
-    let (looper, log) = (server.clone(), asked.clone());
+    let first: Arc<Mutex<Option<Interruption>>> = Arc::default();
+    let (looper, log, before, docs) = (server.clone(), asked.clone(), first.clone(), store.clone());
     std::thread::spawn(move || {
         for mut req in looper.incoming_requests() {
             let mut body = Vec::new();
@@ -83,7 +97,11 @@ pub(crate) fn door_with_hooks(docs: &[(&str, &str)], at_millis: u64, hooks: Hook
                 Some((path, query)) => (path.to_string(), Some(query.to_string())),
                 None => (url.clone(), None),
             };
-            log.lock().unwrap().push(format!("{} {}", req.method(), url.trim_start_matches(PROJECT)));
+            let call = format!("{} {}", req.method(), url.trim_start_matches(PROJECT));
+            if let Some((_, key, content)) = before.lock().unwrap().take_if(|(wanted, _, _)| *wanted == call) {
+                put(&docs, key, &content, at_millis);
+            }
+            log.lock().unwrap().push(call);
             let request = HttpRequest {
                 method: Method::from_name(&req.method().to_string()).expect("a method the door takes"),
                 path,
@@ -104,16 +122,25 @@ pub(crate) fn door_with_hooks(docs: &[(&str, &str)], at_millis: u64, hooks: Hook
             let _ = req.respond(response);
         }
     });
-    Door { server, base, store, asked }
+    Door { server, base, store, asked, first }
 }
 
 impl Door {
     /// Write one document of the store (a store key), new or in place.
     pub(crate) fn put(&self, key: &str, content: &str, at_millis: u64) {
+        put(&self.store, key, content, at_millis);
+    }
+
+    /// [`Door::put`] by somebody else, right before the server takes the next
+    /// request `call` (`METHOD path`).
+    pub(crate) fn put_before(&self, call: &'static str, key: &'static str, content: String) {
+        *self.first.lock().unwrap() = Some((call, key, content));
+    }
+
+    /// One document of the store (a store key).
+    pub(crate) fn get(&self, key: &str) -> Option<String> {
         let key = DocKey::new(key).unwrap();
-        let current = self.store.read(&scope(), std::slice::from_ref(&key)).unwrap().remove(0);
-        let expected = current.map_or(Expected::Absent, |doc| Expected::At(doc.version));
-        commit(&self.store, vec![Op::Put { key, content: content.to_string(), expected }], at_millis);
+        self.store.read(&scope(), &[key]).unwrap().remove(0).map(|doc| doc.content)
     }
 
     /// Every request so far.

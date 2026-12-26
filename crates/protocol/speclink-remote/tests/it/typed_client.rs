@@ -513,6 +513,92 @@ fn a_stamp_sends_the_head_commit_only_when_the_caller_has_one() {
     assert_eq!(mock.last().body, r#"{"accept":false,"scope":[],"headCommit":"0123456789ab"}"#);
 }
 
+// --- 沿用章的讀取與寫入（remote-stale-stamp-guard D4） ---
+
+const STAMPS: &str = r#"{"change":"demo","stations":[
+    {"station":"review","scope":[{"path":"app.txt","hash":"aa"},{"path":"src/b.rs","hash":"bb"}],
+     "ticket":{"rounds":2,"paths":["app.txt","src/new.rs"]}},
+    {"station":"verify","scope":[{"path":"app.txt","hash":"cc"}]}]}"#;
+
+#[test]
+fn the_stamps_are_read_as_the_engines_stations() {
+    let mock = serve(200, STAMPS);
+    let read = client(&mock).stamps("demo").expect("stamps");
+    assert_call(&mock.last(), "GET", "/changes/demo/stamps");
+    let stations = speclink_remote::convert::carry_stations(read).expect("two known stations");
+    let [review, verify] = &stations[..] else { panic!("two stations") };
+    assert_eq!((review.station.noun, verify.station.noun), ("review", "verify"));
+    let ticket = review.ticket.as_ref().expect("the open ticket");
+    assert_eq!((ticket.rounds, &ticket.paths[..]), (2, &["app.txt".to_string(), "src/new.rs".to_string()][..]));
+    assert!(verify.ticket.is_none());
+    let scope: Vec<_> = review.scope.iter().map(|e| (e.path.as_str(), e.hash.as_str())).collect();
+    assert_eq!(scope, [("app.txt", "aa"), ("src/b.rs", "bb")]);
+}
+
+#[test]
+fn a_station_this_client_does_not_know_is_an_error() {
+    // 略過它會讓 Server 以「少判了一站」拒絕，使用者重跑也不會好。
+    let mock = serve(200, r#"{"change":"demo","stations":[{"station":"audit","scope":[]}]}"#);
+    let err = speclink_remote::convert::carry_stations(client(&mock).stamps("demo").unwrap()).err().expect("an error");
+    assert!(err.message.contains("audit"), "{err}");
+}
+
+#[test]
+fn the_verdicts_go_back_with_the_fingerprints_and_the_rounds_that_were_read() {
+    use speclink_core::station::{CarryFile, CarryStatus, CarryVerdicts};
+    let mock = serve(200, STAMPS);
+    let stations = speclink_remote::convert::carry_stations(client(&mock).stamps("demo").unwrap()).unwrap();
+    let file = |path: &str, status, hash: Option<&str>| CarryFile {
+        path: path.to_string(),
+        status,
+        hash: hash.map(str::to_string),
+    };
+    let judged = [
+        CarryVerdicts {
+            station: &stations[0],
+            files: vec![
+                file("app.txt", CarryStatus::Rechecked, Some("a2")),
+                file("src/b.rs", CarryStatus::SameEdit, Some("b2")),
+                file("src/new.rs", CarryStatus::Rechecked, None),
+            ],
+        },
+        CarryVerdicts { station: &stations[1], files: vec![file("app.txt", CarryStatus::Unchanged, Some("cc"))] },
+    ];
+    let request = speclink_remote::convert::carry_request("0123456789ab", &judged);
+    let answer = serve(200, r#"{"change":"demo","state":"carried"}"#);
+    let carried = client(&answer).carry_stamps("demo", &request).expect("carried");
+    assert_eq!((carried.change.as_str(), carried.state.as_str()), ("demo", "carried"));
+    assert_call(&answer.last(), "POST", "/changes/demo/stamps/carry");
+    let sent: serde_json::Value = serde_json::from_str(&answer.last().body).unwrap();
+    assert_eq!(
+        sent,
+        serde_json::json!({
+            "headCommit": "0123456789ab",
+            "stations": [
+                { "station": "review", "ticketRounds": 2, "files": [
+                    { "path": "app.txt", "status": "rechecked", "hash": "a2", "recorded": "aa" },
+                    { "path": "src/b.rs", "status": "sameEdit", "hash": "b2", "recorded": "bb" },
+                    { "path": "src/new.rs", "status": "rechecked" },
+                ] },
+                { "station": "verify", "files": [
+                    { "path": "app.txt", "status": "unchanged", "hash": "cc", "recorded": "cc" },
+                ] },
+            ],
+        })
+    );
+}
+
+#[test]
+fn a_refusal_of_the_two_stamp_routes_keeps_the_servers_words() {
+    let refusal = r#"{"status":409,"reason":"refused","message":"change 'demo' has no quality stamp to carry"}"#;
+    let mock = serve(409, refusal);
+    let request = speclink_remote::convert::carry_request("0123456", &[]);
+    for err in [client(&mock).stamps("demo").unwrap_err(), client(&mock).carry_stamps("demo", &request).unwrap_err()] {
+        assert_eq!(err.message, "change 'demo' has no quality stamp to carry");
+        assert_eq!((err.reason.as_deref(), err.status), (Some("refused"), Some(409)));
+    }
+}
+
 #[test]
 fn a_landing_report_posts_the_commit_and_the_optional_branch() {
     let mock = serve(200, r#"{"change":"demo","commit":"0123456789ab","branch":"speclink/demo"}"#);

@@ -23,7 +23,7 @@ SDK is the name of this toolbox. It contains four things:
 
 In this document, the host is your system. A scope is one independent set of specs, usually one repo of one project. A scope is a string that you choose. The engine does not interpret it.
 
-`commandNames` is a frozen array of every command name that `beforeCommand` and the `commit` of your store can get: the commands of the engine, and the seven of the host kit: `scope-export`, `scope-import`, `put-board-order` (the board order write of `handleRequest`), and the four reads of `handleRequest` that no engine command answers, `get-board-order` (`GET /board-order`), `workspace-search` (`GET /search`), `context-snapshot` (`POST /context`), and `spec-drift` (`GET /changes/{name}/drift`). There are 61 names. Its order is not part of the contract, and it tells nothing about a command but its name. It does not tell whether a command writes: a command that writes nothing can still give whole documents. Use it in a test that checks that your permission table covers each name, so that a command a new version adds is not refused by mistake:
+`commandNames` is a frozen array of every command name that `beforeCommand` and the `commit` of your store can get: the commands of the engine, and the seven of the host kit: `scope-export`, `scope-import`, `put-board-order` (the board order write of `handleRequest`), and the four reads of `handleRequest` that no engine command answers, `get-board-order` (`GET /board-order`), `workspace-search` (`GET /search`), `context-snapshot` (`POST /context`), and `spec-drift` (`GET /changes/{name}/drift`). There are 63 names. Its order is not part of the contract, and it tells nothing about a command but its name. It does not tell whether a command writes: a command that writes nothing can still give whole documents. Use it in a test that checks that your permission table covers each name, so that a command a new version adds is not refused by mistake:
 
 ```js
 // permissions.test.js, with Node's own test runner. permissionOf is your table: command name → action.
@@ -39,6 +39,8 @@ test('the permission table covers every command name', () => {
 ```
 
 When you upgrade from a version with 57 names, add the four read names to your table. A hook that allows only the names that it knows refuses them. Then the search and the board order of Speclink Desktop, and the context snapshot and `drift` of the CLI, get 409 with your reason.
+
+`stamp-carry` is a newer name: the write of `POST /changes/{name}/stamps/carry`, which `speclink review carry` uses in a remote project. Its params are `change`, `headCommit`, and `stations`. A hook that allows only the names that it knows must add it. Without it, the stamps of a change do not carry over a merge, and the quality stations must run again.
 
 ## <a id="install"></a>Install
 
@@ -427,7 +429,7 @@ const hooks = {
 - **A refusal** ends the call with `refused`, and the message is your reason. A request through the HTTP entry point gets the same sentence. Except for workflow configuration writes, the refusal comes before the store gets a call.
 - **A hook that fails** (a throw, or an answer of another shape, `null` included) does not allow the call: the call ends with `internal`.
 - **An allow of `archive` can record why it passed.** Return `{ allow: true, fields: { … } }`: the engine writes these free fields into the change, in the commit that archives it. A key that the change already has gets your value, and the other keys stay. Every other command ignores the `fields` of an allow. For the rules and an example, see [Record why an archive passed](#archive-basis).
-- **The events** in `commit` and `afterCommit` name what the commit changed, with a small payload. A stamp has `commit` when it recorded one (`review-stamped`, `verify-stamped`). A workflow configuration write that writes the document has `workflow-config-changed` with the changed `keys` and no values. For all event names, see [Event stream](verb-contract.md#events). To push them to your clients, see [Push the events to your clients](#push-events).
+- **The events** in `commit` and `afterCommit` name what the commit changed, with a small payload. A stamp has `commit` when it recorded one (`review-stamped`, `verify-stamped`). `stamps-carried` says that a merge carried stamps over, with the `commit` and the `stations`; it is not a new check. A workflow configuration write that writes the document has `workflow-config-changed` with the changed `keys` and no values. For all event names, see [Event stream](verb-contract.md#events). To push them to your clients, see [Push the events to your clients](#push-events).
 - **`afterCommit` does not guarantee delivery.** If the process stops after the commit and before the notification, that event does not come again. When you need at-least-once delivery, write `events` to your own event table in the same transaction as `commit`, and send them from that table with your own program.
 - **`read` gets the data for the decision.** It is the second argument of `beforeCommand`. It takes argv as `dispatch` does, and it gives the same result and the same errors, for the identity and the scope of this call. It accepts only the verbs that write nothing: `list`, `show`, `status`, `plan`, `trace`, `evidence show`, `review show`, `verify show`, `discuss list`, `discuss show`, `discuss search`, `artifact cat`, `language show`, `workflow-config show`, `workflow-config conversation`, `validate`, `analyze`, `instructions`. All other verbs are refused with `invalid_argv`, and the store gets no call. A `read` does not ask `beforeCommand` again. It works only while the hook runs: after the hook answers, `read` is refused with `invalid_argv`. If you do not catch an error from `read`, the hook fails.
 - **A `read` and the command do not read the same data.** Each `read` is a different call to your store. If another commit comes between the `read` and the command, the two see different content. The engine's own checks (for an archive: the completed tasks and an open ticket) always use what the command reads. If your rules need the two to agree, do that in your own `read` and `commit` store functions.
@@ -461,7 +463,7 @@ const host = createHost({
 - **A name that the table does not have is `unknown`**, with an empty `resourceId`: read all data of the scope again. `scope-imported`, `board-order-updated`, `language-replaced`, and `workflow-config-changed` are in this group. When the payload does not have the key, `resourceId` is an empty string and `scope` stays the category of the event.
 - **`eventResource` reads no store.** It throws a `TypeError` when `name` is not a string. It takes any JSON value as `payload`, and you can leave `payload` out: a payload that is not an object, or that has no string under the key, gives an empty `resourceId`.
 
-`eventNames` is a frozen array of every event name that `afterCommit` and the `commit` of your store can get: the events of the engine, and the two of the host kit, `scope-imported` (`importScope` and the import of `handleRequest`) and `board-order-updated` (the board order write of `handleRequest`). There are 39 names. Its order is not part of the contract. Use it in a test that checks that your push table knows each name, so that an event a new version adds does not go by unnoticed:
+`eventNames` is a frozen array of every event name that `afterCommit` and the `commit` of your store can get: the events of the engine, and the two of the host kit, `scope-imported` (`importScope` and the import of `handleRequest`) and `board-order-updated` (the board order write of `handleRequest`). There are 41 names. Its order is not part of the contract. Use it in a test that checks that your push table knows each name, so that an event a new version adds does not go by unnoticed:
 
 ```js
 // events.test.js. kindOf is your push table: event name → what your clients reload.
@@ -476,7 +478,7 @@ test('the push table knows every event name', () => {
 })
 ```
 
-When you upgrade from a version without `eventNames`, some commits carry more events than before: the cases in [One commit, several events](verb-contract.md#multi-event-commits). There are also two new event names, `discussion-unlinked` and `change-provenance-changed`. A host that treats an unknown name as "the whole scope changed" stays correct, and only reads more until it adds the names. Change the tests that compare the exact names or the number of the events of a commit.
+When you upgrade from a version without `eventNames`, some commits carry more events than before: the cases in [One commit, several events](verb-contract.md#multi-event-commits). There are also new event names: `discussion-unlinked`, `change-provenance-changed`, and `stamps-carried`. A host that treats an unknown name as "the whole scope changed" stays correct, and only reads more until it adds the names. Change the tests that compare the exact names or the number of the events of a commit.
 
 ### <a id="release-hook"></a>Let only the holder and an admin release a claim
 
@@ -735,6 +737,7 @@ The reads of the entry point that run no engine command ask `beforeCommand` with
 | `GET /config` | `workflow-config-show` | none |
 | `GET /specs/{capability}/document` | `show` | `item` (the capability), `itemType` (`'spec'`) |
 | `GET /archived/{name}` | `show` | `item` (the name in the path), `itemType` (`'change'`) |
+| `GET /changes/{name}/stamps` | `show` | `item` (the change), `itemType` (`'change'`) |
 | `GET /archived/{datedName}/artifacts/{path}` | `artifact-cat` | `artifact` (the document path, for example `proposal.md`), `change` (the dated name) |
 | `GET /archived` | `list` | `archived` (`true`) |
 | `GET /archived/{datedName}/capabilities` | `list` | `archived` (`true`) |
@@ -743,7 +746,7 @@ The reads of the entry point that run no engine command ask `beforeCommand` with
 | `GET /board-order` | `get-board-order` | none |
 | `GET /changes/{name}/drift` | `spec-drift` | `change` |
 
-- **The first six use the names of engine commands.** Your rule for `workflow-config-show`, `show`, `artifact-cat`, or `list` covers the read too, with the same param keys. Here `artifact` is a document path (`proposal.md`), not the artifact id of the verb (`proposal`).
+- **The first seven use the names of engine commands.** Your rule for `workflow-config-show`, `show`, `artifact-cat`, or `list` covers the read too, with the same param keys. Here `artifact` is a document path (`proposal.md`), not the artifact id of the verb (`proposal`).
 - **The other four have names of their own**, which are in `commandNames`. `read` of the hook does not take them: they are no verb.
 - **These routes do not ask:** the handshake, `GET /sync-state`, the two identity queries, the scope list, the login methods, and `POST /skills`. They give no document of the scope.
 - **Two routes read your store one time before they ask:** the workflow configuration write (it reads the configuration to find the keys that change) and the plain `GET /plan` (it reads the board order to make its command). A refusal is still 409 with no content.

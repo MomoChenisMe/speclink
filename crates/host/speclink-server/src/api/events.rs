@@ -410,6 +410,12 @@ mod tests {
             ("verify-stamped", json!({ "change": "add-auth" }), InvalidationScope::Change, "add-auth"),
             ("verify-discarded", json!({ "change": "add-auth" }), InvalidationScope::Change, "add-auth"),
             (
+                "stamps-carried",
+                json!({ "change": "add-auth", "commit": "0123456789ab", "stations": ["review"] }),
+                InvalidationScope::Change,
+                "add-auth",
+            ),
+            (
                 "change-landed",
                 json!({ "change": "add-auth", "commit": "0123456789ab" }),
                 InvalidationScope::Change,

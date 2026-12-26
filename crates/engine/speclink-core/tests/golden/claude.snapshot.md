@@ -9,7 +9,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.75.0"
+  version: "v1.76.0"
   generatedBy: "Speclink"
 ---
 
@@ -106,7 +106,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.75.0"
+  version: "v1.76.0"
   generatedBy: "Speclink"
 ---
 
@@ -483,7 +483,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.75.0"
+  version: "v1.76.0"
   generatedBy: "Speclink"
 ---
 
@@ -869,7 +869,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.75.0"
+  version: "v1.76.0"
   generatedBy: "Speclink"
 ---
 
@@ -1120,7 +1120,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.75.0"
+  version: "v1.76.0"
   generatedBy: "Speclink"
 ---
 
@@ -1254,7 +1254,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.75.0"
+  version: "v1.76.0"
   generatedBy: "Speclink"
 ---
 
@@ -1613,7 +1613,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.75.0"
+  version: "v1.76.0"
   generatedBy: "Speclink"
 ---
 
@@ -1862,7 +1862,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.75.0"
+  version: "v1.76.0"
   generatedBy: "Speclink"
 ---
 
@@ -2374,7 +2374,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.75.0"
+  version: "v1.76.0"
   generatedBy: "Speclink"
 ---
 
@@ -2521,7 +2521,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.75.0"
+  version: "v1.76.0"
   generatedBy: "Speclink"
 ---
 
@@ -2730,7 +2730,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.75.0"
+  version: "v1.76.0"
   generatedBy: "Speclink"
 ---
 
@@ -3083,7 +3083,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.75.0"
+  version: "v1.76.0"
   generatedBy: "Speclink"
 ---
 
@@ -3189,7 +3189,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.75.0"
+  version: "v1.76.0"
   generatedBy: "Speclink"
 ---
 
@@ -3406,7 +3406,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.75.0"
+  version: "v1.76.0"
   generatedBy: "Speclink"
 ---
 
@@ -4009,7 +4009,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.75.0"
+  version: "v1.76.0"
   generatedBy: "Speclink"
 ---
 
@@ -4231,7 +4231,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.75.0"
+  version: "v1.76.0"
   generatedBy: "Speclink"
 ---
 
@@ -4583,7 +4583,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.75.0"
+  version: "v1.76.0"
   generatedBy: "Speclink"
 ---
 
@@ -4680,7 +4680,7 @@ license: MIT
 compatibility: Requires speclink CLI.
 metadata:
   author: speclink
-  version: "v1.75.0"
+  version: "v1.76.0"
   generatedBy: "Speclink"
 ---
 

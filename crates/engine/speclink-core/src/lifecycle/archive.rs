@@ -2,7 +2,9 @@
 
 use crate::keylines::KeyLines;
 use crate::model::{self, Change};
+use crate::station::{self, ScopeReader, StaleReason, StampAnchors, Station, StationId};
 use crate::store::Store;
+use crate::tasks::Counts;
 use crate::util;
 use crate::workspace::Workspace;
 use anyhow::Result;
@@ -87,76 +89,122 @@ impl std::fmt::Display for NotArchivable {
 
 impl std::error::Error for NotArchivable {}
 
-/// 未結工單守門（design D4／D5；spec review-station「封存的未結工單守門」與
-/// verify-station「封存的驗證工單守門與雙工單並存」）：任一站工單存在且未帶
-/// 對應的 `--carry-*` → 拒絕、該站三處置齊列；兩站工單並存時兩組處置並列
-/// （只報一站會讓使用者處理完一張再撞一次同樣的牆）。帶旗標時工單隨目錄搬移，
-/// 成為封存側「曾審查／曾驗證未通過」標示的化石證據。皆無工單時零效果——行為
-/// 與導入前完全一致。守門只在此處：每個入口都經 `archive()`。
-fn guard_open_tickets(
-    store: &dyn Store,
-    name: &str,
-    carry_review: bool,
-    carry_verify: bool,
-) -> Result<()> {
-    let stations = [
-        (&crate::station::REVIEW, carry_review),
-        (&crate::station::VERIFY, carry_verify),
-    ];
-    let blocks: Vec<String> = stations
-        .iter()
-        .filter(|(st, carry)| !carry && store.artifact_exists(name, st.doc))
-        .map(|(st, _)| crate::station::open_ticket_disposal(st, name))
-        .collect();
-    if blocks.is_empty() {
-        return Ok(());
-    }
-    Err(crate::command::Refusal(blocks.join("\n")).into())
+/// 封存守門看一個品質站的事實。
+pub struct StationFacts<'a> {
+    pub station: &'static Station,
+    /// 這一站有未結的工單。
+    pub open_ticket: bool,
+    /// 這一站的章；沒有完整的章時（[`station::is_stamped`]）不判失效。
+    pub stamp: StampAnchors<'a>,
 }
 
-/// 章失效守門（design D5；spec change-lifecycle「封存的章失效守門」）：兩站
-/// 各判一次，章齊備且判 stale → 拒絕並點名站別與破錨原因，指路重跑該站；兩章
-/// 皆 stale 時並列。無章與章欄位不全（Unknown）零效果——行為與導入前一致。
-/// 空 root＝無本地工作樹（remote 封存通道，沿 guard_linked_worktree 的慣例）：
-/// 內容錨無從判定，只判任務錨。
-fn guard_stale_stamps(ws: &Workspace, store: &dyn Store, change: &Change) -> Result<()> {
-    let counts = crate::tasks::counts_for(store, &change.name);
-    // 內容錨讀的是 repo 程式檔（host 側檔案，非 spec 文件）——沿 guard_linked_worktree
-    // 的作法走 util 的通用檔案 helper，引擎流程模組本身不直接呼叫檔案 API。
-    let read_file = |p: &str| util::read_bytes_opt(&ws.root.join(p));
-    let read_file: crate::station::ScopeReader<'_> =
-        if ws.is_local() { Some(&read_file) } else { None };
+/// 三道和品質關卡有關的封存守門要的全部事實（remote-stale-stamp-guard D1）。本機的封存
+/// 從儲存組出來，連到遠端的 checkout 從 Server 的回應組出來，判斷只有
+/// [`ArchiveFacts::first_block`] 一份。
+pub struct ArchiveFacts<'a> {
+    pub stations: [StationFacts<'a>; 2],
+    pub counts: Counts,
+    /// None＝沒有工作樹可讀：內容錨不判，只判任務錨。
+    pub read_file: ScopeReader<'a>,
+}
 
-    let blocks: Vec<String> = [&crate::station::REVIEW, &crate::station::VERIFY]
-        .into_iter()
-        .map(|st| (st, change.meta.anchors(st)))
-        // 工單開立中的站不入失效判定:其舊章已被重開的工單取代,該站的封存
-        // 處置(擋下或 --carry-* 帶走)由未結工單守門承載——舊章在此攔路會把
-        // carry 處置堵成死路。
-        .filter(|(st, _)| !store.artifact_exists(&change.name, st.doc))
-        .filter(|(_, anchors)| crate::station::is_stamped(*anchors))
-        .filter_map(|(st, anchors)| {
-            crate::station::stale_reason(anchors, &counts, read_file)
-                .map(|reason| stale_stamp_block(st, &change.name, &reason))
-        })
-        .collect();
-    if blocks.is_empty() {
-        return Ok(());
+/// 擋下封存的那一道守門與它的證據。
+#[derive(Debug)]
+pub enum ArchiveBlock {
+    /// 有未結工單而沒有帶著走的站。
+    OpenTickets(Vec<&'static Station>),
+    TasksIncomplete { complete: usize, total: usize },
+    /// 章已失效的站與各自的原因。
+    StaleStamps(Vec<(&'static Station, StaleReason)>),
+}
+
+impl ArchiveFacts<'_> {
+    /// 第一道拒絕的守門；全部通過時沒有。順序是未結工單、任務完成度、章失效：
+    ///
+    /// - 未結工單（spec review-station「封存的未結工單守門」、verify-station「封存的驗證
+    ///   工單守門與雙工單並存」）：沒帶對應的 `--carry-*` 就拒絕。兩站都有時一次列出，
+    ///   只報一站會讓使用者處理完一張再撞一次同樣的牆。帶旗標時工單隨目錄搬移，成為封存側
+    ///   「曾審查／曾驗證未通過」標示的化石證據。
+    /// - 任務完成度（spec「單筆封存的任務完成度守門」）：`--mark-tasks-complete` 放行，它的
+    ///   預寫在全部守門之後才做。
+    /// - 章失效（spec「封存的章失效守門」）：章齊備且判 stale 就拒絕。工單開立中的站不入
+    ///   判定：其舊章已被重開的工單取代，處置由未結工單守門承載——舊章在此攔路會把 carry
+    ///   處置堵成死路。
+    pub fn first_block(&self, opts: &ArchiveOptions) -> Option<ArchiveBlock> {
+        let carried = |st: &Station| match st.id {
+            StationId::Review => opts.carry_review,
+            StationId::Verify => opts.carry_verify,
+        };
+        let open: Vec<_> =
+            self.stations.iter().filter(|s| s.open_ticket && !carried(s.station)).map(|s| s.station).collect();
+        if !open.is_empty() {
+            return Some(ArchiveBlock::OpenTickets(open));
+        }
+        if !opts.mark_tasks_complete {
+            if let Some(TaskShortfall { complete, total }) = shortfall(&self.counts) {
+                return Some(ArchiveBlock::TasksIncomplete { complete, total });
+            }
+        }
+        let stale: Vec<_> = self
+            .stations
+            .iter()
+            .filter(|s| !s.open_ticket && station::is_stamped(s.stamp))
+            .filter_map(|s| Some((s.station, station::stale_reason(s.stamp, &self.counts, self.read_file)?)))
+            .collect();
+        (!stale.is_empty()).then_some(ArchiveBlock::StaleStamps(stale))
     }
-    Err(crate::command::Refusal(blocks.join("\n")).into())
+}
+
+impl ArchiveBlock {
+    /// 變更 `name` 的拒絕訊息：點名證據，並列出每一條出路。
+    pub fn message(&self, name: &str) -> String {
+        match self {
+            ArchiveBlock::OpenTickets(stations) => {
+                let disposals: Vec<_> = stations.iter().map(|st| station::open_ticket_disposal(st, name)).collect();
+                disposals.join("\n")
+            }
+            ArchiveBlock::TasksIncomplete { complete, total } => format!(
+                "change '{name}' has {complete}/{total} tasks complete — archive refuses an \
+                 incomplete change; complete the remaining tasks, or pass \
+                 --mark-tasks-complete to check them all and archive"
+            ),
+            ArchiveBlock::StaleStamps(stale) => {
+                let lines: Vec<_> = stale.iter().map(|(st, reason)| stale_stamp_line(st, name, reason)).collect();
+                lines.join("\n")
+            }
+        }
+    }
+}
+
+/// 三道守門（見 [`ArchiveFacts::first_block`]），事實取自儲存與本地工作樹。每個入口都經
+/// [`archive`]，守門只在那裡。
+fn guard_quality_gates(ws: &Workspace, store: &dyn Store, change: &Change, opts: &ArchiveOptions) -> Result<()> {
+    // 內容錨讀的是 repo 程式檔（host 側檔案，非 spec 文件）——沿 guard_linked_worktree
+    // 的作法走 util 的通用檔案 helper，引擎流程模組本身不直接呼叫檔案 API。空 root＝沒有
+    // 本地工作樹（remote 封存通道），內容錨無從判定。
+    let read_file = |p: &str| util::read_bytes_opt(&ws.root.join(p));
+    let facts = ArchiveFacts {
+        stations: [&station::REVIEW, &station::VERIFY].map(|st| StationFacts {
+            station: st,
+            open_ticket: store.artifact_exists(&change.name, st.doc),
+            stamp: change.meta.anchors(st),
+        }),
+        counts: crate::tasks::counts_for(store, &change.name),
+        read_file: if ws.is_local() { Some(&read_file) } else { None },
+    };
+    match facts.first_block(opts) {
+        Some(block) => Err(crate::command::Refusal(block.message(&change.name)).into()),
+        None => Ok(()),
+    }
 }
 
 /// 一站的失效拒絕段落：點名站別、破錨原因與出路。
-fn stale_stamp_block(
-    st: &crate::station::Station,
-    name: &str,
-    reason: &crate::station::StaleReason,
-) -> String {
+fn stale_stamp_line(st: &Station, name: &str, reason: &StaleReason) -> String {
     let why = match reason {
-        crate::station::StaleReason::ContentAnchor { path } => {
+        StaleReason::ContentAnchor { path } => {
             format!("'{path}' changed after the stamp")
         }
-        crate::station::StaleReason::TaskAnchor {
+        StaleReason::TaskAnchor {
             stamped_total,
             total,
             code_complete,
@@ -635,9 +683,8 @@ struct TaskShortfall {
 
 /// 任務完成度條件（單筆封存的任務守門與 bulk 預檢共用一支，兩處判斷同源）：
 /// 只有 total > 0 且未全勾才算未完成，零任務的 change 放行。
-fn incomplete_tasks(store: &dyn Store, name: &str) -> Option<TaskShortfall> {
-    let tasks_md = store.read_artifact(name, "tasks.md").unwrap_or_default();
-    let (total, complete, _) = crate::tasks::progress(&crate::tasks::parse(&tasks_md));
+fn shortfall(counts: &Counts) -> Option<TaskShortfall> {
+    let Counts { complete, total, .. } = *counts;
     (total > 0 && complete < total).then_some(TaskShortfall { complete, total })
 }
 
@@ -660,7 +707,7 @@ pub fn skip_reason(store: &dyn Store, change: &Change, opts: &ArchiveOptions) ->
     if opts.mark_tasks_complete {
         return None;
     }
-    incomplete_tasks(store, &change.name)
+    shortfall(&crate::tasks::counts_for(store, &change.name))
         .map(|t| SkipReason::TasksIncomplete { complete: t.complete, total: t.total })
 }
 
@@ -697,28 +744,9 @@ pub fn archive(
     // refuse a corrupt one before any validation or file effect.
     crate::model::require_valid_meta(store, change)?;
 
-    guard_open_tickets(store, &change.name, opts.carry_review, opts.carry_verify)?;
-
-    // Task-readiness gate (spec「單筆封存的任務完成度守門」): an incomplete change
-    // refuses to archive unless the --mark-tasks-complete flag rides along. The
-    // exemption is the flag itself; the pre-write it implies lands below, after
-    // every gate. Condition mirrors the bulk pre-filter: only total > 0 gates, a
-    // zero-task change passes.
-    if !opts.mark_tasks_complete {
-        if let Some(TaskShortfall { complete, total }) = incomplete_tasks(store, &change.name) {
-            return Err(crate::command::Refusal(format!(
-                "change '{}' has {complete}/{total} tasks complete — archive refuses an \
-                 incomplete change; complete the remaining tasks, or pass \
-                 --mark-tasks-complete to check them all and archive",
-                change.name
-            ))
-            .into());
-        }
-    }
-
-    // 章失效守門（design D5）：任務守門之後、任何檔案效果之前——任務未完成與
-    // 章失效並存時，任務守門先拒且訊息不變。
-    guard_stale_stamps(ws, store, change)?;
+    // 未結工單、任務完成度、章失效，依序；在任何檔案效果之前。`--mark-tasks-complete` 的
+    // 全勾寫入在下面，每一道守門之後。
+    guard_quality_gates(ws, store, change, opts)?;
 
     // One instant for the whole archive: the dated directory prefix and every
     // `@trace updated` stamp share it, so they never straddle midnight.

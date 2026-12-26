@@ -21,6 +21,9 @@ pub struct RemoteSpecs {
     /// The handshake's `capabilities.archiveFlags`: the Server does the flags
     /// that skip an archive check.
     pub(crate) does_archive_flags: bool,
+    /// The handshake's `capabilities.stampCarry`: the Server gives the stamps
+    /// to a checkout and takes its verdicts on them.
+    pub(crate) carries_stamps: bool,
     /// The handshake's `capabilities.skills`: the Server gives a checkout its
     /// skill files.
     pub(crate) gives_skills: bool,
@@ -39,6 +42,7 @@ impl RemoteSpecs {
             client,
             keeps_fields: binding.capabilities.fields,
             does_archive_flags: binding.capabilities.archive_flags,
+            carries_stamps: binding.capabilities.stamp_carry,
             gives_skills: binding.capabilities.skills.is_some(),
         }
     }

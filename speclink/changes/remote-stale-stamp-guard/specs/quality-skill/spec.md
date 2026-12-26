@@ -52,3 +52,41 @@ quality 技能 SHALL 在兩條會讓章失效的情境上，於事前提醒使�
 
 - **WHEN** 分別檢視為本機規格專案與連到遠端的專案產生的 quality 技能
 - **THEN** 兩者都說明 worktree-merge 技能合併時會核對這些檔，都不含「封存不比對檔案內容」的說法
+
+### Requirement: 合併複查的編排
+
+<!-- BEFORE: 遠端專案的渲染原本不含這一段；現在兩種專案的合併都核對章。 -->
+
+quality 技能 SHALL 支援由 worktree-merge 技能發起的合併複查：呼叫端給出合併前 HEAD 與檔案清單，且第一輪開始時兩站都有章、都沒有工單。規格資料夾在不在這個 checkout 都一樣。
+
+- 第一輪之前 SHALL 執行 `speclink review prepare <change> --base <合併前 HEAD>` 重設起點；失敗時 SHALL 原文回報並停下。
+- SHALL 略過第一輪前的主分支比對。
+- 每一輪 SHALL 照「兩站時序的編排行為」派出三個子代理、先寫審查工單再寫驗證工單，並以合併複查呼叫兩站。
+- 凍結範圍的原因只有「另一個未封存的變更也改過同一個檔」時，SHALL 照兩站的合併複查規則繼續，SHALL NOT 停下。
+- 兩站都沒有必修項時 SHALL NOT 停下詢問，SHALL NOT 蓋章，SHALL 保留兩張工單並回到呼叫端。
+- 有必修項時 SHALL 照一般停頓處停下。選項 SHALL NOT 含任何蓋章選項，也 SHALL NOT 接受留下必修項後繼續。
+
+#### Scenario: 複查乾淨時直接交回
+
+- **WHEN** 合併複查的清單是 `src/app.rs`，兩站都沒有必修項
+- **THEN** 技能沒有詢問使用者，兩張工單各有一輪記錄且沒有新的章，流程回到 worktree-merge 技能
+
+#### Scenario: 複查有必修項時停下
+
+- **WHEN** 審查站在 `src/app.rs` 找到一筆必修項
+- **THEN** 技能停下列出它，選項含全修與停下，不含收尾蓋章
+
+#### Scenario: 修正後的下一輪只看相關的檔
+
+- **WHEN** 使用者選擇全修，修正動到 `src/app.rs` 與 `src/util.rs`
+- **THEN** 下一輪兩站只檢查這兩個檔；乾淨後直接交回
+
+#### Scenario: 重設起點失敗
+
+- **WHEN** `speclink review prepare` 以非零結束
+- **THEN** 技能原文回報並停下，沒有派出任何子代理
+
+#### Scenario: 遠端專案也能複查
+
+- **WHEN** 檢視為連到遠端的專案產生的 quality、review 與 verify 技能
+- **THEN** 三者都含合併複查的段落；內文不指示讀取變更的資料檔，也不指示提交工單或章

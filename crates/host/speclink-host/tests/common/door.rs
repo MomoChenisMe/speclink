@@ -30,6 +30,11 @@ pub fn door_with(can_write: bool, hooks: Hooks) -> Door {
 
 /// [`door_with`], with `options` besides its scope function.
 pub fn door_with_options(can_write: bool, hooks: Hooks, options: HostKitOptions) -> Door {
+    door_on(super::Recorder::new(MemoryStorePort::new()), can_write, hooks, options)
+}
+
+/// [`door_with_options`] on `store`, which the test prepared.
+pub fn door_on(store: super::Recorder, can_write: bool, hooks: Hooks, options: HostKitOptions) -> Door {
     let repo = RepoEntry {
         key: "web".to_string(),
         name: "WEB".to_string(),
@@ -42,7 +47,7 @@ pub fn door_with_options(can_write: bool, hooks: Hooks, options: HostKitOptions)
         scopes: Some(Box::new(move |_identity: &Identity| Ok(projects.clone()))),
         ..options
     };
-    let store = Arc::new(super::Recorder::new(MemoryStorePort::new()));
+    let store = Arc::new(store);
     let kit = HostKit::with_options(store.clone(), hooks, options).expect("the options name no unknown skill");
     Door { kit, store }
 }

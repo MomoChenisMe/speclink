@@ -670,6 +670,55 @@ pub struct StampReviewResponse {
     pub change: String,
 }
 
+/// `POST /changes/{name}/stamps/carry` request body: what a checkout found
+/// for every file the quality stamps cover, after a merge. The server reads no
+/// code: it takes the fingerprints as given, and checks that the verdicts are
+/// about the stamps and the open tickets it has now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CarryStampsRequest {
+    /// The commit the checkout is on; the carried stamps record it.
+    pub head_commit: String,
+    pub stations: Vec<StationVerdictsDto>,
+}
+
+/// One station inside [`CarryStampsRequest`]: `review` or `verify`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct StationVerdictsDto {
+    pub station: String,
+    /// The rounds of the open ticket the checkout read; absent when the
+    /// station had none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticket_rounds: Option<u64>,
+    pub files: Vec<FileVerdictDto>,
+}
+
+/// One file inside [`StationVerdictsDto`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FileVerdictDto {
+    pub path: String,
+    /// `unchanged`, `rechecked`, `sameEdit` or `changed`.
+    pub status: String,
+    /// The fingerprint of the content now; absent when the file is gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
+    /// The fingerprint the checkout read from the stamp; absent when the stamp
+    /// does not cover the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recorded: Option<String>,
+}
+
+/// `POST /changes/{name}/stamps/carry` response. `state` is `unchanged`,
+/// `carried` or `needsRecheck`; only `carried` wrote something.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CarryStampsResponse {
+    pub change: String,
+    pub state: String,
+}
+
 /// `DELETE /changes/{name}/review` response.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1407,5 +1456,75 @@ mod tests {
         assert_eq!(serde_json::to_value(&old).unwrap(), serde_json::json!({}));
         let new: MarkInProgressRequest = serde_json::from_str(r#"{"branch":"feature/x"}"#).unwrap();
         assert_eq!(new.branch.as_deref(), Some("feature/x"));
+    }
+
+    // --- remote-stale-stamp-guard：沿用章的請求與回應 ---
+
+    #[test]
+    fn a_carry_request_is_camel_case_and_leaves_out_what_it_does_not_have() {
+        // client-protocol「沿用章的請求與回應」：Scenario「已經刪除的檔」「沒有未結工單的站」。
+        let file = |path: &str, status: &str, hash: Option<&str>, recorded: Option<&str>| FileVerdictDto {
+            path: path.into(),
+            status: status.into(),
+            hash: hash.map(str::to_string),
+            recorded: recorded.map(str::to_string),
+        };
+        let request = CarryStampsRequest {
+            head_commit: "0123456789ab".into(),
+            stations: vec![
+                StationVerdictsDto {
+                    station: "review".into(),
+                    ticket_rounds: Some(1),
+                    files: vec![
+                        file("src/gone.rs", "rechecked", None, Some("aa")),
+                        file("src/new.rs", "changed", Some("bb"), None),
+                    ],
+                },
+                StationVerdictsDto { station: "verify".into(), ticket_rounds: None, files: vec![] },
+            ],
+        };
+        let json = serde_json::json!({
+            "headCommit": "0123456789ab",
+            "stations": [
+                {
+                    "station": "review",
+                    "ticketRounds": 1,
+                    "files": [
+                        { "path": "src/gone.rs", "status": "rechecked", "recorded": "aa" },
+                        { "path": "src/new.rs", "status": "changed", "hash": "bb" },
+                    ],
+                },
+                { "station": "verify", "files": [] },
+            ],
+        });
+        assert_eq!(serde_json::to_value(&request).unwrap(), json);
+        assert_eq!(serde_json::from_value::<CarryStampsRequest>(json).unwrap(), request);
+    }
+
+    #[test]
+    fn a_carry_request_without_a_required_key_does_not_parse() {
+        // 少了站或檔案清單讀成「沒有」，會變成少核對一站。
+        for text in [
+            r#"{"stations":[]}"#,
+            r#"{"headCommit":"0123456"}"#,
+            r#"{"headCommit":"0123456","stations":[{"station":"review"}]}"#,
+            r#"{"headCommit":"0123456","stations":[{"files":[]}]}"#,
+            r#"{"headCommit":"0123456","stations":[{"station":"review","files":[{"path":"a"}]}]}"#,
+        ] {
+            serde_json::from_str::<CarryStampsRequest>(text).expect_err(text);
+        }
+    }
+
+    #[test]
+    fn a_carry_response_has_the_change_and_the_state_and_takes_later_fields() {
+        let response = CarryStampsResponse { change: "demo".into(), state: "carried".into() };
+        assert_eq!(serde_json::to_value(&response).unwrap(), serde_json::json!({ "change": "demo", "state": "carried" }));
+        let later: CarryStampsResponse =
+            serde_json::from_str(r#"{"change":"demo","state":"carried","laterField":1}"#).unwrap();
+        assert_eq!(later, response);
+        let schema = serde_json::to_string(&schemars::schema_for!(CarryStampsRequest)).unwrap();
+        for field in ["headCommit", "ticketRounds", "recorded"] {
+            assert!(schema.contains(field), "the schema has {field}: {schema}");
+        }
     }
 }

@@ -840,7 +840,7 @@ mod tests {
         let engine = speclink_core::command::EVENT_NAMES;
         let kits = ["scope-imported", "board-order-updated"];
         let names = event_names();
-        assert_eq!(names.len(), 40, "{names:?}");
+        assert_eq!(names.len(), 41, "{names:?}");
         let unique: std::collections::BTreeSet<&str> = names.iter().copied().collect();
         assert_eq!(unique.len(), names.len(), "a name appears twice: {names:?}");
         for name in engine.iter().chain(&kits) {

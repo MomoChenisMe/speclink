@@ -1004,7 +1004,7 @@ fn the_handshake_declares_what_the_switches_allow() {
     for field in ["policyWrite", "deleteChange", "moveTask"] {
         assert_eq!(reader[field], false, "{field}: {reader}");
     }
-    for field in ["archiveFlags", "contextSnapshots", "validate", "analyze"] {
+    for field in ["archiveFlags", "contextSnapshots", "stampCarry", "validate", "analyze"] {
         assert_eq!(reader[field], true, "{field}: {reader}");
     }
 
@@ -1014,7 +1014,7 @@ fn the_handshake_declares_what_the_switches_allow() {
     let editor = caps(switches(true, true));
     assert_eq!(keys(&editor), [
         "analyze", "archiveFlags", "authentication", "contextSnapshots", "deleteChange", "events", "fields", "moveTask",
-        "policyWrite", "skills", "validate"
+        "policyWrite", "skills", "stampCarry", "validate"
     ]);
     assert_eq!(editor["policyWrite"], true);
 }
@@ -1229,6 +1229,7 @@ fn sample_request(method: Method, pattern: &str) -> HttpRequest {
         (Method::Put, "/changes/{name}/artifacts/{*artifact}") => json!({ "content": "## Why\n" }),
         (Method::Post, "/changes/{name}/review/rounds" | "/changes/{name}/verify/rounds") => json!({ "content": "x" }),
         (Method::Post, "/changes/{name}/review/stamp" | "/changes/{name}/verify/stamp") => json!({ "scope": [] }),
+        (Method::Post, "/changes/{name}/stamps/carry") => json!({ "headCommit": "0123456789ab", "stations": [] }),
         (Method::Post, "/changes/{name}/depends") => json!({ "on": ["base"] }),
         (Method::Post, "/changes/{name}/schema") => json!({ "schema": "spec-driven" }),
         (Method::Post, "/changes/{name}/rank") => json!({ "anchor": "base", "position": "before" }),
@@ -1305,7 +1306,8 @@ fn coverage_routes_are_in_the_table_and_run_their_command() {
 /// hook by an Engine command's name and params, and do not run it (spec
 /// host-kit「入口的文件讀取先問執行前掛鉤」). The command's place on the
 /// wire is not one of them.
-const ASKED_AS_A_COMMAND: [&str; 6] = [
+const ASKED_AS_A_COMMAND: [&str; 7] = [
+    "/changes/{name}/stamps",
     "/config",
     "/specs/{capability}/document",
     "/archived/{name}",

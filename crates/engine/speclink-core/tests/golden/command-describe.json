@@ -445,5 +445,34 @@
       "cut": "cut 3",
       "slug": "topic"
     }
+  },
+  {
+    "name": "stamp-carry",
+    "params": {
+      "change": "demo",
+      "headCommit": "0123456789ab",
+      "stations": [
+        {
+          "files": [
+            {
+              "hash": "cd34",
+              "path": "src/a.rs",
+              "recorded": "ab12",
+              "status": "sameEdit"
+            },
+            {
+              "path": "src/gone.rs",
+              "status": "rechecked"
+            }
+          ],
+          "station": "review",
+          "ticketRounds": 1
+        },
+        {
+          "files": [],
+          "station": "verify"
+        }
+      ]
+    }
   }
 ]

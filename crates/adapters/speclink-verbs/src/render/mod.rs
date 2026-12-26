@@ -339,8 +339,8 @@ fn render_with(
             // Only a workflow-config verb converts to this command.
             _ => Rendered::default(),
         },
-        // No verb text reaches a whole-document replace, and it has no output.
-        O::WorkflowConfigReplace(_) => Rendered::default(),
+        // No verb text reaches these two, and they have no output.
+        O::WorkflowConfigReplace(_) | O::StampCarry(_) => Rendered::default(),
     })
 }
 
@@ -455,9 +455,10 @@ mod tests {
             CommandOutcome::LanguageReplace(_) => 51,
             CommandOutcome::DiscussRestore(_) => 52,
             CommandOutcome::DiscussSetCut(_) => 53,
+            CommandOutcome::StampCarry(_) => 54,
         }
     }
-    const RESULT_TYPES: usize = 54;
+    const RESULT_TYPES: usize = 55;
 
     fn s(text: &str) -> String {
         text.to_string()
@@ -825,8 +826,19 @@ mod tests {
                 false,
                 "✓ tdd = true\n",
             ),
-            // No verb text reaches a whole-document replace.
+            // No verb text reaches these two.
             (&["list"], O::WorkflowConfigReplace(config_written()), false, ""),
+            (
+                &["list"],
+                O::StampCarry(cmd::StampCarryOutcome {
+                    change: s("c"),
+                    state: speclink_core::station::CarryState::Carried,
+                    commit: s("0123456"),
+                    stations: vec!["review"],
+                }),
+                false,
+                "",
+            ),
             (
                 &["change", "rank", "c", "--before", "a"],
                 O::ChangeRank(cmd::ChangeRankOutcome {

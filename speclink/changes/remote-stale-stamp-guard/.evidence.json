@@ -1,0 +1,314 @@
+{
+  "version": 2,
+  "change": "remote-stale-stamp-guard",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 封存守門改成收事實（D1 守門的判斷改成收事實，本機與遠端用同一個函式；「封存的章失效守門」）：先在 `crates/engine/speclink-core/src/lifecycle/archive.rs` 的測試寫出「給工單、章、任務計數、讀檔函式與旗標，就得到第一個拒絕的理由」的失敗案例：只有未結工單、任務未完成又有失效的章、帶 `--mark-tasks-complete` 而章失效、沒有工作樹、全部通過。再把三道守門合成這個函式，本機的封存改成先組事實再呼叫它。驗證：`cargo test -p speclink-core archive` 通過，既有案例的訊息與順序期望值沒有改。",
+      "files": [
+        "crates/engine/speclink-core/src/lifecycle/archive.rs",
+        "crates/engine/speclink-core/src/lifecycle/archive/tests.rs",
+        "crates/engine/speclink-core/src/quality/station.rs"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 沿用章的引擎命令（D5 Server 驗證判定是針對目前的章做的、D7 新的事件，不借用蓋章的事件；「沿用章的引擎命令」「引擎提供全部命令名稱的清單」「引擎提供全部事件名稱的清單」）：先在 `crates/engine/speclink-core/src/command/tests.rs` 與 `crates/engine/speclink-core/tests/it/command_describe.rs` 寫出該需求三個情境、D5 表格每一列的拒絕，以及兩張名稱清單的失敗測試，再加上命令 `stamp-carry` 與事件 `stamps-carried`。寫入一律用既有的沿用函式。驗證：`cargo test -p speclink-core command` 通過；每一種拒絕都斷言零寫入與沒有事件。",
+      "files": [
+        "crates/engine/speclink-core/src/command/describe.rs",
+        "crates/engine/speclink-core/src/command/fields.rs",
+        "crates/engine/speclink-core/src/command/mod.rs",
+        "crates/engine/speclink-core/src/command/tests.rs",
+        "crates/engine/speclink-core/src/command/typed.rs",
+        "crates/engine/speclink-core/tests/golden/command-describe.json",
+        "crates/engine/speclink-core/tests/it/command_describe.rs",
+        "crates/engine/speclink-core/src/command/stamp_carry.rs"
+      ]
+    },
+    {
+      "task_id": "3",
+      "task_desc": "2.1 線上型別與握手（D4 沿用章：讀一次、判定、寫一次、D6 握手宣告支援，沒有宣告時先拒絕；「沿用章的請求與回應」「握手宣告支援沿用章」）：先在 `crates/protocol/speclink-protocol/src/command.rs`、`crates/protocol/speclink-protocol/src/query.rs` 與 `crates/protocol/speclink-protocol/src/binding.rs` 的測試寫出兩條需求六個情境的失敗測試，再加上型別與 `capabilities.stampCarry`。驗證：`cargo test -p speclink-protocol` 通過，並斷言每個欄位的 camelCase 名稱與缺席時不序列化。",
+      "files": [
+        "crates/protocol/speclink-protocol/src/binding.rs",
+        "crates/protocol/speclink-protocol/src/command.rs",
+        "crates/protocol/speclink-protocol/src/query.rs"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "2.2 兩條端點（D4 沿用章：讀一次、判定、寫一次、D5 Server 驗證判定是針對目前的章做的；「讀取章與沿用章的端點」）：先在 `crates/host/speclink-host/tests/station_wire.rs` 寫出該需求六個情境與 401、404 的失敗測試，再加 `crates/host/speclink-host/src/http/router.rs`、`crates/host/speclink-host/src/http/routes.rs` 與 `crates/host/speclink-host/src/http/coverage.rs` 的路由，握手宣告支援。驗證：`cargo test -p speclink-host` 通過；讀取時掛鉤收到的命令名稱是 `show`，寫入時是 `stamp-carry`。",
+      "files": [
+        "crates/adapters/speclink-node/__test__/engine.spec.ts",
+        "crates/adapters/speclink-node/__test__/workflow-config-verbs.spec.ts",
+        "crates/adapters/speclink-verbs/src/render/mod.rs",
+        "crates/host/speclink-host/src/commit.rs",
+        "crates/host/speclink-host/src/http/coverage.rs",
+        "crates/host/speclink-host/src/http/router.rs",
+        "crates/host/speclink-host/src/http/routes.rs",
+        "crates/host/speclink-host/src/http/wire.rs",
+        "crates/host/speclink-host/src/kit.rs",
+        "crates/host/speclink-host/src/read_only.rs",
+        "crates/host/speclink-host/tests/common/door.rs",
+        "crates/host/speclink-host/tests/common/mod.rs",
+        "crates/host/speclink-host/tests/event_coverage.rs",
+        "crates/host/speclink-host/tests/http_door.rs",
+        "crates/host/speclink-host/tests/station_wire.rs",
+        "crates/host/speclink-server/src/api/events.rs",
+        "crates/host/speclink-server/tests/it/api/write_guard.rs"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "2.3 新命令與新事件的對照表（D7 新的事件，不借用蓋章的事件；「SDK 匯出命令名稱清單」「SDK 匯出事件名稱清單與資源對照」）：`crates/host/speclink-host/src/commit.rs` 把 `stamps-carried` 歸到 `change`，`crates/host/speclink-host/src/read_only.rs` 把 `stamp-carry` 當成寫入，`crates/host/speclink-server/src/api/events.rs` 的事件表與 `crates/host/speclink-server/tests/it/api/write_guard.rs` 的寫入路由清單補上新項目；`crates/adapters/speclink-node/__test__/host.spec.ts` 先寫出 63 個命令名稱、41 個事件名稱與資源的失敗測試。驗證：`cargo test -p speclink-host`、`cargo test -p speclink-server --test it api` 通過；先跑 `npm --prefix crates/adapters/speclink-node run build` 再跑 `npm --prefix crates/adapters/speclink-node test` 通過。",
+      "files": [
+        "crates/adapters/speclink-node/__test__/handle-request.spec.ts",
+        "crates/protocol/speclink-remote/src/client.rs",
+        "crates/protocol/speclink-remote/src/convert.rs",
+        "crates/protocol/speclink-remote/tests/it/typed_client.rs"
+      ]
+    },
+    {
+      "task_id": "7",
+      "task_desc": "3.1 遠端封存前比對內容（D2 遠端封存的順序、D3 checkout 不是最新時，訊息說清楚；「連到遠端的 checkout 封存前比對蓋章後的內容」）：先在 `crates/adapters/speclink-cli/tests/it/remote_write_path.rs` 以真的 git 儲存庫與記錄請求的假 Server 寫出該需求七個情境的失敗測試，另加三個案例：章記下的路徑含 `..` 時不讀檔並拒絕、CRLF 的檔視為相同、Server 沒有回報關卡狀態時照常送出並有一行說明。再改 speclink-checkout 的封存模組。驗證：`cargo test -p speclink-cli --test it remote_write_path` 通過；每一種拒絕都斷言假 Server 沒有收到封存請求。",
+      "files": [
+        "crates/adapters/speclink-checkout/src/verbs/lifecycle.rs",
+        "crates/adapters/speclink-cli/tests/it/door.rs",
+        "crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs",
+        "crates/adapters/speclink-cli/tests/it/remote_write_path.rs",
+        "crates/host/speclink-host/src/change_diff.rs"
+      ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "3.2 遠端沿用章（D4 沿用章：讀一次、判定、寫一次、D6 握手宣告支援，沒有宣告時先拒絕；「review carry 的指令契約」）：先在 `crates/adapters/speclink-cli/tests/it/stamp_carry.rs` 用本機案例的同一組 git 歷史寫出該需求四個遠端情境的失敗測試，再把 `review carry` 從只限本機改成兩種模式都有，遠端的一半寫在 speclink-checkout 的品質關卡模組，判定用宿主套件既有的函式。沿用成功後清理快照的做法和本機相同。驗證：`cargo test -p speclink-cli --test it stamp_carry` 通過，本機案例的期望值沒有改；`changed` 與 `unchanged` 時假 Server 沒有收到寫入請求。",
+      "files": [
+        "crates/adapters/speclink-checkout/src/remote.rs",
+        "crates/adapters/speclink-checkout/src/verbs/mod.rs",
+        "crates/adapters/speclink-checkout/src/verbs/station.rs",
+        "crates/adapters/speclink-cli/tests/it/stamp_carry.rs"
+      ]
+    },
+    {
+      "task_id": "9",
+      "task_desc": "3.3 真 Server 的兩種模式比對：在 `crates/host/speclink-server/tests/it/e2e_cli.rs` 對示範 Server 與本機專案各跑同一段流程：蓋兩站的章、主分支改同一個檔的其他行、rebase、執行 `review carry --json`、合併、執行 `archive`；另一段在蓋章後改檔再 `archive`。比對 stdout、stderr、exit code 與章的欄位。驗證：`cargo test -p speclink-server --test it e2e_cli` 通過；允許的差異只有路徑、日期與時間，在測試裡逐項列出。",
+      "files": [
+        "crates/host/speclink-server/tests/it/common/mod.rs",
+        "crates/host/speclink-server/tests/it/e2e_cli.rs"
+      ]
+    },
+    {
+      "task_id": "10",
+      "task_desc": "4.1 worktree-merge 與 quality 技能（D8 技能：遠端走同一套核對步驟，差別只剩「沒有檔案要提交」；「合併前核對章」「合併中途停下後的接續」「蓋章前的預防提醒」）：先在 `crates/engine/speclink-core/tests/it/skill_verbization.rs` 寫出遠端渲染的失敗測試：含 `speclink review carry`、複查清單與未結工單一律停下；不含提交章、完成紀錄或工單的指示，也不含「compares no file content」；quality、review、verify 的遠端渲染都含合併複查的段落（「合併複查的編排」「審查的合併複查呼叫」「驗證的合併複查呼叫」）。再改 `crates/engine/speclink-core/assets/skills/` 的 `worktree-merge.md`、`quality.md`、`review.md`、`verify.md` 與 `station-shared.md`，把 `crates/engine/speclink-core/src/workspace/init.rs` 的範本版本往上加，並重新產生黃金檔與鎖檔。驗證：`cargo test -p speclink-core` 通過；本機渲染的 worktree-merge、quality、review、verify 內文除了版本以外逐位元不變。",
+      "files": [
+        "crates/engine/speclink-core/assets/skills/quality.md",
+        "crates/engine/speclink-core/assets/skills/review.md",
+        "crates/engine/speclink-core/assets/skills/station-shared.md",
+        "crates/engine/speclink-core/assets/skills/verify.md",
+        "crates/engine/speclink-core/assets/skills/worktree-merge.md",
+        "crates/engine/speclink-core/src/workspace/init.rs",
+        "crates/engine/speclink-core/tests/golden/assets.lock",
+        "crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/codex.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/copilot.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/cursor.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/pi.snapshot.md",
+        "crates/engine/speclink-core/tests/it/skill_verbization.rs"
+      ]
+    },
+    {
+      "task_id": "12",
+      "task_desc": "5.1 動詞參考與流程文件：`docs/verb-contract.md` 與 `docs/verb-contract.zh-TW.md` 的模式歸屬把 `review carry` 移到兩種模式都可用並改寫原因；端點表加兩條路由與請求、回應的欄位；事件表加 `stamps-carried`；握手說明加 `stampCarry`；封存的說明寫明有 checkout 時比對內容、沒有 checkout 時只檢查任務、checkout 不是最新時怎麼做。`docs/workflow.md` 與 `docs/workflow.zh-TW.md` 拿掉「連到遠端的專案不核對」那一段。驗證：兩個語言版本的內容一致；在 `docs/` 搜尋 `review carry`、`不比對檔案內容`、`compares no file content`，每一處都已對照過。",
+      "files": [
+        "crates/adapters/speclink-node/index.d.ts",
+        "docs/product-status.md",
+        "docs/product-status.zh-TW.md",
+        "docs/sdk-node.md",
+        "docs/sdk-node.zh-TW.md",
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md",
+        "docs/workflow.md",
+        "docs/workflow.zh-TW.md"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAQFZ3VDWAWCH2CR1RVF8HEQ",
+      "taskDesc": "1.1 封存守門改成收事實（D1 守門的判斷改成收事實，本機與遠端用同一個函式；「封存的章失效守門」）：先在 `crates/engine/speclink-core/src/lifecycle/archive.rs` 的測試寫出「給工單、章、任務計數、讀檔函式與旗標，就得到第一個拒絕的理由」的失敗案例：只有未結工單、任務未完成又有失效的章、帶 `--mark-tasks-complete` 而章失效、沒有工作樹、全部通過。再把三道守門合成這個函式，本機的封存改成先組事實再呼叫它。驗證：`cargo test -p speclink-core archive` 通過，既有案例的訊息與順序期望值沒有改。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "7d8400920fd56d38b026ca31d834e068f88d9746",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/lifecycle/archive.rs",
+        "crates/engine/speclink-core/src/lifecycle/archive/tests.rs",
+        "crates/engine/speclink-core/src/quality/station.rs"
+      ],
+      "recordedAt": "2026-12-26T06:10:24Z"
+    },
+    {
+      "taskId": "tsk_01MAQFZ3VE9NR0PGMAWJZQFE4W",
+      "taskDesc": "1.2 沿用章的引擎命令（D5 Server 驗證判定是針對目前的章做的、D7 新的事件，不借用蓋章的事件；「沿用章的引擎命令」「引擎提供全部命令名稱的清單」「引擎提供全部事件名稱的清單」）：先在 `crates/engine/speclink-core/src/command/tests.rs` 與 `crates/engine/speclink-core/tests/it/command_describe.rs` 寫出該需求三個情境、D5 表格每一列的拒絕，以及兩張名稱清單的失敗測試，再加上命令 `stamp-carry` 與事件 `stamps-carried`。寫入一律用既有的沿用函式。驗證：`cargo test -p speclink-core command` 通過；每一種拒絕都斷言零寫入與沒有事件。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "7d8400920fd56d38b026ca31d834e068f88d9746",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/command/describe.rs",
+        "crates/engine/speclink-core/src/command/fields.rs",
+        "crates/engine/speclink-core/src/command/mod.rs",
+        "crates/engine/speclink-core/src/command/tests.rs",
+        "crates/engine/speclink-core/src/command/typed.rs",
+        "crates/engine/speclink-core/tests/golden/command-describe.json",
+        "crates/engine/speclink-core/tests/it/command_describe.rs",
+        "crates/engine/speclink-core/src/command/stamp_carry.rs"
+      ],
+      "recordedAt": "2026-12-26T06:14:57Z"
+    },
+    {
+      "taskId": "tsk_01MAQFZ3VEJ6V1HPBDGN5XW4XH",
+      "taskDesc": "2.1 線上型別與握手（D4 沿用章：讀一次、判定、寫一次、D6 握手宣告支援，沒有宣告時先拒絕；「沿用章的請求與回應」「握手宣告支援沿用章」）：先在 `crates/protocol/speclink-protocol/src/command.rs`、`crates/protocol/speclink-protocol/src/query.rs` 與 `crates/protocol/speclink-protocol/src/binding.rs` 的測試寫出兩條需求六個情境的失敗測試，再加上型別與 `capabilities.stampCarry`。驗證：`cargo test -p speclink-protocol` 通過，並斷言每個欄位的 camelCase 名稱與缺席時不序列化。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "7d8400920fd56d38b026ca31d834e068f88d9746",
+      "touchedFiles": [
+        "crates/protocol/speclink-protocol/src/binding.rs",
+        "crates/protocol/speclink-protocol/src/command.rs",
+        "crates/protocol/speclink-protocol/src/query.rs"
+      ],
+      "recordedAt": "2026-12-26T06:15:13Z"
+    },
+    {
+      "taskId": "tsk_01MAQFZ3VEEC1RPCWR60PAQRM5",
+      "taskDesc": "2.2 兩條端點（D4 沿用章：讀一次、判定、寫一次、D5 Server 驗證判定是針對目前的章做的；「讀取章與沿用章的端點」）：先在 `crates/host/speclink-host/tests/station_wire.rs` 寫出該需求六個情境與 401、404 的失敗測試，再加 `crates/host/speclink-host/src/http/router.rs`、`crates/host/speclink-host/src/http/routes.rs` 與 `crates/host/speclink-host/src/http/coverage.rs` 的路由，握手宣告支援。驗證：`cargo test -p speclink-host` 通過；讀取時掛鉤收到的命令名稱是 `show`，寫入時是 `stamp-carry`。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "7d8400920fd56d38b026ca31d834e068f88d9746",
+      "touchedFiles": [
+        "crates/adapters/speclink-node/__test__/engine.spec.ts",
+        "crates/adapters/speclink-node/__test__/workflow-config-verbs.spec.ts",
+        "crates/adapters/speclink-verbs/src/render/mod.rs",
+        "crates/host/speclink-host/src/commit.rs",
+        "crates/host/speclink-host/src/http/coverage.rs",
+        "crates/host/speclink-host/src/http/router.rs",
+        "crates/host/speclink-host/src/http/routes.rs",
+        "crates/host/speclink-host/src/http/wire.rs",
+        "crates/host/speclink-host/src/kit.rs",
+        "crates/host/speclink-host/src/read_only.rs",
+        "crates/host/speclink-host/tests/common/door.rs",
+        "crates/host/speclink-host/tests/common/mod.rs",
+        "crates/host/speclink-host/tests/event_coverage.rs",
+        "crates/host/speclink-host/tests/http_door.rs",
+        "crates/host/speclink-host/tests/station_wire.rs",
+        "crates/host/speclink-server/src/api/events.rs",
+        "crates/host/speclink-server/tests/it/api/write_guard.rs"
+      ],
+      "recordedAt": "2026-12-26T06:19:01Z"
+    },
+    {
+      "taskId": "tsk_01MAQFZ3VET22HV74AKHGXB83D",
+      "taskDesc": "2.3 新命令與新事件的對照表（D7 新的事件，不借用蓋章的事件；「SDK 匯出命令名稱清單」「SDK 匯出事件名稱清單與資源對照」）：`crates/host/speclink-host/src/commit.rs` 把 `stamps-carried` 歸到 `change`，`crates/host/speclink-host/src/read_only.rs` 把 `stamp-carry` 當成寫入，`crates/host/speclink-server/src/api/events.rs` 的事件表與 `crates/host/speclink-server/tests/it/api/write_guard.rs` 的寫入路由清單補上新項目；`crates/adapters/speclink-node/__test__/host.spec.ts` 先寫出 63 個命令名稱、41 個事件名稱與資源的失敗測試。驗證：`cargo test -p speclink-host`、`cargo test -p speclink-server --test it api` 通過；先跑 `npm --prefix crates/adapters/speclink-node run build` 再跑 `npm --prefix crates/adapters/speclink-node test` 通過。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "7d8400920fd56d38b026ca31d834e068f88d9746",
+      "touchedFiles": [
+        "crates/adapters/speclink-node/__test__/handle-request.spec.ts",
+        "crates/protocol/speclink-remote/src/client.rs",
+        "crates/protocol/speclink-remote/src/convert.rs",
+        "crates/protocol/speclink-remote/tests/it/typed_client.rs"
+      ],
+      "recordedAt": "2026-12-26T06:21:22Z"
+    },
+    {
+      "taskId": "tsk_01MAQFZ3VEB4MMXZV47QF5M8ET",
+      "taskDesc": "3.1 遠端封存前比對內容（D2 遠端封存的順序、D3 checkout 不是最新時，訊息說清楚；「連到遠端的 checkout 封存前比對蓋章後的內容」）：先在 `crates/adapters/speclink-cli/tests/it/remote_write_path.rs` 以真的 git 儲存庫與記錄請求的假 Server 寫出該需求七個情境的失敗測試，另加三個案例：章記下的路徑含 `..` 時不讀檔並拒絕、CRLF 的檔視為相同、Server 沒有回報關卡狀態時照常送出並有一行說明。再改 speclink-checkout 的封存模組。驗證：`cargo test -p speclink-cli --test it remote_write_path` 通過；每一種拒絕都斷言假 Server 沒有收到封存請求。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "7d8400920fd56d38b026ca31d834e068f88d9746",
+      "touchedFiles": [
+        "crates/adapters/speclink-checkout/src/verbs/lifecycle.rs",
+        "crates/adapters/speclink-cli/tests/it/door.rs",
+        "crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs",
+        "crates/adapters/speclink-cli/tests/it/remote_write_path.rs",
+        "crates/host/speclink-host/src/change_diff.rs"
+      ],
+      "recordedAt": "2026-12-26T06:25:15Z"
+    },
+    {
+      "taskId": "tsk_01MAQFZ3VEJ2VEDW9FGK95W249",
+      "taskDesc": "3.2 遠端沿用章（D4 沿用章：讀一次、判定、寫一次、D6 握手宣告支援，沒有宣告時先拒絕；「review carry 的指令契約」）：先在 `crates/adapters/speclink-cli/tests/it/stamp_carry.rs` 用本機案例的同一組 git 歷史寫出該需求四個遠端情境的失敗測試，再把 `review carry` 從只限本機改成兩種模式都有，遠端的一半寫在 speclink-checkout 的品質關卡模組，判定用宿主套件既有的函式。沿用成功後清理快照的做法和本機相同。驗證：`cargo test -p speclink-cli --test it stamp_carry` 通過，本機案例的期望值沒有改；`changed` 與 `unchanged` 時假 Server 沒有收到寫入請求。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "7d8400920fd56d38b026ca31d834e068f88d9746",
+      "touchedFiles": [
+        "crates/adapters/speclink-checkout/src/remote.rs",
+        "crates/adapters/speclink-checkout/src/verbs/mod.rs",
+        "crates/adapters/speclink-checkout/src/verbs/station.rs",
+        "crates/adapters/speclink-cli/tests/it/stamp_carry.rs"
+      ],
+      "recordedAt": "2026-12-26T06:28:08Z"
+    },
+    {
+      "taskId": "tsk_01MAQFZ3VEG4KA6VMT3066G903",
+      "taskDesc": "3.3 真 Server 的兩種模式比對：在 `crates/host/speclink-server/tests/it/e2e_cli.rs` 對示範 Server 與本機專案各跑同一段流程：蓋兩站的章、主分支改同一個檔的其他行、rebase、執行 `review carry --json`、合併、執行 `archive`；另一段在蓋章後改檔再 `archive`。比對 stdout、stderr、exit code 與章的欄位。驗證：`cargo test -p speclink-server --test it e2e_cli` 通過；允許的差異只有路徑、日期與時間，在測試裡逐項列出。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "7d8400920fd56d38b026ca31d834e068f88d9746",
+      "touchedFiles": [
+        "crates/host/speclink-server/tests/it/common/mod.rs",
+        "crates/host/speclink-server/tests/it/e2e_cli.rs"
+      ],
+      "recordedAt": "2026-12-26T06:31:37Z"
+    },
+    {
+      "taskId": "tsk_01MAQFZ3VE7907ZTTWAW32616F",
+      "taskDesc": "4.1 worktree-merge 與 quality 技能（D8 技能：遠端走同一套核對步驟，差別只剩「沒有檔案要提交」；「合併前核對章」「合併中途停下後的接續」「蓋章前的預防提醒」）：先在 `crates/engine/speclink-core/tests/it/skill_verbization.rs` 寫出遠端渲染的失敗測試：含 `speclink review carry`、複查清單與未結工單一律停下；不含提交章、完成紀錄或工單的指示，也不含「compares no file content」；quality、review、verify 的遠端渲染都含合併複查的段落（「合併複查的編排」「審查的合併複查呼叫」「驗證的合併複查呼叫」）。再改 `crates/engine/speclink-core/assets/skills/` 的 `worktree-merge.md`、`quality.md`、`review.md`、`verify.md` 與 `station-shared.md`，把 `crates/engine/speclink-core/src/workspace/init.rs` 的範本版本往上加，並重新產生黃金檔與鎖檔。驗證：`cargo test -p speclink-core` 通過；本機渲染的 worktree-merge、quality、review、verify 內文除了版本以外逐位元不變。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "7d8400920fd56d38b026ca31d834e068f88d9746",
+      "touchedFiles": [
+        "crates/engine/speclink-core/assets/skills/quality.md",
+        "crates/engine/speclink-core/assets/skills/review.md",
+        "crates/engine/speclink-core/assets/skills/station-shared.md",
+        "crates/engine/speclink-core/assets/skills/verify.md",
+        "crates/engine/speclink-core/assets/skills/worktree-merge.md",
+        "crates/engine/speclink-core/src/workspace/init.rs",
+        "crates/engine/speclink-core/tests/golden/assets.lock",
+        "crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/claude.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/codex.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/copilot.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/cursor.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md",
+        "crates/engine/speclink-core/tests/golden/pi.snapshot.md",
+        "crates/engine/speclink-core/tests/it/skill_verbization.rs"
+      ],
+      "recordedAt": "2026-12-26T06:35:07Z"
+    },
+    {
+      "taskId": "tsk_01MAQFZ3VEMPR98XRPPABX138N",
+      "taskDesc": "5.1 動詞參考與流程文件：`docs/verb-contract.md` 與 `docs/verb-contract.zh-TW.md` 的模式歸屬把 `review carry` 移到兩種模式都可用並改寫原因；端點表加兩條路由與請求、回應的欄位；事件表加 `stamps-carried`；握手說明加 `stampCarry`；封存的說明寫明有 checkout 時比對內容、沒有 checkout 時只檢查任務、checkout 不是最新時怎麼做。`docs/workflow.md` 與 `docs/workflow.zh-TW.md` 拿掉「連到遠端的專案不核對」那一段。驗證：兩個語言版本的內容一致；在 `docs/` 搜尋 `review carry`、`不比對檔案內容`、`compares no file content`，每一處都已對照過。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "7d8400920fd56d38b026ca31d834e068f88d9746",
+      "touchedFiles": [
+        "crates/adapters/speclink-node/index.d.ts",
+        "docs/product-status.md",
+        "docs/product-status.zh-TW.md",
+        "docs/sdk-node.md",
+        "docs/sdk-node.zh-TW.md",
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md",
+        "docs/workflow.md",
+        "docs/workflow.zh-TW.md"
+      ],
+      "recordedAt": "2026-12-26T06:43:23Z"
+    }
+  ]
+}

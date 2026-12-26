@@ -100,11 +100,13 @@ pub(super) fn run_discussion(
 #[cfg(test)]
 mod tests {
     use crate::command::{
-        execute, Command, CommandError, CommandOutcome, DomainEvent, ErrorCode, ExecutionContext, ListOutcome,
+        execute, Command, CommandError, CommandOutcome, DomainEvent, ErrorCode, ExecutionContext, FileVerdict,
+        ListOutcome, StampVerdicts,
     };
     use crate::fields::Fields;
     use crate::model::{ChangeMeta, ReviewedScopeEntry};
     use crate::plan::Side;
+    use crate::station::{CarryStatus, StationId};
     use crate::store::Store;
     use crate::teststore::TestStore;
     use crate::workspace::Workspace;
@@ -461,9 +463,20 @@ mod tests {
         let fields = map(&[("source", "portal"), ("ticket", "PROJ-1"), ("n", "123")]);
         ok(&store, change_edit("demo", &[("source", "portal"), ("ticket", "PROJ-1"), ("n", "123")], &[]));
 
-        let scope = || vec![ReviewedScopeEntry { path: "src/lib.rs".into(), hash: crate::station::content_fingerprint("fn lib() {}\n") }];
+        let [stamped, merged] = ["fn old() {}\n", "fn lib() {}\n"].map(crate::station::content_fingerprint);
+        let scope = || vec![ReviewedScopeEntry { path: "src/lib.rs".into(), hash: stamped.clone() }];
         let round = || "**Scope**: src/lib.rs\n".to_string();
         let demo = || "demo".to_string();
+        let carried = |station| StampVerdicts {
+            station,
+            ticket_rounds: None,
+            files: vec![FileVerdict {
+                path: "src/lib.rs".to_string(),
+                status: CarryStatus::SameEdit,
+                hash: Some(merged.clone()),
+                recorded: Some(stamped.clone()),
+            }],
+        };
         let steps = vec![
             // 排序只在同一個階段裡排，所以放在開工之前。
             Command::ChangeRank { name: demo(), anchor: "base".to_string(), position: Side::Before, force: true },
@@ -478,6 +491,11 @@ mod tests {
             Command::ReviewStamp { change: demo(), accept: false, tool: None, head_commit: None, scope: scope(), missing: vec![] },
             Command::VerifyAddRound { change: demo(), content: round() },
             Command::VerifyStamp { change: demo(), accept: false, tool: None, head_commit: None, scope: scope(), missing: vec![] },
+            Command::StampCarry {
+                change: demo(),
+                head_commit: "0123456789ab".to_string(),
+                stations: vec![carried(StationId::Review), carried(StationId::Verify)],
+            },
         ];
         for cmd in steps {
             let name = cmd.name();

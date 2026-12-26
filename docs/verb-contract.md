@@ -28,12 +28,12 @@ All verbs work in local projects and in remote projects, except the "Local only"
 
 | Assignment | Verbs | In the unsupported mode |
 | --- | --- | --- |
-| Local only | `demo`, `review carry` | Remote mode refuses with a non-zero exit code. The CLI sends no request, and it refuses offline too. |
+| Local only | `demo` | Remote mode refuses with a non-zero exit code. The CLI sends no request, and it refuses offline too. |
 | Remote only | `claim` (also with `--release`) | Local mode refuses with a non-zero exit code. stderr says that the verb needs a remote project. |
-| Both modes | `list`, `show`, `validate`, `analyze`, `drift`, `trace`, `plan` (also with `--strict-overlap`), `change` (`depends`, `schema`, `rank`, `landed`, `field`), `archive`, `discard`, `artifact`, `evidence`, `language`, `status`, `instructions`, `new`, `workflow-config`, `task`, `in-progress`, `discuss`, `review` (except `carry`), `verify` | Not applicable. Remote mode reads and writes only the Server. It never falls back to local files. |
+| Both modes | `list`, `show`, `validate`, `analyze`, `drift`, `trace`, `plan` (also with `--strict-overlap`), `change` (`depends`, `schema`, `rank`, `landed`, `field`), `archive`, `discard`, `artifact`, `evidence`, `language`, `status`, `instructions`, `new`, `workflow-config`, `task`, `in-progress`, `discuss`, `review`, `verify` | Not applicable. Remote mode reads and writes only the Server. It never falls back to local files. |
 | Mode-free | `init`, `update`, `link`, `unlink`, `auth`, `schemas`, `templates`, `feedback`, `schema`, `config`, `completion` | Not applicable. These verbs do not read or write spec documents. |
 
-`demo` is local only, because it writes a demo change into the local spec folder. `review carry` is local only, because the archive of a remote project compares no file content: a merge does not make a stamp stale, and there is nothing to carry over. `claim` is remote only: a claim records who on the team works on a change, and a local project has no such state.
+`demo` is local only, because it writes a demo change into the local spec folder. `claim` is remote only: a claim records who on the team works on a change, and a local project has no such state.
 
 In a remote project, the Server runs `trace`, `change rank`, and `plan --strict-overlap`. The output is the same as in a local project:
 
@@ -43,7 +43,7 @@ In a remote project, the Server runs `trace`, `change rank`, and `plan --strict-
 
 With an older Server that does not have these routes, all three stop with a non-zero exit code. `trace` and `change rank` get 404. The response to `plan --strict-overlap` has no `strictOverlap` mark, so the CLI says that this Server does not support it. It does not print the plain plan as the strict-overlap plan.
 
-Five subcommands read git and the working tree on your machine: `drift`, `review prepare`, `review scope`, `verify scope`, and `review carry`. In the checkout of a remote project, the CLI runs the first four as usual and refuses `review carry`. A host without a checkout refuses them when a call comes through the call entry point (`host.dispatch`). `instructions` with `--skill` prints skill text that is built into the CLI, and the call entry point refuses it too. Thus the entry point refuses six in total. `createEngine` of the Node SDK works on a local folder: it runs the five subcommands as the CLI does, and it refuses only `instructions` with `--skill`. For its results, see [What `createEngine` does in the project folder](sdk-node.md#checkout-verbs). See [Known gaps](product-status.md#known-gaps) in Product status.
+Five subcommands read git and the working tree on your machine: `drift`, `review prepare`, `review scope`, `verify scope`, and `review carry`. In the checkout of a remote project, the CLI runs all five. `review carry` needs a Server that supports it: see [in a remote project](#review-carry-remote). A host without a checkout refuses them when a call comes through the call entry point (`host.dispatch`). `instructions` with `--skill` prints skill text that is built into the CLI, and the call entry point refuses it too. Thus the entry point refuses six in total. `createEngine` of the Node SDK works on a local folder: it runs the five subcommands as the CLI does, and it refuses only `instructions` with `--skill`. For its results, see [What `createEngine` does in the project folder](sdk-node.md#checkout-verbs). See [Known gaps](product-status.md#known-gaps) in Product status.
 
 **Behavior change in the CLI and in `createEngine`:** these verbs refuse a name that is not the name of a change. The exit code is 1, and nothing is written.
 
@@ -64,7 +64,7 @@ For verbs that work in both modes, the human-readable output (also with `--no-co
 | 4 | `workflow-config` | The document label is always `config.yaml`. |
 | 5 | `discuss promote` | It does not print the `Path:` line or the hint line after it. |
 | 6 | `instructions --schema` | It refuses, for the same reason as item 3. |
-| 7 | `archive` | It archives one change at a time. It refuses `--all` and several names. In a worktree on a `speclink/<change>` branch, both modes refuse to archive, but the messages give different reasons. In local mode, the unarchive backup would go away with the worktree. In remote mode, the change would be finished on the Server before its code is on the main branch. An archive on the Server keeps no local backup, so it does not print `Snapshot created for unarchive support.`. `--skip-specs`, `--no-validate`, and `--mark-tasks-complete` do the same as in a local project, except with an older Server: see [the note below](#remote-archive-flags). |
+| 7 | `archive` | It archives one change at a time. It refuses `--all` and several names. In a worktree on a `speclink/<change>` branch, both modes refuse to archive, but the messages give different reasons. In local mode, the unarchive backup would go away with the worktree. In remote mode, the change would be finished on the Server before its code is on the main branch. An archive on the Server keeps no local backup, so it does not print `Snapshot created for unarchive support.`. `--skip-specs`, `--no-validate`, and `--mark-tasks-complete` do the same as in a local project, except with an older Server: see [the note below](#remote-archive-flags). Before it archives, the CLI compares the stamped files with your checkout: see [stamps in a remote archive](#remote-archive-stamps). |
 | 8 | `artifact cat`, `new artifact`, `task done`, and `task undone`, without a change name when no change is active | It does nothing, but it prints `No active changes. …` to stdout and exits with 0. Local mode prints the same line to stderr and exits with 1. In a script, always give `--change`. |
 | 9 | `new artifact` without `--force` when the document exists | It says that the content changed since you read it, and asks you to read it again. Local mode says that the file exists, and tells you to add `--force`. Both modes exit with 1 and write nothing. |
 
@@ -83,6 +83,18 @@ The list of differences in the canonical spec has six items: items 1–5, and th
 
 - **`archive` with `--skip-specs`, `--no-validate`, or `--mark-tasks-complete`**: the CLI does not send the archive. It stops with exit code 1, and the message names your flags and says that this Server does not support them. The change and the canonical specs stay as they are. An archive without these three flags still works.
 - **`new artifact spec` without `--new`**: an older Server does not check the capability name and creates the spec. A newer Server refuses an unlisted name, as a local project does. `speclink validate` still warns about a similar name.
+
+<a id="remote-archive-stamps"></a>**Stamps in a remote archive.** The Server has no code, so it cannot see that a file changed after the stamp. The CLI has the checkout. It compares the files before it sends the archive:
+
+- When a file that a stamp covers has different content or is gone, `archive` stops with exit code 1. It sends no archive to the Server. The text on stderr is the same as in a local project. It names the file and the station to run again.
+- The order of the checks is the same as in a local project: open tickets, then open tasks, then stale stamps. `--carry-review` and `--carry-verify` archive with an open ticket, as before. `--mark-tasks-complete` does not skip the check of the stamps.
+- When the stamp names a commit that is not in the history of your checkout, stderr has one more line with that commit. A usual reason is that a colleague stamped the change, and you do not have the code yet. Update your checkout to the latest code, and archive again.
+- When neither station has a stamp, the CLI compares nothing.
+- In a folder without the code, the archive of a stamped change is refused: the stamped files are not there. A person without the code archives with Speclink Desktop or in a host that embeds the engine.
+- An older Server can give no state for the stations. Then the CLI archives and says on stderr that it did not compare the code.
+- An entry point without a checkout checks only the tasks: `host.dispatch`, `host.handleRequest`, and Speclink Desktop. It has no files to compare.
+
+**Behavior change:** before, a remote archive did not compare the files, so a change could finish with code that nobody checked.
 
 The `--json` field set and its names are a frozen contract. Fields do not change names and do not disappear. Most names are camelCase. A few fields that were there before this rule have snake_case names: the [table below](#snake-case-fields) lists all of them. No `--json` output without `--detail` contains ticket text: only `review show --json --detail` and `verify show --json --detail` give it, as `content` (see [the ticket text](#ticket-detail)). A new field is always optional, and its name is camelCase. See [the next section](#verb-reference).
 
@@ -223,6 +235,13 @@ After a branch catches up with the main branch (a rebase), it checks whether the
   ```
 
 - The verb refuses, writes nothing, and ends non-zero in these cases: the change does not exist; neither station has a stamp; a code task is not done, or the number of tasks is not the same as at the stamp; the last round of an open ticket still has a must-fix finding; the content at the `--stamped` commit is not the stamped content; a file that a stamp covers is not committed; `--base` or `--stamped` names no commit or starts with `-`; `--base` is not an ancestor of HEAD; the project root is not a git checkout; something else changed the metadata or a ticket of the change while this verb compared the files (run it again). The message goes to stderr. **Behavior change:** the last case is new. Before, this verb could overwrite that change.
+
+<a id="review-carry-remote"></a>In a remote project:
+
+- The stamps and the tickets are on the Server. The files and the commits come from your checkout. The result, the output, and the exit code are the same as in a local project.
+- With `unchanged` and `needsRecheck`, the CLI sends no write.
+- When somebody changes a stamp or a ticket while the verb compares the files, the Server refuses the write, and nothing changes. The message asks you to run the verb again.
+- An older Server does not support it. The CLI says so and stops with exit code 1 before it reads git. After the merge, run the stamped stations again.
 
 The `worktree-merge` skill runs it for you before the merge. See [the stamps after a merge](workflow.md#stamps-after-merge).
 
@@ -733,7 +752,8 @@ Call `GET /binding` first. It tells you who you are, which project and repo you 
     },
     "skills": { "version": "v1.58.0" },
     "fields": true,
-    "archiveFlags": true
+    "archiveFlags": true,
+    "stampCarry": true
   }
 }
 ```
@@ -741,7 +761,7 @@ Call `GET /binding` first. It tells you who you are, which project and repo you 
 - If `apiVersion` is not the version that you sent, stop. Do not call other endpoints.
 - `policyWrite`, `deleteChange`, and `moveTask` are `true` only for editors. `validate` and `analyze` are `true` for all roles.
 - `events.transports` lists the push streams of the Server. The example above is the response of the demonstration server. A host that has no stream of its own sends an empty array. The client then polls `GET /sync-state`, which `polling` names.
-- `skills.version` is the version of the skills that the Server provides. `POST /skills` gives the skills. `fields` is `true` when the Server stores free fields. `archiveFlags` is `true` when the archive endpoint knows `skipSpecs`, `noValidate`, and `markTasksComplete`. An older Server does not send these three keys. A Server without `archiveFlags` ignores those three parameters and does a plain archive: it changes the canonical specs even with `skipSpecs=true`. A client must look at this key before it uses them.
+- `skills.version` is the version of the skills that the Server provides. `POST /skills` gives the skills. `fields` is `true` when the Server stores free fields. `archiveFlags` is `true` when the archive endpoint knows `skipSpecs`, `noValidate`, and `markTasksComplete`. `stampCarry` is `true` when the Server has the two endpoints that carry stamps over (`/changes/{name}/stamps`). An older Server does not send these four keys. A Server without `archiveFlags` ignores those three parameters and does a plain archive: it changes the canonical specs even with `skipSpecs=true`. A client must look at this key before it uses them.
 - `capabilities` is only a hint for disabling buttons in a UI. The Server checks permissions on each request.
 
 ### ETag and write preconditions
@@ -802,7 +822,7 @@ All paths follow the [project URL](#request-rules). `{name}` is a change name, a
 
 The routes below are in the HTTP entry point of the host kit, except where a row says something different. A host that embeds the engine and the demonstration server both have them.
 
-In a host that embeds the engine, each route that reads or writes the documents of the scope asks the host's before-command hook first. This includes the reads that run no engine command: `GET /config`, `GET /board-order`, `GET /specs/{capability}/document`, `GET /search`, `GET /archived` and its two sub-routes, `POST /context`, and `GET /changes/{name}/drift`. When the hook refuses, the answer is 409 `refused` with the host's reason. The demonstration server has no hook. For the command names that the hook gets, see [Serve the CLI and Speclink Desktop](sdk-node.md#http-entry) in the Node SDK.
+In a host that embeds the engine, each route that reads or writes the documents of the scope asks the host's before-command hook first. This includes the reads that run no engine command: `GET /config`, `GET /board-order`, `GET /specs/{capability}/document`, `GET /search`, `GET /archived` and its two sub-routes, `POST /context`, `GET /changes/{name}/drift`, and `GET /changes/{name}/stamps`. When the hook refuses, the answer is 409 `refused` with the host's reason. The demonstration server has no hook. For the command names that the hook gets, see [Serve the CLI and Speclink Desktop](sdk-node.md#http-entry) in the Node SDK.
 
 ### Connection and sync
 
@@ -859,6 +879,8 @@ In a host that embeds the engine, each route that reads or writes the documents 
 | POST | `/changes/{name}/{station}/rounds` | editor | Add a round (`speclink review add-round`) |
 | POST | `/changes/{name}/{station}/stamp` | editor | Stamp (`speclink review stamp`) |
 | DELETE | `/changes/{name}/{station}` | editor | Discard the ticket (`speclink review discard`) |
+| GET | `/changes/{name}/stamps` | reader | Read what the stamps of both stations cover (`speclink review carry`) |
+| POST | `/changes/{name}/stamps/carry` | editor | Carry the stamps over (`speclink review carry`) |
 
 ### Discussions
 
@@ -959,13 +981,14 @@ The kind of the event decides `scope` and `resourceId`. A host that pushes event
 | Event kind | `scope` | `resourceId` |
 | --- | --- | --- |
 | `change-created`, `artifact-created`, `task-completed`, `task-uncompleted`, `task-moved`, `change-claimed`, `change-claim-released`, `change-marked-in-progress`, `change-in-progress-removed`, `change-depends-changed`, `change-schema-changed`, `change-ranked`, `change-fields-changed`, `change-landed`, `change-discarded`, `change-provenance-changed` | `change` | The change name |
-| `review-round-added`, `review-stamped`, `review-discarded`, `verify-round-added`, `verify-stamped`, `verify-discarded` | `change` | The change name |
+| `review-round-added`, `review-stamped`, `review-discarded`, `verify-round-added`, `verify-stamped`, `verify-discarded`, `stamps-carried` | `change` | The change name |
 | `change-archived` | `spec` | The change name |
 | `discussion-created`, `discussion-context-set`, `discussion-round-added`, `discussion-concluded`, `discussion-promoted`, `discussion-linked`, `discussion-sealed`, `discussion-unlinked`, `discussion-archived`, `discussion-restored`, `discussion-cut-set`, `discussion-fields-changed`, `discussion-discarded` | `discussion` | The discussion slug |
 | All others (for example `scope-imported` of an import, `board-order-updated` of a board order write, `language-replaced` of a write of the shared vocabulary document, and `workflow-config-changed` of a workflow-config write) | `unknown` | An empty string |
 
-- The six events of the review station and the verify station belong to the change: a new round, a stamp, and a discarded ticket. `resourceId` is the change name. A client that reads the change again gets the new station state.
+- The seven events of the review station and the verify station belong to the change: a new round, a stamp, a discarded ticket, and the carry-over of the stamps after a merge. `resourceId` is the change name. A client that reads the change again gets the new station state.
 - The payload of `review-stamped` and `verify-stamped` has `change`. It also has `commit` when the stamp recorded a commit, that is, when the stamp request gave `headCommit`. The value is the commit in the change's metadata.
+- `stamps-carried` comes from `POST /changes/{name}/stamps/carry` when it wrote new stamps. One request gives one event, also for two stations. Its payload has `change`, `commit`, and `stations` (`review`, `verify`, or both). It is not a new check of the code, so it is not a `review-stamped` or a `verify-stamped`.
 - The payload of `change-landed` has `change` and `commit`. It has `branch` only when the report gave a branch.
 - The payload of the two free-field events has only the name and the changed keys (`keys`). It has no values.
 - `workflow-config-changed` comes from a workflow-config write that wrote the document. A dry run, a write of the same content, and a refused write have no event. Its payload is `{"keys": [...]}`: the keys whose value changed, in the order of the write. The list is empty when only layout or comments changed. The payload has no values. The event belongs to `unknown`, so a client reads all data again.
@@ -1028,7 +1051,7 @@ Notes:
 - `PUT /changes/{name}/fields`: `set` holds the fields to set, and `unset` holds the keys to remove. One of the two must not be empty, or the Server answers 400. In the response, `fields` holds all fields after the write, and `changed` holds the keys that this write changed. When nothing changed, the Server writes nothing and the `ETag` stays the same. `PUT /discussions/{slug}/fields` uses the same request and response.
 - `POST /changes/{name}/in-progress`: a repeat call, or an unknown change name, also gives 200 `{}`. The Server writes nothing. The body can have `branch`, the current branch of the checkout, and the Server records it.
 - `DELETE /changes/{name}/in-progress`: checked tasks or recorded files give 409 `refused`. The envelope then also has `"checkedTasks":1,"touchedFiles":["src/login.rs"]`.
-- `POST /changes/{name}/archive`: each `specs` item has `capability` and four requirement counts: `added`, `modified`, `removed`, and `renamed`. `carryReview=true` and `carryVerify=true` archive the change with an open ticket of that station. The ticket moves into the archive with the change. The other three parameters do the same as the CLI flags of the same name. `skipSpecs=true` does not merge the delta specs, so the canonical specs do not change. `noValidate=true` skips the structure check, but not the merge check. `markTasksComplete=true` checks all tasks first and then archives. All five parameters are optional, and a missing one is `false`. A value other than `true` or `false` gets 400 `invalid_argument`. When the archive is refused, the Server writes nothing and checks no task.
+- `POST /changes/{name}/archive`: each `specs` item has `capability` and four requirement counts: `added`, `modified`, `removed`, and `renamed`. `carryReview=true` and `carryVerify=true` archive the change with an open ticket of that station. The ticket moves into the archive with the change. The other three parameters do the same as the CLI flags of the same name. `skipSpecs=true` does not merge the delta specs, so the canonical specs do not change. `noValidate=true` skips the structure check, but not the merge check. `markTasksComplete=true` checks all tasks first and then archives. All five parameters are optional, and a missing one is `false`. A value other than `true` or `false` gets 400 `invalid_argument`. When the archive is refused, the Server writes nothing and checks no task. The Server has no code, so it checks a stamp against the tasks only. A client with a checkout compares the files first: see [stamps in a remote archive](#remote-archive-stamps).
 - An archive gets 409 `refused` when the structure check fails, when a delta spec has no operation, or when a change with the same name was already archived on that day. The `message` is the engine's text.
 - Each person who can write can use `skipSpecs`, `noValidate`, and `markTasksComplete` to skip the archive checks. To limit this, a host looks at the `archive` params `skipSpecs`, `noValidate`, and `markTasksComplete` in its [before-command hook](sdk-node.md#four-steps) and refuses when a value is `true`. The demonstration server has no hook, so all editors can use them.
 - `tasks/{taskId}/done`: `touchedFiles` lists the files of the task. `headCommit` is the commit that you saw them on. Both are optional, but send at least `{}`. A task that is already checked gives 200 with `alreadyDone` set to `true`.
@@ -1063,8 +1086,18 @@ If-Match: 2
 | `POST /changes/{name}/review/rounds` | `{"content":"<Markdown of one ticket round>"}` | `{"round":1}` |
 | `POST /changes/{name}/review/stamp` | `{"accept":false,"agent":"claude-code","scope":[{"path":"src/login.rs","hash":"<64 characters>"}],"missing":[]}` | `{"change":"add-login"}` |
 | `DELETE /changes/{name}/review` | None | `{"change":"add-login"}` |
+| `GET /changes/{name}/stamps` | None | `{"change":"add-login","stations":[{"station":"review","scope":[{"path":"src/login.rs","hash":"<64 characters>"}],"ticket":{"rounds":1,"paths":["src/login.rs"]}}]}` |
+| `POST /changes/{name}/stamps/carry` | `{"headCommit":"<commit>","stations":[{"station":"review","ticketRounds":1,"files":[{"path":"src/login.rs","status":"rechecked","hash":"<64 characters>","recorded":"<64 characters>"}]}]}` | `{"change":"add-login","state":"carried"}` |
 
 - A round uses the same format as the stdin of `speclink review add-round`. It must have a `**Scope**:` line.
+- `GET /changes/{name}/stamps` lists only the stations with a stamp, review first. It gives the stamp also when the station has an open ticket. `ticket` is the open ticket: the number of its rounds, and the files that its rounds cover. Without an open ticket, the key is absent. The Server answers 404 `not_found` for an unknown change. It answers 409 `refused` when no station has a stamp, a code task is open, the number of tasks is not the same as at the stamp, or the last round of the ticket has a must-fix finding.
+- `POST /changes/{name}/stamps/carry` sends the result of the comparison in your checkout, for every station with a stamp and every file:
+  - `headCommit` is the commit at which you compared the files.
+  - `status` is `unchanged`, `rechecked`, `sameEdit`, or `changed`, as in [`review carry`](#review-carry). `hash` is the fingerprint of the file now, and it is absent when the file is gone. `recorded` is the fingerprint that you read in the stamp, and it is absent when the stamp does not cover the file. `ticketRounds` is the number of rounds that you read, and it is absent when there was no open ticket.
+  - In the response, `state` is `carried`, `unchanged`, or `needsRecheck`. Only `carried` writes. One commit updates both stamps and removes the tickets.
+  - The Server compares `recorded`, `ticketRounds`, and the list of stations with what it has now. When they are different, somebody changed the stamps after you read them. It answers 409 `refused` and writes nothing. Read again, and compare again.
+  - It answers 400 `invalid_argument` for a wrong shape: a commit or a fingerprint that is not one, a station or a file that is there twice, or a `status` that the two fingerprints contradict.
+  - The Server has no code, so it does not check that the comparison is true. An editor who sends false results can also stamp without a check.
 - `GET /changes/{name}/review` gives `change`, `rounds`, `lastRound`, and `content` (the ticket text). Each round has `index`, `phase`, `patchHash`, `rules`, `scope`, and `findings`. Each finding has `severity`, `path`, and `text`. `rules` is null, or an object with `baseline` (`extend` or `replace`) and the lists `critical`, `warning`, and `suggestion`; only a discovery round that recorded its applied rules has the object.
 - The `scope` of a stamp holds content fingerprints from your working tree. It covers the files that the Scope lines of the ticket list. `hash` is the SHA-256 of the file content in lowercase hex. For UTF-8 text files, change CRLF to LF before you hash.
 - Put files that no longer exist in your working tree into `missing`. `scope` plus `missing` must be exactly the files that the ticket lists. The Server does not hash files again; it only compares the file sets.

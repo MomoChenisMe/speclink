@@ -74,6 +74,8 @@ pub(crate) static ROUTES: &[Route] = &[
     route(Delete, "/changes/{name}/verify", routes::verify_discard),
     route(Post, "/changes/{name}/verify/rounds", routes::verify_add_round),
     route(Post, "/changes/{name}/verify/stamp", routes::verify_stamp),
+    route(Get, "/changes/{name}/stamps", routes::stamps),
+    route(Post, "/changes/{name}/stamps/carry", routes::carry_stamps),
     route(Post, "/changes/{name}/claim", routes::claim),
     route(Delete, "/changes/{name}/claim", routes::claim_release),
     route(Post, "/changes/{name}/depends", routes::change_depends),

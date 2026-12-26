@@ -2,12 +2,12 @@
 //! server): typed field mapping, no raw JSON.
 
 use speclink_core::analyzer::{AnalyzeReport, Msg};
-use speclink_core::command::{EvidenceShowOutcome, ShowChange};
+use speclink_core::command::{EvidenceShowOutcome, FileVerdict, ShowChange, StampVerdicts};
 use speclink_core::discuss::DiscussionInfo as EngineDiscussionInfo;
 use speclink_core::instructions as engine;
 use speclink_core::listing::ListChangeJson;
 use speclink_core::plan::Plan;
-use speclink_core::station::{Round, StationProgress, StationStatus};
+use speclink_core::station::{CarryStation, CarryStatus, Round, StationId, StationProgress, StationStatus};
 use speclink_core::status::StatusReport;
 use speclink_core::tasks::EvidenceEntry as EngineEvidenceEntry;
 use speclink_core::trace::TraceReport;
@@ -16,10 +16,13 @@ use speclink_protocol::query::{
     ArtifactInstructions,
     ArtifactStatus, ChangeEvidenceResponse, ChangeStatus, ChangeSummary, DependencyEntry, DiscussionInfo,
     EvidenceEntry, PlanChangeEntry, PlanOverlap, PlanRequirementOverlap, PlanResponse, PlanSkipped,
-    PlanUnpromotedCut, PlanWave, Progress, StationPhase, StationState, TaskEntry, TraceChange, TraceDiscussion,
+    PlanUnpromotedCut, PlanWave, Progress, StampedStation, StampedTicket, StationPhase, StationState, TaskEntry, TraceChange, TraceDiscussion,
     TraceEvidenceTask, TracePromotedChange, TraceRequirement, TraceResponse,
 };
-use speclink_protocol::command::{ReviewFindingDto, ReviewRoundDto, ReviewRulesDto, ReviewScopeEntryDto};
+use speclink_protocol::command::{
+    FileVerdictDto, ReviewFindingDto, ReviewRoundDto, ReviewRulesDto, ReviewScopeEntryDto, StationVerdictsDto,
+};
+use super::error::HttpError;
 use crate::documents::ChangeExtras;
 
 /// A station's status as the wire's object. The scope and the missing files
@@ -51,6 +54,34 @@ pub(crate) fn station_state(status: &StationStatus, single_change: bool) -> Stat
         missing,
         carried_at: status.carried_at.clone(),
     }
+}
+
+/// One station of the carry gate as the wire's stamped station.
+pub(crate) fn stamped_station(s: CarryStation) -> StampedStation {
+    StampedStation {
+        station: s.station.noun.to_string(),
+        scope: s.scope.into_iter().map(|e| ReviewScopeEntryDto { path: e.path, hash: e.hash }).collect(),
+        ticket: s.ticket.map(|t| StampedTicket { rounds: t.rounds, paths: t.paths }),
+    }
+}
+
+/// One station's verdicts as the command takes them. The two closed sets come
+/// as text: a value outside them is the caller's error.
+pub(crate) fn stamp_verdicts(s: StationVerdictsDto) -> Result<StampVerdicts, HttpError> {
+    let station = StationId::parse(&s.station).ok_or_else(|| {
+        HttpError::invalid_argument(format!("station must be 'review' or 'verify', got '{}'", s.station))
+    })?;
+    let file = |f: FileVerdictDto| {
+        let status = CarryStatus::parse(&f.status).ok_or_else(|| {
+            HttpError::invalid_argument(format!(
+                "status must be 'unchanged', 'rechecked', 'sameEdit' or 'changed', got '{}'",
+                f.status
+            ))
+        })?;
+        Ok(FileVerdict { path: f.path, status, hash: f.hash, recorded: f.recorded })
+    };
+    let files = s.files.into_iter().map(file).collect::<Result<_, HttpError>>()?;
+    Ok(StampVerdicts { station, ticket_rounds: s.ticket_rounds, files })
 }
 
 /// `show`'s payload of an archived change as the wire's archived read, its

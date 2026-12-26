@@ -14,6 +14,7 @@ mod describe;
 mod evidence;
 mod fields;
 mod landing;
+mod stamp_carry;
 mod typed;
 mod workflow_config;
 pub use change_rank::ChangeRankOutcome;
@@ -21,6 +22,7 @@ pub use describe::{COMMAND_NAMES, EVENT_NAMES};
 pub use evidence::EvidenceShowOutcome;
 pub use fields::FieldsOutcome;
 pub use landing::{ChangeLandedOutcome, LandedRecord};
+pub use stamp_carry::{FileVerdict, StampCarryOutcome, StampVerdicts};
 pub use typed::WrongOutcome;
 pub use workflow_config::{
     plan_workflow_config_edit, WorkflowConfigShowOutcome, WorkflowConfigWriteOutcome,
@@ -312,6 +314,15 @@ pub enum DomainEvent {
     /// `commit` as in [`DomainEvent::ReviewStamped`].
     VerifyStamped { change: String, commit: Option<String>, occurred_at: chrono::DateTime<chrono::Utc> },
     VerifyDiscarded { change: String, occurred_at: chrono::DateTime<chrono::Utc> },
+    /// `stamp-carry` updated the stamps after a merge: the commit they record
+    /// now and the stations, `review` before `verify`. It is not a check:
+    /// nobody looked at the work again, so it is not one of the stamp events.
+    StampsCarried {
+        change: String,
+        commit: String,
+        stations: Vec<String>,
+        occurred_at: chrono::DateTime<chrono::Utc>,
+    },
     DiscussionCreated { slug: String, occurred_at: chrono::DateTime<chrono::Utc> },
     DiscussionContextSet { slug: String, occurred_at: chrono::DateTime<chrono::Utc> },
     DiscussionRoundAdded { slug: String, round: usize, occurred_at: chrono::DateTime<chrono::Utc> },
@@ -371,6 +382,7 @@ impl DomainEvent {
             DomainEvent::VerifyRoundAdded { .. } => "verify-round-added",
             DomainEvent::VerifyStamped { .. } => "verify-stamped",
             DomainEvent::VerifyDiscarded { .. } => "verify-discarded",
+            DomainEvent::StampsCarried { .. } => "stamps-carried",
             DomainEvent::DiscussionCreated { .. } => "discussion-created",
             DomainEvent::DiscussionContextSet { .. } => "discussion-context-set",
             DomainEvent::DiscussionRoundAdded { .. } => "discussion-round-added",
@@ -652,6 +664,10 @@ pub enum Command {
     },
     /// `verify discard <change>`
     VerifyDiscard { change: String },
+    /// Carry the quality stamps over a merge, by the verdicts of a checkout
+    /// that compared the files (no argv form: `review carry` needs a work
+    /// tree and git, which this layer does not have).
+    StampCarry { change: String, head_commit: String, stations: Vec<StampVerdicts> },
     // --- 流程設定 ---
     /// `workflow-config show` 與 `workflow-config conversation`（查詢——不產生事件）
     WorkflowConfigShow,
@@ -1103,6 +1119,7 @@ pub enum CommandOutcome {
     VerifyShow(ReviewShowOutcome),
     VerifyStamp(StampOutcome),
     VerifyDiscard(ReviewSubjectOutcome),
+    StampCarry(StampCarryOutcome),
     WorkflowConfigShow(WorkflowConfigShowOutcome),
     /// 兩種寫入共用同一個結果型別。
     WorkflowConfigEdit(WorkflowConfigWriteOutcome),
@@ -1344,6 +1361,7 @@ pub fn execute(
         Command::VerifyDiscard { change } => {
             Ok(CommandOutcome::VerifyDiscard(station_discard(&VERIFY, store, change)?))
         }
+        Command::StampCarry { change, head_commit, stations } => stamp_carry::run(store, change, &head_commit, &stations),
         Command::WorkflowConfigShow => {
             workflow_config::show(store, ctx).map(CommandOutcome::WorkflowConfigShow)
         }
@@ -1594,6 +1612,13 @@ fn events_of(outcome: &CommandOutcome) -> Vec<DomainEvent> {
         }],
         CommandOutcome::VerifyDiscard(o) => vec![DomainEvent::VerifyDiscarded {
             change: o.change.clone(),
+            occurred_at: at,
+        }],
+        CommandOutcome::StampCarry(o) if o.state != station::CarryState::Carried => Vec::new(),
+        CommandOutcome::StampCarry(o) => vec![DomainEvent::StampsCarried {
+            change: o.change.clone(),
+            commit: o.commit.clone(),
+            stations: o.stations.iter().map(ToString::to_string).collect(),
             occurred_at: at,
         }],
     }

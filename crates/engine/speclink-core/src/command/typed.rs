@@ -9,7 +9,7 @@ use super::{
     DiscussShowOutcome,
     DiscussSubjectOutcome, EvidenceShowOutcome, FieldsOutcome, InProgressOutcome, InProgressRemoveOutcome, InstructionsOutcome,
     LanguageReplaceOutcome, ListOutcome, NewArtifactOutcome, NewChangeOutcome, PlanReport, SchemaOutcome, ShowOutcome,
-    StampOutcome, TaskFlipOutcome, ValidateOutcome, WorkflowConfigShowOutcome, WorkflowConfigWriteOutcome,
+    StampCarryOutcome, StampOutcome, TaskFlipOutcome, ValidateOutcome, WorkflowConfigShowOutcome, WorkflowConfigWriteOutcome,
 };
 use crate::analyzer::AnalyzeReport;
 use crate::archive::ArchiveOutcome;
@@ -93,6 +93,7 @@ fn variant_name(o: &CommandOutcome) -> &'static str {
         CommandOutcome::VerifyShow(_) => "VerifyShow",
         CommandOutcome::VerifyStamp(_) => "VerifyStamp",
         CommandOutcome::VerifyDiscard(_) => "VerifyDiscard",
+        CommandOutcome::StampCarry(_) => "StampCarry",
         CommandOutcome::WorkflowConfigShow(_) => "WorkflowConfigShow",
         CommandOutcome::WorkflowConfigEdit(_) => "WorkflowConfigEdit",
         CommandOutcome::WorkflowConfigReplace(_) => "WorkflowConfigReplace",
@@ -167,6 +168,7 @@ typed_outcomes! {
     DiscussSetCutOutcome => [DiscussSetCut],
     LanguageReplaceOutcome => [LanguageReplace],
     StampOutcome => [ReviewStamp, VerifyStamp],
+    StampCarryOutcome => [StampCarry],
     WorkflowConfigShowOutcome => [WorkflowConfigShow],
     WorkflowConfigWriteOutcome => [WorkflowConfigEdit, WorkflowConfigReplace],
 }

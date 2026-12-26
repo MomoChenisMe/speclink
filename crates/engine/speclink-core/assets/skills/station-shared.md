@@ -29,7 +29,6 @@ Every checking round shows one model line in the station's presentation, at the 
 - `Sub-agent model: not applied — this harness cannot spawn sub-agents, so the checks ran in the main conversation`
 
 The model line belongs to the presentation only; it never enters the ticket.
-{{#SPEC_IN_CHECKOUT}}
 
 **Merge recheck**
 
@@ -47,8 +46,12 @@ The model line belongs to the presentation only; it never enters the ticket.
 
 - **It prints nothing** → there is no such ticket. Work as the steps say.
 - **It prints a commit, and neither station has a ticket** → that recheck is over. Delete the ref with `git update-ref -d "refs/speclink/recheck/<name>"`, and work as the steps say.
+{{#SPEC_IN_CHECKOUT}}
 - **It prints a commit, and one of the two stations has a ticket and had its stamp when that merge began** → stop, also when the ticket is the other station's: record no round and do not stamp. The merge would take a ticket that this station records now for one of its own, and discard it. Say that a merge stopped halfway, and recommend `/speclink:worktree-merge <name>`, which clears the ticket and goes on. The stamp of that time stands in the data file of the change on the last commit: `git show "HEAD:./{{SPEC_DIR}}changes/<name>/.meta.yaml"` has the line `reviewed_at:` for the review station, `verified_at:` for the verify station.
 - **None of these** → work as the steps say.
+{{/SPEC_IN_CHECKOUT}}
+{{^SPEC_IN_CHECKOUT}}
+- **It prints a commit, and one of the two stations has a ticket** → stop, also when the ticket is the other station's: record no round and do not stamp. The merge would take a ticket that this station records now for one of its own, and discard it. Say that a merge stopped halfway, and recommend `/speclink:worktree-merge <name>`, which clears the ticket and goes on.
 {{/SPEC_IN_CHECKOUT}}
 
 **Verification gate**

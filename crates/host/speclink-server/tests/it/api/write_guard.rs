@@ -29,6 +29,7 @@ const WRITE_ROUTES: &[(&str, &str)] = &[
     ("POST", "changes/demo/verify/rounds"),
     ("POST", "changes/demo/verify/stamp"),
     ("DELETE", "changes/demo/verify"),
+    ("POST", "changes/demo/stamps/carry"),
     ("POST", "changes/demo/claim"),
     ("DELETE", "changes/demo/claim"),
     ("POST", "changes/demo/depends"),

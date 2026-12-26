@@ -86,6 +86,7 @@ pub fn wire_coverage(command: &Command) -> WireCoverage {
         Command::VerifyShow { .. } => route(Get, "/changes/{name}/verify"),
         Command::VerifyStamp { .. } => route(Post, "/changes/{name}/verify/stamp"),
         Command::VerifyDiscard { .. } => route(Delete, "/changes/{name}/verify"),
+        Command::StampCarry { .. } => route(Post, "/changes/{name}/stamps/carry"),
         Command::WorkflowConfigShow => off("the client reads the config's text from GET /config and shows it itself"),
         Command::WorkflowConfigEdit { .. } => off(
             "the client computes the edit on the text from GET /config and writes the whole document with PUT /config",

@@ -10,7 +10,7 @@
 - `scope`（陣列）：每項有 `path`（字串，以 `/` 分隔）與 `hash`（字串，64 個小寫十六進位字元）；
 - `ticket`（物件，選填）：`rounds`（整數）與 `paths`（字串陣列）；沒有未結工單時 SHALL 缺席。
 
-沿用章的請求：`headCommit`（字串）、`stations`（陣列）。每項有 `station` 與 `files`（陣列）；每個檔：
+沿用章的請求：`headCommit`（字串）、`stations`（陣列）。每項有 `station`、`ticketRounds`（整數，選填）與 `files`（陣列）。`ticketRounds` 是判定時看到的未結工單輪數；那一站沒有未結工單時 SHALL 缺席。每個檔：
 
 - `path`（字串）；
 - `status`（字串）：`unchanged`、`rechecked`、`sameEdit` 或 `changed`；
@@ -30,6 +30,11 @@
 
 - **WHEN** 用戶端送出一個已不在工作目錄、判為 `rechecked` 的檔
 - **THEN** 這一項的 JSON 有 `path`、`status` 與 `recorded`，沒有 `hash` 鍵
+
+#### Scenario: 沒有未結工單的站
+
+- **WHEN** 用戶端送出一站有 1 輪未結工單、一站沒有工單的判定
+- **THEN** 有工單的那一站有 `"ticketRounds":1`，另一站沒有 `ticketRounds` 鍵
 
 #### Scenario: 多出來的欄位不影響解析
 

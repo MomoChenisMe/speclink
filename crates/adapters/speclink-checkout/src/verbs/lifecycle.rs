@@ -8,9 +8,13 @@ use speclink_core as core;
 
 use crate::facts::{lifecycle_change_not_found, coded, failure, plain_command, Run};
 use crate::remote::RemoteRun;
+use core::archive::{ArchiveBlock, ArchiveFacts, ArchiveOptions, StationFacts};
 use core::command::{ClaimReleaseOutcome, ErrorCode};
+use core::station::{StaleReason, StationProgress, StationStatus, REVIEW, VERIFY};
 use core::store::Store;
+use speclink_host::change_diff;
 use speclink_remote::client::ArchiveFlags;
+use speclink_remote::convert;
 use speclink_verbs::families::lifecycle::{ArchiveArgs, ClaimArgs, DiscardArgs};
 use speclink_verbs::render::{lifecycle as render, Rendered};
 
@@ -171,6 +175,7 @@ pub(super) fn remote_archive(run: &RemoteRun, a: &ArchiveArgs) -> Result<()> {
             asked.join(" ")
         );
     }
+    guard_quality_gates(run, &name, &a.into())?;
     let resp = run.client().archive(&name, flags)?;
     // datedName 是哨兵：新 server 給得出完整封存結果，就走 fs 同一支輸出；
     // 舊 server 什麼都沒帶，退回既有的兩行輸出而不是半套。
@@ -182,6 +187,72 @@ pub(super) fn remote_archive(run: &RemoteRun, a: &ArchiveArgs) -> Result<()> {
         }
     });
     Ok(())
+}
+/// The three archive gates of the quality stations, on this checkout's files
+/// and the Server's facts, before the archive request goes out: the Server has
+/// no code to compare a stamp with. The rules and the texts are the engine's
+/// ([`core::archive::ArchiveFacts`]), as in a local archive. The Server runs
+/// the ones it can again.
+///
+/// Without a stamp there is nothing to compare, and the Server's own gates
+/// decide.
+fn guard_quality_gates(run: &RemoteRun, name: &str, opts: &ArchiveOptions) -> Result<()> {
+    let change = match run.client().get_change(name) {
+        // The archive endpoint answers for a change that is not there.
+        Err(e) if e.reason.as_deref() == Some("not_found") => return Ok(()),
+        read => read?,
+    };
+    let stations = [(&REVIEW, &change.review), (&VERIFY, &change.verify)]
+        .map(|(station, reported)| (station, reported.as_ref().and_then(convert::station_status)));
+    if stations.iter().any(|(_, status)| status.is_none()) {
+        run.warn(
+            "Note: this server does not report the quality stamps of a change — the code was not compared with \
+             what was stamped",
+        );
+    }
+    if !stations.iter().any(|(_, s)| s.as_ref().is_some_and(|s| s.progress == StationProgress::Stamped)) {
+        return Ok(());
+    }
+    let tasks = match run.client().get_artifact(name, "tasks") {
+        Err(e) if e.reason.as_deref() == Some("not_found") => String::new(),
+        read => read?.content,
+    };
+    // The paths are the Server's: one that leaves the checkout is not read, and
+    // so counts as changed.
+    let read_file = |path: &str| {
+        core::station::ensure_repo_relative(path).ok()?;
+        core::util::read_bytes_opt(&run.ws().root.join(path))
+    };
+    let facts = ArchiveFacts {
+        stations: stations.each_ref().map(|(station, status)| StationFacts {
+            station,
+            open_ticket: status.as_ref().is_some_and(|s| s.progress == StationProgress::InProgress),
+            stamp: status.as_ref().map(StationStatus::anchors).unwrap_or_default(),
+        }),
+        counts: core::tasks::counts(&core::tasks::parse(&tasks)),
+        read_file: Some(&read_file),
+    };
+    let Some(block) = facts.first_block(opts) else {
+        return Ok(());
+    };
+    let mut message = block.message(name);
+    if let ArchiveBlock::StaleStamps(stale) = &block {
+        let mut behind: Vec<&str> = stale
+            .iter()
+            .filter(|(_, reason)| matches!(reason, StaleReason::ContentAnchor { .. }))
+            .filter_map(|(station, _)| stations.iter().find(|(st, _)| st.id == station.id)?.1.as_ref()?.commit.as_deref())
+            .filter(|commit| change_diff::head_lacks_commit(run.ws(), commit))
+            .collect();
+        behind.dedup();
+        if !behind.is_empty() {
+            message.push_str(&format!(
+                "\nthe stamped code is at commit {}, which is not in the history of this checkout — if the \
+                 checkout is behind, update it to the latest code first, then archive again",
+                behind.join(" and ")
+            ));
+        }
+    }
+    Err(coded(ErrorCode::Refused, message))
 }
 /// The wire archive response reshaped into the engine's outcome, so the fs
 /// output path renders it as-is. `Err` hands back the inputs when the

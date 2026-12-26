@@ -445,6 +445,37 @@ pub struct StationState {
     pub carried_at: Option<String>,
 }
 
+/// `GET /changes/{name}/stamps` response: the stations with a stamp, and what
+/// a checkout needs to carry them over a merge. A station whose ticket is open
+/// is `inProgress` in every other response, and its stamp is not in there.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct StampsResponse {
+    pub change: String,
+    pub stations: Vec<StampedStation>,
+}
+
+/// One station inside [`StampsResponse`]: `review` or `verify`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct StampedStation {
+    pub station: String,
+    /// Every file the stamp covers, with the fingerprint it recorded.
+    pub scope: Vec<crate::command::ReviewScopeEntryDto>,
+    /// The station's open ticket; absent when it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<StampedTicket>,
+}
+
+/// The open ticket of a stamped station: how many rounds it has, and the files
+/// they covered.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct StampedTicket {
+    pub rounds: u64,
+    pub paths: Vec<String>,
+}
+
 /// Where a quality station is: no ticket and no stamp, an open ticket, or a
 /// stamp; for an archived change ([`ArchivedChangeResponse`]) also archived
 /// with its ticket still open (`notPassed`). A value this client does not
@@ -2572,5 +2603,36 @@ mod tests {
         for field in ["review", "verify", "landedCommit", "landedAt", "landedBy", "stampedAt", "tasksTotal"] {
             assert!(text.contains(field), "the schema exposes {field}: {text}");
         }
+    }
+
+    // --- remote-stale-stamp-guard：讀取章的回應 ---
+
+    #[test]
+    fn a_stamps_response_reads_one_station_with_a_ticket_and_one_without() {
+        // client-protocol「沿用章的請求與回應」：Scenario「讀取章的回應可以解析」。
+        let text = r#"{"change":"demo","stations":[
+            {"station":"review","scope":[{"path":"app.txt","hash":"aa"}],"ticket":{"rounds":1,"paths":["app.txt"]}},
+            {"station":"verify","scope":[{"path":"app.txt","hash":"aa"}]}]}"#;
+        let stamps: StampsResponse = serde_json::from_str(text).unwrap();
+        let [review, verify] = &stamps.stations[..] else { panic!("two stations: {stamps:?}") };
+        assert_eq!(review.ticket, Some(StampedTicket { rounds: 1, paths: vec!["app.txt".into()] }));
+        assert_eq!((verify.station.as_str(), &verify.ticket), ("verify", &None));
+        assert_eq!((verify.scope[0].path.as_str(), verify.scope[0].hash.as_str()), ("app.txt", "aa"));
+        let back = serde_json::to_value(&stamps).unwrap();
+        assert_eq!(back, serde_json::from_str::<serde_json::Value>(text).unwrap(), "round trip, no absent keys");
+    }
+
+    #[test]
+    fn a_stamps_response_ignores_later_fields_and_needs_its_own() {
+        // Scenario「多出來的欄位不影響解析」。
+        let later: StampsResponse = serde_json::from_str(
+            r#"{"change":"demo","later":1,"stations":[{"station":"review","later":{},"scope":[],
+                "ticket":{"rounds":2,"paths":[],"later":true}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(later.stations[0].ticket.as_ref().map(|t| t.rounds), Some(2));
+        serde_json::from_str::<StampsResponse>(r#"{"change":"demo"}"#).expect_err("stations is required");
+        let schema = serde_json::to_string(&schemars::schema_for!(StampsResponse)).unwrap();
+        assert!(schema.contains("ticket"), "{schema}");
     }
 }

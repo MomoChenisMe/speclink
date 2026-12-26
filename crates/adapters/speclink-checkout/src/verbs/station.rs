@@ -11,7 +11,9 @@ use speclink_host::change_diff::{self, split_scope};
 use crate::facts::{station_change_not_found, coded, engine_command, git_precondition, Run};
 use crate::remote::RemoteRun;
 use core::command::ErrorCode;
+use core::station::{CarryState, CarryVerdicts};
 use core::store::Store;
+use speclink_remote::convert;
 use speclink_verbs::families::station::{ReviewArgs, ReviewCommands, VerifyArgs, VerifyCommands};
 use speclink_verbs::render::station::{self as render, StationAction};
 use speclink_verbs::render::{JsonForm, Paint, Rendered, Text};
@@ -118,9 +120,6 @@ pub(super) fn prepare(run: &Run, req: PrepareReq) -> Result<()> {
     let ticket_open = |st: &core::station::Station| Ok(store.artifact_exists(req.change, st.doc));
     run_prepare(run, &req, meta.started_at.is_some(), ticket_open)
 }
-pub(super) const CARRY_REMOTE_REFUSAL: &str =
-    "review carry is not available in remote mode — the archive of a remote project does not \
-     compare file content, so a merge leaves its stamps valid and there is nothing to carry over";
 #[derive(Clone, Copy)]
 pub(super) struct CarryReq<'v> {
     change: &'v str,
@@ -131,13 +130,16 @@ pub(super) struct CarryReq<'v> {
 /// `review carry`：合併（rebase）後沿用兩站的章。守門與寫入在引擎，讀 git 與工作目錄的
 /// 核對在 host，這裡只把兩邊接起來。
 pub(super) fn carry(run: &Run, req: CarryReq) -> Result<()> {
-    use core::station::CarryState;
     let store = run.store();
     let gate = core::station::carry_gate(&store, req.change)?;
     let checked = speclink_host::stamp_carry::assess(run.ws(), req.base, req.stamped, &gate.stations)
         .map_err(git_precondition)?;
     let state = core::station::carry(&store, &gate, &checked.stations, &checked.head)?;
-    let rendered = render::carry(req.change, state, &checked.stations, run.options(req.json));
+    report_carry(run, req, state, &checked.stations)
+}
+/// 一次沿用的輸出與收尾，兩種專案共用。
+fn report_carry(run: &Run, req: CarryReq, state: CarryState, stations: &[CarryVerdicts]) -> Result<()> {
+    let rendered = render::carry(req.change, state, stations, run.options(req.json));
     if state == CarryState::NeedsRecheck {
         // The files to recheck are the failure's own message.
         let message = rendered.stderr.trim_end().to_string();
@@ -146,7 +148,7 @@ pub(super) fn carry(run: &Run, req: CarryReq) -> Result<()> {
     run.emit(rendered);
     // A consumed ticket ends its station's loop, the same as a stamp does.
     for side in [&REVIEW, &VERIFY] {
-        if gate.stations.iter().any(|s| s.station.noun == side.station.noun && s.ticket.is_some()) {
+        if stations.iter().any(|v| v.station.station.id == side.station.id && v.station.ticket.is_some()) {
             clear_snapshots(run, side, req.change);
         }
     }
@@ -618,6 +620,47 @@ pub(super) fn remote_prepare(run: &RemoteRun, req: PrepareReq) -> Result<()> {
         Ok(run.client().station_ticket_if_any(st.noun, req.change)?.is_some())
     };
     run_prepare(run, &req, summary.started_at.is_some(), ticket_open)
+}
+/// `review carry` 的 remote 臂：章與工單在 Server，git 與檔案在這個 checkout。核對和本機
+/// 臂是同一份；有東西要寫才送出判定，由 Server 確認它們講的是目前的章與工單。
+pub(super) fn remote_carry(run: &RemoteRun, req: CarryReq) -> Result<()> {
+    // 舊 Server 沒有這兩個端點：讀 git 之前就說清楚（remote-stale-stamp-guard D6）。
+    if !run.specs.carries_stamps {
+        bail!(
+            "this server does not support carrying quality stamps over — nothing was written; after the merge, \
+             run the stamped stations again, or update the server first"
+        );
+    }
+    let stations = convert::carry_stations(run.client().stamps(req.change)?)?;
+    // 路徑是 Server 給的，接下來要拿去讀這個 checkout 的檔。
+    for station in &stations {
+        let ticket = station.ticket.iter().flat_map(|t| &t.paths);
+        station.scope.iter().map(|entry| &entry.path).chain(ticket).try_for_each(|path| {
+            core::station::ensure_repo_relative(path)
+        })?;
+    }
+    let checked = speclink_host::stamp_carry::assess(run.ws(), req.base, req.stamped, &stations)
+        .map_err(git_precondition)?;
+    let state = core::station::carry_state(&checked.stations);
+    if state == CarryState::Carried {
+        let request = convert::carry_request(&checked.head, &checked.stations);
+        let written = run.client().carry_stamps(req.change, &request).map_err(|e| match e.reason.as_deref() {
+            // 別人的寫入和這一次在 Server 上撞在一起：對使用者來說和章已經換過是同一件事。
+            Some("revision_conflict") => coded(
+                ErrorCode::Refused,
+                format!(
+                    "change '{}' was written to while its stamps were being compared — nothing was carried over; \
+                     run `speclink review carry` again",
+                    req.change
+                ),
+            ),
+            _ => e.into(),
+        })?;
+        if written.state != state.as_str() {
+            bail!("the server answered '{}' to a carry it should have written — nothing is known to be carried over", written.state);
+        }
+    }
+    report_carry(run, req, state, &checked.stations)
 }
 /// 兩個品質站的 remote 動詞（唯一實作落點）：工單經 typed client 的站別端點
 /// 讀寫，scope 仍由本地 checkout 的 Host resolver 解析——server 不收 patch、

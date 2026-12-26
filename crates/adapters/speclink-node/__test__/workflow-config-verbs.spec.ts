@@ -287,7 +287,7 @@ describe('workflow-config conversation', () => {
     })
     expect(got).toEqual({ conversation: 'technical' })
     expect(seen).toEqual(['workflow-config-show'])
-    expect(commandNames).toHaveLength(62)
+    expect(commandNames).toHaveLength(63)
     expect(port.calls.commit).toBe(0)
   })
 

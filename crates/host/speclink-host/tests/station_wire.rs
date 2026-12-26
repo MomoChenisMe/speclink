@@ -532,6 +532,291 @@ fn an_in_progress_request_can_carry_the_branch() {
     assert_eq!(error(&bad), (400, "invalid_argument".to_string()));
 }
 
+// --- 讀取章與沿用章（remote-stale-stamp-guard；spec server-verb-api「讀取章與沿用章的端點」） ---
+
+const APP: &str = "app.txt";
+const KEPT: &str = "src/kept.rs";
+
+/// A fingerprint of one repeated digit.
+fn print_of(digit: char) -> String {
+    digit.to_string().repeat(64)
+}
+
+/// The stamp of one station over `app.txt` and `src/kept.rs`, both at `a…a`.
+fn stamp_over_two_files(key: &str) -> String {
+    let hash = print_of('a');
+    format!(
+        "{key}_at: 2026-11-02T10:00:00+08:00\n{key}_by: Rev <r@example.com>\n{key}_tasks_total: 1\n{key}_rounds: 2\n\
+         {key}_scope:\n  - path: {APP}\n    hash: {hash}\n  - path: {KEPT}\n    hash: {hash}\n"
+    )
+}
+
+/// Both stations stamped, every task done, no open ticket.
+fn both_stamped(door: &Door) {
+    let meta = meta_with(&[&stamp_over_two_files("reviewed"), &stamp_over_two_files("verified")]);
+    seed(door, &[("changes/demo/.meta.yaml", &meta), ("changes/demo/tasks.md", DONE_TASKS)]);
+}
+
+/// The verdicts for one station: `app.txt` judged `status` at `b…b`, the other file unchanged.
+fn verdicts(station: &str, status: &str) -> Value {
+    json!({
+        "station": station,
+        "files": [
+            { "path": APP, "status": status, "hash": print_of('b'), "recorded": print_of('a') },
+            { "path": KEPT, "status": "unchanged", "hash": print_of('a'), "recorded": print_of('a') },
+        ],
+    })
+}
+
+fn carry_body(status: &str) -> Value {
+    json!({ "headCommit": SHA, "stations": [verdicts("review", status), verdicts("verify", status)] })
+}
+
+/// The change's documents that a carry writes.
+fn carried_documents(door: &Door) -> [Option<String>; 3] {
+    ["changes/demo/.meta.yaml", "changes/demo/review.md", "changes/demo/verify.md"].map(|key| content(door, key))
+}
+
+/// The request is refused with this status and reason, and the store took no commit.
+fn carry_refused(door: &Door, body: Value, want: (u16, &str), what: &str) -> String {
+    let before = carried_documents(door);
+    door.store.take();
+    let response = post(door, "changes/demo/stamps/carry", body);
+    assert_eq!(error(&response), (want.0, want.1.to_string()), "{what}: {}", body_of(&response));
+    assert!(door.store.take().commits.is_empty(), "{what}: no commit");
+    assert_eq!(carried_documents(door), before, "{what}");
+    body_of(&response)["message"].as_str().expect("a message").to_string()
+}
+
+#[test]
+fn the_stamps_read_gives_the_stamp_under_an_open_ticket() {
+    // Scenario「讀取有工單蓋住的章」。
+    let door = door();
+    both_stamped(&door);
+    let ticket = format!("# Review — demo\n\n## Round 1\n\n**Scope**: {APP}\n");
+    seed(&door, &[("changes/demo/review.md", &ticket)]);
+    let scope = json!([{ "path": APP, "hash": print_of('a') }, { "path": KEPT, "hash": print_of('a') }]);
+    assert_eq!(
+        get(&door, "changes/demo/stamps"),
+        json!({
+            "change": "demo",
+            "stations": [
+                { "station": "review", "scope": scope, "ticket": { "rounds": 1, "paths": [APP] } },
+                { "station": "verify", "scope": scope },
+            ],
+        })
+    );
+    assert!(door.store.take().commits.is_empty(), "a read writes nothing");
+}
+
+#[test]
+fn the_stamps_read_refuses_what_the_local_command_refuses() {
+    // Scenario「沒有章」，與讀取端點列的另外三種拒絕：訊息是引擎的原文。
+    let stamp = stamp_over_two_files("reviewed");
+    let must_fix = format!("# Review — demo\n\n## Round 1\n\n**Scope**: {APP}\n\n- [WARNING] {APP} — fragile\n");
+    let one_stamp = meta_with(&[&stamp]);
+    let cases: [(&[(&str, &str)], &str); 5] = [
+        (&[("changes/demo/.meta.yaml", META)], "has no quality stamp to carry"),
+        (&[("changes/demo/tasks.md", "## 1. Section\n\n- [ ] 1.1 first task\n")], "0/1 code tasks complete"),
+        (&[("changes/demo/tasks.md", "- [x] 1.1 a\n- [x] 1.2 b\n")], "covers 1 task(s) and the change now has 2"),
+        (&[("changes/demo/review.md", &must_fix)], "1 outstanding must-fix finding(s)"),
+        (&[("changes/demo/review.md", "# Review — demo\n")], "review"),
+    ];
+    for (docs, says) in cases {
+        let door = door();
+        seed(&door, &[("changes/demo/.meta.yaml", &one_stamp), ("changes/demo/tasks.md", DONE_TASKS)]);
+        seed(&door, docs);
+        let response = answer(&door, &request(Method::Get, "changes/demo/stamps", None));
+        assert_eq!(error(&response), (409, "refused".to_string()), "{says}: {}", body_of(&response));
+        let message = body_of(&response)["message"].as_str().unwrap().to_string();
+        assert!(message.contains(says), "{says}: {message}");
+        // The write does the same checks first, whatever the request says.
+        assert_eq!(carry_refused(&door, carry_body("sameEdit"), (409, "refused"), says), message);
+    }
+}
+
+#[test]
+fn a_carry_updates_both_stamps_in_one_commit_with_one_event() {
+    // Scenario「沿用成功」。
+    let door = door();
+    both_stamped(&door);
+    let ticket = format!("# Review — demo\n\n## Round 1\n\n**Scope**: {APP}\n");
+    seed(&door, &[("changes/demo/review.md", &ticket)]);
+    let mut body = carry_body("sameEdit");
+    body["stations"][0]["ticketRounds"] = json!(1);
+    body["stations"][0]["files"][0]["status"] = json!("rechecked");
+    let response = post(&door, "changes/demo/stamps/carry", body);
+    assert_eq!(response.status, 200, "{}", body_of(&response));
+    assert_eq!(body_of(&response), json!({ "change": "demo", "state": "carried" }));
+
+    let calls = door.store.take();
+    let [commit] = &calls.commits[..] else { panic!("exactly one commit, got {}", calls.commits.len()) };
+    let events: Vec<(&str, &Value)> = commit.events().iter().map(|e| (e.name(), e.payload())).collect();
+    let payload = json!({ "change": "demo", "commit": SHA, "stations": ["review", "verify"] });
+    assert_eq!(events, [("stamps-carried", &payload)]);
+    assert_eq!(content(&door, "changes/demo/review.md"), None, "the ticket went in the same commit");
+
+    let change = get(&door, "changes/demo");
+    for (station, rounds) in [("review", 3), ("verify", 2)] {
+        let stamp = &change[station];
+        assert_eq!(
+            stamp["scope"],
+            json!([{ "path": APP, "hash": print_of('b') }, { "path": KEPT, "hash": print_of('a') }]),
+            "{station}"
+        );
+        assert_eq!((&stamp["state"], &stamp["commit"]), (&json!("stamped"), &json!(SHA)), "{station}");
+        assert!(stamp["carriedAt"].is_string(), "{station}: {stamp}");
+        assert_eq!((&stamp["stampedAt"], &stamp["stampedBy"]), (&json!("2026-11-02"), &json!("Rev <r@example.com>")));
+        assert_eq!((&stamp["tasksTotal"], &stamp["rounds"]), (&json!(1), &json!(rounds)), "{station}");
+    }
+}
+
+#[test]
+fn a_file_to_recheck_and_nothing_to_carry_answer_200_and_write_nothing() {
+    for (status, hash, state) in [("changed", 'b', "needsRecheck"), ("unchanged", 'a', "unchanged")] {
+        let door = door();
+        both_stamped(&door);
+        let mut body = carry_body(status);
+        for station in 0..2 {
+            body["stations"][station]["files"][0]["hash"] = json!(print_of(hash));
+        }
+        let response = post(&door, "changes/demo/stamps/carry", body);
+        assert_eq!(response.status, 200, "{state}: {}", body_of(&response));
+        assert_eq!(body_of(&response), json!({ "change": "demo", "state": state }));
+        assert!(door.store.take().commits.is_empty(), "{state}");
+    }
+}
+
+#[test]
+fn verdicts_that_are_not_about_the_current_stamps_are_refused() {
+    // Scenarios「章在判定之後被重蓋」「工單在判定之後多了一輪」。
+    let door = door();
+    both_stamped(&door);
+    let mut stale = carry_body("sameEdit");
+    stale["stations"][0]["files"][0]["recorded"] = json!(print_of('c'));
+    let message = carry_refused(&door, stale, (409, "refused"), "another fingerprint");
+    assert!(message.contains(APP) && message.contains("speclink review carry"), "{message}");
+
+    let ticket = format!("# Verify — demo\n\n## Round 1\n\n**Scope**: {APP}\n");
+    seed(&door, &[("changes/demo/verify.md", &ticket)]);
+    let message = carry_refused(&door, carry_body("sameEdit"), (409, "refused"), "a ticket opened meanwhile");
+    assert!(message.contains("speclink review carry"), "{message}");
+}
+
+#[test]
+fn a_write_that_lands_between_the_read_and_the_commit_is_not_overwritten() {
+    // 同一瞬間的兩個寫入：命令讀過章之後、提交之前，別人改了變更的資料檔。
+    let meta = meta_with(&[&stamp_over_two_files("reviewed"), &stamp_over_two_files("verified")]);
+    let newer = meta.replace(&print_of('a'), &print_of('c'));
+    let port = MemoryStorePort::new();
+    common::write_in(&port, &scope_s1(), &[("changes/demo/.meta.yaml", &meta), ("changes/demo/tasks.md", DONE_TASKS)]);
+    let written = newer.clone();
+    let store = common::Recorder::new(port).before_first_commit(move |port| {
+        common::write_in(port, &scope_s1(), &[("changes/demo/.meta.yaml", &written)]);
+    });
+    let door = door_on(store, true, Hooks::default(), HostKitOptions::default());
+    let response = post(&door, "changes/demo/stamps/carry", carry_body("sameEdit"));
+    assert_eq!(error(&response).0, 409, "{}", body_of(&response));
+    assert_eq!(content(&door, "changes/demo/.meta.yaml"), Some(newer), "the other write is kept");
+}
+
+#[test]
+fn a_malformed_carry_is_400_and_writes_nothing() {
+    // Scenario「不實的複查宣告」，與 400 的其他原因。
+    let door = door();
+    both_stamped(&door);
+    let with = |change: &dyn Fn(&mut Value)| {
+        let mut body = carry_body("sameEdit");
+        change(&mut body);
+        body
+    };
+    let cases: [(&str, Value); 9] = [
+        ("a recheck nobody did", carry_body("rechecked")),
+        ("unchanged with another fingerprint", carry_body("unchanged")),
+        ("an unknown verdict", carry_body("fine")),
+        ("an unknown station", with(&|b| b["stations"][0]["station"] = json!("audit"))),
+        ("a short fingerprint", with(&|b| b["stations"][0]["files"][0]["hash"] = json!("bb"))),
+        ("a path twice", with(&|b| b["stations"][0]["files"][1] = b["stations"][0]["files"][0].clone())),
+        ("not a commit", with(&|b| b["headCommit"] = json!("main"))),
+        ("no commit", json!({ "stations": [] })),
+        ("not an object", json!([])),
+    ];
+    for (what, body) in cases {
+        carry_refused(&door, body, (400, "invalid_argument"), what);
+    }
+}
+
+#[test]
+fn the_two_stamp_routes_answer_401_403_and_404() {
+    // Scenario「讀者不能沿用」，與未認證、變更不存在。
+    let reader = door_with(false, Hooks::default());
+    both_stamped(&reader);
+    assert_eq!(get(&reader, "changes/demo/stamps")["change"], "demo", "a reader reads");
+    carry_refused(&reader, carry_body("sameEdit"), (403, "permission_denied"), "a reader");
+
+    let door = door();
+    both_stamped(&door);
+    let read = request(Method::Get, "changes/demo/stamps", None);
+    let write = request(Method::Post, "changes/demo/stamps/carry", Some(carry_body("sameEdit")));
+    for req in [read, write] {
+        let response = door.kit.handle(&req, None).expect("the door's path");
+        assert_eq!(error(&response), (401, "permission_denied".to_string()), "{}", req.path);
+    }
+    assert!(door.store.take().is_empty(), "no store call without an identity");
+
+    let ghost = answer(&door, &request(Method::Get, "changes/ghost/stamps", None));
+    assert_eq!(error(&ghost), (404, "not_found".to_string()));
+    let ghost = post(&door, "changes/ghost/stamps/carry", carry_body("sameEdit"));
+    assert_eq!(error(&ghost), (404, "not_found".to_string()));
+    let path = answer(&door, &request(Method::Get, "changes/..%2Fdemo/stamps", None));
+    assert!((400..500).contains(&path.status), "a path is no change name: {}", body_of(&path));
+}
+
+#[test]
+fn a_store_that_fails_is_no_missing_stamp() {
+    // 儲存失敗不能讀成「沒有章」，那會讓用戶端以為沒東西可沿用。
+    let door = door_on(common::Recorder::unavailable(), true, Hooks::default(), HostKitOptions::default());
+    let response = answer(&door, &request(Method::Get, "changes/demo/stamps", None));
+    assert_eq!(error(&response), (503, "unavailable".to_string()));
+}
+
+#[test]
+fn the_hook_is_asked_by_show_for_the_read_and_by_stamp_carry_for_the_write() {
+    let asked: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
+    let seen = asked.clone();
+    let hooks = Hooks {
+        before_command: Some(Box::new(move |info: &BeforeCommand, _: &Reader<'_>| {
+            seen.lock().unwrap().push((info.command.to_string(), info.params.clone()));
+            Decision::Deny { reason: "not during the freeze".to_string() }
+        })),
+        after_commit: None,
+    };
+    let door = door_with(true, hooks);
+    both_stamped(&door);
+    let read = answer(&door, &request(Method::Get, "changes/demo/stamps", None));
+    assert_eq!(error(&read), (409, "refused".to_string()));
+    assert!(door.store.take().is_empty(), "the read asks before it touches the store");
+    let message = carry_refused(&door, carry_body("sameEdit"), (409, "refused"), "the hook refuses");
+    assert!(message.contains("not during the freeze"), "{message}");
+
+    let body = carry_body("sameEdit");
+    let params = json!({ "change": "demo", "headCommit": SHA, "stations": body["stations"] });
+    assert_eq!(
+        *asked.lock().unwrap(),
+        [
+            ("show".to_string(), json!({ "item": "demo", "itemType": "change" })),
+            ("stamp-carry".to_string(), params),
+        ]
+    );
+}
+
+#[test]
+fn the_carry_command_has_its_route() {
+    let carry = Command::StampCarry { change: "demo".to_string(), head_commit: SHA.to_string(), stations: vec![] };
+    assert_eq!(wire_coverage(&carry), WireCoverage::Route { method: Method::Post, pattern: "/changes/{name}/stamps/carry" });
+    assert!(routes().any(|(method, pattern)| method == Method::Get && pattern == "/changes/{name}/stamps"));
+}
+
 // --- 線上歸屬與事件分類 ---
 
 #[test]
@@ -552,6 +837,7 @@ fn the_station_and_landing_events_point_at_their_change() {
         "verify-round-added",
         "verify-stamped",
         "verify-discarded",
+        "stamps-carried",
         "change-landed",
     ] {
         let payload = json!({ "change": "demo", "round": 1, "commit": SHA });

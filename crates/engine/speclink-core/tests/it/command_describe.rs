@@ -6,10 +6,11 @@
 //! Regenerate the golden deliberately with:
 //! UPDATE_GOLDEN=1 cargo test -p speclink-core --test it command_describe::
 
-use speclink_core::command::{Command, DomainEvent, COMMAND_NAMES, EVENT_NAMES};
+use speclink_core::command::{Command, DomainEvent, FileVerdict, StampVerdicts, COMMAND_NAMES, EVENT_NAMES};
 use speclink_core::config::{ReviewList, SubagentStation, ToolName, WorkflowConfigEdit};
 use speclink_core::listing::ListWorktreeJson;
 use speclink_core::model::ReviewedScopeEntry;
+use speclink_core::station::{CarryStatus, StationId};
 use std::collections::BTreeMap;
 
 /// Every variant's position, matched with no wildcard arm: a new `Command`
@@ -71,10 +72,11 @@ fn variant_index(cmd: &Command) -> usize {
         Command::LanguageReplace { .. } => 52,
         Command::DiscussRestore { .. } => 53,
         Command::DiscussSetCut { .. } => 54,
+        Command::StampCarry { .. } => 55,
     }
 }
 
-const VARIANT_COUNT: usize = 55;
+const VARIANT_COUNT: usize = 56;
 
 fn s(v: &str) -> String {
     v.to_string()
@@ -210,6 +212,26 @@ fn samples() -> Vec<Command> {
         Command::LanguageReplace { content: s("# Language\n") },
         Command::DiscussRestore { slug: s("topic") },
         Command::DiscussSetCut { slug: s("topic"), cut: s("cut 3"), changes: vec![s("add-b"), s("add-c")] },
+        Command::StampCarry {
+            change: s("demo"),
+            head_commit: s("0123456789ab"),
+            stations: vec![
+                StampVerdicts {
+                    station: StationId::Review,
+                    ticket_rounds: Some(1),
+                    files: vec![
+                        FileVerdict {
+                            path: s("src/a.rs"),
+                            status: CarryStatus::SameEdit,
+                            hash: Some(s("cd34")),
+                            recorded: Some(s("ab12")),
+                        },
+                        FileVerdict { path: s("src/gone.rs"), status: CarryStatus::Rechecked, hash: None, recorded: None },
+                    ],
+                },
+                StampVerdicts { station: StationId::Verify, ticket_rounds: None, files: vec![] },
+            ],
+        },
     ]
 }
 
@@ -445,10 +467,11 @@ fn event_index(event: &DomainEvent) -> usize {
         DomainEvent::WorkflowConfigChanged { .. } => 35,
         DomainEvent::DiscussionDiscarded { .. } => 36,
         DomainEvent::DiscussionCutSet { .. } => 37,
+        DomainEvent::StampsCarried { .. } => 38,
     }
 }
 
-const EVENT_KIND_COUNT: usize = 38;
+const EVENT_KIND_COUNT: usize = 39;
 
 /// One event of every kind.
 fn event_samples() -> Vec<DomainEvent> {
@@ -493,6 +516,7 @@ fn event_samples() -> Vec<DomainEvent> {
         DomainEvent::WorkflowConfigChanged { keys: vec![], occurred_at: at },
         DomainEvent::DiscussionDiscarded { slug: d(), occurred_at: at },
         DomainEvent::DiscussionCutSet { slug: d(), cut: s("cut 3"), occurred_at: at },
+        DomainEvent::StampsCarried { change: c(), commit: s("0123456"), stations: vec![], occurred_at: at },
     ]
 }
 
@@ -511,11 +535,12 @@ fn the_event_name_list_is_every_event_kind_once() {
     listed.sort_unstable();
     assert_eq!(listed, from_events, "EVENT_NAMES and the event kinds differ");
     listed.dedup();
-    assert_eq!(listed.len(), 38, "38 names, none twice");
+    assert_eq!(listed.len(), 39, "39 names, none twice");
     for name in [
         "change-created",
         "task-completed",
         "review-stamped",
+        "stamps-carried",
         "discussion-promoted",
         "workflow-config-changed",
         "discussion-unlinked",

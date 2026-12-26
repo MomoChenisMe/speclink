@@ -8,6 +8,7 @@ use super::{HttpRequest, HttpResponse};
 use crate::documents::{self, ContextOutcome};
 use crate::kit::{Caller, HostKit, Identity, ProjectEntry, RepoEntry, RunOptions};
 use crate::port_exec::{self, AtVersion, ExecError, PortExecution};
+use crate::port_view::PortView;
 use crate::transfer::{self, ImportOptions, SentBundle, TransferError, UnreadBundle};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -19,7 +20,7 @@ use speclink_protocol::binding::{Actor as BindingActor, BindingResponse, Capabil
 use speclink_protocol::command::{
     AddDiscussionRoundRequest, AddDiscussionRoundResponse, AddReviewRoundRequest, AddReviewRoundResponse,
     ArchiveDiscussionResponse, ArchiveResponse, ArchivedDiscussion, ArchivedSpec, BindDiscussionRequest,
-    BindDiscussionResponse, ClaimReleaseResponse, ClaimResponse, ConcludeDiscussionRequest, ConcludeDiscussionResponse,
+    BindDiscussionResponse, CarryStampsRequest, CarryStampsResponse, ClaimReleaseResponse, ClaimResponse, ConcludeDiscussionRequest, ConcludeDiscussionResponse,
     CreateChangeRequest, CreateChangeResponse, CreateDiscussionRequest, CreateDiscussionResponse,
     DiscardDiscussionResponse, DiscardResponse, DiscardReviewResponse, DiscussRestoreResponse, DiscussSetCutRequest,
     DiscussSetCutResponse, InProgressRemoveResponse,
@@ -36,7 +37,7 @@ use speclink_protocol::query::{ImportDocumentId, ScopeImportResponse};
 use speclink_protocol::query::{
     ArtifactContent, BoardOrderDoc, DiscussionCut, DiscussionHit, DiscussionMatch, LanguageResponse,
     ListDiscussionsResponse, SearchDiscussionsResponse, ShowDiscussionResponse, ListChangesResponse, ListSpecsResponse, PlanResponse, PutBoardOrderRequest,
-    PutBoardOrderResponse, PutConfigRequest, PutConfigResponse, SpecSummary, ValidateChangeResponse, WhoamiRepo,
+    PutBoardOrderResponse, PutConfigRequest, PutConfigResponse, SpecSummary, StampsResponse, ValidateChangeResponse, WhoamiRepo,
     WhoamiResponse, WhoamiUser,
 };
 use speclink_protocol::skills::SkillsDeclaration;
@@ -201,6 +202,7 @@ pub(crate) fn binding(req: &Request<'_>) -> Result<HttpResponse, HttpError> {
             skills: Some(SkillsDeclaration { version: ASSET_VERSION.to_string() }),
             fields: true,
             archive_flags: true,
+            stamp_carry: true,
         },
     };
     Ok(HttpResponse::json(200, &dto))
@@ -948,6 +950,40 @@ pub(crate) fn verify_stamp(req: &Request<'_>) -> Result<HttpResponse, HttpError>
 
 pub(crate) fn verify_discard(req: &Request<'_>) -> Result<HttpResponse, HttpError> {
     Station::Verify.discard(req)
+}
+
+/// `GET /changes/{name}/stamps`: what a checkout needs to carry the stamps
+/// over a merge, once the Engine's own checks pass. Asked as `show <name>
+/// --item-type change` before the store is read: it reads one change's facts.
+pub(crate) fn stamps(req: &Request<'_>) -> Result<HttpResponse, HttpError> {
+    let change = req.param(0);
+    req.ask_as(&Command::Show { item: Some(change.clone()), item_type: Some("change".to_string()) })?;
+    let before = documents::scope_version(req.port(), req.scope())?;
+    let view = PortView::new(req.port(), req.scope().clone());
+    let gate = speclink_core::station::carry_gate(&view, &change);
+    // A store failure made the view answer "no document": it is not a change
+    // without stamps.
+    view.into_ops()?;
+    let gate = gate.map_err(speclink_core::command::classify)?;
+    let stations = gate.stations.into_iter().map(wire::stamped_station).collect();
+    Ok(ok_at(&StampsResponse { change, stations }, before))
+}
+
+/// `POST /changes/{name}/stamps/carry`: carry the stamps by the verdicts of a
+/// checkout. The Engine checks that they are about the stamps and the tickets
+/// as they are now; the fingerprints are the caller's work-tree truth, as in a
+/// stamp request.
+pub(crate) fn carry_stamps(req: &Request<'_>) -> Result<HttpResponse, HttpError> {
+    let body: CarryStampsRequest = req.body()?;
+    let stations = body.stations.into_iter().map(wire::stamp_verdicts).collect::<Result<_, _>>()?;
+    let cmd = Command::StampCarry { change: req.param(0), head_commit: body.head_commit, stations };
+    let (execution, etag) = req.run(cmd)?;
+    match execution.outcome {
+        CommandOutcome::StampCarry(o) => {
+            Ok(ok(&CarryStampsResponse { change: o.change, state: o.state.as_str().to_string() }, etag))
+        }
+        _ => Err(wrong_outcome("stamp-carry")),
+    }
 }
 
 /// `POST /changes/{name}/claim`: the first claim stamps the caller; the same

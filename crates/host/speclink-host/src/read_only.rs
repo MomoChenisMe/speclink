@@ -101,6 +101,7 @@ pub fn is_read(command: &Command) -> bool {
         | Command::VerifyAddRound { .. }
         | Command::VerifyStamp { .. }
         | Command::VerifyDiscard { .. }
+        | Command::StampCarry { .. }
         | Command::WorkflowConfigEdit { .. }
         | Command::WorkflowConfigReplace { .. } => false,
     }

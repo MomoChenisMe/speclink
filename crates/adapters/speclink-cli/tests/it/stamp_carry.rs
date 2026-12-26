@@ -3,14 +3,22 @@
 //! 蓋章 → 主分支前進 → rebase → 封存，確認封存守門在沿用前後的判定。
 
 use std::io::Write;
-use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
+use crate::door::{door, Door};
 use crate::remote_read_verbs::{json_of, stderr_of, stdout_of};
 
 const ROUND: &str = "**Scope**: src/lib.rs, app.txt\n";
 const BOTH: [&str; 2] = ["review", "verify"];
+
+/// 變更 `demo` 的三份文件（檔名、內容）：任務全勾。
+const DEMO: [(&str, &str); 3] = [
+    (".meta.yaml", "schema: spec-driven\ncreated: 2026-07-01\n"),
+    ("proposal.md", "## Why\n\nDemo.\n"),
+    ("tasks.md", "- [x] 1.1 a\n"),
+];
+const AT_MS: u64 = 1_794_477_600_000;
 
 /// `app.txt` 的 40 行內容，`edits` 指定哪幾行換成什麼。
 fn app(edits: &[(usize, &str)]) -> String {
@@ -24,21 +32,39 @@ fn app(edits: &[(usize, &str)]) -> String {
 
 struct Repo {
     dir: PathBuf,
+    /// 連到遠端的 checkout 才有：變更的文件在這個 Server，不在 `dir`。
+    server: Option<Door>,
 }
 
 impl Repo {
     /// `main` 有 `app.txt`、`src/lib.rs`、`other.txt` 與任務全勾的變更 `demo`；
     /// 工作在分支 `work`。
     fn new(tag: &str) -> Repo {
+        Repo::with(tag, None)
+    }
+
+    /// 同一個 repo，變更 `demo` 在 Server 上。
+    fn remote(tag: &str) -> Repo {
+        let docs = DEMO.map(|(doc, content)| (format!("changes/demo/{doc}"), content));
+        let docs = docs.each_ref().map(|(key, content)| (key.as_str(), *content));
+        Repo::with(&format!("{tag}-remote"), Some(door(&docs, AT_MS)))
+    }
+
+    fn with(tag: &str, server: Option<Door>) -> Repo {
         let dir = std::env::temp_dir().join(format!("speclink-cli-stamp-carry-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let repo = Repo { dir };
-        repo.write(".speclink.yaml", "tools:\n  - claude\n");
+        let repo = Repo { dir, server };
         repo.write(".gitignore", ".speclink/\n");
-        repo.write("speclink/changes/demo/.meta.yaml", "schema: spec-driven\ncreated: 2026-07-01\n");
-        repo.write("speclink/changes/demo/proposal.md", "## Why\n\nDemo.\n");
-        repo.write("speclink/changes/demo/tasks.md", "- [x] 1.1 a\n");
+        match &repo.server {
+            Some(server) => {
+                repo.write(".speclink.yaml", &format!("remote:\n  url: {}\n  repo: backend\n", server.base));
+            }
+            None => {
+                repo.write(".speclink.yaml", "tools:\n  - claude\n");
+                DEMO.iter().for_each(|(doc, content)| repo.put(doc, content));
+            }
+        }
         repo.write("app.txt", &app(&[]));
         repo.write("src/lib.rs", "fn demo() {}\n");
         repo.write("other.txt", "other\n");
@@ -72,6 +98,22 @@ impl Repo {
         std::fs::write(path, content).unwrap();
     }
 
+    /// 改寫變更 `demo` 的一份文件。
+    fn put(&self, doc: &str, content: &str) {
+        match &self.server {
+            Some(server) => server.put(&format!("changes/demo/{doc}"), content, AT_MS),
+            None => self.write(&format!("speclink/changes/demo/{doc}"), content),
+        }
+    }
+
+    /// 變更 `demo` 的一份文件；沒有就是 `None`。
+    fn doc(&self, doc: &str) -> Option<String> {
+        match &self.server {
+            Some(server) => server.get(&format!("changes/demo/{doc}")),
+            None => std::fs::read_to_string(self.dir.join("speclink/changes/demo").join(doc)).ok(),
+        }
+    }
+
     fn git(&self, args: &[&str]) -> String {
         let out = Command::new("git")
             .args(["-c", "user.name=R", "-c", "user.email=r@example.com", "-c", "core.autocrlf=false"])
@@ -94,6 +136,9 @@ impl Repo {
     fn cmd(&self, args: &[&str]) -> Command {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_speclink"));
         cmd.args(args).current_dir(&self.dir).env_remove("SPECLINK_STORE_URL").env_remove("SPECLINK_TOKEN");
+        if self.server.is_some() {
+            cmd.env("SPECLINK_TOKEN", "tok");
+        }
         cmd
     }
 
@@ -122,11 +167,11 @@ impl Repo {
     }
 
     fn meta(&self) -> String {
-        std::fs::read_to_string(self.dir.join("speclink/changes/demo/.meta.yaml")).unwrap()
+        self.doc(".meta.yaml").unwrap()
     }
 
     fn has_ticket(&self, station: &str) -> bool {
-        self.dir.join(format!("speclink/changes/demo/{station}.md")).is_file()
+        self.doc(&format!("{station}.md")).is_some()
     }
 
     /// 非零結束、stdout 空、stderr 含 `named`，而且變更資料位元級不變。
@@ -374,20 +419,294 @@ fn every_precondition_refuses_with_its_reason() {
     repo.ok(&repo.carry(&base, &stamped, &[]));
 }
 
-#[test]
-fn a_remote_checkout_is_refused_without_a_request() {
-    // Scenario「遠端 checkout 拒絕」：listener 開著，指令不得連線。
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.set_nonblocking(true).unwrap();
-    let repo = Repo::new("remote");
-    let port = listener.local_addr().unwrap().port();
-    repo.write(
-        ".speclink.yaml",
-        &format!("remote:\n  url: http://127.0.0.1:{port}/api/speclink/v1/projects/demo\n  repo: backend\n"),
-    );
-    repo.refuses(
-        &["review", "carry", "demo", "--base", "main", "--stamped", "work"],
-        &["remote", "does not compare file content"],
-    );
-    assert!(listener.accept().is_err(), "no connection was made");
+/// 連到遠端的 checkout（change remote-stale-stamp-guard）：章與工單在真的 Server
+/// （`door.rs`），程式碼與 commit 在 checkout。旁邊有一個 git 歷史相同的本機專案，
+/// 遠端的輸出以它為準。
+mod remote {
+    use super::*;
+    use crate::fake_server::Fake;
+    use crate::remote_read_verbs::BINDING;
+
+    const CARRY: [&str; 7] = ["review", "carry", "demo", "--base", "main", "--stamped", "stamped"];
+    const JSON: [&str; 8] = ["review", "carry", "demo", "--base", "main", "--stamped", "stamped", "--json"];
+    const READ: &str = "GET /changes/demo/stamps";
+    const WRITE: &str = "POST /changes/demo/stamps/carry";
+
+    struct Twins {
+        local: Repo,
+        remote: Repo,
+    }
+
+    impl Twins {
+        /// 兩邊各走一次 [`Repo::stamped_then_rebased`]；蓋章的 commit 用 tag `stamped` 記著。
+        fn new(tag: &str, stations: &[&str], on_main: impl Fn(&Repo)) -> Twins {
+            let twins = Twins { local: Repo::new(&format!("{tag}-local")), remote: Repo::remote(tag) };
+            twins.both(|repo| {
+                let (_, stamped) = repo.stamped_then_rebased(stations, &on_main);
+                repo.git(&["tag", "stamped", &stamped]);
+            });
+            twins
+        }
+
+        fn both(&self, act: impl Fn(&Repo)) {
+            [&self.local, &self.remote].into_iter().for_each(act);
+        }
+
+        /// 兩邊的 stdout、stderr 與 exit code 相同；回傳遠端的。訊息裡的 commit 兩邊本來就不同。
+        fn same(&self, args: &[&str]) -> Output {
+            let (local, remote) = (self.local.run(args), self.remote.run(args));
+            assert_eq!(stdout_of(&remote), stdout_of(&local), "{args:?}: stdout");
+            assert_eq!(without_commits(&stderr_of(&remote)), without_commits(&stderr_of(&local)), "{args:?}: stderr");
+            assert_eq!(remote.status.code(), local.status.code(), "{args:?}: exit code");
+            remote
+        }
+
+        /// [`Twins::same`]，而且是零寫入的失敗。
+        fn same_refusal(&self, args: &[&str]) -> String {
+            let (meta, sent) = (self.remote.meta(), self.remote.asked(WRITE));
+            let out = self.same(args);
+            assert_eq!((out.status.code(), stdout_of(&out).as_str()), (Some(1), ""), "{args:?}: {}", stderr_of(&out));
+            assert_eq!(self.remote.asked(WRITE), sent, "{args:?} sends no write");
+            assert_eq!(self.remote.meta(), meta, "{args:?}");
+            stderr_of(&out)
+        }
+    }
+
+    impl Repo {
+        /// Server 收到幾次 `call`。
+        fn asked(&self, call: &str) -> usize {
+            self.server.as_ref().unwrap().verb_calls().iter().filter(|asked| *asked == call).count()
+        }
+    }
+
+    /// 40 個十六進位字元的字換成 `<commit>`。
+    fn without_commits(text: &str) -> String {
+        let is_commit = |word: &str| word.len() == 40 && word.bytes().all(|b| b.is_ascii_hexdigit());
+        let mut out = String::new();
+        for word in text.split_inclusive(|c: char| !c.is_ascii_alphanumeric()) {
+            let bare = word.trim_end_matches(|c: char| !c.is_ascii_alphanumeric());
+            match is_commit(bare) {
+                true => out.push_str(&word.replace(bare, "<commit>")),
+                false => out.push_str(word),
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn the_carry_prints_the_local_output_and_the_stamps_on_the_server_stand() {
+        // Scenario「遠端的沿用」。
+        let t = Twins::new("carried", &BOTH, line_35);
+        let refused = t.same(&["archive", "demo"]);
+        assert!(stderr_of(&refused).contains("'app.txt' changed after the stamp"), "{}", stderr_of(&refused));
+
+        let out = t.same(&JSON);
+        t.remote.ok(&out);
+        assert_eq!(stderr_of(&out), "");
+        assert_eq!(json_of(&out)["state"], "carried");
+        assert_eq!(json_of(&out)["stations"][1]["files"][0]["status"], "sameEdit");
+        assert_eq!((t.remote.asked(READ), t.remote.asked(WRITE)), (1, 1));
+
+        let (meta, head) = (t.remote.meta(), t.remote.git(&["rev-parse", "HEAD"]));
+        let app = speclink_core::station::content_fingerprint(&app(&[(5, "ours"), (35, "theirs")]));
+        assert_eq!(meta.matches(&app).count(), 2, "both stamps have the content that is there now: {meta}");
+        for prefix in ["reviewed", "verified"] {
+            assert!(meta.contains(&format!("{prefix}_carried_at: ")), "{meta}");
+            assert!(meta.lines().any(|l| l.starts_with(&format!("{prefix}_commit:")) && l.contains(&head)), "{meta}");
+        }
+        t.remote.ok(&t.remote.run(&["archive", "demo"]));
+    }
+
+    #[test]
+    fn the_human_line_is_the_local_one() {
+        let t = Twins::new("human", &["verify"], line_35);
+        let out = t.same(&[&CARRY[..], &["--no-color"]].concat());
+        t.remote.ok(&out);
+        assert_eq!(stdout_of(&out), "✓ Carried the verify stamp of change 'demo' over — 1 file updated\n");
+    }
+
+    #[test]
+    fn a_file_to_recheck_sends_no_write_and_the_rounds_let_it_through() {
+        // Scenario「遠端需要複查時不寫入」，再補上兩站的複查輪。
+        let t = Twins::new("recheck", &BOTH, line_35);
+        t.both(|repo| {
+            repo.write("app.txt", &app(&[(5, "ours, reworded in the merge"), (35, "theirs")]));
+            repo.commit("resolve");
+        });
+        let stderr = t.same_refusal(&CARRY);
+        assert!(stderr.contains("review: app.txt") && stderr.contains("verify: app.txt"), "{stderr}");
+        let out = t.same(&JSON);
+        assert_eq!((out.status.code(), json_of(&out)["state"].as_str()), (Some(1), Some("needsRecheck")));
+        assert_eq!(t.remote.asked(WRITE), 0);
+
+        let snapshots = [".speclink/review-scopes/demo/snapshots", ".speclink/review-scopes/demo/verify-snapshots"];
+        t.both(|repo| {
+            for station in BOTH {
+                repo.ok(&repo.run_stdin(&[station, "add-round", "demo", "--stdin"], "**Scope**: app.txt\n"));
+            }
+            snapshots.iter().for_each(|dir| repo.write(&format!("{dir}/x.json"), "{}"));
+        });
+        let out = t.same(&JSON);
+        t.remote.ok(&out);
+        assert_eq!(json_of(&out)["stations"][0]["files"][0]["status"], "rechecked");
+        assert!(!t.remote.has_ticket("review") && !t.remote.has_ticket("verify"), "the recheck tickets are consumed");
+        for dir in snapshots {
+            assert!(!t.remote.dir.join(dir).exists(), "{dir} ends with its ticket");
+        }
+        assert!(t.remote.meta().contains("reviewed_rounds: 2"), "{}", t.remote.meta());
+        t.remote.ok(&t.remote.run(&["archive", "demo"]));
+    }
+
+    #[test]
+    fn unchanged_files_send_no_write() {
+        let t = Twins::new("unchanged", &BOTH, |r| r.write("other.txt", "moved on\n"));
+        let before = t.remote.meta();
+        for args in [&JSON[..], &CARRY] {
+            t.remote.ok(&t.same(args));
+        }
+        assert_eq!(t.remote.asked(WRITE), 0);
+        assert_eq!(t.remote.meta(), before);
+    }
+
+    #[test]
+    fn every_precondition_refuses_as_in_a_local_project() {
+        let t = Twins::new("refusals", &BOTH, line_35);
+        let carry = |change: &'static str, base: &'static str, stamped: &'static str| {
+            ["review", "carry", change, "--base", base, "--stamped", stamped]
+        };
+        assert!(t.same_refusal(&carry("ghost", "main", "stamped")).contains("change not found: ghost"));
+        assert!(t.same_refusal(&carry("demo", "no-such-ref", "stamped")).contains("no-such-ref"));
+        assert!(t.same_refusal(&carry("demo", "main", "no-such-ref")).contains("no-such-ref"));
+        assert!(t.same_refusal(&carry("demo", "stamped", "stamped")).contains("--base"));
+        assert!(t.same_refusal(&carry("demo", "main", "main")).contains("'app.txt'"));
+
+        t.both(|repo| repo.write("app.txt", "not committed\n"));
+        assert!(t.same_refusal(&CARRY).contains("'app.txt'"));
+        t.both(|repo| {
+            repo.git(&["checkout", "-q", "--", "app.txt"]);
+        });
+
+        t.both(|repo| repo.put("tasks.md", "- [ ] 1.1 a\n"));
+        assert!(t.same_refusal(&CARRY).contains("0/1 code tasks"));
+        t.both(|repo| repo.put("tasks.md", "- [x] 1.1 a\n"));
+
+        let finding = "**Scope**: app.txt\n\n- [WARNING] app.txt — fragile (accepted)\n";
+        t.both(|repo| repo.ok(&repo.run_stdin(&["verify", "add-round", "demo", "--stdin"], finding)));
+        assert!(t.same_refusal(&CARRY).contains("must-fix"));
+        assert!(t.remote.has_ticket("verify"), "the ticket stays");
+
+        t.both(|repo| {
+            repo.ok(&repo.run(&["verify", "discard", "demo"]));
+            repo.put(".meta.yaml", DEMO[0].1);
+        });
+        assert!(t.same_refusal(&CARRY).contains("no quality stamp to carry"));
+    }
+
+    #[test]
+    fn a_stamp_or_ticket_written_in_between_is_kept_and_the_carry_has_to_run_again() {
+        // Scenario「遠端的章在途中被重蓋」；工單在途中多一輪也一樣。
+        let repo = Repo::remote("raced");
+        let (_, stamped) = repo.stamped_then_rebased(&BOTH, line_35);
+        repo.git(&["tag", "stamped", &stamped]);
+        let read = repo.meta();
+        let ours = speclink_core::station::content_fingerprint(&app(&[(5, "ours")]));
+        let theirs = speclink_core::station::content_fingerprint("somebody else's\n");
+        let restamped = read.replacen(&ours, &theirs, 1);
+        assert_ne!(restamped, read);
+        repo.ok(&repo.run_stdin(&["review", "add-round", "demo", "--stdin"], "**Scope**: app.txt\n"));
+        let ticket = repo.doc("review.md").unwrap();
+        repo.ok(&repo.run(&["review", "discard", "demo"]));
+        let server = repo.server.as_ref().unwrap();
+        for (key, content) in [("changes/demo/.meta.yaml", &restamped), ("changes/demo/review.md", &ticket)] {
+            server.put_before(WRITE, key, content.clone());
+            let out = repo.run(&CARRY);
+            assert_eq!((out.status.code(), stdout_of(&out).as_str()), (Some(1), ""), "{key}: {}", stderr_of(&out));
+            assert!(stderr_of(&out).contains("run `speclink review carry` again"), "{key}: {}", stderr_of(&out));
+            assert_eq!(server.get(key).as_ref(), Some(content), "{key} is what the other one wrote");
+            repo.put(".meta.yaml", &read);
+        }
+        assert_eq!(repo.asked(WRITE), 2);
+    }
+
+    /// 重蓋過的 repo 改連到固定回答的 Server：握手、讀章照 `stamps`，寫入回 `write`。
+    fn against(repo: &Repo, binding: &str, write: (u16, &str)) -> Fake {
+        let fake = Fake::new();
+        let scope: Vec<_> = [("app.txt", app(&[(5, "ours")])), ("src/lib.rs", "fn demo() {}\n".to_string())]
+            .iter()
+            .map(|(path, text)| serde_json::json!({ "path": path, "hash": speclink_core::station::content_fingerprint(text) }))
+            .collect();
+        let stamps = serde_json::json!({ "change": "demo", "stations": [{ "station": "review", "scope": scope }] });
+        let base = "/api/speclink/v1/projects/demo";
+        fake.route(&format!("{base}/binding"), 200, binding)
+            .route(&format!("{base}/changes/demo/stamps"), 200, &stamps.to_string())
+            .route(&format!("{base}/changes/demo/stamps/carry"), write.0, write.1);
+        repo.write(".speclink.yaml", &format!("remote:\n  url: {}\n  repo: backend\n", fake.project_url()));
+        fake
+    }
+
+    fn declaring() -> String {
+        let declared = BINDING.replace(r#""capabilities":{"#, r#""capabilities":{"stampCarry":true,"#);
+        assert_ne!(declared, BINDING);
+        declared
+    }
+
+    #[test]
+    fn a_write_that_loses_a_race_on_the_server_asks_for_another_run() {
+        let repo = Repo::remote("conflict");
+        let (base, stamped) = repo.stamped_then_rebased(&["review"], line_35);
+        for (status, body, wanted) in [
+            (
+                409,
+                r#"{"status":409,"reason":"revision_conflict","message":"changes/demo/.meta.yaml: expected 3, actual 4"}"#,
+                "run `speclink review carry` again",
+            ),
+            (403, r#"{"status":403,"reason":"permission_denied","message":"read only"}"#, "read only"),
+        ] {
+            let fake = against(&repo, &declaring(), (status, body));
+            let out = repo.carry(&base, &stamped, &[]);
+            assert_eq!((out.status.code(), stdout_of(&out).as_str()), (Some(1), ""), "{status}: {}", stderr_of(&out));
+            assert!(stderr_of(&out).contains(wanted), "{status}: {}", stderr_of(&out));
+            assert_eq!(fake.paths().len(), 3, "{:?}", fake.paths());
+        }
+    }
+
+    #[test]
+    fn a_server_that_does_not_declare_the_carry_is_asked_for_nothing_more() {
+        // Scenario「Server 不支援沿用」：rev 不存在也不影響，因為還沒讀 git。
+        let repo = Repo::remote("undeclared");
+        let fake = against(&repo, BINDING, (200, "{}"));
+        for args in [&["--no-color"][..], &["--json"]] {
+            let out = repo.carry("no-such-ref", "no-such-ref", args);
+            assert_eq!((out.status.code(), stdout_of(&out).as_str()), (Some(1), ""), "{}", stderr_of(&out));
+            for part in ["this server does not support", "after the merge", "run the stamped stations again"] {
+                assert!(stderr_of(&out).contains(part), "{part:?}: {}", stderr_of(&out));
+            }
+        }
+        assert!(fake.paths().iter().all(|path| path.ends_with("/binding")), "{:?}", fake.paths());
+    }
+
+    #[test]
+    fn a_path_that_leaves_the_checkout_is_refused_before_anything_is_read() {
+        let repo = Repo::remote("outside");
+        let (base, stamped) = repo.stamped_then_rebased(&["review"], line_35);
+        let fake = against(&repo, &declaring(), (200, "{}"));
+        for path in ["../outside.txt", "/etc/hosts"] {
+            let hash = "0".repeat(64);
+            for station in [
+                serde_json::json!({ "station": "review", "scope": [{ "path": path, "hash": hash }] }),
+                serde_json::json!({
+                    "station": "review",
+                    "scope": [{ "path": "app.txt", "hash": hash }],
+                    "ticket": { "rounds": 1, "paths": [path] },
+                }),
+            ] {
+                let stamps = serde_json::json!({ "change": "demo", "stations": [station] });
+                fake.route("/api/speclink/v1/projects/demo/changes/demo/stamps", 200, &stamps.to_string());
+                let out = repo.carry(&base, &stamped, &[]);
+                assert_eq!((out.status.code(), stdout_of(&out).as_str()), (Some(1), ""), "{path}");
+                assert!(stderr_of(&out).contains("repo-root relative") && stderr_of(&out).contains(path), "{}", stderr_of(&out));
+            }
+        }
+        assert!(fake.paths().iter().all(|asked| !asked.ends_with("/carry")), "{:?}", fake.paths());
+    }
 }

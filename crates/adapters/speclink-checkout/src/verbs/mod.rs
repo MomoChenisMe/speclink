@@ -103,10 +103,7 @@ pub(crate) fn arms(verb: &ParsedVerb) -> Arms<'_> {
         SpecVerb::Review(a) => match station::review_verb(verb, a) {
             station::ReviewVerb::Ticket(sub) => both(sub, station::ticket, station::remote_ticket),
             station::ReviewVerb::Prepare(request) => both(request, station::prepare, station::remote_prepare),
-            station::ReviewVerb::Carry(request) => Arms {
-                local: Arm::Runs(Box::new(move |run| station::carry(run, request))),
-                remote: Arm::Refused(station::CARRY_REMOTE_REFUSAL),
-            },
+            station::ReviewVerb::Carry(request) => both(request, station::carry, station::remote_carry),
         },
         SpecVerb::Verify(a) => both(station::verify_verb(verb, a), station::ticket, station::remote_ticket),
         SpecVerb::WorkflowConfig(a) => both(a, workflow_config::workflow_config, workflow_config::remote_workflow_config),

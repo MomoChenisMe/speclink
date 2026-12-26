@@ -16,7 +16,7 @@ server SHALL 提供兩條端點，讓有 checkout 的用戶端在合併之後沿
 
 寫入端點 SHALL 先重做讀取端點的檢查，再核對請求，最後一次提交：
 
-- 請求的站與目前有章的站不同、某一站的檔和章與未結工單涵蓋的檔不同、或判定時看到的指紋不是章目前記下的指紋時，SHALL 回 409 `refused`，訊息請呼叫端重新讀取，零寫入。
+- 請求的站與目前有章的站不同、某一站的檔和章與未結工單涵蓋的檔不同、判定時看到的指紋不是章目前記下的指紋、或判定時看到的未結工單輪數不是目前的輪數（含工單在途中被開立或消耗）時，SHALL 回 409 `refused`，訊息請呼叫端重新執行 `speclink review carry`，零寫入。
 - `unchanged` 的檔指紋和章不同、`rechecked` 的檔不在未結工單裡、同一站有重複的路徑、指紋或 commit 的形狀不對、站名或判定的值不認得時，SHALL 回 400 `invalid_argument`，零寫入。
 - 有任何一個檔的判定是 `changed` 時，SHALL 回 200、`state` 是 `needsRecheck`，零寫入。
 - 每個檔都是 `unchanged` 而且沒有未結工單時，SHALL 回 200、`state` 是 `unchanged`，零寫入。
@@ -38,6 +38,11 @@ server SHALL 提供兩條端點，讓有 checkout 的用戶端在合併之後沿
 
 - **WHEN** 請求裡 `app.txt` 判定時看到的指紋不是 review 章目前記下的指紋
 - **THEN** 回應是 409、reason 為 `refused`；兩站的章與工單逐位元不變；沒有事件
+
+#### Scenario: 工單在判定之後多了一輪
+
+- **WHEN** 用戶端讀取之後，別人在 demo 的 verify 站開了一張 Scope 是 `app.txt`、末輪零必修的工單，用戶端接著以沒有 `ticketRounds` 的判定請求 `POST /changes/demo/stamps/carry`
+- **THEN** 回應是 409、reason 為 `refused`；那張工單與兩站的章逐位元不變；沒有事件
 
 #### Scenario: 沒有章
 

@@ -34,9 +34,7 @@ This is the wrap-up half of `/speclink:apply-with-worktree`. That skill stops ri
    | --- | --- |
    | `refs/speclink/pre-merge/<change-name>` | A merge of this change did not finish. The commit is the branch as it was before the rebase. |
    | `refs/speclink/merge-onto/<change-name>` | Step 6 tried the fast-forward. The commit is the pre-merge HEAD of that try. |
-   {{#SPEC_IN_CHECKOUT}}
    | `refs/speclink/recheck/<change-name>` | The open tickets belong to the recheck of step 5. |
-   {{/SPEC_IN_CHECKOUT}}
 
    The refs stay on this machine: never push them.
 
@@ -91,6 +89,20 @@ This is the wrap-up half of `/speclink:apply-with-worktree`. That skill stops ri
      git restore -- "{{SPEC_DIR}}changes/<change-name>/"
      ```
    {{/SPEC_IN_CHECKOUT}}
+   {{^SPEC_IN_CHECKOUT}}
+
+     The `pre-merge` ref is there, and `git -C <worktree-path> log --oneline "<target-branch>..HEAD"` prints nothing → the earlier run stopped while step 5 completed the record. `git -C <worktree-path> reflog -5` shows the commit the branch was on. That commit holds the whole change. Give the user the line that brings the worktree back, to run there:
+
+     ```bash
+     git reset --soft <that commit>
+     ```
+
+     That run can have stopped with one finished task unchecked. `codeRemaining` in `speclink instructions apply --change "<change-name>" --json` is above 0 → give the user a second line, which checks that task again:
+
+     ```bash
+     speclink task done --change "<change-name>" <task-id>
+     ```
+   {{/SPEC_IN_CHECKOUT}}
 
    Only when all three hold, continue.
 
@@ -122,23 +134,31 @@ This is the wrap-up half of `/speclink:apply-with-worktree`. That skill stops ri
    ```
 
    When the `pre-merge` ref was there in step 1, nobody knows any more which files had a conflict in the earlier run.
-   {{#SPEC_IN_CHECKOUT}}
    So the recheck list starts with every file on both lists; otherwise it starts empty.
 
    Last, find out which stations have a stamp and which have a ticket. `speclink show "<change-name>" --json` gives the state of `review` and of `verify`: `stamped` is a stamp with no ticket, `inProgress` is a ticket.
 
+   {{#SPEC_IN_CHECKOUT}}
    A station that is `inProgress` can have a stamp as well. The data file of the change on the last commit tells: `git -C <worktree-path> show "HEAD:./{{SPEC_DIR}}changes/<change-name>/.meta.yaml"` has the line `reviewed_at:` for the review station, `verified_at:` for the verify station.
 
    A station has both a stamp and a ticket:
 
+   {{/SPEC_IN_CHECKOUT}}
+   {{^SPEC_IN_CHECKOUT}}
+   A station that is `inProgress` can have a stamp as well, and the Server does not say so. Take every open ticket as one with a stamp under it.
+
+   A station has a ticket:
+
+   {{/SPEC_IN_CHECKOUT}}
+   {{#SPEC_IN_CHECKOUT}}
    - **The `recheck` ref was there → an interrupted recheck left the ticket.** Discard it with `speclink review discard "<change-name>"` or `speclink verify discard "<change-name>"`; when git tracked the ticket, commit its removal. Step 5 starts the recheck from the beginning.
+   {{/SPEC_IN_CHECKOUT}}
+   {{^SPEC_IN_CHECKOUT}}
+   - **The `recheck` ref was there → an interrupted recheck left the ticket.** Discard it with `speclink review discard "<change-name>"` or `speclink verify discard "<change-name>"`. Then read the state of the stations again: it shows the stamp that was under the ticket. Step 5 starts the recheck from the beginning.
+   {{/SPEC_IN_CHECKOUT}}
    - **The `recheck` ref was not there → stop.** The ticket is from an ordinary check, and its findings count: never discard it. Ask the user to finish that station or to discard its ticket first, delete the `pre-merge` ref when this run made it, and change nothing else.
 
    No ticket is left → delete the `recheck` ref: `git -C <worktree-path> update-ref -d "refs/speclink/recheck/<change-name>"`.
-   {{/SPEC_IN_CHECKOUT}}
-   {{^SPEC_IN_CHECKOUT}}
-   Take every file on both lists as a file that had a conflict; step 8 names these files.
-   {{/SPEC_IN_CHECKOUT}}
 
 4. **Rebase inside the worktree**
 
@@ -171,7 +191,6 @@ This is the wrap-up half of `/speclink:apply-with-worktree`. That skill stops ri
    **You cannot get the build or a test green → stop.** Report the failing command, the files and the stamped commit, which is the branch as it was before the rebase. The main checkout was not touched, and a rerun of this skill goes on from here: it runs the tests first.
 
 5. **Check the stamps before the merge**
-   {{#SPEC_IN_CHECKOUT}}
 
    No station has a stamp → skip this step.
 
@@ -194,9 +213,19 @@ This is the wrap-up half of `/speclink:apply-with-worktree`. That skill stops ri
         git reset --soft "<branch-commit>"
         ```
 
+        {{#SPEC_IN_CHECKOUT}}
         `speclink task done` records uncommitted files only. The first line makes every edit of the branch look uncommitted, the last one puts the branch back, and no file changes its content. Then commit the record.
+        {{/SPEC_IN_CHECKOUT}}
+        {{^SPEC_IN_CHECKOUT}}
+        `speclink task done` records uncommitted files only. The first line makes every edit of the branch look uncommitted, the last one puts the branch back, and no file changes its content.
+        {{/SPEC_IN_CHECKOUT}}
       - **Mark the recheck**, so that nobody takes its tickets for those of an ordinary check: `git -C <worktree-path> update-ref "refs/speclink/recheck/<change-name>" HEAD`.
+      {{#SPEC_IN_CHECKOUT}}
       - Both stations have a stamp → run `/speclink:quality`. Only one station has a stamp → run `speclink review prepare "<change-name>" --base "<pre-merge-HEAD>"`, then that station, `/speclink:review` or `/speclink:verify`; when the command fails, report its message word for word and stop. Call it as a **merge recheck** and give it the pre-merge HEAD and the recheck list. This call is a step of this skill, not a hand-off: when it comes back clean, commit the edits its fixes made, the tickets left out, and go on with 3.
+      {{/SPEC_IN_CHECKOUT}}
+      {{^SPEC_IN_CHECKOUT}}
+      - Both stations have a stamp → run `/speclink:quality`. Only one station has a stamp → run `speclink review prepare "<change-name>" --base "<pre-merge-HEAD>"`, then that station, `/speclink:review` or `/speclink:verify`; when the command fails, report its message word for word and stop. Call it as a **merge recheck** and give it the pre-merge HEAD and the recheck list. This call is a step of this skill, not a hand-off: when it comes back clean, commit the edits its fixes made, and go on with 3.
+      {{/SPEC_IN_CHECKOUT}}
       - The user stops at a must-fix finding → list every must-fix finding that is left, word for word, discard the tickets of the recheck (`speclink review discard "<change-name>"`, `speclink verify discard "<change-name>"`), delete its mark (`git -C <worktree-path> update-ref -d "refs/speclink/recheck/<change-name>"`), and stop. Do not merge. The stamps stay as they were.
    3. **Carry the stamps over.** Run this in the worktree:
 
@@ -205,7 +234,12 @@ This is the wrap-up half of `/speclink:apply-with-worktree`. That skill stops ri
       ```
 
       - **`unchanged`** (exit 0) → the stamps still hold and nothing was written. Go on with step 6.
+      {{#SPEC_IN_CHECKOUT}}
       - **`carried`** (exit 0) → the stamps now hold for the merged content, and the tickets of the recheck are used up. Delete its mark: `git -C <worktree-path> update-ref -d "refs/speclink/recheck/<change-name>"`. In the worktree, commit the change of the stamps; the message follows the rule of `/speclink:commit`. Go on with step 6.
+      {{/SPEC_IN_CHECKOUT}}
+      {{^SPEC_IN_CHECKOUT}}
+      - **`carried`** (exit 0) → the stamps now hold for the merged content, and the tickets of the recheck are used up. Delete its mark: `git -C <worktree-path> update-ref -d "refs/speclink/recheck/<change-name>"`. The stamps are on the Server: there is nothing to commit for them. Go on with step 6.
+      {{/SPEC_IN_CHECKOUT}}
       - **`needsRecheck`** (exit 1) → add the files with the status `changed` to the recheck list, discard the tickets of an earlier recheck, and go back to 2.
 
       The command refuses, with a message and no JSON:
@@ -213,11 +247,6 @@ This is the wrap-up half of `/speclink:apply-with-worktree`. That skill stops ri
       - **It names a file that is not committed** → commit it in the worktree, and run the command again.
       - **It says that the stamped commit does not have the stamped content. The `pre-merge` ref was there in step 1** → the stations landed new stamps after the earlier run. Move the ref to the branch's commit that step 3 recorded, take that commit as the stamped commit, and run the command once more.
       - **Any other refusal** → report the message word for word. Discard the tickets of the recheck and delete its mark (`git -C <worktree-path> update-ref -d "refs/speclink/recheck/<change-name>"`), take the stamps as no longer valid and go on with the merge; step 8 recommends the quality stations in the main checkout.
-   {{/SPEC_IN_CHECKOUT}}
-   {{^SPEC_IN_CHECKOUT}}
-
-   There is nothing to check in this project. The archive runs on the Server and compares no file content, so a merge leaves the stamps valid. The stations did not see how a conflict was resolved: step 8 recommends them again for the files that had one.
-   {{/SPEC_IN_CHECKOUT}}
 
 6. **Fast-forward the main branch**
 
@@ -241,12 +270,7 @@ This is the wrap-up half of `/speclink:apply-with-worktree`. That skill stops ri
      ```
 
      Then go back to step 3 with a new pre-merge HEAD. In that redo, take the commit the ref now names as the stamped commit.
-     {{#SPEC_IN_CHECKOUT}}
      Start the recheck list empty: the files of the first try are checked.
-     {{/SPEC_IN_CHECKOUT}}
-     {{^SPEC_IN_CHECKOUT}}
-     Keep the files that had a conflict in the first try: step 8 names them together with those of the redo.
-     {{/SPEC_IN_CHECKOUT}}
 
      The second refusal ends the run: say that the main branch keeps moving, and that a rerun goes on from here.
    - **It did not move** → report git's message and stop.
@@ -292,30 +316,17 @@ This is the wrap-up half of `/speclink:apply-with-worktree`. That skill stops ri
 
    Tell the user the wrap-up is done: the branch is merged, what became of the stamps, the landing is reported (or its refusal message), the quality baseline is carried over, the worktree is removed, and the branch is deleted. Then hand off by the change's state. `speclink show "<change-name>" --json` gives the state of both stations (`stamped` is a stamp), and `speclink instructions apply --change "<change-name>" --json` the manual tasks (`remaining` above `codeRemaining` means unchecked `[M]` tasks).
 
-   {{#SPEC_IN_CHECKOUT}}
    - **The stamps still hold, and no `[M]` task is open**:
-   {{/SPEC_IN_CHECKOUT}}
-   {{^SPEC_IN_CHECKOUT}}
-   - **The stamps still hold, no file had a conflict, and no `[M]` task is open**:
-   {{/SPEC_IN_CHECKOUT}}
 
      > 這個 change 已合併回主分支，品質關卡的章仍然有效。下一步是在主 checkout `/speclink:archive` 封存。
 
    - **The quality stations have not run, and no `[M]` task is open**:
 
      > 這個 change 已合併回主分支，品質關卡的起點已承接到主 checkout。要跑的話直接在這裡執行 `/speclink:review`（工藝品質）∥ `/speclink:verify`（規格符合度），或 `/speclink:quality`（兩站合跑），是否要跑由你決定；之後 `/speclink:archive` 封存。
-   {{#SPEC_IN_CHECKOUT}}
 
    - **The stamps were not carried over** (step 5 ended in a refusal):
 
      > 這個 change 已合併回主分支，但原本的章沒有沿用：<step 5 的拒絕訊息>。封存前要在這裡重跑有章的品質關卡：`/speclink:review` ∥ `/speclink:verify`，或 `/speclink:quality`。
-   {{/SPEC_IN_CHECKOUT}}
-   {{^SPEC_IN_CHECKOUT}}
-
-   - **The stamps still hold, and files had a conflict**:
-
-     > 這個 change 已合併回主分支。有衝突的檔：<檔案清單>。品質關卡沒有看過合併後的內容，建議在這裡對這些檔重跑 `/speclink:review` ∥ `/speclink:verify`，或 `/speclink:quality`，之後 `/speclink:archive` 封存。
-   {{/SPEC_IN_CHECKOUT}}
 
    - **Unchecked `[M]` manual tasks remain**:
 
@@ -331,23 +342,13 @@ This is the wrap-up half of `/speclink:apply-with-worktree`. That skill stops ri
 **Change:** <change-name>
 **Branch:** speclink/<change-name> → <main-branch> ✓
 **Conflicts:** none — or each file with how it was resolved
-{{#SPEC_IN_CHECKOUT}}
 **Stamps:** still valid / carried over / not carried over: <message> / none
-{{/SPEC_IN_CHECKOUT}}
-{{^SPEC_IN_CHECKOUT}}
-**Stamps:** still valid / none
-{{/SPEC_IN_CHECKOUT}}
 **Landing reported:** ✓ — or the verb's refusal message
 **Quality baseline:** carried over to the main checkout ✓
 **Worktree:** <path> (removed)
 **Branch deleted:** ✓
 
-{{#SPEC_IN_CHECKOUT}}
 接下來：<step 8 的交棒——章仍然有效→主 checkout /speclink:archive；沒跑過品質關卡，或章沒有沿用→在主 checkout 跑品質關卡再封存；有未勾手動任務→做完手動任務再封存，沒有有效的章時先跑品質關卡>
-{{/SPEC_IN_CHECKOUT}}
-{{^SPEC_IN_CHECKOUT}}
-接下來：<step 8 的交棒——章仍然有效→/speclink:archive；有衝突的檔→先對這些檔重跑品質關卡；沒跑過品質關卡→在主 checkout 跑過再封存；有未勾手動任務→做完手動任務再封存，沒有有效的章時先跑品質關卡>
-{{/SPEC_IN_CHECKOUT}}
 ```
 
 **Output On Stop**
@@ -356,16 +357,9 @@ This is the wrap-up half of `/speclink:apply-with-worktree`. That skill stops ri
 ## Merge stopped
 
 **Change:** <change-name>
-{{#SPEC_IN_CHECKOUT}}
 **Reason:** <preflight failure, contradicting sides, failing tests, a must-fix finding of the recheck, a main branch that keeps moving, or baseline carry failed after the merge landed>
 
 <dirty file list, both sides' demands, the failing command, the findings left, or the prepare error verbatim>
-{{/SPEC_IN_CHECKOUT}}
-{{^SPEC_IN_CHECKOUT}}
-**Reason:** <preflight failure, contradicting sides, failing tests, a main branch that keeps moving, or baseline carry failed after the merge landed>
-
-<dirty file list, both sides' demands, the failing command, or the prepare error verbatim>
-{{/SPEC_IN_CHECKOUT}}
 **Main branch:** unchanged — or landed, when the baseline carry failed
 **Branch before the rebase:** <stamped commit>
 
@@ -380,13 +374,8 @@ Check these before you report:
 - [ ] Never stash or commit work of the user that was uncommitted when the run started — in the main checkout or in the worktree (step 2). The commits that steps 3 to 5 ask for hold only edits of this run, and this rule does not touch them
 - [ ] A rerun first found out where the earlier run stopped, and ran the tests before the fast-forward (steps 1 and 4)
 - [ ] The branch landed as a fast-forward only, and the main branch has no merge node (step 6)
-{{#SPEC_IN_CHECKOUT}}
 - [ ] The main checkout was not touched before the check of the stamps and the tests passed (steps 3 to 5)
 - [ ] Only tickets of a recheck were discarded; the ticket of an ordinary check stopped the run (step 3)
-{{/SPEC_IN_CHECKOUT}}
-{{^SPEC_IN_CHECKOUT}}
-- [ ] The main checkout was not touched before the tests passed (steps 3 and 4)
-{{/SPEC_IN_CHECKOUT}}
 - [ ] Every conflict was resolved in the worktree and explained file by file; only contradicting demands went to the user (step 4)
 - [ ] Never force-remove a worktree that still has uncommitted work (step 7)
 - [ ] Both starting points were recorded before the rebase; the worktree was removed only after `speclink review prepare --base --from` succeeded, and the refs of this change after it (steps 3 and 7)
@@ -397,10 +386,5 @@ Check these before you report:
 {{NEXT_STEPS_LEAD}}
 
 - The stamps still hold → `/speclink:archive <change-name>` **from the main checkout** — archiving inside a linked worktree is refused by the engine
-{{#SPEC_IN_CHECKOUT}}
 - The quality stations have not run, or the stamps were not carried over → run them in the main checkout, where step 7 carried their baseline over: `/speclink:review` ∥ `/speclink:verify`, or `/speclink:quality` for both; then `/speclink:archive <change-name>`
-{{/SPEC_IN_CHECKOUT}}
-{{^SPEC_IN_CHECKOUT}}
-- The quality stations have not run, or a file had a conflict → run them in the main checkout, where step 7 carried their baseline over: `/speclink:review` ∥ `/speclink:verify`, or `/speclink:quality` for both; then `/speclink:archive <change-name>`
-{{/SPEC_IN_CHECKOUT}}
 - Unchecked `[M]` manual tasks remain → the manual tasks, then `/speclink:archive <change-name>`; no stamp holds → the quality stations in the main checkout first

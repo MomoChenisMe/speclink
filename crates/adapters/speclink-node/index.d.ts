@@ -858,7 +858,9 @@ export function agentToolDescription(options?: AgentToolDescriptionOptions): str
  * `get-board-order` (`GET /board-order`), `workspace-search` (`GET /search`),
  * `context-snapshot` (`POST /context`) and `spec-drift`
  * (`GET /changes/{name}/drift`). Check that your permission table covers each name, so a command a new
- * version adds is not refused by mistake. The order is no contract, and the
+ * version adds is not refused by mistake: a hook that allows only the names it
+ * knows must add `stamp-carry` (`POST /changes/{name}/stamps/carry`, the
+ * `review carry` of a remote project). The order is no contract, and the
  * list says nothing about a command but its name: whether it writes is not
  * here, since a command that writes nothing can still give whole documents.
  */
@@ -870,7 +872,9 @@ export const commandNames: readonly string[]
  * `scope-imported` (`host.importScope` and the door's import) and
  * `board-order-updated` (the board order write of `host.handleRequest`).
  * Check in a test that your push table knows each name, so an event a new
- * version adds does not go by unnoticed. The order is no contract.
+ * version adds does not go by unnoticed. `stamps-carried` is one event for
+ * the stamps a merge carried over (`change`, `commit`, `stations`); it is no
+ * new check of the code. The order is no contract.
  */
 export const eventNames: readonly string[]
 

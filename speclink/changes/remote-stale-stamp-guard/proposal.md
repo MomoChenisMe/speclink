@@ -17,7 +17,7 @@
 - `speclink review carry` 在連到遠端的 checkout 可以執行，判定、輸出與 exit code 都和本機相同。
 - Server 多兩條路由：讀取一個變更的章與未結工單涵蓋哪些檔，以及送出判定結果把章沿用。握手回應宣告支援。
 - 引擎多一個命令 `stamp-carry` 與一種事件 `stamps-carried`；Node SDK 的 `commandNames` 與 `eventNames` 各多一個名稱。
-- worktree-merge 技能為遠端專案產生的內容改成和本機相同的核對步驟；quality 技能的一句說明跟著改。
+- worktree-merge 技能為遠端專案產生的內容改成和本機相同的核對步驟；quality 技能的一句說明跟著改。review、verify、quality 三個技能的「合併複查」段落原本只給本機專案，現在也給遠端專案，否則遠端的合併會呼叫一個不存在的步驟。
 - 更新使用者文件：`review carry` 不再只限本機，已知缺口「遠端專案不沿用章」移到已解決的清單。
 
 ### 三種形態下的結果
@@ -42,7 +42,7 @@
 
 ### 影響的技能
 
-- speclink-worktree-merge、speclink-quality，全部 AI 工具。技能範本的版本要往上加，使用者執行 `speclink update` 後生效。
+- speclink-worktree-merge、speclink-quality、speclink-review、speclink-verify，全部 AI 工具。技能範本的版本要往上加，使用者執行 `speclink update` 後生效。
 
 ## Capabilities
 
@@ -59,42 +59,66 @@
 - `command-runtime`: 新增「沿用章的引擎命令」；命令名稱與事件名稱的清單各多一個
 - `node-sdk`: `commandNames` 與 `eventNames` 各多一個名稱
 - `worktree-merge-skill`: 「合併前核對章」與「合併中途停下後的接續」在遠端專案也適用
-- `quality-skill`: 「蓋章前的預防提醒」對兩種專案給同一個理由
+- `quality-skill`: 「蓋章前的預防提醒」對兩種專案給同一個理由；「合併複查的編排」在遠端專案也適用
+- `review-skill`: 「審查的合併複查呼叫」在遠端專案也適用
+- `verify-skill`: 「驗證的合併複查呼叫」在遠端專案也適用
 - `workflow-config`: 「workflow-config conversation 動詞」的情境不再寫死命令名稱的數量
 
 ## Impact
 
-- Affected specs: `change-lifecycle`、`change-diff-scope`、`server-verb-api`、`client-protocol`、`command-runtime`、`node-sdk`、`worktree-merge-skill`、`quality-skill`、`workflow-config`
-- Affected crates: speclink-core、speclink-protocol、speclink-host、speclink-remote、speclink-checkout（由變更 `shared-checkout-runner` 建立）、speclink-cli、speclink-server、speclink-node
+- Affected specs: `change-lifecycle`、`change-diff-scope`、`server-verb-api`、`client-protocol`、`command-runtime`、`node-sdk`、`worktree-merge-skill`、`quality-skill`、`review-skill`、`verify-skill`、`workflow-config`
+- Affected crates: speclink-core、speclink-protocol、speclink-host、speclink-remote、speclink-verbs、speclink-checkout、speclink-cli、speclink-server、speclink-node
 - Affected code:
   - New: (none)
   - Modified:
     - `crates/engine/speclink-core/src/lifecycle/archive.rs`
+    - `crates/engine/speclink-core/src/lifecycle/archive/tests.rs`
     - `crates/engine/speclink-core/src/quality/station.rs`
+    - `crates/engine/speclink-core/src/quality/station/tests.rs`
     - `crates/engine/speclink-core/src/command/mod.rs`
     - `crates/engine/speclink-core/src/command/describe.rs`
     - `crates/engine/speclink-core/src/command/typed.rs`
+    - `crates/engine/speclink-core/src/command/fields.rs`
+    - `crates/engine/speclink-core/src/command/tests.rs`
     - `crates/engine/speclink-core/tests/it/command_describe.rs`
+    - `crates/engine/speclink-core/tests/it/skill_verbization.rs`
+    - `crates/engine/speclink-core/tests/golden/command-describe.json`
+    - `crates/engine/speclink-core/tests/golden/assets.lock`
     - `crates/engine/speclink-core/assets/skills/worktree-merge.md`
     - `crates/engine/speclink-core/assets/skills/quality.md`
+    - `crates/engine/speclink-core/assets/skills/review.md`
+    - `crates/engine/speclink-core/assets/skills/verify.md`
+    - `crates/engine/speclink-core/assets/skills/station-shared.md`
     - `crates/engine/speclink-core/src/workspace/init.rs`
     - `crates/protocol/speclink-protocol/src/binding.rs`
     - `crates/protocol/speclink-protocol/src/command.rs`
     - `crates/protocol/speclink-protocol/src/query.rs`
     - `crates/protocol/speclink-remote/src/client.rs`
+    - `crates/protocol/speclink-remote/src/convert.rs`
     - `crates/protocol/speclink-remote/tests/it/typed_client.rs`
     - `crates/host/speclink-host/src/commit.rs`
     - `crates/host/speclink-host/src/read_only.rs`
     - `crates/host/speclink-host/src/http/router.rs`
     - `crates/host/speclink-host/src/http/routes.rs`
     - `crates/host/speclink-host/src/http/coverage.rs`
+    - `crates/host/speclink-host/tests/common/mod.rs`
+    - `crates/host/speclink-host/tests/event_coverage.rs`
+    - `crates/host/speclink-host/tests/http_door.rs`
     - `crates/host/speclink-host/tests/station_wire.rs`
     - `crates/host/speclink-server/src/api/events.rs`
     - `crates/host/speclink-server/tests/it/api/write_guard.rs`
     - `crates/host/speclink-server/tests/it/e2e_cli.rs`
+    - `crates/adapters/speclink-verbs/src/render/mod.rs`
+    - `crates/adapters/speclink-checkout/src/remote.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/mod.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/lifecycle.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/station.rs`
     - `crates/adapters/speclink-cli/tests/it/stamp_carry.rs`
     - `crates/adapters/speclink-cli/tests/it/remote_write_path.rs`
     - `crates/adapters/speclink-node/index.d.ts`
+    - `crates/adapters/speclink-node/__test__/engine.spec.ts`
+    - `crates/adapters/speclink-node/__test__/host.spec.ts`
+    - `crates/adapters/speclink-node/__test__/workflow-config-verbs.spec.ts`
     - `docs/verb-contract.md`
     - `docs/verb-contract.zh-TW.md`
     - `docs/workflow.md`
@@ -103,5 +127,5 @@
     - `docs/product-status.zh-TW.md`
     - `docs/sdk-node.md`
     - `docs/sdk-node.zh-TW.md`
-  - Modified（由變更 `shared-checkout-runner` 建立，現在還不存在）：speclink-checkout 裡負責品質關卡與封存的兩個模組；路徑見 design
+    - 三個 AI 工具安裝在專案裡的技能檔（由 `speclink update` 重新產生）
   - Removed: (none)

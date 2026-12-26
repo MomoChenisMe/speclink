@@ -28,12 +28,12 @@
 
 | 歸屬 | 動詞 | 在不支援的模式下執行 |
 | --- | --- | --- |
-| 只限本機 | `demo`、`review carry` | 遠端模式直接拒絕、非零結束，連一個請求都不送（離線也一樣拒絕） |
+| 只限本機 | `demo` | 遠端模式直接拒絕、非零結束，連一個請求都不送（離線也一樣拒絕） |
 | 只限遠端 | `claim`（含 `--release`） | 本機模式直接拒絕、非零結束，stderr 說明這個動詞需要遠端專案 |
-| 兩種模式都可用 | `list`、`show`、`validate`、`analyze`、`drift`、`trace`、`plan`（含 `--strict-overlap`）、`change`（`depends`、`schema`、`rank`、`landed`、`field`）、`archive`、`discard`、`artifact`、`evidence`、`language`、`status`、`instructions`、`new`、`workflow-config`、`task`、`in-progress`、`discuss`、`review`（`carry` 除外）、`verify` | 不適用。遠端模式只讀寫 Server，不會偷偷改用本機檔案 |
+| 兩種模式都可用 | `list`、`show`、`validate`、`analyze`、`drift`、`trace`、`plan`（含 `--strict-overlap`）、`change`（`depends`、`schema`、`rank`、`landed`、`field`）、`archive`、`discard`、`artifact`、`evidence`、`language`、`status`、`instructions`、`new`、`workflow-config`、`task`、`in-progress`、`discuss`、`review`、`verify` | 不適用。遠端模式只讀寫 Server，不會偷偷改用本機檔案 |
 | 不分模式 | `init`、`update`、`link`、`unlink`、`auth`、`schemas`、`templates`、`feedback`、`schema`、`config`、`completion` | 不適用。這些動詞不讀寫規格文件 |
 
-`demo` 只限本機，因為它把示範變更寫進本機的規格資料夾。`review carry` 只限本機，因為遠端專案封存時不比對檔案內容，合併不會讓章失效，沒有東西要沿用。`claim` 只限遠端，因為「認領」記錄的是團隊裡誰在做這個變更，本機專案沒有這個狀態。
+`demo` 只限本機，因為它把示範變更寫進本機的規格資料夾。`claim` 只限遠端，因為「認領」記錄的是團隊裡誰在做這個變更，本機專案沒有這個狀態。
 
 `trace`、`change rank` 與 `plan --strict-overlap` 在遠端專案由 Server 執行，輸出和本機相同：
 
@@ -43,7 +43,7 @@
 
 連到還沒有這些路由的舊版 Server 時，三者都以非零結束。`trace` 與 `change rank` 得到 404。`plan --strict-overlap` 的回應少了 `strictOverlap` 標記，CLI 會說明這台 Server 不支援，不會把一般的計畫當成嚴格重疊的計畫印出來。
 
-有五個子指令要讀你電腦上的 git 與工作目錄：`drift`、`review prepare`、`review scope`、`verify scope`、`review carry`。用 CLI 在遠端專案的 checkout 裡執行，前四個照常可用，`review carry` 會被拒絕。沒有 checkout 的宿主經呼叫入口（`host.dispatch`）執行它們會被拒絕。帶 `--skill` 的 `instructions` 印的是 CLI 內建的技能文字，經呼叫入口同樣被拒絕，所以被拒絕的一共六個。Node SDK 的 `createEngine` 指向本機資料夾：這五個子指令它和 CLI 一樣可以執行，只拒絕帶 `--skill` 的 `instructions`。它的回傳值見[`createEngine` 在專案資料夾裡做的事](sdk-node.zh-TW.md#checkout-verbs)。見專案能力狀態的[已知缺口](product-status.zh-TW.md#known-gaps)。
+有五個子指令要讀你電腦上的 git 與工作目錄：`drift`、`review prepare`、`review scope`、`verify scope`、`review carry`。用 CLI 在遠端專案的 checkout 裡執行，五個都可用；`review carry` 要 Server 支援，見[在遠端專案](#review-carry-remote)。沒有 checkout 的宿主經呼叫入口（`host.dispatch`）執行它們會被拒絕。帶 `--skill` 的 `instructions` 印的是 CLI 內建的技能文字，經呼叫入口同樣被拒絕，所以被拒絕的一共六個。Node SDK 的 `createEngine` 指向本機資料夾：這五個子指令它和 CLI 一樣可以執行，只拒絕帶 `--skill` 的 `instructions`。它的回傳值見[`createEngine` 在專案資料夾裡做的事](sdk-node.zh-TW.md#checkout-verbs)。見專案能力狀態的[已知缺口](product-status.zh-TW.md#known-gaps)。
 
 **CLI 與 `createEngine` 的行為變更：** 下列動詞會拒絕不是變更名稱的名稱：exit code 是 1，什麼都不寫。
 
@@ -64,7 +64,7 @@
 | 4 | `workflow-config` | 文件標籤固定是 `config.yaml` |
 | 5 | `discuss promote` | 不印 `Path:` 行，也不印它下一行的提示 |
 | 6 | `instructions --schema` | 拒絕，原因同第 3 項 |
-| 7 | `archive` | 一次只封存一個；`--all` 或多個名字會被拒絕。在 `speclink/<變更>` 分支的 worktree 裡，兩種模式都拒絕封存，但訊息寫的原因不同：本機是解封存用的備份會跟著 worktree 消失，遠端是程式碼還沒回到主分支，變更就在 Server 上結案。Server 上的封存不留本機備份，所以不印 `Snapshot created for unarchive support.`。`--skip-specs`、`--no-validate`、`--mark-tasks-complete` 的效果和本機相同，舊版 Server 例外，見[下面的說明](#remote-archive-flags) |
+| 7 | `archive` | 一次只封存一個；`--all` 或多個名字會被拒絕。在 `speclink/<變更>` 分支的 worktree 裡，兩種模式都拒絕封存，但訊息寫的原因不同：本機是解封存用的備份會跟著 worktree 消失，遠端是程式碼還沒回到主分支，變更就在 Server 上結案。Server 上的封存不留本機備份，所以不印 `Snapshot created for unarchive support.`。`--skip-specs`、`--no-validate`、`--mark-tasks-complete` 的效果和本機相同，舊版 Server 例外，見[下面的說明](#remote-archive-flags)。封存之前，CLI 會拿章涵蓋的檔和你的 checkout 比對，見[遠端封存與章](#remote-archive-stamps) |
 | 8 | `artifact cat`、`new artifact`、`task done`、`task undone`，沒有寫變更名稱，也沒有進行中的變更 | 什麼都沒做，但把 `No active changes. …` 印到 stdout、以 0 結束。本機把同一句印到 stderr、以 1 結束。腳本請寫明 `--change` |
 | 9 | `new artifact`，文件已經存在而沒有帶 `--force` | 說內容在你讀取之後改變了，請重新讀取。本機說檔案已經存在，請加 `--force`。兩種模式都以 1 結束，什麼都不寫 |
 
@@ -83,6 +83,18 @@
 
 - **`archive` 帶 `--skip-specs`、`--no-validate` 或 `--mark-tasks-complete`**：CLI 不送出封存，以 exit code 1 結束，訊息寫出你帶的旗標與「這台 Server 不支援」。變更與正式規格都不變。不帶這三個旗標的封存照常可用。
 - **`new artifact spec` 沒有帶 `--new`**：舊版 Server 不檢查 capability 名稱，照樣建立。新版 Server 和本機一樣拒絕沒有收錄的名稱。`speclink validate` 對近似的名稱仍會警告。
+
+<a id="remote-archive-stamps"></a>**遠端封存與章。** Server 沒有程式碼，看不出檔案在蓋章後改過。CLI 手上有 checkout，所以由它在送出封存之前比對：
+
+- 章涵蓋的檔內容不同或已經不在時，`archive` 以 exit code 1 結束，不把封存送到 Server。stderr 的文字和本機相同，會點名那個檔與要重跑的關卡。
+- 檢查的順序和本機相同：未結的工單、沒做完的任務、失效的章。`--carry-review` 與 `--carry-verify` 照舊能帶著未結的工單封存。`--mark-tasks-complete` 不會略過章的檢查。
+- 章記下的 commit 不在你這份 checkout 的歷史裡時，stderr 多一行寫出那個 commit。常見的原因是章是同事蓋的，而你還沒有拿到他的程式碼：先把 checkout 更新到最新，再封存一次。
+- 兩站都沒有章時，不比對任何檔。
+- 在沒有程式碼的資料夾封存已蓋章的變更會被拒絕，因為章涵蓋的檔不在那裡。沒有程式碼的人用 Speclink Desktop 或內嵌引擎的宿主封存。
+- 舊版 Server 可能不回報關卡的狀態。這時 CLI 照常封存，並在 stderr 說明沒有比對程式碼。
+- 沒有 checkout 的入口只檢查任務：`host.dispatch`、`host.handleRequest` 與 Speclink Desktop。它們沒有檔案可以比對。
+
+**行為變更：** 以前遠端的封存不比對檔案，沒有人檢查過的程式碼也能結案。
 
 `--json` 的欄位集合與欄位名稱是凍結的契約：不改名、不刪除既有欄位。欄位名稱大多是 camelCase；少數在這條規則之前就有的欄位是 snake_case，[下表](#snake-case-fields)列出全部。工單原文不會出現在不帶 `--detail` 的任何 `--json` 輸出裡；只有 `review show --json --detail` 與 `verify show --json --detail` 以 `content` 帶出它（見[工單全文](#ticket-detail)）。新欄位只會以選填的方式加入，名稱是 camelCase，見[下一節](#verb-reference)。
 
@@ -223,6 +235,13 @@
   ```
 
 - 以下情況拒絕、什麼都不寫，以非零結束，訊息走 stderr：變更不存在；兩站都沒有章；還有程式任務沒做完，或任務總數和蓋章時不同；未結的工單最後一輪還有必須修的發現；`--stamped` 那個 commit 上的內容不是蓋章的內容；章涵蓋的檔還沒提交；`--base` 或 `--stamped` 找不到對應的 commit，或以 `-` 開頭；`--base` 不是 HEAD 的祖先；專案根目錄不是 git checkout；核對檔案期間，變更的 metadata 或工單被別的寫入改了（重跑一次即可）。**行為變更：** 最後一種是新的，以前這個動詞可能蓋掉那次寫入。
+
+<a id="review-carry-remote"></a>在遠端專案：
+
+- 章與工單在 Server，檔案與 commit 取自你的 checkout。判定、輸出與 exit code 和本機專案相同。
+- 結果是 `unchanged` 或 `needsRecheck` 時，CLI 不送出寫入。
+- 核對檔案期間有人改了章或工單時，Server 拒絕寫入，什麼都不變，訊息請你重跑這個動詞。
+- 舊版 Server 不支援。CLI 在讀 git 之前就說明並以 exit code 1 結束；合併之後要重跑有章的關卡。
 
 `worktree-merge` 技能在合併前替你執行它，見[合併後章還算不算數](workflow.zh-TW.md#stamps-after-merge)。
 
@@ -733,7 +752,8 @@ https://<server>/api/speclink/v1/projects/<專案代號>
     },
     "skills": { "version": "v1.58.0" },
     "fields": true,
-    "archiveFlags": true
+    "archiveFlags": true,
+    "stampCarry": true
   }
 }
 ```
@@ -741,7 +761,7 @@ https://<server>/api/speclink/v1/projects/<專案代號>
 - `apiVersion` 與你送出的版本不同時，用戶端應該停下來，不要繼續呼叫其他端點。
 - `policyWrite`、`deleteChange`、`moveTask` 只有 editor 是 `true`；`validate`、`analyze` 對所有角色都是 `true`。
 - `events.transports` 列出 Server 提供的推送串流。上面是示範用 server 的回應。沒有自己提供串流的宿主回空陣列，用戶端就只用 `polling` 的 `GET /sync-state` 輪詢。
-- `skills.version` 是 Server 提供的技能版本，技能本身用 `POST /skills` 取得。`fields` 為 `true` 表示 Server 會存自由欄位。`archiveFlags` 為 `true` 表示封存端點認得 `skipSpecs`、`noValidate` 與 `markTasksComplete`。舊版 Server 沒有這三個鍵。沒有 `archiveFlags` 的 Server 會忽略那三個參數、照一般的封存執行：帶 `skipSpecs=true` 也會改寫正式規格。用戶端要用它們之前先看這個鍵。
+- `skills.version` 是 Server 提供的技能版本，技能本身用 `POST /skills` 取得。`fields` 為 `true` 表示 Server 會存自由欄位。`archiveFlags` 為 `true` 表示封存端點認得 `skipSpecs`、`noValidate` 與 `markTasksComplete`。`stampCarry` 為 `true` 表示 Server 有沿用章的兩條端點（`/changes/{name}/stamps`）。舊版 Server 沒有這四個鍵。沒有 `archiveFlags` 的 Server 會忽略那三個參數、照一般的封存執行：帶 `skipSpecs=true` 也會改寫正式規格。用戶端要用它們之前先看這個鍵。
 - `capabilities` 只是讓畫面停用按鈕的提示。真正的權限檢查發生在每個請求上。
 
 ### ETag 與寫入前的版本檢查
@@ -802,7 +822,7 @@ ETag 是 HTTP 回應標頭，用來判斷資料有沒有變。
 
 除了特別註明的幾條，下面的路由都在宿主套件的 HTTP 入口裡，內嵌的宿主與示範用 server 都有。
 
-內嵌引擎的宿主的入口，對讀寫範圍文件的每一條路由先問宿主的執行前掛鉤，不執行引擎命令的讀取也一樣：`GET /config`、`GET /board-order`、`GET /specs/{capability}/document`、`GET /search`、`GET /archived` 與它底下的兩條、`POST /context`、`GET /changes/{name}/drift`。掛鉤拒絕時回 409 `refused` 與宿主的原因。示範用 server 沒有掛鉤。掛鉤收到的命令名稱見 Node SDK 的[「服務 CLI 與 Speclink Desktop」](sdk-node.zh-TW.md#http-entry)。
+內嵌引擎的宿主的入口，對讀寫範圍文件的每一條路由先問宿主的執行前掛鉤，不執行引擎命令的讀取也一樣：`GET /config`、`GET /board-order`、`GET /specs/{capability}/document`、`GET /search`、`GET /archived` 與它底下的兩條、`POST /context`、`GET /changes/{name}/drift`、`GET /changes/{name}/stamps`。掛鉤拒絕時回 409 `refused` 與宿主的原因。示範用 server 沒有掛鉤。掛鉤收到的命令名稱見 Node SDK 的[「服務 CLI 與 Speclink Desktop」](sdk-node.zh-TW.md#http-entry)。
 
 ### 連線與同步
 
@@ -859,6 +879,8 @@ ETag 是 HTTP 回應標頭，用來判斷資料有沒有變。
 | POST | `/changes/{name}/{station}/rounds` | editor | 新增一輪（`speclink review add-round`） |
 | POST | `/changes/{name}/{station}/stamp` | editor | 蓋章（`speclink review stamp`） |
 | DELETE | `/changes/{name}/{station}` | editor | 丟棄工單（`speclink review discard`） |
+| GET | `/changes/{name}/stamps` | reader | 讀兩站的章涵蓋哪些檔（`speclink review carry`） |
+| POST | `/changes/{name}/stamps/carry` | editor | 沿用章（`speclink review carry`） |
 
 ### 討論
 
@@ -959,13 +981,14 @@ Speclink Desktop 使用第一個 `sse` transport。網址是別的 origin 時，
 | 事件種類 | `scope` | `resourceId` |
 | --- | --- | --- |
 | `change-created`、`artifact-created`、`task-completed`、`task-uncompleted`、`task-moved`、`change-claimed`、`change-claim-released`、`change-marked-in-progress`、`change-in-progress-removed`、`change-depends-changed`、`change-schema-changed`、`change-ranked`、`change-fields-changed`、`change-landed`、`change-discarded`、`change-provenance-changed` | `change` | 變更名稱 |
-| `review-round-added`、`review-stamped`、`review-discarded`、`verify-round-added`、`verify-stamped`、`verify-discarded` | `change` | 變更名稱 |
+| `review-round-added`、`review-stamped`、`review-discarded`、`verify-round-added`、`verify-stamped`、`verify-discarded`、`stamps-carried` | `change` | 變更名稱 |
 | `change-archived` | `spec` | 變更名稱 |
 | `discussion-created`、`discussion-context-set`、`discussion-round-added`、`discussion-concluded`、`discussion-promoted`、`discussion-linked`、`discussion-sealed`、`discussion-unlinked`、`discussion-archived`、`discussion-restored`、`discussion-cut-set`、`discussion-fields-changed`、`discussion-discarded` | `discussion` | 討論代號 |
 | 其他（例如匯入的 `scope-imported`、寫入看板排序的 `board-order-updated`、寫入共用詞彙文件的 `language-replaced`、寫入工作流設定的 `workflow-config-changed`） | `unknown` | 空字串 |
 
-- 審查站與驗證站的六種事件都歸到變更：新增一輪、蓋章、丟棄工單，`resourceId` 是變更名稱。用戶端收到後重新讀取那個變更，就拿得到新的關卡狀態。
+- 審查站與驗證站的七種事件都歸到變更：新增一輪、蓋章、丟棄工單，以及合併後沿用章，`resourceId` 是變更名稱。用戶端收到後重新讀取那個變更，就拿得到新的關卡狀態。
 - `review-stamped` 與 `verify-stamped` 的 payload 有 `change`；這次蓋章有記下 commit 時（蓋章請求帶了 `headCommit`），還有 `commit`，值和變更 metadata 記下的相同。
+- `stamps-carried` 來自真的更新了章的 `POST /changes/{name}/stamps/carry`。一次請求只有一筆，兩站都更新時也一樣。payload 有 `change`、`commit` 與 `stations`（`review`、`verify` 或兩者）。沿用不是一次新的檢查，所以不會送 `review-stamped` 或 `verify-stamped`。
 - `change-landed` 的 payload 有 `change`、`commit`，以及這次有回報分支時才出現的 `branch`。
 - 兩種自由欄位的事件，payload 只有名稱與動到的鍵（`keys`），沒有值。
 - `workflow-config-changed` 來自真的寫入了文件的工作流設定寫入；dry-run、內容相同的寫入與被拒絕的寫入都沒有事件。payload 是 `{"keys": [...]}`：值有變動的鍵，順序與這次寫入相同；只改了排版或註解時是空陣列。payload 沒有值。這筆事件歸在 `unknown`，用戶端收到後重新讀取全部資料。
@@ -1028,7 +1051,7 @@ Speclink Desktop 使用第一個 `sse` transport。網址是別的 origin 時，
 - `PUT /changes/{name}/fields`：`set` 是要設定的鍵值，`unset` 是要移除的鍵，兩者至少要有一個不是空的，否則回 400。回應的 `fields` 是寫入後的全部欄位，`changed` 是這次真的改到的鍵；什麼都沒改到時不寫入，`ETag` 不變。`PUT /discussions/{slug}/fields` 的請求與回應相同。
 - `POST /changes/{name}/in-progress`：重複呼叫，或變更名稱不存在，照樣回 200 `{}`，什麼都不寫。body 可以帶 `branch`，記下這個 checkout 目前的分支。
 - `DELETE /changes/{name}/in-progress`：還有勾選的任務或記錄過的檔案時回 409 `refused`，封套多帶 `"checkedTasks":1,"touchedFiles":["src/login.rs"]`。
-- `POST /changes/{name}/archive`：`specs` 的每一項有 `capability`，以及 `added`、`modified`、`removed`、`renamed` 四個 requirement 數量。`carryReview=true`、`carryVerify=true` 表示即使該站還有未結的工單也封存，工單跟著變更一起搬進封存區。另外三個參數和 CLI 的同名旗標相同：`skipSpecs=true` 不合併 delta spec，正式規格不變；`noValidate=true` 略過結構檢查，合併檢查照做；`markTasksComplete=true` 先勾完全部任務再封存。五個參數都是選填，不寫就是 `false`；值不是 `true` 或 `false` 時回 400 `invalid_argument`。封存被拒絕時什麼都不寫，任務也不會被勾選。
+- `POST /changes/{name}/archive`：`specs` 的每一項有 `capability`，以及 `added`、`modified`、`removed`、`renamed` 四個 requirement 數量。`carryReview=true`、`carryVerify=true` 表示即使該站還有未結的工單也封存，工單跟著變更一起搬進封存區。另外三個參數和 CLI 的同名旗標相同：`skipSpecs=true` 不合併 delta spec，正式規格不變；`noValidate=true` 略過結構檢查，合併檢查照做；`markTasksComplete=true` 先勾完全部任務再封存。五個參數都是選填，不寫就是 `false`；值不是 `true` 或 `false` 時回 400 `invalid_argument`。封存被拒絕時什麼都不寫，任務也不會被勾選。Server 沒有程式碼，對章只檢查任務；有 checkout 的用戶端要先比對檔案，見[遠端封存與章](#remote-archive-stamps)。
 - 結構檢查不通過、delta spec 沒有任何操作，或同一天已經封存過同名的變更時，封存回 409 `refused`，`message` 是引擎的原文。
 - 有寫入權限的人都能用 `skipSpecs`、`noValidate` 與 `markTasksComplete` 跳過封存的檢查。宿主要限制時，在[執行前掛鉤](sdk-node.zh-TW.md#four-steps)看 `archive` 的參數 `skipSpecs`、`noValidate`、`markTasksComplete`，值是 `true` 就拒絕。示範用 server 沒有掛鉤，所有 editor 都能用。
 - `tasks/{taskId}/done`：`touchedFiles` 是這個任務動到的檔案，`headCommit` 是你看到那些檔案時的 commit；兩者都可省略，但 body 至少要送 `{}`。任務已勾時照樣回 200，`alreadyDone` 為 `true`。
@@ -1063,8 +1086,18 @@ If-Match: 2
 | `POST /changes/{name}/review/rounds` | `{"content":"<一輪工單的 Markdown>"}` | `{"round":1}` |
 | `POST /changes/{name}/review/stamp` | `{"accept":false,"agent":"claude-code","scope":[{"path":"src/login.rs","hash":"<64 字元>"}],"missing":[]}` | `{"change":"add-login"}` |
 | `DELETE /changes/{name}/review` | 無 | `{"change":"add-login"}` |
+| `GET /changes/{name}/stamps` | 無 | `{"change":"add-login","stations":[{"station":"review","scope":[{"path":"src/login.rs","hash":"<64 字元>"}],"ticket":{"rounds":1,"paths":["src/login.rs"]}}]}` |
+| `POST /changes/{name}/stamps/carry` | `{"headCommit":"<commit>","stations":[{"station":"review","ticketRounds":1,"files":[{"path":"src/login.rs","status":"rechecked","hash":"<64 字元>","recorded":"<64 字元>"}]}]}` | `{"change":"add-login","state":"carried"}` |
 
 - 一輪的內容格式與 `speclink review add-round` 從 stdin 收的內容相同，必須有 `**Scope**:` 行。
+- `GET /changes/{name}/stamps` 只列有章的站，審查在前。那一站有未結的工單時，也照樣給出底下的章。`ticket` 是未結的工單：輪數，以及各輪涵蓋的檔；沒有未結的工單時沒有這個鍵。變更不存在時回 404 `not_found`。兩站都沒有章、還有程式任務沒做完、任務總數和蓋章時不同，或工單最後一輪還有必須修的發現時，回 409 `refused`。
+- `POST /changes/{name}/stamps/carry` 送出你在 checkout 比對的結果，每個有章的站、每個檔都要有：
+  - `headCommit` 是你比對檔案時的 commit。
+  - `status` 是 `unchanged`、`rechecked`、`sameEdit` 或 `changed`，意思和 [`review carry`](#review-carry) 相同。`hash` 是檔案現在的指紋，檔案已經不在時省略。`recorded` 是你在章裡讀到的指紋，章沒有涵蓋這個檔時省略。`ticketRounds` 是你讀到的輪數，當時沒有未結的工單時省略。
+  - 回應的 `state` 是 `carried`、`unchanged` 或 `needsRecheck`，只有 `carried` 會寫入。一次提交更新兩站的章並移除工單。
+  - Server 拿 `recorded`、`ticketRounds` 與站的清單和目前的比對。不同就表示你讀取之後有人改過章：回 409 `refused`，什麼都不寫。重新讀取、重新比對即可。
+  - 形狀不對時回 400 `invalid_argument`：不是 commit 或指紋的值、重複的站或檔，或和兩個指紋矛盾的 `status`。
+  - Server 沒有程式碼，不會檢查比對的結果是不是真的。能送出不實結果的 editor，本來就能不檢查就蓋章。
 - `GET /changes/{name}/review` 回 `change`、`rounds`、`lastRound` 與 `content`（工單原文）。每一輪有 `index`、`phase`、`patchHash`、`rules`、`scope` 與 `findings`（每項 `severity`、`path`、`text`）。`rules` 為 null，或是帶 `baseline`（`extend` 或 `replace`）與 `critical`、`warning`、`suggestion` 三個清單的物件；只有記錄了套用規則的首輪才有物件。
 - 蓋章的 `scope` 是工單各輪 Scope 列過的檔案，在你工作目錄裡的內容指紋。`hash` 是檔案內容的 SHA-256（小寫十六進位）；UTF-8 文字檔先把 CRLF 換成 LF 再算。
 - 工作目錄裡已經不存在的檔案放進 `missing`。`scope` 加 `missing` 必須剛好等於工單列過的檔案；Server 不重算指紋，只檢查檔案集合。

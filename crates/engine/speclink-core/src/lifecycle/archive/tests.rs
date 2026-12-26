@@ -284,7 +284,7 @@ mod stale_stamp_gate {
 
     #[test]
     fn the_remote_channel_judges_only_the_task_anchor() {
-        // spec Scenario「remote 通道僅判任務錨」：無工作樹 → 內容錨跳過（放行），
+        // spec Scenario「沒有工作樹的執行端僅判任務錨」：無工作樹 → 內容錨跳過（放行），
         // 任務錨破仍拒絕。scope 檔在 remote 側根本讀不到，等同「改過」。
         let store = TestStore::with_meta("demo", &meta_with_stamps(&["reviewed"]));
         store.put_artifact("demo", "tasks.md", TASKS_ALL_DONE);
@@ -296,6 +296,144 @@ mod stale_stamp_gate {
         let err = try_archive(&remote_ws(), &store, skip_opts())
             .expect_err("task anchor still refuses on the remote channel");
         assert!(err.to_string().contains("review"), "{err}");
+    }
+}
+
+// --- 三道守門收事實（remote-stale-stamp-guard D1）：不讀儲存，給什麼事實就判什麼 ---
+
+mod archive_gates {
+    use super::*;
+    use crate::archive::{ArchiveBlock, ArchiveFacts, StationFacts};
+    use crate::model::ReviewedScopeEntry;
+    use crate::station::{content_fingerprint, StaleReason, StampAnchors, REVIEW, VERIFY};
+    use crate::tasks::Counts;
+
+    const PATH: &str = "src/a.rs";
+    const STAMPED: &str = "fn a() {}\n";
+
+    fn scope() -> Vec<ReviewedScopeEntry> {
+        vec![ReviewedScopeEntry { path: PATH.to_string(), hash: content_fingerprint(STAMPED) }]
+    }
+
+    /// 兩個寫碼任務，完成 `complete` 個。
+    fn two_tasks(complete: usize) -> Counts {
+        Counts {
+            total: 2,
+            complete,
+            remaining: 2 - complete,
+            code_total: 2,
+            code_complete: complete,
+            code_remaining: 2 - complete,
+        }
+    }
+
+    /// 一站的事實：`stamp` 是章記下的檔，空的就是沒有章。
+    fn station<'a>(st: &'static crate::station::Station, open_ticket: bool, stamp: &'a [ReviewedScopeEntry]) -> StationFacts<'a> {
+        let stamped = !stamp.is_empty();
+        StationFacts {
+            station: st,
+            open_ticket,
+            stamp: StampAnchors { stamped_at: stamped.then_some("2026-12-01"), tasks_total: stamped.then_some(2), scope: stamp },
+        }
+    }
+
+    fn unchanged(path: &str) -> Option<Vec<u8>> {
+        assert_eq!(path, PATH);
+        Some(STAMPED.as_bytes().to_vec())
+    }
+
+    fn edited(_: &str) -> Option<Vec<u8>> {
+        Some(b"fn a() { changed() }\n".to_vec())
+    }
+
+    #[test]
+    fn an_open_ticket_alone_is_the_reason() {
+        let facts = ArchiveFacts {
+            stations: [station(&REVIEW, true, &[]), station(&VERIFY, false, &[])],
+            counts: two_tasks(2),
+            read_file: Some(&unchanged),
+        };
+        let Some(block @ ArchiveBlock::OpenTickets(_)) = facts.first_block(&ArchiveOptions::default()) else {
+            panic!("the open ticket refuses");
+        };
+        let message = block.message("demo");
+        assert!(message.contains("change 'demo' has an open review ticket"), "{message}");
+        assert!(message.contains("--carry-review"), "{message}");
+        assert!(!message.contains("verify"), "the other station has none: {message}");
+
+        let carry = ArchiveOptions { carry_review: true, ..ArchiveOptions::default() };
+        assert!(facts.first_block(&carry).is_none(), "the flag lets it through");
+    }
+
+    #[test]
+    fn unfinished_tasks_come_before_a_stale_stamp() {
+        let scope = scope();
+        let facts = ArchiveFacts {
+            stations: [station(&REVIEW, false, &scope), station(&VERIFY, false, &[])],
+            counts: two_tasks(1),
+            read_file: Some(&edited),
+        };
+        let block = facts.first_block(&ArchiveOptions::default()).expect("refused");
+        assert!(matches!(block, ArchiveBlock::TasksIncomplete { complete: 1, total: 2 }), "{block:?}");
+        let message = block.message("demo");
+        assert!(message.contains("change 'demo' has 1/2 tasks complete"), "{message}");
+        assert!(!message.contains("stamp"), "{message}");
+    }
+
+    #[test]
+    fn mark_tasks_complete_skips_the_task_gate_and_not_the_stale_stamp() {
+        let scope = scope();
+        // 剩下的是 `[M]` 任務：寫碼任務全完成，任務錨沒有破，拒絕只能來自內容。
+        let counts = Counts { code_total: 1, code_complete: 1, code_remaining: 0, ..two_tasks(1) };
+        let facts = ArchiveFacts {
+            stations: [station(&REVIEW, false, &scope), station(&VERIFY, false, &scope)],
+            counts,
+            read_file: Some(&edited),
+        };
+        let mark = ArchiveOptions { mark_tasks_complete: true, ..ArchiveOptions::default() };
+        let block = facts.first_block(&mark).expect("the stale stamp refuses");
+        let ArchiveBlock::StaleStamps(stale) = &block else { panic!("{block:?}") };
+        let changed = StaleReason::ContentAnchor { path: PATH.to_string() };
+        let found: Vec<_> = stale.iter().map(|(st, reason)| (st.noun, reason.clone())).collect();
+        assert_eq!(found, [("review", changed.clone()), ("verify", changed)], "both stations are named");
+        let message = block.message("demo");
+        assert!(message.contains("carries a review stamp that no longer holds — 'src/a.rs' changed after the stamp"), "{message}");
+        assert_eq!(message.lines().count(), 2, "one line a station: {message}");
+    }
+
+    #[test]
+    fn without_a_work_tree_only_the_task_anchor_is_judged() {
+        let scope = scope();
+        let mut facts = ArchiveFacts {
+            stations: [station(&REVIEW, false, &scope), station(&VERIFY, false, &[])],
+            counts: two_tasks(2),
+            read_file: None,
+        };
+        assert!(facts.first_block(&ArchiveOptions::default()).is_none(), "the content is not judged");
+
+        facts.counts = Counts { total: 3, complete: 3, code_total: 3, code_complete: 3, ..two_tasks(2) };
+        let block = facts.first_block(&ArchiveOptions::default()).expect("the task anchor refuses");
+        assert!(block.message("demo").contains("tasks moved after the stamp (2 at stamp time, 3 now"), "{block:?}");
+    }
+
+    #[test]
+    fn nothing_blocks_a_change_that_passes_every_gate() {
+        let scope = scope();
+        let passes = |stations| ArchiveFacts { stations, counts: two_tasks(2), read_file: Some(&unchanged) };
+        for stations in [
+            [station(&REVIEW, false, &scope), station(&VERIFY, false, &scope)],
+            [station(&REVIEW, false, &[]), station(&VERIFY, false, &[])],
+        ] {
+            assert!(passes(stations).first_block(&ArchiveOptions::default()).is_none());
+        }
+        // 重開的工單取代了舊章：帶走工單時，舊章的內容不再攔路。
+        let reopened = ArchiveFacts {
+            stations: [station(&REVIEW, true, &scope), station(&VERIFY, false, &[])],
+            counts: two_tasks(2),
+            read_file: Some(&edited),
+        };
+        let carry = ArchiveOptions { carry_review: true, ..ArchiveOptions::default() };
+        assert!(reopened.first_block(&carry).is_none());
     }
 }
 
