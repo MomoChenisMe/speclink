@@ -16,6 +16,7 @@
 
 mod facts;
 mod remote;
+pub mod skills;
 mod verbs;
 
 use std::path::PathBuf;

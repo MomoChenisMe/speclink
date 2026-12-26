@@ -4,6 +4,7 @@
 use anyhow::{bail, Result};
 use speclink_core as core;
 use speclink_protocol::binding::BindingResponse;
+use speclink_protocol::query::ChangeSummary;
 use speclink_remote::client::Client;
 
 use speclink_verbs::families::fields::FieldArgs;
@@ -20,6 +21,9 @@ pub struct RemoteSpecs {
     /// The handshake's `capabilities.archiveFlags`: the Server does the flags
     /// that skip an archive check.
     pub(crate) does_archive_flags: bool,
+    /// The handshake's `capabilities.skills`: the Server gives a checkout its
+    /// skill files.
+    pub(crate) gives_skills: bool,
 }
 
 impl RemoteSpecs {
@@ -30,6 +34,7 @@ impl RemoteSpecs {
             client,
             keeps_fields: binding.capabilities.fields,
             does_archive_flags: binding.capabilities.archive_flags,
+            gives_skills: binding.capabilities.skills.is_some(),
         }
     }
 }
@@ -86,17 +91,40 @@ impl<'r> RemoteRun<'r> {
     /// line and returns `Ok(None)` (a success, matching the local arms'
     /// `notice_if_no_changes`).
     pub(crate) fn resolve_change(&self, name: Option<&str>, specify: &str) -> Result<Option<String>> {
+        let picked = self.pick_change(name, specify)?;
+        if picked.is_none() {
+            self.emit(speclink_verbs::render::no_active_changes());
+        }
+        Ok(picked)
+    }
+
+    /// [`Self::resolve_change`] without the informational line: `None` when
+    /// there is no active change, for a verb that says so its own way.
+    pub(crate) fn pick_change(&self, name: Option<&str>, specify: &str) -> Result<Option<String>> {
         if let Some(n) = name {
             return Ok(Some(n.to_string()));
         }
-        let mut names: Vec<String> = self.client().list_changes()?.changes.into_iter().map(|c| c.name).collect();
-        match names.len() {
-            0 => {
-                self.emit(speclink_verbs::render::no_active_changes());
-                Ok(None)
-            }
-            1 => Ok(Some(names.remove(0))),
-            _ => bail!("Multiple changes found. {specify} {}", names.join(", ")),
+        let mut changes = self.changes("modified")?;
+        if changes.len() > 1 {
+            let names: Vec<&str> = changes.iter().map(|c| c.name.as_str()).collect();
+            bail!("Multiple changes found. {specify} {}", names.join(", "));
         }
+        Ok(changes.pop().map(|c| c.name))
+    }
+
+    /// The Server's active changes in the order of `sort`: the engine's rules
+    /// on the name, the creation date and the modified time the Server gives.
+    /// A Server that gives no modified time leaves the names in order.
+    pub(crate) fn changes(&self, sort: &str) -> Result<Vec<ChangeSummary>> {
+        let mut changes = self.client().list_changes()?.changes;
+        changes.sort_by_cached_key(|c| {
+            core::listing::ListEntry {
+                name: &c.name,
+                created: c.created.as_deref(),
+                modified_secs: core::listing::modified_secs(c.modified_at.as_deref()),
+            }
+            .sort_key(sort)
+        });
+        Ok(changes)
     }
 }

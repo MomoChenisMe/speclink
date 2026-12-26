@@ -72,8 +72,9 @@ pub(super) fn remote_validate(run: &RemoteRun, a: &ValidateArgs) -> Result<()> {
             vec![item.clone()]
         } else {
             // 無參數與 --all/--changes 的目標集在 remote 皆為 scope 的全部
-            // changes（fs 的「恰一個 active change 單驗」是同集合的特例）。
-            run.client().list_changes()?.changes.into_iter().map(|c| c.name).collect()
+            // changes（fs 的「恰一個 active change 單驗」是同集合的特例），順序和 fs
+            // 相同：最近修改的在前。
+            run.changes("modified")?.into_iter().map(|c| c.name).collect()
         };
         for n in &names {
             results.push(speclink_remote::convert::validation_result(

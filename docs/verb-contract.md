@@ -63,12 +63,21 @@ For verbs that work in both modes, the human-readable output (also with `--no-co
 | 3 | `status --schema` | It refuses. The Server's workflow config decides the schema. |
 | 4 | `workflow-config` | The document label is always `config.yaml`. |
 | 5 | `discuss promote` | It does not print the `Path:` line or the hint line after it. |
-| 6 | `list` | Local mode sorts by last modification by default. Remote mode sorts by name. `--sort created` and `--sort modified` also give name order in remote mode. |
-| 7 | `validate` (several changes) | Local mode orders the results by last modification. Remote mode orders them by name. Remote mode never validates changes in strict mode; `--strict` applies to `--specs` only. |
-| 8 | `instructions --schema` | It refuses, for the same reason as item 3. |
-| 9 | `archive` | It archives one named change at a time. It refuses `--all` and several names. An archive on the Server keeps no local backup, so it does not print `Snapshot created for unarchive support.`. `--skip-specs`, `--no-validate`, and `--mark-tasks-complete` do the same as in a local project, except with an older Server: see [the note below](#remote-archive-flags). |
+| 6 | `instructions --schema` | It refuses, for the same reason as item 3. |
+| 7 | `archive` | It archives one change at a time. It refuses `--all` and several names. In a worktree on a `speclink/<change>` branch, both modes refuse to archive, but the messages give different reasons. In local mode, the unarchive backup would go away with the worktree. In remote mode, the change would be finished on the Server before its code is on the main branch. An archive on the Server keeps no local backup, so it does not print `Snapshot created for unarchive support.`. `--skip-specs`, `--no-validate`, and `--mark-tasks-complete` do the same as in a local project, except with an older Server: see [the note below](#remote-archive-flags). |
+| 8 | `artifact cat`, `new artifact`, `task done`, and `task undone`, without a change name when no change is active | It does nothing, but it prints `No active changes. …` to stdout and exits with 0. Local mode prints the same line to stderr and exits with 1. In a script, always give `--change`. |
+| 9 | `new artifact` without `--force` when the document exists | It says that the content changed since you read it, and asks you to read it again. Local mode says that the file exists, and tells you to add `--force`. Both modes exit with 1 and write nothing. |
 
-The list of differences in the canonical spec has six items: items 1–5, and the local backup line of item 9. The canonical spec also states the three flags of item 9. The rest (items 6–8, and the refusal of several changes in item 9) shows the current code; the canonical spec does not list it yet.
+The list of differences in the canonical spec has six items: items 1–5, and the local backup line of item 7. The canonical spec also states the rest of item 7. Items 6, 8, and 9 show the current code; the canonical spec does not list them yet.
+
+<a id="remote-order"></a>**Lists have the same order.** `list`, `validate` (several changes), and the message that asks you to choose one of several changes use the last modification by default in both modes. All three values of `list --sort` work. In remote mode, the modification time is the time when the Server received the write, not the time of a file. An older Server does not report this time; the order is then by name.
+
+<a id="remote-preflight"></a>**The check before the first task is the same.** When the state in `instructions apply --json` is `ready`, both modes give `preflight`: the files that the proposal lists and this checkout does not have, and the age of the change in days. Remote mode also looks at the files of the checkout where you run the command. If the proposal has a network path (for example `//host/folder/file.md`), remote mode does not look on that host. It counts the file as missing.
+
+<a id="remote-worktree-policy"></a>**A change of the worktree policy has the same steps.** In both modes, `workflow-config set worktree <value>` first checks, then writes, and then updates the skill files of this checkout. For remote mode, know these two points:
+
+- It sees only the worktrees of this checkout. An open worktree of another person's checkout does not stop `false`. The skill files of that checkout change only when `speclink update` runs there.
+- If an older Server supplies no skills, the CLI uses its own templates and says so on stderr. These templates do not make the two worktree skills.
 
 <a id="remote-archive-flags"></a>Two verbs have flags that need a Server that knows them. With an older Server:
 

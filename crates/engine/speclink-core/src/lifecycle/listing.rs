@@ -133,35 +133,45 @@ fn station_json<S: serde::Serializer>(status: &Option<StationStatus>, serializer
     status.as_ref().map(StationStatus::to_list_json).serialize(serializer)
 }
 
-/// Order changes for listing (frozen ordering contract):
-/// - "name": alphabetical.
-/// - "created": changes with a VALID metadata pair (schema AND created both present) come
-///   first, created descending, mtime-then-name tiebreak; invalid-metadata changes follow
-///   in modified order.
-/// - everything else (default "modified", unknown values): newest file mtime inside the
-///   change, whole seconds, newest first, name-ascending ties.
-pub fn sort_changes(store: &dyn Store, changes: &mut [Change], sort: &str) {
-    let mtime_desc = |x: &Change, y: &Change| {
-        let mx = store.updated_at_secs(&x.name);
-        let my = store.updated_at_secs(&y.name);
-        my.cmp(&mx).then_with(|| x.name.cmp(&y.name))
-    };
-    match sort {
-        "name" => changes.sort_by(|x, y| x.name.cmp(&y.name)),
-        "created" => changes.sort_by(|x, y| {
-            let valid = |c: &Change| match (&c.meta.schema, &c.meta.created) {
-                (Some(_), Some(created)) => Some(created.clone()),
-                _ => None,
-            };
-            match (valid(x), valid(y)) {
-                (Some(a), Some(b)) => b.cmp(&a).then_with(|| mtime_desc(x, y)),
-                (Some(_), None) => std::cmp::Ordering::Less,
-                (None, Some(_)) => std::cmp::Ordering::Greater,
-                (None, None) => mtime_desc(x, y),
-            }
-        }),
-        _ => changes.sort_by(mtime_desc),
+/// What the order of a change list is decided from: no store and no metadata
+/// document, so a list a Server sent is ordered by the same rules.
+pub struct ListEntry<'a> {
+    pub name: &'a str,
+    /// The creation date the change can be sorted by.
+    pub created: Option<&'a str>,
+    /// When it was last modified, in whole seconds since the Unix epoch; 0
+    /// when nobody can tell.
+    pub modified_secs: u64,
+}
+
+impl ListEntry<'_> {
+    /// Where the change stands in a list under `sort`, for
+    /// `sort_by_cached_key` (frozen ordering contract):
+    /// - "name": alphabetical.
+    /// - "created": the changes with a creation date come first, newest first,
+    ///   mtime-then-name tiebreak; the others follow in modified order.
+    /// - everything else (default "modified", unknown values): last modified
+    ///   first, whole seconds, name-ascending ties.
+    pub fn sort_key(&self, sort: &str) -> impl Ord {
+        use std::cmp::Reverse;
+        let (created, modified_secs) = match sort {
+            "name" => (None, 0),
+            "created" => (self.created, self.modified_secs),
+            _ => (None, self.modified_secs),
+        };
+        // `None` is less than every date, so reversed it stands behind them.
+        (Reverse(created.map(str::to_string)), Reverse(modified_secs), self.name.to_string())
     }
+}
+
+/// Order changes for listing by [`ListEntry::sort_key`]. A creation date counts
+/// only as half of a VALID metadata pair (schema AND created both present); the
+/// modified time is the newest file mtime inside the change.
+pub fn sort_changes(store: &dyn Store, changes: &mut [Change], sort: &str) {
+    changes.sort_by_cached_key(|c| {
+        let created = c.meta.schema.as_ref().and(c.meta.created.as_deref());
+        ListEntry { name: &c.name, created, modified_secs: store.updated_at_secs(&c.name) }.sort_key(sort)
+    });
 }
 
 fn truncate_summary(text: &str, limit: usize) -> String {
@@ -409,6 +419,15 @@ pub(crate) fn modified_at(secs: u64) -> Option<String> {
     }
     let at = chrono::DateTime::from_timestamp(i64::try_from(secs).ok()?, 0)?;
     (at.year() <= 9999).then(|| at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+}
+
+/// The whole seconds of a time [`modified_at`] gave, for the order of a list.
+/// 0, "nobody can tell", when there is none or the text is no such time.
+pub fn modified_secs(modified_at: Option<&str>) -> u64 {
+    modified_at
+        .and_then(|text| chrono::DateTime::parse_from_rfc3339(text).ok())
+        .and_then(|at| u64::try_from(at.timestamp()).ok())
+        .unwrap_or(0)
 }
 
 /// One item of `list --archived --json`: an archived change. The order of the
@@ -693,7 +712,10 @@ pub fn specs_json_items(store: &dyn Store, detail: bool) -> serde_json::Value {
 
 #[cfg(test)]
 mod tests {
-    use super::{changes_json, changes_json_detail, changes_json_with, split_dated_name, ListWorktreeJson};
+    use super::{
+        changes_json, changes_json_detail, changes_json_with, modified_at, modified_secs, split_dated_name, ListEntry,
+        ListWorktreeJson,
+    };
     use crate::teststore::TestStore;
     use std::collections::BTreeMap;
 
@@ -702,6 +724,64 @@ mod tests {
         store.put_artifact(tag, "proposal.md", "## Why\n\nDemo.\n");
         store.put_artifact(tag, "tasks.md", "## 1. Group\n\n- [ ] 1.1 First task\n- [x] 1.2 Second task\n");
         store
+    }
+
+    // --- the order of a list, from its values alone (remote-checkout-parity D4) ---
+
+    /// The names of `entries` (name, creation date, modified seconds) in the
+    /// order of `sort`.
+    fn order(sort: &str, entries: &[(&'static str, Option<&str>, u64)]) -> Vec<&'static str> {
+        let mut entries = entries.to_vec();
+        entries.sort_by_cached_key(|(name, created, modified_secs)| {
+            ListEntry { name, created: *created, modified_secs: *modified_secs }.sort_key(sort)
+        });
+        entries.into_iter().map(|(name, ..)| name).collect()
+    }
+
+    #[test]
+    fn the_order_needs_only_the_name_the_creation_date_and_the_modified_time() {
+        // `a` is the newest change and `b` was touched last; `d` and `e` have
+        // no creation date a list can sort by.
+        let entries = [
+            ("e", None, 300),
+            ("d", None, 400),
+            ("a", Some("2026-07-03"), 100),
+            ("c", Some("2026-07-01"), 100),
+            ("b", Some("2026-07-01"), 500),
+        ];
+        for (sort, want) in [
+            ("name", ["a", "b", "c", "d", "e"]),
+            ("created", ["a", "b", "c", "d", "e"]),
+            ("modified", ["b", "d", "e", "a", "c"]),
+            ("no-such-order", ["b", "d", "e", "a", "c"]),
+            ("", ["b", "d", "e", "a", "c"]),
+        ] {
+            assert_eq!(order(sort, &entries), want, "--sort {sort:?}");
+        }
+    }
+
+    #[test]
+    fn equal_times_and_no_times_fall_back_to_the_name() {
+        for secs in [0, 1_794_452_400] {
+            for sort in ["modified", "created"] {
+                assert_eq!(order(sort, &[("b", None, secs), ("a", None, secs)]), ["a", "b"], "{sort} at {secs}");
+            }
+        }
+        let same_day = [("b", Some("2026-07-01"), 7), ("a", Some("2026-07-01"), 7)];
+        assert_eq!(order("created", &same_day), ["a", "b"]);
+    }
+
+    #[test]
+    fn a_reported_time_reads_back_as_the_seconds_it_came_from() {
+        for secs in [1, 1_794_452_400] {
+            assert_eq!(modified_secs(modified_at(secs).as_deref()), secs);
+        }
+        // The seconds decide, whatever offset or fraction the text has.
+        assert_eq!(modified_secs(Some("2026-11-12T11:00:00.999+08:00")), 1_794_452_400);
+        // No time, a text that is none, and a time before 1970 are "cannot tell".
+        for unknown in [None, Some(""), Some("yesterday"), Some("1969-12-31T23:59:59Z")] {
+            assert_eq!(modified_secs(unknown), 0, "{unknown:?}");
+        }
     }
 
     // --- the first line of Why (change-and-discussion-list-fields D1) ---

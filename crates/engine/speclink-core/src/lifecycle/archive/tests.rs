@@ -1816,3 +1816,78 @@ fn a_metadata_write_that_fails_on_the_merged_fields_keeps_its_type() {
         "Failed to write archived_at for 'demo': disk full — the change was not moved; pre-archive backups are under /snapshots"
     );
 }
+
+// --- which `speclink/` branch's worktree a checkout is (remote-checkout-parity D2) ---
+
+mod linked_worktree {
+    use crate::archive::linked_worktree_branch;
+    use std::path::{Path, PathBuf};
+
+    fn git(root: &Path, args: &[&str]) {
+        let out = std::process::Command::new("git").arg("-C").arg(root).args(args).output().expect("run git");
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    }
+
+    /// A repo on `speclink/main-checkout` with one commit, and a place beside it
+    /// for its worktrees; removed on drop.
+    struct Repo(PathBuf);
+
+    impl Repo {
+        fn new(tag: &str) -> Repo {
+            let base = std::env::temp_dir().join(format!("speclink-linked-worktree-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&base);
+            let repo = Repo(base);
+            std::fs::create_dir_all(repo.main()).unwrap();
+            git(&repo.main(), &["init", "-q", "-b", "speclink/main-checkout"]);
+            for (key, value) in [("user.name", "T"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")] {
+                git(&repo.main(), &["config", key, value]);
+            }
+            git(&repo.main(), &["commit", "-q", "--allow-empty", "-m", "first"]);
+            repo
+        }
+
+        fn main(&self) -> PathBuf {
+            self.0.join("main")
+        }
+
+        /// A linked worktree made with `args` (its branch, or none).
+        fn worktree(&self, name: &str, args: &[&str]) -> PathBuf {
+            let path = self.0.join(name);
+            let mut all = vec!["worktree", "add", "-q"];
+            all.extend(args);
+            all.push(path.to_str().expect("a UTF-8 path"));
+            git(&self.main(), &all);
+            assert!(path.join(".git").is_file(), "a linked worktree has a `.git` file");
+            path
+        }
+    }
+
+    impl Drop for Repo {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn only_a_linked_worktree_on_a_speclink_branch_gives_its_branch() {
+        let repo = Repo::new("cases");
+        assert_eq!(linked_worktree_branch(&repo.main()), None, "`.git` is a folder: the main checkout, on any branch");
+        let other = repo.worktree("other", &["-b", "feature/anything"]);
+        assert_eq!(linked_worktree_branch(&other), None, "a branch without the prefix");
+        let detached = repo.worktree("detached", &["--detach"]);
+        assert_eq!(linked_worktree_branch(&detached), None, "no branch at all");
+        let demo = repo.worktree("demo", &["-b", "speclink/demo"]);
+        assert_eq!(linked_worktree_branch(&demo).as_deref(), Some("speclink/demo"));
+    }
+
+    #[test]
+    fn a_folder_git_cannot_read_and_no_folder_give_no_branch() {
+        let repo = Repo::new("broken");
+        let broken = repo.0.join("broken");
+        std::fs::create_dir_all(&broken).unwrap();
+        std::fs::write(broken.join(".git"), "gitdir: ./gone\n").unwrap();
+        assert_eq!(linked_worktree_branch(&broken), None, "git fails: fail open");
+        // A run with no workspace must not judge the process's working directory.
+        assert_eq!(linked_worktree_branch(Path::new("")), None);
+    }
+}

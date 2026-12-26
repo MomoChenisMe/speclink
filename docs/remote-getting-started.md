@@ -287,7 +287,7 @@ Keep these points in mind about the skills of a remote project:
 - **The skills come from the Server.** The engine on the Server runs the verbs of a remote project, so the Server also supplies the skills. Their text comes from the templates of the engine version on the Server. The Server decides which skills it supplies. For example, the two worktree skills exist only when the workflow config on the Server turns on worktree.
 - **The version follows the Server.** If the version from the Server is older than the version in the checkout, the CLI installs it anyway. The output has one more line, `! Skills replaced with the server's version …`. You do not need `--allow-downgrade` here.
 - **When you connect to a Server, you trust the skills that it supplies.** Skill files are instructions that AI tools follow. Speclink does not sign the skills and does not check their content. Connect only to a Server that you trust.
-- After the Server is upgraded, or after the workflow config on the Server changes, run `speclink update` again.
+- After the Server is upgraded, or after the workflow config on the Server changes, run `speclink update` again. The exception is `speclink workflow-config set worktree <value>` in this checkout: that command also updates the skill files here.
 - If the Server supplies no skills for an AI tool, the skill files of that tool stay as they are. The output has one more line, `! The server gives no skills for: …`.
 - If the Server declares skills but the CLI cannot get them, the command exits non-zero and writes no file.
 

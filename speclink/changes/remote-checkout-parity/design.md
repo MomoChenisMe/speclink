@@ -28,12 +28,15 @@
 
 ### D1 開工前檢查由程式碼端補上，算法只有一份
 
-引擎的開工前檢查拆出一個不讀儲存的函式，收根目錄、提案全文與建立日期，回傳既有的形狀；本機的呼叫改成先讀儲存再呼叫它，結果不變。
+引擎的開工前檢查拆出一個不讀儲存的函式，收提案全文、建立日期與「這個檔案在不在」的判斷，回傳既有的形狀；本機的呼叫改成先讀儲存再呼叫它，結果不變。
 
 遠端的實作說明取得後，狀態是 `ready` 時，`speclink-checkout` 算出檢查結果填進 `preflight`：
 
-- 提案全文取自同一次執行剛同步的規格快照，不另外請求。快照裡沒有提案時當成空的，和本機相同。
-- 建立日期取自 `GET /changes/{name}` 的 `created`，多一個請求。缺席或解析不了時沒有 `staleness`，和本機相同。
+- 提案全文取自同一次執行剛同步的規格快照，不另外請求。快照裡沒有提案時當成空的，和本機相同。這次沒有同步到時（Context API 失敗），直接向 Server 讀這份提案；讀不到就整個失敗，因為拿空的提案去檢查會說「沒有缺檔」。
+- 建立日期取自 `GET /changes/{name}` 的 `created`，多一個請求。缺席或解析不了時沒有 `staleness`，和本機相同。變更的 metadata 沒有 `schema` 時 Server 不回報 `created`，遠端因此沒有 `staleness`；經 Server 建立的變更一定有。
+- 提案列出網路位置（`//host/share/x.md`）時不去查，直接算缺少。提案現在可能是別人在 Server 上寫的，而 Windows 上光是查這種路徑在不在就會登入那台主機。這條只在遠端這一側；本機的判斷不變。
+
+規格快照的 id 是整個 scope 的版本，不分變更。所以只有投影存有這次的變更、而且內容沒有被改過時，才帶上已知的 id 請 Server 回「沒有變」；其他情況取完整的快照重寫。沒有這一步，先後對兩個變更執行時，第二次會拿第一個變更的投影。
 
 狀態是 `blocked` 或 `all_done` 時不請求也不算，`preflight` 不出現，和本機相同。
 
@@ -73,6 +76,11 @@ Server 沒有回報 `modifiedAt` 時，修改時間當成 0。引擎的規則是
 
 同步的程式從 CLI 的更新動詞拆出來，放進 `speclink-checkout`，收一個已經握手的連線：Server 宣告技能就向它要並安裝；沒有宣告就用內建的範本，並在 stderr 說明原因。CLI 的更新動詞改成建立連線之後呼叫它，輸出不變。
 
+切換政策時的 stderr：
+
+- 沒有宣告技能：`speclink: skills generated from this CLI's templates, which do not follow the server's worktree policy — this server does not provide skills`。內建的範本在遠端專案不產生兩支 worktree 技能（正式規格 workspace-tools 原本就這樣規定），所以要讓使用者知道設定改了而技能沒有跟著變。
+- 裝了和原本不同版本的技能、或 Server 對某個工具不提供技能：各一行，內容和 `speclink update` 說的是同一件事。
+
 同步失敗時設定已經在 Server 生效：以 exit code 1 結束，stderr 說明設定已寫入，並指路重跑 `speclink update`，和本機相同。
 
 `--dry-run` 不擋、不寫、不同步。只有 `worktree` 這個鍵會觸發 1 與 3。
@@ -106,7 +114,7 @@ Server 沒有回報 `modifiedAt` 時，修改時間當成 0。引擎的規則是
 
 **失敗**
 
-- 讀單筆變更失敗（離線、401、403、404）時，實作說明整個以非零結束，和同一個動詞的其他請求相同，不會悄悄少一個 `preflight`。
+- 讀單筆變更失敗（離線、401、403、404），或需要直接讀提案而失敗（離線、401、403；404 是沒有提案，當成空的）時，實作說明整個以非零結束，和同一個動詞的其他請求相同，不會悄悄少一個 `preflight`。
 - git 不可用時：封存照常送出，政策照常可以關閉，和本機相同。
 - 寫入設定遇到修訂版衝突：訊息和現在相同，技能檔不變。
 
@@ -118,8 +126,10 @@ Server 沒有回報 `modifiedAt` 時，修改時間當成 0。引擎的規則是
 
 **範圍**
 
-- 在範圍內：`speclink-core`（三個函式的拆分）、`speclink-host`（找 worktree 的條件）、`speclink-checkout` 的 `src/remote.rs`、`src/verbs/query.rs`、`src/verbs/checks.rs`、`src/verbs/instructions.rs`、`src/verbs/lifecycle.rs`、`src/verbs/workflow_config.rs` 與新的 `src/skills.rs`、`speclink-cli`（更新動詞改呼叫共用的同步）、使用者文件。
+- 在範圍內：`speclink-core`（三個函式的拆分）、`speclink-host`（找 worktree 的條件、投影是不是這個變更的）、`speclink-checkout` 的 `src/remote.rs`、`src/verbs/query.rs`、`src/verbs/checks.rs`、`src/verbs/instructions.rs`、`src/verbs/lifecycle.rs`、`src/verbs/station.rs`（蓋章與丟棄後清快照）、`src/verbs/new.rs`（範本取自變更的產出流程）、`src/verbs/workflow_config.rs` 與新的 `src/skills.rs`、`speclink-cli`（更新動詞改呼叫共用的同步）、使用者文件。
 - 不在範圍內：Speclink Desktop、Server 的路由與產品程式、技能原稿、線上的請求與回應。
+
+- 排查發現而不改、寫進文件的差異：沒有寫名稱而且沒有進行中的變更時，`artifact cat`、`new artifact`、`task done`、`task undone` 在遠端以 0 結束（D3 決定其他動詞不變）；`new artifact` 沒帶 `--force` 而文件已存在時的訊息。
 
 ## Risks / Trade-offs
 

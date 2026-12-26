@@ -85,7 +85,7 @@ Speclink 的設定分三層：工作流政策寫在 `speclink/config.yaml`，跟
 - `subagent-model` 的寫入會整塊取代 `subagent_model` 區塊：某一站或某個清單清空就移除該鍵，整塊沒有內容時移除 `subagent_model` 鍵。工具名稱依字母序寫出，區塊內的註解不會保留。寫入結果和原本相同時（例如移除一個本來就沒有的設定），檔案保持原樣，並印出 `unchanged`。
 - `subagent_model` 區塊同樣採嚴格解析：出現不認得的鍵（例如打錯成 `reveiw`）、工具名稱不是 kebab-case 或在同一個 map 裡重複、或值不是字串時，整份檔案視為無法解析。模型名稱不檢查：工具不認得某個名稱時，品質關卡會停在派出子代理的那一步，並顯示工具的錯誤。
 - 只改目標那幾行，其他內容與註解原樣保留。檔案無法解析時讀寫都會拒絕，不會蓋掉你的內容。
-- 本機模式下改 `worktree` 會同時產生或移除兩個 worktree 技能。還有 worktree 沒收尾時，不能從 `true` 改成 `false`；指令會列出那些 worktree，請先用 `speclink-worktree-merge` 收掉。
+- 改 `worktree` 會同時產生或移除這個 checkout 的兩個 worktree 技能。還有 worktree 沒收尾時，不能從 `true` 改成 `false`；指令會列出那些 worktree，請先用 `speclink-worktree-merge` 收掉。遠端模式也一樣，但只看得到這個 checkout 的 worktree，見[切換 worktree 政策](verb-contract.zh-TW.md#remote-worktree-policy)。
 - 遠端模式下，如果別人剛好同時寫入，指令會失敗並請你重跑，不會蓋掉別人的修改。離線或憑證失效也會直接失敗，不會排隊。
 
 ```bash

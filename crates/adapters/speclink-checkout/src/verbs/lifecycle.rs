@@ -8,7 +8,7 @@ use speclink_core as core;
 
 use crate::facts::{lifecycle_change_not_found, coded, failure, plain_command, Run};
 use crate::remote::RemoteRun;
-use core::command::ClaimReleaseOutcome;
+use core::command::{ClaimReleaseOutcome, ErrorCode};
 use core::store::Store;
 use speclink_remote::client::ArchiveFlags;
 use speclink_verbs::families::lifecycle::{ArchiveArgs, ClaimArgs, DiscardArgs};
@@ -137,9 +137,11 @@ pub(super) fn remote_archive(run: &RemoteRun, a: &ArchiveArgs) -> Result<()> {
     if a.is_bulk() {
         bail!("bulk archive is not supported in remote mode — archive changes one at a time");
     }
-    let Some(name) = a.changes.first().cloned().map(Some).unwrap_or(None) else {
-        bail!("Please specify a change to archive.");
+    // 沒有變更可封存在本機是錯誤，不是其他動詞的那一行提示。
+    let Some(name) = run.pick_change(a.changes.first().map(String::as_str), "Use --change to specify one:")? else {
+        return Err(coded(ErrorCode::NotFound, core::command::NO_ACTIVE_CHANGES));
     };
+    guard_linked_worktree(run)?;
     let flags = ArchiveFlags {
         carry_review: a.carry_review,
         carry_verify: a.carry_verify,
@@ -174,6 +176,24 @@ pub(super) fn remote_archive(run: &RemoteRun, a: &ArchiveArgs) -> Result<()> {
         }
     });
     Ok(())
+}
+/// The remote side of spec change-lifecycle「封存的 linked worktree 環境守門」. The
+/// condition is the engine's; the reason is another one: the specs and the
+/// unarchive backup are on the Server, out of the worktree's reach, but the
+/// change would be archived there while its code is on this branch alone.
+fn guard_linked_worktree(run: &RemoteRun) -> Result<()> {
+    let Some(branch) = core::archive::linked_worktree_branch(&run.ws().root) else {
+        return Ok(());
+    };
+    Err(coded(
+        ErrorCode::Refused,
+        format!(
+            "archive must not run inside a linked worktree — this checkout is on branch \
+             '{branch}', and archiving here settles the change on the server while its code \
+             is not on the main branch yet;\n  \
+             land the branch first:  speclink-worktree-merge, then archive from the main checkout"
+        ),
+    ))
 }
 /// The wire archive response reshaped into the engine's outcome, so the fs
 /// output path renders it as-is. `Err` hands back the inputs when the

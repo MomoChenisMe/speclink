@@ -114,6 +114,17 @@ pub fn teardown_blockers(ws: &Workspace, store: &dyn Store) -> Vec<TeardownBlock
     blockers_from_facts(discover(ws, store))
 }
 
+/// [`teardown_blockers`] of a checkout at `root` whose specs are on a Server.
+/// `active` is the Server's changes in progress. A worktree of this checkout
+/// holds no copy of its change, so the branch name and that list decide alone.
+///
+/// Only this checkout's worktrees are seen: another person's are on another
+/// machine.
+pub fn teardown_blockers_with_server_specs(root: &Path, active: &[String]) -> Vec<TeardownBlocker> {
+    let text = util::git(root, &["worktree", "list", "--porcelain"]).unwrap_or_default();
+    blockers_from_facts(facts_with_server_specs(&text, active))
+}
+
 /// The facts → blockers step, split from the git call so it is testable without
 /// spawning git (same split as [`facts_from_porcelain`]).
 fn blockers_from_facts(facts: WorktreeFacts) -> Vec<TeardownBlocker> {
@@ -134,20 +145,29 @@ fn facts_from_porcelain(
     spec_dir_name: &str,
     change_exists: &dyn Fn(&str) -> bool,
 ) -> WorktreeFacts {
+    mapped_worktrees(text, |change, entry| {
+        change_exists(change) && change_dir(&entry.path, spec_dir_name, change).is_dir()
+    })
+}
+
+/// The mapping step when the specs are on a Server: there is no change
+/// directory to look for, in the main checkout or in a worktree.
+fn facts_with_server_specs(text: &str, active: &[String]) -> WorktreeFacts {
+    mapped_worktrees(text, |change, _| active.iter().any(|name| name == change))
+}
+
+/// The worktrees on a `speclink/<change>` branch, by change, that `holds` for.
+/// A bare `speclink/` prefix names no change; an unknown or archived name
+/// fails `holds`. Both fall back to the main copy silently.
+fn mapped_worktrees(text: &str, holds: impl Fn(&str, &WorktreeEntry) -> bool) -> WorktreeFacts {
     let mut facts = WorktreeFacts::new();
     for entry in linked_worktrees(text) {
         let Some(change) = entry.branch.strip_prefix(BRANCH_PREFIX) else {
             continue;
         };
-        // A bare `speclink/` prefix names no change; an unknown or archived name
-        // fails `change_exists`. Both fall back to the main copy silently.
-        if change.is_empty() || !change_exists(change) {
-            continue;
+        if !change.is_empty() && holds(change, &entry) {
+            facts.insert(change.to_string(), entry);
         }
-        if !change_dir(&entry.path, spec_dir_name, change).is_dir() {
-            continue;
-        }
-        facts.insert(change.to_string(), entry);
     }
     facts
 }
@@ -855,6 +875,34 @@ bare
     }
 
     #[test]
+    fn with_the_specs_on_a_server_the_branch_and_the_active_list_decide() {
+        // The worktree holds no copy of the change: there is no spec folder in
+        // it to look for (spec workflow-config「連到遠端時切換 worktree 政策」).
+        let tree = TempTree::with_changes("server", &[]);
+        let active = |names: &[&str]| -> Vec<String> { names.iter().map(|name| name.to_string()).collect() };
+        let text = tree.porcelain("speclink/add-auth");
+
+        let blockers = blockers_from_facts(facts_with_server_specs(&text, &active(&["add-auth", "other"])));
+        assert_eq!(
+            blockers,
+            [TeardownBlocker {
+                change: "add-auth".to_string(),
+                branch: "speclink/add-auth".to_string(),
+                path: tree.dir.clone(),
+            }]
+        );
+
+        // The change is archived: it is not on the Server's active list.
+        assert!(facts_with_server_specs(&text, &active(&["other"])).is_empty());
+        assert!(facts_with_server_specs(&text, &[]).is_empty());
+        // Another branch, and a prefix that names no change.
+        for branch in ["feature/add-auth", "speclink/"] {
+            let text = tree.porcelain(branch);
+            assert!(facts_with_server_specs(&text, &active(&["add-auth", ""])).is_empty(), "{branch}");
+        }
+    }
+
+    #[test]
     fn teardown_is_unblocked_outside_a_git_repo() {
         // fail-open 沿用 discovery：git 不可用時不擋，否則沒有 git 的環境將永遠
         // 關不掉政策。
@@ -865,6 +913,7 @@ bare
         let ws = Workspace { root: dir.clone(), spec_dir_name: "openspec".to_string() };
         let store = FsStore::new(&dir, "openspec");
         assert!(teardown_blockers(&ws, &store).is_empty());
+        assert!(teardown_blockers_with_server_specs(&dir, &["demo".to_string()]).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

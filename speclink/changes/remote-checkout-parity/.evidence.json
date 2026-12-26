@@ -1,0 +1,150 @@
+{
+  "version": 2,
+  "change": "remote-checkout-parity",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 開工前檢查拆出不讀儲存的函式（D1 開工前檢查由程式碼端補上，算法只有一份）：先在 `crates/engine/speclink-core/src/lifecycle/preflight.rs` 的測試寫出「給根目錄、提案全文與建立日期就得到結果」的失敗案例（缺檔、過期、沒有問題、沒有建立日期四種），再把 `Preflight::compute` 拆成先讀儲存、再呼叫這個函式。驗證：`cargo test -p speclink-core preflight` 通過，既有案例的期望值沒有改。",
+      "files": [
+        "crates/engine/speclink-core/src/lifecycle/archive.rs",
+        "crates/engine/speclink-core/src/lifecycle/archive/tests.rs",
+        "crates/engine/speclink-core/src/lifecycle/listing.rs",
+        "crates/engine/speclink-core/src/lifecycle/preflight.rs",
+        "crates/host/speclink-host/src/worktree.rs"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "2.1 實作說明補上檢查（D1 開工前檢查由程式碼端補上，算法只有一份；「連到遠端的 checkout 也有開工前檢查」）：先在 `crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs` 以記錄請求的假 Server 寫出該需求五個情境的失敗測試，再讓 speclink-checkout 的實作說明模組在 `ready` 時讀單筆變更的建立日期、用同一次同步的提案算出 `preflight`。`blocked` 與 `all_done` 不多送請求。驗證：`cargo test -p speclink-cli --test it remote_verb_parity` 通過；讀單筆變更得到 401 時 stdout 是空的。",
+      "files": [
+        "crates/adapters/speclink-checkout/src/remote.rs",
+        "crates/adapters/speclink-checkout/src/verbs/checks.rs",
+        "crates/adapters/speclink-checkout/src/verbs/instructions.rs",
+        "crates/adapters/speclink-checkout/src/verbs/lifecycle.rs",
+        "crates/adapters/speclink-checkout/src/verbs/query.rs",
+        "crates/adapters/speclink-cli/tests/it/door.rs",
+        "crates/adapters/speclink-cli/tests/it/main.rs",
+        "crates/host/speclink-host/src/projection.rs",
+        "crates/adapters/speclink-cli/tests/it/remote_checkout_parity.rs"
+      ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "2.4 安裝 Server 技能的程式移到共用層（D5 切換 worktree 政策：先擋、再寫、後同步）：把「向已握手的連線要技能並安裝，沒有宣告就用內建範本」從 `crates/adapters/speclink-cli/src/verbs/init.rs` 移到 speclink-checkout 的新模組 `src/skills.rs`，CLI 的更新動詞改成建立連線後呼叫它。驗證：`cargo test -p speclink-cli --test it remote_skills` 通過，沒有改期望值；`cargo test -p speclink-checkout` 的守門測試確認新模組不印出、不讀環境變數。",
+      "files": [
+        "crates/adapters/speclink-checkout/src/lib.rs",
+        "crates/adapters/speclink-checkout/src/verbs/workflow_config.rs",
+        "crates/adapters/speclink-cli/src/verbs/init.rs",
+        "crates/adapters/speclink-cli/tests/it/workflow_config.rs",
+        "crates/adapters/speclink-checkout/src/skills.rs"
+      ]
+    },
+    {
+      "task_id": "10",
+      "task_desc": "3.1 真 Server 的兩種模式比對（「真實 CLI 端到端一致」、D6 既有的遠端測試改期望值時，逐條寫明理由）：在 `crates/host/speclink-server/tests/it/e2e_cli.rs` 對示範 Server 與內容相同的本機專案各執行同一串指令：`instructions apply --json`（缺檔與沒有缺檔各一次）、`list` 三種排序、`validate --changes`、不寫名稱的 `archive`（零個、一個、兩個變更）、`workflow-config set worktree` 的開與關。比對 stdout、stderr、exit code、技能檔與寫進規格的內容；`preflight` 也要比對。驗證：`cargo test -p speclink-server --test it e2e_cli` 通過；允許的差異只有路徑、日期前綴、設定文件的標籤，以及 worktree 封存拒絕的理由那一段，各自在測試裡列出。",
+      "files": [
+        "crates/host/speclink-server/tests/it/common/mod.rs",
+        "crates/host/speclink-server/tests/it/e2e_cli.rs"
+      ]
+    },
+    {
+      "task_id": "11",
+      "task_desc": "3.2 排查同一類的落差：對 speclink-checkout 每一個遠端函式，和同一個動詞的本機函式並排看，列出本機做了、遠端沒做的檢查、排序、寫入與提示。每一項判定為「這次已補」「由變更 `remote-stale-stamp-guard` 處理」「規格明定的差異」或「新發現」。新發現的修掉，或寫進文件的已知差異並說明原因。驗證：清單寫進本任務的完成註記，涵蓋每一個遠端函式。（完成註記：逐一並排看過每個遠端函式，另以改之前的 CLI（cbf3e9a4）與這次的 CLI 各跑同一串 135 步，在本機、連示範 Server、worktree 與失敗的情況比對 stdout、stderr、exit code 與留下的檔案：本機全部逐位元相同；遠端的差異只有這次改的（五項、投影、範本）。清單—— query：`remote_list` 順序與 `--sort`，這次已補；沒有 worktree 標示，規格明定；`remote_status` 拒絕 `--schema`，規格明定；`remote_show`、`remote_archived_show`，沒有落差。 checks：`remote_validate` 順序，這次已補；`--strict` 對變更在本機也沒有作用，沒有落差；`remote_analyze`、`remote_drift` 只有挑選變更時的順序，這次已補。 trace：`remote_trace`；evidence：`remote_evidence`；documents 的 `remote_language`；plan 的 `remote_plan`：沒有落差。 documents：`remote_artifact` 沒有寫名稱而且沒有進行中的變更時以 0 結束，本機是 1：新發現，寫進文件（verb-contract 差異表第 8 項），不改的理由是 D3 決定其他動詞不變。 instructions：`remote_instructions` 的 `preflight` 與投影是別的變更的，這次已補；拒絕 `--schema`，文件已列。 plan：`remote_change` 的 depends、schema、rank、field 不寫 worktree 的副本，規格在 Server、沒有副本，規格明定；landed 相同。 new：`remote_new_change` 不印路徑，規格明定；`remote_new_artifact` 有三項新發現：沒帶 `--stdin` 時範本取自專案的產出流程而不是這個變更的，已修；文件已存在而沒帶 `--force` 的訊息不同，寫進文件（第 9 項），理由是線上的寫入以版本判斷、Server 不說檔案在不在；沒有變更時的 exit code 同第 8 項。 progress：`remote_task_done`、`remote_task_undone` 沒有變更時的 exit code 同第 8 項；`remote_in_progress`、`remote_in_progress_remove` 沒有落差。 discuss：`remote_discuss` 的 promote 不印路徑與提示，規格明定；其他子指令沒有落差。 lifecycle：`remote_archive` 的 worktree 守門與省略名稱，這次已補；封存前比對蓋章後的內容，由變更 `remote-stale-stamp-guard` 處理；一次封存多個，規格明定拒絕；`remote_discard` 沒有落差；`remote_claim` 只有遠端有。 station：`remote_prepare` 與 `remote_ticket` 的 scope、add-round、show 沒有落差；stamp 與 discard 沒有清掉這個 checkout 的凍結快照，違反 change-diff-scope 的規定，新發現、已修；`review carry` 由變更 `remote-stale-stamp-guard` 處理。 workflow_config：`remote_workflow_config` 的檢查與同步，這次已補；文件標籤，規格明定。 共用：`pick_change`、`resolve_change`、`changes` 的順序，這次已補；`edit_fields`、`warn_if_fields_were_not_kept` 沒有落差。 另外，建立變更、討論轉變更等寫入被引擎拒絕時 Server 回 500，遠端看不到原因：前面的變更已經發現，決定另開變更處理，這次不動。）",
+      "files": [
+        "crates/adapters/speclink-checkout/src/verbs/new.rs",
+        "crates/adapters/speclink-checkout/src/verbs/station.rs",
+        "docs/configuration.md",
+        "docs/configuration.zh-TW.md",
+        "docs/product-status.md",
+        "docs/product-status.zh-TW.md",
+        "docs/remote-getting-started.md",
+        "docs/remote-getting-started.zh-TW.md",
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAQFPHJQTR7SEG2QHB8FYKEG",
+      "taskDesc": "1.1 開工前檢查拆出不讀儲存的函式（D1 開工前檢查由程式碼端補上，算法只有一份）：先在 `crates/engine/speclink-core/src/lifecycle/preflight.rs` 的測試寫出「給根目錄、提案全文與建立日期就得到結果」的失敗案例（缺檔、過期、沒有問題、沒有建立日期四種），再把 `Preflight::compute` 拆成先讀儲存、再呼叫這個函式。驗證：`cargo test -p speclink-core preflight` 通過，既有案例的期望值沒有改。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "cbf3e9a40363f90a06a36c2f7b6e1c66f819b811",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/lifecycle/archive.rs",
+        "crates/engine/speclink-core/src/lifecycle/archive/tests.rs",
+        "crates/engine/speclink-core/src/lifecycle/listing.rs",
+        "crates/engine/speclink-core/src/lifecycle/preflight.rs",
+        "crates/host/speclink-host/src/worktree.rs"
+      ],
+      "recordedAt": "2026-12-26T04:53:00Z"
+    },
+    {
+      "taskId": "tsk_01MAQFPHJQ1FHRTRDE756EG0PX",
+      "taskDesc": "2.1 實作說明補上檢查（D1 開工前檢查由程式碼端補上，算法只有一份；「連到遠端的 checkout 也有開工前檢查」）：先在 `crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs` 以記錄請求的假 Server 寫出該需求五個情境的失敗測試，再讓 speclink-checkout 的實作說明模組在 `ready` 時讀單筆變更的建立日期、用同一次同步的提案算出 `preflight`。`blocked` 與 `all_done` 不多送請求。驗證：`cargo test -p speclink-cli --test it remote_verb_parity` 通過；讀單筆變更得到 401 時 stdout 是空的。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "cbf3e9a40363f90a06a36c2f7b6e1c66f819b811",
+      "touchedFiles": [
+        "crates/adapters/speclink-checkout/src/remote.rs",
+        "crates/adapters/speclink-checkout/src/verbs/checks.rs",
+        "crates/adapters/speclink-checkout/src/verbs/instructions.rs",
+        "crates/adapters/speclink-checkout/src/verbs/lifecycle.rs",
+        "crates/adapters/speclink-checkout/src/verbs/query.rs",
+        "crates/adapters/speclink-cli/tests/it/door.rs",
+        "crates/adapters/speclink-cli/tests/it/main.rs",
+        "crates/host/speclink-host/src/projection.rs",
+        "crates/adapters/speclink-cli/tests/it/remote_checkout_parity.rs"
+      ],
+      "recordedAt": "2026-12-26T04:58:08Z"
+    },
+    {
+      "taskId": "tsk_01MAQFPHJQT8MHP5CZV1VZG40S",
+      "taskDesc": "2.4 安裝 Server 技能的程式移到共用層（D5 切換 worktree 政策：先擋、再寫、後同步）：把「向已握手的連線要技能並安裝，沒有宣告就用內建範本」從 `crates/adapters/speclink-cli/src/verbs/init.rs` 移到 speclink-checkout 的新模組 `src/skills.rs`，CLI 的更新動詞改成建立連線後呼叫它。驗證：`cargo test -p speclink-cli --test it remote_skills` 通過，沒有改期望值；`cargo test -p speclink-checkout` 的守門測試確認新模組不印出、不讀環境變數。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "cbf3e9a40363f90a06a36c2f7b6e1c66f819b811",
+      "touchedFiles": [
+        "crates/adapters/speclink-checkout/src/lib.rs",
+        "crates/adapters/speclink-checkout/src/verbs/workflow_config.rs",
+        "crates/adapters/speclink-cli/src/verbs/init.rs",
+        "crates/adapters/speclink-cli/tests/it/workflow_config.rs",
+        "crates/adapters/speclink-checkout/src/skills.rs"
+      ],
+      "recordedAt": "2026-12-26T05:00:54Z"
+    },
+    {
+      "taskId": "tsk_01MAQFPHJQ4PKM38N8S4T2APG8",
+      "taskDesc": "3.1 真 Server 的兩種模式比對（「真實 CLI 端到端一致」、D6 既有的遠端測試改期望值時，逐條寫明理由）：在 `crates/host/speclink-server/tests/it/e2e_cli.rs` 對示範 Server 與內容相同的本機專案各執行同一串指令：`instructions apply --json`（缺檔與沒有缺檔各一次）、`list` 三種排序、`validate --changes`、不寫名稱的 `archive`（零個、一個、兩個變更）、`workflow-config set worktree` 的開與關。比對 stdout、stderr、exit code、技能檔與寫進規格的內容；`preflight` 也要比對。驗證：`cargo test -p speclink-server --test it e2e_cli` 通過；允許的差異只有路徑、日期前綴、設定文件的標籤，以及 worktree 封存拒絕的理由那一段，各自在測試裡列出。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "cbf3e9a40363f90a06a36c2f7b6e1c66f819b811",
+      "touchedFiles": [
+        "crates/host/speclink-server/tests/it/common/mod.rs",
+        "crates/host/speclink-server/tests/it/e2e_cli.rs"
+      ],
+      "recordedAt": "2026-12-26T05:02:28Z"
+    },
+    {
+      "taskId": "tsk_01MAQFPHJQRHWRGRYYBYF64SPF",
+      "taskDesc": "3.2 排查同一類的落差：對 speclink-checkout 每一個遠端函式，和同一個動詞的本機函式並排看，列出本機做了、遠端沒做的檢查、排序、寫入與提示。每一項判定為「這次已補」「由變更 `remote-stale-stamp-guard` 處理」「規格明定的差異」或「新發現」。新發現的修掉，或寫進文件的已知差異並說明原因。驗證：清單寫進本任務的完成註記，涵蓋每一個遠端函式。（完成註記：逐一並排看過每個遠端函式，另以改之前的 CLI（cbf3e9a4）與這次的 CLI 各跑同一串 135 步，在本機、連示範 Server、worktree 與失敗的情況比對 stdout、stderr、exit code 與留下的檔案：本機全部逐位元相同；遠端的差異只有這次改的（五項、投影、範本）。清單—— query：`remote_list` 順序與 `--sort`，這次已補；沒有 worktree 標示，規格明定；`remote_status` 拒絕 `--schema`，規格明定；`remote_show`、`remote_archived_show`，沒有落差。 checks：`remote_validate` 順序，這次已補；`--strict` 對變更在本機也沒有作用，沒有落差；`remote_analyze`、`remote_drift` 只有挑選變更時的順序，這次已補。 trace：`remote_trace`；evidence：`remote_evidence`；documents 的 `remote_language`；plan 的 `remote_plan`：沒有落差。 documents：`remote_artifact` 沒有寫名稱而且沒有進行中的變更時以 0 結束，本機是 1：新發現，寫進文件（verb-contract 差異表第 8 項），不改的理由是 D3 決定其他動詞不變。 instructions：`remote_instructions` 的 `preflight` 與投影是別的變更的，這次已補；拒絕 `--schema`，文件已列。 plan：`remote_change` 的 depends、schema、rank、field 不寫 worktree 的副本，規格在 Server、沒有副本，規格明定；landed 相同。 new：`remote_new_change` 不印路徑，規格明定；`remote_new_artifact` 有三項新發現：沒帶 `--stdin` 時範本取自專案的產出流程而不是這個變更的，已修；文件已存在而沒帶 `--force` 的訊息不同，寫進文件（第 9 項），理由是線上的寫入以版本判斷、Server 不說檔案在不在；沒有變更時的 exit code 同第 8 項。 progress：`remote_task_done`、`remote_task_undone` 沒有變更時的 exit code 同第 8 項；`remote_in_progress`、`remote_in_progress_remove` 沒有落差。 discuss：`remote_discuss` 的 promote 不印路徑與提示，規格明定；其他子指令沒有落差。 lifecycle：`remote_archive` 的 worktree 守門與省略名稱，這次已補；封存前比對蓋章後的內容，由變更 `remote-stale-stamp-guard` 處理；一次封存多個，規格明定拒絕；`remote_discard` 沒有落差；`remote_claim` 只有遠端有。 station：`remote_prepare` 與 `remote_ticket` 的 scope、add-round、show 沒有落差；stamp 與 discard 沒有清掉這個 checkout 的凍結快照，違反 change-diff-scope 的規定，新發現、已修；`review carry` 由變更 `remote-stale-stamp-guard` 處理。 workflow_config：`remote_workflow_config` 的檢查與同步，這次已補；文件標籤，規格明定。 共用：`pick_change`、`resolve_change`、`changes` 的順序，這次已補；`edit_fields`、`warn_if_fields_were_not_kept` 沒有落差。 另外，建立變更、討論轉變更等寫入被引擎拒絕時 Server 回 500，遠端看不到原因：前面的變更已經發現，決定另開變更處理，這次不動。）",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "cbf3e9a40363f90a06a36c2f7b6e1c66f819b811",
+      "touchedFiles": [
+        "crates/adapters/speclink-checkout/src/verbs/new.rs",
+        "crates/adapters/speclink-checkout/src/verbs/station.rs",
+        "docs/configuration.md",
+        "docs/configuration.zh-TW.md",
+        "docs/product-status.md",
+        "docs/product-status.zh-TW.md",
+        "docs/remote-getting-started.md",
+        "docs/remote-getting-started.zh-TW.md",
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md"
+      ],
+      "recordedAt": "2026-12-26T05:23:49Z"
+    }
+  ]
+}

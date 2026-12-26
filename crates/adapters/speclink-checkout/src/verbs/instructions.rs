@@ -54,8 +54,8 @@ fn to_apply_instructions(
         tdd: p.tdd,
         audit: p.audit,
         instruction: p.instruction,
-        // Deliberately fs-only (local file checks) — the wire contract
-        // omits it, so the remote payload never renders one.
+        // Not on the wire: the Server cannot see the checkout's files. The
+        // verb makes the check here (`remote_preflight`).
         preflight: None,
     }
 }
@@ -106,23 +106,36 @@ impl speclink_host::projection::SnapshotProvider for VerbContextProvider {
 /// snapshot for this change's apply flow, then materialize it and point
 /// contextFiles into the projection. The manifest's current snapshot id travels
 /// as `If-None-Match`, so an unchanged scope returns 304 and the rewrite is
-/// skipped (免重寫). Projection trouble is a loud warning, never a verb failure —
-/// the instructions payload is intact either way, and a failed fetch marks the
-/// existing projection stale rather than serving it silently.
+/// skipped (免重寫). That id is the whole scope's, so it travels only when the
+/// projection was made for this change: another change's stays as it is on a
+/// 304, and the context files would name files that are not there. Projection
+/// trouble is a loud warning, never a verb failure — the instructions payload
+/// is intact either way, and a failed fetch marks the existing projection
+/// stale rather than serving it silently.
+///
+/// Gives the change's proposal as this sync got it (empty when the change has
+/// none), or `None` when the Server gave no snapshot.
 fn point_context_files_at_projection(
     run: &RemoteRun,
     name: &str,
     context_files: &mut std::collections::BTreeMap<String, String>,
-) {
+) -> Option<String> {
     let request = speclink_protocol::context::ContextSnapshotRequest {
         change: Some(name.to_string()),
         flow: Some("apply".to_string()),
     };
-    let known = speclink_host::projection::current_snapshot_id(run.ws());
-    match run.client().context_snapshot(&request, known.as_deref()) {
+    let known = speclink_host::projection::holds_change(run.ws(), name)
+        .then(|| speclink_host::projection::current_snapshot_id(run.ws()))
+        .flatten();
+    let rel = format!("changes/{name}/proposal.md");
+    let proposal = match run.client().context_snapshot(&request, known.as_deref()) {
         // Unchanged since the projection's snapshot id: leave it untouched.
-        Ok(ContextSnapshotOutcome::Unchanged) => {}
+        Ok(ContextSnapshotOutcome::Unchanged) => Some(core::util::read_opt(&mirror_of(run).join(&rel))),
         Ok(ContextSnapshotOutcome::Fresh(snapshot)) => {
+            // Read before the files are written: a checkout that cannot be
+            // written to still has the check right.
+            let sent = snapshot.documents.iter().find(|d| d.path.split_once('/').is_some_and(|(_, path)| path == rel));
+            let proposal = sent.map(|d| d.content.clone());
             let provider = VerbContextProvider { snapshot };
             match speclink_host::projection::materialize(run.ws(), &provider, &request) {
                 Ok(out) => {
@@ -132,20 +145,49 @@ fn point_context_files_at_projection(
                 }
                 Err(e) => run.warn(format!("speclink: warning: context projection not refreshed: {e:#}")),
             }
+            Some(proposal)
         }
         Err(e) => {
             run.warn(format!("speclink: warning: context projection not refreshed: {e}"));
             // Keep the existing projection but flag it stale. No projection yet
             // is a no-op (mark_stale bails, which we ignore).
             let _ = speclink_host::projection::mark_stale(run.ws());
+            None
         }
-    }
-    core::instructions::project_context_files(
-        context_files,
-        &speclink_host::projection::projection_dir(run.ws())
-            .join(speclink_host::projection::mirror_root(run.ws())),
-        name,
-    );
+    };
+    core::instructions::project_context_files(context_files, &mirror_of(run), name);
+    proposal.map(Option::unwrap_or_default)
+}
+/// The spec folder's mirror inside the projection.
+fn mirror_of(run: &RemoteRun) -> std::path::PathBuf {
+    speclink_host::projection::projection_dir(run.ws()).join(speclink_host::projection::mirror_root(run.ws()))
+}
+/// The check before the first task, on this checkout's files. `synced` is the
+/// proposal the sync got; without one it is asked for on its own, because a
+/// check of nothing would say that no file is missing.
+fn remote_preflight(run: &RemoteRun, name: &str, synced: Option<String>) -> Result<core::preflight::Preflight> {
+    let created = run.client().get_change(name)?.created;
+    let proposal = match synced {
+        Some(proposal) => proposal,
+        None => match run.client().get_artifact(name, "proposal") {
+            Ok(artifact) => artifact.content,
+            Err(e) if e.status == Some(404) => String::new(),
+            Err(e) => return Err(e.into()),
+        },
+    };
+    let root = &run.ws().root;
+    Ok(core::preflight::Preflight::check(&proposal, created.as_deref(), |path| {
+        !is_on_another_machine(path) && root.join(path).exists()
+    }))
+}
+/// Whether `path` names a place on the network: `//host/share/file`, with
+/// either separator. Everyone who can edit the change on the Server can write
+/// one into its proposal, and on Windows only looking for it signs in to that
+/// host. Such a file is not in the checkout, so it counts as missing.
+fn is_on_another_machine(path: &str) -> bool {
+    let mut start = path.chars();
+    let separator = |c: Option<char>| matches!(c, Some('/' | '\\'));
+    separator(start.next()) && separator(start.next())
 }
 pub(super) fn remote_instructions(run: &RemoteRun, a: &InstructionsArgs) -> Result<()> {
     if a.schema.is_some() {
@@ -173,7 +215,10 @@ pub(super) fn remote_instructions(run: &RemoteRun, a: &InstructionsArgs) -> Resu
     // output function.
     let instr = if artifact == "apply" {
         let mut p = to_apply_instructions(run.client().apply_instructions(&name)?);
-        point_context_files_at_projection(run, &name, &mut p.context_files);
+        let proposal = point_context_files_at_projection(run, &name, &mut p.context_files);
+        if p.state == "ready" {
+            p.preflight = Some(remote_preflight(run, &name, proposal)?);
+        }
         core::command::InstructionsOutcome::Apply(p)
     } else {
         core::command::InstructionsOutcome::Artifact(to_artifact_instructions(
@@ -182,4 +227,18 @@ pub(super) fn remote_instructions(run: &RemoteRun, a: &InstructionsArgs) -> Resu
     };
     run.emit(render::instructions(&instr, run.options(a.json)));
     Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::is_on_another_machine;
+
+    #[test]
+    fn a_network_path_is_told_from_a_path_in_the_checkout() {
+        for path in ["//host/share/x.md", r"\\host\share/x.md", r"/\host/x.md", r"\/host/x.md", r"\\?\UNC\host/x.md"] {
+            assert!(is_on_another_machine(path), "{path}");
+        }
+        for path in ["src/x.md", "./src/x.md", "../other/x.md", "/src/x.md", "src//x.md", "C:/x.md", ""] {
+            assert!(!is_on_another_machine(path), "{path}");
+        }
+    }
 }

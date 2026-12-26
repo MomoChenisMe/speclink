@@ -454,6 +454,29 @@ pub fn current_snapshot_id(ws: &Workspace) -> Option<String> {
     Some(manifest.snapshot_id)
 }
 
+/// Whether the projection holds the documents of `change` as the Server sent
+/// them. No: there is no projection, it was made for another change, or one of
+/// the change's documents was edited or is gone. The snapshot id cannot tell —
+/// it is the whole scope's — so a refresh that may skip the rewrite asks this
+/// too.
+pub fn holds_change(ws: &Workspace, change: &str) -> bool {
+    let dir = projection_dir(ws);
+    let Some(manifest) = speclink_core::util::read_opt(&dir.join("manifest.json"))
+        .and_then(|text| serde_json::from_str::<ProjectionManifest>(&text).ok())
+    else {
+        return false;
+    };
+    let folder = format!("{}/changes/{change}/", mirror_root(ws));
+    let mut documents = manifest.files.iter().filter(|f| f.path.starts_with(&folder)).peekable();
+    documents.peek().is_some()
+        && documents.all(|f| {
+            safe_rel_path(&f.path)
+                .ok()
+                .and_then(|rel| speclink_core::util::read_opt(&dir.join(rel)))
+                .is_some_and(|content| content_digest(&content) == f.digest)
+        })
+}
+
 /// The mirror's folder inside the projection: the first path segment of the
 /// documents the manifest records — `speclink` from a current server,
 /// `openspec` from an older one — or the default when it holds none.
@@ -877,6 +900,29 @@ mod tests {
     }
 
     // --- stale 標記與 refresh：marker 不偷換文件、refresh 全量重建 ---
+
+    #[test]
+    fn a_projection_holds_only_the_unmodified_documents_of_its_change() {
+        let p = TempProject::new("holds-change");
+        let ws = p.ws();
+        assert!(!holds_change(&ws, "add-payment"), "no projection");
+        let provider = TreeProvider::new(&p.root);
+        materialize(&ws, &provider, &flow_request(Some("add-payment"), "apply")).unwrap();
+        assert!(holds_change(&ws, "add-payment"));
+        // Another change of the same scope, and a name that only starts alike.
+        assert!(!holds_change(&ws, "other-change"));
+        assert!(!holds_change(&ws, "add-pay"));
+
+        let proposal = projection_dir(&ws).join("openspec").join("changes").join("add-payment").join("proposal.md");
+        let sent = std::fs::read(&proposal).unwrap();
+        make_writable(&proposal);
+        std::fs::remove_file(&proposal).unwrap();
+        assert!(!holds_change(&ws, "add-payment"), "a document is gone");
+        std::fs::write(&proposal, "## Why\n\nEdited.\n").unwrap();
+        assert!(!holds_change(&ws, "add-payment"), "a document was edited");
+        std::fs::write(&proposal, sent).unwrap();
+        assert!(holds_change(&ws, "add-payment"));
+    }
 
     #[test]
     fn mark_stale_writes_the_marker_without_touching_documents() {

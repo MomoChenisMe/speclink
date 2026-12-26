@@ -255,6 +255,11 @@ impl TestStore {
     /// no document is created, one with a document is written over. Returns
     /// the scope version after the commit.
     pub fn put(&self, project: &str, repo: &str, docs: &[(&str, &str)]) -> u64 {
+        self.put_at(project, repo, docs, 0)
+    }
+
+    /// [`Self::put`], written at `at_millis` since the Unix epoch.
+    pub fn put_at(&self, project: &str, repo: &str, docs: &[(&str, &str)], at_millis: u64) -> u64 {
         let scope = scope_of(project, repo);
         let keys: Vec<DocKey> = docs.iter().map(|(key, _)| doc_key(key)).collect();
         let current = self.shared.read(&scope, &keys).expect("read the current versions");
@@ -271,7 +276,7 @@ impl TestStore {
         let commit = Commit::new(
             Actor::new("seed", "seed").expect("an actor"),
             "seed",
-            Timestamp::new(0).expect("a time"),
+            Timestamp::new(at_millis).expect("a time"),
             ops,
             Vec::new(),
         )

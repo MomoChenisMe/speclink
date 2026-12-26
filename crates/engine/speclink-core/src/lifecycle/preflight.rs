@@ -87,11 +87,21 @@ fn proposal_code_refs(proposal: &str) -> Vec<String> {
 }
 
 impl Preflight {
+    /// The check of `change`, whose documents are in `store`.
     pub fn compute(ws: &Workspace, store: &dyn Store, change: &Change) -> Preflight {
-        let staleness = change
-            .meta
-            .created
-            .as_deref()
+        let proposal = store.read_artifact(&change.name, "proposal.md").unwrap_or_default();
+        // A run with no workspace has no local file to look for: an empty root
+        // would look in the process's working directory instead.
+        let has_files = !ws.root.as_os_str().is_empty();
+        Preflight::check(&proposal, change.meta.created.as_deref(), |path| !has_files || ws.root.join(path).exists())
+    }
+
+    /// The check itself, from the proposal's text and the change's creation
+    /// date; `is_there` says whether a file the proposal lists is with the
+    /// code. It reads no store, so a checkout whose specs are on a Server makes
+    /// it from what the Server sent.
+    pub fn check(proposal: &str, created: Option<&str>, is_there: impl Fn(&str) -> bool) -> Preflight {
+        let staleness = created
             .and_then(|c| chrono::NaiveDate::parse_from_str(c.trim(), "%Y-%m-%d").ok())
             .map(|created| {
                 let days = (chrono::Local::now().date_naive() - created).num_days().max(0);
@@ -101,12 +111,9 @@ impl Preflight {
                 }
             });
 
-        let proposal = store.read_artifact(&change.name, "proposal.md").unwrap_or_default();
-        // A run with no workspace has no local file to look for: an empty root
-        // would look in the process's working directory instead.
-        let missing_files: Vec<MissingFile> = proposal_code_refs(&proposal)
+        let missing_files: Vec<MissingFile> = proposal_code_refs(proposal)
             .into_iter()
-            .filter(|p| ws.is_local() && !ws.root.join(p).exists())
+            .filter(|p| !is_there(p))
             .map(|p| MissingFile {
                 path: p,
                 referenced_in: "proposal".to_string(),
@@ -168,5 +175,58 @@ mod tests {
         // 沒有 workspace（root 是空的）時沒有本機檔案可查：不拿程序的工作目錄去判斷。
         let ws = Workspace { root: std::path::PathBuf::new(), spec_dir_name: "speclink".to_string() };
         assert!(preflight_on(&ws).is_empty());
+    }
+
+    fn created(days_ago: i64) -> String {
+        (chrono::Local::now().date_naive() - chrono::Duration::days(days_ago)).format("%Y-%m-%d").to_string()
+    }
+
+    /// The JSON of a check made with no store, of code that is `src/here.rs`.
+    fn check(files: &[&str], created: Option<&str>) -> serde_json::Value {
+        let refs: String = files.iter().map(|file| format!("  - `{file}`\n")).collect();
+        let proposal = format!("## Impact\n\n- Affected code:\n{refs}");
+        serde_json::to_value(Preflight::check(&proposal, created, |path| path == "src/here.rs")).unwrap()
+    }
+
+    #[test]
+    fn a_check_needs_only_the_proposal_the_creation_date_and_which_files_are_there() {
+        let today = created(0);
+        assert_eq!(
+            check(&["src/gone.rs", "src/here.rs"], Some(&today)),
+            serde_json::json!({
+                "status": "critical",
+                "missingFiles": [{ "path": "src/gone.rs", "referencedIn": "proposal" }],
+                "driftedFiles": [],
+                "staleness": { "daysOld": 0, "isStale": false },
+            }),
+            "a file the proposal lists and the folder lacks"
+        );
+        assert_eq!(
+            check(&["src/here.rs"], Some(&created(20))),
+            serde_json::json!({
+                "status": "warnings",
+                "missingFiles": [],
+                "driftedFiles": [],
+                "staleness": { "daysOld": 20, "isStale": true },
+            }),
+            "an old change"
+        );
+        assert_eq!(
+            check(&["src/here.rs"], Some(&today)),
+            serde_json::json!({
+                "status": "clean",
+                "missingFiles": [],
+                "driftedFiles": [],
+                "staleness": { "daysOld": 0, "isStale": false },
+            }),
+            "nothing to say"
+        );
+        for unknown in [None, Some("not a date")] {
+            assert_eq!(
+                check(&["src/here.rs"], unknown),
+                serde_json::json!({ "status": "clean", "missingFiles": [], "driftedFiles": [] }),
+                "no age without a creation date: {unknown:?}"
+            );
+        }
     }
 }

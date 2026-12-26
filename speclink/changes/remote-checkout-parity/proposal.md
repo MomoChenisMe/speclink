@@ -21,7 +21,10 @@
 - 連到遠端時，`speclink archive` 可以省略名稱：只有一個進行中的變更就封存它，多個時列出名稱並拒絕，和本機相同。
 - 連到遠端的 `speclink list`、`speclink validate`（一次驗多個變更）與「有多個變更，請指定」的訊息，順序都和本機相同。`--sort` 的三種值都有作用。
 - 連到遠端時，`speclink workflow-config set worktree <值>` 在 Server 寫入成功後同步這個 checkout 的技能；要關掉政策而這個 checkout 還有 worktree 開著時拒絕，Server 的設定不變。
-- 更新使用者文件裡「兩種模式的輸出差異」的說明。
+- 連到遠端時，先後對兩個變更執行 `speclink instructions apply`，第二次會同步第二個變更的規格。以前期間 Server 沒有寫入時，同步下來的規格停在第一個變更，開工前檢查會看錯提案。
+- 連到遠端時，品質關卡蓋章或丟棄工單後清掉這個 checkout 的凍結快照，和本機相同。正式規格原本就這樣規定，遠端漏了做。
+- 連到遠端時，沒有帶 `--stdin` 的 `speclink new artifact` 改用這個變更自己的產出流程的範本，和本機相同。以前用的是專案設定的產出流程，變更用別的流程時範本是錯的。
+- 更新使用者文件裡「兩種模式的輸出差異」的說明，並補上排查時發現、這次不改的兩項差異。
 
 ### 三種形態下的結果
 
@@ -51,7 +54,7 @@
 
 ### Modified Capabilities
 
-- `context-projection`: 新增「連到遠端的 checkout 也有開工前檢查」
+- `context-projection`: 新增「連到遠端的 checkout 也有開工前檢查」；「遠端投影以 Context API 為來源」改為投影是同一個變更的才免重寫
 - `change-lifecycle`: 新增「連到遠端的 checkout 在 worktree 內拒絕封存」與「遠端封存可以省略變更名稱」
 - `verb-contract`: 新增「遠端變更的排列順序和本機相同」
 - `workflow-config`: 新增「連到遠端時切換 worktree 政策」
@@ -62,20 +65,37 @@
 - Affected specs: `context-projection`、`change-lifecycle`、`verb-contract`、`workflow-config`、`reference-server`
 - Affected crates: speclink-core、speclink-checkout（由變更 `shared-checkout-runner` 建立）、speclink-host、speclink-cli
 - Affected code:
-  - New: (none)
+  - New:
+    - `crates/adapters/speclink-checkout/src/skills.rs`
+    - `crates/adapters/speclink-cli/tests/it/remote_checkout_parity.rs`
   - Modified:
     - `crates/engine/speclink-core/src/lifecycle/preflight.rs`
     - `crates/engine/speclink-core/src/lifecycle/archive.rs`
     - `crates/engine/speclink-core/src/lifecycle/listing.rs`
+    - `crates/engine/speclink-core/src/lifecycle/archive/tests.rs`
+    - `crates/host/speclink-host/src/projection.rs`
     - `crates/host/speclink-host/src/worktree.rs`
+    - `crates/adapters/speclink-checkout/src/lib.rs`
+    - `crates/adapters/speclink-checkout/src/remote.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/checks.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/instructions.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/lifecycle.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/new.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/query.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/station.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/workflow_config.rs`
     - `crates/adapters/speclink-cli/src/verbs/init.rs`
-    - `crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs`
-    - `crates/adapters/speclink-cli/tests/it/remote_write_path.rs`
+    - `crates/adapters/speclink-cli/tests/it/door.rs`
+    - `crates/adapters/speclink-cli/tests/it/main.rs`
     - `crates/adapters/speclink-cli/tests/it/workflow_config.rs`
+    - `crates/host/speclink-server/tests/it/common/mod.rs`
     - `crates/host/speclink-server/tests/it/e2e_cli.rs`
-    - `docs/verb-contract.md`
-    - `docs/verb-contract.zh-TW.md`
+    - `docs/configuration.md`
+    - `docs/configuration.zh-TW.md`
     - `docs/product-status.md`
     - `docs/product-status.zh-TW.md`
-  - Modified（由前一個變更 `shared-checkout-runner` 建立，現在還不存在）：speclink-checkout 裡負責共用遠端部分、查詢、檢查、實作說明、封存與流程設定的六個模組；路徑見 design
+    - `docs/remote-getting-started.md`
+    - `docs/remote-getting-started.zh-TW.md`
+    - `docs/verb-contract.md`
+    - `docs/verb-contract.zh-TW.md`
   - Removed: (none)

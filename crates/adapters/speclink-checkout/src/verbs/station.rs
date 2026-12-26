@@ -715,11 +715,13 @@ pub(super) fn remote_ticket(run: &RemoteRun, StationVerb { verb, side, change, a
             let head = core::tasks::head_commit_for_scope(&run.ws().root, &present, &missing);
             run.client().station_stamp(noun, change, accept, agent, head.as_deref(), &scope, &missing)?;
             emit_action(run, st, StationAction::Stamp, change);
+            clear_snapshots(run, side, change);
             Ok(())
         }
         StationAct::Discard => {
             run.client().station_discard(noun, change)?;
             emit_action(run, st, StationAction::Discard, change);
+            clear_snapshots(run, side, change);
             Ok(())
         }
     }

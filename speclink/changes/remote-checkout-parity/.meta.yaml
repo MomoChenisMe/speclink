@@ -4,3 +4,7 @@ created_by: MomoChen <momochenisme@gmail.com>
 created_with: claude
 from_discussion: sdk-checkout-side
 depends_on: shared-checkout-runner
+started_at: 2026-12-26T12:47:28+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/remote-checkout-parity
+ready_at: 2026-12-26T13:23:49+08:00

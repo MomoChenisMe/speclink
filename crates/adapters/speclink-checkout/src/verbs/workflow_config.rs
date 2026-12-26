@@ -9,8 +9,7 @@ use speclink_core as core;
 use crate::facts::{engine_command, Run};
 use crate::remote::RemoteRun;
 use core::command::{Command, Refusal, WorkflowConfigShowOutcome, WorkflowConfigWriteOutcome};
-use core::config::{ChangedKey, PolicyKey, WorkflowConfig, WorkflowConfigEdit};
-use core::store::Store;
+use core::config::{ChangedKey, ConfigError, PolicyKey, WorkflowConfig, WorkflowConfigEdit};
 use speclink_verbs::families::workflow_config::WorkflowConfigArgs;
 use speclink_verbs::render::{workflow_config as render, Paint, Rendered};
 use speclink_verbs::{ToCommand, VerbInputs};
@@ -34,26 +33,39 @@ pub(super) fn workflow_config(run: &Run, a: &WorkflowConfigArgs) -> Result<()> {
     };
     // worktree 的寫入牽動技能足跡，故三步有序：先擋、再寫、後同步。擋下時整體
     // 不動；同步失敗時 config 已是正典，錯誤浮出並指向重跑 update。
-    if !dry_run && turns_worktree_off(&store, &edit) {
-        refuse_teardown_with_active_worktrees(run.ws(), &store)?;
+    if !dry_run && turns_worktree_off(&edit, || WorkflowConfig::from_store(&store)) {
+        refuse_teardown(speclink_host::worktree::teardown_blockers(run.ws(), &store))?;
     }
     let done: WorkflowConfigWriteOutcome = run.execute(&store, Command::WorkflowConfigEdit { edit, dry_run })?;
     run.emit(render::written(&a.command, &done, run.options(false)));
     warn_if_station_skills_stale(run, &done);
     // 只同步技能檔：規格資料夾的遷移只走 `speclink update`（desktop-spec-dir-migration D6）。
-    if done.written && done.changed_keys.contains(&ChangedKey::Policy(PolicyKey::Worktree)) {
-        let outcome = core::init::sync_skills(&run.ws().root).map_err(|e| {
-            anyhow::anyhow!("{} written, but the skill footprint did not sync: {e} — fix the cause above, then re-run `speclink update` to rebuild it", done.file)
-        })?;
-        run.emit(Rendered {
-            stdout: format!(
-                "{} skills synced ({})\n",
-                Paint::new(run.io.color).green("✓"),
-                if outcome.updated.is_empty() { "no tools configured".to_string() } else { outcome.updated.join(", ") }
-            ),
-            ..Rendered::default()
-        });
+    sync_after_worktree_switch(run, &done, || core::init::sync_skills(&run.ws().root))
+}
+
+/// The third step of a worktree policy write, after the write stands: `sync`
+/// the skill files when the value changed. Its failure says that the setting
+/// is written, and how to catch up.
+fn sync_after_worktree_switch(
+    run: &Run,
+    done: &WorkflowConfigWriteOutcome,
+    sync: impl FnOnce() -> Result<core::init::UpdateOutcome>,
+) -> Result<()> {
+    if !(done.written && done.changed_keys.contains(&ChangedKey::Policy(PolicyKey::Worktree))) {
+        return Ok(());
     }
+    let outcome = sync().map_err(|e| {
+        anyhow::anyhow!("{} written, but the skill footprint did not sync: {e} — fix the cause above, then re-run `speclink update` to rebuild it", done.file)
+    })?;
+    let tools = match (outcome.updated.is_empty(), outcome.unserved.is_empty()) {
+        (false, _) => outcome.updated.join(", "),
+        (true, true) => "no tools configured".to_string(),
+        (true, false) => "the server gave none".to_string(),
+    };
+    run.emit(Rendered {
+        stdout: format!("{} skills synced ({tools})\n", Paint::new(run.io.color).green("✓")),
+        ..Rendered::default()
+    });
     Ok(())
 }
 
@@ -61,13 +73,14 @@ pub(super) fn workflow_config(run: &Run, a: &WorkflowConfigArgs) -> Result<()> {
 /// the teardown check guards. With the policy already off the skills are not
 /// there, so a leftover worktree has no merge tool to lose and that write is
 /// let through. A document that does not parse is the command's to refuse.
-fn turns_worktree_off(store: &dyn Store, edit: &WorkflowConfigEdit) -> bool {
+/// `current` reads the document as it is now, and only for this write.
+fn turns_worktree_off(edit: &WorkflowConfigEdit, current: impl FnOnce() -> Result<WorkflowConfig, ConfigError>) -> bool {
     let WorkflowConfigEdit::Policy { key, value } = edit else {
         return false;
     };
     PolicyKey::parse(key) == Some(PolicyKey::Worktree)
         && value == "false"
-        && WorkflowConfig::from_store(store).is_ok_and(|cfg| cfg.worktree.unwrap_or(false))
+        && current().is_ok_and(|cfg| cfg.worktree.unwrap_or(false))
 }
 
 /// Review rules and sub-agent models reach the quality stations only through
@@ -109,8 +122,7 @@ fn warn_if_station_skills_stale(run: &Run, done: &WorkflowConfigWriteOutcome) {
 /// Refuse to turn the policy off while linked worktrees are still open: doing so
 /// would retire the merge skill they depend on. Fail-open cases (no git) list
 /// nothing and let the write through.
-fn refuse_teardown_with_active_worktrees(ws: &core::workspace::Workspace, store: &dyn Store) -> Result<()> {
-    let blockers = speclink_host::worktree::teardown_blockers(ws, store);
+fn refuse_teardown(blockers: Vec<speclink_host::worktree::TeardownBlocker>) -> Result<()> {
     if blockers.is_empty() {
         return Ok(());
     }
@@ -133,6 +145,8 @@ const REMOTE_CONFIG_LABEL: &str = "config.yaml";
 /// document back guarded by the revision just read. The revision never
 /// reaches the command surface — a CAS refusal simply means someone else
 /// wrote in the read→write window, and re-running the command is the whole fix.
+///
+/// The worktree policy has the local arm's three steps: check, write, sync.
 pub(super) fn remote_workflow_config(run: &RemoteRun, a: &WorkflowConfigArgs) -> Result<()> {
     let cmd = command(run, a)?;
     let current = run.client().config()?;
@@ -148,6 +162,10 @@ pub(super) fn remote_workflow_config(run: &RemoteRun, a: &WorkflowConfigArgs) ->
         run.emit(render::show_or_conversation(&a.command, &shown, run.options(a.json())));
         return Ok(());
     };
+    if !dry_run && turns_worktree_off(&edit, || WorkflowConfig::from_text(current.content.as_deref())) {
+        let active: Vec<String> = run.client().list_changes()?.changes.into_iter().map(|c| c.name).collect();
+        refuse_teardown(speclink_host::worktree::teardown_blockers_with_server_specs(&run.ws().root, &active))?;
+    }
     let mut done = core::command::plan_workflow_config_edit(
         &edit,
         REMOTE_CONFIG_LABEL,
@@ -162,7 +180,7 @@ pub(super) fn remote_workflow_config(run: &RemoteRun, a: &WorkflowConfigArgs) ->
     run.emit(render::written(&a.command, &done, run.options(false)));
     // 技能檔永遠在本機 checkout：remote 只把 config 存到 server。
     warn_if_station_skills_stale(run, &done);
-    Ok(())
+    sync_after_worktree_switch(run, &done, || crate::skills::sync(run))
 }
 
 /// The CAS refusal restated in this verb's own terms — the generic

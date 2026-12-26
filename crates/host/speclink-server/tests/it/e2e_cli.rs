@@ -18,7 +18,9 @@ use std::process::{Child, Command, Output, Stdio};
 use std::sync::{Arc, Mutex, Once};
 use std::time::{Duration, Instant};
 
-const PROPOSAL: &str = "## Why\n\nDemo change.\n\n## What Changes\n\n- a thing\n";
+/// The file its Impact names is in neither project.
+const PROPOSAL: &str =
+    "## Why\n\nDemo change.\n\n## What Changes\n\n- a thing\n\n## Impact\n\n- Affected code:\n  - `src/gone.rs`\n";
 const DESIGN: &str = "## Context\n\nDemo design.\n";
 const TASKS: &str = "## 1. Work\n\n- [ ] 1.1 First\n- [ ] 1.2 Second\n";
 const SPEC: &str = "## ADDED Requirements\n\n### Requirement: Demo\nDemo SHALL work.\n\n#### Scenario: works\n- **WHEN** run\n- **THEN** ok\n";
@@ -339,7 +341,8 @@ fn fs_project(dir: &Path) -> PathBuf {
     let project = dir.join("fs");
     let change = project.join("openspec").join("changes").join("demo");
     std::fs::create_dir_all(change.join("specs").join("cap-a")).unwrap();
-    std::fs::write(change.join(".openspec.yaml"), "schema: spec-driven\n").unwrap();
+    let meta = format!("schema: spec-driven\ncreated: {}\n", days_ago(0));
+    std::fs::write(change.join(".openspec.yaml"), meta).unwrap();
     std::fs::write(change.join("proposal.md"), PROPOSAL).unwrap();
     std::fs::write(change.join("design.md"), DESIGN).unwrap();
     std::fs::write(change.join("tasks.md"), TASKS).unwrap();
@@ -347,16 +350,20 @@ fn fs_project(dir: &Path) -> PathBuf {
     project
 }
 
+/// The date `days` before today, as a change's metadata has it.
+fn days_ago(days: i64) -> String {
+    (chrono::Local::now().date_naive() - chrono::Duration::days(days)).format("%Y-%m-%d").to_string()
+}
+
 /// Parse apply-instructions JSON and drop the fields whose values differ by
-/// mode (local projection paths and the fs-only preflight block), leaving the
-/// store-determined content for comparison.
+/// mode (paths: one mode has the change's folder, the other the projection),
+/// leaving the content both modes agree on, the `preflight` with it.
 fn content_only(stdout: &[u8]) -> serde_json::Value {
     let mut value: serde_json::Value =
         serde_json::from_slice(stdout).expect("apply stdout is JSON");
     if let Some(obj) = value.as_object_mut() {
         obj.remove("changeDir");
         obj.remove("contextFiles");
-        obj.remove("preflight");
     }
     value
 }
@@ -480,8 +487,10 @@ fn setup_flow_onboards_a_team_and_a_restart_closes_it() {
     assert_eq!(
         content_only(&remote_apply.stdout),
         content_only(&fs_apply.stdout),
-        "remote and fs apply agree on the store-determined content",
+        "remote and fs apply agree on all but the paths",
     );
+    let preflight = &content_only(&remote_apply.stdout)["preflight"];
+    assert_eq!(preflight["missingFiles"][0]["path"], "src/gone.rs", "both made the check: {preflight}");
 
     // Discussions replay end to end.
     let discuss = run_cli(&remote, &["discuss", "list", "--json"], Some(&pat));
@@ -914,4 +923,200 @@ fn archive_flags_and_new_capabilities_do_the_same_in_both_modes() {
     let active = |name: &str| keys.iter().any(|key| key.starts_with(&format!("changes/{name}/")));
     assert_eq!(["stale", "demo", "skip", "invalid", "open"].map(active), [true, true, false, false, false], "{keys:?}");
     assert!(!keys.iter().any(|key| key.contains("authentication") || key.contains("brand-new")), "{keys:?}");
+}
+
+// --- a checkout on a server does what a local project does (change
+// remote-checkout-parity) ---
+
+fn git(root: &Path, args: &[&str]) {
+    let out = Command::new("git").arg("-C").arg(root).args(args).output().expect("run git");
+    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+}
+
+/// Every file under `dir` was last written at `secs`.
+fn set_modified(dir: &Path, secs: u64) {
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            set_modified(&path, secs);
+        } else {
+            let file = std::fs::File::options().write(true).open(&path).unwrap();
+            file.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(secs)).unwrap();
+        }
+    }
+}
+
+/// The skill files of a project, by path from its skills folder.
+fn skill_files(project: &Path) -> std::collections::BTreeMap<String, String> {
+    let root = project.join(".claude").join("skills");
+    let folders = std::fs::read_dir(&root).expect("the skills folder").flatten();
+    folders
+        .map(|folder| {
+            let text = std::fs::read_to_string(folder.path().join("SKILL.md")).expect("a skill file");
+            (folder.file_name().to_string_lossy().into_owned(), text)
+        })
+        .collect()
+}
+
+#[test]
+fn a_checkout_on_a_server_does_what_a_local_project_does() {
+    let _gate = crate::common::acquire_process_gate();
+    let workdir = tempfile::tempdir().expect("workdir");
+    let db = workdir.path().join("store.db");
+    let (local, remote) = (workdir.path().join("main-local"), workdir.path().join("main-remote"));
+
+    // The same documents, written at the same times: `later` was made first
+    // and touched last; `demo` names a file no project has.
+    const NOON: u64 = 1_794_484_800;
+    let store = crate::common::TestStore::sqlite(&db);
+    let put = |key: &str, text: &str, secs: u64| {
+        store.put_at("demo", "backend", &[(key, text)], secs * 1000);
+        let path = key.split('/').fold(local.join("speclink"), |path, part| path.join(part));
+        std::fs::create_dir_all(path.parent().expect("a parent")).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    put("config.yaml", "schema: spec-driven\nworktree: true\n", NOON);
+    for (name, created, tasks, files, secs) in [
+        ("later", days_ago(20), TASKS, "  - `src/here.rs`\n", NOON),
+        ("demo", days_ago(3), TASKS, "  - `src/gone.rs`\n  - `src/here.rs`\n", NOON - 3600),
+        ("add-auth", days_ago(2), "- [x] 1.1 done\n", "  - `src/here.rs`\n", NOON - 7200),
+    ] {
+        let change = |rel: &str| format!("changes/{name}/{rel}");
+        put(&change(".meta.yaml"), &format!("schema: spec-driven\ncreated: {created}\n"), secs);
+        put(&change("proposal.md"), &format!("## Why\n\nFor {name}.\n\n## Impact\n\n- Affected code:\n{files}"), secs);
+        put(&change("design.md"), DESIGN, secs);
+        put(&change("tasks.md"), tasks, secs);
+        put(&change(&format!("specs/{name}-use/spec.md")), FRESH_DELTA, secs);
+        set_modified(&local.join("speclink").join("changes").join(name), secs);
+    }
+
+    let config = write_config(workdir.path(), &db);
+    let server = Server::start(&config);
+    complete_setup(&server.base(), &server.setup_token());
+    let (pat, _session) = create_pat_via_web(&server.base(), &invite(&config));
+    let connection = format!("remote:\n  url: {}\n  repo: backend\n", server.project_url());
+    for (project, connection) in [(&local, ""), (&remote, connection.as_str())] {
+        std::fs::create_dir_all(project.join("src")).unwrap();
+        std::fs::write(project.join("src").join("here.rs"), "").unwrap();
+        std::fs::write(project.join(".gitignore"), ".speclink/\n").unwrap();
+        std::fs::write(project.join(".speclink.yaml"), format!("tools:\n  - claude\n{connection}")).unwrap();
+        git(project, &["init", "-q", "-b", "main"]);
+        for (key, value) in [("user.name", "T"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")] {
+            git(project, &["config", key, value]);
+        }
+        git(project, &["add", "-A"]);
+        git(project, &["commit", "-q", "-m", "first"]);
+    }
+
+    // One command in both projects: (local, remote), with the exit code both
+    // must have. The two projects' own names are the only path difference.
+    let text = |bytes: &[u8]| String::from_utf8(bytes.to_vec()).expect("UTF-8 output").replace("-remote", "-local");
+    let both_in = |here: &Path, there: &Path, args: &[&str], code: i32| -> [(String, String); 2] {
+        let runs = [run_cli(here, args, None), run_cli(there, args, Some(&pat))];
+        runs.map(|run| {
+            assert_eq!(run.status.code(), Some(code), "{args:?}: {}{}", text(&run.stdout), text(&run.stderr));
+            (text(&run.stdout), text(&run.stderr))
+        })
+    };
+    let same = |args: &[&str], code: i32| -> String {
+        let [here, there] = both_in(&local, &remote, args, code);
+        assert_eq!(there, here, "{args:?}");
+        there.0 + &there.1
+    };
+
+    // The order of the changes, and the names to choose from.
+    for args in [
+        &["list"][..],
+        &["list", "--json"],
+        &["list", "--sort", "created"],
+        &["list", "--sort", "created", "--json"],
+        &["list", "--sort", "name"],
+        &["validate", "--changes"],
+        &["validate", "--changes", "--json"],
+    ] {
+        same(args, 0);
+    }
+    assert!(same(&["list", "--no-color"], 0).find("later") < same(&["list", "--no-color"], 0).find("demo"));
+    let several = same(&["archive"], 1);
+    assert!(several.ends_with("Use --change to specify one: later, demo, add-auth\n"), "{several}");
+    same(&["status"], 1);
+
+    // The check before the first task: a missing file, an old change, and a
+    // change with nothing left to do.
+    let checks = |here: &Path, there: &Path, change: &str| -> serde_json::Value {
+        let args = ["instructions", "apply", "--change", change, "--json"];
+        let [here, there] = both_in(here, there, &args, 0);
+        assert_eq!(there.1, "", "{change}: nothing on stderr");
+        let (here, there) = (content_only(here.0.as_bytes()), content_only(there.0.as_bytes()));
+        assert_eq!(there, here, "{change}");
+        there["preflight"].clone()
+    };
+    let critical = checks(&local, &remote, "demo");
+    assert_eq!(critical["status"], "critical");
+    assert_eq!(critical["missingFiles"], serde_json::json!([{ "path": "src/gone.rs", "referencedIn": "proposal" }]));
+    let old = checks(&local, &remote, "later");
+    assert_eq!((&old["status"], &old["staleness"]["daysOld"]), (&"warnings".into(), &20.into()));
+    assert_eq!(checks(&local, &remote, "add-auth"), serde_json::Value::Null, "all its tasks are done");
+
+    // The skills, with the policy on. A worktree of each project: its own
+    // files are what the check looks at, and it does not archive.
+    both_in(&local, &remote, &["update"], 0);
+    const WORKTREE_SKILLS: [&str; 2] = ["speclink-apply-with-worktree", "speclink-worktree-merge"];
+    let worktree_skills = |project: &Path| WORKTREE_SKILLS.map(|skill| skill_files(project).contains_key(skill));
+    assert_eq!([&local, &remote].map(|project| worktree_skills(project)), [[true; 2]; 2]);
+    let worktrees = [&local, &remote].map(|project| {
+        let mut name = project.file_name().unwrap().to_os_string();
+        name.push("-add-auth");
+        let path = project.with_file_name(name);
+        git(project, &["worktree", "add", "-q", "-b", "speclink/add-auth", path.to_str().expect("a UTF-8 path")]);
+        std::fs::write(path.join("src").join("gone.rs"), "").unwrap();
+        path
+    });
+    assert_eq!(checks(&worktrees[0], &worktrees[1], "demo")["status"], "clean", "the worktree has the file");
+    assert_eq!(checks(&local, &remote, "demo")["status"], "critical", "the main checkout still has not");
+    let version = store.version("demo", "backend");
+    for args in [&["archive", "add-auth"][..], &["archive", "add-auth", "--mark-tasks-complete"]] {
+        let [here, there] = both_in(&worktrees[0], &worktrees[1], args, 1);
+        assert_eq!((here.0.as_str(), there.0.as_str()), ("", ""), "{args:?}: nothing on stdout");
+        assert!(there.1.contains("on branch 'speclink/add-auth'") && there.1.contains("not on the main branch"), "{}", there.1);
+        assert_eq!(there.1.lines().last(), here.1.lines().last(), "the same way out");
+    }
+    assert_eq!(store.version("demo", "backend"), version, "the refused archives wrote nothing");
+
+    // The policy stays on while the worktree is open, and takes the skills
+    // with it when it goes and when it comes back.
+    let skills = [&local, &remote].map(|project| skill_files(project));
+    let refused = same(&["workflow-config", "set", "worktree", "false"], 1);
+    assert!(refused.contains("add-auth (speclink/add-auth) at "), "{refused}");
+    assert_eq!([&local, &remote].map(|project| skill_files(project)), skills);
+    assert_eq!(store.version("demo", "backend"), version, "the refused write wrote nothing");
+    for (project, worktree) in [&local, &remote].into_iter().zip(&worktrees) {
+        git(project, &["worktree", "remove", "--force", worktree.to_str().expect("a UTF-8 path")]);
+    }
+    for (value, on) in [("false", false), ("true", true)] {
+        let [here, there] = both_in(&local, &remote, &["workflow-config", "set", "worktree", value], 0);
+        // Each mode names its own document: a path in the project, or the Server's.
+        assert_eq!(there.0, here.0.replace("speclink/config.yaml", "config.yaml"), "{value}");
+        assert_eq!(there.1, here.1, "{value}");
+        assert_eq!([&local, &remote].map(|project| worktree_skills(project)), [[on; 2]; 2], "{value}");
+        let synced = skill_files(&remote);
+        both_in(&local, &remote, &["update"], 0);
+        assert_eq!(skill_files(&remote), synced, "{value}: `speclink update` has nothing to add");
+    }
+
+    // Archiving in the main checkout, down to the change that needs no name.
+    let archived = |args: &[&str]| {
+        let [here, there] = both_in(&local, &remote, args, 0);
+        // The one line a remote archive does not have: it keeps no local backup.
+        let here = here.0.replace("Snapshot created for unarchive support.\n", "");
+        assert_eq!(without_date(&there.0), without_date(&here), "{args:?}");
+        there.0
+    };
+    archived(&["archive", "add-auth", "--no-color"]);
+    archived(&["archive", "later", "--mark-tasks-complete", "--no-color"]);
+    same(&["archive", "--no-color"], 1);
+    let only = archived(&["archive", "--mark-tasks-complete", "--no-color"]);
+    assert!(only.contains("Archived: demo →"), "{only}");
+    let none = same(&["archive"], 1);
+    assert!(none.contains("No active changes."), "{none}");
 }

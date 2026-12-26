@@ -6,6 +6,7 @@
 //! writes back guarded by that revision. Both share one rendering path, so the
 //! `--json` payload shape is asserted identically for each.
 
+use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
@@ -2591,4 +2592,282 @@ fn clearing_a_block_after_a_context_that_ends_in_a_blank_line_is_not_refused() {
     let remove = p.run_stdin(&["workflow-config", "rules", "proposal", "--stdin"], "");
     assert!(remove.status.success(), "remove must not be refused: {}", stderr_of(&remove));
     assert_eq!(p.config_text(), doc, "the file, and with it the context value, is as before the add");
+}
+
+// --- 連到遠端時切換 worktree 政策（先檢查、再寫入 Server、最後同步這個 checkout 的技能） ---
+
+/// Claude's skill files of a remote project, by path from its root.
+fn claude_skills(p: &RemoteProject) -> BTreeMap<String, Vec<u8>> {
+    let root = p.dir.join(".claude").join("skills");
+    if !root.exists() {
+        return BTreeMap::new();
+    }
+    files_under(&root)
+        .into_iter()
+        .map(|(path, bytes)| (path.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/"), bytes))
+        .collect()
+}
+
+fn has_worktree_skills(p: &RemoteProject) -> bool {
+    let files = claude_skills(p);
+    let has = |skill: &str| files.contains_key(&format!("{skill}/SKILL.md"));
+    let both = [has("speclink-apply-with-worktree"), has("speclink-worktree-merge")];
+    assert_eq!(both[0], both[1], "the two come and go together");
+    both[0]
+}
+
+/// A checkout of `url` that has claude for its tool.
+fn remote_with_claude(tag: &str, url: &str) -> RemoteProject {
+    let p = RemoteProject::new(tag, url);
+    std::fs::write(p.dir.join(".speclink.yaml"), format!("tools:\n  - claude\nremote:\n  url: {url}\n  repo: backend\n"))
+        .unwrap();
+    p
+}
+
+fn remote_git(p: &RemoteProject, args: &[&str]) {
+    let out = Command::new("git").arg("-C").arg(&p.dir).args(args).output().expect("run git");
+    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+}
+
+/// Make the checkout a git repo with a worktree on `branch`. It holds no spec
+/// folder: the change is on the Server.
+fn remote_worktree(p: &RemoteProject, branch: &str) {
+    remote_git(p, &["init", "-q", "-b", "main"]);
+    for (key, value) in [("user.name", "t"), ("user.email", "t@example.test"), ("commit.gpgsign", "false")] {
+        remote_git(p, &["config", key, value]);
+    }
+    remote_git(p, &["commit", "-q", "--allow-empty", "-m", "seed"]);
+    let path = p.dir.join("wt");
+    remote_git(p, &["worktree", "add", "-q", "-b", branch, path.to_str().unwrap()]);
+}
+
+/// 2026-11-12T03:00:00Z, in milliseconds.
+const DOOR_AT: u64 = 1_794_452_400_000;
+
+fn door_with_policy(worktree: &str) -> crate::door::Door {
+    let config = format!("schema: spec-driven\n{worktree}");
+    crate::door::door(
+        &[
+            ("config.yaml", config.as_str()),
+            ("changes/add-auth/.meta.yaml", "schema: spec-driven\ncreated: 2026-11-01\n"),
+            ("changes/add-auth/proposal.md", "## Why\n\nseed\n"),
+        ],
+        DOOR_AT,
+    )
+}
+
+const WORKTREE_ON: [&str; 4] = ["workflow-config", "set", "worktree", "true"];
+const WORKTREE_OFF: [&str; 4] = ["workflow-config", "set", "worktree", "false"];
+
+fn policy_on_the_server(p: &RemoteProject) -> serde_json::Value {
+    json_of(&p.run(&["workflow-config", "show", "--json"]))["worktree"].clone()
+}
+
+#[test]
+fn remote_set_worktree_moves_this_checkouts_skills_with_the_policy() {
+    let door = door_with_policy("");
+    let p = remote_with_claude("wt-on", &door.base);
+    let out = p.run(&WORKTREE_ON);
+    assert!(out.status.success(), "stderr: {}", stderr_of(&out));
+    assert_eq!(stderr_of(&out), "");
+    let lines: Vec<String> = stdout_of(&out).lines().map(str::to_string).collect();
+    assert_eq!(lines.len(), 2, "the write, then the sync: {lines:?}");
+    assert!(lines[0].contains("worktree"), "{lines:?}");
+    assert_eq!(lines[1], "✓ skills synced (claude)");
+    assert_eq!(
+        door.verb_calls(),
+        ["GET /config", "PUT /config", "POST /skills"],
+        "turning it on asks for no change list"
+    );
+    assert_eq!(policy_on_the_server(&p), true);
+    assert!(has_worktree_skills(&p));
+
+    // What `speclink update` makes of the same Server.
+    let updated = remote_with_claude("wt-on-update", &door.base);
+    assert!(updated.run(&["update"]).status.success());
+    assert_eq!(claude_skills(&p), claude_skills(&updated));
+
+    let out = p.run(&WORKTREE_OFF);
+    assert!(out.status.success(), "stderr: {}", stderr_of(&out));
+    assert_eq!(policy_on_the_server(&p), false);
+    assert!(!has_worktree_skills(&p) && claude_skills(&p).contains_key("speclink-apply/SKILL.md"));
+}
+
+#[test]
+fn remote_set_worktree_false_is_refused_while_a_worktree_is_open() {
+    let door = door_with_policy("worktree: true\n");
+    let p = remote_with_claude("wt-open", &door.base);
+    assert!(p.run(&["update"]).status.success());
+    remote_worktree(&p, "speclink/add-auth");
+    let (skills, asked) = (claude_skills(&p), door.verb_calls().len());
+
+    let out = p.run(&WORKTREE_OFF);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(stdout_of(&out), "");
+    // The path as git lists it: the only spelling that holds on every platform.
+    let path = speclink_core::testkit::listed_worktrees(&p.dir).remove(0);
+    let listed = format!("\n  - add-auth (speclink/add-auth) at {}\n", path.display());
+    let err = stderr_of(&out);
+    assert!(err.contains(&listed), "{err}");
+    assert!(err.contains("speclink-worktree-merge"), "{err}");
+    assert_eq!(door.verb_calls()[asked..], ["GET /config", "GET /changes"], "nothing was written");
+    assert_eq!(claude_skills(&p), skills);
+    assert_eq!(policy_on_the_server(&p), true);
+
+    // A dry run checks nothing, writes nothing and syncs nothing.
+    let asked = door.verb_calls().len();
+    let out = p.run(&["workflow-config", "set", "worktree", "false", "--dry-run"]);
+    assert!(out.status.success(), "stderr: {}", stderr_of(&out));
+    assert_eq!(door.verb_calls()[asked..], ["GET /config"]);
+    assert_eq!(claude_skills(&p), skills);
+}
+
+#[test]
+fn remote_set_worktree_false_does_not_wait_for_an_archived_change() {
+    let door = door_with_policy("worktree: true\n");
+    let p = remote_with_claude("wt-archived", &door.base);
+    assert!(p.run(&["update"]).status.success());
+    assert!(has_worktree_skills(&p));
+    remote_worktree(&p, "speclink/old");
+
+    let out = p.run(&WORKTREE_OFF);
+    assert!(out.status.success(), "stderr: {}", stderr_of(&out));
+    assert_eq!(policy_on_the_server(&p), false);
+    assert!(!has_worktree_skills(&p));
+    for skill in ["speclink-apply-with-worktree", "speclink-worktree-merge"] {
+        assert!(!p.dir.join(".claude").join("skills").join(skill).exists(), "{skill}: the folder is gone too");
+    }
+}
+
+#[test]
+fn remote_worktree_writes_that_change_nothing_and_other_keys_leave_the_skills_alone() {
+    let door = door_with_policy("");
+    let p = remote_with_claude("wt-other-key", &door.base);
+    remote_worktree(&p, "speclink/add-auth");
+    // Off already: no worktree can lose its merge skill.
+    for args in [WORKTREE_OFF, ["workflow-config", "set", "tdd", "true"]] {
+        let asked = door.verb_calls().len();
+        let out = p.run(&args);
+        assert!(out.status.success(), "stderr: {}", stderr_of(&out));
+        assert_eq!(stdout_of(&out).lines().count(), 1, "{}", stdout_of(&out));
+        assert_eq!(door.verb_calls()[asked..], ["GET /config", "PUT /config"], "{args:?}");
+        assert_eq!(claude_skills(&p), BTreeMap::new());
+    }
+}
+
+/// The routes of a server that takes the write and answers `/skills` with
+/// `skills`; its handshake declares skills when there are any.
+fn policy_server(put: (u16, &str), skills: Option<(u16, String)>) -> MockServer {
+    let mut routes = vec![
+        ("GET", "/config", 200, config_response_of("schema: spec-driven\n")),
+        ("PUT", "/config", put.0, put.1.to_string()),
+    ];
+    if let Some((status, body)) = skills {
+        let declared = r#""capabilities":{"skills":{"version":"v1.58.0"},"#;
+        routes.push(("GET", "/binding", 200, BINDING_BODY.replace(r#""capabilities":{"#, declared)));
+        routes.push(("POST", "/skills", status, body));
+    }
+    mock_server(routes)
+}
+
+const WRITTEN: (u16, &str) = (200, r#"{"revision":8}"#);
+
+#[test]
+fn remote_set_worktree_uses_the_local_templates_when_the_server_gives_no_skills() {
+    let mock = policy_server(WRITTEN, None);
+    let p = remote_with_claude("wt-old-server", &mock.base);
+    let out = p.run(&WORKTREE_ON);
+    assert!(out.status.success(), "stderr: {}", stderr_of(&out));
+    assert!(mock.find("PUT", "/config").body.contains("worktree: true"));
+    assert!(mock.none("POST", "/skills"));
+    let err = stderr_of(&out);
+    assert_eq!(err.lines().count(), 1, "one line: {err}");
+    for part in ["this CLI's templates", "do not follow the server's worktree policy", "does not provide skills"] {
+        assert!(err.contains(part), "{part:?}: {err}");
+    }
+
+    let updated = remote_with_claude("wt-old-server-update", &mock.base);
+    assert!(updated.run(&["update"]).status.success());
+    assert!(!claude_skills(&p).is_empty());
+    assert_eq!(claude_skills(&p), claude_skills(&updated));
+}
+
+#[test]
+fn remote_set_worktree_says_that_the_policy_stands_when_the_sync_fails() {
+    let mock = policy_server(WRITTEN, Some((500, "{}".to_string())));
+    let p = remote_with_claude("wt-sync-fails", &mock.base);
+    let skill = p.dir.join(".claude").join("skills").join("speclink-apply").join("SKILL.md");
+    std::fs::create_dir_all(skill.parent().unwrap()).unwrap();
+    std::fs::write(&skill, "as it was").unwrap();
+    let before = claude_skills(&p);
+
+    let out = p.run(&WORKTREE_ON);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(mock.find("PUT", "/config").body.contains("worktree: true"), "the Server has the new value");
+    assert_eq!(stdout_of(&out).lines().count(), 1, "the write is reported: {}", stdout_of(&out));
+    let err = stderr_of(&out);
+    for part in ["config.yaml written", "could not get the skills from the server", "re-run `speclink update`"] {
+        assert!(err.contains(part), "{part:?}: {err}");
+    }
+    assert_eq!(claude_skills(&p), before);
+}
+
+#[test]
+fn remote_set_worktree_syncs_nothing_when_the_write_was_refused() {
+    const CONFLICT: &str = r#"{"status":409,"reason":"revision_conflict","message":"stale write"}"#;
+    const DENIED: &str = r#"{"status":403,"reason":"permission_denied","message":"only an admin changes it"}"#;
+    for (put, says) in [((409, CONFLICT), "re-run this command"), ((403, DENIED), "only an admin changes it")] {
+        let mock = policy_server(put, Some((200, "{}".to_string())));
+        let p = remote_with_claude(&format!("wt-refused-{}", put.0), &mock.base);
+        let out = p.run(&WORKTREE_ON);
+        assert_eq!(out.status.code(), Some(1));
+        assert_eq!(stdout_of(&out), "");
+        assert!(stderr_of(&out).contains(says), "{}", stderr_of(&out));
+        assert!(mock.none("POST", "/skills"));
+        assert_eq!(claude_skills(&p), BTreeMap::new());
+    }
+}
+
+#[test]
+fn remote_set_worktree_says_which_tool_the_server_gave_no_skills_and_which_version_it_replaced() {
+    let skill = |version: &str| format!("---\nname: speclink-apply\nmetadata:\n  version: \"{version}\"\n---\n");
+    let answer = serde_json::json!({ "version": "v1.58.0", "targets": [
+        { "tool": "claude", "skills": [{ "name": "apply", "digest": "sha256:00", "content": skill("v1.58.0") }] },
+        { "tool": "codex", "skills": [] },
+    ]});
+    let mock = policy_server(WRITTEN, Some((200, answer.to_string())));
+    let p = remote_with_claude("wt-partial", &mock.base);
+    let config = std::fs::read_to_string(p.dir.join(".speclink.yaml")).unwrap();
+    std::fs::write(p.dir.join(".speclink.yaml"), config.replace("  - claude\n", "  - claude\n  - codex\n")).unwrap();
+    let file = p.dir.join(".claude").join("skills").join("speclink-apply").join("SKILL.md");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, skill("v1.60.0")).unwrap();
+
+    let out = p.run(&WORKTREE_ON);
+    assert!(out.status.success(), "stderr: {}", stderr_of(&out));
+    assert!(stdout_of(&out).ends_with("✓ skills synced (claude)\n"), "{}", stdout_of(&out));
+    let err = stderr_of(&out);
+    assert!(err.contains("the server's version v1.58.0 (this checkout had v1.60.0)"), "{err}");
+    assert!(err.contains("the server gives no skills for: codex"), "{err}");
+
+    // No tool at all is not "no tools configured".
+    let nothing = serde_json::json!({ "version": "v1.58.0", "targets": [{ "tool": "claude", "skills": [] }] });
+    let mock = policy_server(WRITTEN, Some((200, nothing.to_string())));
+    let p = remote_with_claude("wt-nothing", &mock.base);
+    let out = p.run(&WORKTREE_ON);
+    assert!(out.status.success(), "stderr: {}", stderr_of(&out));
+    assert!(stdout_of(&out).ends_with("✓ skills synced (the server gave none)\n"), "{}", stdout_of(&out));
+}
+
+#[test]
+fn remote_set_worktree_without_a_tool_asks_for_no_skills() {
+    let door = door_with_policy("");
+    let p = RemoteProject::new("wt-no-tool", &door.base);
+    std::fs::write(p.dir.join(".speclink.yaml"), format!("tools: []\nremote:\n  url: {}\n  repo: backend\n", door.base))
+        .unwrap();
+    let out = p.run(&WORKTREE_ON);
+    assert!(out.status.success(), "stderr: {}", stderr_of(&out));
+    assert_eq!(stderr_of(&out), "");
+    assert!(stdout_of(&out).ends_with("✓ skills synced (no tools configured)\n"), "{}", stdout_of(&out));
+    assert_eq!(door.verb_calls(), ["GET /config", "PUT /config"]);
 }

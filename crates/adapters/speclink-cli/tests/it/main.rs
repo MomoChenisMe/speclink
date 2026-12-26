@@ -33,6 +33,7 @@ mod plan_verbs;
 mod no_raw_wire_json;
 mod no_spec_change_lifecycle;
 mod reconclude_restale;
+mod remote_checkout_parity;
 mod remote_connect;
 mod remote_drift;
 mod remote_handshake_gate;

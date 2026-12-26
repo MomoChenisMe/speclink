@@ -13,7 +13,7 @@
 同步：
 
 - 設定寫入成功而且政策的值有改變時，SHALL 同步技能，結果 SHALL 等於在這個 checkout 執行 `speclink update` 對技能檔的結果；stdout SHALL 在寫入的那一行之後多一行同步的結果。
-- Server 沒有宣告技能時 SHALL 使用 CLI 內建的範本，並在 stderr 以一行說明，exit code 是 0。
+- Server 沒有宣告技能時 SHALL 使用 CLI 內建的範本，並在 stderr 以一行說明：這份範本不跟著 Server 的 worktree 政策，原因是 Server 不提供技能。exit code 是 0。
 - 同步失敗時設定已經生效：SHALL 以 exit code 1 結束，stderr 說明設定已寫入，並提示重跑 `speclink update`。
 - 修訂版衝突、沒有寫入權限、登入失效或無法連線而沒有寫入時，SHALL NOT 同步，技能檔不變，訊息和加入這條規定之前相同。
 
@@ -43,6 +43,11 @@
 
 - **WHEN** 設定寫入成功，取得技能的請求回 500
 - **THEN** exit code 是 1；Server 的設定已經是新的值；stderr 說明設定已寫入，並提示重跑 `speclink update`；技能檔逐位元不變
+
+#### Scenario: Server 沒有宣告技能
+
+- **WHEN** Server 沒有宣告技能、設定的 worktree 是 false，執行 `speclink workflow-config set worktree true`
+- **THEN** exit code 是 0；Server 的設定的 worktree 是 true；stderr 有一行說明技能取自 CLI 內建的範本；技能資料夾沒有兩支 worktree 技能
 
 #### Scenario: 改其他的鍵
 

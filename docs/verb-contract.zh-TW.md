@@ -63,12 +63,21 @@
 | 3 | `status --schema` | 拒絕；schema 由 Server 的工作流設定決定 |
 | 4 | `workflow-config` | 文件標籤固定是 `config.yaml` |
 | 5 | `discuss promote` | 不印 `Path:` 行，也不印它下一行的提示 |
-| 6 | `list` | 本機預設依最近修改排序；遠端依名稱排序。`--sort created` 與 `--sort modified` 在遠端也是名稱順序 |
-| 7 | `validate`（一次驗多個變更） | 本機依最近修改排列結果；遠端依名稱排列。遠端驗變更時一律不嚴格，`--strict` 只對 `--specs` 有效 |
-| 8 | `instructions --schema` | 拒絕，原因同第 3 項 |
-| 9 | `archive` | 一次只封存一個，而且要寫名字；`--all` 或多個名字會被拒絕。Server 上的封存不留本機備份，所以不印 `Snapshot created for unarchive support.`。`--skip-specs`、`--no-validate`、`--mark-tasks-complete` 的效果和本機相同，舊版 Server 例外，見[下面的說明](#remote-archive-flags) |
+| 6 | `instructions --schema` | 拒絕，原因同第 3 項 |
+| 7 | `archive` | 一次只封存一個；`--all` 或多個名字會被拒絕。在 `speclink/<變更>` 分支的 worktree 裡，兩種模式都拒絕封存，但訊息寫的原因不同：本機是解封存用的備份會跟著 worktree 消失，遠端是程式碼還沒回到主分支，變更就在 Server 上結案。Server 上的封存不留本機備份，所以不印 `Snapshot created for unarchive support.`。`--skip-specs`、`--no-validate`、`--mark-tasks-complete` 的效果和本機相同，舊版 Server 例外，見[下面的說明](#remote-archive-flags) |
+| 8 | `artifact cat`、`new artifact`、`task done`、`task undone`，沒有寫變更名稱，也沒有進行中的變更 | 什麼都沒做，但把 `No active changes. …` 印到 stdout、以 0 結束。本機把同一句印到 stderr、以 1 結束。腳本請寫明 `--change` |
+| 9 | `new artifact`，文件已經存在而沒有帶 `--force` | 說內容在你讀取之後改變了，請重新讀取。本機說檔案已經存在，請加 `--force`。兩種模式都以 1 結束，什麼都不寫 |
 
-正式規格的差異清單有六項：第 1–5 項，加上第 9 項的本機備份那一行。第 9 項的三個旗標也由正式規格規定。其餘（第 6–8 項與第 9 項的批次封存）是目前程式的實際行為，正式規格還沒列入。
+正式規格的差異清單有六項：第 1–5 項，加上第 7 項的本機備份那一行。第 7 項的其他內容也由正式規格規定。其餘（第 6、8、9 項）是目前程式的實際行為，正式規格還沒列入。
+
+<a id="remote-order"></a>**清單的順序相同。** `list`、`validate`（一次驗多個變更）與「有多個變更，請指定」的訊息，兩種模式都預設依最近修改排列；`list --sort` 的三種值也都有作用。遠端的修改時間是 Server 收到寫入的時間，不是檔案的時間。舊版 Server 沒有回報修改時間，這時依名稱排列。
+
+<a id="remote-preflight"></a>**開工前的檢查相同。** `instructions apply --json` 的狀態是 `ready` 時，兩種模式都帶 `preflight`：提案列出而這個 checkout 沒有的檔案，以及變更放了幾天。遠端看的也是執行指令的那個 checkout 裡的檔案。提案寫的是網路路徑（例如 `//主機/資料夾/檔案.md`）時，遠端不去那台主機查，直接算缺少。
+
+<a id="remote-worktree-policy"></a>**切換 worktree 政策的步驟相同。** `workflow-config set worktree <值>` 在兩種模式都先檢查、再寫入、最後同步這個 checkout 的技能檔。遠端有兩點要知道：
+
+- 只看得到這個 checkout 的 worktree。別人的 checkout 還有 worktree 開著時，不會擋下 `false`；別人的技能檔要等那個 checkout 執行 `speclink update` 才會跟著改。
+- 舊版 Server 不提供技能時，改用 CLI 內建的範本，並在 stderr 說明。這份範本不產生兩支 worktree 技能。
 
 <a id="remote-archive-flags"></a>有兩個動詞的旗標要 Server 認得才有效果。連到舊版 Server 時：
 

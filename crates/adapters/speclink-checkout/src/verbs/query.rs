@@ -153,14 +153,7 @@ pub(super) fn remote_list(run: &RemoteRun, a: &ListArgs) -> Result<()> {
     let changes = if specs_only {
         None
     } else {
-        let mut items: Vec<ListChangeJson> =
-            run.client().list_changes()?.changes.iter().map(|c| to_list_change_json(c, a.detail)).collect();
-        // `--sort name` 在本地重排對齊 fs；`created`／`modified` 的排序鍵
-        // （meta created、store mtime）不在 wire 上，維持 server 回傳序。
-        if a.sort == "name" {
-            items.sort_by(|x, y| x.name.cmp(&y.name));
-        }
-        Some(items)
+        Some(run.changes(&a.sort)?.iter().map(|c| to_list_change_json(c, a.detail)).collect())
     };
     // One request for the spec list in both cases. The response carries the
     // detail keys; without `--detail` they go, so the output is the one fs

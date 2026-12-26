@@ -78,28 +78,35 @@ fn remote_artifact_path(artifact_type: &str, capability: Option<&str>) -> Result
         other => bail!("Unknown artifact type '{other}'. Valid types: proposal, design, tasks, spec"),
     }
 }
+/// The template of `artifact` in the workflow `schema`; empty when this CLI
+/// does not know that workflow. The embedded engine renders it: built-in and
+/// user workflow definitions are engine-local.
+fn template_of(run: &RemoteRun, schema: &str, artifact: &str) -> String {
+    match core::schema::resolve_with(None, Some(&run.checkout.user_config_dir), schema) {
+        Some(Ok(schema)) => {
+            schema.artifact(artifact).and_then(|artifact| artifact.template.clone()).unwrap_or_default()
+        }
+        _ => String::new(),
+    }
+}
 fn remote_new_artifact(run: &RemoteRun, a: &NewArtifactArgs) -> Result<()> {
     let (artifact_path, schema_artifact_id) =
         remote_artifact_path(&a.artifact_type, a.capability.as_deref())?;
-    let content = if a.stdin {
-        run.stdin(a.stdin_policy()).unwrap_or_default()
-    } else {
-        // Template comes from the server's workflow schema, rendered by the
-        // embedded engine (built-in/user schema definitions are engine-local).
-        let schema_name = run.client().config()?.schema;
-        let name = if schema_name.is_empty() { "spec-driven".to_string() } else { schema_name };
-        match core::schema::resolve_with(None, Some(&run.checkout.user_config_dir), &name) {
-            Some(Ok(schema)) => schema
-                .artifact(schema_artifact_id)
-                .and_then(|art| art.template.clone())
-                .unwrap_or_default(),
-            _ => String::new(),
-        }
-    };
+    let given = a.stdin.then(|| run.stdin(a.stdin_policy()).unwrap_or_default());
     let Some(change) =
         run.resolve_change(a.change.as_deref(), "Use --change to specify one:")?
     else {
         return Ok(());
+    };
+    let content = match given {
+        Some(content) => content,
+        // The template of the change's own workflow, as in a local project.
+        None => match run.client().get_change(&change) {
+            Ok(status) => template_of(run, &status.schema_name, schema_artifact_id),
+            // The write below says that there is no such change.
+            Err(e) if e.status == Some(404) => String::new(),
+            Err(e) => return Err(e.into()),
+        },
     };
     // --force overwrites: re-read the current version so the write still
     // asserts what it replaces; plain create asserts absence (If-Match: 0).

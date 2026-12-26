@@ -137,7 +137,7 @@ impl Drop for Door {
 // (change door-reads-ask-before-command) ---
 
 /// Hooks that refuse `command` with `reason` and allow every other one.
-fn refusing(command: &'static str, reason: &'static str) -> Hooks {
+pub(crate) fn refusing(command: &'static str, reason: &'static str) -> Hooks {
     Hooks {
         before_command: Some(Box::new(move |info: &BeforeCommand, _: &Reader<'_>| match info.command == command {
             true => Decision::Deny { reason: reason.to_string() },
