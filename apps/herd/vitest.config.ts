@@ -6,5 +6,7 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./vitest.setup.ts"],
+    // 走完整個流程的測試在 CI 的 Windows 上會超過預設的 5 秒。
+    testTimeout: 15_000,
   },
 });
