@@ -193,7 +193,7 @@ The script copies the two skills in `integrations/herdr/skills/` to `~/.claude/s
 - **It never pushes**, releases or installs. Each change is committed on this computer only.
 - **It uses more tokens**: one agent for each change, and the quality stations start sub-agents too. To use less, name a smaller range, for example one discussion.
 
-You can talk to the lead at any time while it waits, for example "do not start add-chart yet".
+You can talk to the lead at any time while it waits, for example "do not start add-chart yet". When everything that is left waits for you, `/goal` asks the lead a few more times and then shows that it paused (Goal paused). That is no error: do your part, send the lead one message, and it goes on.
 
 When you start agents from your own script, set these labels and the panel knows them:
 

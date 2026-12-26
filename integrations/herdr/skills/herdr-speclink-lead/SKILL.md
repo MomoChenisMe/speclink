@@ -169,6 +169,8 @@ hc wait --children any --timeout 3600 --json | jq -c '{reason, children: [.child
 
 A report, a note of `hc`, the user or the end of this command wakes you. One wait at a time: one is still running → start no second one. Never wait in the foreground, in a loop or with `sleep`: the user cannot reach you then. Keep it running also while you wait for the user, as long as one of your agents is alive; `/goal` then does not ask you to go on in vain.
 
+None of your agents is alive, and all that is left waits for the user → start no wait, it would end at once. Write the closing message (**Finish**), and say that one message of the user is enough to go on. `/goal` still asks you to go on a few times: answer with one line that says what you wait for, read no state and use no tool. It then pauses by itself; every tool call makes it ask longer.
+
 ## 4. When to go to the user
 
 Only for these:

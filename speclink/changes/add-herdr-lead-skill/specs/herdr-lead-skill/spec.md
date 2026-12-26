@@ -236,10 +236,17 @@ agent 測不到的手動任務 SHALL NOT 打勾，任務裡 SHALL 照實寫明�
 
 統籌者等 agent 時，SHALL 在背景等一次、結束這一輪，由回報或下一個消息叫醒。它 SHALL NOT 在前景反覆等待，也 SHALL NOT 用固定間隔去查。
 
+沒有 agent 在跑、剩下的都在等使用者時，它 SHALL 寫出結束的訊息並說明使用者傳一句話就會繼續。這時 `/goal` 再叫它繼續，它 SHALL 只用一行回答在等什麼，不重讀狀態、不用工具，`/goal` 才會早點暫停。
+
 #### Scenario: 等待途中使用者說話
 
 - **WHEN** 3 個 agent 都在做，統籌者在等，使用者對它說「先不要做 add-chart」
 - **THEN** 它馬上收到並照做，不必等任何一個 agent 做完
+
+#### Scenario: 剩下的都在等使用者
+
+- **WHEN** `add-login` 已經封存並提交，agent 都關了，只剩使用者還沒提交的提案 `add-chart`，`/goal` 又叫統籌者繼續
+- **THEN** 它用一行回答在等 `add-chart` 提交，沒有再跑任何指令；`/goal` 暫停後，使用者說「add-chart 提交了」，它重讀狀態並把 `add-chart` 排進去
 
 ### Requirement: 開的 agent 認得出來，做完就關
 
@@ -296,7 +303,7 @@ agent 測不到的手動任務 SHALL NOT 打勾，任務裡 SHALL 照實寫明�
 
 技能的主檔 SHALL 不超過 17,500 個位元組，給 agent 的固定訊息 SHALL 放在同一個資料夾的其他檔案。
 
-統籌者每一次被叫醒時，SHALL 從 `speclink plan`、`hc` 與 git 重新讀出現在的狀態，SHALL NOT 依賴記得的進度。
+統籌者每一次被回報、通知或使用者的話叫醒時，SHALL 從 `speclink plan`、`hc` 與 git 重新讀出現在的狀態，SHALL NOT 依賴記得的進度。
 
 #### Scenario: 對話壓縮過之後
 
