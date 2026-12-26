@@ -6,7 +6,7 @@ use crate::common;
 
 use serde_json::{json, Value};
 use speclink_protocol::error::{ErrorReason, ErrorResponse};
-use speclink_remote::client::Client;
+use speclink_remote::client::{ArchiveFlags, Client};
 use speclink_server::audit::AuditActor;
 use speclink_server::identity::MembershipRole;
 fn client(base: &str, token: &str) -> Client {
@@ -320,7 +320,7 @@ fn archive_after_a_last_spin_out_co_archives_the_discussion() {
         ],
     );
 
-    let resp = client.archive("only-cut", false, false).expect("archive over the wire");
+    let resp = client.archive("only-cut", ArchiveFlags::default()).expect("archive over the wire");
     assert!(
         resp.archived_discussions.iter().any(|d| d.slug == "one-cut"),
         "最後一個封存隨行封存討論: {:?}",

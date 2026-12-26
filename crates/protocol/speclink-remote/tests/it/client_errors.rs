@@ -7,7 +7,7 @@
 //! The mock server is a dev-dependency `tiny_http` one-shot listener; each
 //! test spins its own on a random port, so tests stay independent.
 
-use speclink_remote::client::Client;
+use speclink_remote::client::{ArchiveFlags, Client};
 use std::sync::mpsc;
 
 /// What the mock captured about the single request it served.
@@ -147,7 +147,7 @@ fn err_409_refused_relays_the_servers_precondition_message() {
         r#"{"status":409,"reason":"refused","message":"3 task(s) still open — finish them before archiving"}"#,
     );
     let client = Client::new(&base, "tok", Some("backend"));
-    let err = client.archive("add-rate-limit", false, false).unwrap_err();
+    let err = client.archive("add-rate-limit", ArchiveFlags::default()).unwrap_err();
     assert_eq!(
         err.message,
         "3 task(s) still open — finish them before archiving"

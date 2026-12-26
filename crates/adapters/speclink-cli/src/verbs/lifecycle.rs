@@ -11,6 +11,7 @@ use crate::remote_base::RemoteCtx;
 use core::command::ClaimReleaseOutcome;
 use core::store::Store;
 use core::workspace::Workspace;
+use speclink_remote::client::ArchiveFlags;
 use speclink_verbs::families::lifecycle::{ArchiveArgs, ClaimArgs, DiscardArgs};
 use speclink_verbs::render::lifecycle as render;
 
@@ -142,10 +143,33 @@ pub(crate) fn remote_archive(ctx: &RemoteCtx, a: &ArchiveArgs) -> Result<()> {
     let Some(name) = a.changes.first().cloned().map(Some).unwrap_or(None) else {
         bail!("Please specify a change to archive.");
     };
-    let resp = ctx.client.archive(&name, a.carry_review, a.carry_verify)?;
+    // 舊 server 會默默丟掉這三個旗標、照樣改寫規格，所以在送出封存之前就拒絕
+    // （remote-archive-flags D1）。
+    let asked: Vec<&str> = [
+        (a.skip_specs, "--skip-specs"),
+        (a.no_validate, "--no-validate"),
+        (a.mark_tasks_complete, "--mark-tasks-complete"),
+    ]
+    .into_iter()
+    .filter_map(|(set, flag)| set.then_some(flag))
+    .collect();
+    if !asked.is_empty() && !ctx.does_archive_flags {
+        bail!(
+            "this server does not support archive {} — nothing was archived; update the server first",
+            asked.join(" ")
+        );
+    }
+    let flags = ArchiveFlags {
+        carry_review: a.carry_review,
+        carry_verify: a.carry_verify,
+        skip_specs: a.skip_specs,
+        no_validate: a.no_validate,
+        mark_tasks_complete: a.mark_tasks_complete,
+    };
+    let resp = ctx.client.archive(&name, flags)?;
     // datedName 是哨兵：新 server 給得出完整封存結果，就走 fs 同一支輸出；
     // 舊 server 什麼都沒帶，退回既有的兩行輸出而不是半套。
-    emit(match to_archive_outcome(name, resp) {
+    emit(match to_archive_outcome(name, a.skip_specs, resp) {
         Ok(outcome) => render::archive(&outcome, render_options(false)),
         Err((name, resp)) => {
             let caps: Vec<&str> = resp.specs.iter().map(|s| s.capability.as_str()).collect();
@@ -160,6 +184,7 @@ pub(crate) fn remote_archive(ctx: &RemoteCtx, a: &ArchiveArgs) -> Result<()> {
 /// honestly fill the outcome.
 fn to_archive_outcome(
     change_name: String,
+    skipped_specs: bool,
     resp: speclink_protocol::command::ArchiveResponse,
 ) -> std::result::Result<
     core::archive::ArchiveOutcome,
@@ -183,8 +208,7 @@ fn to_archive_outcome(
             })
             .collect(),
         snapshot_created: resp.snapshot_created.unwrap_or(false),
-        // remote 的封存永遠不跳過 specs（端點無此旗標）——欄位對渲染無影響。
-        skipped_specs: false,
+        skipped_specs,
         archived_discussions: resp
             .archived_discussions
             .into_iter()

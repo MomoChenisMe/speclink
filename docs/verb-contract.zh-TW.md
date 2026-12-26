@@ -59,9 +59,14 @@
 | 6 | `list` | 本機預設依最近修改排序；遠端依名稱排序。`--sort created` 與 `--sort modified` 在遠端也是名稱順序 |
 | 7 | `validate`（一次驗多個變更） | 本機依最近修改排列結果；遠端依名稱排列。遠端驗變更時一律不嚴格，`--strict` 只對 `--specs` 有效 |
 | 8 | `instructions --schema` | 拒絕，原因同第 3 項 |
-| 9 | `archive` | 一次只封存一個，而且要寫名字；`--all` 或多個名字會被拒絕。`--skip-specs`、`--no-validate`、`--mark-tasks-complete` 在遠端不生效 |
+| 9 | `archive` | 一次只封存一個，而且要寫名字；`--all` 或多個名字會被拒絕。Server 上的封存不留本機備份，所以不印 `Snapshot created for unarchive support.`。`--skip-specs`、`--no-validate`、`--mark-tasks-complete` 的效果和本機相同，舊版 Server 例外，見[下面的說明](#remote-archive-flags) |
 
-第 1–5 項是正式規格明列的差異。第 6–9 項是目前程式的實際行為，正式規格還沒列入。
+第 1–5 項是正式規格明列的差異。第 9 項的三個旗標與本機備份那一行也由正式規格規定。其餘（第 6–8 項與第 9 項的批次封存）是目前程式的實際行為，正式規格還沒列入。
+
+<a id="remote-archive-flags"></a>有兩個動詞的旗標要 Server 認得才有效果。連到舊版 Server 時：
+
+- **`archive` 帶 `--skip-specs`、`--no-validate` 或 `--mark-tasks-complete`**：CLI 不送出封存，以 exit code 1 結束，訊息寫出你帶的旗標與「這台 Server 不支援」。變更與正式規格都不變。不帶這三個旗標的封存照常可用。
+- **`new artifact spec` 沒有帶 `--new`**：舊版 Server 不檢查 capability 名稱，照樣建立。新版 Server 和本機一樣拒絕沒有收錄的名稱。`speclink validate` 對近似的名稱仍會警告。
 
 `--json` 的欄位集合與欄位名稱是凍結的契約：不改名、不刪除既有欄位。欄位名稱大多是 camelCase；少數在這條規則之前就有的欄位是 snake_case，[下表](#snake-case-fields)列出全部。工單原文不會出現在不帶 `--detail` 的任何 `--json` 輸出裡；只有 `review show --json --detail` 與 `verify show --json --detail` 以 `content` 帶出它（見[工單全文](#ticket-detail)）。新欄位只會以選填的方式加入，名稱是 camelCase，見[下一節](#verb-reference)。
 
@@ -711,7 +716,8 @@ https://<server>/api/speclink/v1/projects/<專案代號>
       "polling": { "url": "/sync-state", "etag": true }
     },
     "skills": { "version": "v1.58.0" },
-    "fields": true
+    "fields": true,
+    "archiveFlags": true
   }
 }
 ```
@@ -719,7 +725,7 @@ https://<server>/api/speclink/v1/projects/<專案代號>
 - `apiVersion` 與你送出的版本不同時，用戶端應該停下來，不要繼續呼叫其他端點。
 - `policyWrite`、`deleteChange`、`moveTask` 只有 editor 是 `true`；`validate`、`analyze` 對所有角色都是 `true`。
 - `events.transports` 列出 Server 提供的推送串流。上面是示範用 server 的回應。沒有自己提供串流的宿主回空陣列，用戶端就只用 `polling` 的 `GET /sync-state` 輪詢。
-- `skills.version` 是 Server 提供的技能版本，技能本身用 `POST /skills` 取得。`fields` 為 `true` 表示 Server 會存自由欄位。舊版 Server 沒有這兩個鍵。
+- `skills.version` 是 Server 提供的技能版本，技能本身用 `POST /skills` 取得。`fields` 為 `true` 表示 Server 會存自由欄位。`archiveFlags` 為 `true` 表示封存端點認得 `skipSpecs`、`noValidate` 與 `markTasksComplete`。舊版 Server 沒有這三個鍵。沒有 `archiveFlags` 的 Server 會忽略那三個參數、照一般的封存執行：帶 `skipSpecs=true` 也會改寫正式規格。用戶端要用它們之前先看這個鍵。
 - `capabilities` 只是讓畫面停用按鈕的提示。真正的權限檢查發生在每個請求上。
 
 ### ETag 與寫入前的版本檢查
@@ -817,7 +823,7 @@ ETag 是 HTTP 回應標頭，用來判斷資料有沒有變。
 | POST | `/changes/{name}/rank` | editor | 把變更排到同一欄另一個變更的前面或後面（`speclink change rank`） |
 | POST | `/changes/{name}/landed` | editor | 回報程式碼落在哪個 commit（`speclink change landed`） |
 | PUT | `/changes/{name}/fields` | editor | 設定與移除變更的自由欄位（`speclink change field set`、`unset`） |
-| POST | `/changes/{name}/archive?carryReview=<bool>&carryVerify=<bool>` | editor | 封存（`speclink archive`） |
+| POST | `/changes/{name}/archive?carryReview=<bool>&carryVerify=<bool>&skipSpecs=<bool>&noValidate=<bool>&markTasksComplete=<bool>` | editor | 封存（`speclink archive`）。五個參數都是選填 |
 
 ### 任務
 
@@ -1006,7 +1012,9 @@ Speclink Desktop 使用第一個 `sse` transport。網址是別的 origin 時，
 - `PUT /changes/{name}/fields`：`set` 是要設定的鍵值，`unset` 是要移除的鍵，兩者至少要有一個不是空的，否則回 400。回應的 `fields` 是寫入後的全部欄位，`changed` 是這次真的改到的鍵；什麼都沒改到時不寫入，`ETag` 不變。`PUT /discussions/{slug}/fields` 的請求與回應相同。
 - `POST /changes/{name}/in-progress`：重複呼叫，或變更名稱不存在，照樣回 200 `{}`，什麼都不寫。body 可以帶 `branch`，記下這個 checkout 目前的分支。
 - `DELETE /changes/{name}/in-progress`：還有勾選的任務或記錄過的檔案時回 409 `refused`，封套多帶 `"checkedTasks":1,"touchedFiles":["src/login.rs"]`。
-- `POST /changes/{name}/archive`：`specs` 的每一項有 `capability`，以及 `added`、`modified`、`removed`、`renamed` 四個 requirement 數量。`carryReview=true`、`carryVerify=true` 表示即使該站還有未結的工單也封存，工單跟著變更一起搬進封存區。
+- `POST /changes/{name}/archive`：`specs` 的每一項有 `capability`，以及 `added`、`modified`、`removed`、`renamed` 四個 requirement 數量。`carryReview=true`、`carryVerify=true` 表示即使該站還有未結的工單也封存，工單跟著變更一起搬進封存區。另外三個參數和 CLI 的同名旗標相同：`skipSpecs=true` 不合併 delta spec，正式規格不變；`noValidate=true` 略過結構檢查，合併檢查照做；`markTasksComplete=true` 先勾完全部任務再封存。五個參數都是選填，不寫就是 `false`；值不是 `true` 或 `false` 時回 400 `invalid_argument`。封存被拒絕時什麼都不寫，任務也不會被勾選。
+- 結構檢查不通過、delta spec 沒有任何操作，或同一天已經封存過同名的變更時，封存回 409 `refused`，`message` 是引擎的原文。
+- 有寫入權限的人都能用 `skipSpecs`、`noValidate` 與 `markTasksComplete` 跳過封存的檢查。宿主要限制時，在[執行前掛鉤](sdk-node.zh-TW.md#four-steps)看 `archive` 的參數 `skipSpecs`、`noValidate`、`markTasksComplete`，值是 `true` 就拒絕。示範用 server 沒有掛鉤，所有 editor 都能用。
 - `tasks/{taskId}/done`：`touchedFiles` 是這個任務動到的檔案，`headCommit` 是你看到那些檔案時的 commit；兩者都可省略，但 body 至少要送 `{}`。任務已勾時照樣回 200，`alreadyDone` 為 `true`。
 - `tasks/move`：`from`、`to` 是從 1 起算的任務序號；選填的 `before` 為 `true` 時插在目標任務之前，`false` 插在之後，省略時依搬移方向判斷。序號超出範圍回 409 `refused`。
 
@@ -1029,6 +1037,7 @@ If-Match: 2
 ```
 
 - 新建一份還不存在的 artifact 時用 `If-Match: 0`。
+- 寫 `specs/<capability>` 時，body 可以帶選填的布林 `newCapability`，例如 `{"content":"…","newCapability":false}`。`false` 表示這不是新的 capability：名稱不在正式規格裡、這個變更也還沒有這份 delta spec 時，Server 回 409 `refused`，`message` 列出近似的既有名稱，什麼都不寫。`true` 表示確實要新建。不帶這個欄位時不檢查名稱。CLI 的 `new artifact spec` 一律帶這個欄位，值等於有沒有寫 `--new`。值不是布林（`null` 也算）時回 400 `invalid_argument`。其他 artifact 忽略它。
 - 寫入 `tasks.md` 時，Server 會在每個任務行尾補上穩定 ID 註解（`<!-- speclink-task:tsk_… -->`）。
 
 ### 品質關卡

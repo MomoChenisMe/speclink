@@ -584,6 +584,224 @@ fn an_archive_through_the_door_moves_the_change_and_reports_it() {
     assert!(content(&door, "s1", "specs/user-auth/spec.md").is_some(), "the delta landed in the specs");
 }
 
+// --- 封存端點接受封存旗標（remote-archive-flags） ---
+
+const AUTH_CANON: &str = "# auth Specification\n\n## Purpose\n\nAuth.\n\n## Requirements\n\n### Requirement: R1\n\nIt SHALL work.\n\n#### Scenario: ok\n\n- **WHEN** used\n- **THEN** works\n";
+const AUTH_CHANGED: &str = "## MODIFIED Requirements\n\n### Requirement: R1\n\nIt SHALL work better.\n\n#### Scenario: ok\n\n- **WHEN** used\n- **THEN** works\n";
+/// Changes a requirement the canonical spec does not have: the merge check refuses.
+const AUTH_STALE: &str = "## MODIFIED Requirements\n\n### Requirement: R9\n\nIt SHALL work.\n\n#### Scenario: ok\n\n- **WHEN** used\n- **THEN** works\n";
+
+/// A marker after the task number: the structural check refuses the change.
+const MISPLACED_MARKER: &str = "- [x] 1.1 [M] try it\n";
+
+/// A scope with the canonical spec auth and change demo, with these tasks
+/// and this delta for auth.
+fn with_auth_change(door: &Door, tasks: &str, delta: &str) {
+    seed(
+        door,
+        "s1",
+        &[
+            ("changes/demo/.meta.yaml", "schema: spec-driven\ncreated: 2026-07-01\n"),
+            ("changes/demo/tasks.md", tasks),
+            ("changes/demo/specs/auth/spec.md", delta),
+            ("specs/auth/spec.md", AUTH_CANON),
+        ],
+    );
+}
+
+fn archive_with(door: &Door, query: &str) -> HttpResponse {
+    let mut req = request(Method::Post, &alpha("changes/demo/archive"));
+    req.query = Some(query.to_string());
+    answer(door, &req, Some(&alice()))
+}
+
+/// demo is where it was, and the store took no commit.
+fn assert_not_archived(door: &Door, tasks: &str) {
+    assert!(content(door, "s1", "changes/demo/.meta.yaml").is_some(), "demo is still active");
+    assert_eq!(content(door, "s1", "changes/demo/tasks.md").as_deref(), Some(tasks), "the task list is unchanged");
+    assert_eq!(content(door, "s1", "specs/auth/spec.md").as_deref(), Some(AUTH_CANON), "the spec is unchanged");
+    assert!(door.store.calls().commits.is_empty(), "no commit");
+}
+
+/// The text of an archived document of demo, by the dated name the archive answered.
+fn archived_content(door: &Door, archived: &HttpResponse, rel: &str) -> String {
+    assert_eq!(archived.status, 200, "{:?}", String::from_utf8_lossy(&archived.body));
+    assert_eq!(content(door, "s1", "changes/demo/.meta.yaml"), None, "demo left the active changes");
+    let dated = json(archived)["datedName"].as_str().expect("the dated name").to_string();
+    let key = format!("archive/changes/{dated}/{rel}");
+    content(door, "s1", &key).unwrap_or_else(|| panic!("no document at {key}"))
+}
+
+#[test]
+fn an_archive_with_the_three_flags_does_all_three() {
+    // 「三個參數都交給引擎」：這個變更三道檢查都過不了，少一個旗標就封存不了。
+    let open_and_misplaced = MISPLACED_MARKER.replace("[x]", "[ ]");
+    for two in ["noValidate=true&markTasksComplete=true", "skipSpecs=true&markTasksComplete=true", "skipSpecs=true&noValidate=true"] {
+        let door = door(one_repo());
+        with_auth_change(&door, &open_and_misplaced, AUTH_STALE);
+        assert_ne!(archive_with(&door, two).status, 200, "{two}");
+        assert_not_archived(&door, &open_and_misplaced);
+    }
+    let door = door(one_repo());
+    with_auth_change(&door, &open_and_misplaced, AUTH_STALE);
+
+    let response = archive_with(&door, "skipSpecs=true&noValidate=true&markTasksComplete=true");
+
+    assert_eq!(archived_content(&door, &response, "tasks.md"), MISPLACED_MARKER, "every task is checked");
+    assert_eq!(json(&response)["specs"], json!([]), "no spec was applied");
+    assert_eq!(content(&door, "s1", "specs/auth/spec.md").as_deref(), Some(AUTH_CANON), "the spec is unchanged");
+    assert_eq!(door.store.calls().commits.len(), 1, "the check marks and the move are one commit");
+}
+
+#[test]
+fn each_archive_flag_lifts_its_own_check_and_no_other() {
+    const DONE: &str = "- [x] 1.1 done\n";
+    // (the tasks, the delta, the one flag that lets this change through)
+    let cases = [
+        (DONE, AUTH_STALE, "skipSpecs"),
+        (MISPLACED_MARKER, AUTH_CHANGED, "noValidate"),
+        (OPEN_TASKS, AUTH_CHANGED, "markTasksComplete"),
+    ];
+    for (tasks, delta, lifts) in cases {
+        for flag in ["skipSpecs", "noValidate", "markTasksComplete"] {
+            let door = door(one_repo());
+            with_auth_change(&door, tasks, delta);
+
+            let response = archive_with(&door, &format!("{flag}=true"));
+
+            if flag != lifts {
+                assert_ne!(response.status, 200, "{flag} does not lift the check of {lifts}");
+                assert_not_archived(&door, tasks);
+                continue;
+            }
+            assert!(!archived_content(&door, &response, "tasks.md").contains("[ ]"), "{flag}");
+            let applied = content(&door, "s1", "specs/auth/spec.md").unwrap() != AUTH_CANON;
+            assert_eq!(applied, flag != "skipSpecs", "only skipSpecs leaves the spec alone: {flag}");
+        }
+    }
+}
+
+#[test]
+fn an_absent_or_false_archive_flag_is_the_archive_as_it_was() {
+    // 「缺席讀作 false」
+    for query in ["", "markTasksComplete=false", "skipSpecs=false&noValidate=false&markTasksComplete=false"] {
+        let door = door(one_repo());
+        with_auth_change(&door, OPEN_TASKS, AUTH_CHANGED);
+
+        let (status, reason, message) = error(&archive_with(&door, query));
+
+        assert_eq!((status, reason.as_str()), (409, "refused"), "{query}");
+        assert!(message.starts_with("change 'demo' has 0/1 tasks complete — archive refuses"), "{message}");
+        assert_not_archived(&door, OPEN_TASKS);
+    }
+}
+
+#[test]
+fn an_archive_flag_that_is_not_a_boolean_is_400_and_archives_nothing() {
+    // 「值不是布林」
+    for flag in ["skipSpecs", "noValidate", "markTasksComplete"] {
+        for value in ["maybe", "1", "TRUE", ""] {
+            let door = door(one_repo());
+            with_auth_change(&door, "- [x] 1.1 done\n", AUTH_CHANGED);
+            let (status, reason, _) = error(&archive_with(&door, &format!("{flag}={value}")));
+            assert_eq!((status, reason.as_str()), (400, "invalid_argument"), "{flag}={value}");
+            assert_not_archived(&door, "- [x] 1.1 done\n");
+        }
+    }
+}
+
+#[test]
+fn the_before_hook_sees_the_archive_flags_the_request_has() {
+    // 「掛鉤收到旗標」；每個旗標各自對到自己的鍵。
+    let all = ["skipSpecs", "noValidate", "markTasksComplete", "carryReview", "carryVerify"];
+    for on in all {
+        let seen = Arc::new(Seen::default());
+        let door = door_with(one_repo(), recording(&seen, deny("archive", "封存要套用規格")));
+        with_auth_change(&door, OPEN_TASKS, AUTH_CHANGED);
+
+        let (status, reason, message) = error(&archive_with(&door, &format!("{on}=true")));
+
+        assert_eq!((status, reason.as_str(), message.as_str()), (409, "refused", "封存要套用規格"));
+        assert_not_archived(&door, OPEN_TASKS);
+        let asked = seen.asked.lock().unwrap().clone();
+        assert_eq!(asked.len(), 1, "asked once: {asked:?}");
+        assert_eq!(asked[0].0, "archive");
+        for flag in all {
+            assert_eq!(asked[0].1[flag], flag == on, "{flag} of {}", asked[0].1);
+        }
+    }
+}
+
+#[test]
+fn a_refused_archive_that_marks_the_tasks_leaves_them_open() {
+    // 「封存被拒絕時任務不會被勾選」
+    let door = door(one_repo());
+    with_auth_change(&door, OPEN_TASKS, AUTH_STALE);
+
+    let (status, reason, message) = error(&archive_with(&door, "markTasksComplete=true"));
+
+    assert_eq!((status, reason.as_str()), (409, "refused"), "{message}");
+    assert_not_archived(&door, OPEN_TASKS);
+}
+
+#[test]
+fn a_change_whose_documents_cannot_be_archived_is_refused_with_the_reason() {
+    // 「文件不合格的拒絕也是 409」：訊息是引擎的原文，用戶端才印得出原因。
+    let empty_delta = "## MODIFIED Requirements\n";
+    let cases = [
+        (MISPLACED_MARKER, AUTH_CHANGED, "", "Validation failed:\n"),
+        ("- [x] 1.1 done\n", empty_delta, "", "Validation failed:\n"),
+        ("- [x] 1.1 done\n", empty_delta, "noValidate=true", "Failed to parse delta spec: "),
+    ];
+    for (tasks, delta, query, starts) in cases {
+        let door = door(one_repo());
+        with_auth_change(&door, tasks, delta);
+
+        let (status, reason, message) = error(&archive_with(&door, query));
+
+        assert_eq!((status, reason.as_str()), (409, "refused"), "{message}");
+        assert!(message.starts_with(starts), "{message}");
+        assert_not_archived(&door, tasks);
+    }
+
+    // A change of the same name that was archived today already.
+    let door = door(one_repo());
+    with_auth_change(&door, "- [x] 1.1 done\n", AUTH_CHANGED);
+    assert_eq!(archive_with(&door, "").status, 200);
+    with_auth_change(&door, "- [x] 1.1 done\n", AUTH_CHANGED);
+    let (status, reason, message) = error(&archive_with(&door, ""));
+    assert_eq!((status, reason.as_str()), (409, "refused"), "{message}");
+    assert!(message.starts_with("Archived change '") && message.ends_with("-demo' already exists"), "{message}");
+    assert_not_archived(&door, "- [x] 1.1 done\n");
+}
+
+#[test]
+fn the_archive_flags_give_a_caller_no_way_around_the_other_answers() {
+    const ALL: &str = "skipSpecs=true&noValidate=true&markTasksComplete=true";
+    let reader = door(switches(false, false));
+    with_auth_change(&reader, OPEN_TASKS, AUTH_CHANGED);
+    let (status, reason, _) = error(&archive_with(&reader, ALL));
+    assert_eq!((status, reason.as_str()), (403, "permission_denied"));
+    assert_not_archived(&reader, OPEN_TASKS);
+
+    // An open ticket has flags of its own: these three do not carry it along.
+    let ticketed = door(one_repo());
+    with_auth_change(&ticketed, OPEN_TASKS, AUTH_CHANGED);
+    seed(&ticketed, "s1", &[("changes/demo/review.md", "# Review: demo\n")]);
+    let (status, reason, message) = error(&archive_with(&ticketed, ALL));
+    assert_eq!((status, reason.as_str()), (409, "refused"));
+    assert!(message.contains("--carry-review"), "{message}");
+    assert_not_archived(&ticketed, OPEN_TASKS);
+
+    let empty = door(one_repo());
+    let (status, reason, _) = error(&archive_with(&empty, ALL));
+    assert_eq!((status, reason.as_str()), (404, "not_found"));
+
+    let mut req = request(Method::Post, &alpha("changes/demo/archive"));
+    req.query = Some(ALL.to_string());
+    assert_eq!(error(&answer(&empty, &req, None)).0, 401);
+}
+
 #[test]
 fn head_answers_like_get_without_a_body() {
     let door = door(one_repo());
@@ -783,7 +1001,7 @@ fn the_handshake_declares_what_the_switches_allow() {
     for field in ["policyWrite", "deleteChange", "moveTask"] {
         assert_eq!(reader[field], false, "{field}: {reader}");
     }
-    for field in ["contextSnapshots", "validate", "analyze"] {
+    for field in ["archiveFlags", "contextSnapshots", "validate", "analyze"] {
         assert_eq!(reader[field], true, "{field}: {reader}");
     }
 
@@ -792,8 +1010,8 @@ fn the_handshake_declares_what_the_switches_allow() {
 
     let editor = caps(switches(true, true));
     assert_eq!(keys(&editor), [
-        "analyze", "authentication", "contextSnapshots", "deleteChange", "events", "fields", "moveTask", "policyWrite",
-        "skills", "validate"
+        "analyze", "archiveFlags", "authentication", "contextSnapshots", "deleteChange", "events", "fields", "moveTask",
+        "policyWrite", "skills", "validate"
     ]);
     assert_eq!(editor["policyWrite"], true);
 }
@@ -1465,6 +1683,115 @@ fn a_create_only_artifact_write_does_not_replace_a_document_that_just_appeared()
     use speclink_store_port::StorePort as _;
     let kept = store.inner.read(&scope_of("s1"), &[DocKey::new(KEY).unwrap()]).unwrap().remove(0).unwrap();
     assert_eq!(kept.content, "## Context\n\nfirst writer\n");
+}
+
+// --- 文件寫入請求帶新 capability 的確認（remote-archive-flags） ---
+
+const NEW_DELTA: &str = "## Purpose\n\n這個能力管理權杖的輪替與撤銷，涵蓋簽發、驗證與失效三段生命週期的可觀察行為與清理時機。\n\n## ADDED Requirements\n\n### Requirement: Fresh\n\nIt SHALL work.\n\n#### Scenario: ok\n\n- **WHEN** used\n- **THEN** works\n";
+
+/// A create-only write of `artifact` in demo with this body.
+fn put_new(door: &Door, artifact: &str, body: Value) -> HttpResponse {
+    let put = send(Method::Put, &alpha(&format!("changes/demo/artifacts/{artifact}")), body).header("if-match", "0");
+    answer(door, &put, Some(&alice()))
+}
+
+#[test]
+fn a_write_that_does_not_declare_a_new_capability_meets_the_naming_gate() {
+    const KEY: &str = "changes/demo/specs/authentication/spec.md";
+    // (the declaration, whether the write lands)
+    let cases = [(None, true), (Some(true), true), (Some(false), false)];
+    for (declared, lands) in cases {
+        let door = door(one_repo());
+        with_auth_change(&door, OPEN_TASKS, AUTH_CHANGED);
+        let mut body = json!({ "content": NEW_DELTA });
+        if let Some(declared) = declared {
+            body["newCapability"] = json!(declared);
+        }
+
+        let response = put_new(&door, "specs/authentication", body);
+
+        if lands {
+            assert_eq!(response.status, 200, "{declared:?}: {:?}", String::from_utf8_lossy(&response.body));
+            assert_eq!(keys(&json(&response)), ["artifact", "version"], "the response keeps its shape");
+            assert_eq!(content(&door, "s1", KEY).as_deref(), Some(NEW_DELTA));
+            continue;
+        }
+        let (status, reason, message) = error(&response);
+        assert_eq!((status, reason.as_str()), (409, "refused"));
+        assert!(message.starts_with("Capability 'authentication' is not in the canonical specs.\n"), "{message}");
+        assert!(message.contains("auth") && message.ends_with("re-run with --new."), "{message}");
+        assert_eq!(content(&door, "s1", KEY), None);
+        assert!(door.store.calls().commits.is_empty(), "no commit");
+    }
+}
+
+#[test]
+fn a_known_or_declared_name_passes_the_naming_gate() {
+    let door = door(one_repo());
+    seed(&door, "s1", &[("changes/demo/.meta.yaml", META), ("specs/auth/spec.md", AUTH_CANON)]);
+    // In the canonical specs.
+    let known = put_new(&door, "specs/auth", json!({ "content": AUTH_CHANGED, "newCapability": false }));
+    assert_eq!(known.status, 200, "{:?}", String::from_utf8_lossy(&known.body));
+    // Declared before by this change: a rewrite does not declare it again.
+    let first = put_new(&door, "specs/token", json!({ "content": NEW_DELTA, "newCapability": true }));
+    let version = json(&first)["version"].as_u64().expect("the version").to_string();
+    let rewrite = send(
+        Method::Put,
+        &alpha("changes/demo/artifacts/specs/token"),
+        json!({ "content": NEW_DELTA.replace("work", "work well"), "newCapability": false }),
+    )
+    .header("if-match", &version);
+    let response = answer(&door, &rewrite, Some(&alice()));
+    assert_eq!(response.status, 200, "{:?}", String::from_utf8_lossy(&response.body));
+}
+
+#[test]
+fn the_other_artifacts_do_not_read_the_new_capability_declaration() {
+    for (artifact, text) in [("proposal", "## Why\n\nBecause.\n"), ("design", "## Context\n\nHere.\n"), ("tasks", OPEN_TASKS)] {
+        for declared in [true, false] {
+            let seen = Arc::new(Seen::default());
+            let door = door_with(one_repo(), recording(&seen, allow));
+            seed(&door, "s1", &[("changes/demo/.meta.yaml", META)]);
+            let response = put_new(&door, artifact, json!({ "content": text, "newCapability": declared }));
+            assert_eq!(response.status, 200, "{artifact} {declared}: {:?}", String::from_utf8_lossy(&response.body));
+            // The host's hook reads what it read before, too.
+            assert_eq!(seen.asked.lock().unwrap()[0].1["newCapability"], true, "{artifact} {declared}");
+        }
+    }
+}
+
+#[test]
+fn a_new_capability_declaration_that_is_not_a_boolean_is_400_and_writes_nothing() {
+    for wrong in [json!("no"), json!(0), Value::Null] {
+        let door = door(one_repo());
+        seed(&door, "s1", &[("changes/demo/.meta.yaml", META)]);
+        let response = put_new(&door, "specs/brand-new", json!({ "content": NEW_DELTA, "newCapability": wrong }));
+        let (status, reason, message) = error(&response);
+        assert_eq!((status, reason.as_str()), (400, "invalid_argument"), "{message}");
+        assert_eq!(content(&door, "s1", "changes/demo/specs/brand-new/spec.md"), None);
+        assert!(door.store.calls().commits.is_empty(), "no commit");
+    }
+}
+
+#[test]
+fn the_before_hook_sees_the_new_capability_declaration() {
+    // 沒有宣告時，掛鉤看到的值和之前相同。
+    for (declared, asked_as) in [(None, true), (Some(true), true), (Some(false), false)] {
+        let seen = Arc::new(Seen::default());
+        let door = door_with(one_repo(), recording(&seen, deny("new-artifact", "文件凍結中")));
+        seed(&door, "s1", &[("changes/demo/.meta.yaml", META)]);
+        let mut body = json!({ "content": NEW_DELTA });
+        if let Some(declared) = declared {
+            body["newCapability"] = json!(declared);
+        }
+
+        let (status, _, message) = error(&put_new(&door, "specs/brand-new", body));
+
+        assert_eq!((status, message.as_str()), (409, "文件凍結中"), "the hook is asked before the gate");
+        let asked = seen.asked.lock().unwrap().clone();
+        assert_eq!(asked.len(), 1);
+        assert_eq!((asked[0].0.as_str(), &asked[0].1["newCapability"]), ("new-artifact", &json!(asked_as)));
+    }
 }
 
 #[test]

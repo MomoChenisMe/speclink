@@ -21,6 +21,9 @@ pub(crate) struct RemoteCtx {
     pub(crate) ws: core::workspace::Workspace,
     /// The handshake's `capabilities.fields`: the Server keeps free fields.
     keeps_fields: bool,
+    /// The handshake's `capabilities.archiveFlags`: the Server does the flags
+    /// that skip an archive check.
+    pub(crate) does_archive_flags: bool,
 }
 
 impl RemoteCtx {
@@ -83,7 +86,8 @@ pub(crate) fn remote_ctx() -> Result<Option<RemoteCtx>> {
     let declared = connected.binding.capabilities.skills.as_ref().map(|skills| skills.version.as_str());
     crate::skill_notice::after_handshake(&remote_auth::server_root_of(&conn.url), declared);
     let keeps_fields = connected.binding.capabilities.fields;
-    Ok(Some(RemoteCtx { client: connected.client, ws, keeps_fields }))
+    let does_archive_flags = connected.binding.capabilities.archive_flags;
+    Ok(Some(RemoteCtx { client: connected.client, ws, keeps_fields, does_archive_flags }))
 }
 
 /// What the binding handshake gave: the client for the requests after it, and

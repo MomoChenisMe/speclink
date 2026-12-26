@@ -58,6 +58,14 @@ Server 端的引擎已經支援這些參數；`host.dispatch` 也一直照做。
 
 兩種拒絕（任務未完成、名稱沒有收錄）都是引擎的 `refused`，HTTP 狀態碼 409，CLI 既有的錯誤轉譯會把訊息原文印到 stderr。CLI 不另外組訊息，所以本機與遠端的文字相同。唯一新增的訊息是 D1 的「Server 不認得這些旗標」，由 CLI 產生。
 
+### D5 文件不合格的封存拒絕在 HTTP 是 409
+
+封存有三種拒絕不是 `refused`，而是引擎的一般錯誤：結構檢查不通過、delta 沒有任何操作、同一天同名的變更已經封存過。HTTP 入口把一般錯誤當成伺服器故障回 500，而用戶端不顯示 500 的內容，所以遠端使用者只看到「伺服器無法使用」，不知道是文件不合格，也不知道可以帶 `--no-validate`。
+
+引擎給這三種拒絕一個具名的錯誤型別，HTTP 入口認這個型別並回 409 `refused`，訊息是引擎的原文。作法和計畫的循環相依相同（同樣是入口依錯誤的型別改回 409）。引擎命令層的錯誤碼不變，所以 `host.dispatch` 的錯誤碼、本機的輸出與 exit code 都不變。
+
+不採用「把這三種直接改成 `refused`」：那會改變 `host.dispatch` 的錯誤碼，提案沒有列這個改變。
+
 ## Implementation Contract
 
 **Behavior**
@@ -78,7 +86,7 @@ Server 端的引擎已經支援這些參數；`host.dispatch` 也一直照做。
 
 **Failure modes**
 
-- 未認證是 401，沒有寫入權限是 403，找不到變更是 404，引擎或掛鉤拒絕是 409 `refused`，版本衝突是 409 `revision_conflict`，query 的值不是布林是 400 `invalid_argument`。
+- 未認證是 401，沒有寫入權限是 403，找不到變更是 404，引擎或掛鉤拒絕是 409 `refused`（含 D5 的三種），版本衝突是 409 `revision_conflict`，query 的值不是布林是 400 `invalid_argument`。
 - 封存是一次提交：任何一步被拒絕時 Server 沒有寫入，帶 `markTasksComplete` 時任務清單也維持原樣。
 
 **Acceptance criteria**
@@ -89,7 +97,7 @@ Server 端的引擎已經支援這些參數；`host.dispatch` 也一直照做。
 
 **Scope boundaries**
 
-- 在範圍內：HTTP 的封存與文件寫入兩條路由、握手宣告、用戶端方法、CLI 遠端的封存與建立規格、使用者文件。
+- 在範圍內：HTTP 的封存與文件寫入兩條路由、封存拒絕的 HTTP 狀態碼（D5）、握手宣告、用戶端方法、CLI 遠端的封存與建立規格、使用者文件。
 - 不在範圍內：引擎的封存規則與命名主閘本身、`host.dispatch` 的行為、Speclink Desktop 的介面。
 
 ## Risks / Trade-offs

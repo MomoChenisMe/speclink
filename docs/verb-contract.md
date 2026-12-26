@@ -59,9 +59,14 @@ For verbs that work in both modes, the human-readable output (also with `--no-co
 | 6 | `list` | Local mode sorts by last modification by default. Remote mode sorts by name. `--sort created` and `--sort modified` also give name order in remote mode. |
 | 7 | `validate` (several changes) | Local mode orders the results by last modification. Remote mode orders them by name. Remote mode never validates changes in strict mode; `--strict` applies to `--specs` only. |
 | 8 | `instructions --schema` | It refuses, for the same reason as item 3. |
-| 9 | `archive` | It archives one named change at a time. It refuses `--all` and several names. `--skip-specs`, `--no-validate`, and `--mark-tasks-complete` have no effect. |
+| 9 | `archive` | It archives one named change at a time. It refuses `--all` and several names. An archive on the Server keeps no local backup, so it does not print `Snapshot created for unarchive support.`. `--skip-specs`, `--no-validate`, and `--mark-tasks-complete` do the same as in a local project, except with an older Server: see [the note below](#remote-archive-flags). |
 
-Items 1–5 are the differences that the canonical spec declares. Items 6–9 show the current code; the canonical spec does not list them yet.
+Items 1–5 are the differences that the canonical spec declares. The canonical spec also states the three flags and the local backup line of item 9. The rest (items 6–8, and the refusal of several changes in item 9) shows the current code; the canonical spec does not list it yet.
+
+<a id="remote-archive-flags"></a>Two verbs have flags that need a Server that knows them. With an older Server:
+
+- **`archive` with `--skip-specs`, `--no-validate`, or `--mark-tasks-complete`**: the CLI does not send the archive. It stops with exit code 1, and the message names your flags and says that this Server does not support them. The change and the canonical specs stay as they are. An archive without these three flags still works.
+- **`new artifact spec` without `--new`**: an older Server does not check the capability name and creates the spec. A newer Server refuses an unlisted name, as a local project does. `speclink validate` still warns about a similar name.
 
 The `--json` field set and its names are a frozen contract. Fields do not change names and do not disappear. Most names are camelCase. A few fields that were there before this rule have snake_case names: the [table below](#snake-case-fields) lists all of them. No `--json` output without `--detail` contains ticket text: only `review show --json --detail` and `verify show --json --detail` give it, as `content` (see [the ticket text](#ticket-detail)). A new field is always optional, and its name is camelCase. See [the next section](#verb-reference).
 
@@ -711,7 +716,8 @@ Call `GET /binding` first. It tells you who you are, which project and repo you 
       "polling": { "url": "/sync-state", "etag": true }
     },
     "skills": { "version": "v1.58.0" },
-    "fields": true
+    "fields": true,
+    "archiveFlags": true
   }
 }
 ```
@@ -719,7 +725,7 @@ Call `GET /binding` first. It tells you who you are, which project and repo you 
 - If `apiVersion` is not the version that you sent, stop. Do not call other endpoints.
 - `policyWrite`, `deleteChange`, and `moveTask` are `true` only for editors. `validate` and `analyze` are `true` for all roles.
 - `events.transports` lists the push streams of the Server. The example above is the response of the demonstration server. A host that has no stream of its own sends an empty array. The client then polls `GET /sync-state`, which `polling` names.
-- `skills.version` is the version of the skills that the Server provides. `POST /skills` gives the skills. `fields` is `true` when the Server stores free fields. An older Server does not send these two keys.
+- `skills.version` is the version of the skills that the Server provides. `POST /skills` gives the skills. `fields` is `true` when the Server stores free fields. `archiveFlags` is `true` when the archive endpoint knows `skipSpecs`, `noValidate`, and `markTasksComplete`. An older Server does not send these three keys. A Server without `archiveFlags` ignores those three parameters and does a plain archive: it changes the canonical specs even with `skipSpecs=true`. A client must look at this key before it uses them.
 - `capabilities` is only a hint for disabling buttons in a UI. The Server checks permissions on each request.
 
 ### ETag and write preconditions
@@ -817,7 +823,7 @@ In a host that embeds the engine, each route that reads or writes the documents 
 | POST | `/changes/{name}/rank` | editor | Put the change before or after another change in the same column (`speclink change rank`) |
 | POST | `/changes/{name}/landed` | editor | Report the commit that the code landed on (`speclink change landed`) |
 | PUT | `/changes/{name}/fields` | editor | Set and remove free fields of the change (`speclink change field set`, `unset`) |
-| POST | `/changes/{name}/archive?carryReview=<bool>&carryVerify=<bool>` | editor | Archive (`speclink archive`) |
+| POST | `/changes/{name}/archive?carryReview=<bool>&carryVerify=<bool>&skipSpecs=<bool>&noValidate=<bool>&markTasksComplete=<bool>` | editor | Archive (`speclink archive`). All five parameters are optional |
 
 ### Tasks
 
@@ -1006,7 +1012,9 @@ Notes:
 - `PUT /changes/{name}/fields`: `set` holds the fields to set, and `unset` holds the keys to remove. One of the two must not be empty, or the Server answers 400. In the response, `fields` holds all fields after the write, and `changed` holds the keys that this write changed. When nothing changed, the Server writes nothing and the `ETag` stays the same. `PUT /discussions/{slug}/fields` uses the same request and response.
 - `POST /changes/{name}/in-progress`: a repeat call, or an unknown change name, also gives 200 `{}`. The Server writes nothing. The body can have `branch`, the current branch of the checkout, and the Server records it.
 - `DELETE /changes/{name}/in-progress`: checked tasks or recorded files give 409 `refused`. The envelope then also has `"checkedTasks":1,"touchedFiles":["src/login.rs"]`.
-- `POST /changes/{name}/archive`: each `specs` item has `capability` and four requirement counts: `added`, `modified`, `removed`, and `renamed`. `carryReview=true` and `carryVerify=true` archive the change with an open ticket of that station. The ticket moves into the archive with the change.
+- `POST /changes/{name}/archive`: each `specs` item has `capability` and four requirement counts: `added`, `modified`, `removed`, and `renamed`. `carryReview=true` and `carryVerify=true` archive the change with an open ticket of that station. The ticket moves into the archive with the change. The other three parameters do the same as the CLI flags of the same name. `skipSpecs=true` does not merge the delta specs, so the canonical specs do not change. `noValidate=true` skips the structure check, but not the merge check. `markTasksComplete=true` checks all tasks first and then archives. All five parameters are optional, and a missing one is `false`. A value other than `true` or `false` gets 400 `invalid_argument`. When the archive is refused, the Server writes nothing and checks no task.
+- An archive gets 409 `refused` when the structure check fails, when a delta spec has no operation, or when a change with the same name was already archived on that day. The `message` is the engine's text.
+- Each person who can write can use `skipSpecs`, `noValidate`, and `markTasksComplete` to skip the archive checks. To limit this, a host looks at the `archive` params `skipSpecs`, `noValidate`, and `markTasksComplete` in its [before-command hook](sdk-node.md#four-steps) and refuses when a value is `true`. The demonstration server has no hook, so all editors can use them.
 - `tasks/{taskId}/done`: `touchedFiles` lists the files of the task. `headCommit` is the commit that you saw them on. Both are optional, but send at least `{}`. A task that is already checked gives 200 with `alreadyDone` set to `true`.
 - `tasks/move`: `from` and `to` are task numbers that start at 1. The optional `before` puts the task before the target when `true`, and after it when `false`. Without `before`, the move direction decides. A number out of range gives 409 `refused`.
 
@@ -1029,6 +1037,7 @@ If-Match: 2
 ```
 
 - To create an artifact that does not exist yet, use `If-Match: 0`.
+- When you write `specs/<capability>`, the body can have the optional boolean `newCapability`, for example `{"content":"…","newCapability":false}`. `false` says that this is not a new capability. When the name is not in the canonical specs and the change does not have this delta spec yet, the Server answers 409 `refused`, lists similar existing names in `message`, and writes nothing. `true` says that the capability is new. Without the field, the Server does not check the name. The CLI always sends the field with `new artifact spec`, and its value says whether you gave `--new`. A value that is not a boolean (`null` included) gets 400 `invalid_argument`. The other artifacts ignore the field.
 - When you write `tasks.md`, the Server adds a stable ID comment (`<!-- speclink-task:tsk_… -->`) to the end of each task line.
 
 ### Quality gates

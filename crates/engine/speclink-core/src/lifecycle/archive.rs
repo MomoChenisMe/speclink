@@ -5,7 +5,7 @@ use crate::model::{self, Change};
 use crate::store::Store;
 use crate::util;
 use crate::workspace::Workspace;
-use anyhow::{bail, Result};
+use anyhow::Result;
 
 #[derive(Debug, Clone)]
 pub struct CapCounts {
@@ -70,6 +70,22 @@ impl std::fmt::Display for InvalidArchiveFields {
 }
 
 impl std::error::Error for InvalidArchiveFields {}
+
+/// An archive that cannot be done with the documents as they are: the
+/// structural check found errors, a delta has no operation, or the dated name
+/// is taken. The command layer keeps its code for it (`error`); a host with
+/// status codes of its own knows by this type that the caller can clear it,
+/// and does not answer it as its own failure.
+#[derive(Debug)]
+pub struct NotArchivable(pub String);
+
+impl std::fmt::Display for NotArchivable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for NotArchivable {}
 
 /// 未結工單守門（design D4／D5；spec review-station「封存的未結工單守門」與
 /// verify-station「封存的驗證工單守門與雙工單並存」）：任一站工單存在且未帶
@@ -705,7 +721,7 @@ pub fn archive(
     let util::NowStamps { date, rfc3339: stamp } = util::now_stamps();
     let dated_name = format!("{date}-{}", change.name);
     if store.archived_change_exists(&dated_name) {
-        bail!("Archived change '{}' already exists", dated_name);
+        return Err(NotArchivable(format!("Archived change '{dated_name}' already exists")).into());
     }
 
     // Single-change archive validates first: a structurally invalid change refuses to
@@ -721,7 +737,7 @@ pub fn archive(
                 .iter()
                 .map(|e| e.replace(": Parse error: ", ": "))
                 .collect();
-            bail!("Validation failed:\n{}", details.join("\n"));
+            return Err(NotArchivable(format!("Validation failed:\n{}", details.join("\n"))).into());
         }
     }
 
@@ -745,10 +761,12 @@ pub fn archive(
             if store.artifact_exists(&change.name, &delta_rel)
                 && !model::has_delta_operation(&delta_text)
             {
-                bail!(
+                return Err(NotArchivable(
                     "Failed to parse delta spec: Invalid format: Delta spec must contain \
 at least one operation (ADDED, MODIFIED, REMOVED, or RENAMED)"
-                );
+                        .to_string(),
+                )
+                .into());
             }
 
             // Read the pre-apply canonical once: it decides fresh-vs-merge, feeds the

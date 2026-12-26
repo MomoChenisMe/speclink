@@ -5,7 +5,7 @@
 
 use crate::common;
 
-use speclink_remote::client::Client;
+use speclink_remote::client::{ArchiveFlags, Client};
 
 /// A store seeded with change `demo` (a proposal and a tasks file), returned so
 /// the test can inspect its outbox after driving the server.
@@ -239,7 +239,7 @@ fn archive_reports_the_full_engine_outcome_over_the_wire() {
     let base = common::start(state);
     let client = client(&base, &pat);
 
-    let resp = client.archive("demo-archive", false, false).expect("archive over the wire");
+    let resp = client.archive("demo-archive", ArchiveFlags::default()).expect("archive over the wire");
 
     let dated = resp.dated_name.as_deref().expect("datedName is the sentinel for a new server");
     assert!(
@@ -285,7 +285,7 @@ fn a_remote_archive_reports_no_backup_and_writes_none_locally() {
     let base = common::start(state);
     let client = client(&base, &pat);
 
-    let resp = client.archive(CHANGE, false, false).expect("archive over the wire");
+    let resp = client.archive(CHANGE, ArchiveFlags::default()).expect("archive over the wire");
 
     assert_eq!(resp.snapshot_created, Some(false), "no local backup over a store port");
     let dated = resp.dated_name.as_deref().expect("datedName");

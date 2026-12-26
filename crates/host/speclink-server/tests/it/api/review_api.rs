@@ -8,7 +8,7 @@ use crate::common;
 
 use speclink_protocol::command::ReviewScopeEntryDto;
 use speclink_protocol::error::{ErrorReason, ErrorResponse};
-use speclink_remote::client::Client;
+use speclink_remote::client::{ArchiveFlags, Client};
 use speclink_server::audit::AuditActor;
 use speclink_server::identity::MembershipRole;
 fn client(base: &str, token: &str) -> Client {
@@ -277,7 +277,8 @@ fn carry_review_rides_the_wire_so_remote_keeps_all_three_disposals() {
     let c = client(&f.base, &f.pat);
     c.station_add_round("review", "demo-change", CLEAN_ROUND).expect("round");
 
-    c.archive("demo-change", true, false).expect("carry-review archives over the wire");
+    c.archive("demo-change", ArchiveFlags { carry_review: true, ..Default::default() })
+        .expect("carry-review archives over the wire");
     assert!(ticket_doc(&f).is_none(), "the change (with its ticket) left the active area");
 }
 

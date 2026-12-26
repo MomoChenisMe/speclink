@@ -10,7 +10,7 @@ use speclink_protocol::command::{
     CreateDiscussionRequest, PromoteDiscussionRequest, PutArtifactRequest, TaskDoneRequest,
 };
 use speclink_protocol::context::ContextSnapshotRequest;
-use speclink_remote::client::{Client, ContextSnapshotOutcome};
+use speclink_remote::client::{ArchiveFlags, Client, ContextSnapshotOutcome};
 use std::sync::{Arc, Mutex};
 
 // --- capturing mock server (serves every request with one status/body) ---
@@ -321,8 +321,27 @@ fn put_artifact_carries_if_match_and_the_content_envelope() {
     assert_eq!(cap.header("if-match"), Some("7"));
     assert_eq!(
         cap.body,
-        serde_json::to_string(&PutArtifactRequest { content: "## Context\n".into() }).unwrap()
+        serde_json::to_string(&PutArtifactRequest { content: "## Context\n".into(), new_capability: None }).unwrap()
     );
+}
+
+#[test]
+fn put_artifact_carries_the_new_capability_declaration_only_when_the_caller_makes_one() {
+    // remote-archive-flags D3：一般寫入不帶欄位；帶宣告的寫入兩種值都上 wire。
+    let mock = serve(200, r#"{"artifact":"specs/auth","version":1}"#);
+    client(&mock).put_artifact("demo", "specs/auth", "x", 0).expect("put ok");
+    assert_eq!(mock.last().body, r#"{"content":"x"}"#);
+
+    for declared in [true, false] {
+        let resp = client(&mock)
+            .put_artifact_declaring("demo", "specs/auth", "x", 3, declared)
+            .expect("put ok");
+        assert_eq!(resp.version, 1);
+        let cap = mock.last();
+        assert_call(&cap, "PUT", "/changes/demo/artifacts/specs/auth");
+        assert_eq!(cap.header("if-match"), Some("3"));
+        assert_eq!(cap.body, format!(r#"{{"content":"x","newCapability":{declared}}}"#));
+    }
 }
 
 #[test]
@@ -384,7 +403,7 @@ fn claim_and_archive_return_typed_responses() {
 
     // 舊 server 的回應：新欄位全數缺席，datedName 的缺席即哨兵。
     let mock2 = serve(200, r#"{"specs":[{"capability":"user-auth"}]}"#);
-    let archive = client(&mock2).archive("demo", false, false).expect("archive ok");
+    let archive = client(&mock2).archive("demo", ArchiveFlags::default()).expect("archive ok");
     assert_eq!(archive.specs[0].capability, "user-auth");
     assert_eq!(archive.dated_name, None, "an old server's payload has no sentinel");
     assert_eq!(archive.specs[0].added, 0, "absent counts read as zero");
@@ -400,7 +419,7 @@ fn claim_and_archive_return_typed_responses() {
             "archivedDiscussions":[{"slug":"scope-talk","file":"2026-08-07-scope-talk.md"}],
             "evidenceRecorded":false}"#,
     );
-    let full = client(&mock_full).archive("demo", false, false).expect("archive ok");
+    let full = client(&mock_full).archive("demo", ArchiveFlags::default()).expect("archive ok");
     assert_eq!(full.dated_name.as_deref(), Some("2026-08-07-demo"));
     assert_eq!(
         (full.specs[0].added, full.specs[0].modified, full.specs[0].removed, full.specs[0].renamed),
@@ -414,12 +433,42 @@ fn claim_and_archive_return_typed_responses() {
     // 帶未結工單封存（design D4／D5 第三處置）：兩個旗標都須真的上 wire，
     // 否則該站在遠端只剩兩條出路、帶未結工單的 change 永遠封存不了。
     let mock3 = serve(200, r#"{"specs":[]}"#);
-    client(&mock3).archive("demo", true, false).expect("carry-review archive ok");
+    client(&mock3).archive("demo", ArchiveFlags { carry_review: true, ..Default::default() }).expect("carry-review archive ok");
     assert_call(&mock3.last(), "POST", "/changes/demo/archive?carryReview=true&carryVerify=false");
 
     let mock4 = serve(200, r#"{"specs":[]}"#);
-    client(&mock4).archive("demo", false, true).expect("carry-verify archive ok");
+    client(&mock4).archive("demo", ArchiveFlags { carry_verify: true, ..Default::default() }).expect("carry-verify archive ok");
     assert_call(&mock4.last(), "POST", "/changes/demo/archive?carryReview=false&carryVerify=true");
+}
+
+#[test]
+fn archive_flags_travel_in_the_query_each_under_its_own_name() {
+    // remote-archive-flags D1／D2：五個旗標都在 query 裡，寫反會讓單一旗標的案例紅。
+    const BOTH_CARRIES: &str = "carryReview=true&carryVerify=true";
+    let mock = serve(200, r#"{"specs":[]}"#);
+    let sent = |flags: ArchiveFlags| {
+        client(&mock).archive("demo", flags).expect("archive ok");
+        mock.last()
+    };
+
+    let all = ArchiveFlags {
+        carry_review: true,
+        carry_verify: true,
+        skip_specs: true,
+        no_validate: true,
+        mark_tasks_complete: true,
+    };
+    let query = format!("{BOTH_CARRIES}&skipSpecs=true&noValidate=true&markTasksComplete=true");
+    assert_call(&sent(all), "POST", &format!("/changes/demo/archive?{query}"));
+
+    for (flags, name) in [
+        (ArchiveFlags { skip_specs: true, ..Default::default() }, "skipSpecs"),
+        (ArchiveFlags { no_validate: true, ..Default::default() }, "noValidate"),
+        (ArchiveFlags { mark_tasks_complete: true, ..Default::default() }, "markTasksComplete"),
+    ] {
+        let path = format!("/changes/demo/archive?carryReview=false&carryVerify=false&{name}=true");
+        assert_call(&sent(flags), "POST", &path);
+    }
 }
 
 #[test]

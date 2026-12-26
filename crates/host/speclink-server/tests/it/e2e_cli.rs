@@ -749,3 +749,143 @@ fn remote_apply_materializes_a_consistent_context_projection_from_the_real_serve
     );
     speclink_host::projection::verify_projection(&ws).expect("the refreshed projection verifies");
 }
+
+// --- archive flags and `new artifact spec` in the two modes (remote-archive-flags) ---
+
+const AUTH_CANON: &str = "# auth Specification\n\n## Purpose\n\nThis capability covers how a user signs in, from the first form to the open session.\n\n## Requirements\n\n### Requirement: R1\n\nIt SHALL work.\n\n#### Scenario: ok\n\n- **WHEN** used\n- **THEN** works\n";
+const FRESH_DELTA: &str = "## Purpose\n\nThis capability covers how a token is issued, rotated and revoked, and what a client sees.\n\n## ADDED Requirements\n\n### Requirement: Fresh\n\nIt SHALL work.\n\n#### Scenario: ok\n\n- **WHEN** used\n- **THEN** works\n";
+
+/// A delta of auth with one requirement under `operation`.
+fn auth_delta(operation: &str, requirement: &str, says: &str) -> String {
+    format!(
+        "## {operation} Requirements\n\n### Requirement: {requirement}\n\nIt SHALL {says}.\n\n#### Scenario: ok\n\n- **WHEN** used\n- **THEN** works\n"
+    )
+}
+
+/// The documents both modes start from, by store key.
+fn flag_documents() -> Vec<(String, String)> {
+    let mut docs = vec![
+        ("config.yaml".to_string(), "schema: spec-driven\n".to_string()),
+        ("specs/auth/spec.md".to_string(), AUTH_CANON.to_string()),
+        ("changes/demo/.meta.yaml".to_string(), "schema: spec-driven\ncreated: 2026-07-01\n".to_string()),
+    ];
+    for (change, tasks, delta) in [
+        ("skip", "- [x] 1.1 done\n", auth_delta("MODIFIED", "R1", "work as the skipped delta says")),
+        // The marker after the task number is a structural error.
+        ("invalid", "- [x] 1.1 [M] done\n", auth_delta("MODIFIED", "R1", "work better")),
+        ("open", "- [x] 1.1 a\n- [ ] 1.2 b\n- [ ] 1.3 c\n", auth_delta("ADDED", "R2", "also work")),
+        ("stale", "- [x] 1.1 done\n", auth_delta("MODIFIED", "R9", "work")),
+    ] {
+        docs.push((format!("changes/{change}/.meta.yaml"), "schema: spec-driven\ncreated: 2026-07-01\n".to_string()));
+        docs.push((format!("changes/{change}/tasks.md"), tasks.to_string()));
+        docs.push((format!("changes/{change}/specs/auth/spec.md"), delta));
+    }
+    docs
+}
+
+/// `stdout` of `new artifact` without the path it names: a local path in one
+/// mode, the artifact id in the other.
+fn without_path(stdout: &str) -> String {
+    if let Ok(mut json) = serde_json::from_str::<serde_json::Value>(stdout) {
+        json.as_object_mut().expect("an object").remove("path").expect("the path key");
+        return json.to_string();
+    }
+    let line = |line: &str| line.split_once("Created spec: ").map_or(line, |(before, _)| before).to_string();
+    stdout.lines().map(line).collect::<Vec<_>>().join("\n")
+}
+
+/// A spec without the second its archive landed at.
+fn without_stamp(spec: &str) -> String {
+    spec.lines().filter(|line| !line.starts_with("updated: ")).collect::<Vec<_>>().join("\n")
+}
+
+#[test]
+fn archive_flags_and_new_capabilities_do_the_same_in_both_modes() {
+    const BACKUP_LINE: &str = "Snapshot created for unarchive support.\n";
+    let _gate = crate::common::acquire_process_gate();
+    let workdir = tempfile::tempdir().expect("workdir");
+    let db = workdir.path().join("store.db");
+    let documents = flag_documents();
+    let by_key: Vec<(&str, &str)> = documents.iter().map(|(key, text)| (key.as_str(), text.as_str())).collect();
+    crate::common::TestStore::sqlite(&db).put("demo", "backend", &by_key);
+    let local = workdir.path().join("local");
+    for (key, text) in &documents {
+        let path = key.split('/').fold(local.join("speclink"), |path, part| path.join(part));
+        std::fs::create_dir_all(path.parent().expect("a parent")).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let config = write_config(workdir.path(), &db);
+    let server = Server::start(&config);
+    complete_setup(&server.base(), &server.setup_token());
+    let (pat, _session) = create_pat_via_web(&server.base(), &invite(&config));
+    let remote = remote_project(workdir.path(), &server.project_url());
+
+    // The local mode names a document by its absolute path, the remote one from
+    // the spec folder on. The CLI prints the resolved path, except on Windows
+    // (see the projection test above).
+    let root = if cfg!(windows) { local.clone() } else { local.canonicalize().expect("canonicalize") };
+    let local_prefix = format!("{}/", root.to_string_lossy().replace('\\', "/"));
+
+    // One command in both modes: the exit code it must have, and the stdout
+    // and stderr that must be the same.
+    let same = |args: &[&str], stdin: &str, code: i32| -> String {
+        // The two projects share nothing, so the two runs go side by side.
+        let (here, there) = std::thread::scope(|scope| {
+            let here = scope.spawn(|| run_cli_stdin(&local, args, None, stdin));
+            let there = run_cli_stdin(&remote, args, Some(&pat), stdin);
+            (here.join().expect("the local run"), there)
+        });
+        let text = |bytes: &[u8]| String::from_utf8(bytes.to_vec()).expect("UTF-8 output");
+        assert_eq!(text(&there.stderr), text(&here.stderr).replace(&local_prefix, ""), "stderr of {args:?}");
+        assert_eq!((there.status.code(), here.status.code()), (Some(code), Some(code)), "{args:?}: {}", text(&here.stderr));
+        // The one line a remote archive does not have: it keeps no local backup.
+        let (here_out, there_out) = (text(&here.stdout).replace(BACKUP_LINE, ""), text(&there.stdout));
+        match args[0] {
+            "new" if code == 0 => assert_eq!(without_path(&there_out), without_path(&here_out), "stdout of {args:?}"),
+            _ => assert_eq!(there_out, here_out, "stdout of {args:?}"),
+        }
+        text(&there.stdout) + &text(&there.stderr)
+    };
+
+    let refused = same(&["archive", "stale", "--no-validate", "-y"], "", 1);
+    assert!(refused.contains("auth / MODIFIED / R9"), "the merge check stays: {refused}");
+    let skipped = same(&["archive", "skip", "--skip-specs", "-y"], "", 0);
+    assert!(skipped.contains("Archived: skip →") && !skipped.contains("Specs applied"), "{skipped}");
+    let refused = same(&["archive", "invalid", "-y"], "", 1);
+    assert!(refused.contains("Validation failed:\n"), "the reason reaches the user: {refused}");
+    same(&["archive", "invalid", "--no-validate", "-y", "--no-color"], "", 0);
+    let refused = same(&["archive", "open", "-y"], "", 1);
+    assert!(refused.contains("1/3 tasks complete"), "{refused}");
+    same(&["archive", "open", "--mark-tasks-complete", "-y"], "", 0);
+
+    let spec = |capability, rest: &[&'static str]| {
+        let mut args = vec!["new", "artifact", "spec", capability, "--change", "demo", "--stdin"];
+        args.extend(rest);
+        args
+    };
+    for json in [&[][..], &["--json"]] {
+        let refused = same(&spec("authentication", json), FRESH_DELTA, 1);
+        assert!(refused.contains("auth") && refused.contains("re-run with --new."), "{refused}");
+    }
+    same(&spec("token-rotation", &["--new"]), FRESH_DELTA, 0);
+    same(&spec("token-rotation", &["--force"]), FRESH_DELTA, 0);
+    same(&spec("auth", &["--json"]), &auth_delta("MODIFIED", "R2", "keep working"), 0);
+    same(&["new", "artifact", "spec", "brand-new", "--change", "no-such-change", "--stdin"], FRESH_DELTA, 1);
+
+    // What the commands left behind.
+    drop(server);
+    let store = crate::common::TestStore::sqlite(&db);
+    let stored = |key: &str| store.content("demo", "backend", key).unwrap_or_else(|| panic!("no document at {key}"));
+    let auth = stored("specs/auth/spec.md");
+    assert!(auth.contains("work better") && auth.contains("also work"), "two deltas landed: {auth}");
+    assert!(!auth.contains("the skipped delta"), "the skipped one did not: {auth}");
+    let here = std::fs::read_to_string(local.join("speclink").join("specs").join("auth").join("spec.md")).unwrap();
+    assert_eq!(without_stamp(&auth), without_stamp(&here), "the same spec in both modes");
+
+    let keys = store.keys("demo", "backend");
+    let archived_tasks = keys.iter().find(|key| key.ends_with("-open/tasks.md")).expect("open is archived");
+    assert_eq!(stored(archived_tasks), "- [x] 1.1 a\n- [x] 1.2 b\n- [x] 1.3 c\n");
+    let active = |name: &str| keys.iter().any(|key| key.starts_with(&format!("changes/{name}/")));
+    assert_eq!(["stale", "demo", "skip", "invalid", "open"].map(active), [true, true, false, false, false], "{keys:?}");
+    assert!(!keys.iter().any(|key| key.contains("authentication") || key.contains("brand-new")), "{keys:?}");
+}

@@ -80,6 +80,18 @@ pub struct CreateChangeResponse {
 #[serde(rename_all = "camelCase")]
 pub struct PutArtifactRequest {
     pub content: String,
+    /// For `specs/<capability>`: whether the writer declares a new capability.
+    /// `false` puts the write through the engine's naming gate. Absent is a
+    /// direct write that declares nothing and passes the gate; the other
+    /// artifacts do not read it.
+    #[serde(default, deserialize_with = "present_bool", skip_serializing_if = "Option::is_none")]
+    pub new_capability: Option<bool>,
+}
+
+/// A boolean that is present. `null` is not one: it must not read as absent,
+/// which passes the gate.
+fn present_bool<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<bool>, D::Error> {
+    bool::deserialize(deserializer).map(Some)
 }
 
 /// `PUT /changes/{name}/artifacts/{artifact}` response.
@@ -945,7 +957,7 @@ mod tests {
 
     #[test]
     fn put_artifact_shapes_round_trip() {
-        let req = PutArtifactRequest { content: "## Why\n".into() };
+        let req = PutArtifactRequest { content: "## Why\n".into(), new_capability: None };
         assert_eq!(
             serde_json::to_string(&req).unwrap(),
             r###"{"content":"## Why\n"}"###,
@@ -955,6 +967,27 @@ mod tests {
             serde_json::from_str(r#"{"artifact":"design","version":8}"#).unwrap();
         assert_eq!(resp.artifact, "design");
         assert_eq!(resp.version, 8);
+    }
+
+    // --- remote-archive-flags：文件寫入請求帶新 capability 的確認 ---
+
+    #[test]
+    fn put_artifact_says_whether_the_writer_declares_a_new_capability() {
+        for declared in [true, false] {
+            let req = PutArtifactRequest { content: "x".into(), new_capability: Some(declared) };
+            let wire = serde_json::json!({ "content": "x", "newCapability": declared });
+            assert_eq!(serde_json::to_value(&req).unwrap(), wire);
+            assert_eq!(serde_json::from_value::<PutArtifactRequest>(wire).unwrap(), req);
+        }
+        // Absent is its own state: the sender declares nothing.
+        let absent: PutArtifactRequest = serde_json::from_str(r#"{"content":"x"}"#).unwrap();
+        assert_eq!(absent.new_capability, None);
+        assert_eq!(serde_json::to_string(&absent).unwrap(), r#"{"content":"x"}"#);
+        // Present and not a boolean is not that shape: it never reads as absent.
+        for wrong in [r#""no""#, "0", "null", "[]"] {
+            let body = format!(r#"{{"content":"x","newCapability":{wrong}}}"#);
+            assert!(serde_json::from_str::<PutArtifactRequest>(&body).is_err(), "{body}");
+        }
     }
 
     #[test]
@@ -1318,6 +1351,7 @@ mod tests {
     fn command_dtos_export_json_schema() {
         for (name, schema) in [
             ("CreateChangeRequest", schemars::schema_for!(CreateChangeRequest)),
+            ("PutArtifactRequest", schemars::schema_for!(PutArtifactRequest)),
             ("PutArtifactResponse", schemars::schema_for!(PutArtifactResponse)),
             ("TaskDoneRequest", schemars::schema_for!(TaskDoneRequest)),
             ("ArchiveResponse", schemars::schema_for!(ArchiveResponse)),

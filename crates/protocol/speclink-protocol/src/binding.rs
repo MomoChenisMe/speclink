@@ -71,6 +71,12 @@ pub struct Capabilities {
     /// the user they were not kept.
     #[serde(default)]
     pub fields: bool,
+    /// The archive endpoint does `skipSpecs`, `noValidate` and
+    /// `markTasksComplete`. Absent from an older Server, which drops them
+    /// without a word: a client asked for one of them then refuses before it
+    /// sends the archive.
+    #[serde(default)]
+    pub archive_flags: bool,
 }
 
 #[cfg(test)]
@@ -172,6 +178,35 @@ mod tests {
         let new: BindingResponse = serde_json::from_value(value).unwrap();
         assert!(new.capabilities.fields);
         assert_eq!(serde_json::to_value(&new).unwrap()["capabilities"]["fields"], true);
+    }
+
+    // --- remote-archive-flags：握手宣告支援封存旗標 ---
+
+    #[test]
+    fn the_handshake_says_whether_the_server_does_the_archive_flags() {
+        let mut value: serde_json::Value = serde_json::from_str(WITH_SKILLS).unwrap();
+        value["capabilities"]["archiveFlags"] = serde_json::json!(true);
+        let new: BindingResponse = serde_json::from_value(value).unwrap();
+        assert!(new.capabilities.archive_flags);
+        assert_eq!(serde_json::to_value(&new).unwrap()["capabilities"]["archiveFlags"], true);
+    }
+
+    #[test]
+    fn a_server_that_does_not_declare_the_archive_flags_reads_as_without_them() {
+        let old: BindingResponse = serde_json::from_str(WITH_SKILLS).unwrap();
+        assert!(!old.capabilities.archive_flags);
+        assert!(old.capabilities.context_snapshots, "the rest of the handshake is read as before");
+    }
+
+    #[test]
+    fn a_client_that_does_not_know_the_archive_flags_still_reads_the_handshake() {
+        let mut value: serde_json::Value = serde_json::from_str(WITH_SKILLS).unwrap();
+        value["capabilities"]["archiveFlags"] = serde_json::json!(true);
+        let old: OldBindingResponse = serde_json::from_value(value).unwrap();
+        assert_eq!((old.actor.id.as_str(), old.api_version.as_str()), ("u_1", "1"));
+        assert_eq!(old.engine_version, "0.12.0");
+        let caps = old.capabilities.expect("capabilities are kept");
+        assert!(caps.context_snapshots && !caps.policy_write, "the other fields keep their values");
     }
 
     #[test]

@@ -116,6 +116,10 @@ impl From<CommandError> for HttpError {
         // refused, by the type of its source, with the Engine's text.
         let plan_cycle =
             e.source.as_ref().is_some_and(|s| s.downcast_ref::<speclink_core::plan::PlanError>().is_some());
+        // The same for an archive the change's own documents stop: the client
+        // shows a 409's text to the user, and hides a 500's.
+        let not_archivable =
+            e.source.as_ref().is_some_and(|s| s.downcast_ref::<speclink_core::archive::NotArchivable>().is_some());
         // A caller who may not change workflow policy tried to: 403, like
         // any other write the caller's access does not allow.
         let policy_refused =
@@ -127,7 +131,7 @@ impl From<CommandError> for HttpError {
             ErrorCode::NotFound => HttpError::not_found(message),
             ErrorCode::InvalidConfig => HttpError::invalid_config(message),
             ErrorCode::Refused => HttpError::refused(message),
-            ErrorCode::Error if plan_cycle => HttpError::refused(message),
+            ErrorCode::Error if plan_cycle || not_archivable => HttpError::refused(message),
             ErrorCode::Error => HttpError::internal(message),
         };
         error.evidence = evidence;

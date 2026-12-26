@@ -43,7 +43,7 @@ use speclink_protocol::skills::{SkillsRequest, SkillsResponse};
 use speclink_host::transfer::{
     first_version_report, from_first_version, local_documents, FIRST_VERSION, UNSUPPORTED_VERSION,
 };
-use speclink_remote::client::Client;
+use speclink_remote::client::{ArchiveFlags, Client};
 use speclink_remote::skills as remote_skills;
 use speclink_remote::RemoteError;
 use std::collections::{BTreeMap, HashMap};
@@ -2120,7 +2120,8 @@ impl RemoteWorkspace {
         carry_review: bool,
         carry_verify: bool,
     ) -> Result<ArchiveResponse, RemoteError> {
-        self.run_write(credentials, |client| client.archive(change, carry_review, carry_verify))
+        let flags = ArchiveFlags { carry_review, carry_verify, ..Default::default() };
+        self.run_write(credentials, |client| client.archive(change, flags))
     }
 
     /// 三選項對話框的「放棄審查／放棄驗證」：刪掉該站的工單。`station` 只認引擎的站別詞

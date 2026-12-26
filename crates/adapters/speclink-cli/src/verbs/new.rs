@@ -116,7 +116,13 @@ fn remote_new_artifact(ctx: &RemoteCtx, a: &NewArtifactArgs) -> Result<()> {
     } else {
         0
     };
-    ctx.client.put_artifact(&change, &artifact_path, &content, version)?;
+    // 規格名稱的把關在 Server 的引擎：沒有帶 --new 就明說沒有宣告新 capability，
+    // 名稱沒有收錄時由它拒絕（remote-archive-flags D3）。其他文件沒有這個宣告。
+    if a.artifact_type == "spec" {
+        ctx.client.put_artifact_declaring(&change, &artifact_path, &content, version, a.new)?;
+    } else {
+        ctx.client.put_artifact(&change, &artifact_path, &content, version)?;
+    }
     emit(render::new_artifact(
         &NewArtifact {
             artifact_type: &a.artifact_type,

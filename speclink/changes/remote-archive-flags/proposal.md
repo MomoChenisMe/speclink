@@ -14,6 +14,7 @@
 - 宿主的執行前掛鉤看得到這三個旗標的值，可以拒絕這次封存。
 - Server 在握手回應裡宣告自己認得封存旗標。Server 太舊、沒有宣告時，帶了這些旗標的封存以非零結束並說明，不送出封存請求。
 - 連到遠端時，`speclink new artifact spec <capability>` 沒有帶 `--new` 而名稱是新的，和本機一樣拒絕並列出近似的名稱；帶 `--new` 才建立。
+- 連到遠端時，變更的文件不合格（結構檢查不通過、delta 沒有任何操作、同一天同名的變更已經封存過）而封存被拒絕，會印出原因。以前 Server 回 500，使用者只看到伺服器無法使用。
 - 更新使用者文件裡「兩種模式的輸出差異」、封存端點與文件寫入端點的說明。
 
 ### 三種形態下的結果
@@ -31,7 +32,8 @@
 - **BREAKING**（遠端）：以前沒有帶 `--new` 就能在遠端建立新名稱的規格；現在會被拒絕，補上 `--new` 重跑即可。
 - 有寫入權限的人因此能在遠端跳過封存前的檢查，和本機與 `host.dispatch` 相同。要限制的宿主用執行前掛鉤拒絕。
 - 新 CLI 連舊 Server：帶封存旗標會被拒絕（不會誤封存）；建立新名稱的規格維持以前的行為。舊 CLI 連新 Server：行為不變。
-- Speclink Desktop 的封存與文件編輯不變。
+- 封存端點對文件不合格的變更回 409 `refused`，以前是 500 `internal`。`host.dispatch` 的錯誤碼不變。
+- Speclink Desktop 的封存與文件編輯不變；遠端封存被文件不合格擋下時，看得到原因。
 
 ## Capabilities
 
@@ -49,21 +51,29 @@
 ## Impact
 
 - Affected specs: `verb-contract`、`server-verb-api`、`client-protocol`、`capability-naming-guard`
-- Affected crates: speclink-protocol、speclink-remote、speclink-host、speclink-cli、speclink-desktop（只有呼叫端的參數形狀）
+- Affected crates: speclink-core（只有封存拒絕的錯誤型別）、speclink-protocol、speclink-remote、speclink-host、speclink-cli、speclink-desktop（只有呼叫端的參數形狀）
 - Affected code:
   - New: (none)
   - Modified:
     - `crates/protocol/speclink-protocol/src/binding.rs`
     - `crates/protocol/speclink-protocol/src/command.rs`
     - `crates/protocol/speclink-remote/src/client.rs`
+    - `crates/protocol/speclink-remote/tests/it/client_errors.rs`
     - `crates/protocol/speclink-remote/tests/it/typed_client.rs`
+    - `crates/engine/speclink-core/src/lifecycle/archive.rs`
+    - `crates/host/speclink-host/src/http/error.rs`
     - `crates/host/speclink-host/src/http/routes.rs`
     - `crates/host/speclink-host/tests/http_door.rs`
     - `crates/adapters/speclink-cli/src/remote_base.rs`
     - `crates/adapters/speclink-cli/src/verbs/lifecycle.rs`
     - `crates/adapters/speclink-cli/src/verbs/new.rs`
     - `crates/adapters/speclink-cli/tests/it/remote_write_path.rs`
+    - `crates/host/speclink-server/tests/it/api/command_routes.rs`
+    - `crates/host/speclink-server/tests/it/api/discussion_routes.rs`
+    - `crates/host/speclink-server/tests/it/api/review_api.rs`
+    - `crates/host/speclink-server/tests/it/api/verify_api.rs`
     - `crates/host/speclink-server/tests/it/e2e_cli.rs`
+    - `crates/host/speclink-server/tests/it/phase2_chain.rs`
     - `apps/desktop/src-tauri/src/remote.rs`
     - `docs/verb-contract.md`
     - `docs/verb-contract.zh-TW.md`

@@ -200,6 +200,7 @@ pub(crate) fn binding(req: &Request<'_>) -> Result<HttpResponse, HttpError> {
             },
             skills: Some(SkillsDeclaration { version: ASSET_VERSION.to_string() }),
             fields: true,
+            archive_flags: true,
         },
     };
     Ok(HttpResponse::json(200, &dto))
@@ -743,7 +744,7 @@ pub(crate) fn put_artifact(req: &Request<'_>) -> Result<HttpResponse, HttpError>
         .map_err(|_| HttpError::invalid_argument("If-Match must be a version number"))?;
     let rel = wire::artifact_rel_path(&artifact)
         .ok_or_else(|| HttpError::invalid_argument(format!("unknown artifact '{artifact}'")))?;
-    let cmd = artifact_write_command(&artifact, name.clone(), body.content)?;
+    let cmd = artifact_write_command(&artifact, name.clone(), body)?;
 
     // Asked before the version is read: a refused caller learns nothing of
     // the document from how `If-Match` compares. The run does not ask again.
@@ -775,11 +776,17 @@ fn check_if_match(if_match: u64, current: Option<u64>) -> Result<(), HttpError> 
 
 /// An artifact id as the Engine's new-artifact command. `force` is always
 /// set: the `If-Match` precondition already chose create or overwrite.
-fn artifact_write_command(artifact: &str, change: String, content: String) -> Result<Command, HttpError> {
-    let (kind, capability) = match artifact {
-        "proposal" | "design" | "tasks" => (artifact.to_string(), None),
+///
+/// A delta spec goes through the naming gate when the writer says that it
+/// declares no new capability. A write that says nothing is a direct one, not
+/// the creation verb's: the gate's second net (the validate warning) covers it.
+fn artifact_write_command(artifact: &str, change: String, body: PutArtifactRequest) -> Result<Command, HttpError> {
+    let (kind, capability, new_capability) = match artifact {
+        "proposal" | "design" | "tasks" => (artifact.to_string(), None, true),
         _ => match artifact.strip_prefix("specs/") {
-            Some(cap) if !cap.is_empty() && !cap.contains('/') => ("spec".to_string(), Some(cap.to_string())),
+            Some(cap) if !cap.is_empty() && !cap.contains('/') => {
+                ("spec".to_string(), Some(cap.to_string()), body.new_capability.unwrap_or(true))
+            }
             _ => return Err(HttpError::invalid_argument(format!("unknown artifact '{artifact}'"))),
         },
     };
@@ -787,11 +794,9 @@ fn artifact_write_command(artifact: &str, change: String, content: String) -> Re
         kind,
         capability,
         change: Some(change),
-        content: Some(content),
+        content: Some(body.content),
         force: true,
-        // A direct write, not the CLI's creation verb: the naming gate's
-        // second net (the validate warning) covers this entrance.
-        new_capability: true,
+        new_capability,
     })
 }
 
@@ -1093,16 +1098,24 @@ struct ArchiveQuery {
     carry_review: bool,
     #[serde(default)]
     carry_verify: bool,
+    #[serde(default)]
+    skip_specs: bool,
+    #[serde(default)]
+    no_validate: bool,
+    #[serde(default)]
+    mark_tasks_complete: bool,
 }
 
-/// `POST /changes/{name}/archive[?carryReview=true][&carryVerify=true]`.
+/// `POST /changes/{name}/archive`: the query holds the five archive flags,
+/// each `true` or `false` and absent as `false`. The before hook sees them, so
+/// a host can refuse an archive that skips a check.
 pub(crate) fn archive(req: &Request<'_>) -> Result<HttpResponse, HttpError> {
     let query: ArchiveQuery = req.query()?;
     let cmd = Command::Archive {
         change: Some(req.param(0)),
-        skip_specs: false,
-        no_validate: false,
-        mark_tasks_complete: false,
+        skip_specs: query.skip_specs,
+        no_validate: query.no_validate,
+        mark_tasks_complete: query.mark_tasks_complete,
         carry_review: query.carry_review,
         carry_verify: query.carry_verify,
     };

@@ -1,0 +1,164 @@
+{
+  "version": 2,
+  "change": "remote-archive-flags",
+  "touched": [
+    {
+      "task_id": "1",
+      "task_desc": "1.1 握手與請求的型別（D1、D3；「握手宣告支援封存旗標」「文件寫入請求帶新 capability 的確認」）：先在 `crates/protocol/speclink-protocol/src/binding.rs` 與 `crates/protocol/speclink-protocol/src/command.rs` 的測試寫出「宣告的解析」「舊 Server 沒有宣告」「舊用戶端解析新回應」「序列化時省略缺席的欄位」四個失敗的案例，再加上 `capabilities.archiveFlags`（布林，缺席讀作 false）與 `PutArtifactRequest` 的選填布林 `newCapability`。驗證：`cargo test -p speclink-protocol` 通過，並斷言兩個欄位的 camelCase 名稱與型別。",
+      "files": [
+        "crates/protocol/speclink-protocol/src/binding.rs",
+        "crates/protocol/speclink-protocol/src/command.rs"
+      ]
+    },
+    {
+      "task_id": "2",
+      "task_desc": "1.2 封存端點接受封存旗標（D1；「封存端點接受封存旗標」）：先在 `crates/host/speclink-host/tests/http_door.rs` 寫出該需求五個情境的失敗測試，再讓 `crates/host/speclink-host/src/http/routes.rs` 的封存路由讀 `skipSpecs`、`noValidate`、`markTasksComplete` 並交給引擎命令，握手回應宣告 `archiveFlags: true`。驗證：`cargo test -p speclink-host --test http_door` 通過；掛鉤收到的三個值與請求相同；封存被拒絕時任務清單逐位元不變。",
+      "files": [
+        "crates/host/speclink-host/src/http/routes.rs",
+        "crates/host/speclink-host/tests/http_door.rs"
+      ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "1.4 文件不合格的封存拒絕回 409（D5；「封存端點接受封存旗標」的「文件不合格的拒絕也是 409」）：先在 `crates/host/speclink-host/tests/http_door.rs` 寫出結構檢查不通過、delta 沒有任何操作、同一天同名已封存三種失敗的測試，再讓 `crates/engine/speclink-core/src/lifecycle/archive.rs` 給這三種拒絕具名的錯誤型別，`crates/host/speclink-host/src/http/error.rs` 認這個型別並回 409 `refused`。引擎命令層的錯誤碼維持 `error`，訊息逐字不變。驗證：`cargo test -p speclink-host --test http_door` 與 `cargo test -p speclink-core archive` 通過。",
+      "files": [
+        "crates/engine/speclink-core/src/lifecycle/archive.rs",
+        "crates/host/speclink-host/src/http/error.rs"
+      ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "2.2 遠端封存照做旗標（D1、D4；「遠端封存的旗標」）：先在 `crates/adapters/speclink-cli/tests/it/remote_write_path.rs` 以記錄請求的假 Server 寫出「Server 太舊時不誤封存」「Server 太舊但沒有帶旗標」與三個旗標都送出的失敗測試，再讓 `crates/adapters/speclink-cli/src/remote_base.rs` 記下握手的宣告，`crates/adapters/speclink-cli/src/verbs/lifecycle.rs` 的遠端封存送出旗標；沒有宣告時在送出封存請求之前拒絕，訊息點名使用者帶的旗標。驗證：`cargo test -p speclink-cli --test it remote_write_path` 通過；沒有宣告時假 Server 收到的請求裡沒有封存；不帶旗標的既有測試期望值不改。",
+      "files": [
+        "apps/desktop/src-tauri/src/remote.rs",
+        "crates/adapters/speclink-cli/src/remote_base.rs",
+        "crates/adapters/speclink-cli/src/verbs/lifecycle.rs",
+        "crates/adapters/speclink-cli/src/verbs/new.rs",
+        "crates/adapters/speclink-cli/tests/it/remote_write_path.rs",
+        "crates/host/speclink-server/tests/it/api/command_routes.rs",
+        "crates/host/speclink-server/tests/it/api/discussion_routes.rs",
+        "crates/host/speclink-server/tests/it/api/review_api.rs",
+        "crates/host/speclink-server/tests/it/api/verify_api.rs",
+        "crates/protocol/speclink-remote/src/client.rs",
+        "crates/protocol/speclink-remote/tests/it/client_errors.rs",
+        "crates/protocol/speclink-remote/tests/it/typed_client.rs"
+      ]
+    },
+    {
+      "task_id": "5",
+      "task_desc": "2.1 用戶端的封存與文件寫入方法（D2、D3）：先在 `crates/protocol/speclink-remote/tests/it/typed_client.rs` 寫出「五個旗標都出現在 query」與「帶宣告的文件寫入」的失敗測試，再讓 `crates/protocol/speclink-remote/src/client.rs` 的封存方法收具名欄位的結構，並提供帶 `newCapability` 的文件寫入方法；既有的文件寫入方法不帶這個欄位。`apps/desktop/src-tauri/src/remote.rs` 與 `crates/host/speclink-server/tests/it/` 的封存呼叫端跟著改，只填 `carry_review` 與 `carry_verify`。驗證：`cargo test -p speclink-remote` 與 `cargo test -p speclink-desktop` 通過；`cargo build -p speclink-server --tests` 成功。",
+      "files": [
+        "crates/host/speclink-server/tests/it/e2e_cli.rs"
+      ]
+    },
+    {
+      "task_id": "8",
+      "task_desc": "2.4 真 Server 的兩種模式比對：在 `crates/host/speclink-server/tests/it/e2e_cli.rs` 對示範 Server 與內容相同的本機專案各執行同一串指令（`archive` 分別帶三個旗標、`new artifact spec` 帶與不帶 `--new`），比對 stdout、stderr、exit code 與寫進規格的內容。驗證：`cargo test -p speclink-server --test it e2e_cli` 通過；差異只有路徑與日期前綴。",
+      "files": [
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md"
+      ]
+    },
+    {
+      "task_id": "11",
+      "task_desc": "3.3 安全檢查：用 speclink-audit 的銳邊檢查看這次改到的程式，重點是旗標被靜默忽略的路徑、布林參數寫反、沒有寫入權限的人能不能跳過檢查。驗證：每一項發現都已修正或寫明不修的理由；最後執行 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過。",
+      "files": [
+        "crates/host/speclink-server/tests/it/phase2_chain.rs"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "taskId": "tsk_01MAQESE3555VDW78QZWVGB2RE",
+      "taskDesc": "1.1 握手與請求的型別（D1、D3；「握手宣告支援封存旗標」「文件寫入請求帶新 capability 的確認」）：先在 `crates/protocol/speclink-protocol/src/binding.rs` 與 `crates/protocol/speclink-protocol/src/command.rs` 的測試寫出「宣告的解析」「舊 Server 沒有宣告」「舊用戶端解析新回應」「序列化時省略缺席的欄位」四個失敗的案例，再加上 `capabilities.archiveFlags`（布林，缺席讀作 false）與 `PutArtifactRequest` 的選填布林 `newCapability`。驗證：`cargo test -p speclink-protocol` 通過，並斷言兩個欄位的 camelCase 名稱與型別。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "93204863a755a88364ee4ba9c252f5da62b093b6",
+      "touchedFiles": [
+        "crates/protocol/speclink-protocol/src/binding.rs",
+        "crates/protocol/speclink-protocol/src/command.rs"
+      ],
+      "recordedAt": "2026-12-26T00:31:20Z"
+    },
+    {
+      "taskId": "tsk_01MAQESE36ZQ1FME4HZBT5QBJT",
+      "taskDesc": "1.2 封存端點接受封存旗標（D1；「封存端點接受封存旗標」）：先在 `crates/host/speclink-host/tests/http_door.rs` 寫出該需求五個情境的失敗測試，再讓 `crates/host/speclink-host/src/http/routes.rs` 的封存路由讀 `skipSpecs`、`noValidate`、`markTasksComplete` 並交給引擎命令，握手回應宣告 `archiveFlags: true`。驗證：`cargo test -p speclink-host --test http_door` 通過；掛鉤收到的三個值與請求相同；封存被拒絕時任務清單逐位元不變。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "93204863a755a88364ee4ba9c252f5da62b093b6",
+      "touchedFiles": [
+        "crates/host/speclink-host/src/http/routes.rs",
+        "crates/host/speclink-host/tests/http_door.rs"
+      ],
+      "recordedAt": "2026-12-26T00:33:39Z"
+    },
+    {
+      "taskId": "tsk_01MAQWB6667PQFTZSA585ATDHB",
+      "taskDesc": "1.4 文件不合格的封存拒絕回 409（D5；「封存端點接受封存旗標」的「文件不合格的拒絕也是 409」）：先在 `crates/host/speclink-host/tests/http_door.rs` 寫出結構檢查不通過、delta 沒有任何操作、同一天同名已封存三種失敗的測試，再讓 `crates/engine/speclink-core/src/lifecycle/archive.rs` 給這三種拒絕具名的錯誤型別，`crates/host/speclink-host/src/http/error.rs` 認這個型別並回 409 `refused`。引擎命令層的錯誤碼維持 `error`，訊息逐字不變。驗證：`cargo test -p speclink-host --test http_door` 與 `cargo test -p speclink-core archive` 通過。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "93204863a755a88364ee4ba9c252f5da62b093b6",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/lifecycle/archive.rs",
+        "crates/host/speclink-host/src/http/error.rs"
+      ],
+      "recordedAt": "2026-12-26T00:35:32Z"
+    },
+    {
+      "taskId": "tsk_01MAQESE36YJGK0RYGW8QEQB5Q",
+      "taskDesc": "2.2 遠端封存照做旗標（D1、D4；「遠端封存的旗標」）：先在 `crates/adapters/speclink-cli/tests/it/remote_write_path.rs` 以記錄請求的假 Server 寫出「Server 太舊時不誤封存」「Server 太舊但沒有帶旗標」與三個旗標都送出的失敗測試，再讓 `crates/adapters/speclink-cli/src/remote_base.rs` 記下握手的宣告，`crates/adapters/speclink-cli/src/verbs/lifecycle.rs` 的遠端封存送出旗標；沒有宣告時在送出封存請求之前拒絕，訊息點名使用者帶的旗標。驗證：`cargo test -p speclink-cli --test it remote_write_path` 通過；沒有宣告時假 Server 收到的請求裡沒有封存；不帶旗標的既有測試期望值不改。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "93204863a755a88364ee4ba9c252f5da62b093b6",
+      "touchedFiles": [
+        "apps/desktop/src-tauri/src/remote.rs",
+        "crates/adapters/speclink-cli/src/remote_base.rs",
+        "crates/adapters/speclink-cli/src/verbs/lifecycle.rs",
+        "crates/adapters/speclink-cli/src/verbs/new.rs",
+        "crates/adapters/speclink-cli/tests/it/remote_write_path.rs",
+        "crates/host/speclink-server/tests/it/api/command_routes.rs",
+        "crates/host/speclink-server/tests/it/api/discussion_routes.rs",
+        "crates/host/speclink-server/tests/it/api/review_api.rs",
+        "crates/host/speclink-server/tests/it/api/verify_api.rs",
+        "crates/protocol/speclink-remote/src/client.rs",
+        "crates/protocol/speclink-remote/tests/it/client_errors.rs",
+        "crates/protocol/speclink-remote/tests/it/typed_client.rs"
+      ],
+      "recordedAt": "2026-12-26T00:40:30Z"
+    },
+    {
+      "taskId": "tsk_01MAQESE36S65AM9Z2RYF5JSPD",
+      "taskDesc": "2.1 用戶端的封存與文件寫入方法（D2、D3）：先在 `crates/protocol/speclink-remote/tests/it/typed_client.rs` 寫出「五個旗標都出現在 query」與「帶宣告的文件寫入」的失敗測試，再讓 `crates/protocol/speclink-remote/src/client.rs` 的封存方法收具名欄位的結構，並提供帶 `newCapability` 的文件寫入方法；既有的文件寫入方法不帶這個欄位。`apps/desktop/src-tauri/src/remote.rs` 與 `crates/host/speclink-server/tests/it/` 的封存呼叫端跟著改，只填 `carry_review` 與 `carry_verify`。驗證：`cargo test -p speclink-remote` 與 `cargo test -p speclink-desktop` 通過；`cargo build -p speclink-server --tests` 成功。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "93204863a755a88364ee4ba9c252f5da62b093b6",
+      "touchedFiles": [
+        "crates/host/speclink-server/tests/it/e2e_cli.rs"
+      ],
+      "recordedAt": "2026-12-26T00:42:43Z"
+    },
+    {
+      "taskId": "tsk_01MAQESE360Z7D4P2T17MMVTHN",
+      "taskDesc": "2.4 真 Server 的兩種模式比對：在 `crates/host/speclink-server/tests/it/e2e_cli.rs` 對示範 Server 與內容相同的本機專案各執行同一串指令（`archive` 分別帶三個旗標、`new artifact spec` 帶與不帶 `--new`），比對 stdout、stderr、exit code 與寫進規格的內容。驗證：`cargo test -p speclink-server --test it e2e_cli` 通過；差異只有路徑與日期前綴。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "93204863a755a88364ee4ba9c252f5da62b093b6",
+      "touchedFiles": [
+        "docs/verb-contract.md",
+        "docs/verb-contract.zh-TW.md"
+      ],
+      "recordedAt": "2026-12-26T00:56:48Z"
+    },
+    {
+      "taskId": "tsk_01MAQESE36EMMWN3HWF6YXBFW0",
+      "taskDesc": "3.3 安全檢查：用 speclink-audit 的銳邊檢查看這次改到的程式，重點是旗標被靜默忽略的路徑、布林參數寫反、沒有寫入權限的人能不能跳過檢查。驗證：每一項發現都已修正或寫明不修的理由；最後執行 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "93204863a755a88364ee4ba9c252f5da62b093b6",
+      "touchedFiles": [
+        "crates/host/speclink-server/tests/it/phase2_chain.rs"
+      ],
+      "recordedAt": "2026-12-26T01:02:29Z"
+    }
+  ]
+}

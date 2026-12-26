@@ -119,6 +119,20 @@ pub enum ContextSnapshotOutcome {
     Fresh(ContextSnapshot),
 }
 
+/// The flags of one archive, by name: five booleans side by side could be
+/// swapped without an error. The default is an archive with no flag.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ArchiveFlags {
+    pub carry_review: bool,
+    pub carry_verify: bool,
+    /// These three need a server whose handshake declares `archiveFlags`: an
+    /// older one drops them without a word and archives as if they were not
+    /// there. The caller checks that before it calls [`Client::archive`].
+    pub skip_specs: bool,
+    pub no_validate: bool,
+    pub mark_tasks_complete: bool,
+}
+
 /// A client bound to one project-scoped base URL, one token, and (optionally)
 /// one repo identity.
 pub struct Client {
@@ -525,6 +539,9 @@ impl Client {
     /// `PUT /changes/{name}/artifacts/{artifact}` with `If-Match: <version>`
     /// (`0` = create-only). The version must always be the one obtained when
     /// the content was read — there is no force-write.
+    ///
+    /// It declares nothing about the capability name: a direct write, which
+    /// the server's naming gate lets through.
     pub fn put_artifact(
         &self,
         name: &str,
@@ -532,12 +549,36 @@ impl Client {
         content: &str,
         if_match: u64,
     ) -> Result<PutArtifactResponse, RemoteError> {
+        self.put_artifact_body(name, artifact, content, if_match, None)
+    }
+
+    /// [`Client::put_artifact`] for a delta spec, with the writer's answer to
+    /// "is this a new capability": on `false` the server refuses a name that
+    /// is not in the canonical specs. A server from before the declaration
+    /// ignores it.
+    pub fn put_artifact_declaring(
+        &self,
+        name: &str,
+        artifact: &str,
+        content: &str,
+        if_match: u64,
+        new_capability: bool,
+    ) -> Result<PutArtifactResponse, RemoteError> {
+        self.put_artifact_body(name, artifact, content, if_match, Some(new_capability))
+    }
+
+    fn put_artifact_body(
+        &self,
+        name: &str,
+        artifact: &str,
+        content: &str,
+        if_match: u64,
+        new_capability: Option<bool>,
+    ) -> Result<PutArtifactResponse, RemoteError> {
         self.send(
             "PUT",
             &format!("/changes/{name}/artifacts/{artifact}"),
-            Some(&PutArtifactRequest {
-                content: content.to_string(),
-            }),
+            Some(&PutArtifactRequest { content: content.to_string(), new_capability }),
             &[("If-Match", &if_match.to_string())],
         )
     }
@@ -629,21 +670,21 @@ impl Client {
         )
     }
 
-    /// `POST /changes/{name}/archive?carryReview=<bool>&carryVerify=<bool>` —
-    /// 兩個旗標各自帶著該站的未結工單一起封存（design D4／D5 的第三處置）。
-    /// 帶走哪種工單是兩個獨立決定，故兩個參數恆上 wire。
-    pub fn archive(
-        &self,
-        name: &str,
-        carry_review: bool,
-        carry_verify: bool,
-    ) -> Result<ArchiveResponse, RemoteError> {
-        self.post(
-            &format!(
-                "/changes/{name}/archive?carryReview={carry_review}&carryVerify={carry_verify}"
-            ),
-            &Empty {},
-        )
+    /// `POST /changes/{name}/archive`, with the flags in the query. The two
+    /// `carry*` flags always travel, as they did before the other three; those
+    /// travel only when set, so an archive without them is the same request on
+    /// every server.
+    pub fn archive(&self, name: &str, flags: ArchiveFlags) -> Result<ArchiveResponse, RemoteError> {
+        let ArchiveFlags { carry_review, carry_verify, skip_specs, no_validate, mark_tasks_complete } = flags;
+        let mut path = format!("/changes/{name}/archive?carryReview={carry_review}&carryVerify={carry_verify}");
+        for (set, param) in
+            [(skip_specs, "skipSpecs"), (no_validate, "noValidate"), (mark_tasks_complete, "markTasksComplete")]
+        {
+            if set {
+                path.push_str(&format!("&{param}=true"));
+            }
+        }
+        self.post(&path, &Empty {})
     }
 
     /// `GET /changes/{name}/validate` — 唯讀衍生查詢；端點固定單 change，

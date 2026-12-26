@@ -537,7 +537,7 @@ fn run_chain(recovery: Recovery) {
         cli_stdin(&project, &["new", "artifact", "proposal", "--change", CHANGE, "--stdin"], &pat, PROPOSAL);
         cli_stdin(&project, &["new", "artifact", "design", "--change", CHANGE, "--stdin"], &pat, DESIGN);
         cli_stdin(&project, &["new", "artifact", "tasks", "--change", CHANGE, "--stdin"], &pat, TASKS);
-        cli_stdin(&project, &["new", "artifact", "spec", CAP, "--change", CHANGE, "--stdin"], &pat, DELTA_SPEC);
+        cli_stdin(&project, &["new", "artifact", "spec", CAP, "--change", CHANGE, "--new", "--stdin"], &pat, DELTA_SPEC);
         let list = cli(&project, &["list", "--json"], &pat);
         assert!(list.contains(CHANGE), "the new change is listed: {list}");
         // propose 的事件（change-created ＋ 4×artifact-created）到齊且不重複。

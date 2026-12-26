@@ -8,7 +8,7 @@
 use crate::common;
 
 use speclink_protocol::error::{ErrorReason, ErrorResponse};
-use speclink_remote::client::Client;
+use speclink_remote::client::{ArchiveFlags, Client};
 fn client(base: &str, token: &str) -> Client {
     Client::new(&format!("{base}/api/speclink/v1/projects/demo"), token, Some("backend"))
 }
@@ -181,7 +181,8 @@ fn carry_verify_rides_the_wire_so_remote_keeps_all_three_disposals() {
     assert_eq!(error.reason, ErrorReason::Refused);
     assert!(error.message.contains("verify stamp"), "lists the disposals: {}", error.message);
 
-    c.archive("demo-change", false, true).expect("carry-verify archives over the wire");
+    c.archive("demo-change", ArchiveFlags { carry_verify: true, ..Default::default() })
+        .expect("carry-verify archives over the wire");
     assert!(artifact(&f, "verify.md").is_none(), "the change (with its ticket) left the active area");
 }
 

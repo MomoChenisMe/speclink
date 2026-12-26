@@ -543,6 +543,172 @@ fn archive_spec_conflict_names_the_capabilities() {
     assert!(stderr_of(&out).contains("cap-a"), "stderr: {}", stderr_of(&out));
 }
 
+// --- archive flags (remote-archive-flags) ---
+
+/// The handshake of a server that does the archive flags.
+fn binding_with_archive_flags() -> String {
+    BINDING_BODY.replacen(r#""capabilities":{"#, r#""capabilities":{"archiveFlags":true,"#, 1)
+}
+
+const ARCHIVED: &str = r#"{"specs":[],"datedName":"2026-12-26-demo","snapshotCreated":false,"archivedDiscussions":[],"evidenceRecorded":true}"#;
+
+const ARCHIVE_FLAGS: [(&str, &str); 3] = [
+    ("--skip-specs", "skipSpecs=true"),
+    ("--no-validate", "noValidate=true"),
+    ("--mark-tasks-complete", "markTasksComplete=true"),
+];
+
+/// A mock that answers the archive, with this handshake.
+fn archive_mock(binding: String) -> MockServer {
+    mock_server(vec![("GET", "/binding", 200, binding), ("POST", "/changes/demo/archive", 200, ARCHIVED.into())])
+}
+
+#[test]
+fn archive_flags_travel_to_a_server_that_declares_them() {
+    for (flag, param) in ARCHIVE_FLAGS {
+        let mock = archive_mock(binding_with_archive_flags());
+        let p = TempProject::remote(&format!("archive-flag{flag}"), &mock.base, "backend");
+        let out = p.run(&["archive", "demo", flag, "-y"]);
+        assert!(out.status.success(), "{flag}: {}", stderr_of(&out));
+        assert_eq!(stdout_of(&out), "✓ Archived: demo → 2026-12-26-demo\n", "the local mode's line");
+        let query = mock.find("POST", "/changes/demo/archive").query;
+        assert_eq!(query, format!("carryReview=false&carryVerify=false&{param}"), "{flag} and no other");
+    }
+
+    let mock = archive_mock(binding_with_archive_flags());
+    let p = TempProject::remote("archive-flags-all", &mock.base, "backend");
+    let mut args = vec!["archive", "demo", "--carry-review", "--carry-verify"];
+    args.extend(ARCHIVE_FLAGS.map(|(flag, _)| flag));
+    assert!(p.run(&args).status.success());
+    assert_eq!(
+        mock.find("POST", "/changes/demo/archive").query,
+        "carryReview=true&carryVerify=true&skipSpecs=true&noValidate=true&markTasksComplete=true"
+    );
+}
+
+#[test]
+fn archive_flags_on_a_server_that_does_not_declare_them_archive_nothing() {
+    // 「Server 太舊時不誤封存」：沒有宣告、或宣告 false，都在送出封存之前拒絕。
+    let declares_false =
+        binding_with_archive_flags().replace(r#""archiveFlags":true"#, r#""archiveFlags":false"#);
+    for binding in [BINDING_BODY.to_string(), declares_false] {
+        for asked in [
+            vec!["--skip-specs"],
+            vec!["--no-validate"],
+            vec!["--mark-tasks-complete"],
+            vec!["--skip-specs", "--mark-tasks-complete"],
+        ] {
+            let mock = archive_mock(binding.clone());
+            let p = TempProject::remote(&format!("archive-old{}", asked.concat()), &mock.base, "backend");
+            let mut args = vec!["archive", "demo", "-y", "--carry-review"];
+            args.extend(&asked);
+
+            let out = p.run(&args);
+
+            assert_eq!(out.status.code(), Some(1));
+            assert_eq!(stdout_of(&out), "");
+            // One line that names the flags the user gave, and only those.
+            assert_eq!(
+                stderr_of(&out),
+                format!(
+                    "Error: this server does not support archive {} — nothing was archived; update the server first\n",
+                    asked.join(" ")
+                )
+            );
+            let sent: Vec<String> = mock.captured.lock().unwrap().iter().map(|c| c.path.clone()).collect();
+            assert!(sent.iter().all(|path| path.ends_with("/binding")), "only the handshake left: {sent:?}");
+        }
+    }
+}
+
+#[test]
+fn archive_without_the_flags_is_the_same_on_every_server() {
+    // 「Server 太舊但沒有帶旗標」
+    for (tag, binding) in [("old", BINDING_BODY.to_string()), ("new", binding_with_archive_flags())] {
+        let mock = archive_mock(binding);
+        let p = TempProject::remote(&format!("archive-no-flag-{tag}"), &mock.base, "backend");
+        let out = p.run(&["archive", "demo", "-y"]);
+        assert_eq!(out.status.code(), Some(0), "{}", stderr_of(&out));
+        assert_eq!(stdout_of(&out), "✓ Archived: demo → 2026-12-26-demo\n");
+        assert_eq!(stderr_of(&out), "");
+        assert_eq!(mock.find("POST", "/changes/demo/archive").query, "carryReview=false&carryVerify=false");
+    }
+}
+
+#[test]
+fn a_hosts_refusal_of_an_archive_flag_is_printed_as_it_is() {
+    // 「宿主拒絕跳過檢查」
+    let mock = mock_server(vec![
+        ("GET", "/binding", 200, binding_with_archive_flags()),
+        (
+            "POST",
+            "/changes/demo/archive",
+            409,
+            r#"{"status":409,"reason":"refused","message":"封存要套用規格"}"#.into(),
+        ),
+    ]);
+    let p = TempProject::remote("archive-host-refusal", &mock.base, "backend");
+    let out = p.run(&["archive", "demo", "--skip-specs", "-y"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!((stdout_of(&out).as_str(), stderr_of(&out).as_str()), ("", "Error: 封存要套用規格\n"));
+}
+
+// --- new artifact spec: the new-capability declaration (remote-archive-flags) ---
+
+#[test]
+fn new_artifact_spec_says_whether_the_user_declared_a_new_capability() {
+    for (flags, declared) in [(vec![], false), (vec!["--new"], true)] {
+        let mock = mock_server(vec![(
+            "PUT",
+            "/changes/demo/artifacts/specs/token-rotation",
+            200,
+            r#"{"artifact":"specs/token-rotation","version":1}"#.into(),
+        )]);
+        let p = TempProject::remote(&format!("spec-declares-{declared}"), &mock.base, "backend");
+        let mut args = vec!["new", "artifact", "spec", "token-rotation", "--change", "demo", "--stdin"];
+        args.extend(&flags);
+        let out = p.run_stdin(&args, "## ADDED Requirements\n");
+        assert!(out.status.success(), "stderr: {}", stderr_of(&out));
+        let cap = mock.find("PUT", "/changes/demo/artifacts/specs/token-rotation");
+        let body: serde_json::Value = serde_json::from_str(&cap.body).unwrap();
+        assert_eq!(body, serde_json::json!({ "content": "## ADDED Requirements\n", "newCapability": declared }));
+    }
+}
+
+#[test]
+fn the_naming_gates_refusal_is_printed_as_it_is() {
+    let refusal = "Capability 'authentication' is not in the canonical specs.\nIf this really is a new capability, re-run with --new.";
+    let mock = mock_server(vec![(
+        "PUT",
+        "/changes/demo/artifacts/specs/authentication",
+        409,
+        serde_json::json!({ "status": 409, "reason": "refused", "message": refusal }).to_string(),
+    )]);
+    for (tag, json) in [("human", vec![]), ("json", vec!["--json"])] {
+        let p = TempProject::remote(&format!("naming-gate-{tag}"), &mock.base, "backend");
+        let mut args = vec!["new", "artifact", "spec", "authentication", "--change", "demo", "--stdin"];
+        args.extend(&json);
+        let out = p.run_stdin(&args, "## ADDED Requirements\n");
+        assert_eq!(out.status.code(), Some(1));
+        assert_eq!((stdout_of(&out), stderr_of(&out)), (String::new(), format!("Error: {refusal}\n")));
+    }
+}
+
+#[test]
+fn the_other_artifacts_carry_no_new_capability_declaration() {
+    for (artifact, path) in [
+        ("proposal", "/changes/demo/artifacts/proposal"),
+        ("design", "/changes/demo/artifacts/design"),
+        ("tasks", "/changes/demo/artifacts/tasks"),
+    ] {
+        let mock = mock_server(vec![("PUT", path, 200, format!(r#"{{"artifact":"{artifact}","version":1}}"#))]);
+        let p = TempProject::remote(&format!("no-declaration-{artifact}"), &mock.base, "backend");
+        let out = p.run_stdin(&["new", "artifact", artifact, "--change", "demo", "--new", "--stdin"], "x");
+        assert!(out.status.success(), "stderr: {}", stderr_of(&out));
+        assert_eq!(mock.find("PUT", path).body, r#"{"content":"x"}"#);
+    }
+}
+
 // --- discuss write verbs ---
 
 #[test]
