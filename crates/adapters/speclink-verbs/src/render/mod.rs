@@ -160,23 +160,34 @@ pub fn no_active_changes() -> Rendered {
     Rendered { stdout: t.stdout, stderr: t.stderr, json: None }
 }
 
-/// The single exit: one verb's result as its whole output.
+/// The output of `verb` for a caller whose documents are in a store and not in
+/// a local folder: a host that embeds the engine. `verb` gives the facts only
+/// argv holds (the `--on` names of `change depends`, `--archived` of `discuss
+/// list`, …).
 ///
-/// `verb` gives the facts only argv holds (the `--on` names of
-/// `change depends`, `--archived` of `discuss list`, …).
+/// The human output of `new change`, `discuss new` and `discuss promote`
+/// leaves out the `Path:` line (and, for `discuss promote`, the propose hint
+/// that goes with it), because the path names no file the reader can open.
+/// Every other verb, and the JSON form of every verb (its `path` key
+/// included), is what a caller with a checkout gets: speclink-checkout calls
+/// the same family functions.
 ///
-/// The error case is a result that both entry points report as a failure
+/// The error case is a result that every entry point reports as a failure
 /// with no output: a task already in the asked state.
 ///
-/// This entry is for a caller with a local folder (the CLI, an engine on a
-/// project folder): a `Path:` line names a real location. A host that embeds
-/// the engine calls [`render_embedded`]. The two have the same signature, and
-/// a caller that takes the wrong one gets or loses three path lines and
-/// nothing else: no JSON form changes, and nothing the caller is allowed to
-/// read changes.
+/// Sharp-edges notes:
+/// - The difference is those three human outputs only. The tests compare the
+///   two answers over every result type, in the human form, the colored form
+///   and the JSON form.
+/// - The JSON `path` stays, so a caller that reads it keeps working; it is the
+///   document's key in the store. The Agent tool's description tells the model
+///   that it is not a file, and names the verbs that read a document.
+/// - The choice is not a field of [`RenderOptions`]: a field would default to
+///   "print the path" in every literal that omits thinking about it, and only
+///   one kind of caller needs the other answer.
 ///
-/// Sharp-edges notes on `list --json --detail`, whose items this entry
-/// serializes as the engine filled them:
+/// On `list --json --detail`, whose items are serialized as the engine filled
+/// them:
 /// - The flag's two checks (it needs `--json`; it does not go with `--archived`)
 ///   are in the verb definition every entry point parses with, so the CLI and
 ///   a host refuse the same argv with the same text, before any store call.
@@ -189,31 +200,6 @@ pub fn no_active_changes() -> Rendered {
 /// - `claimed.byId` is the identifier the host gave for the holder. Whoever
 ///   can list the scope sees it, as with `show --json`; the user documents say
 ///   so. The list adds no read the caller could not already make.
-pub fn render(
-    verb: &ParsedVerb,
-    outcome: &CommandOutcome,
-    options: RenderOptions,
-) -> Result<Rendered, CommandError> {
-    render_with(verb, outcome, options, PathLines::Printed)
-}
-
-/// [`render`] for a caller whose documents are in a store and not in a local
-/// folder: a host that embeds the engine. The human output of `new change`,
-/// `discuss new` and `discuss promote` leaves out the `Path:` line (and, for
-/// `discuss promote`, the propose hint that goes with it), because the path
-/// names no file the reader can open. Every other verb, and the JSON form of
-/// every verb (its `path` key included), is the one of [`render`].
-///
-/// Sharp-edges notes:
-/// - The difference from [`render`] is those three human outputs only. The
-///   tests compare the two entries over every result type, in the human form,
-///   the colored form and the JSON form.
-/// - The JSON `path` stays, so a caller that reads it keeps working; it is the
-///   document's key in the store. The Agent tool's description tells the model
-///   that it is not a file, and names the verbs that read a document.
-/// - The choice is a separate entry and not a field of [`RenderOptions`]: a
-///   field would default to "print the path" in every literal that omits
-///   thinking about it, and only one kind of caller needs the other answer.
 pub fn render_embedded(
     verb: &ParsedVerb,
     outcome: &CommandOutcome,
@@ -234,9 +220,9 @@ pub enum PathLines {
     Omitted,
 }
 
-/// The one definition behind the two entries. The match on the result has no
-/// wildcard arm: a new result type does not compile until it has an output
-/// here.
+/// Every result type's output, with the path lines or without. The match on the
+/// result has no wildcard arm: a new result type does not compile until it has
+/// an output here.
 fn render_with(
     verb: &ParsedVerb,
     outcome: &CommandOutcome,
@@ -401,6 +387,15 @@ mod tests {
 
     const HUMAN: RenderOptions = RenderOptions { json: false, color: false };
     const JSON: RenderOptions = RenderOptions { json: true, color: false };
+
+    /// The output with the path lines, for a caller with a local folder.
+    fn render(
+        verb: &ParsedVerb,
+        outcome: &CommandOutcome,
+        options: RenderOptions,
+    ) -> Result<Rendered, CommandError> {
+        render_with(verb, outcome, options, PathLines::Printed)
+    }
 
     /// Each result type's place in the table below. The match has no wildcard
     /// arm, so a new result type must get a place — and then a row.

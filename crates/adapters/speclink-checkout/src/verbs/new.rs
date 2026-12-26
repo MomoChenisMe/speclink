@@ -1,6 +1,6 @@
 //! Creation verbs: `new change` and `new artifact`.
 //!
-//! Dual. The `Path:` line is fs-only by design — a server-side path means
+//! Both run in both modes. The `Path:` line is fs-only by design — a server-side path means
 //! nothing to a local caller — so the two modes differ there on purpose.
 
 use anyhow::{bail, Result};

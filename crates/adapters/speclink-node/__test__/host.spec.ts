@@ -1321,6 +1321,30 @@ describe('the landing report and the stamp commit through host.dispatch', () => 
     )
   })
 
+  // A store has no folder that these names could reach.
+  it.each(['archive', '.', ''])('a ticket verb on the name %j says that there is no such change', async (name) => {
+    const host = createHost({ store: portWithDemo().store })
+    for (const verb of ['show', 'add-round']) {
+      const argv = verb === 'show' ? ['review', verb, name] : ['review', verb, name, '--stdin']
+      const err = await rejection(host.dispatch({ identity: ALICE, scope: 's1', argv, stdin: '**Scope**: src/lib.rs\n' }))
+      expect([err.code, err.message], verb).toEqual(['not_found', `change not found: ${name}`])
+    }
+  })
+
+  // Spec「宿主的蓋章不帶 --stdin」: a host has no folder to take the files' hashes from.
+  it('refuses a stamp with no --stdin on a scope that has files, and writes nothing', async () => {
+    const port = portWithDemo(DONE_TASKS)
+    const host = createHost({ store: port.store })
+    const call = (argv: string[], stdin?: string) => host.dispatch({ identity: ALICE, scope: 's1', argv, stdin })
+    await call(['review', 'add-round', 'demo', '--stdin'], '**Scope**: src/lib.rs\n')
+    const meta = port.doc('s1', 'changes/demo/.meta.yaml')
+    const err = await rejection(call(['review', 'stamp', 'demo']))
+    expect(err.code).toBe('refused')
+    expect(err.message).toContain("provided scope does not match the ticket's scope union (missing: [src/lib.rs]")
+    expect(port.doc('s1', 'changes/demo/.meta.yaml')).toEqual(meta)
+    expect(port.doc('s1', 'changes/demo/review.md')).toBeDefined()
+  })
+
   it('stamps without a commit when the stdin JSON names none, and refuses a malformed one', async () => {
     const port = portWithDemo(DONE_TASKS)
     const host = createHost({ store: port.store })

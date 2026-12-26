@@ -1,6 +1,6 @@
 //! Document verbs: `artifact cat`, `language show` and `language replace`.
 //!
-//! All are Dual: the fs arm goes through the store, the remote arm reads or
+//! All run in both modes: the fs arm goes through the store, the remote arm reads or
 //! writes the same document over the wire, and an artifact id's shape is
 //! validated locally either way.
 

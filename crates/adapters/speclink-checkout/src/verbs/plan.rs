@@ -4,7 +4,7 @@
 //!
 //! The family's `field` verbs (host-free-fields D4) are here too.
 //!
-//! All of them are Dual (add-change-plan-remote D4; change-schema-verb D5;
+//! All of them run in both modes (add-change-plan-remote D4; change-schema-verb D5;
 //! skills-verbs-first-wave D6): the fs arms read and write the local spec
 //! tree; the remote arms call the server endpoints and pass the response to
 //! the same output functions (speclink-verbs' `render::plan`), so both modes
@@ -14,7 +14,7 @@
 use anyhow::Result;
 use speclink_core as core;
 
-use crate::facts::{change_missing, engine_command, plain_command, store_of, Run};
+use crate::facts::{lifecycle_change_not_found, engine_command, plain_command, store_of, Run};
 use crate::remote::RemoteRun;
 use core::store::Store;
 use core::workspace::Workspace;
@@ -65,7 +65,7 @@ pub(super) fn change(run: &Run, a: &ChangeVerbArgs) -> Result<()> {
             let (facts, overlaid) = run.worktree_overlay(&store);
             // The one failure of the move that carries no code of its own.
             if core::model::find_change(&overlaid, name).is_none() {
-                return Err(change_missing(name));
+                return Err(lifecycle_change_not_found(name));
             }
             let write = |change: &str, key: &str| {
                 core::model::set_board_rank(&home_store_for(run.ws(), &facts, change), change, key)

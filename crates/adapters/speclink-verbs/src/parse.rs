@@ -71,6 +71,13 @@ impl ParsedVerb {
         self.stamp_stdin.is_some()
     }
 
+    /// Whether this verb is a stamp whose scope comes with it, on stdin: it
+    /// was given the host-only `--stdin`. Any other stamp takes the scope from
+    /// the files of the checkout.
+    pub fn brings_stamp_scope(&self) -> bool {
+        self.stamp_stdin == Some(true)
+    }
+
     /// Whether this verb reads stdin — see [`StdinPolicy`]. A stamp reads it
     /// only with its host-only `--stdin`.
     pub fn stdin_policy(&self) -> StdinPolicy {
@@ -146,12 +153,13 @@ mod tests {
         for argv in [&["review", "stamp", "x"][..], &["verify", "stamp", "x", "--stdin"]] {
             let parsed = parse(argv).expect("parses");
             assert!(parsed.is_stamp(), "{argv:?}");
+            assert_eq!(parsed.brings_stamp_scope(), argv.contains(&"--stdin"), "{argv:?}");
             // The CLI's own tree gives the verb without the host-only flag.
             assert_eq!(ParsedVerb::from(parsed.verb).stamp_stdin, Some(false), "{argv:?}");
         }
         for argv in [&["review", "add-round", "x"][..], &["verify", "show", "x"], &["list"]] {
             let parsed = parse(argv).expect("parses");
-            assert!(!parsed.is_stamp(), "{argv:?}");
+            assert!(!parsed.is_stamp() && !parsed.brings_stamp_scope(), "{argv:?}");
             assert_eq!(ParsedVerb::from(parsed.verb).stamp_stdin, None, "{argv:?}");
         }
     }

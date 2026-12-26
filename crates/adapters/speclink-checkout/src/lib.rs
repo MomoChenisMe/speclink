@@ -39,6 +39,10 @@ pub struct Checkout<'a> {
     pub env: &'a dyn Fn(&str) -> Option<String>,
     /// The user-level settings folder, where a user's own schemas are.
     pub user_config_dir: PathBuf,
+    /// The folder a relative path in the verb's argv starts from (`review
+    /// prepare --from`). An empty path leaves it as it was typed, for a caller
+    /// that is run in the folder the user is in (the CLI).
+    pub relative_to: PathBuf,
 }
 
 /// Where the specs the verb works on are.

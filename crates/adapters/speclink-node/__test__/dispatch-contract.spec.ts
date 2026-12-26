@@ -1,12 +1,12 @@
 // dispatch 的輸入輸出契約（spec: 壞工作流設定經 dispatch 拒絕 / CLI 與 dispatch
 // 的錯誤分類一致）：錯誤碼出自引擎命令層的封閉註冊表，message 與 CLI 訊息相同。
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { BAD_CONFIG, cliBin, cliJson, fsEngine, makeFsFixture, projectFiles, rejection } from './helpers'
+import { BAD_CONFIG, cliBin, cliJson, cliRun, fsEngine, makeFsFixture, projectFiles, rejection } from './helpers'
 
 /**
  * A value an inline snapshot can hold on every machine: the fixture root reads
@@ -79,8 +79,8 @@ describe('dispatch error classification matches the CLI', () => {
       const err = await rejection(engine.dispatch(['claim', name]))
       expect(err.message).toBe('claim requires a remote store — this project uses the local fs store')
       expect(err.code).toBe('error')
-      const run = spawnSync(cliBin, ['claim', name], { cwd: root, encoding: 'utf8' })
-      expect(run.status).not.toBe(0)
+      const run = cliRun(root, ['claim', name])
+      expect(run.code).not.toBe(0)
       expect(run.stderr.trim()).toBe(`Error: ${err.message}`)
     }
     expect(projectFiles(root)).toEqual(before)
@@ -152,18 +152,12 @@ describe('fs form honors an explicit spec_dir in .speclink.yaml', () => {
 // dispatch 的 argv 由與 CLI 共用的動詞解析處理（spec node-sdk「dispatch 的輸入輸出
 // 契約」）：接受與拒絕和 CLI 相同，錯誤文字取自 CLI 的 stderr（不含 ANSI 色碼）。
 describe('dispatch argv goes through the parsing the CLI uses', () => {
-  /** Run the CLI in `cwd`; return its exit code, stdout and stderr. */
-  function cli(cwd: string, args: string[]): { code: number; stdout: string; stderr: string } {
-    const run = spawnSync(cliBin, args, { cwd, encoding: 'utf8' })
-    return { code: run.status ?? -1, stdout: run.stdout, stderr: run.stderr }
-  }
-
   it('an unknown flag rejects with invalid_argv and the CLI error text', async () => {
     const root = makeFsFixture()
     const engine = fsEngine(root)
     const err = await rejection(engine.dispatch(['list', '--no-such-flag']))
     expect(err.code).toBe('invalid_argv')
-    const run = cli(root, ['list', '--no-such-flag'])
+    const run = cliRun(root, ['list', '--no-such-flag'])
     expect(run.code).not.toBe(0)
     expect(err.message).toBe(run.stderr.trimEnd())
     expect(err.message).not.toContain('\u001b')
@@ -174,7 +168,7 @@ describe('dispatch argv goes through the parsing the CLI uses', () => {
     const engine = fsEngine(root)
     const err = await rejection(engine.dispatch(['status', 'extra-one', 'extra-two']))
     expect(err.code).toBe('invalid_argv')
-    const run = cli(root, ['status', 'extra-one', 'extra-two'])
+    const run = cliRun(root, ['status', 'extra-one', 'extra-two'])
     expect(run.code).not.toBe(0)
     expect(err.message).toBe(run.stderr.trimEnd())
   })
@@ -205,7 +199,7 @@ describe('dispatch argv goes through the parsing the CLI uses', () => {
     const engine = fsEngine(root)
     const result = (await engine.dispatch(['list', '--help'])) as Record<string, unknown>
     expect(Object.keys(result)).toEqual(['output'])
-    const run = cli(root, ['list', '--help'])
+    const run = cliRun(root, ['list', '--help'])
     expect(run.code).toBe(0)
     expect(result.output).toBe(run.stdout.trimEnd())
     expect(result.output).not.toContain('\u001b')
@@ -215,10 +209,10 @@ describe('dispatch argv goes through the parsing the CLI uses', () => {
   // exit code 0、stderr 是空的，usage 行照舊寫 [OPTIONS]。
   it('the CLI still prints its help to stdout, with [OPTIONS] in the usage line', () => {
     const root = makeFsFixture()
-    const show = cli(root, ['show', '--help'])
+    const show = cliRun(root, ['show', '--help'])
     expect(show).toMatchObject({ code: 0, stderr: '' })
     expect(show.stdout.startsWith('Show change or spec content')).toBe(true)
-    const list = cli(root, ['list', '--help'])
+    const list = cliRun(root, ['list', '--help'])
     expect(list).toMatchObject({ code: 0, stderr: '' })
     expect(list.stdout).toContain('Usage: speclink list [OPTIONS]\n')
   })
@@ -235,7 +229,7 @@ describe('dispatch argv goes through the parsing the CLI uses', () => {
     // A verb or a family it names: the CLI's stdout for the same argv.
     const likeCli = async (argv: string[]) => {
       const text = await output(argv)
-      expect(text, argv.join(' ')).toBe(cli(root, argv).stdout.trimEnd())
+      expect(text, argv.join(' ')).toBe(cliRun(root, argv).stdout.trimEnd())
       return text
     }
 
@@ -262,7 +256,7 @@ describe('dispatch argv goes through the parsing the CLI uses', () => {
       const err = await rejection(engine.dispatch(argv))
       expect(err.code, argv.join(' ')).toBe('invalid_argv')
     }
-    expect(cli(root, ['discuss']).code).toBe(2)
+    expect(cliRun(root, ['discuss']).code).toBe(2)
   })
 
   // spec node-sdk「寫入動詞帶 --help 不寫入」
@@ -287,7 +281,7 @@ describe('dispatch argv goes through the parsing the CLI uses', () => {
     const root = makeFsFixture()
     const err = await rejection(fsEngine(root).dispatch(['drift', 'add-x']))
     expect(err.code).toBe('not_found')
-    expect(cli(root, ['drift', 'add-x']).stderr).toBe(`Error: ${err.message}\n`)
+    expect(cliRun(root, ['drift', 'add-x']).stderr).toBe(`Error: ${err.message}\n`)
   })
 
   it('instructions --skill names the CLI, not a checkout, as where it runs', async () => {
@@ -327,7 +321,7 @@ describe('dispatch argv goes through the parsing the CLI uses', () => {
     const root = makeFsFixture()
     const meta = join(root, 'speclink', 'changes', 'beta', '.meta.yaml')
     const before = readFileSync(meta, 'utf8')
-    const run = cli(root, ['review', 'stamp', 'beta', '--stdin'])
+    const run = cliRun(root, ['review', 'stamp', 'beta', '--stdin'])
     expect(run.code).toBe(2)
     expect(run.stderr).toMatch(/unexpected argument '--stdin'/)
     expect(readFileSync(meta, 'utf8')).toBe(before)
@@ -338,7 +332,7 @@ describe('dispatch argv goes through the parsing the CLI uses', () => {
     const root = makeFsFixture()
     const engine = fsEngine(root)
     const names = (v: unknown) => (v as { changes: Array<{ name: string }> }).changes.map((c) => c.name)
-    const run = cli(root, ['list', '--sort', 'name', '--json'])
+    const run = cliRun(root, ['list', '--sort', 'name', '--json'])
     expect(run.code).toBe(0)
     expect(names(await engine.dispatch(['list', '--sort', 'name']))).toEqual(names(JSON.parse(run.stdout)))
   })
@@ -348,7 +342,7 @@ describe('dispatch argv goes through the parsing the CLI uses', () => {
     const engine = fsEngine(root)
     const err = await rejection(engine.dispatch(['status', '--no-such-flag']))
     expect(err.code).toBe('invalid_argv')
-    const run = cli(root, ['status', '--no-such-flag'])
+    const run = cliRun(root, ['status', '--no-such-flag'])
     expect(run.code).not.toBe(0)
     expect(err.message).toBe(run.stderr.trimEnd())
     expect(err.message).not.toContain('\u001b')
@@ -358,16 +352,6 @@ describe('dispatch argv goes through the parsing the CLI uses', () => {
 // dispatch 涵蓋全部有引擎命令的動詞（spec node-sdk「dispatch 的輸入輸出契約」、
 // command-runtime「動詞的輸出只有一份」）：回傳內容和 CLI 出自同一份輸出定義。
 describe('dispatch covers every verb that has an engine command', () => {
-  /** Run the CLI in `cwd`; stdout and stderr come back whatever the exit code is. */
-  function cliRun(
-    cwd: string,
-    args: string[],
-    input = '',
-  ): { code: number; stdout: string; stderr: string } {
-    const run = spawnSync(cliBin, args, { cwd, encoding: 'utf8', input })
-    return { code: run.status ?? -1, stdout: run.stdout, stderr: run.stderr }
-  }
-
   /** The fs fixture plus a change named `demo`, the name the spec scenarios use. */
   function demoFixture(): string {
     const root = makeFsFixture()
@@ -431,7 +415,7 @@ describe('dispatch covers every verb that has an engine command', () => {
   it('artifact cat resolves to { output } with the CLI stdout', async () => {
     const root = demoFixture()
     const sdk = await fsEngine(root).dispatch(['artifact', 'cat', 'proposal', '--change', 'demo'])
-    const run = cliRun(root, ['artifact', 'cat', 'proposal', '--change', 'demo', '--no-color'])
+    const run = cliRun(root, ['artifact', 'cat', 'proposal', '--change', 'demo'])
     expect(sdk).toEqual({ output: run.stdout })
     expect(run.stdout).toBe('## Why\n\nA demo change for the dispatch tests.\n')
   })
@@ -455,7 +439,7 @@ describe('dispatch covers every verb that has an engine command', () => {
       output: string
       stderr: string
     }
-    const run = cliRun(cliRoot, ['archive', 'beta', '-y', '--no-color'])
+    const run = cliRun(cliRoot, ['archive', 'beta', '-y'])
     expect(run.code).toBe(0)
     expect(portable(sdk, sdkRoot)).toEqual(portable({ output: run.stdout, stderr: run.stderr }, cliRoot))
     expect(sdk.output).toMatch(/^✓ Archived: beta → \d{4}-\d{2}-\d{2}-beta\n/)
@@ -875,8 +859,8 @@ describe('the write verbs dispatch now serves keep the gates and records of the 
     async (argv) => {
       const [root, cliRoot] = [makeFsFixture(), makeFsFixture()]
       const result = (await fsEngine(root).dispatch(argv)) as { output: string }
-      const { status, stdout, stderr } = spawnSync(cliBin, argv, { cwd: cliRoot, encoding: 'utf8' })
-      expect(status).toBe(0)
+      const { code, stdout, stderr } = cliRun(cliRoot, argv)
+      expect(code).toBe(0)
       expect(result).toEqual(stderr === '' ? { output: stdout } : { output: stdout, stderr })
       expect(result.output).toContain('Bulk archive: 1 archived, 1 skipped')
       const left = Object.keys(projectFiles(root))

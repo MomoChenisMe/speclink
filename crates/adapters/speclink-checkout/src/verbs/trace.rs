@@ -1,6 +1,6 @@
 //! `trace` — 單一 capability 的溯源鏈（封存演進、來源討論、evidence、
 //! Requirement 歸屬）。組裝在 core（`speclink_core::trace`），輸出在
-//! speclink-verbs（`render::trace`），這裡只把兩者接起來。Dual：本機臂對本機 store
+//! speclink-verbs（`render::trace`），這裡只把兩者接起來。本機與遠端兩種模式都有：本機臂對本機 store
 //! 執行引擎命令；remote 臂向 server 取同一份報告、轉回引擎型別，再交給同一個輸出
 //! 函式。
 

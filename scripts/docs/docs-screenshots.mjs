@@ -852,17 +852,20 @@ function run(command, args, options = {}) {
   }
 }
 
+// 示範資料的變更是編出來的，不標到執行這支腳本的 Herdr 終端機上。
+const cliEnv = () => ({ ...process.env, SPECLINK_TERMINAL_REPORT: 'false' });
+
 function cli(workspace, args, options = {}) {
   const binary = checkoutCliPath();
   if (!existsSync(binary)) {
     throw new Error(`找不到 checkout 的 CLI：${binary}——先執行 cargo build -p speclink-cli`);
   }
-  run(binary, args, { cwd: workspace, ...options });
+  run(binary, args, { cwd: workspace, env: cliEnv(), ...options });
 }
 
 function cliJson(workspace, args) {
   const binary = checkoutCliPath();
-  const result = spawnSync(binary, args, { cwd: workspace, encoding: 'utf8' });
+  const result = spawnSync(binary, args, { cwd: workspace, env: cliEnv(), encoding: 'utf8' });
   if (result.error || result.status !== 0) {
     throw new Error(`speclink ${args.join(' ')} 失敗：${result.error?.message ?? result.stderr}`);
   }

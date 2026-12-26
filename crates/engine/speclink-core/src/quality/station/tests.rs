@@ -2238,7 +2238,18 @@ mod verify {
         let store = finished_change();
         let err = add_round(&VERIFY, &store, "ghost", ROUND_1).expect_err("missing change must be rejected");
         assert!(err.to_string().contains("ghost"), "error must name the change: {err}");
-        assert!(add_round(&VERIFY, &store, "../evil", ROUND_1).is_err());
+        // A store that probes a directory finds one for each of these.
+        for name in ["../evil", "", ".", "archive"] {
+            store.metas.borrow_mut().insert(name.into(), "schema: spec-driven\n".into());
+            store.put_artifact(name, "tasks.md", "- [x] 1 a\n");
+            let err = add_round(&VERIFY, &store, name, ROUND_1).expect_err("no change name");
+            // A path is refused as a name; the other three are no change that is
+            // there, as in a store that has no folders to probe.
+            let path = name == "../evil";
+            let words = if path { "invalid change name" } else { "change not found" };
+            assert_eq!(err.to_string(), format!("{words}: {name}"));
+            assert_eq!(err.is::<super::NotFound>(), !path, "{name}");
+        }
         assert_eq!(*store.artifact_writes.borrow(), 0, "refusal must not write");
     }
 
@@ -3109,5 +3120,37 @@ mod carry {
         let gate = carry_gate(&store, "demo").expect("gate");
         let ticket = gate.stations[1].ticket.as_ref().expect("the open ticket");
         assert_eq!((ticket.paths.as_slice(), ticket.rounds), (&[APP.to_string()][..], 2));
+    }
+
+    #[test]
+    fn a_write_between_the_gate_and_the_carry_is_refused_and_kept() {
+        // The comparison with git takes a while, and one process can hold other
+        // calls on the same change: what one of them wrote must not be lost.
+        let round = format!("**Scope**: {APP}\n\n- [SUGGESTION] app.txt — nit\n");
+        type Write = fn(&TestStore, &str);
+        let writes: [(&str, Write); 2] = [
+            ("the metadata", |store, _| {
+                let written = format!("{}owner: me\n", store.meta("demo"));
+                store.metas.borrow_mut().insert("demo".into(), written);
+            }),
+            ("the ticket", |store, round| {
+                add_round(&VERIFY, store, "demo", round).expect("another round");
+            }),
+        ];
+        for (what, write) in writes {
+            let store = stamped_store(&BOTH, &[APP]);
+            add_round(&VERIFY, &store, "demo", &round).expect("round 1");
+            let gate = carry_gate(&store, "demo").expect("gate");
+            write(&store, &round);
+            let (meta, ticket) = (store.meta("demo"), store.read_artifact("demo", VERIFY_DOC));
+            let files = [file(APP, CarryStatus::SameEdit, Some("new\n"))];
+            let verdicts: Vec<_> =
+                gate.stations.iter().map(|station| CarryVerdicts { station, files: files.to_vec() }).collect();
+            let err = super::carry(&store, &gate, &verdicts, HEAD).expect_err(what);
+            assert!(err.is::<crate::command::Refusal>(), "{what}: {err}");
+            let message = err.to_string();
+            assert!(message.contains("'demo'") && message.contains("speclink review carry"), "{what}: {message}");
+            assert_eq!((store.meta("demo"), store.read_artifact("demo", VERIFY_DOC)), (meta, ticket), "{what}");
+        }
     }
 }

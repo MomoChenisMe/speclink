@@ -1315,6 +1315,33 @@ fn task_undone_reports_task_uncompleted() {
     assert_eq!(kinds(&events), ["task-uncompleted"]);
 }
 
+#[test]
+fn a_task_flip_refuses_a_change_name_that_is_a_path() {
+    // A folder with a tasks.md outside the active changes (an archived change,
+    // a neighbour of the project) is no change, and stays as it is.
+    const TASKS: &str = "- [ ] 1.1 a\n- [x] 1.2 b\n";
+    for name in ["../../outside", "archive/2026-01-01-old", "a\\b", "c:d"] {
+        let store = TestStore::with_meta(name, META);
+        store.put_artifact(name, "tasks.md", TASKS);
+        for flip in [
+            Command::TaskDone {
+                task_id: "1".to_string(),
+                change: Some(name.to_string()),
+                touched_files: Some(vec!["a.rs".to_string()]),
+                head_commit: None,
+            },
+            Command::TaskUndone { task_id: "2".to_string(), change: Some(name.to_string()) },
+        ] {
+            let ctx = ExecutionContext { workspace: Some(ghost_ws()), ..Default::default() };
+            let error = execute(&store, &ctx, flip).expect_err(name);
+            assert_eq!(error.message, format!("invalid change name: {name}"));
+        }
+        assert_eq!(store.read_artifact(name, "tasks.md").as_deref(), Some(TASKS));
+        assert_eq!(store.meta(name), META);
+        assert!(store.evidence.borrow().is_empty(), "{name}: no evidence record");
+    }
+}
+
 // --- 蓋章時機（spec task-identity: 產出全檔蓋章、task done 單行補章）---
 
 #[test]

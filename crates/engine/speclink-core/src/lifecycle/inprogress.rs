@@ -67,11 +67,11 @@ impl std::error::Error for RevertBlocked {}
 /// not-started success (zero writes, no event). Unknown names error loudly,
 /// deliberately asymmetric with [`add`]'s parity-frozen silence.
 pub fn remove(store: &dyn Store, name: &str) -> Result<bool> {
-    // Same single-path-segment guard as [`add`], but loud: a name with
-    // separators is never an active change, and a correction verb aimed at the
-    // wrong name must say so instead of silently writing outside changes/.
+    // Same name guard as [`add`], but loud: a name with separators is never an
+    // active change, and a correction verb aimed at the wrong name must say so
+    // instead of silently writing outside changes/.
     let not_found = || anyhow::anyhow!("Change '{name}' not found.");
-    if name.contains(['/', '\\', ':']) || name.contains("..") {
+    if crate::model::ensure_change_name(name).is_err() {
         return Err(not_found());
     }
     // Fail-closed gate lives in `edit_meta`: a corrupt document must not read
@@ -132,7 +132,7 @@ pub fn add(
     // entries); anything else could address a metadata document outside
     // changes/ through the raw write pair. Baseline shape for any unknown
     // name is a silent success with zero file effects — keep it.
-    if name.contains(['/', '\\', ':']) || name.contains("..") {
+    if crate::model::ensure_change_name(name).is_err() {
         return Ok(false);
     }
     // Fail-closed gate lives in `edit_meta`: a corrupt document must not read

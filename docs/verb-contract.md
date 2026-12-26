@@ -45,7 +45,12 @@ With an older Server that does not have these routes, all three stop with a non-
 
 Five subcommands read git and the working tree on your machine: `drift`, `review prepare`, `review scope`, `verify scope`, and `review carry`. In the checkout of a remote project, the CLI runs the first four as usual and refuses `review carry`. A host without a checkout refuses them when a call comes through the call entry point (`host.dispatch`). `instructions` with `--skill` prints skill text that is built into the CLI, and the call entry point refuses it too. Thus the entry point refuses six in total. `createEngine` of the Node SDK works on a local folder: it runs the five subcommands as the CLI does, and it refuses only `instructions` with `--skill`. For its results, see [What `createEngine` does in the project folder](sdk-node.md#checkout-verbs). See [Known gaps](product-status.md#known-gaps) in Product status.
 
-**Behavior change in the CLI and in `createEngine`:** `review prepare`, `review scope`, and `verify scope` refuse a change name that is a path, that is, a name with `/`, `\`, `:`, or `..`. The message is `invalid change name: <name>`, the exit code is 1, and nothing is written. `review add-round`, `review stamp`, and the other ticket verbs already did this. Before, the CLI ran these three verbs when the path pointed to an existing folder, and `review prepare` could write its snapshot outside the project. When the path points to no folder, the message is `change not found: <name>`, as before.
+**Behavior change in the CLI and in `createEngine`:** these verbs refuse a name that is not the name of a change. The exit code is 1, and nothing is written.
+
+- `review prepare`, `review scope`, `verify scope`, `task done`, `task undone`, `discuss link`, and `discuss seal` refuse a path, that is, a name with `/`, `\`, `:`, or `..`. The message is `invalid change name: <name>`. `review add-round`, `review stamp`, and the other ticket verbs already did this. Before, the CLI ran them when the path pointed to an existing folder: `review prepare` could write its snapshot outside the project, and `task done` could change an archived change. When the path points to nothing, the message is the same as before, for example `change not found: <name>`.
+- All `review` and `verify` verbs refuse an empty name, `.`, and `archive`. The message is `change not found: <name>`. Before, these names pointed to the folder of all changes or to the archive.
+
+In a remote project nothing changes: the Server has no folders, so it never found a change with such a name.
 
 ## <a id="output-differences"></a>Output differences between modes
 
@@ -208,7 +213,7 @@ After a branch catches up with the main branch (a rebase), it checks whether the
   { "change": "add-login", "state": "carried", "stations": [{ "station": "review", "files": [{ "path": "src/login.rs", "status": "sameEdit" }] }] }
   ```
 
-- The verb refuses, writes nothing, and ends non-zero in these cases: the change does not exist; neither station has a stamp; a code task is not done, or the number of tasks is not the same as at the stamp; the last round of an open ticket still has a must-fix finding; the content at the `--stamped` commit is not the stamped content; a file that a stamp covers is not committed; `--base` or `--stamped` names no commit or starts with `-`; `--base` is not an ancestor of HEAD; the project root is not a git checkout. The message goes to stderr.
+- The verb refuses, writes nothing, and ends non-zero in these cases: the change does not exist; neither station has a stamp; a code task is not done, or the number of tasks is not the same as at the stamp; the last round of an open ticket still has a must-fix finding; the content at the `--stamped` commit is not the stamped content; a file that a stamp covers is not committed; `--base` or `--stamped` names no commit or starts with `-`; `--base` is not an ancestor of HEAD; the project root is not a git checkout; something else changed the metadata or a ticket of the change while this verb compared the files (run it again). The message goes to stderr. **Behavior change:** the last case is new. Before, this verb could overwrite that change.
 
 The `worktree-merge` skill runs it for you before the merge. See [the stamps after a merge](workflow.md#stamps-after-merge).
 

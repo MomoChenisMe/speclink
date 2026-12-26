@@ -503,7 +503,8 @@ pub fn shown_ready_at(ready_at: Option<&str>, complete: usize, total: usize) -> 
 /// - `Err(MetaError)`：文件存在但解析失敗，零寫入（可 `downcast_ref` 分辨）。
 /// - 閉包 `Err` 原樣傳出，零寫入；閉包沒改任何行時也零寫入（冪等路徑）。
 ///
-/// 名稱單一路徑段的守衛也留在呼叫端：各動詞對非法名稱的訊息不同。
+/// 名稱的守衛（[`find_change`] 或 [`ensure_change_name`]）也留在呼叫端：各動詞對非法名稱的
+/// 訊息不同。
 pub fn edit_meta<T>(
     store: &dyn Store,
     name: &str,
@@ -538,11 +539,7 @@ pub fn set_board_rank(store: &dyn Store, name: &str, rank: &str) -> anyhow::Resu
     if !crate::util::is_valid_board_rank(rank) {
         anyhow::bail!("invalid board rank '{rank}' — lowercase ASCII letters only");
     }
-    // 同 in-progress add 的防護：名稱必須是單一路徑段，否則可能經 raw 讀寫對
-    // 觸及 changes/ 外的 metadata 文件。
-    if name.contains(['/', '\\', ':']) || name.contains("..") {
-        anyhow::bail!("invalid change name: {name}");
-    }
+    ensure_change_name(name)?;
     if edit_meta(store, name, |m| m.set("board_rank", rank))?.is_none() {
         anyhow::bail!("change not found: {name}");
     }
@@ -596,7 +593,37 @@ pub fn find_change(store: &dyn Store, name: &str) -> Option<Change> {
 /// would answer `..` with the folder above the changes, `archive` with the
 /// archive, and `archive/<name>` with an archived change read as an active one.
 fn is_change_name(name: &str) -> bool {
-    !matches!(name, "" | "." | ".." | "archive") && !name.contains(['/', '\\'])
+    !is_reserved_name(name) && name != ".." && !name.contains(['/', '\\'])
+}
+
+/// Whether `name` is the folder of the changes itself or the archive in it.
+fn is_reserved_name(name: &str) -> bool {
+    matches!(name, "" | "." | "archive")
+}
+
+/// Whether an active change has this name, for a verb that goes straight to
+/// the change's documents. A store that probes a directory finds one for a
+/// reserved name too. A path is [`ensure_change_name`]'s to refuse.
+pub fn change_exists(store: &dyn Store, name: &str) -> bool {
+    !is_reserved_name(name) && store.change_exists(name)
+}
+
+/// Whether `name` is one path segment. Anything else (`:` is a drive on
+/// Windows) can lead a store that joins names onto a folder out of the
+/// changes, to a document that is no change's.
+pub(crate) fn is_single_segment(name: &str) -> bool {
+    !name.contains(['/', '\\', ':']) && !name.contains("..")
+}
+
+/// The check before a verb writes under a change name it did not look up with
+/// [`find_change`]: into the change's documents, or into a folder named after
+/// the change. It refuses a path only: whether there is such a change is the
+/// store's to say.
+pub fn ensure_change_name(name: &str) -> anyhow::Result<()> {
+    if is_single_segment(name) {
+        return Ok(());
+    }
+    anyhow::bail!("invalid change name: {name}")
 }
 
 /// Where a change name leads.
@@ -939,6 +966,17 @@ mod tests {
         // A name that only looks like the reserved one is a name like any other.
         store.metas.borrow_mut().insert("archive-tools".to_string(), "schema: spec-driven\n".to_string());
         assert!(super::find_change(&store, "archive-tools").is_some());
+    }
+
+    #[test]
+    fn a_name_that_is_a_path_is_refused_before_a_write() {
+        for name in ["../evil", "a/b", "a\\b", "c:d", "a..b", "..", "archive/2026-11-12-demo"] {
+            let err = super::ensure_change_name(name).expect_err(name);
+            assert_eq!(err.to_string(), format!("invalid change name: {name}"));
+        }
+        for name in ["demo", "archive-tools", "v1.2"] {
+            assert!(super::ensure_change_name(name).is_ok(), "{name}");
+        }
     }
 
     #[test]

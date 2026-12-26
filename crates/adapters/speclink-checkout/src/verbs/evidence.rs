@@ -1,6 +1,6 @@
 //! `evidence show` — the files each completed task of a change touched.
 //!
-//! Dual: the fs arm runs the engine command on the local store; the remote
+//! It runs in both modes: the fs arm runs the engine command on the local store; the remote
 //! arm reads the same record off the wire and turns it back into the engine's
 //! result, so one output function prints both.
 

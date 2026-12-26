@@ -15,6 +15,7 @@ createEngine 的 dispatch SHALL 在建構時給的專案資料夾裡執行 `drif
 
 - `failure` 是字串，內容等於 CLI 印到 stderr 的錯誤文字，去掉開頭的 `Error: `。`state` 是其他值時 SHALL NOT 帶 `failure`。
 - 其餘的失敗 SHALL 以 Error 拒絕，message 與 CLI 相同。找不到變更時 code 是 `not_found`；git 的前置條件不成立時（不是 git checkout、commit 找不到、檔案還沒 commit、工單還開著、候選指紋對不上）code 是 `refused`。
+- 同一個引擎實例同時執行 review carry 與蓋章時 SHALL 依序執行，兩者寫入的內容 SHALL 都保留。其他的寫入不排隊，不論來自同一個實例、別的實例或別的程序：它在 review carry 核對期間改了變更的 metadata 或工單時，review carry 的 code 是 `refused`（見 change-diff-scope「review carry 遇到同時的寫入」）。
 - 輪次的凍結快照、起點與沿用章的寫入位置 SHALL 與 CLI 相同，所以同一個資料夾可以交替使用 CLI 與 createEngine。
 
 #### Scenario: 凍結第一輪審查範圍
@@ -46,6 +47,11 @@ createEngine 的 dispatch SHALL 在建構時給的專案資料夾裡執行 `drif
 
 - **WHEN** 同樣的準備，但是 rebase 時解衝突改了範圍內的 src/lib.rs，執行同一個 review carry
 - **THEN** Promise 解析為物件，`state` 是 `needsRecheck`，那個檔案的狀態是 `changed`；`failure` 點名 src/lib.rs；變更的 metadata 逐位元不變
+
+#### Scenario: 沿用章與蓋章同時執行
+
+- **WHEN** 變更 demo 只有審查章，驗證站有未結的工單而沒有章，對同一個引擎實例同時執行 review carry 與 verify stamp
+- **THEN** 兩個 Promise 都解析；變更的 metadata 同時有沿用審查章的時間與驗證章
 
 #### Scenario: 沒有起點而變更已開工
 
@@ -98,8 +104,9 @@ createEngine 的 dispatch SHALL 在建構時給的專案資料夾裡執行 `drif
 createEngine 的 dispatch SHALL 接受 `archive` 的多個名稱與 `--all`，封存的順序、略過的條件與寫入的檔案與 CLI 相同。
 
 - 全部處理完時 SHALL 解析為 `{ output }`，`output` 等於 CLI `--no-color` 的 stdout；CLI 有 stderr 的提示時另帶 `stderr`。
-- 某一個變更封存失敗時 SHALL 停止並以 Error 拒絕；Error SHALL 另帶字串屬性 `output`，內容是失敗之前與失敗報告的 stdout 文字，包含已封存與沒有輪到的變更名稱。已經封存的變更 SHALL NOT 復原。
-- 其他動詞的 Error SHALL NOT 帶 `output` 屬性。
+- 某一個變更封存失敗時 SHALL 停止並以 Error 拒絕；Error SHALL 另帶字串屬性 `output`，內容是失敗之前與失敗報告的 stdout 文字，包含已封存與沒有輪到的變更名稱。CLI 在那之前印過 stderr 的提示時，Error SHALL 另帶字串屬性 `stderr`，內容是那些提示；沒有提示時 SHALL NOT 帶。已經封存的變更 SHALL NOT 復原。
+- 封存前的檢查沒過的變更 SHALL 被略過，連同原因列在 `output`，不算失敗：任務沒有完成、delta 套不進現在的正式規格，或結構驗證沒過。
+- 其他動詞的 Error SHALL NOT 帶 `output` 與 `stderr` 屬性。
 
 #### Scenario: 封存全部變更
 
@@ -110,6 +117,11 @@ createEngine 的 dispatch SHALL 接受 `archive` 的多個名稱與 `--all`，�
 
 - **WHEN** 依序封存 a、b、c 而 b 在寫入時失敗
 - **THEN** Promise 以 Error 拒絕，Error 的 `output` 點名已封存的 a 與沒有輪到的 c；a 已在封存資料夾，b 與 c 不動
+
+#### Scenario: 中途失敗時保留提示
+
+- **WHEN** 依序封存 a、b，a 沒有任務證據而封存成功，b 在寫入時失敗
+- **THEN** Error 的 `stderr` 等於 CLI 印出的 a 沒有任務證據的提示，不含失敗本身的那一行
 
 ## MODIFIED Requirements
 
@@ -236,7 +248,7 @@ stamp 的範圍指紋與 missing 清單有兩種來源：
 
 | argv | 來源 |
 | --- | --- |
-| 沒有 `--stdin` | createEngine 由專案資料夾裡的檔案算出，和 CLI 相同；範圍裡的檔案在 HEAD 的內容和工作目錄相同時，另外記下 HEAD 的 commit |
+| 沒有 `--stdin` | createEngine 由專案資料夾裡的檔案算出，和 CLI 相同；範圍裡的檔案在 HEAD 的內容和工作目錄相同時，另外記下 HEAD 的 commit。host.dispatch 沒有資料夾可以算，範圍當成空的：工單的範圍有檔案時以 code refused 拒絕，message 點名那些檔案 |
 | 帶 `--stdin` | stdin 參數的 JSON（`{ "scope": [{ "path", "hash" }], "missing": [], "headCommit"? }`，scope 與 missing 缺席讀作空清單） |
 
 createEngine 的 add-round SHALL 在寫入之前檢查 finding 的檔案路徑，規則與 CLI 相同；有違規時 SHALL 以 code invalid_argv 拒絕、逐條點名，SHALL NOT 寫入工單。createEngine 的 stamp 與 discard 成功後 SHALL 清除這一站的快照，和 CLI 相同；清除失敗時寫入不復原，警告放在回傳值的 `stderr`。蓋章落下的 `reviewed_by`／`verified_by` SHALL 為該 engine 建構期綁定的 actor（未給時回退 git identity，與 created_by 同一條解析）。引擎既有的守門（任務未全完成、末輪未解必修 findings、scope ∪ missing 與工單聯集的分割）SHALL 原封傳遞，拒絕時以語義化例外呈現。
@@ -265,6 +277,11 @@ createEngine 的 add-round SHALL 在寫入之前檢查 finding 的檔案路徑�
 
 - **WHEN** 對一個任務全完成、已有一輪只含 SUGGESTION 的審查記錄的 change 執行 engine.dispatch(['review', 'stamp', 'beta'])，範圍裡的檔案都已經 commit
 - **THEN** Promise 解析為 { change: 'beta' }；change 的 metadata 記下每個範圍檔案的指紋與 HEAD 的 commit，和 CLI 在同一個專案蓋章的結果相同
+
+#### Scenario: 宿主的蓋章不帶 --stdin
+
+- **WHEN** 對宿主執行 host.dispatch，argv 是 `['review', 'stamp', 'demo']`，demo 的任務全完成、工單的範圍是 src/lib.rs
+- **THEN** Promise 以 Error 拒絕，code 是 refused，message 點名 src/lib.rs；metadata 與工單都沒有改動
 
 #### Scenario: finding 的檔案路徑不在範圍內
 

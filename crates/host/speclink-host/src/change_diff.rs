@@ -138,6 +138,16 @@ fn write_current_baseline(
     Ok(baseline)
 }
 
+/// The checkout `review prepare --base --from` carries snapshots over from.
+#[derive(Debug, Clone, Copy)]
+pub struct CarrySource<'a> {
+    /// The path as the user gave it, for a message about it.
+    pub given: &'a Path,
+    /// The folder a relative `given` starts from. An empty path leaves `given`
+    /// as it is: it then starts from the process's current directory.
+    pub relative_to: &'a Path,
+}
+
 /// Reset the Apply baseline to a trusted commit, optionally carrying both
 /// stations' snapshots over from another checkout (`review prepare --base
 /// [--from]`). `open_tickets` names the stations (`review`, `verify`) whose
@@ -153,7 +163,7 @@ pub fn prepare_at(
     change: &str,
     base_rev: &str,
     open_tickets: &[&str],
-    from: Option<&Path>,
+    from: Option<CarrySource>,
 ) -> Result<Baseline> {
     // The same guard as prepare: a project nested inside an ancestor repo has
     // no fixed point of its own, and its snapshots would not sit where --from
@@ -181,11 +191,12 @@ pub fn prepare_at(
         }
     }
     if let Some(from) = from {
+        let source = from.relative_to.join(from.given);
         // A folder that is not a checkout holds no snapshots: carrying from it
         // would "succeed" with nothing carried.
-        let problem = if !from.is_dir() {
+        let problem = if !source.is_dir() {
             Some("does not exist")
-        } else if !from.join(".git").exists() {
+        } else if !source.join(".git").exists() {
             Some("is not a git checkout")
         } else {
             None
@@ -193,10 +204,10 @@ pub fn prepare_at(
         if let Some(problem) = problem {
             anyhow::bail!(
                 "--from '{}' {problem} — pass the worktree folder the change was applied in",
-                from.display()
+                from.given.display()
             );
         }
-        carry_snapshots(ws, change, from)?;
+        carry_snapshots(ws, change, &source)?;
     }
     write_current_baseline(ws, change, Some(base), Confidence::Initial)
 }
@@ -3056,6 +3067,11 @@ mod tests {
         assert!(!scope_dir(&nested, "demo").exists(), "zero writes");
     }
 
+    /// A source given by its whole path: nothing is relative.
+    fn whole(path: &Path) -> CarrySource<'_> {
+        CarrySource { given: path, relative_to: Path::new("") }
+    }
+
     #[test]
     fn carry_snapshots_copies_both_stations_skips_existing_and_never_the_baseline() {
         let src = TempRepo::new("carry-src");
@@ -3107,7 +3123,7 @@ mod tests {
             .expect("git clone");
         assert!(cloned.success());
         let dst_ws = dst.ws();
-        prepare_at(&dst_ws, "demo", &base, &[], Some(&src.root)).expect("baseline + carry");
+        prepare_at(&dst_ws, "demo", &base, &[], Some(whole(&src.root))).expect("baseline + carry");
         let mut req = scope_req(&["src/lib.rs"]);
         req.ticket = Some(TicketBinding {
             patch_hash_chain: vec![r1.patch_hash.clone()],
@@ -3127,12 +3143,12 @@ mod tests {
         // 第二個檔案的目標位置被目錄佔住：rename 失敗。
         let review = snapshots_dir(&dst_ws, "demo", StationNs::Review);
         std::fs::create_dir_all(review.join("bbb.json")).unwrap();
-        let err = prepare_at(&dst_ws, "demo", "HEAD", &[], Some(&src.root));
+        let err = prepare_at(&dst_ws, "demo", "HEAD", &[], Some(whole(&src.root)));
         assert!(err.is_err(), "the blocked copy fails the call");
         assert!(review.join("aaa.json").is_file(), "the first copy stays");
         assert!(!baseline_path(&dst_ws, "demo").exists(), "baseline is written last");
         std::fs::remove_dir(review.join("bbb.json")).unwrap();
-        prepare_at(&dst_ws, "demo", "HEAD", &[], Some(&src.root)).expect("rerun completes");
+        prepare_at(&dst_ws, "demo", "HEAD", &[], Some(whole(&src.root))).expect("rerun completes");
         assert_eq!(std::fs::read_to_string(review.join("bbb.json")).unwrap(), "second");
         assert!(baseline_path(&dst_ws, "demo").exists());
     }
@@ -3142,8 +3158,24 @@ mod tests {
         let repo = TempRepo::new("at-missing-src");
         let ws = repo.ws();
         let gone = repo.root.join("no-such-worktree");
-        let err = prepare_at(&ws, "demo", "HEAD", &[], Some(&gone)).expect_err("missing --from");
+        let err = prepare_at(&ws, "demo", "HEAD", &[], Some(whole(&gone))).expect_err("missing --from");
         assert!(format!("{err:#}").contains("no-such-worktree"), "{err:#}");
         assert!(!scope_dir(&ws, "demo").exists(), "zero writes");
+    }
+
+    #[test]
+    fn a_relative_source_starts_from_the_folder_the_caller_names() {
+        let src = TempRepo::new("at-relative-src");
+        let dst = TempRepo::new("at-relative-dst");
+        put_snapshot(&src.ws(), StationNs::Review, "aaa.json", "review-a");
+        let given = Path::new("..").join(src.root.file_name().unwrap());
+        let from = |relative_to| Some(CarrySource { given: &given, relative_to });
+        let ws = dst.ws();
+        let elsewhere = dst.root.join("src");
+        let err = prepare_at(&ws, "demo", "HEAD", &[], from(&elsewhere)).expect_err("not there");
+        // The message has the path as it was given.
+        assert!(err.to_string().starts_with(&format!("--from '{}' does not exist", given.display())), "{err}");
+        prepare_at(&ws, "demo", "HEAD", &[], from(&dst.root)).expect("beside the checkout");
+        assert!(snapshots_dir(&ws, "demo", StationNs::Review).join("aaa.json").is_file());
     }
 }

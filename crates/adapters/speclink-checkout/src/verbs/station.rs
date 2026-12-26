@@ -8,20 +8,22 @@ use anyhow::{bail, Result};
 use speclink_core as core;
 use speclink_host::change_diff::{self, split_scope};
 
-use crate::facts::{change_not_found, coded, engine_command, git_precondition, Run};
+use crate::facts::{station_change_not_found, coded, engine_command, git_precondition, Run};
 use crate::remote::RemoteRun;
-use core::command::{ErrorCode};
+use core::command::ErrorCode;
 use core::store::Store;
 use speclink_verbs::families::station::{ReviewArgs, ReviewCommands, VerifyArgs, VerifyCommands};
 use speclink_verbs::render::station::{self as render, StationAction};
 use speclink_verbs::render::{JsonForm, Paint, Rendered, Text};
-use speclink_verbs::{ParsedVerb, StdinPolicy, ToCommand, VerbInputs};
+use speclink_verbs::{ParsedVerb, ToCommand, VerbInputs};
 
 /// 兩個品質站共用的動詞：clap 的兩個子命令 enum 各自保留自己的說明文字與
 /// 旗標可用性（verify 無 `prepare` 與 `carry`），在此正規化為同一組動詞，
 /// 往下只有一份實作。
 #[derive(Clone, Copy)]
 pub(super) struct StationVerb<'v> {
+    /// The verb this one stands for: how it reads stdin is in there.
+    verb: &'v ParsedVerb,
     side: &'static StationSide,
     change: &'v str,
     act: StationAct<'v>,
@@ -53,7 +55,7 @@ pub(super) enum ReviewVerb<'v> {
     Prepare(PrepareReq<'v>),
     Carry(CarryReq<'v>),
 }
-pub(super) fn review_verb(a: &ReviewArgs) -> ReviewVerb<'_> {
+pub(super) fn review_verb<'v>(verb: &'v ParsedVerb, a: &'v ReviewArgs) -> ReviewVerb<'v> {
     let (change, act) = match &a.command {
         ReviewCommands::Prepare { change, base, from } => {
             return ReviewVerb::Prepare(PrepareReq { change, base: base.as_deref(), from: from.as_deref() })
@@ -71,9 +73,9 @@ pub(super) fn review_verb(a: &ReviewArgs) -> ReviewVerb<'_> {
         }
         ReviewCommands::Discard { change } => (change, StationAct::Discard),
     };
-    ReviewVerb::Ticket(StationVerb { side: &REVIEW, change, act })
+    ReviewVerb::Ticket(StationVerb { verb, side: &REVIEW, change, act })
 }
-pub(super) fn verify_verb(a: &VerifyArgs) -> StationVerb<'_> {
+pub(super) fn verify_verb<'v>(verb: &'v ParsedVerb, a: &'v VerifyArgs) -> StationVerb<'v> {
     let (change, act) = match &a.command {
         VerifyCommands::Scope { change, json, base, candidate_hash, include_hunk } => {
             (change, scope_act(*json, base, candidate_hash, include_hunk))
@@ -85,7 +87,7 @@ pub(super) fn verify_verb(a: &VerifyArgs) -> StationVerb<'_> {
         }
         VerifyCommands::Discard { change } => (change, StationAct::Discard),
     };
-    StationVerb { side: &VERIFY, change, act }
+    StationVerb { verb, side: &VERIFY, change, act }
 }
 fn scope_act<'v>(
     json: bool,
@@ -106,8 +108,8 @@ pub(super) struct PrepareReq<'v> {
 /// `review prepare` 的本機臂（驗證站無此動詞：Apply baseline 兩站共用）。
 pub(super) fn prepare(run: &Run, req: PrepareReq) -> Result<()> {
     let store = run.store();
-    if !store.change_exists(req.change) {
-        return Err(change_not_found(req.change));
+    if !core::model::change_exists(&store, req.change) {
+        return Err(station_change_not_found(req.change));
     }
     // started 判讀走 fail-closed 解析：壞 meta 不得被讀作「未開始」。
     let raw_meta = store.read_change_meta(req.change);
@@ -160,14 +162,14 @@ fn needs_decision(run: &Run, mut rendered: Rendered, message: String) -> Result<
     run.emit(rendered);
     Err(coded(ErrorCode::Refused, message))
 }
-/// 兩站的本機臂。`verb` 是同一個動詞還沒拆開的樣子，只有帶 `--stdin` 的蓋章用它。
-pub(super) fn ticket(run: &Run, (verb, StationVerb { side, change, act }): (&ParsedVerb, StationVerb)) -> Result<()> {
+/// 兩站的本機臂。
+pub(super) fn ticket(run: &Run, StationVerb { verb, side, change, act }: StationVerb) -> Result<()> {
     let store = run.store();
     let st = side.station;
     match act {
         StationAct::Scope { json, base, candidate_hash, include_hunk } => {
-            if !store.change_exists(change) {
-                return Err(change_not_found(change));
+            if !core::model::change_exists(&store, change) {
+                return Err(station_change_not_found(change));
             }
             let ticket = store
                 .artifact_exists(change, st.doc)
@@ -217,7 +219,7 @@ pub(super) fn ticket(run: &Run, (verb, StationVerb { side, change, act }): (&Par
             run.emit(render::show(st, change, &ticket, doc.as_deref(), detail, run.options(json)));
         }
         StationAct::Stamp { accept, agent } => {
-            if verb.stdin_policy() == (StdinPolicy::WhenFlagged { flagged: true }) {
+            if verb.brings_stamp_scope() {
                 stamp_given_scope(run, &store, verb)?;
             } else {
                 stamp_checkout(run, &store, st, change, accept, agent)?;
@@ -312,7 +314,7 @@ fn run_prepare(
 ) -> Result<()> {
     let change = req.change;
     // The snapshot's folder is named after the change.
-    core::station::ensure_single_segment(change)?;
+    core::model::ensure_change_name(change)?;
     if let Some(base) = req.base {
         let mut open = Vec::new();
         for side in [&REVIEW, &VERIFY] {
@@ -320,7 +322,9 @@ fn run_prepare(
                 open.push(side.station.noun);
             }
         }
-        change_diff::prepare_at(run.ws(), change, base, &open, req.from).map_err(git_precondition)?;
+        let relative_to = &run.checkout.relative_to;
+        let from = req.from.map(|given| change_diff::CarrySource { given, relative_to });
+        change_diff::prepare_at(run.ws(), change, base, &open, from).map_err(git_precondition)?;
         return Ok(());
     }
     match change_diff::prepare(run.ws(), change, started)? {
@@ -436,8 +440,11 @@ fn hostile_pathspec(p: &str) -> bool {
 }
 /// scope 的解析與呈現（local／remote／兩站共用——resolved payload 逐位元同形的
 /// 唯一保證）。needsInput 送出結構化的值後以失敗收場。
+///
+/// scope 的輸出文字留在這裡，不在 speclink-verbs：它由 speclink-host 的型別組成（檔案與
+/// hunk、需要決定的原因），而 speclink-verbs 不依賴那個 crate。
 fn run_scope(run: &Run, st: &core::station::Station, req: &change_diff::ScopeRequest, json: bool) -> Result<()> {
-    core::station::ensure_single_segment(&req.change)?;
+    core::model::ensure_change_name(&req.change)?;
     let options = run.options(json);
     match change_diff::resolve_scope(run.ws(), req).map_err(git_precondition)? {
         change_diff::ScopeOutcome::Resolved(r) => {
@@ -606,7 +613,7 @@ pub(super) fn remote_prepare(run: &RemoteRun, req: PrepareReq) -> Result<()> {
         .changes
         .into_iter()
         .find(|c| c.name == req.change)
-        .ok_or_else(|| change_not_found(req.change))?;
+        .ok_or_else(|| station_change_not_found(req.change))?;
     let ticket_open = |st: &core::station::Station| {
         Ok(run.client().station_ticket_if_any(st.noun, req.change)?.is_some())
     };
@@ -615,10 +622,7 @@ pub(super) fn remote_prepare(run: &RemoteRun, req: PrepareReq) -> Result<()> {
 /// 兩個品質站的 remote 動詞（唯一實作落點）：工單經 typed client 的站別端點
 /// 讀寫，scope 仍由本地 checkout 的 Host resolver 解析——server 不收 patch、
 /// 不收 snapshot，也沒有 Git endpoint。
-pub(super) fn remote_ticket(
-    run: &RemoteRun,
-    (verb, StationVerb { side, change, act }): (&ParsedVerb, StationVerb),
-) -> Result<()> {
+pub(super) fn remote_ticket(run: &RemoteRun, StationVerb { verb, side, change, act }: StationVerb) -> Result<()> {
     let st = side.station;
     let noun = st.noun;
     match act {
@@ -627,7 +631,7 @@ pub(super) fn remote_ticket(
             // 事實，Git、baseline、snapshot 全在本地 checkout。
             let changes = run.client().list_changes()?.changes;
             if !changes.iter().any(|c| c.name == change) {
-                return Err(change_not_found(change));
+                return Err(station_change_not_found(change));
             }
             let ticket = run.client().station_ticket_if_any(noun, change)?.map(|t| {
                 change_diff::TicketBinding {

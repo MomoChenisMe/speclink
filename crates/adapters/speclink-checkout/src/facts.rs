@@ -168,12 +168,12 @@ pub(crate) fn coded(code: ErrorCode, message: impl Into<String>) -> anyhow::Erro
 }
 
 /// No such change, in the quality stations' words.
-pub(crate) fn change_not_found(change: &str) -> anyhow::Error {
+pub(crate) fn station_change_not_found(change: &str) -> anyhow::Error {
     coded(ErrorCode::NotFound, format!("change not found: {change}"))
 }
 
 /// No such change, in the words of the verbs that move or archive one.
-pub(crate) fn change_missing(change: &str) -> anyhow::Error {
+pub(crate) fn lifecycle_change_not_found(change: &str) -> anyhow::Error {
     coded(ErrorCode::NotFound, format!("Change '{change}' not found."))
 }
 
@@ -219,7 +219,7 @@ mod tests {
 
     #[test]
     fn a_failure_keeps_the_code_and_the_text_the_verb_gave() {
-        let given = failure(change_not_found("ghost"));
+        let given = failure(station_change_not_found("ghost"));
         assert_eq!((given.code, given.message.as_str()), (ErrorCode::NotFound, "change not found: ghost"));
         let marked = failure(anyhow::Error::new(core::command::InvalidContent("bad round".into())));
         assert_eq!((marked.code, marked.message.as_str()), (ErrorCode::InvalidArgv, "bad round"));

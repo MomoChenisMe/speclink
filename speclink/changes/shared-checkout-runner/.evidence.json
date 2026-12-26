@@ -82,6 +82,24 @@
         "docs/verb-contract.md",
         "docs/verb-contract.zh-TW.md"
       ]
+    },
+    {
+      "task_id": "15",
+      "task_desc": "3.3 安全檢查：用 speclink-audit 的銳邊檢查看共用的進入點與 Node 的接線，重點是操作者身分沒有給時退回誰、`root` 指到專案外的路徑、鎖沒有涵蓋的寫入、錯誤被吞掉的地方。驗證：每一項發現都已修正或寫明不修的理由；最後執行 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過。（完成註記：發現並修正一項——`review prepare`、`review scope`、`verify scope` 的變更名稱是路徑時會執行，並可能把起點檔寫到專案外面（D9），測試是 `crates/adapters/speclink-checkout/tests/failures.rs` 的 `a_change_name_that_is_a_path_writes_no_snapshot` 與 `crates/adapters/speclink-node/__test__/checkout-verbs.spec.ts`。看過而不修的：沒給身分時用專案資料夾的 git 身分，和 CLI 相同；`root` 試過絕對、相對、`.`、尾端斜線、`..`、符號連結、別的 git 專案的子資料夾與不存在的資料夾，結果都正確，不存在的資料夾不會被建立；`--base` 帶成 git 選項或 shell 字元都被拒絕；蓋章與其他 metadata 寫入之間沒有鎖，和以前相同；結構化結果之後才失敗的只有三種（`valid`、`closingError`、`failure`），每種都在結果裡說明，沒有被吞掉的錯誤。）",
+      "files": [
+        "crates/adapters/speclink-node/__test__/host.spec.ts",
+        "crates/adapters/speclink-node/src/host.rs",
+        "crates/engine/speclink-core/src/command/tests.rs",
+        "crates/engine/speclink-core/src/lifecycle/discuss.rs",
+        "crates/engine/speclink-core/src/lifecycle/discuss/tests.rs",
+        "crates/engine/speclink-core/src/lifecycle/inprogress.rs",
+        "crates/engine/speclink-core/src/lifecycle/model.rs",
+        "crates/engine/speclink-core/src/lifecycle/plan.rs",
+        "crates/engine/speclink-core/src/quality/station/tests.rs",
+        "crates/host/speclink-host/src/change_diff.rs",
+        "crates/host/speclink-host/src/policy.rs",
+        "scripts/docs/docs-screenshots.mjs"
+      ]
     }
   ],
   "entries": [
@@ -181,6 +199,28 @@
         "docs/verb-contract.zh-TW.md"
       ],
       "recordedAt": "2026-12-26T03:39:45Z"
+    },
+    {
+      "taskId": "tsk_01MAQF6YS978KCWH9Q01T70J4G",
+      "taskDesc": "3.3 安全檢查：用 speclink-audit 的銳邊檢查看共用的進入點與 Node 的接線，重點是操作者身分沒有給時退回誰、`root` 指到專案外的路徑、鎖沒有涵蓋的寫入、錯誤被吞掉的地方。驗證：每一項發現都已修正或寫明不修的理由；最後執行 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過。（完成註記：發現並修正一項——`review prepare`、`review scope`、`verify scope` 的變更名稱是路徑時會執行，並可能把起點檔寫到專案外面（D9），測試是 `crates/adapters/speclink-checkout/tests/failures.rs` 的 `a_change_name_that_is_a_path_writes_no_snapshot` 與 `crates/adapters/speclink-node/__test__/checkout-verbs.spec.ts`。看過而不修的：沒給身分時用專案資料夾的 git 身分，和 CLI 相同；`root` 試過絕對、相對、`.`、尾端斜線、`..`、符號連結、別的 git 專案的子資料夾與不存在的資料夾，結果都正確，不存在的資料夾不會被建立；`--base` 帶成 git 選項或 shell 字元都被拒絕；蓋章與其他 metadata 寫入之間沒有鎖，和以前相同；結構化結果之後才失敗的只有三種（`valid`、`closingError`、`failure`），每種都在結果裡說明，沒有被吞掉的錯誤。）",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "d03fece3d1a7d7fb62630cc28ff12470a26f4ca6",
+      "touchedFiles": [
+        "crates/adapters/speclink-node/__test__/host.spec.ts",
+        "crates/adapters/speclink-node/src/host.rs",
+        "crates/engine/speclink-core/src/command/tests.rs",
+        "crates/engine/speclink-core/src/lifecycle/discuss.rs",
+        "crates/engine/speclink-core/src/lifecycle/discuss/tests.rs",
+        "crates/engine/speclink-core/src/lifecycle/inprogress.rs",
+        "crates/engine/speclink-core/src/lifecycle/model.rs",
+        "crates/engine/speclink-core/src/lifecycle/plan.rs",
+        "crates/engine/speclink-core/src/quality/station/tests.rs",
+        "crates/host/speclink-host/src/change_diff.rs",
+        "crates/host/speclink-host/src/policy.rs",
+        "scripts/docs/docs-screenshots.mjs"
+      ],
+      "recordedAt": "2026-12-26T04:28:26Z"
     }
   ]
 }

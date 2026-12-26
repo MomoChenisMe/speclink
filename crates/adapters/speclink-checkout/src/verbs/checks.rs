@@ -1,6 +1,6 @@
 //! Read-only check verbs: validate, analyze, drift.
 //!
-//! All three are Dual and share one output function per verb (speclink-verbs'
+//! All three run in both modes and share one output function per verb (speclink-verbs'
 //! `render::checks`): the remote arm converts the wire payload back into the
 //! core report type and feeds the same function the fs arm does, so stdout
 //! stays byte-identical across modes.

@@ -1172,9 +1172,13 @@ pub fn link(store: &dyn Store, slug: &str, change: &str) -> Result<bool> {
     // Fail-closed gate lives in `edit_meta`: corrupt metadata must not read as
     // "no source discussion" and take the from_discussion write. A chain already
     // forged for this slug is idempotent — `push_list` leaves the text alone and
-    // nothing is written.
-    edit_meta_wrote(store, change, |m| m.push_list("from_discussion", slug))?
-        .ok_or_else(|| WriteRefusal::not_found(format!("Change '{change}' not found.")))
+    // nothing is written. The name is checked in the edit, which runs only when
+    // there is a document under it: a name that leads nowhere is "not found".
+    edit_meta_wrote(store, change, |m| {
+        crate::model::ensure_change_name(change)?;
+        m.push_list("from_discussion", slug)
+    })?
+    .ok_or_else(|| WriteRefusal::not_found(format!("Change '{change}' not found.")))
 }
 
 /// 內容落地後的封印：把討論標記已轉出（status: promoted、promoted_to 累加變更名）。
@@ -1200,6 +1204,7 @@ pub fn seal(store: &dyn Store, slug: &str, change: &str, last: bool) -> Result<b
     let Some(meta) = store.read_change_meta(change) else {
         return Err(WriteRefusal::not_found(format!("Change '{change}' not found.")));
     };
+    crate::model::ensure_change_name(change)?;
     // Fail-closed gate: a corrupt document must report itself, not a missing
     // from_discussion chain.
     let parsed = crate::model::check_meta_text(store, change, Some(&meta))?;

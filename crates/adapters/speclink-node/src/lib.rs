@@ -35,6 +35,9 @@ pub(crate) struct DispatchError {
     /// What a bulk archive had put out before it failed. Every other failure
     /// has none.
     output: Option<String>,
+    /// The stderr text a bulk archive had given before it failed, when there
+    /// was any: a note about a change it archived is given once.
+    stderr: Option<String>,
 }
 
 impl DispatchError {
@@ -45,6 +48,7 @@ impl DispatchError {
             reason: None,
             location: None,
             output: None,
+            stderr: None,
         }
     }
 
@@ -80,18 +84,10 @@ pub(crate) fn on_worker(env: Env, work: impl FnOnce() -> serde_json::Value + Sen
     Ok(promise)
 }
 
-/// CLI parity: `status` with no name in a project with no change at all is a
-/// notice, not an error — the same text the CLI prints with exit code 0. The
-/// host kit reads it off the command's own failure, by its type.
-pub(crate) fn status_notice(status_without_name: bool, e: &core::command::CommandError) -> Option<serde_json::Value> {
-    (status_without_name && e.is_no_active_changes())
-        .then(|| serde_json::json!({ "output": speclink_verbs::render::no_active_changes().stdout }))
-}
-
 /// The envelope a dispatch Promise resolves to; index.js unwraps it. A
 /// failure has a `reason` key only when it has a code, the `change` and
-/// `path` keys only when it is about one change, and the `output` key only
-/// when it is a bulk archive's.
+/// `path` keys only when it is about one change, and the `output` and
+/// `stderr` keys only when it is a bulk archive's.
 pub(crate) fn envelope(result: DispatchResult) -> serde_json::Value {
     match result {
         Ok(value) => serde_json::json!({ "ok": true, "value": value }),
@@ -106,6 +102,9 @@ pub(crate) fn envelope(result: DispatchResult) -> serde_json::Value {
             }
             if let Some(output) = e.output {
                 failure["output"] = output.into();
+            }
+            if let Some(stderr) = e.stderr {
+                failure["stderr"] = stderr.into();
             }
             failure
         }
@@ -290,11 +289,11 @@ fn run_dispatch(
         actor: actor.map(str::to_string),
         env: &|key| std::env::var(key).ok(),
         user_config_dir: speclink_host::context::global_config_dir(),
+        relative_to: workspace.root.clone(),
     };
     let given = std::cell::RefCell::new(Given::default());
     let io = speclink_checkout::Io {
-        // No terminal here: stdin content the caller passed counts as piped.
-        stdin: &|policy| stdin.filter(|_| policy.reads(true)).map(str::to_string),
+        stdin: &|policy| passed_stdin(stdin, policy),
         color: false,
         out: &|rendered| given.borrow_mut().add(rendered),
     };
@@ -303,12 +302,28 @@ fn run_dispatch(
     let _rewrite_guard =
         rewrites_a_document(&parsed).then(|| rewrite_lock.lock().unwrap_or_else(|e| e.into_inner()));
     let result = speclink_checkout::run(&checkout, &speclink_checkout::Specs::Local, &parsed, &io);
-    given.into_inner().value(result, is_bulk_archive(&parsed))
+    let given = given.into_inner();
+    match result {
+        // What it archived stays archived: the caller needs what it said on
+        // the way, which no second run says again.
+        Err(e) if is_bulk_archive(&parsed) => Err(DispatchError {
+            output: Some(given.stdout),
+            stderr: (!given.stderr.is_empty()).then_some(given.stderr),
+            ..e.into()
+        }),
+        result => given.value(result),
+    }
+}
+
+/// The stdin content a verb reads. There is no terminal here: content the
+/// caller passed counts as piped.
+pub(crate) fn passed_stdin(stdin: Option<&str>, policy: StdinPolicy) -> Option<String> {
+    stdin.filter(|_| policy.reads(true)).map(str::to_string)
 }
 
 /// The pieces of output one verb gave, put together.
 #[derive(Default)]
-struct Given {
+pub(crate) struct Given {
     /// The structured value of a verb that has one.
     value: Option<serde_json::Value>,
     stdout: String,
@@ -319,7 +334,7 @@ struct Given {
 }
 
 impl Given {
-    fn add(&mut self, piece: speclink_verbs::render::Rendered) {
+    pub(crate) fn add(&mut self, piece: speclink_verbs::render::Rendered) {
         if piece.json.is_none() && piece.stdout.is_empty() {
             self.warnings.push_str(&piece.stderr);
         }
@@ -333,14 +348,11 @@ impl Given {
     /// value does not have. A structured value stands when the verb failed
     /// after it: it says so itself (`valid`, `closingError`, `failure`), and
     /// the caller goes on with it.
-    fn value(self, result: std::result::Result<(), core::command::CommandError>, bulk_archive: bool) -> DispatchResult {
+    pub(crate) fn value(self, result: std::result::Result<(), core::command::CommandError>) -> DispatchResult {
         let (mut value, stderr) = match (self.value, result) {
             (Some(value), _) => (value, self.warnings),
             (None, Ok(())) => (serde_json::json!({ "output": self.stdout }), self.stderr),
-            (None, Err(e)) => {
-                let output = bulk_archive.then_some(self.stdout);
-                return Err(DispatchError { output, ..DispatchError::from(e) });
-            }
+            (None, Err(e)) => return Err(e.into()),
         };
         if !stderr.is_empty() {
             value["stderr"] = stderr.into();
@@ -363,7 +375,8 @@ fn rewrites_a_document(parsed: &ParsedVerb) -> bool {
     }
 }
 
-/// Whether the verb archives several changes: only its failure has an `output`.
+/// Whether the verb archives several changes: only its failure has an `output`
+/// and can have a `stderr`.
 fn is_bulk_archive(parsed: &ParsedVerb) -> bool {
     matches!(parsed.spec(), SpecVerb::Archive(a) if a.is_bulk())
 }
@@ -406,7 +419,7 @@ macro_rules! verb_or_return_help {
 pub(crate) use verb_or_return_help;
 
 /// The stdin rules every door shares, checked before the verb runs.
-fn check_stdin(parsed: &ParsedVerb, stdin: Option<&str>) -> std::result::Result<(), DispatchError> {
+pub(crate) fn check_stdin(parsed: &ParsedVerb, stdin: Option<&str>) -> std::result::Result<(), DispatchError> {
     let name = parsed.name();
     let message = match (parsed.stdin_policy(), stdin) {
         // Content passed without --stdin to a verb that reads stdin only with
@@ -431,26 +444,8 @@ fn check_stdin(parsed: &ParsedVerb, stdin: Option<&str>) -> std::result::Result<
     Err(DispatchError::new("invalid_argv", message))
 }
 
-/// The engine command of a parsed verb, for a host: it has no checkout, so a
-/// verb with no engine command is refused with `invalid_argv`.
-pub(crate) fn command_of(
-    parsed: &ParsedVerb,
-    stdin: Option<&str>,
-) -> std::result::Result<core::command::Command, DispatchError> {
-    check_stdin(parsed, stdin)?;
-    // A host has no terminal: stdin content it passed counts as piped.
-    let inputs = VerbInputs {
-        stdin: stdin.filter(|_| parsed.stdin_policy().reads(true)).map(str::to_string),
-        ..Default::default()
-    };
-    match parsed.to_command(inputs)? {
-        CommandTarget::Command(cmd) => Ok(cmd),
-        CommandTarget::LocalOnly { verb, reason } => Err(local_only(verb, reason)),
-    }
-}
-
 /// A verb the door cannot run; the message says why.
-fn local_only(verb: &str, reason: LocalOnlyReason) -> DispatchError {
+pub(crate) fn local_only(verb: &str, reason: LocalOnlyReason) -> DispatchError {
     let message = match reason {
         LocalOnlyReason::CliSkillText => {
             format!("'{verb}' prints skill text built into the CLI — dispatch does not carry it")
@@ -460,22 +455,4 @@ fn local_only(verb: &str, reason: LocalOnlyReason) -> DispatchError {
         }
     };
     DispatchError::new("invalid_argv", message)
-}
-
-/// A host verb's envelope value: its structured value when it has one, else
-/// `{ output }` with its stdout text (no color), plus `stderr` when the verb
-/// also has stderr text — the output definition the CLI uses. A host's
-/// documents are in a store, so the text of `new change`, `discuss new` and
-/// `discuss promote` has no `Path:` line; a structured value keeps its `path`
-/// key.
-pub(crate) fn embedded_value_of(
-    parsed: &ParsedVerb,
-    outcome: &core::command::CommandOutcome,
-) -> DispatchResult {
-    /// The human form with no color: a verb's structured value comes with it.
-    const TEXT: speclink_verbs::render::RenderOptions =
-        speclink_verbs::render::RenderOptions { json: false, color: false };
-    let mut given = Given::default();
-    given.add(speclink_verbs::render::render_embedded(parsed, outcome, TEXT)?);
-    given.value(Ok(()), false)
 }

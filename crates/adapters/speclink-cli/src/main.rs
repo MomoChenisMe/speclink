@@ -207,6 +207,7 @@ fn spec_verb(verb: SpecVerb) -> Result<()> {
         actor: None,
         env: &|key| std::env::var(key).ok(),
         user_config_dir: speclink_host::context::global_config_dir(),
+        relative_to: Default::default(),
     };
     let specs = connected.as_ref().map_or(Specs::Local, Specs::Remote);
     let io = Io { stdin: &stdin, color: color::paint().enabled, out: &emit };

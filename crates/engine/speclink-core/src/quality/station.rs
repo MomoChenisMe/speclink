@@ -562,8 +562,8 @@ pub fn archived_status(st: &Station, store: &dyn Store, dated_name: &str, meta: 
 /// 內容須含非空的 `**Scope**:` 檔案清單；`- [` 開頭行須為合法 findings 行；
 /// 既有輪次 append-only 不改寫（spec「審查／驗證工單的建立與追加」）。
 pub fn add_round(st: &Station, store: &dyn Store, change: &str, content: &str) -> Result<usize> {
-    ensure_single_segment(change)?;
-    if !store.change_exists(change) {
+    crate::model::ensure_change_name(change)?;
+    if !crate::model::change_exists(store, change) {
         bail!(NotFound(format!("change not found: {change}")));
     }
     // 寫入前先驗證（系統邊界：stdin 為外部輸入）——拒絕路徑零寫入。文法錯誤
@@ -638,8 +638,8 @@ pub fn show_with_content(
     store: &dyn Store,
     change: &str,
 ) -> Result<(Ticket, Option<String>)> {
-    ensure_single_segment(change)?;
-    if !store.change_exists(change) {
+    crate::model::ensure_change_name(change)?;
+    if !crate::model::change_exists(store, change) {
         bail!(NotFound(format!("change not found: {change}")));
     }
     let Some(text) = store.read_artifact(change, st.doc) else {
@@ -652,8 +652,8 @@ pub fn show_with_content(
 /// 放棄本站：刪除工單、不寫任何 metadata（spec「放棄審查／放棄驗證」）。
 /// 無工單回錯誤。
 pub fn discard(st: &Station, store: &dyn Store, change: &str) -> Result<()> {
-    ensure_single_segment(change)?;
-    if !store.change_exists(change) {
+    crate::model::ensure_change_name(change)?;
+    if !crate::model::change_exists(store, change) {
         bail!(NotFound(format!("change not found: {change}")));
     }
     if !store.artifact_exists(change, st.doc) {
@@ -921,9 +921,9 @@ fn stamp_gate(
     accept: bool,
     head_commit: Option<&str>,
 ) -> Result<StampGate> {
-    ensure_single_segment(change)?;
+    crate::model::ensure_change_name(change)?;
     let commit = head_commit.map(crate::model::checked_commit).transpose()?;
-    if !store.change_exists(change) {
+    if !crate::model::change_exists(store, change) {
         bail!(NotFound(format!("change not found: {change}")));
     }
     // Fail-closed gate（沿 set_board_rank）：文字手術前先解析，壞檔不得被疊寫。
@@ -1125,6 +1125,8 @@ impl CarryState {
 pub struct CarryGate {
     change: String,
     raw_meta: String,
+    /// 有章的站當時的工單原文：工單檔名與內容，沒有工單是 `None`。
+    raw_tickets: Vec<(&'static str, Option<String>)>,
     pub stations: Vec<CarryStation>,
 }
 
@@ -1132,14 +1134,15 @@ pub struct CarryGate {
 /// 至少一站有章；有章的每一站，寫碼任務全部完成、任務總數和章記下的相同，未結工單的
 /// 末輪沒有必修 finding——標為 `(accepted)` 的也算有，沿用不接受保留。
 pub fn carry_gate(store: &dyn Store, change: &str) -> Result<CarryGate> {
-    ensure_single_segment(change)?;
-    if !store.change_exists(change) {
+    crate::model::ensure_change_name(change)?;
+    if !crate::model::change_exists(store, change) {
         bail!(NotFound(format!("change not found: {change}")));
     }
     let raw_meta = store.read_change_meta(change).unwrap_or_default();
     let meta = crate::model::check_meta_text(store, change, Some(&raw_meta))?;
     let counts = crate::tasks::counts_for(store, change);
     let mut stations = Vec::new();
+    let mut raw_tickets = Vec::new();
     for station in [&REVIEW, &VERIFY] {
         let stamp = meta.stamp(station);
         if !is_stamped(stamp.anchors()) {
@@ -1161,10 +1164,11 @@ pub fn carry_gate(store: &dyn Store, change: &str) -> Result<CarryGate> {
                 counts.total, station.noun_phrase
             )));
         }
-        let ticket = match store.read_artifact(change, station.doc) {
+        let raw_ticket = store.read_artifact(change, station.doc);
+        let ticket = match &raw_ticket {
             None => None,
             Some(text) => {
-                let ticket = parse_ticket(station, &text)?;
+                let ticket = parse_ticket(station, text)?;
                 let outstanding = ticket.last_round().outstanding();
                 if outstanding > 0 {
                     bail!(crate::command::Refusal(format!(
@@ -1178,6 +1182,7 @@ pub fn carry_gate(store: &dyn Store, change: &str) -> Result<CarryGate> {
                 Some(CarryTicket { paths: scope_union(scopes), rounds: ticket.rounds.len() as u64 })
             }
         };
+        raw_tickets.push((station.doc, raw_ticket));
         stations.push(CarryStation { station, scope: stamp.scope.to_vec(), ticket });
     }
     if stations.is_empty() {
@@ -1186,7 +1191,7 @@ pub fn carry_gate(store: &dyn Store, change: &str) -> Result<CarryGate> {
              stations instead"
         )));
     }
-    Ok(CarryGate { change: change.to_string(), raw_meta, stations })
+    Ok(CarryGate { change: change.to_string(), raw_meta, raw_tickets, stations })
 }
 
 /// 合併時沿用章（spec「審查章於合併時沿用」「驗證章於合併時沿用」）：依每一站的判定
@@ -1196,6 +1201,9 @@ pub fn carry_gate(store: &dyn Store, change: &str) -> Result<CarryGate> {
 /// 有任何一個檔要複查就零寫入；每個檔都沒變而且沒有工單時也不寫。否則章記下目前的
 /// 指紋、commit 與沿用的時間，工單的輪數加進章裡，工單消耗掉。蓋章的時間、人、工具、
 /// 任務總數與殘留數不變——它們描述的是當初那次檢查。
+///
+/// metadata 是照 [`carry_gate`] 讀到的那份整份寫回、工單整份刪掉，而兩者之間隔著全部的
+/// git 核對，所以寫入前重讀一次：和守門讀到的不同就拒絕、零寫入，免得蓋掉別人剛寫的內容。
 pub fn carry(
     store: &dyn Store,
     gate: &CarryGate,
@@ -1239,6 +1247,15 @@ pub fn carry(
             tickets.push(*station);
         }
         set_stamped_files(&mut m, station, &entries, &gone)?;
+    }
+    let untouched = store.read_change_meta(&gate.change).unwrap_or_default() == gate.raw_meta
+        && gate.raw_tickets.iter().all(|(doc, text)| store.read_artifact(&gate.change, doc) == *text);
+    if !untouched {
+        bail!(crate::command::Refusal(format!(
+            "change '{}' was written to while its stamps were being compared — nothing was \
+             carried over; run `speclink review carry` again",
+            gate.change
+        )));
     }
     settle_tickets(store, &gate.change, &tickets, &m)?;
     Ok(CarryState::Carried)
@@ -1323,16 +1340,6 @@ pub fn open_ticket_disposal(st: &Station, name: &str) -> String {
         st.meta_prefix,
         w = w
     )
-}
-
-/// 沿 in-progress add／set_board_rank 的同款防護：change 名稱必須是單一路徑段，
-/// 否則可能經 store 的相對路徑觸及 changes/ 外的文件。以變更名稱當資料夾名稱寫快照的
-/// 呼叫端也過這一道。
-pub fn ensure_single_segment(name: &str) -> Result<()> {
-    if name.contains(['/', '\\', ':']) || name.contains("..") {
-        bail!("invalid change name: {name}");
-    }
-    Ok(())
 }
 
 /// Scope 項須是 repo-root 相對路徑：指紋讀檔以 `root.join(p)` 解析，絕對路徑會

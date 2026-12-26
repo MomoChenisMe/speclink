@@ -6,7 +6,7 @@
 use anyhow::{bail, Result};
 use speclink_core as core;
 
-use crate::facts::{change_missing, coded, failure, plain_command, Run};
+use crate::facts::{lifecycle_change_not_found, coded, failure, plain_command, Run};
 use crate::remote::RemoteRun;
 use core::command::ClaimReleaseOutcome;
 use core::store::Store;
@@ -39,7 +39,7 @@ fn archive_bulk(run: &Run, store: &dyn Store, a: &ArchiveArgs) -> Result<()> {
         for name in &a.changes {
             v.push(
                 core::model::find_change(store, name)
-                    .ok_or_else(|| change_missing(name))?,
+                    .ok_or_else(|| lifecycle_change_not_found(name))?,
             );
         }
         v

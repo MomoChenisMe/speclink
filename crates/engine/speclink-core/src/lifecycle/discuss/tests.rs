@@ -918,6 +918,28 @@ fn link_rejects_missing_change_without_discussion_write() {
 }
 
 #[test]
+fn link_and_seal_refuse_a_change_name_that_is_a_path() {
+    // A store that probes a directory finds a metadata document outside the
+    // active changes under each of these names.
+    let doc = concluded_doc("alpha-search", "Alpha search", "x");
+    const META: &str = "schema: spec-driven\nfrom_discussion: alpha-search\nrestale_from: alpha-search\n";
+    for name in ["../../outside", "archive/2026-01-01-old", "a\\b", "c:d"] {
+        let store = TestStore::with_live_discussion("alpha-search", &doc);
+        store.metas.borrow_mut().insert(name.into(), META.into());
+        for err in [
+            super::link(&store, "alpha-search", name).unwrap_err(),
+            super::seal(&store, "alpha-search", name, false).unwrap_err(),
+        ] {
+            assert_eq!(err.to_string(), format!("invalid change name: {name}"));
+        }
+        assert_eq!((store.meta(name).as_str(), store.discussion("alpha-search")), (META, doc.clone()), "{name}");
+        // A name that leads nowhere keeps its answer.
+        let err = super::link(&store, "alpha-search", "../ghost").unwrap_err();
+        assert_eq!(err.to_string(), "Change '../ghost' not found.");
+    }
+}
+
+#[test]
 fn link_example_accumulates_after_an_existing_source_discussion() {
     // spec Example「累加後的 meta 欄位」字面值：cut-a 已含 from_discussion: alpha-search，
     // link beta-cache cut-a → from_discussion: alpha-search, beta-cache；alpha-search 不變。

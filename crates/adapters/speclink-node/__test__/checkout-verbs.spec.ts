@@ -3,7 +3,7 @@
 // 「createEngine 的 worktree 觀察面」「createEngine 的批次封存」「dispatch 的蓋章
 // 動詞」「dispatch 的流程設定動詞」). Where both can be asked the same thing, the
 // CLI's answer in a copy of the folder is the expected value.
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { cliRun, fsEngine, projectFiles, rejection } from './helpers'
+import { cliRun, fsEngine, initGitIdentity, projectFiles, rejection } from './helpers'
 
 // Each test runs git and the CLI several times, which takes more than the
 // default 5 seconds on a Windows runner.
@@ -77,9 +77,8 @@ function folder(config = 'schema: spec-driven\n'): string {
 /** [`folder`] as a git checkout with everything committed. */
 function checkout(config?: string): string {
   const root = folder(config)
-  git(root, 'init', '-q', '-b', 'main')
-  git(root, 'config', 'user.name', 'Fixture Dev')
-  git(root, 'config', 'user.email', 'fixture@example.com')
+  initGitIdentity(root)
+  git(root, 'symbolic-ref', 'HEAD', 'refs/heads/main')
   git(root, 'config', 'core.autocrlf', 'false')
   commit(root)
   return root
@@ -139,7 +138,7 @@ describe('the verbs that need a checkout', () => {
     expect(snapshots(root).length).toBeGreaterThan(1)
   })
 
-  // Scenarios「範圍需要使用者決定」「開工前就改過的檔案」
+  // Scenarios「沒有起點時沒有候選」「範圍需要使用者決定」
   it.each([
     ['no baseline', false, { candidateHash: null, files: [] }],
     [
@@ -190,18 +189,61 @@ describe('the verbs that need a checkout', () => {
     expect(projectFiles(root)).toEqual(before)
   })
 
-  // Scenario「變更名稱是路徑」
+  // Scenario「變更名稱是路徑」: each of these names reaches a folder that is
+  // there, with the documents of a change, and none of them is a change.
   it.each([
-    ['review', 'prepare'],
-    ['review', 'scope'],
-    ['verify', 'scope'],
-  ])('%s %s refuses a change name that is a path, and writes nothing outside the project', async (...verb) => {
+    ['../../../outside', 'error', 'invalid change name'],
+    ['archive/2026-01-01-old', 'error', 'invalid change name'],
+    ['', 'not_found', 'change not found'],
+    ['.', 'not_found', 'change not found'],
+    ['archive', 'not_found', 'change not found'],
+  ])(
+    'a change name that is no change name (%j) is refused with %s, and nothing is written',
+    async (name, code, words) => {
+      const root = checkout()
+      const engine = fsEngine(root)
+      await engine.dispatch(['discuss', 'new', 'Topic', '--slug', 'topic'])
+      const outside = join(dirname(root), 'outside')
+      for (const folder of [outside, join(root, 'speclink', 'changes', 'archive', '2026-01-01-old')]) {
+        cpSync(join(root, 'speclink', 'changes', 'demo'), folder, { recursive: true })
+      }
+      const before = projectFiles(dirname(root))
+      const argvs = [
+        ['review', 'prepare', name],
+        ['review', 'scope', name],
+        ['verify', 'scope', name],
+      ]
+      // These look for a document, which the last three names do not reach.
+      if (name.includes('/')) {
+        argvs.push(['task', 'done', '1', '--change', name], ['discuss', 'link', 'topic', name])
+      }
+      for (const argv of argvs) {
+        const err = await rejection(engine.dispatch(argv))
+        expect([err.code, err.message], argv.join(' ')).toEqual([code, `${words}: ${name}`])
+        expect(cliRun(root, argv)).toEqual({ code: 1, stdout: '', stderr: `Error: ${err.message}\n` })
+      }
+      expect(projectFiles(dirname(root))).toEqual(before)
+    },
+  )
+
+  // The process's current directory is this package's folder, not the project.
+  it('review prepare --from starts from the project folder, as the CLI does there', async () => {
     const root = checkout()
-    const outside = join(dirname(root), 'outside')
-    mkdirSync(outside)
-    const err = await rejection(fsEngine(root).dispatch([...verb, '../../../outside']))
-    expect(err.message).toBe('invalid change name: ../../../outside')
-    expect(readdirSync(outside)).toEqual([])
+    const source = join(dirname(root), 'wt')
+    write(source, '.speclink/review-scopes/demo/snapshots/aaa.json', '{}\n')
+    git(source, 'init', '-q')
+    const argv = ['review', 'prepare', 'demo', '--base', 'HEAD', '--from', '../wt']
+    const twin = twinOf(root)
+    cpSync(source, join(dirname(twin), 'wt'), { recursive: true })
+    expect(await fsEngine(root).dispatch(argv)).toEqual({ output: '' })
+    expect(snapshots(root)).toContain('.speclink/review-scopes/demo/snapshots/aaa.json')
+    expect(cliRun(twin, argv)).toEqual({ code: 0, stdout: '', stderr: '' })
+    expect(filesOf(root)).toEqual(filesOf(twin))
+
+    const missing = [...argv.slice(0, -1), '../gone']
+    const err = await rejection(fsEngine(root).dispatch(missing))
+    expect(err.code).toBe('refused')
+    expect(cliRun(root, missing).stderr).toBe(`Error: ${err.message}\n`)
   })
 
   // Scenario「資料夾不是 git checkout」
@@ -294,6 +336,33 @@ describe('review carry after a rebase', () => {
   })
 })
 
+describe('review carry at the same time as another write', () => {
+  // A carry writes the whole metadata from what it read before it compared
+  // the files with git, which takes a while.
+  it('keeps a stamp the same engine makes meanwhile', async () => {
+    const root = checkout()
+    const engine = fsEngine(root)
+    const [first, second] = ['review', 'verify']
+    await engine.dispatch(['task', 'done', '1', '--change', 'demo'])
+    await engine.dispatch([first, 'add-round', 'demo', '--stdin'], { stdin: round('app.txt') })
+    await engine.dispatch([first, 'stamp', 'demo'])
+    const stamped = commit(root)
+    // The same edit of this change on top of a line main brought.
+    write(root, 'app.txt', app({ 35: 'theirs' }))
+    const base = commit(root)
+    await engine.dispatch([first, 'add-round', 'demo', '--stdin'], { stdin: round('app.txt') })
+    await engine.dispatch([second, 'add-round', 'demo', '--stdin'], { stdin: round('src/lib.rs') })
+    commit(root)
+    const [carried, stamp] = await Promise.all([
+      engine.dispatch(['review', 'carry', 'demo', '--base', base, '--stamped', stamped]),
+      engine.dispatch([second, 'stamp', 'demo']),
+    ])
+    expect([carried, stamp]).toMatchObject([{ state: 'carried' }, { change: 'demo' }])
+    expect(metaOf(root)).toContain('reviewed_carried_at: ')
+    expect(metaOf(root)).toContain('verified_at: ')
+  })
+})
+
 describe('stamps from the folder’s own files', () => {
   async function reviewed(scope = 'src/lib.rs') {
     const root = checkout()
@@ -333,6 +402,21 @@ describe('stamps from the folder’s own files', () => {
     // The Apply baseline stays; the frozen round is gone.
     expect(snapshots(root)).toEqual(before.filter((path) => path.endsWith('baseline.json')))
     expect(snapshots(root).length).toBeLessThan(before.length)
+  })
+
+  it('a stamp whose snapshots cannot be cleared stands, with the CLI warning as stderr', async () => {
+    const root = checkout()
+    const engine = fsEngine(root)
+    await engine.dispatch(['task', 'done', '1', '--change', 'demo'])
+    await engine.dispatch(['review', 'add-round', 'demo', '--stdin'], { stdin: round('src/lib.rs') })
+    // A file where the folder of the snapshots would be.
+    write(root, '.speclink/review-scopes/demo/snapshots', 'not a folder\n')
+    const twin = twinOf(root)
+    const cli = cliRun(twin, ['review', 'stamp', 'demo'])
+    expect(cli.stderr).toContain("could not clear review snapshots for 'demo'")
+    expect(await engine.dispatch(['review', 'stamp', 'demo'])).toEqual({ change: 'demo', stderr: cli.stderr })
+    expect(metaOf(root)).toContain('reviewed_at: ')
+    expect(filesOf(root)).toEqual(filesOf(twin))
   })
 
   // Scenario「finding 的檔案路徑不在範圍內」
@@ -456,6 +540,36 @@ describe('the skill files after a workflow-config write', () => {
     }
     expect(filesOf(root)).toEqual(filesOf(twin))
   })
+
+  it('a sync that fails rejects, and says that the setting is written', async () => {
+    const root = checkout()
+    write(root, '.speclink.yaml', 'tools:\n  - claude\n')
+    write(root, '.claude', 'not a folder\n')
+    const twin = twinOf(root)
+    const argv = ['workflow-config', 'set', 'worktree', 'true']
+    const err = await rejection(fsEngine(root).dispatch(argv))
+    expect(err.message).toContain('config.yaml written, but the skill footprint did not sync')
+    expect(err.message).toContain('re-run `speclink update`')
+    expect(cliRun(twin, argv).stderr).toBe(`Error: ${err.message}\n`)
+    expect(readFileSync(join(root, 'speclink', 'config.yaml'), 'utf8')).toContain('worktree: true')
+    expect(filesOf(root)).toEqual(filesOf(twin))
+  })
+
+  it.each([
+    [['workflow-config', 'review', 'baseline', 'replace']],
+    [['workflow-config', 'subagent-model', 'review', 'claude', 'opus']],
+  ])('%j with skill files older than the engine gives the CLI warning as stderr', async (argv) => {
+    const root = checkout()
+    write(root, '.speclink.yaml', 'tools:\n  - claude\n')
+    expect(cliRun(root, ['update']).code).toBe(0)
+    for (const path of Object.keys(projectFiles(join(root, '.claude', 'skills')))) {
+      const skill = readFileSync(join(root, '.claude', 'skills', path), 'utf8')
+      write(root, `.claude/skills/${path}`, skill.replace(/version: "v[\d.]+"/, 'version: "v1.0.0"'))
+    }
+    const cli = cliRun(twinOf(root), argv)
+    expect(cli.stderr).toContain('skill files are older than this engine (claude v1.0.0;')
+    expect(await fsEngine(root).dispatch(argv)).toEqual({ output: cli.stdout, stderr: cli.stderr })
+  })
 })
 
 describe('a bulk archive', () => {
@@ -486,6 +600,9 @@ describe('a bulk archive', () => {
     expect(err.output).toBe(cli.stdout)
     expect(err.output).toMatch(/Archived: a\n/)
     expect(err.output).toMatch(/Untouched: c\n/)
+    // The note about a, which has no evidence record: no second run gives it.
+    expect(cli.stderr).toContain("no task evidence recorded for change 'a'")
+    expect(`${err.stderr}Error: ${err.message}\n`).toBe(cli.stderr)
     expect(filesOf(root)).toEqual(filesOf(twin))
   })
 
@@ -493,12 +610,14 @@ describe('a bulk archive', () => {
     const root = checkout()
     const err = await rejection(fsEngine(root).dispatch(['archive', 'demo', 'ghost', '-y']))
     expect([err.code, err.message, err.output]).toEqual(['not_found', "Change 'ghost' not found.", ''])
+    expect('stderr' in err).toBe(false)
   })
 
-  it('no other verb puts an output on its Error', async () => {
+  it('no other verb puts an output or a stderr on its Error', async () => {
     const engine = fsEngine(checkout())
     for (const argv of [['archive', 'demo', '-y'], ['show', 'ghost'], ['claim', 'demo'], ['list', '--nope']]) {
-      expect('output' in (await rejection(engine.dispatch(argv))), argv.join(' ')).toBe(false)
+      const err = await rejection(engine.dispatch(argv))
+      expect(['output', 'stderr'].filter((key) => key in err), argv.join(' ')).toEqual([])
     }
   })
 })
@@ -580,8 +699,8 @@ describe('the folder is the caller’s choice', () => {
       const [one, two] = ${JSON.stringify(roots)}
       Promise.all([run(one, 'one'), run(two, 'two')]).then((r) => writeFileSync('results.json', JSON.stringify(r)))
     `
-    const printed = execFileSync(process.execPath, ['-e', script], { cwd: elsewhere, encoding: 'utf8', stdio: 'pipe' })
-    expect(printed).toBe('')
+    const { status, stdout, stderr } = spawnSync(process.execPath, ['-e', script], { cwd: elsewhere, encoding: 'utf8' })
+    expect({ status, stdout, stderr }).toEqual({ status: 0, stdout: '', stderr: '' })
     const results = JSON.parse(readFileSync(join(elsewhere, 'results.json'), 'utf8'))
     for (const [i, name] of ['one', 'two'].entries()) {
       expect(results[i]).toMatchObject({ names: ['demo', name].sort(), again: 2, stamp: { change: name } })

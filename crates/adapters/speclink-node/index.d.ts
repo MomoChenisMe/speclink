@@ -107,6 +107,8 @@ export interface Engine {
    * `archive` of several changes stops at one of them, the `Error` also has
    * `output` (a string): the text up to there, which names the changes that
    * are archived and the ones not reached. The archived ones stay archived.
+   * When the CLI had printed notes to stderr by then (for example that an
+   * archived change has no task evidence), the `Error` has them as `stderr`.
    */
   dispatch(argv: string[], options?: DispatchOptions): Promise<unknown>
   /**

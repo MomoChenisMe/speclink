@@ -25,6 +25,10 @@ const binName = process.platform === 'win32' ? 'speclink.exe' : 'speclink'
 const debugBin = join(repoRoot, 'target', 'debug', binName)
 export const cliBin = existsSync(debugBin) ? debugBin : join(repoRoot, 'target', 'release', binName)
 
+// A CLI in a Herdr terminal labels it with the change it works on. The changes
+// here are made up: the terminal the tests run in keeps its own labels.
+process.env.SPECLINK_TERMINAL_REPORT = 'false'
+
 /** Run the CLI in the fixture project and parse its --json stdout. */
 export function cliJson(cwd: string, args: string[]): unknown {
   const out = execFileSync(cliBin, args, { cwd, encoding: 'utf8' })
@@ -33,15 +37,23 @@ export function cliJson(cwd: string, args: string[]): unknown {
 
 /** Run the CLI in `cwd`, whatever it ends with: its exit code and its two streams, with no color. */
 export function cliRun(cwd: string, args: string[], stdin = '') {
-  const { status, stdout, stderr } = spawnSync(cliBin, [...args, '--no-color'], { cwd, input: stdin, encoding: 'utf8' })
+  const { status, stdout, stderr } = spawnSync(cliBin, ['--no-color', ...args], { cwd, input: stdin, encoding: 'utf8' })
   return { code: status, stdout, stderr }
 }
 
 /**
  * What an Error of the SDK can carry: `change` and `path` only on an export
- * failure about one change, `output` only on a bulk archive that stopped.
+ * failure about one change, `output` and `stderr` only on a bulk archive that
+ * stopped.
  */
-type Rejection = Error & { code?: string; reason?: string; change?: string; path?: string; output?: string }
+type Rejection = Error & {
+  code?: string
+  reason?: string
+  change?: string
+  path?: string
+  output?: string
+  stderr?: string
+}
 
 /** The Error a promise rejects with; fails the test when it resolves. */
 export async function rejection(promise: Promise<unknown>): Promise<Rejection> {

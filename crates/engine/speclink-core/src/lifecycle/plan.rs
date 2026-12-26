@@ -209,7 +209,7 @@ pub struct DependsWrite {
 /// A name that cannot be a single directory entry under changes/ — never an
 /// active change, and never allowed near the raw meta read/write pair.
 fn unsafe_name(name: &str) -> bool {
-    name.trim().is_empty() || name.contains(['/', '\\', ':']) || name.contains("..")
+    name.trim().is_empty() || !model::is_single_segment(name)
 }
 
 /// Why `name` is no active change: archived, or no change by that name.

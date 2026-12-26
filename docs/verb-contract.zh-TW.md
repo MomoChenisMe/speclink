@@ -45,7 +45,12 @@
 
 有五個子指令要讀你電腦上的 git 與工作目錄：`drift`、`review prepare`、`review scope`、`verify scope`、`review carry`。用 CLI 在遠端專案的 checkout 裡執行，前四個照常可用，`review carry` 會被拒絕。沒有 checkout 的宿主經呼叫入口（`host.dispatch`）執行它們會被拒絕。帶 `--skill` 的 `instructions` 印的是 CLI 內建的技能文字，經呼叫入口同樣被拒絕，所以被拒絕的一共六個。Node SDK 的 `createEngine` 指向本機資料夾：這五個子指令它和 CLI 一樣可以執行，只拒絕帶 `--skill` 的 `instructions`。它的回傳值見[`createEngine` 在專案資料夾裡做的事](sdk-node.zh-TW.md#checkout-verbs)。見專案能力狀態的[已知缺口](product-status.zh-TW.md#known-gaps)。
 
-**CLI 與 `createEngine` 的行為變更：** `review prepare`、`review scope`、`verify scope` 的變更名稱是一段路徑（含 `/`、`\`、`:` 或 `..`）時會被拒絕：訊息是 `invalid change name: <名稱>`，exit code 是 1，什麼都不寫。`review add-round`、`review stamp` 等工單動詞本來就這樣做。以前路徑指到存在的資料夾時，CLI 會照樣執行這三個動詞，`review prepare` 還可能把快照寫到專案外面。路徑指不到資料夾時，訊息照舊是 `change not found: <名稱>`。
+**CLI 與 `createEngine` 的行為變更：** 下列動詞會拒絕不是變更名稱的名稱：exit code 是 1，什麼都不寫。
+
+- `review prepare`、`review scope`、`verify scope`、`task done`、`task undone`、`discuss link`、`discuss seal` 拒絕路徑，也就是含 `/`、`\`、`:` 或 `..` 的名稱，訊息是 `invalid change name: <名稱>`。`review add-round`、`review stamp` 等工單動詞本來就這樣做。以前路徑指到存在的資料夾時，CLI 會照樣執行：`review prepare` 可能把快照寫到專案外面，`task done` 可能改到已封存的變更。路徑什麼都指不到時，訊息和以前相同，例如 `change not found: <名稱>`。
+- `review` 與 `verify` 的全部動詞拒絕空字串、`.` 與 `archive`，訊息是 `change not found: <名稱>`。以前這些名稱指到放全部變更的資料夾，或封存資料夾。
+
+遠端專案沒有改變：Server 沒有資料夾，本來就找不到這種名稱的變更。
 
 ## <a id="output-differences"></a>兩種模式的輸出差異
 
@@ -208,7 +213,7 @@
   { "change": "add-login", "state": "carried", "stations": [{ "station": "review", "files": [{ "path": "src/login.rs", "status": "sameEdit" }] }] }
   ```
 
-- 以下情況拒絕、什麼都不寫，以非零結束，訊息走 stderr：變更不存在；兩站都沒有章；還有程式任務沒做完，或任務總數和蓋章時不同；未結的工單最後一輪還有必須修的發現；`--stamped` 那個 commit 上的內容不是蓋章的內容；章涵蓋的檔還沒提交；`--base` 或 `--stamped` 找不到對應的 commit，或以 `-` 開頭；`--base` 不是 HEAD 的祖先；專案根目錄不是 git checkout。
+- 以下情況拒絕、什麼都不寫，以非零結束，訊息走 stderr：變更不存在；兩站都沒有章；還有程式任務沒做完，或任務總數和蓋章時不同；未結的工單最後一輪還有必須修的發現；`--stamped` 那個 commit 上的內容不是蓋章的內容；章涵蓋的檔還沒提交；`--base` 或 `--stamped` 找不到對應的 commit，或以 `-` 開頭；`--base` 不是 HEAD 的祖先；專案根目錄不是 git checkout；核對檔案期間，變更的 metadata 或工單被別的寫入改了（重跑一次即可）。**行為變更：** 最後一種是新的，以前這個動詞可能蓋掉那次寫入。
 
 `worktree-merge` 技能在合併前替你執行它，見[合併後章還算不算數](workflow.zh-TW.md#stamps-after-merge)。
 

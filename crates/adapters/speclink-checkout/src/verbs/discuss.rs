@@ -1,6 +1,6 @@
 //! The discuss family: every discussion subcommand, both arms.
 //!
-//! Dual at the family level — the subcommand enum is matched exhaustively with
+//! Every one runs in both modes: the subcommand enum is matched exhaustively with
 //! no catch-all in either arm, so a new subcommand fails to build until both
 //! modes answer for it.
 

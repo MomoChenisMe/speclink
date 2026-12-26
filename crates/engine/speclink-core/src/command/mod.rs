@@ -1962,8 +1962,8 @@ fn run_trace(store: &dyn Store, capability: &str) -> Result<CommandOutcome, Comm
     ))
 }
 
-/// Resolve and meta-guard a change for the drift verb, which the CLI now
-/// orchestrates outside `execute` (Host collects the workspace facts, the
+/// Resolve and meta-guard a change for the drift verb, which runs outside
+/// `execute`, in speclink-checkout (Host collects the workspace facts, the
 /// Engine computes each side, the merger assembles the report). Uses the same
 /// positional resolution and fail-closed meta guard the engine query verbs do,
 /// so drift's not-found / ambiguous / corrupt-meta behaviour is unchanged.
@@ -2274,6 +2274,9 @@ fn run_task_flip(
             format!("tasks.md not found for change '{change_name}'"),
         ));
     }
+    // A path that leads to some other folder with a tasks.md (an archived
+    // change, a neighbour of the project) is no change.
+    crate::model::ensure_change_name(&change_name).map_err(classify)?;
     // Closed dual value domain: pure digits → ordinal (frozen behavior),
     // tsk_ prefix → stable-ID lookup, anything else refuses.
     let addr = if task_id.starts_with("tsk_") {

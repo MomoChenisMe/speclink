@@ -56,13 +56,6 @@ pub fn resolve_effective_policy(
     ))
 }
 
-/// The Host boundary's process-env read: the SPECLINK_* override layer as
-/// one injected value set. The only place the policy env layer touches the
-/// process environment.
-pub fn process_env_overrides() -> EnvOverrides {
-    EnvOverrides::from_lookup(|key| std::env::var(key).ok())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

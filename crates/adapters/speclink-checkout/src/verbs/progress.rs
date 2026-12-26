@@ -1,6 +1,6 @@
 //! Work-progress verbs: task done/undone and the in-progress marker.
 //!
-//! Both are Dual and share the flip output (speclink-verbs' `render::progress`),
+//! Both run in both modes and share the flip output (speclink-verbs' `render::progress`),
 //! so the success line and the `--json` shape are written once and reused by
 //! the remote arm.
 

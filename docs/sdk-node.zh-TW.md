@@ -128,24 +128,28 @@ await engine.dispatch(
 | `review prepare` | `{ output: '' }`。CLI 會印警告時，物件另帶 `stderr` |
 | `review scope`、`verify scope` | CLI `--json` 輸出的物件，`state` 是 `resolved` 或 `needsInput` |
 | `review carry` | CLI `--json` 輸出的物件，`state` 是 `unchanged`、`carried` 或 `needsRecheck` |
-| 給多個名稱或帶 `--all` 的 `archive` | `{ output }`：CLI 印的文字，列出每個封存的變更與每個略過的變更 |
+| 給多個名稱或帶 `--all` 的 `archive` | `{ output }`：CLI 印的文字，列出每個封存的變更，以及每個略過的變更與原因 |
 
 - **`failure`**：`needsInput` 與 `needsRecheck` 時，CLI 印出物件並以非零結束。`createEngine` 不拒絕這種呼叫，因為你的下一步要用物件裡的檔案與指紋。這時物件另帶 `failure`，是 CLI 印到 stderr 的原因（字串）。其他結果沒有 `failure`。
-- **中途停下的封存**：有一個變更不能封存時，排在它後面的變更不動，Promise 以 `Error` 拒絕。這個 `Error` 帶 `output`：到那時為止的文字，列出已封存與沒有輪到的變更。已經封存的變更不會復原。其他動詞的 `Error` 沒有 `output`。
-- **蓋章**：不帶 `--stdin` 時，`review stamp` 與 `verify stamp` 由資料夾裡的檔案算出指紋，HEAD 的內容相同時一併記下 HEAD 的 commit。帶 `--stdin` 時，指紋取自你給的 JSON。蓋章與丟棄工單之後，會清掉 `.speclink/review-scopes/` 裡這一站的快照。
+- **略過變更的封存**：封存前的檢查沒過的變更會被略過，封存繼續進行。檢查的是：任務都完成了、delta 套得進現在的規格、變更通過驗證。這時 Promise 會解析，所以要看 `output` 列出的略過的變更。
+- **中途停下的封存**：某個變更通過了檢查、但封存失敗時（例如它有未結的工單），排在它後面的變更不動，Promise 以 `Error` 拒絕。這個 `Error` 帶 `output`：到那時為止的文字，列出已封存與沒有輪到的變更。那時 CLI 已經印過 stderr 的提示時（例如已封存的變更沒有任務證據），`Error` 另帶 `stderr`。已經封存的變更不會復原。其他動詞的 `Error` 沒有 `output` 與 `stderr`。
+- **蓋章**：不帶 `--stdin` 時，`review stamp` 與 `verify stamp` 由資料夾裡的檔案算出指紋，HEAD 的內容相同時一併記下 HEAD 的 commit。帶 `--stdin` 時，指紋取自你給的 JSON。蓋章與丟棄工單之後，會清掉 `.speclink/review-scopes/` 裡這一站的快照。`host.dispatch` 沒有資料夾可以算：不帶 `--stdin` 而工單的範圍有檔案時，它以 `refused` 拒絕蓋章。
+- **`review carry` 期間的寫入**：同一個引擎裡，`review carry`、蓋章與流程設定的寫入會互相等待。其他的寫入都不等待，例如 `change field set` 或 `review add-round`，別的引擎與別的程序的寫入也一樣。`review carry` 比對檔案時，這種寫入改了變更的 metadata 或工單，`review carry` 就以 `refused` 拒絕，什麼都不寫。重跑一次即可。
+- **相對的 `--from`**（`review prepare`）從 `root` 算，不是從 Node 程序的目前目錄算。
 - **worktree**：`worktree` 政策開啟、而變更有 worktree 時，`list`、`show`、`plan` 讀 worktree 裡的副本，`change depends`、`change schema`、`change field` 也寫到那份副本。`list` 的項目帶 `worktree`，內容是路徑與分支。Node 程序的 `SPECLINK_WORKTREE` 優先於政策。
 - **沒有任何變更的專案**：`status`、`analyze`、`instructions`、`drift` 沒給變更名稱時，回傳 `{ output }`，內容是說明沒有變更的一行提示。這不是錯誤。
 
 **行為變更：** 以前 `createEngine` 用的是自己的、功能比較少的一份程式。請在你的程式裡檢查這些不同：
 
-- `drift`、`review prepare`、`review scope`、`verify scope`、`review carry` 與一次封存多個變更的 `archive`，以前以 `invalid_argv` 拒絕。現在可以執行，並有新的鍵 `failure` 與 `Error` 的 `output`。
-- `review prepare`、`review scope`、`verify scope` 的變更名稱是一段路徑（例如 `../../../x`）時，以 `invalid change name: <名稱>` 拒絕。這一項 CLI 也一起變了：以前路徑指到存在的資料夾時，CLI 會照樣執行。見[動詞的模式歸屬](verb-contract.zh-TW.md#mode-assignment)。
+- `drift`、`review prepare`、`review scope`、`verify scope`、`review carry` 與一次封存多個變更的 `archive`，以前以 `invalid_argv` 拒絕。現在可以執行，並有新的鍵 `failure`，以及 `Error` 的 `output` 與 `stderr`。
+- `review prepare`、`review scope`、`verify scope`、`task done`、`task undone`、`discuss link`、`discuss seal` 的變更名稱是一段路徑（例如 `../../../x`）時，以 `invalid change name: <名稱>` 拒絕。`review` 與 `verify` 的動詞也以 `change not found: <名稱>` 拒絕空字串、`.` 與 `archive`。這一項 CLI 也一起變了：以前名稱指到存在的資料夾時，CLI 會照樣執行。見[動詞的模式歸屬](verb-contract.zh-TW.md#mode-assignment)。
 - `review add-round` 與 `verify add-round` 現在會拒絕檔案不在工單範圍內的 finding：錯誤碼是 `invalid_argv`，訊息逐條點名路徑，什麼都不寫。以前會照樣寫入。
 - 不帶 `--stdin` 的 `review stamp` 與 `verify stamp` 現在可以蓋章。以前工單的範圍有檔案時會被拒絕。
 - `workflow-config set worktree` 現在會寫入 `.speclink.yaml` 所列工具的技能檔，而且還有 worktree 開著時拒絕改成 `false`。以前只寫 `config.yaml`。
 - `list`、`show`、`plan` 與上面三個 `change` 動詞現在用 worktree 裡的副本。以前只用專案資料夾。
 - `in-progress add` 現在會記下分支，`change landed` 不帶 `--commit` 時用 HEAD 的 commit。以前不記分支，而且一定要給 `--commit`。
 - 在沒有任何變更的專案，`analyze` 與 `instructions` 沒給變更名稱時現在回傳 `{ output }`。以前以 `not_found` 拒絕。
+- 變更的 metadata 無法解析時，`claim` 現在回傳 CLI 的訊息，說明它需要遠端專案（錯誤碼 `error`）。以前回傳的是 metadata 的解析錯誤。
 
 ## <a id="create-host"></a>把引擎內嵌進你的後端
 

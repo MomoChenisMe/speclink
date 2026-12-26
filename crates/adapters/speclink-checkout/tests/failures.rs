@@ -2,6 +2,7 @@
 //! the output given before the failure, and the files, which stay as they were.
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -35,6 +36,9 @@ impl Project {
     fn git_checkout(tag: &str) -> Project {
         let p = Project::new(tag);
         p.git(&["init", "-q", "-b", "main"]);
+        p.git(&["config", "core.autocrlf", "false"]);
+        p.git(&["config", "user.name", "Sandbox Tester"]);
+        p.git(&["config", "user.email", "sandbox@example.com"]);
         p.commit();
         p
     }
@@ -62,7 +66,7 @@ impl Project {
 
     fn commit(&self) {
         self.git(&["add", "-A"]);
-        self.git(&["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "x"]);
+        self.git(&["commit", "-q", "-m", "x"]);
     }
 
     fn run(&self, argv: &[&str], stdin: Option<&str>) -> (Vec<Rendered>, Result<(), CommandError>) {
@@ -72,6 +76,7 @@ impl Project {
             actor: Some("Rev <rev@example.com>".into()),
             env: &|_| None,
             user_config_dir: self.base.join("home"),
+            relative_to: self.root(),
         };
         let io = Io {
             stdin: &|_| stdin.map(str::to_string),
@@ -104,20 +109,24 @@ impl Drop for Project {
     }
 }
 
-/// Every file under `dir` but git's own, with its content.
-fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-    let mut found = Vec::new();
-    for entry in std::fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
-        if path.is_dir() {
-            if path.file_name().is_some_and(|name| name != ".git") {
-                found.extend(files(&path));
+/// Every file under `dir`, git's own left out.
+fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut found = BTreeMap::new();
+    let mut folders = vec![dir.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.file_name().is_some_and(|name| name == ".git") {
+                continue;
             }
-        } else {
-            found.push((path.clone(), std::fs::read(&path).unwrap()));
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                let content = std::fs::read(&path).unwrap();
+                found.insert(path, content);
+            }
         }
     }
-    found.sort();
     found
 }
 
@@ -208,30 +217,81 @@ fn a_verb_the_mode_does_not_have_is_an_error() {
     p.fails(&["claim", "demo"], None, ErrorCode::Error, "claim requires a remote store");
 }
 
-/// A result the caller goes on with: the value has the failure's text, the
-/// text for stdout does not.
 /// A name that is a path reaches a folder that is there, and the snapshot
-/// would be written next to it, outside the project even.
+/// would be written next to it, outside the project even. The empty name, `.`
+/// and `archive` reach a folder too, and none of them is a change.
 #[test]
-fn a_change_name_that_is_a_path_writes_no_snapshot() {
+fn a_change_name_that_is_no_change_name_writes_no_snapshot() {
     let p = Project::git_checkout("path-names");
     let outside = p.base.join("outside");
     std::fs::create_dir_all(&outside).unwrap();
-    for name in ["../../../outside", "../changes/demo", ".."] {
+    p.write("speclink/changes/archive/2026-01-01-old/.meta.yaml", "schema: spec-driven\n");
+    let refused = |name: &str, code: ErrorCode, words: &str| {
         for argv in [
             &["review", "prepare", name][..],
             &["review", "prepare", name, "--base", "HEAD"],
             &["review", "scope", name],
             &["verify", "scope", name],
         ] {
-            p.fails(argv, None, ErrorCode::Error, &format!("invalid change name: {name}"));
+            p.fails(argv, None, code, &format!("{words}: {name}"));
         }
+    };
+    for name in ["../../../outside", "../changes/demo", "..", "archive/2026-01-01-old"] {
+        refused(name, ErrorCode::Error, "invalid change name");
     }
-    assert_eq!(files(&outside), vec![]);
+    for name in ["", ".", "archive"] {
+        refused(name, ErrorCode::NotFound, "change not found");
+        p.fails(&["review", "show", name], None, ErrorCode::NotFound, &format!("change not found: {name}"));
+    }
+    assert_eq!(files(&outside), BTreeMap::new());
     // A name that is no folder keeps its answer.
     p.fails(&["review", "prepare", "../ghost"], None, ErrorCode::NotFound, "change not found: ../ghost");
 }
 
+/// The other verbs that go straight to the documents under the name they get:
+/// one that is a path would change the files of an archived change, or of a
+/// folder outside the project.
+#[test]
+fn a_change_name_that_is_a_path_changes_no_document() {
+    let p = Project::git_checkout("path-documents");
+    p.ok(&["discuss", "new", "Topic", "--slug", "topic"], None);
+    let meta = "schema: spec-driven\nfrom_discussion: topic\nrestale_from: topic\n";
+    for folder in ["speclink/changes/archive/2026-01-01-old", "../outside"] {
+        p.write(&format!("{folder}/.meta.yaml"), meta);
+        p.write(&format!("{folder}/tasks.md"), "- [x] 1 a\n- [ ] 2 b\n");
+    }
+    let outside = files(&p.base.join("outside"));
+    for name in ["archive/2026-01-01-old", "../../../outside"] {
+        for argv in [
+            &["task", "done", "2", "--change", name][..],
+            &["task", "undone", "1", "--change", name],
+            &["discuss", "link", "topic", name],
+            &["discuss", "seal", "topic", name],
+        ] {
+            p.fails(argv, None, ErrorCode::Error, &format!("invalid change name: {name}"));
+        }
+    }
+    assert_eq!(files(&p.base.join("outside")), outside);
+    p.fails(&["task", "done", "1", "--change", "../ghost"], None, ErrorCode::NotFound, "tasks.md not found");
+    p.fails(&["discuss", "link", "topic", "../ghost"], None, ErrorCode::Error, "Change '../ghost' not found.");
+}
+
+/// `--from` starts from the folder the caller names. The process's current
+/// directory is another one here, as it is in a Node process.
+#[test]
+fn a_relative_from_does_not_start_from_the_current_directory() {
+    let p = Project::git_checkout("relative-from");
+    let source = p.base.join("wt");
+    std::fs::create_dir_all(&source).unwrap();
+    let prepare = ["review", "prepare", "demo", "--base", "HEAD", "--from", "../wt"];
+    p.fails(&prepare, None, ErrorCode::Refused, "--from '../wt' is not a git checkout");
+    std::fs::create_dir_all(source.join(".git")).unwrap();
+    p.ok(&prepare, None);
+    p.fails(&["review", "prepare", "demo", "--base", "HEAD", "--from", "../gone"], None, ErrorCode::Refused, "'../gone' does not exist");
+}
+
+/// A result the caller goes on with: the value has the failure's text, the
+/// text for stdout does not.
 #[test]
 fn a_scope_that_needs_a_decision_gives_its_value_and_then_fails() {
     let p = Project::git_checkout("decide");

@@ -150,6 +150,9 @@ fn cli(p: &Project, argv: &[&str], stdin: Option<&str>) -> (String, String) {
     for (key, _) in std::env::vars().filter(|(key, _)| key.starts_with("SPECLINK_") || key.starts_with("CLICOLOR")) {
         cmd.env_remove(key);
     }
+    // The one setting that stays: the verbs of these made-up changes do not
+    // label the terminal the tests run in.
+    cmd.env("SPECLINK_TERMINAL_REPORT", "false");
     let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     child.stdin.take().unwrap().write_all(stdin.unwrap_or_default().as_bytes()).unwrap();
     let out = child.wait_with_output().unwrap();
@@ -165,6 +168,7 @@ fn entry(p: &Project, argv: &[&str], stdin: Option<&str>) -> Given {
         actor: None,
         env: &|_| None,
         user_config_dir: speclink_host::context::global_config_dir(),
+        relative_to: p.root(),
     };
     let io = Io {
         stdin: &|policy| policy.reads(stdin.is_some()).then(|| stdin.map(str::to_string)).flatten(),
@@ -248,28 +252,45 @@ fn the_cli_and_the_shared_entry_give_the_same_for_a_whole_change() {
     same(&["archive", "demo"], None, Form::Text);
 }
 
+/// A verb that fails gives the same text in both, on stderr alone, and writes
+/// nothing, in the project or next to it.
 #[test]
-fn a_change_that_is_not_there_fails_alike_and_writes_nothing() {
-    let (a, b) = (Project::new("cli-ghost"), Project::new("lib-ghost"));
-    let before = b.files();
+fn a_name_that_is_no_change_fails_alike_and_writes_nothing() {
+    let (a, b) = (Project::new("cli-fails"), Project::new("lib-fails"));
+    for p in [&a, &b] {
+        p.write("../outside/tasks.md", TASKS);
+        p.write("speclink/changes/archive/2026-01-01-old/tasks.md", TASKS);
+    }
+    let (before_a, before_b) = (a.files(), b.files());
+    for (argv, code, message) in [
+        (&["review", "scope", "ghost"][..], "not_found", "change not found: ghost"),
+        (&["review", "prepare", "../../../outside"], "error", "invalid change name: ../../../outside"),
+        (&["review", "prepare", ""], "not_found", "change not found: "),
+        (&["review", "prepare", "."], "not_found", "change not found: ."),
+        (&["review", "prepare", "archive"], "not_found", "change not found: archive"),
+        (&["task", "done", "1", "--change", "../../../outside"], "error", "invalid change name: ../../../outside"),
+        (
+            &["task", "done", "1", "--change", "archive/2026-01-01-old"],
+            "error",
+            "invalid change name: archive/2026-01-01-old",
+        ),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_speclink")).args(argv).current_dir(a.root()).output().unwrap();
+        assert_eq!(out.status.code(), Some(1), "{argv:?}");
+        assert_eq!(String::from_utf8_lossy(&out.stderr), format!("Error: {message}\n"), "{argv:?}");
+        assert!(out.stdout.is_empty(), "{argv:?}");
 
-    let out = Command::new(env!("CARGO_BIN_EXE_speclink"))
-        .args(["review", "scope", "ghost"])
-        .current_dir(a.root())
-        .output()
-        .unwrap();
-    let checkout = Checkout {
-        ws: Workspace { root: b.root(), spec_dir_name: "speclink".into() },
-        actor: None,
-        env: &|_| None,
-        user_config_dir: b.base.join("home"),
-    };
-    let io = Io { stdin: &|_| None, color: false, out: &|piece| panic!("no output, got {piece:?}") };
-    let verb = speclink_verbs::parse(["review", "scope", "ghost"]).unwrap_or_else(|e| panic!("{}", e.message));
-    let e = run(&checkout, &Specs::Local, &verb, &io).expect_err("no such change");
-
-    assert_eq!(out.status.code(), Some(1));
-    assert_eq!(String::from_utf8_lossy(&out.stderr), "Error: change not found: ghost\n");
-    assert_eq!((e.code.as_str(), e.message.as_str()), ("not_found", "change not found: ghost"));
-    assert_eq!(b.files(), before);
+        let checkout = Checkout {
+            ws: Workspace { root: b.root(), spec_dir_name: "speclink".into() },
+            actor: None,
+            env: &|_| None,
+            user_config_dir: b.base.join("home"),
+            relative_to: b.root(),
+        };
+        let io = Io { stdin: &|_| None, color: false, out: &|piece| panic!("no output, got {piece:?}") };
+        let verb = speclink_verbs::parse(argv).unwrap_or_else(|e| panic!("{}", e.message));
+        let e = run(&checkout, &Specs::Local, &verb, &io).expect_err(message);
+        assert_eq!((e.code.as_str(), e.message.as_str()), (code, message), "{argv:?}");
+        assert_eq!((a.files(), b.files()), (before_a.clone(), before_b.clone()), "{argv:?}");
+    }
 }

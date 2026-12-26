@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
-const FORBIDDEN: [&str; 21] = [
+const FORBIDDEN: [&str; 20] = [
     // Prints.
     "print!",
     "println!",
@@ -35,7 +35,6 @@ const FORBIDDEN: [&str; 21] = [
     // Functions of other crates that read the environment or the current
     // directory: their answers come in from the caller.
     "discover_cwd",
-    "process_env_overrides",
     "resolve_store_mode",
     "global_config_dir",
 ];

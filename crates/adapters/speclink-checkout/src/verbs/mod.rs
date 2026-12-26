@@ -100,15 +100,15 @@ pub(crate) fn arms(verb: &ParsedVerb) -> Arms<'_> {
             local: Arm::Refused(speclink_core::command::CLAIM_NEEDS_REMOTE_STORE),
             remote: Arm::Runs(Box::new(move |run| lifecycle::remote_claim(run, a))),
         },
-        SpecVerb::Review(a) => match station::review_verb(a) {
-            station::ReviewVerb::Ticket(sub) => both((verb, sub), station::ticket, station::remote_ticket),
+        SpecVerb::Review(a) => match station::review_verb(verb, a) {
+            station::ReviewVerb::Ticket(sub) => both(sub, station::ticket, station::remote_ticket),
             station::ReviewVerb::Prepare(request) => both(request, station::prepare, station::remote_prepare),
             station::ReviewVerb::Carry(request) => Arms {
                 local: Arm::Runs(Box::new(move |run| station::carry(run, request))),
                 remote: Arm::Refused(station::CARRY_REMOTE_REFUSAL),
             },
         },
-        SpecVerb::Verify(a) => both((verb, station::verify_verb(a)), station::ticket, station::remote_ticket),
+        SpecVerb::Verify(a) => both(station::verify_verb(verb, a), station::ticket, station::remote_ticket),
         SpecVerb::WorkflowConfig(a) => both(a, workflow_config::workflow_config, workflow_config::remote_workflow_config),
     }
 }

@@ -13,9 +13,21 @@
 
 每個兩種模式都能用的動詞，本機與遠端的執行方式 SHALL 在同一處宣告；缺任一種 SHALL 使建置失敗。
 
-CLI 的人眼輸出、`--json`、`--no-color` 下的輸出、stderr、exit code 與寫入的檔案 SHALL 與改用這份程式之前逐位元一致，本機專案與連到遠端都是。例外只有下一段的拒絕。
+CLI 的人眼輸出、`--json`、`--no-color` 下的輸出、stderr、exit code 與寫入的檔案 SHALL 與改用這份程式之前逐位元一致，本機專案與連到遠端都是。例外只有下一段的名稱，與 change-diff-scope「review carry 遇到同時的寫入」的拒絕。
 
-`review prepare`、`review scope`、`verify scope` 的變更名稱含 `/`、`\`、`:` 或 `..`，而且指到存在的資料夾時，SHALL 以非零結束並說明 `invalid change name: <名稱>`，SHALL NOT 寫入任何檔案；以前會執行，並可能把快照寫到專案外面。指不到資料夾的名稱照舊以 `change not found: <名稱>` 拒絕。
+變更名稱不是一個變更時，下表的動詞 SHALL 以非零結束，SHALL NOT 寫入任何檔案；以前名稱指到存在的資料夾時會執行，並可能寫到專案外面，或改到封存資料夾裡的變更。
+
+| 動詞 | 名稱 | 訊息 |
+| --- | --- | --- |
+| `review prepare`、`review scope`、`verify scope` | 含 `/`、`\`、`:` 或 `..`，而且指到存在的資料夾 | `invalid change name: <名稱>` |
+| `review prepare`、`review scope`、`verify scope` | 含上列字元，而指不到資料夾 | `change not found: <名稱>`，和以前相同 |
+| `review` 與 `verify` 的其他子指令 | 含 `/`、`\`、`:` 或 `..` | `invalid change name: <名稱>`，和以前相同 |
+| `review` 與 `verify` 的全部子指令 | 空字串、`.`、`archive` | `change not found: <名稱>` |
+| `task done`、`task undone`、`discuss link`、`discuss seal` | 含 `/`、`\`、`:` 或 `..`，而且讀得到要改的文件 | `invalid change name: <名稱>` |
+
+規格文件沒有放在資料夾裡時（連到遠端、內嵌的宿主），對這些名稱的訊息 SHALL 與以前相同。
+
+呼叫端給的相對路徑（`review prepare` 的 `--from`）SHALL 從呼叫端指定的資料夾算：CLI 是目前目錄，createEngine 是建構時給的專案資料夾。找不到時的訊息 SHALL 印出使用者給的原字串。
 
 參數解析、連線與登入的設定、印出與 exit code 屬於入口自己，不在共用的範圍。
 
@@ -34,6 +46,26 @@ CLI 的人眼輸出、`--json`、`--no-color` 下的輸出、stderr、exit code 
 
 - **WHEN** 專案旁邊有一個資料夾 outside，在專案裡執行 speclink review prepare ../../../outside
 - **THEN** stderr 是 `Error: invalid change name: ../../../outside`，stdout 沒有內容，exit code 是 1；outside 與專案裡都沒有多出檔案
+
+#### Scenario: 名稱指到已封存的變更時不改它
+
+- **WHEN** 封存資料夾裡有 2026-01-01-old，執行 speclink task done 1 --change archive/2026-01-01-old
+- **THEN** stderr 是 `Error: invalid change name: archive/2026-01-01-old`，stdout 沒有內容，exit code 是 1；沒有任何檔案被改動
+
+#### Scenario: 名稱是空字串或封存資料夾
+
+- **WHEN** 分別以空字串、`.`、`archive` 當變更名稱執行 speclink review prepare
+- **THEN** 三次都以 exit code 1 結束，stderr 是 `Error: change not found: ` 加上那個名稱；`.speclink/` 沒有多出檔案
+
+#### Scenario: 沒有資料夾時名稱的訊息不變
+
+- **WHEN** 在連到遠端的 checkout 執行 speclink review show archive
+- **THEN** stderr 是 `Error: change not found: archive`，exit code 是 1，和改用這份程式之前相同
+
+#### Scenario: 相對的 --from 從專案資料夾算
+
+- **WHEN** Node 程序的目前目錄不是專案資料夾，專案旁邊有 worktree 資料夾 wt，執行 engine.dispatch(['review', 'prepare', 'demo', '--base', 'HEAD', '--from', '../wt'])
+- **THEN** 複製過來的快照等於在專案資料夾裡以 CLI 執行同一串 argv 的結果；改成不存在的 `../gone` 時，Promise 以 Error 拒絕，message 印出 `../gone`
 
 #### Scenario: 不依賴程序的目前目錄
 
