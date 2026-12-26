@@ -8,9 +8,9 @@ use speclink_core as core;
 
 use crate::facts::{lifecycle_change_not_found, coded, failure, plain_command, Run};
 use crate::remote::RemoteRun;
-use core::archive::{ArchiveBlock, ArchiveFacts, ArchiveOptions, StationFacts};
+use core::archive::{ArchiveBlock, ArchiveFacts, ArchiveOptions, StationFacts, TaskShortfall};
 use core::command::{ClaimReleaseOutcome, ErrorCode};
-use core::station::{StaleReason, StationProgress, StationStatus, REVIEW, VERIFY};
+use core::station::{StaleReason, Station, StationProgress, StationStatus, REVIEW, VERIFY};
 use core::store::Store;
 use speclink_host::change_diff;
 use speclink_remote::client::ArchiveFlags;
@@ -89,7 +89,7 @@ fn archive_bulk(run: &Run, store: &dyn Store, a: &ArchiveArgs) -> Result<()> {
                     text
                 }
                 core::archive::SkipReason::StructuralInvalid => "validation failed".to_string(),
-                core::archive::SkipReason::TasksIncomplete { complete, total } => {
+                core::archive::SkipReason::TasksIncomplete(TaskShortfall { complete, total }) => {
                     format!("tasks incomplete ({complete}/{total})")
                 }
             };
@@ -197,12 +197,19 @@ pub(super) fn remote_archive(run: &RemoteRun, a: &ArchiveArgs) -> Result<()> {
 /// Without a stamp there is nothing to compare, and the Server's own gates
 /// decide.
 fn guard_quality_gates(run: &RemoteRun, name: &str, opts: &ArchiveOptions) -> Result<()> {
-    let change = match run.client().get_change(name) {
-        // The archive endpoint answers for a change that is not there.
-        Err(e) if e.reason.as_deref() == Some("not_found") => return Ok(()),
-        read => read?,
+    let (review, verify, unread) = match run.client().get_change(name) {
+        Ok(change) => (change.review, change.verify, None),
+        // Also the answer for a change whose schema the Server does not know.
+        // The change list has that one, without what its stamps cover.
+        Err(e) if e.reason.as_deref() == Some("not_found") => {
+            let changes = run.client().list_changes()?.changes;
+            // The archive endpoint answers for a change that is not there.
+            let Some(change) = changes.into_iter().find(|c| c.name == name) else { return Ok(()) };
+            (change.review, change.verify, Some(e.message))
+        }
+        Err(e) => return Err(e.into()),
     };
-    let stations = [(&REVIEW, &change.review), (&VERIFY, &change.verify)]
+    let stations = [(&REVIEW, &review), (&VERIFY, &verify)]
         .map(|(station, reported)| (station, reported.as_ref().and_then(convert::station_status)));
     if stations.iter().any(|(_, status)| status.is_none()) {
         run.warn(
@@ -213,10 +220,17 @@ fn guard_quality_gates(run: &RemoteRun, name: &str, opts: &ArchiveOptions) -> Re
     if !stations.iter().any(|(_, s)| s.as_ref().is_some_and(|s| s.progress == StationProgress::Stamped)) {
         return Ok(());
     }
-    let tasks = match run.client().get_artifact(name, "tasks") {
-        Err(e) if e.reason.as_deref() == Some("not_found") => String::new(),
-        read => read?.content,
-    };
+    if let Some(reason) = unread {
+        return Err(coded(
+            ErrorCode::Refused,
+            format!(
+                "{reason}\nchange '{name}' has a quality stamp, and without its schema this server does not say \
+                 what the stamp covers — nothing was archived; switch the change to a schema the server knows \
+                 (`speclink change schema {name} <schema>`), then archive again"
+            ),
+        ));
+    }
+    let tasks = run.client().artifact_if_any(name, "tasks")?.map(|doc| doc.content).unwrap_or_default();
     // The paths are the Server's: one that leaves the checkout is not read, and
     // so counts as changed.
     let read_file = |path: &str| {
@@ -237,22 +251,35 @@ fn guard_quality_gates(run: &RemoteRun, name: &str, opts: &ArchiveOptions) -> Re
     };
     let mut message = block.message(name);
     if let ArchiveBlock::StaleStamps(stale) = &block {
-        let mut behind: Vec<&str> = stale
-            .iter()
-            .filter(|(_, reason)| matches!(reason, StaleReason::ContentAnchor { .. }))
-            .filter_map(|(station, _)| stations.iter().find(|(st, _)| st.id == station.id)?.1.as_ref()?.commit.as_deref())
-            .filter(|commit| change_diff::head_lacks_commit(run.ws(), commit))
-            .collect();
-        behind.dedup();
-        if !behind.is_empty() {
-            message.push_str(&format!(
-                "\nthe stamped code is at commit {}, which is not in the history of this checkout — if the \
-                 checkout is behind, update it to the latest code first, then archive again",
-                behind.join(" and ")
-            ));
-        }
+        message.push_str(&behind_note(run, stale, &stations));
     }
     Err(coded(ErrorCode::Refused, message))
+}
+/// The line to add when code was stamped at a commit that the history of this
+/// checkout lacks: the checkout may only be behind. Empty when there is none.
+fn behind_note(
+    run: &RemoteRun,
+    stale: &[(&'static Station, StaleReason)],
+    stations: &[(&'static Station, Option<StationStatus>)],
+) -> String {
+    let other_content = |station: &Station| {
+        stale.iter().any(|(s, reason)| s.id == station.id && matches!(reason, StaleReason::ContentAnchor { .. }))
+    };
+    let mut commits: Vec<&str> = stations
+        .iter()
+        .filter(|(station, _)| other_content(station))
+        .filter_map(|(_, status)| status.as_ref()?.commit.as_deref())
+        .filter(|commit| change_diff::head_lacks_commit(run.ws(), commit))
+        .collect();
+    commits.dedup();
+    if commits.is_empty() {
+        return String::new();
+    }
+    format!(
+        "\nthe stamped code is at commit {}, which is not in the history of this checkout — if the checkout is \
+         behind, update it to the latest code first, then archive again",
+        commits.join(" and ")
+    )
 }
 /// The wire archive response reshaped into the engine's outcome, so the fs
 /// output path renders it as-is. `Err` hands back the inputs when the

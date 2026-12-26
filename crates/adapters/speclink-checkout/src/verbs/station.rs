@@ -13,7 +13,7 @@ use crate::remote::RemoteRun;
 use core::command::ErrorCode;
 use core::station::{CarryState, CarryVerdicts};
 use core::store::Store;
-use speclink_remote::convert;
+use speclink_remote::{convert, RemoteError};
 use speclink_verbs::families::station::{ReviewArgs, ReviewCommands, VerifyArgs, VerifyCommands};
 use speclink_verbs::render::station::{self as render, StationAction};
 use speclink_verbs::render::{JsonForm, Paint, Rendered, Text};
@@ -634,10 +634,7 @@ pub(super) fn remote_carry(run: &RemoteRun, req: CarryReq) -> Result<()> {
     let stations = convert::carry_stations(run.client().stamps(req.change)?)?;
     // 路徑是 Server 給的，接下來要拿去讀這個 checkout 的檔。
     for station in &stations {
-        let ticket = station.ticket.iter().flat_map(|t| &t.paths);
-        station.scope.iter().map(|entry| &entry.path).chain(ticket).try_for_each(|path| {
-            core::station::ensure_repo_relative(path)
-        })?;
+        station.covered().into_keys().try_for_each(core::station::ensure_repo_relative)?;
     }
     let checked = speclink_host::stamp_carry::assess(run.ws(), req.base, req.stamped, &stations)
         .map_err(git_precondition)?;
@@ -646,14 +643,20 @@ pub(super) fn remote_carry(run: &RemoteRun, req: CarryReq) -> Result<()> {
         let request = convert::carry_request(&checked.head, &checked.stations);
         let written = run.client().carry_stamps(req.change, &request).map_err(|e| match e.reason.as_deref() {
             // 別人的寫入和這一次在 Server 上撞在一起：對使用者來說和章已經換過是同一件事。
-            Some("revision_conflict") => coded(
-                ErrorCode::Refused,
-                format!(
-                    "change '{}' was written to while its stamps were being compared — nothing was carried over; \
-                     run `speclink review carry` again",
-                    req.change
+            Some("revision_conflict") => {
+                coded(ErrorCode::Refused, core::station::written_while_compared(req.change))
+            }
+            // 沒有收到 Server 對這次寫入的回答：章可能已經沿用。這時原指令會說章的內容不在
+            // --stamped 上，把人導向重跑兩站，所以在這裡說清楚怎麼確認。
+            _ if e.status.is_none_or(|status| status >= 500) => RemoteError {
+                message: format!(
+                    "{}\nthe stamps may be carried over already — when the server answers again, run this command \
+                     with `--stamped HEAD`: if it succeeds, they are; if it fails, run it as before",
+                    e.message
                 ),
-            ),
+                ..e
+            }
+            .into(),
             _ => e.into(),
         })?;
         if written.state != state.as_str() {

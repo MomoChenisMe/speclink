@@ -425,7 +425,8 @@ fn every_precondition_refuses_with_its_reason() {
 mod remote {
     use super::*;
     use crate::fake_server::Fake;
-    use crate::remote_read_verbs::BINDING;
+    use crate::remote_fixtures::gone_after;
+    use crate::remote_read_verbs::{assert_same_run, BINDING};
 
     const CARRY: [&str; 7] = ["review", "carry", "demo", "--base", "main", "--stamped", "stamped"];
     const JSON: [&str; 8] = ["review", "carry", "demo", "--base", "main", "--stamped", "stamped", "--json"];
@@ -455,9 +456,7 @@ mod remote {
         /// 兩邊的 stdout、stderr 與 exit code 相同；回傳遠端的。訊息裡的 commit 兩邊本來就不同。
         fn same(&self, args: &[&str]) -> Output {
             let (local, remote) = (self.local.run(args), self.remote.run(args));
-            assert_eq!(stdout_of(&remote), stdout_of(&local), "{args:?}: stdout");
-            assert_eq!(without_commits(&stderr_of(&remote)), without_commits(&stderr_of(&local)), "{args:?}: stderr");
-            assert_eq!(remote.status.code(), local.status.code(), "{args:?}: exit code");
+            assert_same_run(args, &local, &remote, without_commits);
             remote
         }
 
@@ -628,19 +627,44 @@ mod remote {
         assert_eq!(repo.asked(WRITE), 2);
     }
 
-    /// 重蓋過的 repo 改連到固定回答的 Server：握手、讀章照 `stamps`，寫入回 `write`。
-    fn against(repo: &Repo, binding: &str, write: (u16, &str)) -> Fake {
-        let fake = Fake::new();
+    #[test]
+    fn another_field_written_in_between_is_kept_and_does_not_stop_the_carry() {
+        // Scenario「遠端的途中寫入沒有碰到章」。
+        let repo = Repo::remote("raced-field");
+        let (_, stamped) = repo.stamped_then_rebased(&BOTH, line_35);
+        repo.git(&["tag", "stamped", &stamped]);
+        let read = repo.meta();
+        repo.ok(&repo.run(&["change", "field", "set", "demo", "ticket=PROJ-1"]));
+        let with_field = repo.meta();
+        assert_ne!(with_field, read);
+        repo.put(".meta.yaml", &read);
+        repo.server.as_ref().unwrap().put_before(WRITE, "changes/demo/.meta.yaml", with_field);
+        repo.ok(&repo.run(&CARRY));
+        let meta = repo.meta();
+        assert!(meta.contains("PROJ-1") && meta.contains("verified_carried_at: "), "{meta}");
+    }
+
+    /// 只有審查站有章的 repo，Server 會回的讀章回應。
+    fn review_stamp() -> String {
         let scope: Vec<_> = [("app.txt", app(&[(5, "ours")])), ("src/lib.rs", "fn demo() {}\n".to_string())]
             .iter()
             .map(|(path, text)| serde_json::json!({ "path": path, "hash": speclink_core::station::content_fingerprint(text) }))
             .collect();
-        let stamps = serde_json::json!({ "change": "demo", "stations": [{ "station": "review", "scope": scope }] });
+        serde_json::json!({ "change": "demo", "stations": [{ "station": "review", "scope": scope }] }).to_string()
+    }
+
+    fn connect(repo: &Repo, url: &str) {
+        repo.write(".speclink.yaml", &format!("remote:\n  url: {url}\n  repo: backend\n"));
+    }
+
+    /// 重蓋過的 repo 改連到固定回答的 Server：握手、讀章，寫入回 `write`。
+    fn against(repo: &Repo, binding: &str, write: (u16, &str)) -> Fake {
+        let fake = Fake::new();
         let base = "/api/speclink/v1/projects/demo";
         fake.route(&format!("{base}/binding"), 200, binding)
-            .route(&format!("{base}/changes/demo/stamps"), 200, &stamps.to_string())
+            .route(&format!("{base}/changes/demo/stamps"), 200, &review_stamp())
             .route(&format!("{base}/changes/demo/stamps/carry"), write.0, write.1);
-        repo.write(".speclink.yaml", &format!("remote:\n  url: {}\n  repo: backend\n", fake.project_url()));
+        connect(repo, &fake.project_url());
         fake
     }
 
@@ -668,6 +692,70 @@ mod remote {
             assert!(stderr_of(&out).contains(wanted), "{status}: {}", stderr_of(&out));
             assert_eq!(fake.paths().len(), 3, "{:?}", fake.paths());
         }
+    }
+
+    #[test]
+    fn a_write_without_an_answer_says_how_to_find_out_whether_it_landed() {
+        // Scenario「寫入沒有收到回答」：Server 在寫入時斷線，或回 5xx。
+        let repo = Repo::remote("no-answer");
+        let (base, stamped) = repo.stamped_then_rebased(&["review"], line_35);
+        let stamped_server = repo.server.as_ref().unwrap().base.clone();
+        let (url, served) = gone_after(vec![declaring(), review_stamp()]);
+        connect(&repo, &url);
+        let cut_off = repo.carry(&base, &stamped, &[]);
+        assert_eq!(served.join().unwrap().len(), 2);
+        let _fake = against(&repo, &declaring(), (503, r#"{"status":503,"reason":"unavailable","message":"busy"}"#));
+        let failed = repo.carry(&base, &stamped, &[]);
+        for (out, why) in [(cut_off, "server unreachable"), (failed, "server unavailable")] {
+            assert_eq!((out.status.code(), stdout_of(&out).as_str()), (Some(1), ""), "{}", stderr_of(&out));
+            for part in [why, "may be carried over already", "`--stamped HEAD`: if it succeeds, they are"] {
+                assert!(stderr_of(&out).contains(part), "{part:?}: {}", stderr_of(&out));
+            }
+        }
+
+        // What the message says holds: before the write the command fails with HEAD, after it nothing is left to do.
+        connect(&repo, &stamped_server);
+        let out = repo.carry(&base, "HEAD", &["--json"]);
+        assert_eq!((out.status.code(), stdout_of(&out).as_str()), (Some(1), ""), "{}", stderr_of(&out));
+        repo.ok(&repo.carry(&base, &stamped, &[]));
+        let out = repo.carry(&base, "HEAD", &["--json"]);
+        repo.ok(&out);
+        assert_eq!(json_of(&out)["state"], "unchanged");
+    }
+
+    #[test]
+    fn asking_with_head_carries_what_only_a_recheck_waits_for() {
+        // 同一個情境的第三種結果：章內的檔都沒變，工單複查的是章沒涵蓋的檔。
+        let repo = Repo::remote("no-answer-recheck");
+        let (base, _) = repo.stamped_then_rebased(&["review"], |r| r.write("other.txt", "moved on\n"));
+        repo.write("src/y.rs", "fn adapted() {}\n");
+        repo.commit("adapt to main");
+        repo.ok(&repo.run_stdin(&["review", "add-round", "demo", "--stdin"], "**Scope**: src/y.rs\n"));
+        let out = repo.carry(&base, "HEAD", &["--json"]);
+        repo.ok(&out);
+        assert_eq!(json_of(&out)["state"], "carried");
+        assert!(!repo.has_ticket("review") && repo.meta().contains("src/y.rs"), "{}", repo.meta());
+    }
+
+    #[test]
+    fn a_server_that_cannot_be_reached_or_refuses_the_login_leaves_everything_as_it_was() {
+        // spec「review carry 的指令契約」：無法連線、登入失效。
+        let repo = Repo::remote("no-server");
+        let (base, stamped) = repo.stamped_then_rebased(&["review"], line_35);
+        let before = repo.meta();
+        let refused = Fake::new();
+        let unauthorized = r#"{"status":401,"reason":"permission_denied","message":"no valid token"}"#;
+        refused.route("/api/speclink/v1/projects/demo/binding", 401, unauthorized);
+        let (gone, served) = gone_after(vec![]);
+        served.join().unwrap();
+        for (url, why) in [(gone, "server unreachable"), (refused.project_url(), "authentication failed")] {
+            connect(&repo, &url);
+            let out = repo.carry(&base, &stamped, &["--json"]);
+            assert_eq!((out.status.code(), stdout_of(&out).as_str()), (Some(1), ""), "{why}: {}", stderr_of(&out));
+            assert!(stderr_of(&out).contains(why), "{why}: {}", stderr_of(&out));
+            assert!(!stderr_of(&out).contains("may be carried over"), "nothing was sent: {}", stderr_of(&out));
+        }
+        assert_eq!(repo.meta(), before);
     }
 
     #[test]

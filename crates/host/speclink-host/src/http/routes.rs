@@ -8,7 +8,6 @@ use super::{HttpRequest, HttpResponse};
 use crate::documents::{self, ContextOutcome};
 use crate::kit::{Caller, HostKit, Identity, ProjectEntry, RepoEntry, RunOptions};
 use crate::port_exec::{self, AtVersion, ExecError, PortExecution};
-use crate::port_view::PortView;
 use crate::transfer::{self, ImportOptions, SentBundle, TransferError, UnreadBundle};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -958,15 +957,9 @@ pub(crate) fn verify_discard(req: &Request<'_>) -> Result<HttpResponse, HttpErro
 pub(crate) fn stamps(req: &Request<'_>) -> Result<HttpResponse, HttpError> {
     let change = req.param(0);
     req.ask_as(&Command::Show { item: Some(change.clone()), item_type: Some("change".to_string()) })?;
-    let before = documents::scope_version(req.port(), req.scope())?;
-    let view = PortView::new(req.port(), req.scope().clone());
-    let gate = speclink_core::station::carry_gate(&view, &change);
-    // A store failure made the view answer "no document": it is not a change
-    // without stamps.
-    view.into_ops()?;
-    let gate = gate.map_err(speclink_core::command::classify)?;
-    let stations = gate.stations.into_iter().map(wire::stamped_station).collect();
-    Ok(ok_at(&StampsResponse { change, stations }, before))
+    let (stations, version) = documents::stamps(req.port(), req.scope(), &change)?;
+    let stations = stations.into_iter().map(wire::stamped_station).collect();
+    Ok(ok_at(&StampsResponse { change, stations }, version))
 }
 
 /// `POST /changes/{name}/stamps/carry`: carry the stamps by the verdicts of a

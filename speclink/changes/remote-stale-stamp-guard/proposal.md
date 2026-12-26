@@ -35,6 +35,7 @@
 - 子指令、旗標、stdin 與本機專案的輸出都不變。
 - **BREAKING**（遠端）：蓋章後改過程式碼、或 checkout 不是最新的，以前可以封存，現在以 exit code 1 拒絕。重跑該站或更新 checkout 後再封存。
 - **BREAKING**（遠端）：在沒有程式碼的資料夾用 CLI 封存已蓋章的變更會被拒絕。沒有程式碼的人用 Speclink Desktop 或內嵌宿主封存。
+- **BREAKING**（遠端）：Server 不認得變更的流程、而變更有章時，以前可以封存，現在以 exit code 1 拒絕。先用 `speclink change schema` 換成 Server 認得的流程。
 - `speclink review carry` 在遠端由「一律拒絕」改成可以執行。
 - 新 CLI 連舊 Server：封存前的比對照常；`review carry` 以 exit code 1 拒絕並說明 Server 不支援。舊 CLI 連新 Server：和現在相同，不比對。
 - 只放行已知命令名稱的宿主掛鉤會擋下 `stamp-carry`，要自己加進允許清單。
@@ -53,7 +54,7 @@
 ### Modified Capabilities
 
 - `change-lifecycle`: 「封存的章失效守門」改寫沒有 checkout 的呼叫端怎麼判定；新增「連到遠端的 checkout 封存前比對蓋章後的內容」
-- `change-diff-scope`: 「review carry 的指令契約」改為遠端也能執行
+- `change-diff-scope`: 「review carry 的指令契約」改為遠端也能執行；「review carry 遇到同時的寫入」加上連到遠端時的規則
 - `server-verb-api`: 新增「讀取章與沿用章的端點」
 - `client-protocol`: 新增「沿用章的請求與回應」與「握手宣告支援沿用章」
 - `command-runtime`: 新增「沿用章的引擎命令」；命令名稱與事件名稱的清單各多一個
@@ -69,63 +70,90 @@
 - Affected specs: `change-lifecycle`、`change-diff-scope`、`server-verb-api`、`client-protocol`、`command-runtime`、`node-sdk`、`worktree-merge-skill`、`quality-skill`、`review-skill`、`verify-skill`、`workflow-config`
 - Affected crates: speclink-core、speclink-protocol、speclink-host、speclink-remote、speclink-verbs、speclink-checkout、speclink-cli、speclink-server、speclink-node
 - Affected code:
-  - New: (none)
+  - New:
+    - `crates/engine/speclink-core/src/command/stamp_carry.rs`
+    - `crates/adapters/speclink-cli/tests/it/archive_stamp_guard.rs`
+    - `crates/adapters/speclink-cli/tests/it/remote_fixtures.rs`
   - Modified:
+    - `crates/engine/speclink-core/assets/skills/quality.md`
+    - `crates/engine/speclink-core/assets/skills/review.md`
+    - `crates/engine/speclink-core/assets/skills/station-shared.md`
+    - `crates/engine/speclink-core/assets/skills/verify.md`
+    - `crates/engine/speclink-core/assets/skills/worktree-merge.md`
+    - `crates/engine/speclink-core/src/command/describe.rs`
+    - `crates/engine/speclink-core/src/command/fields.rs`
+    - `crates/engine/speclink-core/src/command/mod.rs`
+    - `crates/engine/speclink-core/src/command/tests.rs`
+    - `crates/engine/speclink-core/src/command/typed.rs`
     - `crates/engine/speclink-core/src/lifecycle/archive.rs`
     - `crates/engine/speclink-core/src/lifecycle/archive/tests.rs`
     - `crates/engine/speclink-core/src/quality/station.rs`
     - `crates/engine/speclink-core/src/quality/station/tests.rs`
-    - `crates/engine/speclink-core/src/command/mod.rs`
-    - `crates/engine/speclink-core/src/command/describe.rs`
-    - `crates/engine/speclink-core/src/command/typed.rs`
-    - `crates/engine/speclink-core/src/command/fields.rs`
-    - `crates/engine/speclink-core/src/command/tests.rs`
+    - `crates/engine/speclink-core/src/workspace/init.rs`
+    - `crates/engine/speclink-core/tests/golden/assets.lock`
+    - `crates/engine/speclink-core/tests/golden/claude-remote.snapshot.md`
+    - `crates/engine/speclink-core/tests/golden/claude-worktree.snapshot.md`
+    - `crates/engine/speclink-core/tests/golden/claude.snapshot.md`
+    - `crates/engine/speclink-core/tests/golden/codex.snapshot.md`
+    - `crates/engine/speclink-core/tests/golden/command-describe.json`
+    - `crates/engine/speclink-core/tests/golden/copilot.snapshot.md`
+    - `crates/engine/speclink-core/tests/golden/cursor.snapshot.md`
+    - `crates/engine/speclink-core/tests/golden/neutral-cli.snapshot.md`
+    - `crates/engine/speclink-core/tests/golden/neutral-tool-call-remote.snapshot.md`
+    - `crates/engine/speclink-core/tests/golden/neutral-tool-call.snapshot.md`
+    - `crates/engine/speclink-core/tests/golden/pi.snapshot.md`
     - `crates/engine/speclink-core/tests/it/command_describe.rs`
     - `crates/engine/speclink-core/tests/it/skill_verbization.rs`
-    - `crates/engine/speclink-core/tests/golden/command-describe.json`
-    - `crates/engine/speclink-core/tests/golden/assets.lock`
-    - `crates/engine/speclink-core/assets/skills/worktree-merge.md`
-    - `crates/engine/speclink-core/assets/skills/quality.md`
-    - `crates/engine/speclink-core/assets/skills/review.md`
-    - `crates/engine/speclink-core/assets/skills/verify.md`
-    - `crates/engine/speclink-core/assets/skills/station-shared.md`
-    - `crates/engine/speclink-core/src/workspace/init.rs`
     - `crates/protocol/speclink-protocol/src/binding.rs`
     - `crates/protocol/speclink-protocol/src/command.rs`
     - `crates/protocol/speclink-protocol/src/query.rs`
     - `crates/protocol/speclink-remote/src/client.rs`
     - `crates/protocol/speclink-remote/src/convert.rs`
     - `crates/protocol/speclink-remote/tests/it/typed_client.rs`
+    - `crates/host/speclink-host/src/change_diff.rs`
     - `crates/host/speclink-host/src/commit.rs`
-    - `crates/host/speclink-host/src/read_only.rs`
+    - `crates/host/speclink-host/src/documents.rs`
+    - `crates/host/speclink-host/src/http/coverage.rs`
     - `crates/host/speclink-host/src/http/router.rs`
     - `crates/host/speclink-host/src/http/routes.rs`
-    - `crates/host/speclink-host/src/http/coverage.rs`
+    - `crates/host/speclink-host/src/http/wire.rs`
+    - `crates/host/speclink-host/src/kit.rs`
+    - `crates/host/speclink-host/src/read_only.rs`
+    - `crates/host/speclink-host/src/stamp_carry.rs`
+    - `crates/host/speclink-host/tests/common/door.rs`
     - `crates/host/speclink-host/tests/common/mod.rs`
     - `crates/host/speclink-host/tests/event_coverage.rs`
     - `crates/host/speclink-host/tests/http_door.rs`
     - `crates/host/speclink-host/tests/station_wire.rs`
     - `crates/host/speclink-server/src/api/events.rs`
     - `crates/host/speclink-server/tests/it/api/write_guard.rs`
+    - `crates/host/speclink-server/tests/it/common/mod.rs`
     - `crates/host/speclink-server/tests/it/e2e_cli.rs`
-    - `crates/adapters/speclink-verbs/src/render/mod.rs`
     - `crates/adapters/speclink-checkout/src/remote.rs`
-    - `crates/adapters/speclink-checkout/src/verbs/mod.rs`
     - `crates/adapters/speclink-checkout/src/verbs/lifecycle.rs`
+    - `crates/adapters/speclink-checkout/src/verbs/mod.rs`
     - `crates/adapters/speclink-checkout/src/verbs/station.rs`
-    - `crates/adapters/speclink-cli/tests/it/stamp_carry.rs`
+    - `crates/adapters/speclink-cli/tests/it/change_landing.rs`
+    - `crates/adapters/speclink-cli/tests/it/door.rs`
+    - `crates/adapters/speclink-cli/tests/it/main.rs`
+    - `crates/adapters/speclink-cli/tests/it/remote_checkout_parity.rs`
+    - `crates/adapters/speclink-cli/tests/it/remote_read_verbs.rs`
+    - `crates/adapters/speclink-cli/tests/it/remote_verb_parity.rs`
     - `crates/adapters/speclink-cli/tests/it/remote_write_path.rs`
-    - `crates/adapters/speclink-node/index.d.ts`
+    - `crates/adapters/speclink-cli/tests/it/stamp_carry.rs`
     - `crates/adapters/speclink-node/__test__/engine.spec.ts`
-    - `crates/adapters/speclink-node/__test__/host.spec.ts`
+    - `crates/adapters/speclink-node/__test__/handle-request.spec.ts`
     - `crates/adapters/speclink-node/__test__/workflow-config-verbs.spec.ts`
-    - `docs/verb-contract.md`
-    - `docs/verb-contract.zh-TW.md`
-    - `docs/workflow.md`
-    - `docs/workflow.zh-TW.md`
+    - `crates/adapters/speclink-node/index.d.ts`
+    - `crates/adapters/speclink-verbs/src/render/mod.rs`
+    - `crates/adapters/speclink-verbs/src/render/station.rs`
     - `docs/product-status.md`
     - `docs/product-status.zh-TW.md`
     - `docs/sdk-node.md`
     - `docs/sdk-node.zh-TW.md`
+    - `docs/verb-contract.md`
+    - `docs/verb-contract.zh-TW.md`
+    - `docs/workflow.md`
+    - `docs/workflow.zh-TW.md`
     - 三個 AI 工具安裝在專案裡的技能檔（由 `speclink update` 重新產生）
   - Removed: (none)

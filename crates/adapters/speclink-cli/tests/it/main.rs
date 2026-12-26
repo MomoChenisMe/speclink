@@ -1,6 +1,7 @@
 mod archive_evidence_gate;
 mod archive_merge_gate;
 mod archive_readiness_gate;
+mod archive_stamp_guard;
 mod auth_login_methods;
 mod change_landing;
 mod change_schema;
@@ -36,6 +37,7 @@ mod reconclude_restale;
 mod remote_checkout_parity;
 mod remote_connect;
 mod remote_drift;
+mod remote_fixtures;
 mod remote_handshake_gate;
 mod remote_change_rank;
 mod remote_plan;

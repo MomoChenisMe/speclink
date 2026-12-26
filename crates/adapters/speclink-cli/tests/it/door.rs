@@ -16,7 +16,7 @@ pub(crate) struct Door {
     /// `METHOD path?query` of every request, the project prefix removed.
     asked: Arc<Mutex<Vec<String>>>,
     /// A write that lands right before the server takes one request.
-    first: Arc<Mutex<Option<Interruption>>>,
+    interruption: Arc<Mutex<Option<Interruption>>>,
 }
 
 /// The request (`METHOD path`), and the store key and content written before it.
@@ -86,8 +86,9 @@ pub(crate) fn door_with_hooks(docs: &[(&str, &str)], at_millis: u64, hooks: Hook
     let server = Arc::new(tiny_http::Server::http("127.0.0.1:0").expect("bind"));
     let base = format!("http://{}{PROJECT}", server.server_addr());
     let asked: Arc<Mutex<Vec<String>>> = Arc::default();
-    let first: Arc<Mutex<Option<Interruption>>> = Arc::default();
-    let (looper, log, before, docs) = (server.clone(), asked.clone(), first.clone(), store.clone());
+    let door = Door { server, base, store, asked, interruption: Arc::default() };
+    let (looper, log, docs) = (door.server.clone(), door.asked.clone(), door.store.clone());
+    let interruption = door.interruption.clone();
     std::thread::spawn(move || {
         for mut req in looper.incoming_requests() {
             let mut body = Vec::new();
@@ -98,7 +99,7 @@ pub(crate) fn door_with_hooks(docs: &[(&str, &str)], at_millis: u64, hooks: Hook
                 None => (url.clone(), None),
             };
             let call = format!("{} {}", req.method(), url.trim_start_matches(PROJECT));
-            if let Some((_, key, content)) = before.lock().unwrap().take_if(|(wanted, _, _)| *wanted == call) {
+            if let Some((_, key, content)) = interruption.lock().unwrap().take_if(|(wanted, _, _)| *wanted == call) {
                 put(&docs, key, &content, at_millis);
             }
             log.lock().unwrap().push(call);
@@ -122,7 +123,7 @@ pub(crate) fn door_with_hooks(docs: &[(&str, &str)], at_millis: u64, hooks: Hook
             let _ = req.respond(response);
         }
     });
-    Door { server, base, store, asked, first }
+    door
 }
 
 impl Door {
@@ -134,7 +135,7 @@ impl Door {
     /// [`Door::put`] by somebody else, right before the server takes the next
     /// request `call` (`METHOD path`).
     pub(crate) fn put_before(&self, call: &'static str, key: &'static str, content: String) {
-        *self.first.lock().unwrap() = Some((call, key, content));
+        *self.interruption.lock().unwrap() = Some((call, key, content));
     }
 
     /// One document of the store (a store key).

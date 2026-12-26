@@ -28,7 +28,7 @@ fn mock_server(mut routes: Vec<(&'static str, &'static str, u16, String)>) -> Mo
     if !routes.iter().any(|(_, suffix, _, _)| *suffix == "/binding") {
         routes.push(("GET", "/binding", 200, BINDING_BODY.to_string()));
     }
-    if let Some(route) = crate::remote_write_path::unstamped_change(&routes) {
+    if let Some(route) = crate::remote_fixtures::unstamped_change(&routes) {
         routes.push(route);
     }
     let server = Arc::new(tiny_http::Server::http("127.0.0.1:0").expect("bind mock server"));

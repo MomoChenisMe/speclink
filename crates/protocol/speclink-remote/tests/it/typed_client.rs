@@ -548,21 +548,25 @@ fn the_verdicts_go_back_with_the_fingerprints_and_the_rounds_that_were_read() {
     use speclink_core::station::{CarryFile, CarryStatus, CarryVerdicts};
     let mock = serve(200, STAMPS);
     let stations = speclink_remote::convert::carry_stations(client(&mock).stamps("demo").unwrap()).unwrap();
-    let file = |path: &str, status, hash: Option<&str>| CarryFile {
+    let file = |path: &str, status, hash: Option<&str>, recorded: Option<&str>| CarryFile {
         path: path.to_string(),
         status,
         hash: hash.map(str::to_string),
+        recorded: recorded.map(str::to_string),
     };
     let judged = [
         CarryVerdicts {
             station: &stations[0],
             files: vec![
-                file("app.txt", CarryStatus::Rechecked, Some("a2")),
-                file("src/b.rs", CarryStatus::SameEdit, Some("b2")),
-                file("src/new.rs", CarryStatus::Rechecked, None),
+                file("app.txt", CarryStatus::Rechecked, Some("a2"), Some("aa")),
+                file("src/b.rs", CarryStatus::SameEdit, Some("b2"), Some("bb")),
+                file("src/new.rs", CarryStatus::Rechecked, None, None),
             ],
         },
-        CarryVerdicts { station: &stations[1], files: vec![file("app.txt", CarryStatus::Unchanged, Some("cc"))] },
+        CarryVerdicts {
+            station: &stations[1],
+            files: vec![file("app.txt", CarryStatus::Unchanged, Some("cc"), Some("cc"))],
+        },
     ];
     let request = speclink_remote::convert::carry_request("0123456789ab", &judged);
     let answer = serve(200, r#"{"change":"demo","state":"carried"}"#);

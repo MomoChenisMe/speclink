@@ -2871,7 +2871,7 @@ mod carry {
     }
 
     fn file(path: &str, status: CarryStatus, content: Option<&str>) -> CarryFile {
-        CarryFile { path: path.into(), status, hash: content.map(content_fingerprint) }
+        CarryFile { path: path.into(), status, hash: content.map(content_fingerprint), recorded: None }
     }
 
     /// 核對與寫入：每一站都拿到同一份判定。

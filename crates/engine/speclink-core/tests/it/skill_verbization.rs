@@ -1200,66 +1200,92 @@ fn worktree_merge_skill_resolves_conflicts_inside_the_worktree() {
 #[test]
 fn worktree_merge_skill_checks_the_stamps_before_the_merge() {
     // What commits a stamp, a ticket or the record.
-    let of_files = ["commit the change of the stamps", "commit the record", "the tickets left out", "commit its removal"];
-    for (location, rendering) in SpecLocation::BOTH
-        .into_iter()
-        .flat_map(|location| rendered_with_codex("worktree-merge", location).into_iter().map(move |r| (location, r)))
-    {
-        let step = section(&rendering, "**Check the stamps before the merge**", "**Fast-forward the main branch**");
-        assert_has(
-            &rendering,
-            step,
-            &[
-                "No station has a stamp → skip this step",
-                "A file is on both lists of step 3, and step 4 did not run the tests",
-                "every file that had a conflict, and every file you changed after the rebase",
-                "every file that the change edits now and that is not on its list of step 3",
-                "git -C <worktree-path> diff --name-only --no-renames \"<pre-merge-HEAD>\" HEAD",
-                "every file on both lists that is no longer in the worktree",
-                "the files that `speclink task done` never records",
-                "Both stations have a stamp →",
-                "Only one station has a stamp →",
+    let of_files = ["commit the change of the stamps", "commit the record", "commit its removal"];
+    // What only a Server can answer: it is too old, somebody else wrote, or it is gone.
+    let of_the_server = [
+        "`speclink review carry \"<change-name>\" --base HEAD --stamped HEAD --json`",
+        "the server does not support carrying quality stamps over",
+        "still no answer → stop, delete no ref and do not merge",
+        "delete the mark only after every discard went through",
+        "**It ends with \"run `speclink review carry` again\"**",
+        "Discard the tickets of your own recheck and no other ticket, delete the mark, name the station and stop",
+        "**The Server gives no answer** (`server unreachable`, `server unavailable`)",
+        "Discard no ticket, delete no ref and do not merge",
+    ];
+    for location in SpecLocation::BOTH {
+        for rendering in rendered_with_codex("worktree-merge", location) {
+            let step = section(&rendering, "**Check the stamps before the merge**", "**Fast-forward the main branch**");
+            assert_has(
+                &rendering,
+                step,
+                &[
+                    "No station has a stamp → skip this step",
+                    "A file is on both lists of step 3, and step 4 did not run the tests",
+                    "every file that had a conflict, and every file you changed after the rebase",
+                    "every file that the change edits now and that is not on its list of step 3",
+                    "git -C <worktree-path> diff --name-only --no-renames \"<pre-merge-HEAD>\" HEAD",
+                    "every file on both lists that is no longer in the worktree",
+                    "the files that `speclink task done` never records",
+                    "Both stations have a stamp →",
+                    "Only one station has a stamp →",
+                    "as a **merge recheck**",
+                    "This call is a step of this skill, not a hand-off",
+                    "speclink review carry \"<change-name>\" --base \"<pre-merge-HEAD>\" --stamped \"<stamped-commit>\" --json",
+                    "**`needsRecheck`**",
+                    "**`carried`**",
+                    "**`unchanged`**",
+                    "It names a file that is not committed",
+                    "take the stamps as no longer valid and go on with the merge",
+                    "list every must-fix finding that is left",
+                    "`speclink review discard \"<change-name>\"`",
+                    "The stamps stay as they were",
+                ],
+            );
+            // A committed file enters the record while the branch looks uncommitted, and the
+            // recheck is marked before the stations are called.
+            let order = [
+                "git reset --soft \"<pre-merge-HEAD>\"",
+                "speclink task undone --change \"<change-name>\" <task-id>",
+                "speclink task done --change \"<change-name>\" <task-id>",
+                "git reset --soft \"<branch-commit>\"",
+                "update-ref \"refs/speclink/recheck/<change-name>\" HEAD",
                 "as a **merge recheck**",
-                "This call is a step of this skill, not a hand-off",
-                "speclink review carry \"<change-name>\" --base \"<pre-merge-HEAD>\" --stamped \"<stamped-commit>\" --json",
-                "**`needsRecheck`**",
-                "**`carried`**",
-                "**`unchanged`**",
-                "It names a file that is not committed",
-                "take the stamps as no longer valid and go on with the merge",
-                "list every must-fix finding that is left",
-                "`speclink review discard \"<change-name>\"`",
-                "The stamps stay as they were",
-            ],
-        );
-        // A committed file enters the record while the branch looks uncommitted, and the
-        // recheck is marked before the stations are called.
-        let order = [
-            "git reset --soft \"<pre-merge-HEAD>\"",
-            "speclink task undone --change \"<change-name>\" <task-id>",
-            "speclink task done --change \"<change-name>\" <task-id>",
-            "git reset --soft \"<branch-commit>\"",
-            "update-ref \"refs/speclink/recheck/<change-name>\" HEAD",
-            "as a **merge recheck**",
-        ];
-        assert_eq!(out_of_order(step, &order), None, "{rendering}: the record, the mark, the call\n{step}");
-        assert_eq!(
-            step.matches("update-ref -d \"refs/speclink/recheck/<change-name>\"").count(),
-            3,
-            "{rendering}: the mark goes with the tickets, whichever way they went"
-        );
-        let lists = section(&rendering, "**Record both starting points**", "**Rebase inside the worktree**");
-        assert_has(&rendering, lists, &["git -C <worktree-path> diff --name-only --no-renames"]);
-        let hand_off = section(&rendering, "**Confirm and hand off**", "**Output On Success**");
-        assert_has(&rendering, hand_off, &["章仍然有效", "章沒有沿用"]);
-        assert_has(&rendering, &rendering.content, &["carried over / not carried over", "were not carried over"]);
-        assert_lacks(&rendering, &rendering.content, &["compares no file content", "有衝突的檔"]);
-        match location {
-            SpecLocation::InCheckout => assert_has(&rendering, &rendering.content, &of_files),
-            SpecLocation::Elsewhere => {
-                assert_lacks(&rendering, &rendering.content, &of_files);
-                // The edits of the code are committed on both sides.
-                assert_has(&rendering, step, &["commit the edits its fixes made", "commit what you changed"]);
+            ];
+            assert_eq!(out_of_order(step, &order), None, "{rendering}: the record, the mark, the call\n{step}");
+            assert_eq!(
+                step.matches("update-ref -d \"refs/speclink/recheck/<change-name>\"").count(),
+                3,
+                "{rendering}: the mark goes with the tickets, whichever way they went"
+            );
+            let lists = section(&rendering, "**Record both starting points**", "**Rebase inside the worktree**");
+            assert_has(&rendering, lists, &["git -C <worktree-path> diff --name-only --no-renames"]);
+            let hand_off = section(&rendering, "**Confirm and hand off**", "**Output On Success**");
+            assert_has(&rendering, hand_off, &["章仍然有效", "章沒有沿用"]);
+            assert_has(&rendering, &rendering.content, &["carried over / not carried over", "were not carried over"]);
+            assert_lacks(&rendering, &rendering.content, &["compares no file content", "有衝突的檔"]);
+            match location {
+                SpecLocation::InCheckout => {
+                    assert_has(&rendering, &rendering.content, &of_files);
+                    assert_lacks(&rendering, &rendering.content, &of_the_server);
+                }
+                SpecLocation::Elsewhere => {
+                    assert_lacks(&rendering, &rendering.content, &of_files);
+                    assert_has(&rendering, step, &of_the_server);
+                    // The Server is asked before the stations spend a round on it, and what
+                    // to do again comes before giving the stamps up.
+                    let order = [
+                        of_the_server[0],
+                        "- **Complete the record.**",
+                        "as a **merge recheck**",
+                        of_the_server[4],
+                        of_the_server[5],
+                        of_the_server[6],
+                        "- **Any other refusal**",
+                    ];
+                    assert_eq!(out_of_order(step, &order), None, "{rendering}: the Server's answers, in order\n{step}");
+                    // The edits of the code are committed on both sides.
+                    assert_has(&rendering, step, &["commit the edits its fixes made", "commit what you changed"]);
+                }
             }
         }
     }
@@ -1383,48 +1409,47 @@ fn worktree_merge_skill_picks_up_a_merge_that_stopped_halfway() {
 #[test]
 fn both_stations_take_a_merge_recheck_call_and_guard_its_ticket() {
     for skill in ["review", "verify"] {
-        for (location, rendering) in SpecLocation::BOTH
-            .into_iter()
-            .flat_map(|location| rendered_with_codex(skill, location).into_iter().map(move |r| (location, r)))
-        {
-            let part = section(&rendering, "**Merge recheck**", "**Verification gate**");
-            assert_has(
-                &rendering,
-                part,
-                &[
-                    "this station has a stamp and no ticket",
-                    "`**Scope**:` line hold the listed files only",
-                    "take the **stop without stamping** exit",
-                    "ask nothing",
-                    "leave out the option to accept as-is and stamp",
-                    "no finding gets the `(accepted)` token",
-                    "the listed files and the files that the fixes touched",
-                    "`git rev-parse --verify --quiet \"refs/speclink/recheck/<name>\"`",
-                    "neither station has a ticket",
-                    "also when the ticket is the other station's",
-                    "A listed file that is no longer in the worktree",
-                    "whether anything still uses it",
-                    "`git update-ref -d \"refs/speclink/recheck/<name>\"`",
-                    "worktree-merge",
-                    "record no round and do not stamp",
-                    "also claims",
-                    "one `--include-hunk <id>` for every hunk",
-                    "Any other reason",
-                ],
-            );
-            // An interrupted recheck can leave the ticket of one station only, and the
-            // merge would discard a ticket the other one records now.
-            let (leftover, stamp_file) = match location {
-                SpecLocation::InCheckout => {
-                    ("**It prints a commit, and one of the two stations has a ticket and had its stamp when that merge began**", true)
-                }
-                SpecLocation::Elsewhere => ("**It prints a commit, and one of the two stations has a ticket**", false),
-            };
-            assert_has(&rendering, part, &[leftover]);
-            assert_eq!(part.contains(".meta.yaml"), stamp_file, "{rendering}");
-            // An unfinished merge alone does not make an ordinary ticket a leftover.
-            assert_lacks(&rendering, part, &["refs/speclink/pre-merge"]);
-            assert_eq!(rendering.content.matches("**Merge recheck** section above the steps").count(), 1, "{rendering}");
+        for location in SpecLocation::BOTH {
+            for rendering in rendered_with_codex(skill, location) {
+                let part = section(&rendering, "**Merge recheck**", "**Verification gate**");
+                assert_has(
+                    &rendering,
+                    part,
+                    &[
+                        "this station has a stamp and no ticket",
+                        "`**Scope**:` line hold the listed files only",
+                        "take the **stop without stamping** exit",
+                        "ask nothing",
+                        "leave out the option to accept as-is and stamp",
+                        "no finding gets the `(accepted)` token",
+                        "the listed files and the files that the fixes touched",
+                        "`git rev-parse --verify --quiet \"refs/speclink/recheck/<name>\"`",
+                        "neither station has a ticket",
+                        "also when the ticket is the other station's",
+                        "A listed file that is no longer in the worktree",
+                        "whether anything still uses it",
+                        "`git update-ref -d \"refs/speclink/recheck/<name>\"`",
+                        "worktree-merge",
+                        "record no round and do not stamp",
+                        "also claims",
+                        "one `--include-hunk <id>` for every hunk",
+                        "Any other reason",
+                    ],
+                );
+                // An interrupted recheck can leave the ticket of one station only, and the
+                // merge would discard a ticket the other one records now.
+                let (leftover, stamp_file) = match location {
+                    SpecLocation::InCheckout => {
+                        ("**It prints a commit, and one of the two stations has a ticket and had its stamp when that merge began**", true)
+                    }
+                    SpecLocation::Elsewhere => ("**It prints a commit, and one of the two stations has a ticket**", false),
+                };
+                assert_has(&rendering, part, &[leftover]);
+                assert_eq!(part.contains(".meta.yaml"), stamp_file, "{rendering}");
+                // An unfinished merge alone does not make an ordinary ticket a leftover.
+                assert_lacks(&rendering, part, &["refs/speclink/pre-merge"]);
+                assert_eq!(rendering.content.matches("**Merge recheck** section above the steps").count(), 1, "{rendering}");
+            }
         }
     }
 }

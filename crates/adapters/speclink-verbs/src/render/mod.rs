@@ -834,7 +834,7 @@ mod tests {
                     change: s("c"),
                     state: speclink_core::station::CarryState::Carried,
                     commit: s("0123456"),
-                    stations: vec!["review"],
+                    stations: vec![speclink_core::station::StationId::Review],
                 }),
                 false,
                 "",

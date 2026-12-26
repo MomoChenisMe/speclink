@@ -285,7 +285,7 @@ describe('eventResource', () => {
     ['review-round-added', { change: 'add-two', round: 2 }, { scope: 'change', resourceId: 'add-two' }],
     [
       'stamps-carried',
-      { change: 'add-two', commit: '0123456789ab', stations: ['review', 'verify'] },
+      { change: 'add-two', commit: '0123abc', stations: ['review'] },
       { scope: 'change', resourceId: 'add-two' },
     ],
     ['change-archived', { change: 'add-two', datedName: '2026-11-22-add-two' }, { scope: 'spec', resourceId: 'add-two' }],

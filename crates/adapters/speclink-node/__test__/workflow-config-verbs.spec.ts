@@ -275,7 +275,7 @@ describe('workflow-config conversation', () => {
     expect(asked).toEqual([{ command: 'workflow-config-edit', changedKeys: ['conversation'] }])
   })
 
-  it('beforeCommand 收到 workflow-config-show，commandNames 的數量不變', async () => {
+  it('beforeCommand 收到 workflow-config-show，commandNames 沒有為它新增的名稱', async () => {
     const port = memoryPort()
     port.seed('s1', { 'config.yaml': 'schema: spec-driven\nconversation: technical\n' })
     const seen: string[] = []
@@ -287,7 +287,7 @@ describe('workflow-config conversation', () => {
     })
     expect(got).toEqual({ conversation: 'technical' })
     expect(seen).toEqual(['workflow-config-show'])
-    expect(commandNames).toHaveLength(63)
+    expect(commandNames.filter((name) => name.includes('conversation'))).toEqual([])
     expect(port.calls.commit).toBe(0)
   })
 

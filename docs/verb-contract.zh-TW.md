@@ -92,6 +92,7 @@
 - 兩站都沒有章時，不比對任何檔。
 - 在沒有程式碼的資料夾封存已蓋章的變更會被拒絕，因為章涵蓋的檔不在那裡。沒有程式碼的人用 Speclink Desktop 或內嵌引擎的宿主封存。
 - 舊版 Server 可能不回報關卡的狀態。這時 CLI 照常封存，並在 stderr 說明沒有比對程式碼。
+- Server 不認得已蓋章變更的 schema 時，說不出章涵蓋哪些檔。`archive` 以 exit code 1 結束，不送出封存。先用 `speclink change schema` 把變更換成 Server 認得的 schema，再封存一次。
 - 沒有 checkout 的入口只檢查任務：`host.dispatch`、`host.handleRequest` 與 Speclink Desktop。它們沒有檔案可以比對。
 
 **行為變更：** 以前遠端的封存不比對檔案，沒有人檢查過的程式碼也能結案。
@@ -240,7 +241,8 @@
 
 - 章與工單在 Server，檔案與 commit 取自你的 checkout。判定、輸出與 exit code 和本機專案相同。
 - 結果是 `unchanged` 或 `needsRecheck` 時，CLI 不送出寫入。
-- 核對檔案期間有人改了章或工單時，Server 拒絕寫入，什麼都不變，訊息請你重跑這個動詞。
+- 核對檔案期間有人改了章或工單時，Server 拒絕寫入，什麼都不變，訊息請你重跑這個動詞。metadata 的其他改動（例如自由欄位）不會擋下它，也會保留。
+- 寫入途中斷線時，CLI 無從得知有沒有寫成，stderr 會說明。Server 恢復後，把 `--stamped` 改成 `HEAD` 再執行一次：結果是 `unchanged` 或 `carried` 就表示章已經沿用；被拒絕的話，用原本的 `--stamped` commit 重跑。
 - 舊版 Server 不支援。CLI 在讀 git 之前就說明並以 exit code 1 結束；合併之後要重跑有章的關卡。
 
 `worktree-merge` 技能在合併前替你執行它，見[合併後章還算不算數](workflow.zh-TW.md#stamps-after-merge)。
@@ -1095,8 +1097,8 @@ If-Match: 2
   - `headCommit` 是你比對檔案時的 commit。
   - `status` 是 `unchanged`、`rechecked`、`sameEdit` 或 `changed`，意思和 [`review carry`](#review-carry) 相同。`hash` 是檔案現在的指紋，檔案已經不在時省略。`recorded` 是你在章裡讀到的指紋，章沒有涵蓋這個檔時省略。`ticketRounds` 是你讀到的輪數，當時沒有未結的工單時省略。
   - 回應的 `state` 是 `carried`、`unchanged` 或 `needsRecheck`，只有 `carried` 會寫入。一次提交更新兩站的章並移除工單。
-  - Server 拿 `recorded`、`ticketRounds` 與站的清單和目前的比對。不同就表示你讀取之後有人改過章：回 409 `refused`，什麼都不寫。重新讀取、重新比對即可。
-  - 形狀不對時回 400 `invalid_argument`：不是 commit 或指紋的值、重複的站或檔，或和兩個指紋矛盾的 `status`。
+  - Server 拿 `recorded`、`ticketRounds`、站的清單與檔的清單和目前的比對。不同就表示你讀取之後有人改過章或工單：回 409 `refused`，什麼都不寫。重新讀取、重新比對即可。檔的清單必須是章與未結的工單涵蓋的檔；兩者都沒涵蓋的檔，只有 `status` 是 `changed` 才收。
+  - 請求不對時回 400 `invalid_argument`：不是 commit 或指紋的值、不認得的 `station` 或 `status`、重複的站或檔、和兩個指紋矛盾的 `status`，或未結的工單沒有涵蓋的檔標成 `rechecked`。
   - Server 沒有程式碼，不會檢查比對的結果是不是真的。能送出不實結果的 editor，本來就能不檢查就蓋章。
 - `GET /changes/{name}/review` 回 `change`、`rounds`、`lastRound` 與 `content`（工單原文）。每一輪有 `index`、`phase`、`patchHash`、`rules`、`scope` 與 `findings`（每項 `severity`、`path`、`text`）。`rules` 為 null，或是帶 `baseline`（`extend` 或 `replace`）與 `critical`、`warning`、`suggestion` 三個清單的物件；只有記錄了套用規則的首輪才有物件。
 - 蓋章的 `scope` 是工單各輪 Scope 列過的檔案，在你工作目錄裡的內容指紋。`hash` 是檔案內容的 SHA-256（小寫十六進位）；UTF-8 文字檔先把 CRLF 換成 LF 再算。

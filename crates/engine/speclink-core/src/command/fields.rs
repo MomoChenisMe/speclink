@@ -100,13 +100,13 @@ pub(super) fn run_discussion(
 #[cfg(test)]
 mod tests {
     use crate::command::{
-        execute, Command, CommandError, CommandOutcome, DomainEvent, ErrorCode, ExecutionContext, FileVerdict,
+        execute, Command, CommandError, CommandOutcome, DomainEvent, ErrorCode, ExecutionContext,
         ListOutcome, StampVerdicts,
     };
     use crate::fields::Fields;
     use crate::model::{ChangeMeta, ReviewedScopeEntry};
     use crate::plan::Side;
-    use crate::station::{CarryStatus, StationId};
+    use crate::station::{CarryFile, CarryStatus, StationId};
     use crate::store::Store;
     use crate::teststore::TestStore;
     use crate::workspace::Workspace;
@@ -470,7 +470,7 @@ mod tests {
         let carried = |station| StampVerdicts {
             station,
             ticket_rounds: None,
-            files: vec![FileVerdict {
+            files: vec![CarryFile {
                 path: "src/lib.rs".to_string(),
                 status: CarryStatus::SameEdit,
                 hash: Some(merged.clone()),

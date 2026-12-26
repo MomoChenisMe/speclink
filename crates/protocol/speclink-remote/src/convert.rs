@@ -1,6 +1,8 @@
 //! Wire DTO → 引擎型別的共用轉換（remote-verb-parity）：CLI 與桌面把
 //! validate/analyze/plan 端點回應轉回本地型別後走各自既有的渲染／序列化路徑，
 //! 輸出與 fs 模式逐位元同形。
+//!
+//! 反方向只有 [`carry_request`]：checkout 核對的結果轉成送出的請求。
 
 use crate::RemoteError;
 use speclink_protocol::query::{
@@ -78,12 +80,11 @@ pub fn carry_request(
     use speclink_protocol::command::{CarryStampsRequest, FileVerdictDto, StationVerdictsDto};
     let stations = judged.iter().map(|judged| {
         let read = judged.station;
-        let recorded = |path: &str| read.scope.iter().find(|e| e.path == path).map(|e| e.hash.clone());
         let files = judged.files.iter().map(|f| FileVerdictDto {
             path: f.path.clone(),
             status: f.status.as_str().to_string(),
             hash: f.hash.clone(),
-            recorded: recorded(&f.path),
+            recorded: f.recorded.clone(),
         });
         StationVerdictsDto {
             station: read.station.noun.to_string(),

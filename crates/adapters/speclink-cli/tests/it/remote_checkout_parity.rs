@@ -445,10 +445,7 @@ fn unchanged_specs_that_are_not_here_are_asked_for() {
 /// The remote project as a git repo with one commit, and a worktree of it on
 /// `branch`, which is a project of its own to run in.
 fn worktree_of(remote: &TempProject, branch: &str) -> TempProject {
-    git(&remote.dir, &["init", "-q", "-b", "main"]);
-    for (key, value) in [("user.name", "T"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")] {
-        git(&remote.dir, &["config", key, value]);
-    }
+    crate::change_landing::init_repo(&remote.dir);
     git(&remote.dir, &["add", "-A"]);
     git(&remote.dir, &["commit", "-q", "-m", "first"]);
     let mut name = remote.dir.file_name().unwrap().to_os_string();

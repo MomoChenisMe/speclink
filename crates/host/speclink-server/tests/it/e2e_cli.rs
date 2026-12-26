@@ -817,21 +817,44 @@ fn without_stamp(spec: &str) -> String {
     spec.lines().filter(|line| !line.starts_with("updated: ")).collect::<Vec<_>>().join("\n")
 }
 
-#[test]
-fn archive_flags_and_new_capabilities_do_the_same_in_both_modes() {
-    const BACKUP_LINE: &str = "Snapshot created for unarchive support.\n";
-    let _gate = crate::common::acquire_process_gate();
-    let workdir = tempfile::tempdir().expect("workdir");
-    let db = workdir.path().join("store.db");
-    let documents = flag_documents();
+/// Write `documents` (store keys and texts) into the repo on the server and, as
+/// the files of its spec folder, into the project `local`.
+fn put_in_both_modes(store: &crate::common::TestStore, local: &Path, documents: &[(String, String)]) {
     let by_key: Vec<(&str, &str)> = documents.iter().map(|(key, text)| (key.as_str(), text.as_str())).collect();
-    crate::common::TestStore::sqlite(&db).put("demo", "backend", &by_key);
-    let local = workdir.path().join("local");
-    for (key, text) in &documents {
+    store.put("demo", "backend", &by_key);
+    for (key, text) in documents {
         let path = key.split('/').fold(local.join("speclink"), |path, part| path.join(part));
         std::fs::create_dir_all(path.parent().expect("a parent")).unwrap();
         std::fs::write(path, text).unwrap();
     }
+}
+
+/// Run one command in the project `local` and in `remote`, which is on the
+/// server, both with exit code `code`. Gives the stdout and the stderr of each,
+/// the local ones first; the local stdout is without the one line that a remote
+/// archive does not have, because it keeps no local backup.
+fn run_in_both_modes(local: &Path, remote: &Path, pat: &str, args: &[&str], stdin: &str, code: i32) -> [(String, String); 2] {
+    // The two projects share nothing, so the two runs go side by side.
+    let runs = std::thread::scope(|scope| {
+        let here = scope.spawn(|| run_cli_stdin(local, args, None, stdin));
+        let there = run_cli_stdin(remote, args, Some(pat), stdin);
+        [here.join().expect("the local run"), there]
+    });
+    let text = |bytes: &[u8]| String::from_utf8(bytes.to_vec()).expect("UTF-8 output");
+    let [here, there] = runs.map(|run| {
+        assert_eq!(run.status.code(), Some(code), "{args:?}: {}", text(&run.stderr));
+        (text(&run.stdout), text(&run.stderr))
+    });
+    [(here.0.replace("Snapshot created for unarchive support.\n", ""), here.1), there]
+}
+
+#[test]
+fn archive_flags_and_new_capabilities_do_the_same_in_both_modes() {
+    let _gate = crate::common::acquire_process_gate();
+    let workdir = tempfile::tempdir().expect("workdir");
+    let db = workdir.path().join("store.db");
+    let local = workdir.path().join("local");
+    put_in_both_modes(&crate::common::TestStore::sqlite(&db), &local, &flag_documents());
     let config = write_config(workdir.path(), &db);
     let server = Server::start(&config);
     complete_setup(&server.base(), &server.setup_token());
@@ -847,22 +870,13 @@ fn archive_flags_and_new_capabilities_do_the_same_in_both_modes() {
     // One command in both modes: the exit code it must have, and the stdout
     // and stderr that must be the same.
     let same = |args: &[&str], stdin: &str, code: i32| -> String {
-        // The two projects share nothing, so the two runs go side by side.
-        let (here, there) = std::thread::scope(|scope| {
-            let here = scope.spawn(|| run_cli_stdin(&local, args, None, stdin));
-            let there = run_cli_stdin(&remote, args, Some(&pat), stdin);
-            (here.join().expect("the local run"), there)
-        });
-        let text = |bytes: &[u8]| String::from_utf8(bytes.to_vec()).expect("UTF-8 output");
-        assert_eq!(text(&there.stderr), text(&here.stderr).replace(&local_prefix, ""), "stderr of {args:?}");
-        assert_eq!((there.status.code(), here.status.code()), (Some(code), Some(code)), "{args:?}: {}", text(&here.stderr));
-        // The one line a remote archive does not have: it keeps no local backup.
-        let (here_out, there_out) = (text(&here.stdout).replace(BACKUP_LINE, ""), text(&there.stdout));
+        let [here, there] = run_in_both_modes(&local, &remote, &pat, args, stdin, code);
+        assert_eq!(there.1, here.1.replace(&local_prefix, ""), "stderr of {args:?}");
         match args[0] {
-            "new" if code == 0 => assert_eq!(without_path(&there_out), without_path(&here_out), "stdout of {args:?}"),
-            _ => assert_eq!(without_date(&there_out), without_date(&here_out), "stdout of {args:?}"),
+            "new" if code == 0 => assert_eq!(without_path(&there.0), without_path(&here.0), "stdout of {args:?}"),
+            _ => assert_eq!(without_date(&there.0), without_date(&here.0), "stdout of {args:?}"),
         }
-        text(&there.stdout) + &text(&there.stderr)
+        there.0 + &there.1
     };
 
     let refused = same(&["archive", "stale", "--no-validate", "-y"], "", 1);
@@ -1154,13 +1168,7 @@ fn stamps_are_carried_and_guard_the_archive_the_same_in_both_modes() {
         documents.push((format!("changes/{name}/tasks.md"), "- [x] 1.1 done\n".to_string()));
         documents.push((format!("changes/{name}/specs/{name}-use/spec.md"), FRESH_DELTA.to_string()));
     }
-    let by_key: Vec<(&str, &str)> = documents.iter().map(|(key, text)| (key.as_str(), text.as_str())).collect();
-    store.put("demo", "backend", &by_key);
-    for (key, text) in &documents {
-        let path = key.split('/').fold(local.join("speclink"), |path, part| path.join(part));
-        std::fs::create_dir_all(path.parent().expect("a parent")).unwrap();
-        std::fs::write(path, text).unwrap();
-    }
+    put_in_both_modes(&store, &local, &documents);
 
     let config = write_config(workdir.path(), &db);
     let server = Server::start(&config);
@@ -1196,22 +1204,13 @@ fn stamps_are_carried_and_guard_the_archive_the_same_in_both_modes() {
 
     // One command in both projects, with the exit code both must have.
     let same = |args: &[&str], stdin: &str, code: i32| -> (String, String) {
-        let (here, there) = std::thread::scope(|scope| {
-            let here = scope.spawn(|| run_cli_stdin(&local, args, None, stdin));
-            let there = run_cli_stdin(&remote, args, Some(&pat), stdin);
-            (here.join().expect("the local run"), there)
-        });
-        let text = |bytes: &[u8]| String::from_utf8(bytes.to_vec()).expect("UTF-8 output");
-        assert_eq!((there.status.code(), here.status.code()), (Some(code), Some(code)), "{args:?}: {}", text(&there.stderr));
+        let [here, there] = run_in_both_modes(&local, &remote, &pat, args, stdin, code);
         // The one line only a remote archive has: its checkout can be behind the
         // code somebody else stamped. Each caller says whether it is there.
-        let there_err = text(&there.stderr);
-        let common: String = there_err.split_inclusive('\n').filter(|line| !line.contains(NOT_IN_HISTORY)).collect();
-        assert_eq!(common, text(&here.stderr), "stderr of {args:?}");
-        // The one line a remote archive does not have: it keeps no local backup.
-        let here_out = text(&here.stdout).replace("Snapshot created for unarchive support.\n", "");
-        assert_eq!(without_date(&text(&there.stdout)), without_date(&here_out), "stdout of {args:?}");
-        (text(&there.stdout), there_err)
+        let common: String = there.1.split_inclusive('\n').filter(|line| !line.contains(NOT_IN_HISTORY)).collect();
+        assert_eq!(common, here.1, "stderr of {args:?}");
+        assert_eq!(without_date(&there.0), without_date(&here.0), "stdout of {args:?}");
+        there
     };
     // The stamps of a change in both modes, which have to agree.
     let key = |name: &str| format!("changes/{name}/.meta.yaml");

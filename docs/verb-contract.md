@@ -92,6 +92,7 @@ The list of differences in the canonical spec has six items: items 1–5, and th
 - When neither station has a stamp, the CLI compares nothing.
 - In a folder without the code, the archive of a stamped change is refused: the stamped files are not there. A person without the code archives with Speclink Desktop or in a host that embeds the engine.
 - An older Server can give no state for the stations. Then the CLI archives and says on stderr that it did not compare the code.
+- When the Server does not know the schema of a stamped change, it cannot say what the stamp covers. `archive` stops with exit code 1 and sends no archive. Switch the change to a schema that the Server knows with `speclink change schema`, and archive again.
 - An entry point without a checkout checks only the tasks: `host.dispatch`, `host.handleRequest`, and Speclink Desktop. It has no files to compare.
 
 **Behavior change:** before, a remote archive did not compare the files, so a change could finish with code that nobody checked.
@@ -240,7 +241,8 @@ After a branch catches up with the main branch (a rebase), it checks whether the
 
 - The stamps and the tickets are on the Server. The files and the commits come from your checkout. The result, the output, and the exit code are the same as in a local project.
 - With `unchanged` and `needsRecheck`, the CLI sends no write.
-- When somebody changes a stamp or a ticket while the verb compares the files, the Server refuses the write, and nothing changes. The message asks you to run the verb again.
+- When somebody changes a stamp or a ticket while the verb compares the files, the Server refuses the write, and nothing changes. The message asks you to run the verb again. Another change to the metadata, for example a free field, does not stop the verb, and it is kept.
+- When the connection breaks during the write, the CLI cannot know if the write is done, and stderr says so. When the Server answers again, run the verb with `--stamped HEAD`. The result `unchanged` or `carried` means that the stamps are carried over. If the verb refuses, run it with the first `--stamped` commit again.
 - An older Server does not support it. The CLI says so and stops with exit code 1 before it reads git. After the merge, run the stamped stations again.
 
 The `worktree-merge` skill runs it for you before the merge. See [the stamps after a merge](workflow.md#stamps-after-merge).
@@ -1095,8 +1097,8 @@ If-Match: 2
   - `headCommit` is the commit at which you compared the files.
   - `status` is `unchanged`, `rechecked`, `sameEdit`, or `changed`, as in [`review carry`](#review-carry). `hash` is the fingerprint of the file now, and it is absent when the file is gone. `recorded` is the fingerprint that you read in the stamp, and it is absent when the stamp does not cover the file. `ticketRounds` is the number of rounds that you read, and it is absent when there was no open ticket.
   - In the response, `state` is `carried`, `unchanged`, or `needsRecheck`. Only `carried` writes. One commit updates both stamps and removes the tickets.
-  - The Server compares `recorded`, `ticketRounds`, and the list of stations with what it has now. When they are different, somebody changed the stamps after you read them. It answers 409 `refused` and writes nothing. Read again, and compare again.
-  - It answers 400 `invalid_argument` for a wrong shape: a commit or a fingerprint that is not one, a station or a file that is there twice, or a `status` that the two fingerprints contradict.
+  - The Server compares `recorded`, `ticketRounds`, the list of stations, and the list of files with what it has now. When they are different, somebody changed the stamps or the tickets after you read them. It answers 409 `refused` and writes nothing. Read again, and compare again. The files must be the ones that the stamp and the open ticket cover. A file that they do not cover is accepted only with the status `changed`.
+  - It answers 400 `invalid_argument` for a wrong request: a commit or a fingerprint that is not one, a `station` or a `status` that it does not know, a station or a file that is there twice, a `status` that the two fingerprints contradict, or a `rechecked` file that the open ticket does not cover.
   - The Server has no code, so it does not check that the comparison is true. An editor who sends false results can also stamp without a check.
 - `GET /changes/{name}/review` gives `change`, `rounds`, `lastRound`, and `content` (the ticket text). Each round has `index`, `phase`, `patchHash`, `rules`, `scope`, and `findings`. Each finding has `severity`, `path`, and `text`. `rules` is null, or an object with `baseline` (`extend` or `replace`) and the lists `critical`, `warning`, and `suggestion`; only a discovery round that recorded its applied rules has the object.
 - The `scope` of a stamp holds content fingerprints from your working tree. It covers the files that the Scope lines of the ticket list. `hash` is the SHA-256 of the file content in lowercase hex. For UTF-8 text files, change CRLF to LF before you hash.

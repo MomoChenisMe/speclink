@@ -3805,7 +3805,7 @@ fn event_kind_table_matches_the_spec_coverage_table() {
             "change-landed",
         ),
         (
-            DomainEvent::StampsCarried { change: s("c"), commit: s("0123456"), stations: vec![s("review")], occurred_at: at },
+            DomainEvent::StampsCarried { change: s("c"), commit: s("0123456"), stations: vec![crate::station::StationId::Review], occurred_at: at },
             "stamps-carried",
         ),
     ];
@@ -4019,7 +4019,7 @@ fn discussion_created_by_follows_context_actor_only() {
 
 mod stamp_carry {
     use super::*;
-    use crate::station::{content_fingerprint, CarryState, CarryStatus, StationId, REVIEW_DOC, VERIFY_DOC};
+    use crate::station::{content_fingerprint, CarryFile, CarryState, CarryStatus, StationId, REVIEW_DOC, VERIFY_DOC};
 
     const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
     const APP: &str = "app.txt";
@@ -4047,26 +4047,34 @@ mod stamp_carry {
         store
     }
 
+    /// [`stamped`] 而驗證站沒有章。
+    fn review_stamped() -> TestStore {
+        let store = stamped();
+        let review_only = store.meta("demo").split("verified_at").next().unwrap().to_string();
+        store.metas.borrow_mut().insert("demo".to_string(), review_only);
+        store
+    }
+
     fn add_round(store: &TestStore, doc: &str, scope: &str) {
         let st = if doc == REVIEW_DOC { &REVIEW } else { &VERIFY };
         crate::station::add_round(st, store, "demo", &format!("**Scope**: {scope}\n")).expect("a recheck round");
     }
 
-    fn file(path: &str, status: CarryStatus, hash: Option<String>, recorded: Option<String>) -> FileVerdict {
-        FileVerdict { path: path.to_string(), status, hash, recorded }
+    fn file(path: &str, status: CarryStatus, hash: Option<String>, recorded: Option<String>) -> CarryFile {
+        CarryFile { path: path.to_string(), status, hash, recorded }
     }
 
     /// 一站的判定：`app.txt` 是 `app`，`src/kept.rs` 沒有變。
-    fn station(id: StationId, app: FileVerdict) -> StampVerdicts {
+    fn station(id: StationId, app: CarryFile) -> StampVerdicts {
         let kept = file(KEPT, CarryStatus::Unchanged, Some(old()), Some(old()));
         StampVerdicts { station: id, ticket_rounds: None, files: vec![app, kept] }
     }
 
-    fn same_edit() -> FileVerdict {
+    fn same_edit() -> CarryFile {
         file(APP, CarryStatus::SameEdit, Some(new()), Some(old()))
     }
 
-    fn both(app: FileVerdict) -> Vec<StampVerdicts> {
+    fn both(app: CarryFile) -> Vec<StampVerdicts> {
         vec![station(StationId::Review, app.clone()), station(StationId::Verify, app)]
     }
 
@@ -4107,7 +4115,7 @@ mod stamp_carry {
         match &events[..] {
             [DomainEvent::StampsCarried { change, commit, stations, .. }] => {
                 assert_eq!((change.as_str(), commit.as_str()), ("demo", HEAD));
-                assert_eq!(stations, &["review", "verify"]);
+                assert_eq!(stations, &[StationId::Review, StationId::Verify]);
             }
             other => panic!("expected one stamps-carried event, got {other:?}"),
         }
@@ -4125,9 +4133,7 @@ mod stamp_carry {
 
     #[test]
     fn a_recheck_ticket_is_consumed_and_only_the_stamped_station_is_named() {
-        let store = stamped();
-        let review_only = store.meta("demo").split("verified_at").next().unwrap().to_string();
-        store.metas.borrow_mut().insert("demo".to_string(), review_only);
+        let store = review_stamped();
         add_round(&store, REVIEW_DOC, &format!("{APP}, src/fix.rs"));
         let mut review = station(StationId::Review, file(APP, CarryStatus::Rechecked, Some(new()), Some(old())));
         review.ticket_rounds = Some(1);
@@ -4136,7 +4142,7 @@ mod stamp_carry {
         let (outcome, events) = ok(&store, cmd(vec![review]));
         assert_eq!(state_of(outcome), CarryState::Carried);
         assert!(!store.artifact_exists("demo", REVIEW_DOC), "the ticket is consumed");
-        assert!(matches!(&events[..], [DomainEvent::StampsCarried { stations, .. }] if *stations == ["review"]));
+        assert!(matches!(&events[..], [DomainEvent::StampsCarried { stations, .. }] if *stations == [StationId::Review]));
         let meta = crate::model::ChangeMeta::from_text(Some(&store.meta("demo"))).expect("meta parses");
         let paths: Vec<_> = meta.reviewed_scope.iter().map(|e| e.path.as_str()).collect();
         assert_eq!(paths, [APP, "src/fix.rs", KEPT]);
@@ -4218,9 +4224,7 @@ mod stamp_carry {
             assert!(message.contains("speclink review carry"), "{what}: {message}");
         }
         // 只有一站有章時，多送一站。
-        let store = stamped();
-        let review_only = store.meta("demo").split("verified_at").next().unwrap().to_string();
-        store.metas.borrow_mut().insert("demo".to_string(), review_only);
+        let store = review_stamped();
         refused(&store, cmd(both(same_edit())), ErrorCode::Refused, "one station too many");
         // 判定之後別人開了工單，或同一張工單多了一輪：範圍一樣也不能消耗它。
         let store = stamped();

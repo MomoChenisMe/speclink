@@ -9,6 +9,9 @@
 - 內容不同，而章記下的 commit 不在目前 HEAD 的歷史裡時，stderr SHALL 多一行：指出那個 commit、說明這個 checkout 沒有它、請使用者先把 checkout 更新到最新。章沒有記下 commit 或 git 不可用時，SHALL NOT 有這一行。
 - 兩站都沒有章時，SHALL NOT 讀取任何程式碼檔案，封存照常送出。
 - Server 沒有回報關卡狀態時，SHALL 照常送出封存，並在 stderr 以一行說明沒有比對內容。
+- 有未結工單的站 SHALL 當成沒有可比對的章。兩站都沒有可比對的章時，封存照常送出，由 Server 的未結工單守門拒絕，訊息和本機相同。
+- Server 不認得變更的流程（schema）時，它說不出章涵蓋哪些檔。這時變更有任何一站的章，SHALL 以 exit code 1 結束，stdout SHALL 是空的，SHALL NOT 送出封存請求；stderr SHALL 含 Server 的原因、說明沒有封存，並指出先用 `speclink change schema` 換成 Server 認得的流程。沒有章時封存照常送出。
+- 變更不存在時，SHALL 由封存請求的回應回報，結果和加入這條規定之前相同。
 - 讀取變更或任務清單失敗（無法連線、登入失效、沒有權限）時，SHALL 以 exit code 1 結束，SHALL NOT 略過比對而封存。
 - 通過守門之後，封存的輸出與 exit code SHALL 和加入這條規定之前逐位元相同；`--no-color` 的行為不變，文字 SHALL NOT 隨 `locale`（`tw`、`ja`、`en` 或未設定）改變。
 
@@ -41,6 +44,16 @@
 
 - **WHEN** demo 沒有任何章，任務全部完成，執行 `speclink archive demo`
 - **THEN** exit code 是 0，結果和加入這條規定之前相同
+
+#### Scenario: 唯一的章有未結工單
+
+- **WHEN** 只有 review 站蓋過章，之後重開了工單、章內的檔也改過，執行 `speclink archive demo`
+- **THEN** exit code 是 1；stderr 是未結工單的訊息，和本機專案在相同狀態下相同；拒絕來自 Server，Server 上的變更逐位元不變
+
+#### Scenario: Server 不認得變更的流程
+
+- **WHEN** demo 有 review 章，它的流程 `my-flow` 是 Server 不認得的，章內的檔改過，執行 `speclink archive demo`
+- **THEN** exit code 是 1；stderr 含 `Schema 'my-flow' not found`，並說明沒有封存、先用 `speclink change schema` 換流程；Server 沒有收到封存請求。換成 `spec-driven` 後再執行，拒絕的訊息點名改過的檔
 
 #### Scenario: 途中離線
 

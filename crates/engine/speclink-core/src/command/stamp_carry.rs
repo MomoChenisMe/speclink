@@ -29,22 +29,7 @@ pub struct StampVerdicts {
     /// consume it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ticket_rounds: Option<u64>,
-    pub files: Vec<FileVerdict>,
-}
-
-/// The verdict on one file, with the two fingerprints it compared.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FileVerdict {
-    pub path: String,
-    pub status: CarryStatus,
-    /// The content now; `None` when the file is gone from the work tree.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub hash: Option<String>,
-    /// What the stamp recorded when the checkout read it; `None` for a file
-    /// the stamp does not cover.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub recorded: Option<String>,
+    pub files: Vec<CarryFile>,
 }
 
 /// `stamp-carry` outcome.
@@ -56,7 +41,7 @@ pub struct StampCarryOutcome {
     pub commit: String,
     /// The stations whose stamp was updated, `review` before `verify`; empty
     /// when nothing was written.
-    pub stations: Vec<&'static str>,
+    pub stations: Vec<StationId>,
 }
 
 pub(super) fn run(
@@ -72,17 +57,17 @@ fn carry(store: &dyn Store, change: String, head_commit: &str, judged: &[StampVe
     let gate = station::carry_gate(store, &change)?;
     let commit = checked_commit(head_commit)?;
     let judged = by_station(judged)?;
-    let verdicts = about_the_current_stamps(&change, &gate.stations, &judged)?;
+    let verdicts = match_to_current_stamps(&change, &gate.stations, &judged)?;
     let state = station::carry(store, &gate, &verdicts, &commit)?;
     let carried = state == CarryState::Carried;
-    let stations = gate.stations.iter().filter(|_| carried).map(|s| s.station.noun).collect();
+    let stations = gate.stations.iter().filter(|_| carried).map(|s| s.station.id).collect();
     Ok(StampCarryOutcome { change, state, commit, stations })
 }
 
 /// One station's verdicts, its files by path.
 struct Judged<'a> {
     ticket_rounds: Option<u64>,
-    files: BTreeMap<&'a str, &'a FileVerdict>,
+    files: BTreeMap<&'a str, &'a CarryFile>,
 }
 
 /// The request by station and path. What is wrong whatever the stamps say —
@@ -106,10 +91,10 @@ fn by_station(judged: &[StampVerdicts]) -> Result<BTreeMap<StationId, Judged<'_>
     Ok(stations)
 }
 
-fn check_verdict(noun: &str, file: &FileVerdict) -> Result<()> {
-    let FileVerdict { path, status, hash, recorded } = file;
+fn check_verdict(noun: &str, file: &CarryFile) -> Result<()> {
+    let CarryFile { path, status, hash, recorded } = file;
     if let Some(hash) = hash {
-        if hash.len() != 64 || !hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        if !station::is_sha256_hex(hash) {
             bail!(InvalidContent(format!(
                 "invalid fingerprint {hash:?} for '{path}' — expected 64 lowercase hexadecimal characters"
             )));
@@ -131,62 +116,62 @@ fn check_verdict(noun: &str, file: &FileVerdict) -> Result<()> {
     Ok(())
 }
 
-/// The verdicts of every stamped station, once each of them is known to be
-/// about the stamp and the ticket that are there now.
-fn about_the_current_stamps<'a>(
+/// The verdicts of every stamped station, refused unless each of them is about
+/// the stamp and the ticket that are there now.
+fn match_to_current_stamps<'a>(
     change: &str,
     stamped: &'a [CarryStation],
     judged: &BTreeMap<StationId, Judged<'_>>,
 ) -> Result<Vec<CarryVerdicts<'a>>> {
-    let moved = |what: String| {
-        Refusal(format!(
-            "the stamps of change '{change}' are not the ones that were compared — {what}; nothing was carried \
-             over, run `speclink review carry` again"
-        ))
-    };
     if let Some(id) = judged.keys().find(|id| stamped.iter().all(|s| s.station.id != **id)) {
-        bail!(moved(format!("there is no {} stamp any more", id.station().noun)));
+        bail!(moved(change, format!("there is no {} stamp any more", id.station().noun)));
     }
-    let mut verdicts = Vec::new();
-    for current in stamped {
-        let noun = current.station.noun;
+    let of_station = |current: &'a CarryStation| {
         let Some(judged) = judged.get(&current.station.id) else {
-            bail!(moved(format!("there is a {noun} stamp they do not judge")));
+            bail!(moved(change, format!("there is a {} stamp they do not judge", current.station.noun)));
         };
-        let rounds = current.ticket.as_ref().map(|t| t.rounds);
-        if rounds != judged.ticket_rounds {
-            let ticket = |rounds: Option<u64>| rounds.map_or("no open ticket".to_string(), |n| format!("an open ticket of {n} round(s)"));
-            bail!(moved(format!("the {noun} station has {} and had {}", ticket(rounds), ticket(judged.ticket_rounds))));
-        }
-        let in_ticket = |path: &str| current.ticket.as_ref().is_some_and(|t| t.paths.iter().any(|p| p == path));
-        let recorded: BTreeMap<&str, &str> =
-            current.scope.iter().map(|e| (e.path.as_str(), e.hash.as_str())).collect();
-        for (path, file) in &judged.files {
-            if file.status == CarryStatus::Rechecked && !in_ticket(path) {
-                bail!(InvalidContent(format!(
-                    "the {noun} station calls '{path}' rechecked, and no round of its open ticket covers that file"
-                )));
-            }
-            if file.recorded.as_deref() != recorded.get(path).copied() {
-                bail!(moved(format!("the {noun} stamp records other content for '{path}'")));
-            }
-            // Only a file that needs a recheck may come from outside: the
-            // merge edited it, and no station has looked at it.
-            let covered = file.recorded.is_some() || in_ticket(path);
-            if !covered && file.status != CarryStatus::Changed {
-                bail!(moved(format!("the {noun} station does not cover '{path}'")));
-            }
-        }
-        let ticket_paths = current.ticket.iter().flat_map(|t| t.paths.iter().map(String::as_str));
-        if let Some(path) = recorded.keys().copied().chain(ticket_paths).find(|p| !judged.files.contains_key(p)) {
-            bail!(moved(format!("the {noun} station also covers '{path}'")));
-        }
-        let files = judged
-            .files
-            .values()
-            .map(|f| CarryFile { path: f.path.clone(), status: f.status, hash: f.hash.clone() })
-            .collect();
-        verdicts.push(CarryVerdicts { station: current, files });
+        match_station(change, current, judged)?;
+        Ok(CarryVerdicts { station: current, files: judged.files.values().map(|f| (*f).clone()).collect() })
+    };
+    stamped.iter().map(of_station).collect()
+}
+
+/// One station of [`match_to_current_stamps`].
+fn match_station(change: &str, current: &CarryStation, judged: &Judged<'_>) -> Result<()> {
+    let noun = current.station.noun;
+    let rounds = current.ticket.as_ref().map(|t| t.rounds);
+    if rounds != judged.ticket_rounds {
+        let ticket = |rounds: Option<u64>| {
+            rounds.map_or("no open ticket".to_string(), |n| format!("an open ticket of {n} round(s)"))
+        };
+        bail!(moved(change, format!("the {noun} station has {} and had {}", ticket(rounds), ticket(judged.ticket_rounds))));
     }
-    Ok(verdicts)
+    let covered = current.covered();
+    for (path, file) in &judged.files {
+        if file.status == CarryStatus::Rechecked && !current.in_ticket(path) {
+            bail!(InvalidContent(format!(
+                "the {noun} station calls '{path}' rechecked, and no round of its open ticket covers that file"
+            )));
+        }
+        if file.recorded.as_deref() != covered.get(path).copied().flatten() {
+            bail!(moved(change, format!("the {noun} stamp records other content for '{path}'")));
+        }
+        // Only a file that needs a recheck may come from outside: the merge
+        // edited it, and no station has looked at it.
+        if !covered.contains_key(path) && file.status != CarryStatus::Changed {
+            bail!(moved(change, format!("the {noun} station does not cover '{path}'")));
+        }
+    }
+    if let Some(path) = covered.keys().find(|path| !judged.files.contains_key(**path)) {
+        bail!(moved(change, format!("the {noun} station also covers '{path}'")));
+    }
+    Ok(())
+}
+
+/// The refusal of verdicts about a stamp or a ticket that is not there now.
+fn moved(change: &str, what: String) -> Refusal {
+    Refusal(format!(
+        "the stamps of change '{change}' are not the ones that were compared — {what}; nothing was carried \
+         over, run `speclink review carry` again"
+    ))
 }

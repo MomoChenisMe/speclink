@@ -14,9 +14,9 @@
 //! command: it replaces the whole scope, and its one `scope-imported` event
 //! means exactly that.
 
-use speclink_core::command::{Command, FileVerdict, StampVerdicts, COMMAND_NAMES};
+use speclink_core::command::{Command, StampVerdicts, COMMAND_NAMES};
 use speclink_core::config::WorkflowConfigEdit;
-use speclink_core::station::{CarryStatus, StationId};
+use speclink_core::station::{CarryFile, CarryStatus, StationId};
 use speclink_host::commit::event_resource;
 use speclink_host::kit::{Caller, Hooks, HostKit, Identity};
 use speclink_host::read_only::is_read;
@@ -257,7 +257,7 @@ fn rows() -> Vec<Row> {
                 stations: vec![StampVerdicts {
                     station: StationId::Review,
                     ticket_rounds: None,
-                    files: vec![FileVerdict {
+                    files: vec![CarryFile {
                         path: s("src/a.rs"),
                         status: CarryStatus::SameEdit,
                         hash: Some("b".repeat(64)),

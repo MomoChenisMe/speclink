@@ -134,6 +134,15 @@ pub(crate) fn json_of(out: &Output) -> serde_json::Value {
     serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("stdout is JSON ({e}): {}", stdout_of(out)))
 }
 
+/// Hold the run of `args` in a remote project to the one in a local project:
+/// the same stdout, stderr and exit code. `comparable` takes out of a stderr
+/// what the two projects do not share.
+pub(crate) fn assert_same_run(args: &[&str], local: &Output, remote: &Output, comparable: impl Fn(&str) -> String) {
+    assert_eq!(stdout_of(remote), stdout_of(local), "{args:?}: stdout");
+    assert_eq!(comparable(&stderr_of(remote)), comparable(&stderr_of(local)), "{args:?}: stderr");
+    assert_eq!(remote.status.code(), local.status.code(), "{args:?}: exit code");
+}
+
 /// One set of documents as a local project, a server and a remote project.
 pub(crate) struct Pair {
     pub(crate) fs: TempProject,
@@ -155,9 +164,7 @@ impl Pair {
     /// same stdout, the same stderr, the same exit code. Gives the local run.
     pub(crate) fn same(&self, args: &[&str]) -> Output {
         let (fs, remote) = (self.fs.run(args), self.remote.run(args));
-        assert_eq!(stdout_of(&remote), stdout_of(&fs), "{args:?}: stdout");
-        assert_eq!(stderr_of(&remote), stderr_of(&fs), "{args:?}: stderr");
-        assert_eq!(remote.status.code(), fs.status.code(), "{args:?}: exit code");
+        assert_same_run(args, &fs, &remote, str::to_string);
         fs
     }
 

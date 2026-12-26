@@ -17,9 +17,10 @@ use anyhow::{anyhow, bail, Result};
 
 /// 站別識別（lifecycle-station-anchors D1）：[`crate::model::ChangeMeta::anchors`]
 /// 對它窮舉 match 選章欄位——第三站來時漏補臂是編譯錯誤，不是靜默讀到空章。
-/// 除此之外不對外有其他用途（CLI 的 snapshot namespace `StationNs` 是另一層）。
+/// （CLI 的 snapshot namespace `StationNs` 是另一層。）
 ///
-/// 序列化成站別的 [`Station::noun`]（`review`／`verify`）：掛鉤看得到的命令參數用它。
+/// 命令參數與事件也用它指站：序列化成站別的 [`Station::noun`]（`review`／`verify`），
+/// 線上的字串由 [`StationId::parse`] 讀回來。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum StationId {
     Review,
@@ -1114,12 +1115,18 @@ impl serde::Serialize for CarryStatus {
     }
 }
 
-/// 核對過的一個檔。`hash` 是目前內容的指紋；檔已不在工作目錄時是 None。
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// 核對過的一個檔，與比對的兩個指紋。
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CarryFile {
     pub path: String,
     pub status: CarryStatus,
+    /// 目前內容的指紋；檔已不在工作目錄時是 None。
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub hash: Option<String>,
+    /// 核對當時章記下的指紋；章沒有涵蓋這個檔時是 None。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recorded: Option<String>,
 }
 
 /// 一個有章的站在合併核對裡的原料：章記下的檔，以及未結的複查工單。
@@ -1127,6 +1134,19 @@ pub struct CarryStation {
     pub station: &'static Station,
     pub scope: Vec<ReviewedScopeEntry>,
     pub ticket: Option<CarryTicket>,
+}
+
+impl CarryStation {
+    /// 這一站的章與未結工單涵蓋的每個檔，照路徑排，各帶章記下的指紋；只有工單涵蓋的檔沒有。
+    pub fn covered(&self) -> std::collections::BTreeMap<&str, Option<&str>> {
+        let ticket = self.ticket.iter().flat_map(|t| t.paths.iter().map(|p| (p.as_str(), None)));
+        ticket.chain(self.scope.iter().map(|e| (e.path.as_str(), Some(e.hash.as_str())))).collect()
+    }
+
+    /// 未結工單有沒有哪一輪檢查過這個檔。
+    pub fn in_ticket(&self, path: &str) -> bool {
+        self.ticket.as_ref().is_some_and(|t| t.paths.iter().any(|p| p == path))
+    }
 }
 
 /// 未結的複查工單：檢查過的檔（各輪 Scope 的聯集）與輪數。
@@ -1303,14 +1323,18 @@ pub fn carry(
     let untouched = store.read_change_meta(&gate.change).unwrap_or_default() == gate.raw_meta
         && gate.raw_tickets.iter().all(|(doc, text)| store.read_artifact(&gate.change, doc) == *text);
     if !untouched {
-        bail!(crate::command::Refusal(format!(
-            "change '{}' was written to while its stamps were being compared — nothing was \
-             carried over; run `speclink review carry` again",
-            gate.change
-        )));
+        bail!(crate::command::Refusal(written_while_compared(&gate.change)));
     }
     settle_tickets(store, &gate.change, &tickets, &m)?;
     Ok(CarryState::Carried)
+}
+
+/// 核對期間有別的寫入時的拒絕。連到遠端的 checkout 在 Server 上撞到同一件事，說的是同一句。
+pub fn written_while_compared(change: &str) -> String {
+    format!(
+        "change '{change}' was written to while its stamps were being compared — nothing was carried over; \
+         run `speclink review carry` again"
+    )
 }
 
 /// 文字指紋規則：CRLF→LF 正規化後的 SHA-256（spec「內容指紋錨與失效判定」）。
@@ -1336,6 +1360,11 @@ pub fn content_fingerprint_bytes(bytes: &[u8]) -> String {
 fn hex_sha256(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     format!("{:x}", Sha256::digest(bytes))
+}
+
+/// 是不是 [`hex_sha256`] 的輸出形：恰好 64 個小寫十六進位字元。
+pub(crate) fn is_sha256_hex(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// meta 是否帶了可判定的完整章（缺席讀作未蓋章）。
@@ -1545,7 +1574,7 @@ fn ensure_patch_hash(s: &str) -> Result<String> {
     let hex = s
         .strip_prefix("sha256:")
         .ok_or_else(|| anyhow!("malformed patch hash '{s}' — expected `sha256:<64 hex>`"))?;
-    if hex.len() != 64 || !hex.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()) {
+    if !is_sha256_hex(hex) {
         bail!("malformed patch hash '{s}' — expected exactly 64 lowercase hex digits");
     }
     Ok(s.to_string())

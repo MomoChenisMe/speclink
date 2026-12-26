@@ -2,12 +2,12 @@
 //! server): typed field mapping, no raw JSON.
 
 use speclink_core::analyzer::{AnalyzeReport, Msg};
-use speclink_core::command::{EvidenceShowOutcome, FileVerdict, ShowChange, StampVerdicts};
+use speclink_core::command::{EvidenceShowOutcome, ShowChange, StampVerdicts};
 use speclink_core::discuss::DiscussionInfo as EngineDiscussionInfo;
 use speclink_core::instructions as engine;
 use speclink_core::listing::ListChangeJson;
 use speclink_core::plan::Plan;
-use speclink_core::station::{CarryStation, CarryStatus, Round, StationId, StationProgress, StationStatus};
+use speclink_core::station::{CarryFile, CarryStation, CarryStatus, Round, StationId, StationProgress, StationStatus};
 use speclink_core::status::StatusReport;
 use speclink_core::tasks::EvidenceEntry as EngineEvidenceEntry;
 use speclink_core::trace::TraceReport;
@@ -78,7 +78,7 @@ pub(crate) fn stamp_verdicts(s: StationVerdictsDto) -> Result<StampVerdicts, Htt
                 f.status
             ))
         })?;
-        Ok(FileVerdict { path: f.path, status, hash: f.hash, recorded: f.recorded })
+        Ok(CarryFile { path: f.path, status, hash: f.hash, recorded: f.recorded })
     };
     let files = s.files.into_iter().map(file).collect::<Result<_, HttpError>>()?;
     Ok(StampVerdicts { station, ticket_rounds: s.ticket_rounds, files })

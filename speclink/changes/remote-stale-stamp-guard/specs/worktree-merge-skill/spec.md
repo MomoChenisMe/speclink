@@ -20,7 +20,16 @@
 - 指令以其他理由拒絕時，SHALL 原文回報、把章當成無效並繼續合併，交棒時建議於主 checkout 執行品質關卡。
 - 合併複查仍有必修項而使用者選擇停下時，SHALL 逐條列出未修的必修項、以 discard 放棄這次複查的工單，然後停下，SHALL NOT 合併。章不受影響。
 
-規格資料夾不在這個 checkout 的渲染 SHALL 含上述每一個步驟與出口，只有一處不同：章、工單與完成紀錄存在 Server，worktree 裡沒有它們的檔案，所以 SHALL NOT 指示提交章的異動、完成紀錄或工單的刪除；worktree 內對程式碼的修正照常提交。Server 不支援沿用章時，指令的拒絕 SHALL 依「以其他理由拒絕」的出口處理。
+規格資料夾不在這個 checkout 的渲染 SHALL 含上述每一個步驟與出口，有兩處不同。
+
+第一，章、工單與完成紀錄存在 Server，worktree 裡沒有它們的檔案，所以 SHALL NOT 指示提交章的異動、完成紀錄或工單的刪除；worktree 內對程式碼的修正照常提交。
+
+第二，指令的回答來自 Server，所以多下列規則：
+
+- 複查清單不為空時，呼叫複查之前 SHALL 先以 `speclink review carry <change> --base HEAD --stamped HEAD --json` 問 Server 支不支援沿用章；這兩個 commit 讓指令不會寫入。Server 不支援時 SHALL 略過複查，依「以其他理由拒絕」的出口處理。這一次詢問沒有得到 Server 的回答時，SHALL 重跑一次；仍沒有回答時 SHALL 停下，SHALL NOT 複查、刪除參照或合併。
+- 指令說核對期間有別的寫入並要求重跑時，SHALL 再讀一次兩站的狀態。有這次沒有記錄過的工單時，SHALL 放棄這次複查自己的工單、刪除 `refs/speclink/recheck/<change名>`、指出那一站並停下，SHALL NOT 放棄那張工單：記號留著，下一次執行會把它當成中斷的複查而放棄。沒有時 SHALL 重跑一次指令。第二次仍要求重跑時，依「以其他理由拒絕」的出口處理。
+- Server 沒有回答時，SHALL 重跑一次指令；訊息說章可能已經沿用時，那一次 SHALL 以 `--stamped HEAD` 執行，結果是 `unchanged` 或 `carried` 都當成已經沿用，被拒絕則以原本的 commit 重跑。仍沒有回答時 SHALL 停下，SHALL NOT 放棄工單、刪除參照或合併，並 SHALL 請使用者在 Server 恢復後重新執行本技能。
+- SHALL 在複查的每一張工單都放棄成功之後，才刪除 `refs/speclink/recheck/<change名>`。放棄失敗時 SHALL 保留它、原文回報並停下：少了它，一般的檢查會把那張工單當成自己的。
 
 #### Scenario: 沒有衝突、主分支沒碰章內的檔
 
@@ -64,8 +73,23 @@
 
 #### Scenario: Server 不支援沿用章
 
-- **WHEN** 規格在不支援沿用章的 Server，兩站都有章，執行到 review carry
-- **THEN** 技能原文回報拒絕的訊息、把章當成無效並繼續合併，交棒建議於主 checkout 執行品質關卡
+- **WHEN** 規格在不支援沿用章的 Server，兩站都有章，`app.txt` 發生衝突並已解決
+- **THEN** 技能在呼叫複查之前就得知 Server 不支援，原文回報訊息、沒有任何複查；它把章當成無效並繼續合併，交棒建議於主 checkout 執行品質關卡
+
+#### Scenario: 沿用的寫入沒有收到回答
+
+- **WHEN** 規格在 Server，`app.txt` 複查通過，review carry 送出寫入後連線中斷；章其實已經沿用，Server 隨後恢復
+- **THEN** 技能以 `--stamped HEAD` 再執行一次，得到 `unchanged`，刪除複查的記號並合併；沒有要求重跑兩站
+
+#### Scenario: 核對期間別人開了工單
+
+- **WHEN** 規格在 Server，只有 review 站有章並複查通過；沿用的寫入被別的寫入擋下，重讀後 verify 站多了一張工單
+- **THEN** 技能放棄這次複查的 review 工單、刪除複查的記號、指出 verify 站並停下，沒有合併；verify 站的工單還在。重新執行時，技能依「一般檢查的工單」停下，仍不放棄它
+
+#### Scenario: Server 一直沒有回答
+
+- **WHEN** 規格在 Server，`app.txt` 複查通過，執行 review carry 時 Server 連不上，重跑一次仍連不上
+- **THEN** 技能停下；工單與本機的參照都還在，主分支的 HEAD 不變；技能請使用者在 Server 恢復後重新執行
 
 ### Requirement: 合併中途停下後的接續
 

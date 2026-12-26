@@ -157,7 +157,7 @@ type Hook = Box<dyn FnOnce(&MemoryStorePort) + Send>;
 /// A memory store port that records every call with what came back.
 /// `before_first_read` and `before_first_commit` each run a hook once, just
 /// before the first read or commit reaches the store; `unavailable` makes
-/// every call a temporary failure; `never_still` lets another writer commit
+/// every call a temporary failure, `unreadable` every read; `never_still` lets another writer commit
 /// just before every read.
 #[derive(Default)]
 pub struct Recorder {
@@ -166,6 +166,7 @@ pub struct Recorder {
     before_read: Mutex<Option<Hook>>,
     before_commit: Mutex<Option<Hook>>,
     unavailable: bool,
+    unreadable: bool,
     never_still: bool,
 }
 
@@ -181,6 +182,15 @@ impl Recorder {
     pub fn unavailable() -> Self {
         Recorder {
             unavailable: true,
+            ..Default::default()
+        }
+    }
+
+    /// A recorder that lists the documents of `inner` and fails to read any.
+    pub fn unreadable(inner: MemoryStorePort) -> Self {
+        Recorder {
+            inner,
+            unreadable: true,
             ..Default::default()
         }
     }
@@ -214,8 +224,8 @@ impl Recorder {
         std::mem::take(&mut *self.calls.lock().unwrap())
     }
 
-    fn fail(&self) -> Result<(), PortError> {
-        if self.unavailable {
+    fn fail(&self, fails: bool) -> Result<(), PortError> {
+        if fails {
             return Err(PortError::Unavailable {
                 message: "connection reset".to_string(),
             });
@@ -227,12 +237,12 @@ impl Recorder {
 impl StorePort for Recorder {
     fn list(&self, scope: &ScopeId, prefix: &KeyPrefix) -> Result<Listing, PortError> {
         self.calls.lock().unwrap().lists.push(prefix.as_str().to_string());
-        self.fail()?;
+        self.fail(self.unavailable)?;
         self.inner.list(scope, prefix)
     }
 
     fn read(&self, scope: &ScopeId, keys: &[DocKey]) -> Result<Vec<Option<Document>>, PortError> {
-        self.fail()?;
+        self.fail(self.unavailable || self.unreadable)?;
         if let Some(hook) = self.before_read.lock().unwrap().take() {
             hook(&self.inner);
         }
@@ -254,7 +264,7 @@ impl StorePort for Recorder {
 
     fn commit(&self, scope: &ScopeId, commit: &Commit) -> Result<Version, PortError> {
         self.calls.lock().unwrap().commits.push(commit.clone());
-        self.fail()?;
+        self.fail(self.unavailable)?;
         if let Some(hook) = self.before_commit.lock().unwrap().take() {
             hook(&self.inner);
         }

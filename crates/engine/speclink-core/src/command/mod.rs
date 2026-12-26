@@ -22,7 +22,7 @@ pub use describe::{COMMAND_NAMES, EVENT_NAMES};
 pub use evidence::EvidenceShowOutcome;
 pub use fields::FieldsOutcome;
 pub use landing::{ChangeLandedOutcome, LandedRecord};
-pub use stamp_carry::{FileVerdict, StampCarryOutcome, StampVerdicts};
+pub use stamp_carry::{StampCarryOutcome, StampVerdicts};
 pub use typed::WrongOutcome;
 pub use workflow_config::{
     plan_workflow_config_edit, WorkflowConfigShowOutcome, WorkflowConfigWriteOutcome,
@@ -320,7 +320,7 @@ pub enum DomainEvent {
     StampsCarried {
         change: String,
         commit: String,
-        stations: Vec<String>,
+        stations: Vec<station::StationId>,
         occurred_at: chrono::DateTime<chrono::Utc>,
     },
     DiscussionCreated { slug: String, occurred_at: chrono::DateTime<chrono::Utc> },
@@ -1618,7 +1618,7 @@ fn events_of(outcome: &CommandOutcome) -> Vec<DomainEvent> {
         CommandOutcome::StampCarry(o) => vec![DomainEvent::StampsCarried {
             change: o.change.clone(),
             commit: o.commit.clone(),
-            stations: o.stations.iter().map(ToString::to_string).collect(),
+            stations: o.stations.clone(),
             occurred_at: at,
         }],
     }

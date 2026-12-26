@@ -44,17 +44,16 @@ pub fn assess<'a>(
     let mut judged = Vec::new();
     for station in stations {
         let mut files = Vec::new();
-        let mut paths = covered(station);
+        let mut paths = station.covered();
         for path in &newly_edited {
             paths.entry(path).or_insert(None);
         }
         for (path, recorded) in paths {
             let content = read_bytes_opt(&ws.root.join(path));
             let hash = content.as_deref().map(content_fingerprint_bytes);
-            let rechecked = station.ticket.as_ref().is_some_and(|t| t.paths.iter().any(|p| p == path));
             let status = if hash.is_some() && hash.as_deref() == recorded {
                 CarryStatus::Unchanged
-            } else if rechecked {
+            } else if station.in_ticket(path) {
                 CarryStatus::Rechecked
             } else if recorded.is_none() {
                 // Newly edited, and this station has not looked at it.
@@ -70,18 +69,11 @@ pub fn assess<'a>(
                 same_edit.insert(path, same);
                 if same { CarryStatus::SameEdit } else { CarryStatus::Changed }
             };
-            files.push(CarryFile { path: path.to_string(), status, hash });
+            files.push(CarryFile { path: path.to_string(), status, hash, recorded: recorded.map(str::to_string) });
         }
         judged.push(CarryVerdicts { station, files });
     }
     Ok(Assessment { head, stations: judged })
-}
-
-/// The files of one station in path order, each with the fingerprint its stamp
-/// recorded; a file only the ticket covers has none.
-fn covered(station: &CarryStation) -> BTreeMap<&str, Option<&str>> {
-    let ticket = station.ticket.iter().flat_map(|t| t.paths.iter().map(|p| (p.as_str(), None)));
-    ticket.chain(station.scope.iter().map(|e| (e.path.as_str(), Some(e.hash.as_str())))).collect()
 }
 
 /// The three commits of the comparison, resolved to SHAs.
@@ -217,7 +209,7 @@ fn ensure_stamped_content(
 /// The HEAD commit, once every file the stations cover has the same content on
 /// it as in the work tree.
 fn committed_head(ws: &Workspace, stations: &[CarryStation]) -> Result<String> {
-    let paths: BTreeSet<&str> = stations.iter().flat_map(|s| covered(s).into_keys()).collect();
+    let paths: BTreeSet<&str> = stations.iter().flat_map(|s| s.covered().into_keys()).collect();
     let on_head = |paths: Vec<&str>| {
         let (present, gone) = split_scope(&ws.root, paths);
         speclink_core::tasks::head_commit_for_scope(&ws.root, &present, &gone)
@@ -580,7 +572,12 @@ mod tests {
         let assessed = assess(&repo.ws(), "trunk", &stamped, &stations).expect("assessed");
         assert_eq!(
             assessed.stations[0].files,
-            vec![CarryFile { path: "read.txt".into(), status: CarryStatus::Rechecked, hash: None }]
+            vec![CarryFile {
+                path: "read.txt".into(),
+                status: CarryStatus::Rechecked,
+                hash: None,
+                recorded: Some(content_fingerprint_bytes(b"a\n")),
+            }]
         );
     }
 

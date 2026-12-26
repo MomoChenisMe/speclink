@@ -27,12 +27,23 @@ pub(crate) fn meta_value_in(meta: &str, key: &str) -> Option<String> {
     meta.lines().find_map(|l| l.strip_prefix(&prefix)).map(|v| v.trim_matches('"').to_string())
 }
 
+/// Make `dir` a git repo on branch `main` that takes commits, whatever the git
+/// config of this machine says.
+pub(crate) fn init_repo(dir: &Path) {
+    git(dir, &["init", "-q", "-b", "main"]);
+    for (key, value) in [
+        ("user.name", "Sandbox Tester"),
+        ("user.email", "sandbox@example.com"),
+        ("commit.gpgsign", "false"),
+        ("core.autocrlf", "false"),
+    ] {
+        git(dir, &["config", key, value]);
+    }
+}
+
 /// Make `dir` a git checkout on branch `main` with one commit; returns HEAD.
 fn git_checkout(dir: &Path) -> String {
-    git(dir, &["init", "-q", "-b", "main"]);
-    git(dir, &["config", "user.name", "Sandbox Tester"]);
-    git(dir, &["config", "user.email", "sandbox@example.com"]);
-    git(dir, &["config", "commit.gpgsign", "false"]);
+    init_repo(dir);
     std::fs::write(dir.join("README.md"), "demo\n").unwrap();
     git(dir, &["add", "README.md"]);
     git(dir, &["commit", "-q", "-m", "init"]);

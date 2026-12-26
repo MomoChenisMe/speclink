@@ -37,9 +37,10 @@
 
 - 章與工單 SHALL 取自 Server，檔案內容與 commit SHALL 取自這個 checkout，判定、三種結果的輸出與 exit code SHALL 和本機相同；寫入落在 Server。
 - 結果是 `unchanged` 或 `needsRecheck` 時 SHALL NOT 送出寫入請求。
-- 讀取之後章或工單被別人改過時，Server SHALL 拒絕寫入，指令 SHALL 以 exit code 1 結束，stderr 請使用者重跑這個指令，零寫入。
+- 讀取之後章或工單被別人改過時，Server SHALL 拒絕寫入，指令 SHALL 以 exit code 1 結束，stderr 請使用者重跑這個指令，零寫入（見「review carry 遇到同時的寫入」）。
+- 送出寫入之後沒有收到 Server 的回答，或 Server 回報 5xx 時，SHALL 以 exit code 1 結束，stdout 為空；stderr SHALL 說明章可能已經沿用，並指出怎麼確認：Server 恢復後以 `--stamped HEAD` 執行同一個指令，結果是 `unchanged` 或 `carried` 就是已經沿用，被拒絕就以原本的 `--stamped` 重跑。
 - Server 的握手沒有宣告支援沿用章時，SHALL 以 exit code 1 結束，stderr 說明這台 Server 不支援、合併後要重跑有章的關卡；SHALL NOT 讀取 git，也 SHALL NOT 送出讀取章或寫入章的請求。
-- 無法連線、登入失效或沒有寫入權限時，SHALL 以非零結束，stderr 說明原因，stdout 為空，零寫入。
+- 讀取章之前就無法連線、登入失效，或沒有寫入權限時，SHALL 以非零結束，stderr 說明原因，stdout 為空，零寫入。
 
 #### Scenario: 沿用成功
 
@@ -95,3 +96,37 @@
 
 - **WHEN** Server 的握手沒有宣告支援沿用章，執行 `speclink review carry demo --base M --stamped S`
 - **THEN** exit code 是 1；stderr 說明這台 Server 不支援、合併後要重跑有章的關卡；Server 沒有收到讀取章或寫入章的請求
+
+#### Scenario: 寫入沒有收到回答
+
+- **WHEN** 在連到遠端的 checkout，指令送出寫入後連線中斷
+- **THEN** exit code 是 1；stdout 為空；stderr 說明章可能已經沿用，並寫出以 `--stamped HEAD` 確認的做法。寫入其實已經完成時，照做的結果是 `unchanged`；沒有完成而章內有檔的內容改過時，指令拒絕，零寫入；沒有完成而章內的檔都沒變、只有章沒涵蓋的檔經過複查時，照做就完成沿用，結果是 `carried`
+
+### Requirement: review carry 遇到同時的寫入
+
+<!-- BEFORE: 原本只有本機專案的規則；加上連到遠端時由 Server 比對章與工單，其他欄位的同時寫入不擋下沿用。 -->
+
+`speclink review carry` 更新章之前 SHALL 再讀一次變更的 metadata，以及有章那一站的工單。和前置檢查時讀到的不同時，SHALL 以非零結束、stdout 為空、stderr 說明變更在核對期間被寫入並要求重跑，且零寫入：這段期間別人寫入的章、欄位與工單輪次 SHALL 保留。
+
+結果是 `unchanged` 或 `needsRecheck` 時本來就不寫入，SHALL NOT 因為同時的寫入而拒絕。
+
+連到遠端的 checkout 不重讀 metadata，由 Server 在寫入時比對指令讀到的章與未結工單：
+
+- 章或未結工單和讀到的不同時，SHALL 依上面的規則拒絕。
+- 只有其他欄位在途中被改過時，SHALL 照常沿用，那次寫入 SHALL 保留：Server 在目前的內容上更新章，不會蓋掉它。
+- 別的寫入和這一次落在 Server 的同一瞬間時，不論改了什麼，SHALL 依上面的規則拒絕。
+
+#### Scenario: 核對期間落下另一站的章
+
+- **WHEN** 變更 demo 只有審查章，review carry 讀完變更之後、寫入之前，另一個程序蓋了驗證章
+- **THEN** 非零結束，stdout 為空，stderr 說明 demo 在核對期間被寫入並要求重跑；metadata 留有驗證章，審查章不變
+
+#### Scenario: 核對期間多了一輪工單
+
+- **WHEN** 審查站有章與未結的工單，review carry 讀完工單之後、寫入之前，另一個程序替工單加了一輪
+- **THEN** 非零結束，零寫入；工單還在，而且有新加的那一輪
+
+#### Scenario: 遠端的途中寫入沒有碰到章
+
+- **WHEN** 在連到遠端的 checkout，review carry 讀完章之後、寫入之前，別人在 demo 設了自由欄位 `ticket`
+- **THEN** exit code 是 0，章已沿用；demo 留有 `ticket`

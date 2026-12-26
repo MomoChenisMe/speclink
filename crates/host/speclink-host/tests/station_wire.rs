@@ -538,13 +538,13 @@ const APP: &str = "app.txt";
 const KEPT: &str = "src/kept.rs";
 
 /// A fingerprint of one repeated digit.
-fn print_of(digit: char) -> String {
+fn fingerprint_of(digit: char) -> String {
     digit.to_string().repeat(64)
 }
 
 /// The stamp of one station over `app.txt` and `src/kept.rs`, both at `a…a`.
 fn stamp_over_two_files(key: &str) -> String {
-    let hash = print_of('a');
+    let hash = fingerprint_of('a');
     format!(
         "{key}_at: 2026-11-02T10:00:00+08:00\n{key}_by: Rev <r@example.com>\n{key}_tasks_total: 1\n{key}_rounds: 2\n\
          {key}_scope:\n  - path: {APP}\n    hash: {hash}\n  - path: {KEPT}\n    hash: {hash}\n"
@@ -562,8 +562,8 @@ fn verdicts(station: &str, status: &str) -> Value {
     json!({
         "station": station,
         "files": [
-            { "path": APP, "status": status, "hash": print_of('b'), "recorded": print_of('a') },
-            { "path": KEPT, "status": "unchanged", "hash": print_of('a'), "recorded": print_of('a') },
+            { "path": APP, "status": status, "hash": fingerprint_of('b'), "recorded": fingerprint_of('a') },
+            { "path": KEPT, "status": "unchanged", "hash": fingerprint_of('a'), "recorded": fingerprint_of('a') },
         ],
     })
 }
@@ -595,7 +595,7 @@ fn the_stamps_read_gives_the_stamp_under_an_open_ticket() {
     both_stamped(&door);
     let ticket = format!("# Review — demo\n\n## Round 1\n\n**Scope**: {APP}\n");
     seed(&door, &[("changes/demo/review.md", &ticket)]);
-    let scope = json!([{ "path": APP, "hash": print_of('a') }, { "path": KEPT, "hash": print_of('a') }]);
+    let scope = json!([{ "path": APP, "hash": fingerprint_of('a') }, { "path": KEPT, "hash": fingerprint_of('a') }]);
     assert_eq!(
         get(&door, "changes/demo/stamps"),
         json!({
@@ -661,7 +661,7 @@ fn a_carry_updates_both_stamps_in_one_commit_with_one_event() {
         let stamp = &change[station];
         assert_eq!(
             stamp["scope"],
-            json!([{ "path": APP, "hash": print_of('b') }, { "path": KEPT, "hash": print_of('a') }]),
+            json!([{ "path": APP, "hash": fingerprint_of('b') }, { "path": KEPT, "hash": fingerprint_of('a') }]),
             "{station}"
         );
         assert_eq!((&stamp["state"], &stamp["commit"]), (&json!("stamped"), &json!(SHA)), "{station}");
@@ -678,7 +678,7 @@ fn a_file_to_recheck_and_nothing_to_carry_answer_200_and_write_nothing() {
         both_stamped(&door);
         let mut body = carry_body(status);
         for station in 0..2 {
-            body["stations"][station]["files"][0]["hash"] = json!(print_of(hash));
+            body["stations"][station]["files"][0]["hash"] = json!(fingerprint_of(hash));
         }
         let response = post(&door, "changes/demo/stamps/carry", body);
         assert_eq!(response.status, 200, "{state}: {}", body_of(&response));
@@ -693,7 +693,7 @@ fn verdicts_that_are_not_about_the_current_stamps_are_refused() {
     let door = door();
     both_stamped(&door);
     let mut stale = carry_body("sameEdit");
-    stale["stations"][0]["files"][0]["recorded"] = json!(print_of('c'));
+    stale["stations"][0]["files"][0]["recorded"] = json!(fingerprint_of('c'));
     let message = carry_refused(&door, stale, (409, "refused"), "another fingerprint");
     assert!(message.contains(APP) && message.contains("speclink review carry"), "{message}");
 
@@ -707,7 +707,7 @@ fn verdicts_that_are_not_about_the_current_stamps_are_refused() {
 fn a_write_that_lands_between_the_read_and_the_commit_is_not_overwritten() {
     // 同一瞬間的兩個寫入：命令讀過章之後、提交之前，別人改了變更的資料檔。
     let meta = meta_with(&[&stamp_over_two_files("reviewed"), &stamp_over_two_files("verified")]);
-    let newer = meta.replace(&print_of('a'), &print_of('c'));
+    let newer = meta.replace(&fingerprint_of('a'), &fingerprint_of('c'));
     let port = MemoryStorePort::new();
     common::write_in(&port, &scope_s1(), &[("changes/demo/.meta.yaml", &meta), ("changes/demo/tasks.md", DONE_TASKS)]);
     let written = newer.clone();
@@ -774,10 +774,16 @@ fn the_two_stamp_routes_answer_401_403_and_404() {
 
 #[test]
 fn a_store_that_fails_is_no_missing_stamp() {
-    // 儲存失敗不能讀成「沒有章」，那會讓用戶端以為沒東西可沿用。
-    let door = door_on(common::Recorder::unavailable(), true, Hooks::default(), HostKitOptions::default());
-    let response = answer(&door, &request(Method::Get, "changes/demo/stamps", None));
-    assert_eq!(error(&response), (503, "unavailable".to_string()));
+    // 儲存失敗不能讀成「沒有章」，那會讓用戶端以為沒東西可沿用。後一個儲存列得出變更、
+    // 讀不到內容：引擎看到的是一個什麼文件都沒有的變更。
+    let port = MemoryStorePort::new();
+    let meta = meta_with(&[&stamp_over_two_files("reviewed")]);
+    common::write_in(&port, &scope_s1(), &[("changes/demo/.meta.yaml", &meta), ("changes/demo/tasks.md", DONE_TASKS)]);
+    for store in [common::Recorder::unavailable(), common::Recorder::unreadable(port)] {
+        let door = door_on(store, true, Hooks::default(), HostKitOptions::default());
+        let response = answer(&door, &request(Method::Get, "changes/demo/stamps", None));
+        assert_eq!(error(&response), (503, "unavailable".to_string()));
+    }
 }
 
 #[test]

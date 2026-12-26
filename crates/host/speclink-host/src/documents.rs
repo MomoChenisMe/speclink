@@ -10,11 +10,12 @@
 //! function never exports a whole scope: it lists only the prefix it needs,
 //! and it reads a batch of documents in one call.
 
+use crate::port_exec::ExecError;
 use crate::port_view::{archived_doc_key, parse_key, spec_capability, KeyKind, PortView};
 use speclink_core::config::WorkflowConfig;
 use speclink_core::model::ChangeMeta;
 use speclink_core::listing::ListArchivedOutcome;
-use speclink_core::station::{self, ArchivedOutcome, Station, StationStatus, REVIEW, VERIFY};
+use speclink_core::station::{self, ArchivedOutcome, CarryStation, Station, StationStatus, REVIEW, VERIFY};
 use speclink_core::workspace::DEFAULT_SPEC_DIR;
 use speclink_protocol::context::{ContextDocument, ContextSnapshot, ContextSnapshotRequest};
 use speclink_protocol::query::{
@@ -364,6 +365,20 @@ pub fn archived_show(
     // A store failure made the view answer "no document": see `archived_list`.
     view.into_ops()?;
     Ok((shown, version.expect("the archived name resolution lists the archive before it reads")))
+}
+
+/// What the stamps of `change` cover, once the Engine's own checks of a carry
+/// pass ([`station::carry_gate`]), and the scope version taken before it was
+/// read.
+pub fn stamps(port: &dyn StorePort, scope: &ScopeId, change: &str) -> Result<(Vec<CarryStation>, Version), ExecError> {
+    let version = scope_version(port, scope).map_err(ExecError::Store)?;
+    let view = PortView::new(port, scope.clone());
+    let gate = station::carry_gate(&view, change);
+    // A store failure made the view answer "no document": it is not a change
+    // without stamps.
+    view.into_ops().map_err(ExecError::Store)?;
+    let gate = gate.map_err(speclink_core::command::classify).map_err(ExecError::Command)?;
+    Ok((gate.stations, version))
 }
 
 /// The wire outcome of an archived list item's outcome.

@@ -113,7 +113,7 @@ pub struct ArchiveFacts<'a> {
 pub enum ArchiveBlock {
     /// 有未結工單而沒有帶著走的站。
     OpenTickets(Vec<&'static Station>),
-    TasksIncomplete { complete: usize, total: usize },
+    TasksIncomplete(TaskShortfall),
     /// 章已失效的站與各自的原因。
     StaleStamps(Vec<(&'static Station, StaleReason)>),
 }
@@ -141,8 +141,8 @@ impl ArchiveFacts<'_> {
             return Some(ArchiveBlock::OpenTickets(open));
         }
         if !opts.mark_tasks_complete {
-            if let Some(TaskShortfall { complete, total }) = shortfall(&self.counts) {
-                return Some(ArchiveBlock::TasksIncomplete { complete, total });
+            if let Some(shortfall) = shortfall(&self.counts) {
+                return Some(ArchiveBlock::TasksIncomplete(shortfall));
             }
         }
         let stale: Vec<_> = self
@@ -163,7 +163,7 @@ impl ArchiveBlock {
                 let disposals: Vec<_> = stations.iter().map(|st| station::open_ticket_disposal(st, name)).collect();
                 disposals.join("\n")
             }
-            ArchiveBlock::TasksIncomplete { complete, total } => format!(
+            ArchiveBlock::TasksIncomplete(TaskShortfall { complete, total }) => format!(
                 "change '{name}' has {complete}/{total} tasks complete — archive refuses an \
                  incomplete change; complete the remaining tasks, or pass \
                  --mark-tasks-complete to check them all and archive"
@@ -672,13 +672,14 @@ struct CapPlan {
 pub enum SkipReason {
     MergeRefused(Vec<MergeViolation>),
     StructuralInvalid,
-    TasksIncomplete { complete: usize, total: usize },
+    TasksIncomplete(TaskShortfall),
 }
 
-/// 未完成的任務計數：具名欄位，讓兩個呼叫端都不必靠 tuple 位置。
-struct TaskShortfall {
-    complete: usize,
-    total: usize,
+/// 未完成的任務計數：單筆封存的守門與 bulk 預檢帶同一份。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TaskShortfall {
+    pub complete: usize,
+    pub total: usize,
 }
 
 /// 任務完成度條件（單筆封存的任務守門與 bulk 預檢共用一支，兩處判斷同源）：
@@ -707,8 +708,7 @@ pub fn skip_reason(store: &dyn Store, change: &Change, opts: &ArchiveOptions) ->
     if opts.mark_tasks_complete {
         return None;
     }
-    shortfall(&crate::tasks::counts_for(store, &change.name))
-        .map(|t| SkipReason::TasksIncomplete { complete: t.complete, total: t.total })
+    shortfall(&crate::tasks::counts_for(store, &change.name)).map(SkipReason::TasksIncomplete)
 }
 
 /// The canonical @trace block: where a requirement came from and when it last

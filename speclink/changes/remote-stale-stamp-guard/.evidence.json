@@ -134,6 +134,22 @@
         "docs/workflow.md",
         "docs/workflow.zh-TW.md"
       ]
+    },
+    {
+      "task_id": "16",
+      "task_desc": "6.1 Server 不認得流程的變更不能略過比對（D2 遠端封存的順序；「連到遠端的 checkout 封存前比對蓋章後的內容」）：先在 `crates/adapters/speclink-cli/tests/it/archive_stamp_guard.rs` 寫出「Server 不認得變更的流程」與「唯一的章有未結工單」兩個情境的失敗測試，再改 `crates/adapters/speclink-checkout/src/verbs/lifecycle.rs`：讀變更得到 `not_found` 時用變更清單分辨是變更不在，還是流程不認得。驗證：`cargo test -p speclink-cli --test it archive_stamp_guard` 通過；流程不認得而有章時 Server 沒有收到封存請求，換成認得的流程後照常比對；變更不存在時的輸出不變。",
+      "files": [
+        "crates/adapters/speclink-cli/tests/it/change_landing.rs",
+        "crates/adapters/speclink-cli/tests/it/main.rs",
+        "crates/adapters/speclink-cli/tests/it/remote_checkout_parity.rs",
+        "crates/adapters/speclink-cli/tests/it/remote_read_verbs.rs",
+        "crates/adapters/speclink-verbs/src/render/station.rs",
+        "crates/engine/speclink-core/src/quality/station/tests.rs",
+        "crates/host/speclink-host/src/documents.rs",
+        "crates/host/speclink-host/src/stamp_carry.rs",
+        "crates/adapters/speclink-cli/tests/it/archive_stamp_guard.rs",
+        "crates/adapters/speclink-cli/tests/it/remote_fixtures.rs"
+      ]
     }
   ],
   "entries": [
@@ -309,6 +325,26 @@
         "docs/workflow.zh-TW.md"
       ],
       "recordedAt": "2026-12-26T06:43:23Z"
+    },
+    {
+      "taskId": "tsk_01MARJQZ8X8ZECRA5PP5AXEEZG",
+      "taskDesc": "6.1 Server 不認得流程的變更不能略過比對（D2 遠端封存的順序；「連到遠端的 checkout 封存前比對蓋章後的內容」）：先在 `crates/adapters/speclink-cli/tests/it/archive_stamp_guard.rs` 寫出「Server 不認得變更的流程」與「唯一的章有未結工單」兩個情境的失敗測試，再改 `crates/adapters/speclink-checkout/src/verbs/lifecycle.rs`：讀變更得到 `not_found` 時用變更清單分辨是變更不在，還是流程不認得。驗證：`cargo test -p speclink-cli --test it archive_stamp_guard` 通過；流程不認得而有章時 Server 沒有收到封存請求，換成認得的流程後照常比對；變更不存在時的輸出不變。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "df9ced185fcd1065a84b167841628c5fd414d467",
+      "touchedFiles": [
+        "crates/adapters/speclink-cli/tests/it/change_landing.rs",
+        "crates/adapters/speclink-cli/tests/it/main.rs",
+        "crates/adapters/speclink-cli/tests/it/remote_checkout_parity.rs",
+        "crates/adapters/speclink-cli/tests/it/remote_read_verbs.rs",
+        "crates/adapters/speclink-verbs/src/render/station.rs",
+        "crates/engine/speclink-core/src/quality/station/tests.rs",
+        "crates/host/speclink-host/src/documents.rs",
+        "crates/host/speclink-host/src/stamp_carry.rs",
+        "crates/adapters/speclink-cli/tests/it/archive_stamp_guard.rs",
+        "crates/adapters/speclink-cli/tests/it/remote_fixtures.rs"
+      ],
+      "recordedAt": "2026-12-26T07:17:11Z"
     }
   ]
 }

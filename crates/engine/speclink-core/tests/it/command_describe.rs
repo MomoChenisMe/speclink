@@ -6,11 +6,11 @@
 //! Regenerate the golden deliberately with:
 //! UPDATE_GOLDEN=1 cargo test -p speclink-core --test it command_describe::
 
-use speclink_core::command::{Command, DomainEvent, FileVerdict, StampVerdicts, COMMAND_NAMES, EVENT_NAMES};
+use speclink_core::command::{Command, DomainEvent, StampVerdicts, COMMAND_NAMES, EVENT_NAMES};
 use speclink_core::config::{ReviewList, SubagentStation, ToolName, WorkflowConfigEdit};
 use speclink_core::listing::ListWorktreeJson;
 use speclink_core::model::ReviewedScopeEntry;
-use speclink_core::station::{CarryStatus, StationId};
+use speclink_core::station::{CarryFile, CarryStatus, StationId};
 use std::collections::BTreeMap;
 
 /// Every variant's position, matched with no wildcard arm: a new `Command`
@@ -220,13 +220,13 @@ fn samples() -> Vec<Command> {
                     station: StationId::Review,
                     ticket_rounds: Some(1),
                     files: vec![
-                        FileVerdict {
+                        CarryFile {
                             path: s("src/a.rs"),
                             status: CarryStatus::SameEdit,
                             hash: Some(s("cd34")),
                             recorded: Some(s("ab12")),
                         },
-                        FileVerdict { path: s("src/gone.rs"), status: CarryStatus::Rechecked, hash: None, recorded: None },
+                        CarryFile { path: s("src/gone.rs"), status: CarryStatus::Rechecked, hash: None, recorded: None },
                     ],
                 },
                 StampVerdicts { station: StationId::Verify, ticket_rounds: None, files: vec![] },

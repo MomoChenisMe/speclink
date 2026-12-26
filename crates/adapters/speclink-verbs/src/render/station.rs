@@ -229,7 +229,7 @@ mod tests {
     fn verdicts(review: CarryStatus, verify: CarryStatus) -> [Vec<CarryFile>; 2] {
         [review, verify].map(|status| {
             [("a.rs", CarryStatus::Unchanged), ("app.txt", status)]
-                .map(|(path, status)| CarryFile { path: path.into(), status, hash: None })
+                .map(|(path, status)| CarryFile { path: path.into(), status, hash: None, recorded: None })
                 .to_vec()
         })
     }

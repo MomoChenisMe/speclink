@@ -195,6 +195,10 @@ This is the wrap-up half of `/speclink:apply-with-worktree`. That skill stops ri
    No station has a stamp → skip this step.
 
    A stamp holds the content of the files it covers, and the rebase can have changed them. This step finds out whether the stamps still hold for the merged content, and has the files checked again where they do not:
+   {{^SPEC_IN_CHECKOUT}}
+
+   The tickets of a recheck are on the Server, and its mark is in this repository. Where this step discards the tickets and deletes the mark, delete the mark only after every discard went through. A discard fails → keep the mark, report the message word for word and stop. Without the mark, an ordinary check would take the ticket for its own.
+   {{/SPEC_IN_CHECKOUT}}
 
    1. **Tests.** A file is on both lists of step 3, and step 4 did not run the tests → build the project, run the affected tests and commit what you changed, as step 4 says. You cannot get them green → stop as step 4 says.
    2. **Recheck.** The recheck list is what step 3 started it with, plus:
@@ -204,6 +208,9 @@ This is the wrap-up half of `/speclink:apply-with-worktree`. That skill stops ri
 
       Leave out the spec folder and the files that `speclink task done` never records: the `.gitignore` in the project root, and everything under `.claude/`, `.agents/`, `.cursor/`, `.gemini/` and `.speclink/`. The list is empty → go on with 3. Otherwise:
 
+      {{^SPEC_IN_CHECKOUT}}
+      - **Ask the Server first.** An older Server cannot carry stamps over, and a recheck would be for nothing. Run `speclink review carry "<change-name>" --base HEAD --stamped HEAD --json` in the worktree; with these two commits it writes nothing. The message says that the server does not support carrying quality stamps over → report it word for word, leave out the rest of 2 and all of 3, take the stamps as no longer valid and go on with the merge; step 8 recommends the quality stations in the main checkout. The Server gives no answer (`server unreachable`, `server unavailable`) → run it once more; still no answer → stop, delete no ref and do not merge, and ask the user to run this skill again when the Server answers. It says anything else → go on here: that answer is not about the merge.
+      {{/SPEC_IN_CHECKOUT}}
       - **Complete the record.** The stations see only the files that `files` of `speclink evidence show "<change-name>" --json` lists. A file on the list is still in the worktree and is not in `files` → run these lines in the worktree, in one command, for one finished code task the file relates to. `<branch-commit>` is what `git rev-parse HEAD` prints before the first line; run the last line also when one before it fails:
 
         ```bash
@@ -220,12 +227,7 @@ This is the wrap-up half of `/speclink:apply-with-worktree`. That skill stops ri
         `speclink task done` records uncommitted files only. The first line makes every edit of the branch look uncommitted, the last one puts the branch back, and no file changes its content.
         {{/SPEC_IN_CHECKOUT}}
       - **Mark the recheck**, so that nobody takes its tickets for those of an ordinary check: `git -C <worktree-path> update-ref "refs/speclink/recheck/<change-name>" HEAD`.
-      {{#SPEC_IN_CHECKOUT}}
       - Both stations have a stamp → run `/speclink:quality`. Only one station has a stamp → run `speclink review prepare "<change-name>" --base "<pre-merge-HEAD>"`, then that station, `/speclink:review` or `/speclink:verify`; when the command fails, report its message word for word and stop. Call it as a **merge recheck** and give it the pre-merge HEAD and the recheck list. This call is a step of this skill, not a hand-off: when it comes back clean, commit the edits its fixes made, the tickets left out, and go on with 3.
-      {{/SPEC_IN_CHECKOUT}}
-      {{^SPEC_IN_CHECKOUT}}
-      - Both stations have a stamp → run `/speclink:quality`. Only one station has a stamp → run `speclink review prepare "<change-name>" --base "<pre-merge-HEAD>"`, then that station, `/speclink:review` or `/speclink:verify`; when the command fails, report its message word for word and stop. Call it as a **merge recheck** and give it the pre-merge HEAD and the recheck list. This call is a step of this skill, not a hand-off: when it comes back clean, commit the edits its fixes made, and go on with 3.
-      {{/SPEC_IN_CHECKOUT}}
       - The user stops at a must-fix finding → list every must-fix finding that is left, word for word, discard the tickets of the recheck (`speclink review discard "<change-name>"`, `speclink verify discard "<change-name>"`), delete its mark (`git -C <worktree-path> update-ref -d "refs/speclink/recheck/<change-name>"`), and stop. Do not merge. The stamps stay as they were.
    3. **Carry the stamps over.** Run this in the worktree:
 
@@ -246,6 +248,10 @@ This is the wrap-up half of `/speclink:apply-with-worktree`. That skill stops ri
 
       - **It names a file that is not committed** → commit it in the worktree, and run the command again.
       - **It says that the stamped commit does not have the stamped content. The `pre-merge` ref was there in step 1** → the stations landed new stamps after the earlier run. Move the ref to the branch's commit that step 3 recorded, take that commit as the stamped commit, and run the command once more.
+      {{^SPEC_IN_CHECKOUT}}
+      - **It ends with "run `speclink review carry` again"** → somebody else wrote to the change in between, and nothing was carried over. Read the state of both stations again. A station has a ticket that this run did not record → somebody is checking the change now. Discard the tickets of your own recheck and no other ticket, delete the mark, name the station and stop. With the mark left, the next run would discard the ticket of that check. No such ticket → run the command once more. It ends the same way again → take it as any other refusal.
+      - **The Server gives no answer** (`server unreachable`, `server unavailable`) → run the command once more. When the message says that the stamps may be carried over already, use `--stamped HEAD` for that run: `unchanged` or `carried` means that they are, so go on as after `carried`; when the Server answers and the command refuses, they are not, so run it with the stamped commit again. The Server still gives no answer → stop. Discard no ticket, delete no ref and do not merge. Ask the user to run this skill again when the Server answers.
+      {{/SPEC_IN_CHECKOUT}}
       - **Any other refusal** → report the message word for word. Discard the tickets of the recheck and delete its mark (`git -C <worktree-path> update-ref -d "refs/speclink/recheck/<change-name>"`), take the stamps as no longer valid and go on with the merge; step 8 recommends the quality stations in the main checkout.
 
 6. **Fast-forward the main branch**

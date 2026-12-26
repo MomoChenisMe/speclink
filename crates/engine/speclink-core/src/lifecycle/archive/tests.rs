@@ -1,5 +1,6 @@
 use super::{
     archive, merge_capability, merge_violations, skip_reason, ArchiveOptions, SkipReason,
+    TaskShortfall,
 };
 use crate::store::Store;
 use crate::tasks::TouchedRecord;
@@ -374,7 +375,7 @@ mod archive_gates {
             read_file: Some(&edited),
         };
         let block = facts.first_block(&ArchiveOptions::default()).expect("refused");
-        assert!(matches!(block, ArchiveBlock::TasksIncomplete { complete: 1, total: 2 }), "{block:?}");
+        assert!(matches!(block, ArchiveBlock::TasksIncomplete(TaskShortfall { complete: 1, total: 2 })), "{block:?}");
         let message = block.message("demo");
         assert!(message.contains("change 'demo' has 1/2 tasks complete"), "{message}");
         assert!(!message.contains("stamp"), "{message}");
@@ -1254,7 +1255,7 @@ fn skip_reason_picks_merge_then_validate_then_tasks_in_bulk_order() {
     let opts = ArchiveOptions { skip_specs: true, no_validate: true, ..apply_opts_validating() };
     let reason = skip_reason(&store, &change, &opts);
     assert!(
-        matches!(reason, Some(SkipReason::TasksIncomplete { complete: 1, total: 2 })),
+        matches!(reason, Some(SkipReason::TasksIncomplete(TaskShortfall { complete: 1, total: 2 }))),
         "--no-validate drops validate, tasks is last: {reason:?}"
     );
 

@@ -72,6 +72,16 @@ fn check_slug_segment(slug: &str) -> Result<(), RemoteError> {
     })
 }
 
+/// A read whose `not_found` answer is a normal one: there is none. Every other
+/// error stays an error.
+fn if_any<T>(read: Result<T, RemoteError>) -> Result<Option<T>, RemoteError> {
+    match read {
+        Ok(value) => Ok(Some(value)),
+        Err(e) if e.reason.as_deref() == Some("not_found") => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 /// A 404 with no engine reason is a server's answer for a path it does not
 /// have — a server from before the endpoint — so it becomes `unsupported`.
 /// The engine's own `not_found` carries a reason, and keeps its message.
@@ -324,6 +334,12 @@ impl Client {
     /// `GET /changes/{name}/artifacts/{artifact}`
     pub fn get_artifact(&self, name: &str, artifact: &str) -> Result<ArtifactContent, RemoteError> {
         self.get(&format!("/changes/{name}/artifacts/{artifact}"))
+    }
+
+    /// [`get_artifact`](Self::get_artifact) for a document that a change need
+    /// not have.
+    pub fn artifact_if_any(&self, name: &str, artifact: &str) -> Result<Option<ArtifactContent>, RemoteError> {
+        if_any(self.get_artifact(name, artifact))
     }
 
     /// `GET /changes/{name}/drift` — the change's spec-side drift and the basis
@@ -865,11 +881,7 @@ impl Client {
         station: &str,
         name: &str,
     ) -> Result<Option<ReviewTicketResponse>, RemoteError> {
-        match self.station_ticket(station, name) {
-            Ok(ticket) => Ok(Some(ticket)),
-            Err(e) if e.reason.as_deref() == Some("not_found") => Ok(None),
-            Err(e) => Err(e),
-        }
+        if_any(self.station_ticket(station, name))
     }
 
     /// `POST /changes/{name}/{station}/rounds`
