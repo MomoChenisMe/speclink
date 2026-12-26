@@ -44,7 +44,7 @@
 | --- | --- | --- |
 | `target` | `claude`、`codex`、`copilot`、`pi`、`cursor`、`neutral` | `neutral` |
 | `invocation` | `cli`、`tool-call`；只用於 `neutral` | `tool-call` |
-| `toolName` | 2 到 50 個小寫英數與單一連字號，不是內建工具的名稱；只用於 `neutral` | `speclink` |
+| `toolName` | 2 到 50 個小寫英數與單一連字號，不是內建工具的名稱（含 codex 的別名 `agents`）；只用於 `neutral` | `speclink` |
 
 規格在不在 checkout、規格資料夾的名稱、worktree 政策由引擎自己知道，不是選項。`target` 不是 `neutral` 而給了 `invocation` 或 `toolName` 時拒絕：那兩個值不會有作用，不提示就等於騙人。
 
@@ -56,7 +56,7 @@
 
 - 規格在本機資料夾：套件內建的範本，規格在 checkout，依這個資料夾的流程設定決定有沒有 worktree 的兩支。
 - 規格在 Server、握手宣告了技能：用既有的 `POST /projects/{key}/skills` 要一個工具的全文。`neutral` 送成自訂工具。Server 拒絕或途中失敗時整個失敗，不退回內建範本：退回會讓版本悄悄不同。
-- 規格在 Server、握手沒有宣告技能：用內建範本，以「規格不在 checkout」與預設的 worktree 政策產生，不送出請求。CLI 會看 checkout 裡留著的規格資料夾的政策，SDK 不看，這是唯一的差別。
+- 規格在 Server、握手沒有宣告技能：用內建範本，以「規格不在 checkout」與預設的 worktree 政策產生，不送出請求。CLI 會看 checkout 裡留著的規格資料夾的 worktree 政策，SDK 不看，這是唯一的差別；資料夾的名稱兩者都寫進內文。
 
 向 Server 要內容、檢查回應的那一段和 CLI 的更新動詞共用；技能名稱用安裝時的同一套規則檢查，所以像路徑的名稱不會交給宿主。Server 對這個工具沒有技能時，結果是空陣列。
 
@@ -81,7 +81,7 @@
 
 方法不連線，所以說明不隨 Server 宣告的能力改變。Server 太舊、不支援的動詞與旗標照常列出，執行時由 `dispatch` 以 `refused` 拒絕並說明原因。
 
-用法說明裡關於 `path` 的那一句依引擎改寫：規格在本機資料夾時，`path` 是專案裡的檔案，可以讀，但只能用動詞寫；規格在 Server 時，`path` 是儲存的鍵、打不開，只有 `instructions apply` 給的 `contextFiles` 是可以讀的檔案。
+用法說明裡關於 `path` 的那一句依引擎改寫：規格在本機資料夾時，文件的 `path` 是專案裡的檔案，可以讀，而變更與討論的文件只能用動詞改；規格在 Server 時，文件的 `path` 是儲存的鍵、打不開，結果提到的程式檔與 `instructions apply` 給的 `contextFiles` 才是可以讀的檔案。
 
 不採用「在 `agentToolDescription` 加一個 `include` 或 `checkout` 選項」：呼叫端要自己知道引擎能做什麼，正是這次要拿掉的負擔。
 

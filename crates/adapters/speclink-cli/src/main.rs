@@ -169,8 +169,9 @@ fn spec_verb(verb: SpecVerb) -> Result<()> {
     let verb = ParsedVerb::from(verb);
     // `--skill` prints a constant skill text and reads no specs, so it comes
     // before the mode is resolved (frozen behavior).
-    if let Some(printed) = speclink_checkout::skill_text(&verb, &emit) {
-        return Ok(printed?);
+    if let Some(text) = speclink_checkout::skill_text(&verb) {
+        print!("{}", text?);
+        return Ok(());
     }
     // workflow-config checks its argv and reads its stdin before the mode is
     // resolved (frozen behavior); every other verb reads it when it runs.

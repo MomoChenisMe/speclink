@@ -84,7 +84,7 @@ pub struct Io<'a> {
 pub fn run(checkout: &Checkout, specs: &Specs, verb: &ParsedVerb, io: &Io) -> Result<(), CommandError> {
     let run = facts::Run { checkout, io };
     let arms = verbs::arms(verb);
-    match (specs, refused_flag(verb)) {
+    match (specs, verbs::refused_flag(verb)) {
         (Specs::Local, _) => arms.local.run(&run),
         (Specs::Remote(_), Some(text)) => Err(facts::coded(ErrorCode::Refused, text)),
         (Specs::Remote(specs), None) => arms.remote.run(&remote::RemoteRun { run, specs }),
@@ -92,20 +92,14 @@ pub fn run(checkout: &Checkout, specs: &Specs, verb: &ParsedVerb, io: &Io) -> Re
     .map_err(facts::failure)
 }
 
-/// Give the skill text that `instructions --skill` asks for to `out`; `None`
-/// when `verb` is another one. The text is built into this program: a caller
-/// asks here before it looks for a checkout or connects, and [`run`] never
-/// gets this verb.
-pub fn skill_text(verb: &ParsedVerb, out: &dyn Fn(Rendered)) -> Option<Result<(), CommandError>> {
+/// The skill text that `instructions --skill` asks for; `None` when `verb` is
+/// another one. The text is built into this program: a caller asks here before
+/// it looks for a checkout or connects, and [`run`] never gets this verb.
+pub fn skill_text(verb: &ParsedVerb) -> Option<Result<&'static str, CommandError>> {
     let SpecVerb::Instructions(args) = verb.spec() else { return None };
     let name = args.skill.as_deref()?;
-    Some(match speclink_core::skills::skill_body(name) {
-        Some(body) => {
-            out(Rendered { stdout: body.to_string(), ..Rendered::default() });
-            Ok(())
-        }
-        None => Err(CommandError::new(ErrorCode::NotFound, format!("Unknown skill: {name}"))),
-    })
+    let unknown = || CommandError::new(ErrorCode::NotFound, format!("Unknown skill: {name}"));
+    Some(speclink_core::skills::skill_body(name).ok_or_else(unknown))
 }
 
 /// A failure of the Server before the verb ran (its handshake), as the verb's.
@@ -120,13 +114,6 @@ pub fn code_of(error: &CommandError) -> &'static str {
     facts::code_of(error)
 }
 
-/// The text a flag of `verb` is refused with when the specs are on a Server;
-/// `None` when it has no such flag. [`run`] refuses it too: a caller that
-/// connects for each verb asks here first, and saves the connection.
-pub fn refused_flag(verb: &ParsedVerb) -> Option<&'static str> {
-    verbs::refused_flag(verb)
-}
-
 /// The text `verb` is refused with when the specs are on a Server (`remote`)
 /// or in the checkout, whatever else holds; `None` when it runs there. A
 /// caller asks before it connects: a verb that is refused needs no Server.
@@ -139,10 +126,12 @@ pub fn refusal(verb: &ParsedVerb, remote: bool) -> Option<&'static str> {
     }
 }
 
-/// The text `verb` is refused with there whatever the Server can do: what
-/// [`refusal`] or [`refused_flag`] gives.
+/// The text `verb` is refused with there whatever the Server can do: that of
+/// [`refusal`], or that of a flag which works on a local project only. [`run`]
+/// refuses such a flag too: a caller that connects for each verb asks here
+/// first, and saves the connection.
 pub fn never_runs(verb: &ParsedVerb, remote: bool) -> Option<&'static str> {
-    refusal(verb, remote).or_else(|| if remote { refused_flag(verb) } else { None })
+    refusal(verb, remote).or_else(|| if remote { verbs::refused_flag(verb) } else { None })
 }
 
 /// The description of the `speclink` tool for an Agent whose calls go to

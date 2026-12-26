@@ -828,7 +828,7 @@ To try it, start the program of the [complete example](#example), and use the UR
 - **`engine.agentTool(options)`** returns `{ name, description, inputSchema }` at once. `name` and `inputSchema` are the same as in `agentTool`. `description` lists all verbs and flags that this engine runs. What the engine always refuses is not in it: `claim` when the specs are in the folder, and the flags that a remote project does not have, such as `archive --all`, when they are on a Server. `options.exclude` has the same rules as in `agentToolDescription`, for the list of this engine.
 - **`exclude` does not forbid a verb.** It only leaves the verb out of the description. An engine has no hook, so `engine.dispatch` still runs the verb when the model gives it. To forbid verbs, let your handler pass only an `argv` whose first word you allow, and refuse all others. With the specs on a Server, `beforeCommand` of that Server also decides.
 - **The description does not change with the Server.** `agentTool` connects to nothing, so it cannot know how old the Server is. When the Server is too old for a verb or a flag, for example `review carry`, `dispatch` refuses it with `refused`, and the message says that the Server does not support it.
-- **A `path` in a result** is a file that the model can read when the specs are in the folder. With the specs on a Server, it is a key in the store, and only the `contextFiles` of `instructions apply` are files. The description tells the model which of the two is true.
+- **The `path` of a document in a result** is a file that the model can read when the specs are in the folder. With the specs on a Server, it is a key in the store. The description tells the model which of the two is true.
 - **`engine.skills(options)`**: see [Skills for an Agent next to the code](#engine-skills).
 
 ## <a id="http-entry"></a>Serve the CLI and Speclink Desktop
@@ -1151,7 +1151,7 @@ Of these six skills, only `trace` has steps that run git. With `gitHistory: fals
 
 ```js
 const { version, source, skills } = await engine.skills()
-// skills: [{ name: 'analyze', description: '…', content: '---\nname: …' }, …], in the order of the names
+// skills: [{ name: 'apply', description: '…', content: '---\nname: …' }, …], in the order of the names
 ```
 
 The options only name the tool. The engine knows where the specs are, and it gives the worktree skills only when the `worktree` policy is on:
@@ -1160,7 +1160,7 @@ The options only name the tool. The engine knows where the specs are, and it giv
 | --- | --- | --- |
 | `target` | `neutral` (default), `claude`, `codex`, `copilot`, `pi`, `cursor` | `neutral` is for custom tools: no `/speclink-` slash commands and no plan mode |
 | `invocation` | `tool-call` (default), `cli` | For `neutral` only. `tool-call` writes each verb as a call of the tool, for use with `engine.agentTool()`. `cli` writes shell commands. In `skills.render`, the default is `cli` |
-| `toolName` | string | For `neutral` only: the tool name in the skill text. The default is `speclink`. Use 2 to 50 lower-case letters, digits, and single hyphens, and not the name of a built-in tool |
+| `toolName` | string | For `neutral` only: the tool name in the skill text. The default is `speclink`. Use 2 to 50 lower-case letters, digits, and single hyphens. The name of a built-in tool and `agents` (another name for `codex`) are refused |
 
 An option that is not in the table, a value that is not a string (a key that holds `undefined` too), and `invocation` or `toolName` with another `target` are refused with `invalid_argv`. The engine then connects to nothing.
 

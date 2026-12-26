@@ -14,13 +14,13 @@ createEngine 回傳的引擎 SHALL 有方法 `skills(options?)`，回傳 Promise
 | --- | --- | --- |
 | `target` | `claude`、`codex`、`copilot`、`pi`、`cursor`、`neutral` | `neutral` |
 | `invocation` | `cli`、`tool-call`，只能和 `neutral` 一起給 | `tool-call` |
-| `toolName` | 2 到 50 個小寫英數與連字號，不是內建工具的名稱；只能和 `neutral` 一起給 | `speclink` |
+| `toolName` | 2 到 50 個小寫英數與單一連字號，不以連字號開頭或結尾，不是內建工具的名稱（含 codex 的別名 `agents`）；只能和 `neutral` 一起給 | `speclink` |
 
 技能的集合與全文 SHALL 和 CLI 在同一個 checkout 為同一個工具安裝的相同：
 
 - 規格在本機資料夾時，SHALL 由套件產生，`source` 是 `'builtin'`。
 - 規格在 Server、而握手宣告了技能時，SHALL 取自 Server，`version` 是 Server 的版本，`source` 是 `'server'`。這時的失敗 SHALL 以 Error 拒絕，SHALL NOT 改用套件產生的技能。
-- 規格在 Server、而握手沒有宣告技能時（還沒有這個入口的舊 Server），SHALL 由套件以「規格不在 checkout」與預設的 worktree 政策產生，`source` 是 `'builtin'`，SHALL NOT 送出要技能的請求。`root` 底下留著的規格資料夾 SHALL NOT 影響結果；CLI 會看它的 worktree 政策，這是兩者唯一的差別。
+- 規格在 Server、而握手沒有宣告技能時（還沒有這個入口的舊 Server），SHALL 由套件以「規格不在 checkout」與預設的 worktree 政策產生，`source` 是 `'builtin'`，SHALL NOT 送出要技能的請求。`root` 底下留著的規格資料夾，它的 worktree 政策 SHALL NOT 影響結果；CLI 會看那個政策，這是兩者唯一的差別。內文裡規格資料夾的名稱和 CLI 寫的相同。
 
 選項不合法時 SHALL 以 Error 拒絕，code 是 `invalid_argv`，message 點名那個鍵，SHALL NOT 連線。連線與登入的失敗 SHALL 用「規格在 Server 時的錯誤碼」。
 
@@ -53,7 +53,7 @@ Server 的回應有下列任何一種情況時，SHALL 以 Error 拒絕，code �
 #### Scenario: Server 沒有宣告技能
 
 - **WHEN** 引擎連到握手沒有宣告技能的舊 Server，執行 engine.skills({ target: 'claude' })
-- **THEN** `source` 是 `'builtin'`；沒有送出要技能的請求；全文等於 speclink update 在連到同一個 Server 的 checkout 寫下的內容
+- **THEN** `source` 是 `'builtin'`；沒有送出要技能的請求；全文等於 speclink update 在連到同一個 Server 的 checkout 寫下的內容；checkout 裡留著 `openspec/` 或 `spec_dir` 指定的規格資料夾，而它沒有開啟 worktree 時也相同
 
 #### Scenario: Server 給的名稱是路徑
 
@@ -95,7 +95,7 @@ createEngine 回傳的引擎 SHALL 有方法 `agentTool(options?)`，同步回�
 - `instructions` 那一行 SHALL 列出 `--skill`。
 - `review stamp` 與 `verify stamp` 兩行 SHALL NOT 列出 `--stdin`：指紋由引擎從 checkout 算出。
 - 用法說明舉例哪些內容放在 stdin 的那一句 SHALL NOT 提到蓋章的範圍，理由同上。
-- 用法說明關於 `path` 的那一句 SHALL 符合這個引擎：規格在本機資料夾時，說明 `path` 是專案裡可以讀的檔案、寫入一律用動詞；規格在 Server 時，說明 `path` 是儲存的鍵、不能打開，而 `instructions apply` 給的 `contextFiles` 是可以讀的檔案。其餘的用法說明 SHALL 和 `agentTool.description` 相同。
+- 用法說明關於 `path` 的那一句 SHALL 符合這個引擎：規格在本機資料夾時，說明文件的 `path` 是專案裡可以讀的檔案、變更與討論的文件一律用動詞改；規格在 Server 時，說明文件的 `path` 是儲存的鍵、不能打開，而結果提到的程式檔（例如審查發現的 `path`）與 `instructions apply` 給的 `contextFiles` 是可以讀的檔案。其餘的用法說明 SHALL 和 `agentTool.description` 相同。
 
 `options.exclude` 的格式、比對與錯誤 SHALL 和 `agentToolDescription` 相同，比對的對象是這個引擎的清單。`options` 含其他鍵時 SHALL 同步拋出錯誤。
 

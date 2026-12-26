@@ -12,7 +12,7 @@ use super::routes::Request;
 use super::HttpResponse;
 use crate::documents;
 use speclink_core::config::{CustomTool, ToolDescriptor};
-use speclink_core::init::{managed_skills, skill_digest, worktree_skills_on, ASSET_VERSION};
+use speclink_core::init::{rendered_skills, skill_digest, worktree_skills_on, ASSET_VERSION};
 use speclink_core::skills::{RenderTarget, SpecLocation, Tool};
 use speclink_core::workspace::DEFAULT_SPEC_DIR;
 use speclink_protocol::skills::{SkillEntry, SkillTarget, SkillsRequest, SkillsResponse, TargetSkills};
@@ -81,18 +81,13 @@ pub(crate) fn skills(req: &Request<'_>) -> Result<HttpResponse, HttpError> {
         .zip(&checked)
         .map(|(sent, target)| {
             let mut skills: Vec<SkillEntry> =
-                managed_skills(target.render(), worktree_on, DEFAULT_SPEC_DIR, SpecLocation::Elsewhere)
+                rendered_skills(target.render(), worktree_on, DEFAULT_SPEC_DIR, SpecLocation::Elsewhere)
                     .into_iter()
-                    .filter_map(|(dir, content)| {
-                        let name = dir.strip_prefix("speclink-")?;
-                        if listed.is_some_and(|listed| !listed.iter().any(|l| l == name)) {
-                            return None;
-                        }
-                        Some(SkillEntry {
-                            name: name.to_string(),
-                            digest: skill_digest(&content),
-                            content: body.contents.then_some(content),
-                        })
+                    .filter(|skill| listed.is_none_or(|listed| listed.contains(&skill.name)))
+                    .map(|skill| SkillEntry {
+                        name: skill.name,
+                        digest: skill_digest(&skill.content),
+                        content: body.contents.then_some(skill.content),
                     })
                     .collect();
             skills.sort_by(|a, b| a.name.cmp(&b.name));

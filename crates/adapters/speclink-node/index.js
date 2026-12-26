@@ -30,15 +30,14 @@ class Engine {
       throw Object.assign(new TypeError(`engine.skills: ${message}`), { code: 'invalid_argv' })
     }
     if (!isPlainObject(options)) refuse(`options must be a plain object ({ ${SKILLS_OPTIONS.join(', ')} })`)
-    const unknown = unknownKeys(options, SKILLS_OPTIONS)
-    if (unknown.length > 0) refuse(`unknown options: ${unknown.join(', ')} (the options are ${SKILLS_OPTIONS.join(', ')})`)
-    // A key that holds `undefined` is refused too: it is often a setting that is missing.
-    const values = SKILLS_OPTIONS.map((key) => {
-      if (!(key in options)) return undefined
-      const value = options[key]
-      return typeof value === 'string' ? value : refuse(`${key} must be a string (leave the key out for its default)`)
-    })
-    return unwrap(await this.#native.skills(...values))
+    const checked = {}
+    for (const key of Reflect.ownKeys(options)) {
+      if (!SKILLS_OPTIONS.includes(key)) refuse(`unknown option: ${String(key)} (the options are ${SKILLS_OPTIONS.join(', ')})`)
+      checked[key] = options[key]
+      // A key that holds `undefined` is refused too: it is often a setting that is missing.
+      if (typeof checked[key] !== 'string') refuse(`${key} must be a string (leave the key out for its default)`)
+    }
+    return unwrap(await this.#native.skills(checked))
   }
 
   /** The `speclink` tool for an Agent whose calls go to `dispatch` of this engine. */

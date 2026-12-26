@@ -827,7 +827,7 @@ main().catch((err) => {
 - **`engine.agentTool(options)`** 直接回傳 `{ name, description, inputSchema }`，不是 Promise。`name` 與 `inputSchema` 和 `agentTool` 相同。`description` 列出這個引擎能執行的全部動詞與旗標。引擎一律拒絕的不在裡面：規格在資料夾時是 `claim`；規格在 Server 時是遠端專案沒有的旗標，例如 `archive --all`。`options.exclude` 的規則和 `agentToolDescription` 相同，比對的是這個引擎的清單。
 - **`exclude` 不會禁止動詞。** 它只是不把動詞寫進說明。引擎沒有掛鉤，模型還是給了那個動詞時，`engine.dispatch` 照樣執行。要禁止動詞，請在你的 handler 裡只放行第一個字在允許清單裡的 `argv`，其他一律拒絕。規格在 Server 時，那台 Server 的 `beforeCommand` 也會把關。
 - **說明不隨 Server 改變。** `agentTool` 不連線，所以不知道 Server 多舊。Server 太舊、不支援某個動詞或旗標時（例如 `review carry`），`dispatch` 以 `refused` 拒絕，訊息會說是 Server 不支援。
-- **結果裡的 `path`**：規格在資料夾時，是模型可以讀的檔案。規格在 Server 時，是儲存裡的鍵，只有 `instructions apply` 給的 `contextFiles` 是檔案。說明會告訴模型是哪一種。
+- **結果裡文件的 `path`**：規格在資料夾時，是模型可以讀的檔案；規格在 Server 時，是儲存裡的鍵。說明會告訴模型是哪一種。
 - **`engine.skills(options)`** 見[在程式碼旁邊的 Agent 用的技能](#engine-skills)。
 
 ## <a id="http-entry"></a>服務 CLI 與 Speclink Desktop
@@ -1150,7 +1150,7 @@ const traceMd = skills.render('trace', {
 
 ```js
 const { version, source, skills } = await engine.skills()
-// skills：[{ name: 'analyze', description: '…', content: '---\nname: …' }, …]，依名稱排序
+// skills：[{ name: 'apply', description: '…', content: '---\nname: …' }, …]，依名稱排序
 ```
 
 選項只說明是哪一個工具。規格在哪裡由引擎自己知道；`worktree` 政策開啟時才有 worktree 的那幾支技能：
@@ -1159,7 +1159,7 @@ const { version, source, skills } = await engine.skills()
 | --- | --- | --- |
 | `target` | `neutral`（預設）、`claude`、`codex`、`copilot`、`pi`、`cursor` | `neutral` 給自訂工具用：沒有 `/speclink-` 斜線指令，也不提 plan mode |
 | `invocation` | `tool-call`（預設）、`cli` | 只用於 `neutral`。`tool-call` 把動詞寫成呼叫工具，搭配 `engine.agentTool()`；`cli` 寫成 shell 指令。`skills.render` 的預設是 `cli` |
-| `toolName` | 字串 | 只用於 `neutral`：技能內文裡的工具名稱，預設 `speclink`。用 2 到 50 個小寫英文字母、數字與單一連字號，不能是內建工具的名稱 |
+| `toolName` | 字串 | 只用於 `neutral`：技能內文裡的工具名稱，預設 `speclink`。用 2 到 50 個小寫英文字母、數字與單一連字號，不能是內建工具的名稱或 `agents`（`codex` 的另一個名稱） |
 
 表裡沒有的選項、不是字串的值（鍵的值是 `undefined` 也算），以及 `invocation` 或 `toolName` 和其他 `target` 一起給，都以 `invalid_argv` 拒絕，這時引擎不會連線。
 

@@ -341,20 +341,33 @@ fn spec_location(app: &crate::config::AppConfig) -> SpecLocation {
 }
 
 /// The managed skill set of ONE render target: `speclink-<name>` directory → SKILL.md
-/// content. This is the only producer of that set — generation, orphan cleanup, the
-/// staleness diff and the guard all read it through [`SyncPlan`].
-///
-/// Non-Claude targets skip the `claude_only` skills; worktree-gated skills need the policy on.
-/// `location` is the render's project side (see [`spec_location`]).
-///
-/// Public for the host kit's HTTP door: a Server answers a skills request with this same
-/// set, with `worktree_on` read from the scope's workflow config ([`worktree_skills_on`]).
+/// content: [`rendered_skills`] as files. Generation, orphan cleanup, the staleness diff
+/// and the guard all read it through [`SyncPlan`].
 pub fn managed_skills(
     target: skills::RenderTarget,
     worktree_on: bool,
     spec_dir: &str,
     location: SpecLocation,
 ) -> Vec<(String, String)> {
+    rendered_skills(target, worktree_on, spec_dir, location)
+        .into_iter()
+        .map(|skill| (format!("speclink-{}", skill.name), skill.content))
+        .collect()
+}
+
+/// The skills of a tool, in the order of the registry. This is the only producer of that
+/// set: a sync installs it, and a caller that writes no file hands it on (the host kit's
+/// answer to a skills request, the engine of the Node SDK).
+///
+/// Non-Claude targets skip the `claude_only` skills; worktree-gated skills need the policy
+/// on ([`worktree_skills_on`]). `location` is the render's project side (see
+/// [`spec_location`]).
+pub fn rendered_skills(
+    target: skills::RenderTarget,
+    worktree_on: bool,
+    spec_dir: &str,
+    location: SpecLocation,
+) -> Vec<RenderedSkill> {
     let non_claude = !matches!(target, skills::RenderTarget::Builtin(Tool::Claude));
     skills::registry()
         .into_iter()
@@ -362,7 +375,7 @@ pub fn managed_skills(
         .filter(|s| !s.worktree_gated || worktree_on)
         .map(|s| {
             let content = skills::render_skill_file_for(target, &s, spec_dir, location);
-            (format!("speclink-{}", s.name), content)
+            RenderedSkill { name: s.name.to_string(), content }
         })
         .collect()
 }
@@ -375,8 +388,8 @@ pub struct RenderedTool {
     pub skills: Vec<RenderedSkill>,
 }
 
-/// One skill of a Server's answer: its name (`apply`, without the `speclink-` of its
-/// folder) and the text of its SKILL.md.
+/// One skill: its name (`apply`, without the `speclink-` of its folder) and the text of its
+/// SKILL.md.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RenderedSkill {
     pub name: String,

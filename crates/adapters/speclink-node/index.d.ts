@@ -135,7 +135,8 @@ export type EngineSkillsOptions =
       invocation?: 'cli' | 'tool-call'
       /**
        * The tool's name in the text, `speclink` when left out: 2 to 50
-       * lower-case letters, digits and single hyphens, and no name of a built-in tool.
+       * lower-case letters, digits and single hyphens, and no name of a built-in
+       * tool nor `agents`, which is another name for `codex`.
        */
       toolName?: string
     }
@@ -1014,11 +1015,11 @@ export interface AgentToolDescriptionOptions {
    * The verbs to leave out of the verb list, each as its words with one space
    * between them (`'archive'`, `'review'`, `'discuss archive'`). An item
    * leaves out every verb whose words start with its words: `'review'`
-   * leaves out `review show`, `review add-round`, `review stamp` and
-   * `review discard`, and `'archive'` keeps `discuss archive`. An item that
-   * leaves out no verb of the list throws, naming it; the verbs that need a
-   * checkout are not in the list. A value that is not an array of strings
-   * throws.
+   * leaves out `review show` and the other `review` verbs, and `'archive'`
+   * keeps `discuss archive`. An item that leaves out no verb of the list
+   * throws, naming it: `'drift'` is in the list of `engine.agentTool()`, and
+   * not in the one of {@link agentToolDescription}, which has no verb that
+   * needs a checkout. A value that is not an array of strings throws.
    */
   exclude?: string[]
 }

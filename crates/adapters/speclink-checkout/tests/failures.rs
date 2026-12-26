@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
-use speclink_checkout::{code_of, refused_flag, run, Checkout, Io, RemoteSpecs, Specs};
+use speclink_checkout::{code_of, never_runs, run, Checkout, Io, RemoteSpecs, Specs};
 use speclink_core::command::{CommandError, ErrorCode};
 use speclink_core::workspace::Workspace;
 use speclink_remote::client::Client;
@@ -584,13 +584,13 @@ fn a_flag_that_works_on_a_local_project_only_is_refused_without_a_request() {
         (&["instructions", "proposal", "--schema", "x"], schema),
     ] {
         let verb = speclink_verbs::parse(argv).unwrap();
-        assert_eq!(refused_flag(&verb), Some(text), "{argv:?}");
+        assert_eq!(never_runs(&verb, true), Some(text), "{argv:?}");
         let server = Server::new(&[]);
         let (_, e) = p.run_on(&server, argv, None);
         assert_eq!((code_of(&e), e.message.as_str()), ("refused", text), "{argv:?}");
         assert!(server.seen.lock().unwrap().is_empty(), "{argv:?}");
     }
     for argv in [&["archive", "a"][..], &["archive"], &["status"], &["instructions", "proposal"], &["list"]] {
-        assert_eq!(refused_flag(&speclink_verbs::parse(argv).unwrap()), None, "{argv:?}");
+        assert_eq!(never_runs(&speclink_verbs::parse(argv).unwrap(), true), None, "{argv:?}");
     }
 }

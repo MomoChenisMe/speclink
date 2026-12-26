@@ -10,7 +10,7 @@ use anyhow::{bail, Result};
 use speclink_core as core;
 use speclink_core::command::CommandError;
 use speclink_core::config::AppConfig;
-use speclink_core::init::{managed_skills, worktree_skills_on, RenderedSkill, ToolSelection, UpdateOutcome, ASSET_VERSION};
+use speclink_core::init::{rendered_skills, worktree_skills_on, RenderedSkill, ToolSelection, UpdateOutcome, ASSET_VERSION};
 use speclink_core::skills::{description_in, RenderTarget, SpecLocation};
 use speclink_core::workspace::Workspace;
 use speclink_protocol::skills::{SkillTarget, SkillsRequest, SkillsResponse};
@@ -109,7 +109,8 @@ pub struct Skill {
 /// writes nothing. A Server that gives skills is the only source of them, as
 /// for [`install_from_server`]. For one that does not, they are this program's
 /// own, without the worktree skills: a spec folder that is still in the
-/// checkout says nothing about the Server's policy.
+/// checkout says nothing about the Server's policy. Its name is in the texts,
+/// as `update` writes it.
 pub fn skills_for(ws: &Workspace, specs: &Specs, tool: RenderTarget) -> Result<SkillSet, CommandError> {
     let given = match specs {
         Specs::Local => None,
@@ -127,13 +128,7 @@ pub fn skills_for(ws: &Workspace, specs: &Specs, tool: RenderTarget) -> Result<S
         }
         Specs::Remote(_) => (false, SpecLocation::Elsewhere),
     };
-    let own = managed_skills(tool, worktree_on, &ws.spec_dir_name, location)
-        .into_iter()
-        .map(|(folder, content)| {
-            let name = folder.strip_prefix("speclink-").unwrap_or(&folder).to_string();
-            RenderedSkill { name, content }
-        })
-        .collect();
+    let own = rendered_skills(tool, worktree_on, &ws.spec_dir_name, location);
     Ok(SkillSet { version: ASSET_VERSION.to_string(), from_server: false, skills: described(own).map_err(failure)? })
 }
 

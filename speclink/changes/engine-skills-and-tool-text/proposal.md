@@ -46,7 +46,7 @@ Agent 要用 SDK 跑完整個流程，除了執行動詞，還需要兩份文字
 ## Impact
 
 - Affected specs: `node-sdk`、`user-documentation`
-- Affected crates: speclink-verbs（工具說明依能執行的動詞產生）、speclink-checkout（由變更 shared-checkout-runner 新增；取得技能、技能原稿）、speclink-node（兩個方法與接線）
+- Affected crates: speclink-verbs（工具說明依能執行的動詞產生）、speclink-checkout（由變更 shared-checkout-runner 新增；取得技能、技能原稿）、speclink-node（兩個方法與接線）、speclink-cli（印技能原稿改用共用的函式）、speclink-core（產生一組技能、讀出描述）、speclink-remote（向 Server 要一個工具的技能）、speclink-host（技能端點改用同一個產生函式）
 - Affected code:
   - New:
     - `crates/adapters/speclink-node/__test__/engine-skills.spec.ts`
@@ -61,7 +61,9 @@ Agent 要用 SDK 跑完整個流程，除了執行動詞，還需要兩份文字
     - `crates/adapters/speclink-checkout/src/skills.rs`
     - `crates/adapters/speclink-checkout/src/verbs/mod.rs`
     - `crates/adapters/speclink-checkout/src/verbs/instructions.rs`
+    - `crates/adapters/speclink-checkout/tests/failures.rs`
     - `crates/adapters/speclink-cli/src/main.rs`
+    - `crates/host/speclink-host/src/http/skills.rs`
     - `crates/protocol/speclink-remote/src/skills.rs`
     - `crates/engine/speclink-core/src/workspace/init.rs`
     - `crates/engine/speclink-core/src/workspace/skills.rs`

@@ -475,13 +475,9 @@ fn substitutions<'a>(target: RenderTarget<'a>, spec_dir: &str, location: SpecLoc
 /// The `description` in the frontmatter of a SKILL.md; `None` when there is none, or it
 /// is not text.
 pub fn description_in(skill_file: &str) -> Option<String> {
-    let mut lines = skill_file.lines();
-    if lines.next()? != "---" {
-        return None;
-    }
-    let front: Vec<&str> = lines.take_while(|line| *line != "---").collect();
-    let front: serde_yaml::Value = serde_yaml::from_str(&front.join("\n")).ok()?;
-    front.get("description")?.as_str().filter(|text| !text.trim().is_empty()).map(str::to_string)
+    let line = crate::keylines::KeyLines::frontmatter(skill_file)?.yaml_extent("description")?;
+    let entry: serde_yaml::Value = serde_yaml::from_str(&line).ok()?;
+    entry.get("description")?.as_str().filter(|text| !text.trim().is_empty()).map(str::to_string)
 }
 
 /// Render a skill body alone — no frontmatter, no preamble — for one target: conditional
@@ -729,6 +725,22 @@ mod tests {
         let description = yaml["description"].as_str().unwrap();
         assert!(description.contains(r#"docs\"specs/manual/"#), "{description}");
     }
+
+    #[test]
+    fn the_description_is_read_from_the_frontmatter_only() {
+        for (file, description) in [
+            ("---\nname: a\ndescription: \"Use \\\"a\\\": now\"\n---\n\nbody\n", Some("Use \"a\": now")),
+            ("--- \r\ndescription: Use a\r\nname: a\r\n---\r\nbody\r\n", Some("Use a")),
+            ("---\ndescription: >-\n  Use a\n  now\nname: a\n---\n", Some("Use a now")),
+            ("---\nname: a\n---\ndescription: in the body\n", None),
+            ("---\ndescription: [1]\n---\n", None),
+            ("---\ndescription: \" \"\n---\n", None),
+            ("description: no frontmatter\n", None),
+        ] {
+            assert_eq!(description_in(file).as_deref(), description, "{file:?}");
+        }
+    }
+
     use crate::config::Invocation;
     use crate::init::ASSET_VERSION;
 

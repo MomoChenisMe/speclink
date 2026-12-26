@@ -35,6 +35,25 @@ pub struct RenderOptions {
     pub git_history: Option<bool>,
 }
 
+/// Options of `engine.skills`: which tool the skills are for.
+#[napi(object)]
+pub struct EngineSkillsOptions {
+    pub target: Option<String>,
+    pub invocation: Option<String>,
+    pub tool_name: Option<String>,
+}
+
+/// The name of the neutral target's tool when the options have none.
+const TOOL_NAME: &str = "speclink";
+
+fn not_a_target(given: &str) -> String {
+    format!("target '{given}' must be 'claude', 'codex', 'copilot', 'pi', 'cursor', or 'neutral'")
+}
+
+fn not_an_invocation(given: &str) -> String {
+    format!("invocation '{given}' must be 'cli' or 'tool-call'")
+}
+
 /// The resolved matrix point.
 struct Matrix {
     target: TargetKind,
@@ -61,16 +80,11 @@ impl TargetKind {
 /// has an engine calls `dispatch`, so it calls speclink as a tool where the
 /// options do not say. The name is one that a Server takes, whatever the
 /// engine's specs are on.
-pub(crate) fn engine_tool(
-    target: Option<&str>,
-    invocation: Option<&str>,
-    tool_name: Option<String>,
-) -> std::result::Result<TargetKind, String> {
-    let target = target.unwrap_or("neutral");
+pub(crate) fn engine_tool(options: EngineSkillsOptions) -> std::result::Result<TargetKind, String> {
+    let EngineSkillsOptions { target, invocation, tool_name } = options;
+    let target = target.as_deref().unwrap_or("neutral");
     if target != "neutral" {
-        let tool = Tool::ALL.into_iter().find(|tool| tool.name() == target).ok_or_else(|| {
-            format!("target '{target}' must be 'claude', 'codex', 'copilot', 'pi', 'cursor', or 'neutral'")
-        })?;
+        let tool = Tool::ALL.into_iter().find(|tool| tool.name() == target).ok_or_else(|| not_a_target(target))?;
         for (key, given) in [("invocation", invocation.is_some()), ("toolName", tool_name.is_some())] {
             if given {
                 return Err(format!("{key} goes with target 'neutral' only"));
@@ -78,21 +92,21 @@ pub(crate) fn engine_tool(
         }
         return Ok(TargetKind::Builtin(tool));
     }
-    let invocation = invocation.unwrap_or("tool-call");
-    if !["cli", "tool-call"].contains(&invocation) {
-        return Err(format!("invocation '{invocation}' must be 'cli' or 'tool-call'"));
+    let invocation = invocation.unwrap_or_else(|| "tool-call".to_string());
+    if !["cli", "tool-call"].contains(&invocation.as_str()) {
+        return Err(not_an_invocation(&invocation));
     }
-    let name = tool_name.unwrap_or_else(|| "speclink".to_string());
+    let name = tool_name.unwrap_or_else(|| TOOL_NAME.to_string());
     let descriptor = ToolDescriptor {
         name: Some(name.clone()),
         // Nothing is installed: this folder is a stand-in.
         skills_dir: Some("skills".to_string()),
         instructions_file: None,
-        invocation: Some(invocation.to_string()),
+        invocation: Some(invocation),
     };
     descriptor.validate().map(TargetKind::Neutral).map_err(|_| {
         format!(
-            "toolName '{name}' must be 2 to 50 lower-case letters, digits and single hyphens, and no name of a built-in tool ({})",
+            "toolName '{name}' must be 2 to 50 lower-case letters, digits and single hyphens, and no name of a built-in tool ({}, or agents, another name for codex)",
             Tool::supported_names()
         )
     })
@@ -102,15 +116,11 @@ fn resolve_matrix(opts: &RenderOptions) -> Result<Matrix> {
     let invocation = match opts.invocation.as_deref() {
         None | Some("cli") => Invocation::Cli,
         Some("tool-call") => Invocation::ToolCall,
-        Some(other) => {
-            return Err(Error::from_reason(format!(
-                "invocation '{other}' must be 'cli' or 'tool-call'"
-            )))
-        }
+        Some(other) => return Err(Error::from_reason(not_an_invocation(other))),
     };
     let target = match opts.target.as_str() {
         "neutral" => TargetKind::Neutral(CustomTool {
-            name: opts.tool_name.clone().unwrap_or_else(|| "speclink".to_string()),
+            name: opts.tool_name.clone().unwrap_or_else(|| TOOL_NAME.to_string()),
             // Render never touches this location; it exists because the
             // descriptor type also drives generation in the CLI.
             skills_dir: ".skills".to_string(),
@@ -119,11 +129,7 @@ fn resolve_matrix(opts: &RenderOptions) -> Result<Matrix> {
         }),
         other => match Tool::parse(other) {
             Some(t) => TargetKind::Builtin(t),
-            None => {
-                return Err(Error::from_reason(format!(
-                    "target '{other}' must be 'claude', 'codex', 'copilot', 'pi', 'cursor', or 'neutral'"
-                )))
-            }
+            None => return Err(Error::from_reason(not_a_target(other))),
         },
     };
     let checkout = opts.checkout != Some(false);

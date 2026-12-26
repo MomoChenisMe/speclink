@@ -29,19 +29,24 @@ pub enum Place {
 
 /// The text before the verb list.
 fn usage(place: Place) -> String {
-    const KEY: &str = "A \"path\" in a result is the document's key in the store, not a file you can open. \
-                       To read a document, use \"artifact cat\", \"show\" or \"discuss show\".";
     // A checkout works out what a stamp covers; a host has to be given it.
     let (content, path) = match place {
-        Place::Host => ("an artifact, a discussion round, a stamp's scope", KEY.to_string()),
+        Place::Host => (
+            "an artifact, a discussion round, a stamp's scope",
+            "A \"path\" in a result is the document's key in the store, not a file you can open. \
+             To read a document, use \"artifact cat\", \"show\" or \"discuss show\".",
+        ),
         Place::Checkout => (
             "an artifact, a discussion round",
-            "The \"path\" of a document in a result is a file you can read. Change a document only with a verb, not in its file."
-                .to_string(),
+            "The \"path\" of a document in a result is a file you can read. \
+             Change the documents of a change or a discussion only with a verb, not in their files.",
         ),
         Place::RemoteCheckout => (
             "an artifact, a discussion round",
-            format!("{KEY} The \"contextFiles\" of \"instructions apply\" are files you can open."),
+            "The \"path\" of a document in a result is its key in the store, not a file you can open: \
+             read it with \"artifact cat\", \"show\" or \"discuss show\". \
+             The files of the code that a result names, for example in a review finding, \
+             and the \"contextFiles\" of \"instructions apply\" are files you can open.",
         ),
     };
     format!(
@@ -595,9 +600,9 @@ mod tests {
     }
 
     /// Whether `verb`'s shortest argv plus `flag` (`--sort <SORT>`, with the
-    /// placeholder the description uses for its value) is a verb that runs
-    /// only in the CLI.
-    fn cli_only(verb: &str, flag: &str) -> bool {
+    /// placeholder the description uses for its value) is a verb that a host
+    /// refuses.
+    fn refused_by_a_host(verb: &str, flag: &str) -> bool {
         let long = flag.split(' ').next().unwrap().trim_start_matches("--");
         let mut argv = minimal_argv(verb).unwrap_or_else(|| panic!("'{verb}' has no minimal argv"));
         with_leaf(verb, |leaf| {
@@ -640,7 +645,7 @@ mod tests {
                 .into_iter()
                 .filter(|flag| {
                     let long = flag.split(' ').next().unwrap();
-                    !["--no-color", "--help"].contains(&long) && !in_usage.contains(long) && !cli_only(&verb, flag)
+                    !["--no-color", "--help"].contains(&long) && !in_usage.contains(long) && !refused_by_a_host(&verb, flag)
                 })
                 .collect();
             assert_eq!(bracketed_flags(&usage), expected, "{verb}: {usage}");
@@ -793,17 +798,40 @@ mod tests {
         }
     }
 
+    /// The three places share one template: a word changed for an engine must
+    /// not change what a host's Agent reads.
+    #[test]
+    fn the_usage_text_of_a_host_is_these_words() {
+        let words = r#"Run one speclink verb on this project's specs, changes and discussions.
+
+`argv` is the verb text without the program name, one word per item: ["list", "--json"] or ["new", "change", "add-auth"].
+A verb that writes content (an artifact, a discussion round, a stamp's scope) reads it from `stdin`: when the verb has a --stdin flag, put --stdin in argv and the content in `stdin`.
+Add --json to get a structured result instead of text.
+Add --help to a verb to get what each argument does; the help text comes back as the "output" of the result.
+A "path" in a result is the document's key in the store, not a file you can open. To read a document, use "artifact cat", "show" or "discuss show".
+"#;
+        assert_eq!(tool_definition().description.split_once("\nVerbs:\n").unwrap().0, words);
+    }
+
     #[test]
     fn a_checkout_changes_two_sentences_of_the_usage_text() {
         let host: Vec<String> = usage(Place::Host).lines().map(str::to_string).collect();
-        for (place, path_is) in [(Place::Checkout, "a file"), (Place::RemoteCheckout, "\"contextFiles\"")] {
+        for (place, path_is) in [
+            // The `baseline` skill writes canonical specs into their files: no verb does.
+            (Place::Checkout, &["is a file you can read", "documents of a change or a discussion only with a verb"][..]),
+            // The "path" of a review finding is a file of the code there too.
+            (Place::RemoteCheckout, &["is its key in the store", "review finding", "\"contextFiles\""]),
+        ] {
             let description = in_a_checkout(place, &[]).unwrap();
             let lines: Vec<&str> = description.split_once("\nVerbs:\n").unwrap().0.lines().collect();
             assert_eq!(lines.len(), host.len(), "{place:?}");
             let differ: Vec<&str> = lines.iter().zip(&host).filter(|(a, b)| *a != b).map(|(a, _)| *a).collect();
             let [stdin, path] = differ[..] else { panic!("{place:?}: {differ:?}") };
             assert!(stdin.contains("--stdin") && !stdin.contains("stamp"), "{stdin}");
-            assert!(path.contains("\"path\"") && path.contains(path_is), "{path}");
+            assert!(path.starts_with("The \"path\" of a document in a result is "), "{path}");
+            for words in path_is {
+                assert!(path.contains(words), "{words}: {path}");
+            }
         }
     }
 

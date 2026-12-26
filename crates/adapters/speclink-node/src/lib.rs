@@ -164,18 +164,12 @@ impl Engine {
     /// worker thread: the ones `speclink update` installs there. index.js
     /// checked that each option is text.
     #[napi(ts_return_type = "Promise<unknown>")]
-    pub fn skills(
-        &self,
-        env: Env,
-        target: Option<String>,
-        invocation: Option<String>,
-        tool_name: Option<String>,
-    ) -> Result<JsObject> {
+    pub fn skills(&self, env: Env, options: render::EngineSkillsOptions) -> Result<JsObject> {
         let workspace = self.workspace.clone();
         let server = self.server.clone();
         on_worker(env, move || {
             caught(|| {
-                let tool = render::engine_tool(target.as_deref(), invocation.as_deref(), tool_name)
+                let tool = render::engine_tool(options)
                     .map_err(|e| DispatchError::new("invalid_argv", format!("engine.skills: {e}")))?;
                 skills_of(&workspace, server.as_deref(), &tool)
             })
@@ -413,9 +407,8 @@ fn run_dispatch(
 ) -> DispatchResult {
     let parsed = verb_or_return_help!(argv);
     check_stdin(&parsed, stdin)?;
-    let given = std::cell::RefCell::new(Given::default());
-    if let Some(printed) = speclink_checkout::skill_text(&parsed, &|piece| given.borrow_mut().add(piece)) {
-        return given.into_inner().value(printed);
+    if let Some(text) = speclink_checkout::skill_text(&parsed) {
+        return Ok(serde_json::json!({ "output": text? }));
     }
     // Whatever the Server says, it runs none of these: they need no connection.
     if let Some(text) = server.and_then(|_| speclink_checkout::never_runs(&parsed, true)) {
@@ -429,6 +422,7 @@ fn run_dispatch(
         user_config_dir: speclink_host::context::global_config_dir(),
         relative_to: workspace.root.clone(),
     };
+    let given = std::cell::RefCell::new(Given::default());
     let io = speclink_checkout::Io {
         stdin: &|policy| passed_stdin(stdin, policy),
         color: false,

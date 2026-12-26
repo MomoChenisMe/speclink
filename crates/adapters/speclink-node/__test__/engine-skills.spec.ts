@@ -122,11 +122,47 @@ describe('engine.skills', () => {
     expect(await cliRunAsync(linked, ['update'], '', { SPECLINK_TOKEN: 'any' })).toMatchObject({ code: 0 })
     await sameAsInstalled(overSend(old, linked), linked, 'builtin')
 
-    // A spec folder that is still in the checkout is not the Server's.
+    // The worktree policy of a spec folder that is still in the checkout is not the Server's.
     const root = codeFolder()
     write(root, 'speclink/config.yaml', 'schema: spec-driven\nworktree: true\n')
     expect(await overSend(old, root).skills()).toEqual(await overSend(old).skills())
     expect(requests.filter(({ path }) => path.endsWith('/skills'))).toEqual([])
+  })
+
+  it.each([
+    ['openspec', ''],
+    ['docs/specs', 'spec_dir: docs/specs\n'],
+  ])('writes the name of a spec folder %s that is still in the checkout as the CLI does', async (folder, setting) => {
+    const old = without(['skills'], hostWith().send)
+    const server = await serve(old)
+    const root = codeFolder()
+    write(root, '.speclink.yaml', `${setting}remote:\n  url: ${server.url}\n${TOOLS_YAML}`)
+    write(root, `${folder}/config.yaml`, 'schema: spec-driven\n')
+    expect(await cliRunAsync(root, ['update'], '', { SPECLINK_TOKEN: 'any' })).toMatchObject({ code: 0 })
+    await sameAsInstalled(overSend(old, root), root, 'builtin')
+    expect((await overSend(old, root).skills()).skills.some(({ content }) => content.includes(`${folder}/config.yaml`))).toBe(true)
+  })
+
+  it('gives what speclink init installs', async () => {
+    const root = codeFolder()
+    expect(cliRun(root, ['init', '--tools', 'claude'])).toMatchObject({ code: 0 })
+    const { skills } = await local(root).skills({ target: 'claude' })
+    expect(Object.fromEntries(skills.map(({ name, content }) => [name, content]))).toEqual(installed(root, '.claude/skills'))
+  })
+
+  it('leaves every other skill as it is when the worktree policy changes', async () => {
+    for (const engineWith of [
+      (config: string) => {
+        const root = codeFolder()
+        write(root, 'speclink/config.yaml', config)
+        return local(root)
+      },
+      (config: string) => overSend(hostWith({ 'config.yaml': config }).send),
+    ]) {
+      const [on, off] = await Promise.all([true, false].map((worktree) => engineWith(`schema: spec-driven\nworktree: ${worktree}\n`).skills()))
+      expect(on.skills.filter(({ name }) => !WORKTREE_SKILLS.includes(name))).toEqual(off.skills)
+      expect(on.skills.length).toBe(off.skills.length + WORKTREE_SKILLS.length)
+    }
   })
 
   it('without options is the neutral tool that calls speclink', async () => {
@@ -148,12 +184,19 @@ describe('engine.skills', () => {
     [{ invocation: null }, ['invocation']],
     [{ toolName: '../spec' }, ['toolName', '../spec']],
     [{ toolName: 'claude' }, ['toolName', 'claude']],
+    [{ toolName: 'agents' }, ['toolName', 'agents', 'another name for codex']],
+    [{ toolName: 'a--b' }, ['toolName', 'a--b']],
+    [{ toolName: '-ab' }, ['toolName', '-ab']],
+    [{ toolName: 'ab-' }, ['toolName', 'ab-']],
+    [{ toolName: 'a' }, ['toolName']],
+    [{ toolName: 'a'.repeat(51) }, ['toolName']],
     [{ toolName: '' }, ['toolName']],
     [{ toolName: 1 }, ['toolName']],
     [{ target: 'claude', toolName: 'spec' }, ['toolName', 'neutral']],
     [{ target: 'claude', invocation: 'cli' }, ['invocation', 'neutral']],
     [{ specInCheckout: false }, ['specInCheckout']],
     [{ Target: 'claude' }, ['Target']],
+    [{ [Symbol('target')]: 'claude' }, ['Symbol(target)']],
     [null, ['options']],
     ['claude', ['options']],
     [new Map([['target', 'claude']]), ['options']],
