@@ -411,12 +411,16 @@ mod tests {
             h.fetch_add(1, Ordering::SeqCst);
         })
         .unwrap();
-        std::thread::sleep(Duration::from_millis(600)); // 剛寫好的檔案，系統可能在開始監看之後才說
+        let read = || {
+            assert_eq!(std::fs::read_dir(&demo).unwrap().count(), 1);
+            std::fs::read_to_string(demo.join("tasks.md")).unwrap();
+            std::thread::sleep(Duration::from_millis(1000));
+        };
+        // 剛寫好的檔案，Windows 可能等到下一次有人打開它才回報那次寫入：先讀一次讓它說完。
+        read();
         hits.store(0, Ordering::SeqCst);
 
-        assert_eq!(std::fs::read_dir(&demo).unwrap().count(), 1);
-        std::fs::read_to_string(demo.join("tasks.md")).unwrap();
-        std::thread::sleep(Duration::from_millis(1000));
+        read();
         assert_eq!(hits.load(Ordering::SeqCst), 0, "reading is not a change");
 
         std::fs::write(demo.join("tasks.md"), "- [x] 1.1 t\n").unwrap();
