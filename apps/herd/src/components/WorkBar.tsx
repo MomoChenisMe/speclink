@@ -32,7 +32,7 @@ export function WorkBar({ row: marked, project, connected, item, rules, work, st
   // 在忙的不一定是終端機裡的這一個。
   const target = step?.plan.kind === "busy" ? step.plan.address : null;
   const doer = project.rows.find(({ address }) => address === target) ?? row;
-  const after = doer ? nextAfter(rules, item, doer.work.skill) : null;
+  const after = doer ? nextAfter(rules, item, doer) : null;
   const left = item.change?.codeRemaining ?? 0;
 
   return (

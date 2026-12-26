@@ -18,7 +18,8 @@ const WAIT: Duration = Duration::from_secs(5);
 pub(crate) struct Setup {
     pub core: FakeCore,
     pub herd: Herd,
-    changes: Receiver<State>,
+    /// 送給前端的每一份內容。
+    pub changes: Receiver<State>,
     pub root: PathBuf,
 }
 

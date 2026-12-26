@@ -179,13 +179,13 @@ describe("分成三段列出手動任務", () => {
     await waitFor(() => expect(reads()).toBeGreaterThan(before));
   });
 
-  it("點變更的名稱：有 agent 在做的進入它的終端機，和看板的卡片相同", async () => {
+  it("點變更的名稱：有 agent 在做的也是整頁詳情，和看板的卡片相同", async () => {
     const { terminals } = await openChecks(TWO, undefined, [row({ work: work({ change: "bulk-export", skill: "speclink-apply" }) })]);
     await findSection(WAITING);
-    expect(nameIn(WAITING, "bulk-export").title).toBe("進入終端機 t17p");
+    expect(nameIn(WAITING, "bulk-export").title).toBe("打開這個變更 bulk-export");
     await userEvent.click(nameIn(WAITING, "bulk-export"));
-    await terminals.ready("t17p");
-    expect(document.querySelector("[data-change-detail]")).toBeNull();
+    await waitFor(() => expect(document.querySelector("[data-change-detail] [data-detail-identity] h1")?.textContent).toBe("bulk-export"));
+    expect(terminals.opened).toHaveLength(0);
   });
 
   it("進入終端機再回來：展開的規格與捲動位置都還在；在終端機時不重讀，也不讀代測的最後幾行，回來才補", async () => {

@@ -1,4 +1,4 @@
-//! 標記了變更的 agent 做到哪裡、下一步是什麼，寫進 flockbell 讀的共用文件。
+//! 標記了變更的 agent 做到哪裡、下一步是什麼，寫進 flockbell 讀的共用文件。同一次讀取也看出哪些討論還有刀沒轉出。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -55,7 +55,7 @@ impl Document {
     }
 }
 
-/// 標記了變更的 agent。
+/// 在做標籤上的變更的 agent；算在討論上的不是。
 #[derive(Debug, Clone, PartialEq)]
 struct Marked {
     project: PathBuf,
@@ -78,9 +78,22 @@ fn marked(data: &Data) -> Vec<Marked> {
 }
 
 /// 要監看的專案：有 agent 標記了變更或討論。左欄也要跟著寫出討論的回合數，雖然它不寫給 flockbell。
-fn followed(data: &Data) -> BTreeSet<PathBuf> {
-    let has_work = |row: &Row| row.work.change.is_some() || row.work.discussion.is_some();
-    agents(data).filter(|(_, row)| has_work(row)).map(|(project, _)| project.clone()).collect()
+/// 值是要不要讀變更的清單：只標記了討論的用不到。
+fn followed(data: &Data) -> BTreeMap<PathBuf, bool> {
+    let mut followed = BTreeMap::new();
+    for (project, row) in agents(data) {
+        let reads = row.is_labelled_with_change();
+        if reads || row.work.discussion.is_some() {
+            *followed.entry(project.clone()).or_default() |= reads;
+        }
+    }
+    followed
+}
+
+/// 變更的清單裡，還有刀沒轉出的討論。
+fn unpromoted(listed: &Value) -> BTreeSet<String> {
+    let cuts = listed["unpromotedCuts"].as_array().into_iter().flatten();
+    cuts.filter_map(|cut| cut["discussion"].as_str().map(str::to_string)).collect()
 }
 
 /// 一個 agent 的那一筆。`change` 是看板資料裡的變更，已經封存或刪除時是 `None`。
@@ -104,7 +117,7 @@ fn item(Marked { address, change: name, .. }: &Marked, change: Option<&Value>, s
 }
 
 impl Herd {
-    /// 開始把進度寫給 flockbell。有 agent 標記變更或討論的專案會一直監看，檔案改變時呼叫 `on_change`。
+    /// 開始把進度寫給 flockbell，並記下還有刀沒轉出的討論。有 agent 標記變更或討論的專案會一直監看，檔案改變時呼叫 `on_change`。
     pub fn share_progress(&self, on_change: impl Fn(&Path) + Clone + Send + 'static) {
         let herd = self.clone();
         thread::spawn(move || herd.keep_sharing(on_change));
@@ -134,7 +147,7 @@ impl Herd {
     fn keep_sharing(&self, on_change: impl Fn(&Path) + Clone + Send + 'static) {
         let every = self.0.target.timing.progress;
         let mut watched: BTreeMap<PathBuf, WatchSlot> = BTreeMap::new();
-        let mut last = (Vec::new(), BTreeSet::new());
+        let mut last = (Vec::new(), BTreeMap::new());
         let mut shared = Instant::now();
         let mut wait = every;
         loop {
@@ -142,12 +155,12 @@ impl Herd {
             let left = wait.saturating_sub(shared.elapsed());
             let (mut data, _) = self.0.known.wait_timeout_while(self.data(), left, nothing_new).unwrap();
             data.recount = false;
-            let (sharing, projects, steps) = (marked(&data), followed(&data), data.steps.clone());
+            let (mut sharing, projects, steps) = (marked(&data), followed(&data), data.steps.clone());
             drop(data);
 
-            watched.retain(|project, _| projects.contains(project));
-            let mut changes = BTreeMap::new();
-            for project in &projects {
+            watched.retain(|project, _| projects.contains_key(project));
+            let mut lists = BTreeMap::new();
+            for (project, &reads) in &projects {
                 let (herd, tell, changed) = (self.clone(), on_change.clone(), project.clone());
                 let on_file = move || {
                     herd.recount();
@@ -158,12 +171,15 @@ impl Herd {
                 if slot.rearm(0, project, SETTLE, on_file) == Ok(true) {
                     on_change(project); // 掛好之前的改變沒有人看到
                 }
-                if sharing.iter().any(|agent| agent.project == *project) {
-                    changes.insert(project, query::list_changes_at(project)["changes"].take());
+                if reads {
+                    lists.insert(project.clone(), query::list_changes_at(project));
                 }
             }
+            // 剛讀到還有刀沒轉出時，有的就改算在討論上，不再有變更可以寫。
+            let still = self.set_unpromoted(lists.iter().map(|(project, listed)| (project.clone(), unpromoted(listed))).collect());
+            sharing.retain(|agent| still.contains(agent));
             let find = |agent: &Marked| {
-                let changes = changes.get(&agent.project)?.as_array()?;
+                let changes = lists.get(&agent.project)?["changes"].as_array()?;
                 changes.iter().find(|change| change["name"] == *agent.change)
             };
             let steps_of = |agent: &Marked| steps.get(&agent.project).map(Vec::as_slice).unwrap_or_default();
@@ -173,6 +189,16 @@ impl Herd {
             }
             last = (sharing, projects);
         }
+    }
+
+    /// 記下還有刀沒轉出的討論，不同了就重算每個 agent 在做哪一個。回傳這時算在做變更的。
+    fn set_unpromoted(&self, unpromoted: BTreeMap<PathBuf, BTreeSet<String>>) -> Vec<Marked> {
+        let mut data = self.data();
+        if data.unpromoted != unpromoted {
+            data.unpromoted = unpromoted;
+            self.show_again(&mut data);
+        }
+        marked(&data)
     }
 
     /// 內容不同了，或該續的時候才寫。回傳多久之後要再寫一次；還沒輪到時是 `None`。

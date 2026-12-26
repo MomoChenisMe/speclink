@@ -524,43 +524,38 @@ describe("打開選到的那一項", () => {
     await waitFor(() => expect(terminals.region("t17p").contains(document.activeElement)).toBe(true));
   });
 
-  it("有 agent 在做的變更：進入在等使用者的那一個，看標籤也看 worktree", async () => {
-    const rows = [
-      row({ address: "t1", work: work({ change: "bulk-export" }) }),
+  it.each([
+    ["沒有 agent 在做", []],
+    ["有兩個 agent 在做，一個在它的 worktree 裡等使用者", [
+      row({ address: "t1", work: work({ change: "add-api-tokens" }) }),
       row({ address: "t2", state: "blocked", folder: COPY.path }),
-    ];
-    const { terminals } = await openSearch({ web: [item("change", "bulk-export", null, { worktree: COPY.path })] }, {}, { web: rows });
-    await type("bulk");
-    await userEvent.click(option("bulk-export"));
+    ]],
+  ])("變更，%s：整頁詳情，回去是那個專案的看板", async (_, api) => {
+    const lists = boards(board(), board([change("add-api-tokens", { worktree: COPY })]));
+    const { terminals } = await openSearch({ api: [item("change", "add-api-tokens")] }, lists, { api });
+    await type("tokens");
+    await userEvent.click(option("add-api-tokens"));
     await isClosed();
-    await terminals.ready("t2");
-    expect(current()).toContain("t2");
-  });
-
-  it("沒有 agent 在做的變更：整頁詳情，回去是那個專案的看板", async () => {
-    const api = board([change("add-api-tokens")]);
-    await openSearch({ api: [item("change", "add-api-tokens")] }, boards(board(), api));
-    await openFirst("tokens");
     expect(await heading("add-api-tokens")).toBeTruthy();
+    expect(terminals.opened).toHaveLength(0);
     await userEvent.click(back("看板"));
     expect(page()).toBe("變更");
     expect(current()).toContain("acme-api");
   });
 
-  it("討論：有 agent 在談時進入終端機，沒有時是整頁詳情", async () => {
+  it("討論：不論有沒有 agent 在談，都是整頁詳情", async () => {
     const web = board([], { discussions: { active: [talk("export-format")], archived: [] } });
     const entries = { web: [item("discussion", "export-format", "匯出的格式")] };
     const { app, terminals } = await openSearch(entries, boards(web));
     await openFirst("格式");
     expect(await heading("export-format")).toBeTruthy();
-    expect(back("看板")).toBeTruthy();
+    await userEvent.click(back("看板"));
 
     await app.send(herdState({ projects: [project("acme-web", [row({ work: work({ discussion: "export-format" }) })]), project("acme-api")] }));
     await toggle();
-    await type("格式");
-    await key("Enter");
-    await terminals.ready("t17p");
-    expect(current()).toContain("t17p");
+    await openFirst("格式");
+    expect(await heading("export-format")).toBeTruthy();
+    expect(terminals.opened).toHaveLength(0);
   });
 
   it("別的專案的規格：主區換到那個專案，回去是它的規格清單", async () => {

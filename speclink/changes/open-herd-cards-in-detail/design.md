@@ -100,7 +100,7 @@ agent 在做什麼，由終端機的標籤決定。從討論寫提案時，`spec
 - `cargo test -p speclink-herd-core`：名稱與 `work` 的對照表（規格「算在誰身上」的七列）、剩下的刀歸零後換回變更、`focus` 不外流、flockbell 沒有它的那一筆、狀態變成做完的同一次通知裡名稱已經是討論
 - `npm test -w apps/herd`：四個地方的點法、「⋯」的項目、第二行、右欄與「做完接」
 
-**範圍**：只動 `apps/herd/core` 與 `apps/herd/src`。`apps/herd/src-tauri`、`packages/ui`、`integrations/herdr`、`crates/` 都不動。
+**範圍**：只動 `apps/herd/core` 與 `apps/herd/src`。`apps/herd/src-tauri`、`packages/ui`、`integrations/herdr`、`crates/` 都不動。唯一的例外是 `apps/herd/src-tauri/src/alerts/tests.rs`：前一個變更留下的測試編不過，這次補上缺的欄位，正式程式不動。
 
 ## Risks / Trade-offs
 

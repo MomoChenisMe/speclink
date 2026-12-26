@@ -47,13 +47,12 @@ import { useCoreUpdate } from "./coreUpdate";
 import { useLookups, useShownDocs, workOf, type Detail } from "./detail";
 import { explainRefused, useDropZone } from "./dropZone";
 import { useGuide, type Written } from "./guide";
-import { addProjects, ALREADY_LISTED, herd, nextWaiting, toEnter, useHerdState, type HerdState, type Project, type Row, type Unlisted } from "./herdState";
+import { addProjects, ALREADY_LISTED, herd, nextWaiting, useHerdState, type HerdState, type Project, type Row, type Unlisted } from "./herdState";
 import { isFocusNowhere, useLanding } from "./landing";
 import { useLauncher } from "./launcher";
 import { useLead } from "./lead";
 import { leadSkill, useLeadSkill, type LeadSkillStatus } from "./leadSkill";
 import { notShownText } from "./notShown";
-import { changeAgents, discussionAgents } from "./panelRules";
 import { quitApp, useQuitGuard, useSettingsProjects } from "./projectSettings";
 import { useListings, type Entry } from "./search";
 import { useEscape, useShortcuts } from "./shortcuts";
@@ -415,16 +414,12 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
     // 搜尋開著時，剛開好的 agent 可能換掉了主區：焦點給它的終端機。
     setSearching({ onReturn: () => (latestPicks.current === picks ? giveBack() : setPicks((now) => now + 1)) });
   };
-  /** 打開在搜尋選到的那一項；有 agent 在做的變更與討論進入它的終端機。 */
+  /** 打開在搜尋選到的那一項：agent 是它的終端機，其他是那個專案的頁面或整頁詳情。 */
   const openFound = (found: Entry) => {
     setSearching(null);
-    const { path, rows } = found.project;
+    const { path } = found.project;
     if (found.kind === "agent") return select(path, found.row);
-    const { kind, name, worktree } = found;
-    const at = worktree ? { path: worktree } : null;
-    const inDiscussion = kind === "discussion" ? discussionAgents({ slug: name }, rows) : [];
-    const agent = toEnter(kind === "change" ? changeAgents({ name, worktree: at }, rows) : inDiscussion);
-    if (agent) return select(path, agent);
+    const { kind, name } = found;
     openProject(path, PAGE_OF[kind], () => {
       if (kind === "manual") showManualPage(path, name);
       else setDetails([{ kind, name }]);

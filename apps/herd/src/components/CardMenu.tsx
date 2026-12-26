@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from "react";
-import { Ellipsis, FileText, Undo2 } from "lucide-react";
+import { Ellipsis, Undo2 } from "lucide-react";
 import {
   Button,
   DropdownMenu,
@@ -32,16 +32,6 @@ export function CardMenu({ name, buttonRef, children }: CardMenuProps) {
         {children}
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-export function DetailItem({ onSelect }: { onSelect: () => void }) {
-  const { t } = useI18n();
-  return (
-    <DropdownMenuItem onSelect={onSelect}>
-      <FileText />
-      <span>{t("detail.see")}</span>
-    </DropdownMenuItem>
   );
 }
 

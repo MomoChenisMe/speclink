@@ -22,7 +22,7 @@ import { board, useBoard, useSearch, type ViewMode } from "../board";
 import { countToTry } from "../checks";
 import { CardAgent } from "../components/CardAgent";
 import { AgentFooter, type CardStep } from "../components/AgentFooter";
-import { DetailItem, RevertItem } from "../components/CardMenu";
+import { RevertItem } from "../components/CardMenu";
 import { LinesPaused } from "../components/LastLines";
 import { LeadButton } from "../components/LeadButton";
 import { NextStep } from "../components/NextStep";
@@ -33,7 +33,7 @@ import type { Draft } from "../components/Say";
 import { StartAllButton, StartAllNotice } from "../components/StartAll";
 import { reasonText } from "../components/StepButton";
 import type { Detail, ShownDocs } from "../detail";
-import { toEnter, type Project, type Row } from "../herdState";
+import type { Project, Row } from "../herdState";
 import { leadButton } from "../lead";
 import { changeAgents, discussionAgents, workRules } from "../panelRules";
 import { useShowError } from "../showError";
@@ -98,7 +98,7 @@ export interface BoardViewProps {
  * 專案主區的四頁，與蓋在上面的整頁詳情。
  * 「變更」頁：看板把變更與討論分四欄，卡片寫出誰在做、做到哪一步；路線圖依波次排列同一份資料；
  * 手動驗收列出要使用者自己試的。
- * 沒有 agent 在做的，點了打開整頁詳情。
+ * 點變更或討論打開整頁詳情；點列在上面的 agent 才進入它的終端機。
  */
 export function BoardView(props: BoardViewProps) {
   const { project, visit, away, page, onPage, manualPage, onManualPage, mode, onMode, actions, work, startIn, reading, onLead, openedLeads, onSkills, onTools, onSettings, drafts, onDraft, onOpen, detail, docs, onOpenDetail, onCloseDetails } = props;
@@ -125,18 +125,8 @@ export function BoardView(props: BoardViewProps) {
   /** 能一起開工的；一批還在開時不再開另一批。 */
   const startable = batch && !batch.stopped ? [] : (rules?.batch() ?? []);
 
-  /** 點卡片或路線圖的列：有 agent 在做時進入它，沒有時打開詳情。 */
-  const enter = (agents: Row[], detail: Detail) => {
-    const next = toEnter(agents);
-    if (next) onOpen(next);
-    else onOpenDetail(detail);
-  };
-  const openChange = (name: string) =>
-    enter(changes.filter((one) => one.name === name).flatMap((one) => changeAgents(one, rows)), { kind: "change", name });
-  const openDiscussion = (slug: string) => {
-    const found = discussions.active.filter((one) => one.slug === slug);
-    enter(found.flatMap((one) => discussionAgents(one, rows)), { kind: "discussion", name: slug });
-  };
+  const openChange = (name: string) => onOpenDetail({ kind: "change", name });
+  const openDiscussion = (name: string) => onOpenDetail({ kind: "discussion", name });
   /** 在路線圖按搜尋的快捷鍵：先換回看板，藏著的搜尋框不能聚焦。 */
   const revealSearch = () => {
     flushSync(() => onMode("cards"));
@@ -187,12 +177,7 @@ export function BoardView(props: BoardViewProps) {
       steps: rules!.steps(change),
       start: rules!.start(change),
       onSkills: (opener) => onSkills({ targets: [{ change: name }] }, opener),
-      children: (
-        <>
-          {changeAgents(change, rows).length > 0 && <DetailItem onSelect={() => onOpenDetail({ kind: "change", name })} />}
-          {changeStage(change) === "in-progress" && <RevertItem onSelect={() => setReverting(name)} />}
-        </>
-      ),
+      children: changeStage(change) === "in-progress" && <RevertItem onSelect={() => setReverting(name)} />,
     };
   };
   const changeFooter = (change: ChangeItem) => {
@@ -206,7 +191,6 @@ export function BoardView(props: BoardViewProps) {
       about: { discussion: slug },
       steps: rules!.discussion(discussion),
       onSkills: (opener) => onSkills({ targets: [{ discussion: slug }] }, opener),
-      children: agents.length > 0 && <DetailItem onSelect={() => onOpenDetail({ kind: "discussion", name: slug })} />,
     });
   };
 

@@ -100,27 +100,28 @@ describe("打開整頁詳情", () => {
     await app.expectAccessible();
   });
 
-  it("有 agent 在做的：點卡片進入終端機；從它的「⋯」選「看整頁詳情」，agent 不受影響", async () => {
+  it("有 agent 在做的：點卡片一樣是詳情，agent 不受影響；按詳情裡的 agent 才進入終端機", async () => {
     const rows = [
       row({ work: applying("bulk-export") }),
       row({ address: "t19a", work: work({ discussion: "export-format", skill: "speclink-discuss" }) }),
     ];
     const { app, terminals } = await openBoard(board([started("bulk-export")], { discussions: TALKING }), rows, reading());
-    for (const [name, address] of [["bulk-export", "t17p"], ["export-format", "t19a"]]) {
-      const menu = await menuOf(within(cardOf(name)), `${address} 的選單`);
-      await userEvent.click(menu.getByRole("menuitem", { name: "看整頁詳情" }));
-      await waitFor(() => expect(shown()).toBe(name));
-      await userEvent.click(back("看板"));
+    for (const name of ["export-format", "bulk-export"]) {
+      await open(name);
+      if (name === "export-format") await userEvent.click(back("看板"));
     }
     expect(terminals.opened).toHaveLength(0);
-    expect([app.calls("interrupt_agent"), app.calls("close_agents")]).toEqual([[], []]);
+    expect([app.calls("terminal_interrupt"), app.calls("close_agents")]).toEqual([[], []]);
 
-    await userEvent.click(cardOf("bulk-export"));
+    await userEvent.click(actions().getByRole("button", { name: /t17p / }));
     await terminals.ready("t17p");
   });
 
-  it("沒有 agent 的卡片：選單裡沒有「看整頁詳情」，最下面也沒有多一條線", async () => {
-    await openBoard(board([queue]));
+  it.each([
+    ["沒有 agent", []],
+    ["有停下來的 agent", [row({ state: "done", work: applying("add-export-queue") })]],
+  ])("%s的卡片：選單裡沒有「看整頁詳情」，最下面也沒有多一條線", async (_, rows) => {
+    await openBoard(board([queue]), rows);
     const menu = await menuOf(within(cardOf("add-export-queue")), "add-export-queue 的選單");
     expect(menu.queryByRole("menuitem", { name: "看整頁詳情" })).toBeNull();
     expect(screen.getByRole("menu").lastElementChild!.textContent).toBe("更多技能");
@@ -471,9 +472,7 @@ describe("在詳情裡開工與跑下一步", () => {
   it("下一步送給正在做它的 agent，和卡片相同", async () => {
     const rows = [row({ address: "t18k", state: "done", work: applying("bulk-export") })];
     const { app } = await openBoard(board([started("bulk-export", 7, coded)]), rows, reading());
-    const menu = await menuOf(within(cardOf("bulk-export")), "bulk-export 的選單");
-    await userEvent.click(menu.getByRole("menuitem", { name: "看整頁詳情" }));
-    await waitFor(() => expect(shown()).toBe("bulk-export"));
+    await open("bulk-export");
     expect(actions().getByText("送給 t18k")).toBeTruthy();
     await userEvent.click(actions().getByRole("button", { name: "品質關卡" }));
     expect(app.calls("send_work")).toHaveLength(1);

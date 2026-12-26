@@ -1,5 +1,6 @@
 //! 左欄的一列：把 herdr-core 的一筆終端機轉成畫面要的內容。前端只翻成文字與排版。
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -45,6 +46,35 @@ pub struct Row {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub away: bool,
     pub work: Work,
+    /// 標籤的原樣，只給 [`Row::attribute`] 算 `name` 與 `work`；其他地方一律用 `work`。離開專案的也是空的。
+    #[serde(skip)]
+    pub labelled: Work,
+}
+
+impl Row {
+    /// 標籤同時有變更與討論時，算出 `name` 與 `work` 是哪一個：寫完提案停下來的，在討論還有刀沒轉出時是討論，
+    /// 其他時候是變更。`unpromoted` 是這個專案裡還有刀沒轉出的討論。每次都從標籤的原樣算起，刀都轉出之後才換得回來。
+    pub(crate) fn attribute(&mut self, unpromoted: &BTreeSet<String>) {
+        let Work { change: Some(change), discussion: Some(discussion), skill, .. } = &self.labelled else { return };
+        // 一般終端機不看標籤。
+        if self.agent == Agent::Terminal {
+            return;
+        }
+        let has_stopped = matches!(self.state, Some(RowState::Idle | RowState::Done));
+        let proposed = skill.as_deref() == Some("speclink-propose");
+        let on_discussion = has_stopped && proposed && unpromoted.contains(discussion);
+        self.name.text = if on_discussion { discussion } else { change }.clone();
+        self.work = self.labelled.clone();
+        if on_discussion {
+            // `focus` 留著的話，看板會把它列在最後寫的那張變更卡上。
+            (self.work.change, self.work.focus) = (None, None);
+        }
+    }
+
+    /// 標籤寫著變更，不論現在算在誰身上。
+    pub(crate) fn is_labelled_with_change(&self) -> bool {
+        self.labelled.change.is_some()
+    }
 }
 
 /// 標籤上寫的、正在做的東西。看板用它把 agent 放到卡片上。
@@ -159,6 +189,7 @@ pub fn row(terminal: &Terminal) -> Row {
         in_worktree: false,
         away: false,
         work: work(terminal),
+        labelled: work(terminal),
     }
 }
 

@@ -38,8 +38,8 @@ pub(crate) fn discussion(project: &Path, slug: &str) {
     write(project, &format!("speclink/discussions/{slug}.md"), &head);
 }
 
-/// 有結論的討論；`waits` 是第二刀的條目裡，註明它在等什麼的那一行。
-fn concluded(project: &Path, slug: &str, waits: &str) {
+/// 有結論的討論，分成 `add-export-page`、`add-export-history` 與 `add-export-mail` 三刀；`waits` 是第二刀的條目裡，註明它在等什麼的那一行。
+pub(crate) fn concluded(project: &Path, slug: &str, waits: &str) {
     discussion(project, slug);
     let record = project.join(format!("speclink/discussions/{slug}.md"));
     let head = fs::read_to_string(&record).unwrap();

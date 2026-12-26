@@ -650,6 +650,27 @@ describe("最下面寫出做完接什麼", () => {
     expect(app.calls("send_work")[0]).toMatchObject({ address: "t20b", text: "/speclink-propose --from-discussion bulk-export-plan" });
   });
 
+  it("寫完一部分的提案停下來：右欄是討論的結論，做完接寫提案，按下後送給同一個 agent", async () => {
+    // 後端算在討論上的樣子：標籤上的變更不送過來。
+    const t20b = row({ address: "t20b", state: "done", work: work({ discussion: "export-plan", skill: "speclink-propose" }) });
+    const lists = { active: [talk("export-plan", { status: "promoted", hold: true, promotedTo: ["add-export-queue", "add-export-page"] })], archived: [] };
+    const cut = { discussion: "export-plan", cut: "cut 3", title: "匯出紀錄", changes: ["add-export-history"], unpromoted: ["add-export-history"] };
+    const planned = board([change("add-export-queue"), change("add-export-page")], { discussions: lists, unpromotedCuts: [cut] });
+    const record = "# Discussion: export-plan\n\n## Context\n\n匯出會逾時\n\n## Rounds\n\n### Round 1 — interview (2026-12-20)\n\n- **Focus**: 分幾刀\n\n## Conclusion\n\n- **Decision**: 分三刀\n";
+    const { app, setRows } = await openBeside([t20b], planned, { "export-plan": record });
+    await showing("export-plan");
+    await waitFor(() => expect(isOn("結論")).toBe(true));
+    expect(barText()).toContain("做完接：寫提案");
+    expect(step()).toMatchObject({ label: "寫提案", disabled: false });
+    await userEvent.click(bar().getByRole("button"));
+    expect(app.calls("send_work")).toEqual([
+      expect.objectContaining({ address: "t20b", text: "/speclink-propose --from-discussion export-plan" }),
+    ]);
+    // 又開始寫：寫好的那一刀由使用者決定什麼時候開工。
+    await setRows([{ ...t20b, state: "working" }]);
+    expect(barText()).toContain("做完接：開工");
+  });
+
   it("已轉出、沒有剩下提案要寫的討論：和卡片一樣沒有下一步", async () => {
     const t20b = row({ address: "t20b", state: "done", work: work({ discussion: "bulk-export-plan", skill: "speclink-propose" }) });
     const over = board([started("bulk-export")], { discussions: { active: [talk("bulk-export-plan", { status: "promoted", promotedTo: ["bulk-export"] })], archived: [] } });

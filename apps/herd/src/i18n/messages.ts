@@ -121,7 +121,6 @@ export const APP_MESSAGES: { "zh-TW": Record<string, string> } = {
     "checks.testPrompt":
       "請代測變更 {change} 的一項手動任務，實際操作一次：「{task}」。只要回報結果，不要改程式，也不要在任務清單打勾。這台電腦測不了時，說明原因。最後用一句話寫出結論。",
 
-    "detail.see": "看整頁詳情",
     "detail.backToBoard": "返回看板",
     "detail.backToRoadmap": "返回路線圖",
     "detail.backToChecks": "返回手動驗收",

@@ -42,6 +42,7 @@ fn state(rows: &[Row]) -> State {
         connection: Connection { state: ConnectionState::Connected, version: None },
         projects: vec![project],
         found: Vec::new(),
+        unlisted: Vec::new(),
         notice: None,
         reading: false,
     }

@@ -21,7 +21,7 @@ const roadmap = () => document.querySelector<HTMLElement>("[data-roadmap]")!;
 const line = (name: string) =>
   within(roadmap().querySelector(`[data-station="${name}"]`)!.closest<HTMLElement>("[data-roadmap-row]")!);
 
-/** 打開整頁詳情，或進入 agent 的那顆按鈕：名稱與第二行。 */
+/** 打開整頁詳情的那顆按鈕：名稱與第二行。 */
 const nameOf = (name: string) => line(name).getByRole("button", { name: new RegExp(`^${name}(?! 的選單)`) });
 /** 第二行：進度、階段與正在做的事。 */
 const second = (name: string) => nameOf(name).querySelector<HTMLElement>("[data-station-status]")!;
@@ -210,7 +210,7 @@ describe("路線圖的列寫出誰在做", () => {
     await app.expectAccessible();
   });
 
-  it("一個變更有兩個 agent：各有一顆，第二行寫會進入的那一個；點哪顆進入哪個，點那一列的其他地方進入在等使用者的", async () => {
+  it("一個變更有兩個 agent：各有一顆，第二行寫在等使用者的那一個；點哪顆進入哪個，點那一列的其他地方是整頁詳情", async () => {
     const { terminals } = await openRoadmap(flow([started("bulk-export")]), [
       doing("bulk-export", "t17p"),
       doing("bulk-export", "t19a", { state: "blocked", waiting: "question", step: { kind: "skill", skill: "speclink-verify" } }),
@@ -221,11 +221,20 @@ describe("路線圖的列寫出誰在做", () => {
     expect(note.className).toContain("text-status-warning");
     expect(second("bulk-export").textContent).not.toContain("實作");
     await userEvent.click(nameOf("bulk-export"));
-    await terminals.ready("t19a");
-    await openProject();
-    await waitFor(() => expect(shown()).toBe("路線圖"));
+    await waitFor(() => expect(document.querySelector("[data-change-detail] [data-detail-identity] h1")?.textContent).toBe("bulk-export"));
+    expect(terminals.opened).toHaveLength(0);
+    await userEvent.click(main().getByRole("button", { name: "返回路線圖" }));
     await userEvent.click(chip(line("bulk-export"), "t17p"));
     await terminals.ready("t17p");
+  });
+
+  it("兩個 agent 都沒有在等：第二行寫最早開的", async () => {
+    await openRoadmap(flow([started("bulk-export")]), [
+      doing("bulk-export", "t19a", { created: 2, step: { kind: "skill", skill: "speclink-verify" } }),
+      doing("bulk-export", "t17p", { created: 1 }),
+    ]);
+    expect(second("bulk-export").textContent).toContain("實作");
+    expect(second("bulk-export").textContent).not.toContain("驗證");
   });
 
   it("出錯停下來：第二行換成紅色並寫出來", async () => {
@@ -658,14 +667,18 @@ describe("從路線圖寫提案", () => {
     expect(write("cut 4").disabled).toBe(false);
   });
 
-  it("點討論的名稱進入正在談它的 agent；沒有 agent 時打開那場討論的詳情", async () => {
+  it("點討論的名稱打開那場討論的詳情，有 agent 在談時也是；按裡面的 agent 進入終端機", async () => {
     const { setRows, terminals } = await openRoadmap(planned(), []);
-    const name = () => within(roadmap()).getAllByRole("button", { name: PLAN })[0];
-    await userEvent.click(name());
-    await waitFor(() => expect(document.querySelector("[data-discussion-detail]")).not.toBeNull());
-    await userEvent.click(main().getByRole("button", { name: "返回路線圖" }));
-    await setRows([agent()]);
-    await userEvent.click(name());
+    const page = () => document.querySelector<HTMLElement>("[data-discussion-detail]");
+    for (const rows of [[], [agent()]]) {
+      await setRows(rows);
+      await userEvent.click(within(roadmap()).getAllByRole("button", { name: PLAN })[0]);
+      await waitFor(() => expect(page()?.querySelector("[data-detail-identity] h1")?.textContent).toBe(PLAN));
+      expect(terminals.opened).toHaveLength(0);
+      if (rows.length === 0) await userEvent.click(main().getByRole("button", { name: "返回路線圖" }));
+    }
+    const actions = document.querySelector<HTMLElement>("[data-detail-actions]")!;
+    await userEvent.click(within(actions).getByRole("button", { name: /t20b / }));
     await terminals.ready("t20b");
   });
 });

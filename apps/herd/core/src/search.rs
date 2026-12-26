@@ -38,9 +38,6 @@ pub struct Entry {
     /// 規格的需求標題。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub headings: Option<Vec<String>>,
-    /// 變更所在的 worktree。
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub worktree: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -64,7 +61,7 @@ pub(crate) struct Parsed {
 
 fn entry(kind: Kind, name: &Value, line: &Value) -> Option<Entry> {
     let name = name.as_str()?.to_string();
-    Some(Entry { kind, name, line: line.as_str().map(str::to_string), headings: None, worktree: None })
+    Some(Entry { kind, name, line: line.as_str().map(str::to_string), headings: None })
 }
 
 /// `list` 裡的每一項，名稱與說明在 `name` 與 `line` 這兩個欄位。
@@ -72,20 +69,10 @@ fn entries<'a>(kind: Kind, list: &'a Value, name: &'a str, line: &'a str) -> imp
     list.as_array().into_iter().flatten().filter_map(move |item| entry(kind, &item[name], &item[line]))
 }
 
-fn changes(project: &Path) -> Vec<Entry> {
-    let listed = query::list_changes_at(project);
-    let changes = listed["changes"].as_array().into_iter().flatten();
-    let one = |change: &Value| {
-        let worktree = change["worktree"]["path"].as_str().map(str::to_string);
-        Some(Entry { worktree, ..entry(Kind::Change, &change["name"], &change["whyExcerpt"])? })
-    };
-    changes.filter_map(one).collect()
-}
-
 fn spec(name: &str, text: &str) -> Entry {
     let line = spec_detail(text).purpose_excerpt.filter(|purpose| !purpose_is_placeholder(Some(purpose)));
     let headings = requirement_names(text).map(str::to_string).collect();
-    Entry { kind: Kind::Spec, name: name.to_string(), line, headings: Some(headings), worktree: None }
+    Entry { kind: Kind::Spec, name: name.to_string(), line, headings: Some(headings) }
 }
 
 /// 規格資料夾裡讀不到的那一個的原因；還沒有的不算。
@@ -113,7 +100,7 @@ impl Herd {
         };
         let Some(context) = context else { return Listing { project, entries: Vec::new(), failed: None } };
 
-        let mut all = changes(&project);
+        let mut all: Vec<_> = entries(Kind::Change, &query::list_changes_at(&project)["changes"], "name", "whyExcerpt").collect();
         all.extend(entries(Kind::Discussion, &discussions::list_discussions_at(&project)["active"], "slug", "topic"));
         all.extend(self.specs(&project, &context.store));
         all.extend(entries(Kind::Manual, &manual::list_manual_pages_at(&project)["pages"], "slug", "title"));

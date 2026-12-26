@@ -425,35 +425,33 @@ describe("卡片寫出誰在做", () => {
   });
 
   it("討論的卡片也列出正在談的 agent", async () => {
-    const { terminals } = await openBoard(
+    await openBoard(
       board([], { discussions: { active: [talk("export-format"), talk("invite-links")], archived: [] } }),
       [row({ work: work({ discussion: "export-format", skill: "speclink-discuss" }) })],
     );
     expect([agentsOn("export-format"), agentsOn("invite-links")]).toEqual([["t17p"], []]);
-    await userEvent.click(cardOf("export-format"));
-    await terminals.ready("t17p");
   });
 });
 
-describe("點卡片進入 agent", () => {
+describe("點卡片打開整頁詳情，點 agent 進入終端機", () => {
+  /** 蓋在看板上面的整頁詳情；沒有打開時是 null。 */
+  const page = () => document.querySelector<HTMLElement>("[data-change-detail], [data-discussion-detail]");
+  const showing = (name: string) => waitFor(() => expect(page()?.querySelector("[data-detail-identity] h1")?.textContent).toBe(name));
   const two = (second: Partial<Parameters<typeof row>[0]> = {}) => [
     row({ address: "t17p", created: 1, work: applying("bulk-export") }),
     row({ address: "t19a", created: 2, work: applying("bulk-export"), ...second }),
   ];
   const cards = board([started("bulk-export"), change("add-team-invites")]);
 
-  it("進入在等使用者的那一個", async () => {
-    const { terminals } = await openBoard(cards, two({ state: "blocked", waiting: "question" }));
-    await userEvent.click(cardOf("bulk-export"));
-    await terminals.ready("t19a");
-    expect(terminals.opened).toHaveLength(1);
-  });
-
-  it("都沒有在等時，進入最早開的", async () => {
-    const { terminals } = await openBoard(cards, two());
-    await userEvent.click(cardOf("bulk-export"));
-    await terminals.ready("t17p");
-    expect(terminals.opened).toHaveLength(1);
+  it("有 agent 在做的變更：點名稱或空白處都是它的整頁詳情，兩個 agent 照舊", async () => {
+    const { app, terminals } = await openBoard(cards, two({ state: "blocked", waiting: "question" }));
+    for (const spot of [() => within(cardOf("bulk-export")).getByText("bulk-export"), () => cardOf("bulk-export")]) {
+      await userEvent.click(spot());
+      await showing("bulk-export");
+      await userEvent.click(main().getByRole("button", { name: "返回看板" }));
+    }
+    expect(terminals.opened).toHaveLength(0);
+    expect(["terminal_interrupt", "close_agents", "send_work"].flatMap((command) => app.calls(command))).toEqual([]);
   });
 
   it("點其中一列，進入那一個", async () => {
@@ -461,6 +459,28 @@ describe("點卡片進入 agent", () => {
     await userEvent.click(agentOn("bulk-export", "t17p").getByRole("button", { name: /t17p.*工作中/ }));
     await terminals.ready("t17p");
     expect(terminals.opened).toHaveLength(1);
+  });
+
+  const talks = (...active: ReturnType<typeof talk>[]) => board([], { discussions: { active, archived: [] } });
+
+  it("還有刀沒轉出的討論：寫完提案停下來的 agent 列在卡片上，點卡片是討論的詳情", async () => {
+    const stopped = row({ address: "t20b", state: "done", work: work({ discussion: "export-plan", skill: "speclink-propose" }) });
+    const { terminals } = await openBoard(talks(talk("export-plan", { status: "promoted", hold: true, promotedTo: ["add-export-queue"] })), [stopped]);
+    expect(agentsOn("export-plan")).toEqual(["t20b"]);
+    await userEvent.click(cardOf("export-plan"));
+    await showing("export-plan");
+    expect(terminals.opened).toHaveLength(0);
+  });
+
+  it("正在談的討論：先是整頁詳情，再點裡面的 agent 才進入終端機", async () => {
+    const talking = row({ address: "t21d", work: work({ discussion: "background-exports", skill: "speclink-discuss" }) });
+    const { terminals } = await openBoard(talks(talk("background-exports")), [talking]);
+    await userEvent.click(cardOf("background-exports"));
+    await showing("background-exports");
+    expect(terminals.opened).toHaveLength(0);
+    const actions = document.querySelector<HTMLElement>("[data-detail-actions]")!;
+    await userEvent.click(within(actions).getByRole("button", { name: /t21d / }));
+    await terminals.ready("t21d");
   });
 });
 
@@ -722,7 +742,7 @@ describe("沒有下一步可按時不多占一列", () => {
     const merged = await openCardMenu("bulk-export", "t17p");
     expect(texts(merged).slice(0, 3)).toEqual(AGENT_ITEMS);
     const mine = texts(merged).slice(3);
-    expect(mine.slice(-3)).toEqual(["更多技能", "看整頁詳情", "退回提案中"]);
+    expect(mine.slice(-2)).toEqual(["更多技能", "退回提案中"]);
     // 排在「複製編號」之後、換變更之前，前後各有一條線。
     const order = [...screen.getByRole("menu").children].map((one) => one.getAttribute("role"));
     expect(order.slice(2, 4)).toEqual(["menuitem", "separator"]);
@@ -737,14 +757,16 @@ describe("沒有下一步可按時不多占一列", () => {
     expect(texts(await openCardMenu("bulk-export", "t17p"))).toEqual(AGENT_ITEMS);
   });
 
-  it("兩個 agent 都在忙：併進點卡片會進入的那一個", async () => {
-    await openBoard(board([started("bulk-export")]), [
-      doing({ address: "t17p", created: 1 }),
-      doing({ address: "t19a", created: 2, state: "blocked", waiting: "question" }),
-    ]);
-    expect(texts(await openCardMenu("bulk-export", "t19a"))).toContain("看整頁詳情");
-    await close();
-    expect(texts(await openCardMenu("bulk-export", "t17p"))).toEqual(AGENT_ITEMS);
+  it("兩個 agent 都在忙：併進在等使用者的那一個，都沒有在等時是最早開的", async () => {
+    const both = (extra: Partial<Row> = {}) => [doing({ address: "t17p", created: 1 }), doing({ address: "t19a", created: 2, ...extra })];
+    const { setRows } = await openBoard(board([started("bulk-export")]), both({ state: "blocked", waiting: "question" }));
+    for (const [holder, other] of [["t19a", "t17p"], ["t17p", "t19a"]]) {
+      expect(texts(await openCardMenu("bulk-export", holder))).toContain("更多技能");
+      await close();
+      expect(texts(await openCardMenu("bulk-export", other))).toEqual(AGENT_ITEMS);
+      await close();
+      await setRows(both());
+    }
   });
 
   it.each(["done", "error", null] as const)("前面還有變更沒做完，下一步還不能做（%s）：也沒有那一列，原因寫在選單裡", async (state) => {
@@ -772,7 +794,10 @@ describe("沒有下一步可按時不多占一列", () => {
     const { app, setRows } = await openBoard(board([], { discussions }), [talking()]);
     expect(footer("export-format").children).toHaveLength(1);
     expect([own("export-format"), own("invite-links") !== null]).toEqual([null, true]);
-    expect(texts(await openCardMenu("export-format", "t17p"))).toEqual([...AGENT_ITEMS, "更多技能", "看整頁詳情"]);
+    expect(texts(await openCardMenu("export-format", "t17p"))).toEqual([...AGENT_ITEMS, "更多技能"]);
+    // 併進來的只有一項時，前後照樣各一條線，不會連著兩條。
+    const lines = [...screen.getByRole("menu").children].map((one) => one.getAttribute("role") === "separator");
+    expect(lines.some((line, at) => line && (lines[at + 1] ?? true))).toBe(false);
     await close();
     await setRows([talking({ state: "done" })]);
     expect(own("export-format")).toBeTruthy();

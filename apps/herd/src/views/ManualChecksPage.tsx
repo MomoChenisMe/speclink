@@ -20,7 +20,7 @@ import { codeLeft, scenarioCount, sectionsOf, useManualChecks, useSpecs, type Ch
 import { AgentChip } from "../components/AgentChip";
 import { CheckAgents, CheckItem, CheckToTry, PassButton } from "../components/CheckItem";
 import type { Draft } from "../components/Say";
-import { toEnter, type Project, type Row } from "../herdState";
+import type { Project, Row } from "../herdState";
 import { changeAgents, type WorkRules } from "../panelRules";
 import type { WorkHandle } from "../work";
 import type { PageHeading } from "./BoardView";
@@ -177,8 +177,6 @@ function Group({ change, checks, project, reads, onOpen, onOpenChange, onTermina
   const [expanded, setExpanded] = useState(false);
   const { specs, problem } = useSpecs(project.path, name, reads);
   const agents = changeAgents(change, project.rows);
-  /** 點名稱會進入的 agent；沒有時打開整頁詳情。 */
-  const entered = toEnter(agents);
   const stage = changeStage(change);
   return (
     <Card role="group" aria-label={name} className="flex flex-col overflow-hidden">
@@ -186,7 +184,7 @@ function Group({ change, checks, project, reads, onOpen, onOpenChange, onTermina
         <h3 className="flex min-w-0 font-mono text-[13px] font-semibold">
           <button
             type="button"
-            title={entered ? `${t("detail.enter")} ${entered.address}` : `${t("checks.openChange")} ${name}`}
+            title={`${t("checks.openChange")} ${name}`}
             onClick={() => onOpenChange(name)}
             className="truncate rounded-sm outline-none transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >

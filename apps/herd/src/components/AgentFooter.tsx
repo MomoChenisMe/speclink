@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { cn } from "@speclink/ui";
 
 import type { StartIn } from "../appSettings";
-import { toEnter, type Project, type Row } from "../herdState";
+import { mostUrgent, type Project, type Row } from "../herdState";
 import { isFocusNowhere } from "../landing";
 import { offersStep } from "../panelRules";
 import type { Opener } from "../skillPicker";
@@ -26,13 +26,13 @@ export interface AgentFooterProps {
   renderAgent: (row: Row, extra: Pick<CardAgentProps, "cardItems" | "menuRef">) => ReactNode;
 }
 
-/** 卡片最下面：在做它的 agent，與下一步那一列。沒有那一列時，「⋯」裡的項目併進點卡片會進入的那個 agent 的「⋯」。 */
+/** 卡片最下面：在做它的 agent，與下一步那一列。沒有那一列時，「⋯」裡的項目併進其中一個 agent 的「⋯」：在等使用者的，都沒有在等時是最早開的。 */
 export function AgentFooter({ agents, project, work, startIn, card, renderAgent }: AgentFooterProps) {
   const { about, steps, onSkills, children } = card;
   /** 這時放著卡片項目的那顆「⋯」。 */
   const menu = useRef<HTMLButtonElement>(null);
   const hasStep = offersStep(steps, agents, work.pending(project.path, about) !== null);
-  const entered = hasStep ? undefined : toEnter(agents);
+  const holder = hasStep ? undefined : mostUrgent(agents);
   const openSkills =
     onSkills &&
     (() => {
@@ -49,7 +49,7 @@ export function AgentFooter({ agents, project, work, startIn, card, renderAgent 
     <>
       {agents.length > 0 && (
         <div className={cn("flex flex-col divide-y divide-border", hasStep && "border-b border-border")}>
-          {agents.map((row) => renderAgent(row, row === entered ? { cardItems: items, menuRef: menu } : {}))}
+          {agents.map((row) => renderAgent(row, row === holder ? { cardItems: items, menuRef: menu } : {}))}
         </div>
       )}
       {hasStep && (

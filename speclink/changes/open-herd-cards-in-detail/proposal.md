@@ -45,6 +45,9 @@
     - apps/herd/core/src/flockbell/tests.rs
     - apps/herd/core/src/search.rs
     - apps/herd/core/src/search/tests.rs
+    - apps/herd/core/src/tests.rs
+    - apps/herd/core/src/board/tests.rs
+    - apps/herd/src-tauri/src/alerts/tests.rs（只補測試缺的欄位：前一個變更替狀態加了 `unlisted`，這裡沒有跟著填，`cargo test -p speclink-herd` 編不過）
     - apps/herd/src/App.tsx
     - apps/herd/src/herdState.ts
     - apps/herd/src/search.ts

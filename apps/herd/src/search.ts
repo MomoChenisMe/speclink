@@ -16,7 +16,6 @@ export interface ListedEntry {
   name: string;
   line: string | null;
   headings?: string[];
-  worktree?: string;
 }
 
 /** 一個專案的名單。 */
@@ -45,7 +44,7 @@ interface Findable {
 }
 
 /** 可以找到的一項。 */
-export type Entry = Findable & ({ kind: "agent"; row: Row } | { kind: ListedEntry["kind"]; worktree?: string });
+export type Entry = Findable & ({ kind: "agent"; row: Row } | { kind: ListedEntry["kind"] });
 
 /** 一組結果。 */
 export interface Group {
@@ -65,8 +64,8 @@ const agentEntry = (project: Project, row: Row, t: (key: string) => string): Ent
   row,
 });
 
-function listedEntry(project: Project, { kind, name, line, headings = [], worktree }: ListedEntry): Entry {
-  const entry = { kind, project, name, title: name, aliases: [], line, headings, note: null, worktree };
+function listedEntry(project: Project, { kind, name, line, headings = [] }: ListedEntry): Entry {
+  const entry = { kind, project, name, title: name, aliases: [], line, headings, note: null };
   // 手冊的檔名畫面上看不到，只比對標題。
   if (kind === "manual") return { ...entry, title: line ?? name, line: null };
   if (kind !== "archived") return entry;

@@ -7,7 +7,7 @@ import type { Connection, Row } from "../herdState";
 import { announced, fakeTerminals, listed, main, openCard, received } from "./fakeTerminals";
 import { onMac } from "./onMac";
 import { board, group, herdState, openApp, project, row, rowsIn, select, speclinkStatus, work } from "./openApp";
-import { agentOn, cardsIn, change, column, openBoard, openCardMenu, started } from "./openBoard";
+import { agentOn, cardOf, cardsIn, change, column, openBoard, openCardMenu, started } from "./openBoard";
 
 const button = (name: string) => main().getByRole<HTMLButtonElement>("button", { name });
 /** 正在做某個變更的 agent。 */
@@ -146,8 +146,8 @@ describe("回到專案", () => {
   });
 
   it.each([
-    // 那一列，與列上的 agent，點哪一個都進入它的終端機。
-    ["路線圖", () => userEvent.click(main().getAllByRole("button", { name: /t17p/ })[0])],
+    // 列上的 agent；點那一列的名稱是整頁詳情。
+    ["路線圖", () => userEvent.click(main().getByRole("button", { name: / t17p / }))],
     ["手動驗收", () => select("t17p")],
   ])("從%s進去：按鈕寫它的名稱，按下後回到那裡", async (view, go) => {
     const { terminals } = await openBoard(board([change("bulk-export")]), [doingExport]);
@@ -172,7 +172,7 @@ describe("回到專案", () => {
     const [look, icon] = [button("返回看板").className, button("返回看板").querySelector("svg")!];
     expect(icon.classList).toContain("shrink-0");
     await userEvent.click(button("返回看板"));
-    await userEvent.click((await openCardMenu("bulk-export", "t17p")).getByRole("menuitem", { name: "看整頁詳情" }));
+    await userEvent.click(cardOf("bulk-export"));
     const back = await main().findByRole("button", { name: "返回看板" });
     expect(back.className).toBe(look);
     expect(back.querySelector("svg")!.getAttribute("class")).toBe(icon.getAttribute("class"));

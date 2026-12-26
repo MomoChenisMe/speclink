@@ -34,7 +34,7 @@ pub mod tools;
 pub mod updates;
 pub mod work;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -170,6 +170,8 @@ struct Data {
     steps: HashMap<PathBuf, Vec<OfferedStep>>,
     /// 給 flockbell 的進度要重算。
     recount: bool,
+    /// 各專案還有刀沒轉出的討論，由監看專案的那條執行緒讀；沒有在讀的專案不在裡面。
+    unpromoted: BTreeMap<PathBuf, BTreeSet<String>>,
     /// 最後一次送給前端的內容。
     shown: Option<State>,
 }
@@ -217,6 +219,7 @@ impl Herd {
             asked: None,
             steps: HashMap::new(),
             recount: false,
+            unpromoted: BTreeMap::new(),
             shown: None,
         };
         let herd = Herd(Arc::new(Inner {
@@ -526,7 +529,7 @@ impl Herd {
         }
     }
 
-    /// 填上各專案給人看的路徑、分支與有沒有剛關掉的，和上次不同才送出。鎖著送，前端收到的順序才和變化的順序相同。
+    /// 填上各專案給人看的路徑、分支、有沒有剛關掉的，與每個 agent 算在做哪一個，和上次不同才送出。鎖著送，前端收到的順序才和變化的順序相同。
     fn show(&self, data: &mut Data, mut state: State) {
         for found in &mut state.found {
             found.short_path = projects::short_path(&found.path, self.0.home.as_deref());
@@ -534,10 +537,13 @@ impl Herd {
         for one in &mut state.unlisted {
             one.folder = projects::short_path(&one.path, self.0.home.as_deref());
         }
+        let none = BTreeSet::new();
         for project in &mut state.projects {
             project.short_path = projects::short_path(&project.path, self.0.home.as_deref());
             project.branch = data.branches.get(&project.path).cloned().flatten();
             project.reopens = data.last.contains_key(&project.path);
+            let unpromoted = data.unpromoted.get(&project.path).unwrap_or(&none);
+            project.rows.iter_mut().for_each(|row| row.attribute(unpromoted));
         }
         if data.shown.as_ref() != Some(&state) {
             (self.0.on_change)(&state);

@@ -92,7 +92,7 @@ fn a_change_in_a_worktree_is_read_from_there() {
     let copy = worktree(&web, "bulk-export");
     write(&copy, "speclink/changes/bulk-export/proposal.md", "## Why\n\n改成背景匯出。\n");
     let changes = of_kind(&setup, "change");
-    assert_eq!(changes, [json!({ "kind": "change", "name": "bulk-export", "line": "改成背景匯出。", "worktree": copy })]);
+    assert_eq!(changes, [json!({ "kind": "change", "name": "bulk-export", "line": "改成背景匯出。" })]);
 }
 
 #[test]

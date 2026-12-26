@@ -12,6 +12,7 @@ import {
   changeAgents,
   discussionAgents,
   isBusy,
+  isFree,
   isTest,
   type About,
   type DiscussionBrief,
@@ -84,11 +85,13 @@ export function stepsFor(rules: WorkRules, { change, discussion }: WorkItem, row
   };
 }
 
-/** 手上的 `skill` 做完之後接什麼，是介面字典的鍵；封存之後，和提案都寫好的討論，沒有下一步，是 null。 */
-export function nextAfter(rules: WorkRules, { change, discussion }: WorkItem, skill: string | null): string | null {
-  // 提案寫好之後，由使用者決定什麼時候開工。
-  if (skill === "speclink-propose") return "work.start";
-  if (!change) return rules.discussion(discussion).next && "step.propose";
+/** `doer` 手上的做完之後接什麼，是介面字典的鍵；封存之後，和提案都寫好的討論，沒有下一步，是 null。 */
+export function nextAfter(rules: WorkRules, { change, discussion }: WorkItem, doer: Row): string | null {
+  const { skill } = doer.work;
+  const proposes = discussion !== undefined && rules.discussion(discussion).next !== null;
+  // 提案寫好之後，由使用者決定什麼時候開工；停下來時討論還有提案要寫的，先寫完。
+  if (skill === "speclink-propose") return proposes && isFree(doer) ? "step.propose" : "work.start";
+  if (!change) return proposes ? "step.propose" : null;
   const next = rules.after(change, skill);
   if (next === "apply" && changeStage(change) === "proposed") return "work.start";
   return next && `step.${next}`;

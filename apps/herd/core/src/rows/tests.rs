@@ -410,3 +410,84 @@ fn labels_say_what_the_agent_is_working_on() {
         })
     );
 }
+
+/// 在 `export-plan` 寫完 `add-export-page` 這一刀的 agent。
+fn proposing(skill: &str, status: Value) -> Row {
+    let labels = json!({
+        "speclink.change": "add-export-page", "speclink.discussion": "export-plan",
+        "speclink.skill": skill, "speclink.focus": "add-export-page",
+    });
+    row(&agent("claude", json!({ "labels": labels, "status": status })))
+}
+
+/// `export-plan` 還有刀沒轉出；別的討論有沒有都不影響它。
+fn cuts_left() -> BTreeSet<String> {
+    ["export-plan", "import-plan"].map(str::to_string).into()
+}
+
+#[test]
+fn an_agent_that_stopped_proposing_works_on_the_discussion_while_it_has_cuts_left() {
+    let others: BTreeSet<String> = ["import-plan".to_string()].into();
+    // 規格「算在誰身上」的七列。
+    let cases = [
+        ("speclink-propose", json!({ "state": "done" }), cuts_left(), "export-plan"),
+        ("speclink-propose", json!({ "state": "idle" }), cuts_left(), "export-plan"),
+        ("speclink-propose", json!({ "state": "working" }), cuts_left(), "add-export-page"),
+        ("speclink-propose", json!({ "state": "blocked", "kind": "question" }), cuts_left(), "add-export-page"),
+        ("speclink-propose", json!({ "state": "error" }), cuts_left(), "add-export-page"),
+        ("speclink-propose", json!({ "state": "done" }), others, "add-export-page"),
+        ("speclink-commit", json!({ "state": "done" }), cuts_left(), "add-export-page"),
+    ];
+    for (skill, status, left, name) in cases {
+        let labelled = proposing(skill, status.clone());
+        let mut row = labelled.clone();
+        row.attribute(&left);
+        let at = format!("{skill} {status} {left:?}");
+        assert_eq!(row.name, Name { kind: NameKind::Speclink, text: name.to_string() }, "{at}");
+        let on_discussion = Work { change: None, focus: None, ..labelled.work.clone() };
+        assert_eq!(row.work, if name == "export-plan" { on_discussion } else { labelled.work }, "{at}");
+        // 每次送出狀態前都會重算。
+        let once = row.clone();
+        row.attribute(&left);
+        assert_eq!(row, once, "{at}");
+    }
+}
+
+#[test]
+fn the_change_comes_back_once_every_cut_is_promoted() {
+    let labelled = proposing("speclink-propose", json!({ "state": "done" }));
+    let mut row = labelled.clone();
+    row.attribute(&cuts_left());
+    assert_eq!(row.name.text, "export-plan");
+    let fields = |row: &Row| serde_json::to_value(row).unwrap().as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+    assert_eq!(fields(&row), fields(&labelled), "送給前端的欄位沒有多");
+    row.attribute(&BTreeSet::new());
+    assert_eq!(row, labelled);
+}
+
+#[test]
+fn only_an_agent_with_both_labels_can_move_to_the_discussion() {
+    let labels = |labels: Value| json!({ "labels": labels, "status": { "state": "done" } });
+    let propose = |key: &str, name: &str| labels(json!({ key: name, "speclink.skill": "speclink-propose" }));
+    let both = json!({
+        "speclink.change": "add-export-page", "speclink.discussion": "export-plan", "speclink.skill": "speclink-propose",
+    });
+    // 離開專案資料夾的，左欄先清掉它的工作。
+    let away = Row {
+        away: true,
+        work: Work::default(),
+        labelled: Work::default(),
+        ..row(&agent("claude", labels(both.clone())))
+    };
+    let cases = [
+        (row(&terminal(json!({ "labels": both, "name": "dev-server" }))), "dev-server"),
+        (away, "add-export-page"),
+        (row(&agent("claude", propose("speclink.change", "add-export-page"))), "add-export-page"),
+        (row(&agent("claude", propose("speclink.discussion", "export-plan"))), "export-plan"),
+    ];
+    for (before, name) in cases {
+        let mut row = before.clone();
+        row.attribute(&cuts_left());
+        assert_eq!((row.name.text.as_str(), &row), (name, &before));
+    }
+}

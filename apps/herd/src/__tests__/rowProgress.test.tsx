@@ -28,6 +28,16 @@ describe("第二行用圖示與進度寫出做到哪裡", () => {
     expect(doing({ discussion: "rewrite-install-guide", skill: "speclink-propose" })).toEqual({ kind: "proposing" });
   });
 
+  it.each<[string, Row["state"], unknown]>([
+    ["還在寫", "working", { kind: "proposing" }],
+    ["在等使用者", "blocked", { kind: "proposing" }],
+    ["出錯", "error", { kind: "proposing" }],
+    ["閒著", "idle", { kind: "discussion", rounds: 2 }],
+    ["做完", "done", { kind: "discussion", rounds: 2 }],
+  ])("只標記了討論的寫提案，%s", (_, state, shown) => {
+    expect(doing({ discussion: "background-exports", skill: "speclink-propose" }, { state })).toEqual(shown);
+  });
+
   it("標記了討論：有幾個回合", () => {
     expect(doing({ discussion: "background-exports", skill: "speclink-discuss" })).toEqual({ kind: "discussion", rounds: 2 });
   });

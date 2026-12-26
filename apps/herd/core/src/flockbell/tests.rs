@@ -5,8 +5,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde_json::{json, Value};
 
 use super::*;
-use crate::board::tests::{change, discussion, project};
+use crate::board::tests::{change, concluded, discussion, project};
 use crate::link::fake_core::{eventually, FakeCore};
+use crate::rows::RowState;
+use crate::State;
 use crate::tests::{listed, open, Setup};
 
 fn agent(address: &str, folder: &Path, change: &str) -> Value {
@@ -285,4 +287,117 @@ fn a_project_with_only_a_discussion_is_watched_but_not_shared() {
     write_a_round(&web.with_file_name("acme-api"));
     assert!(heard.recv_timeout(Duration::from_millis(1200)).is_err());
     assert!(setup.core.calls("doc.set").is_empty(), "沒有標記變更的 agent，不寫給 flockbell");
+}
+
+/// 規劃三刀的 `export-plan`；`promoted` 是已經轉出的。
+fn planned(project: &Path, promoted: &str) {
+    concluded(project, "export-plan", "");
+    let record = project.join("speclink/discussions/export-plan.md");
+    let text = std::fs::read_to_string(&record).unwrap();
+    let head = format!("status: promoted\npromoted_to: {promoted}\n");
+    std::fs::write(&record, text.replacen("status: open\n", &head, 1)).unwrap();
+}
+
+const TWO_CUTS: &str = "add-export-page, add-export-history";
+const EVERY_CUT: &str = "add-export-page, add-export-history, add-export-mail";
+
+/// 寫 `export-plan` 的提案、最後寫的是 `add-export-history` 的 agent。
+fn proposing(address: &str, folder: &Path, state: &str) -> Value {
+    json!({
+        "address": address, "cwd": folder, "created_ms": 1,
+        "labels": {
+            "speclink.change": "add-export-history", "speclink.discussion": "export-plan",
+            "speclink.skill": "speclink-propose", "speclink-herd.project": folder.with_file_name("acme-web"),
+        },
+        "status": { "state": state, "app": "claude" },
+    })
+}
+
+/// `t20b` 正在寫第二刀，而且已經知道 `export-plan` 還剩一刀；`others` 是同一個專案的其他 agent。
+fn proposing_the_second_cut(others: &[Value]) -> (Setup, PathBuf, Receiver<PathBuf>) {
+    let (setup, web, heard) = sharing(|core, web| {
+        planned(web, TWO_CUTS);
+        change(web, "add-export-page", "", &tasks(0, 2));
+        change(web, "add-export-history", "", &tasks(0, 2));
+        change(web, "bulk-export", "", &tasks(3, 5));
+        core.set_terminals([&[proposing("t20b", web, "working")], others].concat().into());
+    });
+    eventually("讀過專案的規格", || document(&setup)["items"][0]["progress"] == 0);
+    (setup, web, heard)
+}
+
+/// `acme-web` 裡的這個 agent。
+fn row_of(state: State, address: &str) -> Row {
+    state.projects[0].rows.iter().find(|row| row.address == address).expect(address).clone()
+}
+
+fn name(setup: &Setup, address: &str) -> String {
+    row_of(setup.state(), address).name.text
+}
+
+#[test]
+fn an_agent_that_stopped_proposing_is_named_after_the_discussion_until_every_cut_is_promoted() {
+    let (setup, web, _) = proposing_the_second_cut(&[]);
+    assert_eq!(name(&setup, "t20b"), "add-export-history", "還在寫");
+
+    setup.changes.try_iter().for_each(drop);
+    let playground = web.with_file_name("playground");
+    setup.core.set_terminals(json!([proposing("t20b", &web, "done"), proposing("t9", &playground, "done")]));
+    // 系統通知用的就是狀態變成做完的那一份。
+    let sent = std::iter::from_fn(|| setup.changes.recv_timeout(Duration::from_secs(5)).ok());
+    let done = sent.map(|state| row_of(state, "t20b")).find(|row| row.state == Some(RowState::Done)).expect("沒有收到做完");
+    assert_eq!((done.name.text.as_str(), done.work.change, done.work.discussion.as_deref()), ("export-plan", None, Some("export-plan")));
+    eventually("離開專案的也列出來", || setup.state().projects[0].rows.len() == 2);
+    assert_eq!(name(&setup, "t9"), "add-export-history", "離開專案資料夾的不算在做這個專案的討論");
+
+    planned(&web, EVERY_CUT);
+    eventually("換回最後寫的變更", || name(&setup, "t20b") == "add-export-history");
+}
+
+#[test]
+fn an_agent_keeps_its_change_while_the_cuts_left_cannot_be_worked_out() {
+    let (setup, web, _) = proposing_the_second_cut(&[]);
+    setup.core.set_terminals(json!([proposing("t20b", &web, "idle")]));
+    eventually("算在討論上", || name(&setup, "t20b") == "export-plan");
+    change(&web, "add-export-page", "depends_on: bulk-export\n", &tasks(0, 2));
+    change(&web, "bulk-export", "depends_on: add-export-page\n", &tasks(3, 5));
+    eventually("依賴成環，算不出還剩哪些刀", || name(&setup, "t20b") == "add-export-history");
+    change(&web, "bulk-export", "", &tasks(3, 5));
+    eventually("又算得出來", || name(&setup, "t20b") == "export-plan");
+}
+
+#[test]
+fn an_agent_working_on_the_discussion_shares_no_change() {
+    let ids = |setup: &Setup| {
+        let shown = document(setup)["items"].take();
+        shown.as_array().into_iter().flatten().map(|item| item["id"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+    };
+    let (setup, web, heard) = proposing_the_second_cut(&[]);
+    let exporting = agent("t30", &web, "bulk-export");
+    setup.core.set_terminals(json!([proposing("t20b", &web, "working"), exporting]));
+    eventually("兩個都有", || ids(&setup) == ["t30", "t20b"]);
+    setup.core.set_terminals(json!([proposing("t20b", &web, "done"), exporting]));
+    eventually("只剩標記了變更的", || ids(&setup) == ["t30"]);
+    assert_eq!(document(&setup)["items"][0]["progress"], 37, "別的 agent 照舊");
+
+    // 專案裡只剩它時仍然監看：刀都轉出之後要換得回來。
+    setup.core.set_terminals(json!([proposing("t20b", &web, "done")]));
+    eventually("清掉", || document(&setup).is_null());
+    while heard.recv_timeout(Duration::from_millis(600)).is_ok() {}
+    planned(&web, EVERY_CUT);
+    assert_eq!(heard.recv_timeout(Duration::from_secs(5)), Ok(web));
+    eventually("又是最後寫的變更", || document(&setup)["items"][0]["title"] == "add-export-history");
+}
+
+/// app 打開時它早就停下來了：讀完規格之前，不能先寫出它最後寫的變更。
+#[test]
+fn an_agent_that_had_already_stopped_never_shares_its_last_change() {
+    let (setup, ..) = sharing(|core, web| {
+        planned(web, TWO_CUTS);
+        change(web, "bulk-export", "", &tasks(3, 5));
+        core.set_terminals(json!([proposing("t20b", web, "done"), agent("t30", web, "bulk-export")]));
+    });
+    eventually("寫好", || !document(&setup).is_null());
+    let written: Vec<_> = setup.core.calls("doc.set").iter().map(|call| call["value"].to_string()).collect();
+    assert!(written.iter().all(|value| !value.contains("t20b")), "{written:?}");
 }

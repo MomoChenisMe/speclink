@@ -328,12 +328,14 @@ fn assign(listed: &[PathBuf], located: &[(&Terminal, Place)]) -> (Vec<Project>, 
             continue;
         };
         let row = rows::row(terminal);
+        // 標籤說的是它現在那個資料夾裡的變更，不是這個專案的，即使同名。
+        let work = if away { Work::default() } else { row.work };
         projects[index].rows.push(Row {
             children: children(&all, &terminal.address),
             in_worktree: place.in_worktree,
             away,
-            // 標籤說的是它現在那個資料夾裡的變更，不是這個專案的，即使同名。
-            work: if away { Work::default() } else { row.work },
+            labelled: work.clone(),
+            work,
             ..row
         });
     }
