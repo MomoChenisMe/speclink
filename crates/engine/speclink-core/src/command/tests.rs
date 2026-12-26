@@ -2711,6 +2711,50 @@ fn archive_of_incomplete_change_is_refused() {
 }
 
 #[test]
+fn an_archive_the_documents_stop_is_an_error_with_a_type_of_its_own() {
+    // remote-archive-flags D5：HTTP 入口靠來源的型別改回 409，命令層的碼維持
+    // error，host.dispatch 的呼叫端看到的才不變。
+    const DONE: &str = "- [x] 1.1 done\n";
+    const EMPTY_DELTA: &str = "## MODIFIED Requirements\n";
+    // (the delta, skip the structural check, the dated name is taken, how the message starts)
+    let cases = [
+        (Some(EMPTY_DELTA), false, false, "Validation failed:\n"),
+        (Some(EMPTY_DELTA), true, false, "Failed to parse delta spec: "),
+        (None, false, true, "Archived change '"),
+    ];
+    for (delta, no_validate, taken, starts) in cases {
+        let store = TestStore::with_meta("demo", META);
+        store.put_artifact("demo", "tasks.md", DONE);
+        if let Some(delta) = delta {
+            store.put_artifact("demo", "specs/auth/spec.md", delta);
+        }
+        // Tomorrow's name too, for a midnight between here and the archive.
+        for days in 0..if taken { 2 } else { 0 } {
+            let date = (chrono::Local::now() + chrono::Duration::days(days)).format("%Y-%m-%d");
+            store.archived_metas.borrow_mut().insert(format!("{date}-demo"), META.to_string());
+        }
+        let err = execute(
+            &store,
+            &ExecutionContext::default(),
+            Command::Archive {
+                change: Some("demo".to_string()),
+                skip_specs: false,
+                no_validate,
+                mark_tasks_complete: false,
+                carry_review: false,
+                carry_verify: false,
+            },
+        )
+        .expect_err("the documents stop the archive");
+        assert_eq!(err.code, ErrorCode::Error, "{}", err.message);
+        assert!(err.message.starts_with(starts), "{}", err.message);
+        let source = err.source.as_ref().expect("the original error rides along");
+        assert!(source.is::<crate::archive::NotArchivable>(), "{source:?}");
+        assert!(store.change_exists("demo"), "nothing moved on refusal");
+    }
+}
+
+#[test]
 fn archive_of_incomplete_change_refuses_before_the_merge_gate() {
     // 守門序只在 archive() 一份（design D2）：CLI 單筆與 server 都經此 Command，
     // 任務未完成＋delta 過期時任務守門先拒，merge 拒絕字串不出現。

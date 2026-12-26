@@ -33,7 +33,7 @@
 - 有寫入權限的人因此能在遠端跳過封存前的檢查，和本機與 `host.dispatch` 相同。要限制的宿主用執行前掛鉤拒絕。
 - 新 CLI 連舊 Server：帶封存旗標會被拒絕（不會誤封存）；建立新名稱的規格維持以前的行為。舊 CLI 連新 Server：行為不變。
 - 封存端點對文件不合格的變更回 409 `refused`，以前是 500 `internal`。`host.dispatch` 的錯誤碼不變。
-- Speclink Desktop 的封存與文件編輯不變；遠端封存被文件不合格擋下時，看得到原因。
+- Speclink Desktop 的封存不變；遠端封存被文件不合格擋下時，看得到原因。Speclink Desktop 不寫入變更的文件，不受新規格名稱的把關影響。
 
 ## Capabilities
 
@@ -43,7 +43,7 @@
 
 ### Modified Capabilities
 
-- `verb-contract`: 新增「遠端封存的旗標」，規定連到遠端時三個旗標的效果，以及 Server 太舊時的拒絕
+- `verb-contract`: 新增「遠端封存的旗標」，規定連到遠端時三個旗標的效果，以及 Server 太舊時的拒絕；「動詞人眼輸出的兩模式同形」的分歧清單加上封存的本機備份行；「內嵌宿主的人眼輸出不印路徑行」裡「分歧清單不變」改成「不因本需求而改變」，行為不變
 - `server-verb-api`: 新增封存端點接受三個旗標的規定
 - `client-protocol`: 新增握手宣告封存旗標的欄位，以及文件寫入請求帶新 capability 確認的選填欄位
 - `capability-naming-guard`: 「建立點主閘——未收錄名稱預設拒絕」改為在連到遠端的 checkout 也適用
@@ -60,6 +60,7 @@
     - `crates/protocol/speclink-remote/src/client.rs`
     - `crates/protocol/speclink-remote/tests/it/client_errors.rs`
     - `crates/protocol/speclink-remote/tests/it/typed_client.rs`
+    - `crates/engine/speclink-core/src/command/tests.rs`
     - `crates/engine/speclink-core/src/lifecycle/archive.rs`
     - `crates/host/speclink-host/src/http/error.rs`
     - `crates/host/speclink-host/src/http/routes.rs`

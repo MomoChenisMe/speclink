@@ -65,6 +65,13 @@
       "files": [
         "crates/host/speclink-server/tests/it/phase2_chain.rs"
       ]
+    },
+    {
+      "task_id": "4",
+      "task_desc": "1.4 文件不合格的封存拒絕回 409（D5；「封存端點接受封存旗標」的「文件不合格的拒絕也是 409」）：先在 `crates/host/speclink-host/tests/http_door.rs` 寫出結構檢查不通過、delta 沒有任何操作、同一天同名已封存三種失敗的測試，再讓 `crates/engine/speclink-core/src/lifecycle/archive.rs` 給這三種拒絕具名的錯誤型別，`crates/host/speclink-host/src/http/error.rs` 認這個型別並回 409 `refused`。引擎命令層的錯誤碼維持 `error`，訊息逐字不變。驗證：`cargo test -p speclink-host --test http_door` 與 `cargo test -p speclink-core archive` 通過。",
+      "files": [
+        "crates/engine/speclink-core/src/command/tests.rs"
+      ]
     }
   ],
   "entries": [
@@ -159,6 +166,17 @@
         "crates/host/speclink-server/tests/it/phase2_chain.rs"
       ],
       "recordedAt": "2026-12-26T01:02:29Z"
+    },
+    {
+      "taskId": "tsk_01MAQWB6667PQFTZSA585ATDHB",
+      "taskDesc": "1.4 文件不合格的封存拒絕回 409（D5；「封存端點接受封存旗標」的「文件不合格的拒絕也是 409」）：先在 `crates/host/speclink-host/tests/http_door.rs` 寫出結構檢查不通過、delta 沒有任何操作、同一天同名已封存三種失敗的測試，再讓 `crates/engine/speclink-core/src/lifecycle/archive.rs` 給這三種拒絕具名的錯誤型別，`crates/host/speclink-host/src/http/error.rs` 認這個型別並回 409 `refused`。引擎命令層的錯誤碼維持 `error`，訊息逐字不變。驗證：`cargo test -p speclink-host --test http_door` 與 `cargo test -p speclink-core archive` 通過。",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "c452a21aa00776b366973d7aaa5d8d372836e4f4",
+      "touchedFiles": [
+        "crates/engine/speclink-core/src/command/tests.rs"
+      ],
+      "recordedAt": "2026-12-26T02:28:32Z"
     }
   ]
 }

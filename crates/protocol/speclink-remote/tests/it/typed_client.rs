@@ -334,7 +334,7 @@ fn put_artifact_carries_the_new_capability_declaration_only_when_the_caller_make
 
     for declared in [true, false] {
         let resp = client(&mock)
-            .put_artifact_declaring("demo", "specs/auth", "x", 3, declared)
+            .put_artifact_with_new_capability("demo", "specs/auth", "x", 3, Some(declared))
             .expect("put ok");
         assert_eq!(resp.version, 1);
         let cap = mock.last();

@@ -182,11 +182,16 @@ mod tests {
 
     // --- remote-archive-flags：握手宣告支援封存旗標 ---
 
-    #[test]
-    fn the_handshake_says_whether_the_server_does_the_archive_flags() {
+    /// [`WITH_SKILLS`] from a server that declares the archive flags.
+    fn with_archive_flags() -> serde_json::Value {
         let mut value: serde_json::Value = serde_json::from_str(WITH_SKILLS).unwrap();
         value["capabilities"]["archiveFlags"] = serde_json::json!(true);
-        let new: BindingResponse = serde_json::from_value(value).unwrap();
+        value
+    }
+
+    #[test]
+    fn the_handshake_says_whether_the_server_does_the_archive_flags() {
+        let new: BindingResponse = serde_json::from_value(with_archive_flags()).unwrap();
         assert!(new.capabilities.archive_flags);
         assert_eq!(serde_json::to_value(&new).unwrap()["capabilities"]["archiveFlags"], true);
     }
@@ -199,19 +204,9 @@ mod tests {
     }
 
     #[test]
-    fn a_client_that_does_not_know_the_archive_flags_still_reads_the_handshake() {
-        let mut value: serde_json::Value = serde_json::from_str(WITH_SKILLS).unwrap();
-        value["capabilities"]["archiveFlags"] = serde_json::json!(true);
-        let old: OldBindingResponse = serde_json::from_value(value).unwrap();
-        assert_eq!((old.actor.id.as_str(), old.api_version.as_str()), ("u_1", "1"));
-        assert_eq!(old.engine_version, "0.12.0");
-        let caps = old.capabilities.expect("capabilities are kept");
-        assert!(caps.context_snapshots && !caps.policy_write, "the other fields keep their values");
-    }
-
-    #[test]
-    fn a_client_that_does_not_know_the_declaration_still_reads_the_handshake() {
-        let old: OldBindingResponse = serde_json::from_str(WITH_SKILLS).unwrap();
+    fn a_client_that_does_not_know_the_declarations_still_reads_the_handshake() {
+        // It knows neither `skills` nor `archiveFlags`.
+        let old: OldBindingResponse = serde_json::from_value(with_archive_flags()).unwrap();
         assert_eq!(old.actor.id, "u_1");
         assert_eq!(old.api_version, "1");
         assert_eq!(old.engine_version, "0.12.0");

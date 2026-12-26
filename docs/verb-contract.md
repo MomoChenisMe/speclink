@@ -61,7 +61,7 @@ For verbs that work in both modes, the human-readable output (also with `--no-co
 | 8 | `instructions --schema` | It refuses, for the same reason as item 3. |
 | 9 | `archive` | It archives one named change at a time. It refuses `--all` and several names. An archive on the Server keeps no local backup, so it does not print `Snapshot created for unarchive support.`. `--skip-specs`, `--no-validate`, and `--mark-tasks-complete` do the same as in a local project, except with an older Server: see [the note below](#remote-archive-flags). |
 
-Items 1–5 are the differences that the canonical spec declares. The canonical spec also states the three flags and the local backup line of item 9. The rest (items 6–8, and the refusal of several changes in item 9) shows the current code; the canonical spec does not list it yet.
+The list of differences in the canonical spec has six items: items 1–5, and the local backup line of item 9. The canonical spec also states the three flags of item 9. The rest (items 6–8, and the refusal of several changes in item 9) shows the current code; the canonical spec does not list it yet.
 
 <a id="remote-archive-flags"></a>Two verbs have flags that need a Server that knows them. With an older Server:
 

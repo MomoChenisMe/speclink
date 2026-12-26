@@ -143,22 +143,6 @@ pub(crate) fn remote_archive(ctx: &RemoteCtx, a: &ArchiveArgs) -> Result<()> {
     let Some(name) = a.changes.first().cloned().map(Some).unwrap_or(None) else {
         bail!("Please specify a change to archive.");
     };
-    // 舊 server 會默默丟掉這三個旗標、照樣改寫規格，所以在送出封存之前就拒絕
-    // （remote-archive-flags D1）。
-    let asked: Vec<&str> = [
-        (a.skip_specs, "--skip-specs"),
-        (a.no_validate, "--no-validate"),
-        (a.mark_tasks_complete, "--mark-tasks-complete"),
-    ]
-    .into_iter()
-    .filter_map(|(set, flag)| set.then_some(flag))
-    .collect();
-    if !asked.is_empty() && !ctx.does_archive_flags {
-        bail!(
-            "this server does not support archive {} — nothing was archived; update the server first",
-            asked.join(" ")
-        );
-    }
     let flags = ArchiveFlags {
         carry_review: a.carry_review,
         carry_verify: a.carry_verify,
@@ -166,6 +150,22 @@ pub(crate) fn remote_archive(ctx: &RemoteCtx, a: &ArchiveArgs) -> Result<()> {
         no_validate: a.no_validate,
         mark_tasks_complete: a.mark_tasks_complete,
     };
+    // 舊 server 會默默丟掉這三個旗標、照樣改寫規格，所以在送出封存之前就拒絕
+    // （remote-archive-flags D1）。
+    if flags.need_the_declaration() && !ctx.does_archive_flags {
+        let asked: Vec<&str> = [
+            (a.skip_specs, "--skip-specs"),
+            (a.no_validate, "--no-validate"),
+            (a.mark_tasks_complete, "--mark-tasks-complete"),
+        ]
+        .into_iter()
+        .filter_map(|(set, flag)| set.then_some(flag))
+        .collect();
+        bail!(
+            "this server does not support archive {} — nothing was archived; update the server first",
+            asked.join(" ")
+        );
+    }
     let resp = ctx.client.archive(&name, flags)?;
     // datedName 是哨兵：新 server 給得出完整封存結果，就走 fs 同一支輸出；
     // 舊 server 什麼都沒帶，退回既有的兩行輸出而不是半套。

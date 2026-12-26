@@ -101,6 +101,11 @@ impl HttpError {
     }
 }
 
+/// Whether the source of `e` is a `T`.
+fn caused_by<T: std::error::Error + Send + Sync + 'static>(e: &CommandError) -> bool {
+    e.source.as_ref().is_some_and(|source| source.is::<T>())
+}
+
 /// The Engine command layer's five codes. The message is the Engine's frozen
 /// text, relayed as it is.
 impl From<CommandError> for HttpError {
@@ -114,16 +119,13 @@ impl From<CommandError> for HttpError {
         });
         // A plan's dependency cycle is a data defect, not a server fault:
         // refused, by the type of its source, with the Engine's text.
-        let plan_cycle =
-            e.source.as_ref().is_some_and(|s| s.downcast_ref::<speclink_core::plan::PlanError>().is_some());
+        let plan_cycle = caused_by::<speclink_core::plan::PlanError>(&e);
         // The same for an archive the change's own documents stop: the client
         // shows a 409's text to the user, and hides a 500's.
-        let not_archivable =
-            e.source.as_ref().is_some_and(|s| s.downcast_ref::<speclink_core::archive::NotArchivable>().is_some());
+        let not_archivable = caused_by::<speclink_core::archive::NotArchivable>(&e);
         // A caller who may not change workflow policy tried to: 403, like
         // any other write the caller's access does not allow.
-        let policy_refused =
-            e.source.as_ref().is_some_and(|s| s.downcast_ref::<crate::kit::PolicyChangeRefused>().is_some());
+        let policy_refused = caused_by::<crate::kit::PolicyChangeRefused>(&e);
         let message = e.message;
         let mut error = match e.code {
             _ if policy_refused => HttpError::forbidden(message),

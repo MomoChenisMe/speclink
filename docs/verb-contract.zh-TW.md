@@ -61,7 +61,7 @@
 | 8 | `instructions --schema` | 拒絕，原因同第 3 項 |
 | 9 | `archive` | 一次只封存一個，而且要寫名字；`--all` 或多個名字會被拒絕。Server 上的封存不留本機備份，所以不印 `Snapshot created for unarchive support.`。`--skip-specs`、`--no-validate`、`--mark-tasks-complete` 的效果和本機相同，舊版 Server 例外，見[下面的說明](#remote-archive-flags) |
 
-第 1–5 項是正式規格明列的差異。第 9 項的三個旗標與本機備份那一行也由正式規格規定。其餘（第 6–8 項與第 9 項的批次封存）是目前程式的實際行為，正式規格還沒列入。
+正式規格的差異清單有六項：第 1–5 項，加上第 9 項的本機備份那一行。第 9 項的三個旗標也由正式規格規定。其餘（第 6–8 項與第 9 項的批次封存）是目前程式的實際行為，正式規格還沒列入。
 
 <a id="remote-archive-flags"></a>有兩個動詞的旗標要 Server 認得才有效果。連到舊版 Server 時：
 

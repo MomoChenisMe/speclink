@@ -4,6 +4,18 @@
 - [x] 1.2 封存端點接受封存旗標（D1；「封存端點接受封存旗標」）：先在 `crates/host/speclink-host/tests/http_door.rs` 寫出該需求五個情境的失敗測試，再讓 `crates/host/speclink-host/src/http/routes.rs` 的封存路由讀 `skipSpecs`、`noValidate`、`markTasksComplete` 並交給引擎命令，握手回應宣告 `archiveFlags: true`。驗證：`cargo test -p speclink-host --test http_door` 通過；掛鉤收到的三個值與請求相同；封存被拒絕時任務清單逐位元不變。 <!-- speclink-task:tsk_01MAQESE36ZQ1FME4HZBT5QBJT -->
 - [x] 1.3 文件寫入端點依宣告套用命名主閘（D3；「文件寫入請求帶新 capability 的確認」）：先在 `crates/host/speclink-host/tests/http_door.rs` 寫出三種請求（沒有欄位、`true`、`false`）與型別不對的失敗測試，再讓文件寫入路由把 `newCapability` 交給引擎命令，缺席時維持現在的值。驗證：`cargo test -p speclink-host --test http_door` 通過；`newCapability: false` 而名稱沒有收錄時回 409 `refused`，儲存沒有寫入；沒有欄位時的結果和之前相同。 <!-- speclink-task:tsk_01MAQESE36BVB63GQ4YGYHCKSS -->
 - [x] 1.4 文件不合格的封存拒絕回 409（D5；「封存端點接受封存旗標」的「文件不合格的拒絕也是 409」）：先在 `crates/host/speclink-host/tests/http_door.rs` 寫出結構檢查不通過、delta 沒有任何操作、同一天同名已封存三種失敗的測試，再讓 `crates/engine/speclink-core/src/lifecycle/archive.rs` 給這三種拒絕具名的錯誤型別，`crates/host/speclink-host/src/http/error.rs` 認這個型別並回 409 `refused`。引擎命令層的錯誤碼維持 `error`，訊息逐字不變。驗證：`cargo test -p speclink-host --test http_door` 與 `cargo test -p speclink-core archive` 通過。 <!-- speclink-task:tsk_01MAQWB6667PQFTZSA585ATDHB -->
+  - 完成註記（2026-12-26）：命令層的錯誤碼由 `crates/engine/speclink-core/src/command/tests.rs` 的 `an_archive_the_documents_stop_is_an_error_with_a_type_of_its_own` 守著。
+    同一類問題（引擎拒絕的原因在 HTTP 變成 500，用戶端印不出來）在其他寫入路由也有。對 HTTP 入口實際送出請求，確認的清單如下：
+
+    | 路由 | 現在回 500 的拒絕 |
+    | --- | --- |
+    | `POST /changes` | 名稱已經存在；名稱不是 kebab-case |
+    | `POST /discussions/{slug}/promote` | 討論不存在；要建立的變更名稱已經存在 |
+    | `POST /changes/{name}/tasks/{task_id}/done`、`/undone` | 任務編號不存在；任務清單裡有重複的編號 |
+    | `PUT /discussions/{slug}/context`、`POST /discussions/{slug}/rounds`、`POST /discussions/{slug}/conclude` | 討論不存在；討論已封存；內容是空的 |
+
+    同時測過討論的刪除、連結、還原與封存，變更的依賴與流程種類，審查工單的記錄與放棄，以及文件寫入：拒絕時都不是 500。
+    這次不修，交給另外的變更，理由有三個：這些路由沒有丟掉旗標，不屬於這個變更要解決的問題，設計的範圍也只列封存的狀態碼（D5）；每一種拒絕該回 404、409 還是 400 要各自決定，不是套用 `NotArchivable` 就好；狀態碼改變時，自己接 HTTP 的宿主會看到不同的回應，需要自己的規格與相容性說明。`docs/verb-contract.md` 的錯誤代碼表寫「討論不存在是 404」，和上表的四條討論路由不一致，也由那個變更一起處理。
 
 ## 2. 用戶端與 CLI
 
@@ -11,8 +23,9 @@
 - [x] 2.2 遠端封存照做旗標（D1、D4；「遠端封存的旗標」）：先在 `crates/adapters/speclink-cli/tests/it/remote_write_path.rs` 以記錄請求的假 Server 寫出「Server 太舊時不誤封存」「Server 太舊但沒有帶旗標」與三個旗標都送出的失敗測試，再讓 `crates/adapters/speclink-cli/src/remote_base.rs` 記下握手的宣告，`crates/adapters/speclink-cli/src/verbs/lifecycle.rs` 的遠端封存送出旗標；沒有宣告時在送出封存請求之前拒絕，訊息點名使用者帶的旗標。驗證：`cargo test -p speclink-cli --test it remote_write_path` 通過；沒有宣告時假 Server 收到的請求裡沒有封存；不帶旗標的既有測試期望值不改。 <!-- speclink-task:tsk_01MAQESE36YJGK0RYGW8QEQB5Q -->
 - [x] 2.3 遠端建立規格套用命名主閘（D3、D4；「建立點主閘——未收錄名稱預設拒絕」）：先在 `crates/adapters/speclink-cli/tests/it/remote_write_path.rs` 寫出沒有帶 `--new` 送出 `newCapability: false`、帶 `--new` 送出 `true`、Server 回 409 時 stderr 是引擎原文的失敗測試，再改 `crates/adapters/speclink-cli/src/verbs/new.rs` 的遠端建立。proposal、design、tasks 三種文件的請求不帶這個欄位。驗證：`cargo test -p speclink-cli --test it remote_write_path` 通過。 <!-- speclink-task:tsk_01MAQESE363S9GS6XCQY8AJZ2C -->
   - 完成註記（2026-12-26）：`crates/host/speclink-server/tests/it/phase2_chain.rs` 的整條流程測試連到遠端第一次建立 `payments` 時沒有帶 `--new`，現在會被拒絕（提案列出的不相容改變）。測試下的指令補上 `--new`，斷言沒有改。
-- [x] 2.4 真 Server 的兩種模式比對：在 `crates/host/speclink-server/tests/it/e2e_cli.rs` 對示範 Server 與內容相同的本機專案各執行同一串指令（`archive` 分別帶三個旗標、`new artifact spec` 帶與不帶 `--new`），比對 stdout、stderr、exit code 與寫進規格的內容。驗證：`cargo test -p speclink-server --test it e2e_cli` 通過；差異只有路徑與日期前綴。 <!-- speclink-task:tsk_01MAQESE360Z7D4P2T17MMVTHN -->
-  - 完成註記（2026-12-26）：同一串 12 條指令在示範 Server 與本機專案各跑一次。除了路徑與日期前綴，只有一處不同：本機封存有改到規格時多印 `Snapshot created for unarchive support.`，遠端沒有，因為 Server 上的封存不留本機備份（正式規格 host-runtime「沒有 workspace 時封存不寫入本機檔案」與 `docs/product-status.md` 已寫明）。這次不改這個行為，把例外寫進 verb-contract 的 delta 與文件；測試只容許這一行。
+- [x] 2.4 真 Server 的兩種模式比對（「動詞人眼輸出的兩模式同形」「內嵌宿主的人眼輸出不印路徑行」）：在 `crates/host/speclink-server/tests/it/e2e_cli.rs` 對示範 Server 與內容相同的本機專案各執行同一串指令（`archive` 分別帶三個旗標、`new artifact spec` 帶與不帶 `--new`），比對 stdout、stderr、exit code 與寫進規格的內容。驗證：`cargo test -p speclink-server --test it e2e_cli` 通過；差異只有路徑與日期前綴。 <!-- speclink-task:tsk_01MAQESE360Z7D4P2T17MMVTHN -->
+  - 完成註記（2026-12-26）：同一串 12 條指令在示範 Server 與本機專案各跑一次。除了路徑與日期前綴，只有一處不同：本機封存有改到規格時多印 `Snapshot created for unarchive support.`，遠端沒有，因為 Server 上的封存不留本機備份（正式規格 host-runtime「沒有 workspace 時封存不寫入本機檔案」與 `docs/product-status.md` 已寫明）。這次不改這個行為，把它列為「動詞人眼輸出的兩模式同形」分歧清單的第 6 項，並寫進文件；測試只容許這一行。「內嵌宿主的人眼輸出不印路徑行」原本寫著這份清單「不變」，跟著改成「不因本需求而改變」，行為沒有改。
+    另外有一條只在遠端跑：重寫已存在的 delta spec 而沒有帶 `--force`。它的訊息本來就和本機不同（版本衝突，見 verb-contract「樂觀並行控制與 409 語意」），所以比對的是原文與「文件沒有被改」。
 
 ## 3. 排查、文件與檢查
 

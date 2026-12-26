@@ -2,7 +2,7 @@
 
 遠端的封存走 `POST /changes/{name}/archive`。這條路由只讀 `carryReview` 與 `carryVerify`，組出引擎的封存命令時把 `skip_specs`、`no_validate`、`mark_tasks_complete` 寫死成 false。CLI 的遠端封存也只把前兩個旗標交給用戶端，另外三個沒有任何提示就被丟掉。
 
-遠端的文件寫入走 `PUT /changes/{name}/artifacts/{artifact}`。這條路由組出引擎的 `new-artifact` 命令時把 `new_capability` 寫死成 true，所以引擎的命名主閘在這條路上永遠放行。CLI 的 `new artifact spec` 有 `--new` 旗標，但遠端那一半沒有讀它。Speclink Desktop 的文件編輯也用同一條 PUT，它沒有「宣告新 capability」的介面。
+遠端的文件寫入走 `PUT /changes/{name}/artifacts/{artifact}`。這條路由組出引擎的 `new-artifact` 命令時把 `new_capability` 寫死成 true，所以引擎的命名主閘在這條路上永遠放行。CLI 的 `new artifact spec` 有 `--new` 旗標，但遠端那一半沒有讀它。不經 CLI、自己送出這條 PUT 的用戶端沒有地方說這是不是新的 capability。Speclink Desktop 不寫入變更的文件，不走這條路由。
 
 Server 端的引擎已經支援這些參數；`host.dispatch` 也一直照做。缺的只有「把 CLI 收到的旗標送過去」。
 
@@ -48,7 +48,7 @@ Server 端的引擎已經支援這些參數；`host.dispatch` 也一直照做。
 | `true` | 不經命名主閘（使用者帶了 `--new`） |
 | `false` | 引擎的命名主閘判斷；名稱沒有收錄、這個變更也還沒有同名的 delta spec 時拒絕 |
 
-只有 `specs/<capability>` 讀這個欄位，其他文件忽略它。CLI 的 `new artifact spec` 一律帶這個欄位，值等於有沒有帶 `--new`。Speclink Desktop 與其他直接寫入不帶，所以它們的行為不變。
+只有 `specs/<capability>` 讀這個欄位，其他文件忽略它。CLI 的 `new artifact spec` 一律帶這個欄位，值等於有沒有帶 `--new`。直接寫入的用戶端與舊版 CLI 不帶，所以它們的行為不變。
 
 判斷的順序維持這條路由既有的順序：先問執行前掛鉤，再比對 `If-Match`，再執行引擎命令。命名主閘在引擎命令裡，所以掛鉤看得到真正的 `newCapability`。
 
@@ -58,6 +58,8 @@ Server 端的引擎已經支援這些參數；`host.dispatch` 也一直照做。
 
 兩種拒絕（任務未完成、名稱沒有收錄）都是引擎的 `refused`，HTTP 狀態碼 409，CLI 既有的錯誤轉譯會把訊息原文印到 stderr。CLI 不另外組訊息，所以本機與遠端的文字相同。唯一新增的訊息是 D1 的「Server 不認得這些旗標」，由 CLI 產生。
 
+沒有帶 `--force` 重寫已存在的 delta spec 不在此列：遠端的這個拒絕來自 `If-Match` 的版本比對，訊息維持 verb-contract「樂觀並行控制與 409 語意」規定的版本衝突說明，和本機的 already-exists 不同。這是既有的行為，這次不改。
+
 ### D5 文件不合格的封存拒絕在 HTTP 是 409
 
 封存有三種拒絕不是 `refused`，而是引擎的一般錯誤：結構檢查不通過、delta 沒有任何操作、同一天同名的變更已經封存過。HTTP 入口把一般錯誤當成伺服器故障回 500，而用戶端不顯示 500 的內容，所以遠端使用者只看到「伺服器無法使用」，不知道是文件不合格，也不知道可以帶 `--no-validate`。
@@ -65,6 +67,8 @@ Server 端的引擎已經支援這些參數；`host.dispatch` 也一直照做。
 引擎給這三種拒絕一個具名的錯誤型別，HTTP 入口認這個型別並回 409 `refused`，訊息是引擎的原文。作法和計畫的循環相依相同（同樣是入口依錯誤的型別改回 409）。引擎命令層的錯誤碼不變，所以 `host.dispatch` 的錯誤碼、本機的輸出與 exit code 都不變。
 
 不採用「把這三種直接改成 `refused`」：那會改變 `host.dispatch` 的錯誤碼，提案沒有列這個改變。
+
+其他寫入路由也有拒絕原因被 500 蓋掉的情形（建立變更、任務勾選、討論的寫入）。這次只處理封存：那些路由的旗標沒有被丟掉，不是這個問題的一部分；每一種該回哪個狀態碼要各自決定，而且會改變自己接 HTTP 的宿主看到的回應，需要自己的規格與相容性說明。清單與理由寫在任務 1.4 的完成註記。
 
 ## Implementation Contract
 

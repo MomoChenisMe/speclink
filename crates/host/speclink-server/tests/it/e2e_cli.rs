@@ -794,6 +794,18 @@ fn without_path(stdout: &str) -> String {
     stdout.lines().map(line).collect::<Vec<_>>().join("\n")
 }
 
+/// `stdout` of `archive` without the date in the archived name: each mode reads
+/// its own clock, and midnight can fall between the two.
+fn without_date(stdout: &str) -> String {
+    let line = |line: &str| match line.split_once(" → ") {
+        Some((before, dated)) if before.contains("Archived: ") => {
+            format!("{before} → {}", dated.get("2026-12-26-".len()..).expect("a dated name"))
+        }
+        _ => line.to_string(),
+    };
+    stdout.split_inclusive('\n').map(line).collect()
+}
+
 /// A spec without the second its archive landed at.
 fn without_stamp(spec: &str) -> String {
     spec.lines().filter(|line| !line.starts_with("updated: ")).collect::<Vec<_>>().join("\n")
@@ -842,7 +854,7 @@ fn archive_flags_and_new_capabilities_do_the_same_in_both_modes() {
         let (here_out, there_out) = (text(&here.stdout).replace(BACKUP_LINE, ""), text(&there.stdout));
         match args[0] {
             "new" if code == 0 => assert_eq!(without_path(&there_out), without_path(&here_out), "stdout of {args:?}"),
-            _ => assert_eq!(there_out, here_out, "stdout of {args:?}"),
+            _ => assert_eq!(without_date(&there_out), without_date(&here_out), "stdout of {args:?}"),
         }
         text(&there.stdout) + &text(&there.stderr)
     };
@@ -865,10 +877,24 @@ fn archive_flags_and_new_capabilities_do_the_same_in_both_modes() {
     };
     for json in [&[][..], &["--json"]] {
         let refused = same(&spec("authentication", json), FRESH_DELTA, 1);
-        assert!(refused.contains("auth") && refused.contains("re-run with --new."), "{refused}");
+        assert!(refused.contains("Similar existing names:\n  - auth (canonical): "), "{refused}");
+        assert!(refused.contains("re-run with --new."), "{refused}");
     }
     same(&spec("token-rotation", &["--new"]), FRESH_DELTA, 0);
-    same(&spec("token-rotation", &["--force"]), FRESH_DELTA, 0);
+    // A rewrite needs no `--new`, but it needs `--force`. The remote mode says
+    // so by the version it did not read, not in the local mode's words.
+    let rewritten = FRESH_DELTA.replace("It SHALL work.", "It SHALL work after the rewrite.");
+    let unread = run_cli_stdin(&remote, &spec("token-rotation", &[]), Some(&pat), &rewritten);
+    assert_eq!((unread.status.code(), unread.stdout.as_slice()), (Some(1), &b""[..]));
+    assert_eq!(
+        String::from_utf8_lossy(&unread.stderr),
+        "Error: content changed since you read it — re-read it and re-apply your edit\n"
+    );
+    let token = "changes/demo/specs/token-rotation/spec.md";
+    let read = |key: &str| crate::common::TestStore::sqlite(&db).content("demo", "backend", key);
+    assert_eq!(read(token).as_deref(), Some(FRESH_DELTA), "the refused rewrite left it alone");
+    same(&spec("token-rotation", &["--force"]), &rewritten, 0);
+    assert_eq!(read(token), Some(rewritten), "the forced one replaced it");
     same(&spec("auth", &["--json"]), &auth_delta("MODIFIED", "R2", "keep working"), 0);
     same(&["new", "artifact", "spec", "brand-new", "--change", "no-such-change", "--stdin"], FRESH_DELTA, 1);
 

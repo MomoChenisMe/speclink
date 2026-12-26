@@ -764,10 +764,13 @@ fn a_change_whose_documents_cannot_be_archived_is_refused_with_the_reason() {
         assert_not_archived(&door, tasks);
     }
 
-    // A change of the same name that was archived today already.
+    // A change of the same name that was archived today already. Tomorrow's
+    // name is taken too, for a midnight between here and the archive.
     let door = door(one_repo());
-    with_auth_change(&door, "- [x] 1.1 done\n", AUTH_CHANGED);
-    assert_eq!(archive_with(&door, "").status, 200);
+    for days in [0, 1] {
+        let date = (chrono::Local::now() + chrono::Duration::days(days)).format("%Y-%m-%d");
+        seed(&door, "s1", &[(&format!("archive/changes/{date}-demo/.meta.yaml"), META)]);
+    }
     with_auth_change(&door, "- [x] 1.1 done\n", AUTH_CHANGED);
     let (status, reason, message) = error(&archive_with(&door, ""));
     assert_eq!((status, reason.as_str()), (409, "refused"), "{message}");
@@ -1719,7 +1722,8 @@ fn a_write_that_does_not_declare_a_new_capability_meets_the_naming_gate() {
         let (status, reason, message) = error(&response);
         assert_eq!((status, reason.as_str()), (409, "refused"));
         assert!(message.starts_with("Capability 'authentication' is not in the canonical specs.\n"), "{message}");
-        assert!(message.contains("auth") && message.ends_with("re-run with --new."), "{message}");
+        assert!(message.contains("Similar existing names:\n  - auth (canonical): "), "{message}");
+        assert!(message.ends_with("re-run with --new."), "{message}");
         assert_eq!(content(&door, "s1", KEY), None);
         assert!(door.store.calls().commits.is_empty(), "no commit");
     }

@@ -669,6 +669,7 @@ fn new_artifact_spec_says_whether_the_user_declared_a_new_capability() {
         args.extend(&flags);
         let out = p.run_stdin(&args, "## ADDED Requirements\n");
         assert!(out.status.success(), "stderr: {}", stderr_of(&out));
+        assert_eq!(stdout_of(&out), "✓ Created spec: specs/token-rotation\n  Content validated ✓\n");
         let cap = mock.find("PUT", "/changes/demo/artifacts/specs/token-rotation");
         let body: serde_json::Value = serde_json::from_str(&cap.body).unwrap();
         assert_eq!(body, serde_json::json!({ "content": "## ADDED Requirements\n", "newCapability": declared }));

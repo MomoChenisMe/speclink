@@ -125,12 +125,28 @@ pub enum ContextSnapshotOutcome {
 pub struct ArchiveFlags {
     pub carry_review: bool,
     pub carry_verify: bool,
-    /// These three need a server whose handshake declares `archiveFlags`: an
-    /// older one drops them without a word and archives as if they were not
-    /// there. The caller checks that before it calls [`Client::archive`].
+    /// These three need a server whose handshake declares `archiveFlags`, see
+    /// [`ArchiveFlags::need_the_declaration`].
     pub skip_specs: bool,
     pub no_validate: bool,
     pub mark_tasks_complete: bool,
+}
+
+impl ArchiveFlags {
+    /// The flags that need the declaration, each with its query parameter.
+    fn declared(&self) -> [(bool, &'static str); 3] {
+        // Every field by name: a new flag does not compile until this list has
+        // it, or says that it needs no declaration.
+        let Self { carry_review: _, carry_verify: _, skip_specs, no_validate, mark_tasks_complete } = *self;
+        [(skip_specs, "skipSpecs"), (no_validate, "noValidate"), (mark_tasks_complete, "markTasksComplete")]
+    }
+
+    /// Whether a flag is set that an older server drops without a word: it
+    /// archives as if the flag were not there. The caller checks this against
+    /// the handshake's `archiveFlags` before it calls [`Client::archive`].
+    pub fn need_the_declaration(&self) -> bool {
+        self.declared().iter().any(|(set, _)| *set)
+    }
 }
 
 /// A client bound to one project-scoped base URL, one token, and (optionally)
@@ -549,25 +565,14 @@ impl Client {
         content: &str,
         if_match: u64,
     ) -> Result<PutArtifactResponse, RemoteError> {
-        self.put_artifact_body(name, artifact, content, if_match, None)
+        self.put_artifact_with_new_capability(name, artifact, content, if_match, None)
     }
 
-    /// [`Client::put_artifact`] for a delta spec, with the writer's answer to
-    /// "is this a new capability": on `false` the server refuses a name that
-    /// is not in the canonical specs. A server from before the declaration
-    /// ignores it.
-    pub fn put_artifact_declaring(
-        &self,
-        name: &str,
-        artifact: &str,
-        content: &str,
-        if_match: u64,
-        new_capability: bool,
-    ) -> Result<PutArtifactResponse, RemoteError> {
-        self.put_artifact_body(name, artifact, content, if_match, Some(new_capability))
-    }
-
-    fn put_artifact_body(
+    /// [`Client::put_artifact`] with the writer's answer to "is this a new
+    /// capability", for a delta spec: on `Some(false)` the server refuses a
+    /// name that is not in the canonical specs. `None` declares nothing. A
+    /// server from before the declaration ignores it.
+    pub fn put_artifact_with_new_capability(
         &self,
         name: &str,
         artifact: &str,
@@ -675,11 +680,9 @@ impl Client {
     /// travel only when set, so an archive without them is the same request on
     /// every server.
     pub fn archive(&self, name: &str, flags: ArchiveFlags) -> Result<ArchiveResponse, RemoteError> {
-        let ArchiveFlags { carry_review, carry_verify, skip_specs, no_validate, mark_tasks_complete } = flags;
+        let ArchiveFlags { carry_review, carry_verify, .. } = flags;
         let mut path = format!("/changes/{name}/archive?carryReview={carry_review}&carryVerify={carry_verify}");
-        for (set, param) in
-            [(skip_specs, "skipSpecs"), (no_validate, "noValidate"), (mark_tasks_complete, "markTasksComplete")]
-        {
+        for (set, param) in flags.declared() {
             if set {
                 path.push_str(&format!("&{param}=true"));
             }
