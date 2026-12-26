@@ -12,12 +12,50 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
-use notify_debouncer_mini::{new_debouncer, DebounceEventResult, Debouncer};
+use notify_debouncer_mini::notify::event::{AccessKind, AccessMode};
+use notify_debouncer_mini::notify::{
+    self, Event, EventHandler, EventKind, RecommendedWatcher, RecursiveMode, Watcher, WatcherKind,
+};
+use notify_debouncer_mini::{new_debouncer_opt, Config, DebounceEventResult, Debouncer};
 
 /// 存活期間持續監看；drop 即停止（app 生命週期內由 Tauri state 持有）。
 pub struct WorkspaceWatcher {
-    _debouncer: Debouncer<RecommendedWatcher>,
+    _debouncer: Debouncer<ChangesOnly>,
+}
+
+/// 平台的監看，略過只是讀取的事件。Linux 的 inotify 連打開檔案來讀也回報，而訂閱端收到通知
+/// 就重讀整個資料夾：不略過的話，每次重讀都會再觸發自己，停不下來。
+struct ChangesOnly(RecommendedWatcher);
+
+impl Watcher for ChangesOnly {
+    fn new<F: EventHandler>(mut handler: F, config: notify::Config) -> notify::Result<Self> {
+        let changes = move |event: notify::Result<Event>| {
+            let is_read = matches!(
+                &event,
+                Ok(Event { kind: EventKind::Access(kind), .. }) if *kind != AccessKind::Close(AccessMode::Write)
+            );
+            if !is_read {
+                handler.handle_event(event);
+            }
+        };
+        RecommendedWatcher::new(changes, config).map(Self)
+    }
+
+    fn watch(&mut self, path: &Path, mode: RecursiveMode) -> notify::Result<()> {
+        self.0.watch(path, mode)
+    }
+
+    fn unwatch(&mut self, path: &Path) -> notify::Result<()> {
+        self.0.unwatch(path)
+    }
+
+    fn configure(&mut self, option: notify::Config) -> notify::Result<bool> {
+        self.0.configure(option)
+    }
+
+    fn kind() -> WatcherKind {
+        RecommendedWatcher::kind()
+    }
 }
 
 /// 事件路徑的比對用正規化：已刪除的路徑 canonicalize 必敗，退一步正規化
@@ -115,7 +153,8 @@ fn watch_mounts(
     if !first.is_dir() {
         return Err(format!("watch target missing: {}", first.display()));
     }
-    let mut debouncer = new_debouncer(debounce, move |result: DebounceEventResult| {
+    let config = Config::default().with_timeout(debounce);
+    let mut debouncer = new_debouncer_opt::<_, ChangesOnly>(config, move |result: DebounceEventResult| {
         // 錯誤批次不通知也不中斷監看。
         let Ok(events) = &result else { return };
         if events.iter().any(|e| relevant(&e.path)) {
@@ -137,9 +176,8 @@ fn watch_mounts(
 
 /// 活躍監看與其目標集合的槽位：重掛時目標集合不變即沿用原監看。
 ///
-/// 重掛由 workspace-changed 事件驅動（前端每次刷新順手重掛），而 Linux
-/// inotify 的掛載走訪本身會變成一批事件——每次都整顆重建就是事件迴圈。
-/// 比對後只在拓撲真的改變（worktree 增減、登記簿出生）時重建。
+/// 重掛由 workspace-changed 事件驅動（前端每次刷新順手重掛）：每次都整顆重建，
+/// 重建當下的變動就會漏掉。比對後只在拓撲真的改變（worktree 增減、登記簿出生）時重建。
 ///
 /// async 化後重掛跑在執行緒池，兩條鏈（activation 與事件驅動重掛）可交錯：
 /// 呼叫端取號後傳入 `ticket`，序號較小的慢工視為陳舊、直接略過，不得反超
@@ -296,9 +334,8 @@ mod tests {
 
     impl TempRoot {
         fn new(tag: &str) -> TempRoot {
-            // 不用系統 tmpdir：CI 上系統排程（如 systemd-tmpfiles）會遍歷 /tmp，
-            // 而 notify 的 inotify 遮罩含 OPEN/ATTRIB——外部行程 open 監看樹內的
-            // 目錄就會變成事件，讓計數型斷言被環境雜訊擊穿。target/ 無人遍歷。
+            // 不用系統 tmpdir：CI 上系統排程（如 systemd-tmpfiles）會整理 /tmp，改到
+            // 監看樹內的檔案就會變成事件，讓計數型斷言被環境雜訊擊穿。target/ 無人整理。
             let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("..")
                 .join("..")
@@ -335,11 +372,10 @@ mod tests {
             },
         )
         .expect("watcher starts on an existing spec folder");
-        // 監看就緒緩衝（Windows ReadDirectoryChangesW 掛載非同步），並讓 Linux 的掛載
-        // 自我通知流完：notify 以 WalkDir 遞迴補掛 watch，父目錄的 OPEN 遮罩把走訪
-        // 本身變成一批事件（FSEvents／RDCW 不報 open，僅 inotify 可見）。
+        // 監看就緒緩衝（Windows ReadDirectoryChangesW 掛載非同步）；剛建好的檔案，
+        // 系統可能在開始監看之後才說。
         std::thread::sleep(Duration::from_millis(600));
-        hits.store(0, Ordering::SeqCst); // 丟棄掛載批次，只計入動作後的通知
+        hits.store(0, Ordering::SeqCst); // 只計入動作後的通知
 
         // 一波連續寫入（外部 CLI 動詞的典型效果：meta＋tasks）。
         std::fs::write(
@@ -362,6 +398,32 @@ mod tests {
         );
     }
 
+    /// 訂閱端收到通知就重讀：讀取也算變動的話，它會一直觸發自己（Linux 的 inotify 會回報打開檔案）。
+    #[test]
+    fn reading_the_spec_folder_does_not_notify() {
+        let root = TempRoot::new("reading");
+        let demo = root.0.join("speclink").join("changes").join("demo");
+        std::fs::create_dir_all(&demo).unwrap();
+        std::fs::write(demo.join("tasks.md"), "- [ ] 1.1 t\n").unwrap();
+        let hits = Arc::new(AtomicUsize::new(0));
+        let h = Arc::clone(&hits);
+        let _watcher = watch_targets(&[root.0.join("speclink")], Duration::from_millis(200), move || {
+            h.fetch_add(1, Ordering::SeqCst);
+        })
+        .unwrap();
+        std::thread::sleep(Duration::from_millis(600)); // 剛寫好的檔案，系統可能在開始監看之後才說
+        hits.store(0, Ordering::SeqCst);
+
+        assert_eq!(std::fs::read_dir(&demo).unwrap().count(), 1);
+        std::fs::read_to_string(demo.join("tasks.md")).unwrap();
+        std::thread::sleep(Duration::from_millis(1000));
+        assert_eq!(hits.load(Ordering::SeqCst), 0, "reading is not a change");
+
+        std::fs::write(demo.join("tasks.md"), "- [x] 1.1 t\n").unwrap();
+        std::thread::sleep(Duration::from_millis(1000));
+        assert!(hits.load(Ordering::SeqCst) > 0, "a write still notifies");
+    }
+
     #[test]
     fn writes_outside_the_spec_folder_do_not_notify() {
         let root = TempRoot::new("outside");
@@ -376,7 +438,7 @@ mod tests {
             },
         )
         .expect("watcher starts");
-        // 同 coalesce 測試：等掛載自我通知（Linux inotify 的 OPEN 遮罩）流完後歸零。
+        // 同 coalesce 測試：等監看就緒後歸零。
         std::thread::sleep(Duration::from_millis(600));
         hits.store(0, Ordering::SeqCst);
 
@@ -471,8 +533,7 @@ mod tests {
 
     #[test]
     fn rearm_keeps_the_watcher_when_targets_are_unchanged() {
-        // 事件驅動的重掛若每次都整顆重建，Linux inotify 的掛載自我通知會形成
-        // 事件迴圈——目標集合不變就必須保留原監看。
+        // 事件驅動的重掛若每次都整顆重建，重建當下的變動會漏掉——目標集合不變就必須保留原監看。
         let root = TempRoot::new("rearm");
         let mut slot = WatchSlot::new();
         let rebuilt = slot
@@ -594,7 +655,7 @@ mod tests {
         root
     }
 
-    /// 掛上 checkout 的監看，回傳槽位與通知計數；掛載的自我通知已流完並歸零。
+    /// 掛上 checkout 的監看，回傳槽位與通知計數；監看已就緒並歸零。
     fn watched_checkout(root: &TempRoot) -> (WatchSlot, Arc<AtomicUsize>) {
         let hits = Arc::new(AtomicUsize::new(0));
         let h = Arc::clone(&hits);
