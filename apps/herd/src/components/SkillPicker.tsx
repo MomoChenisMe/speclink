@@ -77,6 +77,8 @@ interface SkillPickerProps {
   list: AgentList | null;
   work: WorkHandle;
   launcher: Launcher;
+  /** 這個終端機還在執行，不論它在哪個專案、在不在清單上。 */
+  isRunning: (address: string) => boolean;
   /** 關掉跳窗，打開這個專案的「AI 工具」，在那裡安裝技能。 */
   onTools: () => void;
   /** 把文字放進主區的 agent 的輸入區。 */
@@ -138,7 +140,7 @@ interface Page {
 }
 
 /** 技能跳窗：挑一個技能與搭配的變更或討論，再開新的 agent 來做，或把指令放進主區的 agent 的輸入區。 */
-export function SkillPicker({ project, request, list, work, launcher, onTools, onGive, onClose }: SkillPickerProps) {
+export function SkillPicker({ project, request, list, work, launcher, isRunning, onTools, onGive, onClose }: SkillPickerProps) {
   const { path, name: projectName } = project;
   const { t } = useI18n();
   const [status, setStatus] = useState<SpeclinkStatus | null>(null);
@@ -216,7 +218,10 @@ export function SkillPicker({ project, request, list, work, launcher, onTools, o
   const whyNotGive = (): Reason | null => {
     if (!isConnected) return { key: "side.send.offline" };
     if (!isLive) return { key: "column.reading" };
-    return shownNow ? cannotGive(shownNow, agent) : { key: "error.terminalGone" };
+    if (shownNow) return cannotGive(shownNow, agent);
+    // 換到別的專案或清單以外的還在執行，不能說它已經結束。
+    const hasLeft = shown && !rows.some(({ address }) => address === shown.address) && isRunning(shown.address);
+    return hasLeft ? { key: "picker.away", name: shown.address } : { key: "error.terminalGone" };
   };
   const [notOpen, notGive] = [whyNotOpen(), whyNotGive()];
   const scan = useSkillScan(path, status && list ? agent : null);

@@ -15,6 +15,7 @@
 - 一般終端機
 - 專案沒有 Speclink
 - 專案的規格在團隊的伺服器上
+- agent 離開了專案的資料夾（`herd-app`）
 
 標記改變時，右欄 SHALL 在 1 秒內跟著換；標記清掉時 SHALL 換回看板清單。右欄出現、消失或換內容時，終端機的輸入 SHALL NOT 中斷。
 
@@ -48,10 +49,15 @@
 - **WHEN** 使用者在 `acme-web` 開一般終端機
 - **THEN** 終端機用整個寬度，標題列沒有打開右欄的按鈕
 
+#### Scenario: 離開了專案的資料夾
+
+- **WHEN** 主區是 `acme-web` 的終端機 `t17p`，使用者切到清單以外的 `/work/playground`，再執行 Claude Code
+- **THEN** 終端機用整個寬度，沒有出現 `acme-web` 的看板清單，標題列沒有打開右欄的按鈕
+
 
 <!-- @trace
-source: add-herd-side-board
-updated: 2026-12-26T07:05:31+08:00
+source: keep-herd-terminals-in-project
+updated: 2026-12-26T11:54:36+08:00
 -->
 
 ---

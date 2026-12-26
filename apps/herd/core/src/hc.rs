@@ -49,12 +49,14 @@ pub struct Terminal {
 }
 
 impl Terminal {
-    /// 目前的工作資料夾：前景程式所在的資料夾，問不到時用終端機自己的。
+    /// 前景程式所在的資料夾；問不到時是 `None`，例如它以別的使用者執行（`sudo`）。
+    pub fn current_folder(&self) -> Option<&str> {
+        self.foreground.as_ref().map(|program| program.cwd.as_str()).filter(|cwd| !cwd.is_empty())
+    }
+
+    /// 目前的工作資料夾；問不到時用終端機自己的，那是開啟時的。
     pub fn folder(&self) -> &str {
-        match &self.foreground {
-            Some(program) if !program.cwd.is_empty() => &program.cwd,
-            _ => &self.cwd,
-        }
+        self.current_folder().unwrap_or(&self.cwd)
     }
 
     /// 前景程式執行時的指令。Pi 會蓋掉自己的參數，只剩空字串，那時看開終端機時的指令；但前景程式要就是那時

@@ -176,7 +176,10 @@ impl Herd {
 
     /// 換掉 agent 標記的變更；`None` 是不標記。只改標籤，不碰檔案，也不影響它正在做的事。
     pub fn set_work_change(&self, address: &str, change: Option<&str>) -> Result<(), String> {
-        let project = self.project_of(address).ok_or("error.terminalGone")?;
+        let Some(project) = self.project_of(address) else {
+            self.listed_or_gone(address)?;
+            return Err("error.terminalUnlisted".to_string());
+        };
         if let Some(change) = change {
             self.active_change(&project, change)?;
         }

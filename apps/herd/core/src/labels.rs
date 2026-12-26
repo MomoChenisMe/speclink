@@ -3,10 +3,10 @@
 
 use std::collections::HashMap;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use crate::hc::Terminal;
-use crate::launch::{listed_as, url_of, Labels, OPEN, PROJECT, SOURCE, SOURCE_NAME};
+use crate::launch::{project_label, url_of, Labels, OPEN, PROJECT, SOURCE, SOURCE_NAME};
 use crate::link;
 use crate::projects::{by_address, lineage, Project};
 use crate::{Data, Herd};
@@ -16,23 +16,23 @@ type Written = HashMap<String, (Labels, Instant)>;
 
 impl Herd {
     /// 開始補標籤，直到程式結束。
-    pub fn keep_marks(&self) {
+    pub fn keep_labels(&self) {
         let herd = self.clone();
-        thread::spawn(move || herd.follow_marks());
+        thread::spawn(move || herd.follow_labels());
     }
 
     /// 寫標籤要等 hc 回答，所以另開一條執行緒，不放進 `update`：會拖住左欄。
-    fn follow_marks(&self) {
-        let again = self.0.target.timing.marks;
+    fn follow_labels(&self) {
+        let again = self.0.target.timing.labels;
         let mut written = Written::new();
         loop {
-            written.retain(|_, (_, at)| at.elapsed() < again);
             // 剛寫過的還沒生效時不再寫，等到最早的那一個可以再試。
             let left = |(_, at): &(Labels, Instant)| again.saturating_sub(at.elapsed());
             let next = written.values().map(left).min().unwrap_or(again);
-            let nothing = |data: &mut Data| due(data, &written, again).is_empty();
+            let nothing = |data: &mut Data| due(data, &written).is_empty();
             let (data, _) = self.0.known.wait_timeout_while(self.data(), next, nothing).unwrap();
-            let due = due(&data, &written, again);
+            written.retain(|_, (_, at)| at.elapsed() < again);
+            let due = due(&data, &written);
             drop(data);
             for (address, labels) in due {
                 // 左欄照常顯示，不必打擾使用者：隔一段時間會再試。
@@ -45,24 +45,22 @@ impl Herd {
     }
 }
 
-/// 現在該寫的。還沒連上或還沒讀完專案的檔案時，左欄是空的，所以沒有要寫的。
-fn due(data: &Data, written: &Written, again: Duration) -> Vec<(String, Labels)> {
-    let Some(state) = &data.shown else { return Vec::new() };
-    let mut due = missing(&state.projects, &data.terminals);
-    let just_written = |address: &str, labels: &Labels| {
-        written.get(address).is_some_and(|(last, at)| last == labels && at.elapsed() < again)
-    };
-    due.retain(|(address, labels)| !just_written(address, labels));
+/// 現在該寫的，剛寫過的不算。還沒連上時左欄是空的；還沒讀完專案的檔案時，左欄可能是先送出的那一份，
+/// 裡面的歸屬不一定對。兩種時候都沒有要寫的。
+fn due(data: &Data, written: &Written) -> Vec<(String, Labels)> {
+    let Some(state) = data.shown.as_ref().filter(|_| data.settled == data.changes) else { return Vec::new() };
+    let mut due = wrong_labels(&state.projects, &data.terminals);
+    due.retain(|(address, labels)| written.get(address).is_none_or(|(last, _)| last != labels));
     due
 }
 
-/// 左欄列出的終端機缺少或不同的標籤，都對的不列。
-fn missing(projects: &[Project], terminals: &[Terminal]) -> Vec<(String, Labels)> {
+/// 左欄列出的終端機缺少或不同的標籤，與它們該有的值；都對的不列。
+fn wrong_labels(projects: &[Project], terminals: &[Terminal]) -> Vec<(String, Labels)> {
     let all = by_address(terminals);
-    let mut missing = Vec::new();
+    let mut wrong = Vec::new();
     for project in projects {
         for terminal in project.rows.iter().filter_map(|row| all.get(row.address.as_str())) {
-            let mut right = vec![(PROJECT, listed_as(&project.path))];
+            let mut right = vec![(PROJECT, project_label(&project.path))];
             // 從它自己往上，第一個寫了來源的是別的 app 時，它是那個 app 的。
             let mut sources = lineage(terminal, &all).filter_map(|one| one.labels.get(SOURCE));
             if sources.find(|source| !source.is_empty()).is_none_or(|source| source == SOURCE_NAME) {
@@ -71,11 +69,11 @@ fn missing(projects: &[Project], terminals: &[Terminal]) -> Vec<(String, Labels)
             right.retain(|(key, value)| terminal.labels.get(*key) != Some(value));
             if !right.is_empty() {
                 let labels = right.into_iter().map(|(key, value)| (key.to_string(), value)).collect();
-                missing.push((terminal.address.clone(), labels));
+                wrong.push((terminal.address.clone(), labels));
             }
         }
     }
-    missing
+    wrong
 }
 
 #[cfg(all(test, unix))]

@@ -18,8 +18,8 @@ fn hc_is_looked_up_on_path_then_in_the_places_a_finder_launch_cannot_see() {
 /// 規格寫明的時限靠這幾個值；其他測試都用縮短的。
 #[test]
 fn the_app_waits_as_long_as_the_specs_say() {
-    let Timing { retry, merge, refresh, branches, call, silence, send, start, progress, marks } = Timing::default();
-    let waits = [retry, merge, refresh, branches, call, silence, send, start, progress, marks];
+    let Timing { retry, merge, refresh, branches, call, silence, send, start, progress, labels } = Timing::default();
+    let waits = [retry, merge, refresh, branches, call, silence, send, start, progress, labels];
     let expected = [2_000, 200, 10_000, 10_000, 10_000, 40_000, 70_000, 3_000, 30_000, 10_000];
     assert_eq!(waits.map(|wait| wait.as_millis()), expected);
 }
@@ -58,7 +58,7 @@ mod with_a_core {
         send: Duration::from_secs(5),
         start: Duration::ZERO,
         progress: Duration::ZERO,
-        marks: Duration::ZERO,
+        labels: Duration::ZERO,
     };
 
     type Published = Receiver<(Connection, Vec<Terminal>)>;

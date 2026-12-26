@@ -47,7 +47,7 @@ pub struct Timing {
     /// 內容沒有改變時，每隔多久重寫一次給 flockbell 的進度。
     pub progress: Duration,
     /// 剛寫過的標籤多久之後才再寫一次：清單要等下一次重讀才看得到寫好的，寫不進去時也剛好隔這麼久再試。
-    pub marks: Duration,
+    pub labels: Duration,
 }
 
 impl Default for Timing {
@@ -62,7 +62,7 @@ impl Default for Timing {
             send: Duration::from_secs(70),
             start: Duration::from_secs(3),
             progress: Duration::from_secs(30),
-            marks: Duration::from_secs(10),
+            labels: Duration::from_secs(10),
         }
     }
 }

@@ -403,10 +403,11 @@ fn only_an_active_change_of_the_agents_own_project_can_be_chosen() {
         let chosen = setup.herd.set_work_change("t18k", Some(change));
         assert_eq!(chosen, Err("error.changeGone".to_string()), "{change}");
     }
-    for address in ["t30x", "t99z"] {
-        let gone = Err("error.terminalGone".to_string());
-        assert_eq!(setup.herd.set_work_change(address, Some("bulk-export")), gone, "{address}");
-        assert_eq!(setup.herd.set_work_change(address, None), gone, "{address}");
+    // `t30x` 還在執行，不能說它已經結束。
+    for (address, reason) in [("t30x", "error.terminalUnlisted"), ("t99z", "error.terminalGone")] {
+        let refused = Err(reason.to_string());
+        assert_eq!(setup.herd.set_work_change(address, Some("bulk-export")), refused, "{address}");
+        assert_eq!(setup.herd.set_work_change(address, None), refused, "{address}");
     }
     assert!(setup.core.calls("terminal.label").is_empty());
 }

@@ -11,6 +11,7 @@ use crate::launch::tests::with_a_core::{display, install};
 use crate::launch::{Start, StartError};
 use crate::link::fake_core::{eventually, FakeCore};
 use crate::tests::{listed, open, Setup};
+use crate::State;
 
 fn skill(project: &Path, folder: &str, name: &str) {
     write(project, &format!("{folder}/speclink-{name}/SKILL.md"), "---\n---\n");
@@ -262,22 +263,31 @@ fn a_discussion_replaces_the_change_on_the_label() {
     assert_eq!(setup.core.calls("terminal.label")[0]["labels"], labels);
 }
 
-/// 左欄還沒重讀，它就切到了清單以外的資料夾：這個專案的工作不能送去那裡。使用者自己的技能也一樣。
+/// 左欄還沒重讀，它就切到了別的資料夾：這個專案的工作不能送去那裡。使用者自己的技能也一樣。
+/// 換到清單上的另一個專案也算，包括放在這個專案裡面的；它還在執行，不能說它已經結束。
 #[test]
 fn an_agent_that_just_left_the_project_folder_gets_nothing() {
-    let (setup, web) = working_on_export("idle");
-    let playground = web.with_file_name("playground");
-    skill(&playground, ".claude/skills", "quality");
-    let mut away = agent("t1", &web, "idle", json!({ "speclink-herd.project": web }));
-    away["foreground"] = json!({ "name": "claude", "argv": ["claude"], "cwd": playground });
-    setup.core.set_terminals(json!([away]));
-    let own = || setup.herd.send_work(&web, "t1", "/release-notes", None);
-    // 左欄看到它離開之前與之後都一樣。
-    for _ in 0..2 {
-        assert_eq!((quality(&setup, &web), own()), (Err(failed("work.away")), Err(failed("work.away"))));
-        eventually("左欄看到了", || setup.state().projects[0].rows.iter().any(|row| row.away));
+    for (folder, now_in) in [("playground", 0), ("acme-api", 1), ("acme-web/tools/cli", 2)] {
+        let (setup, web) = working_on_export("idle");
+        let inner = project(&web, "tools/cli");
+        setup.herd.picked(Some(&inner));
+        setup.herd.add_project(&inner).unwrap();
+        let folder = setup.root.join(folder);
+        skill(&folder, ".claude/skills", "quality");
+        let mut away = agent("t1", &web, "idle", json!({ "speclink-herd.project": web }));
+        away["foreground"] = json!({ "name": "claude", "argv": ["claude"], "cwd": folder });
+        setup.core.set_terminals(json!([away]));
+        let own = || setup.herd.send_work(&web, "t1", "/release-notes", None);
+        // 左欄看到它離開之前與之後都一樣。
+        for _ in 0..2 {
+            let refused = (Err(failed("work.away")), Err(failed("work.away")));
+            assert_eq!((quality(&setup, &web), own()), refused, "{folder:?}");
+            let moved = |state: State| state.projects[now_in].rows.iter().any(|row| now_in > 0 || row.away);
+            eventually("左欄看到了", || moved(setup.state()));
+        }
+        let calls = |method: &str| setup.core.calls(method);
+        assert!(calls("terminal.send").is_empty() && calls("terminal.label").is_empty(), "{folder:?}");
     }
-    assert!(setup.core.calls("terminal.send").is_empty() && setup.core.calls("terminal.label").is_empty());
 }
 
 /// 新的工作沒有變更或討論可以當名稱時，留著上一件的那一句，左欄會說它還在做上一件。
@@ -374,8 +384,9 @@ fn only_agents_of_the_project_with_the_skills_get_the_next_step() {
     assert_eq!(serde_json::to_value(send("t2", "bulk-export", "quality")).unwrap(), json!({ "kind": "skillMissing", "agent": "codex" }));
     assert_eq!(send("t1", "bulk-export", "verify"), WorkError::SkillMissing { agent: AgentKind::Claude });
     assert_eq!(send("t1", "cleanup", "quality"), failed("error.changeGone"));
-    for address in ["t3", "t4", "t5"] {
-        assert_eq!(send(address, "bulk-export", "quality"), failed("error.terminalGone"), "{address}");
+    // 沒有 agent 的、已經結束的；`t4` 還在執行，只是不在這個專案裡。
+    for (address, reason) in [("t3", "error.terminalGone"), ("t5", "error.terminalGone"), ("t4", "work.away")] {
+        assert_eq!(send(address, "bulk-export", "quality"), failed(reason), "{address}");
     }
     let elsewhere = setup.herd.send_work(&setup.root, "t1", "x", Some(&on_change("bulk-export", "quality")));
     assert_eq!(elsewhere, Err(failed("error.notFolder")));

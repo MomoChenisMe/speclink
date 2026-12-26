@@ -191,6 +191,8 @@ fn the_labels_that_say_what_it_is_about_come_back() {
         "speclink-herd.session": SESSION, "herdr.space": "sp1", "flockbell.source": "elsewhere",
         "flockbell.open": "speclink-herd://agent/t18k",
         "flockbell.seen": "3", "herdr.seen": "3", "herdr.tab": "tb1", "where": "speclink",
+        // 剛換過專案、還沒改好的：以左欄把它列在哪裡為準，不抄這個。
+        "speclink-herd.project": "/work/acme-api",
     });
     let run = reopened(|root| done(root, "claude-code", &["claude"], labels.clone())).unwrap();
     assert_eq!(
@@ -199,7 +201,8 @@ fn the_labels_that_say_what_it_is_about_come_back() {
             "speclink.change": "bulk-export", "speclink.discussion": "exports", "speclink.skill": "speclink-apply",
             "speclink.check": "test:tsk_1",
             "speclink-herd.session": SESSION, "herdr.space": "sp1", "flockbell.source": "speclink-herd",
-            "speclink-herd.project": run["labels"]["speclink-herd.project"],
+            // 它就在 `acme-web` 的資料夾裡關掉。
+            "speclink-herd.project": run["cwd"],
         })
     );
 }

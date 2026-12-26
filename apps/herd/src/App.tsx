@@ -42,11 +42,11 @@ import type { DropImages } from "./components/TerminalView";
 import { useCoreUpdate } from "./coreUpdate";
 import { useLookups, useShownDocs, workOf, type Detail } from "./detail";
 import { explainRefused, useDropZone } from "./dropZone";
-import { goneText } from "./gone";
 import { useGuide, type Written } from "./guide";
-import { addProjects, ALREADY_LISTED, herd, nextWaiting, toEnter, useHerdState, type HerdState, type Project, type Row } from "./herdState";
+import { addProjects, ALREADY_LISTED, herd, nextWaiting, toEnter, useHerdState, type HerdState, type Project, type Row, type Unlisted } from "./herdState";
 import { isFocusNowhere, useLanding } from "./landing";
 import { useLauncher } from "./launcher";
+import { notShownText } from "./notShown";
 import { changeAgents, discussionAgents } from "./panelRules";
 import { quitApp, useQuitGuard, useSettingsProjects } from "./projectSettings";
 import { useListings, type Entry } from "./search";
@@ -73,6 +73,8 @@ interface Selection {
   project: string;
   row: Row | null;
   ended: boolean;
+  /** 它還在執行，但不屬於清單上的任何專案。仍然選著它：把它的專案加入清單之後，畫面就接得回來。 */
+  unlisted?: Unlisted;
 }
 
 /** 一個專案的設定。 */
@@ -220,21 +222,24 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const owner = projects.find((project) => project.rows.some(isSelected));
   const row = owner?.rows.find(isSelected);
   // 斷線時清單是空的，不代表終端機結束；整個專案被移出清單時也不是。
-  const left = connected && !row ? selected : null;
-  /** 正在看的那一個不再屬於任何專案，但還在執行。仍然選著它：把它的專案加入清單之後，畫面就接得回來。 */
-  const isElsewhere = left !== null && state.unlisted.some(({ address }) => address === left.row.address);
-  if (left && !isListedProject(left.project)) setSelection(null);
-  else if (left && !isElsewhere) setSelection({ ...left, ended: true });
+  const vanished = connected && !row ? selected : null;
+  if (vanished) {
+    const { project, row } = vanished;
+    const running = state.unlisted.find(({ address }) => address === row.address);
+    if (!isListedProject(project)) setSelection(null);
+    else if (!running) setSelection({ project, row, ended: true });
+    else if (running !== vanished.unlisted) setSelection({ ...vanished, unlisted: running });
+  }
   // 記下最新的資料。移出裡層的專案，或 agent 換了資料夾之後，它改列在另一個專案底下。
   if (selected && owner && row && (row !== selected.row || owner.path !== selected.project)) {
-    setSelection({ ...selected, project: owner.path, row });
+    setSelection({ project: owner.path, row, ended: false });
     // 新的專案裡，它可能排在收起來的底下：展開它上面的，左欄才看得到。
     if (owner.path !== selected.project) expand(openersOf(owner.rows, row.address));
   }
 
   // 只是 hc 停了的話，留著最後的畫面等它接回來。設定頁與專案設定開著時先收起來，連線留著。
   const canShow = !layer && (connected || connection.state === "notRunning");
-  const shown = selected && canShow && !isElsewhere ? (row ?? selected.row) : null;
+  const shown = selected && canShow && !selected.unlisted ? (row ?? selected.row) : null;
   /** 正在看的 agent 所在的專案，要有 Speclink；斷線時清單是空的，留著最後一次的。 */
   const sideProject = useRef<Project | null>(null);
   if (connected) sideProject.current = owner && settingsProjects.has(owner.path) ? owner : null;
@@ -515,11 +520,12 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         </DetailActionsSlotProvider>
       );
     }
-    if (selection?.row && (selection.ended || isElsewhere)) {
+    if (selection?.row && (selection.ended || selection.unlisted)) {
+      const running = selection.ended ? undefined : selection.unlisted;
       return (
         <EmptyState
-          icon={isElsewhere ? FolderPlus : CircleCheck}
-          {...goneText(selection.row.address, isElsewhere ? state.unlisted : [], t)}
+          icon={running ? FolderPlus : CircleCheck}
+          {...notShownText(selection.row.address, running, t)}
           className="h-full"
         />
       );
@@ -662,6 +668,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
           list={agentList.list}
           work={work}
           launcher={launcher}
+          isRunning={(address) => isListed(address) || state.unlisted.some((one) => one.address === address)}
           onTools={() => {
             setPicking(null);
             configure(pickingIn, "speclink");

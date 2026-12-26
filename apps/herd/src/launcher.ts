@@ -5,9 +5,9 @@ import { toast } from "sonner";
 
 import { agents, startProblem, useAskedAgent, type AgentActions, type AgentsHandle, type Start, type StartError } from "./agents";
 import { useShowSkillsMissing } from "./components/SkillsMissing";
-import { goneText } from "./gone";
 import type { HerdState, Project } from "./herdState";
 import { isDefaultChoice } from "./models";
+import { notShownText } from "./notShown";
 import { useShowError } from "./showError";
 
 /** 在等它出現在清單上的 agent。 */
@@ -42,7 +42,8 @@ export function useLauncher(
   useEffect(() => {
     if (!address || starting || !settled) return;
     setAwaited(null);
-    const { title, description } = goneText(address, unlisted, t);
+    const running = unlisted.find((one) => one.address === address);
+    const { title, description } = notShownText(address, running, t);
     toast(title, { description });
   }, [address, starting, settled, unlisted, t]);
 

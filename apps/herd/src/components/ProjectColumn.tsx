@@ -70,14 +70,18 @@ function BranchLabel({ branch: { name, ahead } }: { branch: Branch }) {
   );
 }
 
-/** 選到的終端機自己換了專案時，捲到看得見它；已經看得見時不動。使用者選了別的不捲：那一列就在他們眼前。 */
+/**
+ * 選到的終端機自己換了專案時，捲到看得見它；已經看得見時不動。使用者選了別的不捲：那一列就在他們眼前。
+ * 左欄暫時沒有選取時（設定頁開著、它的專案不在清單上）先記著，再選回同一個時才比。
+ */
 function useFollowSelected(projects: Project[], selected: string | null) {
   const home = projects.find(({ rows }) => rows.some(({ address }) => address === selected))?.path;
   const last = useRef({ selected, home });
   useEffect(() => {
+    if (!selected) return;
     const before = last.current;
     last.current = { selected, home };
-    if (!selected || before.selected !== selected || before.home === home) return;
+    if (before.selected !== selected || before.home === home) return;
     document.getElementById(rowId(selected))?.scrollIntoView({ block: "nearest" });
   }, [selected, home]);
 }

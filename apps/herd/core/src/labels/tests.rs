@@ -8,14 +8,15 @@ use super::*;
 use crate::link::fake_core::{eventually, FakeCore};
 use crate::projects::unread;
 use crate::rows::row;
-use crate::tests::{hanging, listed, open, repo, Setup};
+use crate::link::Timing;
+use crate::tests::{hanging, listed, open_timed, repo, Setup};
 
 /// 左欄的 `acme-web` 底下是這些終端機時，每一個要補上哪些標籤。
 fn missing_in_web(terminals: Value) -> Value {
     let terminals: Vec<Terminal> = serde_json::from_value(terminals).unwrap();
     let mut projects = unread(&[PathBuf::from("/work/acme-web")]);
     projects[0].rows = terminals.iter().map(row).collect();
-    json!(missing(&projects, &terminals).into_iter().collect::<BTreeMap<_, _>>())
+    json!(wrong_labels(&projects, &terminals).into_iter().collect::<BTreeMap<_, _>>())
 }
 
 /// 三個都補時的樣子。
@@ -96,19 +97,24 @@ fn only_the_labels_that_are_wrong_are_listed() {
 
 /// 清單上有 `acme-web` 與 `acme-api`，並開始補標籤。
 fn marking(prepare: impl FnOnce(&FakeCore, &Path)) -> (Setup, PathBuf) {
-    let setup = open(FakeCore::start(), |core, root| {
+    marking_timed(|_| {}, prepare)
+}
+
+fn marking_timed(adjust: impl FnOnce(&mut Timing), prepare: impl FnOnce(&FakeCore, &Path)) -> (Setup, PathBuf) {
+    let setup = open_timed(adjust, FakeCore::start(), |core, root| {
         let web = repo(root, "acme-web");
         listed(root, &[&web, &repo(root, "acme-api")]);
         core.answer("terminal.label", json!({}));
         prepare(core, &web);
     });
-    setup.herd.keep_marks();
+    setup.herd.keep_labels();
     let web = setup.root.join("acme-web");
     (setup, web)
 }
 
 fn terminal(address: &str, folder: &Path, labels: Value) -> Value {
-    json!({ "address": address, "cwd": folder, "created_ms": 1, "labels": labels })
+    let shell = json!({ "name": "zsh", "argv": ["zsh"], "cwd": folder });
+    json!({ "address": address, "cwd": folder, "created_ms": 1, "labels": labels, "foreground": shell })
 }
 
 /// 每次寫標籤時寫了哪一個、寫了什麼。
@@ -163,6 +169,39 @@ fn the_label_follows_the_terminal_to_another_project() {
     assert!(written(&setup).iter().all(|one| *one == moved), "{:?}", written(&setup));
 }
 
+/// 前景程式以別的使用者執行（例如 `sudo`）時，問不到現在的資料夾，只知道開啟時的：不能拿那一個去改標籤，
+/// 否則問得到之後也回不來。
+#[test]
+fn an_unknown_folder_does_not_change_the_label() {
+    let (setup, web) = marking(|core, web| core.set_terminals(json!([terminal("t17p", web, all_three(web, "t17p"))])));
+    let (api, playground) = (web.with_file_name("acme-api"), web.with_file_name("playground"));
+    // 在 acme-web 開的，換到 acme-api，再切到清單以外。
+    let now = |foreground: Value| {
+        let mut moved = terminal("t17p", &web, all_three(&api, "t17p"));
+        moved["foreground"] = foreground;
+        setup.core.set_terminals(json!([moved]));
+    };
+    now(json!({ "name": "zsh", "argv": ["zsh"], "cwd": playground }));
+    eventually("在 acme-api 底下", || addresses(&setup, 1) == ["t17p"]);
+    for unknown in [Value::Null, json!({ "name": "top", "argv": ["top"], "cwd": "" })] {
+        now(unknown);
+        std::thread::sleep(Duration::from_millis(700));
+        assert_eq!((addresses(&setup, 1), written(&setup)), (vec!["t17p".to_string()], vec![]));
+    }
+}
+
+/// 正式的間隔是 10 秒：左欄一列出新的就要補，不能等到那時候。
+#[test]
+fn a_new_terminal_does_not_wait_for_the_next_try() {
+    let one = |web: &Path, address: &str| terminal(address, web, json!({}));
+    let real = |timing: &mut Timing| timing.labels = Timing::default().labels;
+    let (setup, web) = marking_timed(real, |core, web| core.set_terminals(json!([one(web, "t1")])));
+    let labelled = || written(&setup).into_iter().map(|(address, _)| address).collect::<Vec<_>>();
+    eventually("補上第一個", || labelled() == ["t1"]);
+    setup.core.set_terminals(json!([one(&web, "t1"), one(&web, "t2")]));
+    eventually("補上新的，還沒生效的那一個不再寫", || labelled() == ["t1", "t2"]);
+}
+
 #[cfg(unix)]
 #[test]
 fn nothing_is_written_before_the_projects_are_read() {
@@ -178,6 +217,54 @@ fn nothing_is_written_before_the_projects_are_read() {
     drop(never_written);
     eventually("讀完就補", || !written(&setup).is_empty());
     assert_eq!(written(&setup)[0], ("t1".to_string(), all_three(&web, "t1")));
+}
+
+/// 移出裡層的專案時，左欄先把它的終端機放到外層，讀完檔案才知道對不對。只照讀完的寫：
+/// 問不到 `t17p` 現在的資料夾時它不屬於外層，標籤要留著，放回來才回得去。
+#[cfg(unix)]
+#[test]
+fn nothing_is_written_until_a_removal_has_been_read() {
+    let (silent, never_written) = std::io::pipe().unwrap();
+    let (setup, web) = marking(|_, _| {});
+    let inner = repo(&web, "tools/cli");
+    setup.herd.picked(Some(&inner));
+    setup.herd.add_project(&inner).unwrap();
+    let mut unknown = terminal("t17p", &inner, all_three(&inner, "t17p"));
+    unknown["foreground"] = Value::Null;
+    setup.core.set_terminals(json!([unknown.clone()]));
+    eventually("在裡層的專案", || addresses(&setup, 2) == ["t17p"]);
+
+    // 讀 `t2` 的資料夾會卡住，移出之後一直停在先送出的那一份。
+    let stuck = terminal("t2", &hanging(&setup.root, &silent), all_three(&web, "t2"));
+    setup.core.set_terminals(json!([unknown, stuck]));
+    eventually("正在讀 t2 的資料夾", || setup.herd.listed("t2").is_some());
+    let (herd, removed) = (setup.herd.clone(), inner.clone());
+    let removing = std::thread::spawn(move || herd.remove_project(&removed).unwrap().index);
+    eventually("移出了", || setup.herd.state().projects.len() == 2);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(written(&setup), []);
+
+    drop(never_written);
+    setup.herd.restore_project(&inner, removing.join().unwrap()).unwrap();
+    eventually("回到裡層的專案", || addresses(&setup, 2) == ["t17p"]);
+    assert_eq!(written(&setup), []);
+}
+
+/// 讀完的和先送出的相同時，也要在讀完的那一刻補，不能等到下一次再試。
+#[test]
+fn a_removal_changes_the_label_without_waiting_for_the_next_try() {
+    let real = |timing: &mut Timing| timing.labels = Timing::default().labels;
+    let (setup, web) = marking_timed(real, |_, _| {});
+    // 不是 git 專案，移出後也不會出現在「加入專案」裡：前後兩份才會完全相同。
+    let inner = web.join("tools/cli");
+    std::fs::create_dir_all(&inner).unwrap();
+    setup.herd.picked(Some(&inner));
+    setup.herd.add_project(&inner).unwrap();
+    setup.core.set_terminals(json!([terminal("t17p", &inner, all_three(&inner, "t17p"))]));
+    eventually("在裡層的專案", || addresses(&setup, 2) == ["t17p"]);
+    setup.herd.remove_project(&inner).unwrap();
+    eventually("改成外層的專案", || !written(&setup).is_empty());
+    assert_eq!(written(&setup), [("t17p".to_string(), json!({ "speclink-herd.project": web }))]);
 }
 
 /// 被拒絕時左欄照常，到了間隔才再試一次。

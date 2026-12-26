@@ -102,9 +102,10 @@ fn a_terminal_belongs_to_the_longest_project_that_contains_it() {
     }
 }
 
-/// 帶著專案的標籤、由別的終端機開的；沒有的就不寫。
+/// 現在在 `folder`，帶著專案的標籤、由別的終端機開的；沒有的就不寫。
 fn marked(address: &str, folder: &Path, mark: Option<&Path>, parent: Option<&str>) -> Terminal {
     let mut marked = terminal(address, folder);
+    marked.foreground = serde_json::from_value(json!({ "name": "zsh", "argv": ["zsh"], "cwd": folder })).unwrap();
     marked.labels.extend(mark.map(|project| ("speclink-herd.project".to_string(), project.display().to_string())));
     marked.parent = parent.map(str::to_string);
     marked
@@ -140,6 +141,31 @@ fn the_folder_comes_first_then_the_label_and_then_the_terminal_that_opened_it() 
         let projects = assign(&listed, &terminals);
         let found = place_of(&projects, "t2").map(|index| &listed[index]);
         assert_eq!(found, expected, "{folder:?} {mark:?} {parent:?}");
+    }
+}
+
+/// 規格的例子表「問不到目前的資料夾」。
+#[test]
+fn the_label_comes_first_while_the_current_folder_is_unknown() {
+    let work = Work::new();
+    let [web, api, playground] = ["acme-web", "acme-api", "playground"].map(|name| work.repo(name));
+    let old = work.repo("old-site");
+    let listed = [web.clone(), api.clone()];
+    for (opened_in, mark, expected) in [
+        (&web, Some(&api), Some((&api, true))),
+        (&web, Some(&web), Some((&web, false))),
+        (&web, Some(&old), None),
+        (&web, None, Some((&web, false))),
+        (&playground, Some(&api), Some((&api, true))),
+        (&playground, None, None),
+    ] {
+        for foreground in [json!(null), json!({ "name": "top", "argv": ["top"], "cwd": "" })] {
+            let mut unknown = marked("t2", opened_in, mark.map(PathBuf::as_path), None);
+            unknown.foreground = serde_json::from_value(foreground).unwrap();
+            let projects = assign(&listed, &[unknown]);
+            let found = projects.iter().find_map(|project| Some((&project.path, project.rows.first()?.away)));
+            assert_eq!(found, expected, "{opened_in:?} {mark:?}");
+        }
     }
 }
 

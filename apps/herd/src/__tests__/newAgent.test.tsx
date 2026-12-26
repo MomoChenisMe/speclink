@@ -601,4 +601,22 @@ describe("只有真的結束才說已經結束", () => {
     expect(main().getByRole("heading", { name: "t17p 已經結束" })).toBeTruthy();
     expect(main().queryByText(/清單/)).toBeNull();
   });
+
+  it("說它的專案不在清單上時 hc 停了：說明連線的狀況，不留下空的終端機；接回來之後照樣說它在哪裡", async () => {
+    const terminals = fakeTerminals();
+    const app = openApp(isListedAt("acme-web"), terminals.commands);
+    await select("t17p");
+    await terminals.ready("t17p");
+    const away = herdState({ projects: [project("acme-api"), project("acme-web")], unlisted: elsewhere });
+    await app.send(away);
+    await app.send(herdState({ connection: { state: "notRunning", version: null }, projects: [project("acme-web")] }));
+    expect(main().getByRole("heading", { name: "hc 沒在執行" })).toBeTruthy();
+    expect(main().queryByRole("region", { name: "t17p 的畫面" })).toBeNull();
+    expect(main().queryByText(title)).toBeNull();
+
+    await app.send(away);
+    expect(main().getByRole("heading", { name: title })).toBeTruthy();
+    await app.send(isListedAt("acme-web"));
+    expect(main().getByRole("region", { name: "t17p 的畫面" })).toBeTruthy();
+  });
 });

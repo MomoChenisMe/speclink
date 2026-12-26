@@ -13,10 +13,10 @@ pub mod enable;
 pub mod flockbell;
 pub mod guide;
 pub mod hc;
+mod labels;
 pub mod launch;
 pub mod library;
 pub mod link;
-mod marks;
 pub mod models;
 mod programs;
 pub mod project_settings;
@@ -145,6 +145,8 @@ struct Views {
 struct Data {
     /// 每次變化加一，用來發現重算期間又變了。
     changes: u64,
+    /// 左欄是照第幾次變化讀完檔案算出來的；和 `changes` 不同時，左欄可能是不讀檔先送出的那一份。
+    settled: u64,
     /// 清單上的專案。
     listed: Vec<PathBuf>,
     notice: Option<Notice>,
@@ -201,6 +203,7 @@ impl Herd {
         let (list, notice) = ProjectList::open(config.projects_file);
         let data = Data {
             changes: 0,
+            settled: 0,
             listed: list.paths(),
             notice,
             connection: None,
@@ -506,7 +509,10 @@ impl Herd {
             data = self.data();
             // 這段期間又有變化時，用新的內容重算。
             if data.changes == changes {
+                data.settled = changes;
                 self.show(&mut data, State { connection, projects, found, unlisted, notice, reading: false });
+                // 和先送出的那一份相同時也要通知：補標籤等的是讀完，不是內容變了。
+                self.0.known.notify_all();
                 return;
             }
         }
@@ -524,9 +530,8 @@ impl Herd {
         for found in &mut state.found {
             found.short_path = projects::short_path(&found.path, self.0.home.as_deref());
         }
-        // 已經換過的再換一次也相同。
         for one in &mut state.unlisted {
-            one.folder = projects::short_path(Path::new(&one.folder), self.0.home.as_deref());
+            one.folder = projects::short_path(&one.path, self.0.home.as_deref());
         }
         for project in &mut state.projects {
             project.short_path = projects::short_path(&project.path, self.0.home.as_deref());

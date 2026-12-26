@@ -7,7 +7,7 @@ import type { Board } from "../board";
 import type { Row } from "../herdState";
 import { fakeTerminals, listed, main, pasted } from "./fakeTerminals";
 import { onMac } from "./onMac";
-import { agent as guideOf, agentList, board, guideStatus, openApp, project, row, scan, select, work } from "./openApp";
+import { agent as guideOf, agentList, board, guideStatus, herdState, openApp, project, row, scan, select, work } from "./openApp";
 import { cardOf, change, column, COPY, flow, openBoard, ready, ROOT, started, talk } from "./openBoard";
 import {
   clickSkills,
@@ -699,6 +699,18 @@ describe("放到目前的 agent", () => {
     await userEvent.click(submit(OPEN));
     await isClosed();
     expect(prompts(app)).toEqual(["/speclink-ingest bulk-export"]);
+  });
+
+  it.each([
+    ["另一個專案", { projects: [project("acme-web"), project("acme-api", [row()])] }],
+    ["清單以外的資料夾", { projects: [project("acme-web")], unlisted: [{ address: "t17p", folder: "~/work/playground" }] }],
+  ])("跳窗開著時它換到%s：不能放，說它不在這個專案裡，不說它結束了", async (_, state) => {
+    const { app } = await openAtAgent({ work: doing });
+    await pick("ingest");
+    await app.send(herdState(state));
+    expect(give()!.disabled).toBe(true);
+    expect(why(give()!)).toBe("t17p 不在這個專案的資料夾裡，請開新的 agent");
+    expect(submit(OPEN).disabled).toBe(false);
   });
 
   it("跳窗開著時它改跑 Codex：跟著換成 Codex 的寫法", async () => {

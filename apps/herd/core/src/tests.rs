@@ -54,22 +54,27 @@ fn ahead(state: &State) -> Vec<Option<Option<u32>>> {
 
 /// 開一個連到假核心的 app；`prepare` 在打開之前擺好專案與終端機。
 pub(crate) fn open(core: FakeCore, prepare: impl FnOnce(&FakeCore, &Path)) -> Setup {
-    open_reading_branches_every(Timing::default().branches, core, prepare)
+    open_timed(|_| {}, core, prepare)
 }
 
-fn open_reading_branches_every(branches: Duration, core: FakeCore, prepare: impl FnOnce(&FakeCore, &Path)) -> Setup {
+/// 同 [`open`]；`adjust` 改掉測試用的時間。
+pub(crate) fn open_timed(
+    adjust: impl FnOnce(&mut Timing),
+    core: FakeCore,
+    prepare: impl FnOnce(&FakeCore, &Path),
+) -> Setup {
     let root = core.dir().canonicalize().unwrap();
     prepare(&core, &root);
-    let timing = Timing {
+    let mut timing = Timing {
         retry: Duration::from_millis(50),
         merge: Duration::from_millis(20),
         refresh: Duration::from_millis(50),
-        branches,
         start: Duration::from_millis(100),
         progress: Duration::from_millis(500),
-        marks: Duration::from_millis(500),
+        labels: Duration::from_millis(500),
         ..Timing::default()
     };
+    adjust(&mut timing);
     // 登入 shell 固定是 /bin/sh，agent 只在這個資料夾裡找：不受執行測試的電腦影響。
     let fallback = Environment { path: vec![root.join("bin")], ..Environment::default() };
     let search = Search { home: Some(root.join("home")), shell: None, timeout: Duration::ZERO, fallback };
@@ -177,7 +182,8 @@ fn a_project_says_its_branch_and_what_is_not_pushed() {
 
 #[test]
 fn branches_are_sent_again_only_when_they_change() {
-    let setup = open_reading_branches_every(Duration::from_millis(20), FakeCore::start(), |_, root| {
+    let often = |timing: &mut Timing| timing.branches = Duration::from_millis(20);
+    let setup = open_timed(often, FakeCore::start(), |_, root| {
         listed(root, &[&pushed(root, "acme-web"), &pushed(root, "acme-api")]);
     });
     while setup.next_ahead() != [Some(Some(0)), Some(Some(0))] {}
@@ -441,19 +447,27 @@ fn a_removed_project_comes_back_to_its_place_with_its_agents() {
     let setup = open(FakeCore::start(), |core, root| {
         let [web, api, docs] = ["acme-web", "acme-api", "docs-site"].map(|name| repo(root, name));
         listed(root, &[&web, &api, &docs]);
-        core.set_terminals(json!([terminal("t1", &api)]));
+        // `t2` 離開了 `acme-api` 的資料夾，靠標籤列在它底下；開它的 `t3` 在別的專案。
+        let mut away = terminal("t2", &root.join("playground"));
+        (away["labels"], away["parent"]) = (json!({ "speclink-herd.project": api }), json!("t3"));
+        core.set_terminals(json!([terminal("t1", &api), away, terminal("t3", &web)]));
     });
     let before = setup.state().projects;
     let api = setup.root.join("acme-api");
+    let rows = |project: &Project| project.rows.iter().map(|row| (row.address.clone(), row.away)).collect::<Vec<_>>();
+    let expected = |rows: &[(&str, bool)]| rows.iter().map(|(address, away)| (address.to_string(), *away)).collect::<Vec<_>>();
+    assert_eq!(rows(&before[1]), expected(&[("t1", false), ("t2", true)]));
     assert_eq!(setup.herd.restore_project(&api, 1), Err("error.notOffered".to_string()), "沒有移出過");
     let removed = setup.herd.remove_project(&api).unwrap();
     assert_eq!(serde_json::to_value(&removed).unwrap(), json!({ "index": 1 }));
-    assert_eq!(setup.state().projects.len(), 2);
+    let state = setup.state();
+    assert_eq!(state.projects.len(), 2);
+    assert_eq!(rows(&state.projects[0]), expected(&[("t3", false)]), "沒有跟著開它的那一個跑到 acme-web");
+    assert_eq!(state.unlisted.iter().map(|one| one.address.as_str()).collect::<Vec<_>>(), ["t1", "t2"]);
     setup.herd.restore_project(&api, removed.index).unwrap();
     let after = setup.state().projects;
-    let shown = |projects: &[Project]| projects.iter().map(|p| (p.path.clone(), p.rows.len())).collect::<Vec<_>>();
+    let shown = |projects: &[Project]| projects.iter().map(|p| (p.path.clone(), rows(p))).collect::<Vec<_>>();
     assert_eq!(shown(&after), shown(&before));
-    assert_eq!(after[1].rows[0].address, "t1");
 }
 
 #[test]

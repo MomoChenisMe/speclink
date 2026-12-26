@@ -84,6 +84,20 @@
       "files": [
         "apps/herd/src/__tests__/startWork.test.tsx"
       ]
+    },
+    {
+      "task_id": "17",
+      "task_desc": "6.1 問不到目前的資料夾，與換到裡層的專案：先在 apps/herd/core/src/projects/tests.rs 為例子表「問不到目前的資料夾」的每一列、在標籤的測試裡為情境「執行需要管理者權限的程式」、在 apps/herd/core/src/work/tests.rs 為情境「按下的瞬間它換到裡層的專案」寫失敗的測試，再照設計 D1 與 D6 改 apps/herd/core/src/hc.rs、apps/herd/core/src/projects.rs 與 apps/herd/core/src/work.rs，讓歸屬與送出前的檢查共用取最長路徑的規則。驗證：`cargo test -p speclink-herd-core` 通過",
+      "files": [
+        "apps/herd/core/src/board.rs",
+        "apps/herd/core/src/board/tests.rs",
+        "apps/herd/core/src/hc.rs",
+        "apps/herd/src/__tests__/sideDetail.test.tsx",
+        "apps/herd/src/components/SkillPicker.tsx",
+        "apps/herd/src/notShown.ts",
+        "apps/herd/core/src/labels.rs",
+        "apps/herd/core/src/labels/tests.rs"
+      ]
     }
   ],
   "entries": [
@@ -201,6 +215,24 @@
         "apps/herd/src/__tests__/startWork.test.tsx"
       ],
       "recordedAt": "2026-12-26T02:59:19Z"
+    },
+    {
+      "taskId": "tsk_01MAR6JBRBTGJVA4ECECZTF4ZP",
+      "taskDesc": "6.1 問不到目前的資料夾，與換到裡層的專案：先在 apps/herd/core/src/projects/tests.rs 為例子表「問不到目前的資料夾」的每一列、在標籤的測試裡為情境「執行需要管理者權限的程式」、在 apps/herd/core/src/work/tests.rs 為情境「按下的瞬間它換到裡層的專案」寫失敗的測試，再照設計 D1 與 D6 改 apps/herd/core/src/hc.rs、apps/herd/core/src/projects.rs 與 apps/herd/core/src/work.rs，讓歸屬與送出前的檢查共用取最長路徑的規則。驗證：`cargo test -p speclink-herd-core` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "e0633ea1f117a27cdce72d630ff0c8d1ffd45c0a",
+      "touchedFiles": [
+        "apps/herd/core/src/board.rs",
+        "apps/herd/core/src/board/tests.rs",
+        "apps/herd/core/src/hc.rs",
+        "apps/herd/src/__tests__/sideDetail.test.tsx",
+        "apps/herd/src/components/SkillPicker.tsx",
+        "apps/herd/src/notShown.ts",
+        "apps/herd/core/src/labels.rs",
+        "apps/herd/core/src/labels/tests.rs"
+      ],
+      "recordedAt": "2026-12-26T03:35:01Z"
     }
   ]
 }

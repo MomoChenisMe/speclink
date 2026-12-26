@@ -23,7 +23,7 @@ const t17p = row({ work: applying("bulk-export") });
 const t18k = row({ address: "t18k", created: 2, work: applying("add-team-invites") });
 const BOARD = board([started("bulk-export"), started("add-team-invites")]);
 
-const DISCONNECTED: HerdState = { connection: { state: "notRunning", version: null }, projects: [], found: [], notice: null, reading: false };
+const DISCONNECTED: HerdState = { connection: { state: "notRunning", version: null }, projects: [], found: [], unlisted: [], notice: null, reading: false };
 
 afterEach(() => vi.unstubAllGlobals());
 

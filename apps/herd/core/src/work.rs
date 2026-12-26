@@ -140,8 +140,10 @@ impl Herd {
     pub fn send_work(&self, project: &Path, address: &str, text: &str, work: Option<&StepWork>) -> Result<(), WorkError> {
         self.listed_folder(project)?;
         let gone = || "error.terminalGone".to_string();
+        let away = || "work.away".to_string();
         if self.project_of(address).as_deref() != Some(project) {
-            return Err(gone().into());
+            // 左欄已經把它列到別的地方：它還在執行時，不能說它已經結束。
+            return Err(self.listed(address).map_or_else(gone, |_| away()).into());
         }
         if let Some(work) = work {
             self.check_work(project, work)?;
@@ -152,9 +154,10 @@ impl Herd {
         let Row { agent: Agent::Known(agent), state, folder, .. } = rows::row(terminal) else {
             return Err(gone().into());
         };
-        // 也可能已經切到別的資料夾：標籤上的變更在那裡是別的東西。
-        if !is_in(project, Path::new(&folder)) {
-            return Err("work.away".to_string().into());
+        // 也可能已經切到別的資料夾，左欄還沒看到：標籤上的變更在那裡是別的東西。
+        let listed = self.data().listed.clone();
+        if !is_in(&listed, project, Path::new(&folder)) {
+            return Err(away().into());
         }
         if let Some(work) = work {
             check_skills(project, Path::new(&folder), agent, work, WorkError::SkillMissing { agent })?;

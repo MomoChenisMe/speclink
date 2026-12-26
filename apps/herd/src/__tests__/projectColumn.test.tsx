@@ -883,6 +883,25 @@ describe("選到的終端機換專案時，左欄捲到看得見它", () => {
     expect(scrolled).not.toHaveBeenCalled();
   });
 
+  it("換專案時設定頁開著：回來之後才捲", async () => {
+    const { app, scrolled } = await watching();
+    await userEvent.click(screen.getByRole("button", { name: "設定" }));
+    await app.send(both([], [at("t18k"), at("t17p")]));
+    expect(scrolled).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "離開設定" }));
+    expect(scrolled.mock.contexts).toEqual([rowsIn(await group("docs-site"))[1]]);
+  });
+
+  it("它的專案原本不在清單上，把那個專案加進來：捲到那一列", async () => {
+    const { app, scrolled } = await watching();
+    const unlisted = [{ address: "t17p", folder: "~/work/playground" }];
+    await app.send({ ...both([], [at("t18k")]), unlisted });
+    expect(scrolled).not.toHaveBeenCalled();
+    const state = both([], [at("t18k")]);
+    await app.send({ ...state, projects: [...state.projects, project("playground", [at("t17p")])] });
+    expect(scrolled.mock.contexts).toEqual([rowsIn(await group("playground"))[0]]);
+  });
+
   it("在新的專案裡排在收起來的底下：展開它上面的，才看得到", async () => {
     const { app, scrolled } = await watching([at("t17p")], [at("t18k"), child("t19a", "t18k", 1)]);
     await userEvent.click(screen.getByRole("button", { name: /^收起 t18k/ }));

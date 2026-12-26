@@ -46,7 +46,7 @@ Speclink Herd 開的 agent 與終端機 SHALL 帶上標籤 `flockbell.source=spe
 
 - 從它自己開始，沿著開它的終端機往上找，第一個 `flockbell.source` 是別的 app 時，SHALL 只補 `speclink-herd.project`
 - 其他標籤 SHALL NOT 改變，包括 `herdr.space`
-- 終端機出現在左欄、換到另一個專案，或 app 打開後，SHALL 在 5 秒內補上
+- 左欄列出終端機、把它改列到另一個專案底下，或 app 打開之後，SHALL 在 5 秒內補上
 - 寫不進去時 SHALL 在 10 秒後再試，左欄 SHALL 照常顯示，SHALL NOT 跳出錯誤
 - 終端機不再列在左欄時，已經有的標籤 SHALL 留著
 

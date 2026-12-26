@@ -10,6 +10,7 @@
 - 左欄列出的終端機，不論從哪裡開的，Speclink Herd 都補上三個 hc 標籤：屬於哪個專案（新的 `speclink-herd.project`）、`flockbell.source`、`flockbell.open`。別的 app 的來源標籤不改
 - 由專案裡的終端機在別的資料夾開的背景程式，縮排在開它的那個底下；以前不列出
 - 只有終端機真的結束時才說「已經結束」；它還在執行、只是專案不在清單上時，照實說明並寫出它在哪個資料夾
+- 暫時問不到終端機在哪個資料夾時（例如正在執行 `sudo`），留在標籤寫的專案，不會跳回最早開啟的那一個
 - 目前的資料夾不在所屬專案裡的 agent，不算在做那個專案的工作：右欄不出現，看板的卡片不列它，指令不能放給它，進度不交給 flockbell
 - 重新打開剛關掉的 agent 時，回到原本的專案底下
 
@@ -44,32 +45,44 @@
 
 - Affected specs: `herd-app`、`herd-agent-lifecycle`、`herd-board`、`herd-side-detail`、`herd-skill-picker`、`herd-terminal`、`herd-start-work`
 - Affected code（`speclink-herd-core` 與 `apps/herd`；不動引擎、CLI、`packages/ui` 與 Speclink Desktop）：
-  - New: apps/herd/core/src/marks.rs
-  - New: apps/herd/core/src/marks/tests.rs
-  - Modified: apps/herd/core/src/projects.rs
-  - Modified: apps/herd/core/src/projects/tests.rs
-  - Modified: apps/herd/core/src/rows.rs
-  - Modified: apps/herd/core/src/lib.rs
-  - Modified: apps/herd/core/src/tests.rs
+  - New: apps/herd/core/src/labels.rs
+  - New: apps/herd/core/src/labels/tests.rs
+  - New: apps/herd/src/notShown.ts
+  - Modified: apps/herd/core/src/alerts/tests.rs
+  - Modified: apps/herd/core/src/board.rs
+  - Modified: apps/herd/core/src/board/tests.rs
+  - Modified: apps/herd/core/src/flockbell/tests.rs
+  - Modified: apps/herd/core/src/hc.rs
   - Modified: apps/herd/core/src/launch.rs
   - Modified: apps/herd/core/src/launch/tests.rs
+  - Modified: apps/herd/core/src/lib.rs
+  - Modified: apps/herd/core/src/link.rs
+  - Modified: apps/herd/core/src/link/tests.rs
+  - Modified: apps/herd/core/src/projects.rs
+  - Modified: apps/herd/core/src/projects/tests.rs
   - Modified: apps/herd/core/src/reopen.rs
   - Modified: apps/herd/core/src/reopen/tests.rs
+  - Modified: apps/herd/core/src/rows.rs
+  - Modified: apps/herd/core/src/tests.rs
   - Modified: apps/herd/core/src/work.rs
   - Modified: apps/herd/core/src/work/tests.rs
-  - Modified: apps/herd/core/src/flockbell/tests.rs
   - Modified: apps/herd/src-tauri/src/lib.rs
-  - Modified: apps/herd/src/herdState.ts
+  - Modified: apps/herd/src/__tests__/newAgent.test.tsx
+  - Modified: apps/herd/src/__tests__/openApp.tsx
+  - Modified: apps/herd/src/__tests__/panelRules.test.ts
+  - Modified: apps/herd/src/__tests__/projectColumn.test.tsx
+  - Modified: apps/herd/src/__tests__/sideBoard.test.tsx
+  - Modified: apps/herd/src/__tests__/sideDetail.test.tsx
+  - Modified: apps/herd/src/__tests__/skillPicker.test.tsx
+  - Modified: apps/herd/src/__tests__/startWork.test.tsx
+  - Modified: apps/herd/src/__tests__/terminalCard.test.tsx
   - Modified: apps/herd/src/App.tsx
+  - Modified: apps/herd/src/components/ProjectColumn.tsx
+  - Modified: apps/herd/src/components/SkillPicker.tsx
+  - Modified: apps/herd/src/components/TerminalCard.tsx
+  - Modified: apps/herd/src/components/TerminalRow.tsx
+  - Modified: apps/herd/src/herdState.ts
+  - Modified: apps/herd/src/i18n/messages.ts
   - Modified: apps/herd/src/launcher.ts
   - Modified: apps/herd/src/panelRules.ts
-  - Modified: apps/herd/src/i18n/messages.ts
-  - Modified: apps/herd/src/components/ProjectColumn.tsx
-  - Modified: apps/herd/src/components/TerminalCard.tsx
-  - Modified: apps/herd/src/__tests__/openApp.tsx
-  - Modified: apps/herd/src/__tests__/terminalCard.test.tsx
-  - Modified: apps/herd/src/__tests__/projectColumn.test.tsx
-  - Modified: apps/herd/src/__tests__/newAgent.test.tsx
-  - Modified: apps/herd/src/__tests__/skillPicker.test.tsx
-  - Modified: apps/herd/src/__tests__/sideBoard.test.tsx
   - Removed: (none)

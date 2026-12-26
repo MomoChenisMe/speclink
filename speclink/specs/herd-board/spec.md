@@ -125,7 +125,7 @@ agent 屬於哪張卡片 SHALL 先看標籤：`speclink.change` 寫的變更，�
 
 標籤寫著這個變更、但寫完提案就停下來的 agent SHALL NOT 因為標籤列在卡片上。它的工作資料夾在這個變更的 worktree 裡，或沒有變更標籤而 `speclink.focus` 寫著這個變更時，仍然列出。
 
-代測手動任務的 agent（`herd-manual-checks`）SHALL NOT 列在卡片上，不論它的標籤與工作資料夾。
+代測手動任務的 agent（`herd-manual-checks`）SHALL NOT 列在卡片上，不論它的標籤與工作資料夾。離開專案資料夾的 agent（`herd-app`）也 SHALL NOT 列在卡片上，不論它的標籤。
 
 #### Scenario: 正在實作
 
@@ -152,10 +152,15 @@ agent 屬於哪張卡片 SHALL 先看標籤：`speclink.change` 寫的變更，�
 - **WHEN** `t22d` 在 `bulk-export` 的 worktree 裡代測一項手動任務，還自己貼上 `speclink.change=bulk-export`
 - **THEN** `bulk-export` 的卡片沒有 `t22d`，下一步也不送給它
 
+#### Scenario: 離開了專案的資料夾
+
+- **WHEN** `acme-web` 的 `t17p` 在清單以外的 `/work/playground` 裡，標籤是 `speclink.change=bulk-export`，`acme-web` 也有一個 `bulk-export`
+- **THEN** `acme-web` 的 `bulk-export` 卡片沒有 `t17p`，下一步也不送給它
+
 
 <!-- @trace
-source: restyle-herd-agent-rows
-updated: 2026-12-26T04:52:11+08:00
+source: keep-herd-terminals-in-project
+updated: 2026-12-26T11:54:36+08:00
 -->
 
 ---

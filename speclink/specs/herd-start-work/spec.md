@@ -346,7 +346,7 @@ updated: 2026-12-26T04:52:11+08:00
 ---
 ### Requirement: 把進度交給 flockbell
 
-清單上的專案裡，標記了變更的 agent SHALL 在 flockbell 顯示變更名稱、任務進度，以及卡片上那一顆下一步；要開新的 agent 才能做的那一步 SHALL NOT 放上去。任務數改變後，flockbell 的進度 SHALL 在 5 秒內跟著改變。
+清單上的專案裡，標記了變更的 agent SHALL 在 flockbell 顯示變更名稱、任務進度，以及卡片上那一顆下一步；要開新的 agent 才能做的那一步 SHALL NOT 放上去。任務數改變後，flockbell 的進度 SHALL 在 5 秒內跟著改變。離開專案資料夾的 agent（`herd-app`）SHALL NOT 交出這三項，flockbell 只顯示它的狀態。
 
 Speclink Herd 結束或當掉後，進度與按鈕 SHALL 在一分鐘內從 flockbell 消失。
 
@@ -367,9 +367,15 @@ Speclink Herd 結束或當掉後，進度與按鈕 SHALL 在一分鐘內從 floc
 - **WHEN** 電腦上的 hc 沒有共用文件的功能
 - **THEN** 看板、開工與下一步照常可用，flockbell 只顯示 agent 的狀態
 
+#### Scenario: 離開了專案的資料夾
+
+- **WHEN** `acme-web` 的 `t17p` 在清單以外的 `/work/playground` 裡，標籤是 `speclink.change=bulk-export`，`acme-web` 也有一個 `bulk-export`
+- **THEN** flockbell 上的 `t17p` 仍列在 Speclink Herd，有狀態，沒有 `acme-web` 那一個的進度與下一步
+
+
 <!-- @trace
-source: add-herd-start-work
-updated: 2026-12-25T05:49:15+08:00
+source: keep-herd-terminals-in-project
+updated: 2026-12-26T11:54:36+08:00
 -->
 
 ---

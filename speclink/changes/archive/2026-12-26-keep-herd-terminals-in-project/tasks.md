@@ -35,3 +35,9 @@
   - 點下去會到那一個：在測試版的程序裡照 macOS 開網址的方式送進同一個網址，主區從 `t5` 換成 `t15`
   - 加入那個資料夾後移過去：正在看 `t14` 時從「加入專案」加入 `acme-web`，它和它開的 `t15` 一起移到 `acme-web` 底下，專案標籤跟著改，主區是同一個終端機畫面，沒有拿掉過。這次有 10 個以上的終端機，760×480 的左欄放不下；它從可見範圍的下方捲到剛好看得見（捲了 113px）
   - 沒有做到的：沒有安裝到 `/Applications`，也沒有在平常的專案清單上長時間使用；沒有打開 flockbell 的視窗，所以分頁的樣子與真的用滑鼠點那一列沒有看到
+
+## 6. 品質關卡第 1 輪的修正
+
+- [x] 6.1 問不到目前的資料夾，與換到裡層的專案：先在 apps/herd/core/src/projects/tests.rs 為例子表「問不到目前的資料夾」的每一列、在標籤的測試裡為情境「執行需要管理者權限的程式」、在 apps/herd/core/src/work/tests.rs 為情境「按下的瞬間它換到裡層的專案」寫失敗的測試，再照設計 D1 與 D6 改 apps/herd/core/src/hc.rs、apps/herd/core/src/projects.rs 與 apps/herd/core/src/work.rs，讓歸屬與送出前的檢查共用取最長路徑的規則。驗證：`cargo test -p speclink-herd-core` 通過 <!-- speclink-task:tsk_01MAR6JBRBTGJVA4ECECZTF4ZP -->
+- [x] 6.2 還在執行的一律不說已經結束：先為「只有真的結束才說已經結束」的新情境、「跳窗開著時它換到別的專案」、「換專案時設定頁開著」在 apps/herd/src/__tests__ 的 newAgent、skillPicker 與 projectColumn，以及在 apps/herd/core/src/board/tests.rs 寫失敗的測試，再照設計 D5 與 D7 改 apps/herd/src/App.tsx、apps/herd/src/components/SkillPicker.tsx、apps/herd/src/components/ProjectColumn.tsx、apps/herd/src/i18n/messages.ts 與 apps/herd/core/src/board.rs。驗證：`cargo test -p speclink-herd-core board::` 與 `npm test -w apps/herd` 通過，和起點相比沒有新增的型別錯誤 <!-- speclink-task:tsk_01MAR6JBRBM5T6D338MNBAGQA1 -->
+- [x] 6.3 用字與守門：補標籤的模組由 marks 改名成 labels（apps/herd/core/src/labels.rs 與 apps/herd/core/src/labels/tests.rs），主區與提示共用的說明改名成 apps/herd/src/notShown.ts；補上三條守門的測試：以正式的 10 秒間隔仍在 5 秒內補上標籤、離開資料夾的終端機在專案移出再放回來之後回到原處、重新打開時不抄關掉的那一個的專案標籤。驗證：`cargo test -p speclink-herd-core` 通過，故意改壞對應的程式時這三條會失敗 <!-- speclink-task:tsk_01MAR6JBRBN0Y9QHMG5E45CRJG -->

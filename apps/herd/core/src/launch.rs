@@ -29,7 +29,7 @@ pub(crate) const SOURCE: &str = "flockbell.source";
 pub(crate) const OPEN: &str = "flockbell.open";
 /// 由 Speclink Herd 顯示的，來源寫這個。
 pub(crate) const SOURCE_NAME: &str = "speclink-herd";
-/// 標籤：屬於哪個專案，寫專案在清單上的路徑（見 [`listed_as`]）。資料夾不在清單上的專案裡時靠它歸屬。
+/// 標籤：屬於哪個專案，寫專案在清單上的路徑（見 [`project_label`]）。資料夾不在清單上的專案裡時靠它歸屬。
 pub(crate) const PROJECT: &str = "speclink-herd.project";
 
 /// 指到 agent 的網址，後面接編號。
@@ -37,8 +37,8 @@ const ADDRESS: &str = "speclink-herd://agent/";
 /// 編號在 `t` 之後最多幾個字。
 const LONGEST: usize = 15;
 
-/// 專案在標籤上的寫法。寫的與讀回來比對的都用這一個，兩邊才逐字相同。
-pub(crate) fn listed_as(project: &Path) -> String {
+/// [`PROJECT`] 標籤的值：專案在清單上的路徑。寫的與讀回來比對的都用這一個，兩邊才逐字相同。
+pub(crate) fn project_label(project: &Path) -> String {
     project.to_string_lossy().into_owned()
 }
 
@@ -289,7 +289,7 @@ pub(crate) fn resume_args(
 }
 
 pub(crate) fn labels(project: &Path, session: Option<&str>, space: Option<&str>) -> Labels {
-    let project = listed_as(project);
+    let project = project_label(project);
     let all = [(SOURCE, Some(SOURCE_NAME)), (PROJECT, Some(&project)), (SESSION, session), (SPACE, space)];
     all.into_iter().filter_map(|(key, value)| Some((key.to_string(), value?.to_string()))).collect()
 }
