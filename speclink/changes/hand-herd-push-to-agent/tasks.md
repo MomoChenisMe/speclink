@@ -1,0 +1,18 @@
+## 1. 核心：主要分支與提交清單
+
+- [ ] 1.1 讀 git 的失敗測試：在 `apps/herd/core/src/branches/tests.rs` 以暫存的 git 專案為「專案標題列顯示分支與還沒推送的數量」寫主要分支的測試（遠端預設是 `main`、是 `develop`、兩個遠端各不相同、讀不到預設分支時的 `main`、`master` 與別的名稱），並為「按數量打開還沒推送的提交」寫清單的測試（由新到舊、主旨有引號與換行以外的特殊字元、超過 500 個、兩個遠端時最後推送的是哪一個、沒有停在分支上、沒有可以比的遠端分支）；`apps/herd/core/src/tests.rs` 斷言 `branch` 有 `name`、`ahead`、`isMain` 三個欄位。驗證：`cargo test -p speclink-herd-core branches` 的新測試失敗 <!-- speclink-task:tsk_01MAS9XQPVGHC92HFDHKPQXJ8E -->
+- [ ] 1.2 主要分支與提交清單：照 design 的「D1 是不是主要分支，由讀分支的那一段判斷」與「D2 清單打開時才讀，和數量共用同一段算法」，加上 `isMain` 與 `unpushed_commits`，數量的結果不變。位置：`apps/herd/core/src/branches.rs`、`apps/herd/core/src/lib.rs`、`apps/herd/src-tauri/src/lib.rs`。驗證：`cargo test -p speclink-herd-core` 通過，原本關於數量的測試一條都沒有改；`cargo check` 在 `apps/herd/src-tauri` 通過 <!-- speclink-task:tsk_01MAS9XQPVQCNXZD61AR3VY3RN -->
+- [ ] 1.3 推送這種工作的失敗測試：在 `apps/herd/core/src/work/tests.rs` 為「把推送交給新開的 agent」寫測試（貼上那一句與 `speclink-herd.push`、不帶變更與技能的標籤、專案沒有 Speclink 也能開、分支不同與沒有東西要推送時不開、`tip` 不是代號或 `task` 是空的時拒絕、接別的工作時清掉 `speclink-herd.push`）；`apps/herd/core/src/rows/tests.rs` 檢查 `work.push`；`apps/herd/core/src/reopen/tests.rs` 檢查重新打開之後標籤還在。驗證：`cargo test -p speclink-herd-core` 只有新測試失敗 <!-- speclink-task:tsk_01MAS9XQPV22WWG721H2G46C4C -->
+- [ ] 1.4 推送這種工作：照 design 的「D3 推送是一種不屬於變更的工作」實作，並依 audit 檢查清單確認前端送來的分支、代號與那一句都檢查過，錯誤都有回到畫面。位置：`apps/herd/core/src/work.rs`、`apps/herd/core/src/rows.rs`、`apps/herd/core/src/reopen.rs`。驗證：`cargo test -p speclink-herd-core` 全部通過，`grep -rnE '"(push|fetch)"' apps/herd/core/src --include='*.rs'` 除了測試以外沒有 git 的推送或取得 <!-- speclink-task:tsk_01MAS9XQPVVN0CR49KHH7EQ796 -->
+
+## 2. 前端：標題列、清單與按鈕
+
+- [ ] 2.1 標題列的失敗測試：在 `apps/herd/src/__tests__/projectColumn.test.tsx` 把「有還沒推送的提交」改成停在主要分支時沒有名稱，加上停在別的分支時有名稱、滑鼠提示寫出分支與數量，以及「專案整列都可以點」的「按還沒推送的數量」：按了不換主區。驗證：`npm test -w apps/herd -- projectColumn` 只有新寫與改過的測試失敗 <!-- speclink-task:tsk_01MAS9XQPVHP6J4YVF4J63PCMM -->
+- [ ] 2.2 清單與按鈕的失敗測試：在 `apps/herd/src/__tests__/unpushedCommits.test.tsx` 寫下「按數量打開還沒推送的提交」的六個情境、「把推送交給新開的 agent」的六個情境，與「正在推送時進入那一個 agent」的五個情境；包含跨過午夜的日期分組、agent 自己改掉 `speclink-herd.task` 之後仍是「進入」、Esc 只關清單而不離開後面的整頁詳情。驗證：`npm test -w apps/herd -- unpushedCommits` 失敗，原因是還沒有這個清單 <!-- speclink-task:tsk_01MAS9XQPVXTYEHBENFN3WKMGA -->
+- [ ] 2.3 標題列與清單：照 design 的「D6 清單是疊在上面的一層，不換主區」，數量移出標題列的大按鈕，打開後列出提交。位置：`apps/herd/src/unpushed.ts`、`apps/herd/src/components/UnpushedCommits.tsx`、`apps/herd/src/components/ProjectColumn.tsx`、`apps/herd/src/herdState.ts`、`apps/herd/src/i18n/messages.ts`、`packages/ui/src/index.ts`。驗證：`npm test -w apps/herd -- projectColumn unpushedCommits` 裡和標題列、清單內容有關的測試通過，`npm test -w packages/ui` 通過 <!-- speclink-task:tsk_01MAS9XQPVQ8XZ9AZH3AAWYWGG -->
+- [ ] 2.4 交給 agent 與進入：照 design 的「D4 誰正在推送，由標籤與清單一起判斷」與「D5 每個專案同時只交出去一次」。位置：`apps/herd/src/unpushed.ts`、`apps/herd/src/components/UnpushedCommits.tsx`、`apps/herd/src/panelRules.ts`、`apps/herd/src/work.ts`、`apps/herd/src/App.tsx`、`apps/herd/src/i18n/messages.ts`。驗證：`npm test -w apps/herd -- unpushedCommits projectColumn startWork lead` 全部通過，測試斷言送出的 `start_agent` 內容：那句話提到分支、數量、遠端有這裡沒有的提交時先問、不強制推送 <!-- speclink-task:tsk_01MAS9XQPVMS0GQ765ZK4MZGS7 -->
+
+## 3. 收尾
+
+- [ ] 3.1 整體驗證：核心與前端的測試全部通過，型別檢查沒有多出新的錯誤；`packages/ui` 只多了匯出，`apps/desktop`、`integrations/herdr` 與 `crates` 都沒有改動。驗證：`cargo test -p speclink-herd-core`、`npm test -w apps/herd` 與 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 全部通過，`git status` 只列出 `apps/herd`、`packages/ui/src/index.ts` 與這個變更的文件 <!-- speclink-task:tsk_01MAS9XQPVHZMMQZ3887PFAXWV -->
+- [ ] [M] 3.2 用真的遠端推送一次：安裝新版的 Speclink Herd，在一個可以拿來測試的專案留幾個還沒推送的提交，按左欄的「↑」與數量，看完清單後按「交給 agent 推送」；再讓遠端先多一個別人的提交，重做一次。驗證：第一次推送完成後數量在 15 秒內消失；第二次 agent 停下來問你，左欄那一列變成橘色，遠端的提交還在；推送期間清單上的按鈕是「進入」那一個 agent <!-- speclink-task:tsk_01MAS9XQPVQ3YQQXC7V71PCCK3 -->
