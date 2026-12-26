@@ -6,3 +6,7 @@ from_discussion: herd-follow-moved-terminal
 started_at: 2026-12-26T10:16:58+08:00
 started_by: MomoChen <momochenisme@gmail.com>
 branch: speclink/keep-herd-terminals-in-project
+landed_commit: e26c062da20193f229b71acc39ef160c69f03656
+landed_at: 2026-12-26T11:06:16+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+ready_at: 2026-12-26T11:13:26+08:00

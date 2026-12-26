@@ -27,4 +27,11 @@
 - [x] 5.1 排查同類位置：在 apps/herd/core/src 搜尋 `terminals_of(`、`project_of(`、`.folder()` 與 `copy_of(`，在 apps/herd/src 搜尋 `.folder`、`isListedProject` 與 `main.ended`，逐一標明離開資料夾的終端機走到那裡會怎樣、一併修正或不修的理由，寫進 speclink/changes/keep-herd-terminals-in-project/design.md 的「同類位置」。驗證：每一個命中都有結論，要修的都有測試 <!-- speclink-task:tsk_01MAQYXNGY6HD3HJ3MWB8K5WFE -->
 - [x] 5.2 銳角檢查：對從 hc 標籤讀回來的專案路徑、寫進別的 app 開的終端機的標籤、`parent` 的循環、背景執行緒的重試間隔套用 audit 清單，結論寫進 speclink/changes/keep-herd-terminals-in-project/design.md 的「銳角檢查的結論」。驗證：每一項都有結論，發現的問題已修正並有測試 <!-- speclink-task:tsk_01MAQYXNGY0V7H8NTXE6XTE0X9 -->
 - [x] 5.3 走一次真的流程與整體驗證：用測試版 app（另一個名稱與識別碼、另開的家目錄、隔離的 hc 核心）與拋棄式專案，開終端機、切到清單以外的資料夾、執行 agent、把那個資料夾加入清單、再由 agent 以 `hc run --bg` 開另一個，確認左欄、主區、右欄與三個標籤；在 1400×780 與 760×480 各截一次圖。驗證：每一步的結果寫進 speclink/changes/keep-herd-terminals-in-project/design.md 的「實測紀錄」；`cargo test -p speclink-herd-core`、`npm test -w apps/herd` 與 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過 <!-- speclink-task:tsk_01MAQYXNGYNH537P43MHGYA150 -->
-- [ ] [M] 5.4 在自己的電腦試一次：安裝新版的 Speclink Herd，在 speclink 底下開終端機，切到清單以外的專案執行 Claude Code，再到 flockbell 看分類。驗證：畫面沒有消失，可以直接回答信任資料夾的詢問；flockbell 的 Speclink Herd 分頁列得出由 agent 再開的 agent，點下去會到那一個；從「加入專案」加入那個資料夾後，它移到新專案底下 <!-- speclink-task:tsk_01MAQYXNGYD4H78QYVW87Q6BXE -->
+- [x] [M] 5.4 在自己的電腦試一次：安裝新版的 Speclink Herd，在 speclink 底下開終端機，切到清單以外的專案執行 Claude Code，再到 flockbell 看分類。驗證：畫面沒有消失，可以直接回答信任資料夾的詢問；flockbell 的 Speclink Herd 分頁列得出由 agent 再開的 agent，點下去會到那一個；從「加入專案」加入那個資料夾後，它移到新專案底下 <!-- speclink-task:tsk_01MAQYXNGYD4H78QYVW87Q6BXE -->
+  - 測法（2026-12-26，main e26c062d，agent 代測，使用者已核可）：從合併後的主資料夾打包測試版 Herd（另一個名稱、識別碼與網址，家目錄與設定另開，隔離的 hc 核心 0.1.23），拋棄式專案加上使用者已信任的 `~/lead-skill-test/acme-web`，真的 Claude Code 2.1.358（Haiku）。視窗留在最底層。1400×780 與 760×480、亮色與深色的截圖都用眼睛看過
+  - 畫面沒有消失：從 `acme-api` 的選單開終端機，切到清單以外的 `playground` 執行 Claude Code，停在「Trust this folder?」。那一列仍在 `acme-api` 底下、仍選著它，左欄與終端機卡寫「在等你允許」，問題完整看得到
+  - 可以直接回答：同樣切到清單以外的 `acme-web`，讓 agent 停在「Do you want to proceed?」，在 app 的終端機按 Enter，它接著做完。信任資料夾那一題只看畫面，沒有按，因為信任要由使用者決定；兩題走同一條輸入路徑
+  - flockbell 的分類：用 flockbell 0.1.1 自己讀取與分類的程式（原始碼副本，沒有改）讀隔離的核心，只有一個分頁「Speclink Herd」，列出那三個 agent，包含由 agent 以 `hc run --bg` 再開的 `t15`，網址是 `speclink-herd://agent/t15`
+  - 點下去會到那一個：在測試版的程序裡照 macOS 開網址的方式送進同一個網址，主區從 `t5` 換成 `t15`
+  - 加入那個資料夾後移過去：正在看 `t14` 時從「加入專案」加入 `acme-web`，它和它開的 `t15` 一起移到 `acme-web` 底下，專案標籤跟著改，主區是同一個終端機畫面，沒有拿掉過。這次有 10 個以上的終端機，760×480 的左欄放不下；它從可見範圍的下方捲到剛好看得見（捲了 113px）
+  - 沒有做到的：沒有安裝到 `/Applications`，也沒有在平常的專案清單上長時間使用；沒有打開 flockbell 的視窗，所以分頁的樣子與真的用滑鼠點那一列沒有看到
