@@ -113,6 +113,20 @@ fn only_agents_that_carry_a_change_are_shown() {
     assert_eq!(shown, [(&json!("t1"), &json!(100)), (&json!("t5"), &json!(null)), (&json!("t6"), &json!(null))]);
 }
 
+/// 它在別的資料夾裡做同名的變更：這個專案的進度不是它的。
+#[test]
+fn an_agent_that_left_the_project_folder_shares_nothing() {
+    let (setup, web, _) = exporting();
+    setup.herd.offer_steps(&web, vec![step(3, "接著做")]);
+    eventually("有按鈕", || !actions(&setup).is_null());
+    let mut away = agent("t17p", &web.with_file_name("playground"), "bulk-export");
+    away["labels"]["speclink-herd.project"] = json!(web);
+    setup.core.set_terminals(json!([away]));
+    eventually("清掉", || document(&setup).is_null());
+    let rows = &setup.state().projects[0].rows;
+    assert_eq!(rows.iter().map(|row| row.address.as_str()).collect::<Vec<_>>(), ["t17p"], "仍然在左欄");
+}
+
 #[test]
 fn a_step_that_no_longer_fits_has_no_button() {
     let (setup, web, _) = exporting();

@@ -24,11 +24,23 @@ pub(crate) type Labels = BTreeMap<String, String>;
 pub(crate) const SESSION: &str = "speclink-herd.session";
 /// 標籤：Herdr 的空間。Herdr 只顯示帶著它的外來終端機。
 pub(crate) const SPACE: &str = "herdr.space";
+/// 標籤：flockbell 用它分類，與點下去時要打開的網址。
+pub(crate) const SOURCE: &str = "flockbell.source";
+pub(crate) const OPEN: &str = "flockbell.open";
+/// 由 Speclink Herd 顯示的，來源寫這個。
+pub(crate) const SOURCE_NAME: &str = "speclink-herd";
+/// 標籤：屬於哪個專案，寫專案在清單上的路徑（見 [`listed_as`]）。資料夾不在清單上的專案裡時靠它歸屬。
+pub(crate) const PROJECT: &str = "speclink-herd.project";
 
 /// 指到 agent 的網址，後面接編號。
 const ADDRESS: &str = "speclink-herd://agent/";
 /// 編號在 `t` 之後最多幾個字。
 const LONGEST: usize = 15;
+
+/// 專案在標籤上的寫法。寫的與讀回來比對的都用這一個，兩邊才逐字相同。
+pub(crate) fn listed_as(project: &Path) -> String {
+    project.to_string_lossy().into_owned()
+}
 
 /// 能回到這個 agent 的網址。
 pub fn url_of(agent: &str) -> String {
@@ -276,8 +288,9 @@ pub(crate) fn resume_args(
     Some(args.chain(model_args(kind, &choice)).collect())
 }
 
-pub(crate) fn labels(session: Option<&str>, space: Option<&str>) -> Labels {
-    let all = [("flockbell.source", Some("speclink-herd")), (SESSION, session), (SPACE, space)];
+pub(crate) fn labels(project: &Path, session: Option<&str>, space: Option<&str>) -> Labels {
+    let project = listed_as(project);
+    let all = [(SOURCE, Some(SOURCE_NAME)), (PROJECT, Some(&project)), (SESSION, session), (SPACE, space)];
     all.into_iter().filter_map(|(key, value)| Some((key.to_string(), value?.to_string()))).collect()
 }
 
@@ -453,7 +466,7 @@ impl Herd {
         if let Some(kind) = AgentKind::with_id(&wanted) {
             let args = start_args(kind, &session, &choices.model(kind), start.prompt.as_deref());
             let session = differences(kind).session.map(|_| &*session);
-            let mut labels = labels(session, space.as_deref());
+            let mut labels = labels(project, session, space.as_deref());
             if let Some(work) = &start.work {
                 check_skills(project, folder, kind, work, StartError::SkillMissing { agent: kind })?;
                 // 標籤一次給：分兩次貼的話，左欄會先閃過沒有名稱的一列。
@@ -477,7 +490,7 @@ impl Herd {
             let own = choices.custom.iter().find(|agent| agent.id == wanted).ok_or(StartError::NotInstalled)?;
             shell.line(&own.command)
         };
-        self.run(folder, command, labels(None, space.as_deref()), None, display)
+        self.run(folder, command, labels(project, None, space.as_deref()), None, display)
     }
 
     /// 剛開好的是不是一開就以錯誤結束了，例如指令打錯字。等一下才看得出來；問不到時當成不是。
@@ -539,7 +552,7 @@ impl Herd {
         }?;
         let address = answer["address"].as_str().unwrap_or_default().to_string();
         // 網址裡有編號，所以要等開好才貼得上。貼不上只是從 flockbell 點不回來，agent 照常執行。
-        let labels = Labels::from([("flockbell.open".to_string(), url_of(&address))]);
+        let labels = Labels::from([(OPEN.to_string(), url_of(&address))]);
         if let Err(reason) = link::label(target, &address, &labels) {
             eprintln!("speclink-herd: {address} 沒有貼上網址：{reason}");
         }

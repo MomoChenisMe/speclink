@@ -622,6 +622,22 @@ describe("放到目前的 agent", () => {
     expect(submit(OPEN).disabled).toBe(false);
   });
 
+  it("它離開了專案的資料夾：什麼技能都不能放，寫出原因；開新的照常，開在專案裡", async () => {
+    // 它同時停在「要不要信任這個資料夾」：先說它不在這裡，回答完也不能放。
+    const away = { away: true, folder: "/work/playground", state: "blocked", waiting: "permission" } as const;
+    const { app } = await openAtAgent(away);
+    for (const skill of ["quality", "lookup"]) {
+      await pick(skill);
+      expect(give()!.disabled).toBe(true);
+      expect(why(give()!)).toBe("t17p 不在這個專案的資料夾裡，請開新的 agent");
+    }
+    await app.expectAccessible();
+    await userEvent.type(note(), "匯出");
+    await userEvent.click(submit(OPEN));
+    await isClosed();
+    expect(app.calls("start_agent")).toMatchObject([{ start: { project: ROOT, prompt: "/speclink-lookup 匯出" } }]);
+  });
+
   it("選了別種 agent：不能放，寫出它是哪一種；改回來就可以", async () => {
     await openAtAgent();
     await pick("lookup");

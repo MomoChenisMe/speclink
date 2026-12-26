@@ -73,6 +73,8 @@ export interface Row {
   depth: number;
   /** 工作資料夾在 worktree 裡。 */
   inWorktree: boolean;
+  /** 目前的資料夾不在它所屬的專案裡；這時 `work` 是空的。 */
+  away?: true;
   work: Work;
 }
 
@@ -102,10 +104,18 @@ export interface Found {
   desktop: boolean;
 }
 
+/** 還在執行、不屬於清單上任何專案的終端機。 */
+export interface Unlisted {
+  address: string;
+  /** 給人看的路徑：家目錄寫成 `~`。 */
+  folder: string;
+}
+
 export interface HerdState {
   connection: Connection;
   projects: Project[];
   found: Found[];
+  unlisted: Unlisted[];
   notice: { kind: "projectsReset"; backup: string } | null;
   reading: boolean;
 }

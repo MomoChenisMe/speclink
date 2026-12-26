@@ -457,6 +457,31 @@ describe("把名稱放進旁邊 agent 的輸入區", () => {
   });
 });
 
+describe("離開專案資料夾的 agent 不算在做專案的工作", () => {
+  /** `t17p` 在清單以外的資料夾做同名的變更；後端已經清空它的工作。 */
+  const away = row({ name: { kind: "speclink", text: "bulk-export" }, folder: "/work/playground", away: true, state: "idle" });
+
+  it("它在旁邊時沒有右欄，也沒有打開右欄的按鈕；回到專案的資料夾才有", async () => {
+    const { app, terminals, setRows } = await openBeside([away], board([started("bulk-export")]));
+    await waitFor(() => expect(app.calls("project_speclink").length).toBeGreaterThan(0));
+    expect(side()).toBeNull();
+    expect(main().queryByRole("button", { name: /^(打開|收起)(看板| .+ 的詳情)$/ })).toBeNull();
+    await app.expectAccessible();
+    await setRows([row({ state: "idle", work: applying("bulk-export") })]);
+    await showing("bulk-export");
+    expect(terminals.opened).toHaveLength(1);
+  });
+
+  it("卡片上沒有它，下一步也不送給它", async () => {
+    const { app } = await openBeside([t21c, away], board([started("bulk-export", 7, coded)]));
+    await showing("看板");
+    expect(card("bulk-export").queryByRole("group", { name: "t17p" })).toBeNull();
+    expect(cardOf("bulk-export").textContent).toContain("送給 t21c");
+    await userEvent.click(card("bulk-export").getByRole("button", { name: /品質關卡/ }));
+    await waitFor(() => expect(app.calls("send_work")).toMatchObject([{ address: "t21c" }]));
+  });
+});
+
 describe("從看板清單把工作交給旁邊的 agent", () => {
   it("按「開工」選 worktree：送給它一次，沒有開新的；標籤出現後右欄換成那一項", async () => {
     const { app, setRows } = await openBeside([t21c, t17p], flow([queue, started("bulk-export")]), FILES);

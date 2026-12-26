@@ -466,6 +466,7 @@ describe("卡片上的下一步", () => {
     ["開始做別的事", { kind: "busy" }, "它剛開始做別的事。等它做完再按一次。"],
     ["開始等使用者", { kind: "blocked" }, "t18k 在等你回答，請進入終端機回答。"],
     ["已經結束", { kind: "failed", reason: "error.terminalGone" }, "這個終端機已經結束"],
+    ["離開了專案的資料夾", { kind: "failed", reason: "work.away" }, "這個 agent 不在專案的資料夾裡，沒有送出"],
   ])("按下的瞬間它%s：說明沒有送出", async (_, problem, why) => {
     await openBoard(board([started("bulk-export", 7, coded)]), [doing("bulk-export")], {
       send_work: () => Promise.reject(problem),

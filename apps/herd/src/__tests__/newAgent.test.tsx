@@ -2,9 +2,9 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { fakeTerminals } from "./fakeTerminals";
+import { fakeTerminals, main } from "./fakeTerminals";
 import { onMac } from "./onMac";
-import { agentList, group, herdState, menuButton, menuLine, openApp, openLine, openMenu, project, row, rowsIn } from "./openApp";
+import { agentList, group, herdState, menuButton, menuLine, openApp, openLine, openMenu, project, row, rowsIn, select } from "./openApp";
 
 const DISPLAY = { bg: "#ffffff", fg: "#1f2328", cursor: "#1f2328", cell: [1, 1] };
 const two = (rows = [row()]) => herdState({ projects: [project("acme-web", rows), project("acme-api")] });
@@ -547,5 +547,58 @@ describe("從網址回到一個 agent", () => {
     expect(await screen.findByText("t99z 已經結束")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "從左欄選一個 agent" })).toBeTruthy();
     expect(app.calls("close_agents")).toEqual([]);
+  });
+});
+
+describe("只有真的結束才說已經結束", () => {
+  const elsewhere = [{ address: "t17p", folder: "~/work/acme-web" }];
+  const [title, description] = ["t17p 的專案不在清單上", "它還在 ~/work/acme-web 執行。把那個專案加入清單，就能在這裡看到它。"];
+  const isListedAt = (name: string) => herdState({ projects: [project("acme-api"), project(name, [row()])] });
+
+  it("專案已經移出清單，再從 flockbell 點它：說專案不在清單上與它在哪裡，不開也不關任何東西", async () => {
+    const app = openApp(herdState({ projects: [project("acme-api")], unlisted: elsewhere }));
+    await plus("acme-api");
+    await app.openAgent("t17p");
+    expect(await screen.findByText(title)).toBeTruthy();
+    expect(screen.getByText(description)).toBeTruthy();
+    expect(screen.queryByText(/已經結束/)).toBeNull();
+    for (const command of ["start_agent", "close_agents", "add_project"]) expect(app.calls(command)).toEqual([]);
+  });
+
+  it("真的結束了：只說它已經結束", async () => {
+    const app = openApp(herdState({ projects: [project("acme-api")], unlisted: elsewhere }));
+    await plus("acme-api");
+    await app.openAgent("t99z");
+    const toast = (await screen.findByText("t99z 已經結束")).closest("li")!;
+    expect(toast.textContent).toBe("t99z 已經結束");
+  });
+
+  it("正在看的時候移出它的專案：主區離開它，兩種說明都沒有", async () => {
+    const terminals = fakeTerminals();
+    const app = openApp(isListedAt("acme-web"), terminals.commands);
+    await select("t17p");
+    await app.send(herdState({ projects: [project("acme-api")], unlisted: elsewhere }));
+    expect(screen.getByRole("heading", { name: "從左欄選一個 agent" })).toBeTruthy();
+    expect(screen.queryByText(/已經結束|不在清單上/)).toBeNull();
+  });
+
+  it("正在看的那一個不再屬於任何專案：主區說它在哪裡；加入那個專案後接回來，真的結束才說已經結束", async () => {
+    const terminals = fakeTerminals();
+    const app = openApp(isListedAt("acme-web"), terminals.commands);
+    await select("t17p");
+    await terminals.ready("t17p");
+    await app.send(herdState({ projects: [project("acme-api"), project("acme-web")], unlisted: elsewhere }));
+    expect(main().getByRole("heading", { name: title })).toBeTruthy();
+    expect(main().getByText(description)).toBeTruthy();
+    expect(document.querySelector("[aria-current]")).toBeNull();
+    await app.expectAccessible();
+
+    await app.send(herdState({ projects: [project("acme-web"), project("playground", [row()])] }));
+    expect(main().getByRole("region", { name: "t17p 的畫面" })).toBeTruthy();
+    expect(rowsIn(await group("playground"))[0].getAttribute("aria-current")).toBe("page");
+
+    await app.send(herdState({ projects: [project("acme-web"), project("playground")] }));
+    expect(main().getByRole("heading", { name: "t17p 已經結束" })).toBeTruthy();
+    expect(main().queryByText(/清單/)).toBeNull();
   });
 });

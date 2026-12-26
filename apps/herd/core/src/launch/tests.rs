@@ -251,11 +251,12 @@ fn skills_are_called_the_way_the_engine_writes_them() {
 #[test]
 fn labels_say_where_it_came_from() {
     let of = |pairs: &[(&str, &str)]| -> Labels { pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect() };
-    let source = ("flockbell.source", "speclink-herd");
-    assert_eq!(labels(None, None), of(&[source]));
+    let web = Path::new("/work/acme-web");
+    let source = [("flockbell.source", "speclink-herd"), ("speclink-herd.project", "/work/acme-web")];
+    assert_eq!(labels(web, None, None), of(&source));
     assert_eq!(
-        labels(Some(SESSION), Some("sp1")),
-        of(&[source, ("speclink-herd.session", SESSION), ("herdr.space", "sp1")])
+        labels(web, Some(SESSION), Some("sp1")),
+        of(&[source[0], source[1], ("speclink-herd.session", SESSION), ("herdr.space", "sp1")])
     );
 }
 
@@ -333,7 +334,7 @@ pub(crate) mod with_a_core {
                 "argv": ["/bin/sh", "-lic", "exec \"$@\"", "speclink-herd", "codex", "--no-daemon", PROMPT],
                 "env": {},
                 "cwd": setup.root.join("acme-web"),
-                "labels": { "flockbell.source": "speclink-herd" },
+                "labels": { "flockbell.source": "speclink-herd", "speclink-herd.project": setup.root.join("acme-web") },
                 "no_parent": true,
                 "display": { "bg": "#ffffff", "fg": "#000000", "cursor": "#0088ff", "cell": [8, 17] },
             })]
@@ -361,6 +362,22 @@ pub(crate) mod with_a_core {
         assert_ne!(session(&runs[0]), session(&runs[1]));
         assert_eq!([session(&runs[3]), session(&runs[4])], [None, None]);
         assert_eq!(runs[4]["argv"], json!(["/bin/sh", "-l"]));
+    }
+
+    /// 一開好就帶著專案的標籤，立刻切到別的資料夾也不會從左欄消失。一般終端機也一樣。
+    #[test]
+    fn everything_that_is_opened_says_which_project_it_belongs_to() {
+        let setup = ready(|_| json!([]));
+        let web = setup.root.join("acme-web");
+        for agent in ["claude", "antigravity", "terminal"] {
+            start(&setup, agent, None).unwrap();
+        }
+        let runs = setup.core.calls("terminal.run");
+        assert_eq!(runs.iter().map(|run| &run["labels"]["speclink-herd.project"]).collect::<Vec<_>>(), [&json!(web); 3]);
+
+        let elsewhere = setup.root.join("playground");
+        setup.core.set_terminals(json!([{ "address": "t9", "cwd": elsewhere, "labels": runs[2]["labels"] }]));
+        eventually("在左欄", || setup.state().projects[0].rows.iter().any(|row| row.address == "t9" && row.away));
     }
 
     #[test]
@@ -461,7 +478,8 @@ pub(crate) mod with_a_core {
         start(&setup, &own.id, None).unwrap();
         let run = setup.core.calls("terminal.run").remove(0);
         assert_eq!(run["argv"], json!(["/bin/sh", "-lic", "claude --model opus"]));
-        assert_eq!(run["labels"], json!({ "flockbell.source": "speclink-herd" }));
+        let project = setup.root.join("acme-web");
+        assert_eq!(run["labels"], json!({ "flockbell.source": "speclink-herd", "speclink-herd.project": project }));
 
         assert_eq!(setup.herd.remove_custom_agent(&own.id).unwrap().custom, []);
         assert_eq!(start(&setup, &own.id, None), Err(StartError::NotInstalled));

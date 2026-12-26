@@ -5,13 +5,14 @@ import { toast } from "sonner";
 
 import { agents, startProblem, useAskedAgent, type AgentActions, type AgentsHandle, type Start, type StartError } from "./agents";
 import { useShowSkillsMissing } from "./components/SkillsMissing";
+import { goneText } from "./gone";
 import type { HerdState, Project } from "./herdState";
 import { isDefaultChoice } from "./models";
 import { useShowError } from "./showError";
 
 /** 在等它出現在清單上的 agent。 */
 interface Awaited {
-  /** 在哪個專案開的；由網址指定的是 null，它不在清單上就是已經結束了。 */
+  /** 在哪個專案開的；由網址指定的是 null，它不在左欄時要說明原因。 */
   project: string | null;
   /** 還在開的時候是 null。 */
   address: string | null;
@@ -21,7 +22,7 @@ interface Awaited {
 
 /** `onTools` 打開這個專案的「AI 工具」，在那裡安裝技能。 */
 export function useLauncher(
-  { connection, projects, reading }: HerdState,
+  { connection, projects, unlisted, reading }: HerdState,
   { list, choicesSaved }: AgentsHandle,
   onTools: (project: Pick<Project, "path" | "name">) => void,
 ) {
@@ -41,8 +42,9 @@ export function useLauncher(
   useEffect(() => {
     if (!address || starting || !settled) return;
     setAwaited(null);
-    toast(t("main.ended").replace("{address}", address), { description: t("main.endedDesc") });
-  }, [address, starting, settled, t]);
+    const { title, description } = goneText(address, unlisted, t);
+    toast(title, { description });
+  }, [address, starting, settled, unlisted, t]);
 
   // 過一陣子才用到：關掉之後的提示還留在畫面上時，與剛開的 agent 滿 3 秒時，要看那一刻的狀態。
   const latest = useRef({ starting, settled, list, onTools });

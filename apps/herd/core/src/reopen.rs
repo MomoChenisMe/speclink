@@ -32,7 +32,7 @@ pub(crate) struct Last {
 
 impl Last {
     /// 關掉的是哪一種 agent、怎麼接回。一般終端機、認不出來的，與沒有對話清單的 agent 是 `None`。
-    pub(crate) fn of(terminal: &Terminal) -> Option<Last> {
+    pub(crate) fn of(project: &Path, terminal: &Terminal) -> Option<Last> {
         let Row { agent: Agent::Known(kind), state, .. } = rows::row(terminal) else { return None };
         // 終端機裡的程式也能改標籤。不是編號的當成不知道，才不會變成下一次執行的參數。
         let session = terminal.labels.get(SESSION).map(String::as_str).filter(|id| Uuid::try_parse(id).is_ok());
@@ -45,7 +45,7 @@ impl Last {
         let args = resume_args(kind, session, terminal.command(), spoken)?;
         // 開的是清單時，使用者選的可能是別段對話，不帶著舊的編號。
         let session = session.filter(|id| args.iter().any(|arg| arg == id));
-        let mut labels = labels(session, None);
+        let mut labels = labels(project, session, None);
         let kept = KEPT.iter().filter_map(|key| terminal.labels.get_key_value(*key));
         labels.extend(kept.map(|(key, value)| (key.clone(), value.clone())));
         let address = terminal.address.clone();
@@ -71,7 +71,7 @@ impl Herd {
 
     /// 記下這個專案剛關掉的，回傳能不能重新打開。不能的不記，更早關掉的那一個還留著。
     pub(crate) fn remember(&self, project: PathBuf, terminal: &Terminal) -> bool {
-        let Some(last) = Last::of(terminal) else { return false };
+        let Some(last) = Last::of(&project, terminal) else { return false };
         let mut data = self.data();
         data.last.insert(project, last);
         self.show_again(&mut data);

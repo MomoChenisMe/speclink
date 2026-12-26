@@ -307,7 +307,9 @@ export function cannotOpen(list: AgentList | null, agent: AgentId, shown?: Agent
 }
 
 /** 指令現在不能放進這個 agent 輸入區的原因；可以放時是 null。`picked` 是要給的種類。 */
-export function cannotGive({ address, agent, state }: Row, picked: AgentId): Reason | null {
+export function cannotGive({ address, agent, state, away }: Row, picked: AgentId): Reason | null {
+  // 技能要在這個專案的資料夾裡做。它回答完使用者之後也還是不行，所以先說。
+  if (away) return { key: "picker.away", name: address };
   // 放進去的字會被當成答案。
   if (state === "blocked") return { key: "side.send.blocked", name: address };
   return agent === picked ? null : { key: "picker.otherKind", name: address, agent, picked };

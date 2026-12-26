@@ -262,6 +262,24 @@ fn a_discussion_replaces_the_change_on_the_label() {
     assert_eq!(setup.core.calls("terminal.label")[0]["labels"], labels);
 }
 
+/// 左欄還沒重讀，它就切到了清單以外的資料夾：這個專案的工作不能送去那裡。使用者自己的技能也一樣。
+#[test]
+fn an_agent_that_just_left_the_project_folder_gets_nothing() {
+    let (setup, web) = working_on_export("idle");
+    let playground = web.with_file_name("playground");
+    skill(&playground, ".claude/skills", "quality");
+    let mut away = agent("t1", &web, "idle", json!({ "speclink-herd.project": web }));
+    away["foreground"] = json!({ "name": "claude", "argv": ["claude"], "cwd": playground });
+    setup.core.set_terminals(json!([away]));
+    let own = || setup.herd.send_work(&web, "t1", "/release-notes", None);
+    // 左欄看到它離開之前與之後都一樣。
+    for _ in 0..2 {
+        assert_eq!((quality(&setup, &web), own()), (Err(failed("work.away")), Err(failed("work.away"))));
+        eventually("左欄看到了", || setup.state().projects[0].rows.iter().any(|row| row.away));
+    }
+    assert!(setup.core.calls("terminal.send").is_empty() && setup.core.calls("terminal.label").is_empty());
+}
+
 /// 新的工作沒有變更或討論可以當名稱時，留著上一件的那一句，左欄會說它還在做上一件。
 #[test]
 fn work_without_a_name_drops_the_line_about_the_work_before_it() {

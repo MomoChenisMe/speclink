@@ -16,6 +16,7 @@ pub mod hc;
 pub mod launch;
 pub mod library;
 pub mod link;
+mod marks;
 pub mod models;
 mod programs;
 pub mod project_settings;
@@ -48,7 +49,7 @@ use checks::PassedFile;
 use flockbell::{Document, OfferedStep};
 use hc::Terminal;
 use link::{Connection, ConnectionState, Interrupted, SendError, Target, Timing};
-use projects::{Added, Found, Notice, Opened, Project, ProjectList, Removed};
+use projects::{Added, Found, Notice, Opened, Project, ProjectList, Removed, Unlisted};
 use reopen::Last;
 use rows::{Agent, RowState};
 use search::ParsedSpecs;
@@ -61,6 +62,8 @@ pub struct State {
     pub connection: Connection,
     pub projects: Vec<Project>,
     pub found: Vec<Found>,
+    /// 還在執行、不屬於清單上任何專案的，依編號排列：找不到要看的終端機時，才分得出是不是已經結束。
+    pub unlisted: Vec<Unlisted>,
     pub notice: Option<Notice>,
     /// 還沒讀完各專案的檔案：不知道專案裡有哪些 agent，資料夾在不在也還沒看。
     pub reading: bool,
@@ -176,11 +179,12 @@ impl Data {
                 connection: connection.clone(),
                 projects: projects::unread(&self.listed),
                 found: Vec::new(),
+                unlisted: Vec::new(),
                 notice: self.notice.clone(),
                 reading: true,
             };
         };
-        state.projects = projects::keep_listed(state.projects, &self.listed);
+        (state.projects, state.unlisted) = projects::keep_listed(state.projects, state.unlisted, &self.listed);
         state
     }
 
@@ -498,11 +502,11 @@ impl Herd {
             let (opened, notice) = (data.opened.clone(), data.notice.clone());
             drop(data);
             // 專案可能在斷線的網路磁碟上，讀檔會卡住：不鎖著讀，其他動作才不會跟著等。
-            let (projects, found) = projects::arrange(&listed, &terminals, &opened, self.0.home.as_deref());
+            let (projects, found, unlisted) = projects::arrange(&listed, &terminals, &opened, self.0.home.as_deref());
             data = self.data();
             // 這段期間又有變化時，用新的內容重算。
             if data.changes == changes {
-                self.show(&mut data, State { connection, projects, found, notice, reading: false });
+                self.show(&mut data, State { connection, projects, found, unlisted, notice, reading: false });
                 return;
             }
         }
@@ -519,6 +523,10 @@ impl Herd {
     fn show(&self, data: &mut Data, mut state: State) {
         for found in &mut state.found {
             found.short_path = projects::short_path(&found.path, self.0.home.as_deref());
+        }
+        // 已經換過的再換一次也相同。
+        for one in &mut state.unlisted {
+            one.folder = projects::short_path(Path::new(&one.folder), self.0.home.as_deref());
         }
         for project in &mut state.projects {
             project.short_path = projects::short_path(&project.path, self.0.home.as_deref());

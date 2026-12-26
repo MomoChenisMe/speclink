@@ -67,6 +67,7 @@ fn open_reading_branches_every(branches: Duration, core: FakeCore, prepare: impl
         branches,
         start: Duration::from_millis(100),
         progress: Duration::from_millis(500),
+        marks: Duration::from_millis(500),
         ..Timing::default()
     };
     // 登入 shell 固定是 /bin/sh，agent 只在這個資料夾裡找：不受執行測試的電腦影響。
@@ -146,6 +147,10 @@ fn the_state_has_the_shape_the_window_expects() {
                 "shortPath": setup.root.join("acme-api"),
                 "name": "acme-api", "terminals": 2, "agents": 0, "speclink": false, "desktop": false,
             }],
+            "unlisted": [
+                { "address": "t2", "folder": setup.root.join("acme-api") },
+                { "address": "t3", "folder": setup.root.join("acme-api") },
+            ],
             "notice": null,
             "reading": false,
         })
@@ -329,6 +334,46 @@ fn a_terminal_is_nested_only_below_one_in_the_same_project() {
     assert_eq!(nested(&setup.state().projects[0]), expected(&[("t1", 0), ("t3", 1), ("t4", 2), ("t2", 0)]));
 }
 
+/// 還在執行、不屬於任何專案的，才說得出它在哪裡；有歸屬的不列，不論它現在在哪個資料夾。
+#[test]
+fn the_terminals_of_no_project_say_which_folder_they_are_in() {
+    let setup = open(FakeCore::start(), |core, root| {
+        let web = repo(root, "acme-web");
+        listed(root, &[&web]);
+        let playground = root.join("home/playground");
+        let mut away = terminal("t2", &playground);
+        away["labels"] = json!({ "speclink-herd.project": web });
+        // 換過資料夾的，說的是現在的那一個。
+        let mut moved = terminal("t10", &web);
+        moved["foreground"] = json!({ "name": "claude", "cwd": playground });
+        core.set_terminals(json!([moved, terminal("t9", root), away, terminal("t1", &web)]));
+    });
+    let unlisted = serde_json::to_value(setup.state().unlisted).unwrap();
+    let playground = if cfg!(windows) { json!(setup.root.join("home/playground")) } else { json!("~/playground") };
+    assert_eq!(unlisted, json!([{ "address": "t9", "folder": setup.root }, { "address": "t10", "folder": playground }]));
+}
+
+/// 移出專案之後先送出的那一份還沒重讀檔案，也不能讓還在執行的看起來像已經結束。
+#[test]
+fn removing_a_project_never_makes_its_terminals_look_ended() {
+    let setup = open(FakeCore::start(), |core, root| {
+        let (acme, web) = (repo(root, "acme"), repo(root, "acme/apps/web"));
+        listed(root, &[&acme, &web]);
+        let mut away = terminal("t2", &root.join("playground"));
+        away["labels"] = json!({ "speclink-herd.project": web });
+        core.set_terminals(json!([terminal("t1", &web), away, terminal("t3", root)]));
+    });
+    let state = setup.state();
+    while setup.changes.recv_timeout(WAIT).unwrap() != state {}
+    let unlisted = |state: &State| state.unlisted.iter().map(|one| one.address.clone()).collect::<Vec<_>>();
+    assert_eq!(unlisted(&state), ["t3"]);
+    setup.herd.remove_project(&setup.root.join("acme/apps/web")).unwrap();
+    let first = setup.changes.recv_timeout(WAIT).unwrap();
+    assert_eq!(first.projects[0].rows.iter().map(|row| row.address.as_str()).collect::<Vec<_>>(), ["t1"]);
+    assert_eq!(unlisted(&first), ["t2", "t3"]);
+    assert_eq!(unlisted(&setup.state()), ["t2", "t3"], "重讀之後相同");
+}
+
 #[test]
 fn only_found_projects_and_the_picked_folder_can_be_added() {
     let setup = open(FakeCore::start(), |_, root| {
@@ -426,7 +471,7 @@ fn only_listed_folders_that_exist_can_be_opened() {
 
 /// 讀它的檔案會卡住的資料夾，像是在斷線的網路磁碟上：`.git` 是一條沒人寫入的管道，寫入端關閉後才讀得完。
 #[cfg(unix)]
-fn hanging(root: &Path, silent: &std::io::PipeReader) -> PathBuf {
+pub(crate) fn hanging(root: &Path, silent: &std::io::PipeReader) -> PathBuf {
     use std::os::fd::AsRawFd;
 
     let folder = root.join("stuck");

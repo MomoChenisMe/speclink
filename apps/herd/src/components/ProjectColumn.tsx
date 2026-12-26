@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import { useEffect, useRef, type Ref } from "react";
 import { FolderPlus, Settings } from "lucide-react";
 import { cn, MenuShortcut, NavItem, ProjectTile, useI18n } from "@speclink/ui";
 
@@ -16,7 +16,7 @@ import { ColumnFrame } from "./ColumnFrame";
 import { CoreUpdateNotice } from "./CoreUpdateNotice";
 import { NewAgentButton } from "./NewAgentButton";
 import { ProjectMenu } from "./ProjectMenu";
-import { CollapsedRow, TerminalRow } from "./TerminalRow";
+import { CollapsedRow, rowId, TerminalRow } from "./TerminalRow";
 
 export interface ProjectColumnProps {
   /** 設定打開時藏起來；留著它，捲動的位置與移出清單後的「放回來」才會在。 */
@@ -70,12 +70,25 @@ function BranchLabel({ branch: { name, ahead } }: { branch: Branch }) {
   );
 }
 
+/** 選到的終端機自己換了專案時，捲到看得見它；已經看得見時不動。使用者選了別的不捲：那一列就在他們眼前。 */
+function useFollowSelected(projects: Project[], selected: string | null) {
+  const home = projects.find(({ rows }) => rows.some(({ address }) => address === selected))?.path;
+  const last = useRef({ selected, home });
+  useEffect(() => {
+    const before = last.current;
+    last.current = { selected, home };
+    if (!selected || before.selected !== selected || before.home === home) return;
+    document.getElementById(rowId(selected))?.scrollIntoView({ block: "nearest" });
+  }, [selected, home]);
+}
+
 /** 左欄：依專案列出 agent 與終端機。 */
 export function ProjectColumn(props: ProjectColumnProps) {
   const { hidden, projects, boards, connected, reading, selected, page, viewing, dropping, coreUpdate, settingsRef } = props;
   const { collapsed, onToggle, onSelect, onOpenProject, settingsProjects, onProjectSettings, onAdd, onSettings, onSearch, actions } = props;
   const { t } = useI18n();
   const remove = useRemoveProject();
+  useFollowSelected(projects, selected);
   // 在設定的返回連按兩下時，第二下會落在第一個專案上。
   const ignoreSecondPress = useIgnoreSecondPress(hidden);
   return (

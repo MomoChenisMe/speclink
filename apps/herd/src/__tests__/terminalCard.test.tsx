@@ -4,9 +4,9 @@ import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Connection, Row } from "../herdState";
-import { announced, fakeTerminals, listed, main, openCard } from "./fakeTerminals";
+import { announced, fakeTerminals, listed, main, openCard, received } from "./fakeTerminals";
 import { onMac } from "./onMac";
-import { board, herdState, openApp, project, row, select, speclinkStatus, work } from "./openApp";
+import { board, group, herdState, openApp, project, row, rowsIn, select, speclinkStatus, work } from "./openApp";
 import { agentOn, cardsIn, change, column, openBoard, openCardMenu, started } from "./openBoard";
 
 const button = (name: string) => main().getByRole<HTMLButtonElement>("button", { name });
@@ -435,5 +435,70 @@ describe("主區顯示選到的 agent 畫面", () => {
     expect(app.calls("terminal_open")).toHaveLength(1);
     await app.send(herdState({ projects: [outer([])] }));
     expect(screen.getByRole("heading", { name: "t17p 已經結束" })).toBeTruthy();
+  });
+});
+
+describe("終端機換了資料夾：主區跟著它", () => {
+  const selected = () => document.querySelector("[aria-current=page]")?.textContent;
+  /** 清單上有這些專案，`t17p` 在 `acme-web` 裡，主區正在看它。 */
+  async function watching(...others: string[]) {
+    const terminals = fakeTerminals();
+    const at = (home: string, moved: Partial<Row>, ...names: string[]) =>
+      herdState({ projects: ["acme-web", ...names].map((name) => project(name, name === home ? [row(moved)] : [])) });
+    const app = openApp(at("acme-web", {}, ...others), terminals.commands);
+    await select("t17p");
+    await terminals.ready("t17p");
+    await terminals.print("t17p", "打到一半的字");
+    return {
+      app,
+      terminals,
+      /** 後端說它現在在 `home` 底下。 */
+      moves: (home: string, moved: Partial<Row>, ...names: string[]) => app.send(at(home, moved, ...names)),
+      /** 同一個畫面，沒有重新打開，還收得到輸入。 */
+      isUntouched: async () => {
+        expect(main().getByRole("region", { name: "t17p 的畫面" })).toBeTruthy();
+        expect(terminals.text("t17p")).toBe("打到一半的字");
+        expect([app.calls("terminal_open").length, terminals.latest("t17p").closed]).toEqual([1, false]);
+        const before = received(app);
+        await act(async () => terminals.termOf("t17p").input("1"));
+        await waitFor(() => expect(received(app)).toBe(`${before}1`));
+      },
+    };
+  }
+
+  it("換到清單上的另一個專案：在新的專案底下選取它，畫面與輸入沒有中斷", async () => {
+    const { moves, isUntouched } = await watching("docs-site");
+    await moves("docs-site", { folder: "/work/docs-site" }, "docs-site");
+    expect(rowsIn(await group("docs-site"))[0].getAttribute("aria-current")).toBe("page");
+    await isUntouched();
+  });
+
+  it("離開清單上的專案，執行的 agent 在問要不要信任資料夾：仍選著它，寫出在等使用者，可以直接回答", async () => {
+    const { app, moves, isUntouched } = await watching();
+    await moves("acme-web", { folder: "/work/playground", away: true, state: "blocked", waiting: "permission" });
+    expect(rowsIn(await group("acme-web"))[0].getAttribute("aria-current")).toBe("page");
+    expect(selected()).toContain("等你允許");
+    await isUntouched();
+    await app.expectAccessible();
+  });
+
+  it("離開的時候沒有換變更的選單，名稱、編號與狀態照舊；回來就有", async () => {
+    const marked = { ...doing("bulk-export"), work: work({ change: "bulk-export" }) };
+    const { app } = await openCard([row(marked)], { read_board: () => board([change("bulk-export")]) });
+    const menu = () => main().queryByRole("button", { name: /^標記的變更：/ });
+    await waitFor(() => expect(menu()).toBeTruthy());
+    await app.send(listed([row({ ...marked, away: true, folder: "/work/playground", work: work() })]));
+    expect(menu()).toBeNull();
+    for (const text of ["bulk-export", "t17p", "工作中"]) expect(main().getByText(text)).toBeTruthy();
+    await app.send(listed([row(marked)]));
+    expect(menu()).toBeTruthy();
+  });
+
+  it("之後把那個資料夾加入清單：移到新的專案底下，主區沒有改變", async () => {
+    const { moves, isUntouched } = await watching();
+    await moves("acme-web", { folder: "/work/playground", away: true });
+    await moves("playground", { folder: "/work/playground" }, "playground");
+    expect(rowsIn(await group("playground"))[0].getAttribute("aria-current")).toBe("page");
+    await isUntouched();
   });
 });

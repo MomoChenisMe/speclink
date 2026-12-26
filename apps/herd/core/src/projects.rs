@@ -11,7 +11,8 @@ use speclink_core::workspace::{is_spec_folder, DEFAULT_SPEC_DIR};
 use crate::branches::Branch;
 use crate::close::children;
 use crate::hc::Terminal;
-use crate::rows::{self, Agent, Row};
+use crate::launch::{listed_as, PROJECT};
+use crate::rows::{self, Agent, Row, Work};
 use crate::saved::Saved;
 
 /// 左欄的一組。
@@ -48,6 +49,14 @@ pub struct Found {
     pub speclink: bool,
     /// 在 Speclink Desktop 開過。
     pub desktop: bool,
+}
+
+/// 還在執行、不屬於清單上任何專案的終端機。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Unlisted {
+    pub address: String,
+    /// 它現在的資料夾。給前端時換成給人看的寫法，這個檔案裡一律先照原樣。
+    pub folder: String,
 }
 
 /// Speclink Desktop 開過、現在還在的一個專案。
@@ -202,56 +211,126 @@ pub fn unread(listed: &[PathBuf]) -> Vec<Project> {
     listed.iter().map(project).collect()
 }
 
-/// 拿掉已經不在清單上的專案，不讀檔。它的終端機歸到清單上包住它的專案，取路徑最長的；沒有時才跟著拿掉。
-pub fn keep_listed(projects: Vec<Project>, listed: &[PathBuf]) -> Vec<Project> {
+/// 拿掉已經不在清單上的專案，不讀檔。它的終端機歸到清單上包住它的專案，取路徑最長的；沒有時才不屬於任何專案。
+/// 離開資料夾的那些不在被拿掉的資料夾裡，外層的專案也包不住，一律不屬於任何專案。
+pub fn keep_listed(
+    projects: Vec<Project>,
+    mut unlisted: Vec<Unlisted>,
+    listed: &[PathBuf],
+) -> (Vec<Project>, Vec<Unlisted>) {
     let (mut kept, removed): (Vec<_>, Vec<_>) =
         projects.into_iter().partition(|project| listed.contains(&project.path));
     for inner in removed {
         let around = kept.iter_mut().filter(|project| inner.path.starts_with(&project.path));
+        let mut left = inner.rows;
         if let Some(outer) = around.max_by_key(|project| project.path.components().count()) {
-            outer.rows.extend(inner.rows);
+            let (away, inside) = left.into_iter().partition(|row| row.away);
+            left = away;
+            outer.rows.extend::<Vec<_>>(inside);
             rows::sort(&mut outer.rows);
         }
+        unlisted.extend(left.into_iter().map(|row| Unlisted { address: row.address, folder: row.folder }));
     }
-    kept
+    sort_unlisted(&mut unlisted);
+    (kept, unlisted)
 }
 
-/// 左欄的各個專案，以及還可以加入的專案。會讀每個資料夾的檔案，呼叫時不要鎖著狀態。
+/// 依編號排列，`t9` 在 `t10` 之前。
+fn sort_unlisted(unlisted: &mut [Unlisted]) {
+    unlisted.sort_by(|a, b| (a.address.len(), &a.address).cmp(&(b.address.len(), &b.address)));
+}
+
+/// 左欄的各個專案、還可以加入的專案，以及不屬於任何專案的終端機。會讀每個資料夾的檔案，呼叫時不要鎖著狀態。
 pub fn arrange(
     listed: &[PathBuf],
     terminals: &[Terminal],
     opened: &[Opened],
     home: Option<&Path>,
-) -> (Vec<Project>, Vec<Found>) {
+) -> (Vec<Project>, Vec<Found>, Vec<Unlisted>) {
     let located = located(terminals);
-    (assign(listed, &located), found(listed, &located, opened, home))
+    let (projects, unlisted) = assign(listed, &located);
+    (projects, found(listed, &located, opened, home), unlisted)
 }
 
-/// 把終端機分到清單上的各個專案。
-fn assign(listed: &[PathBuf], located: &[(&Terminal, Place)]) -> Vec<Project> {
+/// 終端機屬於清單上的哪一個專案。
+#[derive(Clone, Copy)]
+struct Owner {
+    index: usize,
+    /// 不是由資料夾得到的：它現在在別的地方。
+    away: bool,
+}
+
+/// 每個終端機屬於哪個專案：先看資料夾，再看標籤，最後跟著開它的那一個。
+fn owners(listed: &[PathBuf], located: &[(&Terminal, Place)]) -> Vec<Option<Owner>> {
     let roots: Vec<PathBuf> = listed.iter().map(|path| real(path)).collect();
-    let mut projects = unread(listed);
+    // 以完整的路徑片段比較；好幾個都包含時取最長的。
+    let by_folder = |place: &Place| {
+        (0..roots.len())
+            .filter(|&index| place.folder.starts_with(&roots[index]))
+            .max_by_key(|&index| roots[index].components().count())
+    };
+    let folders: HashMap<&str, usize> =
+        located.iter().filter_map(|(terminal, place)| Some((terminal.address.as_str(), by_folder(place)?))).collect();
+    // 終端機裡的程式也能改標籤：只和清單上的字串比對，不拿去讀檔案。
+    let marks: Vec<String> = listed.iter().map(|path| listed_as(path)).collect();
+    let all = by_address(located.iter().map(|(terminal, _)| *terminal));
+    // 這一個自己說得出屬於哪裡時是 `Some`，不必再往上找。標籤上的專案不在清單上時也算說了：都不是。
+    // 往上找的話會跟著開它的那一個跑掉，移出清單的專案放回來之後就回不去。
+    let says = |one: &Terminal| {
+        if let Some(&index) = folders.get(one.address.as_str()) {
+            return Some(Some(index));
+        }
+        let mark = one.labels.get(PROJECT).filter(|mark| !mark.is_empty())?;
+        Some(marks.iter().position(|listed| listed == mark))
+    };
+    let owner = |terminal: &Terminal| {
+        let index = lineage(terminal, &all).find_map(says)??;
+        Some(Owner { index, away: !folders.contains_key(terminal.address.as_str()) })
+    };
+    located.iter().map(|(terminal, _)| owner(terminal)).collect()
+}
+
+/// 以編號找終端機。
+pub(crate) fn by_address<'a>(terminals: impl IntoIterator<Item = &'a Terminal>) -> HashMap<&'a str, &'a Terminal> {
+    terminals.into_iter().map(|terminal| (terminal.address.as_str(), terminal)).collect()
+}
+
+/// 它自己，接著是開它的、再往上。`parent` 是外部資料，可能指成一圈，所以最多走過每一個一次。
+pub(crate) fn lineage<'a>(
+    terminal: &'a Terminal,
+    all: &'a HashMap<&'a str, &'a Terminal>,
+) -> impl Iterator<Item = &'a Terminal> {
+    let opener = |one: &&Terminal| all.get(one.parent.as_deref()?).copied();
+    std::iter::successors(Some(terminal), opener).take(all.len())
+}
+
+/// 把終端機分到清單上的各個專案；第二個值是剩下的。
+fn assign(listed: &[PathBuf], located: &[(&Terminal, Place)]) -> (Vec<Project>, Vec<Unlisted>) {
+    let (mut projects, mut unlisted) = (unread(listed), Vec::new());
     for project in &mut projects {
         project.missing = !project.path.is_dir();
     }
     let all: Vec<&Terminal> = located.iter().map(|(terminal, _)| *terminal).collect();
-    for (terminal, place) in located {
-        // 以完整的路徑片段比較；好幾個都包含時取最長的。
-        let owner = (0..roots.len())
-            .filter(|&index| place.folder.starts_with(&roots[index]))
-            .max_by_key(|&index| roots[index].components().count());
-        if let Some(index) = owner {
-            projects[index].rows.push(Row {
-                children: children(&all, &terminal.address),
-                in_worktree: place.in_worktree,
-                ..rows::row(terminal)
-            });
-        }
+    for ((terminal, place), owner) in located.iter().zip(owners(listed, located)) {
+        let Some(Owner { index, away }) = owner else {
+            unlisted.push(Unlisted { address: terminal.address.clone(), folder: terminal.folder().to_string() });
+            continue;
+        };
+        let row = rows::row(terminal);
+        projects[index].rows.push(Row {
+            children: children(&all, &terminal.address),
+            in_worktree: place.in_worktree,
+            away,
+            // 標籤說的是它現在那個資料夾裡的變更，不是這個專案的，即使同名。
+            work: if away { Work::default() } else { row.work },
+            ..row
+        });
     }
     for project in &mut projects {
         rows::sort(&mut project.rows);
     }
-    projects
+    sort_unlisted(&mut unlisted);
+    (projects, unlisted)
 }
 
 /// 還沒加入清單的專案，不含家目錄本身：有終端機在裡面的在前，其他的照 `opened` 的順序。
@@ -347,6 +426,11 @@ fn locate(folder: &Path) -> Place {
         }
         None => Place { repo: Some(top.to_path_buf()), folder, in_worktree: false },
     }
+}
+
+/// 這個資料夾在專案裡；在 worktree 裡時看它在主資料夾裡的位置。
+pub(crate) fn is_in(project: &Path, folder: &Path) -> bool {
+    locate(folder).folder.starts_with(real(project))
 }
 
 /// `folder` 所在的那一份 `project`：在它的 worktree 裡時是 worktree 裡對應的資料夾，其他時候是專案本身。

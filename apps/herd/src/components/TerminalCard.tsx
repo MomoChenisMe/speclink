@@ -146,7 +146,7 @@ export function TerminalCard(props: TerminalCardProps) {
           <RowTitle row={row} />
           {/* 換終端機時重新開始，不沿用上一個的「已複製」。 */}
           <CopyButton key={row.address} value={row.address} label={t("terminal.copyAddress")} />
-          {project && row.agent !== "terminal" && (
+          {project && row.agent !== "terminal" && !row.away && (
             <WorkMenu key={project} project={project} row={row} disabled={!connected} />
           )}
           {/* 只用剩下的寬度：訊息再長，名稱也不會跟著被截短。放不下時資料夾先縮，旁邊開著右欄時不顯示。 */}

@@ -59,7 +59,7 @@ export function project(name: string, rows: Row[] = [], extra: Partial<Project> 
 }
 
 export function herdState(extra: Partial<HerdState> = {}): HerdState {
-  return { connection: { state: "connected", version: "0.1.23" }, projects: [], found: [], notice: null, reading: false, ...extra };
+  return { connection: { state: "connected", version: "0.1.23" }, projects: [], found: [], unlisted: [], notice: null, reading: false, ...extra };
 }
 
 const RULES = {

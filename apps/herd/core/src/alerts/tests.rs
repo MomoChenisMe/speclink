@@ -30,6 +30,7 @@ fn state(projects: &[Project]) -> State {
         connection: Connection { state: ConnectionState::Connected, version: Some("0.1.23".to_string()) },
         projects: projects.to_vec(),
         found: Vec::new(),
+        unlisted: Vec::new(),
         notice: None,
         reading: false,
     }

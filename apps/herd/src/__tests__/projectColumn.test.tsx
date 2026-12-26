@@ -369,6 +369,14 @@ describe("沒有進度可寫時照舊寫文字", () => {
     expect(within(await group("acme-web")).queryByRole("alert")).toBeNull();
     expect((await group("acme-web")).textContent).not.toContain("讀不到");
   });
+
+  it("在別的資料夾做同名的變更：寫「實作」，不是這個專案那一個的進度", async () => {
+    const boards = { "acme-web": board([exporting(4)]) };
+    const away = applying("bulk-export", { address: "t18k", away: true, folder: "/work/playground", work: work() });
+    openApp(listed([applying("bulk-export"), away]), reading(boards));
+    await shows("t17p", ["進行中 stage-in-progress", "4/15 stage-in-progress"]);
+    await shows("t18k", ["實作"]);
+  });
 });
 
 describe("左欄的進度跟著檔案更新", () => {
@@ -841,6 +849,46 @@ describe("收起一列底下的終端機", () => {
     expect(gone.isConnected).toBe(false);
     expect(document.activeElement).toBe(await rowOf("t218"));
     expect(current()).toBe("t1");
+  });
+});
+
+describe("選到的終端機換專案時，左欄捲到看得見它", () => {
+  /** 各專案底下有哪些列；`acme-web` 的 `t17p` 是主區正在看的。 */
+  const both = (web: Row[], docs: Row[]) => herdState({ projects: [project("acme-web", web), project("docs-site", docs)] });
+  const at = (address: string, extra: Partial<Row> = {}) => row({ address, ...extra });
+  async function watching(web: Row[] = [at("t17p")], docs: Row[] = [at("t18k")]) {
+    const terminals = fakeTerminals();
+    const app = openApp(both(web, docs), terminals.commands);
+    await select("t17p");
+    await terminals.ready("t17p");
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+    return { app, terminals, scrolled };
+  }
+
+  it("換到另一個專案：捲到那一列，已經看得見時不動；之後照常更新不會再捲", async () => {
+    const { app, scrolled } = await watching();
+    await app.send(both([], [at("t18k"), at("t17p")]));
+    const moved = rowsIn(await group("docs-site"))[1];
+    expect(scrolled.mock.contexts).toEqual([moved]);
+    expect(scrolled.mock.calls).toEqual([[{ block: "nearest" }]]);
+    await app.send(both([], [at("t18k"), at("t17p", { state: "done" })]));
+    expect(scrolled).toHaveBeenCalledTimes(1);
+  });
+
+  it("沒有換專案、換的是別的終端機，或使用者自己選了別的：都不捲", async () => {
+    const { app, scrolled } = await watching([at("t17p"), at("t19a")]);
+    await app.send(both([at("t17p", { away: true, folder: "/work/playground" }), at("t19a")], [at("t18k")]));
+    await app.send(both([at("t17p")], [at("t18k"), at("t19a")]));
+    await select("t18k");
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it("在新的專案裡排在收起來的底下：展開它上面的，才看得到", async () => {
+    const { app, scrolled } = await watching([at("t17p")], [at("t18k"), child("t19a", "t18k", 1)]);
+    await userEvent.click(screen.getByRole("button", { name: /^收起 t18k/ }));
+    await app.send(both([], [at("t18k"), child("t19a", "t18k", 1), child("t17p", "t18k", 1)]));
+    const moved = rowsIn(await group("docs-site"))[2];
+    expect([moved.getAttribute("aria-current"), scrolled.mock.contexts]).toEqual(["page", [moved]]);
   });
 });
 

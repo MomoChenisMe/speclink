@@ -42,6 +42,7 @@ import type { DropImages } from "./components/TerminalView";
 import { useCoreUpdate } from "./coreUpdate";
 import { useLookups, useShownDocs, workOf, type Detail } from "./detail";
 import { explainRefused, useDropZone } from "./dropZone";
+import { goneText } from "./gone";
 import { useGuide, type Written } from "./guide";
 import { addProjects, ALREADY_LISTED, herd, nextWaiting, toEnter, useHerdState, type HerdState, type Project, type Row } from "./herdState";
 import { isFocusNowhere, useLanding } from "./landing";
@@ -219,23 +220,27 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const owner = projects.find((project) => project.rows.some(isSelected));
   const row = owner?.rows.find(isSelected);
   // 斷線時清單是空的，不代表終端機結束；整個專案被移出清單時也不是。
-  if (selected && connected && !row) {
-    setSelection(isListedProject(selected.project) ? { ...selected, ended: true } : null);
-  }
+  const left = connected && !row ? selected : null;
+  /** 正在看的那一個不再屬於任何專案，但還在執行。仍然選著它：把它的專案加入清單之後，畫面就接得回來。 */
+  const isElsewhere = left !== null && state.unlisted.some(({ address }) => address === left.row.address);
+  if (left && !isListedProject(left.project)) setSelection(null);
+  else if (left && !isElsewhere) setSelection({ ...left, ended: true });
   // 記下最新的資料。移出裡層的專案，或 agent 換了資料夾之後，它改列在另一個專案底下。
   if (selected && owner && row && (row !== selected.row || owner.path !== selected.project)) {
     setSelection({ ...selected, project: owner.path, row });
+    // 新的專案裡，它可能排在收起來的底下：展開它上面的，左欄才看得到。
+    if (owner.path !== selected.project) expand(openersOf(owner.rows, row.address));
   }
 
   // 只是 hc 停了的話，留著最後的畫面等它接回來。設定頁與專案設定開著時先收起來，連線留著。
   const canShow = !layer && (connected || connection.state === "notRunning");
-  const shown = selected && canShow ? (row ?? selected.row) : null;
+  const shown = selected && canShow && !isElsewhere ? (row ?? selected.row) : null;
   /** 正在看的 agent 所在的專案，要有 Speclink；斷線時清單是空的，留著最後一次的。 */
   const sideProject = useRef<Project | null>(null);
   if (connected) sideProject.current = owner && settingsProjects.has(owner.path) ? owner : null;
-  /** 右欄可以顯示的：終端機裡的 agent、它標記的變更或討論，與所在的專案。還沒有標記時顯示看板清單。 */
+  /** 右欄可以顯示的：終端機裡的 agent、它標記的變更或討論，與所在的專案。還沒有標記時顯示看板清單；離開了專案的資料夾時沒有。 */
   const beside =
-    shown && shown.agent !== TERMINAL && sideProject.current
+    shown && shown.agent !== TERMINAL && !shown.away && sideProject.current
       ? { about: workOf(shown), row: shown, project: sideProject.current }
       : null;
   /** 從哪個專案的看板進入終端機的；它留在終端機後面，返回時捲動位置才會不變。 */
@@ -510,12 +515,11 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
         </DetailActionsSlotProvider>
       );
     }
-    if (selection?.row && selection.ended) {
+    if (selection?.row && (selection.ended || isElsewhere)) {
       return (
         <EmptyState
-          icon={CircleCheck}
-          title={t("main.ended").replace("{address}", selection.row.address)}
-          description={t("main.endedDesc")}
+          icon={isElsewhere ? FolderPlus : CircleCheck}
+          {...goneText(selection.row.address, isElsewhere ? state.unlisted : [], t)}
           className="h-full"
         />
       );

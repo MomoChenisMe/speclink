@@ -102,6 +102,166 @@ fn a_terminal_belongs_to_the_longest_project_that_contains_it() {
     }
 }
 
+/// 帶著專案的標籤、由別的終端機開的；沒有的就不寫。
+fn marked(address: &str, folder: &Path, mark: Option<&Path>, parent: Option<&str>) -> Terminal {
+    let mut marked = terminal(address, folder);
+    marked.labels.extend(mark.map(|project| ("speclink-herd.project".to_string(), project.display().to_string())));
+    marked.parent = parent.map(str::to_string);
+    marked
+}
+
+/// 清單上的每個專案底下有哪些終端機。
+fn addresses(projects: &[Project]) -> Vec<Vec<&str>> {
+    projects.iter().map(|project| project.rows.iter().map(|row| row.address.as_str()).collect()).collect()
+}
+
+/// 這個終端機歸到第幾個專案。
+fn place_of(projects: &[Project], address: &str) -> Option<usize> {
+    addresses(projects).iter().position(|rows| rows.contains(&address))
+}
+
+/// 規格的例子表「資料夾、標籤與開它的終端機」。
+#[test]
+fn the_folder_comes_first_then_the_label_and_then_the_terminal_that_opened_it() {
+    let work = Work::new();
+    let [web, api, playground, data] = ["acme-web", "acme-api", "playground", "pg-data"].map(|name| work.repo(name));
+    let old = work.repo("old-site");
+    let listed = [web.clone(), api.clone()];
+    for (folder, mark, parent, expected) in [
+        (&api, Some(&web), None, Some(&api)),
+        (&playground, Some(&web), None, Some(&web)),
+        (&playground, Some(&web), Some(&api), Some(&web)),
+        (&data, None, Some(&web), Some(&web)),
+        (&data, Some(&old), Some(&web), None),
+        (&playground, None, None, None),
+    ] {
+        let mut terminals = vec![marked("t2", folder, mark.map(PathBuf::as_path), parent.map(|_| "t1"))];
+        terminals.extend(parent.map(|parent| terminal("t1", parent)));
+        let projects = assign(&listed, &terminals);
+        let found = place_of(&projects, "t2").map(|index| &listed[index]);
+        assert_eq!(found, expected, "{folder:?} {mark:?} {parent:?}");
+    }
+}
+
+#[test]
+fn a_background_program_elsewhere_is_nested_below_the_agent_that_opened_it() {
+    let work = Work::new();
+    let web = work.repo("acme-web");
+    let data = work.folder("pg-data");
+    // 隔了一層的也找得到，不論清單上的先後。
+    let terminals =
+        [marked("t220", &data, None, Some("t219")), marked("t219", &data, None, Some("t218")), terminal("t218", &web)];
+    let projects = assign(&[web], &terminals);
+    let nested: Vec<_> = projects[0].rows.iter().map(|row| (row.address.as_str(), row.depth)).collect();
+    assert_eq!(nested, [("t218", 0), ("t219", 1), ("t220", 2)]);
+}
+
+/// 開它的那一個有標籤時，看的是那個標籤，不再往上找。
+#[test]
+fn the_search_for_an_opener_stops_at_the_first_one_with_a_label() {
+    let work = Work::new();
+    let [web, api, playground] = ["acme-web", "acme-api", "playground"].map(|name| work.repo(name));
+    let old = work.repo("old-site");
+    let terminals = [
+        terminal("t1", &web),
+        marked("t2", &playground, Some(&api), Some("t1")),
+        marked("t3", &playground, None, Some("t2")),
+        marked("t4", &playground, Some(&old), Some("t1")),
+        marked("t5", &playground, None, Some("t4")),
+    ];
+    assert_eq!(addresses(&assign(&[web, api], &terminals)), [vec!["t1"], vec!["t2", "t3"]]);
+}
+
+/// `parent` 是外部資料：指成一圈，或指向不在清單裡的，都當成沒有開它的那一個。
+#[test]
+fn an_opener_that_leads_nowhere_belongs_to_no_project() {
+    let work = Work::new();
+    let web = work.repo("acme-web");
+    let away = work.folder("playground");
+    let terminals = [
+        terminal("t1", &web),
+        marked("t2", &away, None, Some("t3")),
+        marked("t3", &away, None, Some("t2")),
+        marked("t4", &away, None, Some("t4")),
+        marked("t5", &away, None, Some("t99")),
+    ];
+    assert_eq!(addresses(&assign(&[web], &terminals)), [["t1"]]);
+}
+
+/// 終端機裡的程式也能改標籤：只和清單上的字串逐字比對，寫了別的寫法就不算。
+#[test]
+fn a_label_counts_only_when_it_is_written_like_the_list() {
+    let work = Work::new();
+    let web = work.repo("acme-web");
+    work.folder("acme-web/src");
+    let away = work.folder("playground");
+    let written = web.display().to_string();
+    for (mark, expected) in [
+        (written.clone(), Some(0)),
+        (format!("{written}/"), None),
+        (format!("{written}/src"), None),
+        (format!("{written}/src/.."), None),
+        ("acme-web".to_string(), None),
+        // 空的標籤等於沒有：看開它的那一個。
+        (String::new(), Some(0)),
+    ] {
+        let mut child = marked("t2", &away, None, Some("t1"));
+        child.labels.insert("speclink-herd.project".to_string(), mark.clone());
+        assert_eq!(place_of(&assign(&[web.clone()], &[terminal("t1", &web), child]), "t2"), expected, "{mark:?}");
+    }
+}
+
+/// 歸屬不是由資料夾得到的，它標記的工作就不是這個專案的；左欄上寫的名稱與正在做的事不變。
+#[test]
+fn a_terminal_that_left_the_folder_carries_no_work_of_the_project() {
+    let work = Work::new();
+    let web = work.repo("acme-web");
+    let copy = work.worktree("acme-web.worktrees/bulk-export", "acme-web");
+    let playground = work.folder("playground");
+    let exporting = |address: &str, folder: &Path| {
+        let mut agent = agent(address, folder);
+        for (label, value) in [
+            ("speclink.change", "bulk-export"),
+            ("speclink.discussion", "exports"),
+            ("speclink.skill", "speclink-apply"),
+            ("speclink.focus", "bulk-export"),
+            ("speclink.check", "fix:tsk_1"),
+        ] {
+            agent.labels.insert(label.to_string(), value.to_string());
+        }
+        agent
+    };
+    let mut away = exporting("t3", &playground);
+    away.parent = Some("t1".to_string());
+    let projects = assign(&[web.clone()], &[exporting("t1", &web), exporting("t2", &copy), away]);
+    let rows: Vec<_> = projects[0].rows.iter().map(|row| serde_json::to_value(row).unwrap()).collect();
+    let row = |address: &str| rows.iter().find(|row| row["address"] == address).unwrap();
+    for address in ["t1", "t2"] {
+        assert_eq!(row(address).get("away"), None, "{address}");
+        assert_eq!(row(address)["work"]["change"], "bulk-export", "{address}");
+    }
+    let nothing = json!({ "change": null, "discussion": null, "skill": null, "focus": null, "check": null });
+    assert_eq!((&row("t3")["away"], &row("t3")["work"]), (&json!(true), &nothing));
+    assert_eq!(row("t3")["folder"], json!(playground));
+    for said in ["name", "step", "state"] {
+        assert_eq!(row("t3")[said], row("t1")[said], "{said}");
+    }
+    assert_eq!(row("t3")["name"], json!({ "kind": "speclink", "text": "bulk-export" }));
+}
+
+/// 移出專案後、還沒重讀檔案之前先送出的那一份：離開資料夾的那些不在被移出的資料夾裡，不能交給外層的專案。
+#[test]
+fn only_the_terminals_in_the_removed_folder_move_to_the_project_around_it() {
+    let work = Work::new();
+    let (acme, web) = (work.repo("acme"), work.repo("acme/apps/web"));
+    let terminals = [terminal("t1", &web), marked("t2", &work.folder("playground"), Some(&web), None)];
+    let projects = assign(&[acme.clone(), web], &terminals);
+    assert_eq!(addresses(&projects), [vec![], vec!["t1", "t2"]]);
+    let (projects, unlisted) = keep_listed(projects, Vec::new(), &[acme]);
+    assert_eq!(addresses(&projects), [["t1"]]);
+    assert_eq!(unlisted.iter().map(|one| one.address.as_str()).collect::<Vec<_>>(), ["t2"]);
+}
+
 #[test]
 fn a_terminal_says_whether_it_is_in_a_worktree() {
     let work = Work::new();

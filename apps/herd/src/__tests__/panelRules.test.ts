@@ -698,6 +698,8 @@ it.each<[string, Partial<Row>, AgentId, unknown]>([
   ["在等使用者", { state: "blocked" }, "claude", { key: "side.send.blocked", name: "t21c" }],
   ["種類和上面選的不同", {}, "codex", { key: "picker.otherKind", name: "t21c", agent: "claude", picked: "codex" }],
   ["在等使用者，種類也不同", { state: "blocked" }, "codex", { key: "side.send.blocked", name: "t21c" }],
+  ["離開了專案的資料夾", { away: true }, "claude", { key: "picker.away", name: "t21c" }],
+  ["離開了專案的資料夾，也在等使用者", { away: true, state: "blocked" }, "codex", { key: "picker.away", name: "t21c" }],
   ["不能用技能", { agent: "antigravity" }, "claude", { key: "picker.otherKind", name: "t21c", agent: "antigravity", picked: "claude" }],
 ])("目前的 agent %s：能不能放進它的輸入區", (_, extra, agent, reason) => {
   expect(cannotGive(idle({ address: "t21c", ...extra }), agent)).toEqual(reason);

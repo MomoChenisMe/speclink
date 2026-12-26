@@ -199,8 +199,27 @@ fn the_labels_that_say_what_it_is_about_come_back() {
             "speclink.change": "bulk-export", "speclink.discussion": "exports", "speclink.skill": "speclink-apply",
             "speclink.check": "test:tsk_1",
             "speclink-herd.session": SESSION, "herdr.space": "sp1", "flockbell.source": "speclink-herd",
+            "speclink-herd.project": run["labels"]["speclink-herd.project"],
         })
     );
+}
+
+/// 關掉時不在專案的資料夾裡：回到那個資料夾，仍然列在關掉前的專案底下。
+#[test]
+fn one_that_had_left_the_folder_goes_back_to_the_same_project() {
+    let setup = ready(|root| {
+        std::fs::create_dir_all(root.join("playground")).unwrap();
+        let mut terminal = done(root, "claude-code", &["claude"], json!({ "speclink-herd.project": root.join("acme-web") }));
+        terminal["foreground"]["cwd"] = json!(root.join("playground"));
+        json!([terminal])
+    });
+    assert_eq!(close(&setup), Outcome::Closed { reopens: true });
+    assert_eq!(reopen(&setup), Ok("t9".to_string()));
+    let run = setup.core.calls("terminal.run").remove(0);
+    let playground = setup.root.join("playground");
+    assert_eq!((&run["cwd"], &run["labels"]["speclink-herd.project"]), (&json!(playground), &json!(setup.root.join("acme-web"))));
+    setup.core.set_terminals(json!([{ "address": "t9", "cwd": playground, "labels": run["labels"] }]));
+    eventually("在原本的專案底下", || setup.state().projects[0].rows.iter().any(|row| row.address == "t9"));
 }
 
 /// 沒有變更與討論時，左欄的名稱就是那一句：接的是同一段對話，名稱也要相同。

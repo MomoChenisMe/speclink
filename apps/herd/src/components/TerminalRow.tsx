@@ -135,7 +135,7 @@ export function DoingLine({ row, shown, className, children }: DoingLineProps) {
 }
 
 /** 一列與它的小箭頭的 id；有焦點的東西消失時，焦點要移到那裡。 */
-const rowId = (address: string) => `terminal-${address}`;
+export const rowId = (address: string) => `terminal-${address}`;
 const arrowId = (address: string) => `opened-by-${address}`;
 const focusOn = (id: string) => document.getElementById(id)?.focus();
 

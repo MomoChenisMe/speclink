@@ -877,6 +877,7 @@ pub fn run() {
             herd.share_progress(move |project| {
                 let _ = handle.emit("work-changed", project);
             });
+            herd.keep_marks();
             app.manage(herd);
             // Linux 的 AppImage 不經安裝程式，執行時才登記網址；失敗時只是網址開不了。
             #[cfg(target_os = "linux")]

@@ -11,7 +11,7 @@ use crate::enable::skills_folder;
 use crate::hc::CallError;
 use crate::launch::Labels;
 use crate::link::{self, SendError};
-use crate::projects::{copy_of, real};
+use crate::projects::{copy_of, is_in, real};
 use crate::rows::{self, Agent, Row, RowState, TASK};
 use crate::Herd;
 
@@ -152,6 +152,10 @@ impl Herd {
         let Row { agent: Agent::Known(agent), state, folder, .. } = rows::row(terminal) else {
             return Err(gone().into());
         };
+        // 也可能已經切到別的資料夾：標籤上的變更在那裡是別的東西。
+        if !is_in(project, Path::new(&folder)) {
+            return Err("work.away".to_string().into());
+        }
         if let Some(work) = work {
             check_skills(project, Path::new(&folder), agent, work, WorkError::SkillMissing { agent })?;
         }

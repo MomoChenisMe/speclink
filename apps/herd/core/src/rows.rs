@@ -41,11 +41,14 @@ pub struct Row {
     /// 工作資料夾在 worktree 裡。要讀檔案才知道，`row` 先寫 `false`。
     #[serde(rename = "inWorktree")]
     pub in_worktree: bool,
+    /// 目前的資料夾不在這個專案裡，是靠標籤或開它的那一個歸過來的；這時 `work` 是空的。`row` 先寫 `false`。
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub away: bool,
     pub work: Work,
 }
 
 /// 標籤上寫的、正在做的東西。看板用它把 agent 放到卡片上。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Work {
     pub change: Option<String>,
     pub discussion: Option<String>,
@@ -154,6 +157,7 @@ pub fn row(terminal: &Terminal) -> Row {
         children: 0,
         depth: 0,
         in_worktree: false,
+        away: false,
         work: work(terminal),
     }
 }
