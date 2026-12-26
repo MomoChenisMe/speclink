@@ -4,6 +4,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 
+import { isDialogOpen } from "../dialogFocus";
 import { shareGlyphs } from "./glyphs";
 import { fixIme } from "./ime";
 import { commandHeld, takeKeys } from "./keys";
@@ -285,7 +286,7 @@ export function startSession(host: HTMLElement, address: string, inputLabel: str
 
     /** 對話框開著時不拿走它的焦點：打到一半的字會被選起來，接著打就蓋掉了。 */
     const focus = () => {
-      if (!document.querySelector("[role=alertdialog][data-state=open]")) term.focus();
+      if (!isDialogOpen()) term.focus();
     };
     let wasShown = false;
     let wasActive = active;

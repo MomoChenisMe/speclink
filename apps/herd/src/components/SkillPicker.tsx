@@ -390,7 +390,7 @@ export function SkillPicker({ project, request, list, work, launcher, isRunning,
   const give = () => {
     if (!given || pressed) return;
     const refused = onGive(shown.address, given.text);
-    if (refused) return setRefusal({ title: refused, left: [] });
+    if (refused) return setRefusal({ title: refused.text, left: [] });
     close("terminal");
   };
 

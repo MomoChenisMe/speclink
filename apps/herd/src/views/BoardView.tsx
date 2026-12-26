@@ -70,6 +70,8 @@ export interface BoardViewProps {
   actions: AgentActions;
   work: WorkHandle;
   startIn: StartIn;
+  /** 還沒讀完各專案的檔案，不知道裡面有沒有 agent。 */
+  reading: boolean;
   /** 開一個統籌者。 */
   onLead: () => void;
   /** 剛開的統籌者，還認不出是 agent 時也算數。 */
@@ -99,7 +101,7 @@ export interface BoardViewProps {
  * 沒有 agent 在做的，點了打開整頁詳情。
  */
 export function BoardView(props: BoardViewProps) {
-  const { project, visit, away, page, onPage, manualPage, onManualPage, mode, onMode, actions, work, startIn, onLead, openedLeads, onSkills, onTools, onSettings, drafts, onDraft, onOpen, detail, docs, onOpenDetail, onCloseDetails } = props;
+  const { project, visit, away, page, onPage, manualPage, onManualPage, mode, onMode, actions, work, startIn, reading, onLead, openedLeads, onSkills, onTools, onSettings, drafts, onDraft, onOpen, detail, docs, onOpenDetail, onCloseDetails } = props;
   const { path, rows } = project;
   const { t } = useI18n();
   const showError = useShowError();
@@ -224,7 +226,8 @@ export function BoardView(props: BoardViewProps) {
       onChoose={(button) => onSkills({ skill: "apply-with-worktree", targets: startable.map((plan) => plan.work) }, button)}
     />
   );
-  const plan = leadButton(data, rows, actions.list, openedLeads);
+  // 還沒讀完各專案的列時，不知道有沒有統籌者：能進入，但不能開。
+  const plan = leadButton(reading ? null : data, rows, actions.list, openedLeads);
   const lead = plan && <LeadButton plan={plan} busy={actions.starting !== null} onStart={onLead} onEnter={onOpen} />;
   /** 看板與路線圖沒有在看的那一個只藏起來，搜尋與捲動位置才會留著。 */
   const hiddenUnless = (shown: boolean) => ({ hidden: !shown, inert: !shown });

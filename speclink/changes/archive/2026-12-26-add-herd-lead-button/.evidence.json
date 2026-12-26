@@ -87,6 +87,26 @@
         "integrations/herdr/README.en.md",
         "integrations/herdr/README.md"
       ]
+    },
+    {
+      "task_id": "6",
+      "task_desc": "2.2 標籤：照設計 D2 改 apps/herd/core/src/work.rs。驗證：`cargo test -p speclink-herd-core` 通過",
+      "files": [
+        "apps/herd/core/src/agents.rs",
+        "apps/herd/core/src/guide/files.rs",
+        "apps/herd/src/components/CoreUpdateNotice.tsx",
+        "apps/herd/src/components/GuideConsentDialog.tsx",
+        "apps/herd/src/components/SendSelection.tsx",
+        "apps/herd/src/components/SideBoard.tsx",
+        "apps/herd/src/components/SkillPicker.tsx",
+        "apps/herd/src/components/TerminalCard.tsx",
+        "apps/herd/src/terminal/session.ts",
+        "apps/herd/src/views/ProjectView.tsx",
+        "apps/herd/src/components/ItemStatus.tsx",
+        "apps/herd/src/components/WrittenContent.tsx",
+        "apps/herd/src/dialogFocus.ts",
+        "apps/herd/src/startupCheck.ts"
+      ]
     }
   ],
   "entries": [
@@ -207,6 +227,30 @@
         "integrations/herdr/README.md"
       ],
       "recordedAt": "2026-12-26T03:12:40Z"
+    },
+    {
+      "taskId": "tsk_01MAPV5M3N0FNVDAVBS7TFJ6MJ",
+      "taskDesc": "2.2 標籤：照設計 D2 改 apps/herd/core/src/work.rs。驗證：`cargo test -p speclink-herd-core` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "a6fbe2570399bef15fde69d9a9e64ebea181b992",
+      "touchedFiles": [
+        "apps/herd/core/src/agents.rs",
+        "apps/herd/core/src/guide/files.rs",
+        "apps/herd/src/components/CoreUpdateNotice.tsx",
+        "apps/herd/src/components/GuideConsentDialog.tsx",
+        "apps/herd/src/components/SendSelection.tsx",
+        "apps/herd/src/components/SideBoard.tsx",
+        "apps/herd/src/components/SkillPicker.tsx",
+        "apps/herd/src/components/TerminalCard.tsx",
+        "apps/herd/src/terminal/session.ts",
+        "apps/herd/src/views/ProjectView.tsx",
+        "apps/herd/src/components/ItemStatus.tsx",
+        "apps/herd/src/components/WrittenContent.tsx",
+        "apps/herd/src/dialogFocus.ts",
+        "apps/herd/src/startupCheck.ts"
+      ],
+      "recordedAt": "2026-12-26T05:21:03Z"
     }
   ]
 }

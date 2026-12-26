@@ -102,11 +102,12 @@ export function TerminalCard(props: TerminalCardProps) {
 
   const pasteText = useRef<(text: string) => string | null>(null);
   useImperativeHandle(giveRef, () => (to, text) => {
+    const refuse = (key: string) => ({ key, text: t(key).replace("{address}", to) });
     // 查出處的時候，使用者可能已經換到別的終端機，agent 也可能開始問問題。
-    if (to !== address) return t("side.send.moved").replace("{address}", to);
-    if (row?.state === "blocked") return t("side.send.blocked").replace("{address}", to);
-    const refused = connected ? pasteText.current!(text) : "side.send.offline";
-    return refused && t(refused);
+    if (to !== address) return refuse("side.send.moved");
+    if (row?.state === "blocked") return refuse("side.send.blocked");
+    const key = connected ? pasteText.current!(text) : "side.send.offline";
+    return key === null ? null : refuse(key);
   });
 
   const interrupt = async (where: string) => {

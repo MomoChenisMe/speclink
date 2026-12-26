@@ -1,12 +1,13 @@
 // 「全部做到封存」：什麼時候出現、開 Claude Code、等它閒置再把那一句放進輸入框。技能怎麼加入見 leadSkill.test.tsx。
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { emit } from "@tauri-apps/api/event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Row } from "../herdState";
 import { LEAD_PROMPT } from "../lead";
 import { KNOWS_PASTE, listed, main, pasted, received } from "./fakeTerminals";
-import { agentList, board, group, herdState, project, row, select, work } from "./openApp";
+import { agentList, board, group, herdState, leadSkillStatus, project, row, select, work } from "./openApp";
 import { change, cardOf, openBoard, openProject, ROOT, started, talk } from "./openBoard";
 
 const START = "全部做到封存";
@@ -74,6 +75,18 @@ describe("按鈕什麼時候出現", () => {
     backend.board = board([], { discussions: plan });
     await app.sendChanged("acme-web");
     await waitFor(() => expect(button()).toBeNull());
+  });
+
+  it("還沒讀完各專案的 agent：不知道有沒有統籌者，不出現；已經看得到的還是可以進入", async () => {
+    const reading = (rows: Row[]) => herdState({ projects: [project("acme-web", rows)], reading: true });
+    const { app } = await openBoard(three);
+    expect(button()).toBeTruthy();
+    await app.send(reading([]));
+    expect(button()).toBeNull();
+    await app.send(reading([lead()]));
+    expect(button(ENTER)).toBeTruthy();
+    await app.send(listed([]));
+    expect(button()).toBeTruthy();
   });
 
   it("沒有安裝 Claude Code：不能按，旁邊寫出原因", async () => {
@@ -176,6 +189,55 @@ describe("開好 Claude Code 並填好那一句", () => {
     expect(button()!.disabled).toBe(true);
     expect(app.calls("start_agent")).toHaveLength(1);
   });
+
+  /** 按下之後停在讀技能的狀態，由測試決定什麼時候讀完。 */
+  async function pressWhileChecking(commands: Parameters<typeof openBoard>[2] = {}) {
+    let isPressed = false;
+    let read = () => {};
+    const lead_skill_status = () => {
+      const status = leadSkillStatus();
+      return isPressed ? new Promise((done) => (read = () => done(status))) : status;
+    };
+    const opened = await openBoard(three, [other], { start_agent: () => "t18k", ...commands, lead_skill_status });
+    isPressed = true;
+    await press();
+    return { ...opened, finish: () => act(async () => read()) };
+  }
+
+  it("讀技能的狀態時去看別的 agent：照樣開，但不搶走畫面；進入它之後才填", async () => {
+    const opened = await pressWhileChecking();
+    const { app, setRows, terminals, finish } = opened;
+    await select("t9");
+    await finish();
+    await waitFor(() => expect(app.calls("start_agent")).toHaveLength(1));
+    await setRows([other, lead({ state: "idle" })]);
+    await terminals.ready("t9");
+    expect(terminals.region("t9").hidden).toBe(false);
+    expect(received(app)).toBe("");
+    await select("t18k");
+    await terminals.ready("t18k");
+    await terminals.print("t18k", KNOWS_PASTE);
+    await waitFor(() => expect(received(app)).toBe(pasted(LEAD_PROMPT)));
+  });
+
+  it("讀技能的狀態時按了「＋」：說明正在開別的，沒有開第二個", async () => {
+    const { app, finish } = await pressWhileChecking({ start_agent: () => new Promise(() => {}) });
+    await userEvent.click(within(await group("acme-web")).getByRole("button", { name: "在 acme-web 開新的 agent" }));
+    await finish();
+    expect(await screen.findByText("正在開 agent")).toBeTruthy();
+    expect(app.calls("start_agent")).toMatchObject([{ start: {} }]);
+    expect(app.calls("start_agent")).toHaveLength(1);
+  });
+
+  it("讀技能的狀態時去看別的，又開了別的 agent：開好之後照樣切到那一個", async () => {
+    const { setRows, terminals, finish } = await pressWhileChecking({ start_agent: () => "t21c" });
+    await select("t9");
+    await userEvent.click(within(await group("acme-web")).getByRole("button", { name: "在 acme-web 開新的 agent" }));
+    await finish();
+    await setRows([other, row({ address: "t21c", state: "idle" })]);
+    await terminals.ready("t21c");
+    expect(terminals.region("t21c").hidden).toBe(false);
+  });
 });
 
 describe("等它準備好才填", () => {
@@ -223,6 +285,51 @@ describe("等它準備好才填", () => {
     await terminals.print("t18k", KNOWS_PASTE);
     await waitFor(() => expect(received(app)).toBe(pasted(LEAD_PROMPT)));
     expect(app.calls("terminal_input").every(({ view }) => view === terminals.latest("t18k").view)).toBe(true);
+  });
+
+  it("還沒出現在清單上時，使用者從通知打開別的 agent：之後進入它還是會填", async () => {
+    const opened = await begin();
+    const { app, setRows, terminals } = opened;
+    await act(() => emit("open-agent", "t9"));
+    await terminals.ready("t9");
+    await setRows([other, lead({ state: "idle" })]);
+    await select("t18k");
+    await terminals.ready("t18k");
+    await terminals.print("t18k", KNOWS_PASTE);
+    await waitFor(() => expect(received(app)).toBe(pasted(LEAD_PROMPT)));
+  });
+
+  it("使用者正在對話框裡打字：不搶走焦點，關掉之後才填，也不算在 10 秒裡", async () => {
+    const opened = await begin();
+    const { app, setRows } = opened;
+    await appear(opened);
+    await userEvent.click(screen.getByRole("button", { name: /^搜尋/ }));
+    const search = await screen.findByRole("combobox");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await setRows([other, lead({ state: "idle" })]);
+    await wait(15_000);
+    expect(received(app)).toBe("");
+    expect(document.activeElement).toBe(search);
+    fireEvent.keyDown(search, { key: "Escape" });
+    await wait(1000);
+    expect(received(app)).toBe(pasted(LEAD_PROMPT));
+    expect(screen.queryByText("要做的事沒有放進 t18k 的輸入框")).toBeNull();
+  });
+
+  it("使用者正在別的輸入框打字：離開之後才填", async () => {
+    const opened = await begin();
+    const { app, setRows } = opened;
+    await appear(opened);
+    const field = document.body.appendChild(document.createElement("textarea"));
+    field.focus();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await setRows([other, lead({ state: "idle" })]);
+    await wait(1000);
+    expect(received(app)).toBe("");
+    expect(document.activeElement).toBe(field);
+    field.remove();
+    await wait(300);
+    expect(received(app)).toBe(pasted(LEAD_PROMPT));
   });
 
   it.each<[string, Row[]]>([

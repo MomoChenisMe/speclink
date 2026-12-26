@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button, useI18n } from "@speclink/ui";
 
+import { reasonText } from "../guide";
 import { useShowError } from "../showError";
 
 export interface UpdatedFileProps {
@@ -20,7 +21,10 @@ export function UpdatedFile({ path, canRestore, onCompare, restore }: UpdatedFil
   const [busy, setBusy] = useState(false);
   const run = async () => {
     setBusy(true);
-    await restore().then(() => setRestored(true), showError);
+    await restore().then(
+      () => setRestored(true),
+      (reason) => showError(reasonText(String(reason), t)),
+    );
     setBusy(false);
   };
   return (

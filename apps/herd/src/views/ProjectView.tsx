@@ -16,8 +16,6 @@ import { EnableSpeclink } from "./EnableSpeclink";
 export interface ProjectViewProps extends BoardViewProps {
   /** 剛從終端機按「Agent」回來：停在「Agent」，不先問要不要啟用。 */
   fromTerminal: boolean;
-  /** 還沒讀完各專案的檔案，不知道裡面有沒有 agent。 */
-  reading: boolean;
   /** 問到了這個專案有沒有 Speclink。 */
   onStatus: (project: string, status: SpeclinkStatus) => void;
 }

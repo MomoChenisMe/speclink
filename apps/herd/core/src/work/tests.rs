@@ -226,9 +226,11 @@ fn a_lead_is_labelled_from_the_start_without_any_change() {
     assert_eq!(labels, ["speclink-herd.project", "speclink-herd.session", "speclink.skill"]);
     assert_eq!(run["labels"]["speclink.skill"], "herdr-speclink-lead");
     // 寫了變更也不算在做它。
-    start_with(&setup, "claude", None, StepWork { lead: true, ..on_change("bulk-export", "quality") }).unwrap();
+    let check = Some("test:tsk_1".to_string());
+    start_with(&setup, "claude", None, StepWork { lead: true, check, ..on_change("not-there", "quality") }).unwrap();
     let run = &setup.core.calls("terminal.run")[1];
-    assert_eq!([&run["name"], &run["labels"]["speclink.change"]], [&json!(null), &json!(null)]);
+    let others = ["speclink.change", "speclink.check"].map(|key| &run["labels"][key]);
+    assert_eq!((&run["name"], others), (&json!(null), [&json!(null); 2]));
     assert_eq!(run["labels"]["speclink.skill"], "herdr-speclink-lead");
 }
 

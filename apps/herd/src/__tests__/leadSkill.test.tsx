@@ -1,5 +1,5 @@
 // 統籌用的技能：第一次按「全部做到封存」時先問，之後在設定管理，更新時通知。寫檔的規則見 apps/herd/core/src/lead_skill。
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { emit } from "@tauri-apps/api/event";
 import { describe, expect, it } from "vitest";
@@ -96,6 +96,22 @@ describe("加入技能前先取得同意", () => {
     expect(app.calls("start_agent")).toHaveLength(1);
   });
 
+  it("加入的時候已經在開別的 agent：技能加好了，說明為什麼沒有開", async () => {
+    const skill = backend(absent);
+    const start_agent = () => new Promise(() => {});
+    const { app } = await openBoard(board([change("bulk-export")]), [], { ...skill.commands, start_agent });
+    await userEvent.click(main().getByRole("button", { name: /全部做到封存$/ }));
+    const ask = await dialog(ASK);
+    // 對話框開著時點不到「＋」，但它可能在打開之前就按下了。
+    fireEvent.click(screen.getByRole("button", { name: "在 acme-web 開新的 agent", hidden: true }));
+    await waitFor(() => expect(app.calls("start_agent")).toHaveLength(1));
+    await userEvent.click(inside(ask, "加入並開始"));
+    await noDialog();
+    expect(app.calls("lead_skill_put")).toHaveLength(1);
+    expect(await screen.findByText("正在開 agent")).toBeTruthy();
+    expect(app.calls("start_agent")).toHaveLength(1);
+  });
+
   it.each<[string, Partial<LeadSkillStatus>]>([
     ["使用者改過", { state: "changed" }],
     ["用腳本安裝的舊版", { state: "changed", isOurs: false }],
@@ -159,6 +175,7 @@ describe("在設定管理統籌用的技能", () => {
     ["不是 app 加入的", { state: "changed", isOurs: false }, "不是 Speclink Herd 加入的，內容也和它帶的不同，不會自動更新。", ["看差異", "換成新的", "移除"]],
     ["比 app 帶的新", { state: "newer" }, "比這個 app 帶的新，沒有更動它。請更新 Speclink Herd。", ["移除"]],
     ["資料夾是連結", { state: "unmanaged", isOurs: false, reason: "leadSkill.linked" }, "技能的資料夾是一個連結，由你自己管理，Speclink Herd 不會更動它。", []],
+    ["讀不到", { state: "unmanaged", isOurs: false, isUsable: false, reason: "Permission denied (os error 13)" }, "Permission denied (os error 13)。檢查檔案的權限與磁碟空間後再試。", []],
   ])("%s：寫出位置、狀態與可以做的", async (_, status, text, buttons) => {
     const { app } = await openPage(leadSkillStatus(status));
     expect(within(await item()).getByText(PATH)).toBeTruthy();
@@ -190,7 +207,16 @@ describe("在設定管理統籌用的技能", () => {
     const { app } = await openPage(leadSkillStatus());
     await userEvent.click(inside(await item(), "移除"));
     await waitFor(async () => expect(await actions()).toEqual(["加入"]));
-    expect(app.calls("lead_skill_remove")).toHaveLength(1);
+    expect(app.calls("lead_skill_remove")).toEqual([{ removeChanged: false }]);
+  });
+
+  it("移除和 app 帶的相同、但不是 app 加入的：也先問", async () => {
+    const { app } = await openPage(leadSkillStatus({ isOurs: false }));
+    await userEvent.click(inside(await item(), "移除"));
+    const ask = await dialog("要移除這個技能嗎？");
+    expect(app.calls("lead_skill_remove")).toEqual([]);
+    await userEvent.click(inside(ask, "移除"));
+    await waitFor(() => expect(app.calls("lead_skill_remove")).toEqual([{ removeChanged: true }]));
   });
 
   it.each<[string, boolean, string, string, string]>([
@@ -209,7 +235,7 @@ describe("在設定管理統籌用的技能", () => {
     expect(app.calls(command)).toEqual([]);
     await userEvent.click(inside(await item(), action));
     await userEvent.click(inside(await dialog(title), action));
-    await waitFor(() => expect(app.calls(command)).toEqual([action === "移除" ? {} : { replaceChanged: true }]));
+    await waitFor(() => expect(app.calls(command)).toEqual([action === "移除" ? { removeChanged: true } : { replaceChanged: true }]));
   });
 
   it("打開這一頁之後才改了技能：按「移除」時以現在的內容決定，先問", async () => {
@@ -276,6 +302,18 @@ describe("自動更新的通知", () => {
     expect(await screen.findByText("已還原")).toBeTruthy();
     expect(app.calls("lead_skill_restore")).toHaveLength(1);
     await waitFor(() => expect(app.calls("lead_skill_status")).toHaveLength(2));
+  });
+
+  it("還原失敗：說明原因與怎麼做，還可以再按", async () => {
+    const skill = backend(leadSkillStatus({ canRestore: true }));
+    const app = openApp(herdState(), skill.commands);
+    await waitFor(() => expect(app.calls("lead_skill_status")).toHaveLength(1));
+    skill.state.failure = "Permission denied (os error 13)";
+    await act(() => emit("lead-skill-updated", PATH));
+    await press("還原");
+    expect(await screen.findByText("Permission denied (os error 13)。檢查檔案的權限與磁碟空間後再試。")).toBeTruthy();
+    expect(screen.queryByText("已還原")).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "還原" }).disabled).toBe(false);
   });
 
   it("先聽事件再讀狀態：讀的時候才送出的也收得到", async () => {

@@ -13,7 +13,7 @@ use crate::launch::Labels;
 use crate::lead_skill;
 use crate::link::{self, SendError};
 use crate::projects::{copy_of, is_in, real};
-use crate::rows::{self, Agent, Row, RowState, TASK};
+use crate::rows::{self, Agent, Row, RowState, Step, TASK};
 use crate::Herd;
 
 /// 交給 agent 的工作：哪個變更或討論，與要做的技能或手動任務。
@@ -78,21 +78,25 @@ impl StepWork {
 
     /// 要貼的標籤：接著做兩個技能時寫第一個。空字串是清掉以前的，包括它替上一件工作寫的那一句。
     pub(crate) fn labels(&self) -> Labels {
+        if self.lead {
+            return labels_with("", "", "", Some(lead_skill::NAME.to_string()));
+        }
         let (change, discussion) = match &self.change {
-            _ if self.lead => ("", ""),
             Some(_) if self.is_test() => ("", ""),
             Some(change) => (change.as_str(), ""),
             None => ("", self.discussion.as_deref().unwrap_or_default()),
         };
         let check = self.check.as_deref().unwrap_or_default();
-        let all = [("speclink.change", change), ("speclink.discussion", discussion), (CHECK, check), (TASK, "")];
-        let mut labels = Labels::from(all.map(|(key, value)| (key.to_string(), value.to_string())));
-        if let Some(skill) = self.skills().next() {
-            let skill = if self.lead { lead_skill::NAME.to_string() } else { format!("speclink-{skill}") };
-            labels.insert("speclink.skill".to_string(), skill);
-        }
-        labels
+        labels_with(change, discussion, check, self.skills().next().map(|skill| format!("speclink-{skill}")))
     }
+}
+
+/// 沒有技能時，agent 原本的那個標籤不變。
+fn labels_with(change: &str, discussion: &str, check: &str, skill: Option<String>) -> Labels {
+    let all = [("speclink.change", change), ("speclink.discussion", discussion), (CHECK, check), (TASK, "")];
+    let mut labels = Labels::from(all.map(|(key, value)| (key.to_string(), value.to_string())));
+    labels.extend(skill.map(|skill| ("speclink.skill".to_string(), skill)));
+    labels
 }
 
 /// 專案的主資料夾，或 git 登記在它底下的 worktree，而且還在。
@@ -134,13 +138,15 @@ pub(crate) fn check_skills<E: From<String>>(
 impl Herd {
     /// 有統籌者正在做，不論它的專案在不在清單上。agent 結束而終端機還在時不算。
     pub fn is_leading(&self) -> bool {
-        self.data().terminals.iter().map(rows::row).any(|row| {
-            row.agent != Agent::Terminal && row.work.skill.as_deref() == Some(lead_skill::NAME)
-        })
+        let leads = |terminal| matches!(rows::row(terminal).step, Some(Step::Skill { skill }) if skill == lead_skill::NAME);
+        self.data().terminals.iter().any(leads)
     }
 
     /// 要做的變更或討論還在這個專案裡。
     pub(crate) fn check_work(&self, project: &Path, work: &StepWork) -> Result<(), String> {
+        if work.lead {
+            return Ok(());
+        }
         if let Some(change) = &work.change {
             self.active_change(project, change)?;
         }

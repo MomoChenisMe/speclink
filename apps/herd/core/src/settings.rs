@@ -345,6 +345,11 @@ impl SettingsFile {
         self.change(|settings| settings.start_in = start_in)
     }
 
+    /// 不知道使用者以前怎麼選：這次打開時檔案讀不出來，或現在讀不出來。這時不自動寫入任何東西。
+    pub(crate) fn is_unknown(&self) -> bool {
+        self.0.backup.is_some() || self.reload().is_err()
+    }
+
     /// 重讀設定檔：開發版與安裝版共用它，另一邊可能剛改過。讀不出來時回傳原因，記得的內容不變。
     pub(crate) fn reload(&self) -> Result<(), String> {
         self.0.saved.lock().unwrap().reload()

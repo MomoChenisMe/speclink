@@ -57,7 +57,8 @@ import { changeAgents, discussionAgents } from "./panelRules";
 import { quitApp, useQuitGuard, useSettingsProjects } from "./projectSettings";
 import { useListings, type Entry } from "./search";
 import { useEscape, useShortcuts } from "./shortcuts";
-import { UNTIL_CLOSED } from "./showError";
+import { useShowError } from "./showError";
+import { useUpdatedToast } from "./startupCheck";
 import { readSideWidth, writeSideWidth } from "./sideWidth";
 import { SETTINGS_CATEGORIES, type SettingsCategory, type SettingsPageProps } from "./settingsCatalog";
 import { useSideBoard } from "./sideBoard";
@@ -209,34 +210,22 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   /** 這次打開已經問過要不要寫入「Herdr 用法」。設定檔壞掉時不知道使用者以前怎麼選，這次就不問。 */
   const [asked, setAsked] = useState(settings.backup !== null);
   const [comparing, setComparing] = useState<Written | null>(null);
-  const { updated, refresh } = guide;
-  useEffect(() => {
-    if (updated.length === 0) return;
-    toast(t("updated.title"), {
-      id: "guide-updated",
-      ...UNTIL_CLOSED,
-      description: <GuideUpdated files={updated} onCompare={setComparing} onRestored={() => void refresh()} />,
-    });
-  }, [updated, refresh, t]);
+  const { refresh } = guide;
+  useUpdatedToast("guide-updated", "updated.title", guide.updated, (files) => (
+    <GuideUpdated files={files} onCompare={setComparing} onRestored={() => void refresh()} />
+  ));
   const [comparingSkill, setComparingSkill] = useState<string | null>(null);
-  const { updated: updatedSkill, refresh: refreshSkill } = skill;
-  useEffect(() => {
-    if (!updatedSkill) return;
-    toast(t("leadSkill.updated"), {
-      id: "lead-skill-updated",
-      ...UNTIL_CLOSED,
-      description: (
-        <div className="pt-1 text-muted-foreground">
-          <UpdatedFile
-            path={updatedSkill}
-            canRestore
-            onCompare={() => setComparingSkill(updatedSkill)}
-            restore={() => leadSkill.restore().then(refreshSkill)}
-          />
-        </div>
-      ),
-    });
-  }, [updatedSkill, refreshSkill, t]);
+  const { refresh: refreshSkill } = skill;
+  useUpdatedToast("lead-skill-updated", "leadSkill.updated", skill.updated, (path) => (
+    <div className="pt-1 text-muted-foreground">
+      <UpdatedFile
+        path={path}
+        canRestore
+        onCompare={() => setComparingSkill(path)}
+        restore={() => leadSkill.restore().then(refreshSkill)}
+      />
+    </div>
+  ));
   const page = selection && !selection.row ? selection.project : null;
   const isListedProject = (path: string) => projects.some((project) => project.path === path);
   // 專案移出清單後，離開它的專案頁；它底下已經結束的也是。
@@ -290,11 +279,14 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   // 順序固定，換終端機時才不會搬動畫面。
   const kept = recent.filter((address) => !connected || isListed(address)).sort();
 
+  /** 使用者換過幾次主區；等的時候變了，就是去了別的地方。 */
+  const moves = useRef(0);
   /**
    * 換掉主區的內容；`above` 是疊在上面的那一層，`then` 是換過去之後要做的。
    * 有沒儲存的修改時先問，選「捨棄」才換。
    */
   const go = (next: Selection | null, above: Layer | null = null, then?: () => void) => {
+    moves.current += 1;
     launcher.leave();
     const move = () => {
       if (next) {
@@ -469,17 +461,25 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
   const showUnusable = useShowUnusable();
   /** 正在問要不要加入統籌用的技能；加入之後在 `project` 開統籌者。 */
   const [joining, setJoining] = useState<{ project: string; skill: LeadSkillStatus } | null>(null);
+  const showError = useShowError();
+  /** 在這個專案開統籌者；正在開別的而沒有開時說明。`follow` 是 false 時，開好之後不切過去。 */
+  const startLead = (project: string, follow = true) => {
+    if (!lead.start(project)) showError("work.opening");
+    else if (!follow) launcher.leave();
+  };
   /** 正在讀技能的狀態，再按一次不算。 */
   const checkingSkill = useRef(false);
   const pressLead = async (project: string) => {
     if (checkingSkill.current) return;
     checkingSkill.current = true;
+    const pressedAt = moves.current;
     const now = await refreshSkill();
     checkingSkill.current = false;
     if (now === undefined) return;
     if (now?.state === "absent") setJoining({ project, skill: now });
     else if (now && !now.isUsable) showUnusable(now);
-    else lead.start(project);
+    // 讀的時候使用者去了別的地方：照樣開，但不搶走畫面。
+    else startLead(project, moves.current === pressedAt);
   };
   const over = useDropZone({
     projects: (paths) => void addDropped(paths),
@@ -781,7 +781,7 @@ function Main({ state, settings }: { state: HerdState; settings: AppSettings }) 
           onAdded={() => {
             setJoining(null);
             void refreshSkill();
-            lead.start(joining.project);
+            startLead(joining.project);
           }}
           onClose={() => setJoining(null)}
         />

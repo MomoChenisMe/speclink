@@ -159,6 +159,11 @@ fn any_other_content_was_changed() {
         assert_eq!(computer.state(V2), (State::Changed, true));
         assert_eq!(computer.state(V1), (State::Changed, true));
     }
+    // 編輯器補上或拿掉最後的換行，看不出差別，不算改過。
+    let computer = Computer::new();
+    computer.added(V1);
+    computer.write("SKILL.md", V1.files[0].1.trim_end());
+    assert_eq!((computer.state(V1), computer.state(V2)), ((State::Current, true), (State::Outdated, true)));
     // 用腳本裝的舊版，看不出是哪一版。
     let computer = Computer::new();
     computer.copy(V1);
@@ -187,6 +192,18 @@ fn what_cannot_be_read_as_a_skill_is_left_alone() {
     computer.write("messages/logo.png", [0xff, 0xfe, 0x00]);
     let Status { state, is_usable, reason, .. } = computer.status(V2);
     assert_eq!((state, is_usable, reason.as_deref()), (State::Unmanaged, true, Some("leadSkill.notText")));
+}
+
+/// 檔名不是 UTF-8 時不能照原樣放回去。macOS 與 Windows 沒有這種檔名。
+#[cfg(target_os = "linux")]
+#[test]
+fn a_name_that_is_not_text_is_left_alone() {
+    use std::os::unix::ffi::OsStrExt;
+    let computer = Computer::new();
+    computer.copy(V2);
+    fs::write(computer.folder().join(std::ffi::OsStr::from_bytes(b"own-\xff.md")), "我的\n").unwrap();
+    let Status { state, reason, .. } = computer.status(V2);
+    assert_eq!((state, reason.as_deref()), (State::Unmanaged, Some("leadSkill.notText")));
 }
 
 #[cfg(unix)]
@@ -331,7 +348,7 @@ fn the_app_carries_every_file_of_the_skill() {
 /// 改了技能的內容，就要把 `VERSION` 加一，再換掉這裡的雜湊：裝過的人才會拿到新的。
 #[test]
 fn the_content_of_each_version_is_fixed() {
-    assert_eq!((VERSION, digest(&EDITION.contents()).as_str()), (1, "sha256:c54e427b86d48809cda623d2f8cb24853086e5ee86fa0522a3bc88aee6a82005"));
+    assert_eq!((VERSION, digest(&EDITION.contents()).as_str()), (1, "sha256:25908ea2ce2d3d1d327bbc02202da80f57c62313098315cd054a1fa21e5b4a11"));
 }
 
 fn saved(computer: &Computer) -> Value {
@@ -443,13 +460,13 @@ fn removing_takes_only_this_skill_and_everything_remembered_about_it() {
     computer.added(V1);
     computer.open(V2).put(false).unwrap();
     computer.write(".DS_Store", [0xff]);
-    computer.open(V2).remove().unwrap();
+    computer.open(V2).remove(false).unwrap();
     assert_eq!(computer.all_skills(), ["another-skill"]);
     assert_another_skill(&computer);
     assert_eq!(computer.record(), None);
     assert_eq!(computer.state(V2), (State::Absent, false));
     // 已經不在的時候再按一次。
-    computer.open(V2).remove().unwrap();
+    computer.open(V2).remove(false).unwrap();
     assert_eq!(computer.all_skills(), ["another-skill"]);
     // 不會自己又加回來。
     assert_eq!(computer.launch(V3), None);
@@ -463,16 +480,73 @@ fn removing_here_keeps_what_is_remembered_about_another_folder() {
     let moved = computer.dir.path().join("moved");
     let there = computer.open_with(V1, &[AgentKind::Claude], &moved, true);
     fs::create_dir_all(moved.join("skills").join(NAME)).unwrap();
-    there.remove().unwrap();
+    there.remove(true).unwrap();
     assert!(!moved.join("skills").join(NAME).exists());
     assert_eq!(computer.state(V2), (State::Outdated, true));
+}
+
+/// 換了設定資料夾之後在那裡失敗，原本那個資料夾的紀錄也要還在。
+#[test]
+fn a_failure_here_keeps_what_is_remembered_about_another_folder() {
+    for step in [Step::Record, Step::SetAside, Step::Place] {
+        for (files, next) in [(Some(V2.contents()), Some(SkillRecord::default())), (None, None)] {
+            let computer = Computer::new();
+            computer.added(V1);
+            let record = computer.record();
+            let moved = computer.dir.path().join("moved");
+            let there = computer.open_with(V2, &[AgentKind::Claude], &moved, true);
+            write_files(&moved.join("skills").join(NAME), &V1.contents()).unwrap();
+            let fails = |now: Step| if now == step { Err("壞掉了".to_string()) } else { Ok(()) };
+            assert!(there.swap_with(&there.find().unwrap(), files.as_ref(), next, fails).is_err());
+            assert_eq!(computer.record(), record, "{step:?}");
+        }
+    }
+}
+
+/// 改過的，或不是 app 加入的，沒有先問過使用者就不移除。
+#[test]
+fn changed_content_is_only_removed_when_asked() {
+    let changed: [fn(&Computer); 3] = [
+        |computer| {
+            computer.added(V1);
+            computer.write("SKILL.md", "我改過的\n");
+        },
+        |computer| computer.copy(V1),
+        |computer| computer.copy(V2),
+    ];
+    for put in changed {
+        let computer = Computer::new();
+        put(&computer);
+        let before = computer.files();
+        assert_eq!(computer.open(V2).remove(false), Err("leadSkill.changedNow".to_string()));
+        assert_eq!(computer.files(), before);
+        computer.open(V2).remove(true).unwrap();
+        assert!(!computer.folder().exists());
+    }
+}
+
+/// 移開之後刪不掉的，要說明留在哪裡；下次打開 app 再刪一次。
+#[cfg(unix)]
+#[test]
+fn what_cannot_be_deleted_is_told_and_deleted_later() {
+    use std::os::unix::fs::PermissionsExt;
+    let computer = with_another_skill();
+    computer.added(V1);
+    fs::set_permissions(computer.folder().join("messages"), fs::Permissions::from_mode(0o555)).unwrap();
+    let told = computer.open(V2).remove(false).unwrap_err();
+    assert!(!computer.folder().exists());
+    let left = computer.all_skills().into_iter().find(|name| name.starts_with(ASIDE)).unwrap();
+    assert!(told.contains(&left), "{told}");
+    fs::set_permissions(computer.skills().join(&left).join("done").join("messages"), fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(computer.launch(V2), None);
+    assert_eq!(computer.all_skills(), ["another-skill"]);
 }
 
 #[test]
 fn without_claude_code_nothing_is_written() {
     let computer = Computer::new();
     let skill = computer.open_with(V2, &[AgentKind::Codex], &computer.config(), true);
-    for done in [skill.put(true), skill.remove(), skill.restore(), skill.diff().map(drop)] {
+    for done in [skill.put(true), skill.remove(true), skill.restore(), skill.diff().map(drop)] {
         assert_eq!(done, Err("guide.notInstalled".to_string()));
     }
     assert!(!computer.config().exists());
@@ -497,6 +571,144 @@ fn the_app_updates_what_it_added_itself() {
     assert_eq!(computer.files(), V1.contents());
     assert_eq!(computer.launch(V3), Some(computer.folder()));
     assert_eq!(computer.files(), V3.contents());
+}
+
+/// 用安裝腳本換成和 app 相同的一版之後，仍然是 app 管的，之後照常更新。
+#[test]
+fn the_same_version_from_the_script_is_still_updated_later() {
+    let computer = Computer::new();
+    computer.added(V1);
+    computer.launch(V2);
+    fs::remove_dir_all(computer.folder()).unwrap();
+    computer.copy(V3);
+    assert_eq!(computer.launch(V3), None, "已經是新的");
+    assert_eq!(computer.state(V3), (State::Current, true));
+    assert!(!computer.status(V3).can_restore, "換新前的內容是更早以前的，不是腳本換掉的那一份");
+    let digest = digest(&V3.contents());
+    assert_eq!(computer.record(), Some(SkillRecord { folder: computer.folder(), version: 3, digest, ..SkillRecord::default() }));
+    const V4: Edition = Edition { version: 4, files: &[("SKILL.md", "# 第四版\n")] };
+    assert_eq!(computer.launch(V4), Some(computer.folder()));
+}
+
+/// 上次換到一半就被強制結束：紀錄已經是新的，資料夾還沒換，或舊的還在暫存的資料夾裡。
+#[test]
+fn a_replacement_cut_off_halfway_is_put_right_at_the_next_start() {
+    for is_aside in [false, true] {
+        for own_line in [false, true] {
+            let computer = with_another_skill();
+            computer.added(V1);
+            if own_line {
+                computer.write("messages/own.md", "我自己加的\n");
+            }
+            let before = computer.files();
+            let backup = SkillBackup { version: 1, digest: digest(&V1.contents()), files: before.clone() };
+            let record = SkillRecord {
+                folder: computer.folder(),
+                version: 2,
+                digest: digest(&V2.contents()),
+                skip_version: None,
+                backup: Some(backup),
+            };
+            computer.settings().change(|settings| settings.lead_skill = Some(record)).unwrap();
+            let aside = computer.skills().join(format!("{ASIDE}x"));
+            write_files(&aside.join("new"), &V2.contents()).unwrap();
+            if is_aside {
+                fs::rename(computer.folder(), aside.join("old")).unwrap();
+            }
+            assert_eq!(computer.launch(V2), None);
+            assert_eq!(computer.files(), before);
+            assert_eq!(computer.all_skills(), ["another-skill", NAME]);
+            assert_another_skill(&computer);
+            // 和還原之後相同：這一版由使用者決定，下一版照常。
+            assert_eq!(computer.state(V2), (if own_line { State::Changed } else { State::Outdated }, true));
+            assert_eq!(computer.launch(V3).is_some(), !own_line);
+        }
+    }
+}
+
+/// 還原到一半就被強制結束：換新前的內容還記得，可以再還原一次。
+#[test]
+fn a_restore_cut_off_halfway_can_be_done_again() {
+    for is_ours in [true, false] {
+        for is_aside in [false, true] {
+            let computer = with_another_skill();
+            if is_ours {
+                computer.added(V1);
+            } else {
+                computer.copy(V1);
+            }
+            computer.write("messages/own.md", "我自己加的\n");
+            let before = computer.files();
+            computer.open(V2).put(true).unwrap();
+            let aside = computer.skills().join(format!("{ASIDE}x"));
+            write_files(&aside.join("new"), &before).unwrap();
+            if is_aside {
+                fs::rename(computer.folder(), aside.join("old")).unwrap();
+            }
+            assert_eq!(computer.launch(V2), None);
+            assert_eq!(computer.files(), V2.contents());
+            assert_eq!(computer.all_skills(), ["another-skill", NAME]);
+            // 放好之前的每一步都還記得，在哪裡中斷都一樣。
+            let remembers = |step: Step| {
+                assert!(computer.record().is_some_and(|record| record.backup.is_some()), "{step:?}");
+                Ok(())
+            };
+            computer.open(V2).restore_with(remembers).unwrap();
+            assert_eq!(computer.files(), before);
+            assert_eq!(computer.state(V2), (State::Changed, is_ours));
+            assert_eq!(computer.record().map(|record| record.backup), is_ours.then_some(None));
+        }
+    }
+}
+
+/// 統籌者正在做時不換新，但仍然收拾上次中斷的：技能不在的話，它就做不下去。
+#[test]
+fn what_was_cut_off_is_put_right_even_while_leading() {
+    let computer = Computer::new();
+    computer.added(V1);
+    let aside = computer.skills().join(format!("{ASIDE}x"));
+    write_files(&aside.join("new"), &V2.contents()).unwrap();
+    fs::rename(computer.folder(), aside.join("old")).unwrap();
+    let start = |certain| {
+        computer.open_with(V2, &[AgentKind::Claude], &computer.config(), certain).start(&connected(), true)
+    };
+    assert_eq!(start(false), None);
+    assert!(!computer.folder().exists(), "位置只是猜的，什麼都不動");
+    assert_eq!(start(true), None);
+    assert_eq!(computer.files(), V1.contents());
+    assert_eq!(computer.all_skills(), [NAME]);
+}
+
+/// 設定檔壞掉時什麼都不動。之後以預設值開始，紀錄不在了，移開的那一份就留在原處。
+#[test]
+fn what_was_cut_off_is_kept_when_the_settings_are_broken() {
+    let computer = Computer::new();
+    computer.added(V1);
+    let aside = computer.skills().join(format!("{ASIDE}x"));
+    let (new, old) = (aside.join("new"), aside.join("old"));
+    write_files(&new, &V2.contents()).unwrap();
+    fs::rename(computer.folder(), &old).unwrap();
+    let skill = computer.open(V2);
+    fs::write(computer.dir.path().join("settings").join("settings.json"), "{ not json").unwrap();
+    let is_untouched = || new.exists() && old.exists() && !computer.folder().exists();
+    assert_eq!(skill.start(&connected(), false), None);
+    assert!(is_untouched(), "打開之後才壞的");
+    assert_eq!(computer.launch(V2), None);
+    assert!(is_untouched(), "打開時就是壞的");
+    assert_eq!(computer.launch(V2), None);
+    assert!(!new.exists() && !computer.folder().exists());
+    assert_eq!(read_files(&old).unwrap(), V1.contents());
+}
+
+/// 放不回去而留下的那一份是使用者的內容，技能又有了的時候也不能刪。
+#[test]
+fn what_was_kept_aside_is_not_deleted() {
+    let computer = Computer::new();
+    computer.added(V1);
+    let kept = computer.skills().join(format!("{ASIDE}x")).join("old");
+    write_files(&kept, &Files::from([("SKILL.md".to_string(), "我的\n".to_string())])).unwrap();
+    assert!(computer.launch(V2).is_some());
+    assert_eq!(read_files(&kept).unwrap()["SKILL.md"], "我的\n");
 }
 
 #[test]
@@ -576,7 +788,7 @@ fn a_linked_skill_is_never_written() {
     std::os::unix::fs::symlink(&own, computer.folder()).unwrap();
     assert_eq!(computer.launch(V2), None);
     let skill = computer.open(V2);
-    for done in [skill.put(true), skill.remove()] {
+    for done in [skill.put(true), skill.remove(true)] {
         assert_eq!(done, Err("leadSkill.linked".to_string()));
     }
     assert_eq!(read_files(&own).unwrap(), V1.contents());
@@ -658,11 +870,23 @@ fn nothing_is_written_when_the_settings_cannot_be_saved() {
     computer.added(V1);
     let skill = computer.open(V2);
     fs::write(computer.dir.path().join("settings").join("settings.json"), "{ not json").unwrap();
-    for done in [skill.put(true), skill.remove()] {
+    for done in [skill.put(true), skill.remove(true)] {
         assert_eq!(done, Err("error.settingsUnreadable".to_string()));
         assert_eq!(computer.files(), V1.contents());
         assert_eq!(computer.all_skills(), [NAME]);
     }
+}
+
+/// 不是 app 加入的沒有紀錄要存，但設定檔讀不到時一樣不動它。
+#[test]
+fn nothing_is_removed_when_the_settings_cannot_be_read() {
+    let computer = Computer::new();
+    computer.copy(V1);
+    computer.settings().set_start_in(crate::settings::StartIn::Main).unwrap();
+    let skill = computer.open(V2);
+    fs::write(computer.dir.path().join("settings").join("settings.json"), "{ not json").unwrap();
+    assert_eq!(skill.remove(true), Err("error.settingsUnreadable".to_string()));
+    assert_eq!(computer.files(), V1.contents());
 }
 
 /// 設定檔是使用者改得到的檔案，裡面的檔名不能讓還原寫到別的地方。
@@ -724,6 +948,12 @@ fn the_difference_lists_only_the_files_that_differ() {
     computer.copy(V2);
     computer.write("messages/own.md", "我的\n");
     assert_eq!(shown(&computer), [("messages/own.md".to_string(), vec![line(LineKind::Old, "我的")])]);
+
+    // 空的檔案也會不見，所以也要列出來。
+    let computer = Computer::new();
+    computer.copy(V2);
+    computer.write("messages/empty.md", "");
+    assert_eq!(shown(&computer), [("messages/empty.md".to_string(), vec![])]);
 
     let nothing = |computer: &Computer| computer.open(V2).diff().map(drop) == Err("guide.nothingToCompare".to_string());
     assert!(nothing(&Computer::new()));

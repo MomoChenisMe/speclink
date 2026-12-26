@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from "react";
 import { CircleArrowUp, ExternalLink } from "lucide-react";
 import {
   AlertDialog,
@@ -18,6 +17,7 @@ import {
 } from "@speclink/ui";
 
 import { isNew, type CoreUpdateHandle, type CoreUpdateState } from "../coreUpdate";
+import { useDialogFocus } from "../dialogFocus";
 import { herd } from "../herdState";
 import { linksTo } from "../links";
 import { useShowError } from "../showError";
@@ -100,13 +100,8 @@ export function CoreUpdateNotes({ notes }: { notes: string | null }) {
 export function CoreUpdateDialog({ update }: { update: CoreUpdateHandle }) {
   const { t } = useI18n();
   const { state, busy, failure } = update;
-  const content = useRef<HTMLDivElement>(null);
-  /** 打開之前拿著焦點的，關閉之後還給它；從提示卡打開時是使用者正在打字的終端機。 */
-  const [opener] = useState(() => document.activeElement as HTMLElement | null);
-  // 按鈕停用時會丟掉焦點，之後按 Tab 會跑到對話框後面。
-  useEffect(() => {
-    if (busy) content.current?.focus();
-  }, [busy]);
+  // 從提示卡打開時，關閉之後焦點回到使用者正在打字的終端機。
+  const focus = useDialogFocus(busy);
   if (!state) return null;
 
   const { kind, current, latest, notes, skipped } = state;
@@ -114,14 +109,13 @@ export function CoreUpdateDialog({ update }: { update: CoreUpdateHandle }) {
   return (
     <AlertDialog open onOpenChange={() => !busy && update.close()}>
       <AlertDialogContent
-        ref={content}
+        {...focus}
         className="max-h-[calc(100vh-2rem)] w-[32rem] outline-none"
         // 預設把焦點放到「稍後」，更新中它是停用的。
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          content.current?.focus();
+          focus.ref.current?.focus();
         }}
-        onCloseAutoFocus={() => opener?.focus()}
       >
         <AlertDialogHeader>
           <AlertDialogTitle>

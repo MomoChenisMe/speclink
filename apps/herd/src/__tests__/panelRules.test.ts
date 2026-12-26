@@ -814,6 +814,8 @@ describe("技能跳窗一開始選的技能", () => {
 });
 
 describe("旁邊有一個還沒標記的 agent", () => {
+  const LEAD = "herdr-speclink-lead";
+  const leading = (extra: Parameters<typeof work>[0] = {}) => work({ skill: LEAD, ...extra });
   afterEach(() => void vi.useRealTimers());
 
   const t21c = (extra: Partial<Row> = {}) => idle({ address: "t21c", created: 5, ...extra });
@@ -855,10 +857,14 @@ describe("旁邊有一個還沒標記的 agent", () => {
     ["閒置", {}],
     ["剛做完一輪", { state: "done" }],
     ["正在啟動", { state: null, created: Date.now() }],
-  ])("它是統籌者，%s：開工、「⋯」裡的技能與討論都開新的", (_, extra) => {
-    const skill = "herdr-speclink-lead";
-    const lead = t21c({ work: work({ skill }), step: { kind: "skill", skill }, ...extra });
+    // 它統籌時會讀每個變更的檔案，也會進它們的 worktree。
+    ["最後碰過的是 bulk-export", { work: leading({ focus: "bulk-export" }) }],
+    ["在 bulk-export 的 worktree 裡", { folder: COPY.path, inWorktree: true }],
+    ["標籤還留著 bulk-export", { work: leading({ change: "bulk-export" }) }],
+  ])("它是統籌者，%s：不算在做任何變更；開工、「⋯」裡的技能與討論都開新的", (_, extra) => {
+    const lead = t21c({ work: leading(), step: { kind: "skill", skill: LEAD }, ...extra });
     const given = beside(lead);
+    expect(changeAgents(bulk, [lead])).toEqual([]);
     expect(starts(queue, given)).toEqual(both("new"));
     const { next, others: rest } = rules([bulk], given).steps(bulk);
     for (const action of [next, ...rest]) expect(action?.plan.kind).not.toBe("send");

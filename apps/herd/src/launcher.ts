@@ -135,9 +135,9 @@ export function useLauncher(
   return {
     /** 正在哪個專案開；開好之前不能再開別的。 */
     starting,
-    /** `onOpened` 在開好時收到它的編號；沒有開起來時由這裡說明原因。 */
+    /** `onOpened` 在開好時收到它的編號；沒有開起來時由這裡說明原因。正在開別的時候不開，回傳有沒有開。 */
     start: (project: string, start: Start = {}, onOpened?: (address: string) => void) =>
-      void startIn(project, start, (error, address) => (error ? explain(project, error) : onOpened?.(address!))),
+      startIn(project, start, (error, address) => (error ? explain(project, error) : onOpened?.(address!))),
     /** 和 `start` 相同，主區會切換過去，但由呼叫端說明沒有開起來的原因；開好時是 null。 */
     launchAndEnter: (project: string, start: Start) =>
       new Promise<StartError | null>((done) => {

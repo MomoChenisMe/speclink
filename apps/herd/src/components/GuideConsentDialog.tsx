@@ -19,6 +19,7 @@ import { guide, reasonText, type AgentStatus, type Applied } from "../guide";
 import type { AgentId } from "../herdState";
 import { useShowError } from "../showError";
 import { CheckRow } from "./CheckRow";
+import { WrittenContent } from "./WrittenContent";
 
 interface GuideConsentDialogProps {
   agents: AgentStatus[];
@@ -111,14 +112,9 @@ export function GuideConsentDialog({ agents, found, content, onClose }: GuideCon
             </li>
           ))}
         </ul>
-        <div
-          role="region"
-          aria-label={t("consent.content")}
-          tabIndex={0}
-          className="max-h-[210px] min-h-24 overflow-y-auto whitespace-pre-wrap rounded-lg bg-muted px-3 py-2.5 font-mono text-[11.5px] leading-[1.7]"
-        >
+        <WrittenContent label={t("consent.content")} className="max-h-[210px] whitespace-pre-wrap">
           {content.trim()}
-        </div>
+        </WrittenContent>
         {failed.length > 0 && (
           <Callout role="alert" tone="caution" title={t("consent.failed")} className="my-0 text-[13px]">
             {failed.map(({ id, reason }) => (

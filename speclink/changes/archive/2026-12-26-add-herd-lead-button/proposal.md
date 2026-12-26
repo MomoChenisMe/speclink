@@ -53,10 +53,16 @@
   - New: apps/herd/src/components/LeadSkillCard.tsx
   - New: apps/herd/src/components/LeadSkillDiffDialog.tsx
   - New: apps/herd/src/components/UpdatedFile.tsx
+  - New: apps/herd/src/components/ItemStatus.tsx
+  - New: apps/herd/src/components/WrittenContent.tsx
+  - New: apps/herd/src/dialogFocus.ts
+  - New: apps/herd/src/startupCheck.ts
   - New: apps/herd/src/__tests__/lead.test.tsx
   - New: apps/herd/src/__tests__/leadSkill.test.tsx
   - Modified: apps/herd/core/src/lib.rs
   - Modified: apps/herd/core/src/settings.rs
+  - Modified: apps/herd/core/src/agents.rs
+  - Modified: apps/herd/core/src/guide/files.rs
   - Modified: apps/herd/core/src/work.rs
   - Modified: apps/herd/core/src/work/tests.rs
   - Modified: apps/herd/core/src/launch/tests.rs
@@ -68,8 +74,16 @@
   - Modified: apps/herd/src/i18n/messages.ts
   - Modified: apps/herd/src/components/GuideDiffDialog.tsx
   - Modified: apps/herd/src/components/GuideUpdated.tsx
+  - Modified: apps/herd/src/components/GuideConsentDialog.tsx
+  - Modified: apps/herd/src/components/CoreUpdateNotice.tsx
+  - Modified: apps/herd/src/components/SendSelection.tsx
+  - Modified: apps/herd/src/components/SideBoard.tsx
+  - Modified: apps/herd/src/components/SkillPicker.tsx
+  - Modified: apps/herd/src/components/TerminalCard.tsx
   - Modified: apps/herd/src/guide.ts
+  - Modified: apps/herd/src/terminal/session.ts
   - Modified: apps/herd/src/views/BoardView.tsx
+  - Modified: apps/herd/src/views/ProjectView.tsx
   - Modified: apps/herd/src/views/RoadmapPage.tsx
   - Modified: apps/herd/src/views/ManualChecksPage.tsx
   - Modified: apps/herd/src/views/settings/GuidePage.tsx

@@ -260,6 +260,7 @@ agent：
 | `speclink-manual` | 產生手冊 |
 | `speclink-baseline` | 建立初始規格 |
 | `speclink-config` | 整理專案說明 |
+| `herdr-speclink-lead` | 統籌 |
 | `speclink-example`（表上沒有的） | example |
 
 #### Scenario: agent 沒有 Speclink 的標籤
@@ -272,10 +273,15 @@ agent：
 - **WHEN** Claude Code 沒有 `speclink.` 開頭的標籤，也沒有回報訊息，狀態是閒著
 - **THEN** 它的第二行是「Claude Code」
 
+#### Scenario: 正在統籌的 agent
+
+- **WHEN** Claude Code 的標籤是 `speclink.skill=herdr-speclink-lead` 與 `speclink-herd.task=統籌 acme-web 剩下的變更`，沒有變更與討論
+- **THEN** 它的名稱是「統籌 acme-web 剩下的變更」，左欄的第二行是「統籌」，前面沒有圖示與進度
+
 
 <!-- @trace
-source: restyle-herd-agent-rows
-updated: 2026-12-26T04:52:11+08:00
+source: add-herd-lead-button
+updated: 2026-12-26T13:38:52+08:00
 -->
 
 ---

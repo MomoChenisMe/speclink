@@ -24,6 +24,9 @@ const MAIN_FILE: &str = "SKILL.md";
 /// 內容不是預期的那一份，沒有更動它。
 const CHANGED: &str = "leadSkill.changedNow";
 
+/// 換掉資料夾時用的暫存資料夾，在 `skills` 裡；名稱這樣開頭。它不是一個技能：裡面沒有 `SKILL.md`。
+const ASIDE: &str = ".speclink-herd-";
+
 /// app 帶的這一版。技能的內容改了，版本號就要加一。
 const VERSION: u32 = 1;
 
@@ -158,9 +161,12 @@ impl LeadSkill {
         }
         let mut started = self.0.started.lock().unwrap();
         // 設定檔壞掉時，不知道技能是不是 app 加入的、使用者略過了哪一版。
-        let settings = &self.0.settings;
-        let unknown = settings.view().backup.is_some() || settings.reload().is_err();
-        if std::mem::replace(&mut *started, true) || unknown || is_leading || !self.0.agents.find(false).certain {
+        let is_unknown = self.0.settings.is_unknown();
+        if std::mem::replace(&mut *started, true) || is_unknown || !self.0.agents.find(false).certain {
+            return None;
+        }
+        recover(&self.find().ok()?);
+        if is_leading {
             return None;
         }
         let found = self.find().ok()?;
@@ -202,32 +208,45 @@ impl LeadSkill {
         }
     }
 
-    /// 移除整個資料夾，與記得的一切。
-    pub fn remove(&self) -> Result<(), String> {
+    /// 移除整個資料夾，與記得的一切。內容改過，或不是 app 加入的，只有 `remove_changed` 時才移除。
+    pub fn remove(&self, remove_changed: bool) -> Result<(), String> {
         let _busy = self.0.started.lock().unwrap();
+        self.0.settings.reload()?;
         let found = self.find()?;
         if found.state == State::Absent {
             return Ok(());
+        }
+        if !remove_changed && (found.state == State::Changed || found.record.is_none()) {
+            return Err(CHANGED.to_string());
         }
         self.swap_with(&found, None, None, |_| Ok(()))
     }
 
     /// 回到換新之前的內容，app 帶著下一版之前不再自動換新。
     pub fn restore(&self) -> Result<(), String> {
+        self.restore_with(|_| Ok(()))
+    }
+
+    fn restore_with(&self, before: impl Fn(Step) -> Result<(), String>) -> Result<(), String> {
         let _busy = self.0.started.lock().unwrap();
         let found = self.find()?;
         // 換新之後使用者又改過的話，還原會蓋掉那些修改。
         let backup = found.record.as_ref().filter(|_| found.state == State::Current).and_then(|record| record.backup.clone());
-        let SkillBackup { version, digest, files } = backup.ok_or("guide.nothingToRestore")?;
-        // 本來就不是 app 加入的，回到沒有紀錄。
-        let record = (!digest.is_empty()).then(|| SkillRecord {
-            folder: found.folder.clone(),
-            version,
-            digest,
+        let backup = backup.ok_or("guide.nothingToRestore")?;
+        // 放好之前只有紀錄裡有換新前的內容，所以紀錄先不動；放好之後兩邊對不上，`find` 會換成還原之後的紀錄。
+        self.swap_with(&found, Some(&backup.files), found.record.clone(), before)?;
+        self.find().map(drop)
+    }
+
+    /// 回到換新之前時的紀錄；本來就不是 app 加入的，回到沒有紀錄。
+    fn restored(&self, folder: &Path, backup: &SkillBackup) -> Option<SkillRecord> {
+        (!backup.digest.is_empty()).then(|| SkillRecord {
+            folder: folder.to_path_buf(),
+            version: backup.version,
+            digest: backup.digest.clone(),
             skip_version: Some(self.0.edition.version),
             backup: None,
-        });
-        self.swap_with(&found, Some(&files), record, |_| Ok(()))
+        })
     }
 
     /// 換新前後的差異；還沒換新時，是現在的內容和 app 帶的這一版的差異。只列出有改變的檔案。
@@ -243,7 +262,11 @@ impl LeadSkill {
         let text = |files: &Files, name| files.get(name).cloned().unwrap_or_default();
         let names: BTreeSet<&String> = old.keys().chain(new.keys()).collect();
         let diffs = names.into_iter().map(|name| FileDiff { name: name.clone(), lines: compare(&text(&old, name), &text(&new, name)) });
-        Ok(diffs.filter(|file| file.lines.iter().any(|line| line.kind != LineKind::Same)).collect())
+        // 只有一邊有的檔案，是空的也要列出來。
+        let differs = |FileDiff { name, lines }: &FileDiff| {
+            old.contains_key(name) != new.contains_key(name) || lines.iter().any(|line| line.kind != LineKind::Same)
+        };
+        Ok(diffs.filter(differs).collect())
     }
 
     /// 換成 app 帶的這一版，留下換掉的內容。
@@ -274,8 +297,8 @@ impl LeadSkill {
         let seen = seen.as_ref().map_err(String::clone)?;
         let skills = folder.parent().unwrap_or(folder);
         fs::create_dir_all(skills).map_err(failed)?;
-        // 新的與舊的都放在這裡，結束時一起刪掉。它不是一個技能：裡面沒有 `SKILL.md`。
-        let aside = tempfile::Builder::new().prefix(".speclink-herd-").tempdir_in(skills).map_err(failed)?;
+        // 新的與舊的都放在這裡，結束時一起刪掉。
+        let aside = tempfile::Builder::new().prefix(ASIDE).tempdir_in(skills).map_err(failed)?;
         let (new, old) = (aside.path().join("new"), aside.path().join("old"));
         before(Step::Write)?;
         if let Some(files) = files {
@@ -284,7 +307,9 @@ impl LeadSkill {
         before(Step::Record)?;
         // 先存紀錄：存不進去就不動資料夾。另一個資料夾的紀錄，移除這一個時留著。
         let settings = &self.0.settings;
-        if record.is_some() || known.is_some() {
+        let remembers = record.is_some() || known.is_some();
+        let before_this = settings.read().lead_skill;
+        if remembers {
             settings.change(|settings| settings.lead_skill = record)?;
         }
         let place = || {
@@ -302,8 +327,18 @@ impl LeadSkill {
             }
             Ok(())
         };
-        let Err(reason) = place() else { return Ok(()) };
-        let _ = settings.change(|settings| settings.lead_skill = known.clone());
+        let Err(reason) = place() else {
+            // 換好了，舊的可以刪；先改名，刪不掉或這時中斷時，下次打開 app 才知道不必放回去。
+            let _ = fs::rename(&old, aside.path().join(DONE));
+            return match aside.close() {
+                // 使用者以為內容都不在了，所以要說明留在哪裡；換新的不影響使用。
+                Err(error) if files.is_none() => Err(error.to_string()),
+                _ => Ok(()),
+            };
+        };
+        if remembers {
+            let _ = settings.change(|settings| settings.lead_skill = before_this);
+        }
         if old.exists() {
             if let Err(error) = fs::rename(&old, folder) {
                 // 放不回去時留著它，並說明在哪裡。
@@ -315,21 +350,41 @@ impl LeadSkill {
     }
 
     fn find(&self) -> Result<Found, String> {
-        let agents = self.0.agents.find(false).installed;
-        let claude = agents.into_iter().find(|agent| agent.kind == AgentKind::Claude).ok_or("guide.notInstalled")?;
-        let folder = claude.rules.with_file_name("skills").join(NAME);
-        let record = self.0.settings.read().lead_skill.filter(|record| record.folder == folder);
+        let folder = self.0.agents.installed(AgentKind::Claude)?.rules.with_file_name("skills").join(NAME);
+        let mut record = self.0.settings.read().lead_skill.filter(|record| record.folder == folder);
         let (state, files) = match read_folder(&folder) {
             Ok(None) => (State::Absent, Ok(Files::new())),
-            Ok(Some(files)) => (self.state_of(&files, record.as_ref()), Ok(files)),
+            Ok(Some(files)) => {
+                let now = digest(&files);
+                record = record.and_then(|record| self.caught_up(record, &now));
+                (self.state_of(&now, record.as_ref()), Ok(files))
+            }
             Err(reason) => (State::Unmanaged, Err(reason)),
         };
         Ok(Found { folder, state, files, record })
     }
 
-    fn state_of(&self, files: &Files, record: Option<&SkillRecord>) -> State {
+    /// 紀錄和資料夾的內容（雜湊是 `now`）對不上，但看得出是怎麼來的時，換成對得上的並存起來；存不進去時下次再換。
+    fn caught_up(&self, record: SkillRecord, now: &str) -> Option<SkillRecord> {
+        if record.digest == now {
+            return Some(record);
+        }
+        let next = if now == digest(&self.0.edition.contents()) {
+            // 別的方法放了和 app 相同的一版，例如安裝腳本。之後仍然由 app 更新；以前留下的不是它換掉的那一份。
+            Some(SkillRecord { version: self.0.edition.version, digest: now.to_string(), skip_version: None, backup: None, ..record })
+        } else if let Some(backup) = record.backup.as_ref().filter(|backup| digest(&backup.files) == now) {
+            // 剛還原好；存了紀錄、還沒換資料夾就中斷；或使用者自己換回去了。
+            self.restored(&record.folder, backup)
+        } else {
+            return Some(record);
+        };
+        let _ = self.0.settings.change(|settings| settings.lead_skill = next.clone());
+        next
+    }
+
+    /// 內容的雜湊是 `now` 時的狀態。
+    fn state_of(&self, now: &str, record: Option<&SkillRecord>) -> State {
         let Edition { version, .. } = self.0.edition;
-        let now = digest(files);
         if now == digest(&self.0.edition.contents()) {
             return State::Current;
         }
@@ -338,6 +393,25 @@ impl LeadSkill {
             Some(written) if written > version => State::Newer,
             _ => State::Changed,
         }
+    }
+}
+
+/// 換好之後，暫存資料夾裡舊的那一份。
+const DONE: &str = "done";
+
+/// 上次換到一半就結束時（停電、app 被強制關掉），把移開的放回去，並刪掉用不到的。沒有紀錄時不放回去：那是移除，
+/// 或是放不回去而說明過位置的；它留在原處。
+fn recover(Found { folder, state, record, .. }: &Found) {
+    let entries = folder.parent().and_then(|skills| fs::read_dir(skills).ok()).into_iter().flatten().flatten();
+    for aside in entries.filter(|entry| entry.file_name().to_string_lossy().starts_with(ASIDE)).map(|entry| entry.path()) {
+        if *state == State::Absent && record.is_some() {
+            let _ = fs::rename(aside.join("old"), folder);
+        }
+        for unused in ["new", DONE] {
+            let _ = fs::remove_dir_all(aside.join(unused));
+        }
+        // 裡面還有舊的時刪不掉。
+        let _ = fs::remove_dir(aside);
     }
 }
 
@@ -360,13 +434,15 @@ fn read_folder(folder: &Path) -> Result<Option<Files>, String> {
 /// Finder 看過資料夾之後留下的，不是誰放的內容。
 const FINDER_FILE: &str = ".DS_Store";
 
-/// 資料夾裡全部的檔案，包括下一層的。使用者自己放的都算，隱藏的也是：換掉資料夾時會跟著不見。
+/// 資料夾裡全部的檔案，包括下一層的。使用者自己放的都算，隱藏的也是：換掉資料夾時會跟著不見。只記檔名與文字，
+/// 空的資料夾與可執行的權限不記。
 fn read_files(folder: &Path) -> Result<Files, String> {
     let failed = |error: io::Error| error.to_string();
     let mut files = Files::new();
     for entry in fs::read_dir(folder).map_err(failed)? {
         let entry = entry.map_err(failed)?;
-        let (kind, name) = (entry.file_type().map_err(failed)?, entry.file_name().to_string_lossy().into_owned());
+        let name = entry.file_name().into_string().map_err(|_| "leadSkill.notText")?;
+        let kind = entry.file_type().map_err(failed)?;
         if kind.is_symlink() {
             return Err("leadSkill.linkInside".to_string());
         }
@@ -396,9 +472,10 @@ fn write_files(folder: &Path, files: &Files) -> Result<(), String> {
     Ok(())
 }
 
-/// 全部檔案的名稱與內容的雜湊；換行方式不算在內。
+/// 全部檔案的名稱與內容的雜湊。逐行算，和看差異相同：換行的方式與最後有沒有換行都不算不同。
 fn digest(files: &Files) -> String {
-    let each: String = files.iter().map(|(name, text)| format!("{} {name}\n", skill_digest(text))).collect();
+    let lines = |text: &str| text.lines().collect::<Vec<_>>().join("\n");
+    let each: String = files.iter().map(|(name, text)| format!("{} {name}\n", skill_digest(&lines(text)))).collect();
     skill_digest(&each)
 }
 

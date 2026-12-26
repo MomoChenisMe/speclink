@@ -5,6 +5,7 @@ import { Button, useI18n } from "@speclink/ui";
 import { AgentIcon } from "../agentIcons";
 import type { Row } from "../herdState";
 import type { LeadPlan } from "../lead";
+import { StepNote } from "./StepButton";
 
 export interface LeadButtonProps {
   plan: LeadPlan;
@@ -31,8 +32,8 @@ export function LeadButton({ plan, busy, onStart, onEnter }: LeadButtonProps) {
   return (
     <>
       {refused && (
-        <span id={why} className="text-xs text-muted-foreground">
-          {t("lead.notInstalled")}
+        <span className="text-xs">
+          <StepNote id={why}>{t("lead.notInstalled")}</StepNote>
         </span>
       )}
       <Button {...look} disabled={refused || busy} title={t("lead.startHint")} aria-describedby={refused ? why : undefined} onClick={onStart}>

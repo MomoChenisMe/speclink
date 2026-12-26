@@ -6,8 +6,14 @@ import { detail, type HerdDocument, type SideDoc } from "../detail";
 import { oneLine } from "../panelRules";
 import { useShowError } from "../showError";
 
+/** 沒有放進去的原因：介面字典的鍵，與寫出來的句子。 */
+export interface NotGiven {
+  key: string;
+  text: string;
+}
+
 /** 把文字放進 `address` 的輸入區，不送出。沒有放進去時回傳原因。 */
-export type GiveText = (address: string, text: string) => string | null;
+export type GiveText = (address: string, text: string) => NotGiven | null;
 
 /** 最多放這麼多個字。 */
 const LONGEST = 4000;
@@ -140,7 +146,7 @@ export function SendSelection({ area, about, project, address, onGive }: SendSel
     const source = oneLine(`${location?.relative ?? about.name}${heading && `「${heading}」`}`);
     const quoted = text.split(/\r\n?|[\n\u2028\u2029]/).map((line) => `> ${line}`);
     const refused = onGive(address, [source, ...quoted, "", ""].join("\n"));
-    if (refused) return showError(refused);
+    if (refused) return showError(refused.text);
     document.getSelection()?.removeAllRanges();
     setPlace(null);
   };

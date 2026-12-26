@@ -139,6 +139,12 @@ impl Finder {
         .clone()
     }
 
+    /// 這種 agent 裝在哪裡；沒有安裝時回傳原因。
+    pub(crate) fn installed(&self, kind: AgentKind) -> Result<Installed, String> {
+        let installed = self.find(false).installed;
+        installed.into_iter().find(|agent| agent.kind == kind).ok_or_else(|| "guide.notInstalled".to_string())
+    }
+
     /// 使用者的登入 shell；沒有設定時是每台電腦都有的那一個。
     pub(crate) fn shell(&self) -> &Path {
         self.0.search.shell.as_deref().unwrap_or(Path::new("/bin/sh"))

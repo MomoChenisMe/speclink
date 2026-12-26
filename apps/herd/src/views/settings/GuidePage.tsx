@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  Button,
   cn,
   ConfirmDialog,
   SEMANTIC_TONE,
@@ -12,28 +11,20 @@ import {
 } from "@speclink/ui";
 
 import { GuideDiffDialog } from "../../components/GuideDiffDialog";
+import { ItemStatus, useItemAction } from "../../components/ItemStatus";
 import { LeadSkillCard } from "../../components/LeadSkillCard";
 import { guide, reasonText, type AgentStatus } from "../../guide";
 import type { SettingsPageProps } from "../../settingsCatalog";
-import { useShowError } from "../../showError";
 
 export function GuidePage({ guide: { status, refresh }, leadSkill }: SettingsPageProps) {
   const { t } = useI18n();
-  const showError = useShowError();
-  const [busy, setBusy] = useState(false);
+  // 寫入失敗的原因記在狀態裡，其他的以提示說明。
+  const { busy, run } = useItemAction(refresh);
   const [comparing, setComparing] = useState<AgentStatus | null>(null);
   const [removing, setRemoving] = useState<AgentStatus | null>(null);
   const { refresh: refreshSkill } = leadSkill;
   // 這段期間可能裝了別的 agent，每次打開這一頁都重新找；技能也可能剛用腳本裝好。
   useEffect(() => void refresh(true).then(refreshSkill), [refresh, refreshSkill]);
-
-  /** 做一個動作，再重讀狀態。寫入失敗的原因記在狀態裡，其他的以提示說明。 */
-  const run = async (action: Promise<unknown>) => {
-    setBusy(true);
-    await action.catch(showError);
-    await refresh();
-    setBusy(false);
-  };
 
   const turnOff = async (agent: AgentStatus) => {
     // 打開這一頁之後使用者可能又改過檔案，以現在的內容決定要不要先問。
@@ -116,20 +107,15 @@ function AgentNote({ agent, version, busy, onRun, onCompare }: AgentNoteProps) {
     enabled && (state === "absent" || state === "broken") && { label: "guide.retry", act: () => onRun(guide.apply([id])) },
   ].filter((action) => !!action);
   return (
-    <div className="flex flex-col gap-2 text-xs">
-      <p className={cn("break-words", fine ? "text-muted-foreground" : SEMANTIC_TONE.warning)}>{summary()}</p>
-      {enabled && shadowedBy && (
-        <p className={cn("break-words", SEMANTIC_TONE.warning)}>{t("guide.shadowed").replace("{path}", shadowedBy)}</p>
-      )}
-      {actions.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {actions.map(({ label, act }) => (
-            <Button key={label} type="button" variant="outline" size="sm" disabled={busy} onClick={act}>
-              {t(label)}
-            </Button>
-          ))}
-        </div>
-      )}
-    </div>
+    <ItemStatus
+      text={summary()}
+      isFine={fine}
+      note={
+        enabled &&
+        shadowedBy && <p className={cn("break-words", SEMANTIC_TONE.warning)}>{t("guide.shadowed").replace("{path}", shadowedBy)}</p>
+      }
+      busy={busy}
+      actions={actions}
+    />
   );
 }

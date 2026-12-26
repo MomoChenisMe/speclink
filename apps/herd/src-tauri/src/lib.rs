@@ -805,9 +805,9 @@ async fn lead_skill_put(skill: State<'_, LeadSkill>, replace_changed: bool) -> R
 }
 
 #[tauri::command]
-async fn lead_skill_remove(skill: State<'_, LeadSkill>) -> Result<(), String> {
+async fn lead_skill_remove(skill: State<'_, LeadSkill>, remove_changed: bool) -> Result<(), String> {
     let skill = skill.inner().clone();
-    background(move || skill.remove()).await
+    background(move || skill.remove(remove_changed)).await
 }
 
 #[tauri::command]

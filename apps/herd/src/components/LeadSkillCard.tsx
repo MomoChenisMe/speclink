@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Button, cn, ConfirmDialog, SEMANTIC_TONE, SettingsCard, SettingsRow, useI18n } from "@speclink/ui";
+import { ConfirmDialog, SettingsCard, SettingsRow, useI18n } from "@speclink/ui";
 
 import { reasonText } from "../guide";
 import { LEAD_SKILL } from "../lead";
 import { leadSkill, type LeadSkillHandle, type LeadSkillStatus } from "../leadSkill";
-import { useShowError } from "../showError";
+import { ItemStatus, useItemAction } from "./ItemStatus";
 import { LeadSkillDialog } from "./LeadSkillDialog";
 import { LeadSkillDiffDialog } from "./LeadSkillDiffDialog";
 
@@ -44,22 +44,15 @@ interface Asking {
 /** 設定裡「統籌用的技能」：位置、狀態與可以做的事。 */
 export function LeadSkillCard({ skill: { status, refresh } }: { skill: LeadSkillHandle }) {
   const { t } = useI18n();
-  const showError = useShowError();
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useItemAction(refresh);
   const [open, setOpen] = useState<"add" | "compare" | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
 
-  const run = async (work: () => Promise<unknown>) => {
-    setBusy(true);
-    await work().catch((reason) => showError(reasonText(String(reason), t)));
-    await refresh();
-    setBusy(false);
-  };
   const change = (action: Asking["action"], isChanged: boolean) =>
-    run(() => (action === "remove" ? leadSkill.remove() : leadSkill.put(isChanged)));
+    run(action === "remove" ? leadSkill.remove(isChanged) : leadSkill.put(isChanged));
   const act = async (action: Action) => {
     if (action === "add" || action === "compare") return setOpen(action);
-    if (action === "restore") return run(leadSkill.restore);
+    if (action === "restore") return run(leadSkill.restore());
     // 打開這一頁之後使用者可能又改過檔案，以現在的內容決定能不能做、要不要先問。
     const now = await refresh();
     if (!now || !actionsOf(now).includes(action)) return;
@@ -76,18 +69,12 @@ export function LeadSkillCard({ skill: { status, refresh } }: { skill: LeadSkill
           description={<span className="break-all">{status.path}</span>}
           control={null}
         >
-          <div className="flex flex-col gap-2 text-xs">
-            <Summary status={status} />
-            {actionsOf(status).length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {actionsOf(status).map((action) => (
-                  <Button key={action} type="button" variant="outline" size="sm" disabled={busy} onClick={() => void act(action)}>
-                    {t(LABEL[action])}
-                  </Button>
-                ))}
-              </div>
-            )}
-          </div>
+          <ItemStatus
+            text={summaryOf(status, t)}
+            isFine={status.state === "absent" || status.state === "current"}
+            busy={busy}
+            actions={actionsOf(status).map((action) => ({ label: LABEL[action], act: () => void act(action) }))}
+          />
         </SettingsRow>
       ) : (
         <p className="px-4 py-3 text-muted-foreground">{t(status === null ? "leadSkill.notInstalled" : "column.reading")}</p>
@@ -116,10 +103,8 @@ export function LeadSkillCard({ skill: { status, refresh } }: { skill: LeadSkill
   );
 }
 
-function Summary({ status: { state, isOurs, reason, version } }: { status: LeadSkillStatus }) {
-  const { t } = useI18n();
+function summaryOf({ state, isOurs, reason, version }: LeadSkillStatus, t: (key: string) => string): string {
+  if (reason) return reasonText(reason, t);
   const isOther = !isOurs && (state === "current" || state === "changed");
-  const said = reason ? reasonText(reason, t) : t(`leadSkill.${state}${isOther ? "Other" : ""}`).replace("{n}", String(version));
-  const isFine = state === "absent" || state === "current";
-  return <p className={cn("break-words", isFine ? "text-muted-foreground" : SEMANTIC_TONE.warning)}>{said}</p>;
+  return t(`leadSkill.${state}${isOther ? "Other" : ""}`).replace("{n}", String(version));
 }

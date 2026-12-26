@@ -111,9 +111,7 @@ impl Guide {
         }
         let mut work = self.work();
         // 設定檔壞掉時不知道使用者關過哪些，這次打開都不自動寫入。
-        let settings = &self.0.settings;
-        let unknown = settings.view().backup.is_some() || settings.reload().is_err();
-        if std::mem::replace(&mut work.started, true) || unknown {
+        if std::mem::replace(&mut work.started, true) || self.0.settings.is_unknown() {
             return Vec::new();
         }
         let agents = self.0.agents.find(false);
@@ -353,8 +351,7 @@ impl Guide {
     }
 
     fn installed(&self, kind: AgentKind) -> Result<Installed, String> {
-        let agents = self.0.agents.find(false).installed;
-        agents.into_iter().find(|agent| agent.kind == kind).ok_or_else(|| "guide.notInstalled".to_string())
+        self.0.agents.installed(kind)
     }
 
     /// 規則檔裡這一段現在的狀態；讀不到檔案時回傳原因。

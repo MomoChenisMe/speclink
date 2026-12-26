@@ -228,7 +228,7 @@ function GiveName({ name, address, onGive }: { name: string; address: string; on
       className={cn("h-5 w-5 shrink-0", REVEAL_ON_GROUP_HOVER)}
       onClick={() => {
         const refused = onGive(address, `${name} `);
-        if (refused) showError(refused);
+        if (refused) showError(refused.text);
       }}
     >
       <TextCursorInput aria-hidden="true" className="h-3.5 w-3.5" />

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -12,8 +12,10 @@ import {
   useI18n,
 } from "@speclink/ui";
 
+import { useDialogFocus } from "../dialogFocus";
 import { reasonText } from "../guide";
 import { leadSkill, type LeadSkillStatus } from "../leadSkill";
+import { WrittenContent } from "./WrittenContent";
 
 export interface LeadSkillDialogProps {
   skill: LeadSkillStatus;
@@ -28,13 +30,7 @@ export function LeadSkillDialog({ skill, starts = false, onAdded, onClose }: Lea
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  /** 打開它的按鈕；沒有加入時焦點要還給它。 */
-  const [opener] = useState(() => document.activeElement as HTMLElement | null);
-  const content = useRef<HTMLDivElement>(null);
-  // 按鈕停用時會丟掉焦點，之後按 Tab 會跑到對話框後面。
-  useEffect(() => {
-    if (busy) content.current?.focus();
-  }, [busy]);
+  const focus = useDialogFocus(busy);
   const add = async () => {
     setBusy(true);
     try {
@@ -47,12 +43,7 @@ export function LeadSkillDialog({ skill, starts = false, onAdded, onClose }: Lea
   };
   return (
     <AlertDialog open onOpenChange={() => !busy && onClose()}>
-      <AlertDialogContent
-        ref={content}
-        tabIndex={-1}
-        className="max-h-[calc(100vh-2rem)] w-[640px] outline-none"
-        onCloseAutoFocus={() => opener?.focus()}
-      >
+      <AlertDialogContent {...focus} className="max-h-[calc(100vh-2rem)] w-[640px] outline-none">
         <AlertDialogHeader>
           <AlertDialogTitle>{t("leadSkill.ask")}</AlertDialogTitle>
           <AlertDialogDescription>{t("leadSkill.askDesc")}</AlertDialogDescription>
@@ -61,19 +52,14 @@ export function LeadSkillDialog({ skill, starts = false, onAdded, onClose }: Lea
           {t("leadSkill.writesTo")}
           <span className="block break-all font-mono text-xs text-muted-foreground">{skill.path}</span>
         </p>
-        <div
-          role="region"
-          aria-label={t("leadSkill.content")}
-          tabIndex={0}
-          className="max-h-[360px] min-h-24 overflow-y-auto rounded-lg bg-muted px-3 py-2.5 font-mono text-[11.5px] leading-[1.7]"
-        >
+        <WrittenContent label={t("leadSkill.content")} className="max-h-[360px]">
           {skill.files.map(({ name, text }) => (
             <section key={name} className="[&+&]:mt-4">
               <h3 className="mb-1 font-semibold">{name}</h3>
               <div className="whitespace-pre-wrap break-words text-muted-foreground">{text.trim()}</div>
             </section>
           ))}
-        </div>
+        </WrittenContent>
         {failure !== null && (
           <Callout role="alert" tone="caution" title={t("consent.failed")} className="my-0 text-[13px]">
             {reasonText(failure, t)}

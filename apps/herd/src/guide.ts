@@ -1,10 +1,10 @@
 // 「Herdr 用法」段落的狀態與動作。欄位的意義見 apps/herd/core/src/guide/files.rs。
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 
 import type { AgentId } from "./herdState";
 import { useShowError } from "./showError";
+import { useStartupCheck } from "./startupCheck";
 
 export interface AgentStatus {
   id: AgentId;
@@ -71,15 +71,13 @@ export interface GuideHandle {
   refresh: (recheck?: boolean) => Promise<GuideStatus | null>;
   /** 連上時還沒選過、規則檔裡也沒有這一段的 agent。 */
   asking: AgentStatus[];
-  /** 這次打開 app 時自動更新的檔案。 */
-  updated: Written[];
+  /** 這次打開 app 時自動更新的檔案；沒有更新時是 null。 */
+  updated: Written[] | null;
 }
 
 export function useGuide(connected: boolean): GuideHandle {
   const [status, setStatus] = useState<GuideStatus | null>(null);
   const [asking, setAsking] = useState<AgentStatus[]>([]);
-  const [updated, setUpdated] = useState<Written[]>([]);
-  const [listening, setListening] = useState(false);
   const showError = useShowError();
   const refresh = useCallback(
     async (recheck = false) => {
@@ -95,22 +93,13 @@ export function useGuide(connected: boolean): GuideHandle {
     [showError],
   );
 
-  // 啟動時的檢查只做一次，更新的通知也只送一次，所以斷線時也繼續聽。
-  useEffect(() => {
-    const started = listen<Written[]>("guide-updated", (event) => setUpdated(event.payload));
-    void started.then(() => setListening(true));
-    return () => void started.then((stop) => stop());
-  }, []);
-
-  useEffect(() => {
-    // 連上之後的第一次讀取會觸發啟動時的檢查；先聽再讀，才不會漏掉更新的通知。
-    if (!connected || !listening) return;
-    void refresh().then((next) => {
-      // 不確定規則檔在哪裡時不問：同意之後會寫到猜的位置。
-      if (!next?.certain) return;
-      setAsking(next.agents.filter((agent) => agent.enabled === null && agent.state === "absent"));
-    });
-  }, [connected, listening, refresh]);
+  const check = useCallback(async () => {
+    const next = await refresh();
+    // 不確定規則檔在哪裡時不問：同意之後會寫到猜的位置。
+    if (!next?.certain) return;
+    setAsking(next.agents.filter((agent) => agent.enabled === null && agent.state === "absent"));
+  }, [refresh]);
+  const updated = useStartupCheck<Written[]>("guide-updated", connected, check);
 
   return { status, refresh, asking, updated };
 }
