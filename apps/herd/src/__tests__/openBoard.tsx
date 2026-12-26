@@ -93,6 +93,12 @@ export const agentOn = (name: string, address: string) =>
 /** 卡片上 agent 的編號，由上到下。 */
 export const agentsOn = (name: string) =>
   within(cardOf(name)).queryAllByRole("group").map((one) => one.getAttribute("aria-label"));
+/** 整頁詳情的外框；沒有打開詳情時是 null。 */
+export const detailPage = () => document.querySelector<HTMLElement>("[data-change-detail], [data-discussion-detail]");
+/** 整頁詳情是哪一個變更或討論；沒有打開詳情時沒有值。 */
+export const detailName = () => detailPage()?.querySelector("[data-detail-identity] h1")?.textContent;
+/** 整頁詳情標題列右邊的動作，畫在外框的外面。 */
+export const detailActions = () => within(document.querySelector<HTMLElement>("[data-detail-actions]")!);
 /** 打開卡片上的「⋯」；沒有下一步那一列時，卡片的項目在 `button` 那個 agent 的「⋯」裡。 */
 export const openCardMenu = async (name: string, button = name) => {
   await userEvent.click(within(cardOf(name)).getByRole("button", { name: `${button} 的選單` }));

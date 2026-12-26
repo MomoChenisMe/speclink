@@ -1,0 +1,168 @@
+schema: spec-driven
+created: 2026-12-26T15:24:31+08:00
+created_by: MomoChen <momochenisme@gmail.com>
+created_with: claude
+from_discussion: herd-promoted-discussion-card
+started_at: 2026-12-26T15:35:24+08:00
+started_by: MomoChen <momochenisme@gmail.com>
+branch: speclink/open-herd-cards-in-detail
+landed_commit: 9382d29e55934037fdea856afee05f8bd45e093e
+landed_at: 2026-12-26T16:02:08+08:00
+landed_by: MomoChen <momochenisme@gmail.com>
+ready_at: 2026-12-26T16:33:25+08:00
+reviewed_at: 2026-12-26T16:40:12+08:00
+reviewed_by: MomoChen <momochenisme@gmail.com>
+reviewed_with: claude
+reviewed_tasks_total: 17
+reviewed_rounds: 3
+reviewed_outstanding: 0
+reviewed_scope:
+  - path: apps/herd/core/src/board/tests.rs
+    hash: 43f8d2806af6b0955b2f7eb3be2ca1ab715c1dac2ad63eaa5dabb7a9b7dbbd89
+  - path: apps/herd/core/src/close.rs
+    hash: 2012fecfcb10da9cdcb5e019834448d19b7af3f2778af86b9ddd8e416e0b9fd7
+  - path: apps/herd/core/src/flockbell.rs
+    hash: b0fded4e3610516b561a2ddddb0684ca0a859a03ffcc0ebd09248b72c233dff9
+  - path: apps/herd/core/src/flockbell/tests.rs
+    hash: 009ff3c0e24a99cf47996732555a1b94048244735677f834306077c0e63eb162
+  - path: apps/herd/core/src/lib.rs
+    hash: 6cfeeb1b486156e3eff8811e74781e6bfe4c160541150e6418ab33368fa8137e
+  - path: apps/herd/core/src/link.rs
+    hash: 4973b8fdb47e0983149e4fa362e646871329a857b217eecf26e17886295b3ff3
+  - path: apps/herd/core/src/projects.rs
+    hash: 50aedc921c79b786ad4216346116f1d257913049c68f88628595111ae1540a16
+  - path: apps/herd/core/src/rows.rs
+    hash: 9af3fa88fe3c9f13fb1a2a885db927f84e92c352686358a8900234022ab9b245
+  - path: apps/herd/core/src/rows/tests.rs
+    hash: d92b41868fd0aa394b1d5e1365fcc8dc144f641186d59f6191f721f13aa6fc3e
+  - path: apps/herd/core/src/search.rs
+    hash: fa67d5ac1303e5bce728ced3b8592e2cb1b5d25616c777e5fef247a3011039b6
+  - path: apps/herd/core/src/search/tests.rs
+    hash: f68ddd1df63052c1a1a2d805013443979fd0ab09cb4dea5215b6b8480e513efe
+  - path: apps/herd/core/src/tests.rs
+    hash: 01dac1d76238c9f9b6fcfc0eb7f6ad268147eb281f9e36de521af594774b015a
+  - path: apps/herd/src-tauri/src/alerts/tests.rs
+    hash: 7f89d3cbf3cbc1ed4d0d7348f645ccfcd74cac0e38f1aa5124f0d77a8310144e
+  - path: apps/herd/src/App.tsx
+    hash: 79caf3dab7a3fb0cfd377dc655cfd30454e1691db594d821ee5ccebf0b86711f
+  - path: apps/herd/src/__tests__/board.test.tsx
+    hash: a6a22321ea452c8f9d30a79f8bb5f3e5f005c94d74252191a5ee83480e913703
+  - path: apps/herd/src/__tests__/detailPages.test.tsx
+    hash: 968d828c4c89866618f31f0b6d1f1bdb6c08bbf8a46203e77d50559aee342fd1
+  - path: apps/herd/src/__tests__/manualChecks.test.tsx
+    hash: 9c4bc6d75045b96688e414876fe3e38b36ed7eb024c4aa92a1fefd5258ffce0f
+  - path: apps/herd/src/__tests__/openBoard.tsx
+    hash: 2a0f5e75a708d9f3561dafb3a7f5ef6cdd91e938f2c9c3f7ef1f75029e1ac5cb
+  - path: apps/herd/src/__tests__/roadmap.test.tsx
+    hash: 9e25d9f7130bbb7d56992fa3c2d66ed353ad6c0c3585d9236ef9341b78963e0b
+  - path: apps/herd/src/__tests__/rowProgress.test.tsx
+    hash: 866e78603abd9f20d7250fb7f0815657e5c6247c5b3c93665c18b4143034628c
+  - path: apps/herd/src/__tests__/searchDialog.test.tsx
+    hash: b24c3614ceefb5194b761bcf0663ca0b4da44678c1862e5d6276120ca940f830
+  - path: apps/herd/src/__tests__/sideDetail.test.tsx
+    hash: 4b31fa28b9837b31453c8882b426f8d6c94435b1c661a29b39ec592cb356f6e5
+  - path: apps/herd/src/__tests__/startWork.test.tsx
+    hash: 17f469470d08e7dcea7ea04482d409c57b8c7ebc23ab059df891c28f1db99a62
+  - path: apps/herd/src/__tests__/terminalCard.test.tsx
+    hash: 8f3ba3690febcad5b37894ec10f6c85e1cd5c6f9ab0c17ad19c9364324978490
+  - path: apps/herd/src/components/AgentFooter.tsx
+    hash: b0800d6b496a412b30ef7e8aaf32137b03277ee556180fcadb9c3d14afb5703f
+  - path: apps/herd/src/components/CardMenu.tsx
+    hash: 33ad32e72db92c917ed4d9ecaa8048f491495b15d2024fb50d50de801e53776e
+  - path: apps/herd/src/components/WorkBar.tsx
+    hash: 6b570743ccf20de198739a0e3589a69f2a15cf3d8e26ac901b334c517e3f727d
+  - path: apps/herd/src/herdState.ts
+    hash: 21e436ae7d2c2498e8b0bf011fa78d14972e2fc2fdcbdcc426dcc4f8a61ecc26
+  - path: apps/herd/src/i18n/messages.ts
+    hash: a5a5bcaa16817304a2172980b5feba119fda23d8f37771fab701d5f7cf27aeeb
+  - path: apps/herd/src/rowProgress.ts
+    hash: 61fcba1c17f878e59cea321f72bf5144fe264cd67a082da0017c2b32450ff267
+  - path: apps/herd/src/search.ts
+    hash: ee47175e7095e55dfeab914a455b90c48e76bd8303299176b008e01bf9082347
+  - path: apps/herd/src/views/BoardView.tsx
+    hash: 918d89b7a74e551afa93c2b76ae90cab5332cad1aa8bc4ba52f268bcfeea4b95
+  - path: apps/herd/src/views/ManualChecksPage.tsx
+    hash: 045f2489445b3d5d4f609ebe3b3ceda42ea76eff291164c7179e840257798ba2
+  - path: apps/herd/src/views/RoadmapPage.tsx
+    hash: 39ad674e51dabcada85390747140b543ea6cf256375018a198f99b1a3c49cf34
+  - path: apps/herd/src/work.ts
+    hash: 3567111b6e524e879d8a6c45fdf17b4979d9286a746ceff71389fd73158c8a31
+verified_at: 2026-12-26T16:40:12+08:00
+verified_by: MomoChen <momochenisme@gmail.com>
+verified_with: claude
+verified_tasks_total: 17
+verified_rounds: 3
+verified_outstanding: 0
+verified_scope:
+  - path: apps/herd/core/src/board/tests.rs
+    hash: 43f8d2806af6b0955b2f7eb3be2ca1ab715c1dac2ad63eaa5dabb7a9b7dbbd89
+  - path: apps/herd/core/src/close.rs
+    hash: 2012fecfcb10da9cdcb5e019834448d19b7af3f2778af86b9ddd8e416e0b9fd7
+  - path: apps/herd/core/src/flockbell.rs
+    hash: b0fded4e3610516b561a2ddddb0684ca0a859a03ffcc0ebd09248b72c233dff9
+  - path: apps/herd/core/src/flockbell/tests.rs
+    hash: 009ff3c0e24a99cf47996732555a1b94048244735677f834306077c0e63eb162
+  - path: apps/herd/core/src/lib.rs
+    hash: 6cfeeb1b486156e3eff8811e74781e6bfe4c160541150e6418ab33368fa8137e
+  - path: apps/herd/core/src/link.rs
+    hash: 4973b8fdb47e0983149e4fa362e646871329a857b217eecf26e17886295b3ff3
+  - path: apps/herd/core/src/projects.rs
+    hash: 50aedc921c79b786ad4216346116f1d257913049c68f88628595111ae1540a16
+  - path: apps/herd/core/src/rows.rs
+    hash: 9af3fa88fe3c9f13fb1a2a885db927f84e92c352686358a8900234022ab9b245
+  - path: apps/herd/core/src/rows/tests.rs
+    hash: d92b41868fd0aa394b1d5e1365fcc8dc144f641186d59f6191f721f13aa6fc3e
+  - path: apps/herd/core/src/search.rs
+    hash: fa67d5ac1303e5bce728ced3b8592e2cb1b5d25616c777e5fef247a3011039b6
+  - path: apps/herd/core/src/search/tests.rs
+    hash: f68ddd1df63052c1a1a2d805013443979fd0ab09cb4dea5215b6b8480e513efe
+  - path: apps/herd/core/src/tests.rs
+    hash: 01dac1d76238c9f9b6fcfc0eb7f6ad268147eb281f9e36de521af594774b015a
+  - path: apps/herd/src-tauri/src/alerts/tests.rs
+    hash: 7f89d3cbf3cbc1ed4d0d7348f645ccfcd74cac0e38f1aa5124f0d77a8310144e
+  - path: apps/herd/src/App.tsx
+    hash: 79caf3dab7a3fb0cfd377dc655cfd30454e1691db594d821ee5ccebf0b86711f
+  - path: apps/herd/src/__tests__/board.test.tsx
+    hash: a6a22321ea452c8f9d30a79f8bb5f3e5f005c94d74252191a5ee83480e913703
+  - path: apps/herd/src/__tests__/detailPages.test.tsx
+    hash: 968d828c4c89866618f31f0b6d1f1bdb6c08bbf8a46203e77d50559aee342fd1
+  - path: apps/herd/src/__tests__/manualChecks.test.tsx
+    hash: 9c4bc6d75045b96688e414876fe3e38b36ed7eb024c4aa92a1fefd5258ffce0f
+  - path: apps/herd/src/__tests__/openBoard.tsx
+    hash: 2a0f5e75a708d9f3561dafb3a7f5ef6cdd91e938f2c9c3f7ef1f75029e1ac5cb
+  - path: apps/herd/src/__tests__/roadmap.test.tsx
+    hash: 9e25d9f7130bbb7d56992fa3c2d66ed353ad6c0c3585d9236ef9341b78963e0b
+  - path: apps/herd/src/__tests__/rowProgress.test.tsx
+    hash: 866e78603abd9f20d7250fb7f0815657e5c6247c5b3c93665c18b4143034628c
+  - path: apps/herd/src/__tests__/searchDialog.test.tsx
+    hash: b24c3614ceefb5194b761bcf0663ca0b4da44678c1862e5d6276120ca940f830
+  - path: apps/herd/src/__tests__/sideDetail.test.tsx
+    hash: 4b31fa28b9837b31453c8882b426f8d6c94435b1c661a29b39ec592cb356f6e5
+  - path: apps/herd/src/__tests__/startWork.test.tsx
+    hash: 17f469470d08e7dcea7ea04482d409c57b8c7ebc23ab059df891c28f1db99a62
+  - path: apps/herd/src/__tests__/terminalCard.test.tsx
+    hash: 8f3ba3690febcad5b37894ec10f6c85e1cd5c6f9ab0c17ad19c9364324978490
+  - path: apps/herd/src/components/AgentFooter.tsx
+    hash: b0800d6b496a412b30ef7e8aaf32137b03277ee556180fcadb9c3d14afb5703f
+  - path: apps/herd/src/components/CardMenu.tsx
+    hash: 33ad32e72db92c917ed4d9ecaa8048f491495b15d2024fb50d50de801e53776e
+  - path: apps/herd/src/components/WorkBar.tsx
+    hash: 6b570743ccf20de198739a0e3589a69f2a15cf3d8e26ac901b334c517e3f727d
+  - path: apps/herd/src/herdState.ts
+    hash: 21e436ae7d2c2498e8b0bf011fa78d14972e2fc2fdcbdcc426dcc4f8a61ecc26
+  - path: apps/herd/src/i18n/messages.ts
+    hash: a5a5bcaa16817304a2172980b5feba119fda23d8f37771fab701d5f7cf27aeeb
+  - path: apps/herd/src/rowProgress.ts
+    hash: 61fcba1c17f878e59cea321f72bf5144fe264cd67a082da0017c2b32450ff267
+  - path: apps/herd/src/search.ts
+    hash: ee47175e7095e55dfeab914a455b90c48e76bd8303299176b008e01bf9082347
+  - path: apps/herd/src/views/BoardView.tsx
+    hash: 918d89b7a74e551afa93c2b76ae90cab5332cad1aa8bc4ba52f268bcfeea4b95
+  - path: apps/herd/src/views/ManualChecksPage.tsx
+    hash: 045f2489445b3d5d4f609ebe3b3ceda42ea76eff291164c7179e840257798ba2
+  - path: apps/herd/src/views/RoadmapPage.tsx
+    hash: 39ad674e51dabcada85390747140b543ea6cf256375018a198f99b1a3c49cf34
+  - path: apps/herd/src/work.ts
+    hash: 3567111b6e524e879d8a6c45fdf17b4979d9286a746ceff71389fd73158c8a31
+archived_at: 2026-12-26T16:40:12+08:00
+archived_by: MomoChen <momochenisme@gmail.com>

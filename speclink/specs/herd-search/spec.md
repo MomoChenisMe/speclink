@@ -99,7 +99,7 @@ updated: 2026-12-25T15:03:02+08:00
 方向鍵 SHALL 在所有組之間移動，Enter 或按一下 SHALL 打開選到的那一項並關閉搜尋：
 
 - agent：進入它的終端機
-- 變更與討論：有 agent 在做時進入終端機，沒有時是整頁詳情
+- 變更與討論：它的整頁詳情，不看有沒有 agent
 - 規格、手冊與已封存：那一份的內容
 
 打開別的專案的項目時，主區 SHALL 換到那個專案。hc 沒有連上時，主區 SHALL 先說明連線的狀況，接回來之後顯示那一份。
@@ -110,6 +110,11 @@ updated: 2026-12-25T15:03:02+08:00
 
 - **WHEN** 主區是 `acme-web`，使用者選 `acme-api` 的 `api-rate-limit` 並按 Enter
 - **THEN** 主區是 `acme-api` 的那份規格，左上角回到 `acme-api` 的規格清單
+
+#### Scenario: 打開有 agent 在做的變更
+
+- **WHEN** `t17p` 正在做 `bulk-export`，使用者在搜尋選變更 `bulk-export` 並按 Enter
+- **THEN** 主區是 `bulk-export` 的整頁詳情；選 agent 那一組的 `t17p` 才進入終端機
 
 #### Scenario: 項目剛好不見
 
@@ -128,8 +133,8 @@ updated: 2026-12-25T15:03:02+08:00
 
 
 <!-- @trace
-source: add-herd-search
-updated: 2026-12-25T15:03:02+08:00
+source: open-herd-cards-in-detail
+updated: 2026-12-26T16:40:12+08:00
 -->
 
 ---

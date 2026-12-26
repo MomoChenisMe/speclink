@@ -12,6 +12,7 @@ use speclink_desktop_core::watch::WatchSlot;
 
 use crate::board::SETTLE;
 use crate::hc::CallError;
+use crate::link::ConnectionState;
 use crate::rows::{Agent, Row};
 use crate::{link, Data, Herd};
 
@@ -78,20 +79,17 @@ fn marked(data: &Data) -> Vec<Marked> {
 }
 
 /// 要監看的專案：有 agent 標記了變更或討論。左欄也要跟著寫出討論的回合數，雖然它不寫給 flockbell。
-/// 值是要不要讀變更的清單：只標記了討論的用不到。
-fn followed(data: &Data) -> BTreeMap<PathBuf, bool> {
-    let mut followed = BTreeMap::new();
-    for (project, row) in agents(data) {
-        let reads = row.is_labelled_with_change();
-        if reads || row.work.discussion.is_some() {
-            *followed.entry(project.clone()).or_default() |= reads;
-        }
+/// 斷線時看不到 agent，繼續看原本的 `last`：接回來的第一份內容就要用到它們現在的樣子。
+fn followed(data: &Data, last: &BTreeSet<PathBuf>) -> BTreeSet<PathBuf> {
+    if data.shown.as_ref().is_some_and(|state| state.connection.state != ConnectionState::Connected) {
+        return last.iter().filter(|project| data.listed.contains(project)).cloned().collect();
     }
-    followed
+    let on_something = |(_, row): &(&PathBuf, &Row)| row.work.change.is_some() || row.work.discussion.is_some();
+    agents(data).filter(on_something).map(|(project, _)| project.clone()).collect()
 }
 
 /// 變更的清單裡，還有刀沒轉出的討論。
-fn unpromoted(listed: &Value) -> BTreeSet<String> {
+fn with_cuts_left(listed: &Value) -> BTreeSet<String> {
     let cuts = listed["unpromotedCuts"].as_array().into_iter().flatten();
     cuts.filter_map(|cut| cut["discussion"].as_str().map(str::to_string)).collect()
 }
@@ -147,20 +145,20 @@ impl Herd {
     fn keep_sharing(&self, on_change: impl Fn(&Path) + Clone + Send + 'static) {
         let every = self.0.target.timing.progress;
         let mut watched: BTreeMap<PathBuf, WatchSlot> = BTreeMap::new();
-        let mut last = (Vec::new(), BTreeMap::new());
+        let mut last = (Vec::new(), BTreeSet::new());
         let mut shared = Instant::now();
         let mut wait = every;
         loop {
-            let nothing_new = |data: &mut Data| !data.recount && (marked(data), followed(data)) == last;
+            let nothing_new = |data: &mut Data| !data.recount && (marked(data), followed(data, &last.1)) == last;
             let left = wait.saturating_sub(shared.elapsed());
             let (mut data, _) = self.0.known.wait_timeout_while(self.data(), left, nothing_new).unwrap();
             data.recount = false;
-            let (mut sharing, projects, steps) = (marked(&data), followed(&data), data.steps.clone());
+            let (mut sharing, projects, steps) = (marked(&data), followed(&data, &last.1), data.steps.clone());
             drop(data);
 
-            watched.retain(|project, _| projects.contains_key(project));
+            watched.retain(|project, _| projects.contains(project));
             let mut lists = BTreeMap::new();
-            for (project, &reads) in &projects {
+            for project in &projects {
                 let (herd, tell, changed) = (self.clone(), on_change.clone(), project.clone());
                 let on_file = move || {
                     herd.recount();
@@ -171,13 +169,13 @@ impl Herd {
                 if slot.rearm(0, project, SETTLE, on_file) == Ok(true) {
                     on_change(project); // 掛好之前的改變沒有人看到
                 }
-                if reads {
-                    lists.insert(project.clone(), query::list_changes_at(project));
-                }
+                lists.insert(project.clone(), query::list_changes_at(project));
             }
             // 剛讀到還有刀沒轉出時，有的就改算在討論上，不再有變更可以寫。
-            let still = self.set_unpromoted(lists.iter().map(|(project, listed)| (project.clone(), unpromoted(listed))).collect());
-            sharing.retain(|agent| still.contains(agent));
+            let read = lists.iter().map(|(project, listed)| (project.clone(), with_cuts_left(listed)));
+            let still = self.remember_cuts_left(read);
+            // 只比編號：讀的時候換了變更的，下一輪就會換成新的，這一輪不拿掉。
+            sharing.retain(|agent| still.iter().any(|now| now.address == agent.address));
             let find = |agent: &Marked| {
                 let changes = lists.get(&agent.project)?["changes"].as_array()?;
                 changes.iter().find(|change| change["name"] == *agent.change)
@@ -191,11 +189,15 @@ impl Herd {
         }
     }
 
-    /// 記下還有刀沒轉出的討論，不同了就重算每個 agent 在做哪一個。回傳這時算在做變更的。
-    fn set_unpromoted(&self, unpromoted: BTreeMap<PathBuf, BTreeSet<String>>) -> Vec<Marked> {
+    /// 記下這一輪讀到的，還有刀沒轉出的討論；不同了就重算每個 agent 在做哪一個。回傳這時算在做變更的。
+    /// 這一輪沒有讀的專案留著上一次的：agent 離開專案一下子又回來時，馬上就要用到。
+    fn remember_cuts_left(&self, read: impl Iterator<Item = (PathBuf, BTreeSet<String>)>) -> Vec<Marked> {
         let mut data = self.data();
-        if data.unpromoted != unpromoted {
-            data.unpromoted = unpromoted;
+        let mut known = data.with_cuts_left.clone();
+        known.extend(read);
+        known.retain(|project, _| data.listed.contains(project));
+        if data.with_cuts_left != known {
+            data.with_cuts_left = known;
             self.show_again(&mut data);
         }
         marked(&data)

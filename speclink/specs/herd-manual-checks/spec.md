@@ -44,7 +44,7 @@ updated: 2026-12-25T12:12:23+08:00
 | 還在等程式寫完 | 其他變更的手動任務，寫出程式還沒寫完、還剩幾項、是哪個 agent 在做 |
 | 今天通過的 | 今天在這裡按過「通過」的項目 |
 
-每個變更 SHALL 寫出名稱、目前的階段與在做它的 agent，按下 agent SHALL 進入它的終端機；按下名稱 SHALL 和點看板的卡片相同：有 agent 在做時進入它的終端機，沒有時打開那個變更的整頁詳情。每一項 SHALL 寫出任務的編號、標題、做法與怎樣算通過，內容取自任務清單；任務沒有編號時 SHALL NOT 補一個。視窗夠寬時，每一項的按鈕 SHALL 和文字在同一列。
+每個變更 SHALL 寫出名稱、目前的階段與在做它的 agent，按下 agent SHALL 進入它的終端機；按下名稱 SHALL 和點看板的卡片相同：打開那個變更的整頁詳情，不看有沒有 agent。每一項 SHALL 寫出任務的編號、標題、做法與怎樣算通過，內容取自任務清單；任務沒有編號時 SHALL NOT 補一個。視窗夠寬時，每一項的按鈕 SHALL 和文字在同一列。
 
 #### Scenario: 兩個變更
 
@@ -64,7 +64,7 @@ updated: 2026-12-25T12:12:23+08:00
 #### Scenario: 打開有 agent 在做的變更
 
 - **WHEN** `t17p` 在做 `bulk-export`，使用者按 `bulk-export` 的名稱
-- **THEN** 主區是 `t17p` 的終端機
+- **THEN** 主區是 `bulk-export` 的整頁詳情；按 `t17p` 才進入它的終端機
 
 #### Scenario: 變更封存之後
 
@@ -78,8 +78,8 @@ updated: 2026-12-25T12:12:23+08:00
 
 
 <!-- @trace
-source: restyle-herd-project-view
-updated: 2026-12-26T01:42:58+08:00
+source: open-herd-cards-in-detail
+updated: 2026-12-26T16:40:12+08:00
 -->
 
 ---

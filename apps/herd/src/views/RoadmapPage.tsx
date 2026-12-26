@@ -6,7 +6,7 @@ import type { Board } from "../board";
 import { AgentChip } from "../components/AgentChip";
 import { doingText, stateLabel, stepText } from "../components/TerminalRow";
 import { WriteCut } from "../components/WriteCut";
-import { mostUrgent, needsUser, type Project, type Row } from "../herdState";
+import { waitingOrFirst, needsUser, type Project, type Row } from "../herdState";
 import { changeAgents, offersStep, type WorkRules } from "../panelRules";
 import type { WorkHandle } from "../work";
 import type { PageHeading } from "./BoardView";
@@ -72,7 +72,7 @@ export function RoadmapPage({
 
   /** 在等使用者的那個 agent 正在做的事，都沒有在等時是最早開的；其他的寫在各自的滑鼠提示裡。 */
   const stationNote = (name: string) => {
-    const row = mostUrgent(changeAgents(find(name), rows));
+    const row = waitingOrFirst(changeAgents(find(name), rows));
     if (!row) return null;
     const state = stateLabel(row);
     if (!state || !needsUser(row)) return stepText(row, t);

@@ -37,6 +37,16 @@
 - **WHEN** 使用者在看瀏覽器，`t20b` 寫完前兩刀停下來
 - **THEN** 系統通知的標題是 `export-plan`
 
+#### Scenario: 斷線期間寫好的
+
+- **WHEN** Speclink Herd 和核心斷線，期間 `t20b` 寫完前兩刀停下來，之後重新接上
+- **THEN** 系統通知的標題與左欄的 `t20b` 一開始就是 `export-plan`，沒有先寫成 `add-export-page`
+
+#### Scenario: 斷線期間連最後一刀都寫完了
+
+- **WHEN** Speclink Herd 和核心斷線，期間 `t20b` 把 `export-plan` 剩下的刀都轉出並停下來，最後寫的是 `add-export-history`，之後重新接上
+- **THEN** 系統通知的標題與左欄的 `t20b` 一開始就是 `add-export-history`，沒有先寫成 `export-plan`
+
 #### Scenario: 剩下的刀在別的地方轉出了
 
 - **WHEN** `t20b` 停在 `export-plan`，另一個 agent 轉出最後一刀

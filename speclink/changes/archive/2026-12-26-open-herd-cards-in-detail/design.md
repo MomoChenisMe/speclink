@@ -4,7 +4,7 @@ Speclink Herd 的看板、路線圖、手動驗收與搜尋，點變更或討論
 
 agent 在做什麼，由終端機的標籤決定。從討論寫提案時，`speclink new change --from-discussion` 會同時貼上 `speclink.change` 與 `speclink.discussion`，每寫一刀就換成那一刀的變更。左欄的名稱由後端的 `rows::row` 只看標籤產生，變更優先，所以寫完前幾刀停下來的 agent 顯示成最後寫的那個變更。看板的規則則早就把這種 agent 從變更卡排除、留在討論卡（`integrations/herdr/mods/speclink/model.js` 的 `doneProposing`），兩邊不一致。
 
-討論還剩哪些刀，由引擎的 plan 算出，`speclink-desktop-core` 的 `query::list_changes_at` 以 `unpromotedCuts` 回傳。後端已經有一條執行緒為每個「有 agent 標記變更或討論」的專案監看檔案並呼叫它（`apps/herd/core/src/flockbell.rs` 的 `keep_sharing`）。
+討論還剩哪些刀，由引擎的 plan 算出，`speclink-desktop-core` 的 `query::list_changes_at` 以 `unpromotedCuts` 回傳。後端已經有一條執行緒為每個「有 agent 標記變更或討論」的專案監看檔案，並為其中有 agent 標記變更的呼叫它（`apps/herd/core/src/flockbell.rs` 的 `keep_sharing`）。
 
 「變更」頁標題下原本有一行說明點卡片會到哪裡，專案主區改版時已經拿掉，這次沒有文字要改。
 
@@ -21,7 +21,7 @@ agent 在做什麼，由終端機的標籤決定。從討論寫提案時，`spec
 - 不改標籤怎麼貼（`speclink` CLI 的 `terminal_report.rs` 與 Herdr 的 hook），也不改規則檔
 - 不改 Herdr 的面板；它的討論列與變更列維持現在的樣子
 - 不改終端機右邊看板清單的點法，它已經是這樣
-- 不改「誰會收到下一步」與卡片上列出哪些 agent
+- 不改「誰會收到下一步」與卡片上列出哪些 agent 的規則。算在討論上的 agent 沒有變更可看，所以照「沒有變更標籤」那一條走：工作資料夾在某個變更的 worktree 裡時，會列在那張變更卡上，也可能收到它的下一步，和只標記討論的 agent 相同。為它另外排除，前端就要再判斷一次算在誰身上
 - 不在卡片上另加「進入」按鈕：agent 那一列本身就是按鈕，右邊已經有三個小按鈕
 - 不依 agent 的狀態決定點卡片到哪裡：同一張卡片會有兩種結果
 - 寫提案的途中不顯示討論的名稱：會看不出正在寫哪一刀
@@ -57,7 +57,11 @@ agent 在做什麼，由終端機的標籤決定。從討論寫提案時，`spec
 
 ### D3 還剩哪些刀，由已經在監看專案的執行緒讀
 
-`keep_sharing` 每次重讀時，把 `list_changes_at` 的 `unpromotedCuts` 裡有哪些討論記進 `Data`，不同才呼叫 `show_again`。原本只有「有 agent 標記變更」的專案才讀，現在加上「有 agent 同時標了變更與討論」的，因為算在討論上之後它就不再是標記變更的。不再監看的專案，記下的一起丟掉。
+`keep_sharing` 每次重讀時，把 `list_changes_at` 的 `unpromotedCuts` 裡有哪些討論記進 `Data`，不同才呼叫 `show_again`。原本只有「有 agent 標記變更」的專案才讀，現在監看的專案都讀，包含只有 agent 標記討論的：它寫出第一個變更之前就要知道還剩哪些刀。
+
+和核心斷線時，左欄是空的，看不出哪些專案有 agent。這時繼續監看並重讀斷線前的那些專案，讀檔不需要核心。接回來的第一份狀態馬上要用到，系統通知就是照那一份發的，發出去改不回來；斷線期間不論是寫好一部分，還是連最後一刀都寫完了，都要是對的。
+
+連著的時候，沒有 agent 標記變更或討論的專案不監看，留著上一次讀到的，從清單移出才丟掉。agent 離開專案資料夾一下子又回來時，馬上就有得用；離開期間那場討論的刀剛好都轉出的話，第一份會是舊的，重讀之後就換掉。
 
 沒有採用：在 `Herd::update` 裡讀。它在每個 hc 事件之後都會跑，不能每次都算一次 plan。
 
@@ -94,6 +98,7 @@ agent 在做什麼，由終端機的標籤決定。從討論寫提案時，`spec
 
 - 讀不到規格、規格在伺服器上，或依賴成環：`unpromotedCuts` 是空的，照標籤顯示變更，不顯示錯誤
 - 剛打開 app、還沒讀到時：先照標籤顯示變更，讀到之後在 5 秒內換掉
+- 和核心斷線時：繼續監看並重讀斷線前的那些專案，接回來的第一份狀態就是對的
 
 **驗收**
 

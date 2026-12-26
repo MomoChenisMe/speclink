@@ -59,10 +59,6 @@ pub(crate) fn children(terminals: &[&Terminal], address: &str) -> usize {
 
 const SHELLS: [&str; 10] = ["zsh", "bash", "sh", "ksh", "dash", "fish", "csh", "tcsh", "nu", "pwsh"];
 
-fn settled(state: Option<RowState>) -> bool {
-    matches!(state, Some(RowState::Done | RowState::Idle))
-}
-
 /// 關閉它會打斷正在進行的事。看不出來的，一律當成會。
 fn busy(terminal: &Terminal) -> bool {
     let Row { agent, state, program, .. } = rows::row(terminal);
@@ -70,8 +66,8 @@ fn busy(terminal: &Terminal) -> bool {
     match agent {
         Agent::Terminal => !shell,
         // agent 離開之後，它最後回報的狀態還在，終端機裡可能已經是別的程式。
-        Agent::Known(kind) => !settled(state) || !(shell || AgentKind::named(&program) == Some(kind)),
-        Agent::Other => !settled(state),
+        Agent::Known(kind) => !rows::has_stopped(state) || !(shell || AgentKind::named(&program) == Some(kind)),
+        Agent::Other => !rows::has_stopped(state),
     }
 }
 
@@ -93,7 +89,7 @@ impl Herd {
             return Ok(Outcome::Closed { reopens: false }); // 已經自己結束了
         };
         if !confirmed {
-            if settled(closing.seen_state) && !settled(rows::row(terminal).state) {
+            if rows::has_stopped(closing.seen_state) && !rows::has_stopped(rows::row(terminal).state) {
                 return Ok(Outcome::Changed);
             }
             let children = children(&now.iter().collect::<Vec<_>>(), address);

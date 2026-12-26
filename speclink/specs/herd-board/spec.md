@@ -123,6 +123,8 @@ agent 屬於哪張卡片 SHALL 先看標籤：`speclink.change` 寫的變更，�
 
 有 `speclink.change` 標籤的 agent SHALL NOT 列在別的變更的卡片上，不論它的工作資料夾在哪裡。
 
+算在討論上的 agent（`herd-app`）SHALL 當成沒有 `speclink.change` 與 `speclink.focus` 標籤：列在那場討論的卡片上，工作資料夾在哪個變更的 worktree 裡就也列在那張變更卡上。
+
 標籤寫著這個變更、但寫完提案就停下來的 agent SHALL NOT 因為標籤列在卡片上。它的工作資料夾在這個變更的 worktree 裡，或沒有變更標籤而 `speclink.focus` 寫著這個變更時，仍然列出。
 
 代測手動任務的 agent（`herd-manual-checks`）SHALL NOT 列在卡片上，不論它的標籤與工作資料夾。離開專案資料夾的 agent（`herd-app`）也 SHALL NOT 列在卡片上，不論它的標籤。
@@ -147,6 +149,11 @@ agent 屬於哪張卡片 SHALL 先看標籤：`speclink.change` 寫的變更，�
 - **WHEN** `t21c` 沒有變更的標籤，最後一次執行的 `speclink` 指令碰到 `bulk-export`
 - **THEN** `bulk-export` 的卡片列出 `t21c`
 
+#### Scenario: 在別的變更的 worktree 裡寫完一部分的提案
+
+- **WHEN** `t20b` 在 `bulk-export` 的 worktree 裡寫完 `export-plan` 的前兩刀停下來，還有一刀沒轉出，它最後寫的是 `add-export-page`
+- **THEN** `export-plan` 與 `bulk-export` 的卡片都列出 `t20b`，`add-export-page` 的卡片沒有
+
 #### Scenario: 在 worktree 裡代測
 
 - **WHEN** `t22d` 在 `bulk-export` 的 worktree 裡代測一項手動任務，還自己貼上 `speclink.change=bulk-export`
@@ -159,29 +166,8 @@ agent 屬於哪張卡片 SHALL 先看標籤：`speclink.change` 寫的變更，�
 
 
 <!-- @trace
-source: keep-herd-terminals-in-project
-updated: 2026-12-26T11:54:36+08:00
--->
-
----
-### Requirement: 點卡片進入 agent
-
-點有 agent 的卡片時，主區 SHALL 換成那個 agent 的終端機。有好幾個時 SHALL 進入在等使用者的，都沒有在等時 SHALL 進入最早開的；點其中一列則進入那一個。
-
-#### Scenario: 兩個 agent
-
-- **WHEN** `bulk-export` 有 `t17p`（工作中）與 `t19a`（在等使用者），使用者點卡片空白處
-- **THEN** 主區是 `t19a` 的終端機
-
-#### Scenario: 點其中一列
-
-- **WHEN** 使用者點 `bulk-export` 卡片上 `t17p` 那一列
-- **THEN** 主區是 `t17p` 的終端機
-
-
-<!-- @trace
-source: add-herd-board
-updated: 2026-12-25T04:17:42+08:00
+source: open-herd-cards-in-detail
+updated: 2026-12-26T16:40:12+08:00
 -->
 
 ---
@@ -338,7 +324,7 @@ updated: 2026-12-25T04:17:42+08:00
 
 有 agent 在做的卡片，沒有下一步的按鈕、也沒有原因要寫時，SHALL NOT 有下一步那一列。agent 在工作中或在等使用者時就是這樣。變更與討論的卡片 SHALL 相同。
 
-這時卡片「⋯」裡的項目 SHALL 併進 agent 的「⋯」，有哪些項目、能不能按與寫出的原因 SHALL NOT 改變。有好幾個 agent 時，SHALL 併進點這張卡片會進入的那一個。那一列因此消失時，還在那一列或它的選單裡的鍵盤焦點 SHALL 移到這顆「⋯」。
+這時卡片「⋯」裡的項目 SHALL 併進 agent 的「⋯」，有哪些項目、能不能按與寫出的原因 SHALL NOT 改變。有好幾個 agent 時，SHALL 併進在等使用者的那一個，都沒有在等時 SHALL 併進最早開的。那一列因此消失時，還在那一列或它的選單裡的鍵盤焦點 SHALL 移到這顆「⋯」。
 
 下列情況 SHALL 仍然有這一列：
 
@@ -368,20 +354,55 @@ updated: 2026-12-25T04:17:42+08:00
 
 #### Scenario: 忙的時候看整頁詳情
 
-- **WHEN** `t17p` 正在實作 `bulk-export`，使用者打開 `t17p` 的「⋯」，選「看整頁詳情」
-- **THEN** 主區是 `bulk-export` 的整頁詳情，`t17p` 繼續工作；同一個選單裡也有「更多技能」與「退回提案中」
+- **WHEN** `t17p` 正在實作 `bulk-export`，使用者打開 `t17p` 的「⋯」，關掉選單後點卡片
+- **THEN** 選單裡有「更多技能」與「退回提案中」，沒有「看整頁詳情」；主區換成 `bulk-export` 的整頁詳情，`t17p` 繼續工作
 
 #### Scenario: 兩個 agent 都在忙
 
 - **WHEN** `bulk-export` 有 `t17p`（工作中）與 `t19a`（在問使用者問題）
-- **THEN** 「看整頁詳情」在 `t19a` 的「⋯」裡，`t17p` 的「⋯」沒有
+- **THEN** 「更多技能」在 `t19a` 的「⋯」裡，`t17p` 的「⋯」沒有
 
 #### Scenario: agent 出錯
 
 - **WHEN** 正在做 `bulk-export` 的 `t18k` 遇到錯誤停下來
 - **THEN** 卡片仍有下一步那一列，寫出 `t18k` 遇到錯誤，旁邊是卡片的「⋯」
 
+
 <!-- @trace
-source: restyle-herd-agent-rows
-updated: 2026-12-26T04:52:11+08:00
+source: open-herd-cards-in-detail
+updated: 2026-12-26T16:40:12+08:00
+-->
+
+---
+### Requirement: 點卡片打開整頁詳情，點 agent 進入終端機
+
+點變更或討論的卡片時，主區 SHALL 換成它的整頁詳情，不看有沒有 agent、agent 在做什麼。
+
+點卡片下方 agent 的那一列時，主區 SHALL 換成那個 agent 的終端機。
+
+點卡片時，正在做它的 agent SHALL NOT 受影響。
+
+#### Scenario: 有 agent 在做的變更
+
+- **WHEN** `bulk-export` 有 `t17p`（工作中）與 `t19a`（在等使用者），使用者點卡片的名稱或空白處
+- **THEN** 主區是 `bulk-export` 的整頁詳情，兩個 agent 照舊
+
+#### Scenario: 點其中一列
+
+- **WHEN** 使用者點 `bulk-export` 卡片上 `t17p` 那一列
+- **THEN** 主區是 `t17p` 的終端機
+
+#### Scenario: 還有刀沒轉出的討論
+
+- **WHEN** `export-plan` 已經轉出兩刀、還有一刀沒轉出，寫完提案的 `t20b` 停下來列在它的卡片上，使用者點卡片
+- **THEN** 主區是 `export-plan` 的整頁詳情，不是 `t20b` 的終端機
+
+#### Scenario: 正在談的討論
+
+- **WHEN** `t21d` 正在談 `background-exports`，使用者點那張討論卡，再點詳情裡的 `t21d`
+- **THEN** 主區先是 `background-exports` 的整頁詳情，再換成 `t21d` 的終端機
+
+<!-- @trace
+source: open-herd-cards-in-detail
+updated: 2026-12-26T16:40:12+08:00
 -->

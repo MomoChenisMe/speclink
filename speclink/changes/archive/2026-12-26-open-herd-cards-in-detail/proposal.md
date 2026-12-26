@@ -39,6 +39,8 @@
   - Modified:
     - apps/herd/core/src/rows.rs
     - apps/herd/core/src/rows/tests.rs
+    - apps/herd/core/src/close.rs
+    - apps/herd/core/src/link.rs
     - apps/herd/core/src/projects.rs
     - apps/herd/core/src/lib.rs
     - apps/herd/core/src/flockbell.rs
@@ -60,6 +62,7 @@
     - apps/herd/src/components/AgentFooter.tsx
     - apps/herd/src/components/CardMenu.tsx
     - apps/herd/src/components/WorkBar.tsx
+    - apps/herd/src/__tests__/openBoard.tsx
     - apps/herd/src/__tests__/board.test.tsx
     - apps/herd/src/__tests__/detailPages.test.tsx
     - apps/herd/src/__tests__/roadmap.test.tsx

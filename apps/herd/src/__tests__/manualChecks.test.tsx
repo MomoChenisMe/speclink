@@ -7,7 +7,7 @@ import type { Board } from "../board";
 import type { ManualChecks } from "../checks";
 import type { Row } from "../herdState";
 import { agentList, board, herdState, project, row, work } from "./openApp";
-import { agentsOn, cardOf, cardsIn, openBoard, openProject, ROOT, started } from "./openBoard";
+import { agentsOn, cardOf, cardsIn, detailName, openBoard, openProject, ROOT, started } from "./openBoard";
 
 const LOGOUT = "tsk_01MAMD0MDXA1NDTSN8150PN1HA";
 const EXPIRED = "tsk_01MAMD0MDX5B2NDDNQAY3B5XTW";
@@ -166,15 +166,14 @@ describe("分成三段列出手動任務", () => {
     const scroller = name.closest<HTMLElement>(".overflow-y-auto")!;
     scroller.scrollTop = 80;
     await userEvent.click(name);
-    const shown = () => document.querySelector("[data-change-detail] [data-detail-identity] h1")?.textContent;
-    await waitFor(() => expect(shown()).toBe("add-sso-login"));
+    await waitFor(() => expect(detailName()).toBe("add-sso-login"));
     // 詳情蓋著時沒有人在看，不重讀；回去時再補。
     const reads = () => app.calls("read_manual_checks").length;
     const before = reads();
     await app.sendChanged("acme-web");
     expect(reads()).toBe(before);
     await userEvent.keyboard("{Escape}");
-    expect([shown(), nameIn(NOW, "add-sso-login") === name, scroller.scrollTop]).toEqual([undefined, true, 80]);
+    expect([detailName(), nameIn(NOW, "add-sso-login") === name, scroller.scrollTop]).toEqual([undefined, true, 80]);
     expect(within(section(NOW)!).getByRole("button", { name: /^規格怎麼寫/ }).getAttribute("aria-expanded")).toBe("true");
     await waitFor(() => expect(reads()).toBeGreaterThan(before));
   });
@@ -184,7 +183,7 @@ describe("分成三段列出手動任務", () => {
     await findSection(WAITING);
     expect(nameIn(WAITING, "bulk-export").title).toBe("打開這個變更 bulk-export");
     await userEvent.click(nameIn(WAITING, "bulk-export"));
-    await waitFor(() => expect(document.querySelector("[data-change-detail] [data-detail-identity] h1")?.textContent).toBe("bulk-export"));
+    await waitFor(() => expect(detailName()).toBe("bulk-export"));
     expect(terminals.opened).toHaveLength(0);
   });
 

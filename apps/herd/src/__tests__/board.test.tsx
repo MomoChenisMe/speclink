@@ -7,7 +7,7 @@ import type { Row } from "../herdState";
 import { drop, pickUp } from "./fakeDrag";
 import { main } from "./fakeTerminals";
 import { answering, board, group, herdState, menuButton, openApp, project, row, rowsIn, select, speclinkStatus, work } from "./openApp";
-import { agentOn, agentsOn, cardOf, cardsIn, change, coded, column, openBoard, openCardMenu, openProject, started, talk } from "./openBoard";
+import { agentOn, agentsOn, cardOf, cardsIn, change, coded, column, COPY, detailActions, detailName, openBoard, openCardMenu, openProject, started, talk } from "./openBoard";
 
 vi.mock("@dnd-kit/core", async (original) => (await import("./fakeDrag")).withFakeDrag(await original()));
 const chg = (name: string) => cardDndId("change", name);
@@ -414,6 +414,16 @@ describe("卡片寫出誰在做", () => {
     expect(agentsOn("bulk-export")).toEqual(["t18k"]);
   });
 
+  it("算在討論上的：列在討論卡上；工作資料夾在別的變更的 worktree 裡時，也列在那張變更卡上", async () => {
+    const cards = board([started("bulk-export", 3, { worktree: COPY }), change("add-export-page")], {
+      discussions: { active: [talk("export-plan", { status: "promoted", hold: true, promotedTo: ["add-export-page"] })], archived: [] },
+    });
+    await openBoard(cards, [
+      row({ address: "t20b", state: "done", folder: COPY.path, work: work({ discussion: "export-plan", skill: "speclink-propose" }) }),
+    ]);
+    expect(["export-plan", "bulk-export", "add-export-page"].map(agentsOn)).toEqual([["t20b"], ["t20b"], []]);
+  });
+
   it("好幾個 agent 依開啟的先後；一般終端機不算", async () => {
     const worktree = { branch: "speclink/bulk-export", path: "/work/acme-web.worktrees/bulk-export" };
     await openBoard(board([started("bulk-export", 3, { worktree })]), [
@@ -434,9 +444,7 @@ describe("卡片寫出誰在做", () => {
 });
 
 describe("點卡片打開整頁詳情，點 agent 進入終端機", () => {
-  /** 蓋在看板上面的整頁詳情；沒有打開時是 null。 */
-  const page = () => document.querySelector<HTMLElement>("[data-change-detail], [data-discussion-detail]");
-  const showing = (name: string) => waitFor(() => expect(page()?.querySelector("[data-detail-identity] h1")?.textContent).toBe(name));
+  const showing = (name: string) => waitFor(() => expect(detailName()).toBe(name));
   const two = (second: Partial<Parameters<typeof row>[0]> = {}) => [
     row({ address: "t17p", created: 1, work: applying("bulk-export") }),
     row({ address: "t19a", created: 2, work: applying("bulk-export"), ...second }),
@@ -478,8 +486,7 @@ describe("點卡片打開整頁詳情，點 agent 進入終端機", () => {
     await userEvent.click(cardOf("background-exports"));
     await showing("background-exports");
     expect(terminals.opened).toHaveLength(0);
-    const actions = document.querySelector<HTMLElement>("[data-detail-actions]")!;
-    await userEvent.click(within(actions).getByRole("button", { name: /t21d / }));
+    await userEvent.click(detailActions().getByRole("button", { name: /t21d / }));
     await terminals.ready("t21d");
   });
 });

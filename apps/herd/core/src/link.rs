@@ -173,7 +173,7 @@ pub fn send(target: &Target, address: &str, text: &str, only_if: Option<RowState
 fn is_free(target: &Target, address: &str) -> Result<bool, String> {
     let terminals = terminals(target).map_err(CallError::message)?;
     let state = terminals.iter().find(|terminal| terminal.address == address).and_then(|terminal| rows::row(terminal).state);
-    Ok(matches!(state, Some(RowState::Idle | RowState::Done)))
+    Ok(rows::has_stopped(state))
 }
 
 /// 請終端機裡的程式停下來，等到看得出結果或 `INTERRUPT_WAIT` 過去。

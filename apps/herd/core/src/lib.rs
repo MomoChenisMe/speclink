@@ -170,8 +170,8 @@ struct Data {
     steps: HashMap<PathBuf, Vec<OfferedStep>>,
     /// 給 flockbell 的進度要重算。
     recount: bool,
-    /// 各專案還有刀沒轉出的討論，由監看專案的那條執行緒讀；沒有在讀的專案不在裡面。
-    unpromoted: BTreeMap<PathBuf, BTreeSet<String>>,
+    /// 各專案還有刀沒轉出的討論，由監看專案的那條執行緒讀；沒有在讀的專案是上一次讀到的。
+    with_cuts_left: BTreeMap<PathBuf, BTreeSet<String>>,
     /// 最後一次送給前端的內容。
     shown: Option<State>,
 }
@@ -219,7 +219,7 @@ impl Herd {
             asked: None,
             steps: HashMap::new(),
             recount: false,
-            unpromoted: BTreeMap::new(),
+            with_cuts_left: BTreeMap::new(),
             shown: None,
         };
         let herd = Herd(Arc::new(Inner {
@@ -542,8 +542,8 @@ impl Herd {
             project.short_path = projects::short_path(&project.path, self.0.home.as_deref());
             project.branch = data.branches.get(&project.path).cloned().flatten();
             project.reopens = data.last.contains_key(&project.path);
-            let unpromoted = data.unpromoted.get(&project.path).unwrap_or(&none);
-            project.rows.iter_mut().for_each(|row| row.attribute(unpromoted));
+            let with_cuts_left = data.with_cuts_left.get(&project.path).unwrap_or(&none);
+            project.rows.iter_mut().for_each(|row| row.attribute(with_cuts_left));
         }
         if data.shown.as_ref() != Some(&state) {
             (self.0.on_change)(&state);

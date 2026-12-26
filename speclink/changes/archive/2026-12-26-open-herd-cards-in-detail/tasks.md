@@ -27,3 +27,10 @@
   - 路線圖（變更與討論的名稱）、手動驗收（提示是「打開這個變更 bulk-export」）與搜尋的變更、討論都先看到內容；路線圖與手動驗收的 agent 按鈕、搜尋結果的 agent 進入終端機。
   - 亮色與深色都看過看板、討論詳情、變更詳情、終端機加右欄、路線圖與手動驗收的截圖。
   - 沒有測到：真的跳出來的系統通知（要使用者在系統視窗按允許，名稱和左欄用同一份資料，由自動測試檢查）、真的 Claude Code、長時間使用
+
+## 5. 品質關卡補上的
+
+- [x] 5.1 接回核心時一開始就算對：滿足需求「討論還有刀沒轉出時，寫完提案的 agent 算在討論上」的情境「斷線期間寫好的」，照 design 的「D3 還剩哪些刀，由已經在監看專案的執行緒讀」，這一輪沒有讀的專案留著上一次讀到的；讀的期間 agent 換了變更標籤時，flockbell 上它的那一筆不先消失。先在 `apps/herd/core/src/flockbell/tests.rs` 寫斷線又接回、第一份狀態的名稱就是討論的測試，再改 `apps/herd/core/src/flockbell.rs` 與 `apps/herd/core/src/lib.rs`。「停著、可以收下一件事」的判斷同時收成一份，放在 `apps/herd/core/src/rows.rs`，`apps/herd/core/src/close.rs` 與 `apps/herd/core/src/link.rs` 改用它，行為不變。驗證：`cargo test -p speclink-herd-core` 通過 <!-- speclink-task:tsk_01MARQ4ZKKPEG68Q0EREAT28S7 -->
+- [x] 5.2 規格寫清楚兩種情況並補測試：看板「卡片寫出誰在做」的情境「在別的變更的 worktree 裡寫完一部分的提案」，測試加在 `apps/herd/src/__tests__/board.test.tsx`；右欄「最下面寫出做完接什麼」的情境「刀都轉出了」，由 `apps/herd/src/__tests__/sideDetail.test.tsx` 現有的「已轉出、沒有剩下提案要寫的討論」檢查。兩者的程式行為不變。驗證：`npm test -w apps/herd -- board sideDetail` 通過 <!-- speclink-task:tsk_01MARQ4ZKKW0WZR5XV0AJ62A3B -->
+- [x] 5.3 名稱與測試的共用寫法：挑出「在等使用者的，否則最早開的」那個 agent 的函式改名成照實說的（`apps/herd/src/herdState.ts`、`apps/herd/src/views/RoadmapPage.tsx`、`apps/herd/src/components/AgentFooter.tsx`），行為不變；「現在開著哪一份詳情」與「詳情的動作列」的查詢收進 `apps/herd/src/__tests__/openBoard.tsx`，`apps/herd/src/__tests__/` 的 board、detailPages、roadmap、manualChecks 改用它。驗證：`npm test -w apps/herd` 與 `node --test scripts/*.test.mjs scripts/*/*.test.mjs` 通過 <!-- speclink-task:tsk_01MARQ4ZKKR28QW5J0746EB7VA -->
+- [x] 5.4 斷線期間連最後一刀都寫完時，接回來也一開始就算對：滿足需求「討論還有刀沒轉出時，寫完提案的 agent 算在討論上」的情境「斷線期間連最後一刀都寫完了」，照 design 的「D3 還剩哪些刀，由已經在監看專案的執行緒讀」，斷線時繼續監看並重讀斷線前的那些專案，而且監看的專案都讀還剩哪些刀，不再分有沒有 agent 標記變更。先在 `apps/herd/core/src/flockbell/tests.rs` 寫三條測試：斷線期間轉出每一刀、斷線前只有談討論的 agent、agent 離開專案一下子又回來，再改 `apps/herd/core/src/flockbell.rs`，並刪掉 `apps/herd/core/src/rows.rs` 因此沒用的判斷。驗證：`cargo test -p speclink-herd-core` 通過 <!-- speclink-task:tsk_01MARQP7NK05JMFNCTRBN70JEY -->

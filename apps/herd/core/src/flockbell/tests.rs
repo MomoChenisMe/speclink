@@ -354,6 +354,69 @@ fn an_agent_that_stopped_proposing_is_named_after_the_discussion_until_every_cut
     eventually("換回最後寫的變更", || name(&setup, "t20b") == "add-export-history");
 }
 
+/// 和核心斷線，發生了 `meanwhile`，再接回來時 `t20b` 已經停下來。
+/// 回傳接回來的第一份內容裡它的名稱：系統通知用的就是那一份，發出去就改不回來。
+fn name_after_a_disconnection(setup: &Setup, web: &Path, meanwhile: impl FnOnce()) -> String {
+    setup.core.stop();
+    eventually("左欄空了", || setup.herd.state().projects[0].rows.is_empty());
+    std::thread::sleep(Duration::from_millis(700)); // 讓監看專案的執行緒也看過空的左欄
+    meanwhile();
+    setup.changes.try_iter().for_each(drop);
+    setup.core.set_terminals(json!([proposing("t20b", web, "done")]));
+    setup.core.listen();
+    let mut sent = std::iter::from_fn(|| setup.changes.recv_timeout(Duration::from_secs(5)).ok());
+    let back = sent.find(|state| !state.projects[0].rows.is_empty()).expect("沒有接回來");
+    row_of(back, "t20b").name.text
+}
+
+/// 監看專案的執行緒知道 `export-plan` 還有沒有刀沒轉出；還沒讀過時是 `None`。
+fn knows_of_cuts_left(setup: &Setup, web: &Path) -> Option<bool> {
+    setup.herd.data().with_cuts_left.get(web).map(|discussions| discussions.contains("export-plan"))
+}
+
+#[test]
+fn an_agent_that_finished_while_disconnected_is_named_after_the_discussion_right_away() {
+    let (setup, web, _) = proposing_the_second_cut(&[]);
+    assert_eq!(name_after_a_disconnection(&setup, &web, || ()), "export-plan");
+}
+
+#[test]
+fn an_agent_that_finished_every_cut_while_disconnected_keeps_its_last_change() {
+    let (setup, web, _) = proposing_the_second_cut(&[]);
+    let promote_the_rest = || {
+        planned(&web, EVERY_CUT);
+        eventually("斷線時也讀到了", || knows_of_cuts_left(&setup, &web) == Some(false));
+    };
+    assert_eq!(name_after_a_disconnection(&setup, &web, promote_the_rest), "add-export-history");
+}
+
+/// 斷線之前還沒有任何 agent 標記變更。
+#[test]
+fn the_cuts_left_are_known_before_an_agent_writes_its_first_proposal() {
+    let (setup, web, _) = sharing(|core, web| {
+        planned(web, TWO_CUTS);
+        let mut discussing = proposing("t20b", web, "working");
+        discussing["labels"].as_object_mut().unwrap().remove("speclink.change");
+        core.set_terminals(json!([discussing]));
+    });
+    eventually("讀過專案的規格", || knows_of_cuts_left(&setup, &web) == Some(true));
+    assert_eq!(name_after_a_disconnection(&setup, &web, || ()), "export-plan");
+}
+
+/// 離開專案的 agent 不算在做標籤上的東西，專案也跟著沒有人看。
+#[test]
+fn an_agent_that_left_for_a_moment_is_named_after_the_discussion_as_soon_as_it_returns() {
+    let (setup, web, _) = proposing_the_second_cut(&[]);
+    setup.core.set_terminals(json!([proposing("t20b", &web.with_file_name("playground"), "done")]));
+    eventually("不算在做標籤上的東西", || row_of(setup.state(), "t20b").work.discussion.is_none());
+    std::thread::sleep(Duration::from_millis(700)); // 讓監看專案的執行緒也看過
+    setup.changes.try_iter().for_each(drop);
+    setup.core.set_terminals(json!([proposing("t20b", &web, "done")]));
+    let sent = std::iter::from_fn(|| setup.changes.recv_timeout(Duration::from_secs(5)).ok());
+    let back = sent.map(|state| row_of(state, "t20b")).find(|row| row.work.discussion.is_some()).expect("沒有回來");
+    assert_eq!(back.name.text, "export-plan");
+}
+
 #[test]
 fn an_agent_keeps_its_change_while_the_cuts_left_cannot_be_worked_out() {
     let (setup, web, _) = proposing_the_second_cut(&[]);

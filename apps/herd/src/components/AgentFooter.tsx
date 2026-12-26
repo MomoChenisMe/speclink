@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { cn } from "@speclink/ui";
 
 import type { StartIn } from "../appSettings";
-import { mostUrgent, type Project, type Row } from "../herdState";
+import { waitingOrFirst, type Project, type Row } from "../herdState";
 import { isFocusNowhere } from "../landing";
 import { offersStep } from "../panelRules";
 import type { Opener } from "../skillPicker";
@@ -32,7 +32,7 @@ export function AgentFooter({ agents, project, work, startIn, card, renderAgent 
   /** 這時放著卡片項目的那顆「⋯」。 */
   const menu = useRef<HTMLButtonElement>(null);
   const hasStep = offersStep(steps, agents, work.pending(project.path, about) !== null);
-  const holder = hasStep ? undefined : mostUrgent(agents);
+  const holder = hasStep ? undefined : waitingOrFirst(agents);
   const openSkills =
     onSkills &&
     (() => {

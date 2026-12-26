@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Row } from "../herdState";
 import { main } from "./fakeTerminals";
 import { board, herdState, project, row, work } from "./openApp";
-import { cardOf, cardsIn, change, coded, column, COPY, flow, openBoard, openProject, ROOT, started, talk } from "./openBoard";
+import { cardOf, cardsIn, change, coded, column, COPY, detailActions, detailName, flow, openBoard, openProject, ROOT, started, talk } from "./openBoard";
 import { clickSkills, picker } from "./pickerParts";
 
 const [QUEUE, STORAGE, PAGE] = ["add-export-queue", "add-export-storage", "add-export-page"];
@@ -221,7 +221,7 @@ describe("路線圖的列寫出誰在做", () => {
     expect(note.className).toContain("text-status-warning");
     expect(second("bulk-export").textContent).not.toContain("實作");
     await userEvent.click(nameOf("bulk-export"));
-    await waitFor(() => expect(document.querySelector("[data-change-detail] [data-detail-identity] h1")?.textContent).toBe("bulk-export"));
+    await waitFor(() => expect(detailName()).toBe("bulk-export"));
     expect(terminals.opened).toHaveLength(0);
     await userEvent.click(main().getByRole("button", { name: "返回路線圖" }));
     await userEvent.click(chip(line("bulk-export"), "t17p"));
@@ -669,16 +669,14 @@ describe("從路線圖寫提案", () => {
 
   it("點討論的名稱打開那場討論的詳情，有 agent 在談時也是；按裡面的 agent 進入終端機", async () => {
     const { setRows, terminals } = await openRoadmap(planned(), []);
-    const page = () => document.querySelector<HTMLElement>("[data-discussion-detail]");
     for (const rows of [[], [agent()]]) {
       await setRows(rows);
       await userEvent.click(within(roadmap()).getAllByRole("button", { name: PLAN })[0]);
-      await waitFor(() => expect(page()?.querySelector("[data-detail-identity] h1")?.textContent).toBe(PLAN));
+      await waitFor(() => expect(detailName()).toBe(PLAN));
       expect(terminals.opened).toHaveLength(0);
       if (rows.length === 0) await userEvent.click(main().getByRole("button", { name: "返回路線圖" }));
     }
-    const actions = document.querySelector<HTMLElement>("[data-detail-actions]")!;
-    await userEvent.click(within(actions).getByRole("button", { name: /t20b / }));
+    await userEvent.click(detailActions().getByRole("button", { name: /t20b / }));
     await terminals.ready("t20b");
   });
 });

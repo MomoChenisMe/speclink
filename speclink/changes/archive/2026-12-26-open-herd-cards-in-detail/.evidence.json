@@ -57,6 +57,15 @@
         "apps/herd/src/views/RoadmapPage.tsx",
         "apps/herd/src/work.ts"
       ]
+    },
+    {
+      "task_id": "14",
+      "task_desc": "5.1 接回核心時一開始就算對：滿足需求「討論還有刀沒轉出時，寫完提案的 agent 算在討論上」的情境「斷線期間寫好的」，照 design 的「D3 還剩哪些刀，由已經在監看專案的執行緒讀」，這一輪沒有讀的專案留著上一次讀到的；讀的期間 agent 換了變更標籤時，flockbell 上它的那一筆不先消失。先在 `apps/herd/core/src/flockbell/tests.rs` 寫斷線又接回、第一份狀態的名稱就是討論的測試，再改 `apps/herd/core/src/flockbell.rs` 與 `apps/herd/core/src/lib.rs`。「停著、可以收下一件事」的判斷同時收成一份，放在 `apps/herd/core/src/rows.rs`，`apps/herd/core/src/close.rs` 與 `apps/herd/core/src/link.rs` 改用它，行為不變。驗證：`cargo test -p speclink-herd-core` 通過",
+      "files": [
+        "apps/herd/core/src/close.rs",
+        "apps/herd/core/src/link.rs",
+        "apps/herd/src/__tests__/openBoard.tsx"
+      ]
     }
   ],
   "entries": [
@@ -131,6 +140,19 @@
         "apps/herd/src/work.ts"
       ],
       "recordedAt": "2026-12-26T07:57:05Z"
+    },
+    {
+      "taskId": "tsk_01MARQ4ZKKPEG68Q0EREAT28S7",
+      "taskDesc": "5.1 接回核心時一開始就算對：滿足需求「討論還有刀沒轉出時，寫完提案的 agent 算在討論上」的情境「斷線期間寫好的」，照 design 的「D3 還剩哪些刀，由已經在監看專案的執行緒讀」，這一輪沒有讀的專案留著上一次讀到的；讀的期間 agent 換了變更標籤時，flockbell 上它的那一筆不先消失。先在 `apps/herd/core/src/flockbell/tests.rs` 寫斷線又接回、第一份狀態的名稱就是討論的測試，再改 `apps/herd/core/src/flockbell.rs` 與 `apps/herd/core/src/lib.rs`。「停著、可以收下一件事」的判斷同時收成一份，放在 `apps/herd/core/src/rows.rs`，`apps/herd/core/src/close.rs` 與 `apps/herd/core/src/link.rs` 改用它，行為不變。驗證：`cargo test -p speclink-herd-core` 通過",
+      "actor": "MomoChen <momochenisme@gmail.com>",
+      "repo": "main",
+      "headCommit": "9d6c11ec19a8a0e2e91f3ee455b8ef10abd64959",
+      "touchedFiles": [
+        "apps/herd/core/src/close.rs",
+        "apps/herd/core/src/link.rs",
+        "apps/herd/src/__tests__/openBoard.tsx"
+      ],
+      "recordedAt": "2026-12-26T08:26:25Z"
     }
   ]
 }

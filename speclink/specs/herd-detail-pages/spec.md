@@ -8,9 +8,9 @@ Speclink Herd 裡變更與討論的整頁詳情：看提案、規格、設計、
 
 ### Requirement: 從看板與路線圖打開整頁詳情
 
-點沒有 agent 在做的變更卡片，主區 SHALL 顯示那個變更的整頁詳情。路線圖上沒有 agent 的列相同。點沒有 agent 的討論卡 SHALL 顯示那場討論的整頁詳情。
+點看板的變更卡片或路線圖的變更，主區 SHALL 顯示那個變更的整頁詳情。點討論卡或路線圖上討論的名稱，SHALL 顯示那場討論的整頁詳情。有沒有 agent 在做 SHALL NOT 影響打開的是哪一頁。
 
-有 agent 在做的，點卡片仍然 SHALL 進入終端機；它的「⋯」選單 SHALL 有「看整頁詳情」。
+有 agent 在做的，整頁詳情 SHALL 有每個 agent 的按鈕，按下後進入它的終端機。
 
 #### Scenario: 看還沒開工的變更
 
@@ -19,13 +19,13 @@ Speclink Herd 裡變更與討論的整頁詳情：看提案、規格、設計、
 
 #### Scenario: 有人在做的
 
-- **WHEN** `bulk-export` 有 `t17p` 在做，使用者從卡片的「⋯」選「看整頁詳情」
-- **THEN** 主區是 `bulk-export` 的整頁詳情，`t17p` 繼續工作
+- **WHEN** `bulk-export` 有 `t17p` 在做，使用者點它的卡片，再按詳情裡的 `t17p`
+- **THEN** 主區先是 `bulk-export` 的整頁詳情，`t17p` 繼續工作；按下後主區換成 `t17p` 的終端機
 
 
 <!-- @trace
-source: add-herd-detail-pages
-updated: 2026-12-25T08:25:21+08:00
+source: open-herd-cards-in-detail
+updated: 2026-12-26T16:40:12+08:00
 -->
 
 ---

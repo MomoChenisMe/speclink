@@ -8,7 +8,10 @@ import { drop } from "./fakeDrag";
 import { listed, main } from "./fakeTerminals";
 import { onMac, press as pressShortcut } from "./onMac";
 import { board, group, herdState, openMenu, project, row, speclinkStatus, work } from "./openApp";
-import { cardOf, change, coded, column, COPY, flow, openBoard, openProject, ready, ROOT, stamped, started, talk } from "./openBoard";
+import {
+  cardOf, change, coded, column, COPY, detailActions as actions, detailName as shown, detailPage as page, flow, openBoard, openProject,
+  ready, ROOT, stamped, started, talk,
+} from "./openBoard";
 import { isTicked, openByKeys, picker } from "./pickerParts";
 
 vi.mock("@dnd-kit/core", async (original) => (await import("./fakeDrag")).withFakeDrag(await original()));
@@ -40,13 +43,7 @@ const queue = change("add-export-queue");
 /** 只有 `export-format` 這一場討論。 */
 const TALKING = { active: [talk("export-format")], archived: [] };
 
-/** 詳情的外框；沒有打開詳情時是 null。 */
-const page = () => document.querySelector<HTMLElement>("[data-change-detail], [data-discussion-detail]");
-/** 正在看的詳情是哪一個。 */
-const shown = () => page() && page()!.querySelector("[data-detail-identity] h1")!.textContent;
 const inPage = () => within(page()!);
-/** 標題列右邊的動作。 */
-const actions = () => within(document.querySelector<HTMLElement>("[data-detail-actions]")!);
 const back = (to: string) => main().getByRole("button", { name: `返回${to}` });
 const isOnBoard = () => page() === null && column("proposed").closest("[inert]") === null;
 
